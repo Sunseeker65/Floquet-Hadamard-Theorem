@@ -1,0 +1,10 @@
+Level 1 symbolic residual zero; norm independent of M and Mprime
+Level 2 symbolic residual zero; norm independent of M and Mprime
+Level 3 symbolic residual zero; norm independent of M and Mprime
+Level 4 symbolic residual zero; norm independent of M and Mprime
+Level 4 nu=0: {'c1': 0, 'c2': -235*D/32, 'c3': 0, 'c4': 11025*D**2/4096}
+Level 5 symbolic residual zero; norm independent of M and Mprime
+Level 6 symbolic residual zero; norm independent of M and Mprime
+q=1/2 degree 4: no terminating solution
+T, J, phase correction at k=8, leading term: 5.244115108584239 2.3962804694711837 0.15019337406504404 0.14976752934194898
+SU(2) 2000 samples max error: 3.245459456735489e-12
