@@ -37,8 +37,10 @@ jobs:
               assert actual <= allowed, (name, actual - allowed)
               checked.add(name)
           checked.update(re.findall(r"'(FHT\w*\.\w+)' does not depend on any axioms", log))
-          assert len(expected) == 58 and checked == expected, (expected - checked, checked - expected)
-          print('All 58 theorem dependency reports accepted.')
+          assert len(expected) == 66 and checked == expected, (expected - checked, checked - expected)
+          with Path('lean-verification.log').open('a') as out:
+              out.write('\nAll 66 theorem dependency reports accepted.\n')
+          print('All 66 theorem dependency reports accepted.')
           PY
       - name: Archive Lean log
         if: always()

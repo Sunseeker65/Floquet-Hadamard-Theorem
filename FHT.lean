@@ -378,3 +378,293 @@ end FHTSU2
 #print axioms FHTSU2.transition_bound
 #print axioms FHTSU2.distance_zero
 #print axioms FHTSU2.distance_one_squared
+
+/- Phase 3: algebraic recurrence, spectral selection, and quantitative
+   resonance estimates. These are scalar and finite-dimensional lemmas;
+   the analytic hypotheses and integration steps are not assumed proved. -/
+namespace FHTProgress
+
+open scoped BigOperators
+
+-- The leading coefficient recursion in the polynomial hierarchy.
+def lead (q : ℝ) : ℕ → ℝ
+  | 0 => 1
+  | j+1 => ((2*(j:ℝ)+1)/(2*(j:ℝ)+2)) *
+      (q*((j:ℝ)+1)^2-1) * lead q j
+
+theorem lead_step (q : ℝ) (j : ℕ) :
+    lead q (j+1) = ((2*(j:ℝ)+1)/(2*(j:ℝ)+2)) *
+      (q*((j:ℝ)+1)^2-1) * lead q j := rfl
+
+theorem lead_factor_nonzero (j : ℕ) :
+    (2*(j:ℝ)+1)/(2*(j:ℝ)+2) ≠ 0 := by
+  have hj : 0 ≤ (j:ℝ) := Nat.cast_nonneg j
+  exact div_ne_zero (by linarith) (by linarith)
+
+theorem lead_zero_iff (q : ℝ) (n : ℕ) :
+    lead q n = 0 ↔ ∃ j : ℕ, j < n ∧ q*((j:ℝ)+1)^2 = 1 := by
+  induction n with
+  | zero => simp [lead]
+  | succ n ih =>
+    rw [lead_step]
+    constructor
+    · intro h
+      rcases mul_eq_zero.mp h with h | h
+      · rcases mul_eq_zero.mp h with h | h
+        · exact (lead_factor_nonzero n h).elim
+        · exact ⟨n, by omega, by linarith⟩
+      · obtain ⟨j, hj, hq⟩ := ih.mp h
+        exact ⟨j, by omega, hq⟩
+    · rintro ⟨j, hj, hq⟩
+      by_cases he : j = n
+      · subst j
+        have hz : q*((n:ℝ)+1)^2-1 = 0 := by linarith
+        rw [hz, mul_zero, zero_mul]
+      · have hh : j < n := by omega
+        rw [ih.mpr ⟨j, hh, hq⟩, mul_zero]
+
+theorem lead_at_quantized_index (n : ℕ) :
+    lead (1/((n:ℝ)+1)^2) (n+1) = 0 := by
+  apply (lead_zero_iff _ _).2
+  refine ⟨n, by omega, ?_⟩
+  have hn : 0 ≤ (n:ℝ) := Nat.cast_nonneg n
+  have hd : ((n:ℝ)+1)^2 ≠ 0 := by positivity
+  field_simp <;> ring
+
+theorem lead_before_quantized_index (j n : ℕ) (h : j ≤ n) :
+    lead (1/((n:ℝ)+1)^2) j ≠ 0 := by
+  intro hz
+  obtain ⟨i, hi, he⟩ := (lead_zero_iff _ _).1 hz
+  have hin : i < n := by omega
+  have hc : (i:ℝ) < (n:ℝ) := by exact_mod_cast hin
+  have h0 : 0 ≤ (i:ℝ) := Nat.cast_nonneg i
+  have h1 : 0 ≤ (n:ℝ) := Nat.cast_nonneg n
+  have hd : ((n:ℝ)+1)^2 ≠ 0 := by positivity
+  have he' : ((i:ℝ)+1)^2 = ((n:ℝ)+1)^2 := by
+    calc
+      ((i:ℝ)+1)^2 = ((n:ℝ)+1)^2 * (1/((n:ℝ)+1)^2 * ((i:ℝ)+1)^2) := by field_simp <;> ring
+      _ = ((n:ℝ)+1)^2 := by rw [he, mul_one]
+  have hp := mul_pos (show 0 < (n:ℝ)-(i:ℝ) by linarith)
+    (show 0 < (n:ℝ)+(i:ℝ)+2 by linarith)
+  nlinarith
+
+-- Unit Bloch vectors and nearest invariant sign.
+theorem bloch_distance_identity (x y z a b c : ℝ)
+    (h : x^2+y^2+z^2=1) (g : a^2+b^2+c^2=1) :
+    (x-a)^2+(y-b)^2+(z-c)^2 = 2-2*(x*a+y*b+z*c) := by
+  nlinarith
+
+theorem nearest_sign_positive (x y z a b c : ℝ)
+    (h : 0 ≤ x*a+y*b+z*c) :
+    (x-a)^2+(y-b)^2+(z-c)^2 ≤ (x+a)^2+(y+b)^2+(z+c)^2 := by
+  nlinarith
+
+theorem nearest_sign_negative (x y z a b c : ℝ)
+    (h : x*a+y*b+z*c ≤ 0) :
+    (x+a)^2+(y+b)^2+(z+c)^2 ≤ (x-a)^2+(y-b)^2+(z-c)^2 := by
+  nlinarith
+
+theorem nearest_sign_tie (x y z a b c : ℝ)
+    (h : x*a+y*b+z*c=0) :
+    (x+a)^2+(y+b)^2+(z+c)^2 = (x-a)^2+(y-b)^2+(z-c)^2 := by
+  nlinarith
+
+-- Scalar resonance quotient including the degenerate case.
+def quotient (a b : ℝ) : ℝ := if a^2+b^2=0 then 0 else |b| / Real.sqrt (a^2+b^2)
+
+theorem quotient_nonnegative (a b : ℝ) : 0 ≤ quotient a b := by
+  unfold quotient
+  split_ifs
+  · norm_num
+  · exact div_nonneg (abs_nonneg _) (Real.sqrt_nonneg _)
+
+theorem quotient_le_one (a b : ℝ) : quotient a b ≤ 1 := by
+  unfold quotient
+  split_ifs with h
+  · norm_num
+  · have hs : 0 < a^2+b^2 := lt_of_le_of_ne (by positivity) (Ne.symm h)
+    have hd := Real.sqrt_pos.2 hs
+    have he := Real.sq_sqrt (le_of_lt hs)
+    have hb : |b|^2=b^2 := sq_abs b
+    apply (div_le_iff₀ hd).2
+    rw [one_mul]
+    by_contra! hh
+    have hp := mul_pos (sub_pos.mpr hh) (show 0 < |b|+Real.sqrt (a^2+b^2) by linarith [abs_nonneg b])
+    nlinarith [sq_nonneg a]
+
+theorem quotient_zero_axis (a : ℝ) : quotient a 0 = 0 := by
+  simp [quotient]
+
+theorem quotient_degenerate : quotient 0 0 = 0 := by
+  simp [quotient]
+
+theorem quotient_distance_bounds (a b : ℝ) :
+    quotient a b / 2 ≤ FHTSU2.distance (quotient a b) ∧
+    FHTSU2.distance (quotient a b) ≤ quotient a b / Real.sqrt 2 := by
+  exact ⟨FHTSU2.distance_lower _ (quotient_nonnegative a b) (quotient_le_one a b),
+    FHTSU2.distance_upper _ (quotient_nonnegative a b) (quotient_le_one a b)⟩
+
+-- Resolvent constants used in the contour proof (scalar bounds only).
+theorem neumann_margin (g e : ℝ) (hg : 0 < g) (he : e ≤ g/6) :
+    3/g*e ≤ 1/2 := by
+  have h := (div_le_iff₀ hg).2 (show 3*e ≤ (1/2)*g by linarith)
+  calc
+    3/g*e = (3*e)/g := by ring
+    _ ≤ 1/2 := h
+
+theorem neumann_denominator (x : ℝ) (h : x ≤ 1/2) :
+    0 < 1-x ∧ 1/(1-x) ≤ 2 := by
+  have hp : 0 < 1-x := by linarith
+  exact ⟨hp, (div_le_iff₀ hp).2 (by linarith)⟩
+
+theorem resolvent_product_constant (g e : ℝ) (hg : 0 < g) :
+    (6/g)*e*(3/g) = 18*e/g^2 := by ring
+
+theorem contour_constant (g e : ℝ) (hg : 0 < g) :
+    (g/3)*(18*e/g^2) = 6*e/g := by
+  have hn : g ≠ 0 := ne_of_gt hg
+  field_simp
+  <;> ring
+
+-- Shell counting and weight bookkeeping (no measure-theoretic claim).
+theorem radial_jacobian_bound (k K : ℝ) (hk : 0 ≤ k) (h : k ≤ 2*K) :
+    4*k^2 ≤ 16*K^2 := by
+  have hh : 0 ≤ 2*K-k := by linarith
+  have hp : 0 ≤ 2*K+k := by linarith
+  nlinarith [mul_nonneg hh hp]
+
+theorem inverse_interval_bound (a b T eta : ℝ) (hT : 0 < T)
+    (h : T/2*(b-a) ≤ 4*eta) : b-a ≤ 8*eta/T := by
+  apply (le_div_iff₀ hT).2
+  nlinarith
+
+theorem finite_resonance_length (n : ℕ) (L : ℕ → ℝ) (B : ℝ)
+    (h : ∀ i ∈ Finset.range n, L i ≤ B) :
+    ∑ i ∈ Finset.range n, L i ≤ (n:ℝ)*B := by
+  calc
+    ∑ i ∈ Finset.range n, L i ≤ ∑ _i ∈ Finset.range n, B := Finset.sum_le_sum h
+    _ = (n:ℝ)*B := by simp
+
+theorem shell_exponents_negative (s p N : ℝ)
+    (hp : s+3 < p) (hN : s+3+p < N) :
+    s+3+p-N < 0 ∧ s+3-p < 0 := by
+  constructor <;> linarith
+
+theorem shell_exponents_with_margin (s p N d : ℝ)
+    (hp : s+3+d ≤ p) (hN : s+3+p+d ≤ N) :
+    s+3+p-N ≤ -d ∧ s+3-p ≤ -d := by
+  constructor <;> linarith
+
+theorem weight_choice (s d : ℝ) (hd : 0 < d) :
+    ∃ p N : ℝ, s+3+d ≤ p ∧ s+3+p+d ≤ N := by
+  exact ⟨s+3+d, s+3+(s+3+d)+d, le_rfl, le_rfl⟩
+
+end FHTProgress
+
+#print axioms FHTProgress.lead_step
+#print axioms FHTProgress.lead_factor_nonzero
+#print axioms FHTProgress.lead_zero_iff
+#print axioms FHTProgress.lead_at_quantized_index
+#print axioms FHTProgress.lead_before_quantized_index
+#print axioms FHTProgress.bloch_distance_identity
+#print axioms FHTProgress.nearest_sign_positive
+#print axioms FHTProgress.nearest_sign_negative
+#print axioms FHTProgress.nearest_sign_tie
+#print axioms FHTProgress.quotient_nonnegative
+#print axioms FHTProgress.quotient_le_one
+#print axioms FHTProgress.quotient_zero_axis
+#print axioms FHTProgress.quotient_degenerate
+#print axioms FHTProgress.quotient_distance_bounds
+#print axioms FHTProgress.neumann_margin
+#print axioms FHTProgress.neumann_denominator
+#print axioms FHTProgress.resolvent_product_constant
+#print axioms FHTProgress.contour_constant
+#print axioms FHTProgress.radial_jacobian_bound
+#print axioms FHTProgress.inverse_interval_bound
+#print axioms FHTProgress.finite_resonance_length
+#print axioms FHTProgress.shell_exponents_negative
+#print axioms FHTProgress.shell_exponents_with_margin
+#print axioms FHTProgress.weight_choice
+
+/- Phase 4: finite shell summation and quantitative error accumulation.
+   The shell bounds are hypotheses here; no Lebesgue measure or
+   microlocal regularity assertion is made. -/
+namespace FHTShell
+open scoped BigOperators
+
+theorem geometric_telescoping (r : ℝ) (n : ℕ) :
+    (1-r) * (∑ j ∈ Finset.range n, r^j) = 1-r^n := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [Finset.sum_range_succ, mul_add, ih, pow_succ]
+    ring
+
+theorem geometric_partial_bound (r : ℝ) (n : ℕ)
+    (hr : 0 ≤ r) (h1 : r < 1) :
+    (∑ j ∈ Finset.range n, r^j) ≤ 1/(1-r) := by
+  apply (le_div_iff₀ (sub_pos.mpr h1)).2
+  have he := geometric_telescoping r n
+  have hp : 0 ≤ r^n := pow_nonneg hr n
+  linarith [show (∑ j ∈ Finset.range n, r^j)*(1-r) = (1-r)*(∑ j ∈ Finset.range n, r^j) by ring]
+
+theorem two_shell_partial_bound (a b : ℕ → ℝ) (C D r t : ℝ) (n : ℕ)
+    (hC : 0 ≤ C) (hD : 0 ≤ D) (hr : 0 ≤ r) (hr1 : r < 1)
+    (ht : 0 ≤ t) (ht1 : t < 1)
+    (ha : ∀ j, a j ≤ C*r^j) (hb : ∀ j, b j ≤ D*t^j) :
+    (∑ j ∈ Finset.range n, (a j+b j)) ≤ C/(1-r)+D/(1-t) := by
+  have hA : (∑ j ∈ Finset.range n, a j) ≤ C*(∑ j ∈ Finset.range n, r^j) := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum (fun j _ => ha j)
+  have hB : (∑ j ∈ Finset.range n, b j) ≤ D*(∑ j ∈ Finset.range n, t^j) := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum (fun j _ => hb j)
+  have hR := mul_le_mul_of_nonneg_left (geometric_partial_bound r n hr hr1) hC
+  have hT := mul_le_mul_of_nonneg_left (geometric_partial_bound t n ht ht1) hD
+  rw [Finset.sum_add_distrib]
+  calc
+    _ ≤ C*(1/(1-r))+D*(1/(1-t)) := add_le_add (hA.trans hR) (hB.trans hT)
+    _ = _ := by ring
+
+theorem cumulative_error (e d : ℕ → ℝ) (n : ℕ)
+    (h0 : e 0 ≤ 0) (h : ∀ j, e (j+1) ≤ e j+d j) :
+    e n ≤ ∑ j ∈ Finset.range n, d j := by
+  induction n with
+  | zero => simpa using h0
+  | succ n ih =>
+    rw [Finset.sum_range_succ]
+    exact (h n).trans (add_le_add_right ih _)
+
+theorem cumulative_uniform_error (e : ℕ → ℝ) (d : ℝ) (n : ℕ)
+    (h0 : e 0 ≤ 0) (h : ∀ j, e (j+1) ≤ e j+d) :
+    e n ≤ (n:ℝ)*d := by
+  have he := cumulative_error e (fun _ => d) n h0 h
+  simpa using he
+
+theorem weighted_split (a b A B w : ℝ) (hw : 0 ≤ w)
+    (ha : a ≤ A) (hb : b ≤ B) : w*(a+b) ≤ w*A+w*B := by
+  calc
+    w*(a+b) ≤ w*(A+B) := mul_le_mul_of_nonneg_left (add_le_add ha hb) hw
+    _ = _ := by ring
+
+theorem inverse_gap_bound (g e C eta : ℝ) (hg : 0 < g)
+    (he : 0 ≤ e) (hC : 0 ≤ C) (heta : 0 < eta) (hgap : eta ≤ g) :
+    C*e/g ≤ C*e/eta := by
+  apply (div_le_div_iff₀ hg heta).2
+  exact mul_le_mul_of_nonneg_left hgap (mul_nonneg hC he)
+
+theorem squared_gap_stability (x y e : ℝ) (he : 0 ≤ e)
+    (h : |x-y| ≤ e) : (x-y)^2 ≤ e^2 := by
+  have hh := abs_le.mp h
+  nlinarith [mul_nonneg (show 0 ≤ e-(x-y) by linarith) (show 0 ≤ e+(x-y) by linarith)]
+
+end FHTShell
+
+#print axioms FHTShell.geometric_telescoping
+#print axioms FHTShell.geometric_partial_bound
+#print axioms FHTShell.two_shell_partial_bound
+#print axioms FHTShell.cumulative_error
+#print axioms FHTShell.cumulative_uniform_error
+#print axioms FHTShell.weighted_split
+#print axioms FHTShell.inverse_gap_bound
+#print axioms FHTShell.squared_gap_stability
