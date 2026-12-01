@@ -1618,7 +1618,8 @@ theorem interaction_derivative {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
     (hX : HasDerivAt X (-(A*X t)+X t*B+e) t)
     (hR : HasDerivAt R (-(B*R t)) t) :
     HasDerivAt (fun u => L u*X u*R u) (L t*e*R t) t := by
-  convert (hL.mul hX).mul hR using 1 <;> noncomm_ring
+  convert (hL.mul hX).mul hR using 1 <;>
+    simp only [Pi.mul_apply, neg_one_smul] <;> noncomm_ring
 
 -- V3 equation (4), an actual lower Lebesgue integral over a shell,
 -- splitting good and bad regions. Bounds apply only on their own regions.
@@ -1666,3 +1667,210 @@ end FHTBridge
 #print axioms FHTBridge.interaction_derivative
 #print axioms FHTBridge.shell_split_pointwise
 #print axioms FHTBridge.weighted_split_shells
+
+namespace FHTEvolution
+
+-- V3 sections 1 and 3: conservation and uniqueness for an existing
+-- differentiable propagator. Existence is NOT assumed to have been proved.
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+
+theorem inverse_product_constant (A U V : ℝ → E)
+    (hU : ∀ t, HasDerivAt U (A t * U t) t)
+    (hV : ∀ t, HasDerivAt V (-(V t * A t)) t) (s t : ℝ) :
+    V t * U t = V s * U s := by
+  have hd : ∀ x : ℝ, HasDerivAt (fun u => V u * U u) 0 x := by
+    intro x
+    convert (hV x).mul (hU x) using 1 <;> noncomm_ring
+  exact is_const_of_deriv_eq_zero (fun x => (hd x).differentiableAt)
+    (fun x => (hd x).deriv) t s
+
+theorem inverse_product_identity (A U V : ℝ → E)
+    (hU : ∀ t, HasDerivAt U (A t * U t) t)
+    (hV : ∀ t, HasDerivAt V (-(V t * A t)) t)
+    (hU0 : U 0 = 1) (hV0 : V 0 = 1) (t : ℝ) : V t * U t = 1 := by
+  rw [inverse_product_constant A U V hU hV 0 t, hU0, hV0, mul_one]
+
+-- Uniqueness uses a supplied right inverse; this lemma does not construct it.
+theorem evolution_unique (A U W V : ℝ → E)
+    (hU : ∀ t, HasDerivAt U (A t * U t) t)
+    (hW : ∀ t, HasDerivAt W (A t * W t) t)
+    (hV : ∀ t, HasDerivAt V (-(V t * A t)) t)
+    (hr : ∀ t, U t * V t = 1) (h0 : U 0 = W 0) (t : ℝ) : U t = W t := by
+  have he : V t * U t = V t * W t := by
+    rw [inverse_product_constant A U V hU hV 0 t,
+      inverse_product_constant A W V hW hV 0 t, h0]
+  calc
+    U t = U t * (V t * U t) := by rw [← mul_assoc, hr t, one_mul]
+    _ = U t * (V t * W t) := by rw [he]
+    _ = W t := by rw [← mul_assoc, hr t, one_mul]
+
+end FHTEvolution
+
+#print axioms FHTEvolution.inverse_product_constant
+#print axioms FHTEvolution.inverse_product_identity
+#print axioms FHTEvolution.evolution_unique
+
+namespace FHTAssembly
+open MeasureTheory
+open scoped ENNReal FourierTransform
+
+-- A measurable countable partition gives the measure decomposition,
+-- rather than assuming the equality of the sum and original measure.
+theorem partition_measure {X : Type*} [MeasurableSpace X]
+    (mu : Measure X) (S : ℕ → Set X)
+    (hm : ∀ n, MeasurableSet (S n))
+    (hd : Pairwise (Function.onFun (AEDisjoint mu) S))
+    (hu : (⋃ n, S n) = Set.univ) :
+    mu = Measure.sum (fun n => mu.restrict (S n)) := by
+  have h := Measure.restrict_iUnion_ae hd (fun n => (hm n).nullMeasurableSet)
+  rw [hu, Measure.restrict_univ] at h
+  exact h
+
+-- Compose the actual good/bad integral estimates with Fourier regularity.
+-- The concrete estimates for P-Q_H remain explicit hypotheses.
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+  [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V]
+
+theorem spatial_regular_from_split (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (shell : ℕ → Measure V) (S : ℕ → ℕ → Set V)
+    (a b A B : ℕ → ℕ → ℝ≥0∞)
+    (hmu : (volume : Measure V) = Measure.sum shell)
+    (hS : ∀ s n, MeasurableSet (S s n))
+    (ha : ∀ s n k, k ∈ S s n → ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ≤ a s n)
+    (hb : ∀ s n k, k ∈ (S s n)ᶜ → ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ≤ b s n)
+    (hA : ∀ s n, shell n (S s n) ≤ A s n)
+    (hB : ∀ s n, shell n (S s n)ᶜ ≤ B s n)
+    (hsum : ∀ s, (∑' n, (a s n*A s n+b s n*B s n)) ≠ ⊤) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : V => (𝓕 f) (-x)) := by
+  apply FHTFourier.spatial_inverse_smooth f hm
+  apply FHTFourier.weighted_integrable_of_lintegral f hm
+  exact FHTBridge.weighted_split_shells volume shell S
+    (fun s k => ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖)) a b A B
+    hmu hS ha hb hA hB hsum
+
+end FHTAssembly
+
+#print axioms FHTAssembly.partition_measure
+#print axioms FHTAssembly.spatial_regular_from_split
+
+namespace FHTResonanceConcrete
+
+-- V3 section 3: a nearest integer multiple of pi exists for every real phase.
+theorem nearest_pi (x : ℝ) : ∃ j : ℤ, |x - (j : ℝ)*Real.pi| ≤ Real.pi/2 := by
+  let j : ℤ := ⌊x / Real.pi + 1/2⌋
+  have hl : (j : ℝ) ≤ x / Real.pi + 1/2 := Int.floor_le _
+  have hu : x / Real.pi + 1/2 < (j : ℝ) + 1 := Int.lt_floor_add_one _
+  have hl' : ((j : ℝ)-1/2)*Real.pi ≤ x := by
+    apply (le_div_iff₀ Real.pi_pos).mp
+    linarith
+  have hu' : x ≤ ((j : ℝ)+1/2)*Real.pi := by
+    apply (div_le_iff₀ Real.pi_pos).mp
+    linarith
+  exact ⟨j, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+
+-- Small sine forces proximity to a resonance centre, with the constant 2
+-- of the manuscript. No covering hypothesis is needed.
+theorem sine_near_resonance (x eta : ℝ) (h : |Real.sin x| ≤ eta) :
+    ∃ j : ℤ, |x-(j : ℝ)*Real.pi| ≤ 2*eta := by
+  obtain ⟨j, hj⟩ := nearest_pi x
+  have he : |Real.sin (x-(j : ℝ)*Real.pi)| = |Real.sin x| := by
+    rw [Real.sin_sub_int_mul_pi, abs_mul]
+    have hz : |(-1 : ℝ) ^ j| = 1 := by
+      rw [abs_zpow]
+      simp
+    rw [hz, one_mul]
+  have hb := Real.mul_abs_le_abs_sin hj
+  rw [he] at hb
+  have hc := (div_le_iff₀ Real.pi_pos).mp (show 2*|x-(j : ℝ)*Real.pi|/Real.pi ≤ eta by
+    calc
+      2*|x-(j : ℝ)*Real.pi|/Real.pi = 2/Real.pi*|x-(j : ℝ)*Real.pi| := by ring
+      _ ≤ eta := hb.trans h)
+  have heta : 0 ≤ eta := (abs_nonneg _).trans h
+  have hp := mul_le_mul_of_nonneg_left Real.pi_le_four heta
+  exact ⟨j, by linarith⟩
+
+-- The centres that can occur in a bounded phase image lie in a finite
+-- integer interval, explicitly determined by its endpoints.
+theorem bounded_centres (x a b eta : ℝ) (ha : a ≤ x) (hb : x ≤ b)
+    (hs : |Real.sin x| ≤ eta) :
+    ∃ j : ℤ, j ∈ Finset.Icc ⌈(a-2*eta)/Real.pi⌉ ⌊(b+2*eta)/Real.pi⌋ ∧
+      |x-(j : ℝ)*Real.pi| ≤ 2*eta := by
+  obtain ⟨j, hj⟩ := sine_near_resonance x eta hs
+  have h := abs_le.mp hj
+  refine ⟨j, Finset.mem_Icc.mpr ⟨?_, ?_⟩, hj⟩
+  · apply Int.ceil_le.mpr
+    exact (div_le_iff₀ Real.pi_pos).mpr (by linarith)
+  · apply Int.le_floor.mpr
+    exact (le_div_iff₀ Real.pi_pos).mpr (by linarith)
+
+-- Actual finite covering in phase space, without any hypothesis that
+-- a finite family of resonance centres covers the small-sine set.
+theorem phase_cover (a b eta : ℝ) :
+    {x : ℝ | x ∈ Set.Icc a b ∧ |Real.sin x| ≤ eta} ⊆
+      ⋃ j ∈ (Finset.Icc ⌈(a-2*eta)/Real.pi⌉ ⌊(b+2*eta)/Real.pi⌋ : Finset ℤ),
+        Set.Icc ((j : ℝ)*Real.pi-2*eta) ((j : ℝ)*Real.pi+2*eta) := by
+  intro x hx
+  obtain ⟨j, hj, hd⟩ := bounded_centres x a b eta hx.1.1 hx.1.2 hx.2
+  apply Set.mem_iUnion.mpr
+  refine ⟨j, Set.mem_iUnion.mpr ⟨hj, ?_⟩⟩
+  have h := abs_le.mp hd
+  exact ⟨by linarith, by linarith⟩
+
+-- Pull the finite phase cover back to the actual momentum variable.
+theorem momentum_cover (phi : ℝ → ℝ) (K a b eta : ℝ)
+    (himage : ∀ k ∈ Set.Icc K (2*K), phi k ∈ Set.Icc a b) :
+    {k : ℝ | k ∈ Set.Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta} ⊆
+      ⋃ j ∈ (Finset.Icc ⌈(a-2*eta)/Real.pi⌉ ⌊(b+2*eta)/Real.pi⌋ : Finset ℤ),
+        phi ⁻¹' Set.Icc ((j : ℝ)*Real.pi-2*eta) ((j : ℝ)*Real.pi+2*eta) := by
+  intro k hk
+  obtain ⟨j, hj, hd⟩ := bounded_centres (phi k) a b eta
+    (himage k hk.1).1 (himage k hk.1).2 hk.2
+  apply Set.mem_iUnion.mpr
+  refine ⟨j, Set.mem_iUnion.mpr ⟨hj, ?_⟩⟩
+  have h := abs_le.mp hd
+  exact ⟨by linarith, by linarith⟩
+
+end FHTResonanceConcrete
+
+#print axioms FHTResonanceConcrete.nearest_pi
+#print axioms FHTResonanceConcrete.sine_near_resonance
+#print axioms FHTResonanceConcrete.bounded_centres
+#print axioms FHTResonanceConcrete.phase_cover
+#print axioms FHTResonanceConcrete.momentum_cover
+
+namespace FHTSymbolFinite
+open scoped BigOperators
+
+-- Actual arbitrary-degree polynomial remainder bound in z=1/k,
+-- provided the finite coefficient bounds are known. No asymptotic
+-- conclusion is assumed. Applies to each component of the finite series.
+theorem finite_tail (n m : ℕ) (z C : ℝ) (a : ℕ → ℝ)
+    (hz : 0 ≤ z) (hz1 : z ≤ 1) (hC : 0 ≤ C)
+    (ha : ∀ j ∈ Finset.range m, |a j| ≤ C) :
+    |∑ j ∈ Finset.range m, a j*z^(n+j)| ≤ (m : ℝ)*C*z^n := by
+  calc
+    |∑ j ∈ Finset.range m, a j*z^(n+j)| ≤
+        ∑ j ∈ Finset.range m, |a j*z^(n+j)| := Finset.abs_sum_le_sum_abs _ _
+    _ ≤ ∑ _j ∈ Finset.range m, C*z^n := by
+      apply Finset.sum_le_sum
+      intro j hj
+      rw [abs_mul, abs_of_nonneg (pow_nonneg hz _), pow_add]
+      have hp : z^j ≤ 1 := pow_le_one₀ hz hz1
+      have h1 := mul_le_mul_of_nonneg_left hp (pow_nonneg hz n)
+      have h2 := mul_le_mul_of_nonneg_right (ha j hj) (mul_nonneg (pow_nonneg hz n) (pow_nonneg hz j))
+      have h3 := mul_le_mul_of_nonneg_left h1 hC
+      exact h2.trans h3
+    _ = _ := by simp [mul_assoc]
+
+-- First reciprocal derivative, the analytic origin of the extra inverse
+-- momentum power per derivative. Higher symbol orders are not asserted.
+theorem inverse_power_derivative (n : ℕ) (k : ℝ) (hk : k ≠ 0) :
+    HasDerivAt (fun x : ℝ => (x⁻¹)^n)
+      ((n : ℝ)*(k⁻¹)^(n-1)*(-(k^2)⁻¹)) k := by
+  exact (hasDerivAt_inv hk).pow n
+
+end FHTSymbolFinite
+
+#print axioms FHTSymbolFinite.finite_tail
+#print axioms FHTSymbolFinite.inverse_power_derivative
