@@ -1,5 +1,6 @@
 import Mathlib.Tactic
 import Mathlib.Data.Real.Basic
+import Mathlib.Data.Real.Sqrt
 
 noncomputable section
 
@@ -291,3 +292,89 @@ end FHT
 #print axioms FHT.level6_bloch_z
 #print axioms FHT.level6_norm
 #print axioms FHT.bloch_norm_derivative_zero
+
+
+/- Phase 2: scalar geometry of the resonance quotient, Sections 4–5.
+   Matrix spectral identification and analytic decay are separate obligations. -/
+namespace FHTSU2
+
+def distance (r : ℝ) : ℝ := Real.sqrt ((1 - Real.sqrt (1 - r^2)) / 2)
+
+theorem inner_sqrt_bounds (r : ℝ) (hr : 0 ≤ r) (hr1 : r ≤ 1) :
+    0 ≤ Real.sqrt (1-r^2) ∧ Real.sqrt (1-r^2) ≤ 1 := by
+  have hrad : 0 ≤ 1-r^2 := by
+    nlinarith [mul_nonneg hr (sub_nonneg.mpr hr1)]
+  have hs := Real.sq_sqrt hrad
+  have hn := Real.sqrt_nonneg (1-r^2)
+  constructor
+  · exact hn
+  · by_contra! h
+    have hp := mul_pos (sub_pos.mpr h) (show 0 < Real.sqrt (1-r^2)+1 by linarith)
+    nlinarith [sq_nonneg r]
+
+theorem distance_squared (r : ℝ) (hr : 0 ≤ r) (hr1 : r ≤ 1) :
+    distance r ^ 2 = (1 - Real.sqrt (1-r^2))/2 := by
+  unfold distance
+  apply Real.sq_sqrt
+  have h := (inner_sqrt_bounds r hr hr1).2
+  linarith
+
+theorem distance_squared_bounds (r : ℝ) (hr : 0 ≤ r) (hr1 : r ≤ 1) :
+    r^2 ≤ 4 * distance r ^ 2 ∧ 2 * distance r ^ 2 ≤ r^2 := by
+  have hrad : 0 ≤ 1-r^2 := by
+    nlinarith [mul_nonneg hr (sub_nonneg.mpr hr1)]
+  have hs := Real.sq_sqrt hrad
+  have hb := inner_sqrt_bounds r hr hr1
+  have hd := distance_squared r hr hr1
+  constructor
+  · nlinarith [sq_nonneg (1 - Real.sqrt (1-r^2))]
+  · nlinarith [mul_nonneg hb.1 (sub_nonneg.mpr hb.2)]
+
+theorem distance_lower (r : ℝ) (hr : 0 ≤ r) (hr1 : r ≤ 1) :
+    r / 2 ≤ distance r := by
+  have h := (distance_squared_bounds r hr hr1).1
+  have hd : 0 ≤ distance r := Real.sqrt_nonneg _
+  by_contra! hn
+  have hp := mul_pos (show 0 < r - 2 * distance r by linarith)
+    (show 0 < r + 2 * distance r by linarith)
+  nlinarith
+
+theorem distance_upper (r : ℝ) (hr : 0 ≤ r) (hr1 : r ≤ 1) :
+    distance r ≤ r / Real.sqrt 2 := by
+  have h := (distance_squared_bounds r hr hr1).2
+  have hd : 0 ≤ distance r := Real.sqrt_nonneg _
+  have hs : 0 < Real.sqrt (2 : ℝ) := Real.sqrt_pos.2 (by norm_num)
+  have hsq : Real.sqrt (2 : ℝ) ^ 2 = 2 := Real.sq_sqrt (by norm_num)
+  apply (le_div_iff₀ hs).2
+  by_contra! hn
+  have hp := mul_pos (sub_pos.mpr hn)
+    (show 0 < distance r * Real.sqrt 2 + r by linarith)
+  have he : (distance r * Real.sqrt 2)^2 = 2 * distance r^2 := by
+    rw [mul_pow, hsq]
+    ring
+  nlinarith
+
+theorem transition_bound (r t : ℝ) (hr : 0 ≤ r) (hr1 : r ≤ 1) (ht : t^2 ≤ 1) :
+    (r*t)^2 ≤ r^2 ∧ (r*t)^2 ≤ 4 * distance r ^ 2 := by
+  have h : (r*t)^2 ≤ r^2 := by
+    rw [mul_pow]
+    nlinarith [mul_nonneg (sq_nonneg r) (sub_nonneg.mpr ht)]
+  exact ⟨h, h.trans (distance_squared_bounds r hr hr1).1⟩
+
+theorem distance_zero : distance 0 = 0 := by
+  simp [distance]
+
+theorem distance_one_squared : distance 1 ^ 2 = 1/2 := by
+  rw [distance_squared 1 (by norm_num) (by norm_num)]
+  norm_num
+
+end FHTSU2
+
+#print axioms FHTSU2.inner_sqrt_bounds
+#print axioms FHTSU2.distance_squared
+#print axioms FHTSU2.distance_squared_bounds
+#print axioms FHTSU2.distance_lower
+#print axioms FHTSU2.distance_upper
+#print axioms FHTSU2.transition_bound
+#print axioms FHTSU2.distance_zero
+#print axioms FHTSU2.distance_one_squared
