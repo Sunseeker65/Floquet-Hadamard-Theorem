@@ -429,7 +429,7 @@ theorem lead_at_quantized_index (n : ℕ) :
   refine ⟨n, by omega, ?_⟩
   have hn : 0 ≤ (n:ℝ) := Nat.cast_nonneg n
   have hd : ((n:ℝ)+1)^2 ≠ 0 := by positivity
-  field_simp <;> ring
+  field_simp
 
 theorem lead_before_quantized_index (j n : ℕ) (h : j ≤ n) :
     lead (1/((n:ℝ)+1)^2) j ≠ 0 := by
@@ -442,7 +442,7 @@ theorem lead_before_quantized_index (j n : ℕ) (h : j ≤ n) :
   have hd : ((n:ℝ)+1)^2 ≠ 0 := by positivity
   have he' : ((i:ℝ)+1)^2 = ((n:ℝ)+1)^2 := by
     calc
-      ((i:ℝ)+1)^2 = ((n:ℝ)+1)^2 * (1/((n:ℝ)+1)^2 * ((i:ℝ)+1)^2) := by field_simp <;> ring
+      ((i:ℝ)+1)^2 = ((n:ℝ)+1)^2 * (1/((n:ℝ)+1)^2 * ((i:ℝ)+1)^2) := by field_simp
       _ = ((n:ℝ)+1)^2 := by rw [he, mul_one]
   have hp := mul_pos (show 0 < (n:ℝ)-(i:ℝ) by linarith)
     (show 0 < (n:ℝ)+(i:ℝ)+2 by linarith)
@@ -524,7 +524,7 @@ theorem contour_constant (g e : ℝ) (hg : 0 < g) :
     (g/3)*(18*e/g^2) = 6*e/g := by
   have hn : g ≠ 0 := ne_of_gt hg
   field_simp
-  <;> ring
+  ring
 
 -- Shell counting and weight bookkeeping (no measure-theoretic claim).
 theorem radial_jacobian_bound (k K : ℝ) (hk : 0 ≤ k) (h : k ≤ 2*K) :
@@ -633,7 +633,7 @@ theorem cumulative_error (e d : ℕ → ℝ) (n : ℕ)
   | zero => simpa using h0
   | succ n ih =>
     rw [Finset.sum_range_succ]
-    exact (h n).trans (add_le_add_right ih _)
+    exact (h n).trans (by linarith [ih])
 
 theorem cumulative_uniform_error (e : ℕ → ℝ) (d : ℝ) (n : ℕ)
     (h0 : e 0 ≤ 0) (h : ∀ j, e (j+1) ≤ e j+d) :
