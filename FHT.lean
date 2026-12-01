@@ -1386,12 +1386,12 @@ theorem mono_inverse (a x y z : ℝ) (h : a^2+x^2+y^2+z^2=1) :
   apply Matrix.ext
   intro i j
   fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
-    simp [FHTProjector.mono, Matrix.mul_apply, Matrix.one_apply, Fin.sum_univ_two,
+    simp [FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two,
       Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im] <;> nlinarith [h]
 
 theorem mono_adjoint_entries (a x y z : ℝ) (i j : Fin 2) :
     star (FHTProjector.mono a x y z j i) = FHTProjector.mono a (-x) (-y) (-z) i j := by
-  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [FHTProjector.mono] <;> ring
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [FHTProjector.mono]
 
 -- Close the commutation proof at scalar monodromy as well.
 theorem selection_commutes (a x y z d qx qy qz : ℝ) :
@@ -1468,7 +1468,7 @@ theorem restricted_error_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
     (∫⁻ x, f x ∂(μ.restrict S)) ≤ C * (μ.restrict S) Set.univ :=
       FHTAnalytic.integral_constant_bound _ _ _ hf
     _ = C * μ S := by rw [Measure.restrict_apply MeasurableSet.univ, Set.univ_inter]
-    _ ≤ C*B := mul_le_mul_left' hS C
+    _ ≤ C*B := mul_le_mul_right hS C
 
 -- Derive the integrated good/bad estimate from the two restricted measures.
 theorem split_error_integral {X : Type*} [MeasurableSpace X] (μ : Measure X)
