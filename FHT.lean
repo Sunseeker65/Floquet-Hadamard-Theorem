@@ -1619,7 +1619,7 @@ theorem interaction_derivative {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
     (hR : HasDerivAt R (-(B*R t)) t) :
     HasDerivAt (fun u => L u*X u*R u) (L t*e*R t) t := by
   convert (hL.mul hX).mul hR using 1 <;>
-    simp only [Pi.mul_apply, neg_one_smul] <;> noncomm_ring
+    simp only [Pi.mul_apply] <;> noncomm_ring
 
 -- V3 equation (4), an actual lower Lebesgue integral over a shell,
 -- splitting good and bad regions. Bounds apply only on their own regions.
@@ -1860,7 +1860,7 @@ theorem finite_tail (n m : ℕ) (z C : ℝ) (a : ℕ → ℝ)
       have h1 := mul_le_mul_of_nonneg_left hp (pow_nonneg hz n)
       have h2 := mul_le_mul_of_nonneg_right (ha j hj) (mul_nonneg (pow_nonneg hz n) (pow_nonneg hz j))
       have h3 := mul_le_mul_of_nonneg_left h1 hC
-      exact h2.trans h3
+      exact h2.trans (by simpa only [mul_one] using h3)
     _ = _ := by simp [mul_assoc]
 
 -- First reciprocal derivative, the analytic origin of the extra inverse
@@ -1874,3 +1874,385 @@ end FHTSymbolFinite
 
 #print axioms FHTSymbolFinite.finite_tail
 #print axioms FHTSymbolFinite.inverse_power_derivative
+
+namespace FHTRadial
+open MeasureTheory Set
+open scoped ENNReal
+
+abbrev Momentum3 := EuclideanSpace ℝ (Fin 3)
+
+-- V3 §3: the radial Jacobian is derived from Mathlib's Haar polar formula.
+-- The radius set is measurable and excludes zero, as in a high momentum shell.
+theorem radial_measure_identity (S : Set ℝ) (hS : MeasurableSet S)
+    (hp : S ⊆ Ioi (0 : ℝ)) :
+    (volume : Measure Momentum3).real {x | ‖x‖ ∈ S} =
+      3 * (volume : Measure Momentum3).real (Metric.ball 0 1) *
+        (∫ r in S, r^2) := by
+  let f : ℝ → ℝ := S.indicator (fun _ => 1)
+  have hpre : MeasurableSet {x : Momentum3 | ‖x‖ ∈ S} :=
+    measurable_norm hS
+  have hleft : (fun x : Momentum3 => f ‖x‖) =
+      {x : Momentum3 | ‖x‖ ∈ S}.indicator (fun _ => (1 : ℝ)) := by
+    funext x
+    by_cases hx : ‖x‖ ∈ S <;> simp [f, Set.indicator, hx]
+  have hright : (fun r : ℝ => r^2 • f r) = S.indicator (fun r : ℝ => r^2) := by
+    funext r
+    by_cases hr : r ∈ S <;> simp [f, Set.indicator, hr, smul_eq_mul]
+  have h := integral_fun_norm_addHaar (volume : Measure Momentum3) f
+  have hdim : Module.finrank ℝ Momentum3 = 3 := by simp [Momentum3]
+  have hdim' : Module.finrank ℝ Momentum3 - 1 = 2 := by rw [hdim]
+  rw [hdim', hdim] at h
+  rw [hleft, integral_indicator_const 1 hpre, hright, setIntegral_indicator hS,
+    Set.inter_eq_right.mpr hp] at h
+  simpa [nsmul_eq_mul, smul_eq_mul, mul_assoc] using h
+
+-- Explicit coefficient: the three-dimensional shell estimate is not a
+-- hypothetical radial measure inequality. Only the radial length remains input.
+theorem radial_measure_bound (S : Set ℝ) (K : ℝ) (hK : 0 < K)
+    (hS : MeasurableSet S) (hsub : S ⊆ Icc K (2*K)) :
+    (volume : Measure Momentum3).real {x | ‖x‖ ∈ S} ≤
+      3 * (volume : Measure Momentum3).real (Metric.ball 0 1) *
+        ((2*K)^2 * (volume : Measure ℝ).real S) := by
+  have hpos : S ⊆ Ioi (0 : ℝ) := fun _ hx => hK.trans_le (hsub hx).1
+  rw [radial_measure_identity S hS hpos]
+  have hi : IntegrableOn (fun r : ℝ => r^2) S volume :=
+    ((by fun_prop : Continuous (fun r : ℝ => r^2)).continuousOn.integrableOn_compact
+      isCompact_Icc).mono_set hsub
+  have hc : IntegrableOn (fun _ : ℝ => (2*K)^2) S volume :=
+    ((continuous_const : Continuous (fun _ : ℝ => (2*K)^2)).continuousOn.integrableOn_compact
+      isCompact_Icc).mono_set hsub
+  have hb := setIntegral_mono_on hi hc hS (fun r hr => by
+    have hl := (hsub hr).1
+    have hu := (hsub hr).2
+    have hn : 0 ≤ r := hK.le.trans hl
+    exact pow_le_pow_left₀ hn hu 2)
+  have hb' : (∫ r in S, r^2) ≤ (2*K)^2 * (volume : Measure ℝ).real S := by
+    simpa [setIntegral_const, smul_eq_mul, mul_comm] using hb
+  exact mul_le_mul_of_nonneg_left hb' (by positivity)
+
+-- The Euclidean estimate also controls the actual extended Lebesgue measure.
+-- Finiteness is proved by containment in a bounded closed ball.
+theorem radial_measure_finite (S : Set ℝ) (R : ℝ)
+    (hS : ∀ r ∈ S, r ≤ R) :
+    (volume : Measure Momentum3) {x | ‖x‖ ∈ S} ≠ ⊤ := by
+  have hsub : {x : Momentum3 | ‖x‖ ∈ S} ⊆ Metric.closedBall 0 R := by
+    intro x hx
+    simpa [Metric.mem_closedBall, dist_zero_right] using hS ‖x‖ hx
+  exact ne_of_lt ((measure_mono hsub).trans_lt measure_closedBall_lt_top)
+
+end FHTRadial
+
+#print axioms FHTRadial.radial_measure_identity
+#print axioms FHTRadial.radial_measure_bound
+#print axioms FHTRadial.radial_measure_finite
+
+namespace FHTPhaseCount
+open Set
+
+-- Quantitative count of resonance centres in the phase image (V3 §3).
+theorem centre_count (a b eta : ℝ) (hab : a ≤ b) (he : 0 ≤ eta) :
+    ((Finset.Icc (⌈(a-2*eta)/Real.pi⌉ : ℤ)
+      (⌊(b+2*eta)/Real.pi⌋ : ℤ)).card : ℝ) ≤
+      (b-a+4*eta)/Real.pi+1 := by
+  let l : ℤ := ⌈(a-2*eta)/Real.pi⌉
+  let u : ℤ := ⌊(b+2*eta)/Real.pi⌋
+  change ((Finset.Icc l u).card : ℝ) ≤ _
+  by_cases h : l ≤ u+1
+  · have hc : ((Finset.Icc l u).card : ℤ) = u+1-l := Int.card_Icc_of_le l u h
+    have hc' : ((Finset.Icc l u).card : ℝ) = (u : ℝ)+1-(l : ℝ) := by exact_mod_cast hc
+    have hl : (a-2*eta)/Real.pi ≤ (l : ℝ) := Int.le_ceil _
+    have hu : (u : ℝ) ≤ (b+2*eta)/Real.pi := Int.floor_le _
+    rw [hc']
+    have hh : (b+2*eta)/Real.pi-(a-2*eta)/Real.pi = (b-a+4*eta)/Real.pi := by ring
+    linarith
+  · have he' : Finset.Icc l u = ∅ := by
+      apply Finset.eq_empty_iff_forall_notMem.mpr
+      intro j hj
+      have hj' := Finset.mem_Icc.mp hj
+      omega
+    rw [he']
+    simp only [Finset.card_empty, Nat.cast_zero]
+    have hp : 0 ≤ b-a+4*eta := by linarith
+    have := div_nonneg hp Real.pi_pos.le
+    linarith
+
+-- Bound the count by a linear function of K when the phase derivative
+-- is bounded above by 2T, as in the paper.
+theorem centre_count_shell (a b eta T K : ℝ) (hab : a ≤ b)
+    (he : 0 ≤ eta) (he1 : eta ≤ 1/2) (hw : b-a ≤ 2*T*K) :
+    ((Finset.Icc (⌈(a-2*eta)/Real.pi⌉ : ℤ)
+      (⌊(b+2*eta)/Real.pi⌋ : ℤ)).card : ℝ) ≤ 2*T*K/Real.pi+3 := by
+  have h := centre_count a b eta hab he
+  have hpi : 1 ≤ Real.pi := by linarith [Real.pi_gt_three]
+  have h1 : (b-a+4*eta)/Real.pi ≤ (2*T*K+2)/Real.pi :=
+    div_le_div_of_nonneg_right (by linarith) Real.pi_pos.le
+  have h2 : (2:ℝ)/Real.pi ≤ 2 := (div_le_iff₀ Real.pi_pos).2 (by linarith)
+  rw [add_div] at h1
+  linarith
+
+end FHTPhaseCount
+
+#print axioms FHTPhaseCount.centre_count
+#print axioms FHTPhaseCount.centre_count_shell
+
+namespace FHTLocalODE
+open Set Metric
+open scoped NNReal
+
+-- Local existence for the actual linear generator equation in a real
+-- Banach algebra. The continuous coefficient and its uniform bound are
+-- sufficient on a short interval. No solution is postulated.
+theorem linear_local_exists {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+    [CompleteSpace E] (A : ℝ → E) (x0 : E) (T : ℝ) (K : ℝ≥0)
+    (hT : 0 ≤ T) (hc : Continuous A) (hK : ∀ t ∈ Icc 0 T, ‖A t‖ ≤ K)
+    (hshort : (K : ℝ)*(‖x0‖+1)*T ≤ 1) :
+    ∃ U : ℝ → E, U 0 = x0 ∧
+      ∀ t ∈ Icc 0 T, HasDerivWithinAt U (A t * U t) (Icc 0 T) t := by
+  let t0 : Icc (0 : ℝ) T := ⟨0, le_rfl, hT⟩
+  let L : ℝ≥0 := K*(‖x0‖₊+1)
+  have hL : (L : ℝ) = (K : ℝ)*(‖x0‖+1) := by simp [L]
+  have hp : IsPicardLindelof (fun t x => A t*x) t0 x0 1 0 L K := by
+    constructor
+    · intro t ht
+      apply LipschitzOnWith.of_dist_le_mul
+      intro x _ y _
+      simp only [dist_eq_norm, ← mul_sub]
+      exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (hK t ht) (norm_nonneg _))
+    · intro x _
+      exact (hc.mul continuous_const).continuousOn
+    · intro t ht x hx
+      have hx' : ‖x-x0‖ ≤ 1 := by simpa [Metric.mem_closedBall, dist_eq_norm] using hx
+      have hxn : ‖x‖ ≤ ‖x0‖+1 := by
+        calc
+          ‖x‖ = ‖(x-x0)+x0‖ := by rw [sub_add_cancel]
+          _ ≤ ‖x-x0‖+‖x0‖ := norm_add_le _ _
+          _ ≤ _ := by linarith
+      rw [hL]
+      exact (norm_mul_le _ _).trans (mul_le_mul (hK t ht) hxn (norm_nonneg _) K.coe_nonneg)
+    · change (L : ℝ) * max (T-0) (0-0) ≤ 1-0
+      simpa only [hL, sub_zero, max_eq_left hT] using hshort
+  obtain ⟨U, hu, hd⟩ := hp.exists_eq_forall_mem_Icc_hasDerivWithinAt₀
+  exact ⟨U, hu, hd⟩
+
+end FHTLocalODE
+
+#print axioms FHTLocalODE.linear_local_exists
+
+namespace FHTTimeGrowth
+
+-- V3 §3: each time derivative of a solution of U'=A U is a
+-- differential-polynomial coefficient times U. Prove the recursion
+-- rather than assuming the time-derivative formula.
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+
+theorem time_derivative_step (U B A dB : ℝ → E) (t : ℝ)
+    (hU : HasDerivAt U (A t*U t) t)
+    (hB : HasDerivAt B (dB t) t) :
+    HasDerivAt (fun x => B x*U x) ((dB t+B t*A t)*U t) t := by
+  convert hB.mul hU using 1 <;> simp only [Pi.mul_apply] <;> noncomm_ring
+
+-- Explicit polynomial growth rule for the recursive coefficients.
+theorem coefficient_growth (B dB A : E) (C D F k : ℝ) (n : ℕ)
+    (hk : 1 ≤ k) (hC : 0 ≤ C) (hD : 0 ≤ D) (hF : 0 ≤ F)
+    (hb : ‖B‖ ≤ C*k^n) (hd : ‖dB‖ ≤ D*k^n) (ha : ‖A‖ ≤ F*k) :
+    ‖dB+B*A‖ ≤ (D+C*F)*k^(n+1) := by
+  have hk0 : 0 ≤ k := by linarith
+  have hpow : 0 ≤ k^n := pow_nonneg hk0 _
+  calc
+    ‖dB+B*A‖ ≤ ‖dB‖+‖B*A‖ := norm_add_le _ _
+    _ ≤ D*k^n+(C*k^n)*(F*k) := by
+      apply add_le_add hd
+      exact (norm_mul_le _ _).trans (mul_le_mul hb ha (norm_nonneg _) (mul_nonneg hC hpow))
+    _ ≤ D*k^(n+1)+(C*k^n)*(F*k) := by
+      apply add_le_add_right
+      rw [pow_succ]
+      nlinarith [mul_nonneg (mul_nonneg hD hpow) (sub_nonneg.mpr hk)]
+    _ = _ := by rw [pow_succ]; ring
+
+end FHTTimeGrowth
+
+#print axioms FHTTimeGrowth.time_derivative_step
+#print axioms FHTTimeGrowth.coefficient_growth
+
+namespace FHTConcreteShell
+open MeasureTheory Set
+open scoped ENNReal
+
+-- Derivative bounds on a shell give a quantitative inequality between
+-- any two points of the shell. The smaller interval is constructed here.
+theorem shell_slope (phi dphi : ℝ → ℝ) (K m M x y : ℝ)
+    (hx : x ∈ Icc K (2*K)) (hy : y ∈ Icc K (2*K)) (hxy : x < y)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), m ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ M) :
+    m*(y-x) ≤ phi y-phi x ∧ phi y-phi x ≤ M*(y-x) := by
+  have hsub : Icc x y ⊆ Icc K (2*K) := fun _ ht => ⟨hx.1.trans ht.1, ht.2.trans hy.2⟩
+  have hsub' : Ioo x y ⊆ Ioo K (2*K) := fun _ ht => ⟨lt_of_le_of_lt hx.1 ht.1, lt_of_lt_of_le ht.2 hy.2⟩
+  exact FHTBridge.phase_slope phi dphi x y m M hxy (hc.mono hsub)
+    (fun t ht => hd t (hsub' ht)) (fun t ht => hl t (hsub' ht)) (fun t ht => hh t (hsub' ht))
+
+-- Every preimage of a resonance band, intersected with the shell, lies
+-- in an interval of length at most 8 eta/m. Using a chosen point rather
+-- than the exact interval endpoints loses a harmless factor of two.
+theorem band_cover (phi dphi : ℝ → ℝ) (K m M c eta : ℝ)
+    (hm : 0 < m) (he : 0 ≤ eta)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), m ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ M) :
+    ∃ z : ℝ, {k : ℝ | k ∈ Icc K (2*K) ∧ |phi k-c| ≤ 2*eta} ⊆
+      Icc (z-4*eta/m) (z+4*eta/m) := by
+  let B : Set ℝ := {k | k ∈ Icc K (2*K) ∧ |phi k-c| ≤ 2*eta}
+  have hD : 0 ≤ 4*eta/m := by positivity
+  by_cases hB : B.Nonempty
+  · obtain ⟨z, hz⟩ := hB
+    refine ⟨z, ?_⟩
+    intro k hk
+    have hle : ∀ x y : ℝ, x ∈ B → y ∈ B → x < y → y-x ≤ 4*eta/m := by
+      intro x y hx hy hxy
+      have hx' : x ∈ Icc K (2*K) ∧ |phi x-c| ≤ 2*eta := hx
+      have hy' : y ∈ Icc K (2*K) ∧ |phi y-c| ≤ 2*eta := hy
+      have hs := (shell_slope phi dphi K m M x y hx'.1 hy'.1 hxy hc hd hl hh).1
+      have h := FHTClosure.phase_interval_length x y (phi x) (phi y) c (2*eta) m hm hx'.2 hy'.2 hs
+      convert h using 1 <;> ring
+    rcases lt_trichotomy k z with h | h | h
+    · have h1 := hle k z hk hz h
+      exact ⟨by linarith, by linarith⟩
+    · subst k
+      exact ⟨by linarith, by linarith⟩
+    · have h1 := hle z k hz hk h
+      exact ⟨by linarith, by linarith⟩
+  · refine ⟨0, ?_⟩
+    intro k hk
+    exact (hB ⟨k, hk⟩).elim
+
+-- The actual small-sine set on a real shell has bounded radial measure.
+-- The covering and its finite cardinality are derived, not hypotheses.
+theorem radial_resonance_length (phi dphi : ℝ → ℝ) (K m M a b eta : ℝ)
+    (hm : 0 < m) (he : 0 ≤ eta) (hab : a ≤ b)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), m ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ M)
+    (himage : ∀ k ∈ Icc K (2*K), phi k ∈ Icc a b) :
+    (volume : Measure ℝ).real {k | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta} ≤
+      ((b-a+4*eta)/Real.pi+1)*(8*eta/m) := by
+  classical
+  let J : Finset ℤ := Finset.Icc ⌈(a-2*eta)/Real.pi⌉ ⌊(b+2*eta)/Real.pi⌋
+  let S : Set ℝ := {k | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta}
+  let D : ℝ := 4*eta/m
+  have hD : 0 ≤ D := by dsimp [D]; positivity
+  have hb : ∀ j : J, ∃ z : ℝ, {k : ℝ | k ∈ Icc K (2*K) ∧ |phi k-(j : ℤ)*Real.pi| ≤ 2*eta} ⊆ Icc (z-D) (z+D) := by
+    intro j
+    exact band_cover phi dphi K m M ((j : ℤ) * Real.pi) eta hm he hc hd hl hh
+  choose z hz using hb
+  have hcover : S ⊆ ⋃ j : J, Icc (z j-D) (z j+D) := by
+    intro k hk
+    have hk' : k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta := hk
+    obtain ⟨j, hj, hdist⟩ := FHTResonanceConcrete.bounded_centres (phi k) a b eta
+      (himage k hk'.1).1 (himage k hk'.1).2 hk'.2
+    exact mem_iUnion.mpr ⟨⟨j, hj⟩, hz ⟨j, hj⟩ ⟨hk'.1, hdist⟩⟩
+  have hv : volume S ≤ (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) := by
+    calc
+      volume S ≤ volume (⋃ j : J, Icc (z j-D) (z j+D)) := measure_mono hcover
+      _ ≤ ∑' j : J, volume (Icc (z j-D) (z j+D)) := measure_iUnion_le _
+      _ = _ := by
+        simp only [Real.volume_Icc, show ∀ j : J, z j+D-(z j-D) = 2*D from fun j => by ring]
+        simp [tsum_fintype]
+  have hr := ENNReal.toReal_mono (show (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) ≠ ⊤ from by finiteness) hv
+  have hr' : volume.real S ≤ (J.card : ℝ)*(2*D) := by
+    simpa [measureReal_def, ENNReal.toReal_mul, ENNReal.toReal_ofReal (show 0 ≤ 2*D by positivity)] using hr
+  have hcount : (J.card : ℝ) ≤ (b-a+4*eta)/Real.pi+1 := FHTPhaseCount.centre_count a b eta hab he
+  calc
+    volume.real S ≤ (J.card : ℝ)*(2*D) := hr'
+    _ ≤ ((b-a+4*eta)/Real.pi+1)*(2*D) := mul_le_mul_of_nonneg_right hcount (by positivity)
+    _ = _ := by dsimp [D]; ring
+
+-- Combine the derived radial length and actual 3D Lebesgue Jacobian.
+-- The phase hypotheses are exactly the estimates still to be derived
+-- from the concrete normalized adiabatic diagonalization.
+theorem resonance_volume (phi dphi : ℝ → ℝ) (K m M a b eta : ℝ)
+    (hK : 0 < K) (hm : 0 < m) (he : 0 ≤ eta) (hab : a ≤ b)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), m ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ M)
+    (himage : ∀ k ∈ Icc K (2*K), phi k ∈ Icc a b)
+    (hS : MeasurableSet {k : ℝ | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta}) :
+    (volume : Measure FHTRadial.Momentum3).real
+      {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phi ‖x‖)| ≤ eta} ≤
+      3*(volume : Measure FHTRadial.Momentum3).real (Metric.ball 0 1) *
+        ((2*K)^2 * (((b-a+4*eta)/Real.pi+1)*(8*eta/m))) := by
+  let S : Set ℝ := {k | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta}
+  have hsub : S ⊆ Icc K (2*K) := fun _ hx => hx.1
+  have hr := FHTRadial.radial_measure_bound S K hK hS hsub
+  have hl' := radial_resonance_length phi dphi K m M a b eta hm he hab hc hd hl hh himage
+  exact hr.trans (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hl' (by positivity)) (by positivity))
+
+end FHTConcreteShell
+
+#print axioms FHTConcreteShell.shell_slope
+#print axioms FHTConcreteShell.band_cover
+#print axioms FHTConcreteShell.radial_resonance_length
+#print axioms FHTConcreteShell.resonance_volume
+
+namespace FHTConcreteShell
+open MeasureTheory Set
+
+-- V3 §3: the three-dimensional resonance estimate in the phase-derivative
+-- regime of the manuscript. The phase range and centre count are derived
+-- from those derivative bounds; the radial cover is not assumed.
+theorem resonance_volume_shell (phi dphi : ℝ → ℝ) (K T eta : ℝ)
+    (hK : 0 < K) (hT : 0 < T) (he : 0 ≤ eta) (he1 : eta ≤ 1/2)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), T/2 ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ 2*T)
+    (hS : MeasurableSet {k : ℝ | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta}) :
+    (volume : Measure FHTRadial.Momentum3).real
+      {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phi ‖x‖)| ≤ eta} ≤
+      3*(volume : Measure FHTRadial.Momentum3).real (Metric.ball 0 1) *
+        ((2*K)^2 * ((2*T*K/Real.pi+3)*(16*eta/T))) := by
+  have hK2 : K < 2*K := by linarith
+  have hx : K ∈ Icc K (2*K) := ⟨le_rfl, hK2.le⟩
+  have hy : 2*K ∈ Icc K (2*K) := ⟨hK2.le, le_rfl⟩
+  have hs := shell_slope phi dphi K (T/2) (2*T) K (2*K) hx hy hK2 hc hd hl hh
+  have hab : phi K ≤ phi (2*K) := by
+    have h := hs.1
+    have hpos : 0 ≤ (T/2)*(2*K-K) := by positivity
+    linarith
+  have hw : phi (2*K)-phi K ≤ 2*T*K := by
+    calc
+      _ ≤ 2*T*(2*K-K) := hs.2
+      _ = _ := by ring
+  have himage : ∀ k ∈ Icc K (2*K), phi k ∈ Icc (phi K) (phi (2*K)) := by
+    intro k hk
+    constructor
+    · rcases lt_or_eq_of_le hk.1 with h | h
+      · have hs' := (shell_slope phi dphi K (T/2) (2*T) K k hx hk h hc hd hl hh).1
+        have hpos : 0 ≤ (T/2)*(k-K) := mul_nonneg (by positivity) (sub_nonneg.mpr hk.1)
+        linarith
+      · rw [← h]
+    · rcases lt_or_eq_of_le hk.2 with h | h
+      · have hs' := (shell_slope phi dphi K (T/2) (2*T) k (2*K) hk hy h hc hd hl hh).1
+        have hpos : 0 ≤ (T/2)*(2*K-k) := mul_nonneg (by positivity) (sub_nonneg.mpr hk.2)
+        linarith
+      · rw [h]
+  have hv := resonance_volume phi dphi K (T/2) (2*T) (phi K) (phi (2*K)) eta
+    hK (by positivity) he hab hc hd hl hh himage hS
+  have hpi : 1 ≤ Real.pi := by linarith [Real.pi_gt_three]
+  have h1 : (phi (2*K)-phi K+4*eta)/Real.pi ≤ (2*T*K+2)/Real.pi :=
+    div_le_div_of_nonneg_right (by linarith) Real.pi_pos.le
+  have h2 : (2:ℝ)/Real.pi ≤ 2 := (div_le_iff₀ Real.pi_pos).2 (by linarith)
+  rw [add_div] at h1
+  have hcount : (phi (2*K)-phi K+4*eta)/Real.pi+1 ≤ 2*T*K/Real.pi+3 := by linarith
+  have hfactor : 8*eta/(T/2) = 16*eta/T := by ring
+  rw [hfactor] at hv
+  exact hv.trans (mul_le_mul_of_nonneg_left
+    (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hcount (by positivity)) (by positivity))
+    (by positivity))
+
+end FHTConcreteShell
+
+#print axioms FHTConcreteShell.resonance_volume_shell
