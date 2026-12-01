@@ -1,6 +1,8 @@
 import Mathlib.Tactic
 import Mathlib.Data.Real.Basic
 
+noncomputable section
+
 set_option maxHeartbeats 0
 set_option maxRecDepth 4096
 set_option linter.unusedVariables false
