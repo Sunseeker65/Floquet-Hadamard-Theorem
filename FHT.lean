@@ -1272,3 +1272,98 @@ end FHTAnalytic
 #print axioms FHTAnalytic.integral_shell_sum
 #print axioms FHTAnalytic.summable_shell_majorant
 #print axioms FHTAnalytic.weighted_sequence_bound
+
+namespace FHTRegularity
+open MeasureTheory Filter
+open scoped ENNReal BigOperators Topology
+
+-- The following results assemble conditional analytic bridges; they do not
+-- assert the existence of the Dirac propagator or the Hadamard wavefront set.
+
+theorem periodic_covariance {A : Type*} [Ring A]
+    (U V : ℝ → A) (P M Mi : A) (T : ℝ)
+    (hU : ∀ t, U (t+T) = U t*M)
+    (hV : ∀ t, V (t+T) = Mi*V t)
+    (hc : M*P=P*M) (hi : M*Mi=1) (t s : ℝ) :
+    U (t+T)*P*V (s+T)=U t*P*V s := by
+  rw [hU, hV]
+  calc
+    _ = U t*(M*P)*Mi*V s := by noncomm_ring
+    _ = U t*(P*M)*Mi*V s := by rw [hc]
+    _ = U t*P*(M*Mi)*V s := by noncomm_ring
+    _ = U t*P*V s := by rw [hi, mul_one]
+
+-- The same fixed selection works at the scalar and nonscalar monodromy.
+theorem selection_unit (x y z d qx qy qz : ℝ)
+    (hq : qx^2+qy^2+qz^2=1) :
+    let r := x^2+y^2+z^2
+    FHTProjector.selected r d x qx ^ 2 +
+      FHTProjector.selected r d y qy ^ 2 +
+      FHTProjector.selected r d z qz ^ 2 = 1 := by
+  dsimp only
+  by_cases h : 0 < x^2+y^2+z^2
+  · exact FHTProjector.selected_axis_unit x y z d qx qy qz h
+  · have hz : x^2+y^2+z^2=0 := by nlinarith [sq_nonneg x, sq_nonneg y, sq_nonneg z]
+    simpa only [hz, FHTProjector.selected_zero] using hq
+
+theorem selection_idempotent (x y z d qx qy qz : ℝ)
+    (hq : qx^2+qy^2+qz^2=1) :
+    let r := x^2+y^2+z^2
+    let P := FHTProjector.proj (FHTProjector.selected r d x qx)
+      (FHTProjector.selected r d y qy) (FHTProjector.selected r d z qz)
+    P*P=P := by
+  dsimp only
+  apply FHTProjector.proj_idempotent
+  exact selection_unit x y z d qx qy qz hq
+
+-- Actual weighted Lebesgue integral, with shell bounds as explicit hypotheses.
+theorem all_weighted_integrals {X : Type*} [MeasurableSpace X]
+    (μ : Measure X) (shell : ℕ → Measure X) (f : ℕ → X → ℝ≥0∞)
+    (b : ℕ → ℕ → ℝ≥0∞) (hμ : μ = Measure.sum shell)
+    (h : ∀ s n, (∫⁻ x, f s x ∂(shell n)) ≤ b s n)
+    (hb : ∀ s, (∑' n, b s n) ≠ ⊤) :
+    ∀ s, (∫⁻ x, f s x ∂μ) ≠ ⊤ := by
+  intro s
+  rw [hμ]
+  exact FHTAnalytic.integral_shell_sum shell (f s) (b s) (h s) (hb s)
+
+-- Uniformly bounded derivative families may be integrated, rather than
+-- simply postulating differentiation under the integral sign.
+theorem integral_derivative {X : Type*} [MeasurableSpace X]
+    {μ : Measure X} (f df : ℝ → X → ℂ) (b : X → ℝ)
+    (t : ℝ) (s : Set ℝ) (hs : s ∈ 𝓝 t)
+    (hm : ∀ᶠ u in 𝓝 t, AEStronglyMeasurable (f u) μ)
+    (hi : Integrable (f t) μ) (hdm : AEStronglyMeasurable (df t) μ)
+    (hbound : ∀ᵐ a ∂μ, ∀ u ∈ s, ‖df u a‖ ≤ b a)
+    (hb : Integrable b μ)
+    (hd : ∀ᵐ a ∂μ, ∀ u ∈ s, HasDerivAt (fun v => f v a) (df u a) u) :
+    HasDerivAt (fun u => ∫ a, f u a ∂μ) (∫ a, df t a ∂μ) t := by
+  exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le hs hm hi hdm hbound hb hd).2
+
+-- Smoothness of a series on a normed real space, under summable bounds
+-- for every derivative. The actual Floquet kernel bounds remain to be proved.
+theorem smooth_series {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+    (f : ℕ → X → ℂ) (b : ℕ → ℕ → ℝ)
+    (hf : ∀ i, ContDiff ℝ ⊤ (f i)) (hb : ∀ k, Summable (b k))
+    (hd : ∀ k i x, ‖iteratedFDeriv ℝ k (f i) x‖ ≤ b k i) :
+    ContDiff ℝ ⊤ (fun x => ∑' i, f i x) := by
+  exact contDiff_tsum hf (fun k _ => hb k) (fun k i x _ => hd k i x)
+
+-- The countable intersection needed for all truncation orders on the torus.
+theorem torus_exceptional_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : ℕ → ℕ → Set X) (b : ℕ → ℕ → ℝ≥0∞)
+    (h : ∀ j n, μ (S j n) ≤ b j n) (hb : ∀ j, (∑' n, b j n) ≠ ⊤) :
+    μ (⋃ j, Filter.limsup (S j) atTop) = 0 := by
+  apply FHTAnalytic.simultaneous_null
+  intro j
+  exact ne_of_lt ((ENNReal.tsum_le_tsum (h j)).trans_lt (lt_top_iff_ne_top.mpr (hb j)))
+
+end FHTRegularity
+
+#print axioms FHTRegularity.periodic_covariance
+#print axioms FHTRegularity.selection_unit
+#print axioms FHTRegularity.selection_idempotent
+#print axioms FHTRegularity.all_weighted_integrals
+#print axioms FHTRegularity.integral_derivative
+#print axioms FHTRegularity.smooth_series
+#print axioms FHTRegularity.torus_exceptional_null
