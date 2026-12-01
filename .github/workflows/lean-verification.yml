@@ -24,26 +24,30 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          lake env lean FHT.lean 2>&1 | tee lean-verification.log
+          export FHT_LOG="lean-verification-116-${GITHUB_SHA:0:7}.log"
+          printf 'Commit: %s\nExpected theorem reports: 116\n' "$GITHUB_SHA" > "$FHT_LOG"
+          lake env lean FHT.lean 2>&1 | tee -a "$FHT_LOG"
           python3 - <<'PY'
-          import re
+          import os, re
           from pathlib import Path
-          log = Path('lean-verification.log').read_text()
-          expected = set(re.findall(r'^#print axioms (FHT\.\w+)$', Path('FHT.lean').read_text(), re.M))
+          log = Path(os.environ['FHT_LOG']).read_text()
+          expected = set(re.findall(r'^#print axioms (FHT\w*\.\w+)$', Path('FHT.lean').read_text(), re.M))
           allowed = {'propext', 'Classical.choice', 'Quot.sound'}
           checked = set()
-          for name, deps in re.findall(r"'(FHT\.\w+)' depends on axioms:\s*\[([^\]]*)\]", log):
+          for name, deps in re.findall(r"'(FHT\w*\.\w+)' depends on axioms:\s*\[([^\]]*)\]", log):
               actual = {s.strip() for s in deps.split(',') if s.strip()}
               assert actual <= allowed, (name, actual - allowed)
               checked.add(name)
-          checked.update(re.findall(r"'(FHT\.\w+)' does not depend on any axioms", log))
-          assert len(expected) == 26 and checked == expected, (expected - checked, checked - expected)
-          print('All 26 theorem dependency reports accepted.')
+          checked.update(re.findall(r"'(FHT\w*\.\w+)' does not depend on any axioms", log))
+          assert len(expected) == 116 and checked == expected, (len(expected), len(checked), expected - checked, checked - expected)
+          with Path(os.environ['FHT_LOG']).open('a') as out:
+              out.write('\nAll 116 theorem dependency reports accepted.\n')
+          print('All 116 theorem dependency reports accepted.')
           PY
       - name: Archive Lean log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lean-verification-log
-          path: lean-verification.log
+          name: lean-verification-116-${{ github.sha }}
+          path: lean-verification-116-*.log
           if-no-files-found: ignore
