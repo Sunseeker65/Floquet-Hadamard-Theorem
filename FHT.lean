@@ -8,6 +8,7 @@ noncomputable section
 set_option maxHeartbeats 0
 set_option maxRecDepth 4096
 set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
 
 namespace FHT
 
@@ -705,7 +706,7 @@ theorem proj_trace_one (x y z : ℝ) :
 
 theorem proj_hermitian_entries (x y z : ℝ) (i j : Fin 2) :
     star (proj x y z j i) = proj x y z i j := by
-  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [proj]
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [proj] <;> ring
 
 theorem aligned_commutes (a x y z c : ℝ) :
     mono a x y z * proj (c*x) (c*y) (c*z) =
@@ -840,7 +841,7 @@ theorem rise_from_monomial (q : ℝ) (j : ℕ) :
   have h : 2*(j:ℝ)+2 ≠ 0 := by positivity
   unfold rise
   field_simp
-  <;> ring
+  all_goals ring
 
 def base (q D ν : ℝ) : ℕ → Coeff
   | 0 => seed
@@ -911,7 +912,9 @@ theorem triangular_span (B : ℕ → Coeff) (n : ℕ)
       intro j hj
       have hj' := Finset.mem_range.mp hj
       simp [show j ≠ n by omega]
-    rw [hs, if_pos rfl, ← hc i]
+    rw [hs]
+    change f i = (∑ j ∈ Finset.range n, c j * B j i) + (if n = n then a else c n) * B n i
+    rw [if_pos rfl, ← hc i]
     change f i = f i - a * B n i + a * B n i
     ring
 
@@ -931,7 +934,7 @@ theorem driven_expansion (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) :
     change (base q D ν (n+1) +
       ∑ j ∈ Finset.range n, c (j+1) • base q D ν (j+1)) + c 0 • seed = _
     simp only [base]
-    <;> abel
+    abel
 
 theorem driven_top (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) :
     driven q D ν n c n = FHTProgress.lead q n := by
@@ -948,7 +951,7 @@ theorem termination_necessary (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ)
     (h : driven q D ν n c = 0) :
     ∃ j : ℕ, j < n ∧ q*((j:ℝ)+1)^2 = 1 := by
   apply (FHTProgress.lead_zero_iff q n).mp
-  rw [← driven_top q D ν n c, h] <;> rfl
+  simpa [h] using (driven_top q D ν n c).symm
 
 theorem termination_exists (D ν : ℝ) (n : ℕ) :
     ∃ c : ℕ → ℝ, driven (1/((n:ℝ)+1)^2) D ν (n+1) c = 0 := by
