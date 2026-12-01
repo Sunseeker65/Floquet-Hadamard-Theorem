@@ -1154,3 +1154,121 @@ end FHTDuhamel
 #print axioms FHTDuhamel.norm_transport
 #print axioms FHTDuhamel.transported_integral_bound
 #print axioms FHTDuhamel.inverse_power_transfer
+
+namespace FHTAnalytic
+open MeasureTheory Filter
+open scoped ENNReal BigOperators
+
+-- Operator estimates in a normed algebra, without assuming a spectral theorem.
+theorem conjugation_contract {A : Type*} [NormedRing A]
+    (u v x : A) (hu : ‖u‖ ≤ 1) (hv : ‖v‖ ≤ 1) :
+    ‖u*x*v‖ ≤ ‖x‖ := by
+  calc
+    ‖u*x*v‖ ≤ ‖u*x‖ * ‖v‖ := norm_mul_le _ _
+    _ ≤ (‖u‖ * ‖x‖) * ‖v‖ := mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
+    _ ≤ ‖x‖ * ‖v‖ := by
+      apply mul_le_mul_of_nonneg_right _ (norm_nonneg _)
+      simpa using mul_le_mul_of_nonneg_right hu (norm_nonneg x)
+    _ ≤ ‖x‖ := by simpa using mul_le_mul_of_nonneg_left hv (norm_nonneg x)
+
+theorem resolvent_identity {A : Type*} [Ring A] (a b r s : A)
+    (hr : r*a = 1) (hs : b*s = 1) : r-s = r*(b-a)*s := by
+  rw [mul_sub, sub_mul, mul_assoc r b s, hs, mul_one, hr, one_mul]
+
+theorem resolvent_difference_bound {A : Type*} [NormedRing A]
+    (a b r s : A) (hr : r*a = 1) (hs : b*s = 1) :
+    ‖r-s‖ ≤ ‖r‖ * ‖b-a‖ * ‖s‖ := by
+  rw [resolvent_identity a b r s hr hs]
+  exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg s))
+
+theorem comparison_triangle {E : Type*} [NormedAddCommGroup E]
+    (p q r : E) : ‖p-r‖ ≤ ‖p-q‖ + ‖q-r‖ := by
+  calc
+    ‖p-r‖ = ‖(p-q)+(q-r)‖ := by congr 1; abel
+    _ ≤ _ := norm_add_le _ _
+
+theorem nearest_transfer {E : Type*} [NormedAddCommGroup E]
+    (p candidate ref approx : E) (a b : ℝ)
+    (hmin : ‖p-ref‖ ≤ ‖candidate-ref‖)
+    (h1 : ‖candidate-approx‖ ≤ a) (h2 : ‖approx-ref‖ ≤ b) :
+    ‖p-ref‖ ≤ a+b :=
+  hmin.trans ((comparison_triangle candidate approx ref).trans (add_le_add h1 h2))
+
+-- Countable measure bounds and actual lower Lebesgue integrals.
+theorem union_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : ℕ → Set X) (b : ℕ → ℝ≥0∞) (h : ∀ n, μ (S n) ≤ b n) :
+    μ (⋃ n, S n) ≤ ∑' n, b n := by
+  exact (measure_iUnion_le S).trans (ENNReal.tsum_le_tsum h)
+
+theorem null_limsup {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : ℕ → Set X) (b : ℕ → ℝ≥0∞) (h : ∀ n, μ (S n) ≤ b n)
+    (hb : (∑' n, b n) ≠ ⊤) : μ (Filter.limsup S atTop) = 0 := by
+  apply measure_limsup_atTop_eq_zero
+  exact ne_of_lt ((ENNReal.tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
+
+theorem simultaneous_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : ℕ → ℕ → Set X) (h : ∀ j, (∑' n, μ (S j n)) ≠ ⊤) :
+    μ (⋃ j, Filter.limsup (S j) atTop) = 0 := by
+  apply le_antisymm _ bot_le
+  calc
+    μ (⋃ j, Filter.limsup (S j) atTop) ≤ ∑' j, μ (Filter.limsup (S j) atTop) := measure_iUnion_le _
+    _ = 0 := by
+      have hz : ∀ j, μ (Filter.limsup (S j) atTop) = 0 := fun j => measure_limsup_atTop_eq_zero (h j)
+      simp [hz]
+
+theorem integral_constant_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (f : X → ℝ≥0∞) (C : ℝ≥0∞) (h : ∀ x, f x ≤ C) :
+    (∫⁻ x, f x ∂μ) ≤ C * μ Set.univ := by
+  simpa only [lintegral_const] using (lintegral_mono (μ := μ) (g := fun _ => C) h)
+
+theorem integral_finite_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (f : X → ℝ≥0∞) (C : ℝ≥0∞) (h : ∀ x, f x ≤ C)
+    (hc : C ≠ ⊤) (hm : μ Set.univ ≠ ⊤) : (∫⁻ x, f x ∂μ) ≠ ⊤ := by
+  exact ne_of_lt ((integral_constant_bound μ f C h).trans_lt
+    (lt_top_iff_ne_top.mpr (ENNReal.mul_ne_top hc hm)))
+
+theorem integral_two_regions {X : Type*} [MeasurableSpace X]
+    (μ ν : Measure X) (f : X → ℝ≥0∞) (a b : ℝ≥0∞)
+    (ha : (∫⁻ x, f x ∂μ) ≤ a) (hb : (∫⁻ x, f x ∂ν) ≤ b) :
+    (∫⁻ x, f x ∂(μ+ν)) ≤ a+b := by
+  rw [lintegral_add_measure]
+  exact add_le_add ha hb
+
+theorem integral_shell_sum {X : Type*} [MeasurableSpace X]
+    (μ : ℕ → Measure X) (f : X → ℝ≥0∞) (b : ℕ → ℝ≥0∞)
+    (h : ∀ n, (∫⁻ x, f x ∂(μ n)) ≤ b n) (hb : (∑' n, b n) ≠ ⊤) :
+    (∫⁻ x, f x ∂(Measure.sum μ)) ≠ ⊤ := by
+  rw [lintegral_sum_measure]
+  exact ne_of_lt ((ENNReal.tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
+
+-- Dyadic majorant: genuine infinite series, not just finite partial sums.
+theorem summable_shell_majorant (a : ℕ → ℝ) (C D r t : ℝ)
+    (hr : 0 ≤ r) (hr1 : r < 1) (ht : 0 ≤ t) (ht1 : t < 1)
+    (ha : ∀ n, 0 ≤ a n) (hb : ∀ n, a n ≤ C*r^n+D*t^n) : Summable a := by
+  have hs := ((summable_geometric_of_lt_one hr hr1).mul_left C).add
+    ((summable_geometric_of_lt_one ht ht1).mul_left D)
+  exact hs.of_nonneg_of_le ha hb
+
+theorem weighted_sequence_bound (a b w : ℕ → ℝ)
+    (hw : ∀ n, 0 ≤ w n) (ha : ∀ n, 0 ≤ a n)
+    (hab : ∀ n, a n ≤ b n) (hs : Summable (fun n => w n*b n)) :
+    Summable (fun n => w n*a n) := by
+  exact hs.of_nonneg_of_le (fun n => mul_nonneg (hw n) (ha n))
+    (fun n => mul_le_mul_of_nonneg_left (hab n) (hw n))
+
+end FHTAnalytic
+
+#print axioms FHTAnalytic.conjugation_contract
+#print axioms FHTAnalytic.resolvent_identity
+#print axioms FHTAnalytic.resolvent_difference_bound
+#print axioms FHTAnalytic.comparison_triangle
+#print axioms FHTAnalytic.nearest_transfer
+#print axioms FHTAnalytic.union_bound
+#print axioms FHTAnalytic.null_limsup
+#print axioms FHTAnalytic.simultaneous_null
+#print axioms FHTAnalytic.integral_constant_bound
+#print axioms FHTAnalytic.integral_finite_bound
+#print axioms FHTAnalytic.integral_two_regions
+#print axioms FHTAnalytic.integral_shell_sum
+#print axioms FHTAnalytic.summable_shell_majorant
+#print axioms FHTAnalytic.weighted_sequence_bound
