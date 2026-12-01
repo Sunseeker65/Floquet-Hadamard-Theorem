@@ -1,3 +1,4 @@
+import Mathlib
 import Mathlib.Tactic
 import Mathlib.Data.Real.Basic
 import Mathlib.Data.Real.Sqrt
@@ -668,3 +669,483 @@ end FHTShell
 #print axioms FHTShell.weighted_split
 #print axioms FHTShell.inverse_gap_bound
 #print axioms FHTShell.squared_gap_stability
+
+/- Phase 5: actual complex matrix projectors and measurable scalar selection.
+   The input coefficients are assumed measurable; deriving them from the
+   evolution and proving the operator norm and Hadamard claims remain open. -/
+namespace FHTProjector
+
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unnecessarySeqFocus false
+
+abbrev Mat := Matrix (Fin 2) (Fin 2) ℂ
+
+def proj (x y z : ℝ) : Mat := fun i j =>
+  if i = 0 then
+    if j = 0 then ⟨(1+z)/2, 0⟩ else ⟨x/2, -y/2⟩
+  else if j = 0 then ⟨x/2, y/2⟩ else ⟨(1-z)/2, 0⟩
+
+def mono (a x y z : ℝ) : Mat := fun i j =>
+  if i = 0 then
+    if j = 0 then ⟨a, -z⟩ else ⟨-y, -x⟩
+  else if j = 0 then ⟨y, -x⟩ else ⟨a, z⟩
+
+theorem proj_idempotent (x y z : ℝ) (h : x^2+y^2+z^2=1) :
+    proj x y z * proj x y z = proj x y z := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [proj, Matrix.mul_apply, Fin.sum_univ_two, Complex.add_re,
+      Complex.add_im, Complex.mul_re, Complex.mul_im] <;> nlinarith [h]
+
+theorem proj_trace_one (x y z : ℝ) :
+    proj x y z 0 0 + proj x y z 1 1 = 1 := by
+  apply Complex.ext <;> simp [proj, Complex.add_re, Complex.add_im] <;> ring
+
+theorem proj_hermitian_entries (x y z : ℝ) (i j : Fin 2) :
+    star (proj x y z j i) = proj x y z i j := by
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [proj]
+
+theorem aligned_commutes (a x y z c : ℝ) :
+    mono a x y z * proj (c*x) (c*y) (c*z) =
+      proj (c*x) (c*y) (c*z) * mono a x y z := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [proj, mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.add_re,
+      Complex.add_im, Complex.mul_re, Complex.mul_im] <;> ring
+
+theorem scalar_commutes (a x y z : ℝ) :
+    mono a 0 0 0 * proj x y z = proj x y z * mono a 0 0 0 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [proj, mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.add_re,
+      Complex.add_im, Complex.mul_re, Complex.mul_im] <;> ring
+
+theorem normalized_axis (x y z : ℝ) (h : 0 < x^2+y^2+z^2) :
+    (x / Real.sqrt (x^2+y^2+z^2))^2 +
+    (y / Real.sqrt (x^2+y^2+z^2))^2 +
+    (z / Real.sqrt (x^2+y^2+z^2))^2 = 1 := by
+  have hs := Real.sq_sqrt (le_of_lt h)
+  have hn : Real.sqrt (x^2+y^2+z^2) ≠ 0 := ne_of_gt (Real.sqrt_pos.2 h)
+  field_simp <;> nlinarith [hs]
+
+def factor (r d : ℝ) : ℝ :=
+  if 0 ≤ d then 1 / Real.sqrt r else -(1 / Real.sqrt r)
+
+def selected (r d b q : ℝ) : ℝ :=
+  if r = 0 then q else factor r d * b
+
+theorem factor_sq (r d : ℝ) (hr : 0 < r) : factor r d ^ 2 * r = 1 := by
+  have hs := Real.sq_sqrt (le_of_lt hr)
+  have hn : Real.sqrt r ≠ 0 := ne_of_gt (Real.sqrt_pos.2 hr)
+  unfold factor
+  split <;> field_simp <;> nlinarith [hs]
+
+theorem selected_axis_unit (x y z d qx qy qz : ℝ)
+    (h : 0 < x^2+y^2+z^2) :
+    let r := x^2+y^2+z^2
+    selected r d x qx ^ 2 + selected r d y qy ^ 2 + selected r d z qz ^ 2 = 1 := by
+  dsimp only
+  simp only [selected, if_neg (ne_of_gt h)]
+  calc
+    _ = factor (x^2+y^2+z^2) d ^ 2 * (x^2+y^2+z^2) := by ring
+    _ = 1 := factor_sq _ _ h
+
+theorem selected_axis_commutes (a x y z d qx qy qz : ℝ)
+    (h : 0 < x^2+y^2+z^2) :
+    let r := x^2+y^2+z^2
+    let P := proj (selected r d x qx) (selected r d y qy) (selected r d z qz)
+    mono a x y z * P = P * mono a x y z := by
+  dsimp only
+  simp only [selected, if_neg (ne_of_gt h)]
+  exact aligned_commutes _ _ _ _ _
+
+theorem selected_zero (d b q : ℝ) : selected 0 d b q = q := by
+  simp [selected]
+
+theorem measurable_factor {α : Type*} [MeasurableSpace α]
+    (r d : α → ℝ) (hr : Measurable r) (hd : Measurable d) :
+    Measurable (fun t => factor (r t) (d t)) := by
+  have hs : Measurable (fun t => Real.sqrt (r t)) := Real.continuous_sqrt.measurable.comp hr
+  have hv : Measurable (fun t => 1 / Real.sqrt (r t)) := measurable_const.div hs
+  exact Measurable.ite (measurableSet_le measurable_const hd) hv hv.neg
+
+theorem measurable_selected {α : Type*} [MeasurableSpace α]
+    (r d b q : α → ℝ) (hr : Measurable r) (hd : Measurable d)
+    (hb : Measurable b) (hq : Measurable q) :
+    Measurable (fun t => selected (r t) (d t) (b t) (q t)) := by
+  exact Measurable.ite (hr (measurableSet_singleton 0)) hq
+    ((measurable_factor r d hr hd).mul hb)
+
+theorem measurable_bloch_coordinate {α : Type*} [MeasurableSpace α]
+    (x y z qx qy qz : α → ℝ)
+    (hx : Measurable x) (hy : Measurable y) (hz : Measurable z)
+    (hqx : Measurable qx) (hqy : Measurable qy) (hqz : Measurable qz) :
+    Measurable (fun t => selected (x t^2+y t^2+z t^2)
+      (x t*qx t+y t*qy t+z t*qz t) (x t) (qx t)) := by
+  exact measurable_selected _ _ _ _ (((hx.pow_const 2).add (hy.pow_const 2)).add (hz.pow_const 2))
+    (((hx.mul hqx).add (hy.mul hqy)).add (hz.mul hqz)) hx hqx
+
+end FHTProjector
+
+#print axioms FHTProjector.proj_idempotent
+#print axioms FHTProjector.proj_trace_one
+#print axioms FHTProjector.proj_hermitian_entries
+#print axioms FHTProjector.aligned_commutes
+#print axioms FHTProjector.scalar_commutes
+#print axioms FHTProjector.normalized_axis
+#print axioms FHTProjector.factor_sq
+#print axioms FHTProjector.selected_axis_unit
+#print axioms FHTProjector.selected_axis_commutes
+#print axioms FHTProjector.selected_zero
+#print axioms FHTProjector.measurable_factor
+#print axioms FHTProjector.measurable_selected
+#print axioms FHTProjector.measurable_bloch_coordinate
+
+/- Package A. Coefficient-space termination for the actual odd-degree
+   recurrence, formal adiabatic coefficient identities, and the continuous
+   integral estimate used in Duhamel. The ODE construction, symbol estimates
+   and derivation of the interaction-picture differential equation remain open. -/
+namespace FHTTermination
+open scoped BigOperators
+
+abbrev Coeff := ℕ → ℝ
+
+def seed : Coeff := fun i => if i = 0 then 1 else 0
+
+def rise (q : ℝ) (j : ℕ) : ℝ :=
+  ((2*(j:ℝ)+1)/(2*(j:ℝ)+2)) * (q*((j:ℝ)+1)^2-1)
+
+def mid (ν : ℝ) (i : ℕ) : ℝ := ν*(2*(i:ℝ)+1)^2/4
+
+def low (D : ℝ) (i : ℕ) : ℝ := -D*(2*(i:ℝ)+3)*(2*(i:ℝ)+2)/4
+
+def step (q D ν : ℝ) : Coeff →ₗ[ℝ] Coeff where
+  toFun f i := (match i with | 0 => 0 | j+1 => rise q j * f j) +
+    mid ν i * f i + low D i * f (i+1)
+  map_add' f g := by
+    funext i
+    cases i <;> simp [Pi.add_apply] <;> ring
+  map_smul' c f := by
+    funext i
+    cases i <;> simp [Pi.smul_apply, smul_eq_mul] <;> ring
+
+theorem rise_from_monomial (q : ℝ) (j : ℕ) :
+    rise q j = -(2*(j:ℝ)+1)/(2*(j:ℝ)+2) +
+      q*(2*(j:ℝ)+1)*(2*(j:ℝ)+2)/4 := by
+  have hj : 0 ≤ (j:ℝ) := Nat.cast_nonneg j
+  have h : 2*(j:ℝ)+2 ≠ 0 := by positivity
+  unfold rise
+  field_simp
+  <;> ring
+
+def base (q D ν : ℝ) : ℕ → Coeff
+  | 0 => seed
+  | n+1 => step q D ν (base q D ν n)
+
+theorem step_support (q D ν : ℝ) (f : Coeff) (n : ℕ)
+    (hf : ∀ i, n < i → f i = 0) (i : ℕ) (hi : n+1 < i) :
+    step q D ν f i = 0 := by
+  cases i with
+  | zero => omega
+  | succ i =>
+    change rise q i*f i + mid ν (i+1)*f (i+1) + low D (i+1)*f (i+1+1) = 0
+    rw [hf i (by omega), hf (i+1) (by omega), hf (i+1+1) (by omega)]
+    simp
+
+theorem base_support (q D ν : ℝ) (n i : ℕ) (h : n < i) :
+    base q D ν n i = 0 := by
+  induction n generalizing i with
+  | zero => simp [base, seed, show i ≠ 0 by omega]
+  | succ n ih =>
+    exact step_support q D ν (base q D ν n) n ih i h
+
+theorem base_diagonal (q D ν : ℝ) (n : ℕ) :
+    base q D ν n n = FHTProgress.lead q n := by
+  induction n with
+  | zero => simp [base, seed, FHTProgress.lead]
+  | succ n ih =>
+    change rise q n * base q D ν n n + mid ν (n+1)*base q D ν n (n+1) +
+      low D (n+1)*base q D ν n (n+1+1) = FHTProgress.lead q (n+1)
+    rw [base_support q D ν n (n+1) (by omega),
+      base_support q D ν n (n+1+1) (by omega), ih, FHTProgress.lead_step]
+    simp [rise]
+
+-- Elimination of the highest remaining odd coefficient; no finite-dimensional
+-- basis theorem is assumed. The triangular basis spans every supported vector.
+theorem triangular_span (B : ℕ → Coeff) (n : ℕ)
+    (hB : ∀ j i, j < i → B j i = 0)
+    (hd : ∀ j, j < n → B j j ≠ 0)
+    (f : Coeff) (hf : ∀ i, n ≤ i → f i = 0) :
+    ∃ c : ℕ → ℝ, ∀ i, f i = ∑ j ∈ Finset.range n, c j * B j i := by
+  induction n generalizing f with
+  | zero =>
+    refine ⟨fun _ => 0, ?_⟩
+    intro i
+    simp [hf i (Nat.zero_le i)]
+  | succ n ih =>
+    let a := f n / B n n
+    have ha : a * B n n = f n := by
+      dsimp [a]
+      exact div_mul_cancel₀ _ (hd n (by omega))
+    let g : Coeff := fun i => f i - a * B n i
+    have hg : ∀ i, n ≤ i → g i = 0 := by
+      intro i hi
+      by_cases he : i = n
+      · subst i
+        change f n - a * B n n = 0
+        rw [ha, sub_self]
+      · change f i - a * B n i = 0
+        rw [hf i (by omega), hB n i (by omega)]
+        simp
+    obtain ⟨c, hc⟩ := ih (fun j hj => hd j (by omega)) g hg
+    refine ⟨fun j => if j = n then a else c j, ?_⟩
+    intro i
+    rw [Finset.sum_range_succ]
+    have hs : (∑ j ∈ Finset.range n, (if j = n then a else c j) * B j i) =
+        ∑ j ∈ Finset.range n, c j * B j i := by
+      apply Finset.sum_congr rfl
+      intro j hj
+      have hj' := Finset.mem_range.mp hj
+      simp [show j ≠ n by omega]
+    rw [hs, if_pos rfl, ← hc i]
+    change f i = f i - a * B n i + a * B n i
+    ring
+
+-- c 0 is the most recent integration constant, c 1 the preceding one, etc.
+def driven (q D ν : ℝ) : ℕ → (ℕ → ℝ) → Coeff
+  | 0, _ => seed
+  | n+1, c => step q D ν (driven q D ν n (fun j => c (j+1))) + c 0 • seed
+
+theorem driven_expansion (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) :
+    driven q D ν n c = base q D ν n +
+      ∑ j ∈ Finset.range n, c j • base q D ν j := by
+  induction n generalizing c with
+  | zero => simp [driven, base]
+  | succ n ih =>
+    rw [driven, ih, map_add, map_sum, Finset.sum_range_succ']
+    simp only [map_smul]
+    change (base q D ν (n+1) +
+      ∑ j ∈ Finset.range n, c (j+1) • base q D ν (j+1)) + c 0 • seed = _
+    simp only [base]
+    <;> abel
+
+theorem driven_top (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) :
+    driven q D ν n c n = FHTProgress.lead q n := by
+  rw [driven_expansion]
+  change base q D ν n n + (∑ j ∈ Finset.range n, c j • base q D ν j) n = _
+  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+  have hz : (∑ j ∈ Finset.range n, c j * base q D ν j n) = 0 := by
+    apply Finset.sum_eq_zero
+    intro j hj
+    rw [base_support q D ν j n (Finset.mem_range.mp hj), mul_zero]
+  rw [hz, add_zero, base_diagonal]
+
+theorem termination_necessary (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ)
+    (h : driven q D ν n c = 0) :
+    ∃ j : ℕ, j < n ∧ q*((j:ℝ)+1)^2 = 1 := by
+  apply (FHTProgress.lead_zero_iff q n).mp
+  rw [← driven_top q D ν n c, h] <;> rfl
+
+theorem termination_exists (D ν : ℝ) (n : ℕ) :
+    ∃ c : ℕ → ℝ, driven (1/((n:ℝ)+1)^2) D ν (n+1) c = 0 := by
+  let q : ℝ := 1/((n:ℝ)+1)^2
+  let B := base q D ν
+  have hd : ∀ j, j < n+1 → B j j ≠ 0 := by
+    intro j hj
+    change base q D ν j j ≠ 0
+    rw [base_diagonal]
+    exact FHTProgress.lead_before_quantized_index j n (by omega)
+  have hf : ∀ i, n+1 ≤ i → -B (n+1) i = 0 := by
+    intro i hi
+    by_cases he : i = n+1
+    · subst i
+      change -base q D ν (n+1) (n+1) = 0
+      rw [base_diagonal]
+      simp [q, FHTProgress.lead_at_quantized_index]
+    · change -base q D ν (n+1) i = 0
+      rw [base_support q D ν (n+1) i (by omega), neg_zero]
+  obtain ⟨c, hc⟩ := triangular_span B (n+1)
+    (fun j i h => base_support q D ν j i h) hd (fun i => -B (n+1) i) hf
+  refine ⟨c, ?_⟩
+  change driven q D ν (n+1) c = 0
+  rw [driven_expansion]
+  funext i
+  change base q D ν (n+1) i + (∑ j ∈ Finset.range (n+1), c j • base q D ν j) i = 0
+  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+  change B (n+1) i + (∑ j ∈ Finset.range (n+1), c j * B j i) = 0
+  rw [← hc i]
+  exact add_neg_cancel _
+
+end FHTTermination
+
+#print axioms FHTTermination.rise_from_monomial
+#print axioms FHTTermination.step_support
+#print axioms FHTTermination.base_support
+#print axioms FHTTermination.base_diagonal
+#print axioms FHTTermination.triangular_span
+#print axioms FHTTermination.driven_expansion
+#print axioms FHTTermination.driven_top
+#print axioms FHTTermination.termination_necessary
+#print axioms FHTTermination.termination_exists
+
+namespace FHTAdiabatic
+open scoped BigOperators
+
+-- The transverse coefficient at inverse-momentum order j is determined
+-- uniquely by the current derivative and the current longitudinal component.
+theorem transverse_iff (m z dx dy x y : ℝ) :
+    (dx + 2*y = 0 ∧ dy + 2*m*z - 2*x = 0) ↔
+      (x = (dy+2*m*z)/2 ∧ y = -dx/2) := by
+  constructor <;> intro h <;> constructor <;> linarith [h.1, h.2]
+
+theorem norm_coefficient_iff (S z : ℝ) :
+    2*z+S = 0 ↔ z = -S/2 := by
+  constructor <;> intro h <;> linarith
+
+theorem bloch_residual_dot (m k x y z dx dy dz : ℝ) :
+    x*(dx+2*k*y)+y*(dy-2*k*x+2*m*z)+z*(dz-2*m*y) =
+      x*dx+y*dy+z*dz := by ring
+
+-- Formal coefficient of n · r at order j: the leading vector is e3 and
+-- all residual coefficients of smaller order vanish.
+theorem longitudinal_from_convolution
+    (x y z rx ry rz : ℕ → ℝ) (j : ℕ)
+    (hx : x 0 = 0) (hy : y 0 = 0) (hz : z 0 = 1)
+    (hprev : ∀ i, i < j → rx i = 0 ∧ ry i = 0 ∧ rz i = 0)
+    (hconv : (∑ l ∈ Finset.range (j+1),
+      (x l*rx (j-l)+y l*ry (j-l)+z l*rz (j-l))) = 0) : rz j = 0 := by
+  rw [Finset.sum_range_succ'] at hconv
+  have hs : (∑ l ∈ Finset.range j,
+      (x (l+1)*rx (j-(l+1))+y (l+1)*ry (j-(l+1))+z (l+1)*rz (j-(l+1)))) = 0 := by
+    apply Finset.sum_eq_zero
+    intro l hl
+    have hlt := Finset.mem_range.mp hl
+    obtain ⟨h1,h2,h3⟩ := hprev (j-(l+1)) (by omega)
+    simp [h1,h2,h3]
+  simpa [hs, hx, hy, hz] using hconv
+
+-- Coefficient-level compatibility, when the dot-residual convolution is zero.
+theorem all_components_at_order
+    (m : ℝ) (x y z dx dy dz : ℕ → ℝ) (j : ℕ)
+    (hx : x 0 = 0) (hy : y 0 = 0) (hz : z 0 = 1)
+    (ht : ∀ i, i ≤ j → x (i+1) = (dy i+2*m*z i)/2 ∧ y (i+1) = -dx i/2)
+    (hp : ∀ i, i < j → dz i-2*m*y i = 0)
+    (hc : (∑ l ∈ Finset.range (j+1),
+      (x l*(dx (j-l)+2*y (j-l+1)) +
+       y l*(dy (j-l)+2*m*z (j-l)-2*x (j-l+1)) +
+       z l*(dz (j-l)-2*m*y (j-l)))) = 0) :
+    dx j+2*y (j+1) = 0 ∧ dy j+2*m*z j-2*x (j+1) = 0 ∧ dz j-2*m*y j = 0 := by
+  have hj := (transverse_iff m (z j) (dx j) (dy j) (x (j+1)) (y (j+1))).mpr (ht j le_rfl)
+  refine ⟨hj.1, hj.2, ?_⟩
+  apply longitudinal_from_convolution x y z
+    (fun i => dx i+2*y (i+1)) (fun i => dy i+2*m*z i-2*x (i+1))
+    (fun i => dz i-2*m*y i) j hx hy hz _ hc
+  intro i hi
+  have h := (transverse_iff m (z i) (dx i) (dy i) (x (i+1)) (y (i+1))).mpr (ht i (le_of_lt hi))
+  exact ⟨h.1,h.2,hp i hi⟩
+
+-- Actual chain rule behind the pointwise Bloch norm identity.
+theorem norm_square_derivative (x y z : ℝ → ℝ) (t dx dy dz : ℝ)
+    (hx : HasDerivAt x dx t) (hy : HasDerivAt y dy t) (hz : HasDerivAt z dz t) :
+    HasDerivAt (fun u => x u^2+y u^2+z u^2)
+      (2*(x t*dx+y t*dy+z t*dz)) t := by
+  have h := ((hx.mul hx).add (hy.mul hy)).add (hz.mul hz)
+  have he : (fun u => x u^2+y u^2+z u^2) =
+      (fun u => x u*x u+y u*y u+z u*z u) := by
+    funext u
+    ring
+  rw [he]
+  convert h using 1 <;> ring
+
+theorem exact_bloch_norm_derivative (x y z m : ℝ → ℝ) (t k : ℝ)
+    (hx : HasDerivAt x (-2*k*y t) t)
+    (hy : HasDerivAt y (2*k*x t-2*m t*z t) t)
+    (hz : HasDerivAt z (2*m t*y t) t) :
+    HasDerivAt (fun u => x u^2+y u^2+z u^2) 0 t := by
+  convert norm_square_derivative x y z t _ _ _ hx hy hz using 1 <;> ring
+
+theorem normalized_residual_algebra (x y z dx dy dz r dr : ℝ)
+    (hr : r ≠ 0) (hn : r^2=x^2+y^2+z^2)
+    (hd : r*dr=x*dx+y*dy+z*dz) :
+    (x/r)*((dx*r-x*dr)/r^2)+(y/r)*((dy*r-y*dr)/r^2)+
+      (z/r)*((dz*r-z*dr)/r^2) = 0 := by
+  calc
+    _ = (r*(x*dx+y*dy+z*dz)-dr*(x^2+y^2+z^2))/r^3 := by
+      field_simp [hr] <;> ring
+    _ = 0 := by rw [← hd, ← hn]; ring
+
+end FHTAdiabatic
+
+#print axioms FHTAdiabatic.transverse_iff
+#print axioms FHTAdiabatic.norm_coefficient_iff
+#print axioms FHTAdiabatic.bloch_residual_dot
+#print axioms FHTAdiabatic.longitudinal_from_convolution
+#print axioms FHTAdiabatic.all_components_at_order
+#print axioms FHTAdiabatic.norm_square_derivative
+#print axioms FHTAdiabatic.exact_bloch_norm_derivative
+#print axioms FHTAdiabatic.normalized_residual_algebra
+
+namespace FHTDuhamel
+open MeasureTheory
+
+-- Genuine Banach-valued integral and FTC bound, conditional on the
+-- interaction-picture derivative identity and the uniform residual bound.
+theorem integral_uniform {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f : ℝ → E) (a b C : ℝ) (hab : a ≤ b)
+    (h : ∀ t ∈ Set.uIoc a b, ‖f t‖ ≤ C) :
+    ‖∫ t in a..b, f t‖ ≤ C*(b-a) := by
+  simpa [abs_of_nonneg (sub_nonneg.mpr hab)] using
+    (intervalIntegral.norm_integral_le_of_norm_le_const h)
+
+theorem derivative_error_bound {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [CompleteSpace E]
+    (X R : ℝ → E) (a b C : ℝ) (hab : a ≤ b)
+    (hd : ∀ t ∈ Set.uIcc a b, HasDerivAt X (R t) t)
+    (hi : IntervalIntegrable R volume a b)
+    (hR : ∀ t ∈ Set.uIoc a b, ‖R t‖ ≤ C) :
+    ‖X b-X a‖ ≤ C*(b-a) := by
+  rw [← intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi]
+  exact integral_uniform R a b C hab hR
+
+theorem zero_initial_error {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [CompleteSpace E]
+    (X R : ℝ → E) (a b C : ℝ) (hab : a ≤ b) (h0 : X a = 0)
+    (hd : ∀ t ∈ Set.uIcc a b, HasDerivAt X (R t) t)
+    (hi : IntervalIntegrable R volume a b)
+    (hR : ∀ t ∈ Set.uIoc a b, ‖R t‖ ≤ C) :
+    ‖X b‖ ≤ C*(b-a) := by
+  simpa [h0] using derivative_error_bound X R a b C hab hd hi hR
+
+theorem norm_transport {E : Type*} [NormedAddCommGroup E]
+    (L R : E → E) (e : E) (hL : ∀ x, ‖L x‖ ≤ ‖x‖)
+    (hR : ∀ x, ‖R x‖ ≤ ‖x‖) : ‖L (R e)‖ ≤ ‖e‖ :=
+  (hL (R e)).trans (hR e)
+
+theorem transported_integral_bound {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] (L R : ℝ → E → E) (e : ℝ → E) (a b C : ℝ)
+    (hab : a ≤ b) (hL : ∀ t x, ‖L t x‖ ≤ ‖x‖)
+    (hR : ∀ t x, ‖R t x‖ ≤ ‖x‖)
+    (he : ∀ t ∈ Set.uIoc a b, ‖e t‖ ≤ C) :
+    ‖∫ t in a..b, L t (R t (e t))‖ ≤ C*(b-a) := by
+  apply integral_uniform _ a b C hab
+  intro t ht
+  exact (norm_transport (L t) (R t) (e t) (hL t) (hR t)).trans (he t ht)
+
+theorem inverse_power_transfer (k C T : ℝ) (N : ℕ)
+    (e : ℝ) (h : e ≤ C/k^N*T) : e ≤ (T*C)/k^N := by
+  calc
+    e ≤ C/k^N*T := h
+    _ = (T*C)/k^N := by ring
+
+end FHTDuhamel
+
+#print axioms FHTDuhamel.integral_uniform
+#print axioms FHTDuhamel.derivative_error_bound
+#print axioms FHTDuhamel.zero_initial_error
+#print axioms FHTDuhamel.norm_transport
+#print axioms FHTDuhamel.transported_integral_bound
+#print axioms FHTDuhamel.inverse_power_transfer

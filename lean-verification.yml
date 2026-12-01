@@ -24,11 +24,13 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          lake env lean FHT.lean 2>&1 | tee lean-verification.log
+          export FHT_LOG="lean-verification-102-${GITHUB_SHA:0:7}.log"
+          printf 'Commit: %s\nExpected theorem reports: 102\n' "$GITHUB_SHA" > "$FHT_LOG"
+          lake env lean FHT.lean 2>&1 | tee -a "$FHT_LOG"
           python3 - <<'PY'
-          import re
+          import os, re
           from pathlib import Path
-          log = Path('lean-verification.log').read_text()
+          log = Path(os.environ['FHT_LOG']).read_text()
           expected = set(re.findall(r'^#print axioms (FHT\w*\.\w+)$', Path('FHT.lean').read_text(), re.M))
           allowed = {'propext', 'Classical.choice', 'Quot.sound'}
           checked = set()
@@ -37,15 +39,15 @@ jobs:
               assert actual <= allowed, (name, actual - allowed)
               checked.add(name)
           checked.update(re.findall(r"'(FHT\w*\.\w+)' does not depend on any axioms", log))
-          assert len(expected) == 79 and checked == expected, (expected - checked, checked - expected)
-          with Path('lean-verification.log').open('a') as out:
-              out.write('\nAll 79 theorem dependency reports accepted.\n')
-          print('All 79 theorem dependency reports accepted.')
+          assert len(expected) == 102 and checked == expected, (expected - checked, checked - expected)
+          with Path(os.environ['FHT_LOG']).open('a') as out:
+              out.write('\nAll 102 theorem dependency reports accepted.\n')
+          print('All 102 theorem dependency reports accepted.')
           PY
       - name: Archive Lean log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lean-verification-log
-          path: lean-verification.log
+          name: lean-verification-102-${{ github.sha }}
+          path: lean-verification-102-*.log
           if-no-files-found: ignore
