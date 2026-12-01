@@ -1514,6 +1514,7 @@ theorem moments_from_weights (f : V → ℂ)
   intro n
   apply (h n).mono' ((continuous_norm.pow n).aestronglyMeasurable.mul hm.norm)
   filter_upwards with k
+  change ‖(‖k‖ ^ n * ‖f k‖ : ℝ)‖ ≤ (1 + ‖k‖) ^ n * ‖f k‖
   rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (pow_nonneg (norm_nonneg k) n) (norm_nonneg _))]
   exact mul_le_mul_of_nonneg_right
     (pow_le_pow_left₀ (norm_nonneg k) (by linarith) n) (norm_nonneg _)
@@ -1568,3 +1569,100 @@ end FHTFourier
 #print axioms FHTFourier.spatial_inverse_smooth
 #print axioms FHTFourier.weighted_integrable_of_lintegral
 #print axioms FHTFourier.spatial_smooth_from_shells
+
+namespace FHTBridge
+open MeasureTheory
+open scoped ENNReal BigOperators
+
+-- V3, Theorem 1: derive the inverse-phase slope estimate from derivatives.
+theorem phase_slope (phi dphi : ℝ → ℝ) (a b m M : ℝ) (hab : a < b)
+    (hc : ContinuousOn phi (Set.Icc a b))
+    (hd : ∀ x ∈ Set.Ioo a b, HasDerivAt phi (dphi x) x)
+    (hlo : ∀ x ∈ Set.Ioo a b, m ≤ dphi x)
+    (hhi : ∀ x ∈ Set.Ioo a b, dphi x ≤ M) :
+    m*(b-a) ≤ phi b-phi a ∧ phi b-phi a ≤ M*(b-a) := by
+  obtain ⟨c, hc', he⟩ := exists_hasDerivAt_eq_slope phi dphi hab hc hd
+  have hl := hlo c hc'
+  have hu := hhi c hc'
+  rw [he] at hl hu
+  exact ⟨(le_div_iff₀ (sub_pos.mpr hab)).mp hl,
+    (div_le_iff₀ (sub_pos.mpr hab)).mp hu⟩
+
+-- Inverse resonance interval diameter, with no slope bound postulated.
+theorem phase_band_diameter (phi dphi : ℝ → ℝ) (a b c eta m M : ℝ)
+    (hab : a < b) (hm : 0 < m)
+    (hc : ContinuousOn phi (Set.Icc a b))
+    (hd : ∀ x ∈ Set.Ioo a b, HasDerivAt phi (dphi x) x)
+    (hlo : ∀ x ∈ Set.Ioo a b, m ≤ dphi x)
+    (hhi : ∀ x ∈ Set.Ioo a b, dphi x ≤ M)
+    (ha : |phi a-c| ≤ eta) (hb : |phi b-c| ≤ eta) : b-a ≤ 2*eta/m := by
+  exact FHTClosure.phase_interval_length a b (phi a) (phi b) c eta m hm ha hb
+    (phase_slope phi dphi a b m M hab hc hd hlo hhi).1
+
+-- Actual finite interval union; the covering itself remains an obligation.
+theorem finite_interval_measure (n : ℕ) (S : Set ℝ) (a b : Fin n → ℝ)
+    (L : ℝ≥0∞) (hS : S ⊆ ⋃ i, Set.Icc (a i) (b i))
+    (hL : ∀ i, ENNReal.ofReal (b i-a i) ≤ L) : volume S ≤ (n : ℝ≥0∞)*L := by
+  calc
+    volume S ≤ volume (⋃ i, Set.Icc (a i) (b i)) := measure_mono hS
+    _ ≤ ∑' i, volume (Set.Icc (a i) (b i)) := measure_iUnion_le _
+    _ ≤ ∑' _ : Fin n, L := ENNReal.tsum_le_tsum (fun i => by rw [Real.volume_Icc]; exact hL i)
+    _ = _ := by simp [tsum_fintype]
+
+-- Differentiate the interaction-picture product, rather than assume its
+-- derivative identity. A and B are inverse/evolution generators supplied
+-- by the eventual concrete ODE construction.
+theorem interaction_derivative {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+    (L X R : ℝ → E) (t : ℝ) (A B e : E)
+    (hL : HasDerivAt L (L t*A) t)
+    (hX : HasDerivAt X (-(A*X t)+X t*B+e) t)
+    (hR : HasDerivAt R (-(B*R t)) t) :
+    HasDerivAt (fun u => L u*X u*R u) (L t*e*R t) t := by
+  convert (hL.mul hX).mul hR using 1 <;> noncomm_ring
+
+-- V3 equation (4), an actual lower Lebesgue integral over a shell,
+-- splitting good and bad regions. Bounds apply only on their own regions.
+theorem shell_split_pointwise {X : Type*} [MeasurableSpace X]
+    (mu : Measure X) (S : Set X) (hS : MeasurableSet S)
+    (f : X → ℝ≥0∞) (a b A B : ℝ≥0∞)
+    (ha : ∀ x ∈ S, f x ≤ a) (hb : ∀ x ∈ Sᶜ, f x ≤ b)
+    (hA : mu S ≤ A) (hB : mu Sᶜ ≤ B) :
+    (∫⁻ x, f x ∂mu) ≤ a*A+b*B := by
+  apply FHTClosure.split_error_integral mu S hS f a b A B
+  · calc
+      (∫⁻ x, f x ∂(mu.restrict S)) ≤ ∫⁻ _x, a ∂(mu.restrict S) :=
+        lintegral_mono_ae ((ae_restrict_mem hS).mono fun x hx => ha x hx)
+      _ = a*mu S := by rw [lintegral_const, Measure.restrict_apply MeasurableSet.univ, Set.univ_inter]
+      _ ≤ a*A := mul_le_mul_right hA a
+  · calc
+      (∫⁻ x, f x ∂(mu.restrict Sᶜ)) ≤ ∫⁻ _x, b ∂(mu.restrict Sᶜ) :=
+        lintegral_mono_ae ((ae_restrict_mem hS.compl).mono fun x hx => hb x hx)
+      _ = b*mu Sᶜ := by rw [lintegral_const, Measure.restrict_apply MeasurableSet.univ, Set.univ_inter]
+      _ ≤ b*B := mul_le_mul_right hB b
+
+-- Combine the actual region estimates over all shells. The shell measures
+-- and summable majorants are explicitly supplied, not claimed derived.
+theorem weighted_split_shells {X : Type*} [MeasurableSpace X]
+    (mu : Measure X) (shell : ℕ → Measure X) (S : ℕ → ℕ → Set X)
+    (f : ℕ → X → ℝ≥0∞) (a b A B : ℕ → ℕ → ℝ≥0∞)
+    (hmu : mu = Measure.sum shell)
+    (hS : ∀ s n, MeasurableSet (S s n))
+    (ha : ∀ s n x, x ∈ S s n → f s x ≤ a s n)
+    (hb : ∀ s n x, x ∈ (S s n)ᶜ → f s x ≤ b s n)
+    (hA : ∀ s n, shell n (S s n) ≤ A s n)
+    (hB : ∀ s n, shell n (S s n)ᶜ ≤ B s n)
+    (hsum : ∀ s, (∑' n, (a s n*A s n+b s n*B s n)) ≠ ⊤) :
+    ∀ s, (∫⁻ x, f s x ∂mu) ≠ ⊤ := by
+  exact FHTRegularity.all_weighted_integrals mu shell f
+    (fun s n => a s n*A s n+b s n*B s n) hmu
+    (fun s n => shell_split_pointwise (shell n) (S s n) (hS s n) (f s)
+      (a s n) (b s n) (A s n) (B s n) (ha s n) (hb s n) (hA s n) (hB s n)) hsum
+
+end FHTBridge
+
+#print axioms FHTBridge.phase_slope
+#print axioms FHTBridge.phase_band_diameter
+#print axioms FHTBridge.finite_interval_measure
+#print axioms FHTBridge.interaction_derivative
+#print axioms FHTBridge.shell_split_pointwise
+#print axioms FHTBridge.weighted_split_shells
