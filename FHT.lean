@@ -1338,16 +1338,24 @@ theorem integral_derivative {X : Type*} [MeasurableSpace X]
     (hb : Integrable b μ)
     (hd : ∀ᵐ a ∂μ, ∀ u ∈ s, HasDerivAt (fun v => f v a) (df u a) u) :
     HasDerivAt (fun u => ∫ a, f u a ∂μ) (∫ a, df t a ∂μ) t := by
-  exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le hs hm hi hdm hbound hb hd).2
+  obtain ⟨ε, hε, hsub⟩ := Metric.mem_nhds_iff.mp hs
+  have hbound' : ∀ᵐ a ∂μ, ∀ u ∈ Metric.ball t ε, ‖df u a‖ ≤ b a :=
+    hbound.mono (fun a ha u hu => ha u (hsub hu))
+  have hd' : ∀ᵐ a ∂μ, ∀ u ∈ Metric.ball t ε,
+      HasDerivAt (fun v => f v a) (df u a) u :=
+    hd.mono (fun a ha u hu => ha u (hsub hu))
+  exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le
+    (𝕜 := ℝ) (F := f) (F' := df) hε hm hi hdm hbound' hb hd').2
 
 -- Smoothness of a series on a normed real space, under summable bounds
 -- for every derivative. The actual Floquet kernel bounds remain to be proved.
 theorem smooth_series {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
     (f : ℕ → X → ℂ) (b : ℕ → ℕ → ℝ)
-    (hf : ∀ i, ContDiff ℝ ⊤ (f i)) (hb : ∀ k, Summable (b k))
+    (hf : ∀ i, ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (f i))
+    (hb : ∀ k, Summable (b k))
     (hd : ∀ k i x, ‖iteratedFDeriv ℝ k (f i) x‖ ≤ b k i) :
-    ContDiff ℝ ⊤ (fun x => ∑' i, f i x) := by
-  exact contDiff_tsum hf (fun k _ => hb k) (fun k i x _ => hd k i x)
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x => ∑' i, f i x) := by
+  exact contDiff_tsum (N := (⊤ : ENat)) hf (fun k _ => hb k) (fun k i x _ => hd k i x)
 
 -- The countable intersection needed for all truncation orders on the torus.
 theorem torus_exceptional_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
@@ -1367,3 +1375,122 @@ end FHTRegularity
 #print axioms FHTRegularity.integral_derivative
 #print axioms FHTRegularity.smooth_series
 #print axioms FHTRegularity.torus_exceptional_null
+
+namespace FHTClosure
+open MeasureTheory Filter
+open scoped ENNReal BigOperators
+
+-- Exact SU(2) inverse, and hence unitarity in entrywise form.
+theorem mono_inverse (a x y z : ℝ) (h : a^2+x^2+y^2+z^2=1) :
+    FHTProjector.mono a x y z * FHTProjector.mono a (-x) (-y) (-z) = 1 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [FHTProjector.mono, Matrix.mul_apply, Matrix.one_apply, Fin.sum_univ_two,
+      Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im] <;> nlinarith [h]
+
+theorem mono_adjoint_entries (a x y z : ℝ) (i j : Fin 2) :
+    star (FHTProjector.mono a x y z j i) = FHTProjector.mono a (-x) (-y) (-z) i j := by
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [FHTProjector.mono] <;> ring
+
+-- Close the commutation proof at scalar monodromy as well.
+theorem selection_commutes (a x y z d qx qy qz : ℝ) :
+    let r := x^2+y^2+z^2
+    let P := FHTProjector.proj (FHTProjector.selected r d x qx)
+      (FHTProjector.selected r d y qy) (FHTProjector.selected r d z qz)
+    FHTProjector.mono a x y z * P = P * FHTProjector.mono a x y z := by
+  dsimp only
+  by_cases h : 0 < x^2+y^2+z^2
+  · exact FHTProjector.selected_axis_commutes a x y z d qx qy qz h
+  · have hx : x = 0 := by nlinarith [sq_nonneg y, sq_nonneg z]
+    have hy : y = 0 := by nlinarith [sq_nonneg x, sq_nonneg z]
+    have hz : z = 0 := by nlinarith [sq_nonneg x, sq_nonneg y]
+    subst x; subst y; subst z
+    exact FHTProjector.scalar_commutes _ _ _ _
+
+-- Direct two-level gap estimate, avoiding contour integration.
+-- z0 is the diagonal monodromy axis and b the transverse magnitude.
+theorem gap_lower (z z0 e g : ℝ) (he : 0 ≤ e) (hg : 0 < g)
+    (h0 : g ≤ |z0|) (hz : |z-z0| ≤ e) (hsmall : e ≤ g/2) : g/2 ≤ |z| := by
+  have ht : |z0| ≤ |z| + |z-z0| := by
+    calc
+      |z0| = |z-(z-z0)| := by congr 1; ring
+      _ ≤ |z| + |z-z0| := abs_sub _ _
+  linarith
+
+theorem axis_radius_lower (z b g : ℝ) (hg : 0 < g) (hz : g/2 ≤ |z|) :
+    g/2 ≤ Real.sqrt (z^2+b^2) := by
+  have hs := Real.sq_sqrt (show 0 ≤ z^2+b^2 by positivity)
+  have ha := sq_abs z
+  have hn := Real.sqrt_nonneg (z^2+b^2)
+  by_contra! h
+  have hp := mul_pos (show 0 < |z|-Real.sqrt (z^2+b^2) by linarith)
+    (show 0 < |z|+Real.sqrt (z^2+b^2) by linarith)
+  nlinarith [sq_nonneg b]
+
+theorem transverse_gap_bound (z b e g : ℝ) (hg : 0 < g)
+    (hz : g/2 ≤ |z|) (hb : |b| ≤ e) :
+    |b| / Real.sqrt (z^2+b^2) ≤ 2*e/g := by
+  have hr := axis_radius_lower z b g hg hz
+  have hp : 0 < Real.sqrt (z^2+b^2) := by linarith
+  have he : 0 ≤ e := (abs_nonneg b).trans hb
+  calc
+    |b| / Real.sqrt (z^2+b^2) ≤ e / Real.sqrt (z^2+b^2) := by
+      exact div_le_div_of_nonneg_right hb (le_of_lt hp)
+    _ ≤ e / (g/2) := by
+      exact div_le_div_of_nonneg_left he (by linarith) hr
+    _ = 2*e/g := by ring
+
+-- Lebesgue measure of an actual covered subset of the real line.
+theorem interval_cover_measure (S : Set ℝ) (a b : ℕ → ℝ)
+    (h : S ⊆ ⋃ n, Set.Icc (a n) (b n)) :
+    volume S ≤ ∑' n, ENNReal.ofReal (b n-a n) := by
+  apply (measure_mono h).trans
+  calc
+    volume (⋃ n, Set.Icc (a n) (b n)) ≤ ∑' n, volume (Set.Icc (a n) (b n)) := measure_iUnion_le _
+    _ = _ := by simp only [Real.volume_Icc]
+
+-- Each inverse phase interval has controlled length if its phase
+-- endpoints are within eta of the same target and slope is bounded below.
+theorem phase_interval_length (a b fa fb c eta m : ℝ)
+    (hm : 0 < m) (ha : |fa-c| ≤ eta) (hb : |fb-c| ≤ eta)
+    (hs : m*(b-a) ≤ fb-fa) : b-a ≤ 2*eta/m := by
+  have h1 := (abs_le.mp ha).1
+  have h2 := (abs_le.mp hb).2
+  exact (le_div_iff₀ hm).2 (by nlinarith)
+
+-- Actual restricted integral: the measure of the bad region enters directly.
+theorem restricted_error_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : Set X) (f : X → ℝ≥0∞) (C B : ℝ≥0∞)
+    (hf : ∀ x, f x ≤ C) (hS : μ S ≤ B) :
+    (∫⁻ x, f x ∂(μ.restrict S)) ≤ C*B := by
+  calc
+    (∫⁻ x, f x ∂(μ.restrict S)) ≤ C * (μ.restrict S) Set.univ :=
+      FHTAnalytic.integral_constant_bound _ _ _ hf
+    _ = C * μ S := by rw [Measure.restrict_apply MeasurableSet.univ, Set.univ_inter]
+    _ ≤ C*B := mul_le_mul_left' hS C
+
+-- Derive the integrated good/bad estimate from the two restricted measures.
+theorem split_error_integral {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : Set X) (hS : MeasurableSet S) (f : X → ℝ≥0∞)
+    (a b A B : ℝ≥0∞)
+    (ha : (∫⁻ x, f x ∂(μ.restrict S)) ≤ a*A)
+    (hb : (∫⁻ x, f x ∂(μ.restrict Sᶜ)) ≤ b*B) :
+    (∫⁻ x, f x ∂μ) ≤ a*A+b*B := by
+  calc
+    (∫⁻ x, f x ∂μ) = ∫⁻ x, f x ∂(μ.restrict S + μ.restrict Sᶜ) := by
+      rw [Measure.restrict_add_restrict_compl hS]
+    _ ≤ _ := FHTAnalytic.integral_two_regions _ _ _ _ _ ha hb
+
+end FHTClosure
+
+#print axioms FHTClosure.mono_inverse
+#print axioms FHTClosure.mono_adjoint_entries
+#print axioms FHTClosure.selection_commutes
+#print axioms FHTClosure.gap_lower
+#print axioms FHTClosure.axis_radius_lower
+#print axioms FHTClosure.transverse_gap_bound
+#print axioms FHTClosure.interval_cover_measure
+#print axioms FHTClosure.phase_interval_length
+#print axioms FHTClosure.restricted_error_bound
+#print axioms FHTClosure.split_error_integral
