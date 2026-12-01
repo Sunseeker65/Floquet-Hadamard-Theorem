@@ -1,0 +1,43 @@
+name: FHT Lean formal verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          build: true
+          build-args: '--wfail'
+          use-mathlib-cache: true
+      - name: Check theorem dependencies
+        shell: bash
+        run: |
+          set -o pipefail
+          lake env lean FHT.lean 2>&1 | tee lean-verification.log
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          log = Path('lean-verification.log').read_text()
+          expected = set(re.findall(r'^#print axioms (FHT\.\w+)$', Path('FHT.lean').read_text(), re.M))
+          allowed = {'propext', 'Classical.choice', 'Quot.sound'}
+          checked = set()
+          for name, deps in re.findall(r"'(FHT\.\w+)' depends on axioms:\s*\[([^\]]*)\]", log):
+              actual = {s.strip() for s in deps.split(',') if s.strip()}
+              assert actual <= allowed, (name, actual - allowed)
+              checked.add(name)
+          checked.update(re.findall(r"'(FHT\.\w+)' does not depend on any axioms", log))
+          assert len(expected) == 26 and checked == expected, (expected - checked, checked - expected)
+          print('All 26 theorem dependency reports accepted.')
+          PY
+      - name: Archive Lean log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lean-verification-log
+          path: lean-verification.log
+          if-no-files-found: ignore
