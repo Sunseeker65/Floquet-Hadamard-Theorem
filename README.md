@@ -1,3 +1,4 @@
+[![FHT computational verification](https://github.com/Sunseeker65/Floquet-Hadamard-Theorem/actions/workflows/verification.yml/badge.svg)](https://github.com/Sunseeker65/Floquet-Hadamard-Theorem/actions/workflows/verification.yml)
 # Floquet–Hadamard Theorem — computational verification
 
 Companion to Stephan U. Breu, *Periodic Hadamard States for Dirac Fields with Homogeneous Periodic Mass*, version 3, 1 December 2026.
