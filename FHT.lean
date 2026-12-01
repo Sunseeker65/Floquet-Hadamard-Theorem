@@ -1494,3 +1494,77 @@ end FHTClosure
 #print axioms FHTClosure.phase_interval_length
 #print axioms FHTClosure.restricted_error_bound
 #print axioms FHTClosure.split_error_integral
+
+namespace FHTFourier
+open MeasureTheory
+open scoped ENNReal FourierTransform
+
+-- Manuscript Theorem 1, equation (2): the spatial Fourier regularity bridge.
+-- These results do not identify the actual evolved Dirac covariance or its
+-- wavefront set. The shell bounds must still be derived for that covariance.
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+  [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V]
+
+-- Convert the paper's (1+|k|)^n moments to the unshifted moments needed
+-- by Mathlib's Fourier differentiability theorem.
+theorem moments_from_weights (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (h : ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖)) :
+    ∀ n : ℕ, Integrable (fun k => ‖k‖^n * ‖f k‖) := by
+  intro n
+  apply (h n).mono' ((continuous_norm.pow n).aestronglyMeasurable.mul hm.norm)
+  filter_upwards with k
+  rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (pow_nonneg (norm_nonneg k) n) (norm_nonneg _))]
+  exact mul_le_mul_of_nonneg_right
+    (pow_le_pow_left₀ (norm_nonneg k) (by linarith) n) (norm_nonneg _)
+
+-- In particular the spatial inverse transform (positive phase) is smooth.
+-- Mathlib uses a negative 2π phase; reversing/scaling the spatial argument
+-- gives the convention in the manuscript, without changing regularity.
+theorem spatial_fourier_smooth (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (h : ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖)) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (𝓕 f) := by
+  exact Real.contDiff_fourier (N := (⊤ : ENat))
+    (fun n _ => moments_from_weights f hm h n)
+
+theorem spatial_inverse_smooth (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (h : ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖)) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : V => (𝓕 f) (-x)) := by
+  exact (spatial_fourier_smooth f hm h).comp (contDiff_id.neg)
+
+-- Derive Bochner integrability of the actual real weighted norms from
+-- finite lower Lebesgue integrals, rather than assuming it independently.
+theorem weighted_integrable_of_lintegral (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (h : ∀ n : ℕ, (∫⁻ k, ENNReal.ofReal ((1+‖k‖)^n * ‖f k‖)) ≠ ⊤) :
+    ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖) := by
+  intro n
+  have hm' : AEStronglyMeasurable (fun k => (1+‖k‖)^n * ‖f k‖) volume :=
+    ((continuous_const.add continuous_norm).pow n).aestronglyMeasurable.mul hm.norm
+  have hn : ∀ k : V, 0 ≤ (1+‖k‖)^n * ‖f k‖ := fun k => by positivity
+  refine ⟨hm', (hasFiniteIntegral_iff_ofReal (Filter.Eventually.of_forall hn)).2 ?_⟩
+  exact lt_top_iff_ne_top.mpr (h n)
+
+-- Compose the shell-integral theorem with the Fourier regularity theorem.
+-- The same multiplier f is used for every weight and every shell.
+theorem spatial_smooth_from_shells (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (shell : ℕ → Measure V) (b : ℕ → ℕ → ℝ≥0∞)
+    (hμ : (volume : Measure V) = Measure.sum shell)
+    (h : ∀ s n : ℕ, (∫⁻ k, ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ∂(shell n)) ≤ b s n)
+    (hb : ∀ s, (∑' n, b s n) ≠ ⊤) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : V => (𝓕 f) (-x)) := by
+  apply spatial_inverse_smooth f hm
+  apply weighted_integrable_of_lintegral f hm
+  exact FHTRegularity.all_weighted_integrals volume shell
+    (fun s k => ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖)) b hμ h hb
+
+end FHTFourier
+
+#print axioms FHTFourier.moments_from_weights
+#print axioms FHTFourier.spatial_fourier_smooth
+#print axioms FHTFourier.spatial_inverse_smooth
+#print axioms FHTFourier.weighted_integrable_of_lintegral
+#print axioms FHTFourier.spatial_smooth_from_shells
