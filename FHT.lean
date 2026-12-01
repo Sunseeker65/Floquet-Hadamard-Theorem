@@ -968,7 +968,9 @@ theorem termination_exists (D ν : ℝ) (n : ℕ) :
     · subst i
       change -base q D ν (n+1) (n+1) = 0
       rw [base_diagonal]
-      simp [q, FHTProgress.lead_at_quantized_index]
+      have hz : FHTProgress.lead q (n+1) = 0 :=
+        FHTProgress.lead_at_quantized_index n
+      rw [hz, neg_zero]
     · change -base q D ν (n+1) i = 0
       rw [base_support q D ν (n+1) i (by omega), neg_zero]
   obtain ⟨c, hc⟩ := triangular_span B (n+1)
