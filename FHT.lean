@@ -3462,7 +3462,10 @@ theorem entries_of_unitary_det_one (U : Mat) (hu : star U * U = 1)
     intro i j
     fin_cases i <;> fin_cases j <;>
       simp [V, Matrix.mul_apply, Fin.sum_univ_two] <;>
-      first | ring | linear_combination hd | linear_combination -hd
+      first
+      | exact hd
+      | simpa only [sub_eq_add_neg, add_comm, mul_comm] using hd
+      | ring
   have he : star U = V := by
     calc
       star U = star U * 1 := by rw [mul_one]
