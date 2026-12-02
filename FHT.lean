@@ -10651,7 +10651,8 @@ theorem integrand_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate 
     ContinuousLinearMap.sum_apply, lift_apply, smul_eq_mul]
   simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, nextIntegrand, next,
     Fin.cases_zero, Fin.cases_succ, integrand, spatialWeight]
-  ring
+  have hidx : (Fin.succ (0 : Fin 4) : Fin 5) = 1 := by decide
+  rw [hidx] <;> ring
 
 -- All partial derivatives are dominated by a finite sum of integrable
 -- majorants, after multiplication by the fixed coordinate lift norms.
