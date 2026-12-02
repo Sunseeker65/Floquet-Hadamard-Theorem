@@ -6396,7 +6396,8 @@ theorem bounded_generator (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, 
     _ ≤ ‖k • generator 1 0‖+‖M t • generator 0 1‖ := norm_add_le _ _
     _ ≤ _ := by
       simp only [norm_smul,Real.norm_eq_abs,NNReal.coe_mk]
-      exact add_le_add_left (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg _)) _
+      exact add_le_add_left (mul_le_mul_of_nonneg_right (hb t)
+        (norm_nonneg (generator 0 1))) (|k| * ‖generator 1 0‖)
 
 -- The existing physical certificate at period zero is used solely as a
 -- container for the nonperiodic bounded auxiliary flow; no periodicity
