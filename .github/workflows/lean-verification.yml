@@ -24,8 +24,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          export FHT_LOG="lean-verification-500-${GITHUB_SHA:0:7}.log"
-          printf 'Commit: %s\nExpected theorem reports: 500\n' "$GITHUB_SHA" > "$FHT_LOG"
+          export FHT_LOG="lean-verification-510-${GITHUB_SHA:0:7}.log"
+          printf 'Commit: %s\nExpected theorem reports: 510\n' "$GITHUB_SHA" > "$FHT_LOG"
           lake env lean FHT.lean 2>&1 | tee -a "$FHT_LOG"
           python3 - <<'PY'
           import os, re
@@ -39,15 +39,15 @@ jobs:
               assert actual <= allowed, (name, actual - allowed)
               checked.add(name)
           checked.update(re.findall(r"'(FHT\w*\.\w+)' does not depend on any axioms", log))
-          assert len(expected) == 500 and checked == expected, (len(expected), len(checked), expected - checked, checked - expected)
+          assert len(expected) == 510 and checked == expected, (len(expected), len(checked), expected - checked, checked - expected)
           with Path(os.environ['FHT_LOG']).open('a') as out:
-              out.write('\nAll 500 theorem dependency reports accepted.\n')
-          print('All 500 theorem dependency reports accepted.')
+              out.write('\nAll 510 theorem dependency reports accepted.\n')
+          print('All 510 theorem dependency reports accepted.')
           PY
       - name: Archive Lean log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lean-verification-500-${{ github.sha }}
-          path: lean-verification-500-*.log
+          name: lean-verification-510-${{ github.sha }}
+          path: lean-verification-510-*.log
           if-no-files-found: ignore
