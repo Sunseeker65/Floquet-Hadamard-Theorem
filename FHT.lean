@@ -10106,7 +10106,7 @@ theorem jet_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T ≠
     rw [generator_linear]
     calc
       _ ≤ ‖k • generator 1 0‖+‖M t • generator 0 1‖ := norm_add_le _ _
-      _ ≤ |k|*a+D*b := by
+      _ ≤ (abs k) * a + D * b := by
         simp only [norm_smul,Real.norm_eq_abs,a,b]
         exact add_le_add le_rfl (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg _))
       _ ≤ (a+D*b)*(1 + |k|) := by
@@ -10444,3 +10444,308 @@ end FHTNMixed
 #print axioms FHTNMixed.amplitude_all_weighted_moments
 #print axioms FHTNMixed.time_mixed_certificate
 #print axioms FHTNMixed.mixed_integrable_majorant
+
+
+/- N stage 2: a single Fourier integral on the five independent variables
+   (t,s,z_1,z_2,z_3). The physical eight-variable kernel is the pullback
+   by (t,x,s,y) ↦ (t,s,x-y). No regularity in momentum is assumed. -/
+namespace FHTNSpacetime
+open FHTLSeries FHTLCompletion FHTMContinuum FHTMResonance FHTMRegularity FHTNMixed
+open MeasureTheory Filter Set
+open scoped Matrix.Norms.L2Operator Topology BigOperators
+
+abbrev X := Fin 5 → ℝ
+abbrev Mat := FHTMResonance.Mat
+
+-- Finite-dimensional evaluation followed by multiplication by a scalar.
+def coord (j : Fin 5) : X →L[ℝ] ℝ := ContinuousLinearMap.proj j
+
+def lift (j : Fin 5) : ℂ →L[ℝ] (X →L[ℝ] ℂ) :=
+  LinearMap.toContinuousLinearMap
+    { toFun := fun z => (coord j).smulRight z
+      map_add' := by intro a b; ext x; simp [smul_add]
+      map_smul' := by intro a b; ext x; simp [smul_comm] }
+
+theorem lift_apply (j : Fin 5) (z : ℂ) (x : X) :
+    lift j z x = (x j : ℂ)*z := by
+  change x j • z = _
+  rfl
+
+def pc (j : Fin 3) : V →L[ℝ] ℝ := EuclideanSpace.proj j
+
+def phaseCoeff (j : Fin 3) (k : V) : ℂ := Complex.I * (pc j k : ℂ)
+
+def phaseArg (k : V) : X →L[ℝ] ℂ :=
+  ∑ j : Fin 3, lift j.succ.succ (phaseCoeff j k)
+
+def phase (k : V) (x : X) : ℂ := Complex.exp (phaseArg k x)
+
+theorem phase_arg_formula (k : V) (x : X) :
+    phaseArg k x = Complex.I * (↑(∑ j : Fin 3, pc j k * x j.succ.succ) : ℂ) := by
+  simp only [phaseArg, ContinuousLinearMap.sum_apply, lift_apply, phaseCoeff, Complex.ofReal_sum,
+    Finset.mul_sum, Complex.ofReal_mul]
+  apply Finset.sum_congr rfl
+  intro j _
+  ring
+
+theorem phase_norm (k : V) (x : X) : ‖phase k x‖ = 1 := by
+  rw [phase, Complex.norm_exp, phase_arg_formula]
+  simp [Complex.mul_re]
+
+theorem phase_measurable (x : X) : Measurable (fun k : V => phase k x) := by
+  have h : Continuous (fun k : V => ∑ j : Fin 3, pc j k * x j.succ.succ) := by
+    exact continuous_finset_sum _ (fun j _ => (pc j).continuous.mul continuous_const)
+  have he : (fun k : V => phase k x) = fun k =>
+      Complex.exp (Complex.I * (↑(∑ j : Fin 3, pc j k * x j.succ.succ) : ℂ)) := by
+    funext k
+    rw [phase, phase_arg_formula]
+  rw [he]
+  exact (Complex.continuous_exp.comp (continuous_const.mul (Complex.ofRealCLM.continuous.comp h))).measurable
+
+-- The real Fréchet derivative of the positive-frequency Fourier character.
+theorem phase_fderiv (k : V) (x : X) :
+    HasFDerivAt (phase k) (∑ j : Fin 3, lift j.succ.succ (phaseCoeff j k * phase k x)) x := by
+  have h := ((Complex.hasDerivAt_exp (phaseArg k x)).hasFDerivAt.restrictScalars ℝ).comp x
+    (phaseArg k).hasFDerivAt
+  convert h using 1
+  ext v
+  simp only [ContinuousLinearMap.sum_apply, lift_apply, ContinuousLinearMap.comp_apply,
+    ContinuousLinearMap.restrictScalars_apply, ContinuousLinearMap.smulRight_apply,
+    ContinuousLinearMap.one_apply, smul_eq_mul, phase, phaseArg]
+  rw [Finset.sum_mul]
+  apply Finset.sum_congr rfl
+  intro j _
+  ring
+
+-- A momentum weight has polynomial growth and is measurable. This class
+-- includes every spatial derivative multiplier, and later the bounded
+-- coefficients of the direction-dependent four-component embedding.
+structure Weight where
+  f : V → ℂ
+  measurable : Measurable f
+  growth : ∃ (C : ℝ) (m : ℕ), 0 ≤ C ∧ ∀ k, ‖f k‖ ≤ C*(1+‖k‖)^m
+
+def unitWeight : Weight where
+  f := fun _ => 1
+  measurable := measurable_const
+  growth := ⟨1,0,by norm_num,by intro k; simp⟩
+
+def spatialWeight (w : Weight) (j : Fin 3) : Weight where
+  f := fun k => w.f k * phaseCoeff j k
+  measurable := w.measurable.mul
+    ((continuous_const.mul (Complex.ofRealCLM.continuous.comp (pc j).continuous)).measurable)
+  growth := by
+    obtain ⟨C,m,hC,h⟩ := w.growth
+    refine ⟨C*‖pc j‖,m+1,mul_nonneg hC (norm_nonneg _),?_⟩
+    intro k
+    have hp : ‖phaseCoeff j k‖ ≤ ‖pc j‖ * ‖k‖ := by
+      rw [phaseCoeff,norm_mul,Complex.norm_I,one_mul,Complex.norm_real]
+      exact (pc j).le_opNorm k
+    calc
+      _ ≤ (C*(1+‖k‖)^m)*(‖pc j‖*‖k‖) := by
+        rw [norm_mul]
+        exact mul_le_mul (h k) hp (norm_nonneg _) (by positivity)
+      _ ≤ (C*(1+‖k‖)^m)*(‖pc j‖*(1+‖k‖)) := by
+        gcongr
+        linarith
+      _ = _ := by rw [pow_succ]; ring
+
+-- Finite-dimensional derivative of the *actual* two-time matrix amplitude,
+-- not of a newly chosen reference family.
+theorem mixed_entry_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (r q : ℕ) (i j : Fin 2) (k : V) (x : X) :
+    HasFDerivAt (fun y : X => mixedAmplitude G r q (y 0) (y 1) ‖k‖ i j)
+      (lift 0 (mixedAmplitude G (r+1) q (x 0) (x 1) ‖k‖ i j) +
+       lift 1 (mixedAmplitude G r (q+1) (x 0) (x 1) ‖k‖ i j)) x := by
+  let L : ℝ → Mat := fun t => FHTNTime.B M ‖k‖ r t * G.selection.flow.U ‖k‖ t 0
+  let R : ℝ → Mat := fun s => FHTNTime.B M ‖k‖ q s * G.selection.flow.U ‖k‖ s 0
+  let D : Mat := selected G ‖k‖ - reference G ‖k‖
+  have hL := (FHTNTime.differentiated_propagator_step hM G.selection.flow ‖k‖ 0 r (x 0)).hasFDerivAt.comp x (coord 0).hasFDerivAt
+  have hR := (FHTNTime.differentiated_propagator_step hM G.selection.flow ‖k‖ 0 q (x 1)).hasFDerivAt.comp x (coord 1).hasFDerivAt
+  have h := (FHTDiracFlow.entryCLM i j).hasFDerivAt.comp x ((hL.mul_const D).mul hR.star)
+  convert h using 1
+  ext v
+  simp only [ContinuousLinearMap.add_apply,lift_apply,ContinuousLinearMap.comp_apply,
+    ContinuousLinearMap.smulRight_apply,coord,ContinuousLinearMap.proj_apply,
+    FHTDiracFlow.entryCLM,mixedAmplitude,D]
+  simp [smul_mul_assoc,mul_smul_comm,star_smul,Matrix.add_apply,Matrix.smul_apply,Algebra.smul_def]
+
+def integrand {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (r q : ℕ) (w : Weight) (i j : Fin 2) (x : X) (k : V) : ℂ :=
+  w.f k * phase k x * mixedAmplitude G r q (x 0) (x 1) ‖k‖ i j
+
+def kernel {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (r q : ℕ) (w : Weight) (i j : Fin 2) (x : X) : ℂ :=
+  ∫ k : V, integrand G r q w i j x k
+
+theorem integrand_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (r q : ℕ) (w : Weight) (i j : Fin 2) (x : X) :
+    Measurable (integrand G r q w i j x) := by
+  exact (w.measurable.mul (phase_measurable x)).mul
+    ((FHTDiracFlow.entryCLM i j).continuous.measurable.comp
+      ((amplitude_mixed_measurable G r q (x 0) (x 1)).comp measurable_norm))
+
+theorem integrand_majorant {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (r q : ℕ) (w : Weight) (i j : Fin 2) :
+    ∃ b : V → ℝ, Integrable b volume ∧ ∀ x k, ‖integrand G r q w i j x k‖ ≤ b k := by
+  obtain ⟨C,m,hC,hw⟩ := w.growth
+  obtain ⟨D,hD,hI,hB⟩ := mixed_integrable_majorant G hM hT hp r q m
+  let E := FHTDiracFlow.entryCLM i j
+  refine ⟨fun k => (C*‖E‖)*(D*weightedError G (m+(r+q)) k),hI.const_mul _,?_⟩
+  intro x k
+  have he := E.le_opNorm (mixedAmplitude G r q (x 0) (x 1) ‖k‖)
+  change ‖mixedAmplitude G r q (x 0) (x 1) ‖k‖ i j‖ ≤ _ at he
+  rw [integrand,norm_mul,norm_mul,phase_norm,mul_one]
+  calc
+    _ ≤ (C*(1+‖k‖)^m)*(‖E‖*‖mixedAmplitude G r q (x 0) (x 1) ‖k‖‖) :=
+      mul_le_mul (hw k) he (norm_nonneg _) (by positivity)
+    _ = (C*‖E‖)*((1+‖k‖)^m*‖mixedAmplitude G r q (x 0) (x 1) ‖k‖‖) := by ring
+    _ ≤ _ := mul_le_mul_of_nonneg_left (hB (x 0) (x 1) k) (by positivity)
+
+theorem integrand_integrable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (r q : ℕ) (w : Weight) (i j : Fin 2) (x : X) :
+    Integrable (integrand G r q w i j x) volume := by
+  obtain ⟨b,hb,hle⟩ := integrand_majorant G hM hT hp r q w i j
+  exact hb.mono' (integrand_measurable G r q w i j x).aestronglyMeasurable
+    (Filter.Eventually.of_forall (hle x))
+
+-- The two time derivatives and the three spatial derivatives are all
+-- members of the same family. The successor index is genuinely recursive.
+def next (r q : ℕ) (w : Weight) (a : Fin 5) : ℕ × ℕ × Weight :=
+  Fin.cases (r+1,q,w) (fun b : Fin 4 =>
+    Fin.cases (r,q+1,w) (fun c : Fin 3 => (r,q,spatialWeight w c)) b) a
+
+def nextIntegrand {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (r q : ℕ) (w : Weight) (i j : Fin 2) (a : Fin 5) : X → V → ℂ :=
+  let v := next r q w a
+  integrand G v.1 v.2.1 v.2.2 i j
+
+theorem integrand_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (r q : ℕ) (w : Weight) (i j : Fin 2) (x : X) (k : V) :
+    HasFDerivAt (fun y => integrand G r q w i j y k)
+      (∑ a : Fin 5, lift a (nextIntegrand G r q w i j a x k)) x := by
+  have h := ((phase_fderiv k x).const_mul (w.f k)).mul (mixed_entry_fderiv G hM r q i j k x)
+  convert h using 1
+  ext v
+  simp only [Fin.sum_univ_succ,ContinuousLinearMap.add_apply,ContinuousLinearMap.sum_apply,
+    lift_apply,nextIntegrand,next,Fin.cases_zero,Fin.cases_succ,integrand,spatialWeight]
+  simp [Fin.sum_univ_three,smul_eq_mul, mul_add,add_mul]
+  ring
+
+-- All partial derivatives are dominated by a finite sum of integrable
+-- majorants, after multiplication by the fixed coordinate lift norms.
+theorem differentiate_under_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (r q : ℕ) (w : Weight) (i j : Fin 2) (x : X) :
+    HasFDerivAt (kernel G r q w i j)
+      (∑ a : Fin 5, lift a (∫ k : V, nextIntegrand G r q w i j a x k)) x := by
+  let F := integrand G r q w i j
+  let d := nextIntegrand G r q w i j
+  let F' := fun y k => ∑ a : Fin 5, lift a (d a y k)
+  have hI : ∀ a : Fin 5, ∀ y : X, Integrable (d a y) volume := by
+    intro a y
+    exact integrand_integrable G hM hT hp _ _ _ i j y
+  have hb : ∀ a : Fin 5, ∃ b : V → ℝ, Integrable b volume ∧ ∀ y k, ‖d a y k‖ ≤ b k := by
+    intro a
+    exact integrand_majorant G hM hT hp _ _ _ i j
+  choose b hbI hbB using hb
+  let bound : V → ℝ := fun k => ∑ a : Fin 5, ‖lift a‖ * b a k
+  have hbound : Integrable bound volume := by
+    exact integrable_finset_sum _ (fun a _ => (hbI a).const_mul _)
+  have hFI : ∀ y : X, Integrable (F' y) volume := by
+    intro y
+    exact integrable_finset_sum _ (fun a _ => (lift a).integrable_comp (hI a y))
+  have hnorm : ∀ y k, ‖F' y k‖ ≤ bound k := by
+    intro y k
+    calc
+      _ ≤ ∑ a : Fin 5, ‖lift a (d a y k)‖ := norm_sum_le _ _
+      _ ≤ _ := Finset.sum_le_sum (fun a _ =>
+        ((lift a).le_opNorm _).trans (mul_le_mul_of_nonneg_left (hbB a y k) (norm_nonneg _)))
+  have hd := hasFDerivAt_integral_of_dominated_of_fderiv_le (μ := (volume : Measure V))
+    (F := F) (F' := F') (s := Set.univ) (x₀ := x) (bound := bound)
+    (by simp) (Filter.Eventually.of_forall (fun y =>
+      (integrand_measurable G r q w i j y).aestronglyMeasurable))
+    (integrand_integrable G hM hT hp r q w i j x) (hFI x).aestronglyMeasurable
+    (Filter.Eventually.of_forall (fun k y _ => hnorm y k)) hbound
+    (Filter.Eventually.of_forall (fun k y _ => integrand_fderiv G hM r q w i j y k))
+  have he : (∫ k : V, F' x k) = ∑ a : Fin 5, lift a (∫ k : V, d a x k) := by
+    change (∫ k : V, ∑ a : Fin 5, lift a (d a x k)) = _
+    rw [integral_finset_sum _ (fun a _ => (lift a).integrable_comp (hI a x))]
+    apply Finset.sum_congr rfl
+    intro a _
+    exact (lift a).integral_comp_comm (hI a x)
+  rw [he] at hd
+  exact hd
+
+-- Induction on the full multivariable differentiability order: not a claim
+-- that separate smoothness alone implies joint smoothness.
+theorem joint_spacetime_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : Fin 2)
+    (r q : ℕ) (w : Weight) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (kernel G r q w i j) := by
+  have hc : ∀ n : ℕ, ∀ r q : ℕ, ∀ w : Weight, ContDiff ℝ (n : WithTop ENat) (kernel G r q w i j) := by
+    intro n
+    induction n with
+    | zero =>
+      intro r q w
+      apply contDiff_zero.mpr
+      exact continuous_iff_continuousAt.mpr (fun x =>
+        (differentiate_under_integral G hM hT hp r q w i j x).continuousAt)
+    | succ n ih =>
+      intro r q w
+      rw [Nat.cast_succ,contDiff_succ_iff_hasFDerivAt]
+      refine ⟨fun x => ∑ a : Fin 5, lift a (∫ k : V, nextIntegrand G r q w i j a x k),?_,
+        fun x => differentiate_under_integral G hM hT hp r q w i j x⟩
+      apply ContDiff.sum
+      intro a _
+      exact (lift a).contDiff.comp (ih _ _ _)
+  exact contDiff_iff_forall_nat_le.mpr (fun n _ => hc n r q w)
+
+-- Global uniform bound for each Fourier kernel in the derivative family.
+theorem kernel_uniform_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (r q : ℕ) (w : Weight) (i j : Fin 2) :
+    ∃ C : ℝ, 0≤C ∧ ∀ x, ‖kernel G r q w i j x‖ ≤ C := by
+  obtain ⟨b,hb,hle⟩ := integrand_majorant G hM hT hp r q w i j
+  refine ⟨∫ k : V, b k,integral_nonneg (fun k => (norm_nonneg _).trans (hle 0 k)),?_⟩
+  intro x
+  exact (norm_integral_le_integral_norm _).trans
+    (integral_mono ((integrand_integrable G hM hT hp r q w i j x).norm) hb (hle x))
+
+-- Pull back the jointly smooth difference kernel to all eight variables.
+abbrev Event := ℝ × (Fin 3 → ℝ)
+
+def pullback (p : Event × Event) : X :=
+  Fin.cases p.1.1 (fun b : Fin 4 => Fin.cases p.2.1
+    (fun j : Fin 3 => p.1.2 j - p.2.2 j) b)
+
+def twoPointDifference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (w : Weight) (i j : Fin 2) (p : Event × Event) : ℂ :=
+  ((2*Real.pi : ℝ)⁻¹ ^ 3 : ℝ) • kernel G 0 0 w i j (pullback p)
+
+theorem two_point_joint_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (w : Weight) (i j : Fin 2) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (twoPointDifference G w i j) := by
+  have hpb : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) pullback := by
+    apply contDiff_pi.mpr
+    intro a
+    fin_cases a <;> simp [pullback,Fin.cases_zero,Fin.cases_succ] <;> fun_prop
+  exact contDiff_const.smul ((joint_spacetime_smooth G hM hT hp i j 0 0 w).comp hpb)
+
+end FHTNSpacetime
+
+#print axioms FHTNSpacetime.lift_apply
+#print axioms FHTNSpacetime.phase_arg_formula
+#print axioms FHTNSpacetime.phase_norm
+#print axioms FHTNSpacetime.phase_measurable
+#print axioms FHTNSpacetime.phase_fderiv
+#print axioms FHTNSpacetime.mixed_entry_fderiv
+#print axioms FHTNSpacetime.integrand_measurable
+#print axioms FHTNSpacetime.integrand_majorant
+#print axioms FHTNSpacetime.integrand_integrable
+#print axioms FHTNSpacetime.integrand_fderiv
+#print axioms FHTNSpacetime.differentiate_under_integral
+#print axioms FHTNSpacetime.joint_spacetime_smooth
+#print axioms FHTNSpacetime.kernel_uniform_bound
+#print axioms FHTNSpacetime.two_point_joint_smooth
