@@ -2301,7 +2301,7 @@ theorem frequency_hasDeriv (g : ℝ → ℝ) (d k : ℝ) (hk : k ≠ 0)
   have hc := hg.comp k hi
   have h := (hasDerivAt_id k).add (hi.mul hc)
   unfold frequency
-  convert h using 1 <;> (try rfl) <;> (simp only [Function.comp_apply, id_eq] <;> ring)
+  convert h using 1 <;> (simp only [Function.comp_apply] <;> ring)
 
 -- Bound the derivative error with an explicit inverse-square factor.
 theorem frequency_derivative_bound (g dg : ℝ → ℝ) (k A B : ℝ)
@@ -2607,3 +2607,510 @@ end FHTGlobalEvolution
 #print axioms FHTGlobalEvolution.propagator_derivative
 #print axioms FHTGlobalEvolution.adjoint_conservation
 #print axioms FHTGlobalEvolution.propagator_periodic
+
+namespace FHTContinuation
+open Set Filter
+open scoped NNReal Topology
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+
+-- Uniform local existence: the interval size is independent of the initial value.
+theorem uniform_local [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
+    (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K)
+    (r : ℝ) (hr : 0 < r) (hshort : (K : ℝ)*(‖(1:E)‖+1)*(2*r) ≤ 1)
+    (s : ℝ) (x : E) :
+    ∃ U : ℝ → E, U s = x ∧ ∀ t ∈ Icc (s-r) (s+r),
+      HasDerivAt U (A t * U t) t := by
+  obtain ⟨V, hv, hd⟩ := FHTGlobalEvolution.symmetric_local_exists
+    A s (1:E) (2*r) K (by linarith) hc hK hshort
+  refine ⟨fun t => V t*x, ?_, ?_⟩
+  · simp [hv]
+  · intro t ht
+    have ht' : t ∈ Ioo (s-2*r) (s+2*r) := ⟨by linarith [ht.1], by linarith [ht.2]⟩
+    simpa only [mul_assoc] using (hd t ht').mul_const x
+
+-- Joining adjacent closed intervals preserves the equation, including the seam.
+theorem join_solution (A U V : ℝ → E) (a b c : ℝ)
+    (hab : a ≤ b) (hbc : b ≤ c) (he : U b = V b)
+    (hu : ∀ t ∈ Icc a b, HasDerivWithinAt U (A t*U t) (Icc a b) t)
+    (hv : ∀ t ∈ Icc b c, HasDerivWithinAt V (A t*V t) (Icc b c) t) :
+    ∃ W : ℝ → E, EqOn W U (Icc a b) ∧ EqOn W V (Icc b c) ∧
+      ∀ t ∈ Icc a c, HasDerivWithinAt W (A t*W t) (Icc a c) t := by
+  let W : ℝ → E := fun t => if t ≤ b then U t else V t
+  have hleft : EqOn W U (Icc a b) := by
+    intro t ht
+    simp [W, ht.2]
+  have hright : EqOn W V (Icc b c) := by
+    intro t ht
+    by_cases h : t ≤ b
+    · have htb : t = b := le_antisymm h ht.1
+      subst t
+      simpa [W] using he
+    · simp [W, h]
+  refine ⟨W, hleft, hright, ?_⟩
+  intro t ht
+  rcases lt_trichotomy t b with h | h | h
+  · have ht' : t ∈ Icc a b := ⟨ht.1, h.le⟩
+    have hd := (hu t ht').congr_of_mem (fun y hy => hleft hy) ht'
+    rw [← hleft ht'] at hd
+    apply hd.mono_of_mem_nhdsWithin
+    filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (Iio_mem_nhds h)] with y hy hy'
+    exact ⟨hy.1, hy'.le⟩
+  · subst t
+    have hb1 : b ∈ Icc a b := ⟨hab, le_rfl⟩
+    have hb2 : b ∈ Icc b c := ⟨le_rfl, hbc⟩
+    have hd1 := (hu b hb1).congr_of_mem (fun y hy => hleft hy) hb1
+    have hd2 := (hv b hb2).congr_of_mem (fun y hy => hright hy) hb2
+    rw [← hleft hb1] at hd1
+    rw [← hright hb2] at hd2
+    apply (hd1.union hd2).mono
+    intro y hy
+    rcases le_total y b with hyb | hby
+    · exact Or.inl ⟨hy.1, hyb⟩
+    · exact Or.inr ⟨hby, hy.2⟩
+  · have ht' : t ∈ Icc b c := ⟨h.le, ht.2⟩
+    have hd := (hv t ht').congr_of_mem (fun y hy => hright hy) ht'
+    rw [← hright ht'] at hd
+    apply hd.mono_of_mem_nhdsWithin
+    filter_upwards [self_mem_nhdsWithin, mem_nhdsWithin_of_mem_nhds (Ioi_mem_nhds h)] with y hy hy'
+    exact ⟨hy'.le, hy.2⟩
+
+-- Extend a solution by one uniform step at each end, keeping the old values.
+theorem extend_solution [CompleteSpace E] (A U : ℝ → E) (K : ℝ≥0)
+    (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K)
+    (r a b : ℝ) (hr : 0 < r) (hab : a ≤ b)
+    (hshort : (K : ℝ)*(‖(1:E)‖+1)*(2*r) ≤ 1)
+    (hu : ∀ t ∈ Icc a b, HasDerivWithinAt U (A t*U t) (Icc a b) t) :
+    ∃ W : ℝ → E, EqOn W U (Icc a b) ∧
+      ∀ t ∈ Icc (a-r) (b+r), HasDerivWithinAt W (A t*W t) (Icc (a-r) (b+r)) t := by
+  obtain ⟨L, hl, hdl⟩ := uniform_local A K hc hK r hr hshort a (U a)
+  obtain ⟨R, hR, hdR⟩ := uniform_local A K hc hK r hr hshort b (U b)
+  have hla : a-r ≤ a := by linarith
+  have hbr : b ≤ b+r := by linarith
+  obtain ⟨V, _, hvu, hdv⟩ := join_solution A L U (a-r) a b hla hab hl
+    (fun t ht => (hdl t ⟨ht.1, ht.2.trans (by linarith)⟩).hasDerivWithinAt) hu
+  have hVb : V b = R b := (hvu ⟨hab, le_rfl⟩).trans hR.symm
+  obtain ⟨W, hwv, _, hdw⟩ := join_solution A V R (a-r) b (b+r)
+    (hla.trans hab) hbr hVb hdv
+    (fun t ht => (hdR t ⟨(by linarith [ht.1]), ht.2⟩).hasDerivWithinAt)
+  refine ⟨W, ?_, hdw⟩
+  intro t ht
+  exact (hwv ⟨hla.trans ht.1, ht.2⟩).trans (hvu ht)
+
+-- A nested sequence of closed intervals covers the real line. This constructs
+-- the global solution rather than assuming global solutions in the hypotheses.
+theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
+    (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) (x : E) :
+    ∃ U : ℝ → E, U s = x ∧ ∀ t, HasDerivAt U (A t*U t) t := by
+  let d : ℝ := (K : ℝ)*(‖(1:E)‖+1)
+  let r : ℝ := 1/(2*(d+1))
+  have hd : 0 ≤ d := by dsimp [d]; positivity
+  have hr : 0 < r := by dsimp [r]; positivity
+  have hshort : (K : ℝ)*(‖(1:E)‖+1)*(2*r) ≤ 1 := by
+    change d*(2*r) ≤ 1
+    dsimp [r]
+    have hp : 0 < 2*(d+1) := by positivity
+    calc
+      d*(2*(1/(2*(d+1)))) = (2*d)/(2*(d+1)) := by ring
+      _ ≤ 1 := (div_le_iff₀ hp).2 (by linarith)
+  let J : ℕ → Set ℝ := fun n => Icc (s-(n:ℝ)*r) (s+(n:ℝ)*r)
+  have hmem : ∀ n : ℕ, s ∈ J n := by
+    intro n
+    have hn : 0 ≤ (n:ℝ)*r := by positivity
+    exact ⟨by dsimp [J]; linarith, by dsimp [J]; linarith⟩
+  have hsub : ∀ n m : ℕ, n ≤ m → J n ⊆ J m := by
+    intro n m h t ht
+    have hn : (n:ℝ) ≤ (m:ℝ) := by exact_mod_cast h
+    have hh := mul_le_mul_of_nonneg_right hn hr.le
+    exact ⟨by dsimp [J] at ht ⊢; linarith [ht.1], by dsimp [J] at ht ⊢; linarith [ht.2]⟩
+  let S : ℕ → Type _ := fun n => {U : ℝ → E // U s = x ∧
+    ∀ t ∈ J n, HasDerivWithinAt U (A t*U t) (J n) t}
+  have hbase : S 0 := by
+    obtain ⟨U, h0, hu⟩ := uniform_local A K hc hK r hr hshort s x
+    refine ⟨U, h0, ?_⟩
+    intro t ht
+    have ht0 : t = s := by
+      have hh : t ∈ Icc s s := by simpa [J] using ht
+      exact le_antisymm hh.2 hh.1
+    subst t
+    exact (hu s ⟨by linarith, by linarith⟩).hasDerivWithinAt
+  have hext : ∀ (n : ℕ) (U : S n), ∃ W : S (n+1), EqOn W.val U.val (J n) := by
+    intro n U
+    have hn : 0 ≤ (n:ℝ)*r := by positivity
+    obtain ⟨W, hw, hW⟩ := extend_solution A U.val K hc hK r
+      (s-(n:ℝ)*r) (s+(n:ℝ)*r) hr (by linarith) hshort U.property.2
+    have hJ : J (n+1) = Icc (s-(n:ℝ)*r-r) (s+(n:ℝ)*r+r) := by
+      dsimp [J]
+      push_cast
+      congr 1 <;> ring
+    refine ⟨⟨W, (hw (hmem n)).trans U.property.1, ?_⟩, hw⟩
+    rw [hJ]
+    exact hW
+  let step : (n : ℕ) → S n → S (n+1) := fun n U => Classical.choose (hext n U)
+  let sol : (n : ℕ) → S n := Nat.rec hbase step
+  have hstep : ∀ n : ℕ, EqOn (sol (n+1)).val (sol n).val (J n) := by
+    intro n
+    change EqOn (step n (sol n)).val (sol n).val (J n)
+    exact Classical.choose_spec (hext n (sol n))
+  have hnest : ∀ m n : ℕ, n ≤ m → EqOn (sol m).val (sol n).val (J n) := by
+    intro m
+    induction m with
+    | zero =>
+      intro n hn
+      have : n = 0 := by omega
+      subst n
+      intro t _
+      rfl
+    | succ m ih =>
+      intro n hn
+      by_cases h : n ≤ m
+      · intro t ht
+        exact (hstep m (hsub n m h ht)).trans (ih n h ht)
+      · have : n = m+1 := by omega
+        subst n
+        intro t _
+        rfl
+  have hcover : ∀ t : ℝ, ∃ n : ℕ, t ∈ Ioo (s-(n:ℝ)*r) (s+(n:ℝ)*r) := by
+    intro t
+    obtain ⟨n, hn⟩ := exists_nat_gt (|t-s|/r)
+    have hh := (div_lt_iff₀ hr).1 hn
+    exact ⟨n, by constructor <;> linarith [neg_abs_le (t-s), le_abs_self (t-s)]⟩
+  let N : ℝ → ℕ := fun t => Classical.choose (hcover t)
+  let U : ℝ → E := fun t => (sol (N t)).val t
+  have hEq : ∀ n : ℕ, EqOn U (sol n).val (J n) := by
+    intro n t ht
+    have htN := Classical.choose_spec (hcover t)
+    have htN' : t ∈ J (N t) := ⟨htN.1.le, htN.2.le⟩
+    change (sol (N t)).val t = (sol n).val t
+    rcases le_total n (N t) with h | h
+    · exact hnest (N t) n h ht
+    · exact (hnest n (N t) h htN').symm
+  refine ⟨U, (hEq 0 (hmem 0)).trans (sol 0).property.1, ?_⟩
+  intro t
+  have ht := Classical.choose_spec (hcover t)
+  have ht' : t ∈ J (N t) := ⟨ht.1.le, ht.2.le⟩
+  have hder := ((sol (N t)).property.2 t ht').congr_of_mem (fun y hy => hEq (N t) hy) ht'
+  rw [← hEq (N t) ht'] at hder
+  exact hder.hasDerivAt (Icc_mem_nhds ht.1 ht.2)
+
+-- The coefficient bound is exactly a global Lipschitz bound in the state.
+theorem linear_lipschitz (A : ℝ → E) (K : ℝ≥0) (hK : ∀ t, ‖A t‖ ≤ K) (t : ℝ) :
+    LipschitzWith K (fun x : E => A t*x) := by
+  apply LipschitzWith.of_dist_le_mul
+  intro x y
+  simp only [dist_eq_norm, ← mul_sub]
+  exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (hK t) (norm_nonneg _))
+
+theorem global_unique (A U V : ℝ → E) (K : ℝ≥0) (hK : ∀ t, ‖A t‖ ≤ K)
+    (hU : ∀ t, HasDerivAt U (A t*U t) t)
+    (hV : ∀ t, HasDerivAt V (A t*V t) t) (s : ℝ) (h0 : U s = V s) : U = V := by
+  apply ODE_solution_unique_univ (v := fun t x => A t*x) (s := fun _ => Set.univ) (K := K) (t₀ := s)
+  · intro t
+    exact (linear_lipschitz A K hK t).lipschitzOnWith
+  · intro t
+    exact ⟨hU t, mem_univ _⟩
+  · intro t
+    exact ⟨hV t, mem_univ _⟩
+  · exact h0
+
+theorem global_exists_unique [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
+    (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) (x : E) :
+    ∃! U : ℝ → E, U s = x ∧ ∀ t, HasDerivAt U (A t*U t) t := by
+  obtain ⟨U, hu, hd⟩ := global_exists A K hc hK s x
+  refine ⟨U, ⟨hu, hd⟩, ?_⟩
+  intro V hv
+  exact global_unique A V U K hK hv.2 hd s (hv.1.trans hu.symm)
+
+end FHTContinuation
+
+#print axioms FHTContinuation.uniform_local
+#print axioms FHTContinuation.join_solution
+#print axioms FHTContinuation.extend_solution
+#print axioms FHTContinuation.global_exists
+#print axioms FHTContinuation.linear_lipschitz
+#print axioms FHTContinuation.global_unique
+#print axioms FHTContinuation.global_exists_unique
+
+namespace FHTGlobalFlow
+open scoped NNReal
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E] [CompleteSpace E]
+
+-- Choose the uniquely determined fundamental solution for every initial time.
+def flow (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) : E :=
+  Classical.choose (FHTContinuation.global_exists A K hc hK s (1:E)) t
+
+theorem flow_initial (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) : flow A K hc hK s s = 1 :=
+  (Classical.choose_spec (FHTContinuation.global_exists A K hc hK s (1:E))).1
+
+theorem flow_derivative (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) :
+    HasDerivAt (fun u => flow A K hc hK u s) (A t * flow A K hc hK t s) t :=
+  (Classical.choose_spec (FHTContinuation.global_exists A K hc hK s (1:E))).2 t
+
+theorem flow_composition (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (t r s : ℝ) :
+    flow A K hc hK t r * flow A K hc hK r s = flow A K hc hK t s := by
+  have h := FHTContinuation.global_unique A
+    (fun u => flow A K hc hK u r * flow A K hc hK r s)
+    (fun u => flow A K hc hK u s) K hK
+    (fun u => by simpa only [mul_assoc] using
+      (flow_derivative A K hc hK u r).mul_const (flow A K hc hK r s))
+    (fun u => flow_derivative A K hc hK u s) r
+    (by rw [flow_initial, one_mul])
+  exact congrFun h t
+
+theorem flow_inverse (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) :
+    flow A K hc hK t s * flow A K hc hK s t = 1 := by
+  rw [flow_composition, flow_initial]
+
+theorem flow_periodic (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t) (t s : ℝ) :
+    flow A K hc hK (t+T) (s+T) = flow A K hc hK t s := by
+  have hd : ∀ u, HasDerivAt (fun v => flow A K hc hK (v+T) (s+T))
+      (A u * flow A K hc hK (u+T) (s+T)) u := by
+    intro u
+    have hh := (flow_derivative A K hc hK (u+T) (s+T)).comp u
+      ((hasDerivAt_id u).add_const T)
+    simpa [hp, Function.comp_def] using hh
+  have he := FHTContinuation.global_unique A _ _ K hK hd
+    (fun u => flow_derivative A K hc hK u s) s (by rw [flow_initial, flow_initial])
+  exact congrFun he t
+
+theorem flow_monodromy (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t) (t : ℝ) :
+    flow A K hc hK (t+T) 0 = flow A K hc hK t 0 * flow A K hc hK T 0 := by
+  have h := flow_periodic A K hc hK T hp t 0
+  rw [zero_add] at h
+  rw [← h, flow_composition]
+
+end FHTGlobalFlow
+
+#print axioms FHTGlobalFlow.flow_initial
+#print axioms FHTGlobalFlow.flow_derivative
+#print axioms FHTGlobalFlow.flow_composition
+#print axioms FHTGlobalFlow.flow_inverse
+#print axioms FHTGlobalFlow.flow_periodic
+#print axioms FHTGlobalFlow.flow_monodromy
+
+/- Package J extension: arbitrary-order Bloch assembly and the bridge
+   from the constructed global flow to a periodic selected covariance.
+   Polynomial coefficient evaluation and the SU(2) decomposition of the
+   physical flow still have to be connected in subsequent work. -/
+namespace FHTInvariantAssembly
+
+-- Horner evaluation with descending even powers of k.
+def horner (k : ℝ) (f : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n+1 => k^2 * horner k f n + f n
+
+theorem horner_derivative (k : ℝ) (f df : ℕ → ℝ → ℝ) (n : ℕ) (t : ℝ)
+    (h : ∀ j, HasDerivAt (f j) (df j t) t) :
+    HasDerivAt (fun u => horner k (fun j => f j u) n)
+      (horner k (fun j => df j t) n) t := by
+  induction n with
+  | zero => simpa [horner] using (hasDerivAt_const t (0:ℝ))
+  | succ n ih =>
+    simpa only [horner] using (ih.const_mul (k^2)).add (h n)
+
+theorem horner_scale (k c : ℝ) (f : ℕ → ℝ) (n : ℕ) :
+    horner k (fun j => c*f j) n = c*horner k f n := by
+  induction n with
+  | zero => simp [horner]
+  | succ n ih => simp only [horner, ih]; ring
+
+theorem horner_recurrence (k m : ℝ) (X Z ddX : ℕ → ℝ) (n : ℕ)
+    (h0 : X 0 = m*Z 0)
+    (h : ∀ j, X (j+1) = m*Z (j+1) - ddX j/4) :
+    horner k X (n+1) = m*horner k Z (n+1) - horner k ddX n/4 := by
+  induction n with
+  | zero => simp [horner, h0]
+  | succ n ih =>
+    change k^2*horner k X (n+1)+X (n+1) =
+      m*(k^2*horner k Z (n+1)+Z (n+1))-(k^2*horner k ddX n+ddX n)/4
+    rw [ih, h n]
+    ring
+
+-- The derivative of Z_0 vanishes, and each subsequent coefficient
+-- satisfies the integrated longitudinal equation.
+theorem horner_longitudinal (k m : ℝ) (dZ dX : ℕ → ℝ) (n : ℕ)
+    (h0 : dZ 0 = 0) (h : ∀ j, dZ (j+1) = -m*dX j) :
+    horner k dZ (n+1) = -m*horner k dX n := by
+  induction n with
+  | zero => simp [horner, h0]
+  | succ n ih =>
+    change k^2*horner k dZ (n+1)+dZ (n+1) = -m*(k^2*horner k dX n+dX n)
+    rw [ih, h]; ring
+
+-- Exact dynamics for arbitrary terminating coefficient curves.
+theorem terminating_bloch (k : ℝ) (M : ℝ → ℝ)
+    (X dX ddX Z dZ : ℕ → ℝ → ℝ) (n : ℕ)
+    (hx : ∀ j t, HasDerivAt (X j) (dX j t) t)
+    (hxx : ∀ j t, HasDerivAt (dX j) (ddX j t) t)
+    (hz : ∀ j t, HasDerivAt (Z j) (dZ j t) t)
+    (h0 : ∀ t, X 0 t = M t*Z 0 t) (hz0 : ∀ t, dZ 0 t = 0)
+    (hr : ∀ j t, X (j+1) t = M t*Z (j+1) t-ddX j t/4)
+    (hl : ∀ j t, dZ (j+1) t = -M t*dX j t)
+    (hend : ∀ t, X n t = 0) (t : ℝ) :
+    let vx := fun u => k*horner k (fun j => X j u) n
+    let vy := fun u => -(horner k (fun j => dX j u) n)/2
+    let vz := fun u => horner k (fun j => Z j u) (n+1)
+    HasDerivAt vx (-2*k*vy t) t ∧
+      HasDerivAt vy (2*k*vx t-2*M t*vz t) t ∧
+      HasDerivAt vz (2*M t*vy t) t := by
+  dsimp only
+  have ha := horner_derivative k X dX n t (fun j => hx j t)
+  have hb := horner_derivative k dX ddX n t (fun j => hxx j t)
+  have hc := horner_derivative k Z dZ (n+1) t (fun j => hz j t)
+  have hrec := horner_recurrence k (M t) (fun j => X j t) (fun j => Z j t)
+    (fun j => ddX j t) n (h0 t) (fun j => hr j t)
+  change k^2*horner k (fun j => X j t) n+X n t = _ at hrec
+  rw [hend t, add_zero] at hrec
+  have hlong := horner_longitudinal k (M t) (fun j => dZ j t) (fun j => dX j t)
+    n (hz0 t) (fun j => hl j t)
+  refine ⟨?_, ?_, ?_⟩
+  · convert ha.const_mul k using 1 <;> ring
+  · have he : -(horner k (fun j => ddX j t) n)/2 =
+        2*k*(k*horner k (fun j => X j t) n)-2*M t*horner k (fun j => Z j t) (n+1) := by
+      linear_combination -2*hrec
+    simpa only [he] using hb.neg.div_const 2
+  · rw [hlong] at hc
+    convert hc using 1 <;> ring
+
+-- The invariant is a genuine constant of motion, not just a pointwise identity.
+theorem bloch_norm_constant (k : ℝ) (M x y z : ℝ → ℝ)
+    (hx : ∀ t, HasDerivAt x (-2*k*y t) t)
+    (hy : ∀ t, HasDerivAt y (2*k*x t-2*M t*z t) t)
+    (hz : ∀ t, HasDerivAt z (2*M t*y t) t) (s t : ℝ) :
+    x t^2+y t^2+z t^2 = x s^2+y s^2+z s^2 := by
+  have hd : ∀ u, HasDerivAt (fun v => x v^2+y v^2+z v^2) 0 u := by
+    intro u
+    convert (((hx u).pow 2).add ((hy u).pow 2)).add ((hz u).pow 2) using 1 <;> ring
+  exact is_const_of_deriv_eq_zero (fun u => (hd u).differentiableAt)
+    (fun u => (hd u).deriv) t s
+
+-- Concrete level one, using the actual differential equation for M.
+theorem level1_actual_bloch (k D ν : ℝ) (M W : ℝ → ℝ)
+    (hm : ∀ t, HasDerivAt M (W t) t)
+    (hw : ∀ t, HasDerivAt W (-2*M t^3-ν*M t) t) (t : ℝ) :
+    HasDerivAt (fun u => FHT.l1x k (M u) (W u) D ν)
+      (-2*k*FHT.l1y k (M t) (W t) D ν) t ∧
+    HasDerivAt (fun u => FHT.l1y k (M u) (W u) D ν)
+      (2*k*FHT.l1x k (M t) (W t) D ν-2*M t*FHT.l1z k (M t) (W t) D ν) t ∧
+    HasDerivAt (fun u => FHT.l1z k (M u) (W u) D ν)
+      (2*M t*FHT.l1y k (M t) (W t) D ν) t := by
+  refine ⟨?_, ?_, ?_⟩
+  · unfold FHT.l1x FHT.l1y
+    convert (hm t).const_mul k using 1 <;> ring
+  · unfold FHT.l1x FHT.l1y FHT.l1z
+    convert (hw t).const_mul (-(1/2):ℝ) using 1 <;> ring
+  · unfold FHT.l1y FHT.l1z
+    convert ((((hm t).pow 2).const_mul (-(1/2):ℝ)).add_const (k^2)).sub_const (ν/4) using 1 <;> ring
+
+end FHTInvariantAssembly
+
+#print axioms FHTInvariantAssembly.horner_derivative
+#print axioms FHTInvariantAssembly.horner_scale
+#print axioms FHTInvariantAssembly.horner_recurrence
+#print axioms FHTInvariantAssembly.horner_longitudinal
+#print axioms FHTInvariantAssembly.terminating_bloch
+#print axioms FHTInvariantAssembly.bloch_norm_constant
+#print axioms FHTInvariantAssembly.level1_actual_bloch
+
+namespace FHTMonodromyAssembly
+open scoped NNReal
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E] [CompleteSpace E]
+
+-- Commutation with the actual one-period flow suffices for the periodic
+-- two-time covariance. No separate monodromy law is assumed.
+theorem flow_covariance_periodic (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t)
+    (P : E) (hP : FHTGlobalFlow.flow A K hc hK T 0 * P =
+      P * FHTGlobalFlow.flow A K hc hK T 0) (t s : ℝ) :
+    FHTGlobalFlow.flow A K hc hK (t+T) 0 * P * FHTGlobalFlow.flow A K hc hK 0 (s+T) =
+      FHTGlobalFlow.flow A K hc hK t 0 * P * FHTGlobalFlow.flow A K hc hK 0 s := by
+  have hv : ∀ u, FHTGlobalFlow.flow A K hc hK 0 (u+T) =
+      FHTGlobalFlow.flow A K hc hK 0 T * FHTGlobalFlow.flow A K hc hK 0 u := by
+    intro u
+    have h := FHTGlobalFlow.flow_periodic A K hc hK T hp 0 u
+    rw [zero_add] at h
+    rw [← h, FHTGlobalFlow.flow_composition]
+  exact FHTRegularity.periodic_covariance _ _ P _ _ T
+    (FHTGlobalFlow.flow_monodromy A K hc hK T hp) hv hP
+    (FHTGlobalFlow.flow_inverse A K hc hK T 0) t s
+
+end FHTMonodromyAssembly
+
+#print axioms FHTMonodromyAssembly.flow_covariance_periodic
+
+namespace FHTSelectedAssembly
+
+open FHTProjector
+
+def chosen (x y z qx qy qz : ℝ) : Mat :=
+  let r := x^2+y^2+z^2
+  let d := x*qx+y*qy+z*qz
+  proj (selected r d x qx) (selected r d y qy) (selected r d z qz)
+
+-- All algebraic requirements on a selected projection of a supplied
+-- monodromy are proved simultaneously, including scalar degeneracy.
+theorem chosen_certificate (U : Mat) (a x y z qx qy qz : ℝ)
+    (hU : U = mono a x y z) (hq : qx^2+qy^2+qz^2=1) :
+    let P := chosen x y z qx qy qz
+    P*P=P ∧ (∀ i j : Fin 2, star (P j i)=P i j) ∧
+      P 0 0+P 1 1=1 ∧ U*P=P*U := by
+  subst U
+  dsimp only [chosen]
+  exact ⟨FHTRegularity.selection_idempotent _ _ _ _ _ _ _ hq,
+    proj_hermitian_entries _ _ _, proj_trace_one _ _ _,
+    FHTClosure.selection_commutes _ _ _ _ _ _ _ _⟩
+
+end FHTSelectedAssembly
+
+#print axioms FHTSelectedAssembly.chosen_certificate
+
+namespace FHTTerminationAssembly
+open scoped BigOperators
+
+-- Forward prefixes of the already verified driven recursion. The constants
+-- are indexed backwards in driven, hence the offset by the remaining order.
+def prefix (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) (j : ℕ) : FHTTermination.Coeff :=
+  FHTTermination.driven q D ν j (fun i => c (n-j+i))
+
+theorem prefix_initial (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) :
+    prefix q D ν n c 0 = FHTTermination.seed := rfl
+
+theorem prefix_step (q D ν : ℝ) (n j : ℕ) (c : ℕ → ℝ) (hj : j < n) :
+    prefix q D ν n c (j+1) = FHTTermination.step q D ν (prefix q D ν n c j) +
+      c (n-(j+1)) • FHTTermination.seed := by
+  unfold prefix
+  rw [FHTTermination.driven]
+  have he : (fun i : ℕ => c (n-(j+1)+(i+1))) = (fun i : ℕ => c (n-j+i)) := by
+    funext i
+    congr 1
+    omega
+  simp only [he, add_zero]
+
+theorem prefix_terminates (D ν : ℝ) (n : ℕ) :
+    ∃ c : ℕ → ℝ, prefix (1/((n:ℝ)+1)^2) D ν (n+1) c (n+1) = 0 := by
+  obtain ⟨c, hc⟩ := FHTTermination.termination_exists D ν n
+  exact ⟨c, by simpa [prefix] using hc⟩
+
+-- Finite odd-polynomial evaluation: the actual terminal polynomial
+-- vanishes for every real mass, not just at selected masses.
+def oddEval (f : FHTTermination.Coeff) (N : ℕ) (m : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range N, f i * m^(2*i+1)
+
+theorem terminal_polynomial_zero (D ν : ℝ) (n : ℕ) :
+    ∃ c : ℕ → ℝ, ∀ N : ℕ, ∀ m : ℝ,
+      oddEval (prefix (1/((n:ℝ)+1)^2) D ν (n+1) c (n+1)) N m = 0 := by
+  obtain ⟨c, hc⟩ := prefix_terminates D ν n
+  exact ⟨c, fun N m => by simp [hc, oddEval]⟩
+
+end FHTTerminationAssembly
+
+#print axioms FHTTerminationAssembly.prefix_initial
+#print axioms FHTTerminationAssembly.prefix_step
+#print axioms FHTTerminationAssembly.prefix_terminates
+#print axioms FHTTerminationAssembly.terminal_polynomial_zero
