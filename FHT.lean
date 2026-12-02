@@ -8099,7 +8099,7 @@ theorem reverse_shift (z : ℝ) (f : ℕ → ℝ) (n : ℕ) :
 
 -- Any smooth/continuous explicitly factored longitudinal coordinate has
 -- a common positive chart on a compact time interval.
-theorem positive_rectangle (g : ℝ × ℝ → ℝ) (hg : Continuous g) (a b : ℝ) (m : ℕ) (hm : 0<m) :
+theorem positive_rectangle (g : ℝ × ℝ → ℝ) (hg : Continuous g) (a b : ℝ) (m : ℕ) (hm : 0 < m) :
     ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ p∈Icc (0:ℝ) ε ×ˢ Icc a b, 0<1+p.1^m*g p := by
   have hc : IsCompact (Icc (0:ℝ) 1 ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
   obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn hg.continuousOn
@@ -8120,7 +8120,7 @@ theorem positive_rectangle (g : ℝ × ℝ → ℝ) (hg : Continuous g) (a b : �
     | succ j =>
       rw [pow_succ]
       have h : p.1^j≤1 := pow_le_one₀ hp.1.1 (hp.1.2.trans he1)
-      nlinarith [mul_le_mul_of_nonneg_right h hp.1.1]
+      simpa only [one_mul] using mul_le_mul_of_nonneg_right h hp.1.1
   have hh := mul_le_mul_of_nonneg_left (abs_le.mp hbound).1 (pow_nonneg hp.1.1 m)
   have hB' := mul_le_mul_of_nonneg_right (hpow.trans hp.1.2) hBp.le
   have hε : ε*B=1/2 := by dsimp [ε]; field_simp [ne_of_gt hBp]
@@ -8351,13 +8351,13 @@ theorem scaledX_difference (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
   have hr0 := ne_of_gt (hrp p hp)
   have hLtail : L p=1+p.1*A p := by
     unfold L sz A
-    rw [series_shift,congrFun (initial M).2.2 p.2] <;> rfl
+    rw [series_shift,congrFun (initial M).2.2 p.2]
   have hBtail : B p*r p=M p.2+p.1*B1 p := by
     unfold B FHTLPhase.scaledX
     change (_/r p+_/r p)*r p=_
     rw [add_mul,div_mul_cancel₀ _ hr0,div_mul_cancel₀ _ hr0]
     change series p.1 (fun j => cx M (j+1) p.2) (n+2)=_
-    rw [series_shift,(FHTLPhase.first_coeff M p.2).1] <;> rfl
+    rw [series_shift,(FHTLPhase.first_coeff M p.2).1]
   obtain ⟨hx,hy⟩ := FHTLPhase.scaled_transverse M n p.1 p.2
   have hx' : sx M (n+2) p.1 p.2=p.1*(B p*r p) := by
     change sx M (n+2) p.1 p.2/r p=p.1*B p at hx
@@ -8488,7 +8488,7 @@ theorem sharp_frequency_symbols (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b
     have hh := hval (k⁻¹,t) hp
     unfold frequencyError FHTPhaseSymbol.frequency
     change k+k⁻¹*FHTLConcretePhase.correction M n (k⁻¹,t)-k-(M t)^2/(2*k)=_
-    rw [show (M t)^2/(2*k)=k⁻¹*((M t)^2/2) by field_simp [hk] <;> ring]
+    rw [show (M t)^2/(2*k)=k⁻¹*((M t)^2/2) by field_simp [hk]]
     rw [smul_eq_mul]
     linear_combination k⁻¹*hh
   refine ⟨ε,he,he1,?_⟩
@@ -8642,7 +8642,7 @@ theorem normalization_factor (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) :
   rw [FHTKClosure.proj_affine (X p/R p) (Y p/R p) (Z p/R p),FHTKClosure.proj_affine (X p) (Y p) (Z p)]
   calc
     _ = FHTKClosure.tangent (X p/R p-X p) (Y p/R p-Y p) (Z p/R p-Z p) := by unfold FHTKClosure.tangent; module
-    _ = _ := by rw [he,he,he,tangent_scale] <;> rfl
+    _ = _ := by rw [he,he,he,tangent_scale]
 
 -- The normalization itself changes no coefficient through the retained
 -- order, with a uniform remainder on any compact time interval.
@@ -8716,7 +8716,7 @@ theorem flows_agree (M L : ℝ → ℝ) (T S : ℝ) (F : FHTKClosure.FlowCertifi
     (fun t _ => F.ode k t a) (fun t _ => G.ode k t a)
     (fun t _ => FHTDiracFlow.generator_skew k (M t))
     (fun t _ => F.unitary k t a) (fun t _ => F.unitary_right k t a) (fun t _ => G.unitary k t a)
-    (by rw [F.initial,G.initial]) (fun t ht => by simp [he t ht])
+    (by change F.U k a a = G.U k a a; rw [F.initial,G.initial]) (fun t ht => by simp [he t ht])
   rw [zero_mul] at h
   exact (sub_eq_zero.mp (norm_eq_zero.mp (le_antisymm h (norm_nonneg _)))).symm
 
@@ -8892,8 +8892,8 @@ theorem component_distance_bound (x y z u v w B : ℝ) (hB : 0≤B)
   rw [FHTKClosure.proj_distance_sq] at hsq
   have hbound (a : ℝ) (ha : a^2≤(2*B)^2) : |a|≤2*B := by
     by_contra! hn'
-    have h1 : 0<|a|-2*B := sub_pos.mpr hn'
-    have h2 : 0<|a|+2*B := by linarith
+    have h1 : 0 < |a| - 2 * B := sub_pos.mpr hn'
+    have h2 : 0 < |a| + 2 * B := by linarith
     nlinarith [mul_pos h1 h2,sq_abs a]
   exact ⟨hbound _ (by nlinarith [sq_nonneg (y-v),sq_nonneg (z-w)]),
     hbound _ (by nlinarith [sq_nonneg (x-u),sq_nonneg (z-w)]),
