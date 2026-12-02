@@ -2798,6 +2798,7 @@ theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
   exact hder.hasDerivAt (Icc_mem_nhds ht.1 ht.2)
 
 -- The coefficient bound is exactly a global Lipschitz bound in the state.
+omit [NormedAlgebra ℝ E] in
 theorem linear_lipschitz (A : ℝ → E) (K : ℝ≥0) (hK : ∀ t, ‖A t‖ ≤ K) (t : ℝ) :
     LipschitzWith K (fun x : E => A t*x) := by
   apply LipschitzWith.of_dist_le_mul
@@ -2862,7 +2863,9 @@ theorem flow_composition (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (fun u => by simpa only [mul_assoc] using
       (flow_derivative A K hc hK u r).mul_const (flow A K hc hK r s))
     (fun u => flow_derivative A K hc hK u s) r
-    (by rw [flow_initial, one_mul])
+    (by
+      change flow A K hc hK r r * flow A K hc hK r s = flow A K hc hK r s
+      rw [flow_initial, one_mul])
   exact congrFun h t
 
 theorem flow_inverse (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
@@ -2876,11 +2879,14 @@ theorem flow_periodic (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
   have hd : ∀ u, HasDerivAt (fun v => flow A K hc hK (v+T) (s+T))
       (A u * flow A K hc hK (u+T) (s+T)) u := by
     intro u
-    have hh := (flow_derivative A K hc hK (u+T) (s+T)).comp u
-      ((hasDerivAt_id u).add_const T)
-    simpa [hp, Function.comp_def] using hh
+    have hshift : HasDerivAt (fun v : ℝ => v+T) 1 u :=
+      (hasDerivAt_id u).add_const T
+    have hh := (flow_derivative A K hc hK (u+T) (s+T)).scomp u hshift
+    simpa only [Function.comp_apply, one_smul, hp] using hh
   have he := FHTContinuation.global_unique A _ _ K hK hd
-    (fun u => flow_derivative A K hc hK u s) s (by rw [flow_initial, flow_initial])
+    (fun u => flow_derivative A K hc hK u s) s (by
+      change flow A K hc hK (s+T) (s+T) = flow A K hc hK s s
+      rw [flow_initial, flow_initial])
   exact congrFun he t
 
 theorem flow_monodromy (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
@@ -3011,7 +3017,8 @@ theorem level1_actual_bloch (k D ν : ℝ) (M W : ℝ → ℝ)
   · unfold FHT.l1x FHT.l1y FHT.l1z
     convert (hw t).const_mul (-(1/2):ℝ) using 1 <;> ring
   · unfold FHT.l1y FHT.l1z
-    convert ((((hm t).pow 2).const_mul (-(1/2):ℝ)).add_const (k^2)).sub_const (ν/4) using 1 <;> ring
+    convert ((((hm t).pow 2).const_mul (-(1/2):ℝ)).add_const (k^2)).sub_const (ν/4) using 1 <;>
+      first | (funext u; simp only [Pi.pow_apply]; ring) | ring
 
 end FHTInvariantAssembly
 
@@ -3080,16 +3087,16 @@ open scoped BigOperators
 
 -- Forward prefixes of the already verified driven recursion. The constants
 -- are indexed backwards in driven, hence the offset by the remaining order.
-def prefix (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) (j : ℕ) : FHTTermination.Coeff :=
+def recPrefix (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) (j : ℕ) : FHTTermination.Coeff :=
   FHTTermination.driven q D ν j (fun i => c (n-j+i))
 
 theorem prefix_initial (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) :
-    prefix q D ν n c 0 = FHTTermination.seed := rfl
+    recPrefix q D ν n c 0 = FHTTermination.seed := rfl
 
 theorem prefix_step (q D ν : ℝ) (n j : ℕ) (c : ℕ → ℝ) (hj : j < n) :
-    prefix q D ν n c (j+1) = FHTTermination.step q D ν (prefix q D ν n c j) +
+    recPrefix q D ν n c (j+1) = FHTTermination.step q D ν (recPrefix q D ν n c j) +
       c (n-(j+1)) • FHTTermination.seed := by
-  unfold prefix
+  unfold recPrefix
   rw [FHTTermination.driven]
   have he : (fun i : ℕ => c (n-(j+1)+(i+1))) = (fun i : ℕ => c (n-j+i)) := by
     funext i
@@ -3098,9 +3105,9 @@ theorem prefix_step (q D ν : ℝ) (n j : ℕ) (c : ℕ → ℝ) (hj : j < n) :
   simp only [he, add_zero]
 
 theorem prefix_terminates (D ν : ℝ) (n : ℕ) :
-    ∃ c : ℕ → ℝ, prefix (1/((n:ℝ)+1)^2) D ν (n+1) c (n+1) = 0 := by
+    ∃ c : ℕ → ℝ, recPrefix (1/((n:ℝ)+1)^2) D ν (n+1) c (n+1) = 0 := by
   obtain ⟨c, hc⟩ := FHTTermination.termination_exists D ν n
-  exact ⟨c, by simpa [prefix] using hc⟩
+  exact ⟨c, by simpa [recPrefix] using hc⟩
 
 -- Finite odd-polynomial evaluation: the actual terminal polynomial
 -- vanishes for every real mass, not just at selected masses.
@@ -3109,7 +3116,7 @@ def oddEval (f : FHTTermination.Coeff) (N : ℕ) (m : ℝ) : ℝ :=
 
 theorem terminal_polynomial_zero (D ν : ℝ) (n : ℕ) :
     ∃ c : ℕ → ℝ, ∀ N : ℕ, ∀ m : ℝ,
-      oddEval (prefix (1/((n:ℝ)+1)^2) D ν (n+1) c (n+1)) N m = 0 := by
+      oddEval (recPrefix (1/((n:ℝ)+1)^2) D ν (n+1) c (n+1)) N m = 0 := by
   obtain ⟨c, hc⟩ := prefix_terminates D ν n
   exact ⟨c, fun N m => by simp [hc, oddEval]⟩
 
@@ -3119,3 +3126,1135 @@ end FHTTerminationAssembly
 #print axioms FHTTerminationAssembly.prefix_step
 #print axioms FHTTerminationAssembly.prefix_terminates
 #print axioms FHTTerminationAssembly.terminal_polynomial_zero
+
+/- Package K: actual polynomial chain rules, cancellation of a common
+   root, and concrete Dirac evolution. All certificates are draft until CI. -/
+namespace FHTPolynomialDynamics
+open scoped BigOperators
+
+-- Evaluate a finite odd polynomial along the actual mass curve.
+theorem odd_eval_derivative (f : FHTTermination.Coeff) (N : ℕ)
+    (M W : ℝ → ℝ) (t : ℝ) (hm : HasDerivAt M (W t) t) :
+    HasDerivAt (fun u => FHTTerminationAssembly.oddEval f N (M u))
+      (∑ i ∈ Finset.range N, f i * ((2*i+1:ℕ):ℝ) * M t^(2*i) * W t) t := by
+  induction N with
+  | zero => simpa [FHTTerminationAssembly.oddEval] using (hasDerivAt_const t (0:ℝ))
+  | succ N ih =>
+    have hp := (hm.pow (2*N+1)).const_mul (f N)
+    have he : 2*N+1-1 = 2*N := by omega
+    rw [he] at hp
+    simp only [FHTTerminationAssembly.oddEval, Finset.sum_range_succ] at *
+    convert ih.add hp using 1 <;> ring
+
+-- Primitive of -M dX/dM, with an arbitrary integration constant.
+def zPrimitive (f : FHTTermination.Coeff) (N : ℕ) (c m : ℝ) : ℝ :=
+  c - ∑ i ∈ Finset.range N, (f i * ((2*i+1:ℕ):ℝ) / ((2*i+2:ℕ):ℝ)) * m^(2*i+2)
+
+theorem primitive_monomial (i : ℕ) (a : ℝ) (M W : ℝ → ℝ) (t : ℝ)
+    (hm : HasDerivAt M (W t) t) :
+    HasDerivAt (fun u => (a*((2*i+1:ℕ):ℝ)/((2*i+2:ℕ):ℝ))*M u^(2*i+2))
+      (M t*(a*((2*i+1:ℕ):ℝ)*M t^(2*i)*W t)) t := by
+  have hp := (hm.pow (2*i+2)).const_mul (a*((2*i+1:ℕ):ℝ)/((2*i+2:ℕ):ℝ))
+  have he : 2*i+2-1 = 2*i+1 := by omega
+  rw [he] at hp
+  have hn : (((2*i+2:ℕ):ℝ)) ≠ 0 := by positivity
+  convert hp using 1
+  rw [pow_succ]
+  field_simp <;> ring
+
+theorem primitive_sum_derivative (f : FHTTermination.Coeff) (N : ℕ)
+    (M W : ℝ → ℝ) (t : ℝ) (hm : HasDerivAt M (W t) t) :
+    HasDerivAt (fun u => ∑ i ∈ Finset.range N,
+      (f i*((2*i+1:ℕ):ℝ)/((2*i+2:ℕ):ℝ))*M u^(2*i+2))
+      (M t * (∑ i ∈ Finset.range N, f i*((2*i+1:ℕ):ℝ)*M t^(2*i)*W t)) t := by
+  induction N with
+  | zero => simpa using (hasDerivAt_const t (0:ℝ))
+  | succ N ih =>
+    simp only [Finset.sum_range_succ]
+    convert ih.add (primitive_monomial N (f N) M W t hm) using 1 <;> ring
+
+theorem longitudinal_actual (f : FHTTermination.Coeff) (N : ℕ) (c : ℝ)
+    (M W : ℝ → ℝ) (t : ℝ) (hm : HasDerivAt M (W t) t) :
+    HasDerivAt (fun u => zPrimitive f N c (M u))
+      (-M t * (∑ i ∈ Finset.range N, f i*((2*i+1:ℕ):ℝ)*M t^(2*i)*W t)) t := by
+  unfold zPrimitive
+  convert (hasDerivAt_const t c).sub (primitive_sum_derivative f N M W t hm) using 1 <;> ring
+
+-- The actual second time derivative of an odd monomial, including i=0.
+theorem odd_monomial_second (i : ℕ) (a q D ν : ℝ) (M W : ℝ → ℝ) (t : ℝ)
+    (hm : HasDerivAt M (W t) t)
+    (hw : HasDerivAt W (-2*q*M t^3-ν*M t) t)
+    (hfirst : W t^2 = D-q*M t^4-ν*M t^2) :
+    HasDerivAt (fun u => a*((2*i+1:ℕ):ℝ)*M u^(2*i)*W u)
+      (a*((2*i+1:ℕ):ℝ)*(((2*i:ℕ):ℝ)*M t^(2*i-1)*
+        (D-q*M t^4-ν*M t^2)+M t^(2*i)*(-2*q*M t^3-ν*M t))) t := by
+  have hp := ((hm.pow (2*i)).const_mul (a*((2*i+1:ℕ):ℝ))).mul hw
+  convert hp using 1
+  linear_combination -a*((2*i+1:ℕ):ℝ)*((2*i:ℕ):ℝ)*M t^(2*i-1)*hfirst
+
+-- The coefficient map's raising term agrees with the integrated
+-- longitudinal primitive and the second-derivative contribution.
+theorem raising_identity (q : ℝ) (i : ℕ) :
+    FHTTermination.rise q i =
+      -((2*i+1:ℕ):ℝ)/((2*i+2:ℕ):ℝ) +
+      q*((2*i+1:ℕ):ℝ)*((2*i+2:ℕ):ℝ)/4 := by
+  push_cast
+  exact FHTTermination.rise_from_monomial q i
+
+theorem middle_identity (ν : ℝ) (i : ℕ) :
+    FHTTermination.mid ν i = ν*((2*i+1:ℕ):ℝ)^2/4 := by
+  push_cast
+  rfl
+
+theorem lowering_identity (D : ℝ) (i : ℕ) :
+    FHTTermination.low D i = -D*((2*i+3:ℕ):ℝ)*((2*i+2:ℕ):ℝ)/4 := by
+  push_cast
+  rfl
+
+end FHTPolynomialDynamics
+
+#print axioms FHTPolynomialDynamics.odd_eval_derivative
+#print axioms FHTPolynomialDynamics.primitive_monomial
+#print axioms FHTPolynomialDynamics.primitive_sum_derivative
+#print axioms FHTPolynomialDynamics.longitudinal_actual
+#print axioms FHTPolynomialDynamics.odd_monomial_second
+#print axioms FHTPolynomialDynamics.raising_identity
+#print axioms FHTPolynomialDynamics.middle_identity
+#print axioms FHTPolynomialDynamics.lowering_identity
+
+namespace FHTRootRemoval
+open Polynomial
+
+-- A simultaneous real root admits an actual simultaneous polynomial division.
+theorem divide_common_root (p q r : ℝ[X]) (a : ℝ)
+    (hp : p.eval a = 0) (hq : q.eval a = 0) (hr : r.eval a = 0) :
+    ∃ p' q' r' : ℝ[X], p = (X-C a)*p' ∧ q = (X-C a)*q' ∧ r = (X-C a)*r' := by
+  obtain ⟨p', hp'⟩ := (dvd_iff_isRoot).2 hp
+  obtain ⟨q', hq'⟩ := (dvd_iff_isRoot).2 hq
+  obtain ⟨r', hr'⟩ := (dvd_iff_isRoot).2 hr
+  exact ⟨p', q', r', hp', hq', hr'⟩
+
+-- A Bezout certificate excludes simultaneous real zeros.
+theorem bezout_no_common_root (p q r a b c : ℝ[X])
+    (h : a*p+b*q+c*r=1) (x : ℝ) :
+    ¬ (p.eval x=0 ∧ q.eval x=0 ∧ r.eval x=0) := by
+  rintro ⟨hp,hq,hr⟩
+  have he := congrArg (fun f : ℝ[X] => f.eval x) h
+  simp [hp,hq,hr] at he
+
+theorem nonzero_norm (x y z : ℝ) (h : ¬ (x=0 ∧ y=0 ∧ z=0)) :
+    0 < x^2+y^2+z^2 := by
+  by_contra hn
+  push_neg at hn
+  have hx : x=0 := by nlinarith [sq_nonneg x, sq_nonneg y, sq_nonneg z]
+  have hy : y=0 := by nlinarith [sq_nonneg x, sq_nonneg y, sq_nonneg z]
+  have hz : z=0 := by nlinarith [sq_nonneg x, sq_nonneg y, sq_nonneg z]
+  exact h ⟨hx,hy,hz⟩
+
+-- Cancellation of any nonzero time-independent common factor in the ODE.
+theorem cancel_bloch_factor (c k : ℝ) (M x y z : ℝ → ℝ) (hc : c ≠ 0)
+    (hx : ∀ t, HasDerivAt (fun u => c*x u) (-2*k*(c*y t)) t)
+    (hy : ∀ t, HasDerivAt (fun u => c*y u) (2*k*(c*x t)-2*M t*(c*z t)) t)
+    (hz : ∀ t, HasDerivAt (fun u => c*z u) (2*M t*(c*y t)) t) (t : ℝ) :
+    HasDerivAt x (-2*k*y t) t ∧ HasDerivAt y (2*k*x t-2*M t*z t) t ∧
+      HasDerivAt z (2*M t*y t) t := by
+  refine ⟨?_, ?_, ?_⟩
+  · convert (hx t).const_mul c⁻¹ using 1 <;> try funext u <;> field_simp <;> ring
+  · convert (hy t).const_mul c⁻¹ using 1 <;> try funext u <;> field_simp <;> ring
+  · convert (hz t).const_mul c⁻¹ using 1 <;> try funext u <;> field_simp <;> ring
+
+end FHTRootRemoval
+
+#print axioms FHTRootRemoval.divide_common_root
+#print axioms FHTRootRemoval.bezout_no_common_root
+#print axioms FHTRootRemoval.nonzero_norm
+#print axioms FHTRootRemoval.cancel_bloch_factor
+
+namespace FHTDiracFlow
+open scoped Matrix.Norms.L2Operator NNReal
+abbrev Mat := Matrix (Fin 2) (Fin 2) ℂ
+
+-- A = -iH, explicitly in the Pauli representation.
+def generator (k m : ℝ) : Mat := FHTProjector.mono 0 m 0 k
+
+theorem generator_skew (k m : ℝ) : star (generator k m) = -generator k m := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [generator, FHTProjector.mono, Matrix.star_apply] <;> ring
+
+theorem generator_trace_zero (k m : ℝ) : generator k m 0 0 + generator k m 1 1 = 0 := by
+  apply Complex.ext <;> simp [generator, FHTProjector.mono] <;> ring
+
+-- Instantiation of the actual global existence theorem, with an explicit
+-- uniform coefficient bound supplied by the bounded mass hypothesis.
+def evolution (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) : Mat :=
+  FHTGlobalFlow.flow (fun t => generator k (M t)) K hc hK t s
+
+theorem evolution_ode (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
+    HasDerivAt (fun u => evolution k M K hc hK u s)
+      (generator k (M t)*evolution k M K hc hK t s) t :=
+  FHTGlobalFlow.flow_derivative _ K hc hK t s
+
+theorem evolution_initial (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (s : ℝ) :
+    evolution k M K hc hK s s = 1 := FHTGlobalFlow.flow_initial _ K hc hK s
+
+theorem evolution_unitary (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
+    star (evolution k M K hc hK t s)*evolution k M K hc hK t s = 1 := by
+  let U := fun u => evolution k M K hc hK u s
+  have hU : ∀ u, HasDerivAt U (generator k (M u)*U u) u :=
+    fun u => evolution_ode k M K hc hK u s
+  have hW : ∀ u, HasDerivAt (fun v => star (U v)) (-(star (U u)*generator k (M u))) u := by
+    intro u
+    simpa only [star_mul, generator_skew, mul_neg] using (hU u).star
+  exact FHTGlobalEvolution.adjoint_conservation (fun u => generator k (M u)) U
+    (fun u => star (U u)) hU hW s (by simp [U, evolution_initial]) t
+
+-- The determinant derivative is reduced to four scalar entry derivatives.
+theorem det_derivative_zero (a b c d : ℝ → ℂ) (k m : ℝ) (t : ℝ)
+    (ha : HasDerivAt a (-Complex.I*(k*a t+m*c t)) t)
+    (hb : HasDerivAt b (-Complex.I*(k*b t+m*d t)) t)
+    (hc : HasDerivAt c (-Complex.I*(m*a t-k*c t)) t)
+    (hd : HasDerivAt d (-Complex.I*(m*b t-k*d t)) t) :
+    HasDerivAt (fun u => a u*d u-b u*c u) 0 t := by
+  convert (ha.mul hd).sub (hb.mul hc) using 1 <;> ring
+
+theorem determinant_constant (a b c d : ℝ → ℂ) (k : ℝ) (M : ℝ → ℝ)
+    (ha : ∀ t, HasDerivAt a (-Complex.I*(k*a t+M t*c t)) t)
+    (hb : ∀ t, HasDerivAt b (-Complex.I*(k*b t+M t*d t)) t)
+    (hc : ∀ t, HasDerivAt c (-Complex.I*(M t*a t-k*c t)) t)
+    (hd : ∀ t, HasDerivAt d (-Complex.I*(M t*b t-k*d t)) t) (t s : ℝ) :
+    a t*d t-b t*c t = a s*d s-b s*c s := by
+  have h := fun u => det_derivative_zero a b c d k (M u) u (ha u) (hb u) (hc u) (hd u)
+  exact is_const_of_deriv_eq_zero (fun u => (h u).differentiableAt) (fun u => (h u).deriv) t s
+
+-- The SU(2) coordinate form follows from the two conjugate entry identities.
+theorem mono_from_entries (U : Mat)
+    (hd : U 1 1 = star (U 0 0)) (hb : U 1 0 = -star (U 0 1)) :
+    U = FHTProjector.mono (U 0 0).re (-(U 0 1).im) (-(U 0 1).re) (-(U 0 0).im) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [FHTProjector.mono, hd, hb]
+
+end FHTDiracFlow
+
+#print axioms FHTDiracFlow.generator_skew
+#print axioms FHTDiracFlow.generator_trace_zero
+#print axioms FHTDiracFlow.evolution_ode
+#print axioms FHTDiracFlow.evolution_initial
+#print axioms FHTDiracFlow.evolution_unitary
+#print axioms FHTDiracFlow.det_derivative_zero
+#print axioms FHTDiracFlow.determinant_constant
+#print axioms FHTDiracFlow.mono_from_entries
+
+/- K extension: remove common real roots by degree descent, derive the
+   SU(2) entry identities from actual unitarity and determinant, and close
+   the second derivative of finite coefficient sums. Draft, not CI checked. -/
+namespace FHTRootRemoval
+open Polynomial
+
+theorem remove_all_common_roots (p q r : ℝ[X]) (hp : p ≠ 0) :
+    ∃ g p' q' r' : ℝ[X], g ≠ 0 ∧ p = g*p' ∧ q = g*q' ∧ r = g*r' ∧
+      ∀ a : ℝ, ¬ (p'.eval a = 0 ∧ q'.eval a = 0 ∧ r'.eval a = 0) := by
+  classical
+  generalize hn : p.natDegree = n
+  induction n using Nat.strong_induction_on generalizing p q r with
+  | h n ih =>
+    by_cases hroot : ∃ a : ℝ, p.eval a = 0 ∧ q.eval a = 0 ∧ r.eval a = 0
+    · obtain ⟨a, ha, hb, hc⟩ := hroot
+      obtain ⟨p₁, q₁, r₁, h₁, h₂, h₃⟩ := divide_common_root p q r a ha hb hc
+      have hp₁ : p₁ ≠ 0 := by
+        intro hz
+        apply hp
+        simp [h₁, hz]
+      have hf : (X - C a : ℝ[X]) ≠ 0 := X_sub_C_ne_zero a
+      have hd : p.natDegree = p₁.natDegree + 1 := by
+        rw [h₁, natDegree_mul hf hp₁, natDegree_X_sub_C]
+        omega
+      obtain ⟨g, pp, qq, rr, hg, hp₂, hq₂, hr₂, hfree⟩ :=
+        ih p₁.natDegree (by omega) p₁ q₁ r₁ hp₁ rfl
+      refine ⟨(X-C a)*g, pp, qq, rr, mul_ne_zero hf hg, ?_, ?_, ?_, hfree⟩
+      · rw [h₁, hp₂, mul_assoc]
+      · rw [h₂, hq₂, mul_assoc]
+      · rw [h₃, hr₂, mul_assoc]
+    · refine ⟨1, p, q, r, one_ne_zero, by simp, by simp, by simp, ?_⟩
+      exact fun a ha => hroot ⟨a, ha⟩
+
+-- Polynomial cancellation remains valid even at the removed roots.
+theorem cancel_polynomial_residual (g R : ℝ[X]) (hg : g ≠ 0) (h : g*R = 0) : R = 0 :=
+  (mul_eq_zero.mp h).resolve_left hg
+
+-- A real-root-free triple admits a positive norm at every real argument.
+theorem reduced_norm_positive (p q r : ℝ[X])
+    (h : ∀ a : ℝ, ¬ (p.eval a = 0 ∧ q.eval a = 0 ∧ r.eval a = 0)) (a : ℝ) :
+    0 < (p.eval a)^2+(q.eval a)^2+(r.eval a)^2 :=
+  nonzero_norm _ _ _ (h a)
+
+end FHTRootRemoval
+
+#print axioms FHTRootRemoval.remove_all_common_roots
+#print axioms FHTRootRemoval.cancel_polynomial_residual
+#print axioms FHTRootRemoval.reduced_norm_positive
+
+namespace FHTPolynomialDynamics
+open scoped BigOperators
+
+def firstEval (f : FHTTermination.Coeff) (N : ℕ) (m w : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range N, f i*((2*i+1:ℕ):ℝ)*m^(2*i)*w
+
+def secondEval (f : FHTTermination.Coeff) (N : ℕ) (q D ν m : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range N, f i*((2*i+1:ℕ):ℝ)*
+    (((2*i:ℕ):ℝ)*m^(2*i-1)*(D-q*m^4-ν*m^2)+m^(2*i)*(-2*q*m^3-ν*m))
+
+theorem firstEval_hasDeriv (f : FHTTermination.Coeff) (N : ℕ) (M W : ℝ → ℝ)
+    (t : ℝ) (hm : HasDerivAt M (W t) t) :
+    HasDerivAt (fun u => FHTTerminationAssembly.oddEval f N (M u))
+      (firstEval f N (M t) (W t)) t :=
+  odd_eval_derivative f N M W t hm
+
+theorem secondEval_hasDeriv (f : FHTTermination.Coeff) (N : ℕ) (q D ν : ℝ)
+    (M W : ℝ → ℝ) (t : ℝ) (hm : HasDerivAt M (W t) t)
+    (hw : HasDerivAt W (-2*q*M t^3-ν*M t) t)
+    (hfirst : W t^2 = D-q*M t^4-ν*M t^2) :
+    HasDerivAt (fun u => firstEval f N (M u) (W u)) (secondEval f N q D ν (M t)) t := by
+  induction N with
+  | zero => simpa [firstEval, secondEval] using (hasDerivAt_const t (0:ℝ))
+  | succ N ih =>
+    simpa only [firstEval, secondEval, Finset.sum_range_succ] using
+      ih.add (odd_monomial_second N (f N) q D ν M W t hm hw hfirst)
+
+end FHTPolynomialDynamics
+
+#print axioms FHTPolynomialDynamics.firstEval_hasDeriv
+#print axioms FHTPolynomialDynamics.secondEval_hasDeriv
+
+namespace FHTDiracFlow
+open scoped Matrix.Norms.L2Operator NNReal
+
+-- The adjugate identities are derived, not assumed.
+theorem entries_of_unitary_det_one (U : Mat) (hu : star U * U = 1)
+    (hd : U 0 0 * U 1 1 - U 0 1 * U 1 0 = 1) :
+    U 1 1 = star (U 0 0) ∧ U 1 0 = -star (U 0 1) := by
+  let V : Mat := fun i j => if i = 0 then
+    if j = 0 then U 1 1 else -U 0 1
+    else if j = 0 then -U 1 0 else U 0 0
+  have hv : U * V = 1 := by
+    apply Matrix.ext
+    intro i j
+    fin_cases i <;> fin_cases j <;>
+      simp [V, Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply] <;>
+      linear_combination hd
+  have he : star U = V := by
+    calc
+      star U = star U * 1 := by rw [mul_one]
+      _ = star U * (U*V) := by rw [hv]
+      _ = (star U*U)*V := by rw [mul_assoc]
+      _ = V := by rw [hu, one_mul]
+  have h₁ := congrArg (fun A : Mat => A 0 0) he
+  have h₂ := congrArg (fun A : Mat => A 1 0) he
+  simp [V, Matrix.star_apply] at h₁ h₂
+  exact ⟨h₁.symm, by rw [← h₂, neg_neg]⟩
+
+-- Real-linear evaluation of a matrix entry, continuous in finite dimension.
+def entryCLM (i j : Fin 2) : Mat →L[ℝ] ℂ :=
+  LinearMap.toContinuousLinearMap
+    { toFun := fun A => A i j
+      map_add' := by intros; rfl
+      map_smul' := by intros; rfl }
+
+theorem evolution_entry_derivative (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) (i j : Fin 2) :
+    HasDerivAt (fun u => evolution k M K hc hK u s i j)
+      ((generator k (M t)*evolution k M K hc hK t s) i j) t := by
+  exact (entryCLM i j).hasFDerivAt.comp_hasDerivAt t (evolution_ode k M K hc hK t s)
+
+theorem evolution_det_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
+    evolution k M K hc hK t s 0 0 * evolution k M K hc hK t s 1 1 -
+      evolution k M K hc hK t s 0 1 * evolution k M K hc hK t s 1 0 = 1 := by
+  let U := fun u => evolution k M K hc hK u s
+  have ha : ∀ u, HasDerivAt (fun v => U v 0 0)
+      (-Complex.I*(k*U u 0 0+M u*U u 1 0)) u := by
+    intro u
+    convert evolution_entry_derivative k M K hc hK u s 0 0 using 1
+    apply Complex.ext <;> simp [U, generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.mul_re, Complex.mul_im] <;> ring
+  have hb : ∀ u, HasDerivAt (fun v => U v 0 1)
+      (-Complex.I*(k*U u 0 1+M u*U u 1 1)) u := by
+    intro u
+    convert evolution_entry_derivative k M K hc hK u s 0 1 using 1
+    apply Complex.ext <;> simp [U, generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.mul_re, Complex.mul_im] <;> ring
+  have hcc : ∀ u, HasDerivAt (fun v => U v 1 0)
+      (-Complex.I*(M u*U u 0 0-k*U u 1 0)) u := by
+    intro u
+    convert evolution_entry_derivative k M K hc hK u s 1 0 using 1
+    apply Complex.ext <;> simp [U, generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.mul_re, Complex.mul_im] <;> ring
+  have hd : ∀ u, HasDerivAt (fun v => U v 1 1)
+      (-Complex.I*(M u*U u 0 1-k*U u 1 1)) u := by
+    intro u
+    convert evolution_entry_derivative k M K hc hK u s 1 1 using 1
+    apply Complex.ext <;> simp [U, generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.mul_re, Complex.mul_im] <;> ring
+  have he := determinant_constant _ _ _ _ k M ha hb hcc hd t s
+  simpa [U, evolution_initial, Matrix.one_apply] using he
+
+theorem evolution_mono_coordinates (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
+    ∃ a x y z : ℝ, evolution k M K hc hK t s = FHTProjector.mono a x y z := by
+  let U := evolution k M K hc hK t s
+  obtain ⟨hd, hb⟩ := entries_of_unitary_det_one U
+    (evolution_unitary k M K hc hK t s) (evolution_det_one k M K hc hK t s)
+  exact ⟨_, _, _, _, mono_from_entries U hd hb⟩
+
+theorem evolution_selected_projection (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (T qx qy qz : ℝ)
+    (hq : qx^2+qy^2+qz^2=1) :
+    ∃ P : Mat, P*P=P ∧ (∀ i j : Fin 2, star (P j i)=P i j) ∧
+      P 0 0+P 1 1=1 ∧ evolution k M K hc hK T 0 * P = P * evolution k M K hc hK T 0 := by
+  obtain ⟨a,x,y,z,hU⟩ := evolution_mono_coordinates k M K hc hK T 0
+  exact ⟨FHTSelectedAssembly.chosen x y z qx qy qz,
+    FHTSelectedAssembly.chosen_certificate _ a x y z qx qy qz hU hq⟩
+
+end FHTDiracFlow
+
+#print axioms FHTDiracFlow.entries_of_unitary_det_one
+#print axioms FHTDiracFlow.evolution_entry_derivative
+#print axioms FHTDiracFlow.evolution_det_one
+#print axioms FHTDiracFlow.evolution_mono_coordinates
+#print axioms FHTDiracFlow.evolution_selected_projection
+
+/- Package K extension. Momentum stability of the constructed flow, and
+   propagation of the common-root set. These results do not yet identify
+   root multiplicities or complete the coefficient evaluation identity. -/
+namespace FHTDiracFlow
+open scoped Matrix.Norms.L2Operator NNReal
+
+theorem unitary_norm_one (U : Mat) (h : star U * U = 1) : ‖U‖ = 1 := by
+  have hh := CStarRing.norm_star_mul_self (x := U)
+  rw [h, norm_one] at hh
+  nlinarith [norm_nonneg U]
+
+theorem evolution_norm_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
+    ‖evolution k M K hc hK t s‖ = 1 :=
+  unitary_norm_one _ (evolution_unitary k M K hc hK t s)
+
+theorem generator_difference (k l m : ℝ) :
+    generator k m - generator l m = (k-l) • generator 1 0 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [generator, FHTProjector.mono, Matrix.sub_apply, Matrix.smul_apply,
+      Complex.mul_re, Complex.mul_im] <;> ring
+
+theorem generator_difference_bound (k l m : ℝ) :
+    ‖generator k m - generator l m‖ = |k-l| * ‖generator 1 0‖ := by
+  rw [generator_difference, norm_smul, Real.norm_eq_abs]
+
+-- Duhamel comparison using actual differentiable unitary solutions.
+theorem unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
+    (hst : s ≤ t) (hA : Continuous A) (hB : Continuous B)
+    (hU : ∀ r, HasDerivAt U (A r * U r) r)
+    (hV : ∀ r, HasDerivAt V (B r * V r) r)
+    (hsk : ∀ r, star (A r) = - A r)
+    (hu : ∀ r, star (U r) * U r = 1)
+    (hur : ∀ r, U r * star (U r) = 1)
+    (hv : ∀ r, star (V r) * V r = 1)
+    (h0 : U s = V s) (hC : ∀ r, ‖B r-A r‖ ≤ C) :
+    ‖V t-U t‖ ≤ C*(t-s) := by
+  let X : ℝ → Mat := fun r => star (U r)*V r
+  let R : ℝ → Mat := fun r => star (U r)*(B r-A r)*V r
+  have hX : ∀ r, HasDerivAt X (R r) r := by
+    intro r
+    have hh : HasDerivAt (fun u => star (U u)) (-(star (U r)*A r)) r := by
+      simpa only [star_mul, hsk, mul_neg] using (hU r).star
+    convert hh.mul (hV r) using 1 <;> (try dsimp [R, X]) <;> noncomm_ring
+  have huc : Continuous U := continuous_iff_continuousAt.mpr (fun r => (hU r).continuousAt)
+  have hvc : Continuous V := continuous_iff_continuousAt.mpr (fun r => (hV r).continuousAt)
+  have hRc : Continuous R := (huc.star.mul (hB.sub hA)).mul hvc
+  have hRb : ∀ r : ℝ, ‖R r‖ ≤ C := by
+    intro r
+    have h1 : ‖star (U r)‖ = 1 := by rw [norm_star, unitary_norm_one _ (hu r)]
+    have h2 : ‖V r‖ = 1 := unitary_norm_one _ (hv r)
+    calc
+      ‖R r‖ ≤ ‖star (U r)*(B r-A r)‖ * ‖V r‖ := norm_mul_le _ _
+      _ ≤ (‖star (U r)‖*‖B r-A r‖)*‖V r‖ :=
+        mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
+      _ = ‖B r-A r‖ := by rw [h1, h2, one_mul, mul_one]
+      _ ≤ C := hC r
+  have he := FHTDuhamel.derivative_error_bound X R s t C hst
+    (fun r _ => hX r) (hRc.intervalIntegrable s t) (fun r _ => hRb r)
+  have hx0 : X s = 1 := by dsimp [X]; rw [← h0, hu]
+  have hrel : U t*(X t-X s) = V t-U t := by
+    rw [hx0, mul_sub, mul_one]
+    dsimp [X]
+    rw [← mul_assoc, hur, one_mul]
+  calc
+    ‖V t-U t‖ = ‖U t*(X t-X s)‖ := by rw [hrel]
+    _ ≤ ‖U t‖*‖X t-X s‖ := norm_mul_le _ _
+    _ ≤ C*(t-s) := by rw [unitary_norm_one _ (hu t), one_mul]; exact he
+
+theorem evolution_star_inverse (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
+    star (evolution k M K hc hK t s) = evolution k M K hc hK s t := by
+  have h : evolution k M K hc hK t s * evolution k M K hc hK s t = 1 :=
+    FHTGlobalFlow.flow_inverse _ K hc hK t s
+  calc
+    star (evolution k M K hc hK t s) = star (evolution k M K hc hK t s)*1 := by rw [mul_one]
+    _ = star (evolution k M K hc hK t s)*(evolution k M K hc hK t s*evolution k M K hc hK s t) := by rw [h]
+    _ = (star (evolution k M K hc hK t s)*evolution k M K hc hK t s)*evolution k M K hc hK s t := by rw [mul_assoc]
+    _ = evolution k M K hc hK s t := by rw [evolution_unitary, one_mul]
+
+theorem momentum_stability (k l : ℝ) (M : ℝ → ℝ) (K L : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t)))
+    (hd : Continuous (fun t => generator l (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K)
+    (hL : ∀ t, ‖generator l (M t)‖ ≤ L) (s t : ℝ) (hst : s ≤ t) :
+    ‖evolution l M L hd hL t s-evolution k M K hc hK t s‖ ≤
+      (|l-k|*‖generator 1 0‖)*(t-s) := by
+  apply unitary_comparison (fun r => generator k (M r)) (fun r => generator l (M r))
+    (fun r => evolution k M K hc hK r s) (fun r => evolution l M L hd hL r s)
+    s t _ hst hc hd
+  · exact fun r => evolution_ode k M K hc hK r s
+  · exact fun r => evolution_ode l M L hd hL r s
+  · exact fun r => generator_skew k (M r)
+  · exact fun r => evolution_unitary k M K hc hK r s
+  · intro r
+    rw [evolution_star_inverse]
+    exact FHTGlobalFlow.flow_inverse _ K hc hK r s
+  · exact fun r => evolution_unitary l M L hd hL r s
+  · rw [evolution_initial, evolution_initial]
+  · intro r
+    rw [generator_difference_bound]
+
+-- For arbitrary choices of coefficient bounds the monodromy is Lipschitz.
+theorem momentum_lipschitz (M : ℝ → ℝ) (K : ℝ → ℝ≥0)
+    (hc : ∀ k : ℝ, Continuous (fun t => generator k (M t)))
+    (hK : ∀ k t, ‖generator k (M t)‖ ≤ K k) (T : ℝ) (hT : 0 ≤ T) :
+    LipschitzWith ⟨‖generator 1 0‖*T, mul_nonneg (norm_nonneg _) hT⟩
+      (fun k : ℝ => evolution k M (K k) (hc k) (hK k) T 0) := by
+  apply LipschitzWith.of_dist_le_mul
+  intro l k
+  have h := momentum_stability k l M (K k) (K l) (hc k) (hc l) (hK k) (hK l) 0 T hT
+  change ‖evolution l M (K l) (hc l) (hK l) T 0 - evolution k M (K k) (hc k) (hK k) T 0‖ ≤ (‖generator 1 0‖*T)*‖l-k‖
+  simpa only [Real.norm_eq_abs, sub_zero, mul_assoc, mul_comm, mul_left_comm] using h
+
+end FHTDiracFlow
+
+#print axioms FHTDiracFlow.unitary_norm_one
+#print axioms FHTDiracFlow.evolution_norm_one
+#print axioms FHTDiracFlow.generator_difference
+#print axioms FHTDiracFlow.generator_difference_bound
+#print axioms FHTDiracFlow.unitary_comparison
+#print axioms FHTDiracFlow.evolution_star_inverse
+#print axioms FHTDiracFlow.momentum_stability
+#print axioms FHTDiracFlow.momentum_lipschitz
+
+namespace FHTRootRemoval
+open Polynomial
+
+-- The zero set of an exact Bloch solution is independent of time.
+theorem common_zero_time_invariant (k : ℝ) (M x y z : ℝ → ℝ)
+    (hx : ∀ t, HasDerivAt x (-2*k*y t) t)
+    (hy : ∀ t, HasDerivAt y (2*k*x t-2*M t*z t) t)
+    (hz : ∀ t, HasDerivAt z (2*M t*y t) t) (s t : ℝ) :
+    (x t=0 ∧ y t=0 ∧ z t=0) ↔ (x s=0 ∧ y s=0 ∧ z s=0) := by
+  have h := FHTInvariantAssembly.bloch_norm_constant k M x y z hx hy hz s t
+  constructor
+  · rintro ⟨ha,hb,hc⟩
+    rw [ha,hb,hc] at h
+    constructor
+    · nlinarith [sq_nonneg (y s), sq_nonneg (z s)]
+    · constructor <;> nlinarith [sq_nonneg (x s), sq_nonneg (y s), sq_nonneg (z s)]
+  · rintro ⟨ha,hb,hc⟩
+    rw [ha,hb,hc] at h
+    constructor
+    · nlinarith [sq_nonneg (y t), sq_nonneg (z t)]
+    · constructor <;> nlinarith [sq_nonneg (x t), sq_nonneg (y t), sq_nonneg (z t)]
+
+-- A common root at the initial time divides all three polynomials at every time.
+theorem persistent_linear_factor (p q r : ℝ → ℝ[X]) (M : ℝ → ℝ) (a s : ℝ)
+    (hx : ∀ t, HasDerivAt (fun u => (p u).eval a) (-2*a*(q t).eval a) t)
+    (hy : ∀ t, HasDerivAt (fun u => (q u).eval a) (2*a*(p t).eval a-2*M t*(r t).eval a) t)
+    (hz : ∀ t, HasDerivAt (fun u => (r u).eval a) (2*M t*(q t).eval a) t)
+    (h0 : (p s).eval a=0 ∧ (q s).eval a=0 ∧ (r s).eval a=0) :
+    ∀ t, ∃ P Q R : ℝ[X], p t=(X-C a)*P ∧ q t=(X-C a)*Q ∧ r t=(X-C a)*R := by
+  intro t
+  have h := (common_zero_time_invariant a M (fun u => (p u).eval a)
+    (fun u => (q u).eval a) (fun u => (r u).eval a) hx hy hz s t).mpr h0
+  exact divide_common_root (p t) (q t) (r t) a h.1 h.2.1 h.2.2
+
+-- Once the polynomial norm is constant pointwise in momentum, nonvanishing
+-- at a reference time implies nonvanishing throughout the evolution.
+theorem nonvanishing_propagates (k : ℝ) (M x y z : ℝ → ℝ)
+    (hx : ∀ t, HasDerivAt x (-2*k*y t) t)
+    (hy : ∀ t, HasDerivAt y (2*k*x t-2*M t*z t) t)
+    (hz : ∀ t, HasDerivAt z (2*M t*y t) t) (s t : ℝ)
+    (h : ¬ (x s=0 ∧ y s=0 ∧ z s=0)) : 0 < x t^2+y t^2+z t^2 := by
+  rw [FHTInvariantAssembly.bloch_norm_constant k M x y z hx hy hz s t]
+  exact nonzero_norm _ _ _ h
+
+end FHTRootRemoval
+
+#print axioms FHTRootRemoval.common_zero_time_invariant
+#print axioms FHTRootRemoval.persistent_linear_factor
+#print axioms FHTRootRemoval.nonvanishing_propagates
+
+/- K closure: a single factor works at every time, using polynomial norm
+   conservation rather than an assumption on root multiplicities. -/
+namespace FHTRootRemoval
+open Polynomial
+
+def normPoly (p q r : ℝ[X]) : ℝ[X] := p^2+q^2+r^2
+
+theorem normPoly_eval (p q r : ℝ[X]) (a : ℝ) :
+    (normPoly p q r).eval a = (p.eval a)^2+(q.eval a)^2+(r.eval a)^2 := by
+  simp [normPoly]
+
+theorem normPoly_conserved (p q r : ℝ → ℝ[X]) (M : ℝ → ℝ)
+    (hx : ∀ k t, HasDerivAt (fun u => (p u).eval k) (-2*k*(q t).eval k) t)
+    (hy : ∀ k t, HasDerivAt (fun u => (q u).eval k) (2*k*(p t).eval k-2*M t*(r t).eval k) t)
+    (hz : ∀ k t, HasDerivAt (fun u => (r u).eval k) (2*M t*(q t).eval k) t)
+    (s t : ℝ) : normPoly (p t) (q t) (r t) = normPoly (p s) (q s) (r s) := by
+  apply Polynomial.eq_of_infinite_eval_eq
+  have he : {a : ℝ | (normPoly (p t) (q t) (r t)).eval a =
+      (normPoly (p s) (q s) (r s)).eval a} = Set.univ := by
+    ext a
+    simp only [Set.mem_setOf_eq, Set.mem_univ, iff_true, normPoly_eval]
+    exact FHTInvariantAssembly.bloch_norm_constant a M _ _ _ (hx a) (hy a) (hz a) s t
+  rw [he]
+  exact Set.infinite_univ
+
+theorem common_factor_norm (g p q r : ℝ[X]) :
+    normPoly (g*p) (g*q) (g*r) = g^2*normPoly p q r := by
+  unfold normPoly
+  ring
+
+theorem equal_norm_root (p q r P Q R : ℝ[X])
+    (h : normPoly p q r = normPoly P Q R) (a : ℝ)
+    (h0 : P.eval a=0 ∧ Q.eval a=0 ∧ R.eval a=0) :
+    p.eval a=0 ∧ q.eval a=0 ∧ r.eval a=0 := by
+  have he := congrArg (fun f : ℝ[X] => f.eval a) h
+  simp only [normPoly_eval, h0.1, h0.2.1, h0.2.2] at he
+  constructor
+  · nlinarith [sq_nonneg (q.eval a), sq_nonneg (r.eval a)]
+  · constructor <;> nlinarith [sq_nonneg (p.eval a), sq_nonneg (q.eval a), sq_nonneg (r.eval a)]
+
+-- Induction on a reference polynomial removes multiplicities too.
+theorem uniform_root_removal (p q r : ℝ → ℝ[X]) (s : ℝ) (hp : p s ≠ 0)
+    (hnorm : ∀ t, normPoly (p t) (q t) (r t) = normPoly (p s) (q s) (r s)) :
+    ∃ g : ℝ[X], g ≠ 0 ∧ ∃ P Q R : ℝ → ℝ[X],
+      (∀ t, p t=g*P t ∧ q t=g*Q t ∧ r t=g*R t) ∧
+      (∀ t a, ¬ ((P t).eval a=0 ∧ (Q t).eval a=0 ∧ (R t).eval a=0)) := by
+  classical
+  generalize hn : (p s).natDegree = n
+  induction n using Nat.strong_induction_on generalizing p q r with
+  | h n ih =>
+    by_cases hr : ∃ a : ℝ, (p s).eval a=0 ∧ (q s).eval a=0 ∧ (r s).eval a=0
+    · obtain ⟨a, ha⟩ := hr
+      have hf : (X-C a : ℝ[X]) ≠ 0 := X_sub_C_ne_zero a
+      have hex : ∀ t, ∃ P Q R : ℝ[X], p t=(X-C a)*P ∧ q t=(X-C a)*Q ∧ r t=(X-C a)*R := by
+        intro t
+        have h := equal_norm_root _ _ _ _ _ _ (hnorm t) a ha
+        exact divide_common_root _ _ _ a h.1 h.2.1 h.2.2
+      choose P Q R hP hQ hR using hex
+      have hp' : P s ≠ 0 := by
+        intro h
+        apply hp
+        rw [hP s,h,mul_zero]
+      have hd : (p s).natDegree = (P s).natDegree+1 := by
+        rw [hP s,natDegree_mul hf hp',natDegree_X_sub_C]
+        omega
+      have hc : ∀ t, normPoly (P t) (Q t) (R t) = normPoly (P s) (Q s) (R s) := by
+        intro t
+        have he := hnorm t
+        rw [hP t,hQ t,hR t,hP s,hQ s,hR s,common_factor_norm,common_factor_norm] at he
+        exact mul_left_cancel₀ (pow_ne_zero 2 hf) he
+      obtain ⟨g,hg,PP,QQ,RR,hfac,hfree⟩ := ih (P s).natDegree (by omega) P Q R hp' hc rfl
+      refine ⟨(X-C a)*g,mul_ne_zero hf hg,PP,QQ,RR,?_,hfree⟩
+      intro t
+      obtain ⟨h₁,h₂,h₃⟩ := hfac t
+      exact ⟨by rw [hP t,h₁,mul_assoc],by rw [hQ t,h₂,mul_assoc],by rw [hR t,h₃,mul_assoc]⟩
+    · refine ⟨1,one_ne_zero,p,q,r,?_,?_⟩
+      · intro t; simp
+      · intro t a ha
+        exact hr ⟨a,equal_norm_root _ _ _ _ _ _ (hnorm t).symm a ha⟩
+
+end FHTRootRemoval
+
+#print axioms FHTRootRemoval.normPoly_eval
+#print axioms FHTRootRemoval.normPoly_conserved
+#print axioms FHTRootRemoval.common_factor_norm
+#print axioms FHTRootRemoval.equal_norm_root
+#print axioms FHTRootRemoval.uniform_root_removal
+
+namespace FHTDiracFlow
+open scoped Matrix.Norms.L2Operator NNReal
+
+theorem generator_linear (k m : ℝ) : generator k m = k • generator 1 0 + m • generator 0 1 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [generator,FHTProjector.mono,Matrix.add_apply,Matrix.smul_apply] <;> ring
+
+theorem generator_continuous (k : ℝ) (M : ℝ → ℝ) (hc : Continuous M) :
+    Continuous (fun t => generator k (M t)) := by
+  simp only [generator_linear]
+  exact continuous_const.add (hc.smul continuous_const)
+
+theorem periodic_generator_bound (k : ℝ) (M : ℝ → ℝ) (T : ℝ) (hT : T ≠ 0)
+    (hc : Continuous M) (hp : Function.Periodic M T) :
+    ∃ K : ℝ≥0, ∀ t, ‖generator k (M t)‖ ≤ K := by
+  have hp' : Function.Periodic (fun t => generator k (M t)) T := by
+    intro t
+    change generator k (M (t+T)) = generator k (M t)
+    rw [hp t]
+  have hb := hp'.isBounded_of_continuous hT (generator_continuous k M hc)
+  obtain ⟨R,hR⟩ := (Metric.isBounded_iff_subset_closedBall (0 : Mat)).mp hb
+  refine ⟨⟨max R 0,le_max_right _ _⟩,?_⟩
+  intro t
+  have he := hR (Set.mem_range_self t)
+  exact le_trans (by simpa [Metric.mem_closedBall,dist_zero_right] using he) (le_max_left _ _)
+
+-- Actual evolution for the original continuous periodic mass hypotheses.
+theorem periodic_dirac_exists (k : ℝ) (M : ℝ → ℝ) (T : ℝ) (hT : T ≠ 0)
+    (hc : Continuous M) (hp : Function.Periodic M T) :
+    ∃ U : ℝ → ℝ → Mat,
+      (∀ t s, HasDerivAt (fun u => U u s) (generator k (M t)*U t s) t) ∧
+      (∀ s, U s s=1) ∧ (∀ t s, star (U t s)*U t s=1) ∧
+      (∀ t s, U t s 0 0*U t s 1 1-U t s 0 1*U t s 1 0=1) ∧
+      (∀ t s, U (t+T) (s+T)=U t s) := by
+  obtain ⟨K,hK⟩ := periodic_generator_bound k M T hT hc hp
+  let h := generator_continuous k M hc
+  refine ⟨evolution k M K h hK,evolution_ode k M K h hK,
+    evolution_initial k M K h hK,evolution_unitary k M K h hK,
+    evolution_det_one k M K h hK,?_⟩
+  intro t s
+  exact FHTGlobalFlow.flow_periodic _ K h hK T (fun u => by change generator k (M (u+T)) = generator k (M u); rw [hp u]) t s
+
+end FHTDiracFlow
+
+#print axioms FHTDiracFlow.generator_linear
+#print axioms FHTDiracFlow.generator_continuous
+#print axioms FHTDiracFlow.periodic_generator_bound
+#print axioms FHTDiracFlow.periodic_dirac_exists
+
+/- The coefficient map is identified with the actual evaluated second
+   time derivative, including its lower-index boundary at i=0. -/
+namespace FHTPolynomialDynamics
+open scoped BigOperators
+open FHTTermination FHTTerminationAssembly
+
+private def lowerTerm (D : ℝ) (f : Coeff) (m : ℝ) (i : ℕ) : ℝ :=
+  -D*((2*i+1:ℕ):ℝ)*((2*i:ℕ):ℝ)/4*f i*m^(2*i-1)
+
+private theorem lowerTerm_zero (D : ℝ) (f : Coeff) (m : ℝ) : lowerTerm D f m 0 = 0 := by
+  simp [lowerTerm]
+
+private theorem lowerTerm_succ (D : ℝ) (f : Coeff) (m : ℝ) (i : ℕ) :
+    lowerTerm D f m (i+1) = low D i*f (i+1)*m^(2*i+1) := by
+  have he : 2*(i+1)-1 = 2*i+1 := by omega
+  unfold lowerTerm low
+  rw [he]
+  push_cast
+  ring
+
+private theorem monomial_step_eval (q D ν : ℝ) (f : Coeff) (m : ℝ) (i : ℕ) :
+    rise q i*f i*m^(2*i+3) + mid ν i*f i*m^(2*i+1) + lowerTerm D f m i =
+      -m*(f i*((2*i+1:ℕ):ℝ)/((2*i+2:ℕ):ℝ)*m^(2*i+2)) -
+      (f i*((2*i+1:ℕ):ℝ)*(((2*i:ℕ):ℝ)*m^(2*i-1)*(D-q*m^4-ν*m^2)+
+      m^(2*i)*(-2*q*m^3-ν*m)))/4 := by
+  rw [raising_identity,middle_identity]
+  unfold lowerTerm
+  cases i with
+  | zero => norm_num <;> ring
+  | succ i =>
+    have he : 2*(i+1)-1 = 2*i+1 := by omega
+    have h0 : 2*(i+1) = 2*i+2 := by omega
+    have h1 : 2*(i+1)+1 = 2*i+3 := by omega
+    have h2 : 2*(i+1)+2 = 2*i+4 := by omega
+    have h3 : 2*(i+1)+3 = 2*i+5 := by omega
+    simp only [he,h3,h2,h1,h0]
+    push_cast
+    simp only [pow_add]
+    ring
+
+-- Sum-level identity for the three coefficient shifts, with the upper
+-- boundary controlled by the finite support of the input coefficient vector.
+theorem step_eval_actual (q D ν : ℝ) (f : Coeff) (N : ℕ) (m : ℝ)
+    (hf : ∀ i, N ≤ i → f i=0) :
+    oddEval (step q D ν f) (N+1) m = m*zPrimitive f N 0 m - secondEval f N q D ν m/4 := by
+  classical
+  have hsplit : ∀ i : ℕ,
+      step q D ν f i*m^(2*i+1) =
+      (match i with | 0 => 0 | j+1 => rise q j*f j*m^(2*j+3)) +
+      mid ν i*f i*m^(2*i+1)+low D i*f (i+1)*m^(2*i+1) := by
+    intro i
+    cases i with
+    | zero => change (0+mid ν 0*f 0+low D 0*f 1)*m^1 = _; ring
+    | succ i =>
+      change (rise q i*f i+mid ν (i+1)*f (i+1)+low D (i+1)*f (i+1+1))*m^(2*(i+1)+1) = _
+      have he : 2*(i+1)+1 = 2*i+3 := by omega
+      rw [he]
+      ring
+  have hraise : (∑ i ∈ Finset.range (N+1), (match i with | 0 => (0:ℝ) | j+1 => rise q j*f j*m^(2*j+3))) =
+      ∑ i ∈ Finset.range N, rise q i*f i*m^(2*i+3) := by
+    rw [Finset.sum_range_succ']
+    simp
+  have hmid : (∑ i ∈ Finset.range (N+1), mid ν i*f i*m^(2*i+1)) =
+      ∑ i ∈ Finset.range N, mid ν i*f i*m^(2*i+1) := by
+    rw [Finset.sum_range_succ,hf N le_rfl]
+    ring
+  have hlow : (∑ i ∈ Finset.range (N+1), low D i*f (i+1)*m^(2*i+1)) =
+      ∑ i ∈ Finset.range N, lowerTerm D f m i := by
+    cases N with
+    | zero => simp [hf 1 (by omega)]
+    | succ n =>
+      rw [Finset.sum_range_succ,Finset.sum_range_succ,hf (n+1+1) (by omega),hf (n+1) (by omega)]
+      simp only [mul_zero,zero_mul,add_zero]
+      rw [Finset.sum_range_succ',lowerTerm_zero,add_zero]
+      apply Finset.sum_congr rfl
+      intro i hi
+      exact (lowerTerm_succ D f m i).symm
+  unfold oddEval
+  simp only [hsplit,Finset.sum_add_distrib]
+  rw [hraise,hmid,hlow,← Finset.sum_add_distrib,← Finset.sum_add_distrib]
+  simp only [monomial_step_eval,Finset.sum_sub_distrib,zPrimitive,secondEval,zero_sub]
+  rw [← Finset.mul_sum,← Finset.sum_div]
+  ring
+
+end FHTPolynomialDynamics
+
+#print axioms FHTPolynomialDynamics.step_eval_actual
+
+namespace FHTRootRemoval
+open Polynomial
+
+-- Joint certificate for an exact polynomial Bloch family: one common
+-- factor, independent of time, and strictly positive reduced norm.
+theorem exact_family_uniform_reduction (p q r : ℝ → ℝ[X]) (M : ℝ → ℝ)
+    (hx : ∀ k t, HasDerivAt (fun u => (p u).eval k) (-2*k*(q t).eval k) t)
+    (hy : ∀ k t, HasDerivAt (fun u => (q u).eval k) (2*k*(p t).eval k-2*M t*(r t).eval k) t)
+    (hz : ∀ k t, HasDerivAt (fun u => (r u).eval k) (2*M t*(q t).eval k) t)
+    (s : ℝ) (hp : p s ≠ 0) :
+    ∃ g : ℝ[X], g ≠ 0 ∧ ∃ P Q R : ℝ → ℝ[X],
+      (∀ t, p t=g*P t ∧ q t=g*Q t ∧ r t=g*R t) ∧
+      (∀ t a, 0 < ((P t).eval a)^2+((Q t).eval a)^2+((R t).eval a)^2) := by
+  obtain ⟨g,hg,P,Q,R,hfac,hfree⟩ := uniform_root_removal p q r s hp
+    (fun t => normPoly_conserved p q r M hx hy hz s t)
+  exact ⟨g,hg,P,Q,R,hfac,fun t a => reduced_norm_positive (P t) (Q t) (R t) (hfree t) a⟩
+
+end FHTRootRemoval
+
+#print axioms FHTRootRemoval.exact_family_uniform_reduction
+
+namespace FHTDiracFlow
+open scoped Matrix.Norms.L2Operator NNReal
+
+-- A single certificate constructs the evolution and a commuting projection
+-- from a continuous periodic mass, without assuming generator boundedness.
+theorem periodic_dirac_projector (k : ℝ) (M : ℝ → ℝ) (T : ℝ) (hT : T ≠ 0)
+    (hc : Continuous M) (hp : Function.Periodic M T) (qx qy qz : ℝ)
+    (hq : qx^2+qy^2+qz^2=1) :
+    ∃ U : ℝ → ℝ → Mat, ∃ P : Mat,
+      (∀ t s, HasDerivAt (fun u => U u s) (generator k (M t)*U t s) t) ∧
+      (∀ s, U s s=1) ∧ (∀ t s, star (U t s)*U t s=1) ∧
+      (∀ t s, U t s 0 0*U t s 1 1-U t s 0 1*U t s 1 0=1) ∧
+      (∀ t s, U (t+T) (s+T)=U t s) ∧
+      P*P=P ∧ (∀ i j : Fin 2, star (P j i)=P i j) ∧ P 0 0+P 1 1=1 ∧
+      U T 0*P=P*U T 0 := by
+  obtain ⟨U,hode,hinit,hunit,hdet,hperiod⟩ := periodic_dirac_exists k M T hT hc hp
+  obtain ⟨hd,hb⟩ := entries_of_unitary_det_one (U T 0) (hunit T 0) (hdet T 0)
+  have hmono := mono_from_entries (U T 0) hd hb
+  let x := -((U T 0) 0 1).im
+  let y := -((U T 0) 0 1).re
+  let z := -((U T 0) 0 0).im
+  obtain ⟨h1,h2,h3,h4⟩ := FHTSelectedAssembly.chosen_certificate (U T 0)
+    ((U T 0) 0 0).re x y z qx qy qz hmono hq
+  exact ⟨U,FHTSelectedAssembly.chosen x y z qx qy qz,hode,hinit,hunit,hdet,hperiod,h1,h2,h3,h4⟩
+
+end FHTDiracFlow
+
+#print axioms FHTDiracFlow.periodic_dirac_projector
+
+/- K: connect evaluated recursion directly to the finite Horner dynamics. -/
+namespace FHTPolynomialDynamics
+open FHTTermination FHTTerminationAssembly FHTInvariantAssembly
+open scoped BigOperators
+
+theorem driven_support_actual (q D ν : ℝ) (j : ℕ) (c : ℕ → ℝ) (i : ℕ)
+    (hi : j < i) : driven q D ν j c i = 0 := by
+  induction j generalizing c i with
+  | zero => simp [driven, seed, show i ≠ 0 by omega]
+  | succ j ih =>
+    change step q D ν (driven q D ν j (fun a => c (a+1))) i + c 0 * seed i = 0
+    rw [step_support q D ν _ j (fun a ha => ih _ a ha) i hi]
+    simp [seed, show i ≠ 0 by omega]
+
+theorem seed_eval_actual (N : ℕ) (hN : 0 < N) (m : ℝ) (c : ℝ) :
+    oddEval (c • seed) N m = c*m := by
+  unfold oddEval
+  rw [Finset.sum_eq_single 0]
+  · simp [seed]
+  · intro i hi hne
+    simp [seed, hne]
+  · intro h
+    exact (h (Finset.mem_range.mpr hN)).elim
+
+theorem odd_eval_add_actual (f g : Coeff) (N : ℕ) (m : ℝ) :
+    oddEval (f+g) N m = oddEval f N m + oddEval g N m := by
+  unfold oddEval
+  rw [← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro i hi
+  change (f i+g i)*m^(2*i+1) = _
+  ring
+
+-- A forward recurrence, defined for every index, so there are no
+-- artificial terminal assumptions on the derivative curves.
+def forward (q D ν : ℝ) (c : ℕ → ℝ) : ℕ → Coeff
+  | 0 => seed
+  | j+1 => step q D ν (forward q D ν c j) + c j • seed
+
+theorem forward_support (q D ν : ℝ) (c : ℕ → ℝ) (j i : ℕ) (hi : j < i) :
+    forward q D ν c j i = 0 := by
+  induction j generalizing i with
+  | zero => simp [forward, seed, show i ≠ 0 by omega]
+  | succ j ih =>
+    change step q D ν (forward q D ν c j) i + c j * seed i = 0
+    rw [step_support q D ν _ j ih i hi]
+    simp [seed, show i ≠ 0 by omega]
+
+theorem forward_prefix (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) (j : ℕ) (hj : j ≤ n) :
+    forward q D ν (fun i => c (n-(i+1))) j = recPrefix q D ν n c j := by
+  induction j with
+  | zero => rfl
+  | succ j ih =>
+    rw [forward, prefix_step q D ν n j c (by omega), ih (by omega)]
+
+theorem forward_terminates (D ν : ℝ) (n : ℕ) :
+    ∃ c : ℕ → ℝ, forward (1/((n:ℝ)+1)^2) D ν c (n+1) = 0 := by
+  obtain ⟨c,hc⟩ := prefix_terminates D ν n
+  exact ⟨fun i => c (n+1-(i+1)), (forward_prefix _ D ν (n+1) c (n+1) le_rfl).trans hc⟩
+
+def curveX (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (j : ℕ) (t : ℝ) : ℝ :=
+  oddEval (forward q D ν c j) (j+1) (M t)
+def curveDX (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) (j : ℕ) (t : ℝ) : ℝ :=
+  firstEval (forward q D ν c j) (j+1) (M t) (W t)
+def curveDDX (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (j : ℕ) (t : ℝ) : ℝ :=
+  secondEval (forward q D ν c j) (j+1) q D ν (M t)
+def curveZ (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) : ℕ → ℝ → ℝ
+  | 0, _ => 1
+  | j+1, t => zPrimitive (forward q D ν c j) (j+1) (c j) (M t)
+def curveDZ (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) : ℕ → ℝ → ℝ
+  | 0, _ => 0
+  | j+1, t => -M t * curveDX q D ν c M W j t
+
+theorem curve_recurrence (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (j : ℕ) (t : ℝ) :
+    curveX q D ν c M (j+1) t = M t*curveZ q D ν c M (j+1) t - curveDDX q D ν c M j t/4 := by
+  unfold curveX curveZ curveDDX
+  rw [forward, odd_eval_add_actual, seed_eval_actual _ (by omega),
+    step_eval_actual q D ν _ (j+1) _ (fun i hi => forward_support q D ν c j i (by omega))]
+  unfold zPrimitive
+  ring
+
+-- Actual mass ODE and the quantized recursion imply all three Bloch
+-- equations, without assumptions on coefficient derivatives or termination.
+theorem quantized_actual_bloch (D ν : ℝ) (n : ℕ) (M W : ℝ → ℝ)
+    (hm : ∀ t, HasDerivAt M (W t) t)
+    (hw : ∀ t, HasDerivAt W (-2*(1/((n:ℝ)+1)^2)*M t^3-ν*M t) t)
+    (he : ∀ t, W t^2=D-(1/((n:ℝ)+1)^2)*M t^4-ν*M t^2) :
+    ∃ c : ℕ → ℝ, ∀ k t : ℝ,
+      let q : ℝ := 1/((n:ℝ)+1)^2
+      let vx := fun u => k*horner k (fun j => curveX q D ν c M j u) (n+1)
+      let vy := fun u => -(horner k (fun j => curveDX q D ν c M W j u) (n+1))/2
+      let vz := fun u => horner k (fun j => curveZ q D ν c M j u) (n+2)
+      HasDerivAt vx (-2*k*vy t) t ∧ HasDerivAt vy (2*k*vx t-2*M t*vz t) t ∧
+      HasDerivAt vz (2*M t*vy t) t := by
+  obtain ⟨c,hc⟩ := forward_terminates D ν n
+  refine ⟨c,?_⟩
+  intro k t
+  let q : ℝ := 1/((n:ℝ)+1)^2
+  apply terminating_bloch k M (curveX q D ν c M) (curveDX q D ν c M W)
+    (curveDDX q D ν c M) (curveZ q D ν c M) (curveDZ q D ν c M W) (n+1)
+  · intro j u; exact firstEval_hasDeriv _ _ M W u (hm u)
+  · intro j u; exact secondEval_hasDeriv _ _ q D ν M W u (hm u) (hw u) (he u)
+  · intro j u
+    cases j with
+    | zero => exact hasDerivAt_const u (1:ℝ)
+    | succ j => exact longitudinal_actual _ _ _ M W u (hm u)
+  · intro u; simp [curveX, curveZ, forward, oddEval, seed]
+  · intro u; rfl
+  · exact curve_recurrence q D ν c M
+  · intro j u; rfl
+  · intro u; simp [curveX, q, hc, oddEval]
+
+end FHTPolynomialDynamics
+
+#print axioms FHTPolynomialDynamics.driven_support_actual
+#print axioms FHTPolynomialDynamics.seed_eval_actual
+#print axioms FHTPolynomialDynamics.odd_eval_add_actual
+#print axioms FHTPolynomialDynamics.forward_support
+#print axioms FHTPolynomialDynamics.forward_prefix
+#print axioms FHTPolynomialDynamics.forward_terminates
+#print axioms FHTPolynomialDynamics.curve_recurrence
+#print axioms FHTPolynomialDynamics.quantized_actual_bloch
+
+namespace FHTRootRemoval
+open Polynomial
+open scoped BigOperators
+
+-- Real squares cannot cancel the leading coefficient of the largest degree.
+theorem norm_degree_controls (p q r : ℝ[X]) :
+    p.natDegree ≤ (normPoly p q r).natDegree ∧
+    q.natDegree ≤ (normPoly p q r).natDegree ∧
+    r.natDegree ≤ (normPoly p q r).natDegree := by
+  let d := max p.natDegree (max q.natDegree r.natDegree)
+  have hp : p.natDegree ≤ d := le_max_left _ _
+  have hq : q.natDegree ≤ d := le_trans (le_max_left _ _) (le_max_right _ _)
+  have hr : r.natDegree ≤ d := le_trans (le_max_right _ _) (le_max_right _ _)
+  have h : d ≤ (normPoly p q r).natDegree := by
+    by_contra! hn
+    have hd : 0 < d := by omega
+    have hz := coeff_eq_zero_of_natDegree_lt (p := normPoly p q r) (n := d+d) (by omega)
+    rw [normPoly, coeff_add, coeff_add, pow_two, pow_two, pow_two,
+      coeff_mul_add_eq_of_natDegree_le hp hp, coeff_mul_add_eq_of_natDegree_le hq hq,
+      coeff_mul_add_eq_of_natDegree_le hr hr] at hz
+    have h1 : p.coeff d = 0 := by nlinarith [sq_nonneg (p.coeff d),sq_nonneg (q.coeff d),sq_nonneg (r.coeff d)]
+    have h2 : q.coeff d = 0 := by nlinarith [sq_nonneg (p.coeff d),sq_nonneg (q.coeff d),sq_nonneg (r.coeff d)]
+    have h3 : r.coeff d = 0 := by nlinarith [sq_nonneg (p.coeff d),sq_nonneg (q.coeff d),sq_nonneg (r.coeff d)]
+    have aux (f : ℝ[X]) (hf : f.natDegree ≤ d) (hc : f.coeff d=0) : f.natDegree < d := by
+      by_contra! hh
+      have he : f.natDegree=d := le_antisymm hf hh
+      have hl : f.leadingCoeff=0 := by simpa only [leadingCoeff, he] using hc
+      have hf0 : f=0 := leadingCoeff_eq_zero.mp hl
+      simp [hf0] at he
+      omega
+    have hpa := aux p hp h1
+    have hqa := aux q hq h2
+    have hra := aux r hr h3
+    have hd' : max p.natDegree (max q.natDegree r.natDegree) < d := max_lt hpa (max_lt hqa hra)
+    exact (lt_irrefl d) hd'
+  exact ⟨hp.trans h,hq.trans h,hr.trans h⟩
+
+-- Evaluation at finitely many good nodes determines the derivative at every
+-- momentum, including a removed root. Both polynomials have bounded degree.
+theorem derivative_from_good_nodes (f df : ℝ → ℝ[X]) (g : ℝ[X]) (hg : g ≠ 0)
+    (N : ℕ) (hf : ∀ t, (f t).natDegree ≤ N) (hd : ∀ t, (df t).natDegree ≤ N)
+    (h : ∀ a, g.eval a ≠ 0 → ∀ t, HasDerivAt (fun u => (f u).eval a) ((df t).eval a) t)
+    (k t : ℝ) : HasDerivAt (fun u => (f u).eval k) ((df t).eval k) t := by
+  classical
+  have hi : {a : ℝ | g.IsRoot a}ᶜ.Infinite := (finite_setOf_isRoot hg).infinite_compl
+  obtain ⟨S,hS,hcard⟩ := hi.exists_subset_card_eq (N+1)
+  have interp (p : ℝ[X]) (hp : p.natDegree ≤ N) :
+      p.eval k = ∑ i ∈ S, p.eval i * (Lagrange.basis S id i).eval k := by
+    have hdeg : p.degree < (S.card : WithBot ℕ) := by
+      apply lt_of_le_of_lt degree_le_natDegree
+      exact_mod_cast (show p.natDegree < S.card by omega)
+    have hpol := Lagrange.eq_interpolate (s := S) (v := id) (f := p) (fun _ _ _ _ he => he) hdeg
+    rw [Lagrange.interpolate_apply] at hpol
+    have hev := congrArg (fun a : ℝ[X] => a.eval k) hpol
+    simpa only [eval_finset_sum,eval_mul,eval_C,id_eq] using hev
+  have hsum : HasDerivAt
+      (fun u => ∑ i ∈ S, (f u).eval i * (Lagrange.basis S id i).eval k)
+      (∑ i ∈ S, (df t).eval i * (Lagrange.basis S id i).eval k) t := by
+    apply HasDerivAt.sum
+    intro i hi'
+    apply HasDerivAt.mul_const
+    exact h i (hS hi') t
+  rw [← interp (df t) (hd t)] at hsum
+  have he : (fun u => ∑ i ∈ S, (f u).eval i * (Lagrange.basis S id i).eval k) =
+      (fun u => (f u).eval k) := funext (fun u => (interp (f u) (hf u)).symm)
+  rwa [he] at hsum
+
+-- Recover the ODE at all momenta after removal, using only the common factor
+-- and conserved norm, not a differentiability assumption on the quotient.
+theorem reduced_family_bloch (p q r P Q R : ℝ → ℝ[X]) (g : ℝ[X]) (M : ℝ → ℝ)
+    (hg : g ≠ 0)
+    (hfac : ∀ t, p t=g*P t ∧ q t=g*Q t ∧ r t=g*R t)
+    (hx : ∀ k t, HasDerivAt (fun u => (p u).eval k) (-2*k*(q t).eval k) t)
+    (hy : ∀ k t, HasDerivAt (fun u => (q u).eval k) (2*k*(p t).eval k-2*M t*(r t).eval k) t)
+    (hz : ∀ k t, HasDerivAt (fun u => (r u).eval k) (2*M t*(q t).eval k) t)
+    (k t : ℝ) :
+    HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+    HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+    HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t := by
+  have hc : ∀ u, normPoly (P u) (Q u) (R u) = normPoly (P 0) (Q 0) (R 0) := by
+    intro u
+    have he := normPoly_conserved p q r M hx hy hz 0 u
+    rw [(hfac u).1,(hfac u).2.1,(hfac u).2.2,(hfac 0).1,(hfac 0).2.1,(hfac 0).2.2,
+      common_factor_norm,common_factor_norm] at he
+    exact mul_left_cancel₀ (pow_ne_zero 2 hg) he
+  let N := (normPoly (P 0) (Q 0) (R 0)).natDegree
+  have hb (u : ℝ) : (P u).natDegree ≤ N ∧ (Q u).natDegree ≤ N ∧ (R u).natDegree ≤ N := by
+    have h := norm_degree_controls (P u) (Q u) (R u)
+    rwa [hc u] at h
+  have good (a : ℝ) (ha : g.eval a ≠ 0) (u : ℝ) :
+      HasDerivAt (fun v => (P v).eval a) (-2*a*(Q u).eval a) u ∧
+      HasDerivAt (fun v => (Q v).eval a) (2*a*(P u).eval a-2*M u*(R u).eval a) u ∧
+      HasDerivAt (fun v => (R v).eval a) (2*M u*(Q u).eval a) u := by
+    have hp' : ∀ v, (p v).eval a=g.eval a*(P v).eval a := fun v => by rw [(hfac v).1,eval_mul]
+    have hq' : ∀ v, (q v).eval a=g.eval a*(Q v).eval a := fun v => by rw [(hfac v).2.1,eval_mul]
+    have hr' : ∀ v, (r v).eval a=g.eval a*(R v).eval a := fun v => by rw [(hfac v).2.2,eval_mul]
+    apply cancel_bloch_factor (g.eval a) a M _ _ _ ha
+    · intro v; simpa only [hp',hq'] using hx a v
+    · intro v; simpa only [hp',hq',hr'] using hy a v
+    · intro v; simpa only [hr',hq'] using hz a v
+  let dP := fun u => C (-2:ℝ)*X*Q u
+  let dQ := fun u => C (2:ℝ)*X*P u-C (2*M u)*R u
+  let dR := fun u => C (2*M u)*Q u
+  have bmul (a : ℝ) (f : ℝ[X]) (hf : f.natDegree ≤ N) : (C a*X*f).natDegree ≤ N+1 := by
+    have h1 := natDegree_mul_le (C a*X) f
+    have h2 := natDegree_mul_le (C a : ℝ[X]) X
+    simp only [natDegree_C,natDegree_X,zero_add] at h2
+    omega
+  have bconst (a : ℝ) (f : ℝ[X]) (hf : f.natDegree ≤ N) : (C a*f).natDegree ≤ N := by
+    have h := natDegree_mul_le (C a : ℝ[X]) f
+    simpa using le_trans h (by simpa using hf : (C a : ℝ[X]).natDegree+f.natDegree ≤ N)
+  have bdQ (u : ℝ) : (dQ u).natDegree ≤ N+1 := by
+    exact (natDegree_sub_le _ _).trans (max_le (bmul 2 _ (hb u).1) (le_trans (bconst _ _ (hb u).2.2) (by omega)))
+  refine ⟨?_,?_,?_⟩
+  · have h := derivative_from_good_nodes P dP g hg (N+1) (fun u => le_trans (hb u).1 (by omega))
+      (fun u => bmul (-2) _ (hb u).2.1) (fun a ha u => by simpa [dP] using (good a ha u).1) k t
+    simpa [dP] using h
+  · have h := derivative_from_good_nodes Q dQ g hg (N+1) (fun u => le_trans (hb u).2.1 (by omega))
+      bdQ (fun a ha u => by simpa [dQ] using (good a ha u).2.1) k t
+    simpa [dQ] using h
+  · have h := derivative_from_good_nodes R dR g hg (N+1) (fun u => le_trans (hb u).2.2 (by omega))
+      (fun u => le_trans (bconst _ _ (hb u).2.1) (by omega))
+      (fun a ha u => by simpa [dR] using (good a ha u).2.2) k t
+    simpa [dR] using h
+
+-- The reduced family has positive norm and is an exact solution even at roots.
+theorem exact_reduction_with_dynamics (p q r : ℝ → ℝ[X]) (M : ℝ → ℝ)
+    (hx : ∀ k t, HasDerivAt (fun u => (p u).eval k) (-2*k*(q t).eval k) t)
+    (hy : ∀ k t, HasDerivAt (fun u => (q u).eval k) (2*k*(p t).eval k-2*M t*(r t).eval k) t)
+    (hz : ∀ k t, HasDerivAt (fun u => (r u).eval k) (2*M t*(q t).eval k) t)
+    (s : ℝ) (hp : p s ≠ 0) :
+    ∃ g : ℝ[X], g ≠ 0 ∧ ∃ P Q R : ℝ → ℝ[X],
+      (∀ t, p t=g*P t ∧ q t=g*Q t ∧ r t=g*R t) ∧
+      (∀ t a, 0 < ((P t).eval a)^2+((Q t).eval a)^2+((R t).eval a)^2) ∧
+      (∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+        HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+        HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t) := by
+  obtain ⟨g,hg,P,Q,R,hfac,hpos⟩ := exact_family_uniform_reduction p q r M hx hy hz s hp
+  exact ⟨g,hg,P,Q,R,hfac,hpos,reduced_family_bloch p q r P Q R g M hg hfac hx hy hz⟩
+
+end FHTRootRemoval
+
+#print axioms FHTRootRemoval.norm_degree_controls
+#print axioms FHTRootRemoval.derivative_from_good_nodes
+#print axioms FHTRootRemoval.reduced_family_bloch
+#print axioms FHTRootRemoval.exact_reduction_with_dynamics
