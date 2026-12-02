@@ -9029,6 +9029,7 @@ theorem dp_deriv {f : (ℝ → ℝ) → ℝ → ℝ} (hf : IsDP f) :
   obtain ⟨p,hp⟩ := hf
   refine ⟨formalDerivative p, fun M hM t => ?_⟩
   have he : f M = eval M p := funext (hp M hM)
+  change deriv (f M) t = eval M (formalDerivative p) t
   rw [he]
   exact (eval_derivative M hM p t).deriv
 
