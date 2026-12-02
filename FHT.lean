@@ -2716,16 +2716,21 @@ theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
   have hmem : ∀ n : ℕ, s ∈ J n := by
     intro n
     have hn : 0 ≤ (n:ℝ)*r := by positivity
-    exact ⟨by dsimp [J]; linarith, by dsimp [J]; linarith⟩
+    exact ⟨by change s - (n:ℝ)*r ≤ s; linarith, by change s ≤ s + (n:ℝ)*r; linarith⟩
   have hsub : ∀ n m : ℕ, n ≤ m → J n ⊆ J m := by
     intro n m h t ht
     have hn : (n:ℝ) ≤ (m:ℝ) := by exact_mod_cast h
     have hh := mul_le_mul_of_nonneg_right hn hr.le
-    exact ⟨by dsimp [J] at ht ⊢; linarith [ht.1], by dsimp [J] at ht ⊢; linarith [ht.2]⟩
+    change t ∈ Icc (s-(n:ℝ)*r) (s+(n:ℝ)*r) at ht
+    change t ∈ Icc (s-(m:ℝ)*r) (s+(m:ℝ)*r)
+    exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
   let S : ℕ → Type _ := fun n => {U : ℝ → E // U s = x ∧
     ∀ t ∈ J n, HasDerivWithinAt U (A t*U t) (J n) t}
   have hbase : S 0 := by
-    obtain ⟨U, h0, hu⟩ := uniform_local A K hc hK r hr hshort s x
+    let U := Classical.choose (uniform_local A K hc hK r hr hshort s x)
+    have hspec := Classical.choose_spec (uniform_local A K hc hK r hr hshort s x)
+    have h0 : U s = x := hspec.1
+    have hu : ∀ t ∈ Icc (s-r) (s+r), HasDerivAt U (A t*U t) t := hspec.2
     refine ⟨U, h0, ?_⟩
     intro t ht
     have ht0 : t = s := by
