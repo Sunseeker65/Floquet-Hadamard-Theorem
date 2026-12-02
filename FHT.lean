@@ -4732,7 +4732,7 @@ theorem projector_transport (k : ℝ) (M : ℝ → ℝ) (U : ℝ → ℝ → Mat
     have hs : HasDerivAt (fun v => star (U v s)) (-(star (U u s)*generator k (M u))) u := by
       simpa only [star_mul,FHTDiracFlow.generator_skew,mul_neg] using (hU u s).star
     convert (hs.mul (hP u)).mul (hU u s) using 1 <;>
-      simp only [Pi.mul_apply, neg_smul, one_smul] <;> noncomm_ring
+      simp only [Pi.mul_apply] <;> noncomm_ring
   have he : star (U t s)*P t*U t s=P s := by
     have h := is_const_of_deriv_eq_zero (fun u => (hd u).differentiableAt)
       (fun u => (hd u).deriv) t s
@@ -5020,7 +5020,7 @@ theorem proj_distance_sq (x y z u v w : ℝ) :
     fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
       simp [D,proj,Matrix.mul_apply,Fin.sum_univ_two,Matrix.sub_apply,Matrix.smul_apply,
         Complex.add_re,Complex.add_im,Complex.sub_re,Complex.sub_im,
-        Complex.mul_re,Complex.mul_im] <;> dsimp [r] <;> ring
+        Complex.mul_re,Complex.mul_im] <;> (try dsimp [r]) <;> ring
   have hn := CStarRing.norm_star_mul_self (x := D)
   have hr : 0 ≤ r := by dsimp [r]; positivity
   rw [hs,hm,norm_smul,norm_one,mul_one,Real.norm_eq_abs,abs_of_nonneg hr] at hn
@@ -5121,6 +5121,7 @@ theorem chosen_minimal (a x y z qx qy qz : ℝ) (B : Mat)
         unfold FHTSelectedAssembly.chosen
         change proj (selected r _ x qx) (selected r _ y qy) (selected r _ z qz)=_
         simp only [selected,if_neg hr,FHTProjector.factor,if_pos hs,a1,a2,a3,d,radius]
+        rfl
       rw [hsel]
       rcases hsign with ⟨h1,h2,h3⟩|⟨h1,h2,h3⟩
       · rw [h1,h2,h3]
@@ -5132,6 +5133,7 @@ theorem chosen_minimal (a x y z qx qy qz : ℝ) (B : Mat)
         unfold FHTSelectedAssembly.chosen
         change proj (selected r _ x qx) (selected r _ y qy) (selected r _ z qz)=_
         simp only [selected,if_neg hr,FHTProjector.factor,if_neg hs,a1,a2,a3,d,radius,neg_mul]
+        rfl
       rw [hsel]
       rcases hsign with ⟨h1,h2,h3⟩|⟨h1,h2,h3⟩
       · rw [h1,h2,h3]
