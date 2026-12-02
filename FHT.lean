@@ -3264,15 +3264,15 @@ theorem cancel_bloch_factor (c k : ℝ) (M x y z : ℝ → ℝ) (hc : c ≠ 0)
   · convert (hx t).const_mul c⁻¹ using 1
     · funext u
       field_simp
-    · field_simp <;> ring
+    · field_simp
   · convert (hy t).const_mul c⁻¹ using 1
     · funext u
       field_simp
-    · field_simp <;> ring
+    · field_simp
   · convert (hz t).const_mul c⁻¹ using 1
     · funext u
       field_simp
-    · field_simp <;> ring
+    · field_simp
 
 end FHTRootRemoval
 
@@ -3462,7 +3462,7 @@ theorem entries_of_unitary_det_one (U : Mat) (hu : star U * U = 1)
     intro i j
     fin_cases i <;> fin_cases j <;>
       simp [V, Matrix.mul_apply, Fin.sum_univ_two] <;>
-      linear_combination -hd
+      first | ring | linear_combination hd | linear_combination -hd
   have he : star U = V := by
     calc
       star U = star U * 1 := by rw [mul_one]
@@ -4186,7 +4186,12 @@ theorem derivative_from_good_nodes (f df : ℝ → ℝ[X]) (g : ℝ[X]) (hg : g 
       (∑ i ∈ S, (df t).eval i * (Lagrange.basis S id i).eval k) t := by
     have hs := HasDerivAt.sum (u := S) (fun i hi' =>
       (h i (hS hi') t).mul_const ((Lagrange.basis S id i).eval k))
-    simpa only [Finset.sum_apply] using hs
+    have hfun : (∑ i ∈ S, (fun u : ℝ => (f u).eval i * (Lagrange.basis S id i).eval k)) =
+        (fun u : ℝ => ∑ i ∈ S, (f u).eval i * (Lagrange.basis S id i).eval k) := by
+      funext u
+      simp only [Finset.sum_apply]
+    rw [hfun] at hs
+    exact hs
   rw [← interp (df t) (hd t)] at hsum
   have he : (fun u => ∑ i ∈ S, (f u).eval i * (Lagrange.basis S id i).eval k) =
       (fun u => (f u).eval k) := funext (fun u => (interp (f u) (hf u)).symm)
