@@ -10779,3 +10779,861 @@ end FHTNSpacetime
 #print axioms FHTNSpacetime.joint_spacetime_smooth
 #print axioms FHTNSpacetime.kernel_uniform_bound
 #print axioms FHTNSpacetime.two_point_joint_smooth
+
+
+namespace FHTMTorus
+open MeasureTheory Set Filter
+open scoped ENNReal Matrix.Norms.L2Operator
+open FHTMResonance FHTMContinuum FHTLCompletion FHTLSeries
+
+def momentum (c l : ℝ) : ℝ := c*l⁻¹
+
+def lengthPhase (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (c l : ℝ) : ℝ :=
+  -phase M T n (momentum c l)
+
+def lengthDerivative (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (c l : ℝ) : ℝ :=
+  deriv (phase M T n) (momentum c l) * (c*l⁻¹^2)
+
+def badLength (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (a c eta : ℝ) : Set ℝ :=
+  {l | l ∈ Icc a (2*a) ∧ |Real.sin (phase M T n (momentum c l))| ≤ eta}
+
+-- The reciprocal change of variables reverses orientation, not the bad set.
+theorem length_derivative (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (c l : ℝ)
+    (hl : l ≠ 0) (h : DifferentiableAt ℝ (phase M T n) (momentum c l)) :
+    HasDerivAt (lengthPhase M T n c) (lengthDerivative M T n c l) l := by
+  have hi := (hasDerivAt_inv hl).const_mul c
+  have hh := (h.hasDerivAt.comp l hi).neg
+  have he : (l^2)⁻¹ = l⁻¹^2 := by field_simp [hl]
+  convert hh using 1 <;> (simp only [lengthPhase,lengthDerivative,momentum,Function.comp_apply,he] <;> ring)
+
+theorem length_derivative_bounds (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (a c l : ℝ)
+    (ha : 0<a) (hc : 0<c) (hT : 0<T) (hl : l ∈ Icc a (2*a))
+    (hlo : T/2 ≤ deriv (phase M T n) (momentum c l))
+    (hhi : deriv (phase M T n) (momentum c l) ≤ 2*T) :
+    T/2*(c*(2*a)⁻¹^2) ≤ lengthDerivative M T n c l ∧
+    lengthDerivative M T n c l ≤ 2*T*(c*a⁻¹^2) := by
+  have hlow := inverse_pow_le l (2*a) 2 (ha.trans_le hl.1) hl.2
+  have hhigh := inverse_pow_le a l 2 ha hl.1
+  have hd : 0 ≤ deriv (phase M T n) (momentum c l) := by linarith
+  unfold lengthDerivative
+  constructor
+  · exact mul_le_mul hlo (mul_le_mul_of_nonneg_left hlow hc.le) (by positivity) hd
+  · exact mul_le_mul hhi (mul_le_mul_of_nonneg_left hhigh hc.le) (by positivity) (by positivity)
+
+-- Radial decay for every order, using precisely the fixed selected/reference pair.
+def Rapid (k f : ℝ → ℝ) : Prop :=
+  ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ x, K<k x → |f x|≤C*((k x)⁻¹)^p
+
+theorem good_radial_decay {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : ℕ) (hp : 1≤p) : ∃ K C : ℝ, 2≤K ∧ 0≤C ∧ ∀ k>K,
+      (k⁻¹)^p < |Real.sin (phase M T (2*p-2) k)| →
+      ‖selected G k-reference G k‖≤C*(k⁻¹)^p := by
+  obtain ⟨K,C,hK,hC,h⟩ := concrete_good_shell G p hp (2*p-2) (by omega)
+  refine ⟨K,C,hK,hC,?_⟩
+  intro k hk hg
+  exact h k hk k ⟨le_rfl,by linarith⟩ hg
+
+-- Actual sampled rapid decay in every order once the small-sine exceptions
+-- are eventually absent. The measure-theoretic derivation of this premise
+-- for the shifted integer lattice is a separate obligation.
+theorem sampled_rapid {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (k : ℝ → ℝ)
+    (hgood : ∀ p : ℕ, 1≤p → ∃ K : ℝ, ∀ x, K<k x →
+      ((k x)⁻¹)^p < |Real.sin (phase M T (2*p-2) (k x))|) :
+    Rapid k (fun x => ‖selected G (k x)-reference G (k x)‖) := by
+  intro p
+  let q := p+1
+  obtain ⟨K,C,hK,hC,h⟩ := good_radial_decay G q (by dsimp [q]; omega)
+  obtain ⟨L,hL⟩ := hgood q (by dsimp [q]; omega)
+  refine ⟨max K L,C,by linarith [le_max_left K L],hC,?_⟩
+  intro x hx
+  have hk : K<k x := (le_max_left K L).trans_lt hx
+  have hl : L<k x := (le_max_right K L).trans_lt hx
+  have hkpos : 0<k x := by linarith
+  have hi : (k x)⁻¹≤1 := by
+    rw [inv_eq_one_div]
+    exact (div_le_iff₀ hkpos).2 (by linarith)
+  have hh := h (k x) hk (hL x hl)
+  rw [abs_of_nonneg (norm_nonneg _)]
+  apply hh.trans
+  apply mul_le_mul_of_nonneg_left _ hC
+  dsimp [q]
+  rw [pow_succ]
+  simpa only [mul_one] using mul_le_mul_of_nonneg_left hi (show 0≤((k x)⁻¹)^p by positivity)
+
+-- The numerical two-sided criterion is independent of the indexing space.
+-- Identification of the actual minimal projector distance with this scalar
+-- formula in a reference-adapted frame is a separate obligation.
+theorem rapid_quotient_iff (k a b : ℝ → ℝ) :
+    Rapid k (fun x => FHTProgress.quotient (a x) (b x)) ↔
+    Rapid k (fun x => FHTSU2.distance (FHTProgress.quotient (a x) (b x))) := by
+  constructor
+  · intro h p
+    obtain ⟨K,C,hK,hC,hb⟩ := h p
+    refine ⟨K,C,hK,hC,?_⟩
+    intro x hx
+    let r := FHTProgress.quotient (a x) (b x)
+    have hr : 0≤r := FHTProgress.quotient_nonnegative _ _
+    have hd : 0≤FHTSU2.distance r := Real.sqrt_nonneg _
+    have hs : 1≤Real.sqrt (2:ℝ) := by
+      have hh := Real.sq_sqrt (show 0≤(2:ℝ) by norm_num)
+      nlinarith [Real.sqrt_nonneg (2:ℝ)]
+    have hu := (FHTProgress.quotient_distance_bounds (a x) (b x)).2
+    change FHTSU2.distance r ≤ r / Real.sqrt 2 at hu
+    rw [abs_of_nonneg hd]
+    apply hu.trans
+    have hb' := hb x hx
+    change |r|≤C*((k x)⁻¹)^p at hb'
+    rw [abs_of_nonneg hr] at hb'
+    apply le_trans _ hb'
+    apply (div_le_iff₀ (show 0<Real.sqrt (2:ℝ) by positivity)).2
+    nlinarith [mul_nonneg hr (sub_nonneg.mpr hs)]
+  · intro h p
+    obtain ⟨K,C,hK,hC,hb⟩ := h p
+    refine ⟨K,2*C,hK,by positivity,?_⟩
+    intro x hx
+    let r := FHTProgress.quotient (a x) (b x)
+    have hr : 0≤r := FHTProgress.quotient_nonnegative _ _
+    have hd : 0≤FHTSU2.distance r := Real.sqrt_nonneg _
+    have hl := (FHTProgress.quotient_distance_bounds (a x) (b x)).1
+    have hh := hb x hx
+    change |FHTSU2.distance r|≤C*((k x)⁻¹)^p at hh
+    rw [abs_of_nonneg hd] at hh
+    change |r|≤2*C*((k x)⁻¹)^p
+    rw [abs_of_nonneg hr]
+    linarith
+
+end FHTMTorus
+
+#print axioms FHTMTorus.length_derivative
+#print axioms FHTMTorus.length_derivative_bounds
+#print axioms FHTMTorus.good_radial_decay
+#print axioms FHTMTorus.sampled_rapid
+#print axioms FHTMTorus.rapid_quotient_iff
+
+namespace FHTNDirac
+open FHTLCompletion FHTLSeries
+open scoped Matrix.Norms.L2Operator BigOperators
+abbrev Mat2 := FHTDiracFlow.Mat
+abbrev Mat4 := Matrix (Fin 2 × Fin 2) (Fin 2 × Fin 2) ℂ
+
+-- First index is the multiplicity index, second the two-level index.
+def embed (A : Mat2) : Mat4 := fun i j => if i.1=j.1 then A i.2 j.2 else 0
+
+theorem embed_add (A B : Mat2) : embed (A+B)=embed A+embed B := by
+  apply Matrix.ext
+  intro i j
+  by_cases h : i.1=j.1 <;> simp [embed,h]
+
+theorem embed_sub (A B : Mat2) : embed (A-B)=embed A-embed B := by
+  apply Matrix.ext
+  intro i j
+  by_cases h : i.1=j.1 <;> simp [embed,h]
+
+theorem embed_zero : embed (0 : Mat2)=0 := by
+  apply Matrix.ext
+  intro i j
+  simp [embed]
+
+theorem embed_one : embed (1 : Mat2)=1 := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨a,b⟩
+  rcases j with ⟨c,d⟩
+  fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;> simp [embed,Matrix.one_apply]
+
+theorem embed_mul (A B : Mat2) : embed (A*B)=embed A*embed B := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨a,b⟩
+  rcases j with ⟨c,d⟩
+  fin_cases a <;> fin_cases c <;>
+    simp [embed,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two]
+
+theorem embed_star (A : Mat2) : embed (star A)=star (embed A) := by
+  apply Matrix.ext
+  intro i j
+  by_cases h : i.1=j.1
+  · simp [embed,Matrix.star_apply,h,h.symm]
+  · simp [embed,Matrix.star_apply,h,Ne.symm h]
+
+theorem embed_injective : Function.Injective embed := by
+  intro A B h
+  apply Matrix.ext
+  intro i j
+  have hh := congrArg (fun C : Mat4 => C (0,i) (0,j)) h
+  simpa [embed] using hh
+
+theorem embed_smul (z : ℂ) (A : Mat2) : embed (z • A)=z • embed A := by
+  apply Matrix.ext
+  intro i j
+  by_cases h : i.1=j.1 <;> simp [embed,h,Matrix.smul_apply]
+
+-- Explicit standard Dirac alpha matrices in the tensor-product basis.
+def pauli (a b c : ℝ) : Mat2 := fun i j =>
+  if i=0 then if j=0 then (c:ℂ) else ⟨a,-b⟩
+  else if j=0 then ⟨a,b⟩ else (-c:ℂ)
+
+def alpha (a b c : ℝ) : Mat4 := fun i j =>
+  if i.1=j.1 then 0 else pauli a b c i.2 j.2
+
+def beta : Mat4 := fun i j => if i=j then if i.1=0 then 1 else -1 else 0
+
+theorem pauli_square (a b c : ℝ) : pauli a b c * pauli a b c =
+    ((a^2+b^2+c^2 : ℝ):ℂ) • (1 : Mat2) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [pauli, Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply, Matrix.smul_apply,
+      Complex.mul_re, Complex.mul_im, Complex.add_re, Complex.add_im] <;> ring
+
+theorem alpha_square (a b c : ℝ) : alpha a b c * alpha a b c =
+    ((a^2+b^2+c^2 : ℝ):ℂ) • (1 : Mat4) := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  have h := congrArg (fun A : Mat2 => A v z) (pauli_square a b c)
+  fin_cases u <;> fin_cases w <;>
+    simp [alpha,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,Matrix.one_apply,
+      Matrix.smul_apply] at h ⊢ <;> try exact h
+
+theorem beta_square : beta*beta=1 := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨a,b⟩
+  rcases j with ⟨c,d⟩
+  fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;>
+    norm_num [beta,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,Matrix.one_apply]
+
+theorem alpha_beta (a b c : ℝ) : alpha a b c * beta + beta * alpha a b c=0 := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
+    simp [alpha,beta,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,pauli] <;> ring
+
+theorem alpha_hermitian (a b c : ℝ) : star (alpha a b c)=alpha a b c := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
+    apply Complex.ext <;> simp [alpha,pauli,Matrix.star_apply]
+
+theorem beta_hermitian : star beta=beta := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
+    simp [beta,Matrix.star_apply]
+
+-- Lift of the actual radial flow, not yet the direction-dependent intertwiner.
+def flow4 {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t s : ℝ) : Mat4 :=
+  embed (G.selection.flow.U k t s)
+
+def selected4 {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) : Mat4 :=
+  embed (FHTMResonance.selected G k)
+
+theorem flow4_initial {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k s : ℝ) :
+    flow4 G k s s=1 := by
+  unfold flow4
+  rw [G.selection.flow.initial,embed_one]
+
+theorem flow4_compose {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t r s : ℝ) :
+    flow4 G k t r*flow4 G k r s=flow4 G k t s := by
+  unfold flow4
+  rw [← embed_mul,G.selection.flow.compose]
+
+theorem flow4_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t s : ℝ) :
+    star (flow4 G k t s)=flow4 G k s t := by
+  unfold flow4
+  rw [← embed_star,G.selection.flow.adjoint]
+
+theorem flow4_unitary {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t s : ℝ) :
+    star (flow4 G k t s)*flow4 G k t s=1 ∧ flow4 G k t s*star (flow4 G k t s)=1 := by
+  constructor
+  · rw [flow4_adjoint,flow4_compose,flow4_initial]
+  · rw [flow4_adjoint,flow4_compose,flow4_initial]
+
+theorem flow4_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t s : ℝ) :
+    flow4 G k (t+T) (s+T)=flow4 G k t s := by
+  unfold flow4
+  rw [G.selection.flow.periodic]
+
+theorem selected4_idempotent {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) :
+    selected4 G k*selected4 G k=selected4 G k := by
+  unfold selected4
+  rw [← embed_mul]
+  exact congrArg embed (G.selection.idempotent k)
+
+theorem selected4_hermitian {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) :
+    star (selected4 G k)=selected4 G k := by
+  unfold selected4
+  rw [← embed_star]
+  apply congrArg embed
+  apply Matrix.ext
+  intro i j
+  exact G.selection.hermitian k i j
+
+theorem selected4_commutes {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) :
+    flow4 G k T 0*selected4 G k=selected4 G k*flow4 G k T 0 := by
+  unfold flow4 selected4
+  rw [← embed_mul,← embed_mul]
+  exact congrArg embed (G.selection.commutes k)
+
+def covariance4 {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t s : ℝ) : Mat4 :=
+  flow4 G k t 0*selected4 G k*star (flow4 G k s 0)
+
+theorem covariance4_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t s : ℝ) :
+    covariance4 G k (t+T) (s+T)=covariance4 G k t s := by
+  unfold covariance4 flow4 selected4
+  simp only [← embed_star,← embed_mul]
+  exact congrArg embed (G.selection.periodic_covariance k t s)
+
+theorem covariance4_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t s : ℝ) :
+    star (covariance4 G k t s)=covariance4 G k s t := by
+  simp only [covariance4,star_mul,star_star,selected4_hermitian,mul_assoc]
+
+theorem covariance4_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t : ℝ) :
+    covariance4 G k t t*covariance4 G k t t=covariance4 G k t t := by
+  have hu := (flow4_unitary G k t 0).1
+  unfold covariance4
+  calc
+    _ = flow4 G k t 0 * selected4 G k * (star (flow4 G k t 0)*flow4 G k t 0) * selected4 G k * star (flow4 G k t 0) := by noncomm_ring
+    _ = flow4 G k t 0 * (selected4 G k * selected4 G k) * star (flow4 G k t 0) := by rw [hu,mul_one]; noncomm_ring
+    _ = _ := by rw [selected4_idempotent]
+
+-- Lift the actual smooth two-point difference to the doubled radial frame.
+def difference4 {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (w : FHTNSpacetime.Weight) (p : FHTNSpacetime.Event × FHTNSpacetime.Event) : Mat4 :=
+  fun i j => if i.1=j.1 then FHTNSpacetime.twoPointDifference G w i.2 j.2 p else 0
+
+theorem difference4_entry_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (w : FHTNSpacetime.Weight)
+    (i j : Fin 2 × Fin 2) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun p => difference4 G w p i j) := by
+  by_cases h : i.1=j.1
+  · simpa [difference4,h] using FHTNSpacetime.two_point_joint_smooth G hM hT hp w i.2 j.2
+  · simp only [difference4,h,if_false]
+    exact contDiff_const
+
+-- Positivity certificates in Gram form, for both the covariance and its complement.
+theorem covariance4_hermitian {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t : ℝ) :
+    star (covariance4 G k t t)=covariance4 G k t t := covariance4_adjoint G k t t
+
+theorem covariance4_gram {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t : ℝ) :
+    star (covariance4 G k t t)*covariance4 G k t t=covariance4 G k t t := by
+  rw [covariance4_hermitian,covariance4_projection]
+
+theorem covariance4_complement_gram {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k t : ℝ) :
+    star (1-covariance4 G k t t)*(1-covariance4 G k t t)=1-covariance4 G k t t := by
+  rw [star_sub,star_one,covariance4_hermitian]
+  calc
+    _ = 1-covariance4 G k t t-covariance4 G k t t+covariance4 G k t t*covariance4 G k t t := by noncomm_ring
+    _ = _ := by rw [covariance4_projection]; abel
+
+-- A momentum-dependent matrix entry can be a finite sum of weighted radial
+-- entries. This closure lemma is used without differentiating the weights.
+theorem weighted_difference_sum_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (w : Fin 2 → Fin 2 → FHTNSpacetime.Weight) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+      (fun p => ∑ i : Fin 2, ∑ j : Fin 2, FHTNSpacetime.twoPointDifference G (w i j) i j p) := by
+  apply ContDiff.sum
+  intro i _
+  apply ContDiff.sum
+  intro j _
+  exact FHTNSpacetime.two_point_joint_smooth G hM hT hp (w i j) i j
+
+end FHTNDirac
+
+namespace FHTNPhysical
+open FHTNDirac FHTLCompletion FHTLSeries
+open scoped Matrix.Norms.L2Operator BigOperators
+
+-- Same doubled representation, ordered by radial index first.
+def radial (A : Mat2) : Mat4 := fun i j => if i.2=j.2 then A i.1 j.1 else 0
+
+theorem radial_one : radial (1 : Mat2)=1 := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨a,b⟩
+  rcases j with ⟨c,d⟩
+  fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;> simp [radial,Matrix.one_apply]
+
+theorem radial_mul (A B : Mat2) : radial (A*B)=radial A*radial B := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨a,b⟩
+  rcases j with ⟨c,d⟩
+  fin_cases b <;> fin_cases d <;>
+    simp [radial,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two]
+
+theorem radial_star (A : Mat2) : radial (star A)=star (radial A) := by
+  apply Matrix.ext
+  intro i j
+  by_cases h : i.2=j.2
+  · simp [radial,Matrix.star_apply,h,h.symm]
+  · simp [radial,Matrix.star_apply,h,Ne.symm h]
+
+theorem radial_add (A B : Mat2) : radial (A+B)=radial A+radial B := by
+  apply Matrix.ext
+  intro i j
+  by_cases h : i.2=j.2 <;> simp [radial,h]
+
+theorem radial_smul (z : ℂ) (A : Mat2) : radial (z • A)=z • radial A := by
+  apply Matrix.ext
+  intro i j
+  by_cases h : i.2=j.2 <;> simp [radial,h,Matrix.smul_apply]
+
+-- Hadamard change of basis on the radial factor, with explicit normalization.
+def hc : ℝ := (Real.sqrt 2)⁻¹
+
+theorem hc_sq : hc*hc=1/2 := by
+  have h : (Real.sqrt (2:ℝ))^2=2 := Real.sq_sqrt (by norm_num)
+  have hn : Real.sqrt (2:ℝ) ≠ 0 := by positivity
+  unfold hc
+  field_simp [hn]
+  nlinarith [h]
+
+def had : Mat2 := fun i j => if i=1 ∧ j=1 then (-hc:ℂ) else (hc:ℂ)
+
+theorem had_star : star had=had := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [had,Matrix.star_apply]
+
+theorem had_square : had*had=1 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [had,Matrix.mul_apply,Fin.sum_univ_two,Matrix.one_apply,Complex.mul_re,
+      Complex.mul_im,Complex.add_re,Complex.add_im] <;> nlinarith [hc_sq]
+
+theorem had_z : had*pauli 0 0 1*had=pauli 1 0 0 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [had,pauli,Matrix.mul_apply,Fin.sum_univ_two,Complex.mul_re,Complex.mul_im,
+      Complex.add_re,Complex.add_im] <;> nlinarith [hc_sq]
+
+theorem had_x : had*pauli 1 0 0*had=pauli 0 0 1 := by
+  calc
+    _ = had*(had*pauli 0 0 1*had)*had := by rw [had_z]
+    _ = (had*had)*pauli 0 0 1*(had*had) := by noncomm_ring
+    _ = _ := by rw [had_square,one_mul,mul_one]
+
+-- Second change of basis, using S=σ·n rather than a choice of eigenvectors.
+def spinChange (a b c : ℝ) : Mat4 := fun i j =>
+  if i.1=j.1 then
+    if i.1=0 then if i.2=j.2 then 1 else 0
+    else pauli a b c i.2 j.2
+  else 0
+
+theorem spinChange_star (a b c : ℝ) : star (spinChange a b c)=spinChange a b c := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
+    apply Complex.ext <;> simp [spinChange,pauli,Matrix.star_apply]
+
+theorem spinChange_square (a b c : ℝ) (hn : a^2+b^2+c^2=1) :
+    spinChange a b c*spinChange a b c=1 := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;> apply Complex.ext <;>
+    simp [spinChange,pauli,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,
+      Matrix.one_apply,Complex.mul_re,Complex.mul_im,Complex.add_re,Complex.add_im] <;>
+    nlinarith [hn]
+
+theorem spinChange_x (a b c : ℝ) :
+    spinChange a b c*radial (pauli 1 0 0)*spinChange a b c=alpha a b c := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
+    apply Complex.ext <;> simp [spinChange,radial,alpha,pauli,Matrix.mul_apply,
+      Fintype.sum_prod_type,Fin.sum_univ_two,Complex.mul_re,Complex.mul_im,
+      Complex.add_re,Complex.add_im] <;> ring
+
+theorem spinChange_z (a b c : ℝ) (hn : a^2+b^2+c^2=1) :
+    spinChange a b c*radial (pauli 0 0 1)*spinChange a b c=beta := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
+    apply Complex.ext <;> simp [spinChange,radial,beta,pauli,Matrix.mul_apply,
+      Fintype.sum_prod_type,Fin.sum_univ_two,Complex.mul_re,Complex.mul_im,
+      Complex.add_re,Complex.add_im] <;> nlinarith [hn]
+
+def changeBasis (a b c : ℝ) : Mat4 := spinChange a b c * radial had
+
+theorem changeBasis_unitary (a b c : ℝ) (hn : a^2+b^2+c^2=1) :
+    star (changeBasis a b c)*changeBasis a b c=1 ∧
+    changeBasis a b c*star (changeBasis a b c)=1 := by
+  have hH : radial had*radial had=1 := by rw [← radial_mul,had_square,radial_one]
+  have hD := spinChange_square a b c hn
+  unfold changeBasis
+  simp only [star_mul,← radial_star,had_star,spinChange_star]
+  constructor
+  · calc
+      _ = radial had*(spinChange a b c*spinChange a b c)*radial had := by noncomm_ring
+      _ = 1 := by rw [hD,mul_one,hH]
+  · calc
+      _ = spinChange a b c*(radial had*radial had)*spinChange a b c := by noncomm_ring
+      _ = 1 := by rw [hH,mul_one,hD]
+
+-- Direction-dependent representation of the actual two-dimensional algebra.
+def physical (a b c : ℝ) (A : Mat2) : Mat4 :=
+  changeBasis a b c*radial A*star (changeBasis a b c)
+
+theorem physical_mul (a b c : ℝ) (hn : a^2+b^2+c^2=1) (A B : Mat2) :
+    physical a b c (A*B)=physical a b c A*physical a b c B := by
+  have h := (changeBasis_unitary a b c hn).1
+  unfold physical
+  rw [radial_mul]
+  symm
+  calc
+    _ = changeBasis a b c*radial A*(star (changeBasis a b c)*changeBasis a b c)*radial B*star (changeBasis a b c) := by noncomm_ring
+    _ = _ := by rw [h,mul_one]; noncomm_ring
+
+theorem physical_star (a b c : ℝ) (A : Mat2) :
+    physical a b c (star A)=star (physical a b c A) := by
+  simp only [physical,radial_star,star_mul,star_star,mul_assoc]
+
+theorem physical_one (a b c : ℝ) (hn : a^2+b^2+c^2=1) : physical a b c (1 : Mat2)=1 := by
+  unfold physical
+  rw [radial_one,mul_one]
+  exact (changeBasis_unitary a b c hn).2
+
+theorem physical_z (a b c : ℝ) : physical a b c (pauli 0 0 1)=alpha a b c := by
+  unfold physical changeBasis
+  simp only [star_mul,← radial_star,had_star,spinChange_star]
+  calc
+    _ = spinChange a b c*(radial had*radial (pauli 0 0 1)*radial had)*spinChange a b c := by noncomm_ring
+    _ = _ := by rw [← radial_mul,← radial_mul,had_z,spinChange_x]
+
+theorem physical_x (a b c : ℝ) (hn : a^2+b^2+c^2=1) : physical a b c (pauli 1 0 0)=beta := by
+  unfold physical changeBasis
+  simp only [star_mul,← radial_star,had_star,spinChange_star]
+  calc
+    _ = spinChange a b c*(radial had*radial (pauli 1 0 0)*radial had)*spinChange a b c := by noncomm_ring
+    _ = _ := by rw [← radial_mul,← radial_mul,had_x,spinChange_z a b c hn]
+
+theorem physical_add (a b c : ℝ) (A B : Mat2) : physical a b c (A+B)=physical a b c A+physical a b c B := by
+  simp only [physical,radial_add,mul_add,add_mul]
+
+theorem physical_smul (a b c : ℝ) (z : ℂ) (A : Mat2) : physical a b c (z • A)=z • physical a b c A := by
+  simp only [physical,radial_smul,mul_smul_comm,smul_mul_assoc]
+
+theorem generator_pauli (k m : ℝ) : FHTDiracFlow.generator k m =
+    (-Complex.I) • ((k:ℂ) • pauli 0 0 1 + (m:ℂ) • pauli 1 0 0) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [FHTDiracFlow.generator,FHTProjector.mono,pauli,Matrix.smul_apply,
+      Complex.mul_re,Complex.mul_im,Complex.add_re,Complex.add_im] <;> ring
+
+theorem physical_generator (a b c k m : ℝ) (hn : a^2+b^2+c^2=1) :
+    physical a b c (FHTDiracFlow.generator k m)=
+      (-Complex.I) • ((k:ℂ) • alpha a b c + (m:ℂ) • beta) := by
+  rw [generator_pauli,physical_smul,physical_add,physical_smul,physical_smul,physical_z,physical_x a b c hn]
+
+-- Finite-dimensional real-linear map: enables actual time evolution transfer.
+def physicalCLM (a b c : ℝ) : Mat2 →L[ℝ] Mat4 :=
+  LinearMap.toContinuousLinearMap
+    { toFun := physical a b c
+      map_add' := physical_add a b c
+      map_smul' := by
+        intro r A
+        change physical a b c ((r:ℂ) • A) = (r:ℂ) • physical a b c A
+        exact physical_smul a b c (r:ℂ) A }
+
+def U {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t s : ℝ) : Mat4 :=
+  physical a b c (G.selection.flow.U k t s)
+
+theorem U_ode {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t s : ℝ)
+    (hn : a^2+b^2+c^2=1) : HasDerivAt (fun u => U G a b c k u s)
+      (((-Complex.I) • ((k:ℂ) • alpha a b c + (M t:ℂ) • beta))*U G a b c k t s) t := by
+  have h := (physicalCLM a b c).hasFDerivAt.comp_hasDerivAt t (G.selection.flow.ode k t s)
+  change HasDerivAt (fun u => U G a b c k u s)
+    (physical a b c (FHTDiracFlow.generator k (M t)*G.selection.flow.U k t s)) t at h
+  rw [physical_mul a b c hn,physical_generator a b c k (M t) hn] at h
+  exact h
+
+theorem U_initial {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k s : ℝ)
+    (hn : a^2+b^2+c^2=1) : U G a b c k s s=1 := by
+  unfold U
+  rw [G.selection.flow.initial,physical_one a b c hn]
+
+theorem U_compose {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t r s : ℝ)
+    (hn : a^2+b^2+c^2=1) : U G a b c k t r*U G a b c k r s=U G a b c k t s := by
+  unfold U
+  rw [← physical_mul a b c hn,G.selection.flow.compose]
+
+theorem U_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t s : ℝ) :
+    star (U G a b c k t s)=U G a b c k s t := by
+  unfold U
+  rw [← physical_star,G.selection.flow.adjoint]
+
+theorem U_unitary {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t s : ℝ)
+    (hn : a^2+b^2+c^2=1) : star (U G a b c k t s)*U G a b c k t s=1 ∧
+    U G a b c k t s*star (U G a b c k t s)=1 := by
+  constructor
+  · rw [U_adjoint,U_compose G a b c k s t s hn,U_initial G a b c k s hn]
+  · rw [U_adjoint,U_compose G a b c k t s t hn,U_initial G a b c k t hn]
+
+theorem U_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t s : ℝ) :
+    U G a b c k (t+T) (s+T)=U G a b c k t s := by
+  unfold U
+  rw [G.selection.flow.periodic]
+
+def P {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k : ℝ) : Mat4 :=
+  physical a b c (FHTMResonance.selected G k)
+
+theorem P_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k : ℝ)
+    (hn : a^2+b^2+c^2=1) : P G a b c k*P G a b c k=P G a b c k := by
+  unfold P
+  rw [← physical_mul a b c hn]
+  exact congrArg (physical a b c) (G.selection.idempotent k)
+
+theorem P_hermitian {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k : ℝ) :
+    star (P G a b c k)=P G a b c k := by
+  unfold P
+  rw [← physical_star]
+  apply congrArg (physical a b c)
+  apply Matrix.ext
+  intro i j
+  exact G.selection.hermitian k i j
+
+theorem P_commutes {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k : ℝ)
+    (hn : a^2+b^2+c^2=1) : U G a b c k T 0*P G a b c k=P G a b c k*U G a b c k T 0 := by
+  unfold U P
+  rw [← physical_mul a b c hn,← physical_mul a b c hn]
+  exact congrArg (physical a b c) (G.selection.commutes k)
+
+def covariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t s : ℝ) : Mat4 :=
+  U G a b c k t 0*P G a b c k*star (U G a b c k s 0)
+
+theorem covariance_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t s : ℝ)
+    (hn : a^2+b^2+c^2=1) : covariance G a b c k (t+T) (s+T)=covariance G a b c k t s := by
+  unfold covariance U P
+  simp only [← physical_star,← physical_mul a b c hn]
+  exact congrArg (physical a b c) (G.selection.periodic_covariance k t s)
+
+theorem covariance_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (a b c k t s : ℝ) :
+    star (covariance G a b c k t s)=covariance G a b c k s t := by
+  simp only [covariance,star_mul,star_star,P_hermitian,mul_assoc]
+
+end FHTNPhysical
+
+namespace FHTNMomentum
+open FHTNDirac FHTNPhysical FHTLCompletion FHTLSeries
+open scoped Matrix.Norms.L2Operator
+
+-- This normalization has a prescribed value at the zero mode. No global
+-- helicity eigenbasis or discontinuous eigenvector selection is required.
+def radius (x y z : ℝ) : ℝ := Real.sqrt (x^2+y^2+z^2)
+def dx (x y z : ℝ) : ℝ := if radius x y z=0 then 0 else x/radius x y z
+def dy (x y z : ℝ) : ℝ := if radius x y z=0 then 0 else y/radius x y z
+def dz (x y z : ℝ) : ℝ := if radius x y z=0 then 1 else z/radius x y z
+
+theorem radius_sq (x y z : ℝ) : radius x y z ^ 2=x^2+y^2+z^2 := by
+  unfold radius
+  exact Real.sq_sqrt (by positivity)
+
+theorem zero_components (x y z : ℝ) (h : radius x y z=0) : x=0 ∧ y=0 ∧ z=0 := by
+  have hh := radius_sq x y z
+  rw [h] at hh
+  constructor
+  · nlinarith [sq_nonneg y,sq_nonneg z]
+  · constructor
+    · nlinarith [sq_nonneg x,sq_nonneg z]
+    · nlinarith [sq_nonneg x,sq_nonneg y]
+
+theorem direction_unit (x y z : ℝ) : dx x y z^2+dy x y z^2+dz x y z^2=1 := by
+  by_cases h : radius x y z=0
+  · simp [dx,dy,dz,h]
+  · simp only [dx,dy,dz,h,if_false,div_pow]
+    rw [← add_div,← add_div,← radius_sq]
+    exact div_self (pow_ne_zero 2 h)
+
+theorem radial_components (x y z : ℝ) : radius x y z*dx x y z=x ∧
+    radius x y z*dy x y z=y ∧ radius x y z*dz x y z=z := by
+  by_cases h : radius x y z=0
+  · obtain ⟨hx,hy,hz⟩ := zero_components x y z h
+    simp [h,hx,hy,hz]
+  · simp only [dx,dy,dz,h,if_false]
+    constructor
+    · field_simp [h]
+    · constructor <;> field_simp [h]
+
+theorem alpha_scaling (k a b c : ℝ) : (k:ℂ) • alpha a b c=alpha (k*a) (k*b) (k*c) := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨u,v⟩
+  rcases j with ⟨w,z⟩
+  fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
+    apply Complex.ext <;> simp [alpha,pauli,Matrix.smul_apply,Complex.mul_re,Complex.mul_im] <;> ring
+
+def fullU {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) : Mat4 :=
+  U G (dx x y z) (dy x y z) (dz x y z) (radius x y z) t s
+
+theorem fullU_ode {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    HasDerivAt (fun u => fullU G x y z u s)
+      (((-Complex.I) • (alpha x y z+(M t:ℂ) • beta))*fullU G x y z t s) t := by
+  obtain ⟨hx,hy,hz⟩ := radial_components x y z
+  have h := U_ode G (dx x y z) (dy x y z) (dz x y z) (radius x y z) t s (direction_unit x y z)
+  rw [alpha_scaling,hx,hy,hz] at h
+  exact h
+
+theorem fullU_initial {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z s : ℝ) :
+    fullU G x y z s s=1 := U_initial G _ _ _ _ s (direction_unit x y z)
+
+theorem fullU_compose {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t r s : ℝ) :
+    fullU G x y z t r*fullU G x y z r s=fullU G x y z t s :=
+  U_compose G _ _ _ _ t r s (direction_unit x y z)
+
+theorem fullU_unitary {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    star (fullU G x y z t s)*fullU G x y z t s=1 ∧
+    fullU G x y z t s*star (fullU G x y z t s)=1 :=
+  U_unitary G _ _ _ _ t s (direction_unit x y z)
+
+theorem fullU_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    fullU G x y z (t+T) (s+T)=fullU G x y z t s := U_periodic G _ _ _ _ t s
+
+def fullP {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) : Mat4 :=
+  P G (dx x y z) (dy x y z) (dz x y z) (radius x y z)
+
+theorem fullP_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) :
+    fullP G x y z*fullP G x y z=fullP G x y z := P_projection G _ _ _ _ (direction_unit x y z)
+
+theorem fullP_hermitian {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) :
+    star (fullP G x y z)=fullP G x y z := P_hermitian G _ _ _ _
+
+theorem fullP_commutes {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) :
+    fullU G x y z T 0*fullP G x y z=fullP G x y z*fullU G x y z T 0 :=
+  P_commutes G _ _ _ _ (direction_unit x y z)
+
+def fullCovariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) : Mat4 :=
+  fullU G x y z t 0*fullP G x y z*star (fullU G x y z s 0)
+
+theorem fullCovariance_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    fullCovariance G x y z (t+T) (s+T)=fullCovariance G x y z t s :=
+  covariance_periodic G _ _ _ _ t s (direction_unit x y z)
+
+theorem fullCovariance_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    star (fullCovariance G x y z t s)=fullCovariance G x y z s t := covariance_adjoint G _ _ _ _ t s
+
+theorem fullCovariance_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    fullCovariance G x y z t t*fullCovariance G x y z t t=fullCovariance G x y z t t := by
+  have hu := (fullU_unitary G x y z t 0).1
+  unfold fullCovariance
+  calc
+    _ = fullU G x y z t 0 * fullP G x y z * (star (fullU G x y z t 0)*fullU G x y z t 0) * fullP G x y z * star (fullU G x y z t 0) := by noncomm_ring
+    _ = fullU G x y z t 0 * (fullP G x y z * fullP G x y z) * star (fullU G x y z t 0) := by rw [hu,mul_one]; noncomm_ring
+    _ = _ := by rw [fullP_projection]
+
+theorem fullCovariance_gram {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    star (fullCovariance G x y z t t)*fullCovariance G x y z t t=fullCovariance G x y z t t := by
+  rw [fullCovariance_adjoint,fullCovariance_projection]
+
+theorem fullCovariance_complement_gram {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    star (1-fullCovariance G x y z t t)*(1-fullCovariance G x y z t t)=1-fullCovariance G x y z t t := by
+  rw [star_sub,star_one,fullCovariance_adjoint]
+  calc
+    _ = 1-fullCovariance G x y z t t-fullCovariance G x y z t t+fullCovariance G x y z t t*fullCovariance G x y z t t := by noncomm_ring
+    _ = _ := by rw [fullCovariance_projection]; abel
+
+end FHTNMomentum
+
+#print axioms FHTNDirac.embed_add
+#print axioms FHTNDirac.embed_sub
+#print axioms FHTNDirac.embed_zero
+#print axioms FHTNDirac.embed_one
+#print axioms FHTNDirac.embed_mul
+#print axioms FHTNDirac.embed_star
+#print axioms FHTNDirac.embed_injective
+#print axioms FHTNDirac.embed_smul
+#print axioms FHTNDirac.pauli_square
+#print axioms FHTNDirac.alpha_square
+#print axioms FHTNDirac.beta_square
+#print axioms FHTNDirac.alpha_beta
+#print axioms FHTNDirac.alpha_hermitian
+#print axioms FHTNDirac.beta_hermitian
+#print axioms FHTNDirac.flow4_initial
+#print axioms FHTNDirac.flow4_compose
+#print axioms FHTNDirac.flow4_adjoint
+#print axioms FHTNDirac.flow4_unitary
+#print axioms FHTNDirac.flow4_periodic
+#print axioms FHTNDirac.selected4_idempotent
+#print axioms FHTNDirac.selected4_hermitian
+#print axioms FHTNDirac.selected4_commutes
+#print axioms FHTNDirac.covariance4_periodic
+#print axioms FHTNDirac.covariance4_adjoint
+#print axioms FHTNDirac.covariance4_projection
+#print axioms FHTNDirac.difference4_entry_smooth
+#print axioms FHTNDirac.covariance4_hermitian
+#print axioms FHTNDirac.covariance4_gram
+#print axioms FHTNDirac.covariance4_complement_gram
+#print axioms FHTNDirac.weighted_difference_sum_smooth
+#print axioms FHTNPhysical.radial_one
+#print axioms FHTNPhysical.radial_mul
+#print axioms FHTNPhysical.radial_star
+#print axioms FHTNPhysical.radial_add
+#print axioms FHTNPhysical.radial_smul
+#print axioms FHTNPhysical.hc_sq
+#print axioms FHTNPhysical.had_star
+#print axioms FHTNPhysical.had_square
+#print axioms FHTNPhysical.had_z
+#print axioms FHTNPhysical.had_x
+#print axioms FHTNPhysical.spinChange_star
+#print axioms FHTNPhysical.spinChange_square
+#print axioms FHTNPhysical.spinChange_x
+#print axioms FHTNPhysical.spinChange_z
+#print axioms FHTNPhysical.changeBasis_unitary
+#print axioms FHTNPhysical.physical_mul
+#print axioms FHTNPhysical.physical_star
+#print axioms FHTNPhysical.physical_one
+#print axioms FHTNPhysical.physical_z
+#print axioms FHTNPhysical.physical_x
+#print axioms FHTNPhysical.physical_add
+#print axioms FHTNPhysical.physical_smul
+#print axioms FHTNPhysical.generator_pauli
+#print axioms FHTNPhysical.physical_generator
+#print axioms FHTNPhysical.U_ode
+#print axioms FHTNPhysical.U_initial
+#print axioms FHTNPhysical.U_compose
+#print axioms FHTNPhysical.U_adjoint
+#print axioms FHTNPhysical.U_unitary
+#print axioms FHTNPhysical.U_periodic
+#print axioms FHTNPhysical.P_projection
+#print axioms FHTNPhysical.P_hermitian
+#print axioms FHTNPhysical.P_commutes
+#print axioms FHTNPhysical.covariance_periodic
+#print axioms FHTNPhysical.covariance_adjoint
+#print axioms FHTNMomentum.radius_sq
+#print axioms FHTNMomentum.zero_components
+#print axioms FHTNMomentum.direction_unit
+#print axioms FHTNMomentum.radial_components
+#print axioms FHTNMomentum.alpha_scaling
+#print axioms FHTNMomentum.fullU_ode
+#print axioms FHTNMomentum.fullU_initial
+#print axioms FHTNMomentum.fullU_compose
+#print axioms FHTNMomentum.fullU_unitary
+#print axioms FHTNMomentum.fullU_periodic
+#print axioms FHTNMomentum.fullP_projection
+#print axioms FHTNMomentum.fullP_hermitian
+#print axioms FHTNMomentum.fullP_commutes
+#print axioms FHTNMomentum.fullCovariance_periodic
+#print axioms FHTNMomentum.fullCovariance_adjoint
+#print axioms FHTNMomentum.fullCovariance_projection
+#print axioms FHTNMomentum.fullCovariance_gram
+#print axioms FHTNMomentum.fullCovariance_complement_gram
