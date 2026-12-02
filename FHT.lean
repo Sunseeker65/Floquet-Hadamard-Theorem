@@ -9172,7 +9172,7 @@ theorem mono_difference_sq (a x y z b u v w : ℝ) :
     fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
       simp [D,r,mono,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.sub_apply,
         Matrix.smul_apply,Complex.add_re,Complex.add_im,Complex.sub_re,Complex.sub_im,
-        Complex.mul_re,Complex.mul_im] <;> ring
+        Complex.mul_re,Complex.mul_im,pow_two] <;> ring
   have hn := CStarRing.norm_star_mul_self (x := D)
   have hr : 0≤r := by dsimp [r]; positivity
   rw [hm,norm_smul,norm_one,mul_one,Real.norm_eq_abs,abs_of_nonneg hr] at hn
@@ -9257,10 +9257,10 @@ theorem mono_neg (a x y z : ℝ) : mono (-a) (-x) (-y) (-z) = -mono a x y z := b
 
 -- Both signs of sin Φ are covered; a sign change in the monodromy
 -- changes neither its invariant lines nor the norm of the error.
-theorem signed_axis_gap (a x y z b g e : ℝ) (hg : 0<|g|) (he : 0≤e)
-    (hs : e≤|g|/2) (h : ‖mono a x y z-mono b 0 0 g‖≤e) :
+theorem signed_axis_gap (a x y z b g e : ℝ) (hg : 0< |g|) (he : 0≤e)
+    (hs : e≤ |g|/2) (h : ‖mono a x y z-mono b 0 0 g‖≤e) :
     ∃ B : Mat, B*B=B ∧ (∀ i j : Fin 2, star (B j i)=B i j) ∧ B 0 0+B 1 1=1 ∧
-      mono a x y z*B=B*mono a x y z ∧ ‖B-proj 0 0 1‖≤2*e/|g| := by
+      mono a x y z*B=B*mono a x y z ∧ ‖B-proj 0 0 1‖≤2*e/ |g| := by
   by_cases hpos : 0≤g
   · rw [abs_of_nonneg hpos] at hg hs ⊢
     exact normalized_axis_gap a x y z b g e hg he hs h
@@ -9314,10 +9314,10 @@ theorem conjugated_candidate (U W B : Mat) (hu : star W*W=1) (hur : W*star W=1)
 theorem matrix_gap_candidate (U W : Mat) (θ e : ℝ)
     (hu : star W*W=1) (hur : W*star W=1)
     (hV : ∃ a x y z : ℝ, star W*U*W=mono a x y z)
-    (hg : 0<|Real.sin θ|) (he : 0≤e) (hs : e≤|Real.sin θ|/2)
+    (hg : 0< |Real.sin θ|) (he : 0≤e) (hs : e≤ |Real.sin θ|/2)
     (h : ‖U-W*FHTLPeriod.diagonal θ*star W‖≤e) :
     ∃ A : Mat, A*A=A ∧ (∀ i j : Fin 2, star (A j i)=A i j) ∧ A 0 0+A 1 1=1 ∧
-      U*A=A*U ∧ ‖A-W*FHTLReference.vacuum*star W‖≤2*e/|Real.sin θ| := by
+      U*A=A*U ∧ ‖A-W*FHTLReference.vacuum*star W‖≤2*e/ |Real.sin θ| := by
   obtain ⟨a,x,y,z,hv⟩ := hV
   have hnorm := FHTLReference.conjugate_norm W (U-W*FHTLPeriod.diagonal θ*star W) hu hur
   have heq : star W*(U-W*FHTLPeriod.diagonal θ*star W)*W =
@@ -9384,9 +9384,9 @@ theorem rotated_mono (U W : Mat) (hu : star U*U=1) (hw : star W*W=1)
 -- adiabatic order outside its small-sine set. No independent choice of P.
 theorem concrete_good_gap {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (n : ℕ) :
     ∃ K C D : ℝ, 1≤K ∧ 0≤C ∧ 0≤D ∧ ∀ k>K,
-      0<|Real.sin (phase M T n k)| → C*(k⁻¹)^(n+2)≤|Real.sin (phase M T n k)|/2 →
+      0< |Real.sin (phase M T n k)| → C*(k⁻¹)^(n+2)≤ |Real.sin (phase M T n k)|/2 →
       ‖selected G k-reference G k‖≤
-        2*(C*(k⁻¹)^(n+2))/|Real.sin (phase M T n k)|+D*(k⁻¹)^(n+2) := by
+        2*(C*(k⁻¹)^(n+2))/ |Real.sin (phase M T n k)|+D*(k⁻¹)^(n+2) := by
   obtain ⟨K0,A,B,C,hK0,hA,hB,hC,hm⟩ := G.phase_monodromy n
   obtain ⟨ε,D,hε,hD,hr⟩ := G.reference_all_orders (n+2)
   obtain ⟨δ,hδ,hδ1,hf⟩ := G.frame n 0 0
@@ -9513,7 +9513,7 @@ theorem eta_le_inv (K : ℝ) (p : ℕ) (hK : 1≤K) (hp : 1≤p) : (K⁻¹)^p≤
 theorem concrete_good_shell {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (p : ℕ) (hp : 1≤p) (n : ℕ) (hn : n+2=p+p) :
     ∃ K0 C : ℝ, 2≤K0 ∧ 0≤C ∧ ∀ K>K0, ∀ k∈Icc K (2*K),
-      (K⁻¹)^p<|Real.sin (phase M T n k)| → ‖selected G k-reference G k‖≤C*(K⁻¹)^p := by
+      (K⁻¹)^p< |Real.sin (phase M T n k)| → ‖selected G k-reference G k‖≤C*(K⁻¹)^p := by
   obtain ⟨K1,A,B,hK1,hA,hB,hgap⟩ := concrete_good_gap G n
   let K0 := max 2 (max K1 (2*A))
   refine ⟨K0,2*A+B,le_max_left _ _,by positivity,?_⟩
@@ -9536,16 +9536,16 @@ theorem concrete_good_shell {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
       rw [← div_eq_mul_inv]
       exact (div_le_iff₀ hKp).2 (by linarith)
     exact hh.trans h'
-  change eta<|Real.sin (phase M T n k)| at hg
-  have hsin : 0<|Real.sin (phase M T n k)| := he.trans hg
+  change eta< |Real.sin (phase M T n k)| at hg
+  have hsin : 0< |Real.sin (phase M T n k)| := he.trans hg
   have herror : A*(k⁻¹)^(n+2)≤eta/2 := by
     calc
       _ ≤ A*eta^2 := mul_le_mul_of_nonneg_left hpower hA
       _ = (A*eta)*eta := by ring
       _ ≤ _ := by nlinarith [mul_le_mul_of_nonneg_right hAe he.le]
-  have hsmall : A*(k⁻¹)^(n+2)≤|Real.sin (phase M T n k)|/2 := by linarith
+  have hsmall : A*(k⁻¹)^(n+2)≤ |Real.sin (phase M T n k)|/2 := by linarith
   have hh := hgap k hk1 hsin hsmall
-  have hterm : 2*(A*(k⁻¹)^(n+2))/|Real.sin (phase M T n k)|≤2*A*eta := by
+  have hterm : 2*(A*(k⁻¹)^(n+2))/ |Real.sin (phase M T n k)|≤2*A*eta := by
     apply (div_le_iff₀ hsin).2
     have h1 := mul_le_mul_of_nonneg_left hpower (show 0≤2*A by positivity)
     have h2 := mul_le_mul_of_nonneg_left hg.le (show 0≤2*A*eta by positivity)
@@ -9611,11 +9611,10 @@ theorem concrete_shell_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
   have hRvol : (volume : Measure V) R≤ENNReal.ofReal (A*K^3*eta) := hbad K hK1' eta he he1
   have hSvol : (volume : Measure V) S≤ENNReal.ofReal (H*K^3) := shell_volume K hKp
   have hRmeas : MeasurableSet R := by
-    dsimp [R,bad]
-    apply measurable_norm
-    apply FHTPhaseAssembly.resonance_measurable
-    intro k hk
-    exact (hph k (hK3'.trans_le hk.1)).2.1.continuousAt.continuousWithinAt
+    have hc : ContinuousOn (phase M T n) (Icc K (2*K)) := by
+      intro k hk
+      exact (hph k (hK3'.trans_le hk.1)).2.1.continuousAt.continuousWithinAt
+    exact measurable_norm (FHTPhaseAssembly.resonance_measurable (phase M T n) K eta hc)
   have hSmeas : MeasurableSet S := shell_measurable K
   let f := fun x : V => ENNReal.ofReal (weightedError G s x)
   have hb : (∫⁻ x in R, f x)≤ENNReal.ofReal ((3*K)^s)*ENNReal.ofReal (A*K^3*eta) := by
@@ -9632,7 +9631,7 @@ theorem concrete_shell_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
       ((measure_mono (show S\R⊆S from fun _ hx => hx.1)).trans hSvol)
     intro x hx
     apply ENNReal.ofReal_le_ofReal
-    have hg' : eta<|Real.sin (phase M T n ‖x‖)| := by
+    have hg' : eta< |Real.sin (phase M T n ‖x‖)| := by
       apply lt_of_not_ge
       intro hh
       exact hx.2 ⟨hx.1,hh⟩
@@ -9727,7 +9726,7 @@ theorem dyadic_summable (R C : ℝ) (hR : 0<R) :
     funext j
     have h2 : (2:ℝ)^j≠0 := pow_ne_zero _ (by norm_num)
     have h1 : ((R*2^j)⁻¹)^2=(R⁻¹)^2*(((2:ℝ)^j)⁻¹)^2 := by
-      field_simp [ne_of_gt hR,h2] <;> ring
+      field_simp [ne_of_gt hR,h2]
     have h3 : (((2:ℝ)^j)⁻¹)^2=(1/4:ℝ)^j := by
       rw [← inv_pow, pow_right_comm]
       norm_num
@@ -9743,7 +9742,7 @@ theorem low_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T 
     (∫⁻ x in Metric.closedBall (0:V) R, ENNReal.ofReal (weightedError G s x))≠⊤ := by
   have hh : (∫⁻ x in Metric.closedBall (0:V) R, ENNReal.ofReal (weightedError G s x))≤
       ENNReal.ofReal ((1+R)^s)*(volume : Measure V) (Metric.closedBall 0 R) := by
-    apply set_lintegral_bound volume _ _ isClosed_closedBall.measurableSet _ _ _ le_rfl
+    apply set_lintegral_bound volume _ _ Metric.isClosed_closedBall.measurableSet _ _ _ le_rfl
     intro x hx
     apply ENNReal.ofReal_le_ofReal
     have hx' : ‖x‖≤R := by simpa [Metric.mem_closedBall,dist_zero_right] using hx
@@ -9791,7 +9790,7 @@ theorem continuum_all_weights_lintegral {M : ℝ → ℝ} {T τ : ℝ} (G : Gene
     exact ne_of_lt (hh.trans_lt (lt_top_iff_ne_top.mpr hsum))
   have hlow : (∫⁻ x in S, f x)≠⊤ := low_integral G R hR s
   have htotal : (∫⁻ x, f x)≤(∫⁻ x in S, f x)+(∫⁻ x in H, f x) := by
-    have hh := lintegral_union_le f S H
+    have hh := lintegral_union_le (μ := (volume : Measure V)) f S H
     rw [hcover,Measure.restrict_univ] at hh
     exact hh
   exact ne_of_lt (htotal.trans_lt (lt_top_iff_ne_top.mpr (ENNReal.add_ne_top.2 ⟨hlow,hhigh⟩)))
@@ -9857,11 +9856,14 @@ theorem continuum_real_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
     first | exact Or.inl (by positivity) | exact Or.inl (ne_of_gt (by positivity)) | positivity
   apply (continuum_all_weights G hT n).mono' (hw.measurable.mul ((hp.sub hq).norm.comp measurable_norm)).aestronglyMeasurable
   filter_upwards with x
-  rw [Real.norm_eq_abs,abs_of_nonneg (by positivity)]
+  change ‖(1+‖x‖)^s*‖selected G ‖x‖-reference G ‖x‖‖‖ ≤ weightedError G n x
+  have hb : 1 ≤ 1+‖x‖ := by linarith [norm_nonneg x]
+  have hb0 : 0 ≤ 1+‖x‖ := by linarith
+  rw [Real.norm_eq_abs,abs_of_nonneg (mul_nonneg (Real.rpow_nonneg hb0 _) (norm_nonneg _))]
   unfold weightedError
   apply mul_le_mul_of_nonneg_right _ (norm_nonneg _)
   rw [← Real.rpow_natCast (1+‖x‖) n]
-  exact Real.rpow_le_rpow_of_exponent_le (by positivity) hn.le
+  exact Real.rpow_le_rpow_of_exponent_le hb hn.le
 
 -- An actual two-time matrix amplitude, not a hypothetical scalar multiplier.
 def amplitude {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s k : ℝ) : FHTMResonance.Mat :=
@@ -9894,7 +9896,9 @@ theorem amplitude_entry_moments {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
   apply ((continuum_all_weights G hT n).const_mul ‖L‖).mono'
     (((continuous_const.add continuous_norm).pow n).aestronglyMeasurable.mul hm.aestronglyMeasurable.norm)
   filter_upwards with x
-  rw [Real.norm_eq_abs,abs_of_nonneg (by positivity)]
+  change ‖(1+‖x‖)^n*‖amplitude G t s ‖x‖ i j‖‖ ≤ ‖L‖ * weightedError G n x
+  have hnonneg : 0 ≤ (1+‖x‖)^n*‖amplitude G t s ‖x‖ i j‖ := by positivity
+  rw [Real.norm_eq_abs,abs_of_nonneg hnonneg]
   have hh : ‖amplitude G t s ‖x‖ i j‖≤‖L‖*‖amplitude G t s ‖x‖‖ := L.le_opNorm _
   have h' := mul_le_mul_of_nonneg_left (amplitude_norm_le G t s ‖x‖) (norm_nonneg L)
   unfold weightedError
