@@ -2265,7 +2265,8 @@ end FHTConcreteShell
 #print axioms FHTConcreteShell.resonance_volume_shell
 
 namespace FHTPhaseSymbol
-open MeasureTheory Set
+open MeasureTheory Set Filter
+open scoped Topology
 
 -- V3 §3: exact factorization of the diagonal frequency in z=1/k.
 -- a,b,c,db,dc denote the scaled normalized Bloch coordinates
@@ -2300,7 +2301,7 @@ theorem frequency_hasDeriv (g : ℝ → ℝ) (d k : ℝ) (hk : k ≠ 0)
   have hc := hg.comp k hi
   have h := (hasDerivAt_id k).add (hi.mul hc)
   unfold frequency
-  convert h using 1 <;> (try rfl) <;> ring
+  convert h using 1 <;> (try rfl) <;> (simp only [Function.comp_apply, id_eq] <;> ring)
 
 -- Bound the derivative error with an explicit inverse-square factor.
 theorem frequency_derivative_bound (g dg : ℝ → ℝ) (k A B : ℝ)
@@ -2428,7 +2429,7 @@ theorem resonance_measurable (phi : ℝ → ℝ) (K eta : ℝ)
   have hf : ContinuousOn (fun k => |Real.sin (phi k)|) (Icc K (2*K)) :=
     (Real.continuous_sin.comp_continuousOn hc).abs
   have hclosed : IsClosed ((Icc K (2*K)) ∩ (fun k => |Real.sin (phi k)|) ⁻¹' Iic eta) :=
-    isClosed_Icc.inter_preimage hf isClosed_Iic
+    hf.preimage_isClosed_of_isClosed isClosed_Icc isClosed_Iic
   exact hclosed.measurableSet
 
 -- Direct composition of the reciprocal-symbol estimate with the actual
@@ -2558,9 +2559,11 @@ theorem symmetric_local_exists [CompleteSpace E] (A : ℝ → E) (s : ℝ)
 -- Construct the two-time evolution from a fundamental solution and its inverse.
 def propagator (U V : ℝ → E) (t s : ℝ) : E := U t * V s
 
+omit [NormedAlgebra ℝ E] in
 theorem propagator_initial (U V : ℝ → E)
     (hr : ∀ t, U t * V t = 1) (s : ℝ) : propagator U V s s = 1 := hr s
 
+omit [NormedAlgebra ℝ E] in
 theorem propagator_composition (U V : ℝ → E)
     (hl : ∀ t, V t * U t = 1) (t r s : ℝ) :
     propagator U V t r * propagator U V r s = propagator U V t s := by
@@ -2584,6 +2587,7 @@ theorem adjoint_conservation (A U W : ℝ → E)
   rw [FHTEvolution.inverse_product_constant A U W hU hW s t, h0]
 
 -- Periodicity of the two-time propagator follows from the monodromy law.
+omit [NormedAlgebra ℝ E] in
 theorem propagator_periodic (U V : ℝ → E) (C D : E) (T : ℝ)
     (hU : ∀ t, U (t+T) = U t*C) (hV : ∀ t, V (t+T) = D*V t)
     (hCD : C*D = 1) (t s : ℝ) :
