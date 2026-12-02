@@ -9094,3 +9094,829 @@ end FHTLDifferentialPolynomial
 #print axioms FHTLDifferentialPolynomial.dp_sum
 #print axioms FHTLDifferentialPolynomial.dp_congr
 #print axioms FHTLDifferentialPolynomial.coefficients_differential_polynomial
+
+
+namespace FHTMResonance
+open MeasureTheory Set
+open scoped Matrix.Norms.L2Operator
+open FHTLCompletion FHTLSeries FHTProjector
+abbrev Mat := FHTProjector.Mat
+
+-- The phase is the actual L phase, not an independently chosen symbol.
+def phase (M : ℝ → ℝ) (T : ℝ) (n : ℕ) : ℝ → ℝ :=
+  FHTLPeriod.phase (fun t z => FHTLConcretePhase.correction M n (z,t)) T
+
+def selected {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) : Mat :=
+  FHTKClosure.selection (G.selection.flow.U k T 0) (refX G.auxiliary k)
+    (refY G.auxiliary k) (refZ G.auxiliary k)
+
+def reference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) : Mat :=
+  FHTLReference.reference G.auxiliary k
+
+-- Instantiate the existing three-dimensional estimate with the SAME phase
+-- as the monodromy approximation, including endpoints of the shell.
+theorem concrete_resonance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (n : ℕ) : ∃ K0 : ℝ, 1≤K0 ∧ ∀ K>K0, ∀ eta : ℝ,
+      0≤eta → eta≤1/2 →
+      (volume : Measure FHTRadial.Momentum3).real
+        {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phase M T n ‖x‖)| ≤ eta} ≤
+        3*(volume : Measure FHTRadial.Momentum3).real (Metric.ball 0 1) *
+          ((2*K)^2 * ((2*T*K/Real.pi+3)*(16*eta/T))) := by
+  obtain ⟨K0,A,B,C,hK0,hA,hB,hC,h⟩ := G.phase_monodromy n
+  refine ⟨K0,hK0,?_⟩
+  intro K hK eta he he1
+  have hd (k : ℝ) (hk : k∈Icc K (2*K)) : DifferentiableAt ℝ (phase M T n) k :=
+    (h k (hK.trans_le hk.1)).2.1
+  have hc : ContinuousOn (phase M T n) (Icc K (2*K)) :=
+    fun k hk => (hd k hk).continuousAt.continuousWithinAt
+  apply FHTConcreteShell.resonance_volume_shell (phase M T n) (deriv (phase M T n)) K T eta
+    (by linarith) hT he he1 hc
+  · intro k hk
+    exact (hd k ⟨hk.1.le,hk.2.le⟩).hasDerivAt
+  · intro k hk
+    exact (h k (hK.trans hk.1)).2.2.2.1
+  · intro k hk
+    exact (h k (hK.trans hk.1)).2.2.2.2.1
+  · exact FHTPhaseAssembly.resonance_measurable _ _ _ hc
+
+-- Exact operator-norm bound for any two Hermitian rank-one projections.
+theorem projection_distance_le_one (P Q : Mat) (hp : P*P=P)
+    (hp' : ∀ i j : Fin 2, star (P j i)=P i j) (ht : P 0 0+P 1 1=1)
+    (hq : Q*Q=Q) (hq' : ∀ i j : Fin 2, star (Q j i)=Q i j) (hs : Q 0 0+Q 1 1=1) :
+    ‖P-Q‖≤1 := by
+  obtain ⟨x,y,z,rfl,hx⟩ := FHTKClosure.projector_bloch_representation P hp' ht hp
+  obtain ⟨u,v,w,rfl,hu⟩ := FHTKClosure.projector_bloch_representation Q hq' hs hq
+  have h := FHTKClosure.proj_distance_sq x y z u v w
+  have hn := norm_nonneg (proj x y z-proj u v w)
+  by_contra! hh
+  have hpos := mul_pos (sub_pos.mpr hh) (show 0<‖proj x y z-proj u v w‖+1 by linarith)
+  nlinarith [sq_nonneg (x+u),sq_nonneg (y+v),sq_nonneg (z+w)]
+
+theorem selected_distance_le_one {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) :
+    ‖selected G k-reference G k‖≤1 := by
+  obtain ⟨hi,hh,ht,hr⟩ := G.reference_projection k
+  apply projection_distance_le_one _ _ (G.selection.idempotent k) (G.selection.hermitian k)
+    (G.selection.trace_one k) hi _ ht
+  intro i j
+  have h := congrArg (fun A : Mat => A i j) hh
+  simpa only [Matrix.star_apply] using h
+
+-- Quaternion coordinates turn the L2 operator norm into an exact Euclidean norm.
+theorem mono_difference_sq (a x y z b u v w : ℝ) :
+    ‖mono a x y z-mono b u v w‖^2=(a-b)^2+(x-u)^2+(y-v)^2+(z-w)^2 := by
+  let D := mono a x y z-mono b u v w
+  let r : ℝ := (a-b)^2+(x-u)^2+(y-v)^2+(z-w)^2
+  have hm : star D*D=r • (1:Mat) := by
+    apply Matrix.ext
+    intro i j
+    fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+      simp [D,r,mono,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.sub_apply,
+        Matrix.smul_apply,Complex.add_re,Complex.add_im,Complex.sub_re,Complex.sub_im,
+        Complex.mul_re,Complex.mul_im] <;> ring
+  have hn := CStarRing.norm_star_mul_self (x := D)
+  have hr : 0≤r := by dsimp [r]; positivity
+  rw [hm,norm_smul,norm_one,mul_one,Real.norm_eq_abs,abs_of_nonneg hr] at hn
+  change ‖D‖^2=r
+  nlinarith
+
+-- The gap bound is direct: for a positive unperturbed axis, normalization
+-- of the perturbed axis costs at most 2 e/g in Bloch distance, hence e/g
+-- in operator norm. No contour homotopy or eigenvector choice is necessary.
+theorem normalized_axis_gap (a x y z b g e : ℝ) (hg : 0<g) (he : 0≤e)
+    (hs : e≤g/2) (h : ‖mono a x y z-mono b 0 0 g‖≤e) :
+    ∃ B : Mat, B*B=B ∧ (∀ i j : Fin 2, star (B j i)=B i j) ∧ B 0 0+B 1 1=1 ∧
+      mono a x y z*B=B*mono a x y z ∧ ‖B-proj 0 0 1‖≤2*e/g := by
+  have hsq : ‖mono a x y z-mono b 0 0 g‖^2≤e^2 := by
+    nlinarith [mul_nonneg (sub_nonneg.mpr h) (add_nonneg he (norm_nonneg (mono a x y z-mono b 0 0 g)))]
+  rw [mono_difference_sq] at hsq
+  have hxyz : x^2+y^2+(z-g)^2≤e^2 := by nlinarith [sq_nonneg (a-b)]
+  have hz : g-e≤z := by
+    by_contra! hh
+    have hh' : 0<g-z-e := by linarith
+    have hh'' : 0<g-z+e := by linarith
+    nlinarith [mul_pos hh' hh'',sq_nonneg x,sq_nonneg y]
+  let r := Real.sqrt (x^2+y^2+z^2)
+  have hr2 : r^2=x^2+y^2+z^2 := Real.sq_sqrt (by positivity)
+  have hr0 : 0≤r := Real.sqrt_nonneg _
+  have hzg : 0<z := by linarith
+  have hrz : z≤r := by
+    by_contra! hh
+    nlinarith [mul_pos (sub_pos.mpr hh) (show 0<z+r by linarith),sq_nonneg x,sq_nonneg y]
+  have hr : 0<r := hzg.trans_le hrz
+  have hrg : g/2≤r := by linarith
+  have hdiff : r-z≤e := by
+    by_contra! hh
+    have hh' : 0<r-z-e := by linarith
+    have hh'' : 0<r+z+e := by linarith
+    nlinarith [mul_pos hh' hh'',mul_nonneg hzg.le he]
+  have hu : (x/r)^2+(y/r)^2+(z/r)^2=1 := FHTProjector.normalized_axis x y z (by nlinarith)
+  let B := proj (x/r) (y/r) (z/r)
+  refine ⟨B,proj_idempotent _ _ _ hu,proj_hermitian_entries _ _ _,proj_trace_one _ _ _,?_,?_⟩
+  · have hx : x/r=r⁻¹*x := by rw [div_eq_mul_inv,mul_comm]
+    have hy : y/r=r⁻¹*y := by rw [div_eq_mul_inv,mul_comm]
+    have hz' : z/r=r⁻¹*z := by rw [div_eq_mul_inv,mul_comm]
+    dsimp [B]
+    rw [hx,hy,hz']
+    exact aligned_commutes _ _ _ _ _
+  · have hn := FHTKClosure.proj_distance_sq (x/r) (y/r) (z/r) 0 0 1
+    change ‖B-proj 0 0 1‖^2=_ at hn
+    have hnum : x^2+y^2+(z-r)^2≤2*e^2 := by
+      have h1 : 0≤r-z := sub_nonneg.mpr hrz
+      have h2 := mul_nonneg (sub_nonneg.mpr hdiff) (add_nonneg he h1)
+      nlinarith [sq_nonneg (z-g)]
+    have heq : (((x/r-0)^2+(y/r-0)^2+(z/r-1)^2)/4)*r^2 =
+        (x^2+y^2+(z-r)^2)/4 := by
+      field_simp [ne_of_gt hr] <;> ring
+    have hnorm : ‖B-proj 0 0 1‖^2*r^2≤e^2 := by
+      rw [hn,heq]
+      nlinarith [hnum]
+    have hprod : ‖B-proj 0 0 1‖*r≤e := by
+      by_contra! hh
+      have hh' := mul_pos (sub_pos.mpr hh) (show 0<‖B-proj 0 0 1‖*r+e by linarith)
+      nlinarith
+    apply (le_div_iff₀ hg).2
+    have hh := mul_le_mul_of_nonneg_left hrg (norm_nonneg (B-proj 0 0 1))
+    nlinarith [hh, hprod]
+
+end FHTMResonance
+
+#print axioms FHTMResonance.concrete_resonance
+#print axioms FHTMResonance.projection_distance_le_one
+#print axioms FHTMResonance.selected_distance_le_one
+#print axioms FHTMResonance.mono_difference_sq
+#print axioms FHTMResonance.normalized_axis_gap
+
+namespace FHTMResonance
+open scoped Matrix.Norms.L2Operator
+open FHTProjector FHTLCompletion FHTLSeries
+
+theorem mono_neg (a x y z : ℝ) : mono (-a) (-x) (-y) (-z) = -mono a x y z := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [mono,Matrix.neg_apply]
+
+-- Both signs of sin Φ are covered; a sign change in the monodromy
+-- changes neither its invariant lines nor the norm of the error.
+theorem signed_axis_gap (a x y z b g e : ℝ) (hg : 0<|g|) (he : 0≤e)
+    (hs : e≤|g|/2) (h : ‖mono a x y z-mono b 0 0 g‖≤e) :
+    ∃ B : Mat, B*B=B ∧ (∀ i j : Fin 2, star (B j i)=B i j) ∧ B 0 0+B 1 1=1 ∧
+      mono a x y z*B=B*mono a x y z ∧ ‖B-proj 0 0 1‖≤2*e/|g| := by
+  by_cases hpos : 0≤g
+  · rw [abs_of_nonneg hpos] at hg hs ⊢
+    exact normalized_axis_gap a x y z b g e hg he hs h
+  · have hneg : g<0 := lt_of_not_ge hpos
+    rw [abs_of_neg hneg] at hg hs ⊢
+    have h' : ‖mono (-a) (-x) (-y) (-z)-mono (-b) 0 0 (-g)‖≤e := by
+      have hh : mono (-b) 0 0 (-g) = -mono b 0 0 g := by
+        simpa only [neg_zero] using mono_neg b 0 0 g
+      rw [mono_neg,hh,← neg_sub,norm_neg]
+      exact h
+    obtain ⟨B,hi,hh,ht,hc,hd⟩ := normalized_axis_gap (-a) (-x) (-y) (-z) (-b) (-g) e hg he hs h'
+    refine ⟨B,hi,hh,ht,?_,hd⟩
+    rw [mono_neg,neg_mul,mul_neg] at hc
+    exact neg_injective hc
+
+-- Two-dimensional trace cyclicity, independent of the operator norm.
+theorem trace2_cycle (A B : Mat) : (A*B) 0 0+(A*B) 1 1=(B*A) 0 0+(B*A) 1 1 := by
+  simp [Matrix.mul_apply,Fin.sum_univ_two] <;> ring
+
+theorem conjugated_candidate (U W B : Mat) (hu : star W*W=1) (hur : W*star W=1)
+    (hi : B*B=B) (hh : ∀ i j : Fin 2, star (B j i)=B i j) (ht : B 0 0+B 1 1=1)
+    (hc : (star W*U*W)*B=B*(star W*U*W)) :
+    let A := W*B*star W
+    A*A=A ∧ (∀ i j : Fin 2, star (A j i)=A i j) ∧ A 0 0+A 1 1=1 ∧ U*A=A*U := by
+  dsimp only
+  have hB : star B=B := by
+    apply Matrix.ext
+    intro i j
+    exact hh i j
+  refine ⟨?_,?_,?_,?_⟩
+  · calc
+      (W*B*star W)*(W*B*star W) = W*B*(star W*W)*B*star W := by noncomm_ring
+      _ = W*B*star W := by rw [hu,mul_one,mul_assoc W B B,hi]
+  · intro i j
+    have h : star (W*B*star W)=W*B*star W := by
+      simp only [star_mul,star_star,hB,mul_assoc]
+    exact congrArg (fun A : Mat => A i j) h
+  · rw [trace2_cycle (W*B) (star W),← mul_assoc,hu,one_mul,ht]
+  · calc
+      U*(W*B*star W) = W*((star W*U*W)*B)*star W := by
+        calc
+          _ = (W*star W)*U*(W*B*star W) := by rw [hur,one_mul]
+          _ = _ := by noncomm_ring
+      _ = W*(B*(star W*U*W))*star W := by rw [hc]
+      _ = (W*B*star W)*U := by
+        calc
+          _ = (W*B*star W)*U*(W*star W) := by noncomm_ring
+          _ = _ := by rw [hur,mul_one]
+
+-- Pull back the actual unitary, rather than assuming it is diagonal.
+theorem matrix_gap_candidate (U W : Mat) (θ e : ℝ)
+    (hu : star W*W=1) (hur : W*star W=1)
+    (hV : ∃ a x y z : ℝ, star W*U*W=mono a x y z)
+    (hg : 0<|Real.sin θ|) (he : 0≤e) (hs : e≤|Real.sin θ|/2)
+    (h : ‖U-W*FHTLPeriod.diagonal θ*star W‖≤e) :
+    ∃ A : Mat, A*A=A ∧ (∀ i j : Fin 2, star (A j i)=A i j) ∧ A 0 0+A 1 1=1 ∧
+      U*A=A*U ∧ ‖A-W*FHTLReference.vacuum*star W‖≤2*e/|Real.sin θ| := by
+  obtain ⟨a,x,y,z,hv⟩ := hV
+  have hnorm := FHTLReference.conjugate_norm W (U-W*FHTLPeriod.diagonal θ*star W) hu hur
+  have heq : star W*(U-W*FHTLPeriod.diagonal θ*star W)*W =
+      star W*U*W-FHTLPeriod.diagonal θ := by
+    calc
+      _ = star W*U*W-(star W*W)*FHTLPeriod.diagonal θ*(star W*W) := by noncomm_ring
+      _ = _ := by rw [hu,one_mul,mul_one]
+  rw [heq,hv,FHTLPeriod.diagonal] at hnorm
+  have hb : ‖mono a x y z-mono (Real.cos θ) 0 0 (Real.sin θ)‖≤e := by
+    rw [hnorm]
+    exact h
+  obtain ⟨B,hi,hh,ht,hc,hd⟩ := signed_axis_gap a x y z (Real.cos θ) (Real.sin θ) e hg he hs hb
+  have hc' : (star W*U*W)*B=B*(star W*U*W) := by rw [hv]; exact hc
+  obtain ⟨h1,h2,h3,h4⟩ := conjugated_candidate U W B hu hur hi hh ht hc'
+  refine ⟨W*B*star W,h1,h2,h3,h4,?_⟩
+  have hn := FHTLReference.conjugate_norm (star W) (B-FHTLReference.vacuum)
+    (by simpa only [star_star] using hur) (by simpa only [star_star] using hu)
+  rw [star_star] at hn
+  calc
+    _ = ‖W*(B-FHTLReference.vacuum)*star W‖ := by rw [mul_sub,sub_mul]
+    _ = ‖B-FHTLReference.vacuum‖ := hn
+    _ ≤ _ := hd
+
+end FHTMResonance
+
+#print axioms FHTMResonance.mono_neg
+#print axioms FHTMResonance.signed_axis_gap
+#print axioms FHTMResonance.trace2_cycle
+#print axioms FHTMResonance.conjugated_candidate
+#print axioms FHTMResonance.matrix_gap_candidate
+
+namespace FHTMResonance
+open scoped Matrix.Norms.L2Operator
+open FHTProjector FHTLCompletion FHTLSeries
+open FHTLFinite (projector)
+open Set
+
+-- Derive the SU(2) coordinate premise of matrix_gap_candidate from the
+-- physical flow and the actual L frame. No new spectral hypothesis.
+def det2 (A : Mat) : ℂ := A 0 0*A 1 1-A 0 1*A 1 0
+
+theorem det2_mul (A B : Mat) : det2 (A*B)=det2 A*det2 B := by
+  simp [det2,Matrix.mul_apply,Fin.sum_univ_two] <;> ring
+
+theorem det2_star (A : Mat) : det2 (star A)=star (det2 A) := by
+  simp [det2,Matrix.star_apply,star_sub,star_mul] <;> ring
+
+theorem rotated_mono (U W : Mat) (hu : star U*U=1) (hw : star W*W=1)
+    (hwr : W*star W=1) (hd : det2 U=1) (hwd : det2 W=1) :
+    ∃ a x y z : ℝ, star W*U*W=mono a x y z := by
+  let V := star W*U*W
+  have hv : star V*V=1 := by
+    simp only [V,star_mul,star_star]
+    calc
+      _ = star W*star U*(W*star W)*U*W := by noncomm_ring
+      _ = star W*(star U*U)*W := by rw [hwr,mul_one]; noncomm_ring
+      _ = 1 := by rw [hu,mul_one,hw]
+  have hdv : det2 V=1 := by
+    simp [V,det2_mul,det2_star,hd,hwd]
+  exact ⟨(V 0 0).re,FHTKClosure.axisX V,FHTKClosure.axisY V,FHTKClosure.axisZ V,
+    FHTKClosure.mono_coordinates V hv hdv⟩
+
+-- The main bridge: one actual, fixed selection is estimated by every
+-- adiabatic order outside its small-sine set. No independent choice of P.
+theorem concrete_good_gap {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (n : ℕ) :
+    ∃ K C D : ℝ, 1≤K ∧ 0≤C ∧ 0≤D ∧ ∀ k>K,
+      0<|Real.sin (phase M T n k)| → C*(k⁻¹)^(n+2)≤|Real.sin (phase M T n k)|/2 →
+      ‖selected G k-reference G k‖≤
+        2*(C*(k⁻¹)^(n+2))/|Real.sin (phase M T n k)|+D*(k⁻¹)^(n+2) := by
+  obtain ⟨K0,A,B,C,hK0,hA,hB,hC,hm⟩ := G.phase_monodromy n
+  obtain ⟨ε,D,hε,hD,hr⟩ := G.reference_all_orders (n+2)
+  obtain ⟨δ,hδ,hδ1,hf⟩ := G.frame n 0 0
+  let K := max K0 (max ε⁻¹ δ⁻¹)
+  refine ⟨K,C,D,hK0.trans (le_max_left _ _),hC,hD,?_⟩
+  intro k hk hg hs
+  have hk0 : K0<k := (le_max_left _ _).trans_lt hk
+  have hkε : ε⁻¹≤k := ((le_max_left ε⁻¹ δ⁻¹).trans (le_max_right K0 _)).trans hk.le
+  have hkδ : δ⁻¹≤k := ((le_max_right ε⁻¹ δ⁻¹).trans (le_max_right K0 _)).trans hk.le
+  have hkpos : 0<k := by linarith
+  let W := FHTLConcreteMonodromy.frameTime M n k⁻¹ 0
+  let U := G.selection.flow.U k T 0
+  obtain ⟨hwu,hwur,hwd,hwq⟩ := hf k 0 hkδ ⟨le_rfl,le_rfl⟩
+  have hV := rotated_mono U W (G.selection.flow.unitary k T 0) hwu hwur
+    (G.selection.flow.det_one k T 0) hwd
+  have hmono : ‖U-W*FHTLPeriod.diagonal (phase M T n k)*star W‖≤C*(k⁻¹)^(n+2) :=
+    (hm k hk0).2.2.2.2.2
+  obtain ⟨P,hi,hh,ht,hc,hd⟩ := matrix_gap_candidate U W (phase M T n k) (C*(k⁻¹)^(n+2))
+    hwu hwur hV hg (by positivity) hs hmono
+  have hmin := G.selection.nearest k P hi hh ht hc
+  have hmin' : ‖selected G k-reference G k‖≤‖P-reference G k‖ := by
+    simpa only [selected,reference,G.reference_representation k] using hmin
+  have hq : ‖projector M (n+2) k 0-reference G k‖≤D*(k⁻¹)^(n+2) := by
+    rw [norm_sub_rev]
+    exact hr k hkε
+  apply FHTAnalytic.nearest_transfer (selected G k) P (reference G k) (projector M (n+2) k 0) _ _ hmin'
+  · rw [← hwq]
+    exact hd
+  · exact hq
+
+end FHTMResonance
+
+#print axioms FHTMResonance.det2_mul
+#print axioms FHTMResonance.det2_star
+#print axioms FHTMResonance.rotated_mono
+#print axioms FHTMResonance.concrete_good_gap
+
+namespace FHTMContinuum
+open MeasureTheory Set Filter
+open scoped Matrix.Norms.L2Operator ENNReal Topology
+open FHTMResonance FHTLCompletion FHTLSeries
+abbrev V := FHTRadial.Momentum3
+
+-- Real and extended measures are compared only after finiteness is proved.
+theorem measure_ofReal_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : Set X) (C : ℝ) (hf : μ S≠⊤) (h : μ.real S≤C) : μ S≤ENNReal.ofReal C := by
+  have he : ENNReal.ofReal (μ.real S)=μ S := by
+    rw [measureReal_def,ENNReal.ofReal_toReal hf]
+  rw [← he]
+  exact ENNReal.ofReal_le_ofReal h
+
+-- Closed shells can overlap at their boundaries. We use a covering inequality,
+-- not a false identity between the measure and the sum of the restrictions.
+def shell (K : ℝ) : Set V := {x | ‖x‖ ∈ Icc K (2*K)}
+def bad (phi : ℝ → ℝ) (K eta : ℝ) : Set V :=
+  {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phi ‖x‖)|≤eta}
+
+theorem shell_measurable (K : ℝ) : MeasurableSet (shell K) :=
+  measurable_norm measurableSet_Icc
+
+theorem shell_volume (K : ℝ) (hK : 0<K) :
+    (volume : Measure V) (shell K)≤ENNReal.ofReal
+      ((12*(volume : Measure V).real (Metric.ball 0 1))*K^3) := by
+  have hfin := FHTRadial.radial_measure_finite (Icc K (2*K)) (2*K) (fun _ h => h.2)
+  apply measure_ofReal_bound volume (shell K) _ hfin
+  have hr := FHTRadial.radial_measure_bound (Icc K (2*K)) K hK measurableSet_Icc (fun _ h => h)
+  have hlen : (volume : Measure ℝ).real (Icc K (2*K))=K := by
+    rw [measureReal_def,Real.volume_Icc,ENNReal.toReal_ofReal (by linarith)]
+    ring
+  rw [hlen] at hr
+  calc
+    _ ≤ _ := hr
+    _ = _ := by ring
+
+-- The prefactor is deliberately generous: the same constant works at every
+-- K≥1 and every order, with all T-dependence explicit.
+theorem concrete_bad_volume {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (n : ℕ) : ∃ K0 A : ℝ, 1≤K0 ∧ 0≤A ∧ ∀ K>K0, ∀ eta : ℝ,
+      0≤eta → eta≤1/2 → (volume : Measure V) (bad (phase M T n) K eta)≤ENNReal.ofReal (A*K^3*eta) := by
+  obtain ⟨K0,hK0,h⟩ := concrete_resonance G hT n
+  let A := 3*(volume : Measure V).real (Metric.ball 0 1)*4*(2*T/Real.pi+3)*(16/T)
+  refine ⟨K0,A,hK0,by dsimp [A]; positivity,?_⟩
+  intro K hK eta he he1
+  have hK1 : 1≤K := hK0.trans hK.le
+  have hKp : 0<K := by linarith
+  have hh := h K hK eta he he1
+  have hfin : (volume : Measure V) (bad (phase M T n) K eta)≠⊤ := by
+    apply ne_of_lt
+    apply lt_of_le_of_lt (measure_mono (show bad (phase M T n) K eta ⊆ shell K from fun _ hx => hx.1))
+    exact lt_top_iff_ne_top.mpr (FHTRadial.radial_measure_finite (Icc K (2*K)) (2*K) (fun _ hx => hx.2))
+  apply measure_ofReal_bound volume _ _ hfin
+  have hcount : 2*T*K/Real.pi+3≤(2*T/Real.pi+3)*K := by
+    calc
+      _ = (2*T/Real.pi)*K+3 := by ring
+      _ ≤ (2*T/Real.pi)*K+3*K := by linarith
+      _ = _ := by ring
+  calc
+    _ ≤ 3*(volume : Measure V).real (Metric.ball 0 1)*((2*K)^2*((2*T*K/Real.pi+3)*(16*eta/T))) := hh
+    _ ≤ 3*(volume : Measure V).real (Metric.ball 0 1)*((2*K)^2*(((2*T/Real.pi+3)*K)*(16*eta/T))) := by
+      exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left
+        (mul_le_mul_of_nonneg_right hcount (by positivity)) (by positivity)) (by positivity)
+    _ = A*K^3*eta := by dsimp [A]; ring
+
+-- Inverse powers monotone in the positive radial variable, for integer
+-- weights. No real-power identities are needed in the dyadic proof.
+theorem inverse_pow_le (K k : ℝ) (n : ℕ) (hK : 0<K) (hk : K≤k) :
+    (k⁻¹)^n≤(K⁻¹)^n := by
+  have hk0 : 0<k := hK.trans_le hk
+  have hi : k⁻¹≤K⁻¹ := by
+    rw [inv_eq_one_div,inv_eq_one_div]
+    exact div_le_div_of_nonneg_left zero_le_one hK hk
+  exact pow_le_pow_left₀ (by positivity : 0≤k⁻¹) hi n
+
+theorem eta_le_inv (K : ℝ) (p : ℕ) (hK : 1≤K) (hp : 1≤p) : (K⁻¹)^p≤K⁻¹ := by
+  have hKp : 0<K := by linarith
+  have h : K⁻¹≤1 := by rw [inv_eq_one_div]; exact (div_le_iff₀ hKp).2 (by linarith)
+  obtain ⟨q,rfl⟩ : ∃ q : ℕ, p=q+1 := ⟨p-1,by omega⟩
+  rw [pow_succ]
+  have hh : (K⁻¹)^q≤1 := pow_le_one₀ (inv_nonneg.mpr hKp.le) h
+  simpa only [one_mul] using mul_le_mul_of_nonneg_right hh (inv_nonneg.mpr hKp.le)
+
+-- For order N=2p, the good region has a K^{-p} error bound. The
+-- threshold for smallness is derived from the actual L constants.
+theorem concrete_good_shell {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : ℕ) (hp : 1≤p) (n : ℕ) (hn : n+2=p+p) :
+    ∃ K0 C : ℝ, 2≤K0 ∧ 0≤C ∧ ∀ K>K0, ∀ k∈Icc K (2*K),
+      (K⁻¹)^p<|Real.sin (phase M T n k)| → ‖selected G k-reference G k‖≤C*(K⁻¹)^p := by
+  obtain ⟨K1,A,B,hK1,hA,hB,hgap⟩ := concrete_good_gap G n
+  let K0 := max 2 (max K1 (2*A))
+  refine ⟨K0,2*A+B,le_max_left _ _,by positivity,?_⟩
+  intro K hK k hk hg
+  have hK2 : 2≤K := (le_max_left (2:ℝ) (max K1 (2*A))).trans hK.le
+  have hKp : 0<K := by linarith
+  have hk1 : K1<k := ((le_max_left K1 (2*A)).trans (le_max_right 2 _)).trans_lt (hK.trans_le hk.1)
+  have hKA : 2*A≤K := ((le_max_right K1 (2*A)).trans (le_max_right 2 _)).trans hK.le
+  let eta := (K⁻¹)^p
+  have he : 0<eta := by dsimp [eta]; positivity
+  have he1 : eta≤1 := (eta_le_inv K p (by linarith) hp).trans (by
+    rw [inv_eq_one_div]; exact (div_le_iff₀ hKp).2 (by linarith))
+  have hpower : (k⁻¹)^(n+2)≤eta^2 := by
+    have hh := inverse_pow_le K k (n+2) hKp hk.1
+    rw [hn,pow_add (K⁻¹) p p] at hh
+    simpa only [hn,eta,pow_two] using hh
+  have hAe : A*eta≤1/2 := by
+    have hh := mul_le_mul_of_nonneg_left (eta_le_inv K p (by linarith) hp) hA
+    have h' : A*K⁻¹≤1/2 := by
+      rw [← div_eq_mul_inv]
+      exact (div_le_iff₀ hKp).2 (by linarith)
+    exact hh.trans h'
+  change eta<|Real.sin (phase M T n k)| at hg
+  have hsin : 0<|Real.sin (phase M T n k)| := he.trans hg
+  have herror : A*(k⁻¹)^(n+2)≤eta/2 := by
+    calc
+      _ ≤ A*eta^2 := mul_le_mul_of_nonneg_left hpower hA
+      _ = (A*eta)*eta := by ring
+      _ ≤ _ := by nlinarith [mul_le_mul_of_nonneg_right hAe he.le]
+  have hsmall : A*(k⁻¹)^(n+2)≤|Real.sin (phase M T n k)|/2 := by linarith
+  have hh := hgap k hk1 hsin hsmall
+  have hterm : 2*(A*(k⁻¹)^(n+2))/|Real.sin (phase M T n k)|≤2*A*eta := by
+    apply (div_le_iff₀ hsin).2
+    have h1 := mul_le_mul_of_nonneg_left hpower (show 0≤2*A by positivity)
+    have h2 := mul_le_mul_of_nonneg_left hg.le (show 0≤2*A*eta by positivity)
+    nlinarith
+  have hterm' : B*(k⁻¹)^(n+2)≤B*eta := by
+    apply (mul_le_mul_of_nonneg_left hpower hB).trans
+    exact mul_le_mul_of_nonneg_left (by nlinarith [mul_nonneg he.le (sub_nonneg.mpr he1)]) hB
+  nlinarith [hh,hterm,hterm']
+
+-- Actual lower integral on a measurable set, with an on-set bound only.
+theorem set_lintegral_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (f : X → ℝ≥0∞) (S : Set X) (hS : MeasurableSet S) (C A : ℝ≥0∞)
+    (hf : ∀ x∈S, f x≤C) (hA : μ S≤A) : (∫⁻ x in S, f x ∂μ)≤C*A := by
+  calc
+    _ ≤ ∫⁻ _x in S, C ∂μ := lintegral_mono_ae ((ae_restrict_mem hS).mono fun x hx => hf x hx)
+    _ = C*μ S := by rw [lintegral_const,Measure.restrict_apply MeasurableSet.univ,Set.univ_inter]
+    _ ≤ C*A := mul_le_mul_right hA C
+
+-- One algebraic cancellation, used for both good and bad terms.
+theorem shell_power_cancel (K : ℝ) (s : ℕ) (hK : 0<K) :
+    (3*K)^s*K^3*(K⁻¹)^(s+5)=(3:ℝ)^s*(K⁻¹)^2 := by
+  have h : K^(s+3)*(K⁻¹)^(s+3)=1 := by
+    rw [←mul_pow,mul_inv_cancel₀ (ne_of_gt hK),one_pow]
+  calc
+    _ = (3:ℝ)^s*(K^(s+3)*(K⁻¹)^(s+3))*(K⁻¹)^2 := by
+      rw [mul_pow,pow_add K s 3,show s+5=s+3+2 by omega,pow_add (K⁻¹) (s+3) 2]
+      ring
+    _ = _ := by rw [h,mul_one]
+
+-- Concrete shell estimate for the same selected/reference pair. There is
+-- no abstract summable majorant assumption here.
+def weightedError {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (s : ℕ) (x : V) : ℝ :=
+  (1+‖x‖)^s*‖selected G ‖x‖-reference G ‖x‖‖
+
+theorem concrete_shell_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (s : ℕ) : ∃ K0 C : ℝ, 2≤K0 ∧ 0≤C ∧ ∀ K>K0,
+      (∫⁻ x in shell K, ENNReal.ofReal (weightedError G s x))≤ENNReal.ofReal (C*(K⁻¹)^2) := by
+  let p : ℕ := s+5
+  let n : ℕ := 2*s+8
+  obtain ⟨K1,A,hK1,hA,hbad⟩ := concrete_bad_volume G hT n
+  obtain ⟨K2,B,hK2,hB,hgood⟩ := concrete_good_shell G p (by dsimp [p]; omega) n (by dsimp [p,n]; omega)
+  obtain ⟨K3,A3,B3,C3,hK3,hA3,hB3,hC3,hph⟩ := G.phase_monodromy n
+  let H := 12*(volume : Measure V).real (Metric.ball 0 1)
+  let K0 := max K1 (max K2 K3)
+  have hK0 : 2≤K0 := hK2.trans ((le_max_left K2 K3).trans (le_max_right K1 _))
+  refine ⟨K0,(A+B*H)*(3:ℝ)^s,hK0,by dsimp [H]; positivity,?_⟩
+  intro K hK
+  have hK2' : 2≤K := hK0.trans hK.le
+  have hKp : 0<K := by linarith
+  have hK1' : K1<K := (le_max_left _ _).trans_lt hK
+  have hK2'' : K2<K := ((le_max_left K2 K3).trans (le_max_right K1 _)).trans_lt hK
+  have hK3' : K3<K := ((le_max_right K2 K3).trans (le_max_right K1 _)).trans_lt hK
+  let eta := (K⁻¹)^p
+  have he : 0≤eta := by dsimp [eta]; positivity
+  have he1 : eta≤1/2 := (eta_le_inv K p (by linarith) (by dsimp [p]; omega)).trans (by
+    rw [inv_eq_one_div]; exact (div_le_iff₀ hKp).2 (by linarith))
+  let S := shell K
+  let R := bad (phase M T n) K eta
+  have hRsub : R⊆S := fun _ hx => hx.1
+  have hweight (x : V) (hx : x∈S) : (1+‖x‖)^s≤(3*K)^s := by
+    have hh : ‖x‖≤2*K := hx.2
+    exact pow_le_pow_left₀ (by positivity) (by linarith) s
+  have hRvol : (volume : Measure V) R≤ENNReal.ofReal (A*K^3*eta) := hbad K hK1' eta he he1
+  have hSvol : (volume : Measure V) S≤ENNReal.ofReal (H*K^3) := shell_volume K hKp
+  have hRmeas : MeasurableSet R := by
+    dsimp [R,bad]
+    apply measurable_norm
+    apply FHTPhaseAssembly.resonance_measurable
+    intro k hk
+    exact (hph k (hK3'.trans_le hk.1)).2.1.continuousAt.continuousWithinAt
+  have hSmeas : MeasurableSet S := shell_measurable K
+  let f := fun x : V => ENNReal.ofReal (weightedError G s x)
+  have hb : (∫⁻ x in R, f x)≤ENNReal.ofReal ((3*K)^s)*ENNReal.ofReal (A*K^3*eta) := by
+    apply set_lintegral_bound volume f R hRmeas _ _ _ hRvol
+    intro x hx
+    apply ENNReal.ofReal_le_ofReal
+    have hh := selected_distance_le_one G ‖x‖
+    unfold weightedError
+    calc
+      _ ≤ (1+‖x‖)^s*1 := mul_le_mul_of_nonneg_left hh (by positivity)
+      _ ≤ _ := by rw [mul_one]; exact hweight x (hRsub hx)
+  have hg : (∫⁻ x in S\R, f x)≤ENNReal.ofReal ((3*K)^s*(B*eta))*ENNReal.ofReal (H*K^3) := by
+    apply set_lintegral_bound volume f (S\R) (hSmeas.diff hRmeas) _ _ _
+      ((measure_mono (show S\R⊆S from fun _ hx => hx.1)).trans hSvol)
+    intro x hx
+    apply ENNReal.ofReal_le_ofReal
+    have hg' : eta<|Real.sin (phase M T n ‖x‖)| := by
+      apply lt_of_not_ge
+      intro hh
+      exact hx.2 ⟨hx.1,hh⟩
+    have hh := hgood K hK2'' ‖x‖ hx.1 hg'
+    unfold weightedError
+    exact mul_le_mul (hweight x hx.1) hh (norm_nonneg _) (by positivity)
+  have hcover : R ∪ (S\R)=S := by
+    ext x
+    constructor
+    · intro hx
+      rcases hx with hx|hx
+      · exact hRsub hx
+      · exact hx.1
+    · intro hx
+      by_cases hr : x∈R
+      · exact Or.inl hr
+      · exact Or.inr ⟨hx,hr⟩
+  calc
+    _ = ∫⁻ x in R ∪ (S\R), f x := by rw [hcover]
+    _ ≤ (∫⁻ x in R, f x)+(∫⁻ x in S\R, f x) := lintegral_union_le f R (S\R)
+    _ ≤ _ := add_le_add hb hg
+    _ = ENNReal.ofReal (((3*K)^s)*(A*K^3*eta)+((3*K)^s*(B*eta))*(H*K^3)) := by
+      rw [ENNReal.ofReal_add (by positivity) (by dsimp [H]; positivity),
+        ENNReal.ofReal_mul (by positivity : 0≤(3*K)^s),
+        ENNReal.ofReal_mul (by positivity : 0≤(3*K)^s*(B*eta))]
+    _ = ENNReal.ofReal ((A+B*H)*(3:ℝ)^s*(K⁻¹)^2) := by
+      congr 1
+      have h := shell_power_cancel K s hKp
+      change (3*K)^s*K^3*eta=(3:ℝ)^s*(K⁻¹)^2 at h
+      calc
+        _ = (A+B*H)*((3*K)^s*K^3*eta) := by ring
+        _ = _ := by rw [h]; ring
+
+end FHTMContinuum
+
+#print axioms FHTMContinuum.measure_ofReal_bound
+#print axioms FHTMContinuum.shell_measurable
+#print axioms FHTMContinuum.shell_volume
+#print axioms FHTMContinuum.concrete_bad_volume
+#print axioms FHTMContinuum.inverse_pow_le
+#print axioms FHTMContinuum.eta_le_inv
+#print axioms FHTMContinuum.concrete_good_shell
+#print axioms FHTMContinuum.set_lintegral_bound
+#print axioms FHTMContinuum.shell_power_cancel
+#print axioms FHTMContinuum.concrete_shell_integral
+
+namespace FHTMContinuum
+open MeasureTheory Set Filter
+open scoped Matrix.Norms.L2Operator ENNReal Topology
+open FHTMResonance FHTLCompletion FHTLSeries
+
+-- Every radius above R belongs to a dyadic shell. Use an induction on a
+-- finite upper shell rather than invoking an unproved partition assertion.
+theorem dyadic_cover (R r : ℝ) (hR : 0<R) (hr : R≤r) :
+    ∃ j : ℕ, r∈Icc (R*2^j) (2*(R*2^j)) := by
+  have hpow (j : ℕ) : 1≤(2:ℝ)^j := by
+    induction j with
+    | zero => norm_num
+    | succ j ih => rw [pow_succ]; linarith
+  have hnat (j : ℕ) : (j:ℝ)≤(2:ℝ)^j := by
+    induction j with
+    | zero => norm_num
+    | succ j ih => rw [Nat.cast_succ,pow_succ]; linarith [hpow j]
+  obtain ⟨m,hm⟩ := exists_nat_gt (r/R)
+  have hm' : r≤2*(R*2^m) := by
+    have h1 := (div_lt_iff₀ hR).1 hm
+    have h2 := mul_le_mul_of_nonneg_right (hnat m) hR.le
+    have h3 : 0≤R*2^m := by positivity
+    nlinarith
+  have hc (m : ℕ) : ∀ u : ℝ, R≤u → u≤2*(R*2^m) →
+      ∃ j : ℕ, u∈Icc (R*2^j) (2*(R*2^j)) := by
+    induction m with
+    | zero =>
+      intro u hl hu
+      exact ⟨0,by simpa only [pow_zero,mul_one] using (show u∈Icc R (2*R) from ⟨hl,by simpa only [pow_zero,mul_one] using hu⟩)⟩
+    | succ m ih =>
+      intro u hl hu
+      by_cases h : u≤2*(R*2^m)
+      · exact ih u hl h
+      · refine ⟨m+1,?_,hu⟩
+        rw [pow_succ]
+        linarith [lt_of_not_ge h]
+  exact hc m r hr hm'
+
+-- Exact inverse-square geometric majorant. The finite extended sum follows
+-- from a real summable series, avoiding division by infinity.
+theorem dyadic_summable (R C : ℝ) (hR : 0<R) :
+    Summable (fun j : ℕ => C*((R*2^j)⁻¹)^2) := by
+  have hs := (summable_geometric_of_lt_one (by norm_num : (0:ℝ)≤1/4)
+    (by norm_num : (1/4:ℝ)<1)).mul_left (C*(R⁻¹)^2)
+  have he : (fun j : ℕ => C*((R*2^j)⁻¹)^2) = fun j => (C*(R⁻¹)^2)*(1/4:ℝ)^j := by
+    funext j
+    have h2 : (2:ℝ)^j≠0 := pow_ne_zero _ (by norm_num)
+    have h1 : ((R*2^j)⁻¹)^2=(R⁻¹)^2*(((2:ℝ)^j)⁻¹)^2 := by
+      field_simp [ne_of_gt hR,h2] <;> ring
+    have h3 : (((2:ℝ)^j)⁻¹)^2=(1/4:ℝ)^j := by
+      rw [← inv_pow, pow_right_comm]
+      norm_num
+    rw [h1,h3]
+    ring
+  rw [he]
+  exact hs
+
+-- Low momenta contribute a finite integral. No pointwise smoothness at
+-- k=0 and no choice of a distinguished zero-mode eigenline are required.
+theorem low_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (R : ℝ) (hR : 0<R) (s : ℕ) :
+    (∫⁻ x in Metric.closedBall (0:V) R, ENNReal.ofReal (weightedError G s x))≠⊤ := by
+  have hh : (∫⁻ x in Metric.closedBall (0:V) R, ENNReal.ofReal (weightedError G s x))≤
+      ENNReal.ofReal ((1+R)^s)*(volume : Measure V) (Metric.closedBall 0 R) := by
+    apply set_lintegral_bound volume _ _ isClosed_closedBall.measurableSet _ _ _ le_rfl
+    intro x hx
+    apply ENNReal.ofReal_le_ofReal
+    have hx' : ‖x‖≤R := by simpa [Metric.mem_closedBall,dist_zero_right] using hx
+    unfold weightedError
+    calc
+      _ ≤ (1+‖x‖)^s*1 := mul_le_mul_of_nonneg_left (selected_distance_le_one G ‖x‖) (by positivity)
+      _ ≤ _ := by rw [mul_one]; exact pow_le_pow_left₀ (by positivity) (by linarith) s
+  exact ne_of_lt (hh.trans_lt (lt_top_iff_ne_top.mpr (ENNReal.mul_ne_top ENNReal.ofReal_ne_top (ne_of_lt measure_closedBall_lt_top))))
+
+-- This is the actual continuum integral in V3 (2), for every natural weight.
+-- G fixes the reference, selection and propagator BEFORE the weight s.
+theorem continuum_all_weights_lintegral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) : ∀ s : ℕ, (∫⁻ x : V, ENNReal.ofReal (weightedError G s x))≠⊤ := by
+  intro s
+  obtain ⟨K0,C,hK0,hC,hs⟩ := concrete_shell_integral G hT s
+  let R := K0+1
+  have hR : 0<R := by dsimp [R]; linarith
+  let K := fun j : ℕ => R*2^j
+  have hpow (j : ℕ) : 1≤(2:ℝ)^j := by
+    induction j with
+    | zero => norm_num
+    | succ j ih => rw [pow_succ]; linarith
+  have hK (j : ℕ) : K0<K j := by
+    have hh := mul_le_mul_of_nonneg_left (hpow j) hR.le
+    change K0<R*2^j
+    have hR0 : K0<R := by dsimp [R]; linarith
+    linarith
+  let f := fun x : V => ENNReal.ofReal (weightedError G s x)
+  let S := Metric.closedBall (0:V) R
+  let H := ⋃ j : ℕ, shell (K j)
+  have hcover : S ∪ H=Set.univ := by
+    ext x
+    constructor
+    · intro _; exact mem_univ x
+    · intro _
+      by_cases hx : ‖x‖≤R
+      · exact Or.inl (by simpa [S,Metric.mem_closedBall,dist_zero_right] using hx)
+      · obtain ⟨j,hj⟩ := dyadic_cover R ‖x‖ hR (le_of_lt (lt_of_not_ge hx))
+        exact Or.inr (mem_iUnion.mpr ⟨j,hj⟩)
+  have hsum : (∑' j : ℕ, ENNReal.ofReal (C*((K j)⁻¹)^2))≠⊤ := by
+    exact (dyadic_summable R C hR).tsum_ofReal_ne_top
+  have hhigh : (∫⁻ x in H, f x)≠⊤ := by
+    have hh : (∫⁻ x in H, f x)≤∑' j : ℕ, ENNReal.ofReal (C*((K j)⁻¹)^2) :=
+      (lintegral_iUnion_le (fun j : ℕ => shell (K j)) f).trans (ENNReal.tsum_le_tsum (fun j => hs (K j) (hK j)))
+    exact ne_of_lt (hh.trans_lt (lt_top_iff_ne_top.mpr hsum))
+  have hlow : (∫⁻ x in S, f x)≠⊤ := low_integral G R hR s
+  have htotal : (∫⁻ x, f x)≤(∫⁻ x in S, f x)+(∫⁻ x in H, f x) := by
+    have hh := lintegral_union_le f S H
+    rw [hcover,Measure.restrict_univ] at hh
+    exact hh
+  exact ne_of_lt (htotal.trans_lt (lt_top_iff_ne_top.mpr (ENNReal.add_ne_top.2 ⟨hlow,hhigh⟩)))
+
+-- The measure space used by the L selection is the Borel space of the
+-- actual operator-norm matrix topology, as in FHTKClosure.
+local instance : MeasurableSpace FHTMResonance.Mat := borel FHTMResonance.Mat
+local instance : BorelSpace FHTMResonance.Mat := ⟨rfl⟩
+
+theorem weighted_error_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (s : ℕ) :
+    Measurable (weightedError G s) := by
+  have hp : Measurable (selected G) := G.selection.measurable_choice
+  have hq : Measurable (reference G) := G.reference_continuity.measurable
+  exact ((continuous_const.add continuous_norm).pow s).measurable.mul
+    ((hp.sub hq).norm.comp measurable_norm)
+
+-- Bochner integrability of the actual nonnegative weighted norm, not just a
+-- bound on an abstract shell series.
+theorem continuum_all_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) : ∀ s : ℕ, Integrable (weightedError G s) volume := by
+  intro s
+  refine ⟨(weighted_error_measurable G s).aestronglyMeasurable,?_⟩
+  have hn : ∀ x : V, 0≤weightedError G s x := fun x => by unfold weightedError; positivity
+  exact (hasFiniteIntegral_iff_ofReal (Filter.Eventually.of_forall hn)).2
+    (lt_top_iff_ne_top.mpr (continuum_all_weights_lintegral G hT s))
+
+-- Order-independent endpoint for the continuum part of M. No uniform gap
+-- and no external summability, derivative or regularity premise is supplied.
+theorem continuum_certificate (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ)
+    (hT : 0<T) (hτ : 0<τ) (hp : Function.Periodic M T) :
+    ∃ G : GeneralCertificate M T τ, ∀ s : ℕ, Integrable (weightedError G s) volume := by
+  obtain ⟨G⟩ := general_analytic_completion M hM T τ hT hτ hp
+  exact ⟨G,continuum_all_weights G hT⟩
+
+end FHTMContinuum
+
+#print axioms FHTMContinuum.dyadic_cover
+#print axioms FHTMContinuum.dyadic_summable
+#print axioms FHTMContinuum.low_integral
+#print axioms FHTMContinuum.continuum_all_weights_lintegral
+#print axioms FHTMContinuum.weighted_error_measurable
+#print axioms FHTMContinuum.continuum_all_weights
+#print axioms FHTMContinuum.continuum_certificate
+
+namespace FHTMRegularity
+open MeasureTheory Set Filter
+open scoped Matrix.Norms.L2Operator ENNReal Topology FourierTransform
+open FHTMResonance FHTMContinuum FHTLCompletion FHTLSeries
+
+local instance : MeasurableSpace FHTMResonance.Mat := borel FHTMResonance.Mat
+local instance : BorelSpace FHTMResonance.Mat := ⟨rfl⟩
+
+-- Real weights follow from integer weights, without changing P or Q.
+theorem continuum_real_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (s : ℝ) (hs : 0≤s) :
+    Integrable (fun x : V => (1+‖x‖)^s*‖selected G ‖x‖-reference G ‖x‖‖) volume := by
+  obtain ⟨n,hn⟩ := exists_nat_gt s
+  have hp : Measurable (selected G) := G.selection.measurable_choice
+  have hq : Measurable (reference G) := G.reference_continuity.measurable
+  have hw : Continuous (fun x : V => (1+‖x‖)^s) := by
+    apply Continuous.rpow_const (continuous_const.add continuous_norm)
+    intro x
+    first | exact Or.inl (by positivity) | exact Or.inl (ne_of_gt (by positivity)) | positivity
+  apply (continuum_all_weights G hT n).mono' (hw.measurable.mul ((hp.sub hq).norm.comp measurable_norm)).aestronglyMeasurable
+  filter_upwards with x
+  rw [Real.norm_eq_abs,abs_of_nonneg (by positivity)]
+  unfold weightedError
+  apply mul_le_mul_of_nonneg_right _ (norm_nonneg _)
+  rw [← Real.rpow_natCast (1+‖x‖) n]
+  exact Real.rpow_le_rpow_of_exponent_le (by positivity) hn.le
+
+-- An actual two-time matrix amplitude, not a hypothetical scalar multiplier.
+def amplitude {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s k : ℝ) : FHTMResonance.Mat :=
+  G.selection.flow.U k t 0*(selected G k-reference G k)*star (G.selection.flow.U k s 0)
+
+theorem amplitude_norm_le {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s k : ℝ) :
+    ‖amplitude G t s k‖≤‖selected G k-reference G k‖ := by
+  have h1 := FHTDiracFlow.unitary_norm_one _ (G.selection.flow.unitary k t 0)
+  have h2 : ‖star (G.selection.flow.U k s 0)‖=1 := by
+    rw [norm_star,FHTDiracFlow.unitary_norm_one _ (G.selection.flow.unitary k s 0)]
+  exact FHTAnalytic.conjugation_contract _ _ _ h1.le h2.le
+
+theorem amplitude_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) :
+    Measurable (amplitude G t s) := by
+  have hp : Measurable (selected G) := G.selection.measurable_choice
+  have hq : Measurable (reference G) := G.reference_continuity.measurable
+  have h1 := (G.selection.flow.momentum_continuous t 0).measurable
+  have h2 := (G.selection.flow.momentum_continuous s 0).star.measurable
+  exact (h1.mul (hp.sub hq)).mul h2
+
+-- Entry evaluation is a continuous linear map for the actual L2 operator
+-- norm; we need only its finite norm, not an entrywise norm substitution.
+theorem amplitude_entry_moments {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (t s : ℝ) (i j : Fin 2) :
+    ∀ n : ℕ, Integrable (fun x : V => (1+‖x‖)^n*‖amplitude G t s ‖x‖ i j‖) volume := by
+  intro n
+  let L := FHTDiracFlow.entryCLM i j
+  have hm : Measurable (fun x : V => amplitude G t s ‖x‖ i j) :=
+    L.continuous.measurable.comp ((amplitude_measurable G t s).comp measurable_norm)
+  apply ((continuum_all_weights G hT n).const_mul ‖L‖).mono'
+    (((continuous_const.add continuous_norm).pow n).aestronglyMeasurable.mul hm.aestronglyMeasurable.norm)
+  filter_upwards with x
+  rw [Real.norm_eq_abs,abs_of_nonneg (by positivity)]
+  have hh : ‖amplitude G t s ‖x‖ i j‖≤‖L‖*‖amplitude G t s ‖x‖‖ := L.le_opNorm _
+  have h' := mul_le_mul_of_nonneg_left (amplitude_norm_le G t s ‖x‖) (norm_nonneg L)
+  unfold weightedError
+  calc
+    _ ≤ (1+‖x‖)^n*(‖L‖*‖amplitude G t s ‖x‖‖) := mul_le_mul_of_nonneg_left hh (by positivity)
+    _ ≤ (1+‖x‖)^n*(‖L‖*‖selected G ‖x‖-reference G ‖x‖‖) := mul_le_mul_of_nonneg_left h' (by positivity)
+    _ = _ := by ring
+
+-- All spatial derivatives for every pair of fixed time arguments. Joint
+-- time regularity is a separate obligation, not inferred from this result.
+theorem amplitude_spatial_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (t s : ℝ) (i j : Fin 2) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+      (fun x : V => (𝓕 (fun k : V => amplitude G t s ‖k‖ i j)) (-x)) := by
+  have hm : Measurable (fun x : V => amplitude G t s ‖x‖ i j) :=
+    (FHTDiracFlow.entryCLM i j).continuous.measurable.comp ((amplitude_measurable G t s).comp measurable_norm)
+  exact FHTFourier.spatial_inverse_smooth _ hm.aestronglyMeasurable (amplitude_entry_moments G hT t s i j)
+
+end FHTMRegularity
+
+#print axioms FHTMRegularity.continuum_real_weights
+#print axioms FHTMRegularity.amplitude_norm_le
+#print axioms FHTMRegularity.amplitude_measurable
+#print axioms FHTMRegularity.amplitude_entry_moments
+#print axioms FHTMRegularity.amplitude_spatial_smooth
