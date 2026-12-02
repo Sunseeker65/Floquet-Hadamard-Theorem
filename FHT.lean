@@ -4280,3 +4280,1075 @@ end FHTRootRemoval
 #print axioms FHTRootRemoval.derivative_from_good_nodes
 #print axioms FHTRootRemoval.reduced_family_bloch
 #print axioms FHTRootRemoval.exact_reduction_with_dynamics
+
+
+/- Package K Closure: explicit polynomial realization, removal of a monic
+   common factor, exact normalized dynamics, and the physical propagator.
+   The previous 279 declarations and dependency reports remain unchanged. -/
+namespace FHTKClosure
+open Polynomial FHTInvariantAssembly FHTPolynomialDynamics FHTRootRemoval
+open scoped BigOperators Matrix.Norms.L2Operator NNReal Topology
+open Filter
+
+-- The Horner formula is now a polynomial, rather than just an evaluated sum.
+def hornerPoly (f : ℕ → ℝ) : ℕ → ℝ[X]
+  | 0 => 0
+  | n+1 => X^2 * hornerPoly f n + C (f n)
+
+theorem hornerPoly_eval (f : ℕ → ℝ) (n : ℕ) (k : ℝ) :
+    (hornerPoly f n).eval k = horner k f n := by
+  induction n with
+  | zero => simp [hornerPoly, horner]
+  | succ n ih => simp [hornerPoly, horner, ih]
+
+theorem hornerPoly_degree (f : ℕ → ℝ) (n : ℕ) :
+    (hornerPoly f (n+1)).natDegree ≤ 2*n := by
+  induction n with
+  | zero => simp [hornerPoly]
+  | succ n ih =>
+    change (X^2 * hornerPoly f (n+1) + C (f (n+1))).natDegree ≤ 2*(n+1)
+    apply (natDegree_add_le _ _).trans
+    apply max_le
+    · have h : (X^2 * hornerPoly f (n+1)).natDegree ≤
+          (X^2 : ℝ[X]).natDegree + (hornerPoly f (n+1)).natDegree := natDegree_mul_le
+      simp only [natDegree_X_pow] at h
+      omega
+    · simp
+
+theorem hornerPoly_top (f : ℕ → ℝ) (n : ℕ) :
+    (hornerPoly f (n+1)).coeff (2*n) = f 0 := by
+  induction n with
+  | zero => simp [hornerPoly]
+  | succ n ih =>
+    change (X^2 * hornerPoly f (n+1) + C (f (n+1))).coeff (2*(n+1)) = f 0
+    rw [show 2*(n+1) = 2*n+2 by omega, coeff_add, coeff_X_pow_mul]
+    rw [ih]
+    simp [coeff_C, show 2*n+2 ≠ 0 by omega]
+
+theorem hornerPoly_monic (f : ℕ → ℝ) (n : ℕ) (h : f 0 = 1) :
+    (hornerPoly f (n+1)).natDegree = 2*n ∧ (hornerPoly f (n+1)).Monic := by
+  have ht : (hornerPoly f (n+1)).coeff (2*n) = 1 := (hornerPoly_top f n).trans h
+  have hle := hornerPoly_degree f n
+  have hge : 2*n ≤ (hornerPoly f (n+1)).natDegree := by
+    by_contra! hh
+    have hz := coeff_eq_zero_of_natDegree_lt hh
+    rw [ht] at hz
+    exact one_ne_zero hz
+  have he := le_antisymm hle hge
+  refine ⟨he,?_⟩
+  change (hornerPoly f (n+1)).coeff (hornerPoly f (n+1)).natDegree = 1
+  rw [he,ht]
+
+-- These are the precise polynomials in the momentum appearing in Theorem 4.
+def rawX (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (n : ℕ) (t : ℝ) : ℝ[X] :=
+  X * hornerPoly (fun j => curveX q D ν c M j t) (n+1)
+def rawY (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) (n : ℕ) (t : ℝ) : ℝ[X] :=
+  C (-1/2 : ℝ) * hornerPoly (fun j => curveDX q D ν c M W j t) (n+1)
+def rawZ (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (n : ℕ) (t : ℝ) : ℝ[X] :=
+  hornerPoly (fun j => curveZ q D ν c M j t) (n+2)
+
+theorem rawX_eval (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) :
+    (rawX q D ν c M n t).eval k = k*horner k (fun j => curveX q D ν c M j t) (n+1) := by
+  simp [rawX, hornerPoly_eval]
+
+theorem rawY_eval (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) (n : ℕ) (k t : ℝ) :
+    (rawY q D ν c M W n t).eval k = -(horner k (fun j => curveDX q D ν c M W j t) (n+1))/2 := by
+  simp only [rawY, eval_mul, eval_C, hornerPoly_eval]
+  ring
+
+theorem rawZ_eval (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) :
+    (rawZ q D ν c M n t).eval k = horner k (fun j => curveZ q D ν c M j t) (n+2) :=
+  hornerPoly_eval _ _ _
+
+theorem raw_degrees (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) (n : ℕ) (t : ℝ) :
+    (rawX q D ν c M n t).natDegree ≤ 2*n+1 ∧
+    (rawY q D ν c M W n t).natDegree ≤ 2*n ∧
+    (rawZ q D ν c M n t).natDegree = 2*(n+1) ∧ (rawZ q D ν c M n t).Monic := by
+  refine ⟨?_,?_,?_⟩
+  · unfold rawX
+    have h : (X * hornerPoly (fun j => curveX q D ν c M j t) (n+1)).natDegree ≤
+      (X : ℝ[X]).natDegree + (hornerPoly (fun j => curveX q D ν c M j t) (n+1)).natDegree := natDegree_mul_le
+    simp only [natDegree_X] at h
+    have hh := hornerPoly_degree (fun j => curveX q D ν c M j t) n
+    omega
+  · unfold rawY
+    have h : (C (-1/2 : ℝ)*hornerPoly (fun j => curveDX q D ν c M W j t) (n+1)).natDegree ≤
+      (C (-1/2 : ℝ)).natDegree + (hornerPoly (fun j => curveDX q D ν c M W j t) (n+1)).natDegree := natDegree_mul_le
+    simp only [natDegree_C,zero_add] at h
+    exact h.trans (hornerPoly_degree _ _)
+  · exact hornerPoly_monic (fun j => curveZ q D ν c M j t) (n+1) rfl
+
+-- Periodicity of the derivative follows from periodicity of M; it is not an extra hypothesis.
+theorem derivative_periodic (M W : ℝ → ℝ) (T : ℝ)
+    (hm : ∀ t, HasDerivAt M (W t) t) (hp : Function.Periodic M T) : Function.Periodic W T := by
+  intro t
+  have hshift : HasDerivAt (fun u : ℝ => u+T) 1 t := (hasDerivAt_id t).add_const T
+  have hd := (hm (t+T)).scomp t hshift
+  have hh : HasDerivAt M (W (t+T)) t := by
+    simpa only [Function.comp_apply, one_smul, hp] using hd
+  exact hh.unique (hm t)
+
+theorem raw_periodic (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) (n : ℕ) (T : ℝ)
+    (hm : ∀ t, HasDerivAt M (W t) t) (hp : Function.Periodic M T) :
+    Function.Periodic (rawX q D ν c M n) T ∧
+    Function.Periodic (rawY q D ν c M W n) T ∧ Function.Periodic (rawZ q D ν c M n) T := by
+  have hw := derivative_periodic M W T hm hp
+  have hx (t : ℝ) : (fun j => curveX q D ν c M j (t+T)) = (fun j => curveX q D ν c M j t) := by
+    funext j
+    simp only [curveX, hp]
+  have hy (t : ℝ) : (fun j => curveDX q D ν c M W j (t+T)) = (fun j => curveDX q D ν c M W j t) := by
+    funext j
+    simp only [curveDX, hp, hw]
+  have hz (t : ℝ) : (fun j => curveZ q D ν c M j (t+T)) = (fun j => curveZ q D ν c M j t) := by
+    funext j
+    cases j with
+    | zero => rfl
+    | succ j => simp only [curveZ, hp]
+  exact ⟨fun t => by simp only [rawX,hx], fun t => by simp only [rawY,hy], fun t => by simp only [rawZ,hz]⟩
+
+theorem quantized_recurrence_certificate (D ν : ℝ) (n : ℕ) (M W : ℝ → ℝ)
+    (hm : ∀ t, HasDerivAt M (W t) t)
+    (hw : ∀ t, HasDerivAt W (-2*(1/((n:ℝ)+1)^2)*M t^3-ν*M t) t)
+    (he : ∀ t, W t^2=D-(1/((n:ℝ)+1)^2)*M t^4-ν*M t^2) :
+    ∃ c : ℕ → ℝ, forward (1/((n:ℝ)+1)^2) D ν c (n+1)=0 ∧ ∀ k t : ℝ,
+      let q : ℝ := 1/((n:ℝ)+1)^2
+      let vx := fun u => k*horner k (fun j => curveX q D ν c M j u) (n+1)
+      let vy := fun u => -(horner k (fun j => curveDX q D ν c M W j u) (n+1))/2
+      let vz := fun u => horner k (fun j => curveZ q D ν c M j u) (n+2)
+      HasDerivAt vx (-2*k*vy t) t ∧ HasDerivAt vy (2*k*vx t-2*M t*vz t) t ∧
+      HasDerivAt vz (2*M t*vy t) t := by
+  obtain ⟨c,hc⟩ := forward_terminates D ν n
+  refine ⟨c,hc,?_⟩
+  intro k t
+  let q : ℝ := 1/((n:ℝ)+1)^2
+  apply terminating_bloch k M (curveX q D ν c M) (curveDX q D ν c M W)
+    (curveDDX q D ν c M) (curveZ q D ν c M) (curveDZ q D ν c M W) (n+1)
+  · intro j u; exact firstEval_hasDeriv _ _ M W u (hm u)
+  · intro j u; exact secondEval_hasDeriv _ _ q D ν M W u (hm u) (hw u) (he u)
+  · intro j u
+    cases j with
+    | zero => exact hasDerivAt_const u (1:ℝ)
+    | succ j => exact longitudinal_actual _ _ _ M W u (hm u)
+  · intro u; simp [curveX, curveZ, forward, oddEval, seed]
+  · intro u; rfl
+  · exact curve_recurrence q D ν c M
+  · intro j u; rfl
+  · intro u
+    unfold curveX
+    have hzero : forward q D ν c (n+1) = 0 := hc
+    rw [hzero]
+    simp [oddEval]
+
+
+-- A single exact polynomial family is now constructed from the mass ODE.
+theorem raw_exact (D ν : ℝ) (n : ℕ) (M W : ℝ → ℝ)
+    (hm : ∀ t, HasDerivAt M (W t) t)
+    (hw : ∀ t, HasDerivAt W (-2*(1/((n:ℝ)+1)^2)*M t^3-ν*M t) t)
+    (he : ∀ t, W t^2=D-(1/((n:ℝ)+1)^2)*M t^4-ν*M t^2) :
+    ∃ c : ℕ → ℝ, forward (1/((n:ℝ)+1)^2) D ν c (n+1)=0 ∧ ∀ k t : ℝ,
+      let q : ℝ := 1/((n:ℝ)+1)^2
+      let p := rawX q D ν c M n
+      let v := rawY q D ν c M W n
+      let r := rawZ q D ν c M n
+      HasDerivAt (fun u => (p u).eval k) (-2*k*(v t).eval k) t ∧
+      HasDerivAt (fun u => (v u).eval k) (2*k*(p t).eval k-2*M t*(r t).eval k) t ∧
+      HasDerivAt (fun u => (r u).eval k) (2*M t*(v t).eval k) t := by
+  obtain ⟨c,hterm,hc⟩ := quantized_recurrence_certificate D ν n M W hm hw he
+  refine ⟨c,hterm,fun k t => ?_⟩
+  dsimp only
+  simpa only [rawX_eval,rawY_eval,rawZ_eval] using hc k t
+
+-- Quotient periodicity is a consequence of cancellation in the polynomial domain.
+theorem quotient_periodic (p P : ℝ → ℝ[X]) (g : ℝ[X]) (hg : g ≠ 0) (T : ℝ)
+    (h : ∀ t, p t = g*P t) (hp : Function.Periodic p T) : Function.Periodic P T := by
+  intro t
+  apply mul_left_cancel₀ hg
+  rw [← h (t+T), ← h t, hp t]
+
+theorem monic_root_removal (p q r : ℝ → ℝ[X]) (s : ℝ) (hp : p s ≠ 0)
+    (hnorm : ∀ t, normPoly (p t) (q t) (r t) = normPoly (p s) (q s) (r s)) :
+    ∃ g : ℝ[X], g.Monic ∧ ∃ P Q R : ℝ → ℝ[X],
+      (∀ t, p t=g*P t ∧ q t=g*Q t ∧ r t=g*R t) ∧
+      (∀ t a, ¬ ((P t).eval a=0 ∧ (Q t).eval a=0 ∧ (R t).eval a=0)) := by
+  classical
+  generalize hn : (p s).natDegree = n
+  induction n using Nat.strong_induction_on generalizing p q r with
+  | h n ih =>
+    by_cases hr : ∃ a : ℝ, (p s).eval a=0 ∧ (q s).eval a=0 ∧ (r s).eval a=0
+    · obtain ⟨a, ha⟩ := hr
+      have hf : (X-C a : ℝ[X]) ≠ 0 := X_sub_C_ne_zero a
+      have hex : ∀ t, ∃ P Q R : ℝ[X], p t=(X-C a)*P ∧ q t=(X-C a)*Q ∧ r t=(X-C a)*R := by
+        intro t
+        have h := equal_norm_root _ _ _ _ _ _ (hnorm t) a ha
+        exact divide_common_root _ _ _ a h.1 h.2.1 h.2.2
+      choose P Q R hP hQ hR using hex
+      have hp' : P s ≠ 0 := by
+        intro h
+        apply hp
+        rw [hP s,h,mul_zero]
+      have hd : (p s).natDegree = (P s).natDegree+1 := by
+        rw [hP s,natDegree_mul hf hp',natDegree_X_sub_C]
+        omega
+      have hc : ∀ t, normPoly (P t) (Q t) (R t) = normPoly (P s) (Q s) (R s) := by
+        intro t
+        have he := hnorm t
+        rw [hP t,hQ t,hR t,hP s,hQ s,hR s,common_factor_norm,common_factor_norm] at he
+        exact mul_left_cancel₀ (pow_ne_zero 2 hf) he
+      obtain ⟨g,hg,PP,QQ,RR,hfac,hfree⟩ := ih (P s).natDegree (by omega) P Q R hp' hc rfl
+      refine ⟨(X-C a)*g,(monic_X_sub_C a).mul hg,PP,QQ,RR,?_,hfree⟩
+      intro t
+      obtain ⟨h₁,h₂,h₃⟩ := hfac t
+      exact ⟨by rw [hP t,h₁,mul_assoc],by rw [hQ t,h₂,mul_assoc],by rw [hR t,h₃,mul_assoc]⟩
+    · refine ⟨1,monic_one,p,q,r,?_,?_⟩
+      · intro t; simp
+      · intro t a ha
+        exact hr ⟨a,equal_norm_root _ _ _ _ _ _ (hnorm t).symm a ha⟩
+
+
+-- Use the longitudinal component, whose leading coefficient is exactly one.
+-- No nonvanishing assumption on the transverse component is imposed.
+theorem exact_monic_reduction (p q r : ℝ → ℝ[X]) (M : ℝ → ℝ)
+    (hx : ∀ k t, HasDerivAt (fun u => (p u).eval k) (-2*k*(q t).eval k) t)
+    (hy : ∀ k t, HasDerivAt (fun u => (q u).eval k) (2*k*(p t).eval k-2*M t*(r t).eval k) t)
+    (hz : ∀ k t, HasDerivAt (fun u => (r u).eval k) (2*M t*(q t).eval k) t)
+    (s : ℝ) (hr : r s ≠ 0) :
+    ∃ g : ℝ[X], g.Monic ∧ ∃ P Q R : ℝ → ℝ[X],
+      (∀ t, p t=g*P t ∧ q t=g*Q t ∧ r t=g*R t) ∧
+      (∀ t a, 0 < ((P t).eval a)^2+((Q t).eval a)^2+((R t).eval a)^2) ∧
+      (∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+        HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+        HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t) := by
+  have hnorm (t : ℝ) : normPoly (r t) (p t) (q t) = normPoly (r s) (p s) (q s) := by
+    calc
+      _ = normPoly (p t) (q t) (r t) := by unfold normPoly; ring
+      _ = normPoly (p s) (q s) (r s) := normPoly_conserved p q r M hx hy hz s t
+      _ = _ := by unfold normPoly; ring
+  obtain ⟨g,hg,R,P,Q,hfac,hfree⟩ := monic_root_removal r p q s hr hnorm
+  have hf (t : ℝ) : p t=g*P t ∧ q t=g*Q t ∧ r t=g*R t :=
+    ⟨(hfac t).2.1,(hfac t).2.2,(hfac t).1⟩
+  refine ⟨g,hg,P,Q,R,hf,?_,reduced_family_bloch p q r P Q R g M hg.ne_zero hf hx hy hz⟩
+  intro t a
+  apply reduced_norm_positive
+  intro h
+  exact hfree t a ⟨h.2.2,h.1,h.2.1⟩
+
+-- Division by a monic nonzero factor preserves monicity of the longitudinal
+-- component and the strict lower degrees of the two transverse components.
+theorem reduced_degrees (p q r g P Q R : ℝ[X]) (d : ℕ)
+    (hp : p.natDegree < d) (hq : q.natDegree < d) (hr : r.natDegree = d)
+    (hm : r.Monic) (hg : g.Monic)
+    (hP : p=g*P) (hQ : q=g*Q) (hR : r=g*R) :
+    R.Monic ∧ g.natDegree+R.natDegree=d ∧ P.degree<R.degree ∧ Q.degree<R.degree := by
+  have hr0 : R ≠ 0 := by
+    intro h
+    apply hm.ne_zero
+    rw [hR,h,mul_zero]
+  have hmon : R.Monic := by
+    change R.leadingCoeff = 1
+    have h := hm
+    change r.leadingCoeff = 1 at h
+    rw [hR,leadingCoeff_mul,show g.leadingCoeff=1 from hg,one_mul] at h
+    exact h
+  have hd : g.natDegree+R.natDegree=d := by
+    rw [hR,natDegree_mul hg.ne_zero hr0] at hr
+    exact hr
+  have aux (a A : ℝ[X]) (ha : a.natDegree < d) (hA : a=g*A) : A.degree<R.degree := by
+    by_cases hzero : A=0
+    · subst A
+      rw [degree_zero,degree_eq_natDegree hr0]
+      simp
+    · have h := ha
+      rw [hA,natDegree_mul hg.ne_zero hzero] at h
+      have hlt : A.natDegree < R.natDegree := by omega
+      rw [degree_eq_natDegree hzero,degree_eq_natDegree hr0]
+      exact_mod_cast hlt
+  exact ⟨hmon,hd,aux p P hp hP,aux q Q hq hQ⟩
+
+-- The normalization is explicit and its denominator is everywhere positive.
+def radius (x y z : ℝ) : ℝ := Real.sqrt (x^2+y^2+z^2)
+
+def nx (P Q R : ℝ → ℝ[X]) (k t : ℝ) : ℝ :=
+  (P t).eval k / radius ((P t).eval k) ((Q t).eval k) ((R t).eval k)
+def ny (P Q R : ℝ → ℝ[X]) (k t : ℝ) : ℝ :=
+  (Q t).eval k / radius ((P t).eval k) ((Q t).eval k) ((R t).eval k)
+def nz (P Q R : ℝ → ℝ[X]) (k t : ℝ) : ℝ :=
+  (R t).eval k / radius ((P t).eval k) ((Q t).eval k) ((R t).eval k)
+
+theorem radius_pos (x y z : ℝ) (h : 0 < x^2+y^2+z^2) : 0 < radius x y z :=
+  Real.sqrt_pos.2 h
+
+theorem normalized_dynamics (P Q R : ℝ → ℝ[X]) (M : ℝ → ℝ)
+    (hpos : ∀ t k, 0 < ((P t).eval k)^2+((Q t).eval k)^2+((R t).eval k)^2)
+    (h : ∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+      HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+      HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t) (k t : ℝ) :
+    (nx P Q R k t)^2+(ny P Q R k t)^2+(nz P Q R k t)^2=1 ∧
+    HasDerivAt (nx P Q R k) (-2*k*ny P Q R k t) t ∧
+    HasDerivAt (ny P Q R k) (2*k*nx P Q R k t-2*M t*nz P Q R k t) t ∧
+    HasDerivAt (nz P Q R k) (2*M t*ny P Q R k t) t := by
+  let d := radius ((P 0).eval k) ((Q 0).eval k) ((R 0).eval k)
+  have hd : d ≠ 0 := ne_of_gt (radius_pos _ _ _ (hpos 0 k))
+  have hc (u : ℝ) : radius ((P u).eval k) ((Q u).eval k) ((R u).eval k) = d := by
+    unfold radius d
+    rw [bloch_norm_constant k M (fun v => (P v).eval k) (fun v => (Q v).eval k)
+      (fun v => (R v).eval k) (fun v => (h k v).1) (fun v => (h k v).2.1) (fun v => (h k v).2.2) 0 u]
+  have ex : nx P Q R k = fun u => (P u).eval k / d := by funext u; exact congrArg ((P u).eval k / ·) (hc u)
+  have ey : ny P Q R k = fun u => (Q u).eval k / d := by funext u; exact congrArg ((Q u).eval k / ·) (hc u)
+  have ez : nz P Q R k = fun u => (R u).eval k / d := by funext u; exact congrArg ((R u).eval k / ·) (hc u)
+  refine ⟨?_,?_,?_,?_⟩
+  · exact FHTProjector.normalized_axis _ _ _ (hpos t k)
+  · rw [ex,ey]
+    convert (h k t).1.div_const d using 1 <;> ring
+  · rw [ex,ey,ez]
+    convert (h k t).2.1.div_const d using 1 <;> ring
+  · rw [ey,ez]
+    convert (h k t).2.2.div_const d using 1 <;> ring
+
+theorem normalized_periodic (P Q R : ℝ → ℝ[X]) (T : ℝ)
+    (hp : Function.Periodic P T) (hq : Function.Periodic Q T) (hr : Function.Periodic R T) (k : ℝ) :
+    Function.Periodic (nx P Q R k) T ∧ Function.Periodic (ny P Q R k) T ∧ Function.Periodic (nz P Q R k) T := by
+  exact ⟨fun t => by simp only [nx,hp,hq,hr],fun t => by simp only [ny,hp,hq,hr],fun t => by simp only [nz,hp,hq,hr]⟩
+
+theorem radius_scale (c x y z : ℝ) (hc : 0 < c) :
+    radius (c*x) (c*y) (c*z) = c*radius x y z := by
+  unfold radius
+  rw [show (c*x)^2+(c*y)^2+(c*z)^2 = c^2*(x^2+y^2+z^2) by ring,
+    Real.sqrt_mul (sq_nonneg c), Real.sqrt_sq_eq_abs, abs_of_pos hc]
+
+-- At large positive momentum the monic longitudinal polynomial is positive.
+theorem monic_eventually_positive (R : ℝ[X]) (hR : R.Monic) : ∀ᶠ k in atTop, 0 < R.eval k := by
+  have hh : Tendsto (fun k : ℝ => R.eval k / k^R.natDegree) atTop (𝓝 1) := by
+    have hh := R.tendsTo_atTop_div_nhds_leadingCoeff
+    change R.leadingCoeff=1 at hR
+    rwa [hR] at hh
+  have he := hh.eventually (eventually_gt_nhds (show (0:ℝ)<1 by norm_num))
+  filter_upwards [he,eventually_gt_atTop (0:ℝ)] with k hk hk0
+  exact (div_pos_iff_of_pos_right (pow_pos hk0 _)).mp hk
+
+-- Leading asymptotic direction, with the sign fixed by monicity rather than
+-- assumed or selected separately on disconnected momentum intervals.
+theorem normalized_limit (P Q R : ℝ[X]) (hR : R.Monic)
+    (hp : P.degree < R.degree) (hq : Q.degree < R.degree) :
+    Tendsto (fun k : ℝ => P.eval k / radius (P.eval k) (Q.eval k) (R.eval k)) atTop (𝓝 0) ∧
+    Tendsto (fun k : ℝ => Q.eval k / radius (P.eval k) (Q.eval k) (R.eval k)) atTop (𝓝 0) ∧
+    Tendsto (fun k : ℝ => R.eval k / radius (P.eval k) (Q.eval k) (R.eval k)) atTop (𝓝 1) := by
+  let a := fun k : ℝ => P.eval k / R.eval k
+  let b := fun k : ℝ => Q.eval k / R.eval k
+  let d := fun k : ℝ => radius (a k) (b k) 1
+  have ha : Tendsto a atTop (𝓝 0) := div_tendsto_atTop_zero_of_degree_lt hp
+  have hb : Tendsto b atTop (𝓝 0) := div_tendsto_atTop_zero_of_degree_lt hq
+  have hd : Tendsto d atTop (𝓝 1) := by
+    have hsum : Tendsto (fun k => (a k)^2+(b k)^2+(1:ℝ)^2) atTop (𝓝 ((0:ℝ)^2+0^2+1^2)) :=
+      ((ha.pow 2).add (hb.pow 2)).add tendsto_const_nhds
+    have hh := Real.continuous_sqrt.continuousAt.tendsto.comp hsum
+    simpa [d,radius] using hh
+  have he (k : ℝ) (hk : 0 < R.eval k) :
+      radius (P.eval k) (Q.eval k) (R.eval k) = R.eval k*d k := by
+    have h1 : R.eval k*a k = P.eval k := by dsimp [a]; field_simp [ne_of_gt hk]
+    have h2 : R.eval k*b k = Q.eval k := by dsimp [b]; field_simp [ne_of_gt hk]
+    simpa only [d,h1,h2,mul_one] using radius_scale (R.eval k) (a k) (b k) 1 hk
+  have hd0 (k : ℝ) : d k ≠ 0 := by
+    apply ne_of_gt
+    exact radius_pos _ _ _ (by positivity)
+  refine ⟨?_,?_,?_⟩
+  · apply (show Tendsto (fun k => a k/d k) atTop (𝓝 0) by simpa using ha.div hd one_ne_zero).congr'
+    filter_upwards [monic_eventually_positive R hR] with k hk
+    rw [he k hk]
+    dsimp [a]
+    field_simp [ne_of_gt hk,hd0 k]
+  · apply (show Tendsto (fun k => b k/d k) atTop (𝓝 0) by simpa using hb.div hd one_ne_zero).congr'
+    filter_upwards [monic_eventually_positive R hR] with k hk
+    rw [he k hk]
+    dsimp [b]
+    field_simp [ne_of_gt hk,hd0 k]
+  · have h : Tendsto (fun k : ℝ => 1/d k) atTop (𝓝 1) := by
+      simpa using (tendsto_const_nhds.div hd one_ne_zero : Tendsto (fun k : ℝ => (1:ℝ)/d k) atTop (𝓝 (1/1)))
+    apply h.congr'
+    filter_upwards [monic_eventually_positive R hR] with k hk
+    rw [he k hk]
+    field_simp [ne_of_gt hk,hd0 k]
+
+
+-- Explicit affine Bloch-to-matrix map. Its derivative is its linear part.
+abbrev Mat := FHTDiracFlow.Mat
+open FHTProjector (proj mono selected factor)
+open FHTDiracFlow (generator evolution evolution_ode evolution_initial evolution_unitary
+  evolution_star_inverse periodic_generator_bound generator_continuous momentum_stability
+  entries_of_unitary_det_one mono_from_entries)
+
+def tangent (x y z : ℝ) : Mat :=
+  x • (proj 1 0 0-proj 0 0 0) + y • (proj 0 1 0-proj 0 0 0) + z • (proj 0 0 1-proj 0 0 0)
+
+theorem proj_affine (x y z : ℝ) : proj x y z = proj 0 0 0+tangent x y z := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [proj,tangent,Matrix.add_apply,Matrix.sub_apply,Matrix.smul_apply,
+      Complex.add_re,Complex.add_im,Complex.sub_re,Complex.sub_im,Complex.mul_re,Complex.mul_im] <;> ring
+
+theorem proj_hasDerivAt (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
+    (hx : HasDerivAt x dx t) (hy : HasDerivAt y dy t) (hz : HasDerivAt z dz t) :
+    HasDerivAt (fun u => proj (x u) (y u) (z u)) (tangent dx dy dz) t := by
+  have hfun : (fun u => proj (x u) (y u) (z u)) =
+      (fun u => proj 0 0 0+tangent (x u) (y u) (z u)) := funext (fun u => proj_affine _ _ _)
+  rw [hfun]
+  have hlin := ((hx.smul_const (proj 1 0 0-proj 0 0 0)).add
+    (hy.smul_const (proj 0 1 0-proj 0 0 0))).add
+    (hz.smul_const (proj 0 0 1-proj 0 0 0))
+  simpa only [tangent,zero_add] using (hasDerivAt_const t (proj 0 0 0)).add hlin
+
+theorem commutator_bloch (k m x y z : ℝ) :
+    generator k m * proj x y z-proj x y z*generator k m =
+      tangent (-2*k*y) (2*k*x-2*m*z) (2*m*y) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [generator,mono,proj,tangent,Matrix.mul_apply,Fin.sum_univ_two,Matrix.add_apply,
+      Matrix.sub_apply,Matrix.smul_apply,Complex.add_re,Complex.add_im,Complex.sub_re,
+      Complex.sub_im,Complex.mul_re,Complex.mul_im] <;> ring
+
+theorem bloch_projector_ode (k : ℝ) (M x y z : ℝ → ℝ) (t : ℝ)
+    (hx : HasDerivAt x (-2*k*y t) t)
+    (hy : HasDerivAt y (2*k*x t-2*M t*z t) t)
+    (hz : HasDerivAt z (2*M t*y t) t) :
+    HasDerivAt (fun u => proj (x u) (y u) (z u))
+      (generator k (M t)*proj (x t) (y t) (z t)-proj (x t) (y t) (z t)*generator k (M t)) t := by
+  rw [commutator_bloch]
+  exact proj_hasDerivAt x y z _ _ _ t hx hy hz
+
+-- Transport by the actual unitary propagator, not just commutation with a
+-- supplied abstract monodromy.
+theorem projector_transport (k : ℝ) (M : ℝ → ℝ) (U : ℝ → ℝ → Mat) (P : ℝ → Mat)
+    (hU : ∀ t s, HasDerivAt (fun u => U u s) (generator k (M t)*U t s) t)
+    (h0 : ∀ s, U s s=1) (hur : ∀ t s, U t s*star (U t s)=1)
+    (hP : ∀ t, HasDerivAt P (generator k (M t)*P t-P t*generator k (M t)) t)
+    (s t : ℝ) : P t=U t s*P s*star (U t s) := by
+  have hd (u : ℝ) : HasDerivAt (fun v => star (U v s)*P v*U v s) 0 u := by
+    have hs : HasDerivAt (fun v => star (U v s)) (-(star (U u s)*generator k (M u))) u := by
+      simpa only [star_mul,FHTDiracFlow.generator_skew,mul_neg] using (hU u s).star
+    convert (hs.mul (hP u)).mul (hU u s) using 1 <;> noncomm_ring
+  have he : star (U t s)*P t*U t s=P s := by
+    have h := is_const_of_deriv_eq_zero (fun u => (hd u).differentiableAt)
+      (fun u => (hd u).deriv) t s
+    simpa only [h0,star_one,one_mul,mul_one] using h
+  calc
+    P t = (U t s*star (U t s))*P t*(U t s*star (U t s)) := by rw [hur,one_mul,mul_one]
+    _ = U t s*(star (U t s)*P t*U t s)*star (U t s) := by noncomm_ring
+    _ = U t s*P s*star (U t s) := by rw [he]
+
+theorem periodic_projector_commutes (k : ℝ) (M : ℝ → ℝ) (U : ℝ → ℝ → Mat) (P : ℝ → Mat) (T : ℝ)
+    (hU : ∀ t s, HasDerivAt (fun u => U u s) (generator k (M t)*U t s) t)
+    (h0 : ∀ s, U s s=1) (hul : ∀ t s, star (U t s)*U t s=1)
+    (hur : ∀ t s, U t s*star (U t s)=1)
+    (hP : ∀ t, HasDerivAt P (generator k (M t)*P t-P t*generator k (M t)) t)
+    (hp : Function.Periodic P T) : U T 0*P 0=P 0*U T 0 := by
+  have he := projector_transport k M U P hU h0 hur hP 0 T
+  have hper : P T=P 0 := by simpa only [zero_add] using hp 0
+  calc
+    U T 0*P 0 = U T 0*P 0*(star (U T 0)*U T 0) := by rw [hul,mul_one]
+    _ = (U T 0*P 0*star (U T 0))*U T 0 := by noncomm_ring
+    _ = P 0*U T 0 := by rw [← he,hper]
+
+-- A common physical flow for all k, including both time directions. This
+-- closes the previously separate global existence and momentum estimates.
+structure FlowCertificate (M : ℝ → ℝ) (T : ℝ) where
+  U : ℝ → ℝ → ℝ → Mat
+  ode : ∀ k t s, HasDerivAt (fun u => U k u s) (generator k (M t)*U k t s) t
+  initial : ∀ k s, U k s s=1
+  unitary : ∀ k t s, star (U k t s)*U k t s=1
+  unitary_right : ∀ k t s, U k t s*star (U k t s)=1
+  det_one : ∀ k t s, U k t s 0 0*U k t s 1 1-U k t s 0 1*U k t s 1 0=1
+  compose : ∀ k t r s, U k t r*U k r s=U k t s
+  adjoint : ∀ k t s, star (U k t s)=U k s t
+  periodic : ∀ k t s, U k (t+T) (s+T)=U k t s
+  momentum_continuous : ∀ t s, Continuous (fun k => U k t s)
+
+theorem physical_flow_certificate (M : ℝ → ℝ) (T : ℝ) (hT : 0 < T)
+    (hc : Continuous M) (hp : Function.Periodic M T) : Nonempty (FlowCertificate M T) := by
+  choose K hK using (fun k : ℝ => periodic_generator_bound k M T (ne_of_gt hT) hc hp)
+  let h := fun k => generator_continuous k M hc
+  let U := fun k => evolution k M (K k) (h k) (hK k)
+  have hu (k t s : ℝ) : star (U k t s)*U k t s=1 := evolution_unitary k M (K k) (h k) (hK k) t s
+  have hi (k t s : ℝ) : star (U k t s)=U k s t := evolution_star_inverse k M (K k) (h k) (hK k) t s
+  have hcomp (k t r s : ℝ) : U k t r*U k r s=U k t s :=
+    FHTGlobalFlow.flow_composition _ (K k) (h k) (hK k) t r s
+  have hinit (k s : ℝ) : U k s s=1 := evolution_initial k M (K k) (h k) (hK k) s
+  have hcont (t s : ℝ) (hst : s ≤ t) : Continuous (fun k => U k t s) := by
+    have hl : LipschitzWith ⟨‖generator 1 0‖*(t-s),mul_nonneg (norm_nonneg _) (sub_nonneg.mpr hst)⟩
+        (fun k => U k t s) := by
+      apply LipschitzWith.of_dist_le_mul
+      intro l k
+      have hh := momentum_stability k l M (K k) (K l) (h k) (h l) (hK k) (hK l) s t hst
+      simp only [dist_eq_norm,NNReal.coe_mk]
+      simpa only [U,Real.norm_eq_abs,mul_assoc,mul_comm,mul_left_comm] using hh
+    exact hl.continuous
+  refine ⟨{ U := U, ode := fun k t s => evolution_ode k M (K k) (h k) (hK k) t s,
+    initial := hinit, unitary := hu, unitary_right := ?_,
+    det_one := fun k t s => FHTDiracFlow.evolution_det_one k M (K k) (h k) (hK k) t s,
+    compose := hcomp, adjoint := hi, periodic := ?_, momentum_continuous := ?_ }⟩
+  · intro k t s
+    rw [hi,hcomp,hinit]
+  · intro k t s
+    exact FHTGlobalFlow.flow_periodic _ (K k) (h k) (hK k) T (fun u => by rw [hp u]) t s
+  · intro t s
+    by_cases hst : s ≤ t
+    · exact hcont t s hst
+    · have hh : (fun k => U k t s)=(fun k => star (U k s t)) := funext (fun k => (hi k s t).symm)
+      rw [hh]
+      exact (hcont s t (le_of_lt (lt_of_not_ge hst))).star
+
+-- The exact polynomial projector is a concrete function of the reduced
+-- polynomial family, with no choice or division by a vanishing norm.
+def algebraicProjector (P Q R : ℝ → ℝ[X]) (k t : ℝ) : Mat :=
+  proj (nx P Q R k t) (ny P Q R k t) (nz P Q R k t)
+
+theorem algebraic_projector_certificate (P Q R : ℝ → ℝ[X]) (M : ℝ → ℝ) (T : ℝ)
+    (hpos : ∀ t k, 0 < ((P t).eval k)^2+((Q t).eval k)^2+((R t).eval k)^2)
+    (hd : ∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+      HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+      HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t)
+    (hp : Function.Periodic P T) (hq : Function.Periodic Q T) (hr : Function.Periodic R T)
+    (k : ℝ) :
+    (∀ t, algebraicProjector P Q R k t*algebraicProjector P Q R k t=algebraicProjector P Q R k t) ∧
+    (∀ t i j, star (algebraicProjector P Q R k t j i)=algebraicProjector P Q R k t i j) ∧
+    (∀ t, algebraicProjector P Q R k t 0 0+algebraicProjector P Q R k t 1 1=1) ∧
+    Function.Periodic (algebraicProjector P Q R k) T ∧
+    (∀ t, HasDerivAt (algebraicProjector P Q R k)
+      (generator k (M t)*algebraicProjector P Q R k t-algebraicProjector P Q R k t*generator k (M t)) t) := by
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · intro t; exact FHTProjector.proj_idempotent _ _ _ (normalized_dynamics P Q R M hpos hd k t).1
+  · intro t i j; exact FHTProjector.proj_hermitian_entries _ _ _ i j
+  · intro t; exact FHTProjector.proj_trace_one _ _ _
+  · intro t
+    obtain ⟨h1,h2,h3⟩ := normalized_periodic P Q R T hp hq hr k
+    simp only [algebraicProjector,h1,h2,h3]
+  · intro t
+    obtain ⟨_,h1,h2,h3⟩ := normalized_dynamics P Q R M hpos hd k t
+    exact bloch_projector_ode k M _ _ _ t h1 h2 h3
+
+-- This certificate keeps the original raw ansatz and the monic factor in
+-- its statement: the theorem cannot be satisfied by an unrelated projector.
+structure AlgebraicCertificate (D ν : ℝ) (n : ℕ) (M W : ℝ → ℝ) (T : ℝ) where
+  c : ℕ → ℝ
+  g : ℝ[X]
+  P : ℝ → ℝ[X]
+  Q : ℝ → ℝ[X]
+  R : ℝ → ℝ[X]
+  flow : FlowCertificate M T
+  terminal : forward (1/((n:ℝ)+1)^2) D ν c (n+1)=0
+  monic_factor : g.Monic
+  factors : ∀ t, let q : ℝ := 1/((n:ℝ)+1)^2
+    rawX q D ν c M n t=g*P t ∧ rawY q D ν c M W n t=g*Q t ∧ rawZ q D ν c M n t=g*R t
+  degree_bound : ∀ t, (R t).natDegree ≤ 2*(n+1)
+  factor_degree : g.natDegree ≤ 2*(n+1)
+  monic_longitudinal : ∀ t, (R t).Monic
+  lower_degrees : ∀ t, (P t).degree<(R t).degree ∧ (Q t).degree<(R t).degree
+  positive_norm : ∀ t k, 0 < ((P t).eval k)^2+((Q t).eval k)^2+((R t).eval k)^2
+  polynomial_periodic : Function.Periodic P T ∧ Function.Periodic Q T ∧ Function.Periodic R T
+  exact_bloch : ∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+    HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+    HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t
+  normalized_bloch : ∀ k t,
+    (nx P Q R k t)^2+(ny P Q R k t)^2+(nz P Q R k t)^2=1 ∧
+    HasDerivAt (nx P Q R k) (-2*k*ny P Q R k t) t ∧
+    HasDerivAt (ny P Q R k) (2*k*nx P Q R k t-2*M t*nz P Q R k t) t ∧
+    HasDerivAt (nz P Q R k) (2*M t*ny P Q R k t) t
+  asymptotic : ∀ t, Tendsto (fun k => nx P Q R k t) atTop (𝓝 0) ∧
+    Tendsto (fun k => ny P Q R k t) atTop (𝓝 0) ∧ Tendsto (fun k => nz P Q R k t) atTop (𝓝 1)
+  idempotent : ∀ k t, algebraicProjector P Q R k t*algebraicProjector P Q R k t=algebraicProjector P Q R k t
+  hermitian : ∀ k t i j, star (algebraicProjector P Q R k t j i)=algebraicProjector P Q R k t i j
+  trace_one : ∀ k t, algebraicProjector P Q R k t 0 0+algebraicProjector P Q R k t 1 1=1
+  projector_periodic : ∀ k, Function.Periodic (algebraicProjector P Q R k) T
+  projector_ode : ∀ k t, HasDerivAt (algebraicProjector P Q R k)
+    (generator k (M t)*algebraicProjector P Q R k t-algebraicProjector P Q R k t*generator k (M t)) t
+  transport : ∀ k t s, algebraicProjector P Q R k t=flow.U k t s*algebraicProjector P Q R k s*star (flow.U k t s)
+  monodromy_commutes : ∀ k, flow.U k T 0*algebraicProjector P Q R k 0=algebraicProjector P Q R k 0*flow.U k T 0
+
+-- Integrated algebraic portion of V3 Theorem 4, for every positive integer
+-- level n+1. The full adiabatic expansion and Hadamard conclusion are L/N.
+theorem quantized_algebraic_certificate (D ν : ℝ) (n : ℕ) (M W : ℝ → ℝ) (T : ℝ)
+    (hT : 0<T) (hp : Function.Periodic M T)
+    (hm : ∀ t, HasDerivAt M (W t) t)
+    (hw : ∀ t, HasDerivAt W (-2*(1/((n:ℝ)+1)^2)*M t^3-ν*M t) t)
+    (he : ∀ t, W t^2=D-(1/((n:ℝ)+1)^2)*M t^4-ν*M t^2) :
+    Nonempty (AlgebraicCertificate D ν n M W T) := by
+  obtain ⟨c,hterminal,hc⟩ := raw_exact D ν n M W hm hw he
+  let q : ℝ := 1/((n:ℝ)+1)^2
+  let p := rawX q D ν c M n
+  let v := rawY q D ν c M W n
+  let r := rawZ q D ν c M n
+  have hd (k t : ℝ) : HasDerivAt (fun u => (p u).eval k) (-2*k*(v t).eval k) t ∧
+      HasDerivAt (fun u => (v u).eval k) (2*k*(p t).eval k-2*M t*(r t).eval k) t ∧
+      HasDerivAt (fun u => (r u).eval k) (2*M t*(v t).eval k) t := hc k t
+  have hdeg := fun t => raw_degrees q D ν c M W n t
+  have hr0 : r 0 ≠ 0 := (hdeg 0).2.2.2.ne_zero
+  obtain ⟨g,hg,P,Q,R,hfac,hpos,hb⟩ := exact_monic_reduction p v r M
+    (fun k t => (hd k t).1) (fun k t => (hd k t).2.1) (fun k t => (hd k t).2.2) 0 hr0
+  have hrdeg (t : ℝ) : (R t).Monic ∧ g.natDegree+(R t).natDegree=2*(n+1) ∧
+      (P t).degree<(R t).degree ∧ (Q t).degree<(R t).degree := by
+    obtain ⟨h1,h2,h3,h4⟩ := hdeg t
+    exact reduced_degrees (p t) (v t) (r t) g (P t) (Q t) (R t) _
+      (by change (p t).natDegree ≤ 2*n+1 at h1; omega)
+      (by change (v t).natDegree ≤ 2*n at h2; omega) h3 h4 hg (hfac t).1 (hfac t).2.1 (hfac t).2.2
+  obtain ⟨hpr,hqr,hrr⟩ := raw_periodic q D ν c M W n T hm hp
+  have hP := quotient_periodic p P g hg.ne_zero T (fun t => (hfac t).1) hpr
+  have hQ := quotient_periodic v Q g hg.ne_zero T (fun t => (hfac t).2.1) hqr
+  have hR := quotient_periodic r R g hg.ne_zero T (fun t => (hfac t).2.2) hrr
+  obtain ⟨F⟩ := physical_flow_certificate M T hT
+    (continuous_iff_continuousAt.mpr (fun t => (hm t).continuousAt)) hp
+  have hcert := fun k => algebraic_projector_certificate P Q R M T hpos hb hP hQ hR k
+  have hode (k t : ℝ) := (hcert k).2.2.2.2 t
+  refine ⟨{ c := c, g := g, P := P, Q := Q, R := R, flow := F,
+    terminal := hterminal, monic_factor := hg, factors := hfac,
+    degree_bound := fun t => by have h := (hrdeg t).2.1; omega,
+    factor_degree := by have h := (hrdeg 0).2.1; omega,
+    monic_longitudinal := fun t => (hrdeg t).1,
+    lower_degrees := fun t => (hrdeg t).2.2,
+    positive_norm := hpos, polynomial_periodic := ⟨hP,hQ,hR⟩, exact_bloch := hb,
+    normalized_bloch := normalized_dynamics P Q R M hpos hb,
+    asymptotic := ?_, idempotent := fun k => (hcert k).1,
+    hermitian := fun k => (hcert k).2.1, trace_one := fun k => (hcert k).2.2.1,
+    projector_periodic := fun k => (hcert k).2.2.2.1, projector_ode := hode,
+    transport := ?_, monodromy_commutes := ?_ }⟩
+  · intro t
+    exact normalized_limit (P t) (Q t) (R t) (hrdeg t).1 (hrdeg t).2.2.1 (hrdeg t).2.2.2
+  · intro k t s
+    exact projector_transport k M (F.U k) (algebraicProjector P Q R k) (F.ode k) (F.initial k) (F.unitary_right k) (hode k) s t
+  · intro k
+    exact periodic_projector_commutes k M (F.U k) (algebraicProjector P Q R k) T (F.ode k) (F.initial k)
+      (F.unitary k) (F.unitary_right k) (hode k) (hcert k).2.2.2.1
+
+-- Trace-one idempotents have actual matrix rank one, not merely a rank label.
+theorem rank_lower_of_trace (A : Mat) (h : A 0 0 + A 1 1 = 1) : 1 ≤ A.rank := by
+  have hex : ∃ i : Fin 2, A i i ≠ 0 := by
+    by_contra! hn
+    rw [hn 0,hn 1] at h
+    norm_num at h
+  obtain ⟨i,hi⟩ := hex
+  let B : Matrix (Fin 1) (Fin 1) ℂ := A.submatrix (fun _ => i) (fun _ => i)
+  have hd : B.det ≠ 0 := by simpa [B,Matrix.det_fin_one,Matrix.submatrix_apply] using hi
+  have hr : B.rank=1 := by simpa using Matrix.rank_of_det_ne_zero hd
+  have hl : B.rank ≤ A.rank := Matrix.rank_submatrix_le A (fun _ : Fin 1 => i) (fun _ : Fin 1 => i)
+  rwa [hr] at hl
+
+theorem trace_one_idempotent_rank (A : Mat) (hA : A*A=A) (htr : A 0 0+A 1 1=1) : A.rank=1 := by
+  have h1 := rank_lower_of_trace A htr
+  have ht : ((1:Mat)-A) 0 0+((1:Mat)-A) 1 1=1 := by
+    simp only [Matrix.sub_apply,Matrix.one_apply_eq]
+    linear_combination -htr
+  have h2 := rank_lower_of_trace (1-A) ht
+  have hz : A*(1-A)=0 := by rw [mul_sub,mul_one,hA,sub_self]
+  have hle : A.rank+(1-A).rank ≤ 2 := by
+    first
+    | simpa using Matrix.rank_add_rank_le_card_of_mul_eq_zero hz
+    | have hh := Matrix.rank_mul_ge A (1-A)
+      rw [hz,Matrix.rank_zero] at hh
+      simpa using hh
+  omega
+
+theorem proj_rank (x y z : ℝ) (h : x^2+y^2+z^2=1) : (proj x y z).rank=1 :=
+  trace_one_idempotent_rank _ (FHTProjector.proj_idempotent x y z h) (FHTProjector.proj_trace_one x y z)
+
+-- All Hermitian trace-one idempotents in dimension two are covered by the
+-- Bloch parametrization; no restriction to a selected subset of competitors.
+theorem projector_bloch_representation (A : Mat)
+    (hh : ∀ i j : Fin 2, star (A j i)=A i j) (ht : A 0 0+A 1 1=1) (hi : A*A=A) :
+    ∃ x y z : ℝ, A=proj x y z ∧ x^2+y^2+z^2=1 := by
+  let x := 2*(A 0 1).re
+  let y := -2*(A 0 1).im
+  let z := 2*(A 0 0).re-1
+  have h00 := congrArg Complex.im (hh 0 0)
+  have h11 := congrArg Complex.im (hh 1 1)
+  have h10r := congrArg Complex.re (hh 1 0)
+  have h10i := congrArg Complex.im (hh 1 0)
+  have htr := congrArg Complex.re ht
+  simp at h00 h11 h10r h10i htr
+  have hrepr : A=proj x y z := by
+    apply Matrix.ext
+    intro i j
+    fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [proj,x,y,z] <;> linarith
+  refine ⟨x,y,z,hrepr,?_⟩
+  have he := congrArg (fun B : Mat => (B 0 0).re) hi
+  rw [hrepr] at he
+  simp [proj,Matrix.mul_apply,Fin.sum_univ_two,Complex.add_re,Complex.mul_re] at he
+  nlinarith
+
+-- The actual L2 operator norm, as opposed to a coordinate-only distance.
+theorem proj_distance_sq (x y z u v w : ℝ) :
+    ‖proj x y z-proj u v w‖^2=((x-u)^2+(y-v)^2+(z-w)^2)/4 := by
+  let D := proj x y z-proj u v w
+  let r : ℝ := ((x-u)^2+(y-v)^2+(z-w)^2)/4
+  have hs : star D=D := by
+    dsimp [D]
+    apply Matrix.ext
+    intro i j
+    simp only [star_sub,Matrix.star_apply,Matrix.sub_apply,FHTProjector.proj_hermitian_entries]
+  have hm : D*D=r • (1:Mat) := by
+    apply Matrix.ext
+    intro i j
+    fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+      simp [D,r,proj,Matrix.mul_apply,Fin.sum_univ_two,Matrix.sub_apply,Matrix.smul_apply,
+        Complex.add_re,Complex.add_im,Complex.sub_re,Complex.sub_im,
+        Complex.mul_re,Complex.mul_im] <;> ring
+  have hn := CStarRing.norm_star_mul_self (x := D)
+  have hr : 0 ≤ r := by dsimp [r]; positivity
+  rw [hs,hm,norm_smul,norm_one,mul_one,Real.norm_eq_abs,abs_of_nonneg hr] at hn
+  change ‖D‖^2=r
+  nlinarith
+
+-- The commuting axes are exactly the two normalized directions, except in
+-- the scalar case where every projector commutes.
+theorem commute_cross_zero (a x y z u v w : ℝ)
+    (h : mono a x y z*proj u v w=proj u v w*mono a x y z) :
+    x*v-y*u=0 ∧ y*w-z*v=0 ∧ z*u-x*w=0 := by
+  have h0 := congrArg (fun B : Mat => (B 0 0).re) h
+  have h1 := congrArg (fun B : Mat => (B 0 1).re) h
+  have h2 := congrArg (fun B : Mat => (B 0 1).im) h
+  simp [mono,proj,Matrix.mul_apply,Fin.sum_univ_two,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] at h0 h1 h2
+  exact ⟨by nlinarith [h0],by nlinarith [h1],by nlinarith [h2]⟩
+
+theorem commuting_axis_signs (a x y z u v w : ℝ) (hr : 0<x^2+y^2+z^2)
+    (hu : u^2+v^2+w^2=1) (h : mono a x y z*proj u v w=proj u v w*mono a x y z) :
+    let d := radius x y z
+    (u=(1/d)*x ∧ v=(1/d)*y ∧ w=(1/d)*z) ∨
+    (u=-((1/d)*x) ∧ v=-((1/d)*y) ∧ w=-((1/d)*z)) := by
+  dsimp only
+  let d := radius x y z
+  let r := x^2+y^2+z^2
+  let l := x*u+y*v+z*w
+  have hd : 0<d := radius_pos _ _ _ hr
+  have hs : d^2=r := Real.sq_sqrt (le_of_lt hr)
+  obtain ⟨hxy,hyz,hzx⟩ := commute_cross_zero a x y z u v w h
+  have hl : l^2=r := by
+    calc
+      l^2 = r*(u^2+v^2+w^2)-(x*v-y*u)^2-(y*w-z*v)^2-(z*u-x*w)^2 := by dsimp [l,r]; ring
+      _ = r := by rw [hu,hxy,hyz,hzx]; ring
+  have hc1 : r*u=l*x := by dsimp [r,l]; linear_combination -y*hxy+z*hzx
+  have hc2 : r*v=l*y := by dsimp [r,l]; linear_combination x*hxy-z*hyz
+  have hc3 : r*w=l*z := by dsimp [r,l]; linear_combination y*hyz-x*hzx
+  have hsign : l=d ∨ l=-d := by
+    have hprod : (l-d)*(l+d)=0 := by nlinarith [hl,hs]
+    rcases mul_eq_zero.mp hprod with h0|h0
+    · exact Or.inl (by linarith)
+    · exact Or.inr (by linarith)
+  have hplus (b c : ℝ) (hbc : r*b=l*c) (hl' : l=d) : b=(1/d)*c := by
+    calc
+      b = l*c/r := (eq_div_iff (ne_of_gt hr)).2 ((mul_comm b r).trans hbc)
+      _ = (1/d)*c := by rw [hl',←hs]; field_simp [ne_of_gt hd]
+  have hminus (b c : ℝ) (hbc : r*b=l*c) (hl' : l=-d) : b=-((1/d)*c) := by
+    calc
+      b = l*c/r := (eq_div_iff (ne_of_gt hr)).2 ((mul_comm b r).trans hbc)
+      _ = -((1/d)*c) := by rw [hl',←hs]; field_simp [ne_of_gt hd]
+  rcases hsign with hpos|hneg
+  · exact Or.inl ⟨hplus u x hc1 hpos,hplus v y hc2 hpos,hplus w z hc3 hpos⟩
+  · exact Or.inr ⟨hminus u x hc1 hneg,hminus v y hc2 hneg,hminus w z hc3 hneg⟩
+
+theorem norm_le_from_square (A B : Mat) (h : ‖A‖^2≤‖B‖^2) : ‖A‖≤‖B‖ := by
+  by_contra! hn
+  have hh := mul_pos (sub_pos.mpr hn) (show 0<‖A‖+‖B‖ by linarith [norm_nonneg B])
+  nlinarith
+
+theorem antipode_nearest_positive (x y z u v w : ℝ) (h : 0≤x*u+y*v+z*w) :
+    ‖proj x y z-proj u v w‖≤‖proj (-x) (-y) (-z)-proj u v w‖ := by
+  apply norm_le_from_square
+  rw [proj_distance_sq,proj_distance_sq]
+  have hh := FHTProgress.nearest_sign_positive x y z u v w h
+  nlinarith
+
+theorem antipode_nearest_negative (x y z u v w : ℝ) (h : x*u+y*v+z*w≤0) :
+    ‖proj (-x) (-y) (-z)-proj u v w‖≤‖proj x y z-proj u v w‖ := by
+  apply norm_le_from_square
+  rw [proj_distance_sq,proj_distance_sq]
+  have hh := FHTProgress.nearest_sign_negative x y z u v w h
+  nlinarith
+
+theorem chosen_minimal (a x y z qx qy qz : ℝ) (B : Mat)
+    (hB : B*B=B) (hh : ∀ i j : Fin 2, star (B j i)=B i j) (ht : B 0 0+B 1 1=1)
+    (hc : mono a x y z*B=B*mono a x y z) :
+    ‖FHTSelectedAssembly.chosen x y z qx qy qz-proj qx qy qz‖≤‖B-proj qx qy qz‖ := by
+  obtain ⟨u,v,w,hrepr,hunit⟩ := projector_bloch_representation B hh ht hB
+  rw [hrepr] at hc ⊢
+  let r := x^2+y^2+z^2
+  let d := radius x y z
+  let a1 := (1/d)*x
+  let a2 := (1/d)*y
+  let a3 := (1/d)*z
+  by_cases hr : r=0
+  · have hzero : FHTSelectedAssembly.chosen x y z qx qy qz=proj qx qy qz := by
+      unfold FHTSelectedAssembly.chosen
+      change proj (selected r _ x qx) (selected r _ y qy) (selected r _ z qz)=_
+      simp only [selected,hr,if_pos rfl]
+    rw [hzero,sub_self,norm_zero]
+    exact norm_nonneg _
+  · have hr' : 0<r := lt_of_le_of_ne (by dsimp [r]; positivity) (Ne.symm hr)
+    have hd : 0<d := radius_pos _ _ _ hr'
+    have hsign : (u=a1 ∧ v=a2 ∧ w=a3) ∨ (u=-a1 ∧ v=-a2 ∧ w=-a3) :=
+      commuting_axis_signs a x y z u v w hr' hunit hc
+    have hdot : a1*qx+a2*qy+a3*qz=(x*qx+y*qy+z*qz)/d := by dsimp [a1,a2,a3]; ring
+    by_cases hs : 0≤x*qx+y*qy+z*qz
+    · have hsel : FHTSelectedAssembly.chosen x y z qx qy qz=proj a1 a2 a3 := by
+        unfold FHTSelectedAssembly.chosen
+        change proj (selected r _ x qx) (selected r _ y qy) (selected r _ z qz)=_
+        simp only [selected,if_neg hr,factor,if_pos hs,a1,a2,a3,d,radius]
+      rw [hsel]
+      rcases hsign with ⟨h1,h2,h3⟩|⟨h1,h2,h3⟩
+      · rw [h1,h2,h3]
+      · rw [h1,h2,h3]
+        apply antipode_nearest_positive
+        rw [hdot]
+        exact div_nonneg hs hd.le
+    · have hsel : FHTSelectedAssembly.chosen x y z qx qy qz=proj (-a1) (-a2) (-a3) := by
+        unfold FHTSelectedAssembly.chosen
+        change proj (selected r _ x qx) (selected r _ y qy) (selected r _ z qz)=_
+        simp only [selected,if_neg hr,factor,if_neg hs,a1,a2,a3,d,radius,neg_mul]
+      rw [hsel]
+      rcases hsign with ⟨h1,h2,h3⟩|⟨h1,h2,h3⟩
+      · rw [h1,h2,h3]
+        apply antipode_nearest_negative
+        rw [hdot]
+        exact div_nonpos_of_nonpos_of_nonneg (le_of_not_ge hs) hd.le
+      · rw [h1,h2,h3]
+
+-- Measurability of the same choice across all momentum values; no measurable
+-- selection theorem or new choice of order-dependent projectors is needed.
+theorem proj_measurable (x y z : ℝ → ℝ) (hx : Measurable x) (hy : Measurable y) (hz : Measurable z) :
+    Measurable (fun k => proj (x k) (y k) (z k)) := by
+  have he : (fun k => proj (x k) (y k) (z k))=(fun k => proj 0 0 0+tangent (x k) (y k) (z k)) :=
+    funext (fun k => proj_affine _ _ _)
+  rw [he]
+  unfold tangent
+  exact measurable_const.add (((hx.smul measurable_const).add (hy.smul measurable_const)).add (hz.smul measurable_const))
+
+def axisX (U : Mat) : ℝ := -(U 0 1).im
+def axisY (U : Mat) : ℝ := -(U 0 1).re
+def axisZ (U : Mat) : ℝ := -(U 0 0).im
+
+theorem mono_coordinates (U : Mat) (hu : star U*U=1)
+    (hd : U 0 0*U 1 1-U 0 1*U 1 0=1) : U=mono (U 0 0).re (axisX U) (axisY U) (axisZ U) := by
+  obtain ⟨h1,h2⟩ := entries_of_unitary_det_one U hu hd
+  exact mono_from_entries U h1 h2
+
+def selection (U : Mat) (x y z : ℝ) : Mat :=
+  FHTSelectedAssembly.chosen (axisX U) (axisY U) (axisZ U) x y z
+
+theorem selection_measurable (U : ℝ → Mat) (hU : Continuous U) (qx qy qz : ℝ → ℝ)
+    (hqx : Measurable qx) (hqy : Measurable qy) (hqz : Measurable qz) :
+    Measurable (fun k => selection (U k) (qx k) (qy k) (qz k)) := by
+  have hentry (i j : Fin 2) : Continuous (fun k => U k i j) := (FHTDiracFlow.entryCLM i j).continuous.comp hU
+  let x := fun k => axisX (U k)
+  let y := fun k => axisY (U k)
+  let z := fun k => axisZ (U k)
+  have hx : Measurable x := (Complex.continuous_im.comp (hentry 0 1)).neg.measurable
+  have hy : Measurable y := (Complex.continuous_re.comp (hentry 0 1)).neg.measurable
+  have hz : Measurable z := (Complex.continuous_im.comp (hentry 0 0)).neg.measurable
+  let r := fun k => x k^2+y k^2+z k^2
+  let d := fun k => x k*qx k+y k*qy k+z k*qz k
+  have hr : Measurable r := ((hx.pow_const 2).add (hy.pow_const 2)).add (hz.pow_const 2)
+  have hd : Measurable d := ((hx.mul hqx).add (hy.mul hqy)).add (hz.mul hqz)
+  exact proj_measurable _ _ _
+    (FHTProjector.measurable_selected r d x qx hr hd hx hqx)
+    (FHTProjector.measurable_selected r d y qy hr hd hy hqy)
+    (FHTProjector.measurable_selected r d z qz hr hd hz hqz)
+
+-- Exact periodic two-time covariance of the selected projector.
+theorem physical_covariance_periodic (M : ℝ → ℝ) (T : ℝ) (F : FlowCertificate M T)
+    (k : ℝ) (B : Mat) (hb : F.U k T 0*B=B*F.U k T 0) (t s : ℝ) :
+    F.U k (t+T) 0*B*star (F.U k (s+T) 0)=F.U k t 0*B*star (F.U k s 0) := by
+  have hu (u : ℝ) : F.U k (u+T) 0=F.U k u 0*F.U k T 0 := by
+    rw [← F.compose k (u+T) T 0]
+    have h := F.periodic k u 0
+    rw [zero_add] at h
+    rw [h]
+  have hv (u : ℝ) : star (F.U k (u+T) 0)=star (F.U k T 0)*star (F.U k u 0) := by
+    rw [hu,star_mul]
+  exact FHTRegularity.periodic_covariance _ _ B _ _ T hu hv hb (F.unitary_right k T 0) t s
+
+structure SelectionCertificate (M : ℝ → ℝ) (T : ℝ) (qx qy qz : ℝ → ℝ) where
+  flow : FlowCertificate M T
+  measurable_choice : Measurable (fun k => selection (flow.U k T 0) (qx k) (qy k) (qz k))
+  idempotent : ∀ k, let P := selection (flow.U k T 0) (qx k) (qy k) (qz k); P*P=P
+  hermitian : ∀ k, let P := selection (flow.U k T 0) (qx k) (qy k) (qz k); ∀ i j : Fin 2, star (P j i)=P i j
+  trace_one : ∀ k, let P := selection (flow.U k T 0) (qx k) (qy k) (qz k); P 0 0+P 1 1=1
+  rank_one : ∀ k, (selection (flow.U k T 0) (qx k) (qy k) (qz k)).rank=1
+  commutes : ∀ k, let P := selection (flow.U k T 0) (qx k) (qy k) (qz k); flow.U k T 0*P=P*flow.U k T 0
+  nearest : ∀ k (B : Mat), B*B=B → (∀ i j : Fin 2, star (B j i)=B i j) → B 0 0+B 1 1=1 →
+    flow.U k T 0*B=B*flow.U k T 0 →
+    ‖selection (flow.U k T 0) (qx k) (qy k) (qz k)-proj (qx k) (qy k) (qz k)‖≤‖B-proj (qx k) (qy k) (qz k)‖
+  periodic_covariance : ∀ k t s, let P := selection (flow.U k T 0) (qx k) (qy k) (qz k)
+    flow.U k (t+T) 0*P*star (flow.U k (s+T) 0)=flow.U k t 0*P*star (flow.U k s 0)
+
+-- Integrated algebraic selection for general periodic mass. The reference
+-- family is supplied here; L constructs the reference required by V3.
+theorem general_selection_certificate (M : ℝ → ℝ) (T : ℝ) (hT : 0<T)
+    (hc : Continuous M) (hp : Function.Periodic M T) (qx qy qz : ℝ → ℝ)
+    (hqx : Measurable qx) (hqy : Measurable qy) (hqz : Measurable qz)
+    (hq : ∀ k, qx k^2+qy k^2+qz k^2=1) : Nonempty (SelectionCertificate M T qx qy qz) := by
+  obtain ⟨F⟩ := physical_flow_certificate M T hT hc hp
+  have hm (k : ℝ) := mono_coordinates (F.U k T 0) (F.unitary k T 0) (F.det_one k T 0)
+  have hcert (k : ℝ) := FHTSelectedAssembly.chosen_certificate (F.U k T 0) ((F.U k T 0) 0 0).re
+    (axisX (F.U k T 0)) (axisY (F.U k T 0)) (axisZ (F.U k T 0)) (qx k) (qy k) (qz k) (hm k) (hq k)
+  refine ⟨{ flow := F, measurable_choice := selection_measurable _ (F.momentum_continuous T 0) _ _ _ hqx hqy hqz,
+    idempotent := fun k => (hcert k).1, hermitian := fun k => (hcert k).2.1,
+    trace_one := fun k => (hcert k).2.2.1, rank_one := ?_, commutes := fun k => (hcert k).2.2.2,
+    nearest := ?_, periodic_covariance := ?_ }⟩
+  · intro k
+    exact trace_one_idempotent_rank _ (hcert k).1 (hcert k).2.2.1
+  · intro k B hB hH htr hcomm
+    rw [hm k] at hcomm
+    exact chosen_minimal _ _ _ _ _ _ _ B hB hH htr hcomm
+  · intro k t s
+    exact physical_covariance_periodic M T F k _ (hcert k).2.2.2 t s
+
+-- Rank-one property of the algebraic certificate is also exported as a
+-- kernel-checked consequence of the integrated theorem.
+theorem algebraic_certificate_rank (D ν : ℝ) (n : ℕ) (M W : ℝ → ℝ) (T : ℝ)
+    (A : AlgebraicCertificate D ν n M W T) (k t : ℝ) : (algebraicProjector A.P A.Q A.R k t).rank=1 :=
+  trace_one_idempotent_rank _ (A.idempotent k t) (A.trace_one k t)
+
+-- The integration constants are unique on the finite set used in the ansatz.
+theorem triangular_unique (B : ℕ → FHTTermination.Coeff) (n : ℕ)
+    (hB : ∀ j i, j<i → B j i=0) (hd : ∀ j, j<n → B j j≠0)
+    (c d : ℕ → ℝ)
+    (h : ∀ i, (∑ j ∈ Finset.range n, c j*B j i)=∑ j ∈ Finset.range n, d j*B j i) :
+    ∀ j, j<n → c j=d j := by
+  induction n generalizing c d with
+  | zero => intro j hj; omega
+  | succ n ih =>
+    have hn : c n=d n := by
+      have h0 := h n
+      rw [Finset.sum_range_succ,Finset.sum_range_succ] at h0
+      have hc : (∑ j ∈ Finset.range n, c j*B j n)=0 := by
+        apply Finset.sum_eq_zero
+        intro j hj
+        rw [hB j n (Finset.mem_range.mp hj),mul_zero]
+      have hd' : (∑ j ∈ Finset.range n, d j*B j n)=0 := by
+        apply Finset.sum_eq_zero
+        intro j hj
+        rw [hB j n (Finset.mem_range.mp hj),mul_zero]
+      rw [hc,hd',zero_add,zero_add] at h0
+      exact mul_right_cancel₀ (hd n (by omega)) h0
+    have hprev (i : ℕ) : (∑ j ∈ Finset.range n, c j*B j i)=∑ j ∈ Finset.range n, d j*B j i := by
+      have hh := h i
+      rw [Finset.sum_range_succ,Finset.sum_range_succ,hn] at hh
+      exact add_right_cancel hh
+    intro j hj
+    by_cases hje : j=n
+    · subst j; exact hn
+    · exact ih (fun j hj => hd j (by omega)) c d hprev j (by omega)
+
+theorem termination_unique (D ν : ℝ) (n : ℕ) (c d : ℕ → ℝ)
+    (hc : FHTTermination.driven (1/((n:ℝ)+1)^2) D ν (n+1) c=0)
+    (hd : FHTTermination.driven (1/((n:ℝ)+1)^2) D ν (n+1) d=0) :
+    ∀ j, j<n+1 → c j=d j := by
+  let q : ℝ := 1/((n:ℝ)+1)^2
+  apply triangular_unique (FHTTermination.base q D ν) (n+1)
+  · exact fun j i h => FHTTermination.base_support q D ν j i h
+  · intro j hj
+    rw [FHTTermination.base_diagonal]
+    exact FHTProgress.lead_before_quantized_index j n (by omega)
+  · intro i
+    have he : FHTTermination.driven q D ν (n+1) c=FHTTermination.driven q D ν (n+1) d := hc.trans hd.symm
+    rw [FHTTermination.driven_expansion,FHTTermination.driven_expansion] at he
+    have hh := congrArg (fun f : FHTTermination.Coeff => f i) he
+    change FHTTermination.base q D ν (n+1) i+(∑ j ∈ Finset.range (n+1), c j • FHTTermination.base q D ν j) i =
+      FHTTermination.base q D ν (n+1) i+(∑ j ∈ Finset.range (n+1), d j • FHTTermination.base q D ν j) i at hh
+    simp only [Finset.sum_apply,Pi.smul_apply,smul_eq_mul] at hh
+    exact add_left_cancel hh
+
+theorem level2_positive_zero_nu (k m w D : ℝ) (hD : 0<D)
+    (h : w^2=-(1/4)*m^4+D) :
+    0<(FHT.l2x k m w D 0)^2+(FHT.l2y k m w D 0)^2+(FHT.l2z k m w D 0)^2 := by
+  have hh := FHT.level2_norm k m w D 0 (by simpa using h)
+  rw [hh]
+  have hpos : 0<D^2 := sq_pos_of_pos hD
+  nlinarith [sq_nonneg (k^4-7*D/16)]
+
+-- Uniqueness in the forward ordering of the actual integration constants.
+theorem forward_constants_unique (D ν : ℝ) (n : ℕ) (c d : ℕ → ℝ)
+    (hc : forward (1/((n:ℝ)+1)^2) D ν c (n+1)=0)
+    (hd : forward (1/((n:ℝ)+1)^2) D ν d (n+1)=0) :
+    ∀ j, j<n+1 → c j=d j := by
+  let q : ℝ := 1/((n:ℝ)+1)^2
+  let C := fun i : ℕ => c (n-i)
+  let E := fun i : ℕ => d (n-i)
+  have hC (j : ℕ) (hj : j≤n+1) : forward q D ν c j=forward q D ν (fun i => C (n+1-(i+1))) j := by
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      rw [forward,forward,ih (by omega)]
+      have he : C (n+1-(j+1))=c j := by dsimp [C]; congr 1; omega
+      rw [he]
+  have hE (j : ℕ) (hj : j≤n+1) : forward q D ν d j=forward q D ν (fun i => E (n+1-(i+1))) j := by
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      rw [forward,forward,ih (by omega)]
+      have he : E (n+1-(j+1))=d j := by dsimp [E]; congr 1; omega
+      rw [he]
+  have hc' : FHTTermination.driven q D ν (n+1) C=0 := by
+    have hh := (hC (n+1) le_rfl).trans (forward_prefix q D ν (n+1) C (n+1) le_rfl)
+    rw [hc] at hh
+    simpa [FHTTerminationAssembly.recPrefix] using hh.symm
+  have hd' : FHTTermination.driven q D ν (n+1) E=0 := by
+    have hh := (hE (n+1) le_rfl).trans (forward_prefix q D ν (n+1) E (n+1) le_rfl)
+    rw [hd] at hh
+    simpa [FHTTerminationAssembly.recPrefix] using hh.symm
+  intro j hj
+  have hh := termination_unique D ν n C E hc' hd' (n-j) (by omega)
+  change c (n-(n-j))=d (n-(n-j)) at hh
+  simpa only [show n-(n-j)=j by omega] using hh
+
+end FHTKClosure
+
+#print axioms FHTKClosure.hornerPoly_eval
+#print axioms FHTKClosure.hornerPoly_degree
+#print axioms FHTKClosure.hornerPoly_top
+#print axioms FHTKClosure.hornerPoly_monic
+#print axioms FHTKClosure.rawX_eval
+#print axioms FHTKClosure.rawY_eval
+#print axioms FHTKClosure.rawZ_eval
+#print axioms FHTKClosure.raw_degrees
+#print axioms FHTKClosure.derivative_periodic
+#print axioms FHTKClosure.raw_periodic
+#print axioms FHTKClosure.quantized_recurrence_certificate
+#print axioms FHTKClosure.raw_exact
+#print axioms FHTKClosure.quotient_periodic
+#print axioms FHTKClosure.monic_root_removal
+#print axioms FHTKClosure.exact_monic_reduction
+#print axioms FHTKClosure.reduced_degrees
+#print axioms FHTKClosure.radius_pos
+#print axioms FHTKClosure.normalized_dynamics
+#print axioms FHTKClosure.normalized_periodic
+#print axioms FHTKClosure.radius_scale
+#print axioms FHTKClosure.monic_eventually_positive
+#print axioms FHTKClosure.normalized_limit
+#print axioms FHTKClosure.proj_affine
+#print axioms FHTKClosure.proj_hasDerivAt
+#print axioms FHTKClosure.commutator_bloch
+#print axioms FHTKClosure.bloch_projector_ode
+#print axioms FHTKClosure.projector_transport
+#print axioms FHTKClosure.periodic_projector_commutes
+#print axioms FHTKClosure.physical_flow_certificate
+#print axioms FHTKClosure.algebraic_projector_certificate
+#print axioms FHTKClosure.quantized_algebraic_certificate
+#print axioms FHTKClosure.rank_lower_of_trace
+#print axioms FHTKClosure.trace_one_idempotent_rank
+#print axioms FHTKClosure.proj_rank
+#print axioms FHTKClosure.projector_bloch_representation
+#print axioms FHTKClosure.proj_distance_sq
+#print axioms FHTKClosure.commute_cross_zero
+#print axioms FHTKClosure.commuting_axis_signs
+#print axioms FHTKClosure.norm_le_from_square
+#print axioms FHTKClosure.antipode_nearest_positive
+#print axioms FHTKClosure.antipode_nearest_negative
+#print axioms FHTKClosure.chosen_minimal
+#print axioms FHTKClosure.proj_measurable
+#print axioms FHTKClosure.mono_coordinates
+#print axioms FHTKClosure.selection_measurable
+#print axioms FHTKClosure.physical_covariance_periodic
+#print axioms FHTKClosure.general_selection_certificate
+#print axioms FHTKClosure.algebraic_certificate_rank
+#print axioms FHTKClosure.triangular_unique
+#print axioms FHTKClosure.termination_unique
+#print axioms FHTKClosure.level2_positive_zero_nu
+#print axioms FHTKClosure.forward_constants_unique
