@@ -10457,6 +10457,9 @@ open scoped Matrix.Norms.L2Operator Topology BigOperators
 abbrev X := Fin 5 → ℝ
 abbrev Mat := FHTMResonance.Mat
 
+local instance : MeasurableSpace FHTMResonance.Mat := borel FHTMResonance.Mat
+local instance : BorelSpace FHTMResonance.Mat := ⟨rfl⟩
+
 -- Finite-dimensional evaluation followed by multiplication by a scalar.
 def coord (j : Fin 5) : X →L[ℝ] ℝ := ContinuousLinearMap.proj j
 
@@ -10464,7 +10467,11 @@ def lift (j : Fin 5) : ℂ →L[ℝ] (X →L[ℝ] ℂ) :=
   LinearMap.toContinuousLinearMap
     { toFun := fun z => (coord j).smulRight z
       map_add' := by intro a b; ext x; simp [smul_add]
-      map_smul' := by intro a b; ext x; simp [smul_comm] }
+      map_smul' := by
+        intro a b
+        ext x
+        change (↑(coord j x) : ℂ) * ((a : ℂ) * b) = (a : ℂ) * ((↑(coord j x) : ℂ) * b)
+        ring }
 
 theorem lift_apply (j : Fin 5) (z : ℂ) (x : X) :
     lift j z x = (x j : ℂ)*z := by
@@ -10509,9 +10516,9 @@ theorem phase_fderiv (k : V) (x : X) :
     (phaseArg k).hasFDerivAt
   convert h using 1
   ext v
-  simp only [ContinuousLinearMap.sum_apply, lift_apply, ContinuousLinearMap.comp_apply,
-    ContinuousLinearMap.restrictScalars_apply, ContinuousLinearMap.smulRight_apply,
-    ContinuousLinearMap.one_apply, smul_eq_mul, phase, phaseArg]
+  change (∑ j : Fin 3, lift j.succ.succ (phaseCoeff j k * phase k x)) v =
+    phaseArg k v * Complex.exp (phaseArg k x)
+  simp only [ContinuousLinearMap.sum_apply, lift_apply, phase, phaseArg]
   rw [Finset.sum_mul]
   apply Finset.sum_congr rfl
   intro j _
@@ -10557,18 +10564,29 @@ theorem mixed_entry_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificat
     HasFDerivAt (fun y : X => mixedAmplitude G r q (y 0) (y 1) ‖k‖ i j)
       (lift 0 (mixedAmplitude G (r+1) q (x 0) (x 1) ‖k‖ i j) +
        lift 1 (mixedAmplitude G r (q+1) (x 0) (x 1) ‖k‖ i j)) x := by
-  let L : ℝ → Mat := fun t => FHTNTime.B M ‖k‖ r t * G.selection.flow.U ‖k‖ t 0
-  let R : ℝ → Mat := fun s => FHTNTime.B M ‖k‖ q s * G.selection.flow.U ‖k‖ s 0
-  let D : Mat := selected G ‖k‖ - reference G ‖k‖
-  have hL := (FHTNTime.differentiated_propagator_step hM G.selection.flow ‖k‖ 0 r (x 0)).hasFDerivAt.comp x (coord 0).hasFDerivAt
-  have hR := (FHTNTime.differentiated_propagator_step hM G.selection.flow ‖k‖ 0 q (x 1)).hasFDerivAt.comp x (coord 1).hasFDerivAt
-  have h := (FHTDiracFlow.entryCLM i j).hasFDerivAt.comp x ((hL.mul_const D).mul hR.star)
+  let L : ℝ → Mat := fun t => (FHTNTime.B M ‖k‖ r t * G.selection.flow.U ‖k‖ t 0) *
+    (selected G ‖k‖ - reference G ‖k‖)
+  let R : ℝ → Mat := fun t => star (FHTNTime.B M ‖k‖ q t * G.selection.flow.U ‖k‖ t 0)
+  let L' : Mat := (FHTNTime.B M ‖k‖ (r+1) (x 0) * G.selection.flow.U ‖k‖ (x 0) 0) *
+    (selected G ‖k‖ - reference G ‖k‖)
+  let R' : Mat := star (FHTNTime.B M ‖k‖ (q+1) (x 1) * G.selection.flow.U ‖k‖ (x 1) 0)
+  have hL : HasDerivAt L L' (x 0) :=
+    (FHTNTime.differentiated_propagator_step hM G.selection.flow ‖k‖ 0 r (x 0)).mul_const _
+  have hR : HasDerivAt R R' (x 1) :=
+    (FHTNTime.differentiated_propagator_step hM G.selection.flow ‖k‖ 0 q (x 1)).star
+  have hLc := hL.hasFDerivAt.comp x (coord 0).hasFDerivAt
+  have hRc := hR.hasFDerivAt.comp x (coord 1).hasFDerivAt
+  have h := (FHTDiracFlow.entryCLM i j).hasFDerivAt.comp x (hLc.mul' hRc)
   convert h using 1
   ext v
-  simp only [ContinuousLinearMap.add_apply,lift_apply,ContinuousLinearMap.comp_apply,
-    ContinuousLinearMap.smulRight_apply,coord,ContinuousLinearMap.proj_apply,
-    FHTDiracFlow.entryCLM,mixedAmplitude,D]
-  simp [smul_mul_assoc,mul_smul_comm,star_smul,Matrix.add_apply,Matrix.smul_apply,Algebra.smul_def]
+  change (lift 0 (mixedAmplitude G (r+1) q (x 0) (x 1) ‖k‖ i j) +
+    lift 1 (mixedAmplitude G r (q+1) (x 0) (x 1) ‖k‖ i j)) v =
+    (L (x 0) * (v 1 • R') + (v 0 • L') * R (x 1)) i j
+  rw [ContinuousLinearMap.add_apply, lift_apply, lift_apply, mul_smul_comm, smul_mul_assoc,
+    Matrix.add_apply, Matrix.smul_apply, Matrix.smul_apply]
+  change (↑(v 0) : ℂ) * (L' * R (x 1)) i j + (↑(v 1) : ℂ) * (L (x 0) * R') i j =
+    (↑(v 1) : ℂ) * (L (x 0) * R') i j + (↑(v 0) : ℂ) * (L' * R (x 1)) i j
+  exact add_comm _ _
 
 def integrand {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (r q : ℕ) (w : Weight) (i j : Fin 2) (x : X) (k : V) : ℂ :=
@@ -10631,7 +10649,7 @@ theorem integrand_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate 
   ext v
   simp only [Fin.sum_univ_succ,ContinuousLinearMap.add_apply,ContinuousLinearMap.sum_apply,
     lift_apply,nextIntegrand,next,Fin.cases_zero,Fin.cases_succ,integrand,spatialWeight]
-  simp [Fin.sum_univ_three,smul_eq_mul, mul_add,add_mul]
+  simp only [lift_apply,smul_eq_mul]
   ring
 
 -- All partial derivatives are dominated by a finite sum of integrable
@@ -10664,8 +10682,8 @@ theorem differentiate_under_integral {M : ℝ → ℝ} {T τ : ℝ} (G : General
       _ ≤ _ := Finset.sum_le_sum (fun a _ =>
         ((lift a).le_opNorm _).trans (mul_le_mul_of_nonneg_left (hbB a y k) (norm_nonneg _)))
   have hd := hasFDerivAt_integral_of_dominated_of_fderiv_le (μ := (volume : Measure V))
-    (F := F) (F' := F') (s := Set.univ) (x₀ := x) (bound := bound)
-    (by simp) (Filter.Eventually.of_forall (fun y =>
+    (F := F) (F' := F') (ε := 1) (x₀ := x) (bound := bound)
+    (by norm_num) (Filter.Eventually.of_forall (fun y =>
       (integrand_measurable G r q w i j y).aestronglyMeasurable))
     (integrand_integrable G hM hT hp r q w i j x) (hFI x).aestronglyMeasurable
     (Filter.Eventually.of_forall (fun k y _ => hnorm y k)) hbound
@@ -10730,7 +10748,17 @@ theorem two_point_joint_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   have hpb : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) pullback := by
     apply contDiff_pi.mpr
     intro a
-    fin_cases a <;> simp [pullback,Fin.cases_zero,Fin.cases_succ] <;> fun_prop
+    refine Fin.cases ?_ ?_ a
+    · change ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun p : Event × Event => p.1.1)
+      fun_prop
+    · intro b
+      refine Fin.cases ?_ ?_ b
+      · change ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun p : Event × Event => p.2.1)
+        fun_prop
+      · intro j
+        change ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+          (fun p : Event × Event => p.1.2 j - p.2.2 j)
+        fun_prop
   exact contDiff_const.smul ((joint_spacetime_smooth G hM hT hp i j 0 0 w).comp hpb)
 
 end FHTNSpacetime
