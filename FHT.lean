@@ -9930,3 +9930,517 @@ end FHTMRegularity
 #print axioms FHTMRegularity.amplitude_measurable
 #print axioms FHTMRegularity.amplitude_entry_moments
 #print axioms FHTMRegularity.amplitude_spatial_smooth
+
+namespace FHTNTime
+open FHTLSeries FHTDiracFlow
+open FHTLDifferentialPolynomial (massJet massJet_smooth)
+open FHTLSymbol (repeatDeriv)
+open scoped Matrix.Norms.L2Operator
+
+-- Ordered expressions are essential: the matrix factors do not commute.
+-- A jet represents the actual time derivative of the Dirac generator.
+inductive Expr where
+  | zero : Expr
+  | one : Expr
+  | jet : ℕ → Expr
+  | add : Expr → Expr → Expr
+  | mul : Expr → Expr → Expr
+
+def jetEval (M : ℝ → ℝ) (k : ℝ) : ℕ → ℝ → Mat
+  | 0 => fun t => generator k (M t)
+  | n+1 => fun t => massJet M (n+1) t • generator 0 1
+
+def eval (M : ℝ → ℝ) (k : ℝ) : Expr → ℝ → Mat
+  | .zero => fun _ => 0
+  | .one => fun _ => 1
+  | .jet j => jetEval M k j
+  | .add p q => fun t => eval M k p t + eval M k q t
+  | .mul p q => fun t => eval M k p t * eval M k q t
+
+def diff : Expr → Expr
+  | .zero => .zero
+  | .one => .zero
+  | .jet j => .jet (j+1)
+  | .add p q => .add (diff p) (diff q)
+  | .mul p q => .add (.mul (diff p) q) (.mul p (diff q))
+
+def degree : Expr → ℕ
+  | .zero => 0
+  | .one => 0
+  | .jet _ => 1
+  | .add p q => max (degree p) (degree q)
+  | .mul p q => degree p + degree q
+
+def word : ℕ → Expr
+  | 0 => .one
+  | n+1 => .add (diff (word n)) (.mul (word n) (.jet 0))
+
+def B (M : ℝ → ℝ) (k : ℝ) (n : ℕ) : ℝ → Mat := eval M k (word n)
+
+theorem jet_derivative (M : ℝ → ℝ) (hM : Smooth M) (k : ℝ) (j : ℕ) (t : ℝ) :
+    HasDerivAt (jetEval M k j) (jetEval M k (j+1) t) t := by
+  cases j with
+  | zero =>
+    have he : jetEval M k 0 = (fun u => k • generator 1 0 + M u • generator 0 1) :=
+      funext (fun u => generator_linear k (M u))
+    rw [he]
+    simpa only [jetEval,massJet,zero_add] using
+      (hasDerivAt_const t (k • generator 1 0)).add
+        (((hM.differentiable (by simp) t).hasDerivAt).smul_const (generator 0 1))
+  | succ j =>
+    exact ((massJet_smooth M hM (j+1)).differentiable (by simp) t).hasDerivAt.smul_const (generator 0 1)
+
+theorem eval_derivative (M : ℝ → ℝ) (hM : Smooth M) (k : ℝ) (p : Expr) (t : ℝ) :
+    HasDerivAt (eval M k p) (eval M k (diff p) t) t := by
+  induction p with
+  | zero => exact hasDerivAt_const t (0:Mat)
+  | one => exact hasDerivAt_const t (1:Mat)
+  | jet j => exact jet_derivative M hM k j t
+  | add p q hp hq => exact hp.add hq
+  | mul p q hp hq => exact hp.mul hq
+
+theorem eval_smooth (M : ℝ → ℝ) (hM : Smooth M) (k : ℝ) (p : Expr) :
+    ContDiff ℝ FHTLSymbol.Order (eval M k p) := by
+  induction p with
+  | zero => exact contDiff_const
+  | one => exact contDiff_const
+  | jet j =>
+    cases j with
+    | zero =>
+      have he : eval M k (.jet 0) = (fun t => k • generator 1 0 + M t • generator 0 1) :=
+        funext (fun t => generator_linear k (M t))
+      rw [he]
+      exact contDiff_const.add (hM.smul contDiff_const)
+    | succ j => exact (massJet_smooth M hM (j+1)).smul contDiff_const
+  | add p q hp hq => exact hp.add hq
+  | mul p q hp hq => exact hp.mul hq
+
+theorem generator_all_derivatives (M : ℝ → ℝ) (hM : Smooth M) (k : ℝ) (j : ℕ) :
+    repeatDeriv (fun t => generator k (M t)) j = jetEval M k j := by
+  induction j with
+  | zero => rfl
+  | succ j ih =>
+    change deriv (repeatDeriv (fun t => generator k (M t)) j) = _
+    rw [ih]
+    funext t
+    exact (jet_derivative M hM k j t).deriv
+
+theorem diff_degree (p : Expr) : degree (diff p) ≤ degree p := by
+  induction p with
+  | zero => exact le_rfl
+  | one => exact le_rfl
+  | jet j => exact le_rfl
+  | add p q hp hq => exact max_le_max hp hq
+  | mul p q hp hq =>
+    change max (degree (diff p)+degree q) (degree p+degree (diff q)) ≤ degree p+degree q
+    exact max_le (Nat.add_le_add_right hp _) (Nat.add_le_add_left hq _)
+
+theorem word_degree (n : ℕ) : degree (word n) ≤ n := by
+  induction n with
+  | zero => exact le_rfl
+  | succ n ih =>
+    change max (degree (diff (word n))) (degree (word n)+1) ≤ n+1
+    exact max_le ((diff_degree _).trans (ih.trans (Nat.le_succ n))) (Nat.add_le_add_right ih 1)
+
+theorem coefficient_recurrence (M : ℝ → ℝ) (hM : Smooth M) (k : ℝ) (n : ℕ) (t : ℝ) :
+    B M k (n+1) t = deriv (B M k n) t + B M k n t * generator k (M t) := by
+  change eval M k (diff (word n)) t + eval M k (word n) t * generator k (M t) =
+    deriv (eval M k (word n)) t + eval M k (word n) t * generator k (M t)
+  rw [(eval_derivative M hM k (word n) t).deriv]
+
+theorem jet_periodic (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hp : Function.Periodic M T) (j : ℕ) :
+    Function.Periodic (massJet M j) T := by
+  induction j with
+  | zero => exact hp
+  | succ j ih => exact periodic_deriv (massJet_smooth M hM j) T ih
+
+theorem eval_periodic (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hp : Function.Periodic M T)
+    (k : ℝ) (p : Expr) : Function.Periodic (eval M k p) T := by
+  induction p with
+  | zero => intro t; rfl
+  | one => intro t; rfl
+  | jet j =>
+    intro t
+    cases j with
+    | zero => change generator k (M (t+T)) = generator k (M t); rw [hp t]
+    | succ j =>
+      change massJet M (j+1) (t+T) • generator 0 1 = massJet M (j+1) t • generator 0 1
+      rw [jet_periodic M hM T hp (j+1) t]
+  | add p q h1 h2 =>
+    intro t
+    change eval M k p (t+T)+eval M k q (t+T) = eval M k p t+eval M k q t
+    rw [h1 t,h2 t]
+  | mul p q h1 h2 =>
+    intro t
+    change eval M k p (t+T)*eval M k q (t+T) = eval M k p t*eval M k q t
+    rw [h1 t,h2 t]
+
+theorem eval_momentum_continuous (M : ℝ → ℝ) (t : ℝ) (p : Expr) :
+    Continuous (fun k => eval M k p t) := by
+  induction p with
+  | zero => exact continuous_const
+  | one => exact continuous_const
+  | jet j =>
+    cases j with
+    | zero =>
+      have he : (fun k => eval M k (.jet 0) t) =
+          (fun k : ℝ => k • generator 1 0 + M t • generator 0 1) :=
+        funext (fun k => generator_linear k (M t))
+      rw [he]
+      exact (continuous_id.smul continuous_const).add continuous_const
+    | succ j => exact continuous_const
+  | add p q hp hq => exact hp.add hq
+  | mul p q hp hq => exact hp.mul hq
+
+theorem jet_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T ≠ 0)
+    (hp : Function.Periodic M T) (j : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ‖jetEval M k j t‖ ≤ C*(1 + |k|) := by
+  cases j with
+  | zero =>
+    obtain ⟨D,hD,hb⟩ := FHTLReference.periodic_mass_bound M T hT hM.continuous hp
+    let a := ‖generator 1 0‖
+    let b := ‖generator 0 1‖
+    refine ⟨a+D*b,by dsimp [a,b]; positivity,?_⟩
+    intro k t
+    change ‖generator k (M t)‖ ≤ _
+    rw [generator_linear]
+    calc
+      _ ≤ ‖k • generator 1 0‖+‖M t • generator 0 1‖ := norm_add_le _ _
+      _ ≤ |k|*a+D*b := by
+        simp only [norm_smul,Real.norm_eq_abs,a,b]
+        exact add_le_add le_rfl (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg _))
+      _ ≤ (a+D*b)*(1 + |k|) := by
+        have ha : 0≤a := norm_nonneg _
+        have hb' : 0≤b := norm_nonneg _
+        nlinarith [mul_nonneg (mul_nonneg hD hb') (abs_nonneg k)]
+  | succ j =>
+    obtain ⟨D,hD,hb⟩ := FHTLReference.periodic_mass_bound (massJet M (j+1)) T hT
+      (massJet_smooth M hM (j+1)).continuous (jet_periodic M hM T hp (j+1))
+    refine ⟨D*‖generator 0 1‖,mul_nonneg hD (norm_nonneg _),?_⟩
+    intro k t
+    change ‖massJet M (j+1) t • generator 0 1‖ ≤ _
+    rw [norm_smul,Real.norm_eq_abs]
+    calc
+      _ ≤ D*‖generator 0 1‖ := mul_le_mul_of_nonneg_right (hb t) (norm_nonneg _)
+      _ ≤ _ := by nlinarith [mul_nonneg (mul_nonneg hD (norm_nonneg (generator 0 1))) (abs_nonneg k)]
+
+theorem pow_mono (x : ℝ) (hx : 1≤x) {a b : ℕ} (hab : a≤b) : x^a ≤ x^b := by
+  obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le hab
+  have h : ∀ n : ℕ, 1≤x^n := by
+    intro n
+    induction n with
+    | zero => simp
+    | succ n ih => rw [pow_succ]; nlinarith [mul_nonneg (sub_nonneg.mpr ih) (sub_nonneg.mpr hx)]
+  rw [pow_add]
+  simpa only [mul_one] using mul_le_mul_of_nonneg_left (h d) (pow_nonneg (by linarith : 0≤x) a)
+
+theorem eval_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T≠0)
+    (hp : Function.Periodic M T) (p : Expr) :
+    ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ‖eval M k p t‖≤C*(1 + |k|)^(degree p) := by
+  induction p with
+  | zero => exact ⟨0,le_rfl,fun k t => by simp [eval]⟩
+  | one => exact ⟨1,zero_le_one,fun k t => by simp [eval,degree]⟩
+  | jet j =>
+    obtain ⟨C,hC,h⟩ := jet_global_bound M hM T hT hp j
+    exact ⟨C,hC,fun k t => by simpa only [eval,degree,pow_one] using h k t⟩
+  | add p q ihp ihq =>
+    obtain ⟨C,hC,hp'⟩ := ihp
+    obtain ⟨D,hD,hq'⟩ := ihq
+    refine ⟨C+D,add_nonneg hC hD,?_⟩
+    intro k t
+    have hk : 1≤1 + |k| := by linarith [abs_nonneg k]
+    change ‖eval M k p t+eval M k q t‖≤(C+D)*(1 + |k|)^(max (degree p) (degree q))
+    calc
+      _ ≤ ‖eval M k p t‖+‖eval M k q t‖ := norm_add_le _ _
+      _ ≤ C*(1 + |k|)^(degree p)+D*(1 + |k|)^(degree q) := add_le_add (hp' k t) (hq' k t)
+      _ ≤ C*(1 + |k|)^(max (degree p) (degree q))+D*(1 + |k|)^(max (degree p) (degree q)) :=
+        add_le_add (mul_le_mul_of_nonneg_left (pow_mono _ hk (le_max_left _ _)) hC)
+          (mul_le_mul_of_nonneg_left (pow_mono _ hk (le_max_right _ _)) hD)
+      _ = _ := by ring
+  | mul p q ihp ihq =>
+    obtain ⟨C,hC,hp'⟩ := ihp
+    obtain ⟨D,hD,hq'⟩ := ihq
+    refine ⟨C*D,mul_nonneg hC hD,?_⟩
+    intro k t
+    change ‖eval M k p t*eval M k q t‖≤(C*D)*(1 + |k|)^(degree p+degree q)
+    calc
+      _ ≤ ‖eval M k p t‖*‖eval M k q t‖ := norm_mul_le _ _
+      _ ≤ (C*(1 + |k|)^(degree p))*(D*(1 + |k|)^(degree q)) :=
+        mul_le_mul (hp' k t) (hq' k t) (norm_nonneg _) (by positivity)
+      _ = _ := by rw [pow_add]; ring
+
+theorem coefficient_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T≠0)
+    (hp : Function.Periodic M T) (n : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ‖B M k n t‖≤C*(1 + |k|)^n := by
+  obtain ⟨C,hC,h⟩ := eval_global_bound M hM T hT hp (word n)
+  refine ⟨C,hC,fun k t => (h k t).trans ?_⟩
+  exact mul_le_mul_of_nonneg_left (pow_mono _ (by linarith [abs_nonneg k]) (word_degree n)) hC
+
+theorem propagator_all_derivatives {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M)
+    (F : FHTKClosure.FlowCertificate M T) (k s : ℝ) (n : ℕ) :
+    repeatDeriv (fun t => F.U k t s) n = fun t => B M k n t * F.U k t s := by
+  induction n with
+  | zero => funext t; change F.U k t s = 1*F.U k t s; rw [one_mul]
+  | succ n ih =>
+    change deriv (repeatDeriv (fun t => F.U k t s) n) = _
+    rw [ih]
+    funext t
+    have h := FHTTimeGrowth.time_derivative_step (fun u => F.U k u s) (B M k n)
+      (fun u => generator k (M u)) (eval M k (diff (word n))) t (F.ode k t s)
+      (eval_derivative M hM k (word n) t)
+    exact h.deriv
+
+theorem coefficient_smooth (M : ℝ → ℝ) (hM : Smooth M) (k : ℝ) (n : ℕ) :
+    ContDiff ℝ FHTLSymbol.Order (B M k n) := eval_smooth M hM k (word n)
+
+theorem coefficient_periodic (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hp : Function.Periodic M T)
+    (k : ℝ) (n : ℕ) : Function.Periodic (B M k n) T := eval_periodic M hM T hp k (word n)
+
+theorem differentiated_propagator_step {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M)
+    (F : FHTKClosure.FlowCertificate M T) (k s : ℝ) (n : ℕ) (t : ℝ) :
+    HasDerivAt (fun u => B M k n u * F.U k u s) (B M k (n+1) t * F.U k t s) t := by
+  exact FHTTimeGrowth.time_derivative_step (fun u => F.U k u s) (B M k n)
+      (fun u => generator k (M u)) (eval M k (diff (word n))) t (F.ode k t s)
+      (eval_derivative M hM k (word n) t)
+
+-- All orders of actual derivatives of the propagator have a uniform bound.
+theorem propagator_global_bound {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : T≠0)
+    (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ k t s : ℝ, ‖repeatDeriv (fun u => F.U k u s) n t‖≤C*(1 + |k|)^n := by
+  obtain ⟨C,hC,h⟩ := coefficient_global_bound M hM T hT hp n
+  refine ⟨C,hC,?_⟩
+  intro k t s
+  rw [propagator_all_derivatives hM F k s n]
+  calc
+    _ ≤ ‖B M k n t‖*‖F.U k t s‖ := norm_mul_le _ _
+    _ ≤ _ := by rw [unitary_norm_one _ (F.unitary k t s),mul_one]; exact h k t
+
+end FHTNTime
+
+#print axioms FHTNTime.jet_derivative
+#print axioms FHTNTime.eval_derivative
+#print axioms FHTNTime.diff_degree
+#print axioms FHTNTime.word_degree
+#print axioms FHTNTime.coefficient_recurrence
+#print axioms FHTNTime.jet_periodic
+#print axioms FHTNTime.eval_periodic
+#print axioms FHTNTime.eval_momentum_continuous
+#print axioms FHTNTime.jet_global_bound
+#print axioms FHTNTime.pow_mono
+#print axioms FHTNTime.eval_global_bound
+#print axioms FHTNTime.coefficient_global_bound
+#print axioms FHTNTime.propagator_all_derivatives
+#print axioms FHTNTime.propagator_global_bound
+#print axioms FHTNTime.eval_smooth
+#print axioms FHTNTime.generator_all_derivatives
+#print axioms FHTNTime.coefficient_smooth
+#print axioms FHTNTime.coefficient_periodic
+#print axioms FHTNTime.differentiated_propagator_step
+
+namespace FHTNMixed
+open FHTLSeries FHTLCompletion FHTMResonance FHTMContinuum FHTMRegularity
+open FHTNTime (B word eval_momentum_continuous differentiated_propagator_step coefficient_global_bound)
+open FHTLSymbol (repeatDeriv)
+open MeasureTheory Filter
+open scoped Matrix.Norms.L2Operator Topology
+
+local instance : MeasurableSpace FHTMResonance.Mat := borel FHTMResonance.Mat
+local instance : BorelSpace FHTMResonance.Mat := ⟨rfl⟩
+
+def mixedAmplitude {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (r q : ℕ) (t s k : ℝ) : FHTMResonance.Mat :=
+  (B M k r t * G.selection.flow.U k t 0) * (selected G k-reference G k) *
+    star (B M k q s * G.selection.flow.U k s 0)
+
+theorem mixed_zero {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s k : ℝ) :
+    mixedAmplitude G 0 0 t s k = amplitude G t s k := by
+  change (1 * G.selection.flow.U k t 0) * (selected G k-reference G k) *
+    star (1 * G.selection.flow.U k s 0) = amplitude G t s k
+  simp only [one_mul,amplitude]
+
+theorem mixed_factorization {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (r q : ℕ) (t s k : ℝ) :
+    mixedAmplitude G r q t s k = B M k r t * amplitude G t s k * star (B M k q s) := by
+  simp only [mixedAmplitude,amplitude,star_mul]
+  noncomm_ring
+
+theorem mixed_time_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (r q : ℕ) (t s k : ℝ) :
+    HasDerivAt (fun u => mixedAmplitude G r q u s k) (mixedAmplitude G (r+1) q t s k) t := by
+  exact ((differentiated_propagator_step hM G.selection.flow k 0 r t).mul_const
+    (selected G k-reference G k)).mul_const (star (B M k q s * G.selection.flow.U k s 0))
+
+theorem mixed_time_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (r q : ℕ) (t s k : ℝ) :
+    HasDerivAt (fun u => mixedAmplitude G r q t u k) (mixedAmplitude G r (q+1) t s k) s := by
+  have h := (differentiated_propagator_step hM G.selection.flow k 0 q s).star
+  simpa only [mixedAmplitude,zero_mul,zero_add] using
+    (hasDerivAt_const s ((B M k r t * G.selection.flow.U k t 0) * (selected G k-reference G k))).mul h
+
+-- Both orders of differentiation are proved through actual one-variable
+-- derivative identities. No differentiability in momentum is required.
+theorem amplitude_mixed_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (r q : ℕ) (t s k : ℝ) :
+    repeatDeriv (fun u => repeatDeriv (fun v => amplitude G u v k) q s) r t =
+      mixedAmplitude G r q t s k := by
+  have hs : ∀ (j : ℕ) (u : ℝ), repeatDeriv (fun v => amplitude G u v k) j =
+      fun v => mixedAmplitude G 0 j u v k := by
+    intro j
+    induction j with
+    | zero => intro u; funext v; exact (mixed_zero G u v k).symm
+    | succ j ih =>
+      intro u
+      change deriv (repeatDeriv (fun v => amplitude G u v k) j) = _
+      rw [ih u]
+      funext v
+      exact (mixed_time_right G hM 0 j u v k).deriv
+  have he : (fun u => repeatDeriv (fun v => amplitude G u v k) q s) =
+      fun u => mixedAmplitude G 0 q u s k := by
+    funext u
+    exact congrFun (hs q u) s
+  rw [he]
+  have ht : ∀ j : ℕ, repeatDeriv (fun u => mixedAmplitude G 0 q u s k) j =
+      fun u => mixedAmplitude G j q u s k := by
+    intro j
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      change deriv (repeatDeriv (fun u => mixedAmplitude G 0 q u s k) j) = _
+      rw [ih]
+      funext u
+      exact (mixed_time_left G hM j q u s k).deriv
+  exact congrFun (ht r) t
+
+theorem amplitude_mixed_derivative_reverse {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (r q : ℕ) (t s k : ℝ) :
+    repeatDeriv (fun v => repeatDeriv (fun u => amplitude G u v k) r t) q s =
+      mixedAmplitude G r q t s k := by
+  have ht : ∀ (j : ℕ) (v : ℝ), repeatDeriv (fun u => amplitude G u v k) j =
+      fun u => mixedAmplitude G j 0 u v k := by
+    intro j
+    induction j with
+    | zero => intro v; funext u; exact (mixed_zero G u v k).symm
+    | succ j ih =>
+      intro v
+      change deriv (repeatDeriv (fun u => amplitude G u v k) j) = _
+      rw [ih v]
+      funext u
+      exact (mixed_time_left G hM j 0 u v k).deriv
+  have he : (fun v => repeatDeriv (fun u => amplitude G u v k) r t) =
+      fun v => mixedAmplitude G r 0 t v k := by
+    funext v
+    exact congrFun (ht r v) t
+  rw [he]
+  have hs : ∀ j : ℕ, repeatDeriv (fun v => mixedAmplitude G r 0 t v k) j =
+      fun v => mixedAmplitude G r j t v k := by
+    intro j
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      change deriv (repeatDeriv (fun v => mixedAmplitude G r 0 t v k) j) = _
+      rw [ih]
+      funext v
+      exact (mixed_time_right G hM r j t v k).deriv
+  exact congrFun (hs q) s
+
+theorem amplitude_mixed_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (r q : ℕ) (t s : ℝ) : Measurable (mixedAmplitude G r q t s) := by
+  have h1 := (eval_momentum_continuous M t (word r)).measurable
+  have h2 := (eval_momentum_continuous M s (word q)).star.measurable
+  have ha := amplitude_measurable G t s
+  have he : mixedAmplitude G r q t s = fun k => B M k r t * amplitude G t s k * star (B M k q s) :=
+    funext (mixed_factorization G r q t s)
+  rw [he]
+  exact (h1.mul ha).mul h2
+
+theorem amplitude_mixed_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : T≠0) (hp : Function.Periodic M T) (r q : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ t s k : ℝ, ‖mixedAmplitude G r q t s k‖ ≤
+      C*(1 + |k|)^(r+q)*‖selected G k-reference G k‖ := by
+  obtain ⟨C,hC,hCr⟩ := coefficient_global_bound M hM T hT hp r
+  obtain ⟨D,hD,hDq⟩ := coefficient_global_bound M hM T hT hp q
+  refine ⟨C*D,mul_nonneg hC hD,?_⟩
+  intro t s k
+  rw [mixed_factorization]
+  calc
+    _ ≤ ‖B M k r t * amplitude G t s k‖ * ‖star (B M k q s)‖ := norm_mul_le _ _
+    _ ≤ (‖B M k r t‖ * ‖amplitude G t s k‖) * ‖B M k q s‖ := by
+      rw [norm_star]
+      exact mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
+    _ ≤ (C*(1 + |k|)^r*‖selected G k-reference G k‖)*(D*(1 + |k|)^q) := by
+      apply mul_le_mul _ (hDq k s) (norm_nonneg _) (by positivity)
+      exact mul_le_mul (hCr k t) (amplitude_norm_le G t s k) (norm_nonneg _) (by positivity)
+    _ = _ := by rw [pow_add]; ring
+
+-- Uniform in both times. This is the actual M546 measure and projector,
+-- with weight increased by the derivative order, not an assumed majorant.
+theorem amplitude_all_weighted_moments {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (r q m : ℕ) (t s : ℝ) :
+    Integrable (fun x : V => (1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖) volume := by
+  obtain ⟨C,hC,hbound⟩ := amplitude_mixed_bound G hM (ne_of_gt hT) hp r q
+  have hm := (amplitude_mixed_measurable G r q t s).comp (measurable_norm : Measurable (fun x : V => ‖x‖))
+  apply ((continuum_all_weights G hT (m+(r+q))).const_mul C).mono'
+    (((continuous_const.add continuous_norm).pow m).aestronglyMeasurable.mul hm.norm.aestronglyMeasurable)
+  filter_upwards with x
+  change ‖(1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖‖ ≤ C*weightedError G (m+(r+q)) x
+  have hn : 0≤(1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖ := by positivity
+  rw [Real.norm_eq_abs,abs_of_nonneg hn]
+  have hh := hbound t s ‖x‖
+  rw [abs_of_nonneg (norm_nonneg x)] at hh
+  unfold weightedError
+  calc
+    _ ≤ (1+‖x‖)^m*(C*(1+‖x‖)^(r+q)*‖selected G ‖x‖-reference G ‖x‖‖) :=
+      mul_le_mul_of_nonneg_left hh (by positivity)
+    _ = _ := by rw [pow_add (1+‖x‖) m (r+q)]; ring
+
+-- An explicit common integrable dominating function, independent of both
+-- times. It is the input for differentiation under the Fourier integral.
+theorem mixed_integrable_majorant {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (r q m : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ Integrable (fun x : V => C*weightedError G (m+(r+q)) x) volume ∧
+      ∀ (t s : ℝ) (x : V), (1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖ ≤
+        C*weightedError G (m+(r+q)) x := by
+  obtain ⟨C,hC,hbound⟩ := amplitude_mixed_bound G hM (ne_of_gt hT) hp r q
+  refine ⟨C,hC,(continuum_all_weights G hT (m+(r+q))).const_mul C,?_⟩
+  intro t s x
+  have hh := hbound t s ‖x‖
+  rw [abs_of_nonneg (norm_nonneg x)] at hh
+  unfold weightedError
+  calc
+    _ ≤ (1+‖x‖)^m*(C*(1+‖x‖)^(r+q)*‖selected G ‖x‖-reference G ‖x‖‖) :=
+      mul_le_mul_of_nonneg_left hh (by positivity)
+    _ = _ := by rw [pow_add (1+‖x‖) m (r+q)]; ring
+
+-- A single G is chosen before all derivative orders, weights and times.
+theorem time_mixed_certificate (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ)
+    (hT : 0<T) (hτ : 0<τ) (hp : Function.Periodic M T) :
+    ∃ G : GeneralCertificate M T τ,
+      (∀ (r q : ℕ) (t s k : ℝ),
+        repeatDeriv (fun u => repeatDeriv (fun v => amplitude G u v k) q s) r t =
+          mixedAmplitude G r q t s k) ∧
+      (∀ (r q : ℕ) (t s k : ℝ),
+        repeatDeriv (fun v => repeatDeriv (fun u => amplitude G u v k) r t) q s =
+          mixedAmplitude G r q t s k) ∧
+      (∀ r q : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ t s k : ℝ, ‖mixedAmplitude G r q t s k‖≤
+        C*(1 + |k|)^(r+q)*‖selected G k-reference G k‖) ∧
+      (∀ r q m : ℕ, ∀ t s : ℝ,
+        Integrable (fun x : V => (1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖) volume) := by
+  obtain ⟨G⟩ := general_analytic_completion M hM T τ hT hτ hp
+  exact ⟨G,fun r q t s k => amplitude_mixed_derivative G hM r q t s k,
+    fun r q t s k => amplitude_mixed_derivative_reverse G hM r q t s k,
+    fun r q => amplitude_mixed_bound G hM (ne_of_gt hT) hp r q,
+    fun r q m t s => amplitude_all_weighted_moments G hM hT hp r q m t s⟩
+
+end FHTNMixed
+
+#print axioms FHTNMixed.mixed_zero
+#print axioms FHTNMixed.mixed_factorization
+#print axioms FHTNMixed.mixed_time_left
+#print axioms FHTNMixed.mixed_time_right
+#print axioms FHTNMixed.amplitude_mixed_derivative
+#print axioms FHTNMixed.amplitude_mixed_derivative_reverse
+#print axioms FHTNMixed.amplitude_mixed_measurable
+#print axioms FHTNMixed.amplitude_mixed_bound
+#print axioms FHTNMixed.amplitude_all_weighted_moments
+#print axioms FHTNMixed.time_mixed_certificate
+#print axioms FHTNMixed.mixed_integrable_majorant
