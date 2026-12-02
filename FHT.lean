@@ -10647,9 +10647,10 @@ theorem integrand_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate 
   have h := ((phase_fderiv k x).const_mul (w.f k)).mul (mixed_entry_fderiv G hM r q i j k x)
   convert h using 1
   ext v
-  simp only [Fin.sum_univ_succ,ContinuousLinearMap.add_apply,ContinuousLinearMap.sum_apply,
-    lift_apply,nextIntegrand,next,Fin.cases_zero,Fin.cases_succ,integrand,spatialWeight]
-  try simp only [lift_apply,smul_eq_mul]
+  simp only [ContinuousLinearMap.smul_apply, ContinuousLinearMap.add_apply,
+    ContinuousLinearMap.sum_apply, lift_apply, smul_eq_mul]
+  simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, nextIntegrand, next,
+    Fin.cases_zero, Fin.cases_succ, integrand, spatialWeight]
   ring
 
 -- All partial derivatives are dominated by a finite sum of integrable
