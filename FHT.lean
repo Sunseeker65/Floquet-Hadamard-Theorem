@@ -1987,8 +1987,11 @@ theorem centre_count_shell (a b eta T K : ℝ) (hab : a ≤ b)
   have h1 : (b-a+4*eta)/Real.pi ≤ (2*T*K+2)/Real.pi :=
     div_le_div_of_nonneg_right (by linarith) Real.pi_pos.le
   have h2 : (2:ℝ)/Real.pi ≤ 2 := (div_le_iff₀ Real.pi_pos).2 (by linarith)
-  simp only [add_div] at h1 h
-  linarith
+  calc
+    _ ≤ (b-a+4*eta)/Real.pi+1 := h
+    _ ≤ (2*T*K+2)/Real.pi+1 := add_le_add h1 le_rfl
+    _ = 2*T*K/Real.pi+2/Real.pi+1 := by rw [add_div]
+    _ ≤ 2*T*K/Real.pi+3 := by linarith only [h2]
 
 end FHTPhaseCount
 
@@ -2049,9 +2052,10 @@ theorem time_derivative_step (U B A dB : ℝ → E) (t : ℝ)
     (hU : HasDerivAt U (A t*U t) t)
     (hB : HasDerivAt B (dB t) t) :
     HasDerivAt (fun x => B x*U x) ((dB t+B t*A t)*U t) t := by
-  convert hB.mul hU using 1 <;> (try simp only [Pi.mul_apply]) <;> noncomm_ring
+  convert hB.mul hU using 1 <;> noncomm_ring
 
 -- Explicit polynomial growth rule for the recursive coefficients.
+omit [NormedAlgebra ℝ E] in
 theorem coefficient_growth (B dB A : E) (C D F k : ℝ) (n : ℕ)
     (hk : 1 ≤ k) (hC : 0 ≤ C) (hD : 0 ≤ D) (hF : 0 ≤ F)
     (hb : ‖B‖ ≤ C*k^n) (hd : ‖dB‖ ≤ D*k^n) (ha : ‖A‖ ≤ F*k) :
