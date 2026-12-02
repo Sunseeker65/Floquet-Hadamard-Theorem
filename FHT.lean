@@ -5395,3 +5395,2484 @@ end FHTKClosure
 #print axioms FHTKClosure.termination_unique
 #print axioms FHTKClosure.level2_positive_zero_nu
 #print axioms FHTKClosure.forward_constants_unique
+
+
+/- Package L: Section 2 and the adiabatic part of Section 3 of V3.
+   The new declarations do not modify any K declaration. -/
+namespace FHTLSeries
+open Filter
+open scoped BigOperators Topology
+
+abbrev Coeff := (ℝ → ℝ) × (ℝ → ℝ) × (ℝ → ℝ)
+abbrev Smooth (f : ℝ → ℝ) := ContDiff ℝ ((⊤ : ENat) : WithTop ENat) f
+
+def dot (a b : Coeff) (t : ℝ) : ℝ :=
+  a.1 t*b.1 t + a.2.1 t*b.2.1 t + a.2.2 t*b.2.2 t
+
+-- Strong recursion, with both normalization indices strictly below n+1.
+def coeff (M : ℝ → ℝ) : (n : ℕ) → Coeff
+  | 0 => (fun _ => 0, fun _ => 0, fun _ => 1)
+  | n+1 =>
+    (fun t => (deriv (coeff M n).2.1 t + 2*M t*(coeff M n).2.2 t)/2,
+     fun t => -deriv (coeff M n).1 t/2,
+     fun t => -(∑ i : Fin n, dot (coeff M (i.val+1)) (coeff M (n-i.val)) t)/2)
+termination_by n => n
+decreasing_by all_goals omega
+
+def cx (M : ℝ → ℝ) (n : ℕ) := (coeff M n).1
+def cy (M : ℝ → ℝ) (n : ℕ) := (coeff M n).2.1
+def cz (M : ℝ → ℝ) (n : ℕ) := (coeff M n).2.2
+
+theorem initial (M : ℝ → ℝ) : cx M 0 = (fun _ => 0) ∧ cy M 0 = (fun _ => 0) ∧ cz M 0 = (fun _ => 1) := by
+  simp [cx,cy,cz,coeff]
+
+theorem recurrence (M : ℝ → ℝ) (n : ℕ) (t : ℝ) :
+    cx M (n+1) t = (deriv (cy M n) t+2*M t*cz M n t)/2 ∧
+    cy M (n+1) t = -deriv (cx M n) t/2 ∧
+    cz M (n+1) t = -(∑ i ∈ Finset.range n, dot (coeff M (i+1)) (coeff M (n-i)) t)/2 := by
+  have hx : cx M (n+1) t = (deriv (cy M n) t+2*M t*cz M n t)/2 := by
+    unfold cx cy cz
+    rw [coeff]
+  have hy : cy M (n+1) t = -deriv (cx M n) t/2 := by
+    unfold cx cy
+    rw [coeff]
+  refine ⟨hx,hy,?_⟩
+  unfold cz
+  rw [coeff]
+  change -(∑ i : Fin n, dot (coeff M (i.val+1)) (coeff M (n-i.val)) t)/2 = _
+  rw [Fin.sum_univ_eq_sum_range (fun i => dot (coeff M (i+1)) (coeff M (n-i)) t) n]
+
+theorem smooth_deriv {f : ℝ → ℝ} (h : Smooth f) : Smooth (deriv f) :=
+  (contDiff_infty_iff_deriv.mp h).2
+
+theorem smooth_sum {ι : Type*} (s : Finset ι) (f : ι → ℝ → ℝ)
+    (hf : ∀ i ∈ s, Smooth (f i)) : Smooth (fun t => ∑ i ∈ s, f i t) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using (contDiff_const : Smooth (fun _ : ℝ => (0:ℝ)))
+  | insert i s hi ih =>
+    have h1 := hf i (Finset.mem_insert_self i s)
+    have h2 := ih (fun j hj => hf j (Finset.mem_insert_of_mem hj))
+    simpa only [Finset.sum_insert hi] using h1.add h2
+
+theorem smooth_coeff (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    Smooth (cx M n) ∧ Smooth (cy M n) ∧ Smooth (cz M n) := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    cases n with
+    | zero =>
+      obtain ⟨hx,hy,hz⟩ := initial M
+      rw [hx,hy,hz]
+      exact ⟨contDiff_const,contDiff_const,contDiff_const⟩
+    | succ n =>
+      obtain ⟨hx,hy,hz⟩ := ih n (by omega)
+      have hd : Smooth (fun t => ∑ i ∈ Finset.range n,
+          dot (coeff M (i+1)) (coeff M (n-i)) t) := by
+        apply smooth_sum
+        intro i hi
+        have hi' := Finset.mem_range.mp hi
+        obtain ⟨a,b,c⟩ := ih (i+1) (by omega)
+        obtain ⟨d,e,f⟩ := ih (n-i) (by omega)
+        exact ((a.mul d).add (b.mul e)).add (c.mul f)
+      have e1 : cx M (n+1) = fun t => (deriv (cy M n) t+2*M t*cz M n t)/2 :=
+        funext (fun t => (recurrence M n t).1)
+      have e2 : cy M (n+1) = fun t => -deriv (cx M n) t/2 :=
+        funext (fun t => (recurrence M n t).2.1)
+      have e3 : cz M (n+1) = fun t => -(∑ i ∈ Finset.range n, dot (coeff M (i+1)) (coeff M (n-i)) t)/2 :=
+        funext (fun t => (recurrence M n t).2.2)
+      rw [e1,e2,e3]
+      exact ⟨((smooth_deriv hy).add ((contDiff_const.mul hM).mul hz)).div_const 2,
+        (smooth_deriv hx).neg.div_const 2,hd.neg.div_const 2⟩
+
+theorem periodic_deriv {f : ℝ → ℝ} (h : Smooth f) (T : ℝ)
+    (hp : Function.Periodic f T) : Function.Periodic (deriv f) T := by
+  exact FHTKClosure.derivative_periodic f (deriv f) T
+    (fun t => (h.differentiable (by simp) t).hasDerivAt) hp
+
+theorem periodic_coeff (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ)
+    (hp : Function.Periodic M T) (n : ℕ) :
+    Function.Periodic (cx M n) T ∧ Function.Periodic (cy M n) T ∧ Function.Periodic (cz M n) T := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    cases n with
+    | zero =>
+      obtain ⟨hx,hy,hz⟩ := initial M
+      rw [hx,hy,hz]
+      exact ⟨fun _ => rfl,fun _ => rfl,fun _ => rfl⟩
+    | succ n =>
+      obtain ⟨hx,hy,hz⟩ := ih n (by omega)
+      have dx := periodic_deriv (smooth_coeff M hM n).1 T hx
+      have dy := periodic_deriv (smooth_coeff M hM n).2.1 T hy
+      refine ⟨fun t => ?_,fun t => ?_,fun t => ?_⟩
+      · rw [(recurrence M n (t+T)).1,(recurrence M n t).1,dy t,hp t,hz t]
+      · rw [(recurrence M n (t+T)).2.1,(recurrence M n t).2.1,dx t]
+      · rw [(recurrence M n (t+T)).2.2,(recurrence M n t).2.2]
+        apply congrArg (fun s : ℝ => -s/2)
+        apply Finset.sum_congr rfl
+        intro i hi
+        have hi' := Finset.mem_range.mp hi
+        obtain ⟨a,b,c⟩ := ih (i+1) (by omega)
+        obtain ⟨d,e,f⟩ := ih (n-i) (by omega)
+        change cx M (i+1) (t+T)*cx M (n-i) (t+T)+cy M (i+1) (t+T)*cy M (n-i) (t+T)+cz M (i+1) (t+T)*cz M (n-i) (t+T) = _
+        change _ = cx M (i+1) t*cx M (n-i) t+cy M (i+1) t*cy M (n-i) t+cz M (i+1) t*cz M (n-i) t
+        rw [a t,b t,c t,d t,e t,f t]
+
+-- Full norm convolution, including the two endpoints of the coefficient.
+def normCoeff (M : ℝ → ℝ) (j : ℕ) (t : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range (j+1), dot (coeff M i) (coeff M (j-i)) t
+
+theorem normCoeff_zero (M : ℝ → ℝ) (t : ℝ) : normCoeff M 0 t = 1 := by
+  obtain ⟨hx,hy,hz⟩ := initial M
+  simp only [normCoeff,Finset.sum_range_one,Nat.sub_zero,dot]
+  change cx M 0 t*cx M 0 t+cy M 0 t*cy M 0 t+cz M 0 t*cz M 0 t=1
+  rw [hx,hy,hz]
+  norm_num
+
+theorem normCoeff_succ (M : ℝ → ℝ) (j : ℕ) (t : ℝ) : normCoeff M (j+1) t = 0 := by
+  obtain ⟨hx,hy,hz⟩ := initial M
+  have he (i : ℕ) : dot (coeff M 0) (coeff M i) t = cz M i t := by
+    change cx M 0 t*cx M i t+cy M 0 t*cy M i t+cz M 0 t*cz M i t=cz M i t
+    rw [hx,hy,hz]
+    ring
+  have he' (i : ℕ) : dot (coeff M i) (coeff M 0) t = cz M i t := by
+    change cx M i t*cx M 0 t+cy M i t*cy M 0 t+cz M i t*cz M 0 t=cz M i t
+    rw [hx,hy,hz]
+    ring
+  unfold normCoeff
+  rw [Finset.sum_range_succ',Finset.sum_range_succ]
+  simp only [Nat.sub_zero,Nat.sub_self,he,he']
+  have hsum : (∑ i ∈ Finset.range j, dot (coeff M (i+1)) (coeff M (j+1-(i+1))) t) =
+      ∑ i ∈ Finset.range j, dot (coeff M (i+1)) (coeff M (j-i)) t := by
+    apply Finset.sum_congr rfl
+    intro i hi
+    rw [show j+1-(i+1)=j-i by omega]
+  rw [hsum]
+  linarith [(recurrence M j t).2.2]
+
+-- A scalar convolution is unchanged by reflection of its indices.
+theorem reflect (f : ℕ → ℝ) (j : ℕ) :
+    (∑ i ∈ Finset.range (j+1), f (j-i)) = ∑ i ∈ Finset.range (j+1), f i := by
+  simpa only [Nat.add_sub_cancel] using Finset.sum_range_reflect f (j+1)
+
+def dotD (a b : Coeff) (t : ℝ) : ℝ :=
+  a.1 t*deriv b.1 t + a.2.1 t*deriv b.2.1 t + a.2.2 t*deriv b.2.2 t
+
+theorem dot_derivative (a b : Coeff) (t : ℝ)
+    (ha : Smooth a.1 ∧ Smooth a.2.1 ∧ Smooth a.2.2)
+    (hb : Smooth b.1 ∧ Smooth b.2.1 ∧ Smooth b.2.2) :
+    HasDerivAt (dot a b) (dotD a b t+dotD b a t) t := by
+  have h1 := ((ha.1.differentiable (by simp) t).hasDerivAt.mul ((hb.1.differentiable (by simp) t).hasDerivAt))
+  have h2 := ((ha.2.1.differentiable (by simp) t).hasDerivAt.mul ((hb.2.1.differentiable (by simp) t).hasDerivAt))
+  have h3 := ((ha.2.2.differentiable (by simp) t).hasDerivAt.mul ((hb.2.2.differentiable (by simp) t).hasDerivAt))
+  convert (h1.add h2).add h3 using 1 <;> (try dsimp [dot,dotD]) <;> ring
+
+theorem normCoeff_derivative (M : ℝ → ℝ) (hM : Smooth M) (j : ℕ) (t : ℝ) :
+    (∑ i ∈ Finset.range (j+1), dotD (coeff M i) (coeff M (j-i)) t) = 0 := by
+  have hf : normCoeff M j = (fun _ => if j=0 then 1 else 0) := by
+    funext u
+    cases j with
+    | zero => simpa using normCoeff_zero M u
+    | succ j => simpa using normCoeff_succ M j u
+  have hs := HasDerivAt.sum (u := Finset.range (j+1)) (fun i _ =>
+    dot_derivative (coeff M i) (coeff M (j-i)) t (smooth_coeff M hM i) (smooth_coeff M hM (j-i)))
+  have hfun : (∑ i ∈ Finset.range (j+1), dot (coeff M i) (coeff M (j-i))) = normCoeff M j := by
+    funext u
+    simp only [Finset.sum_apply,normCoeff]
+  rw [hfun,hf] at hs
+  have hd := hs.unique (hasDerivAt_const t (if j=0 then (1:ℝ) else 0))
+  have hr : (∑ i ∈ Finset.range (j+1), dotD (coeff M (j-i)) (coeff M i) t) =
+      ∑ i ∈ Finset.range (j+1), dotD (coeff M i) (coeff M (j-i)) t := by
+    calc
+      _ = ∑ i ∈ Finset.range (j+1), (fun l => dotD (coeff M l) (coeff M (j-l)) t) (j-i) := by
+        apply Finset.sum_congr rfl
+        intro i hi
+        have hi' := Finset.mem_range.mp hi
+        rw [show j-(j-i)=i by omega]
+      _ = _ := reflect _ j
+  rw [Finset.sum_add_distrib,hr] at hd
+  linarith
+
+-- The cross terms in the coefficient convolution cancel by reflection.
+theorem antisymmetric_sum (x y : ℕ → ℝ) (j : ℕ) :
+    (∑ i ∈ Finset.range (j+1), (x i*y (j-i)-y i*x (j-i)))=0 := by
+  have h : (∑ i ∈ Finset.range (j+1), y i*x (j-i)) = ∑ i ∈ Finset.range (j+1), x i*y (j-i) := by
+    calc
+      _ = ∑ i ∈ Finset.range (j+1), (fun l => x l*y (j-l)) (j-i) := by
+        apply Finset.sum_congr rfl
+        intro i hi
+        have hi' := Finset.mem_range.mp hi
+        rw [show j-(j-i)=i by omega]
+        ring
+      _ = _ := reflect _ j
+  rw [Finset.sum_sub_distrib,h,sub_self]
+
+theorem shifted_antisymmetric_sum (x y : ℕ → ℝ) (j : ℕ)
+    (hx : x 0=0) (hy : y 0=0) :
+    (∑ i ∈ Finset.range (j+1), (x i*y (j-i+1)-y i*x (j-i+1)))=0 := by
+  have h := antisymmetric_sum x y (j+1)
+  rw [Finset.sum_range_succ] at h
+  simp only [Nat.sub_self,hx,hy,mul_zero,sub_zero,add_zero] at h
+  have he : (∑ i ∈ Finset.range (j+1), (x i*y (j-i+1)-y i*x (j-i+1))) =
+      ∑ i ∈ Finset.range (j+1), (x i*y (j+1-i)-y i*x (j+1-i)) := by
+    apply Finset.sum_congr rfl
+    intro i hi
+    have hi' := Finset.mem_range.mp hi
+    rw [show j-i+1=j+1-i by omega]
+  exact he.trans h
+
+-- The formerly assumed longitudinal compatibility is now derived at every order.
+theorem longitudinal (M : ℝ → ℝ) (hM : Smooth M) (j : ℕ) (t : ℝ) :
+    deriv (cz M j) t - 2*M t*cy M j t = 0 := by
+  let x := fun i => cx M i t
+  let y := fun i => cy M i t
+  let z := fun i => cz M i t
+  let dx := fun i => deriv (cx M i) t
+  let dy := fun i => deriv (cy M i) t
+  let dz := fun i => deriv (cz M i) t
+  obtain ⟨hx0,hy0,hz0⟩ := initial M
+  have hx : x 0=0 := congrFun hx0 t
+  have hy : y 0=0 := congrFun hy0 t
+  have hz : z 0=1 := congrFun hz0 t
+  have ht (i : ℕ) : x (i+1)=(dy i+2*M t*z i)/2 ∧ y (i+1)=-dx i/2 :=
+    ⟨(recurrence M i t).1,(recurrence M i t).2.1⟩
+  have hc (i : ℕ) : (∑ l ∈ Finset.range (i+1),
+      (x l*(dx (i-l)+2*y (i-l+1)) + y l*(dy (i-l)+2*M t*z (i-l)-2*x (i-l+1)) +
+       z l*(dz (i-l)-2*M t*y (i-l))))=0 := by
+    have hd : (∑ l ∈ Finset.range (i+1), (x l*dx (i-l)+y l*dy (i-l)+z l*dz (i-l)))=0 :=
+      normCoeff_derivative M hM i t
+    have h1 := shifted_antisymmetric_sum x y i hx hy
+    have h2 := antisymmetric_sum y z i
+    calc
+      _ = (∑ l ∈ Finset.range (i+1), (x l*dx (i-l)+y l*dy (i-l)+z l*dz (i-l))) +
+          2*(∑ l ∈ Finset.range (i+1), (x l*y (i-l+1)-y l*x (i-l+1))) +
+          (2*M t)*(∑ l ∈ Finset.range (i+1), (y l*z (i-l)-z l*y (i-l))) := by
+        rw [Finset.mul_sum,Finset.mul_sum,← Finset.sum_add_distrib,← Finset.sum_add_distrib]
+        apply Finset.sum_congr rfl
+        intro l hl
+        ring
+      _ = 0 := by rw [hd,h1,h2]; ring
+  change dz j-2*M t*y j=0
+  induction j using Nat.strong_induction_on with
+  | h j ih =>
+    exact (FHTAdiabatic.all_components_at_order (M t) x y z dx dy dz j hx hy hz
+      (fun i _ => ht i) ih (hc j)).2.2
+
+-- Locality: all coefficients depend only on the local germ of M.  This
+-- is the ingredient needed at the switch-on and matching slices.
+theorem germ_deriv {f g : ℝ → ℝ} (t : ℝ) (h : f =ᶠ[𝓝 t] g) :
+    deriv f =ᶠ[𝓝 t] deriv g := by
+  exact h.deriv
+
+theorem germ_coeff (M L : ℝ → ℝ) (t : ℝ) (h : M =ᶠ[𝓝 t] L) (n : ℕ) :
+    cx M n =ᶠ[𝓝 t] cx L n ∧ cy M n =ᶠ[𝓝 t] cy L n ∧ cz M n =ᶠ[𝓝 t] cz L n := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    cases n with
+    | zero =>
+      obtain ⟨a,b,c⟩ := initial M
+      obtain ⟨d,e,f⟩ := initial L
+      rw [a,b,c,d,e,f]
+      exact ⟨Filter.EventuallyEq.rfl,Filter.EventuallyEq.rfl,Filter.EventuallyEq.rfl⟩
+    | succ n =>
+      obtain ⟨a,b,c⟩ := ih n (by omega)
+      have da := germ_deriv t a
+      have db := germ_deriv t b
+      have hs : ∀ᶠ u in 𝓝 t, ∀ i ∈ Finset.range n,
+          cx M (i+1) u=cx L (i+1) u ∧ cy M (i+1) u=cy L (i+1) u ∧ cz M (i+1) u=cz L (i+1) u ∧
+          cx M (n-i) u=cx L (n-i) u ∧ cy M (n-i) u=cy L (n-i) u ∧ cz M (n-i) u=cz L (n-i) u := by
+        apply (Filter.eventually_all_finset (s := Finset.range n)).2
+        intro i hi
+        have hi' := Finset.mem_range.mp hi
+        obtain ⟨a,b,c⟩ := ih (i+1) (by omega)
+        obtain ⟨d,e,f⟩ := ih (n-i) (by omega)
+        filter_upwards [a,b,c,d,e,f] with u ha hb hc hd he hf
+        exact ⟨ha,hb,hc,hd,he,hf⟩
+      refine ⟨?_,?_,?_⟩
+      · filter_upwards [db,h,c] with u hu hm hz
+        rw [(recurrence M n u).1,(recurrence L n u).1,hu,hm,hz]
+      · filter_upwards [da] with u hu
+        rw [(recurrence M n u).2.1,(recurrence L n u).2.1,hu]
+      · filter_upwards [hs] with u hu
+        rw [(recurrence M n u).2.2,(recurrence L n u).2.2]
+        apply congrArg (fun s : ℝ => -s/2)
+        apply Finset.sum_congr rfl
+        intro i hi
+        obtain ⟨a,b,c,d,e,f⟩ := hu i hi
+        change cx M (i+1) u*cx M (n-i) u+cy M (i+1) u*cy M (n-i) u+cz M (i+1) u*cz M (n-i) u = _
+        change _ = cx L (i+1) u*cx L (n-i) u+cy L (i+1) u*cy L (n-i) u+cz L (i+1) u*cz L (n-i) u
+        rw [a,b,c,d,e,f]
+
+end FHTLSeries
+
+namespace FHTLFinite
+open FHTLSeries
+open scoped BigOperators Topology Matrix.Norms.L2Operator
+open Filter Set MeasureTheory
+
+-- Finite inverse-momentum sum; N denotes the largest retained exponent.
+def series (z : ℝ) (a : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n+1 => series z a n + a n*z^n
+
+theorem series_derivative (z : ℝ) (a : ℕ → ℝ → ℝ) (n : ℕ) (t : ℝ)
+    (h : ∀ j, Differentiable ℝ (a j)) :
+    HasDerivAt (fun u => series z (fun j => a j u) n)
+      (series z (fun j => deriv (a j) t) n) t := by
+  induction n with
+  | zero => simpa only [series] using (hasDerivAt_const t (0:ℝ))
+  | succ n ih => simpa only [series] using ih.add (((h n t).hasDerivAt).mul_const (z^n))
+
+theorem series_add (z : ℝ) (a b : ℕ → ℝ) (n : ℕ) :
+    series z (fun j => a j+b j) n=series z a n+series z b n := by
+  induction n with
+  | zero => simp [series]
+  | succ n ih => simp only [series,ih]; ring
+
+theorem series_scale (z c : ℝ) (a : ℕ → ℝ) (n : ℕ) :
+    series z (fun j => c*a j) n=c*series z a n := by
+  induction n with
+  | zero => simp [series]
+  | succ n ih => simp only [series,ih]; ring
+
+theorem series_congr (z : ℝ) (a b : ℕ → ℝ) (n : ℕ)
+    (h : ∀ j, j<n → a j=b j) : series z a n=series z b n := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [series, h n (by omega), ih (fun j hj => h j (by omega))]
+
+theorem series_zero (z : ℝ) (n : ℕ) : series z (fun _ => 0) n=0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp [series,ih]
+
+theorem series_shift (z : ℝ) (a : ℕ → ℝ) (n : ℕ) :
+    series z a (n+1)=a 0+z*series z (fun j => a (j+1)) n := by
+  induction n with
+  | zero => simp [series]
+  | succ n ih => simp only [series,ih,pow_succ]; ring
+
+theorem transverse_tail (z : ℝ) (a b : ℕ → ℝ) (n : ℕ)
+    (hb : b 0=0) (h : ∀ j, a j+b (j+1)=0) :
+    z*series z a n+series z b n= -b n*z^n := by
+  induction n with
+  | zero => simp [series,hb]
+  | succ n ih =>
+    simp only [series,pow_succ]
+    linear_combination ih + (z^n*z)*(h n)
+
+theorem transverse_residual (z : ℝ) (a b : ℕ → ℝ) (n : ℕ)
+    (hb : b 0=0) (h : ∀ j, a j+b (j+1)=0) :
+    z*series z a (n+1)+series z b (n+1)=a n*z^(n+1) := by
+  have hh := transverse_tail z a b n hb h
+  simp only [series,pow_succ]
+  linear_combination hh
+
+-- Actual polynomials in reciprocal momentum, including their derivatives.
+def sx (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := series z (fun i => cx M i t) (n+1)
+def sy (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := series z (fun i => cy M i t) (n+1)
+def sz (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := series z (fun i => cz M i t) (n+1)
+def dx (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := series z (fun i => deriv (cx M i) t) (n+1)
+def dy (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := series z (fun i => deriv (cy M i) t) (n+1)
+def dz (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := series z (fun i => deriv (cz M i) t) (n+1)
+
+theorem raw_derivative (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (z t : ℝ) :
+    HasDerivAt (sx M n z) (dx M n z t) t ∧ HasDerivAt (sy M n z) (dy M n z t) t ∧
+    HasDerivAt (sz M n z) (dz M n z t) t := by
+  exact ⟨series_derivative z (cx M) _ t (fun i => (smooth_coeff M hM i).1.differentiable (by simp)),
+    series_derivative z (cy M) _ t (fun i => (smooth_coeff M hM i).2.1.differentiable (by simp)),
+    series_derivative z (cz M) _ t (fun i => (smooth_coeff M hM i).2.2.differentiable (by simp))⟩
+
+theorem raw_periodic (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hp : Function.Periodic M T)
+    (n : ℕ) (z : ℝ) : Function.Periodic (sx M n z) T ∧ Function.Periodic (sy M n z) T ∧ Function.Periodic (sz M n z) T := by
+  exact ⟨fun t => series_congr _ _ _ _ (fun i _ => (periodic_coeff M hM T hp i).1 t),
+    fun t => series_congr _ _ _ _ (fun i _ => (periodic_coeff M hM T hp i).2.1 t),
+    fun t => series_congr _ _ _ _ (fun i _ => (periodic_coeff M hM T hp i).2.2 t)⟩
+
+theorem raw_at_zero (M : ℝ → ℝ) (n : ℕ) (t : ℝ) :
+    sx M n 0 t=0 ∧ sy M n 0 t=0 ∧ sz M n 0 t=1 := by
+  obtain ⟨hx,hy,hz⟩ := initial M
+  simp [sx,sy,sz,series_shift,hx,hy,hz]
+
+theorem raw_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ) (hk : k ≠ 0) :
+    dx M n k⁻¹ t+2*k*sy M n k⁻¹ t = (k⁻¹)^n*deriv (cx M n) t ∧
+    dy M n k⁻¹ t-2*k*sx M n k⁻¹ t+2*M t*sz M n k⁻¹ t =
+      (k⁻¹)^n*(deriv (cy M n) t+2*M t*cz M n t) ∧
+    dz M n k⁻¹ t-2*M t*sy M n k⁻¹ t=0 := by
+  obtain ⟨hx,hy,hz⟩ := initial M
+  have h1 := transverse_residual k⁻¹ (fun i => deriv (cx M i) t) (fun i => 2*cy M i t) n
+    (by rw [hy]; ring) (fun i => by linarith [(recurrence M i t).2.1])
+  rw [series_scale] at h1
+  change k⁻¹*dx M n k⁻¹ t+2*sy M n k⁻¹ t=deriv (cx M n) t*(k⁻¹)^(n+1) at h1
+  have h2 := transverse_residual k⁻¹ (fun i => deriv (cy M i) t+2*M t*cz M i t) (fun i => (-2)*cx M i t) n
+    (by rw [hx]; ring) (fun i => by linarith [(recurrence M i t).1])
+  rw [series_add,series_scale,series_scale] at h2
+  change k⁻¹*(dy M n k⁻¹ t+2*M t*sz M n k⁻¹ t)+(-2)*sx M n k⁻¹ t =
+    (deriv (cy M n) t+2*M t*cz M n t)*(k⁻¹)^(n+1) at h2
+  rw [pow_succ] at h1 h2
+  have h3 : dz M n k⁻¹ t = 2*M t*sy M n k⁻¹ t := by
+    unfold dz sy
+    rw [← series_scale]
+    apply series_congr
+    intro i hi
+    linarith [longitudinal M hM i t]
+  refine ⟨?_,?_,by linarith⟩
+  · calc
+      _ = k*(k⁻¹*dx M n k⁻¹ t+2*sy M n k⁻¹ t) := by field_simp [hk] <;> ring
+      _ = k*(deriv (cx M n) t*((k⁻¹)^n*k⁻¹)) := by rw [h1]
+      _ = _ := by field_simp [hk] <;> ring
+  · calc
+      _ = k*(k⁻¹*(dy M n k⁻¹ t+2*M t*sz M n k⁻¹ t)+(-2)*sx M n k⁻¹ t) := by field_simp [hk] <;> ring
+      _ = k*((deriv (cy M n) t+2*M t*cz M n t)*((k⁻¹)^n*k⁻¹)) := by rw [h2]
+      _ = _ := by field_simp [hk] <;> ring
+
+-- The finite sum and every fixed time derivative are continuous jointly
+-- in inverse momentum and time.  No uniform coefficient bound is assumed.
+theorem series_continuous (a : ℕ → ℝ → ℝ) (ha : ∀ j, Continuous (a j)) (n : ℕ) :
+    Continuous (fun p : ℝ × ℝ => series p.1 (fun j => a j p.2) n) := by
+  induction n with
+  | zero => exact continuous_const
+  | succ n ih => simpa only [series] using ih.add (((ha n).comp continuous_snd).mul (continuous_fst.pow n))
+
+theorem raw_continuous (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    Continuous (fun p : ℝ × ℝ => sx M n p.1 p.2) ∧
+    Continuous (fun p : ℝ × ℝ => sy M n p.1 p.2) ∧
+    Continuous (fun p : ℝ × ℝ => sz M n p.1 p.2) :=
+  ⟨series_continuous (cx M) (fun i => (smooth_coeff M hM i).1.continuous) _,
+   series_continuous (cy M) (fun i => (smooth_coeff M hM i).2.1.continuous) _,
+   series_continuous (cz M) (fun i => (smooth_coeff M hM i).2.2.continuous) _⟩
+
+-- Uniform high-momentum nonvanishing on any compact time interval follows
+-- from a bounded coefficient polynomial (not a pointwise limiting argument).
+theorem uniform_longitudinal (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ z ∈ Icc 0 ε, ∀ t ∈ Icc a b, 1/2≤sz M n z t := by
+  have hc := series_continuous (fun j => cz M (j+1)) (fun j => (smooth_coeff M hM (j+1)).2.2.continuous) n
+  have hcompact : IsCompact (Icc (0:ℝ) 1 ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
+  obtain ⟨C,hC⟩ := hcompact.exists_bound_of_continuousOn hc.continuousOn
+  let B := max C 1
+  let ε := 1/(2*B)
+  have hB : 1≤B := le_max_right _ _
+  have hBp : 0<B := by linarith
+  have he : 0<ε := by dsimp [ε]; positivity
+  have he1 : ε≤1 := by dsimp [ε]; apply (div_le_iff₀ (by positivity)).2; linarith
+  refine ⟨ε,he,he1,?_⟩
+  intro z hz t ht
+  have hzt : (z,t) ∈ Icc (0:ℝ) 1 ×ˢ Icc a b := ⟨⟨hz.1,hz.2.trans he1⟩,ht⟩
+  have hbound : |series z (fun j => cz M (j+1) t) n|≤B := by
+    have h := hC (z,t) hzt
+    rw [Real.norm_eq_abs] at h
+    exact h.trans (le_max_left _ _)
+  have hprod : z*series z (fun j => cz M (j+1) t) n ≥ -(1/2:ℝ) := by
+    have hh := mul_le_mul_of_nonneg_left (abs_le.mp hbound).1 hz.1
+    have hh2 := mul_le_mul_of_nonneg_right hz.2 hBp.le
+    have hε : ε*B=1/2 := by dsimp [ε]; field_simp [ne_of_gt hBp]
+    rw [hε] at hh2
+    nlinarith
+  have hz0 := congrFun (initial M).2.2 t
+  unfold sz
+  rw [series_shift,hz0]
+  linarith
+
+-- Smooth radius and explicit normalized residual at every nonzero point.
+def rad (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := FHTKClosure.radius (sx M n z t) (sy M n z t) (sz M n z t)
+def nx (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sx M n z t/rad M n z t
+def ny (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sy M n z t/rad M n z t
+def nz (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sz M n z t/rad M n z t
+
+theorem radius_lower (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) (h : 1/2≤sz M n z t) : 1/2≤rad M n z t := by
+  have hh : (1/2:ℝ)^2 ≤ (sx M n z t)^2+(sy M n z t)^2+(sz M n z t)^2 := by
+    nlinarith [sq_nonneg (sx M n z t),sq_nonneg (sy M n z t),mul_nonneg (sub_nonneg.mpr h) (show 0≤sz M n z t+1/2 by linarith)]
+  have hroot := Real.sqrt_le_sqrt hh
+  rw [Real.sqrt_sq_eq_abs,abs_of_nonneg (by norm_num : 0≤(1/2:ℝ))] at hroot
+  exact hroot
+
+theorem normalized_unit (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) (h : 0<rad M n z t) :
+    nx M n z t^2+ny M n z t^2+nz M n z t^2=1 := by
+  exact FHTProjector.normalized_axis _ _ _ (by
+    by_contra! hn
+    have he : (sx M n z t)^2+(sy M n z t)^2+(sz M n z t)^2=0 := by nlinarith [sq_nonneg (sx M n z t),sq_nonneg (sy M n z t),sq_nonneg (sz M n z t)]
+    have hr : rad M n z t=0 := by simp [rad,FHTKClosure.radius,he]
+    linarith)
+
+theorem normalized_periodic (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hp : Function.Periodic M T)
+    (n : ℕ) (z : ℝ) : Function.Periodic (nx M n z) T ∧ Function.Periodic (ny M n z) T ∧ Function.Periodic (nz M n z) T := by
+  obtain ⟨hx,hy,hz⟩ := raw_periodic M hM T hp n z
+  exact ⟨fun t => by simp only [nx,rad,hx t,hy t,hz t],
+    fun t => by simp only [ny,rad,hx t,hy t,hz t],fun t => by simp only [nz,rad,hx t,hy t,hz t]⟩
+
+-- Exact factorization of the normalized residual.  The coefficient functions
+-- are independent of k except through z=1/k.
+def ax (M : ℝ → ℝ) (n : ℕ) (t : ℝ) := deriv (cx M n) t
+def ay (M : ℝ → ℝ) (n : ℕ) (t : ℝ) := deriv (cy M n) t+2*M t*cz M n t
+def tailDot (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sx M n z t*ax M n t+sy M n z t*ay M n t
+
+def gx (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := ax M n t/rad M n z t-sx M n z t*tailDot M n z t/(rad M n z t)^3
+def gy (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := ay M n t/rad M n z t-sy M n z t*tailDot M n z t/(rad M n z t)^3
+def gz (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := -sz M n z t*tailDot M n z t/(rad M n z t)^3
+
+theorem radius_derivative (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ)
+    (hk : k≠0) (hr : 0<rad M n k⁻¹ t) :
+    HasDerivAt (rad M n k⁻¹) ((k⁻¹)^n*tailDot M n k⁻¹ t/rad M n k⁻¹ t) t := by
+  obtain ⟨hx,hy,hz⟩ := raw_derivative M hM n k⁻¹ t
+  obtain ⟨h1,h2,h3⟩ := raw_residual M hM n k t hk
+  have hp : 0<(sx M n k⁻¹ t)^2+(sy M n k⁻¹ t)^2+(sz M n k⁻¹ t)^2 := by
+    by_contra! h
+    have he : (sx M n k⁻¹ t)^2+(sy M n k⁻¹ t)^2+(sz M n k⁻¹ t)^2=0 := by nlinarith [sq_nonneg (sx M n k⁻¹ t),sq_nonneg (sy M n k⁻¹ t),sq_nonneg (sz M n k⁻¹ t)]
+    have hh : rad M n k⁻¹ t=0 := by simp [rad,FHTKClosure.radius,he]
+    linarith
+  have h := (FHTAdiabatic.norm_square_derivative _ _ _ t _ _ _ hx hy hz).sqrt (ne_of_gt hp)
+  have hd : sx M n k⁻¹ t*dx M n k⁻¹ t+sy M n k⁻¹ t*dy M n k⁻¹ t+sz M n k⁻¹ t*dz M n k⁻¹ t = (k⁻¹)^n*tailDot M n k⁻¹ t := by
+    unfold tailDot ax ay
+    linear_combination (sx M n k⁻¹ t)*h1+(sy M n k⁻¹ t)*h2+(sz M n k⁻¹ t)*h3
+  unfold rad FHTKClosure.radius at hr ⊢
+  rw [hd] at h
+  convert h using 1 <;> field_simp [ne_of_gt hr] <;> ring
+
+theorem normalized_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ)
+    (hk : k≠0) (hr : 0<rad M n k⁻¹ t) :
+    HasDerivAt (nx M n k⁻¹) (-2*k*ny M n k⁻¹ t+(k⁻¹)^n*gx M n k⁻¹ t) t ∧
+    HasDerivAt (ny M n k⁻¹) (2*k*nx M n k⁻¹ t-2*M t*nz M n k⁻¹ t+(k⁻¹)^n*gy M n k⁻¹ t) t ∧
+    HasDerivAt (nz M n k⁻¹) (2*M t*ny M n k⁻¹ t+(k⁻¹)^n*gz M n k⁻¹ t) t := by
+  obtain ⟨hx,hy,hz⟩ := raw_derivative M hM n k⁻¹ t
+  obtain ⟨h1,h2,h3⟩ := raw_residual M hM n k t hk
+  have hd := radius_derivative M hM n k t hk hr
+  have hr0 := ne_of_gt hr
+  have hdx : dx M n k⁻¹ t = -2*k*sy M n k⁻¹ t+(k⁻¹)^n*ax M n t := by unfold ax; linarith
+  have hdy : dy M n k⁻¹ t = 2*k*sx M n k⁻¹ t-2*M t*sz M n k⁻¹ t+(k⁻¹)^n*ay M n t := by unfold ay; linarith
+  have hdz : dz M n k⁻¹ t = 2*M t*sy M n k⁻¹ t := by linarith
+  rw [hdx] at hx
+  rw [hdy] at hy
+  rw [hdz] at hz
+  refine ⟨?_,?_,?_⟩
+  · unfold nx ny gx
+    convert hx.div hd hr0 using 1 <;> field_simp [hr0] <;> ring
+  · unfold nx ny nz gy
+    convert hy.div hd hr0 using 1 <;> field_simp [hr0] <;> ring
+  · unfold ny nz gz
+    convert hz.div hd hr0 using 1 <;> field_simp [hr0] <;> ring
+
+abbrev Mat := FHTDiracFlow.Mat
+open FHTProjector (proj)
+open FHTKClosure (tangent proj_hasDerivAt commutator_bloch)
+open FHTDiracFlow (generator)
+
+def projector (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) : Mat := proj (nx M n k⁻¹ t) (ny M n k⁻¹ t) (nz M n k⁻¹ t)
+def residualCoefficient (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) : Mat := tangent (gx M n z t) (gy M n z t) (gz M n z t)
+
+theorem tangent_add (a b c x y z : ℝ) : tangent (a+x) (b+y) (c+z) = tangent a b c+tangent x y z := by
+  unfold tangent
+  module
+
+theorem tangent_scale (s x y z : ℝ) : tangent (s*x) (s*y) (s*z)=s • tangent x y z := by
+  unfold tangent
+  module
+
+theorem projector_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ)
+    (hk : k≠0) (hr : 0<rad M n k⁻¹ t) :
+    HasDerivAt (projector M n k) (generator k (M t)*projector M n k t-projector M n k t*generator k (M t)+
+      (k⁻¹)^n • residualCoefficient M n k⁻¹ t) t := by
+  obtain ⟨hx,hy,hz⟩ := normalized_residual M hM n k t hk hr
+  unfold projector residualCoefficient
+  rw [commutator_bloch,← tangent_scale,← tangent_add]
+  exact proj_hasDerivAt _ _ _ _ _ _ t hx hy hz
+
+theorem projector_properties (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) (hr : 0<rad M n k⁻¹ t) :
+    projector M n k t*projector M n k t=projector M n k t ∧
+    star (projector M n k t)=projector M n k t ∧ (projector M n k t).rank=1 := by
+  have h := normalized_unit M n k⁻¹ t hr
+  refine ⟨FHTProjector.proj_idempotent _ _ _ h,?_,FHTKClosure.proj_rank _ _ _ h⟩
+  apply Matrix.ext
+  intro i j
+  exact FHTProjector.proj_hermitian_entries _ _ _ i j
+
+end FHTLFinite
+
+namespace FHTLSymbol
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+open Filter Set FHTLSeries FHTLFinite
+
+abbrev Order := ((⊤ : ENat) : WithTop ENat)
+
+def partial {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (v : ℝ × ℝ) (g : ℝ × ℝ → E) (p : ℝ × ℝ) : E := fderiv ℝ g p v
+
+theorem partial_smooth {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (g : ℝ × ℝ → E) (v : ℝ × ℝ) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hg : ContDiffOn ℝ Order g S) : ContDiffOn ℝ Order (partial v g) S := by
+  have h := (contDiffOn_infty_iff_fderiv_of_isOpen hS).mp hg
+  exact h.2.clm_apply contDiff_const.contDiffOn
+
+theorem partial_momentum {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (g : ℝ × ℝ → E) (z t : ℝ) (hg : DifferentiableAt ℝ g (z,t)) :
+    HasDerivAt (fun u => g (u,t)) (partial (1,0) g (z,t)) z := by
+  have h := (hasDerivAt_id z).prodMk (hasDerivAt_const z t)
+  simpa only [Function.comp_apply] using hg.hasFDerivAt.comp_hasDerivAt z h
+
+theorem partial_time {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (g : ℝ × ℝ → E) (z t : ℝ) (hg : DifferentiableAt ℝ g (z,t)) :
+    HasDerivAt (fun u => g (z,u)) (partial (0,1) g (z,t)) t := by
+  have h := (hasDerivAt_const t z).prodMk (hasDerivAt_id t)
+  simpa only [Function.comp_apply] using hg.hasFDerivAt.comp_hasDerivAt t h
+
+def step {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (m : ℕ) (g : ℝ × ℝ → E) (p : ℝ × ℝ) : E :=
+  (-(m:ℝ)) • g p - p.1 • partial (1,0) g p
+
+theorem step_smooth {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (g : ℝ × ℝ → E) (m : ℕ) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hg : ContDiffOn ℝ Order g S) : ContDiffOn ℝ Order (step m g) S := by
+  exact (contDiff_const.contDiffOn.smul hg).sub (contDiff_fst.contDiffOn.smul (partial_smooth g (1,0) S hS hg))
+
+theorem power_inv_derivative (m : ℕ) (k : ℝ) (hk : k≠0) :
+    HasDerivAt (fun u : ℝ => (u⁻¹)^m) (-(m:ℝ)*(k⁻¹)^(m+1)) k := by
+  cases m with
+  | zero => simpa using (hasDerivAt_const k (1:ℝ))
+  | succ m =>
+    have h := FHTSymbolFinite.inverse_power_derivative (m+1) k hk
+    convert h using 1
+    simp only [Nat.add_sub_cancel,Nat.cast_succ,pow_succ]
+    field_simp [hk] <;> ring
+
+-- The exact chain rule, with one additional inverse momentum factor per
+-- differentiation, valid also for Banach-valued coefficient functions.
+theorem symbol_hasDerivAt {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (g : ℝ × ℝ → E) (m : ℕ) (k t : ℝ) (hk : k≠0)
+    (hg : DifferentiableAt ℝ g (k⁻¹,t)) :
+    HasDerivAt (fun u => (u⁻¹)^m • g (u⁻¹,t)) ((k⁻¹)^(m+1) • step m g (k⁻¹,t)) k := by
+  have hp := partial_momentum g k⁻¹ t hg
+  have hc := hp.scomp k (hasDerivAt_inv hk)
+  have h := (power_inv_derivative m k hk).smul hc
+  have he : -(k^2)⁻¹ = -(k⁻¹)^2 := by field_simp [hk]
+  rw [he] at h
+  convert h using 1 <;> (try simp only [Function.comp_apply,step,pow_succ]) <;> module
+
+def symbolIter {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (m : ℕ) (g : ℝ × ℝ → E) : ℕ → (ℝ × ℝ → E)
+  | 0 => g
+  | q+1 => step (m+q) (symbolIter m g q)
+
+def timeIter {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (g : ℝ × ℝ → E) : ℕ → (ℝ × ℝ → E)
+  | 0 => g
+  | r+1 => partial (0,1) (timeIter g r)
+
+theorem symbolIter_smooth {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (m q : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hg : ContDiffOn ℝ Order g S) : ContDiffOn ℝ Order (symbolIter m g q) S := by
+  induction q with
+  | zero => exact hg
+  | succ q ih => exact step_smooth _ _ S hS ih
+
+theorem timeIter_smooth {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (r : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hg : ContDiffOn ℝ Order g S) : ContDiffOn ℝ Order (timeIter g r) S := by
+  induction r with
+  | zero => exact hg
+  | succ r ih => exact partial_smooth _ _ S hS ih
+
+-- Actual repeated derivatives, defined without assuming a formal expansion.
+def repeatDeriv {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f : ℝ → E) : ℕ → (ℝ → E)
+  | 0 => f
+  | n+1 => deriv (repeatDeriv f n)
+
+theorem momentum_iterated {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (m q : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hg : ContDiffOn ℝ Order g S) (k t : ℝ) (hk : k≠0) (hp : (k⁻¹,t) ∈ S) :
+    repeatDeriv (fun u => (u⁻¹)^m • g (u⁻¹,t)) q k =
+      (k⁻¹)^(m+q) • symbolIter m g q (k⁻¹,t) := by
+  induction q generalizing k with
+  | zero => simp only [repeatDeriv,symbolIter,Nat.add_zero]
+  | succ q ih =>
+    have he : ∀ᶠ u in 𝓝 k, u≠0 ∧ (u⁻¹,t)∈S := by
+      have h1 : ∀ᶠ u in 𝓝 k, u≠0 := isOpen_compl_singleton.mem_nhds (show k ∈ ({0} : Set ℝ)ᶜ from hk)
+      have hc : ContinuousAt (fun u : ℝ => (u⁻¹,t)) k := (continuousAt_inv₀ hk).prodMk continuousAt_const
+      have h2 := hc (hS.mem_nhds hp)
+      exact h1.and h2
+    have hEq : repeatDeriv (fun u => (u⁻¹)^m • g (u⁻¹,t)) q =ᶠ[𝓝 k]
+        (fun u => (u⁻¹)^(m+q) • symbolIter m g q (u⁻¹,t)) := by
+      filter_upwards [he] with u hu
+      exact ih u hu.1 hu.2
+    have hd := ((symbolIter_smooth m q g S hS hg).contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp)
+    have hh := symbol_hasDerivAt (symbolIter m g q) (m+q) k t hk hd
+    change deriv (repeatDeriv (fun u => (u⁻¹)^m • g (u⁻¹,t)) q) k = _
+    rw [hEq.deriv_eq,hh.deriv] <;> rfl
+
+theorem time_iterated {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (r : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hg : ContDiffOn ℝ Order g S) (z t : ℝ) (hp : (z,t) ∈ S) :
+    repeatDeriv (fun u => g (z,u)) r t = timeIter g r (z,t) := by
+  induction r generalizing t with
+  | zero => rfl
+  | succ r ih =>
+    have hcont : ContinuousAt (fun u : ℝ => (z,u)) t := continuousAt_const.prodMk continuousAt_id
+    have he : ∀ᶠ u in 𝓝 t, (z,u)∈S := hcont (hS.mem_nhds hp)
+    have hEq : repeatDeriv (fun u => g (z,u)) r =ᶠ[𝓝 t] (fun u => timeIter g r (z,u)) := by
+      filter_upwards [he] with u hu
+      exact ih u hu
+    have hd := ((timeIter_smooth r g S hS hg).contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp)
+    change deriv (repeatDeriv (fun u => g (z,u)) r) t = _
+    rw [hEq.deriv_eq,(partial_time (timeIter g r) z t hd).deriv] <;> rfl
+
+theorem mixed_iterated {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (m q r : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hg : ContDiffOn ℝ Order g S) (k t : ℝ) (hk : k≠0) (hp : (k⁻¹,t) ∈ S) :
+    repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^m • g (v⁻¹,u)) q k) r t =
+      (k⁻¹)^(m+q) • timeIter (symbolIter m g q) r (k⁻¹,t) := by
+  let G : ℝ × ℝ → E := fun p => (k⁻¹)^(m+q) • symbolIter m g q p
+  have hG : ContDiffOn ℝ Order G S := contDiff_const.contDiffOn.smul (symbolIter_smooth m q g S hS hg)
+  have he (u : ℝ) (hu : (k⁻¹,u)∈S) : repeatDeriv (fun v => (v⁻¹)^m • g (v⁻¹,u)) q k=G (k⁻¹,u) :=
+    momentum_iterated m q g S hS hg k u hk hu
+  have hlocal (j : ℕ) (u : ℝ) (hu : (k⁻¹,u)∈S) :
+      repeatDeriv (fun w => repeatDeriv (fun v => (v⁻¹)^m • g (v⁻¹,w)) q k) j u =
+        repeatDeriv (fun w => G (k⁻¹,w)) j u := by
+    induction j generalizing u with
+    | zero => exact he u hu
+    | succ j ih =>
+      have hcont : ContinuousAt (fun w : ℝ => (k⁻¹,w)) u := continuousAt_const.prodMk continuousAt_id
+      have hm : ∀ᶠ w in 𝓝 u, (k⁻¹,w)∈S := hcont (hS.mem_nhds hu)
+      have hEq : repeatDeriv (fun w => repeatDeriv (fun v => (v⁻¹)^m • g (v⁻¹,w)) q k) j =ᶠ[𝓝 u]
+          repeatDeriv (fun w => G (k⁻¹,w)) j := by
+        filter_upwards [hm] with w hw
+        exact ih w hw
+      exact hEq.deriv_eq
+  have hscale (j : ℕ) (u : ℝ) (hu : (k⁻¹,u)∈S) :
+      repeatDeriv (fun w => G (k⁻¹,w)) j u = (k⁻¹)^(m+q) • timeIter (symbolIter m g q) j (k⁻¹,u) := by
+    induction j generalizing u with
+    | zero => rfl
+    | succ j ih =>
+      have hcont : ContinuousAt (fun w : ℝ => (k⁻¹,w)) u := continuousAt_const.prodMk continuousAt_id
+      have hm : ∀ᶠ w in 𝓝 u, (k⁻¹,w)∈S := hcont (hS.mem_nhds hu)
+      have hEq : repeatDeriv (fun w => G (k⁻¹,w)) j =ᶠ[𝓝 u]
+          (fun w => (k⁻¹)^(m+q) • timeIter (symbolIter m g q) j (k⁻¹,w)) := by
+        filter_upwards [hm] with w hw
+        exact ih w hw
+      have hd := ((timeIter_smooth j _ S hS (symbolIter_smooth m q g S hS hg)).contDiffAt (hS.mem_nhds hu)).differentiableAt (by simp)
+      have hh := (partial_time (timeIter (symbolIter m g q) j) k⁻¹ u hd).const_smul ((k⁻¹)^(m+q))
+      change deriv (repeatDeriv (fun w => G (k⁻¹,w)) j) u = _
+      rw [hEq.deriv_eq,hh.deriv] <;> rfl
+  exact (hlocal r t hp).trans (hscale r t hp)
+
+-- Uniform symbol bounds for any fixed orders on a compact rectangle.  All
+-- derivatives are actual derivatives; constants follow from compactness.
+theorem mixed_symbol_bound {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (m q r : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hg : ContDiffOn ℝ Order g S) (a b ε : ℝ) (he : 0<ε)
+    (hsub : Icc (0:ℝ) ε ×ˢ Icc a b ⊆ S) :
+    ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b →
+      ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^m • g (v⁻¹,u)) q k) r t‖≤C*(k⁻¹)^(m+q) := by
+  have hs := timeIter_smooth r _ S hS (symbolIter_smooth m q g S hS hg)
+  have hc : IsCompact (Icc (0:ℝ) ε ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
+  obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn (hs.continuousOn.mono hsub)
+  refine ⟨max C 0,le_max_right _ _,?_⟩
+  intro k t hk ht
+  have hk0 : 0<k := (inv_pos.mpr he).trans_le hk
+  have hz : k⁻¹≤ε := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hk0).2
+    have h := mul_le_mul_of_nonneg_left hk he.le
+    rw [mul_inv_cancel₀ (ne_of_gt he)] at h
+    nlinarith
+  have hp : (k⁻¹,t)∈Icc (0:ℝ) ε ×ˢ Icc a b := ⟨⟨(inv_pos.mpr hk0).le,hz⟩,ht⟩
+  rw [mixed_iterated m q r g S hS hg k t (ne_of_gt hk0) (hsub hp),norm_smul,Real.norm_eq_abs,
+    abs_of_nonneg (pow_nonneg (inv_pos.mpr hk0).le _)]
+  calc
+    _ ≤ (k⁻¹)^(m+q)*max C 0 := mul_le_mul_of_nonneg_left ((hC _ hp).trans (le_max_left _ _)) (pow_nonneg (inv_pos.mpr hk0).le _)
+    _ = _ := mul_comm _ _
+
+-- Joint smoothness of the concrete residual coefficient.  The open set
+-- is exactly where the finite vector has nonzero norm.
+theorem series_smooth (a : ℕ → ℝ → ℝ) (ha : ∀ j, Smooth (a j)) (n : ℕ) :
+    ContDiff ℝ Order (fun p : ℝ × ℝ => series p.1 (fun j => a j p.2) n) := by
+  induction n with
+  | zero => exact contDiff_const
+  | succ n ih => simpa only [series] using ih.add (((ha n).comp contDiff_snd).mul (contDiff_fst.pow n))
+
+def good (M : ℝ → ℝ) (n : ℕ) : Set (ℝ × ℝ) := {p | 0 < (sx M n p.1 p.2)^2+(sy M n p.1 p.2)^2+(sz M n p.1 p.2)^2}
+
+theorem good_open (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) : IsOpen (good M n) := by
+  obtain ⟨hx,hy,hz⟩ := raw_continuous M hM n
+  exact isOpen_lt continuous_const (((hx.pow 2).add (hy.pow 2)).add (hz.pow 2))
+
+theorem residual_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    ContDiffOn ℝ Order (fun p : ℝ × ℝ => residualCoefficient M n p.1 p.2) (good M n) := by
+  have hx := (series_smooth (cx M) (fun i => (smooth_coeff M hM i).1) (n+1)).contDiffOn (s := good M n)
+  have hy := (series_smooth (cy M) (fun i => (smooth_coeff M hM i).2.1) (n+1)).contDiffOn (s := good M n)
+  have hz := (series_smooth (cz M) (fun i => (smooth_coeff M hM i).2.2) (n+1)).contDiffOn (s := good M n)
+  change ContDiffOn ℝ Order (fun p => sx M n p.1 p.2) (good M n) at hx
+  change ContDiffOn ℝ Order (fun p => sy M n p.1 p.2) (good M n) at hy
+  change ContDiffOn ℝ Order (fun p => sz M n p.1 p.2) (good M n) at hz
+  have hr : ContDiffOn ℝ Order (fun p => rad M n p.1 p.2) (good M n) := by
+    exact (((hx.pow 2).add (hy.pow 2)).add (hz.pow 2)).sqrt (fun p hp => ne_of_gt hp)
+  have hr0 (p : ℝ × ℝ) (hp : p∈good M n) : rad M n p.1 p.2≠0 := ne_of_gt (Real.sqrt_pos.2 hp)
+  have ha : ContDiffOn ℝ Order (fun p : ℝ × ℝ => ax M n p.2) (good M n) :=
+    ((smooth_deriv (smooth_coeff M hM n).1).comp contDiff_snd).contDiffOn
+  have hb : ContDiffOn ℝ Order (fun p : ℝ × ℝ => ay M n p.2) (good M n) :=
+    (((smooth_deriv (smooth_coeff M hM n).2.1).add ((contDiff_const.mul hM).mul (smooth_coeff M hM n).2.2)).comp contDiff_snd).contDiffOn
+  have hd : ContDiffOn ℝ Order (fun p : ℝ × ℝ => tailDot M n p.1 p.2) (good M n) := (hx.mul ha).add (hy.mul hb)
+  have h1 : ContDiffOn ℝ Order (fun p : ℝ × ℝ => gx M n p.1 p.2) (good M n) :=
+    (ha.div hr hr0).sub ((hx.mul hd).div (hr.pow 3) (fun p hp => pow_ne_zero _ (hr0 p hp)))
+  have h2 : ContDiffOn ℝ Order (fun p : ℝ × ℝ => gy M n p.1 p.2) (good M n) :=
+    (hb.div hr hr0).sub ((hy.mul hd).div (hr.pow 3) (fun p hp => pow_ne_zero _ (hr0 p hp)))
+  have h3 : ContDiffOn ℝ Order (fun p : ℝ × ℝ => gz M n p.1 p.2) (good M n) :=
+    (hz.neg.mul hd).div (hr.pow 3) (fun p hp => pow_ne_zero _ (hr0 p hp))
+  unfold residualCoefficient FHTKClosure.tangent
+  exact ((h1.smul contDiff_const.contDiffOn).add (h2.smul contDiff_const.contDiffOn)).add (h3.smul contDiff_const.contDiffOn)
+
+-- This is the full mixed-symbol estimate of V3 Section 2 on a compact
+-- interval, for the actual residual of the concrete normalized projector.
+theorem concrete_symbol_bound (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧
+      (∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b → 0<rad M n k⁻¹ t) ∧
+      ∀ r q : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b →
+        ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^n • residualCoefficient M n v⁻¹ u) q k) r t‖≤C*(k⁻¹)^(n+q) := by
+  obtain ⟨ε,he,he1,hε⟩ := uniform_longitudinal M hM n a b
+  have hsub : Icc (0:ℝ) ε ×ˢ Icc a b ⊆ good M n := by
+    intro p hp
+    have h := hε p.1 hp.1 p.2 hp.2
+    change 0<(sx M n p.1 p.2)^2+(sy M n p.1 p.2)^2+(sz M n p.1 p.2)^2
+    nlinarith [sq_nonneg (sx M n p.1 p.2),sq_nonneg (sy M n p.1 p.2)]
+  refine ⟨ε,he,he1,?_,?_⟩
+  · intro k t hk ht
+    have hk0 := (inv_pos.mpr he).trans_le hk
+    have hz : k⁻¹≤ε := by
+      rw [inv_eq_one_div]
+      apply (div_le_iff₀ hk0).2
+      have h := mul_le_mul_of_nonneg_left hk he.le
+      rw [mul_inv_cancel₀ (ne_of_gt he)] at h
+      nlinarith
+    have hr := radius_lower M n k⁻¹ t (hε _ ⟨(inv_pos.mpr hk0).le,hz⟩ _ ht)
+    linarith
+  · intro r q
+    exact mixed_symbol_bound n q r (fun p => residualCoefficient M n p.1 p.2) (good M n)
+      (good_open M hM n) (residual_smooth M hM n) a b ε he hsub
+
+end FHTLSymbol
+
+namespace FHTLReference
+open FHTLSeries FHTLFinite FHTLSymbol FHTDiracFlow
+open scoped Matrix.Norms.L2Operator NNReal Topology BigOperators
+open Filter Set MeasureTheory
+abbrev Mat := FHTDiracFlow.Mat
+
+-- A concrete smooth mass which is zero on a neighborhood of the initial
+-- slice and identical to M on a neighborhood of the matching slice.
+def auxMass (M : ℝ → ℝ) (τ t : ℝ) := Real.smoothTransition (4*t/τ+2)*M t
+
+theorem aux_smooth (M : ℝ → ℝ) (τ : ℝ) (hM : Smooth M) : Smooth (auxMass M τ) := by
+  have ha : Smooth (fun t : ℝ => 4*t/τ+2) := ((contDiff_const.mul contDiff_id).div_const τ).add contDiff_const
+  exact (Real.smoothTransition.contDiff.comp ha).mul hM
+
+theorem aux_initial_germ (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) :
+    auxMass M τ =ᶠ[𝓝 (-τ)] (fun _ => 0) := by
+  have he : ∀ᶠ t in 𝓝 (-τ), t < -τ/2 := Iio_mem_nhds (by linarith)
+  filter_upwards [he] with t ht
+  have hh : 4*t/τ+2≤0 := by
+    have h := (div_le_iff₀ hτ).2 (show 4*t≤(-2)*τ by linarith)
+    linarith
+  simp [auxMass,Real.smoothTransition.zero_of_nonpos hh]
+
+theorem aux_final_germ (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) :
+    auxMass M τ =ᶠ[𝓝 (0:ℝ)] M := by
+  have he : ∀ᶠ t in 𝓝 (0:ℝ), -τ/4<t := Ioi_mem_nhds (by linarith)
+  filter_upwards [he] with t ht
+  have hh : 1≤4*t/τ+2 := by
+    have h := (le_div_iff₀ hτ).2 (show (-1)*τ≤4*t by linarith)
+    linarith
+  simp [auxMass,Real.smoothTransition.one_of_one_le hh]
+
+theorem zero_coeff (n : ℕ) (hn : 0<n) :
+    cx (fun _ => 0) n = (fun _ => 0) ∧ cy (fun _ => 0) n = (fun _ => 0) ∧ cz (fun _ => 0) n = (fun _ => 0) := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    cases n with
+    | zero => omega
+    | succ n =>
+      have hx : cx (fun _ => 0) n=(fun _ => 0) := by
+        cases n with
+        | zero => exact (initial _).1
+        | succ n => exact (ih (n+1) (by omega) (by omega)).1
+      have hy : cy (fun _ => 0) n=(fun _ => 0) := by
+        cases n with
+        | zero => exact (initial _).2.1
+        | succ n => exact (ih (n+1) (by omega) (by omega)).2.1
+      refine ⟨funext (fun t => ?_),funext (fun t => ?_),funext (fun t => ?_)⟩
+      · rw [(recurrence (fun _ => 0) n t).1,hy]
+        simp
+      · rw [(recurrence (fun _ => 0) n t).2.1,hx]
+        simp
+      · rw [(recurrence (fun _ => 0) n t).2.2]
+        have he : (∑ i ∈ Finset.range n, dot (coeff (fun _ => 0) (i+1)) (coeff (fun _ => 0) (n-i)) t)=0 := by
+          apply Finset.sum_eq_zero
+          intro i hi
+          have hi' := Finset.mem_range.mp hi
+          obtain ⟨a,b,c⟩ := ih (i+1) (by omega) (by omega)
+          change cx (fun _ => 0) (i+1) t*cx (fun _ => 0) (n-i) t+cy (fun _ => 0) (i+1) t*cy (fun _ => 0) (n-i) t+cz (fun _ => 0) (i+1) t*cz (fun _ => 0) (n-i) t=0
+          simp [a,b,c]
+        simp [he]
+
+theorem germ_projector (M L : ℝ → ℝ) (t : ℝ) (h : M =ᶠ[𝓝 t] L) (n : ℕ) (k : ℝ) :
+    projector M n k t=projector L n k t := by
+  have hx : sx M n k⁻¹ t=sx L n k⁻¹ t :=
+    series_congr _ _ _ _ (fun i _ => (germ_coeff M L t h i).1.eq_of_nhds)
+  have hy : sy M n k⁻¹ t=sy L n k⁻¹ t :=
+    series_congr _ _ _ _ (fun i _ => (germ_coeff M L t h i).2.1.eq_of_nhds)
+  have hz : sz M n k⁻¹ t=sz L n k⁻¹ t :=
+    series_congr _ _ _ _ (fun i _ => (germ_coeff M L t h i).2.2.eq_of_nhds)
+  simp only [projector,nx,ny,nz,rad,hx,hy,hz]
+
+def vacuum : Mat := FHTProjector.proj 0 0 1
+
+theorem vacuum_projector (n : ℕ) (k t : ℝ) : projector (fun _ => 0) n k t=vacuum := by
+  have hx : sx (fun _ => 0) n k⁻¹ t=0 := by
+    unfold sx
+    rw [← series_zero k⁻¹ (n+1)]
+    apply series_congr
+    intro i hi
+    by_cases h : i=0
+    · rw [h,(initial _).1]
+    · rw [(zero_coeff i (by omega)).1]
+  have hy : sy (fun _ => 0) n k⁻¹ t=0 := by
+    unfold sy
+    rw [← series_zero k⁻¹ (n+1)]
+    apply series_congr
+    intro i hi
+    by_cases h : i=0
+    · rw [h,(initial _).2.1]
+    · rw [(zero_coeff i (by omega)).2.1]
+  have hz : sz (fun _ => 0) n k⁻¹ t=1 := by
+    unfold sz
+    rw [series_shift,(initial _).2.2]
+    have hh : series k⁻¹ (fun j => cz (fun _ => 0) (j+1) t) n=0 := by
+      rw [← series_zero k⁻¹ n]
+      apply series_congr
+      intro j hj
+      rw [(zero_coeff (j+1) (by omega)).2.2]
+    simp [hh]
+  simp [projector,nx,ny,nz,rad,FHTKClosure.radius,hx,hy,hz,vacuum]
+
+theorem aux_initial_projector (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) (n : ℕ) (k : ℝ) :
+    projector (auxMass M τ) n k (-τ)=vacuum :=
+  (germ_projector _ _ _ (aux_initial_germ M τ hτ) n k).trans (vacuum_projector n k (-τ))
+
+theorem aux_final_projector (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) (n : ℕ) (k : ℝ) :
+    projector (auxMass M τ) n k 0=projector M n k 0 :=
+  germ_projector _ _ _ (aux_final_germ M τ hτ) n k
+
+-- Global boundedness of the auxiliary mass, without requiring it to be periodic.
+theorem aux_bound (M : ℝ → ℝ) (τ B : ℝ) (hB : ∀ t, |M t|≤B) : ∀ t, |auxMass M τ t|≤B := by
+  intro t
+  unfold auxMass
+  rw [abs_mul,abs_of_nonneg (Real.smoothTransition.nonneg _)]
+  calc
+    _ ≤ 1*|M t| := mul_le_mul_of_nonneg_right (Real.smoothTransition.le_one _) (abs_nonneg _)
+    _ ≤ B := by simpa only [one_mul] using hB t
+
+theorem periodic_mass_bound (M : ℝ → ℝ) (T : ℝ) (hT : T≠0)
+    (hc : Continuous M) (hp : Function.Periodic M T) : ∃ B : ℝ, 0≤B ∧ ∀ t, |M t|≤B := by
+  obtain ⟨R,hR⟩ := (Metric.isBounded_iff_subset_closedBall (0:ℝ)).mp (hp.isBounded_of_continuous hT hc)
+  refine ⟨max R 0,le_max_right _ _,?_⟩
+  intro t
+  have he := hR (Set.mem_range_self t)
+  exact le_trans (by simpa [Metric.mem_closedBall,dist_zero_right,Real.norm_eq_abs] using he) (le_max_left _ _)
+
+theorem bounded_generator (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, |M t|≤B) (k : ℝ) :
+    ∃ K : ℝ≥0, ∀ t, ‖generator k (M t)‖≤K := by
+  refine ⟨⟨|k|*‖generator 1 0‖+B*‖generator 0 1‖,by positivity⟩,?_⟩
+  intro t
+  rw [generator_linear]
+  calc
+    _ ≤ ‖k • generator 1 0‖+‖M t • generator 0 1‖ := norm_add_le _ _
+    _ ≤ _ := by
+      simp only [norm_smul,Real.norm_eq_abs,NNReal.coe_mk]
+      exact add_le_add_left (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg _)) _
+
+-- The existing physical certificate at period zero is used solely as a
+-- container for the nonperiodic bounded auxiliary flow; no periodicity
+-- of the auxiliary mass at positive period is asserted.
+theorem bounded_flow (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, |M t|≤B)
+    (hc : Continuous M) : Nonempty (FHTKClosure.FlowCertificate M 0) := by
+  choose K hK using bounded_generator M B hB hb
+  let h := fun k => generator_continuous k M hc
+  let U := fun k => evolution k M (K k) (h k) (hK k)
+  have hu (k t s : ℝ) : star (U k t s)*U k t s=1 := evolution_unitary k M (K k) (h k) (hK k) t s
+  have hi (k t s : ℝ) : star (U k t s)=U k s t := evolution_star_inverse k M (K k) (h k) (hK k) t s
+  have hcomp (k t r s : ℝ) : U k t r*U k r s=U k t s :=
+    FHTGlobalFlow.flow_composition _ (K k) (h k) (hK k) t r s
+  have hinit (k s : ℝ) : U k s s=1 := evolution_initial k M (K k) (h k) (hK k) s
+  have hcont (t s : ℝ) (hst : s≤t) : Continuous (fun k => U k t s) := by
+    have hl : LipschitzWith ⟨‖generator 1 0‖*(t-s),mul_nonneg (norm_nonneg _) (sub_nonneg.mpr hst)⟩
+        (fun k => U k t s) := by
+      apply LipschitzWith.of_dist_le_mul
+      intro l k
+      have hh := momentum_stability k l M (K k) (K l) (h k) (h l) (hK k) (hK l) s t hst
+      simp only [dist_eq_norm,NNReal.coe_mk]
+      simpa only [U,Real.norm_eq_abs,mul_assoc,mul_comm,mul_left_comm] using hh
+    exact hl.continuous
+  refine ⟨{ U := U
+            ode := fun k t s => evolution_ode k M (K k) (h k) (hK k) t s
+            initial := hinit
+            unitary := hu
+            unitary_right := ?_
+            det_one := fun k t s => evolution_det_one k M (K k) (h k) (hK k) t s
+            compose := hcomp
+            adjoint := hi
+            periodic := fun k t s => by simp
+            momentum_continuous := ?_ }⟩
+  · intro k t s
+    rw [hi,hcomp,hinit]
+  · intro t s
+    by_cases hst : s≤t
+    · exact hcont t s hst
+    · have hh : (fun k => U k t s)=(fun k => star (U k s t)) := funext (fun k => (hi k s t).symm)
+      rw [hh]
+      exact (hcont s t (le_of_lt (lt_of_not_ge hst))).star
+
+theorem conjugate_norm (U X : Mat) (hU : star U*U=1) (hUr : U*star U=1) : ‖star U*X*U‖=‖X‖ := by
+  have hn := unitary_norm_one U hU
+  have hs : ‖star U‖=1 := by rw [norm_star,hn]
+  have hb (A : Mat) : ‖star U*A*U‖≤‖A‖ := by
+    calc
+      _ ≤ ‖star U*A‖*‖U‖ := norm_mul_le _ _
+      _ ≤ (‖star U‖*‖A‖)*‖U‖ := mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
+      _ = _ := by rw [hs,hn,one_mul,mul_one]
+  have hb' (A : Mat) : ‖U*A*star U‖≤‖A‖ := by
+    calc
+      _ ≤ ‖U*A‖*‖star U‖ := norm_mul_le _ _
+      _ ≤ (‖U‖*‖A‖)*‖star U‖ := mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
+      _ = _ := by rw [hs,hn,one_mul,mul_one]
+  apply le_antisymm (hb X)
+  have he : U*(star U*X*U)*star U=X := by
+    calc
+      _ = (U*star U)*X*(U*star U) := by noncomm_ring
+      _ = X := by rw [hUr,one_mul,mul_one]
+  simpa only [he] using hb' (star U*X*U)
+
+def transported {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T) (k a : ℝ) (B : Mat) (t : ℝ) : Mat :=
+  F.U k t a*B*star (F.U k t a)
+
+theorem transported_derivative (M : ℝ → ℝ) (T : ℝ) (F : FHTKClosure.FlowCertificate M T)
+    (k a : ℝ) (B : Mat) (t : ℝ) : HasDerivAt (transported F k a B)
+      (generator k (M t)*transported F k a B t-transported F k a B t*generator k (M t)) t := by
+  have hs : HasDerivAt (fun u => star (F.U k u a)) (-(star (F.U k t a)*generator k (M t))) t := by
+    simpa only [star_mul,generator_skew,mul_neg] using (F.ode k t a).star
+  convert ((F.ode k t a).mul_const B).mul hs using 1 <;> (try simp only [transported,Pi.mul_apply]) <;> noncomm_ring
+
+-- Eq. (1) follows from the actual commutator equation and explicit residual.
+theorem comparison (M : ℝ → ℝ) (T : ℝ) (F : FHTKClosure.FlowCertificate M T)
+    (k a b C : ℝ) (hab : a≤b) (P Q E : ℝ → Mat)
+    (hP : ∀ t∈Icc a b, HasDerivAt P (generator k (M t)*P t-P t*generator k (M t)) t)
+    (hQ : ∀ t∈Icc a b, HasDerivAt Q (generator k (M t)*Q t-Q t*generator k (M t)+E t) t)
+    (hE : ContinuousOn E (Icc a b)) (hb : ∀ t∈Icc a b, ‖E t‖≤C) (h0 : P a=Q a) :
+    ‖P b-Q b‖≤C*(b-a) := by
+  let X := fun t => star (F.U k t a)*(P t-Q t)*F.U k t a
+  let R := fun t => -(star (F.U k t a)*E t*F.U k t a)
+  have hd (t : ℝ) (ht : t∈Icc a b) : HasDerivAt X (R t) t := by
+    have hs : HasDerivAt (fun u => star (F.U k u a)) (-(star (F.U k t a)*generator k (M t))) t := by
+      simpa only [star_mul,generator_skew,mul_neg] using (F.ode k t a).star
+    convert (hs.mul ((hP t ht).sub (hQ t ht))).mul (F.ode k t a) using 1 <;>
+      (try simp only [X,R,Pi.mul_apply]) <;> noncomm_ring
+  have hc : Continuous (fun t => F.U k t a) := continuous_iff_continuousAt.mpr (fun t => (F.ode k t a).continuousAt)
+  have hRc : ContinuousOn R (Icc a b) := ((hc.star.continuousOn.mul hE).mul hc.continuousOn).neg
+  have hRi : IntervalIntegrable R volume a b := by
+    apply ContinuousOn.intervalIntegrable
+    rwa [uIcc_of_le hab]
+  have hRb (t : ℝ) (ht : t∈uIoc a b) : ‖R t‖≤C := by
+    rw [uIoc_of_le hab] at ht
+    change ‖-(star (F.U k t a)*E t*F.U k t a)‖≤C
+    rw [norm_neg,conjugate_norm _ _ (F.unitary k t a) (F.unitary_right k t a)]
+    exact hb t ⟨ht.1.le,ht.2⟩
+  have hX0 : X a=0 := by simp [X,h0]
+  have hd' (t : ℝ) (ht : t∈uIcc a b) : HasDerivAt X (R t) t := hd t (by rwa [uIcc_of_le hab] at ht)
+  have he := FHTDuhamel.zero_initial_error X R a b C hab hX0 hd' hRi hRb
+  change ‖star (F.U k b a)*(P b-Q b)*F.U k b a‖≤C*(b-a) at he
+  rwa [conjugate_norm _ _ (F.unitary k b a) (F.unitary_right k b a)] at he
+
+-- One reference covariance, fixed independently of the truncation order.
+def reference {M : ℝ → ℝ} {τ : ℝ} (F : FHTKClosure.FlowCertificate (auxMass M τ) 0) (k : ℝ) : Mat := transported F k (-τ) vacuum 0
+
+theorem reference_continuous (M : ℝ → ℝ) (τ : ℝ) (F : FHTKClosure.FlowCertificate (auxMass M τ) 0) : Continuous (reference F) := by
+  exact ((F.momentum_continuous 0 (-τ)).mul continuous_const).mul (F.momentum_continuous 0 (-τ)).star
+
+theorem reference_exists (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (hT : 0<T) (hτ : 0<τ)
+    (hp : Function.Periodic M T) : Nonempty (FHTKClosure.FlowCertificate (auxMass M τ) 0) := by
+  obtain ⟨B,hB,hb⟩ := periodic_mass_bound M T (ne_of_gt hT) hM.continuous hp
+  exact bounded_flow _ B hB (aux_bound M τ B hb) (aux_smooth M τ hM).continuous
+
+-- The comparison state is constructed from the auxiliary mass, and the
+-- same single reference is used for every N.  Its microlocal property is
+-- a separate N obligation, not an assumption in this estimate.
+theorem reference_estimate (M : ℝ → ℝ) (hM : Smooth M) (τ : ℝ) (hτ : 0<τ)
+    (F : FHTKClosure.FlowCertificate (auxMass M τ) 0) (n : ℕ) :
+    ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k : ℝ, ε⁻¹≤k →
+      ‖reference F k-projector M n k 0‖≤C*(k⁻¹)^n := by
+  let L := auxMass M τ
+  have hL := aux_smooth M τ hM
+  obtain ⟨ε,he,he1,hpos,hb⟩ := concrete_symbol_bound L hL n (-τ) 0
+  obtain ⟨C,hC,hC'⟩ := hb 0 0
+  refine ⟨ε,C*τ,he,mul_nonneg hC hτ.le,?_⟩
+  intro k hk
+  have hk0 := (inv_pos.mpr he).trans_le hk
+  let E : ℝ → Mat := fun t => (k⁻¹)^n • residualCoefficient L n k⁻¹ t
+  have hE : ContinuousOn E (Icc (-τ) 0) := by
+    have hs := (residual_smooth L hL n).continuousOn
+    have hmap : MapsTo (fun t : ℝ => (k⁻¹,t)) (Icc (-τ) 0) (good L n) := by
+      intro t ht
+      have h := hpos k t hk ht
+      change 0<(sx L n k⁻¹ t)^2+(sy L n k⁻¹ t)^2+(sz L n k⁻¹ t)^2
+      by_contra! hn
+      have hz : (sx L n k⁻¹ t)^2+(sy L n k⁻¹ t)^2+(sz L n k⁻¹ t)^2=0 := by nlinarith [sq_nonneg (sx L n k⁻¹ t),sq_nonneg (sy L n k⁻¹ t),sq_nonneg (sz L n k⁻¹ t)]
+      have hr : rad L n k⁻¹ t=0 := by simp [rad,FHTKClosure.radius,hz]
+      linarith
+    exact (hs.comp (continuous_const.prodMk continuous_id).continuousOn hmap).const_smul _
+  have he' := comparison L 0 F k (-τ) 0 (C*(k⁻¹)^n) (by linarith)
+    (transported F k (-τ) vacuum) (projector L n k) E
+    (fun t _ => transported_derivative L 0 F k (-τ) vacuum t)
+    (fun t ht => projector_residual L hL n k t (ne_of_gt hk0) (hpos k t hk ht))
+    hE (fun t ht => by simpa only [repeatDeriv,Nat.add_zero] using hC' k t hk ht)
+    (by rw [aux_initial_projector M τ hτ]; simp [transported,F.initial])
+  rw [aux_final_projector M τ hτ] at he'
+  calc
+    _ ≤ C*(k⁻¹)^n*(0-(-τ)) := he'
+    _ = _ := by ring
+
+end FHTLReference
+
+namespace FHTLFrame
+open scoped Matrix.Norms.L2Operator Topology
+open Set MeasureTheory
+abbrev Mat := FHTDiracFlow.Mat
+open FHTProjector (proj mono)
+open FHTDiracFlow (generator unitary_norm_one)
+open FHTLReference (vacuum conjugate_norm)
+
+-- V3's explicit north-pole SU(2) frame, with no choice of eigenvectors.
+def frameNumerator (x y z : ℝ) : Mat := fun i j =>
+  if i=0 then if j=0 then ⟨1+z,0⟩ else ⟨-x,y⟩
+  else if j=0 then ⟨x,y⟩ else ⟨1+z,0⟩
+
+def frame (x y z : ℝ) : Mat := (Real.sqrt (2*(1+z)))⁻¹ • frameNumerator x y z
+
+theorem frame_unitary (x y z : ℝ) (h : x^2+y^2+z^2=1) (hz : 0<1+z) :
+    star (frame x y z)*frame x y z=1 ∧ frame x y z*star (frame x y z)=1 := by
+  let d := Real.sqrt (2*(1+z))
+  have hd : d≠0 := ne_of_gt (Real.sqrt_pos.2 (by positivity))
+  have h2 : d^2=2*(1+z) := Real.sq_sqrt (by positivity)
+  change star (d⁻¹ • frameNumerator x y z)*(d⁻¹ • frameNumerator x y z)=1 ∧ _
+  constructor <;> apply Matrix.ext <;> intro i j <;> fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [frame,frameNumerator,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
+      Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;>
+    (try rw [← show d = Real.sqrt (2*(1+z)) from rfl]) <;> field_simp [hd] <;> nlinarith [h,h2]
+
+theorem frame_det_one (x y z : ℝ) (h : x^2+y^2+z^2=1) (hz : 0<1+z) :
+    frame x y z 0 0*frame x y z 1 1-frame x y z 0 1*frame x y z 1 0=1 := by
+  let d := Real.sqrt (2*(1+z))
+  have hd : d≠0 := ne_of_gt (Real.sqrt_pos.2 (by positivity))
+  have h2 : d^2=2*(1+z) := Real.sq_sqrt (by positivity)
+  apply Complex.ext <;>
+    simp [frame,frameNumerator,Matrix.smul_apply,Complex.add_re,Complex.add_im,Complex.sub_re,Complex.sub_im,Complex.mul_re,Complex.mul_im] <;>
+    (try rw [← show d = Real.sqrt (2*(1+z)) from rfl]) <;> field_simp [hd] <;> nlinarith [h,h2]
+
+theorem frame_rotates (x y z : ℝ) (h : x^2+y^2+z^2=1) (hz : 0<1+z) :
+    frame x y z*vacuum*star (frame x y z)=proj x y z := by
+  let d := Real.sqrt (2*(1+z))
+  have hd : d≠0 := ne_of_gt (Real.sqrt_pos.2 (by positivity))
+  have h2 : d^2=2*(1+z) := Real.sq_sqrt (by positivity)
+  have h2x : d^2*x=2*(1+z)*x := by rw [h2]
+  have h2y : d^2*y=2*(1+z)*y := by rw [h2]
+  have h2z : d^2*z=2*(1+z)*z := by rw [h2]
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [frame,frameNumerator,vacuum,proj,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
+      Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;>
+    (try rw [← show d = Real.sqrt (2*(1+z)) from rfl]) <;> field_simp [hd] <;> nlinarith [h,h2,h2x,h2y,h2z]
+
+-- The transformed equation and residual identity in the skew-generator
+-- convention A=-iH used throughout the Lean development.
+def transformed (W dW G : Mat) : Mat := star W*G*W-star W*dW
+
+theorem star_derivative_inverse (W dW : Mat) (hu : W*star W=1)
+    (hd : star dW*W+star W*dW=0) : star dW= -(star W*dW*star W) := by
+  have he : star dW*W= -(star W*dW) := by
+    calc
+      _ = (star dW*W+star W*dW)-star W*dW := by noncomm_ring
+      _ = _ := by rw [hd,zero_sub]
+  calc
+    _ = star dW*(W*star W) := by rw [hu,mul_one]
+    _ = (star dW*W)*star W := by noncomm_ring
+    _ = _ := by rw [he,neg_mul]
+
+theorem transformed_flow_derivative (W U : ℝ → Mat) (G dW W0 : Mat) (t : ℝ)
+    (hw : HasDerivAt W dW t) (hU : HasDerivAt U (G*U t) t)
+    (hu : W t*star (W t)=1) (hd : star dW*W t+star (W t)*dW=0) :
+    HasDerivAt (fun u => star (W u)*U u*W0)
+      (transformed (W t) dW G*(star (W t)*U t*W0)) t := by
+  have hs := hw.star
+  rw [star_derivative_inverse (W t) dW hu hd] at hs
+  convert (hs.mul hU).mul_const W0 using 1 <;> (try simp only [transformed,Pi.mul_apply])
+  calc
+    _ = (star (W t)*G*(W t*star (W t))*U t-star (W t)*dW*star (W t)*U t)*W0 := by noncomm_ring
+    _ = _ := by rw [hu,mul_one]; noncomm_ring
+
+theorem transformed_residual (W dW G Q dQ P : Mat)
+    (hu : star W*W=1) (hur : W*star W=1) (hQ : Q=W*P*star W)
+    (hd : star W*dQ*W=star W*dW*P-P*star W*dW) :
+    star W*(dQ-G*Q+Q*G)*W= -(transformed W dW G*P-P*transformed W dW G) := by
+  calc
+    _ = star W*dQ*W-star W*G*Q*W+star W*Q*G*W := by noncomm_ring
+    _ = _ := by
+      rw [hd,hQ]
+      unfold transformed
+      calc
+        _ = star W*dW*P-P*star W*dW-star W*G*W*P*(star W*W)+(star W*W)*P*star W*G*W := by noncomm_ring
+        _ = _ := by rw [hu,mul_one,one_mul]; noncomm_ring
+
+def signMatrix : Mat := fun i j => if i=j then if i=0 then 1 else -1 else 0
+
+theorem sign_unitary : star signMatrix*signMatrix=1 ∧ signMatrix*star signMatrix=1 := by
+  constructor <;> apply Matrix.ext <;> intro i j <;> fin_cases i <;> fin_cases j <;>
+    simp [signMatrix,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two]
+
+theorem offdiag_commutator (E : Mat) (h0 : E 0 0=0) (h1 : E 1 1=0) :
+    E*vacuum-vacuum*E=E*signMatrix := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;>
+    simp [vacuum,proj,signMatrix,Matrix.mul_apply,Fin.sum_univ_two,Matrix.sub_apply,h0,h1]
+
+theorem right_unitary_norm (E W : Mat) (hu : star W*W=1) (hur : W*star W=1) : ‖E*W‖=‖E‖ := by
+  have hn := unitary_norm_one W hu
+  have hs : ‖star W‖=1 := by rw [norm_star,hn]
+  apply le_antisymm
+  · calc
+      _ ≤ ‖E‖*‖W‖ := norm_mul_le _ _
+      _ = _ := by rw [hn,mul_one]
+  · calc
+      ‖E‖ = ‖(E*W)*star W‖ := by rw [mul_assoc,hur,mul_one]
+      _ ≤ ‖E*W‖*‖star W‖ := norm_mul_le _ _
+      _ = _ := by rw [hs,mul_one]
+
+theorem offdiag_norm (E : Mat) (h0 : E 0 0=0) (h1 : E 1 1=0) : ‖E*vacuum-vacuum*E‖=‖E‖ := by
+  rw [offdiag_commutator E h0 h1]
+  exact right_unitary_norm E signMatrix sign_unitary.1 sign_unitary.2
+
+-- Duhamel comparison restricted to a compact interval: no global bound
+-- on the transformed generator is necessary.
+theorem local_unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
+    (hst : s≤t) (hA : ContinuousOn A (Icc s t)) (hB : ContinuousOn B (Icc s t))
+    (hU : ∀ r∈Icc s t, HasDerivAt U (A r*U r) r)
+    (hV : ∀ r∈Icc s t, HasDerivAt V (B r*V r) r)
+    (hsk : ∀ r∈Icc s t, star (A r)= -A r)
+    (hu : ∀ r∈Icc s t, star (U r)*U r=1)
+    (hur : ∀ r∈Icc s t, U r*star (U r)=1)
+    (hv : ∀ r∈Icc s t, star (V r)*V r=1)
+    (h0 : U s=V s) (hC : ∀ r∈Icc s t, ‖B r-A r‖≤C) : ‖V t-U t‖≤C*(t-s) := by
+  let X : ℝ → Mat := fun r => star (U r)*V r
+  let R : ℝ → Mat := fun r => star (U r)*(B r-A r)*V r
+  have hX (r : ℝ) (hr : r∈Icc s t) : HasDerivAt X (R r) r := by
+    have hh : HasDerivAt (fun u => star (U u)) (-(star (U r)*A r)) r := by
+      simpa only [star_mul,hsk r hr,mul_neg] using (hU r hr).star
+    convert hh.mul (hV r hr) using 1 <;> (try dsimp [R,X]) <;> noncomm_ring
+  have huc : ContinuousOn U (Icc s t) := fun r hr => (hU r hr).continuousAt.continuousWithinAt
+  have hvc : ContinuousOn V (Icc s t) := fun r hr => (hV r hr).continuousAt.continuousWithinAt
+  have hRc : ContinuousOn R (Icc s t) := (huc.star.mul (hB.sub hA)).mul hvc
+  have hRi : IntervalIntegrable R volume s t := by apply ContinuousOn.intervalIntegrable; rwa [uIcc_of_le hst]
+  have hRb (r : ℝ) (hr : r∈uIoc s t) : ‖R r‖≤C := by
+    rw [uIoc_of_le hst] at hr
+    have hr' : r∈Icc s t := ⟨hr.1.le,hr.2⟩
+    have h1 : ‖star (U r)‖=1 := by rw [norm_star,unitary_norm_one _ (hu r hr')]
+    have h2 : ‖V r‖=1 := unitary_norm_one _ (hv r hr')
+    calc
+      ‖R r‖≤‖star (U r)*(B r-A r)‖*‖V r‖ := norm_mul_le _ _
+      _≤(‖star (U r)‖*‖B r-A r‖)*‖V r‖ := mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
+      _=‖B r-A r‖ := by rw [h1,h2,one_mul,mul_one]
+      _≤C := hC r hr'
+  have he := FHTDuhamel.derivative_error_bound X R s t C hst
+    (fun r hr => hX r (by rwa [uIcc_of_le hst] at hr)) hRi hRb
+  have hx0 : X s=1 := by dsimp [X]; rw [← h0,hu s ⟨le_rfl,hst⟩]
+  have hrel : U t*(X t-X s)=V t-U t := by
+    rw [hx0,mul_sub,mul_one]
+    dsimp [X]
+    rw [← mul_assoc,hur t ⟨hst,le_rfl⟩,one_mul]
+  calc
+    ‖V t-U t‖=‖U t*(X t-X s)‖ := by rw [hrel]
+    _≤‖U t‖*‖X t-X s‖ := norm_mul_le _ _
+    _≤C*(t-s) := by rw [unitary_norm_one _ (hu t ⟨hst,le_rfl⟩),one_mul]; exact he
+
+-- This final algebraic step does not require a gap in the monodromy.
+theorem return_to_original (U V D W : Mat) (hu : star W*W=1) (hur : W*star W=1)
+    (hV : V=star W*U*W) (C : ℝ) (h : ‖V-D‖≤C) : ‖U-W*D*star W‖≤C := by
+  have he : W*(V-D)*star W=U-W*D*star W := by
+    rw [hV]
+    calc
+      _=(W*star W)*U*(W*star W)-W*D*star W := by noncomm_ring
+      _=_ := by rw [hur,one_mul,mul_one]
+  have hn := conjugate_norm (star W) (V-D) (by simpa only [star_star] using hur) (by simpa only [star_star] using hu)
+  rw [star_star,he] at hn
+  rwa [hn]
+
+end FHTLFrame
+
+namespace FHTLPhase
+open FHTLSeries FHTLFinite
+open scoped Topology BigOperators
+open Set MeasureTheory
+
+-- The leading transverse terms are fixed by the original recurrence.
+theorem first_coeff (M : ℝ → ℝ) (t : ℝ) :
+    cx M 1 t=M t ∧ cy M 1 t=0 ∧ cz M 1 t=0 := by
+  obtain ⟨hx,hy,hz⟩ := initial M
+  obtain ⟨a,b,c⟩ := recurrence M 0 t
+  rw [hx,hy,hz] at a b
+  simp at a b c
+  exact ⟨by linarith, b, c⟩
+
+-- Regular scaled coordinates, including at reciprocal momentum zero.
+def scaledX (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) :=
+  series z (fun j => cx M (j+1) t) (n+1)/rad M (n+2) z t +
+  cx M (n+2) t*z^(n+1)/rad M (n+2) z t
+
+def scaledY (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) :=
+  series z (fun j => cy M (j+2) t) (n+1)/rad M (n+2) z t
+
+def scaledZ (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) :=
+  -(scaledX M n z t^2+z^2*scaledY M n z t^2)/(1+nz M (n+2) z t)
+
+theorem scaled_transverse (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) :
+    nx M (n+2) z t=z*scaledX M n z t ∧
+    ny M (n+2) z t=z^2*scaledY M n z t := by
+  obtain ⟨hx,hy,_⟩ := initial M
+  have hy1 := (first_coeff M t).2.1
+  constructor
+  · unfold nx sx scaledX
+    rw [series_shift,hx]
+    rw [series]
+    ring
+  · unfold ny sy scaledY
+    rw [series_shift,hy,series_shift,hy1]
+    ring
+
+theorem scaled_longitudinal (M : ℝ → ℝ) (n : ℕ) (z t : ℝ)
+    (hr : 0<rad M (n+2) z t) (hn : 0<1+nz M (n+2) z t) :
+    nz M (n+2) z t=1+z^2*scaledZ M n z t := by
+  have h := normalized_unit M (n+2) z t hr
+  obtain ⟨hx,hy⟩ := scaled_transverse M n z t
+  rw [hx,hy] at h
+  unfold scaledZ
+  field_simp [ne_of_gt hn]
+  nlinarith [h]
+
+-- Exact diagonal scalar formula once the time derivative is evaluated in
+-- the explicit north-pole frame. The remaining matrix-to-scalar link is
+-- recorded as an open obligation in the package audit.
+theorem phase_factorization (M : ℝ → ℝ) (n : ℕ) (k t db dc : ℝ) (hk : k≠0)
+    (hr : 0<rad M (n+2) k⁻¹ t) (hn : 0<1+nz M (n+2) k⁻¹ t) :
+    k*nz M (n+2) k⁻¹ t+M t*nx M (n+2) k⁻¹ t+
+      (nx M (n+2) k⁻¹ t*((k⁻¹)^2*dc)-ny M (n+2) k⁻¹ t*(k⁻¹*db))/(2*(1+nz M (n+2) k⁻¹ t)) =
+      k+k⁻¹*FHTPhaseSymbol.correction k⁻¹ (scaledZ M n k⁻¹ t) (scaledX M n k⁻¹ t) (scaledY M n k⁻¹ t) db dc (M t) := by
+  obtain ⟨hx,hy⟩ := scaled_transverse M n k⁻¹ t
+  rw [hx,hy,scaled_longitudinal M n k⁻¹ t hr hn]
+  exact FHTPhaseSymbol.diagonal_factorization k _ _ _ db dc (M t) hk
+
+-- The actual period integral has the required inverse-momentum error
+-- whenever its reciprocal correction is bounded on the period.
+theorem period_frequency_bound (g : ℝ → ℝ → ℝ) (k T A : ℝ)
+    (hk : 0<k) (hT : 0≤T)
+    (hi : IntervalIntegrable (fun t => FHTPhaseSymbol.frequency (g t) k) volume 0 T)
+    (hg : ∀ t∈Icc 0 T, |g t k⁻¹|≤A) :
+    |(∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequency (g t) k)-T*k|≤A*k⁻¹*T := by
+  apply FHTPhaseSymbol.period_integral_error _ T k (A*k⁻¹) hT hi
+  intro t ht
+  unfold FHTPhaseSymbol.frequency
+  rw [add_sub_cancel_left,abs_mul,abs_of_nonneg (inv_nonneg.mpr hk.le),mul_comm]
+  exact mul_le_mul_of_nonneg_right (hg t ht) (inv_nonneg.mpr hk.le)
+
+end FHTLPhase
+
+#print axioms FHTLSeries.initial
+#print axioms FHTLSeries.recurrence
+#print axioms FHTLSeries.smooth_deriv
+#print axioms FHTLSeries.smooth_sum
+#print axioms FHTLSeries.smooth_coeff
+#print axioms FHTLSeries.periodic_deriv
+#print axioms FHTLSeries.periodic_coeff
+#print axioms FHTLSeries.normCoeff_zero
+#print axioms FHTLSeries.normCoeff_succ
+#print axioms FHTLSeries.reflect
+#print axioms FHTLSeries.dot_derivative
+#print axioms FHTLSeries.normCoeff_derivative
+#print axioms FHTLSeries.antisymmetric_sum
+#print axioms FHTLSeries.shifted_antisymmetric_sum
+#print axioms FHTLSeries.longitudinal
+#print axioms FHTLSeries.germ_deriv
+#print axioms FHTLSeries.germ_coeff
+#print axioms FHTLFinite.series_derivative
+#print axioms FHTLFinite.series_add
+#print axioms FHTLFinite.series_scale
+#print axioms FHTLFinite.series_congr
+#print axioms FHTLFinite.series_zero
+#print axioms FHTLFinite.series_shift
+#print axioms FHTLFinite.transverse_tail
+#print axioms FHTLFinite.transverse_residual
+#print axioms FHTLFinite.raw_derivative
+#print axioms FHTLFinite.raw_periodic
+#print axioms FHTLFinite.raw_at_zero
+#print axioms FHTLFinite.raw_residual
+#print axioms FHTLFinite.series_continuous
+#print axioms FHTLFinite.raw_continuous
+#print axioms FHTLFinite.uniform_longitudinal
+#print axioms FHTLFinite.radius_lower
+#print axioms FHTLFinite.normalized_unit
+#print axioms FHTLFinite.normalized_periodic
+#print axioms FHTLFinite.radius_derivative
+#print axioms FHTLFinite.normalized_residual
+#print axioms FHTLFinite.tangent_add
+#print axioms FHTLFinite.tangent_scale
+#print axioms FHTLFinite.projector_residual
+#print axioms FHTLFinite.projector_properties
+#print axioms FHTLSymbol.partial_smooth
+#print axioms FHTLSymbol.partial_momentum
+#print axioms FHTLSymbol.partial_time
+#print axioms FHTLSymbol.step_smooth
+#print axioms FHTLSymbol.power_inv_derivative
+#print axioms FHTLSymbol.symbol_hasDerivAt
+#print axioms FHTLSymbol.symbolIter_smooth
+#print axioms FHTLSymbol.timeIter_smooth
+#print axioms FHTLSymbol.momentum_iterated
+#print axioms FHTLSymbol.time_iterated
+#print axioms FHTLSymbol.mixed_iterated
+#print axioms FHTLSymbol.mixed_symbol_bound
+#print axioms FHTLSymbol.series_smooth
+#print axioms FHTLSymbol.good_open
+#print axioms FHTLSymbol.residual_smooth
+#print axioms FHTLSymbol.concrete_symbol_bound
+#print axioms FHTLReference.aux_smooth
+#print axioms FHTLReference.aux_initial_germ
+#print axioms FHTLReference.aux_final_germ
+#print axioms FHTLReference.zero_coeff
+#print axioms FHTLReference.germ_projector
+#print axioms FHTLReference.vacuum_projector
+#print axioms FHTLReference.aux_initial_projector
+#print axioms FHTLReference.aux_final_projector
+#print axioms FHTLReference.aux_bound
+#print axioms FHTLReference.periodic_mass_bound
+#print axioms FHTLReference.bounded_generator
+#print axioms FHTLReference.bounded_flow
+#print axioms FHTLReference.conjugate_norm
+#print axioms FHTLReference.transported_derivative
+#print axioms FHTLReference.comparison
+#print axioms FHTLReference.reference_continuous
+#print axioms FHTLReference.reference_exists
+#print axioms FHTLReference.reference_estimate
+#print axioms FHTLFrame.frame_unitary
+#print axioms FHTLFrame.frame_det_one
+#print axioms FHTLFrame.frame_rotates
+#print axioms FHTLFrame.star_derivative_inverse
+#print axioms FHTLFrame.transformed_flow_derivative
+#print axioms FHTLFrame.transformed_residual
+#print axioms FHTLFrame.sign_unitary
+#print axioms FHTLFrame.offdiag_commutator
+#print axioms FHTLFrame.right_unitary_norm
+#print axioms FHTLFrame.offdiag_norm
+#print axioms FHTLFrame.local_unitary_comparison
+#print axioms FHTLFrame.return_to_original
+#print axioms FHTLPhase.first_coeff
+#print axioms FHTLPhase.scaled_transverse
+#print axioms FHTLPhase.scaled_longitudinal
+#print axioms FHTLPhase.phase_factorization
+#print axioms FHTLPhase.period_frequency_bound
+
+/- Package L continued. Explicit bridges to K and to the period evolution.
+   These proof drafts leave the existing declarations and hypotheses intact. -/
+namespace FHTLBridge
+open FHTLSeries
+open scoped BigOperators Topology Matrix.Norms.L2Operator
+open Filter Set MeasureTheory
+
+-- Uniqueness of the complete formal coefficient sequence, as functions of time.
+-- In particular, the normalization convolution cannot be freely chosen.
+theorem recurrence_unique (M : ℝ → ℝ) (a : ℕ → Coeff)
+    (h0 : a 0 = coeff M 0)
+    (hx : ∀ j t, (a (j+1)).1 t = (deriv (a j).2.1 t+2*M t*(a j).2.2 t)/2)
+    (hy : ∀ j t, (a (j+1)).2.1 t = -deriv (a j).1 t/2)
+    (hz : ∀ j t, (a (j+1)).2.2 t = -(∑ i ∈ Finset.range j, dot (a (i+1)) (a (j-i)) t)/2) :
+    ∀ j, a j = coeff M j := by
+  intro j
+  induction j using Nat.strong_induction_on with
+  | h j ih =>
+    cases j with
+    | zero => exact h0
+    | succ j =>
+      have hj := ih j (by omega)
+      have ex : (a (j+1)).1 = cx M (j+1) := by
+        funext t
+        rw [hx j t, hj]
+        exact (recurrence M j t).1.symm
+      have ey : (a (j+1)).2.1 = cy M (j+1) := by
+        funext t
+        rw [hy j t, hj]
+        exact (recurrence M j t).2.1.symm
+      have ez : (a (j+1)).2.2 = cz M (j+1) := by
+        funext t
+        rw [hz j t, (recurrence M j t).2.2]
+        have he : (∑ i ∈ Finset.range j, dot (a (i+1)) (a (j-i)) t)=
+            ∑ i ∈ Finset.range j, dot (coeff M (i+1)) (coeff M (j-i)) t := by
+          apply Finset.sum_congr rfl
+          intro i hi
+          have hi' := Finset.mem_range.mp hi
+          rw [ih (i+1) (by omega),ih (j-i) (by omega)]
+        rw [he]
+      exact Prod.ext ex (Prod.ext ey ez)
+
+-- Evaluate the descending Horner polynomial after reversing momentum.
+def reverseHorner (z : ℝ) (f : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n+1 => reverseHorner z f n + f n*z^(2*n)
+
+theorem reverseHorner_eval (k : ℝ) (hk : k≠0) (f : ℕ → ℝ) (n : ℕ) :
+    reverseHorner k⁻¹ f (n+1) = (k⁻¹)^(2*n)*FHTInvariantAssembly.horner k f (n+1) := by
+  induction n with
+  | zero => simp [reverseHorner,FHTInvariantAssembly.horner]
+  | succ n ih =>
+    change reverseHorner k⁻¹ f (n+1) + f (n+1)*(k⁻¹)^(2*(n+1)) =
+      (k⁻¹)^(2*(n+1))*(k^2*FHTInvariantAssembly.horner k f (n+1)+f (n+1))
+    rw [ih,show 2*(n+1)=2*n+2 by omega,pow_add]
+    have h : (k⁻¹)^2*k^2=1 := by field_simp [hk]
+    calc
+      _ = (k⁻¹)^(2*n)*FHTInvariantAssembly.horner k f (n+1) + f (n+1)*((k⁻¹)^(2*n)*(k⁻¹)^2) := by ring
+      _ = _ := by linear_combination -(k⁻¹)^(2*n)*FHTInvariantAssembly.horner k f (n+1)*h
+
+open FHTPolynomialDynamics (curveX curveDX curveZ)
+
+def reverseX (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) : ℝ :=
+  z*reverseHorner z (fun j => curveX q D ν c M j t) (n+1)
+def reverseY (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) (n : ℕ) (z t : ℝ) : ℝ :=
+  -z^2*reverseHorner z (fun j => curveDX q D ν c M W j t) (n+1)/2
+def reverseZ (q D ν : ℝ) (c : ℕ → ℝ) (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) : ℝ :=
+  reverseHorner z (fun j => curveZ q D ν c M j t) (n+2)
+
+theorem reverseHorner_zero (f : ℕ → ℝ) (n : ℕ) : reverseHorner 0 f (n+1)=f 0 := by
+  induction n with
+  | zero => simp [reverseHorner]
+  | succ n ih => rw [reverseHorner,ih]; simp
+
+theorem reverse_initial (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) (n : ℕ) (t : ℝ) :
+    reverseX q D ν c M n 0 t=0 ∧ reverseY q D ν c M W n 0 t=0 ∧ reverseZ q D ν c M n 0 t=1 := by
+  simp [reverseX,reverseY,reverseZ,reverseHorner_zero,curveZ]
+
+theorem reverse_evaluation (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ) (n : ℕ) (k t : ℝ) (hk : k≠0) :
+    reverseX q D ν c M n k⁻¹ t=(k⁻¹)^(2*(n+1))*(FHTKClosure.rawX q D ν c M n t).eval k ∧
+    reverseY q D ν c M W n k⁻¹ t=(k⁻¹)^(2*(n+1))*(FHTKClosure.rawY q D ν c M W n t).eval k ∧
+    reverseZ q D ν c M n k⁻¹ t=(k⁻¹)^(2*(n+1))*(FHTKClosure.rawZ q D ν c M n t).eval k := by
+  refine ⟨?_,?_,?_⟩
+  · rw [reverseX,reverseHorner_eval k hk,FHTKClosure.rawX_eval,show 2*(n+1)=2*n+2 by omega,pow_add]
+    have hi : k⁻¹*k=1 := inv_mul_cancel₀ hk
+    calc
+      _ = (k⁻¹)^(2*n)*k⁻¹*FHTInvariantAssembly.horner k (fun j => curveX q D ν c M j t) (n+1) := by ring
+      _ = _ := by rw [pow_two]; linear_combination -(k⁻¹)^(2*n)*k⁻¹*FHTInvariantAssembly.horner k (fun j => curveX q D ν c M j t) (n+1)*hi
+  · rw [reverseY,reverseHorner_eval k hk,FHTKClosure.rawY_eval,show 2*(n+1)=2*n+2 by omega,pow_add]
+    ring
+  · unfold reverseZ
+    rw [FHTKClosure.rawZ_eval]
+    exact reverseHorner_eval k hk _ (n+1)
+
+-- Normalization commutes with every strictly positive common scaling.
+theorem normalized_scaling (s x y z : ℝ) (hs : 0<s) :
+    (s*x)/FHTKClosure.radius (s*x) (s*y) (s*z)=x/FHTKClosure.radius x y z ∧
+    (s*y)/FHTKClosure.radius (s*x) (s*y) (s*z)=y/FHTKClosure.radius x y z ∧
+    (s*z)/FHTKClosure.radius (s*x) (s*y) (s*z)=z/FHTKClosure.radius x y z := by
+  rw [FHTKClosure.radius_scale s x y z hs]
+  constructor
+  · exact mul_div_mul_left _ _ (ne_of_gt hs)
+  constructor <;> exact mul_div_mul_left _ _ (ne_of_gt hs)
+
+-- Exact K projector represented by an explicit reciprocal polynomial vector.
+-- The eventual threshold is common to every t because g is fixed.
+theorem algebraic_reciprocal (D ν : ℝ) (n : ℕ) (M W : ℝ → ℝ) (T : ℝ)
+    (A : FHTKClosure.AlgebraicCertificate D ν n M W T) :
+    ∀ᶠ k in atTop, ∀ t : ℝ,
+      let q : ℝ := 1/((n:ℝ)+1)^2
+      let x := reverseX q D ν A.c M n k⁻¹ t
+      let y := reverseY q D ν A.c M W n k⁻¹ t
+      let z := reverseZ q D ν A.c M n k⁻¹ t
+      FHTKClosure.nx A.P A.Q A.R k t = x/FHTKClosure.radius x y z ∧
+      FHTKClosure.ny A.P A.Q A.R k t = y/FHTKClosure.radius x y z ∧
+      FHTKClosure.nz A.P A.Q A.R k t = z/FHTKClosure.radius x y z := by
+  filter_upwards [FHTKClosure.monic_eventually_positive A.g A.monic_factor,eventually_gt_atTop (0:ℝ)] with k hg hk
+  intro t
+  dsimp only
+  obtain ⟨hx,hy,hz⟩ := reverse_evaluation (1/((n:ℝ)+1)^2) D ν A.c M W n k t (ne_of_gt hk)
+  obtain ⟨h1,h2,h3⟩ := A.factors t
+  rw [hx,hy,hz,h1,h2,h3,Polynomial.eval_mul,Polynomial.eval_mul,Polynomial.eval_mul]
+  let s := (k⁻¹)^(2*(n+1))*A.g.eval k
+  have hs : 0<s := mul_pos (pow_pos (inv_pos.mpr hk) _) hg
+  have he (a : ℝ) : (k⁻¹)^(2*(n+1))*(A.g.eval k*a)=s*a := by dsimp [s]; ring
+  simp only [he]
+  obtain ⟨a,b,c⟩ := normalized_scaling s ((A.P t).eval k) ((A.Q t).eval k) ((A.R t).eval k) hs
+  exact ⟨a.symm,b.symm,c.symm⟩
+
+-- Joint smoothness of the reversed Horner polynomial, including z=0.
+theorem reverseHorner_smooth (f : ℕ → ℝ → ℝ) (hf : ∀ j, Smooth (f j)) (n : ℕ) :
+    ContDiff ℝ FHTLSymbol.Order (fun p : ℝ × ℝ => reverseHorner p.1 (fun j => f j p.2) n) := by
+  induction n with
+  | zero => exact contDiff_const
+  | succ n ih =>
+    simpa only [reverseHorner] using ih.add (((hf n).comp contDiff_snd).mul (contDiff_fst.pow (2*n)))
+
+end FHTLBridge
+
+namespace FHTLPeriod
+open scoped Topology Matrix.Norms.L2Operator
+open Filter Set MeasureTheory
+open FHTLFrame (Mat)
+
+-- Integrate the actual reciprocal frequency and its derivative. The local
+-- differentiation-under-integral hypotheses are explicit here; they still
+-- need to be discharged for the concrete correction in FHTLPhase.
+def phase (g : ℝ → ℝ → ℝ) (T k : ℝ) : ℝ :=
+  ∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequency (g t) k
+
+theorem phase_hasDeriv (g dg : ℝ → ℝ → ℝ) (k T : ℝ) (hT : 0≤T)
+    (s : Set ℝ) (hs : s∈𝓝 k) (hs0 : ∀ u∈s, u≠0) (b : ℝ → ℝ)
+    (hm : ∀ᶠ u in 𝓝 k, AEStronglyMeasurable (fun t => FHTPhaseSymbol.frequency (g t) u) (volume.restrict (Ioc 0 T)))
+    (hi : Integrable (fun t => FHTPhaseSymbol.frequency (g t) k) (volume.restrict (Ioc 0 T)))
+    (hdm : AEStronglyMeasurable (fun t => FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) (volume.restrict (Ioc 0 T)))
+    (hbound : ∀ᵐ t ∂(volume.restrict (Ioc 0 T)), ∀ u∈s, ‖FHTPhaseSymbol.frequencyDerivative (g t) (dg t) u‖≤b t)
+    (hb : Integrable b (volume.restrict (Ioc 0 T)))
+    (hd : ∀ᵐ t ∂(volume.restrict (Ioc 0 T)), ∀ u∈s, HasDerivAt (g t) (dg t u⁻¹) u⁻¹) :
+    HasDerivAt (phase g T) (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) k := by
+  apply FHTPhaseSymbol.period_hasDeriv _ _ k T hT s hs b hm hi hdm hbound hb
+  filter_upwards [hd] with t ht
+  intro u hu
+  exact FHTPhaseSymbol.frequency_hasDeriv (g t) _ u (hs0 u hu) (ht u hu)
+
+-- Simultaneous estimates for phase and derivative, with explicit threshold.
+theorem phase_estimates (g dg : ℝ → ℝ → ℝ) (k T A B : ℝ)
+    (hk : 1≤k) (hT : 0<T) (hAB : 2*(A+B)≤k^2)
+    (hi : IntervalIntegrable (fun t => FHTPhaseSymbol.frequency (g t) k) volume 0 T)
+    (hj : IntervalIntegrable (fun t => FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) volume 0 T)
+    (hg : ∀ t∈Icc 0 T, |g t k⁻¹|≤A)
+    (hd : ∀ t∈Icc 0 T, |dg t k⁻¹|≤B)
+    (hderiv : HasDerivAt (phase g T) (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) k) :
+    |phase g T k-T*k|≤A*k⁻¹*T ∧ |deriv (phase g T) k-T|≤((A+B)/k^2)*T ∧
+      T/2≤deriv (phase g T) k ∧ deriv (phase g T) k≤2*T := by
+  rw [hderiv.deriv]
+  have h := FHTPhaseSymbol.phase_derivative_bound g dg k T A B hk hT.le hj hg hd
+  have hk2 : 0<k^2 := by positivity
+  have hhalf : (A+B)/k^2≤1/2 := (div_le_iff₀ hk2).2 (by linarith)
+  have he : ((A+B)/k^2)*T≤T/2 := by nlinarith [mul_le_mul_of_nonneg_right hhalf hT.le]
+  exact ⟨FHTLPhase.period_frequency_bound g k T A (by linarith) hT.le hi hg,h,
+    FHTPhaseSymbol.phase_slope_from_error _ T _ hT.le he h⟩
+
+-- Explicit diagonal propagator: diag(e^{-iθ},e^{iθ}). The trigonometric
+-- form avoids a matrix exponential library dependency.
+def diagonal (θ : ℝ) : Mat := FHTProjector.mono (Real.cos θ) 0 0 (Real.sin θ)
+
+theorem diagonal_initial : diagonal 0=1 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [diagonal,FHTProjector.mono]
+
+theorem diagonal_unitary (θ : ℝ) : star (diagonal θ)*diagonal θ=1 ∧ diagonal θ*star (diagonal θ)=1 := by
+  have h := Real.sin_sq_add_cos_sq θ
+  constructor <;> apply Matrix.ext <;> intro i j <;> fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [diagonal,FHTProjector.mono,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> nlinarith
+
+theorem diagonal_derivative (θ : ℝ → ℝ) (ω t : ℝ) (h : HasDerivAt θ ω t) :
+    HasDerivAt (fun u => diagonal (θ u)) (FHTDiracFlow.generator ω 0*diagonal (θ t)) t := by
+  let I : Mat := 1
+  let J : Mat := FHTDiracFlow.generator 1 0
+  have hrepr (v : ℝ) : diagonal v=Real.cos v • I + Real.sin v • J := by
+    apply Matrix.ext
+    intro i j
+    fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+      simp [diagonal,FHTDiracFlow.generator,FHTProjector.mono,I,J,Matrix.add_apply,Matrix.smul_apply,Complex.add_re,Complex.add_im]
+  have hf : (fun u => diagonal (θ u)) = fun u => Real.cos (θ u) • I+Real.sin (θ u) • J := funext (fun u => hrepr _)
+  rw [hf]
+  have hd := (((Real.hasDerivAt_cos (θ t)).comp t h).smul_const I).add (((Real.hasDerivAt_sin (θ t)).comp t h).smul_const J)
+  convert hd using 1
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [diagonal,FHTDiracFlow.generator,FHTProjector.mono,I,J,Matrix.mul_apply,Fin.sum_univ_two,Matrix.add_apply,Matrix.smul_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im,Function.comp_apply] <;> ring
+
+-- The residual is exactly the norm of the off-diagonal part. No gap.
+theorem offdiag_residual_norm (W dW G Q dQ E : Mat) (ω : ℝ)
+    (hu : star W*W=1) (hur : W*star W=1)
+    (hQ : Q=W*FHTLReference.vacuum*star W)
+    (hd : star W*dQ*W=star W*dW*FHTLReference.vacuum-FHTLReference.vacuum*star W*dW)
+    (hsplit : FHTLFrame.transformed W dW G=FHTDiracFlow.generator ω 0+E)
+    (h0 : E 0 0=0) (h1 : E 1 1=0) : ‖E‖=‖dQ-G*Q+Q*G‖ := by
+  have hc : FHTDiracFlow.generator ω 0*FHTLReference.vacuum=FHTLReference.vacuum*FHTDiracFlow.generator ω 0 := by
+    apply Matrix.ext
+    intro i j
+    fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+      simp [FHTDiracFlow.generator,FHTProjector.mono,FHTLReference.vacuum,FHTProjector.proj,Matrix.mul_apply,Fin.sum_univ_two,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im]
+  have he := FHTLFrame.transformed_residual W dW G Q dQ FHTLReference.vacuum hu hur hQ hd
+  rw [hsplit,add_mul,mul_add] at he
+  have he' : star W*(dQ-G*Q+Q*G)*W= -(E*FHTLReference.vacuum-FHTLReference.vacuum*E) := by
+    rw [he,hc]; abel
+  have hh := congrArg norm he'
+  rw [FHTLReference.conjugate_norm W _ hu hur,norm_neg,FHTLFrame.offdiag_norm E h0 h1] at hh
+  exact hh.symm
+
+-- Gap-free Eq. (3), for the actual physical propagator.  The only remaining
+-- geometric hypotheses are the concrete differentiable frame and its split.
+theorem monodromy_assembly (M : ℝ → ℝ) (T k C : ℝ) (N : ℕ) (hT : 0<T)
+    (F : FHTKClosure.FlowCertificate M T) (W dW E : ℝ → Mat) (ω θ : ℝ → ℝ)
+    (hW : ∀ t∈Icc 0 T, HasDerivAt W (dW t) t)
+    (hu : ∀ t∈Icc 0 T, star (W t)*W t=1)
+    (hur : ∀ t∈Icc 0 T, W t*star (W t)=1)
+    (hd : ∀ t∈Icc 0 T, star (dW t)*W t+star (W t)*dW t=0)
+    (hper : W T=W 0)
+    (hω : ContinuousOn ω (Icc 0 T)) (hE : ContinuousOn E (Icc 0 T))
+    (hsplit : ∀ t∈Icc 0 T, FHTLFrame.transformed (W t) (dW t) (FHTDiracFlow.generator k (M t))=FHTDiracFlow.generator (ω t) 0+E t)
+    (hθ : ∀ t∈Icc 0 T, HasDerivAt θ (ω t) t) (hθ0 : θ 0=0)
+    (hθT : θ T=∫ t in (0:ℝ)..T, ω t)
+    (hb : ∀ t∈Icc 0 T, ‖E t‖≤C*(k⁻¹)^N) :
+    ‖F.U k T 0-W 0*diagonal (∫ t in (0:ℝ)..T, ω t)*star (W 0)‖≤C*(k⁻¹)^N*T := by
+  let A : ℝ → Mat := fun t => FHTDiracFlow.generator (ω t) 0
+  let B : ℝ → Mat := fun t => A t+E t
+  let U : ℝ → Mat := fun t => diagonal (θ t)
+  let V : ℝ → Mat := fun t => star (W t)*F.U k t 0*W 0
+  have hA : ContinuousOn A (Icc 0 T) := by
+    have hlin : ∀ x : ℝ, FHTDiracFlow.generator x 0=x • FHTDiracFlow.generator 1 0 := by
+      intro x
+      apply Matrix.ext
+      intro i j
+      fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [FHTDiracFlow.generator,FHTProjector.mono,Matrix.smul_apply]
+    change ContinuousOn (fun t => FHTDiracFlow.generator (ω t) 0) _
+    simp_rw [hlin]
+    exact hω.smul continuousOn_const
+  have hB : ContinuousOn B (Icc 0 T) := hA.add hE
+  have hU (t : ℝ) (ht : t∈Icc 0 T) : HasDerivAt U (A t*U t) t := diagonal_derivative θ (ω t) t (hθ t ht)
+  have hV (t : ℝ) (ht : t∈Icc 0 T) : HasDerivAt V (B t*V t) t := by
+    have h := FHTLFrame.transformed_flow_derivative W (fun u => F.U k u 0) (FHTDiracFlow.generator k (M t)) (dW t) (W 0) t (hW t ht) (F.ode k t 0) (hur t ht) (hd t ht)
+    rw [hsplit t ht] at h
+    exact h
+  have hv (t : ℝ) (ht : t∈Icc 0 T) : star (V t)*V t=1 := by
+    dsimp [V]
+    simp only [star_mul,star_star]
+    calc
+      _ = star (W 0)*star (F.U k t 0)*(W t*star (W t))*F.U k t 0*W 0 := by noncomm_ring
+      _ = star (W 0)*(star (F.U k t 0)*F.U k t 0)*W 0 := by rw [hur t ht,mul_one]; noncomm_ring
+      _ = 1 := by rw [F.unitary k t 0,mul_one,hu 0 ⟨le_rfl,hT.le⟩]
+  have hinit : U 0=V 0 := by
+    dsimp [U,V]
+    rw [hθ0,diagonal_initial,F.initial,mul_one,hu 0 ⟨le_rfl,hT.le⟩]
+  have hcmp := FHTLFrame.local_unitary_comparison A B U V 0 T (C*(k⁻¹)^N) hT.le hA hB hU hV
+    (fun t _ => FHTDiracFlow.generator_skew _ _) (fun t _ => (diagonal_unitary (θ t)).1)
+    (fun t _ => (diagonal_unitary (θ t)).2) hv hinit (fun t ht => by simpa [B] using hb t ht)
+  have hV' : V T=star (W 0)*F.U k T 0*W 0 := by dsimp [V]; rw [hper]
+  have hout := FHTLFrame.return_to_original (F.U k T 0) (V T) (U T) (W 0)
+    (hu 0 ⟨le_rfl,hT.le⟩) (hur 0 ⟨le_rfl,hT.le⟩) hV' _ hcmp
+  simpa only [U,hθT,sub_zero] using hout
+
+end FHTLPeriod
+
+#print axioms FHTLBridge.recurrence_unique
+#print axioms FHTLBridge.reverseHorner_eval
+#print axioms FHTLBridge.reverseHorner_zero
+#print axioms FHTLBridge.reverse_initial
+#print axioms FHTLBridge.reverse_evaluation
+#print axioms FHTLBridge.normalized_scaling
+#print axioms FHTLBridge.algebraic_reciprocal
+#print axioms FHTLBridge.reverseHorner_smooth
+#print axioms FHTLPeriod.phase_hasDeriv
+#print axioms FHTLPeriod.phase_estimates
+#print axioms FHTLPeriod.diagonal_initial
+#print axioms FHTLPeriod.diagonal_unitary
+#print axioms FHTLPeriod.diagonal_derivative
+#print axioms FHTLPeriod.offdiag_residual_norm
+#print axioms FHTLPeriod.monodromy_assembly
+
+namespace FHTLConcretePhase
+open scoped Topology Matrix.Norms.L2Operator
+open Filter Set MeasureTheory
+open FHTLSeries FHTLFinite FHTLSymbol FHTLPhase
+
+-- Compact reciprocal phase estimate with the domination hypotheses actually
+-- derived from joint smoothness, not postulated as separate analytic bounds.
+theorem smooth_phase_on_rectangle (g : ℝ × ℝ → ℝ) (S : Set (ℝ × ℝ))
+    (hS : IsOpen S) (hg : ContDiffOn ℝ Order g S) (T ε : ℝ)
+    (hT : 0<T) (he : 0<ε) (he1 : ε≤1) (hsub : Icc (0:ℝ) ε ×ˢ Icc 0 T ⊆ S) :
+    ∃ K A B : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ ∀ k>K,
+      let G := fun t z : ℝ => g (z,t)
+      |FHTLPeriod.phase G T k-T*k|≤A*k⁻¹*T ∧
+      DifferentiableAt ℝ (FHTLPeriod.phase G T) k ∧
+      |deriv (FHTLPeriod.phase G T) k-T|≤((A+B)/k^2)*T ∧
+      T/2≤deriv (FHTLPeriod.phase G T) k ∧ deriv (FHTLPeriod.phase G T) k≤2*T := by
+  let G := fun t z : ℝ => g (z,t)
+  let d := partial (1,0) g
+  let dg := fun t z : ℝ => d (z,t)
+  have hd := partial_smooth g (1,0) S hS hg
+  have hc : IsCompact (Icc (0:ℝ) ε ×ˢ Icc 0 T) := isCompact_Icc.prod isCompact_Icc
+  obtain ⟨A0,hA0⟩ := hc.exists_bound_of_continuousOn (hg.continuousOn.mono hsub)
+  obtain ⟨B0,hB0⟩ := hc.exists_bound_of_continuousOn (hd.continuousOn.mono hsub)
+  let A := max A0 0
+  let B := max B0 0
+  have hA : 0≤A := le_max_right _ _
+  have hB : 0≤B := le_max_right _ _
+  let K := max (max ε⁻¹ 1) (Real.sqrt (2*(A+B)))
+  have hK1 : 1≤K := (le_max_right ε⁻¹ 1).trans (le_max_left _ _)
+  have hKe : ε⁻¹≤K := (le_max_left ε⁻¹ 1).trans (le_max_left _ _)
+  have hKs : Real.sqrt (2*(A+B))≤K := le_max_right _ _
+  have hp (u : ℝ) (hu : K<u) (t : ℝ) (ht : t∈Icc 0 T) : (u⁻¹,t)∈Icc (0:ℝ) ε ×ˢ Icc 0 T := by
+    have hu0 : 0<u := by linarith
+    have hz : u⁻¹≤ε := by
+      rw [inv_eq_one_div]
+      apply (div_le_iff₀ hu0).2
+      have h := mul_le_mul_of_nonneg_left (hKe.trans hu.le) he.le
+      rw [mul_inv_cancel₀ (ne_of_gt he)] at h
+      nlinarith
+    exact ⟨⟨(inv_pos.mpr hu0).le,hz⟩,ht⟩
+  have hga (u : ℝ) (hu : K<u) (t : ℝ) (ht : t∈Icc 0 T) : |G t u⁻¹|≤A := by
+    have h := hA0 _ (hp u hu t ht)
+    rw [Real.norm_eq_abs] at h
+    exact h.trans (le_max_left _ _)
+  have hgb (u : ℝ) (hu : K<u) (t : ℝ) (ht : t∈Icc 0 T) : |dg t u⁻¹|≤B := by
+    have h := hB0 _ (hp u hu t ht)
+    rw [Real.norm_eq_abs] at h
+    exact h.trans (le_max_left _ _)
+  have hgc (u : ℝ) (hu : K<u) : ContinuousOn (fun t => G t u⁻¹) (Icc 0 T) :=
+    hg.continuousOn.comp (continuous_const.prodMk continuous_id).continuousOn (fun t ht => hsub (hp u hu t ht))
+  have hdc (u : ℝ) (hu : K<u) : ContinuousOn (fun t => dg t u⁻¹) (Icc 0 T) :=
+    hd.continuousOn.comp (continuous_const.prodMk continuous_id).continuousOn (fun t ht => hsub (hp u hu t ht))
+  have hfc (u : ℝ) (hu : K<u) : ContinuousOn (fun t => FHTPhaseSymbol.frequency (G t) u) (Icc 0 T) :=
+    continuousOn_const.add (continuousOn_const.mul (hgc u hu))
+  have hdfc (u : ℝ) (hu : K<u) : ContinuousOn (fun t => FHTPhaseSymbol.frequencyDerivative (G t) (dg t) u) (Icc 0 T) :=
+    continuousOn_const.add (continuousOn_const.mul ((hgc u hu).add (continuousOn_const.mul (hdc u hu))))
+  have hfint (u : ℝ) (hu : K<u) : IntervalIntegrable (fun t => FHTPhaseSymbol.frequency (G t) u) volume 0 T := by
+    apply ContinuousOn.intervalIntegrable
+    rw [uIcc_of_le hT.le]
+    exact hfc u hu
+  have hdfint (u : ℝ) (hu : K<u) : IntervalIntegrable (fun t => FHTPhaseSymbol.frequencyDerivative (G t) (dg t) u) volume 0 T := by
+    apply ContinuousOn.intervalIntegrable
+    rw [uIcc_of_le hT.le]
+    exact hdfc u hu
+  refine ⟨K,A,B,hK1,hA,hB,?_⟩
+  intro k hk
+  have hk1 : 1≤k := hK1.trans hk.le
+  have hk2 : 2*(A+B)≤k^2 := by
+    have h := Real.sq_sqrt (show 0≤2*(A+B) by positivity)
+    nlinarith [mul_nonneg (sub_nonneg.mpr (hKs.trans hk.le)) (add_nonneg (Real.sqrt_nonneg (2*(A+B))) (show 0≤k by linarith))]
+  have hderiv : HasDerivAt (FHTLPeriod.phase G T) (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (G t) (dg t) k) k := by
+    apply FHTLPeriod.phase_hasDeriv G dg k T hT.le (Ioi K) (Ioi_mem_nhds hk) (fun u hu => by have h : K<u := hu; linarith) (fun _ => 1+A+B)
+    · filter_upwards [Ioi_mem_nhds hk] with u hu
+      exact ((hfc u hu).mono Ioc_subset_Icc_self).aestronglyMeasurable measurableSet_Ioc
+    · exact (hfint k hk).1
+    · exact ((hdfc k hk).mono Ioc_subset_Icc_self).aestronglyMeasurable measurableSet_Ioc
+    · filter_upwards [ae_restrict_mem (μ := volume) measurableSet_Ioc] with t ht
+      intro u hu
+      have hu1 : 1≤u := hK1.trans (le_of_lt hu)
+      have h := FHTPhaseSymbol.frequency_derivative_bound (G t) (dg t) u A B hu1 (hga u hu t ⟨ht.1.le,ht.2⟩) (hgb u hu t ⟨ht.1.le,ht.2⟩)
+      have hu2 : 1≤u^2 := by nlinarith
+      have hh : (A+B)/u^2≤A+B := (div_le_iff₀ (by positivity)).2 (by nlinarith [mul_nonneg (add_nonneg hA hB) (sub_nonneg.mpr hu2)])
+      rw [Real.norm_eq_abs]
+      calc
+        |FHTPhaseSymbol.frequencyDerivative (G t) (dg t) u| = |(FHTPhaseSymbol.frequencyDerivative (G t) (dg t) u-1)+1| := by congr 1; ring
+        _ ≤ |FHTPhaseSymbol.frequencyDerivative (G t) (dg t) u-1|+|1:ℝ| := abs_add_le _ _
+        _ ≤ 1+A+B := by rw [abs_one]; linarith
+    · exact (intervalIntegrable_const (a := (0:ℝ)) (b := T) (c := 1+A+B)).1
+    · filter_upwards [ae_restrict_mem (μ := volume) measurableSet_Ioc] with t ht
+      intro u hu
+      have hpt := hsub (hp u hu t ⟨ht.1.le,ht.2⟩)
+      have hs : DifferentiableAt ℝ g (u⁻¹,t) := ((hg.contDiffAt (hS.mem_nhds hpt)).differentiable (by simp)).differentiableAt
+      exact partial_momentum g u⁻¹ t hs
+  have h := FHTLPeriod.phase_estimates G dg k T A B hk1 hT hk2 (hfint k hk) (hdfint k hk) (hga k hk) (hgb k hk) hderiv
+  exact ⟨h.1,hderiv.differentiableAt,h.2.1,h.2.2⟩
+
+-- Concrete correction, with actual time derivatives of the scaled Bloch
+-- coordinates (not independent variables db,dc).
+def correction (M : ℝ → ℝ) (n : ℕ) (p : ℝ × ℝ) : ℝ :=
+  FHTPhaseSymbol.correction p.1 (scaledZ M n p.1 p.2) (scaledX M n p.1 p.2) (scaledY M n p.1 p.2)
+    (partial (0,1) (fun u => scaledX M n u.1 u.2) p)
+    (partial (0,1) (fun u => scaledY M n u.1 u.2) p) (M p.2)
+
+def phaseDomain (M : ℝ → ℝ) (n : ℕ) : Set (ℝ × ℝ) := {p | 0<sz M (n+2) p.1 p.2}
+
+theorem phaseDomain_open (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) : IsOpen (phaseDomain M n) :=
+  isOpen_lt continuous_const (raw_continuous M hM (n+2)).2.2
+
+theorem coordinates_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    let S := phaseDomain M n
+    ContDiffOn ℝ Order (fun p => nx M (n+2) p.1 p.2) S ∧
+    ContDiffOn ℝ Order (fun p => ny M (n+2) p.1 p.2) S ∧
+    ContDiffOn ℝ Order (fun p => nz M (n+2) p.1 p.2) S ∧
+    ContDiffOn ℝ Order (fun p => scaledX M n p.1 p.2) S ∧
+    ContDiffOn ℝ Order (fun p => scaledY M n p.1 p.2) S ∧
+    ContDiffOn ℝ Order (fun p => scaledZ M n p.1 p.2) S := by
+  let S := phaseDomain M n
+  have hx : ContDiffOn ℝ Order (fun p => sx M (n+2) p.1 p.2) S :=
+    (series_smooth (cx M) (fun j => (smooth_coeff M hM j).1) (n+3)).contDiffOn
+  have hy : ContDiffOn ℝ Order (fun p => sy M (n+2) p.1 p.2) S :=
+    (series_smooth (cy M) (fun j => (smooth_coeff M hM j).2.1) (n+3)).contDiffOn
+  have hz : ContDiffOn ℝ Order (fun p => sz M (n+2) p.1 p.2) S :=
+    (series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (n+3)).contDiffOn
+  have hpos (p : ℝ × ℝ) (hp : p∈S) : 0<(sx M (n+2) p.1 p.2)^2+(sy M (n+2) p.1 p.2)^2+(sz M (n+2) p.1 p.2)^2 := by
+    have h : 0<sz M (n+2) p.1 p.2 := hp
+    positivity
+  have hr : ContDiffOn ℝ Order (fun p => rad M (n+2) p.1 p.2) S :=
+    (((hx.pow 2).add (hy.pow 2)).add (hz.pow 2)).sqrt (fun p hp => ne_of_gt (hpos p hp))
+  have hrp (p : ℝ × ℝ) (hp : p∈S) : 0<rad M (n+2) p.1 p.2 := Real.sqrt_pos.2 (hpos p hp)
+  have hr0 (p : ℝ × ℝ) (hp : p∈S) := ne_of_gt (hrp p hp)
+  have hn : ContDiffOn ℝ Order (fun p => nz M (n+2) p.1 p.2) S := hz.div hr hr0
+  have hnp (p : ℝ × ℝ) (hp : p∈S) : 0<1+nz M (n+2) p.1 p.2 := by
+    have h : 0<sz M (n+2) p.1 p.2 := hp
+    unfold nz
+    positivity
+  have hb0 := (series_smooth (fun j => cx M (j+1)) (fun j => (smooth_coeff M hM (j+1)).1) (n+1)).contDiffOn (s := S)
+  have hb1 := ((smooth_coeff M hM (n+2)).1.comp contDiff_snd).contDiffOn (s := S)
+  have hb : ContDiffOn ℝ Order (fun p => scaledX M n p.1 p.2) S :=
+    (hb0.div hr hr0).add ((hb1.mul (contDiff_fst.contDiffOn.pow (n+1))).div hr hr0)
+  have hc0 := (series_smooth (fun j => cy M (j+2)) (fun j => (smooth_coeff M hM (j+2)).2.1) (n+1)).contDiffOn (s := S)
+  have hc : ContDiffOn ℝ Order (fun p => scaledY M n p.1 p.2) S := hc0.div hr hr0
+  have ha : ContDiffOn ℝ Order (fun p => scaledZ M n p.1 p.2) S :=
+    ((hb.pow 2).add ((contDiff_fst.contDiffOn.pow 2).mul (hc.pow 2))).neg.div
+      (contDiff_const.contDiffOn.add hn) (fun p hp => ne_of_gt (hnp p hp))
+  exact ⟨hx.div hr hr0,hy.div hr hr0,hn,hb,hc,ha⟩
+
+theorem domain_positive (M : ℝ → ℝ) (n : ℕ) (p : ℝ × ℝ) (hp : p∈phaseDomain M n) :
+    0<rad M (n+2) p.1 p.2 ∧ 0<1+nz M (n+2) p.1 p.2 := by
+  have h : 0<sz M (n+2) p.1 p.2 := hp
+  have hr : 0<rad M (n+2) p.1 p.2 := by
+    unfold rad FHTKClosure.radius
+    apply Real.sqrt_pos.2
+    positivity
+  refine ⟨hr,?_⟩
+  unfold nz
+  positivity
+
+theorem correction_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    ContDiffOn ℝ Order (correction M n) (phaseDomain M n) := by
+  let S := phaseDomain M n
+  have hS : IsOpen S := phaseDomain_open M hM n
+  obtain ⟨_,_,_,hb,hc,ha⟩ := coordinates_smooth M hM n
+  have hdb := partial_smooth _ (0,1) S hS hb
+  have hdc := partial_smooth _ (0,1) S hS hc
+  have hm := (hM.comp contDiff_snd).contDiffOn (s := S)
+  have hden (p : ℝ × ℝ) (hp : p∈S) : 2*(2+p.1^2*scaledZ M n p.1 p.2)≠0 := by
+    have h := scaled_longitudinal M n p.1 p.2 (domain_positive M n p hp).1 (domain_positive M n p hp).2
+    have h' := (domain_positive M n p hp).2
+    rw [h] at h'
+    nlinarith
+  unfold correction FHTPhaseSymbol.correction
+  exact (ha.add (hm.mul hb)).add ((contDiff_fst.contDiffOn.pow 2).mul
+    (((hb.mul hdc).sub (hc.mul hdb)).div
+      (contDiff_const.contDiffOn.mul (contDiff_const.contDiffOn.add ((contDiff_fst.contDiffOn.pow 2).mul ha))) hden))
+
+-- No assumed scalar bounds: compactness provides them for the concrete
+-- reciprocal correction. The matrix diagonal identification is separate.
+theorem concrete_phase_estimates (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (T : ℝ) (hT : 0<T) :
+    ∃ K A B : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ ∀ k>K,
+      let G := fun t z : ℝ => correction M n (z,t)
+      |FHTLPeriod.phase G T k-T*k|≤A*k⁻¹*T ∧
+      DifferentiableAt ℝ (FHTLPeriod.phase G T) k ∧
+      |deriv (FHTLPeriod.phase G T) k-T|≤((A+B)/k^2)*T ∧
+      T/2≤deriv (FHTLPeriod.phase G T) k ∧ deriv (FHTLPeriod.phase G T) k≤2*T := by
+  obtain ⟨ε,he,he1,hε⟩ := uniform_longitudinal M hM (n+2) 0 T
+  apply smooth_phase_on_rectangle (correction M n) (phaseDomain M n) (phaseDomain_open M hM n)
+    (correction_smooth M hM n) T ε hT he he1
+  intro p hp
+  have hh := hε p.1 hp.1 p.2 hp.2
+  change 0<sz M (n+2) p.1 p.2
+  linarith
+
+end FHTLConcretePhase
+
+#print axioms FHTLConcretePhase.smooth_phase_on_rectangle
+#print axioms FHTLConcretePhase.phaseDomain_open
+#print axioms FHTLConcretePhase.coordinates_smooth
+#print axioms FHTLConcretePhase.domain_positive
+#print axioms FHTLConcretePhase.correction_smooth
+#print axioms FHTLConcretePhase.concrete_phase_estimates
+
+namespace FHTLFrameBridge
+open scoped Matrix.Norms.L2Operator Topology
+open FHTLFrame (Mat frame frameNumerator transformed)
+open FHTDiracFlow (generator)
+open Filter Set
+
+-- Differentiation of the explicit frame, not an arbitrarily chosen frame.
+def numeratorRate (dx dy dz : ℝ) : Mat := frameNumerator dx dy (dz-1)
+def frameRate (x y z dx dy dz r : ℝ) : Mat :=
+  r • frameNumerator x y z+(Real.sqrt (2*(1+z)))⁻¹ • numeratorRate dx dy dz
+
+theorem numerator_affine (x y z : ℝ) : frameNumerator x y z =
+    (1+z) • (1:Mat)+x • frameNumerator 1 0 (-1)+y • frameNumerator 0 1 (-1) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [frameNumerator,Matrix.add_apply,Matrix.smul_apply,Complex.add_re,Complex.add_im] <;> ring
+
+theorem numerator_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
+    (hx : HasDerivAt x dx t) (hy : HasDerivAt y dy t) (hz : HasDerivAt z dz t) :
+    HasDerivAt (fun u => frameNumerator (x u) (y u) (z u)) (numeratorRate dx dy dz) t := by
+  have h := ((((hasDerivAt_const t (1:ℝ)).add hz).smul_const (1:Mat)).add
+    (hx.smul_const (frameNumerator 1 0 (-1)))).add (hy.smul_const (frameNumerator 0 1 (-1)))
+  have hfun : (fun u => frameNumerator (x u) (y u) (z u)) =
+    (fun u => (1+z u) • (1:Mat)+x u • frameNumerator 1 0 (-1)+y u • frameNumerator 0 1 (-1)) :=
+    funext (fun u => numerator_affine _ _ _)
+  rw [hfun]
+  have he : numeratorRate dx dy dz = dz • (1:Mat)+dx • frameNumerator 1 0 (-1)+dy • frameNumerator 0 1 (-1) := by
+    unfold numeratorRate
+    rw [numerator_affine,show 1+(dz-1)=dz by ring]
+  rw [he]
+  simpa only [zero_add] using h
+
+theorem explicit_frame_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
+    (hx : HasDerivAt x dx t) (hy : HasDerivAt y dy t) (hz : HasDerivAt z dz t)
+    (hpos : 0<1+z t) :
+    HasDerivAt (fun u => frame (x u) (y u) (z u))
+      (frameRate (x t) (y t) (z t) dx dy dz (deriv (fun u => (Real.sqrt (2*(1+z u)))⁻¹) t)) t := by
+  have hp : 0<2*(1+z t) := by positivity
+  have hd : (Real.sqrt (2*(1+z t)))≠0 := ne_of_gt (Real.sqrt_pos.2 hp)
+  have h := ((hasDerivAt_const t (2:ℝ)).mul ((hasDerivAt_const t (1:ℝ)).add hz)).sqrt (ne_of_gt hp)
+  have hs : DifferentiableAt ℝ (fun u => (Real.sqrt (2*(1+z u)))⁻¹) t := (h.inv hd).differentiableAt
+  have hn := numerator_derivative x y z dx dy dz t hx hy hz
+  exact hs.hasDerivAt.smul hn
+
+-- The diagonal coefficient is exactly the one in V3, including the
+-- connection term. The derivative of the real normalization scalar drops
+-- out of the imaginary part; r is therefore genuinely arbitrary here.
+theorem hamiltonian_diagonal (k m x y z : ℝ) (hunit : x^2+y^2+z^2=1) (hz : 0<1+z) :
+    -((star (frame x y z)*generator k m*frame x y z) 0 0).im=k*z+m*x ∧
+    -((star (frame x y z)*generator k m*frame x y z) 1 1).im= -(k*z+m*x) := by
+  have hp : 0<2*(1+z) := by positivity
+  have ha : ((Real.sqrt (2*(1+z)))⁻¹)^2=(2*(1+z))⁻¹ := by rw [inv_pow,Real.sq_sqrt hp.le]
+  have hpoly : k*((1+z)^2-x^2-y^2)+2*m*x*(1+z)=2*(1+z)*(k*z+m*x) := by
+    linear_combination -k*hunit
+  have h0 : -((star (frame x y z)*generator k m*frame x y z) 0 0).im =
+      ((Real.sqrt (2*(1+z)))⁻¹)^2*(k*((1+z)^2-x^2-y^2)+2*m*x*(1+z)) := by
+    simp [frame,frameNumerator,generator,FHTProjector.mono,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
+      Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> ring
+  have h1 : -((star (frame x y z)*generator k m*frame x y z) 1 1).im =
+      -(((Real.sqrt (2*(1+z)))⁻¹)^2*(k*((1+z)^2-x^2-y^2)+2*m*x*(1+z))) := by
+    simp [frame,frameNumerator,generator,FHTProjector.mono,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
+      Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> ring
+  have hmul : (2*(1+z))⁻¹*(2*(1+z)*(k*z+m*x))=k*z+m*x := by
+    rw [← mul_assoc,inv_mul_cancel₀ (ne_of_gt hp),one_mul]
+  exact ⟨by rw [h0,ha,hpoly,hmul],by rw [h1,ha,hpoly,hmul]⟩
+
+theorem connection_diagonal (x y z dx dy dz r : ℝ) (hz : 0<1+z) :
+    ((star (frame x y z)*frameRate x y z dx dy dz r) 0 0).im=(x*dy-y*dx)/(2*(1+z)) ∧
+    ((star (frame x y z)*frameRate x y z dx dy dz r) 1 1).im= -((x*dy-y*dx)/(2*(1+z))) := by
+  have hp : 0<2*(1+z) := by positivity
+  have ha : ((Real.sqrt (2*(1+z)))⁻¹)^2=(2*(1+z))⁻¹ := by rw [inv_pow,Real.sq_sqrt hp.le]
+  have h0 : ((star (frame x y z)*frameRate x y z dx dy dz r) 0 0).im=
+      ((Real.sqrt (2*(1+z)))⁻¹)^2*(x*dy-y*dx) := by
+    simp [frame,frameRate,frameNumerator,numeratorRate,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
+      Matrix.add_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> ring
+  have h1 : ((star (frame x y z)*frameRate x y z dx dy dz r) 1 1).im=
+      -(((Real.sqrt (2*(1+z)))⁻¹)^2*(x*dy-y*dx)) := by
+    simp [frame,frameRate,frameNumerator,numeratorRate,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
+      Matrix.add_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> ring
+  rw [h0,h1,ha]
+  constructor <;> ring
+
+theorem transformed_frequency (k m x y z dx dy dz r : ℝ) (hunit : x^2+y^2+z^2=1) (hz : 0<1+z) :
+    let A := transformed (frame x y z) (frameRate x y z dx dy dz r) (generator k m)
+    let ω := k*z+m*x+(x*dy-y*dx)/(2*(1+z))
+    -(A 0 0).im=ω ∧ -(A 1 1).im= -ω := by
+  dsimp only
+  obtain ⟨h0,h1⟩ := hamiltonian_diagonal k m x y z hunit hz
+  obtain ⟨c0,c1⟩ := connection_diagonal x y z dx dy dz r hz
+  unfold transformed
+  simp only [Matrix.sub_apply,Complex.sub_im]
+  constructor <;> linarith
+
+-- Derivative of local unitarity; only local equality is needed at the ends
+-- of the period. It is not necessary to assume a global frame chart.
+theorem differentiated_unitarity (W : ℝ → Mat) (dW : Mat) (t : ℝ)
+    (hd : HasDerivAt W dW t) (hu : (fun u => star (W u)*W u) =ᶠ[𝓝 t] (fun _ => (1:Mat))) :
+    star dW*W t+star (W t)*dW=0 := by
+  have h := hd.star.mul hd
+  have h' : HasDerivAt (fun u => star (W u)*W u) (0:Mat) t :=
+    (hasDerivAt_const t (1:Mat)).congr_of_eventuallyEq hu
+  exact h.unique h'
+
+end FHTLFrameBridge
+
+#print axioms FHTLFrameBridge.numerator_affine
+#print axioms FHTLFrameBridge.numerator_derivative
+#print axioms FHTLFrameBridge.explicit_frame_derivative
+#print axioms FHTLFrameBridge.hamiltonian_diagonal
+#print axioms FHTLFrameBridge.connection_diagonal
+#print axioms FHTLFrameBridge.transformed_frequency
+#print axioms FHTLFrameBridge.differentiated_unitarity
+
+namespace FHTLConcreteMonodromy
+open scoped Topology Matrix.Norms.L2Operator
+open Filter Set MeasureTheory
+open FHTLSeries FHTLFinite FHTLSymbol FHTLConcretePhase
+open FHTLFrameBridge (frameRate explicit_frame_derivative differentiated_unitarity transformed_frequency)
+open FHTLFrame (frame frameNumerator transformed)
+open FHTDiracFlow (generator generator_skew)
+
+def jointFrame (M : ℝ → ℝ) (n : ℕ) (p : ℝ × ℝ) : Mat :=
+  frame (nx M (n+2) p.1 p.2) (ny M (n+2) p.1 p.2) (nz M (n+2) p.1 p.2)
+def frameTime (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) : Mat := jointFrame M n (z,t)
+def frameTimeRate (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) : Mat := partial (0,1) (jointFrame M n) (z,t)
+def omega (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) : ℝ := FHTPhaseSymbol.frequency (fun z => correction M n (z,t)) k
+
+def offdiag (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) : Mat :=
+  transformed (frameTime M n k⁻¹ t) (frameTimeRate M n k⁻¹ t) (generator k (M t))-generator (omega M n k t) 0
+
+theorem joint_frame_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    ContDiffOn ℝ Order (jointFrame M n) (phaseDomain M n) := by
+  let S := phaseDomain M n
+  obtain ⟨hx,hy,hz,_,_,_⟩ := coordinates_smooth M hM n
+  have hn : ContDiffOn ℝ Order (fun p => frameNumerator (nx M (n+2) p.1 p.2) (ny M (n+2) p.1 p.2) (nz M (n+2) p.1 p.2)) S := by
+    simp_rw [FHTLFrameBridge.numerator_affine]
+    exact (((contDiff_const.contDiffOn.add hz).smul contDiff_const.contDiffOn).add (hx.smul contDiff_const.contDiffOn)).add (hy.smul contDiff_const.contDiffOn)
+  have hd : ContDiffOn ℝ Order (fun p => Real.sqrt (2*(1+nz M (n+2) p.1 p.2))) S :=
+    (contDiff_const.contDiffOn.mul (contDiff_const.contDiffOn.add hz)).sqrt (fun p hp => ne_of_gt (by have h := (domain_positive M n p hp).2; positivity))
+  have hs : ContDiffOn ℝ Order (fun p => (Real.sqrt (2*(1+nz M (n+2) p.1 p.2)))⁻¹) S := by
+    simpa only [one_div] using (contDiff_const.contDiffOn.div hd (fun p hp => ne_of_gt (Real.sqrt_pos.2 (by have h := (domain_positive M n p hp).2; positivity))))
+  exact hs.smul hn
+
+theorem frame_time_derivative (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (z t : ℝ)
+    (hp : (z,t)∈phaseDomain M n) : HasDerivAt (frameTime M n z) (frameTimeRate M n z t) t :=
+  partial_time _ z t (((joint_frame_smooth M hM n).contDiffAt ((phaseDomain_open M hM n).mem_nhds hp)).differentiable (by simp)).differentiableAt
+
+theorem frame_local_unitary (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (z t : ℝ)
+    (hp : (z,t)∈phaseDomain M n) :
+    let W := frameTime M n z
+    let dW := frameTimeRate M n z t
+    star (W t)*W t=1 ∧ W t*star (W t)=1 ∧ star dW*W t+star (W t)*dW=0 := by
+  have h (u : ℝ) (hu : (z,u)∈phaseDomain M n) := FHTLFrame.frame_unitary _ _ _
+    (normalized_unit M (n+2) z u (domain_positive M n (z,u) hu).1) (domain_positive M n (z,u) hu).2
+  have hloc : ∀ᶠ u in 𝓝 t, (z,u)∈phaseDomain M n :=
+    ((phaseDomain_open M hM n).preimage (continuous_const.prodMk continuous_id)).mem_nhds hp
+  have he : (fun u => star (frameTime M n z u)*frameTime M n z u) =ᶠ[𝓝 t] (fun _ => (1:Mat)) := by
+    filter_upwards [hloc] with u hu
+    exact (h u hu).1
+  exact ⟨(h t hp).1,(h t hp).2,differentiated_unitarity _ _ t (frame_time_derivative M hM n z t hp) he⟩
+
+-- Identify the actual diagonal of the differentiated frame with the scalar
+-- correction used in the period estimate, without an extra frequency axiom.
+theorem concrete_diagonal (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ) (hk : k≠0)
+    (hp : (k⁻¹,t)∈phaseDomain M n) : offdiag M n k t 0 0=0 ∧ offdiag M n k t 1 1=0 := by
+  let z := k⁻¹
+  let X := nx M (n+2) z
+  let Y := ny M (n+2) z
+  let Z := nz M (n+2) z
+  let db := partial (0,1) (fun u => FHTLPhase.scaledX M n u.1 u.2) (z,t)
+  let dc := partial (0,1) (fun u => FHTLPhase.scaledY M n u.1 u.2) (z,t)
+  let dz := partial (0,1) (fun u => nz M (n+2) u.1 u.2) (z,t)
+  obtain ⟨_,_,hz,hb,hc,_⟩ := coordinates_smooth M hM n
+  have hn := (phaseDomain_open M hM n).mem_nhds hp
+  have hb' := partial_time _ z t (((hb.contDiffAt hn).differentiable (by simp)).differentiableAt)
+  have hc' := partial_time _ z t (((hc.contDiffAt hn).differentiable (by simp)).differentiableAt)
+  have hz' : HasDerivAt Z dz t := partial_time _ z t (((hz.contDiffAt hn).differentiable (by simp)).differentiableAt)
+  have hx' : HasDerivAt X (z*db) t := by
+    have he : X=(fun u => z*FHTLPhase.scaledX M n z u) := funext (fun u => (FHTLPhase.scaled_transverse M n z u).1)
+    rw [he]
+    exact hb'.const_mul z
+  have hy' : HasDerivAt Y (z^2*dc) t := by
+    have he : Y=(fun u => z^2*FHTLPhase.scaledY M n z u) := funext (fun u => (FHTLPhase.scaled_transverse M n z u).2)
+    rw [he]
+    exact hc'.const_mul (z^2)
+  obtain ⟨hr,hpos⟩ := domain_positive M n (z,t) hp
+  have hunit := normalized_unit M (n+2) z t hr
+  have hfr := explicit_frame_derivative X Y Z (z*db) (z^2*dc) dz t hx' hy' hz' hpos
+  let r := deriv (fun u => (Real.sqrt (2*(1+Z u)))⁻¹) t
+  have hrate : frameTimeRate M n z t=frameRate (X t) (Y t) (Z t) (z*db) (z^2*dc) dz r :=
+    (frame_time_derivative M hM n z t hp).unique hfr
+  let A := transformed (frameTime M n z t) (frameTimeRate M n z t) (generator k (M t))
+  have hfreq : -(A 0 0).im=omega M n k t ∧ -(A 1 1).im= -(omega M n k t) := by
+    have h := transformed_frequency k (M t) (X t) (Y t) (Z t) (z*db) (z^2*dc) dz r hunit hpos
+    have he := FHTLPhase.phase_factorization M n k t db dc hk hr hpos
+    change k*Z t+M t*X t+(X t*(z^2*dc)-Y t*(z*db))/(2*(1+Z t))=omega M n k t at he
+    have hA : A=transformed (frame (X t) (Y t) (Z t)) (frameRate (X t) (Y t) (Z t) (z*db) (z^2*dc) dz r) (generator k (M t)) := by simp only [A,hrate,frameTime,jointFrame,X,Y,Z]
+    rw [hA]
+    exact ⟨h.1.trans he,h.2.trans (congrArg Neg.neg he)⟩
+  obtain ⟨hu,hur,hd⟩ := frame_local_unitary M hM n z t hp
+  have hsk : star A= -A := by
+    have he : star (frameTimeRate M n z t)*frameTime M n z t = -(star (frameTime M n z t)*frameTimeRate M n z t) := by
+      calc
+        _ = (star (frameTimeRate M n z t)*frameTime M n z t+star (frameTime M n z t)*frameTimeRate M n z t)-star (frameTime M n z t)*frameTimeRate M n z t := by abel
+        _ = _ := by rw [hd,zero_sub]
+    dsimp [A,transformed]
+    simp only [star_sub,star_mul,star_star,generator_skew,mul_neg,neg_mul]
+    rw [he]
+    noncomm_ring
+  have hre (i : Fin 2) : (A i i).re=0 := by
+    have h := congrArg (fun B : Mat => (B i i).re) hsk
+    simp [Matrix.star_apply,Matrix.neg_apply] at h
+    linarith
+  obtain ⟨h0,h1⟩ := hfreq
+  constructor
+  · apply Complex.ext
+    · change (A 0 0).re-(generator (omega M n k t) 0 0 0).re=0
+      simpa [generator,FHTProjector.mono] using hre 0
+    · change (A 0 0).im-(generator (omega M n k t) 0 0 0).im=0
+      simp [generator,FHTProjector.mono] <;> linarith
+  · apply Complex.ext
+    · change (A 1 1).re-(generator (omega M n k t) 0 1 1).re=0
+      simpa [generator,FHTProjector.mono] using hre 1
+    · change (A 1 1).im-(generator (omega M n k t) 0 1 1).im=0
+      simp [generator,FHTProjector.mono] <;> linarith
+
+-- Differentiate the actual rotated vacuum, then use the residual norm
+-- identity. No spectral gap or independent error bound on E is assumed.
+theorem concrete_offdiag_bound (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ) (hk : k≠0)
+    (hp : (k⁻¹,t)∈phaseDomain M n) :
+    ‖offdiag M n k t‖=‖(k⁻¹)^(n+2) • residualCoefficient M (n+2) k⁻¹ t‖ := by
+  let W := frameTime M n k⁻¹
+  let dW := frameTimeRate M n k⁻¹ t
+  let Q := projector M (n+2) k
+  let G := generator k (M t)
+  let E := offdiag M n k t
+  let R := (k⁻¹)^(n+2) • residualCoefficient M (n+2) k⁻¹ t
+  let dQ := G*Q t-Q t*G+R
+  let P := FHTLReference.vacuum
+  obtain ⟨hu,hur,hd⟩ := frame_local_unitary M hM n k⁻¹ t hp
+  have hW : HasDerivAt W dW t := frame_time_derivative M hM n k⁻¹ t hp
+  have hQ : HasDerivAt Q dQ t := projector_residual M hM (n+2) k t hk (domain_positive M n (k⁻¹,t) hp).1
+  have hrot (u : ℝ) (hu' : (k⁻¹,u)∈phaseDomain M n) : W u*P*star (W u)=Q u :=
+    FHTLFrame.frame_rotates _ _ _ (normalized_unit M (n+2) k⁻¹ u (domain_positive M n (k⁻¹,u) hu').1) (domain_positive M n (k⁻¹,u) hu').2
+  have hloc : ∀ᶠ u in 𝓝 t, (k⁻¹,u)∈phaseDomain M n :=
+    ((phaseDomain_open M hM n).preimage (continuous_const.prodMk continuous_id)).mem_nhds hp
+  have he : Q =ᶠ[𝓝 t] (fun u => W u*P*star (W u)) := by
+    filter_upwards [hloc] with u hu'
+    exact (hrot u hu').symm
+  have hQ' := ((hW.mul_const P).mul hW.star).congr_of_eventuallyEq he
+  have hder : dQ=dW*P*star (W t)+W t*P*star dW := hQ.unique hQ'
+  have hs : star dW*W t= -(star (W t)*dW) := by
+    calc
+      _ = (star dW*W t+star (W t)*dW)-star (W t)*dW := by abel
+      _ = _ := by rw [hd,zero_sub]
+  have hc : star (W t)*dQ*W t=star (W t)*dW*P-P*star (W t)*dW := by
+    rw [hder]
+    calc
+      _ = star (W t)*dW*P*(star (W t)*W t)+(star (W t)*W t)*P*(star dW*W t) := by noncomm_ring
+      _ = _ := by rw [hu,hs,mul_one,one_mul,mul_neg]; noncomm_ring
+  have hsplit : transformed (W t) dW G=generator (omega M n k t) 0+E := by dsimp [E,offdiag]; abel
+  obtain ⟨e0,e1⟩ := concrete_diagonal M hM n k t hk hp
+  have hnorm := FHTLPeriod.offdiag_residual_norm (W t) dW G (Q t) dQ E (omega M n k t) hu hur (hrot t hp).symm hc hsplit e0 e1
+  have hr : dQ-G*Q t+Q t*G=R := by dsimp [dQ]; abel
+  rwa [hr] at hnorm
+
+-- A continuous frequency on the compact period has a genuine antiderivative
+-- there. The clamp extension supplies the endpoint derivatives too.
+theorem period_primitive (ω : ℝ → ℝ) (T : ℝ) (hT : 0<T) (hω : ContinuousOn ω (Icc 0 T)) :
+    ∃ θ : ℝ → ℝ, θ 0=0 ∧ θ T=(∫ t in (0:ℝ)..T,ω t) ∧ ∀ t∈Icc 0 T, HasDerivAt θ (ω t) t := by
+  let clamp := fun t : ℝ => max 0 (min t T)
+  have hc : Continuous clamp := continuous_const.max (continuous_id.min continuous_const)
+  have hm : MapsTo clamp univ (Icc 0 T) := by
+    intro t _
+    exact ⟨le_max_left _ _,max_le hT.le (min_le_right _ _)⟩
+  have hfix (t : ℝ) (ht : t∈Icc 0 T) : clamp t=t := by dsimp [clamp]; rw [min_eq_left ht.2,max_eq_right ht.1]
+  let f := fun t => ω (clamp t)
+  have hf : Continuous f := continuousOn_univ.mp (hω.comp hc.continuousOn hm)
+  let θ := fun t : ℝ => ∫ u in (0:ℝ)..t,f u
+  refine ⟨θ,by simp [θ],?_,?_⟩
+  · apply intervalIntegral.integral_congr
+    intro t ht
+    rw [uIcc_of_le hT.le] at ht
+    exact congrArg ω (hfix t ht)
+  · intro t ht
+    have h := intervalIntegral.integral_hasDerivAt_right (hf.intervalIntegrable 0 t)
+      hf.aestronglyMeasurable.stronglyMeasurableAtFilter hf.continuousAt
+    simpa only [f,hfix t ht] using h
+
+-- V3 Eq. (3) for the explicit adiabatic truncation n+2 and the actual
+-- physical monodromy. All chart, error and scalar phase properties are
+-- discharged above from the smooth periodic mass and compactness.
+theorem concrete_monodromy (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : 0<T)
+    (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K,
+      ‖F.U k T 0-frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (FHTLPeriod.phase (fun t z => correction M n (z,t)) T k)*star (frameTime M n k⁻¹ 0)‖≤C*(k⁻¹)^(n+2) := by
+  obtain ⟨ε,hε,hε1,hchart⟩ := uniform_longitudinal M hM (n+2) 0 T
+  obtain ⟨δ,hδ,hδ1,_,hres⟩ := concrete_symbol_bound M hM (n+2) 0 T
+  obtain ⟨C,hC,hbound⟩ := hres 0 0
+  let K := max 1 (max ε⁻¹ δ⁻¹)
+  refine ⟨K,C*T,le_max_left _ _,mul_nonneg hC hT.le,?_⟩
+  intro k hk
+  have hk1 : 1≤k := (le_max_left (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le
+  have hk0 : 0<k := by linarith
+  have hke : ε⁻¹≤k := (le_max_left ε⁻¹ δ⁻¹).trans ((le_max_right (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le)
+  have hkd : δ⁻¹≤k := (le_max_right ε⁻¹ δ⁻¹).trans ((le_max_right (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le)
+  have hz : k⁻¹≤ε := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hk0).2
+    have h := mul_le_mul_of_nonneg_left hke hε.le
+    rw [mul_inv_cancel₀ (ne_of_gt hε)] at h
+    nlinarith
+  have hdom (t : ℝ) (ht : t∈Icc 0 T) : (k⁻¹,t)∈phaseDomain M n := by
+    have h := hchart k⁻¹ ⟨(inv_pos.mpr hk0).le,hz⟩ t ht
+    change 0<sz M (n+2) k⁻¹ t
+    linarith
+  let W := frameTime M n k⁻¹
+  let dW := frameTimeRate M n k⁻¹
+  let ω := omega M n k
+  let E := offdiag M n k
+  have hωc : ContinuousOn ω (Icc 0 T) := continuousOn_const.add (continuousOn_const.mul
+    ((correction_smooth M hM n).continuousOn.comp (continuous_const.prodMk continuous_id).continuousOn hdom))
+  have hWc : ContinuousOn W (Icc 0 T) := (joint_frame_smooth M hM n).continuousOn.comp (continuous_const.prodMk continuous_id).continuousOn hdom
+  have hdWc : ContinuousOn dW (Icc 0 T) := (partial_smooth _ (0,1) _ (phaseDomain_open M hM n) (joint_frame_smooth M hM n)).continuousOn.comp (continuous_const.prodMk continuous_id).continuousOn hdom
+  have hlin (x : ℝ) : generator x 0=x • generator 1 0 := by
+    rw [FHTDiracFlow.generator_linear]; simp
+  have hA : ContinuousOn (fun t => generator (ω t) 0) (Icc 0 T) := by
+    simp_rw [hlin]
+    exact hωc.smul continuousOn_const
+  have hEc : ContinuousOn E (Icc 0 T) := by
+    unfold E offdiag transformed
+    exact (((hWc.star.mul (FHTDiracFlow.generator_continuous k M hM.continuous).continuousOn).mul hWc).sub (hWc.star.mul hdWc)).sub hA
+  have hunit (t : ℝ) (ht : t∈Icc 0 T) := frame_local_unitary M hM n k⁻¹ t (hdom t ht)
+  have hper : W T=W 0 := by
+    obtain ⟨a,b,c⟩ := normalized_periodic M hM T hp (n+2) k⁻¹
+    have h1 : nx M (n+2) k⁻¹ T=nx M (n+2) k⁻¹ 0 := by simpa only [zero_add] using a 0
+    have h2 : ny M (n+2) k⁻¹ T=ny M (n+2) k⁻¹ 0 := by simpa only [zero_add] using b 0
+    have h3 : nz M (n+2) k⁻¹ T=nz M (n+2) k⁻¹ 0 := by simpa only [zero_add] using c 0
+    simp only [W,frameTime,jointFrame,h1,h2,h3]
+  obtain ⟨θ,hθ0,hθT,hθ⟩ := period_primitive ω T hT hωc
+  have hcmp := FHTLPeriod.monodromy_assembly M T k C (n+2) hT F W dW E ω θ
+    (fun t ht => frame_time_derivative M hM n k⁻¹ t (hdom t ht))
+    (fun t ht => (hunit t ht).1) (fun t ht => (hunit t ht).2.1) (fun t ht => (hunit t ht).2.2)
+    hper hωc hEc (fun t _ => by dsimp [E,offdiag]; abel) hθ hθ0 hθT
+    (fun t ht => by rw [show E t=offdiag M n k t from rfl,concrete_offdiag_bound M hM n k t (ne_of_gt hk0) (hdom t ht)]; simpa only [repeatDeriv,Nat.add_zero] using hbound k t hkd ht)
+  change ‖F.U k T 0-W 0*FHTLPeriod.diagonal (∫ t in (0:ℝ)..T,ω t)*star (W 0)‖≤C*T*(k⁻¹)^(n+2)
+  calc
+    _ ≤ C*(k⁻¹)^(n+2)*T := hcmp
+    _ = _ := by ring
+
+end FHTLConcreteMonodromy
+
+#print axioms FHTLConcreteMonodromy.joint_frame_smooth
+#print axioms FHTLConcreteMonodromy.frame_time_derivative
+#print axioms FHTLConcreteMonodromy.frame_local_unitary
+#print axioms FHTLConcreteMonodromy.concrete_diagonal
+#print axioms FHTLConcreteMonodromy.concrete_offdiag_bound
+#print axioms FHTLConcreteMonodromy.period_primitive
+#print axioms FHTLConcreteMonodromy.concrete_monodromy
+
+namespace FHTLAlgebraicJets
+open scoped BigOperators Topology Matrix.Norms.L2Operator
+open Filter Set
+open FHTLSeries FHTLBridge
+open FHTPolynomialDynamics (curveX curveDX curveZ firstEval zPrimitive forward)
+
+-- Smoothness of the concrete K coefficient functions follows from their
+-- finite polynomial expressions in M and M', rather than a new assumption.
+theorem curve_smooth (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ)
+    (hM : Smooth M) (hW : Smooth W) (j : ℕ) :
+    Smooth (curveX q D ν c M j) ∧ Smooth (curveDX q D ν c M W j) ∧ Smooth (curveZ q D ν c M j) := by
+  refine ⟨?_,?_,?_⟩
+  · unfold curveX FHTTerminationAssembly.oddEval
+    apply smooth_sum
+    intro i _
+    exact contDiff_const.mul (hM.pow _)
+  · unfold curveDX firstEval
+    apply smooth_sum
+    intro i _
+    exact (contDiff_const.mul (hM.pow _)).mul hW
+  · cases j with
+    | zero => exact contDiff_const
+    | succ j =>
+      unfold curveZ zPrimitive
+      apply contDiff_const.sub
+      apply smooth_sum
+      intro i _
+      exact contDiff_const.mul (hM.pow _)
+
+theorem reverse_components_smooth (q D ν : ℝ) (c : ℕ → ℝ) (M W : ℝ → ℝ)
+    (hM : Smooth M) (hW : Smooth W) (n : ℕ) :
+    ContDiff ℝ FHTLSymbol.Order (fun p => reverseX q D ν c M n p.1 p.2) ∧
+    ContDiff ℝ FHTLSymbol.Order (fun p => reverseY q D ν c M W n p.1 p.2) ∧
+    ContDiff ℝ FHTLSymbol.Order (fun p => reverseZ q D ν c M n p.1 p.2) := by
+  refine ⟨?_,?_,?_⟩
+  · exact contDiff_fst.mul (reverseHorner_smooth _ (fun j => (curve_smooth q D ν c M W hM hW j).1) (n+1))
+  · exact (((contDiff_fst.pow 2).neg.mul (reverseHorner_smooth _ (fun j => (curve_smooth q D ν c M W hM hW j).2.1) (n+1))).div_const 2)
+  · exact reverseHorner_smooth _ (fun j => (curve_smooth q D ν c M W hM hW j).2.2) (n+2)
+
+-- The actual K reciprocal normalized vector extends smoothly through z=0,
+-- simultaneously in both variables. This is the function whose Taylor jets
+-- must be identified with FHTLSeries.coeff.
+theorem algebraic_reciprocal_smooth (D ν : ℝ) (n : ℕ) (M W : ℝ → ℝ) (T : ℝ)
+    (hM : Smooth M) (hW : Smooth W) (A : FHTKClosure.AlgebraicCertificate D ν n M W T) :
+    let q : ℝ := 1/((n:ℝ)+1)^2
+    let X := fun p : ℝ × ℝ => reverseX q D ν A.c M n p.1 p.2
+    let Y := fun p : ℝ × ℝ => reverseY q D ν A.c M W n p.1 p.2
+    let Z := fun p : ℝ × ℝ => reverseZ q D ν A.c M n p.1 p.2
+    let r := fun p => FHTKClosure.radius (X p) (Y p) (Z p)
+    ∃ S : Set (ℝ × ℝ), IsOpen S ∧ (∀ t : ℝ, (0,t)∈S) ∧
+      ContDiffOn ℝ FHTLSymbol.Order (fun p => X p/r p) S ∧
+      ContDiffOn ℝ FHTLSymbol.Order (fun p => Y p/r p) S ∧
+      ContDiffOn ℝ FHTLSymbol.Order (fun p => Z p/r p) S := by
+  dsimp only
+  let q : ℝ := 1/((n:ℝ)+1)^2
+  let X := fun p : ℝ × ℝ => reverseX q D ν A.c M n p.1 p.2
+  let Y := fun p : ℝ × ℝ => reverseY q D ν A.c M W n p.1 p.2
+  let Z := fun p : ℝ × ℝ => reverseZ q D ν A.c M n p.1 p.2
+  let S : Set (ℝ × ℝ) := {p | 0<X p^2+Y p^2+Z p^2}
+  obtain ⟨hx,hy,hz⟩ := reverse_components_smooth q D ν A.c M W hM hW n
+  have hs : IsOpen S := isOpen_lt continuous_const (((hx.continuous.pow 2).add (hy.continuous.pow 2)).add (hz.continuous.pow 2))
+  have hzero (t : ℝ) : (0,t)∈S := by
+    obtain ⟨a,b,c⟩ := reverse_initial q D ν A.c M W n t
+    change 0<(reverseX q D ν A.c M n 0 t)^2+(reverseY q D ν A.c M W n 0 t)^2+(reverseZ q D ν A.c M n 0 t)^2
+    rw [a,b,c]
+    norm_num
+  have hr : ContDiffOn ℝ FHTLSymbol.Order (fun p => FHTKClosure.radius (X p) (Y p) (Z p)) S :=
+    (((hx.pow 2).add (hy.pow 2)).add (hz.pow 2)).contDiffOn.sqrt (fun p hp => ne_of_gt hp)
+  have hr0 (p : ℝ × ℝ) (hp : p∈S) : FHTKClosure.radius (X p) (Y p) (Z p)≠0 :=
+    ne_of_gt (Real.sqrt_pos.2 hp)
+  exact ⟨S,hs,hzero,hx.contDiffOn.div hr hr0,hy.contDiffOn.div hr hr0,hz.contDiffOn.div hr hr0⟩
+
+-- Coefficient extraction from the unit constraint: the longitudinal
+-- recurrence is forced by the entire norm convolution, not assumed again.
+theorem unit_jet_unique (M : ℝ → ℝ) (a : ℕ → Coeff)
+    (h0 : a 0=coeff M 0)
+    (hx : ∀ j t, (a (j+1)).1 t=(deriv (a j).2.1 t+2*M t*(a j).2.2 t)/2)
+    (hy : ∀ j t, (a (j+1)).2.1 t= -deriv (a j).1 t/2)
+    (hn : ∀ j t, ∑ i ∈ Finset.range (j+2), dot (a i) (a (j+1-i)) t=0) :
+    ∀ j, a j=coeff M j := by
+  apply recurrence_unique M a h0 hx hy
+  intro j t
+  have h := hn j t
+  have h0x : (a 0).1 t=0 := by rw [h0]; exact congrFun (initial M).1 t
+  have h0y : (a 0).2.1 t=0 := by rw [h0]; exact congrFun (initial M).2.1 t
+  have h0z : (a 0).2.2 t=1 := by rw [h0]; exact congrFun (initial M).2.2 t
+  have he (i : ℕ) : dot (a 0) (a i) t=(a i).2.2 t := by simp [dot,h0x,h0y,h0z]
+  have he' (i : ℕ) : dot (a i) (a 0) t=(a i).2.2 t := by simp [dot,h0x,h0y,h0z]
+  rw [Finset.sum_range_succ',Finset.sum_range_succ] at h
+  simp only [Nat.sub_zero,Nat.sub_self,he,he'] at h
+  have hsum : (∑ i ∈ Finset.range j, dot (a (i+1)) (a (j+1-(i+1))) t)=
+      ∑ i ∈ Finset.range j, dot (a (i+1)) (a (j-i)) t := by
+    apply Finset.sum_congr rfl
+    intro i hi
+    rw [show j+1-(i+1)=j-i by omega]
+  rw [hsum] at h
+  linarith
+
+end FHTLAlgebraicJets
+
+#print axioms FHTLAlgebraicJets.curve_smooth
+#print axioms FHTLAlgebraicJets.reverse_components_smooth
+#print axioms FHTLAlgebraicJets.algebraic_reciprocal_smooth
+#print axioms FHTLAlgebraicJets.unit_jet_unique
+
+namespace FHTLIntegrated
+open scoped Matrix.Norms.L2Operator Topology
+open FHTLSeries FHTLConcreteMonodromy
+
+-- Both estimates must hold for the SAME concrete phase and the SAME physical
+-- monodromy, not for separate existentially chosen comparison phases.
+theorem floquet_certificate (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : 0<T)
+    (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
+    ∃ K A B C : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ 0≤C ∧ ∀ k>K,
+      let Φ := FHTLPeriod.phase (fun t z => FHTLConcretePhase.correction M n (z,t)) T
+      |Φ k-T*k|≤A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
+      |deriv Φ k-T|≤((A+B)/k^2)*T ∧ T/2≤deriv Φ k ∧ deriv Φ k≤2*T ∧
+      ‖F.U k T 0-frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (frameTime M n k⁻¹ 0)‖≤C*(k⁻¹)^(n+2) := by
+  obtain ⟨K1,A,B,hK1,hA,hB,hphase⟩ := FHTLConcretePhase.concrete_phase_estimates M hM n T hT
+  obtain ⟨K2,C,hK2,hC,hmono⟩ := concrete_monodromy M hM T hT hp F n
+  refine ⟨max K1 K2,A,B,C,hK1.trans (le_max_left _ _),hA,hB,hC,?_⟩
+  intro k hk
+  obtain ⟨a,b,c,d,e⟩ := hphase k ((le_max_left K1 K2).trans_lt hk)
+  exact ⟨a,b,c,d,e,hmono k ((le_max_right K1 K2).trans_lt hk)⟩
+
+end FHTLIntegrated
+
+#print axioms FHTLIntegrated.floquet_certificate
