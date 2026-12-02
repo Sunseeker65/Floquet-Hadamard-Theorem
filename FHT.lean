@@ -8277,7 +8277,7 @@ theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T :
     calc
       _ = FHTKClosure.tangent (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t))-
           FHTKClosure.tangent (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t)) := by abel
-      _ = _ := by rw [hsub',hf.1,hf.2.1,hf.2.2,tangent_scale] <;> rfl
+      _ = _ := by rw [hsub',hf.1,hf.2.1,hf.2.2,tangent_scale]
   rw [hmat,norm_smul,Real.norm_eq_abs,abs_of_nonneg (pow_nonneg (inv_pos.mpr hkpos).le _)]
   calc
     _ ≤ (k⁻¹)^(N+1)*max C 0 := mul_le_mul_of_nonneg_left ((hC _ hpt).trans (le_max_left _ _)) (pow_nonneg (inv_pos.mpr hkpos).le _)
@@ -8958,3 +8958,138 @@ end FHTLCompletion
 #print axioms FHTLCompletion.general_analytic_completion
 #print axioms FHTLCompletion.component_distance_bound
 #print axioms FHTLCompletion.algebraic_coordinate_expansion
+
+/- V3 §2: universal differential-polynomial expressions. Each expression is a
+   finite polynomial in mass jets, with real constant coefficients. -/
+namespace FHTLDifferentialPolynomial
+open scoped BigOperators
+open FHTLSeries
+
+inductive Expr where
+  | constant : ℝ → Expr
+  | jet : ℕ → Expr
+  | add : Expr → Expr → Expr
+  | mul : Expr → Expr → Expr
+
+def massJet (M : ℝ → ℝ) : ℕ → ℝ → ℝ
+  | 0 => M
+  | n+1 => deriv (massJet M n)
+
+def eval (M : ℝ → ℝ) : Expr → ℝ → ℝ
+  | .constant c => fun _ => c
+  | .jet n => massJet M n
+  | .add p q => fun t => eval M p t + eval M q t
+  | .mul p q => fun t => eval M p t * eval M q t
+
+def formalDerivative : Expr → Expr
+  | .constant _ => .constant 0
+  | .jet n => .jet (n+1)
+  | .add p q => .add (formalDerivative p) (formalDerivative q)
+  | .mul p q => .add (.mul (formalDerivative p) q) (.mul p (formalDerivative q))
+
+theorem massJet_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    Smooth (massJet M n) := by
+  induction n with
+  | zero => exact hM
+  | succ n ih => exact smooth_deriv ih
+
+theorem eval_derivative (M : ℝ → ℝ) (hM : Smooth M) (p : Expr) (t : ℝ) :
+    HasDerivAt (eval M p) (eval M (formalDerivative p) t) t := by
+  induction p with
+  | constant c => simpa only [eval, formalDerivative] using (hasDerivAt_const t c)
+  | jet n =>
+    exact ((massJet_smooth M hM n).differentiable (by simp) t).hasDerivAt
+  | add p q hp hq => exact hp.add hq
+  | mul p q hp hq => exact hp.mul hq
+
+-- One finite expression works for every smooth mass, not only for a fixed M.
+def IsDP (f : (ℝ → ℝ) → ℝ → ℝ) : Prop :=
+  ∃ p : Expr, ∀ M : ℝ → ℝ, Smooth M → ∀ t : ℝ, f M t = eval M p t
+
+theorem dp_constant (c : ℝ) : IsDP (fun _ _ => c) := by
+  exact ⟨.constant c, fun _ _ _ => rfl⟩
+
+theorem dp_mass : IsDP (fun M t => M t) := by
+  exact ⟨.jet 0, fun _ _ _ => rfl⟩
+
+theorem dp_add {f g : (ℝ → ℝ) → ℝ → ℝ} (hf : IsDP f) (hg : IsDP g) :
+    IsDP (fun M t => f M t + g M t) := by
+  obtain ⟨p,hp⟩ := hf
+  obtain ⟨q,hq⟩ := hg
+  exact ⟨.add p q, fun M hM t => by simp only [hp M hM t, hq M hM t, eval]⟩
+
+theorem dp_mul {f g : (ℝ → ℝ) → ℝ → ℝ} (hf : IsDP f) (hg : IsDP g) :
+    IsDP (fun M t => f M t * g M t) := by
+  obtain ⟨p,hp⟩ := hf
+  obtain ⟨q,hq⟩ := hg
+  exact ⟨.mul p q, fun M hM t => by simp only [hp M hM t, hq M hM t, eval]⟩
+
+theorem dp_deriv {f : (ℝ → ℝ) → ℝ → ℝ} (hf : IsDP f) :
+    IsDP (fun M t => deriv (f M) t) := by
+  obtain ⟨p,hp⟩ := hf
+  refine ⟨formalDerivative p, fun M hM t => ?_⟩
+  have he : f M = eval M p := funext (hp M hM)
+  rw [he]
+  exact (eval_derivative M hM p t).deriv
+
+theorem dp_sum {ι : Type*} (s : Finset ι) (f : ι → (ℝ → ℝ) → ℝ → ℝ)
+    (hf : ∀ i ∈ s, IsDP (f i)) : IsDP (fun M t => ∑ i ∈ s, f i M t) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using (dp_constant 0)
+  | insert i s hi ih =>
+    have h1 := hf i (Finset.mem_insert_self i s)
+    have h2 := ih (fun j hj => hf j (Finset.mem_insert_of_mem hj))
+    simpa only [Finset.sum_insert hi] using dp_add h1 h2
+
+theorem dp_congr {f g : (ℝ → ℝ) → ℝ → ℝ} (hf : IsDP f)
+    (he : ∀ M : ℝ → ℝ, Smooth M → ∀ t : ℝ, g M t = f M t) : IsDP g := by
+  obtain ⟨p,hp⟩ := hf
+  exact ⟨p, fun M hM t => (he M hM t).trans (hp M hM t)⟩
+
+theorem coefficients_differential_polynomial (n : ℕ) :
+    IsDP (fun M t => cx M n t) ∧ IsDP (fun M t => cy M n t) ∧
+    IsDP (fun M t => cz M n t) := by
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    cases n with
+    | zero =>
+      exact ⟨dp_congr (dp_constant 0) (fun M _ t => congrFun (initial M).1 t),
+        dp_congr (dp_constant 0) (fun M _ t => congrFun (initial M).2.1 t),
+        dp_congr (dp_constant 1) (fun M _ t => congrFun (initial M).2.2 t)⟩
+    | succ n =>
+      obtain ⟨hx,hy,hz⟩ := ih n (by omega)
+      have hd : IsDP (fun M t => ∑ i ∈ Finset.range n,
+          dot (coeff M (i+1)) (coeff M (n-i)) t) := by
+        apply dp_sum
+        intro i hi
+        have hi' := Finset.mem_range.mp hi
+        obtain ⟨a,b,c⟩ := ih (i+1) (by omega)
+        obtain ⟨d,e,f⟩ := ih (n-i) (by omega)
+        exact dp_add (dp_add (dp_mul a d) (dp_mul b e)) (dp_mul c f)
+      refine ⟨dp_congr (dp_mul (dp_add (dp_deriv hy)
+        (dp_mul (dp_mul (dp_constant 2) dp_mass) hz)) (dp_constant (1/2))) ?_,
+        dp_congr (dp_mul (dp_deriv hx) (dp_constant (-1/2))) ?_,
+        dp_congr (dp_mul hd (dp_constant (-1/2))) ?_⟩
+      · intro M hM t
+        rw [(recurrence M n t).1]
+        ring
+      · intro M hM t
+        rw [(recurrence M n t).2.1]
+        ring
+      · intro M hM t
+        rw [(recurrence M n t).2.2]
+        ring
+
+end FHTLDifferentialPolynomial
+
+#print axioms FHTLDifferentialPolynomial.massJet_smooth
+#print axioms FHTLDifferentialPolynomial.eval_derivative
+#print axioms FHTLDifferentialPolynomial.dp_constant
+#print axioms FHTLDifferentialPolynomial.dp_mass
+#print axioms FHTLDifferentialPolynomial.dp_add
+#print axioms FHTLDifferentialPolynomial.dp_mul
+#print axioms FHTLDifferentialPolynomial.dp_deriv
+#print axioms FHTLDifferentialPolynomial.dp_sum
+#print axioms FHTLDifferentialPolynomial.dp_congr
+#print axioms FHTLDifferentialPolynomial.coefficients_differential_polynomial
