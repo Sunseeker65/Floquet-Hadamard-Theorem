@@ -8,6 +8,7 @@ noncomputable section
 set_option maxHeartbeats 0
 set_option maxRecDepth 4096
 set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
 
 namespace FHT
 
@@ -705,7 +706,7 @@ theorem proj_trace_one (x y z : ℝ) :
 
 theorem proj_hermitian_entries (x y z : ℝ) (i j : Fin 2) :
     star (proj x y z j i) = proj x y z i j := by
-  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [proj]
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [proj] <;> ring
 
 theorem aligned_commutes (a x y z c : ℝ) :
     mono a x y z * proj (c*x) (c*y) (c*z) =
@@ -804,3 +805,1457 @@ end FHTProjector
 #print axioms FHTProjector.measurable_factor
 #print axioms FHTProjector.measurable_selected
 #print axioms FHTProjector.measurable_bloch_coordinate
+
+/- Package A. Coefficient-space termination for the actual odd-degree
+   recurrence, formal adiabatic coefficient identities, and the continuous
+   integral estimate used in Duhamel. The ODE construction, symbol estimates
+   and derivation of the interaction-picture differential equation remain open. -/
+namespace FHTTermination
+open scoped BigOperators
+
+abbrev Coeff := ℕ → ℝ
+
+def seed : Coeff := fun i => if i = 0 then 1 else 0
+
+def rise (q : ℝ) (j : ℕ) : ℝ :=
+  ((2*(j:ℝ)+1)/(2*(j:ℝ)+2)) * (q*((j:ℝ)+1)^2-1)
+
+def mid (ν : ℝ) (i : ℕ) : ℝ := ν*(2*(i:ℝ)+1)^2/4
+
+def low (D : ℝ) (i : ℕ) : ℝ := -D*(2*(i:ℝ)+3)*(2*(i:ℝ)+2)/4
+
+def step (q D ν : ℝ) : Coeff →ₗ[ℝ] Coeff where
+  toFun f i := (match i with | 0 => 0 | j+1 => rise q j * f j) +
+    mid ν i * f i + low D i * f (i+1)
+  map_add' f g := by
+    funext i
+    cases i <;> simp [Pi.add_apply] <;> ring
+  map_smul' c f := by
+    funext i
+    cases i <;> simp [Pi.smul_apply, smul_eq_mul] <;> ring
+
+theorem rise_from_monomial (q : ℝ) (j : ℕ) :
+    rise q j = -(2*(j:ℝ)+1)/(2*(j:ℝ)+2) +
+      q*(2*(j:ℝ)+1)*(2*(j:ℝ)+2)/4 := by
+  have hj : 0 ≤ (j:ℝ) := Nat.cast_nonneg j
+  have h : 2*(j:ℝ)+2 ≠ 0 := by positivity
+  unfold rise
+  field_simp
+  all_goals ring
+
+def base (q D ν : ℝ) : ℕ → Coeff
+  | 0 => seed
+  | n+1 => step q D ν (base q D ν n)
+
+theorem step_support (q D ν : ℝ) (f : Coeff) (n : ℕ)
+    (hf : ∀ i, n < i → f i = 0) (i : ℕ) (hi : n+1 < i) :
+    step q D ν f i = 0 := by
+  cases i with
+  | zero => omega
+  | succ i =>
+    change rise q i*f i + mid ν (i+1)*f (i+1) + low D (i+1)*f (i+1+1) = 0
+    rw [hf i (by omega), hf (i+1) (by omega), hf (i+1+1) (by omega)]
+    simp
+
+theorem base_support (q D ν : ℝ) (n i : ℕ) (h : n < i) :
+    base q D ν n i = 0 := by
+  induction n generalizing i with
+  | zero => simp [base, seed, show i ≠ 0 by omega]
+  | succ n ih =>
+    exact step_support q D ν (base q D ν n) n ih i h
+
+theorem base_diagonal (q D ν : ℝ) (n : ℕ) :
+    base q D ν n n = FHTProgress.lead q n := by
+  induction n with
+  | zero => simp [base, seed, FHTProgress.lead]
+  | succ n ih =>
+    change rise q n * base q D ν n n + mid ν (n+1)*base q D ν n (n+1) +
+      low D (n+1)*base q D ν n (n+1+1) = FHTProgress.lead q (n+1)
+    rw [base_support q D ν n (n+1) (by omega),
+      base_support q D ν n (n+1+1) (by omega), ih, FHTProgress.lead_step]
+    simp [rise]
+
+-- Elimination of the highest remaining odd coefficient; no finite-dimensional
+-- basis theorem is assumed. The triangular basis spans every supported vector.
+theorem triangular_span (B : ℕ → Coeff) (n : ℕ)
+    (hB : ∀ j i, j < i → B j i = 0)
+    (hd : ∀ j, j < n → B j j ≠ 0)
+    (f : Coeff) (hf : ∀ i, n ≤ i → f i = 0) :
+    ∃ c : ℕ → ℝ, ∀ i, f i = ∑ j ∈ Finset.range n, c j * B j i := by
+  induction n generalizing f with
+  | zero =>
+    refine ⟨fun _ => 0, ?_⟩
+    intro i
+    simp [hf i (Nat.zero_le i)]
+  | succ n ih =>
+    let a := f n / B n n
+    have ha : a * B n n = f n := by
+      dsimp [a]
+      exact div_mul_cancel₀ _ (hd n (by omega))
+    let g : Coeff := fun i => f i - a * B n i
+    have hg : ∀ i, n ≤ i → g i = 0 := by
+      intro i hi
+      by_cases he : i = n
+      · subst i
+        change f n - a * B n n = 0
+        rw [ha, sub_self]
+      · change f i - a * B n i = 0
+        rw [hf i (by omega), hB n i (by omega)]
+        simp
+    obtain ⟨c, hc⟩ := ih (fun j hj => hd j (by omega)) g hg
+    refine ⟨fun j => if j = n then a else c j, ?_⟩
+    intro i
+    rw [Finset.sum_range_succ]
+    have hs : (∑ j ∈ Finset.range n, (if j = n then a else c j) * B j i) =
+        ∑ j ∈ Finset.range n, c j * B j i := by
+      apply Finset.sum_congr rfl
+      intro j hj
+      have hj' := Finset.mem_range.mp hj
+      simp [show j ≠ n by omega]
+    rw [hs]
+    change f i = (∑ j ∈ Finset.range n, c j * B j i) + (if n = n then a else c n) * B n i
+    rw [if_pos rfl, ← hc i]
+    change f i = f i - a * B n i + a * B n i
+    ring
+
+-- c 0 is the most recent integration constant, c 1 the preceding one, etc.
+def driven (q D ν : ℝ) : ℕ → (ℕ → ℝ) → Coeff
+  | 0, _ => seed
+  | n+1, c => step q D ν (driven q D ν n (fun j => c (j+1))) + c 0 • seed
+
+theorem driven_expansion (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) :
+    driven q D ν n c = base q D ν n +
+      ∑ j ∈ Finset.range n, c j • base q D ν j := by
+  induction n generalizing c with
+  | zero => simp [driven, base]
+  | succ n ih =>
+    rw [driven, ih, map_add, map_sum, Finset.sum_range_succ']
+    simp only [map_smul]
+    change (base q D ν (n+1) +
+      ∑ j ∈ Finset.range n, c (j+1) • base q D ν (j+1)) + c 0 • seed = _
+    simp only [base]
+    abel
+
+theorem driven_top (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ) :
+    driven q D ν n c n = FHTProgress.lead q n := by
+  rw [driven_expansion]
+  change base q D ν n n + (∑ j ∈ Finset.range n, c j • base q D ν j) n = _
+  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+  have hz : (∑ j ∈ Finset.range n, c j * base q D ν j n) = 0 := by
+    apply Finset.sum_eq_zero
+    intro j hj
+    rw [base_support q D ν j n (Finset.mem_range.mp hj), mul_zero]
+  rw [hz, add_zero, base_diagonal]
+
+theorem termination_necessary (q D ν : ℝ) (n : ℕ) (c : ℕ → ℝ)
+    (h : driven q D ν n c = 0) :
+    ∃ j : ℕ, j < n ∧ q*((j:ℝ)+1)^2 = 1 := by
+  apply (FHTProgress.lead_zero_iff q n).mp
+  simpa [h] using (driven_top q D ν n c).symm
+
+theorem termination_exists (D ν : ℝ) (n : ℕ) :
+    ∃ c : ℕ → ℝ, driven (1/((n:ℝ)+1)^2) D ν (n+1) c = 0 := by
+  let q : ℝ := 1/((n:ℝ)+1)^2
+  let B := base q D ν
+  have hd : ∀ j, j < n+1 → B j j ≠ 0 := by
+    intro j hj
+    change base q D ν j j ≠ 0
+    rw [base_diagonal]
+    exact FHTProgress.lead_before_quantized_index j n (by omega)
+  have hf : ∀ i, n+1 ≤ i → -B (n+1) i = 0 := by
+    intro i hi
+    by_cases he : i = n+1
+    · subst i
+      change -base q D ν (n+1) (n+1) = 0
+      rw [base_diagonal]
+      have hz : FHTProgress.lead q (n+1) = 0 :=
+        FHTProgress.lead_at_quantized_index n
+      rw [hz, neg_zero]
+    · change -base q D ν (n+1) i = 0
+      rw [base_support q D ν (n+1) i (by omega), neg_zero]
+  obtain ⟨c, hc⟩ := triangular_span B (n+1)
+    (fun j i h => base_support q D ν j i h) hd (fun i => -B (n+1) i) hf
+  refine ⟨c, ?_⟩
+  change driven q D ν (n+1) c = 0
+  rw [driven_expansion]
+  funext i
+  change base q D ν (n+1) i + (∑ j ∈ Finset.range (n+1), c j • base q D ν j) i = 0
+  simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul]
+  change B (n+1) i + (∑ j ∈ Finset.range (n+1), c j * B j i) = 0
+  rw [← hc i]
+  exact add_neg_cancel _
+
+end FHTTermination
+
+#print axioms FHTTermination.rise_from_monomial
+#print axioms FHTTermination.step_support
+#print axioms FHTTermination.base_support
+#print axioms FHTTermination.base_diagonal
+#print axioms FHTTermination.triangular_span
+#print axioms FHTTermination.driven_expansion
+#print axioms FHTTermination.driven_top
+#print axioms FHTTermination.termination_necessary
+#print axioms FHTTermination.termination_exists
+
+namespace FHTAdiabatic
+open scoped BigOperators
+
+-- The transverse coefficient at inverse-momentum order j is determined
+-- uniquely by the current derivative and the current longitudinal component.
+theorem transverse_iff (m z dx dy x y : ℝ) :
+    (dx + 2*y = 0 ∧ dy + 2*m*z - 2*x = 0) ↔
+      (x = (dy+2*m*z)/2 ∧ y = -dx/2) := by
+  constructor <;> intro h <;> constructor <;> linarith [h.1, h.2]
+
+theorem norm_coefficient_iff (S z : ℝ) :
+    2*z+S = 0 ↔ z = -S/2 := by
+  constructor <;> intro h <;> linarith
+
+theorem bloch_residual_dot (m k x y z dx dy dz : ℝ) :
+    x*(dx+2*k*y)+y*(dy-2*k*x+2*m*z)+z*(dz-2*m*y) =
+      x*dx+y*dy+z*dz := by ring
+
+-- Formal coefficient of n · r at order j: the leading vector is e3 and
+-- all residual coefficients of smaller order vanish.
+theorem longitudinal_from_convolution
+    (x y z rx ry rz : ℕ → ℝ) (j : ℕ)
+    (hx : x 0 = 0) (hy : y 0 = 0) (hz : z 0 = 1)
+    (hprev : ∀ i, i < j → rx i = 0 ∧ ry i = 0 ∧ rz i = 0)
+    (hconv : (∑ l ∈ Finset.range (j+1),
+      (x l*rx (j-l)+y l*ry (j-l)+z l*rz (j-l))) = 0) : rz j = 0 := by
+  rw [Finset.sum_range_succ'] at hconv
+  have hs : (∑ l ∈ Finset.range j,
+      (x (l+1)*rx (j-(l+1))+y (l+1)*ry (j-(l+1))+z (l+1)*rz (j-(l+1)))) = 0 := by
+    apply Finset.sum_eq_zero
+    intro l hl
+    have hlt := Finset.mem_range.mp hl
+    obtain ⟨h1,h2,h3⟩ := hprev (j-(l+1)) (by omega)
+    simp [h1,h2,h3]
+  simpa [hs, hx, hy, hz] using hconv
+
+-- Coefficient-level compatibility, when the dot-residual convolution is zero.
+theorem all_components_at_order
+    (m : ℝ) (x y z dx dy dz : ℕ → ℝ) (j : ℕ)
+    (hx : x 0 = 0) (hy : y 0 = 0) (hz : z 0 = 1)
+    (ht : ∀ i, i ≤ j → x (i+1) = (dy i+2*m*z i)/2 ∧ y (i+1) = -dx i/2)
+    (hp : ∀ i, i < j → dz i-2*m*y i = 0)
+    (hc : (∑ l ∈ Finset.range (j+1),
+      (x l*(dx (j-l)+2*y (j-l+1)) +
+       y l*(dy (j-l)+2*m*z (j-l)-2*x (j-l+1)) +
+       z l*(dz (j-l)-2*m*y (j-l)))) = 0) :
+    dx j+2*y (j+1) = 0 ∧ dy j+2*m*z j-2*x (j+1) = 0 ∧ dz j-2*m*y j = 0 := by
+  have hj := (transverse_iff m (z j) (dx j) (dy j) (x (j+1)) (y (j+1))).mpr (ht j le_rfl)
+  refine ⟨hj.1, hj.2, ?_⟩
+  apply longitudinal_from_convolution x y z
+    (fun i => dx i+2*y (i+1)) (fun i => dy i+2*m*z i-2*x (i+1))
+    (fun i => dz i-2*m*y i) j hx hy hz _ hc
+  intro i hi
+  have h := (transverse_iff m (z i) (dx i) (dy i) (x (i+1)) (y (i+1))).mpr (ht i (le_of_lt hi))
+  exact ⟨h.1,h.2,hp i hi⟩
+
+-- Actual chain rule behind the pointwise Bloch norm identity.
+theorem norm_square_derivative (x y z : ℝ → ℝ) (t dx dy dz : ℝ)
+    (hx : HasDerivAt x dx t) (hy : HasDerivAt y dy t) (hz : HasDerivAt z dz t) :
+    HasDerivAt (fun u => x u^2+y u^2+z u^2)
+      (2*(x t*dx+y t*dy+z t*dz)) t := by
+  have h := ((hx.mul hx).add (hy.mul hy)).add (hz.mul hz)
+  have he : (fun u => x u^2+y u^2+z u^2) =
+      (fun u => x u*x u+y u*y u+z u*z u) := by
+    funext u
+    ring
+  rw [he]
+  convert h using 1 <;> ring
+
+theorem exact_bloch_norm_derivative (x y z m : ℝ → ℝ) (t k : ℝ)
+    (hx : HasDerivAt x (-2*k*y t) t)
+    (hy : HasDerivAt y (2*k*x t-2*m t*z t) t)
+    (hz : HasDerivAt z (2*m t*y t) t) :
+    HasDerivAt (fun u => x u^2+y u^2+z u^2) 0 t := by
+  convert norm_square_derivative x y z t _ _ _ hx hy hz using 1 <;> ring
+
+theorem normalized_residual_algebra (x y z dx dy dz r dr : ℝ)
+    (hr : r ≠ 0) (hn : r^2=x^2+y^2+z^2)
+    (hd : r*dr=x*dx+y*dy+z*dz) :
+    (x/r)*((dx*r-x*dr)/r^2)+(y/r)*((dy*r-y*dr)/r^2)+
+      (z/r)*((dz*r-z*dr)/r^2) = 0 := by
+  calc
+    _ = (r*(x*dx+y*dy+z*dz)-dr*(x^2+y^2+z^2))/r^3 := by
+      field_simp [hr] <;> ring
+    _ = 0 := by rw [← hd, ← hn]; ring
+
+end FHTAdiabatic
+
+#print axioms FHTAdiabatic.transverse_iff
+#print axioms FHTAdiabatic.norm_coefficient_iff
+#print axioms FHTAdiabatic.bloch_residual_dot
+#print axioms FHTAdiabatic.longitudinal_from_convolution
+#print axioms FHTAdiabatic.all_components_at_order
+#print axioms FHTAdiabatic.norm_square_derivative
+#print axioms FHTAdiabatic.exact_bloch_norm_derivative
+#print axioms FHTAdiabatic.normalized_residual_algebra
+
+namespace FHTDuhamel
+open MeasureTheory
+
+-- Genuine Banach-valued integral and FTC bound, conditional on the
+-- interaction-picture derivative identity and the uniform residual bound.
+theorem integral_uniform {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f : ℝ → E) (a b C : ℝ) (hab : a ≤ b)
+    (h : ∀ t ∈ Set.uIoc a b, ‖f t‖ ≤ C) :
+    ‖∫ t in a..b, f t‖ ≤ C*(b-a) := by
+  simpa [abs_of_nonneg (sub_nonneg.mpr hab)] using
+    (intervalIntegral.norm_integral_le_of_norm_le_const h)
+
+theorem derivative_error_bound {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [CompleteSpace E]
+    (X R : ℝ → E) (a b C : ℝ) (hab : a ≤ b)
+    (hd : ∀ t ∈ Set.uIcc a b, HasDerivAt X (R t) t)
+    (hi : IntervalIntegrable R volume a b)
+    (hR : ∀ t ∈ Set.uIoc a b, ‖R t‖ ≤ C) :
+    ‖X b-X a‖ ≤ C*(b-a) := by
+  rw [← intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi]
+  exact integral_uniform R a b C hab hR
+
+theorem zero_initial_error {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] [CompleteSpace E]
+    (X R : ℝ → E) (a b C : ℝ) (hab : a ≤ b) (h0 : X a = 0)
+    (hd : ∀ t ∈ Set.uIcc a b, HasDerivAt X (R t) t)
+    (hi : IntervalIntegrable R volume a b)
+    (hR : ∀ t ∈ Set.uIoc a b, ‖R t‖ ≤ C) :
+    ‖X b‖ ≤ C*(b-a) := by
+  simpa [h0] using derivative_error_bound X R a b C hab hd hi hR
+
+theorem norm_transport {E : Type*} [NormedAddCommGroup E]
+    (L R : E → E) (e : E) (hL : ∀ x, ‖L x‖ ≤ ‖x‖)
+    (hR : ∀ x, ‖R x‖ ≤ ‖x‖) : ‖L (R e)‖ ≤ ‖e‖ :=
+  (hL (R e)).trans (hR e)
+
+theorem transported_integral_bound {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℝ E] (L R : ℝ → E → E) (e : ℝ → E) (a b C : ℝ)
+    (hab : a ≤ b) (hL : ∀ t x, ‖L t x‖ ≤ ‖x‖)
+    (hR : ∀ t x, ‖R t x‖ ≤ ‖x‖)
+    (he : ∀ t ∈ Set.uIoc a b, ‖e t‖ ≤ C) :
+    ‖∫ t in a..b, L t (R t (e t))‖ ≤ C*(b-a) := by
+  apply integral_uniform _ a b C hab
+  intro t ht
+  exact (norm_transport (L t) (R t) (e t) (hL t) (hR t)).trans (he t ht)
+
+theorem inverse_power_transfer (k C T : ℝ) (N : ℕ)
+    (e : ℝ) (h : e ≤ C/k^N*T) : e ≤ (T*C)/k^N := by
+  calc
+    e ≤ C/k^N*T := h
+    _ = (T*C)/k^N := by ring
+
+end FHTDuhamel
+
+#print axioms FHTDuhamel.integral_uniform
+#print axioms FHTDuhamel.derivative_error_bound
+#print axioms FHTDuhamel.zero_initial_error
+#print axioms FHTDuhamel.norm_transport
+#print axioms FHTDuhamel.transported_integral_bound
+#print axioms FHTDuhamel.inverse_power_transfer
+
+namespace FHTAnalytic
+open MeasureTheory Filter
+open scoped ENNReal BigOperators
+
+-- Operator estimates in a normed algebra, without assuming a spectral theorem.
+theorem conjugation_contract {A : Type*} [NormedRing A]
+    (u v x : A) (hu : ‖u‖ ≤ 1) (hv : ‖v‖ ≤ 1) :
+    ‖u*x*v‖ ≤ ‖x‖ := by
+  calc
+    ‖u*x*v‖ ≤ ‖u*x‖ * ‖v‖ := norm_mul_le _ _
+    _ ≤ (‖u‖ * ‖x‖) * ‖v‖ := mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
+    _ ≤ ‖x‖ * ‖v‖ := by
+      apply mul_le_mul_of_nonneg_right _ (norm_nonneg _)
+      simpa using mul_le_mul_of_nonneg_right hu (norm_nonneg x)
+    _ ≤ ‖x‖ := by simpa using mul_le_mul_of_nonneg_left hv (norm_nonneg x)
+
+theorem resolvent_identity {A : Type*} [Ring A] (a b r s : A)
+    (hr : r*a = 1) (hs : b*s = 1) : r-s = r*(b-a)*s := by
+  rw [mul_sub, sub_mul, mul_assoc r b s, hs, mul_one, hr, one_mul]
+
+theorem resolvent_difference_bound {A : Type*} [NormedRing A]
+    (a b r s : A) (hr : r*a = 1) (hs : b*s = 1) :
+    ‖r-s‖ ≤ ‖r‖ * ‖b-a‖ * ‖s‖ := by
+  rw [resolvent_identity a b r s hr hs]
+  exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg s))
+
+theorem comparison_triangle {E : Type*} [NormedAddCommGroup E]
+    (p q r : E) : ‖p-r‖ ≤ ‖p-q‖ + ‖q-r‖ := by
+  calc
+    ‖p-r‖ = ‖(p-q)+(q-r)‖ := by congr 1; abel
+    _ ≤ _ := norm_add_le _ _
+
+theorem nearest_transfer {E : Type*} [NormedAddCommGroup E]
+    (p candidate ref approx : E) (a b : ℝ)
+    (hmin : ‖p-ref‖ ≤ ‖candidate-ref‖)
+    (h1 : ‖candidate-approx‖ ≤ a) (h2 : ‖approx-ref‖ ≤ b) :
+    ‖p-ref‖ ≤ a+b :=
+  hmin.trans ((comparison_triangle candidate approx ref).trans (add_le_add h1 h2))
+
+-- Countable measure bounds and actual lower Lebesgue integrals.
+theorem union_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : ℕ → Set X) (b : ℕ → ℝ≥0∞) (h : ∀ n, μ (S n) ≤ b n) :
+    μ (⋃ n, S n) ≤ ∑' n, b n := by
+  exact (measure_iUnion_le S).trans (ENNReal.tsum_le_tsum h)
+
+theorem null_limsup {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : ℕ → Set X) (b : ℕ → ℝ≥0∞) (h : ∀ n, μ (S n) ≤ b n)
+    (hb : (∑' n, b n) ≠ ⊤) : μ (Filter.limsup S atTop) = 0 := by
+  apply measure_limsup_atTop_eq_zero
+  exact ne_of_lt ((ENNReal.tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
+
+theorem simultaneous_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : ℕ → ℕ → Set X) (h : ∀ j, (∑' n, μ (S j n)) ≠ ⊤) :
+    μ (⋃ j, Filter.limsup (S j) atTop) = 0 := by
+  apply le_antisymm _ bot_le
+  calc
+    μ (⋃ j, Filter.limsup (S j) atTop) ≤ ∑' j, μ (Filter.limsup (S j) atTop) := measure_iUnion_le _
+    _ = 0 := by
+      have hz : ∀ j, μ (Filter.limsup (S j) atTop) = 0 := fun j => measure_limsup_atTop_eq_zero (h j)
+      simp [hz]
+
+theorem integral_constant_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (f : X → ℝ≥0∞) (C : ℝ≥0∞) (h : ∀ x, f x ≤ C) :
+    (∫⁻ x, f x ∂μ) ≤ C * μ Set.univ := by
+  simpa only [lintegral_const] using (lintegral_mono (μ := μ) (g := fun _ => C) h)
+
+theorem integral_finite_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (f : X → ℝ≥0∞) (C : ℝ≥0∞) (h : ∀ x, f x ≤ C)
+    (hc : C ≠ ⊤) (hm : μ Set.univ ≠ ⊤) : (∫⁻ x, f x ∂μ) ≠ ⊤ := by
+  exact ne_of_lt ((integral_constant_bound μ f C h).trans_lt
+    (lt_top_iff_ne_top.mpr (ENNReal.mul_ne_top hc hm)))
+
+theorem integral_two_regions {X : Type*} [MeasurableSpace X]
+    (μ ν : Measure X) (f : X → ℝ≥0∞) (a b : ℝ≥0∞)
+    (ha : (∫⁻ x, f x ∂μ) ≤ a) (hb : (∫⁻ x, f x ∂ν) ≤ b) :
+    (∫⁻ x, f x ∂(μ+ν)) ≤ a+b := by
+  rw [lintegral_add_measure]
+  exact add_le_add ha hb
+
+theorem integral_shell_sum {X : Type*} [MeasurableSpace X]
+    (μ : ℕ → Measure X) (f : X → ℝ≥0∞) (b : ℕ → ℝ≥0∞)
+    (h : ∀ n, (∫⁻ x, f x ∂(μ n)) ≤ b n) (hb : (∑' n, b n) ≠ ⊤) :
+    (∫⁻ x, f x ∂(Measure.sum μ)) ≠ ⊤ := by
+  rw [lintegral_sum_measure]
+  exact ne_of_lt ((ENNReal.tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
+
+-- Dyadic majorant: genuine infinite series, not just finite partial sums.
+theorem summable_shell_majorant (a : ℕ → ℝ) (C D r t : ℝ)
+    (hr : 0 ≤ r) (hr1 : r < 1) (ht : 0 ≤ t) (ht1 : t < 1)
+    (ha : ∀ n, 0 ≤ a n) (hb : ∀ n, a n ≤ C*r^n+D*t^n) : Summable a := by
+  have hs := ((summable_geometric_of_lt_one hr hr1).mul_left C).add
+    ((summable_geometric_of_lt_one ht ht1).mul_left D)
+  exact hs.of_nonneg_of_le ha hb
+
+theorem weighted_sequence_bound (a b w : ℕ → ℝ)
+    (hw : ∀ n, 0 ≤ w n) (ha : ∀ n, 0 ≤ a n)
+    (hab : ∀ n, a n ≤ b n) (hs : Summable (fun n => w n*b n)) :
+    Summable (fun n => w n*a n) := by
+  exact hs.of_nonneg_of_le (fun n => mul_nonneg (hw n) (ha n))
+    (fun n => mul_le_mul_of_nonneg_left (hab n) (hw n))
+
+end FHTAnalytic
+
+#print axioms FHTAnalytic.conjugation_contract
+#print axioms FHTAnalytic.resolvent_identity
+#print axioms FHTAnalytic.resolvent_difference_bound
+#print axioms FHTAnalytic.comparison_triangle
+#print axioms FHTAnalytic.nearest_transfer
+#print axioms FHTAnalytic.union_bound
+#print axioms FHTAnalytic.null_limsup
+#print axioms FHTAnalytic.simultaneous_null
+#print axioms FHTAnalytic.integral_constant_bound
+#print axioms FHTAnalytic.integral_finite_bound
+#print axioms FHTAnalytic.integral_two_regions
+#print axioms FHTAnalytic.integral_shell_sum
+#print axioms FHTAnalytic.summable_shell_majorant
+#print axioms FHTAnalytic.weighted_sequence_bound
+
+namespace FHTRegularity
+open MeasureTheory Filter
+open scoped ENNReal BigOperators Topology
+
+-- The following results assemble conditional analytic bridges; they do not
+-- assert the existence of the Dirac propagator or the Hadamard wavefront set.
+
+theorem periodic_covariance {A : Type*} [Ring A]
+    (U V : ℝ → A) (P M Mi : A) (T : ℝ)
+    (hU : ∀ t, U (t+T) = U t*M)
+    (hV : ∀ t, V (t+T) = Mi*V t)
+    (hc : M*P=P*M) (hi : M*Mi=1) (t s : ℝ) :
+    U (t+T)*P*V (s+T)=U t*P*V s := by
+  rw [hU, hV]
+  calc
+    _ = U t*(M*P)*Mi*V s := by noncomm_ring
+    _ = U t*(P*M)*Mi*V s := by rw [hc]
+    _ = U t*P*(M*Mi)*V s := by noncomm_ring
+    _ = U t*P*V s := by rw [hi, mul_one]
+
+-- The same fixed selection works at the scalar and nonscalar monodromy.
+theorem selection_unit (x y z d qx qy qz : ℝ)
+    (hq : qx^2+qy^2+qz^2=1) :
+    let r := x^2+y^2+z^2
+    FHTProjector.selected r d x qx ^ 2 +
+      FHTProjector.selected r d y qy ^ 2 +
+      FHTProjector.selected r d z qz ^ 2 = 1 := by
+  dsimp only
+  by_cases h : 0 < x^2+y^2+z^2
+  · exact FHTProjector.selected_axis_unit x y z d qx qy qz h
+  · have hz : x^2+y^2+z^2=0 := by nlinarith [sq_nonneg x, sq_nonneg y, sq_nonneg z]
+    simpa only [hz, FHTProjector.selected_zero] using hq
+
+theorem selection_idempotent (x y z d qx qy qz : ℝ)
+    (hq : qx^2+qy^2+qz^2=1) :
+    let r := x^2+y^2+z^2
+    let P := FHTProjector.proj (FHTProjector.selected r d x qx)
+      (FHTProjector.selected r d y qy) (FHTProjector.selected r d z qz)
+    P*P=P := by
+  dsimp only
+  apply FHTProjector.proj_idempotent
+  exact selection_unit x y z d qx qy qz hq
+
+-- Actual weighted Lebesgue integral, with shell bounds as explicit hypotheses.
+theorem all_weighted_integrals {X : Type*} [MeasurableSpace X]
+    (μ : Measure X) (shell : ℕ → Measure X) (f : ℕ → X → ℝ≥0∞)
+    (b : ℕ → ℕ → ℝ≥0∞) (hμ : μ = Measure.sum shell)
+    (h : ∀ s n, (∫⁻ x, f s x ∂(shell n)) ≤ b s n)
+    (hb : ∀ s, (∑' n, b s n) ≠ ⊤) :
+    ∀ s, (∫⁻ x, f s x ∂μ) ≠ ⊤ := by
+  intro s
+  rw [hμ]
+  exact FHTAnalytic.integral_shell_sum shell (f s) (b s) (h s) (hb s)
+
+-- Uniformly bounded derivative families may be integrated, rather than
+-- simply postulating differentiation under the integral sign.
+theorem integral_derivative {X : Type*} [MeasurableSpace X]
+    {μ : Measure X} (f df : ℝ → X → ℂ) (b : X → ℝ)
+    (t : ℝ) (s : Set ℝ) (hs : s ∈ 𝓝 t)
+    (hm : ∀ᶠ u in 𝓝 t, AEStronglyMeasurable (f u) μ)
+    (hi : Integrable (f t) μ) (hdm : AEStronglyMeasurable (df t) μ)
+    (hbound : ∀ᵐ a ∂μ, ∀ u ∈ s, ‖df u a‖ ≤ b a)
+    (hb : Integrable b μ)
+    (hd : ∀ᵐ a ∂μ, ∀ u ∈ s, HasDerivAt (fun v => f v a) (df u a) u) :
+    HasDerivAt (fun u => ∫ a, f u a ∂μ) (∫ a, df t a ∂μ) t := by
+  obtain ⟨ε, hε, hsub⟩ := Metric.mem_nhds_iff.mp hs
+  have hbound' : ∀ᵐ a ∂μ, ∀ u ∈ Metric.ball t ε, ‖df u a‖ ≤ b a :=
+    hbound.mono (fun a ha u hu => ha u (hsub hu))
+  have hd' : ∀ᵐ a ∂μ, ∀ u ∈ Metric.ball t ε,
+      HasDerivAt (fun v => f v a) (df u a) u :=
+    hd.mono (fun a ha u hu => ha u (hsub hu))
+  exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le
+    (𝕜 := ℝ) (F := f) (F' := df) hε hm hi hdm hbound' hb hd').2
+
+-- Smoothness of a series on a normed real space, under summable bounds
+-- for every derivative. The actual Floquet kernel bounds remain to be proved.
+theorem smooth_series {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+    (f : ℕ → X → ℂ) (b : ℕ → ℕ → ℝ)
+    (hf : ∀ i, ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (f i))
+    (hb : ∀ k, Summable (b k))
+    (hd : ∀ k i x, ‖iteratedFDeriv ℝ k (f i) x‖ ≤ b k i) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x => ∑' i, f i x) := by
+  exact contDiff_tsum (N := (⊤ : ENat)) hf (fun k _ => hb k) (fun k i x _ => hd k i x)
+
+-- The countable intersection needed for all truncation orders on the torus.
+theorem torus_exceptional_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : ℕ → ℕ → Set X) (b : ℕ → ℕ → ℝ≥0∞)
+    (h : ∀ j n, μ (S j n) ≤ b j n) (hb : ∀ j, (∑' n, b j n) ≠ ⊤) :
+    μ (⋃ j, Filter.limsup (S j) atTop) = 0 := by
+  apply FHTAnalytic.simultaneous_null
+  intro j
+  exact ne_of_lt ((ENNReal.tsum_le_tsum (h j)).trans_lt (lt_top_iff_ne_top.mpr (hb j)))
+
+end FHTRegularity
+
+#print axioms FHTRegularity.periodic_covariance
+#print axioms FHTRegularity.selection_unit
+#print axioms FHTRegularity.selection_idempotent
+#print axioms FHTRegularity.all_weighted_integrals
+#print axioms FHTRegularity.integral_derivative
+#print axioms FHTRegularity.smooth_series
+#print axioms FHTRegularity.torus_exceptional_null
+
+namespace FHTClosure
+open MeasureTheory Filter
+open scoped ENNReal BigOperators
+
+-- Exact SU(2) inverse, and hence unitarity in entrywise form.
+theorem mono_inverse (a x y z : ℝ) (h : a^2+x^2+y^2+z^2=1) :
+    FHTProjector.mono a x y z * FHTProjector.mono a (-x) (-y) (-z) = 1 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two,
+      Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im] <;> nlinarith [h]
+
+theorem mono_adjoint_entries (a x y z : ℝ) (i j : Fin 2) :
+    star (FHTProjector.mono a x y z j i) = FHTProjector.mono a (-x) (-y) (-z) i j := by
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [FHTProjector.mono]
+
+-- Close the commutation proof at scalar monodromy as well.
+theorem selection_commutes (a x y z d qx qy qz : ℝ) :
+    let r := x^2+y^2+z^2
+    let P := FHTProjector.proj (FHTProjector.selected r d x qx)
+      (FHTProjector.selected r d y qy) (FHTProjector.selected r d z qz)
+    FHTProjector.mono a x y z * P = P * FHTProjector.mono a x y z := by
+  dsimp only
+  by_cases h : 0 < x^2+y^2+z^2
+  · exact FHTProjector.selected_axis_commutes a x y z d qx qy qz h
+  · have hx : x = 0 := by nlinarith [sq_nonneg y, sq_nonneg z]
+    have hy : y = 0 := by nlinarith [sq_nonneg x, sq_nonneg z]
+    have hz : z = 0 := by nlinarith [sq_nonneg x, sq_nonneg y]
+    subst x; subst y; subst z
+    exact FHTProjector.scalar_commutes _ _ _ _
+
+-- Direct two-level gap estimate, avoiding contour integration.
+-- z0 is the diagonal monodromy axis and b the transverse magnitude.
+theorem gap_lower (z z0 e g : ℝ) (he : 0 ≤ e) (hg : 0 < g)
+    (h0 : g ≤ |z0|) (hz : |z-z0| ≤ e) (hsmall : e ≤ g/2) : g/2 ≤ |z| := by
+  have ht : |z0| ≤ |z| + |z-z0| := by
+    calc
+      |z0| = |z-(z-z0)| := by congr 1; ring
+      _ ≤ |z| + |z-z0| := abs_sub _ _
+  linarith
+
+theorem axis_radius_lower (z b g : ℝ) (hg : 0 < g) (hz : g/2 ≤ |z|) :
+    g/2 ≤ Real.sqrt (z^2+b^2) := by
+  have hs := Real.sq_sqrt (show 0 ≤ z^2+b^2 by positivity)
+  have ha := sq_abs z
+  have hn := Real.sqrt_nonneg (z^2+b^2)
+  by_contra! h
+  have hp := mul_pos (show 0 < |z|-Real.sqrt (z^2+b^2) by linarith)
+    (show 0 < |z|+Real.sqrt (z^2+b^2) by linarith)
+  nlinarith [sq_nonneg b]
+
+theorem transverse_gap_bound (z b e g : ℝ) (hg : 0 < g)
+    (hz : g/2 ≤ |z|) (hb : |b| ≤ e) :
+    |b| / Real.sqrt (z^2+b^2) ≤ 2*e/g := by
+  have hr := axis_radius_lower z b g hg hz
+  have hp : 0 < Real.sqrt (z^2+b^2) := by linarith
+  have he : 0 ≤ e := (abs_nonneg b).trans hb
+  calc
+    |b| / Real.sqrt (z^2+b^2) ≤ e / Real.sqrt (z^2+b^2) := by
+      exact div_le_div_of_nonneg_right hb (le_of_lt hp)
+    _ ≤ e / (g/2) := by
+      exact div_le_div_of_nonneg_left he (by linarith) hr
+    _ = 2*e/g := by ring
+
+-- Lebesgue measure of an actual covered subset of the real line.
+theorem interval_cover_measure (S : Set ℝ) (a b : ℕ → ℝ)
+    (h : S ⊆ ⋃ n, Set.Icc (a n) (b n)) :
+    volume S ≤ ∑' n, ENNReal.ofReal (b n-a n) := by
+  apply (measure_mono h).trans
+  calc
+    volume (⋃ n, Set.Icc (a n) (b n)) ≤ ∑' n, volume (Set.Icc (a n) (b n)) := measure_iUnion_le _
+    _ = _ := by simp only [Real.volume_Icc]
+
+-- Each inverse phase interval has controlled length if its phase
+-- endpoints are within eta of the same target and slope is bounded below.
+theorem phase_interval_length (a b fa fb c eta m : ℝ)
+    (hm : 0 < m) (ha : |fa-c| ≤ eta) (hb : |fb-c| ≤ eta)
+    (hs : m*(b-a) ≤ fb-fa) : b-a ≤ 2*eta/m := by
+  have h1 := (abs_le.mp ha).1
+  have h2 := (abs_le.mp hb).2
+  exact (le_div_iff₀ hm).2 (by nlinarith)
+
+-- Actual restricted integral: the measure of the bad region enters directly.
+theorem restricted_error_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : Set X) (f : X → ℝ≥0∞) (C B : ℝ≥0∞)
+    (hf : ∀ x, f x ≤ C) (hS : μ S ≤ B) :
+    (∫⁻ x, f x ∂(μ.restrict S)) ≤ C*B := by
+  calc
+    (∫⁻ x, f x ∂(μ.restrict S)) ≤ C * (μ.restrict S) Set.univ :=
+      FHTAnalytic.integral_constant_bound _ _ _ hf
+    _ = C * μ S := by rw [Measure.restrict_apply MeasurableSet.univ, Set.univ_inter]
+    _ ≤ C*B := mul_le_mul_right hS C
+
+-- Derive the integrated good/bad estimate from the two restricted measures.
+theorem split_error_integral {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (S : Set X) (hS : MeasurableSet S) (f : X → ℝ≥0∞)
+    (a b A B : ℝ≥0∞)
+    (ha : (∫⁻ x, f x ∂(μ.restrict S)) ≤ a*A)
+    (hb : (∫⁻ x, f x ∂(μ.restrict Sᶜ)) ≤ b*B) :
+    (∫⁻ x, f x ∂μ) ≤ a*A+b*B := by
+  calc
+    (∫⁻ x, f x ∂μ) = ∫⁻ x, f x ∂(μ.restrict S + μ.restrict Sᶜ) := by
+      rw [Measure.restrict_add_restrict_compl hS]
+    _ ≤ _ := FHTAnalytic.integral_two_regions _ _ _ _ _ ha hb
+
+end FHTClosure
+
+#print axioms FHTClosure.mono_inverse
+#print axioms FHTClosure.mono_adjoint_entries
+#print axioms FHTClosure.selection_commutes
+#print axioms FHTClosure.gap_lower
+#print axioms FHTClosure.axis_radius_lower
+#print axioms FHTClosure.transverse_gap_bound
+#print axioms FHTClosure.interval_cover_measure
+#print axioms FHTClosure.phase_interval_length
+#print axioms FHTClosure.restricted_error_bound
+#print axioms FHTClosure.split_error_integral
+
+namespace FHTFourier
+open MeasureTheory
+open scoped ENNReal FourierTransform
+
+-- Manuscript Theorem 1, equation (2): the spatial Fourier regularity bridge.
+-- These results do not identify the actual evolved Dirac covariance or its
+-- wavefront set. The shell bounds must still be derived for that covariance.
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+  [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V]
+
+-- Convert the paper's (1+|k|)^n moments to the unshifted moments needed
+-- by Mathlib's Fourier differentiability theorem.
+theorem moments_from_weights (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (h : ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖)) :
+    ∀ n : ℕ, Integrable (fun k => ‖k‖^n * ‖f k‖) := by
+  intro n
+  apply (h n).mono' ((continuous_norm.pow n).aestronglyMeasurable.mul hm.norm)
+  filter_upwards with k
+  change ‖(‖k‖ ^ n * ‖f k‖ : ℝ)‖ ≤ (1 + ‖k‖) ^ n * ‖f k‖
+  rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (pow_nonneg (norm_nonneg k) n) (norm_nonneg _))]
+  exact mul_le_mul_of_nonneg_right
+    (pow_le_pow_left₀ (norm_nonneg k) (by linarith) n) (norm_nonneg _)
+
+-- In particular the spatial inverse transform (positive phase) is smooth.
+-- Mathlib uses a negative 2π phase; reversing/scaling the spatial argument
+-- gives the convention in the manuscript, without changing regularity.
+theorem spatial_fourier_smooth (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (h : ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖)) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (𝓕 f) := by
+  exact Real.contDiff_fourier (N := (⊤ : ENat))
+    (fun n _ => moments_from_weights f hm h n)
+
+theorem spatial_inverse_smooth (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (h : ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖)) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : V => (𝓕 f) (-x)) := by
+  exact (spatial_fourier_smooth f hm h).comp (contDiff_id.neg)
+
+-- Derive Bochner integrability of the actual real weighted norms from
+-- finite lower Lebesgue integrals, rather than assuming it independently.
+theorem weighted_integrable_of_lintegral (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (h : ∀ n : ℕ, (∫⁻ k, ENNReal.ofReal ((1+‖k‖)^n * ‖f k‖)) ≠ ⊤) :
+    ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖) := by
+  intro n
+  have hm' : AEStronglyMeasurable (fun k => (1+‖k‖)^n * ‖f k‖) volume :=
+    ((continuous_const.add continuous_norm).pow n).aestronglyMeasurable.mul hm.norm
+  have hn : ∀ k : V, 0 ≤ (1+‖k‖)^n * ‖f k‖ := fun k => by positivity
+  refine ⟨hm', (hasFiniteIntegral_iff_ofReal (Filter.Eventually.of_forall hn)).2 ?_⟩
+  exact lt_top_iff_ne_top.mpr (h n)
+
+-- Compose the shell-integral theorem with the Fourier regularity theorem.
+-- The same multiplier f is used for every weight and every shell.
+theorem spatial_smooth_from_shells (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (shell : ℕ → Measure V) (b : ℕ → ℕ → ℝ≥0∞)
+    (hμ : (volume : Measure V) = Measure.sum shell)
+    (h : ∀ s n : ℕ, (∫⁻ k, ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ∂(shell n)) ≤ b s n)
+    (hb : ∀ s, (∑' n, b s n) ≠ ⊤) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : V => (𝓕 f) (-x)) := by
+  apply spatial_inverse_smooth f hm
+  apply weighted_integrable_of_lintegral f hm
+  exact FHTRegularity.all_weighted_integrals volume shell
+    (fun s k => ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖)) b hμ h hb
+
+end FHTFourier
+
+#print axioms FHTFourier.moments_from_weights
+#print axioms FHTFourier.spatial_fourier_smooth
+#print axioms FHTFourier.spatial_inverse_smooth
+#print axioms FHTFourier.weighted_integrable_of_lintegral
+#print axioms FHTFourier.spatial_smooth_from_shells
+
+namespace FHTBridge
+open MeasureTheory
+open scoped ENNReal BigOperators
+
+-- V3, Theorem 1: derive the inverse-phase slope estimate from derivatives.
+theorem phase_slope (phi dphi : ℝ → ℝ) (a b m M : ℝ) (hab : a < b)
+    (hc : ContinuousOn phi (Set.Icc a b))
+    (hd : ∀ x ∈ Set.Ioo a b, HasDerivAt phi (dphi x) x)
+    (hlo : ∀ x ∈ Set.Ioo a b, m ≤ dphi x)
+    (hhi : ∀ x ∈ Set.Ioo a b, dphi x ≤ M) :
+    m*(b-a) ≤ phi b-phi a ∧ phi b-phi a ≤ M*(b-a) := by
+  obtain ⟨c, hc', he⟩ := exists_hasDerivAt_eq_slope phi dphi hab hc hd
+  have hl := hlo c hc'
+  have hu := hhi c hc'
+  rw [he] at hl hu
+  exact ⟨(le_div_iff₀ (sub_pos.mpr hab)).mp hl,
+    (div_le_iff₀ (sub_pos.mpr hab)).mp hu⟩
+
+-- Inverse resonance interval diameter, with no slope bound postulated.
+theorem phase_band_diameter (phi dphi : ℝ → ℝ) (a b c eta m M : ℝ)
+    (hab : a < b) (hm : 0 < m)
+    (hc : ContinuousOn phi (Set.Icc a b))
+    (hd : ∀ x ∈ Set.Ioo a b, HasDerivAt phi (dphi x) x)
+    (hlo : ∀ x ∈ Set.Ioo a b, m ≤ dphi x)
+    (hhi : ∀ x ∈ Set.Ioo a b, dphi x ≤ M)
+    (ha : |phi a-c| ≤ eta) (hb : |phi b-c| ≤ eta) : b-a ≤ 2*eta/m := by
+  exact FHTClosure.phase_interval_length a b (phi a) (phi b) c eta m hm ha hb
+    (phase_slope phi dphi a b m M hab hc hd hlo hhi).1
+
+-- Actual finite interval union; the covering itself remains an obligation.
+theorem finite_interval_measure (n : ℕ) (S : Set ℝ) (a b : Fin n → ℝ)
+    (L : ℝ≥0∞) (hS : S ⊆ ⋃ i, Set.Icc (a i) (b i))
+    (hL : ∀ i, ENNReal.ofReal (b i-a i) ≤ L) : volume S ≤ (n : ℝ≥0∞)*L := by
+  calc
+    volume S ≤ volume (⋃ i, Set.Icc (a i) (b i)) := measure_mono hS
+    _ ≤ ∑' i, volume (Set.Icc (a i) (b i)) := measure_iUnion_le _
+    _ ≤ ∑' _ : Fin n, L := ENNReal.tsum_le_tsum (fun i => by rw [Real.volume_Icc]; exact hL i)
+    _ = _ := by simp [tsum_fintype]
+
+-- Differentiate the interaction-picture product, rather than assume its
+-- derivative identity. A and B are inverse/evolution generators supplied
+-- by the eventual concrete ODE construction.
+theorem interaction_derivative {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+    (L X R : ℝ → E) (t : ℝ) (A B e : E)
+    (hL : HasDerivAt L (L t*A) t)
+    (hX : HasDerivAt X (-(A*X t)+X t*B+e) t)
+    (hR : HasDerivAt R (-(B*R t)) t) :
+    HasDerivAt (fun u => L u*X u*R u) (L t*e*R t) t := by
+  convert (hL.mul hX).mul hR using 1 <;>
+    simp only [Pi.mul_apply] <;> noncomm_ring
+
+-- V3 equation (4), an actual lower Lebesgue integral over a shell,
+-- splitting good and bad regions. Bounds apply only on their own regions.
+theorem shell_split_pointwise {X : Type*} [MeasurableSpace X]
+    (mu : Measure X) (S : Set X) (hS : MeasurableSet S)
+    (f : X → ℝ≥0∞) (a b A B : ℝ≥0∞)
+    (ha : ∀ x ∈ S, f x ≤ a) (hb : ∀ x ∈ Sᶜ, f x ≤ b)
+    (hA : mu S ≤ A) (hB : mu Sᶜ ≤ B) :
+    (∫⁻ x, f x ∂mu) ≤ a*A+b*B := by
+  apply FHTClosure.split_error_integral mu S hS f a b A B
+  · calc
+      (∫⁻ x, f x ∂(mu.restrict S)) ≤ ∫⁻ _x, a ∂(mu.restrict S) :=
+        lintegral_mono_ae ((ae_restrict_mem hS).mono fun x hx => ha x hx)
+      _ = a*mu S := by rw [lintegral_const, Measure.restrict_apply MeasurableSet.univ, Set.univ_inter]
+      _ ≤ a*A := mul_le_mul_right hA a
+  · calc
+      (∫⁻ x, f x ∂(mu.restrict Sᶜ)) ≤ ∫⁻ _x, b ∂(mu.restrict Sᶜ) :=
+        lintegral_mono_ae ((ae_restrict_mem hS.compl).mono fun x hx => hb x hx)
+      _ = b*mu Sᶜ := by rw [lintegral_const, Measure.restrict_apply MeasurableSet.univ, Set.univ_inter]
+      _ ≤ b*B := mul_le_mul_right hB b
+
+-- Combine the actual region estimates over all shells. The shell measures
+-- and summable majorants are explicitly supplied, not claimed derived.
+theorem weighted_split_shells {X : Type*} [MeasurableSpace X]
+    (mu : Measure X) (shell : ℕ → Measure X) (S : ℕ → ℕ → Set X)
+    (f : ℕ → X → ℝ≥0∞) (a b A B : ℕ → ℕ → ℝ≥0∞)
+    (hmu : mu = Measure.sum shell)
+    (hS : ∀ s n, MeasurableSet (S s n))
+    (ha : ∀ s n x, x ∈ S s n → f s x ≤ a s n)
+    (hb : ∀ s n x, x ∈ (S s n)ᶜ → f s x ≤ b s n)
+    (hA : ∀ s n, shell n (S s n) ≤ A s n)
+    (hB : ∀ s n, shell n (S s n)ᶜ ≤ B s n)
+    (hsum : ∀ s, (∑' n, (a s n*A s n+b s n*B s n)) ≠ ⊤) :
+    ∀ s, (∫⁻ x, f s x ∂mu) ≠ ⊤ := by
+  exact FHTRegularity.all_weighted_integrals mu shell f
+    (fun s n => a s n*A s n+b s n*B s n) hmu
+    (fun s n => shell_split_pointwise (shell n) (S s n) (hS s n) (f s)
+      (a s n) (b s n) (A s n) (B s n) (ha s n) (hb s n) (hA s n) (hB s n)) hsum
+
+end FHTBridge
+
+#print axioms FHTBridge.phase_slope
+#print axioms FHTBridge.phase_band_diameter
+#print axioms FHTBridge.finite_interval_measure
+#print axioms FHTBridge.interaction_derivative
+#print axioms FHTBridge.shell_split_pointwise
+#print axioms FHTBridge.weighted_split_shells
+
+namespace FHTEvolution
+
+-- V3 sections 1 and 3: conservation and uniqueness for an existing
+-- differentiable propagator. Existence is NOT assumed to have been proved.
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+
+theorem inverse_product_constant (A U V : ℝ → E)
+    (hU : ∀ t, HasDerivAt U (A t * U t) t)
+    (hV : ∀ t, HasDerivAt V (-(V t * A t)) t) (s t : ℝ) :
+    V t * U t = V s * U s := by
+  have hd : ∀ x : ℝ, HasDerivAt (fun u => V u * U u) 0 x := by
+    intro x
+    convert (hV x).mul (hU x) using 1 <;> noncomm_ring
+  exact is_const_of_deriv_eq_zero (fun x => (hd x).differentiableAt)
+    (fun x => (hd x).deriv) t s
+
+theorem inverse_product_identity (A U V : ℝ → E)
+    (hU : ∀ t, HasDerivAt U (A t * U t) t)
+    (hV : ∀ t, HasDerivAt V (-(V t * A t)) t)
+    (hU0 : U 0 = 1) (hV0 : V 0 = 1) (t : ℝ) : V t * U t = 1 := by
+  rw [inverse_product_constant A U V hU hV 0 t, hU0, hV0, mul_one]
+
+-- Uniqueness uses a supplied right inverse; this lemma does not construct it.
+theorem evolution_unique (A U W V : ℝ → E)
+    (hU : ∀ t, HasDerivAt U (A t * U t) t)
+    (hW : ∀ t, HasDerivAt W (A t * W t) t)
+    (hV : ∀ t, HasDerivAt V (-(V t * A t)) t)
+    (hr : ∀ t, U t * V t = 1) (h0 : U 0 = W 0) (t : ℝ) : U t = W t := by
+  have he : V t * U t = V t * W t := by
+    rw [inverse_product_constant A U V hU hV 0 t,
+      inverse_product_constant A W V hW hV 0 t, h0]
+  calc
+    U t = U t * (V t * U t) := by rw [← mul_assoc, hr t, one_mul]
+    _ = U t * (V t * W t) := by rw [he]
+    _ = W t := by rw [← mul_assoc, hr t, one_mul]
+
+end FHTEvolution
+
+#print axioms FHTEvolution.inverse_product_constant
+#print axioms FHTEvolution.inverse_product_identity
+#print axioms FHTEvolution.evolution_unique
+
+namespace FHTAssembly
+open MeasureTheory
+open scoped ENNReal FourierTransform
+
+-- A measurable countable partition gives the measure decomposition,
+-- rather than assuming the equality of the sum and original measure.
+theorem partition_measure {X : Type*} [MeasurableSpace X]
+    (mu : Measure X) (S : ℕ → Set X)
+    (hm : ∀ n, MeasurableSet (S n))
+    (hd : Pairwise (Function.onFun (AEDisjoint mu) S))
+    (hu : (⋃ n, S n) = Set.univ) :
+    mu = Measure.sum (fun n => mu.restrict (S n)) := by
+  have h := Measure.restrict_iUnion_ae hd (fun n => (hm n).nullMeasurableSet)
+  rw [hu, Measure.restrict_univ] at h
+  exact h
+
+-- Compose the actual good/bad integral estimates with Fourier regularity.
+-- The concrete estimates for P-Q_H remain explicit hypotheses.
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+  [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V]
+
+theorem spatial_regular_from_split (f : V → ℂ)
+    (hm : AEStronglyMeasurable f volume)
+    (shell : ℕ → Measure V) (S : ℕ → ℕ → Set V)
+    (a b A B : ℕ → ℕ → ℝ≥0∞)
+    (hmu : (volume : Measure V) = Measure.sum shell)
+    (hS : ∀ s n, MeasurableSet (S s n))
+    (ha : ∀ s n k, k ∈ S s n → ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ≤ a s n)
+    (hb : ∀ s n k, k ∈ (S s n)ᶜ → ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ≤ b s n)
+    (hA : ∀ s n, shell n (S s n) ≤ A s n)
+    (hB : ∀ s n, shell n (S s n)ᶜ ≤ B s n)
+    (hsum : ∀ s, (∑' n, (a s n*A s n+b s n*B s n)) ≠ ⊤) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : V => (𝓕 f) (-x)) := by
+  apply FHTFourier.spatial_inverse_smooth f hm
+  apply FHTFourier.weighted_integrable_of_lintegral f hm
+  exact FHTBridge.weighted_split_shells volume shell S
+    (fun s k => ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖)) a b A B
+    hmu hS ha hb hA hB hsum
+
+end FHTAssembly
+
+#print axioms FHTAssembly.partition_measure
+#print axioms FHTAssembly.spatial_regular_from_split
+
+namespace FHTResonanceConcrete
+
+-- V3 section 3: a nearest integer multiple of pi exists for every real phase.
+theorem nearest_pi (x : ℝ) : ∃ j : ℤ, |x - (j : ℝ)*Real.pi| ≤ Real.pi/2 := by
+  let j : ℤ := ⌊x / Real.pi + 1/2⌋
+  have hl : (j : ℝ) ≤ x / Real.pi + 1/2 := Int.floor_le _
+  have hu : x / Real.pi + 1/2 < (j : ℝ) + 1 := Int.lt_floor_add_one _
+  have hl' : ((j : ℝ)-1/2)*Real.pi ≤ x := by
+    apply (le_div_iff₀ Real.pi_pos).mp
+    linarith
+  have hu' : x ≤ ((j : ℝ)+1/2)*Real.pi := by
+    apply (div_le_iff₀ Real.pi_pos).mp
+    linarith
+  exact ⟨j, abs_le.mpr ⟨by linarith, by linarith⟩⟩
+
+-- Small sine forces proximity to a resonance centre, with the constant 2
+-- of the manuscript. No covering hypothesis is needed.
+theorem sine_near_resonance (x eta : ℝ) (h : |Real.sin x| ≤ eta) :
+    ∃ j : ℤ, |x-(j : ℝ)*Real.pi| ≤ 2*eta := by
+  obtain ⟨j, hj⟩ := nearest_pi x
+  have he : |Real.sin (x-(j : ℝ)*Real.pi)| = |Real.sin x| := by
+    rw [Real.sin_sub_int_mul_pi, abs_mul]
+    have hz : |(-1 : ℝ) ^ j| = 1 := by
+      rw [abs_zpow]
+      simp
+    rw [hz, one_mul]
+  have hb := Real.mul_abs_le_abs_sin hj
+  rw [he] at hb
+  have hc := (div_le_iff₀ Real.pi_pos).mp (show 2*|x-(j : ℝ)*Real.pi|/Real.pi ≤ eta by
+    calc
+      2*|x-(j : ℝ)*Real.pi|/Real.pi = 2/Real.pi*|x-(j : ℝ)*Real.pi| := by ring
+      _ ≤ eta := hb.trans h)
+  have heta : 0 ≤ eta := (abs_nonneg _).trans h
+  have hp := mul_le_mul_of_nonneg_left Real.pi_le_four heta
+  exact ⟨j, by linarith⟩
+
+-- The centres that can occur in a bounded phase image lie in a finite
+-- integer interval, explicitly determined by its endpoints.
+theorem bounded_centres (x a b eta : ℝ) (ha : a ≤ x) (hb : x ≤ b)
+    (hs : |Real.sin x| ≤ eta) :
+    ∃ j : ℤ, j ∈ Finset.Icc ⌈(a-2*eta)/Real.pi⌉ ⌊(b+2*eta)/Real.pi⌋ ∧
+      |x-(j : ℝ)*Real.pi| ≤ 2*eta := by
+  obtain ⟨j, hj⟩ := sine_near_resonance x eta hs
+  have h := abs_le.mp hj
+  refine ⟨j, Finset.mem_Icc.mpr ⟨?_, ?_⟩, hj⟩
+  · apply Int.ceil_le.mpr
+    exact (div_le_iff₀ Real.pi_pos).mpr (by linarith)
+  · apply Int.le_floor.mpr
+    exact (le_div_iff₀ Real.pi_pos).mpr (by linarith)
+
+-- Actual finite covering in phase space, without any hypothesis that
+-- a finite family of resonance centres covers the small-sine set.
+theorem phase_cover (a b eta : ℝ) :
+    {x : ℝ | x ∈ Set.Icc a b ∧ |Real.sin x| ≤ eta} ⊆
+      ⋃ j ∈ (Finset.Icc ⌈(a-2*eta)/Real.pi⌉ ⌊(b+2*eta)/Real.pi⌋ : Finset ℤ),
+        Set.Icc ((j : ℝ)*Real.pi-2*eta) ((j : ℝ)*Real.pi+2*eta) := by
+  intro x hx
+  obtain ⟨j, hj, hd⟩ := bounded_centres x a b eta hx.1.1 hx.1.2 hx.2
+  apply Set.mem_iUnion.mpr
+  refine ⟨j, Set.mem_iUnion.mpr ⟨hj, ?_⟩⟩
+  have h := abs_le.mp hd
+  exact ⟨by linarith, by linarith⟩
+
+-- Pull the finite phase cover back to the actual momentum variable.
+theorem momentum_cover (phi : ℝ → ℝ) (K a b eta : ℝ)
+    (himage : ∀ k ∈ Set.Icc K (2*K), phi k ∈ Set.Icc a b) :
+    {k : ℝ | k ∈ Set.Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta} ⊆
+      ⋃ j ∈ (Finset.Icc ⌈(a-2*eta)/Real.pi⌉ ⌊(b+2*eta)/Real.pi⌋ : Finset ℤ),
+        phi ⁻¹' Set.Icc ((j : ℝ)*Real.pi-2*eta) ((j : ℝ)*Real.pi+2*eta) := by
+  intro k hk
+  obtain ⟨j, hj, hd⟩ := bounded_centres (phi k) a b eta
+    (himage k hk.1).1 (himage k hk.1).2 hk.2
+  apply Set.mem_iUnion.mpr
+  refine ⟨j, Set.mem_iUnion.mpr ⟨hj, ?_⟩⟩
+  have h := abs_le.mp hd
+  exact ⟨by linarith, by linarith⟩
+
+end FHTResonanceConcrete
+
+#print axioms FHTResonanceConcrete.nearest_pi
+#print axioms FHTResonanceConcrete.sine_near_resonance
+#print axioms FHTResonanceConcrete.bounded_centres
+#print axioms FHTResonanceConcrete.phase_cover
+#print axioms FHTResonanceConcrete.momentum_cover
+
+namespace FHTSymbolFinite
+open scoped BigOperators
+
+-- Actual arbitrary-degree polynomial remainder bound in z=1/k,
+-- provided the finite coefficient bounds are known. No asymptotic
+-- conclusion is assumed. Applies to each component of the finite series.
+theorem finite_tail (n m : ℕ) (z C : ℝ) (a : ℕ → ℝ)
+    (hz : 0 ≤ z) (hz1 : z ≤ 1) (hC : 0 ≤ C)
+    (ha : ∀ j ∈ Finset.range m, |a j| ≤ C) :
+    |∑ j ∈ Finset.range m, a j*z^(n+j)| ≤ (m : ℝ)*C*z^n := by
+  calc
+    |∑ j ∈ Finset.range m, a j*z^(n+j)| ≤
+        ∑ j ∈ Finset.range m, |a j*z^(n+j)| := Finset.abs_sum_le_sum_abs _ _
+    _ ≤ ∑ _j ∈ Finset.range m, C*z^n := by
+      apply Finset.sum_le_sum
+      intro j hj
+      rw [abs_mul, abs_of_nonneg (pow_nonneg hz _), pow_add]
+      have hp : z^j ≤ 1 := pow_le_one₀ hz hz1
+      have h1 := mul_le_mul_of_nonneg_left hp (pow_nonneg hz n)
+      have h2 := mul_le_mul_of_nonneg_right (ha j hj) (mul_nonneg (pow_nonneg hz n) (pow_nonneg hz j))
+      have h3 := mul_le_mul_of_nonneg_left h1 hC
+      exact h2.trans (by simpa only [mul_one] using h3)
+    _ = _ := by simp [mul_assoc]
+
+-- First reciprocal derivative, the analytic origin of the extra inverse
+-- momentum power per derivative. Higher symbol orders are not asserted.
+theorem inverse_power_derivative (n : ℕ) (k : ℝ) (hk : k ≠ 0) :
+    HasDerivAt (fun x : ℝ => (x⁻¹)^n)
+      ((n : ℝ)*(k⁻¹)^(n-1)*(-(k^2)⁻¹)) k := by
+  exact (hasDerivAt_inv hk).pow n
+
+end FHTSymbolFinite
+
+#print axioms FHTSymbolFinite.finite_tail
+#print axioms FHTSymbolFinite.inverse_power_derivative
+
+namespace FHTRadial
+open MeasureTheory Set
+open scoped ENNReal
+
+abbrev Momentum3 := EuclideanSpace ℝ (Fin 3)
+
+-- V3 §3: the radial Jacobian is derived from Mathlib's Haar polar formula.
+-- The radius set is measurable and excludes zero, as in a high momentum shell.
+theorem radial_measure_identity (S : Set ℝ) (hS : MeasurableSet S)
+    (hp : S ⊆ Ioi (0 : ℝ)) :
+    (volume : Measure Momentum3).real {x | ‖x‖ ∈ S} =
+      3 * (volume : Measure Momentum3).real (Metric.ball 0 1) *
+        (∫ r in S, r^2) := by
+  let f : ℝ → ℝ := S.indicator (fun _ => 1)
+  have hpre : MeasurableSet {x : Momentum3 | ‖x‖ ∈ S} :=
+    measurable_norm hS
+  have hleft : (fun x : Momentum3 => f ‖x‖) =
+      {x : Momentum3 | ‖x‖ ∈ S}.indicator (fun _ => (1 : ℝ)) := by
+    funext x
+    by_cases hx : ‖x‖ ∈ S <;> simp [f, Set.indicator, hx]
+  have hright : (fun r : ℝ => r^2 • f r) = S.indicator (fun r : ℝ => r^2) := by
+    funext r
+    by_cases hr : r ∈ S <;> simp [f, Set.indicator, hr, smul_eq_mul]
+  have h := integral_fun_norm_addHaar (volume : Measure Momentum3) f
+  have hdim : Module.finrank ℝ Momentum3 = 3 := by simp [Momentum3]
+  have hdim' : Module.finrank ℝ Momentum3 - 1 = 2 := by rw [hdim]
+  rw [hdim', hdim] at h
+  rw [hleft, integral_indicator_const 1 hpre, hright, setIntegral_indicator hS,
+    Set.inter_eq_right.mpr hp] at h
+  simpa [nsmul_eq_mul, smul_eq_mul, mul_assoc] using h
+
+-- Explicit coefficient: the three-dimensional shell estimate is not a
+-- hypothetical radial measure inequality. Only the radial length remains input.
+theorem radial_measure_bound (S : Set ℝ) (K : ℝ) (hK : 0 < K)
+    (hS : MeasurableSet S) (hsub : S ⊆ Icc K (2*K)) :
+    (volume : Measure Momentum3).real {x | ‖x‖ ∈ S} ≤
+      3 * (volume : Measure Momentum3).real (Metric.ball 0 1) *
+        ((2*K)^2 * (volume : Measure ℝ).real S) := by
+  have hpos : S ⊆ Ioi (0 : ℝ) := fun _ hx => hK.trans_le (hsub hx).1
+  rw [radial_measure_identity S hS hpos]
+  have hi : IntegrableOn (fun r : ℝ => r^2) S volume :=
+    ((by fun_prop : Continuous (fun r : ℝ => r^2)).continuousOn.integrableOn_compact
+      isCompact_Icc).mono_set hsub
+  have hc : IntegrableOn (fun _ : ℝ => (2*K)^2) S volume :=
+    ((continuous_const : Continuous (fun _ : ℝ => (2*K)^2)).continuousOn.integrableOn_compact
+      isCompact_Icc).mono_set hsub
+  have hb := setIntegral_mono_on hi hc hS (fun r hr => by
+    have hl := (hsub hr).1
+    have hu := (hsub hr).2
+    have hn : 0 ≤ r := hK.le.trans hl
+    exact pow_le_pow_left₀ hn hu 2)
+  have hb' : (∫ r in S, r^2) ≤ (2*K)^2 * (volume : Measure ℝ).real S := by
+    simpa [setIntegral_const, smul_eq_mul, mul_comm] using hb
+  exact mul_le_mul_of_nonneg_left hb' (by positivity)
+
+-- The Euclidean estimate also controls the actual extended Lebesgue measure.
+-- Finiteness is proved by containment in a bounded closed ball.
+theorem radial_measure_finite (S : Set ℝ) (R : ℝ)
+    (hS : ∀ r ∈ S, r ≤ R) :
+    (volume : Measure Momentum3) {x | ‖x‖ ∈ S} ≠ ⊤ := by
+  have hsub : {x : Momentum3 | ‖x‖ ∈ S} ⊆ Metric.closedBall 0 R := by
+    intro x hx
+    simpa [Metric.mem_closedBall, dist_zero_right] using hS ‖x‖ hx
+  exact ne_of_lt ((measure_mono hsub).trans_lt measure_closedBall_lt_top)
+
+end FHTRadial
+
+#print axioms FHTRadial.radial_measure_identity
+#print axioms FHTRadial.radial_measure_bound
+#print axioms FHTRadial.radial_measure_finite
+
+namespace FHTPhaseCount
+open Set
+
+-- Quantitative count of resonance centres in the phase image (V3 §3).
+theorem centre_count (a b eta : ℝ) (hab : a ≤ b) (he : 0 ≤ eta) :
+    ((Finset.Icc (⌈(a-2*eta)/Real.pi⌉ : ℤ)
+      (⌊(b+2*eta)/Real.pi⌋ : ℤ)).card : ℝ) ≤
+      (b-a+4*eta)/Real.pi+1 := by
+  let l : ℤ := ⌈(a-2*eta)/Real.pi⌉
+  let u : ℤ := ⌊(b+2*eta)/Real.pi⌋
+  change ((Finset.Icc l u).card : ℝ) ≤ _
+  by_cases h : l ≤ u+1
+  · have hc : ((Finset.Icc l u).card : ℤ) = u+1-l := Int.card_Icc_of_le l u h
+    have hc' : ((Finset.Icc l u).card : ℝ) = (u : ℝ)+1-(l : ℝ) := by exact_mod_cast hc
+    have hl : (a-2*eta)/Real.pi ≤ (l : ℝ) := Int.le_ceil _
+    have hu : (u : ℝ) ≤ (b+2*eta)/Real.pi := Int.floor_le _
+    rw [hc']
+    have hh : (b+2*eta)/Real.pi-(a-2*eta)/Real.pi = (b-a+4*eta)/Real.pi := by ring
+    linarith
+  · have he' : Finset.Icc l u = ∅ := by
+      apply Finset.eq_empty_iff_forall_notMem.mpr
+      intro j hj
+      have hj' := Finset.mem_Icc.mp hj
+      omega
+    rw [he']
+    simp only [Finset.card_empty, Nat.cast_zero]
+    have hp : 0 ≤ b-a+4*eta := by linarith
+    have := div_nonneg hp Real.pi_pos.le
+    linarith
+
+-- Bound the count by a linear function of K when the phase derivative
+-- is bounded above by 2T, as in the paper.
+theorem centre_count_shell (a b eta T K : ℝ) (hab : a ≤ b)
+    (he : 0 ≤ eta) (he1 : eta ≤ 1/2) (hw : b-a ≤ 2*T*K) :
+    ((Finset.Icc (⌈(a-2*eta)/Real.pi⌉ : ℤ)
+      (⌊(b+2*eta)/Real.pi⌋ : ℤ)).card : ℝ) ≤ 2*T*K/Real.pi+3 := by
+  have h := centre_count a b eta hab he
+  have hpi : 1 ≤ Real.pi := by linarith [Real.pi_gt_three]
+  have h1 : (b-a+4*eta)/Real.pi ≤ (2*T*K+2)/Real.pi :=
+    div_le_div_of_nonneg_right (by linarith) Real.pi_pos.le
+  have h2 : (2:ℝ)/Real.pi ≤ 2 := (div_le_iff₀ Real.pi_pos).2 (by linarith)
+  simp only [add_div] at h1 h
+  linarith
+
+end FHTPhaseCount
+
+#print axioms FHTPhaseCount.centre_count
+#print axioms FHTPhaseCount.centre_count_shell
+
+namespace FHTLocalODE
+open Set Metric
+open scoped NNReal
+
+-- Local existence for the actual linear generator equation in a real
+-- Banach algebra. The continuous coefficient and its uniform bound are
+-- sufficient on a short interval. No solution is postulated.
+theorem linear_local_exists {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+    [CompleteSpace E] (A : ℝ → E) (x0 : E) (T : ℝ) (K : ℝ≥0)
+    (hT : 0 ≤ T) (hc : Continuous A) (hK : ∀ t ∈ Icc 0 T, ‖A t‖ ≤ K)
+    (hshort : (K : ℝ)*(‖x0‖+1)*T ≤ 1) :
+    ∃ U : ℝ → E, U 0 = x0 ∧
+      ∀ t ∈ Icc 0 T, HasDerivWithinAt U (A t * U t) (Icc 0 T) t := by
+  let t0 : Icc (0 : ℝ) T := ⟨0, le_rfl, hT⟩
+  let L : ℝ≥0 := K*(‖x0‖₊+1)
+  have hL : (L : ℝ) = (K : ℝ)*(‖x0‖+1) := by simp [L]
+  have hp : IsPicardLindelof (fun t x => A t*x) t0 x0 1 0 L K := by
+    constructor
+    · intro t ht
+      apply LipschitzOnWith.of_dist_le_mul
+      intro x _ y _
+      simp only [dist_eq_norm, ← mul_sub]
+      exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (hK t ht) (norm_nonneg _))
+    · intro x _
+      exact (hc.mul continuous_const).continuousOn
+    · intro t ht x hx
+      have hx' : ‖x-x0‖ ≤ 1 := by simpa [Metric.mem_closedBall, dist_eq_norm] using hx
+      have hxn : ‖x‖ ≤ ‖x0‖+1 := by
+        calc
+          ‖x‖ = ‖(x-x0)+x0‖ := by rw [sub_add_cancel]
+          _ ≤ ‖x-x0‖+‖x0‖ := norm_add_le _ _
+          _ ≤ _ := by linarith
+      rw [hL]
+      exact (norm_mul_le _ _).trans (mul_le_mul (hK t ht) hxn (norm_nonneg _) K.coe_nonneg)
+    · change (L : ℝ) * max (T-0) (0-0) ≤ 1-0
+      simpa only [hL, sub_zero, max_eq_left hT] using hshort
+  obtain ⟨U, hu, hd⟩ := hp.exists_eq_forall_mem_Icc_hasDerivWithinAt₀
+  exact ⟨U, hu, hd⟩
+
+end FHTLocalODE
+
+#print axioms FHTLocalODE.linear_local_exists
+
+namespace FHTTimeGrowth
+
+-- V3 §3: each time derivative of a solution of U'=A U is a
+-- differential-polynomial coefficient times U. Prove the recursion
+-- rather than assuming the time-derivative formula.
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+
+theorem time_derivative_step (U B A dB : ℝ → E) (t : ℝ)
+    (hU : HasDerivAt U (A t*U t) t)
+    (hB : HasDerivAt B (dB t) t) :
+    HasDerivAt (fun x => B x*U x) ((dB t+B t*A t)*U t) t := by
+  convert hB.mul hU using 1 <;> (try simp only [Pi.mul_apply]) <;> noncomm_ring
+
+-- Explicit polynomial growth rule for the recursive coefficients.
+theorem coefficient_growth (B dB A : E) (C D F k : ℝ) (n : ℕ)
+    (hk : 1 ≤ k) (hC : 0 ≤ C) (hD : 0 ≤ D) (hF : 0 ≤ F)
+    (hb : ‖B‖ ≤ C*k^n) (hd : ‖dB‖ ≤ D*k^n) (ha : ‖A‖ ≤ F*k) :
+    ‖dB+B*A‖ ≤ (D+C*F)*k^(n+1) := by
+  have hk0 : 0 ≤ k := by linarith
+  have hpow : 0 ≤ k^n := pow_nonneg hk0 _
+  calc
+    ‖dB+B*A‖ ≤ ‖dB‖+‖B*A‖ := norm_add_le _ _
+    _ ≤ D*k^n+(C*k^n)*(F*k) := by
+      apply add_le_add hd
+      exact (norm_mul_le _ _).trans (mul_le_mul hb ha (norm_nonneg _) (mul_nonneg hC hpow))
+    _ ≤ D*k^(n+1)+(C*k^n)*(F*k) := by
+      apply add_le_add _ le_rfl
+      rw [pow_succ]
+      nlinarith [mul_nonneg (mul_nonneg hD hpow) (sub_nonneg.mpr hk)]
+    _ = _ := by rw [pow_succ]; ring
+
+end FHTTimeGrowth
+
+#print axioms FHTTimeGrowth.time_derivative_step
+#print axioms FHTTimeGrowth.coefficient_growth
+
+namespace FHTConcreteShell
+open MeasureTheory Set
+open scoped ENNReal
+
+-- Derivative bounds on a shell give a quantitative inequality between
+-- any two points of the shell. The smaller interval is constructed here.
+theorem shell_slope (phi dphi : ℝ → ℝ) (K m M x y : ℝ)
+    (hx : x ∈ Icc K (2*K)) (hy : y ∈ Icc K (2*K)) (hxy : x < y)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), m ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ M) :
+    m*(y-x) ≤ phi y-phi x ∧ phi y-phi x ≤ M*(y-x) := by
+  have hsub : Icc x y ⊆ Icc K (2*K) := fun _ ht => ⟨hx.1.trans ht.1, ht.2.trans hy.2⟩
+  have hsub' : Ioo x y ⊆ Ioo K (2*K) := fun _ ht => ⟨lt_of_le_of_lt hx.1 ht.1, lt_of_lt_of_le ht.2 hy.2⟩
+  exact FHTBridge.phase_slope phi dphi x y m M hxy (hc.mono hsub)
+    (fun t ht => hd t (hsub' ht)) (fun t ht => hl t (hsub' ht)) (fun t ht => hh t (hsub' ht))
+
+-- Every preimage of a resonance band, intersected with the shell, lies
+-- in an interval of length at most 8 eta/m. Using a chosen point rather
+-- than the exact interval endpoints loses a harmless factor of two.
+theorem band_cover (phi dphi : ℝ → ℝ) (K m M c eta : ℝ)
+    (hm : 0 < m) (he : 0 ≤ eta)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), m ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ M) :
+    ∃ z : ℝ, {k : ℝ | k ∈ Icc K (2*K) ∧ |phi k-c| ≤ 2*eta} ⊆
+      Icc (z-4*eta/m) (z+4*eta/m) := by
+  let B : Set ℝ := {k | k ∈ Icc K (2*K) ∧ |phi k-c| ≤ 2*eta}
+  have hD : 0 ≤ 4*eta/m := by positivity
+  by_cases hB : B.Nonempty
+  · obtain ⟨z, hz⟩ := hB
+    refine ⟨z, ?_⟩
+    intro k hk
+    have hle : ∀ x y : ℝ, x ∈ B → y ∈ B → x < y → y-x ≤ 4*eta/m := by
+      intro x y hx hy hxy
+      have hx' : x ∈ Icc K (2*K) ∧ |phi x-c| ≤ 2*eta := hx
+      have hy' : y ∈ Icc K (2*K) ∧ |phi y-c| ≤ 2*eta := hy
+      have hs := (shell_slope phi dphi K m M x y hx'.1 hy'.1 hxy hc hd hl hh).1
+      have h := FHTClosure.phase_interval_length x y (phi x) (phi y) c (2*eta) m hm hx'.2 hy'.2 hs
+      convert h using 1 <;> ring
+    rcases lt_trichotomy k z with h | h | h
+    · have h1 := hle k z hk hz h
+      exact ⟨by linarith, by linarith⟩
+    · subst k
+      exact ⟨by linarith, by linarith⟩
+    · have h1 := hle z k hz hk h
+      exact ⟨by linarith, by linarith⟩
+  · refine ⟨0, ?_⟩
+    intro k hk
+    exact (hB ⟨k, hk⟩).elim
+
+-- The actual small-sine set on a real shell has bounded radial measure.
+-- The covering and its finite cardinality are derived, not hypotheses.
+theorem radial_resonance_length (phi dphi : ℝ → ℝ) (K m M a b eta : ℝ)
+    (hm : 0 < m) (he : 0 ≤ eta) (hab : a ≤ b)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), m ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ M)
+    (himage : ∀ k ∈ Icc K (2*K), phi k ∈ Icc a b) :
+    (volume : Measure ℝ).real {k | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta} ≤
+      ((b-a+4*eta)/Real.pi+1)*(8*eta/m) := by
+  classical
+  let J : Finset ℤ := Finset.Icc ⌈(a-2*eta)/Real.pi⌉ ⌊(b+2*eta)/Real.pi⌋
+  let S : Set ℝ := {k | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta}
+  let D : ℝ := 4*eta/m
+  have hD : 0 ≤ D := by dsimp [D]; positivity
+  have hb : ∀ j : J, ∃ z : ℝ, {k : ℝ | k ∈ Icc K (2*K) ∧ |phi k-(j : ℤ)*Real.pi| ≤ 2*eta} ⊆ Icc (z-D) (z+D) := by
+    intro j
+    exact band_cover phi dphi K m M ((j : ℤ) * Real.pi) eta hm he hc hd hl hh
+  choose z hz using hb
+  have hcover : S ⊆ ⋃ j : J, Icc (z j-D) (z j+D) := by
+    intro k hk
+    have hk' : k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta := hk
+    obtain ⟨j, hj, hdist⟩ := FHTResonanceConcrete.bounded_centres (phi k) a b eta
+      (himage k hk'.1).1 (himage k hk'.1).2 hk'.2
+    exact mem_iUnion.mpr ⟨⟨j, hj⟩, hz ⟨j, hj⟩ ⟨hk'.1, hdist⟩⟩
+  have hv : volume S ≤ (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) := by
+    calc
+      volume S ≤ volume (⋃ j : J, Icc (z j-D) (z j+D)) := measure_mono hcover
+      _ ≤ ∑' j : J, volume (Icc (z j-D) (z j+D)) := measure_iUnion_le _
+      _ = _ := by
+        simp only [Real.volume_Icc, show ∀ j : J, z j+D-(z j-D) = 2*D from fun j => by ring]
+        simp [tsum_fintype]
+  have hr := ENNReal.toReal_mono (show (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) ≠ ⊤ from by finiteness) hv
+  have hr' : volume.real S ≤ (J.card : ℝ)*(2*D) := by
+    rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hD)] at hr
+    simpa [measureReal_def] using hr
+  have hcount : (J.card : ℝ) ≤ (b-a+4*eta)/Real.pi+1 := FHTPhaseCount.centre_count a b eta hab he
+  calc
+    volume.real S ≤ (J.card : ℝ)*(2*D) := hr'
+    _ ≤ ((b-a+4*eta)/Real.pi+1)*(2*D) := mul_le_mul_of_nonneg_right hcount (by positivity)
+    _ = _ := by dsimp [D]; ring
+
+-- Combine the derived radial length and actual 3D Lebesgue Jacobian.
+-- The phase hypotheses are exactly the estimates still to be derived
+-- from the concrete normalized adiabatic diagonalization.
+theorem resonance_volume (phi dphi : ℝ → ℝ) (K m M a b eta : ℝ)
+    (hK : 0 < K) (hm : 0 < m) (he : 0 ≤ eta) (hab : a ≤ b)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), m ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ M)
+    (himage : ∀ k ∈ Icc K (2*K), phi k ∈ Icc a b)
+    (hS : MeasurableSet {k : ℝ | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta}) :
+    (volume : Measure FHTRadial.Momentum3).real
+      {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phi ‖x‖)| ≤ eta} ≤
+      3*(volume : Measure FHTRadial.Momentum3).real (Metric.ball 0 1) *
+        ((2*K)^2 * (((b-a+4*eta)/Real.pi+1)*(8*eta/m))) := by
+  let S : Set ℝ := {k | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta}
+  have hsub : S ⊆ Icc K (2*K) := fun _ hx => hx.1
+  have hr := FHTRadial.radial_measure_bound S K hK hS hsub
+  have hl' := radial_resonance_length phi dphi K m M a b eta hm he hab hc hd hl hh himage
+  exact hr.trans (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hl' (by positivity)) (by positivity))
+
+end FHTConcreteShell
+
+#print axioms FHTConcreteShell.shell_slope
+#print axioms FHTConcreteShell.band_cover
+#print axioms FHTConcreteShell.radial_resonance_length
+#print axioms FHTConcreteShell.resonance_volume
+
+namespace FHTConcreteShell
+open MeasureTheory Set
+
+-- V3 §3: the three-dimensional resonance estimate in the phase-derivative
+-- regime of the manuscript. The phase range and centre count are derived
+-- from those derivative bounds; the radial cover is not assumed.
+theorem resonance_volume_shell (phi dphi : ℝ → ℝ) (K T eta : ℝ)
+    (hK : 0 < K) (hT : 0 < T) (he : 0 ≤ eta) (he1 : eta ≤ 1/2)
+    (hc : ContinuousOn phi (Icc K (2*K)))
+    (hd : ∀ t ∈ Ioo K (2*K), HasDerivAt phi (dphi t) t)
+    (hl : ∀ t ∈ Ioo K (2*K), T/2 ≤ dphi t)
+    (hh : ∀ t ∈ Ioo K (2*K), dphi t ≤ 2*T)
+    (hS : MeasurableSet {k : ℝ | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta}) :
+    (volume : Measure FHTRadial.Momentum3).real
+      {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phi ‖x‖)| ≤ eta} ≤
+      3*(volume : Measure FHTRadial.Momentum3).real (Metric.ball 0 1) *
+        ((2*K)^2 * ((2*T*K/Real.pi+3)*(16*eta/T))) := by
+  have hK2 : K < 2*K := by linarith
+  have hx : K ∈ Icc K (2*K) := ⟨le_rfl, hK2.le⟩
+  have hy : 2*K ∈ Icc K (2*K) := ⟨hK2.le, le_rfl⟩
+  have hs := shell_slope phi dphi K (T/2) (2*T) K (2*K) hx hy hK2 hc hd hl hh
+  have hab : phi K ≤ phi (2*K) := by
+    have h := hs.1
+    have hpos : 0 ≤ (T/2)*(2*K-K) := mul_nonneg (by positivity) (by linarith)
+    linarith
+  have hw : phi (2*K)-phi K ≤ 2*T*K := by
+    calc
+      _ ≤ 2*T*(2*K-K) := hs.2
+      _ = _ := by ring
+  have himage : ∀ k ∈ Icc K (2*K), phi k ∈ Icc (phi K) (phi (2*K)) := by
+    intro k hk
+    constructor
+    · rcases lt_or_eq_of_le hk.1 with h | h
+      · have hs' := (shell_slope phi dphi K (T/2) (2*T) K k hx hk h hc hd hl hh).1
+        have hpos : 0 ≤ (T/2)*(k-K) := mul_nonneg (by positivity) (sub_nonneg.mpr hk.1)
+        linarith
+      · rw [← h]
+    · rcases lt_or_eq_of_le hk.2 with h | h
+      · have hs' := (shell_slope phi dphi K (T/2) (2*T) k (2*K) hk hy h hc hd hl hh).1
+        have hpos : 0 ≤ (T/2)*(2*K-k) := mul_nonneg (by positivity) (sub_nonneg.mpr hk.2)
+        linarith
+      · rw [h]
+  have hv := resonance_volume phi dphi K (T/2) (2*T) (phi K) (phi (2*K)) eta
+    hK (by positivity) he hab hc hd hl hh himage hS
+  have hpi : 1 ≤ Real.pi := by linarith [Real.pi_gt_three]
+  have h1 : (phi (2*K)-phi K+4*eta)/Real.pi ≤ (2*T*K+2)/Real.pi :=
+    div_le_div_of_nonneg_right (by linarith) Real.pi_pos.le
+  have h2 : (2:ℝ)/Real.pi ≤ 2 := (div_le_iff₀ Real.pi_pos).2 (by linarith)
+  simp only [add_div] at h1
+  have hcount : (phi (2*K)-phi K+4*eta)/Real.pi+1 ≤ 2*T*K/Real.pi+3 := by
+    rw [add_div]
+    linarith
+  have hfactor : 8*eta/(T/2) = 16*eta/T := by ring
+  rw [hfactor] at hv
+  exact hv.trans (mul_le_mul_of_nonneg_left
+    (mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right hcount (by positivity)) (by positivity))
+    (by positivity))
+
+end FHTConcreteShell
+
+#print axioms FHTConcreteShell.resonance_volume_shell
