@@ -9269,7 +9269,9 @@ theorem signed_axis_gap (a x y z b g e : ℝ) (hg : 0< |g|) (he : 0≤e)
     have h' : ‖mono (-a) (-x) (-y) (-z)-mono (-b) 0 0 (-g)‖≤e := by
       have hh : mono (-b) 0 0 (-g) = -mono b 0 0 g := by
         simpa only [neg_zero] using mono_neg b 0 0 g
-      rw [mono_neg,hh,← neg_sub,norm_neg]
+      rw [mono_neg,hh]
+      have heq : -mono a x y z - -mono b 0 0 g = -(mono a x y z - mono b 0 0 g) := by abel
+      rw [heq,norm_neg]
       exact h
     obtain ⟨B,hi,hh,ht,hc,hd⟩ := normalized_axis_gap (-a) (-x) (-y) (-z) (-b) (-g) e hg he hs h'
     refine ⟨B,hi,hh,ht,?_,hd⟩
@@ -9654,9 +9656,13 @@ theorem concrete_shell_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
     _ ≤ (∫⁻ x in R, f x)+(∫⁻ x in S\R, f x) := lintegral_union_le f R (S\R)
     _ ≤ _ := add_le_add hb hg
     _ = ENNReal.ofReal (((3*K)^s)*(A*K^3*eta)+((3*K)^s*(B*eta))*(H*K^3)) := by
-      rw [ENNReal.ofReal_add (by positivity) (by dsimp [H]; positivity),
-        ENNReal.ofReal_mul (by positivity : 0≤(3*K)^s),
-        ENNReal.ofReal_mul (by positivity : 0≤(3*K)^s*(B*eta))]
+      have h₁ : ENNReal.ofReal (((3*K)^s)*(A*K^3*eta)) =
+          ENNReal.ofReal ((3*K)^s)*ENNReal.ofReal (A*K^3*eta) :=
+        ENNReal.ofReal_mul (by positivity)
+      have h₂ : ENNReal.ofReal (((3*K)^s*(B*eta))*(H*K^3)) =
+          ENNReal.ofReal ((3*K)^s*(B*eta))*ENNReal.ofReal (H*K^3) :=
+        ENNReal.ofReal_mul (by positivity)
+      rw [ENNReal.ofReal_add (by positivity) (by dsimp [H]; positivity), h₁, h₂]
     _ = ENNReal.ofReal ((A+B*H)*(3:ℝ)^s*(K⁻¹)^2) := by
       congr 1
       have h := shell_power_cancel K s hKp
@@ -9853,7 +9859,7 @@ theorem continuum_real_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   have hw : Continuous (fun x : V => (1+‖x‖)^s) := by
     apply Continuous.rpow_const (continuous_const.add continuous_norm)
     intro x
-    first | exact Or.inl (by positivity) | exact Or.inl (ne_of_gt (by positivity)) | positivity
+    exact Or.inl (by positivity)
   apply (continuum_all_weights G hT n).mono' (hw.measurable.mul ((hp.sub hq).norm.comp measurable_norm)).aestronglyMeasurable
   filter_upwards with x
   change ‖(1+‖x‖)^s*‖selected G ‖x‖-reference G ‖x‖‖‖ ≤ weightedError G n x
