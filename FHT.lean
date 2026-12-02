@@ -1987,7 +1987,7 @@ theorem centre_count_shell (a b eta T K : ℝ) (hab : a ≤ b)
   have h1 : (b-a+4*eta)/Real.pi ≤ (2*T*K+2)/Real.pi :=
     div_le_div_of_nonneg_right (by linarith) Real.pi_pos.le
   have h2 : (2:ℝ)/Real.pi ≤ 2 := (div_le_iff₀ Real.pi_pos).2 (by linarith)
-  rw [add_div] at h1
+  simp only [add_div] at h1 h
   linarith
 
 end FHTPhaseCount
@@ -2049,7 +2049,7 @@ theorem time_derivative_step (U B A dB : ℝ → E) (t : ℝ)
     (hU : HasDerivAt U (A t*U t) t)
     (hB : HasDerivAt B (dB t) t) :
     HasDerivAt (fun x => B x*U x) ((dB t+B t*A t)*U t) t := by
-  convert hB.mul hU using 1 <;> simp only [Pi.mul_apply] <;> noncomm_ring
+  convert hB.mul hU using 1 <;> (try simp only [Pi.mul_apply]) <;> noncomm_ring
 
 -- Explicit polynomial growth rule for the recursive coefficients.
 theorem coefficient_growth (B dB A : E) (C D F k : ℝ) (n : ℕ)
@@ -2064,7 +2064,7 @@ theorem coefficient_growth (B dB A : E) (C D F k : ℝ) (n : ℕ)
       apply add_le_add hd
       exact (norm_mul_le _ _).trans (mul_le_mul hb ha (norm_nonneg _) (mul_nonneg hC hpow))
     _ ≤ D*k^(n+1)+(C*k^n)*(F*k) := by
-      apply add_le_add_right
+      apply add_le_add _ le_rfl
       rw [pow_succ]
       nlinarith [mul_nonneg (mul_nonneg hD hpow) (sub_nonneg.mpr hk)]
     _ = _ := by rw [pow_succ]; ring
@@ -2162,7 +2162,8 @@ theorem radial_resonance_length (phi dphi : ℝ → ℝ) (K m M a b eta : ℝ)
         simp [tsum_fintype]
   have hr := ENNReal.toReal_mono (show (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) ≠ ⊤ from by finiteness) hv
   have hr' : volume.real S ≤ (J.card : ℝ)*(2*D) := by
-    simpa [measureReal_def, ENNReal.toReal_mul, ENNReal.toReal_ofReal (show 0 ≤ 2*D by positivity)] using hr
+    rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hD)] at hr
+    simpa [measureReal_def] using hr
   have hcount : (J.card : ℝ) ≤ (b-a+4*eta)/Real.pi+1 := FHTPhaseCount.centre_count a b eta hab he
   calc
     volume.real S ≤ (J.card : ℝ)*(2*D) := hr'
@@ -2220,7 +2221,7 @@ theorem resonance_volume_shell (phi dphi : ℝ → ℝ) (K T eta : ℝ)
   have hs := shell_slope phi dphi K (T/2) (2*T) K (2*K) hx hy hK2 hc hd hl hh
   have hab : phi K ≤ phi (2*K) := by
     have h := hs.1
-    have hpos : 0 ≤ (T/2)*(2*K-K) := by positivity
+    have hpos : 0 ≤ (T/2)*(2*K-K) := mul_nonneg (by positivity) (by linarith)
     linarith
   have hw : phi (2*K)-phi K ≤ 2*T*K := by
     calc
@@ -2245,8 +2246,10 @@ theorem resonance_volume_shell (phi dphi : ℝ → ℝ) (K T eta : ℝ)
   have h1 : (phi (2*K)-phi K+4*eta)/Real.pi ≤ (2*T*K+2)/Real.pi :=
     div_le_div_of_nonneg_right (by linarith) Real.pi_pos.le
   have h2 : (2:ℝ)/Real.pi ≤ 2 := (div_le_iff₀ Real.pi_pos).2 (by linarith)
-  rw [add_div] at h1
-  have hcount : (phi (2*K)-phi K+4*eta)/Real.pi+1 ≤ 2*T*K/Real.pi+3 := by linarith
+  simp only [add_div] at h1
+  have hcount : (phi (2*K)-phi K+4*eta)/Real.pi+1 ≤ 2*T*K/Real.pi+3 := by
+    rw [add_div]
+    linarith
   have hfactor : 8*eta/(T/2) = 16*eta/T := by ring
   rw [hfactor] at hv
   exact hv.trans (mul_le_mul_of_nonneg_left
