@@ -6396,7 +6396,7 @@ theorem bounded_generator (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, 
     _ ≤ ‖k • generator 1 0‖+‖M t • generator 0 1‖ := norm_add_le _ _
     _ ≤ _ := by
       simp only [norm_smul,Real.norm_eq_abs,NNReal.coe_mk]
-      exact add_le_add_left (mul_le_mul_of_nonneg_right (hb t)
+      exact add_le_add_right (mul_le_mul_of_nonneg_right (hb t)
         (norm_nonneg (generator 0 1))) (|k| * ‖generator 1 0‖)
 
 -- The existing physical certificate at period zero is used solely as a
@@ -7893,3 +7893,1068 @@ theorem floquet_certificate (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : 0<
 end FHTLIntegrated
 
 #print axioms FHTLIntegrated.floquet_certificate
+
+
+
+/- L completion candidate: actual reference, sharp frequency, and algebraic
+   all-orders comparison by smooth residual bootstrapping. -/
+namespace FHTLCompletion
+open FHTLSeries FHTLFinite FHTLSymbol
+open scoped Matrix.Norms.L2Operator Topology BigOperators
+open Set Filter MeasureTheory
+
+-- The reference remains a rank-one orthogonal projector at every momentum,
+-- not merely at large momentum where the adiabatic estimates apply.
+theorem reference_properties (M : ℝ → ℝ) (τ : ℝ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (k : ℝ) :
+    let Q := FHTLReference.reference F k
+    Q*Q=Q ∧ star Q=Q ∧ Q 0 0+Q 1 1=1 ∧ Q.rank=1 := by
+  let U := F.U k 0 (-τ)
+  let B := FHTLReference.vacuum
+  let Q := U*B*star U
+  have hu : star U*U=1 := F.unitary k 0 (-τ)
+  have hb : B*B=B := FHTProjector.proj_idempotent 0 0 1 (by norm_num)
+  have hs : star B=B := by
+    apply Matrix.ext
+    intro i j
+    exact FHTProjector.proj_hermitian_entries 0 0 1 i j
+  have hi : Q*Q=Q := by
+    change (U*B*star U)*(U*B*star U)=U*B*star U
+    calc
+      _ = U*B*(star U*U)*B*star U := by noncomm_ring
+      _ = _ := by rw [hu,mul_one,mul_assoc U B B,hb]
+  have hh : star Q=Q := by simp only [Q,star_mul,star_star,hs,mul_assoc]
+  have ht : Q 0 0+Q 1 1=1 := by
+    change (U*B*star U) 0 0+(U*B*star U) 1 1=1
+    calc
+      _ = (star U*U) 0 0 := by
+        apply Complex.ext <;>
+          simp [B,FHTLReference.vacuum,FHTProjector.proj,Matrix.mul_apply,Fin.sum_univ_two,Matrix.star_apply,Complex.mul_re,Complex.mul_im] <;> ring
+      _ = 1 := by rw [hu]; simp
+  exact ⟨hi,hh,ht,FHTKClosure.trace_one_idempotent_rank Q hi ht⟩
+
+def refX {M : ℝ → ℝ} {τ : ℝ} (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (k : ℝ) := 2*(FHTLReference.reference F k 0 1).re
+def refY {M : ℝ → ℝ} {τ : ℝ} (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (k : ℝ) := -2*(FHTLReference.reference F k 0 1).im
+def refZ {M : ℝ → ℝ} {τ : ℝ} (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (k : ℝ) := 2*(FHTLReference.reference F k 0 0).re-1
+
+theorem reference_bloch (M : ℝ → ℝ) (τ : ℝ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) :
+    Continuous (refX F) ∧ Continuous (refY F) ∧ Continuous (refZ F) ∧
+    ∀ k, FHTLReference.reference F k=FHTProjector.proj (refX F k) (refY F k) (refZ F k) ∧
+      (refX F k)^2+(refY F k)^2+(refZ F k)^2=1 := by
+  have hc := FHTLReference.reference_continuous M τ F
+  have he (i j : Fin 2) : Continuous (fun k => FHTLReference.reference F k i j) :=
+    (FHTDiracFlow.entryCLM i j).continuous.comp hc
+  refine ⟨continuous_const.mul (Complex.continuous_re.comp (he 0 1)),
+    continuous_const.mul (Complex.continuous_im.comp (he 0 1)),
+    (continuous_const.mul (Complex.continuous_re.comp (he 0 0))).sub continuous_const,?_⟩
+  intro k
+  obtain ⟨hi,hh,ht,_⟩ := reference_properties M τ F k
+  have he' (i j : Fin 2) : star (FHTLReference.reference F k j i)=FHTLReference.reference F k i j := by
+    exact congrArg (fun A : Mat => A i j) hh
+  obtain ⟨x,y,z,hrep,hu⟩ := FHTKClosure.projector_bloch_representation _ he' ht hi
+  have hx : refX F k=x := by rw [refX,hrep]; simp [FHTProjector.proj] <;> ring
+  have hy : refY F k=y := by rw [refY,hrep]; simp [FHTProjector.proj] <;> ring
+  have hz : refZ F k=z := by rw [refZ,hrep]; simp [FHTProjector.proj] <;> ring
+  rw [hx,hy,hz]
+  exact ⟨hrep,hu⟩
+
+-- The same physical propagator used for Floquet and the same auxiliary
+-- reference are selected once, before quantification over the order.
+theorem reference_certificate (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ)
+    (hT : 0<T) (hτ : 0<τ) (hp : Function.Periodic M T) :
+    ∃ (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+      (S : FHTKClosure.SelectionCertificate M T (refX F) (refY F) (refZ F)),
+      (∀ k, FHTLReference.reference F k=FHTProjector.proj (refX F k) (refY F k) (refZ F k)) ∧
+      (∀ k, let Q := FHTLReference.reference F k; Q*Q=Q ∧ star Q=Q ∧ Q.rank=1) ∧
+      (∀ n : ℕ, ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k : ℝ, ε⁻¹≤k →
+        ‖FHTLReference.reference F k-projector M n k 0‖≤C*(k⁻¹)^n) ∧
+      (∀ n : ℕ, ∃ K A B C : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ 0≤C ∧ ∀ k>K,
+        let Φ := FHTLPeriod.phase (fun t z => FHTLConcretePhase.correction M n (z,t)) T
+        |Φ k-T*k|≤A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
+        |deriv Φ k-T|≤((A+B)/k^2)*T ∧ T/2≤deriv Φ k ∧ deriv Φ k≤2*T ∧
+        ‖S.flow.U k T 0-FHTLConcreteMonodromy.frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (FHTLConcreteMonodromy.frameTime M n k⁻¹ 0)‖≤C*(k⁻¹)^(n+2)) := by
+  obtain ⟨F⟩ := FHTLReference.reference_exists M hM T τ hT hτ hp
+  obtain ⟨hx,hy,hz,hr⟩ := reference_bloch M τ F
+  obtain ⟨S⟩ := FHTKClosure.general_selection_certificate M T hT hM.continuous hp _ _ _
+    hx.measurable hy.measurable hz.measurable (fun k => (hr k).2)
+  refine ⟨F,S,fun k => (hr k).1,?_,?_,?_⟩
+  · intro k
+    obtain ⟨hi,hh,ht,hrank⟩ := reference_properties M τ F k
+    exact ⟨hi,hh,hrank⟩
+  · exact fun n => FHTLReference.reference_estimate M hM τ hτ F n
+  · exact fun n => FHTLIntegrated.floquet_certificate M hM T hT hp S.flow n
+
+-- Smooth north-chart normalization, with no extra assumptions on the norm.
+def radiusOf (x y z : ℝ × ℝ → ℝ) (p : ℝ × ℝ) := FHTKClosure.radius (x p) (y p) (z p)
+
+theorem normalize_smooth (x y z : ℝ × ℝ → ℝ) (S : Set (ℝ × ℝ))
+    (hx : ContDiffOn ℝ Order x S) (hy : ContDiffOn ℝ Order y S) (hz : ContDiffOn ℝ Order z S)
+    (hp : ∀ p∈S, 0<z p) :
+    ContDiffOn ℝ Order (radiusOf x y z) S ∧
+    ContDiffOn ℝ Order (fun p => x p/radiusOf x y z p) S ∧
+    ContDiffOn ℝ Order (fun p => y p/radiusOf x y z p) S ∧
+    ContDiffOn ℝ Order (fun p => z p/radiusOf x y z p) S := by
+  have hpos (p : ℝ × ℝ) (h : p∈S) : 0<x p^2+y p^2+z p^2 := by
+    have hh := hp p h
+    positivity
+  have hr : ContDiffOn ℝ Order (radiusOf x y z) S :=
+    (((hx.pow 2).add (hy.pow 2)).add (hz.pow 2)).sqrt (fun p h => ne_of_gt (hpos p h))
+  have hn (p : ℝ × ℝ) (h : p∈S) : radiusOf x y z p≠0 := ne_of_gt (Real.sqrt_pos.2 (hpos p h))
+  exact ⟨hr,hx.div hr hn,hy.div hr hn,hz.div hr hn⟩
+
+theorem normalize_unit_positive (x y z : ℝ × ℝ → ℝ) (p : ℝ × ℝ) (h : 0<z p) :
+    let r := radiusOf x y z p
+    0<r ∧ (x p/r)^2+(y p/r)^2+(z p/r)^2=1 ∧ 0<z p/r := by
+  have hp : 0<x p^2+y p^2+z p^2 := by positivity
+  have hr : 0<radiusOf x y z p := Real.sqrt_pos.2 hp
+  exact ⟨hr,FHTProjector.normalized_axis _ _ _ hp,div_pos h hr⟩
+
+-- At every point of an open chart the time partial of an actual difference
+-- with factor z^m is the time partial of its smooth coefficient times z^m.
+theorem partial_factor_time (f u : ℝ × ℝ → ℝ) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hf : ContDiffOn ℝ Order f S) (hu : ContDiffOn ℝ Order u S) (K : ℝ) (m : ℕ)
+    (he : ∀ p∈S, 0<p.1 → K<p.1⁻¹ → f p=p.1^m*u p)
+    (z t : ℝ) (hp : (z,t)∈S) (hz : 0<z) (hk : K<z⁻¹) :
+    «partial» (0,1) f (z,t)=z^m*«partial» (0,1) u (z,t) := by
+  have hc : ContinuousAt (fun w : ℝ => (z,w)) t := continuousAt_const.prodMk continuousAt_id
+  have hm := hc (hS.mem_nhds hp)
+  have hEq : (fun w => f (z,w)) =ᶠ[𝓝 t] (fun w => z^m*u (z,w)) := by
+    filter_upwards [hm] with w hw
+    exact he (z,w) hw hz hk
+  have hd := partial_time f z t ((hf.contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp))
+  have hd' := (partial_time u z t ((hu.contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp))).const_mul (z^m)
+  rw [← hd.deriv,hEq.deriv_eq,hd'.deriv]
+
+-- Algebraic bootstrapping on the north chart.  The two differential
+-- equations are scaled transverse differences; the unit constraint fixes
+-- the longitudinal difference without differentiating in reciprocal momentum.
+theorem smooth_difference_factor (M : ℝ → ℝ) (hM : Smooth M)
+    (x y z X Y Z rx ry : ℝ × ℝ → ℝ) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (hx : ContDiffOn ℝ Order x S) (hy : ContDiffOn ℝ Order y S) (hz : ContDiffOn ℝ Order z S)
+    (hX : ContDiffOn ℝ Order X S) (hY : ContDiffOn ℝ Order Y S) (hZ : ContDiffOn ℝ Order Z S)
+    (hrx : ContDiffOn ℝ Order rx S) (hry : ContDiffOn ℝ Order ry S)
+    (K : ℝ) (N : ℕ)
+    (hn : ∀ p∈S, x p^2+y p^2+z p^2=1 ∧ X p^2+Y p^2+Z p^2=1 ∧ 0<z p+Z p)
+    (h1 : ∀ p∈S, 0<p.1 → K<p.1⁻¹ →
+      x p-X p=p.1*(«partial» (0,1) (y-Y) p/2+M p.2*(z p-Z p))+p.1^(N+1)*ry p/2)
+    (h2 : ∀ p∈S, 0<p.1 → K<p.1⁻¹ →
+      y p-Y p= -p.1*«partial» (0,1) (x-X) p/2-p.1^(N+1)*rx p/2) :
+    ∀ m≤N+1, ∃ u v w : ℝ × ℝ → ℝ,
+      ContDiffOn ℝ Order u S ∧ ContDiffOn ℝ Order v S ∧ ContDiffOn ℝ Order w S ∧
+      ∀ p∈S, 0<p.1 → K<p.1⁻¹ →
+        x p-X p=p.1^m*u p ∧ y p-Y p=p.1^m*v p ∧ z p-Z p=p.1^m*w p := by
+  intro m hm
+  induction m with
+  | zero =>
+    refine ⟨x-X,y-Y,z-Z,hx.sub hX,hy.sub hY,hz.sub hZ,?_⟩
+    intro p hp hp1 hk
+    simp
+  | succ m ih =>
+    obtain ⟨u,v,w,hu,hv,hw,he⟩ := ih (by omega)
+    let a : ℝ × ℝ → ℝ := fun p => «partial» (0,1) v p/2+M p.2*w p+p.1^(N-m)*ry p/2
+    let b : ℝ × ℝ → ℝ := fun p => -«partial» (0,1) u p/2-p.1^(N-m)*rx p/2
+    let c : ℝ × ℝ → ℝ := fun p => -((x p+X p)*a p+(y p+Y p)*b p)/(z p+Z p)
+    have ha : ContDiffOn ℝ Order a S :=
+      (((partial_smooth v (0,1) S hS hv).div_const 2).add ((hM.comp contDiff_snd).contDiffOn.mul hw)).add ((contDiff_fst.contDiffOn.pow (N-m)).mul hry |>.div_const 2)
+    have hb : ContDiffOn ℝ Order b S :=
+      ((partial_smooth u (0,1) S hS hu).neg.div_const 2).sub ((contDiff_fst.contDiffOn.pow (N-m)).mul hrx |>.div_const 2)
+    have hc : ContDiffOn ℝ Order c S :=
+      (((hx.add hX).mul ha).add ((hy.add hY).mul hb)).neg.div (hz.add hZ) (fun p hp => ne_of_gt (hn p hp).2.2)
+    refine ⟨a,b,c,ha,hb,hc,?_⟩
+    intro p hp hp1 hk
+    obtain ⟨e1,e2,e3⟩ := he p hp hp1 hk
+    have dx := partial_factor_time (x-X) u S hS (hx.sub hX) hu K m
+      (fun p hp h hk => (he p hp h hk).1) p.1 p.2 hp hp1 hk
+    have dy := partial_factor_time (y-Y) v S hS (hy.sub hY) hv K m
+      (fun p hp h hk => (he p hp h hk).2.1) p.1 p.2 hp hp1 hk
+    have ep : p.1^(N+1)=p.1^(m+1)*p.1^(N-m) := by
+      rw [← pow_add,show m+1+(N-m)=N+1 by omega]
+    have hxa := h1 p hp hp1 hk
+    have hyb := h2 p hp hp1 hk
+    rw [dy,e3,ep,pow_succ] at hxa
+    rw [dx,ep,pow_succ] at hyb
+    have ea : x p-X p=p.1^(m+1)*a p := by unfold a; rw [pow_succ]; linear_combination hxa
+    have eb : y p-Y p=p.1^(m+1)*b p := by unfold b; rw [pow_succ]; linear_combination hyb
+    obtain ⟨hunit,hunit',hden⟩ := hn p hp
+    have hnorm : (z p-Z p)*(z p+Z p)= -((x p-X p)*(x p+X p)+(y p-Y p)*(y p+Y p)) := by nlinarith
+    refine ⟨ea,eb,?_⟩
+    rw [ea,eb] at hnorm
+    calc
+      z p-Z p = (-((p.1^(m+1)*a p)*(x p+X p)+(p.1^(m+1)*b p)*(y p+Y p)))/(z p+Z p) :=
+        (eq_div_iff (ne_of_gt hden)).2 hnorm
+      _ = p.1^(m+1)*c p := by unfold c; ring
+
+-- Explicit reciprocal Horner tail. This avoids any assumed uniform
+-- asymptotic bound for the K polynomial.
+theorem reverse_shift (z : ℝ) (f : ℕ → ℝ) (n : ℕ) :
+    FHTLBridge.reverseHorner z f (n+1)=f 0+z^2*FHTLBridge.reverseHorner z (fun i => f (i+1)) n := by
+  induction n with
+  | zero => simp [FHTLBridge.reverseHorner]
+  | succ n ih =>
+    change FHTLBridge.reverseHorner z f (n+1)+f (n+1)*z^(2*(n+1))=
+      f 0+z^2*(FHTLBridge.reverseHorner z (fun i => f (i+1)) n+f (n+1)*z^(2*n))
+    rw [ih,show 2*(n+1)=2*n+2 by omega,pow_add]
+    ring
+
+-- Any smooth/continuous explicitly factored longitudinal coordinate has
+-- a common positive chart on a compact time interval.
+theorem positive_rectangle (g : ℝ × ℝ → ℝ) (hg : Continuous g) (a b : ℝ) (m : ℕ) (hm : 0<m) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ p∈Icc (0:ℝ) ε ×ˢ Icc a b, 0<1+p.1^m*g p := by
+  have hc : IsCompact (Icc (0:ℝ) 1 ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
+  obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn hg.continuousOn
+  let B := max C 1
+  let ε := 1/(2*B)
+  have hB : 1≤B := le_max_right _ _
+  have hBp : 0<B := by linarith
+  have he : 0<ε := by dsimp [ε]; positivity
+  have he1 : ε≤1 := by dsimp [ε]; apply (div_le_iff₀ (by positivity)).2; linarith
+  refine ⟨ε,he,he1,?_⟩
+  intro p hp
+  have hpt : p∈Icc (0:ℝ) 1 ×ˢ Icc a b := ⟨⟨hp.1.1,hp.1.2.trans he1⟩,hp.2⟩
+  have hbound := (hC p hpt).trans (le_max_left C 1)
+  rw [Real.norm_eq_abs] at hbound
+  have hpow : p.1^m≤p.1 := by
+    cases m with
+    | zero => omega
+    | succ j =>
+      rw [pow_succ]
+      have h : p.1^j≤1 := pow_le_one₀ hp.1.1 (hp.1.2.trans he1)
+      nlinarith [mul_le_mul_of_nonneg_right h hp.1.1]
+  have hh := mul_le_mul_of_nonneg_left (abs_le.mp hbound).1 (pow_nonneg hp.1.1 m)
+  have hB' := mul_le_mul_of_nonneg_right (hpow.trans hp.1.2) hBp.le
+  have hε : ε*B=1/2 := by dsimp [ε]; field_simp [ne_of_gt hBp]
+  rw [hε] at hB'
+  nlinarith
+
+-- Concrete K comparison in the same radial matrix convention as the
+-- actual normalized finite adiabatic truncation.
+theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T : ℝ)
+    (hM : Smooth M) (hW : Smooth W) (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
+    (N : ℕ) (a b : ℝ) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b,
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-projector M N k t‖≤C*(k⁻¹)^(N+1) := by
+  let q : ℝ := 1/((level:ℝ)+1)^2
+  let X0 : ℝ × ℝ → ℝ := fun p => FHTLBridge.reverseX q D ν A.c M level p.1 p.2
+  let Y0 : ℝ × ℝ → ℝ := fun p => FHTLBridge.reverseY q D ν A.c M W level p.1 p.2
+  let Z0 : ℝ × ℝ → ℝ := fun p => FHTLBridge.reverseZ q D ν A.c M level p.1 p.2
+  let x0 : ℝ × ℝ → ℝ := fun p => sx M N p.1 p.2
+  let y0 : ℝ × ℝ → ℝ := fun p => sy M N p.1 p.2
+  let z0 : ℝ × ℝ → ℝ := fun p => sz M N p.1 p.2
+  let S : Set (ℝ × ℝ) := {p | 0<Z0 p ∧ 0<z0 p}
+  obtain ⟨hX0,hY0,hZ0⟩ := FHTLAlgebraicJets.reverse_components_smooth q D ν A.c M W hM hW level
+  have hx0 : ContDiff ℝ Order x0 := series_smooth (cx M) (fun j => (smooth_coeff M hM j).1) (N+1)
+  have hy0 : ContDiff ℝ Order y0 := series_smooth (cy M) (fun j => (smooth_coeff M hM j).2.1) (N+1)
+  have hz0 : ContDiff ℝ Order z0 := series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (N+1)
+  have hS : IsOpen S := (isOpen_lt continuous_const hZ0.continuous).inter (isOpen_lt continuous_const hz0.continuous)
+  let x : ℝ × ℝ → ℝ := fun p => X0 p/radiusOf X0 Y0 Z0 p
+  let y : ℝ × ℝ → ℝ := fun p => Y0 p/radiusOf X0 Y0 Z0 p
+  let z : ℝ × ℝ → ℝ := fun p => Z0 p/radiusOf X0 Y0 Z0 p
+  let X : ℝ × ℝ → ℝ := fun p => x0 p/radiusOf x0 y0 z0 p
+  let Y : ℝ × ℝ → ℝ := fun p => y0 p/radiusOf x0 y0 z0 p
+  let Z : ℝ × ℝ → ℝ := fun p => z0 p/radiusOf x0 y0 z0 p
+  obtain ⟨_,hx,hy,hz⟩ := normalize_smooth X0 Y0 Z0 S hX0.contDiffOn hY0.contDiffOn hZ0.contDiffOn (fun p hp => hp.1)
+  obtain ⟨hr,hX,hY,hZ⟩ := normalize_smooth x0 y0 z0 S hx0.contDiffOn hy0.contDiffOn hz0.contDiffOn (fun p hp => hp.2)
+  have hn (p : ℝ × ℝ) (hp : p∈S) : x p^2+y p^2+z p^2=1 ∧ X p^2+Y p^2+Z p^2=1 ∧ 0<z p+Z p := by
+    obtain ⟨_,h1,h2⟩ := normalize_unit_positive X0 Y0 Z0 p hp.1
+    obtain ⟨_,h3,h4⟩ := normalize_unit_positive x0 y0 z0 p hp.2
+    exact ⟨h1,h3,add_pos h2 h4⟩
+  let rx : ℝ × ℝ → ℝ := fun p => gx M N p.1 p.2
+  let ry : ℝ × ℝ → ℝ := fun p => gy M N p.1 p.2
+  have hr0 (p : ℝ × ℝ) (hp : p∈S) : radiusOf x0 y0 z0 p≠0 :=
+    ne_of_gt (normalize_unit_positive x0 y0 z0 p hp.2).1
+  have ha : ContDiffOn ℝ Order (fun p : ℝ × ℝ => ax M N p.2) S :=
+    ((smooth_deriv (smooth_coeff M hM N).1).comp contDiff_snd).contDiffOn
+  have hb : ContDiffOn ℝ Order (fun p : ℝ × ℝ => ay M N p.2) S :=
+    (((smooth_deriv (smooth_coeff M hM N).2.1).add ((contDiff_const.mul hM).mul (smooth_coeff M hM N).2.2)).comp contDiff_snd).contDiffOn
+  have hd : ContDiffOn ℝ Order (fun p => tailDot M N p.1 p.2) S :=
+    (hx0.contDiffOn.mul ha).add (hy0.contDiffOn.mul hb)
+  have hrx : ContDiffOn ℝ Order rx S :=
+    (ha.div hr hr0).sub ((hx0.contDiffOn.mul hd).div (hr.pow 3) (fun p hp => pow_ne_zero _ (hr0 p hp)))
+  have hry : ContDiffOn ℝ Order ry S :=
+    (hb.div hr hr0).sub ((hy0.contDiffOn.mul hd).div (hr.pow 3) (fun p hp => pow_ne_zero _ (hr0 p hp)))
+  obtain ⟨K0,hK0⟩ := eventually_atTop.1 (FHTLBridge.algebraic_reciprocal D ν level M W T A)
+  have hrep (k : ℝ) (hk : K0≤k) (t : ℝ) :
+      FHTKClosure.nx A.P A.Q A.R k t=x (k⁻¹,t) ∧
+      FHTKClosure.ny A.P A.Q A.R k t=y (k⁻¹,t) ∧
+      FHTKClosure.nz A.P A.Q A.R k t=z (k⁻¹,t) := hK0 k hk t
+  have hdif (p : ℝ × ℝ) (hp : p∈S) (hp1 : 0<p.1) (hk : K0<p.1⁻¹) :
+      «partial» (0,1) (x-X) p= -2*p.1⁻¹*(y p-Y p)-p.1^N*rx p ∧
+      «partial» (0,1) (y-Y) p=2*p.1⁻¹*(x p-X p)-2*M p.2*(z p-Z p)-p.1^N*ry p := by
+    let k := p.1⁻¹
+    have hk0 : k≠0 := ne_of_gt (inv_pos.mpr hp1)
+    have ex : FHTKClosure.nx A.P A.Q A.R k = fun t => x (p.1,t) := by
+      funext t
+      simpa only [k,inv_inv] using (hrep k hk.le t).1
+    have ey : FHTKClosure.ny A.P A.Q A.R k = fun t => y (p.1,t) := by
+      funext t
+      simpa only [k,inv_inv] using (hrep k hk.le t).2.1
+    have ez : FHTKClosure.nz A.P A.Q A.R k p.2=z p := by
+      simpa only [k,inv_inv,Prod.eta] using (hrep k hk.le p.2).2.2
+    obtain ⟨_,hx',hy',_⟩ := A.normalized_bloch k p.2
+    rw [ex,ey] at hx'
+    rw [ex,ey,ez] at hy'
+    have hrp : 0<rad M N k⁻¹ p.2 := by
+      simpa only [k,inv_inv,rad,radiusOf,x0,y0,z0,Prod.eta] using (normalize_unit_positive x0 y0 z0 p hp.2).1
+    obtain ⟨hX',hY',_⟩ := normalized_residual M hM N k p.2 hk0 hrp
+    have hdx := partial_time (x-X) p.1 p.2 (((hx.sub hX).contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp))
+    have hdy := partial_time (y-Y) p.1 p.2 (((hy.sub hY).contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp))
+    have hdx' := hx'.sub hX'
+    have hdy' := hy'.sub hY'
+    have hdx'' : HasDerivAt (fun t => (x-X) (p.1,t))
+        (-2*k*y p-(-2*k*Y p+p.1^N*rx p)) p.2 := by
+      simpa only [k,inv_inv,X,Y,Z,x0,y0,z0,radiusOf,rad,nx,ny,nz,rx,ry,Pi.sub_apply,Prod.eta] using hdx'
+    have hdy'' : HasDerivAt (fun t => (y-Y) (p.1,t))
+        (2*k*x p-2*M p.2*z p-(2*k*X p-2*M p.2*Z p+p.1^N*ry p)) p.2 := by
+      simpa only [k,inv_inv,X,Y,Z,x0,y0,z0,radiusOf,rad,nx,ny,nz,rx,ry,Pi.sub_apply,Prod.eta] using hdy'
+    have e1 := hdx.unique hdx''
+    have e2 := hdy.unique hdy''
+    exact ⟨by rw [e1] <;> (dsimp [k]; ring),by rw [e2] <;> (dsimp [k]; ring)⟩
+  have h1 (p : ℝ × ℝ) (hp : p∈S) (hp1 : 0<p.1) (hk : K0<p.1⁻¹) :
+      x p-X p=p.1*(«partial» (0,1) (y-Y) p/2+M p.2*(z p-Z p))+p.1^(N+1)*ry p/2 := by
+    rw [(hdif p hp hp1 hk).2,pow_succ]
+    field_simp [ne_of_gt hp1] <;> ring
+  have h2 (p : ℝ × ℝ) (hp : p∈S) (hp1 : 0<p.1) (hk : K0<p.1⁻¹) :
+      y p-Y p= -p.1*«partial» (0,1) (x-X) p/2-p.1^(N+1)*rx p/2 := by
+    rw [(hdif p hp hp1 hk).1,pow_succ]
+    field_simp [ne_of_gt hp1] <;> ring
+  obtain ⟨u,v,w,hu,hv,hw,hfactor⟩ := smooth_difference_factor M hM x y z X Y Z rx ry S hS hx hy hz hX hY hZ hrx hry K0 N hn h1 h2 (N+1) le_rfl
+  let g : ℝ × ℝ → ℝ := fun p => FHTLBridge.reverseHorner p.1 (fun j => FHTPolynomialDynamics.curveZ q D ν A.c M (j+1) p.2) (level+1)
+  have hg : Continuous g := (FHTLBridge.reverseHorner_smooth _ (fun j => (FHTLAlgebraicJets.curve_smooth q D ν A.c M W hM hW (j+1)).2.2) (level+1)).continuous
+  have hZtail (p : ℝ × ℝ) : Z0 p=1+p.1^2*g p := by
+    unfold Z0 FHTLBridge.reverseZ g
+    rw [reverse_shift]
+    simp [FHTPolynomialDynamics.curveZ]
+  obtain ⟨ε,he,he1,hε⟩ := positive_rectangle g hg a b 2 (by omega)
+  obtain ⟨δ,hδ,hδ1,hδ'⟩ := uniform_longitudinal M hM N a b
+  let e := min ε δ
+  have he' : 0<e := lt_min he hδ
+  have hsub : Icc (0:ℝ) e ×ˢ Icc a b ⊆ S := by
+    intro p hp
+    have hpe : p∈Icc (0:ℝ) ε ×ˢ Icc a b := ⟨⟨hp.1.1,hp.1.2.trans (min_le_left _ _)⟩,hp.2⟩
+    have hpd : p.1∈Icc (0:ℝ) δ := ⟨hp.1.1,hp.1.2.trans (min_le_right _ _)⟩
+    refine ⟨?_,?_⟩
+    · change 0<Z0 p
+      rw [hZtail]
+      exact hε p hpe
+    · have h := hδ' p.1 hpd p.2 hp.2
+      change 0<sz M N p.1 p.2
+      linarith
+  let G : ℝ × ℝ → Mat := fun p => FHTKClosure.tangent (u p) (v p) (w p)
+  have hG : ContDiffOn ℝ Order G S := by
+    unfold G FHTKClosure.tangent
+    exact ((hu.smul contDiff_const.contDiffOn).add (hv.smul contDiff_const.contDiffOn)).add (hw.smul contDiff_const.contDiffOn)
+  have hc : IsCompact (Icc (0:ℝ) e ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
+  obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn (hG.continuousOn.mono hsub)
+  let K := max 1 (max K0 e⁻¹)
+  refine ⟨K,max C 0,le_max_left _ _,le_max_right _ _,?_⟩
+  intro k hk t ht
+  have hk1 : 1≤k := (le_max_left (1:ℝ) (max K0 e⁻¹)).trans hk.le
+  have hkpos : 0<k := by linarith
+  have hkK : K0<k := (le_max_left K0 e⁻¹).trans_lt ((le_max_right (1:ℝ) (max K0 e⁻¹)).trans_lt hk)
+  have hke : e⁻¹≤k := (le_max_right K0 e⁻¹).trans ((le_max_right (1:ℝ) (max K0 e⁻¹)).trans hk.le)
+  have hze : k⁻¹≤e := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hkpos).2
+    have h := mul_le_mul_of_nonneg_left hke he'.le
+    rw [mul_inv_cancel₀ (ne_of_gt he')] at h
+    nlinarith
+  have hpt : (k⁻¹,t)∈Icc (0:ℝ) e ×ˢ Icc a b := ⟨⟨(inv_pos.mpr hkpos).le,hze⟩,ht⟩
+  have hf := hfactor (k⁻¹,t) (hsub hpt) (inv_pos.mpr hkpos) (by simpa only [inv_inv] using hkK)
+  have ha' := hrep k hkK.le t
+  have hmat : FHTKClosure.algebraicProjector A.P A.Q A.R k t-projector M N k t=(k⁻¹)^(N+1) • G (k⁻¹,t) := by
+    unfold FHTKClosure.algebraicProjector projector
+    rw [ha'.1,ha'.2.1,ha'.2.2]
+    change FHTProjector.proj (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t))-
+      FHTProjector.proj (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t))=_
+    rw [FHTKClosure.proj_affine (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t)),
+      FHTKClosure.proj_affine (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t))]
+    have hsub' : FHTKClosure.tangent (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t))-
+        FHTKClosure.tangent (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t)) =
+        FHTKClosure.tangent (x (k⁻¹,t)-X (k⁻¹,t)) (y (k⁻¹,t)-Y (k⁻¹,t)) (z (k⁻¹,t)-Z (k⁻¹,t)) := by
+      unfold FHTKClosure.tangent
+      module
+    calc
+      _ = FHTKClosure.tangent (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t))-
+          FHTKClosure.tangent (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t)) := by abel
+      _ = _ := by rw [hsub',hf.1,hf.2.1,hf.2.2,tangent_scale] <;> rfl
+  rw [hmat,norm_smul,Real.norm_eq_abs,abs_of_nonneg (pow_nonneg (inv_pos.mpr hkpos).le _)]
+  calc
+    _ ≤ (k⁻¹)^(N+1)*max C 0 := mul_le_mul_of_nonneg_left ((hC _ hpt).trans (le_max_left _ _)) (pow_nonneg (inv_pos.mpr hkpos).le _)
+    _ = _ := mul_comm _ _
+
+-- All-orders comparison with one fixed concrete reference, not merely with
+-- a different adiabatic projector for each requested decay order.
+theorem algebraic_reference_rapid (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T τ : ℝ)
+    (hM : Smooth M) (hW : Smooth W) (hτ : 0<τ)
+    (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (N : ℕ) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K,
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k 0-FHTLReference.reference F k‖≤C*(k⁻¹)^N := by
+  obtain ⟨K1,C1,hK1,hC1,h1⟩ := algebraic_all_orders D ν level M W T hM hW A N 0 0
+  obtain ⟨ε,C2,hε,hC2,h2⟩ := FHTLReference.reference_estimate M hM τ hτ F N
+  refine ⟨max K1 ε⁻¹,C1+C2,hK1.trans (le_max_left _ _),add_nonneg hC1 hC2,?_⟩
+  intro k hk
+  have hk1 := hK1.trans ((le_max_left K1 ε⁻¹).trans hk.le)
+  have hk0 : 0<k := by linarith
+  have hz : k⁻¹≤1 := by
+    rw [inv_eq_one_div]
+    exact (div_le_iff₀ hk0).2 (by linarith)
+  have ha := h1 k ((le_max_left K1 ε⁻¹).trans_lt hk) 0 ⟨le_rfl,le_rfl⟩
+  have hb := h2 k ((le_max_right K1 ε⁻¹).trans hk.le)
+  have he : ‖projector M N k 0-FHTLReference.reference F k‖=‖FHTLReference.reference F k-projector M N k 0‖ := norm_sub_rev _ _
+  calc
+    _ = ‖(FHTKClosure.algebraicProjector A.P A.Q A.R k 0-projector M N k 0)+
+      (projector M N k 0-FHTLReference.reference F k)‖ := by rw [sub_add_sub_cancel]
+    _ ≤ ‖FHTKClosure.algebraicProjector A.P A.Q A.R k 0-projector M N k 0‖+
+      ‖projector M N k 0-FHTLReference.reference F k‖ := norm_add_le _ _
+    _ ≤ C1*(k⁻¹)^(N+1)+C2*(k⁻¹)^N := by rw [he]; exact add_le_add ha hb
+    _ ≤ (C1+C2)*(k⁻¹)^N := by
+      rw [pow_succ,add_mul]
+      have h := mul_le_mul_of_nonneg_left hz (mul_nonneg hC1 (pow_nonneg (inv_pos.mpr hk0).le N))
+      nlinarith
+
+-- Explicit first-order smooth factor for scaled transverse x-M. The
+-- cancellation in the diagonal frequency then supplies two powers of z,
+-- without requiring a separately formalized Taylor/parity theorem.
+theorem scaledX_difference (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    ∃ H : ℝ × ℝ → ℝ, ContDiffOn ℝ Order H (FHTLConcretePhase.phaseDomain M n) ∧
+      ∀ p∈FHTLConcretePhase.phaseDomain M n, FHTLPhase.scaledX M n p.1 p.2-M p.2=p.1*H p := by
+  let S := FHTLConcretePhase.phaseDomain M n
+  let B : ℝ × ℝ → ℝ := fun p => FHTLPhase.scaledX M n p.1 p.2
+  let C : ℝ × ℝ → ℝ := fun p => FHTLPhase.scaledY M n p.1 p.2
+  let r : ℝ × ℝ → ℝ := fun p => rad M (n+2) p.1 p.2
+  let L : ℝ × ℝ → ℝ := fun p => sz M (n+2) p.1 p.2
+  let A : ℝ × ℝ → ℝ := fun p => series p.1 (fun j => cz M (j+1) p.2) (n+2)
+  let B1 : ℝ × ℝ → ℝ := fun p => series p.1 (fun j => cx M (j+2) p.2) (n+1)
+  let R : ℝ × ℝ → ℝ := fun p => (p.1*(B p*r p)^2+p.1^3*(C p*r p)^2+A p*(L p+1))/(r p+1)
+  let H : ℝ × ℝ → ℝ := fun p => (B1 p-M p.2*R p)/r p
+  obtain ⟨_,_,_,hB,hC,_⟩ := FHTLConcretePhase.coordinates_smooth M hM n
+  have hL : ContDiffOn ℝ Order L S := (series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (n+3)).contDiffOn
+  have hrawX : ContDiffOn ℝ Order (fun p => sx M (n+2) p.1 p.2) S := (series_smooth (cx M) (fun j => (smooth_coeff M hM j).1) (n+3)).contDiffOn
+  have hrawY : ContDiffOn ℝ Order (fun p => sy M (n+2) p.1 p.2) S := (series_smooth (cy M) (fun j => (smooth_coeff M hM j).2.1) (n+3)).contDiffOn
+  have hr : ContDiffOn ℝ Order r S :=
+    (((hrawX.pow 2).add (hrawY.pow 2)).add (hL.pow 2)).sqrt (fun p hp => by
+      have hh : 0<L p := hp
+      exact ne_of_gt (by positivity))
+  have hrp (p : ℝ × ℝ) (hp : p∈S) : 0<r p := (FHTLConcretePhase.domain_positive M n p hp).1
+  have hA : ContDiffOn ℝ Order A S := (series_smooth (fun j => cz M (j+1)) (fun j => (smooth_coeff M hM (j+1)).2.2) (n+2)).contDiffOn
+  have hB1 : ContDiffOn ℝ Order B1 S := (series_smooth (fun j => cx M (j+2)) (fun j => (smooth_coeff M hM (j+2)).1) (n+1)).contDiffOn
+  have hR : ContDiffOn ℝ Order R S :=
+    (((contDiff_fst.contDiffOn.mul ((hB.mul hr).pow 2)).add ((contDiff_fst.contDiffOn.pow 3).mul ((hC.mul hr).pow 2))).add
+      (hA.mul (hL.add contDiff_const.contDiffOn))).div (hr.add contDiff_const.contDiffOn)
+      (fun p hp => ne_of_gt (add_pos (hrp p hp) (by norm_num)))
+  have hH : ContDiffOn ℝ Order H S :=
+    (hB1.sub ((hM.comp contDiff_snd).contDiffOn.mul hR)).div hr (fun p hp => ne_of_gt (hrp p hp))
+  refine ⟨H,hH,?_⟩
+  intro p hp
+  have hr0 := ne_of_gt (hrp p hp)
+  have hLtail : L p=1+p.1*A p := by
+    unfold L sz A
+    rw [series_shift,congrFun (initial M).2.2 p.2] <;> rfl
+  have hBtail : B p*r p=M p.2+p.1*B1 p := by
+    unfold B FHTLPhase.scaledX
+    change (_/r p+_/r p)*r p=_
+    rw [add_mul,div_mul_cancel₀ _ hr0,div_mul_cancel₀ _ hr0]
+    change series p.1 (fun j => cx M (j+1) p.2) (n+2)=_
+    rw [series_shift,(FHTLPhase.first_coeff M p.2).1] <;> rfl
+  obtain ⟨hx,hy⟩ := FHTLPhase.scaled_transverse M n p.1 p.2
+  have hx' : sx M (n+2) p.1 p.2=p.1*(B p*r p) := by
+    change sx M (n+2) p.1 p.2/r p=p.1*B p at hx
+    have hh := (div_eq_iff hr0).mp hx
+    linear_combination hh
+  have hy' : sy M (n+2) p.1 p.2=p.1^2*(C p*r p) := by
+    change sy M (n+2) p.1 p.2/r p=p.1^2*C p at hy
+    have hh := (div_eq_iff hr0).mp hy
+    linear_combination hh
+  have hsq : (r p)^2=(sx M (n+2) p.1 p.2)^2+(sy M (n+2) p.1 p.2)^2+(L p)^2 :=
+    Real.sq_sqrt (by positivity)
+  rw [hx',hy',hLtail] at hsq
+  have hRval : r p-1=p.1*R p := by
+    unfold R
+    have hden : r p+1≠0 := ne_of_gt (add_pos (hrp p hp) (by norm_num))
+    rw [← mul_div_assoc]
+    apply (eq_div_iff hden).2
+    rw [hLtail]
+    linear_combination hsq
+  change B p-M p.2=p.1*H p
+  unfold H
+  rw [← mul_div_assoc]
+  apply (eq_div_iff hr0).2
+  linear_combination hBtail-(M p.2)*hRval
+
+-- The concrete correction, including the frame connection, admits an
+-- exact z² factor after its leading M²/2 term is subtracted.
+theorem sharp_correction (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    ∃ H : ℝ × ℝ → ℝ, ContDiffOn ℝ Order H (FHTLConcretePhase.phaseDomain M n) ∧
+      ∀ p∈FHTLConcretePhase.phaseDomain M n,
+        FHTLConcretePhase.correction M n p-(M p.2)^2/2=p.1^2*H p := by
+  let S := FHTLConcretePhase.phaseDomain M n
+  let A : ℝ × ℝ → ℝ := fun p => FHTLPhase.scaledZ M n p.1 p.2
+  let B : ℝ × ℝ → ℝ := fun p => FHTLPhase.scaledX M n p.1 p.2
+  let C : ℝ × ℝ → ℝ := fun p => FHTLPhase.scaledY M n p.1 p.2
+  let d : ℝ × ℝ → ℝ := fun p => 2+p.1^2*A p
+  obtain ⟨D,hD,hDval⟩ := scaledX_difference M hM n
+  let H : ℝ × ℝ → ℝ := fun p => (-(D p)^2+A p*(M p.2*B p-(M p.2)^2/2)-(C p)^2)/d p+
+    (B p*«partial» (0,1) C p-C p*«partial» (0,1) B p)/(2*d p)
+  obtain ⟨_,_,_,hB,hC,hA⟩ := FHTLConcretePhase.coordinates_smooth M hM n
+  have hS := FHTLConcretePhase.phaseDomain_open M hM n
+  have hd : ContDiffOn ℝ Order d S := contDiff_const.contDiffOn.add ((contDiff_fst.contDiffOn.pow 2).mul hA)
+  have hde (p : ℝ × ℝ) (hp : p∈S) : d p=1+nz M (n+2) p.1 p.2 := by
+    have h := FHTLPhase.scaled_longitudinal M n p.1 p.2 (FHTLConcretePhase.domain_positive M n p hp).1 (FHTLConcretePhase.domain_positive M n p hp).2
+    change nz M (n+2) p.1 p.2=1+p.1^2*A p at h
+    dsimp [d]
+    linarith
+  have hd0 (p : ℝ × ℝ) (hp : p∈S) : d p≠0 := by rw [hde p hp]; exact ne_of_gt (FHTLConcretePhase.domain_positive M n p hp).2
+  have hm := (hM.comp contDiff_snd).contDiffOn (s := S)
+  have ht : ContDiffOn ℝ Order (fun p => M p.2*B p-(M p.2)^2/2) S := (hm.mul hB).sub ((hm.pow 2).div_const 2)
+  have hH : ContDiffOn ℝ Order H S :=
+    ((((hD.pow 2).neg.add (hA.mul ht)).sub (hC.pow 2)).div hd hd0).add
+      (((hB.mul (partial_smooth C (0,1) S hS hC)).sub (hC.mul (partial_smooth B (0,1) S hS hB))).div
+        (contDiff_const.contDiffOn.mul hd) (fun p hp => mul_ne_zero (by norm_num) (hd0 p hp)))
+  refine ⟨H,hH,?_⟩
+  intro p hp
+  have hAeq : A p*d p= -((B p)^2+p.1^2*(C p)^2) := by
+    rw [hde p hp]
+    apply (eq_div_iff (ne_of_gt (FHTLConcretePhase.domain_positive M n p hp).2)).mp
+    rfl
+  have hD' : B p-M p.2=p.1*D p := hDval p hp
+  have hpoly : (A p+M p.2*B p-(M p.2)^2/2)*d p=
+      p.1^2*(-(D p)^2+A p*(M p.2*B p-(M p.2)^2/2)-(C p)^2) := by
+    calc
+      _ = A p*d p+(M p.2*B p-(M p.2)^2/2)*d p := by ring
+      _ = -(B p-M p.2)^2+p.1^2*(A p*(M p.2*B p-(M p.2)^2/2)-(C p)^2) := by rw [hAeq]; unfold d; ring
+      _ = _ := by rw [hD']; ring
+  have hlead : A p+M p.2*B p-(M p.2)^2/2=
+      p.1^2*((-(D p)^2+A p*(M p.2*B p-(M p.2)^2/2)-(C p)^2)/d p) := by
+    rw [← mul_div_assoc]
+    exact (eq_div_iff (hd0 p hp)).2 (by rw [hpoly])
+  change A p+M p.2*B p+p.1^2*((B p*«partial» (0,1) C p-C p*«partial» (0,1) B p)/(2*d p))-(M p.2)^2/2=p.1^2*H p
+  unfold H
+  linear_combination hlead
+
+-- Local equality transfers to every iterated derivative on an open set.
+theorem repeatDeriv_local {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f g : ℝ → E) (S : Set ℝ) (hS : ∀ x∈S, S∈𝓝 x) (he : ∀ x∈S, f x=g x) (n : ℕ) :
+    ∀ x∈S, repeatDeriv f n x=repeatDeriv g n x := by
+  induction n with
+  | zero => exact he
+  | succ n ih =>
+    intro x hx
+    have hEq : repeatDeriv f n =ᶠ[𝓝 x] repeatDeriv g n := by
+      filter_upwards [hS x hx] with y hy
+      exact ih y hy
+    exact hEq.deriv_eq
+
+-- Equality on a reciprocal open chart transfers to genuine mixed
+-- derivatives in (k,t), not to an independently assigned derivative.
+theorem mixed_local {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f g : ℝ → ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
+    (he : ∀ k t, k≠0 → (k⁻¹,t)∈S → f k t=g k t) (q r : ℕ)
+    (k t : ℝ) (hk : k≠0) (hp : (k⁻¹,t)∈S) :
+    repeatDeriv (fun u => repeatDeriv (fun v => f v u) q k) r t=
+      repeatDeriv (fun u => repeatDeriv (fun v => g v u) q k) r t := by
+  let V : Set ℝ := {u | (k⁻¹,u)∈S}
+  have hV (u : ℝ) (hu : u∈V) : V∈𝓝 u :=
+    (continuousAt_const.prodMk continuousAt_id : ContinuousAt (fun w : ℝ => (k⁻¹,w)) u) (hS.mem_nhds hu)
+  apply repeatDeriv_local _ _ V hV ?_ r t hp
+  intro u hu
+  let W : Set ℝ := {v | v≠0 ∧ (v⁻¹,u)∈S}
+  have hW (v : ℝ) (hv : v∈W) : W∈𝓝 v := by
+    have h1 : ∀ᶠ w in 𝓝 v, w≠0 := isOpen_compl_singleton.mem_nhds (show v∈({0}:Set ℝ)ᶜ from hv.1)
+    have h2 := ((continuousAt_inv₀ hv.1).prodMk continuousAt_const) (hS.mem_nhds hv.2)
+    exact h1.and h2
+  exact repeatDeriv_local _ _ W hW (fun v hv => he v u hv.1 hv.2) q k ⟨hk,hu⟩
+
+def frequencyError (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) :=
+  FHTPhaseSymbol.frequency (fun z => FHTLConcretePhase.correction M n (z,t)) k-k-(M t)^2/(2*k)
+
+-- The actual differentiated remainder of the sharp frequency expansion.
+theorem sharp_frequency_symbols (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ q r : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ k t,
+      ε⁻¹≤k → t∈Icc a b →
+      ‖repeatDeriv (fun u => repeatDeriv (fun v => frequencyError M n v u) q k) r t‖≤C*(k⁻¹)^(3+q) := by
+  obtain ⟨H,hH,hval⟩ := sharp_correction M hM n
+  let S := FHTLConcretePhase.phaseDomain M n
+  have hS := FHTLConcretePhase.phaseDomain_open M hM n
+  obtain ⟨ε,he,he1,hε⟩ := uniform_longitudinal M hM (n+2) a b
+  have hsub : Icc (0:ℝ) ε ×ˢ Icc a b ⊆ S := by
+    intro p hp
+    have h := hε p.1 hp.1 p.2 hp.2
+    change 0<sz M (n+2) p.1 p.2
+    linarith
+  have hfac (k t : ℝ) (hk : k≠0) (hp : (k⁻¹,t)∈S) :
+      frequencyError M n k t=(k⁻¹)^3 • H (k⁻¹,t) := by
+    have hh := hval (k⁻¹,t) hp
+    unfold frequencyError FHTPhaseSymbol.frequency
+    change k+k⁻¹*FHTLConcretePhase.correction M n (k⁻¹,t)-k-(M t)^2/(2*k)=_
+    rw [show (M t)^2/(2*k)=k⁻¹*((M t)^2/2) by field_simp [hk] <;> ring]
+    rw [smul_eq_mul]
+    linear_combination k⁻¹*hh
+  refine ⟨ε,he,he1,?_⟩
+  intro q r
+  obtain ⟨C,hC,hb⟩ := mixed_symbol_bound 3 q r H S hS hH a b ε he hsub
+  refine ⟨C,hC,?_⟩
+  intro k t hk ht
+  have hk0 : 0<k := (inv_pos.mpr he).trans_le hk
+  have hz : k⁻¹≤ε := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hk0).2
+    have h := mul_le_mul_of_nonneg_left hk he.le
+    rw [mul_inv_cancel₀ (ne_of_gt he)] at h
+    nlinarith
+  have hp : (k⁻¹,t)∈Icc (0:ℝ) ε ×ˢ Icc a b := ⟨⟨(inv_pos.mpr hk0).le,hz⟩,ht⟩
+  rw [mixed_local (frequencyError M n) (fun v u => (v⁻¹)^3 • H (v⁻¹,u)) S hS hfac q r k t (ne_of_gt hk0) (hsub hp)]
+  exact hb k t hk ht
+
+
+-- Direct finite-convolution tail: the original (unnormalized) formal
+-- coefficients, not merely the normalized finite vectors, are recovered.
+def convolution (a b : ℕ → ℝ) (j : ℕ) : ℝ := ∑ i ∈ Finset.range (j+1), a i*b (j-i)
+
+def productTail (z : ℝ) (a b : ℕ → ℝ) : ℕ → ℝ
+  | 0 => 0
+  | n+1 => productTail z (fun i => a (i+1)) b n+series z (fun i => a (i+1)) n*b n
+
+theorem convolution_zero (a b : ℕ → ℝ) : convolution a b 0=a 0*b 0 := by simp [convolution]
+
+theorem convolution_succ (a b : ℕ → ℝ) (j : ℕ) :
+    convolution a b (j+1)=a 0*b (j+1)+convolution (fun i => a (i+1)) b j := by
+  unfold convolution
+  have hs : (∑ i ∈ Finset.range (j+1), a (i+1)*b (j+1-(i+1))) =
+      ∑ i ∈ Finset.range (j+1), a (i+1)*b (j-i) := by
+    apply Finset.sum_congr rfl
+    intro i hi
+    rw [show j+1-(i+1)=j-i by omega]
+  rw [Finset.sum_range_succ']
+  simp only [Nat.sub_zero]
+  rw [hs] <;> ac_rfl
+
+theorem product_convolution (z : ℝ) (a b : ℕ → ℝ) (n : ℕ) :
+    series z a n*series z b n=series z (convolution a b) n+z^n*productTail z a b n := by
+  induction n generalizing a b with
+  | zero => simp [series,productTail]
+  | succ n ih =>
+    have hc : series z (convolution a b) (n+1)=a 0*series z b (n+1)+z*series z (convolution (fun i => a (i+1)) b) n := by
+      rw [series_shift,convolution_zero,series_shift z b n]
+      have h : series z (fun j => convolution a b (j+1)) n=
+          a 0*series z (fun j => b (j+1)) n+series z (convolution (fun i => a (i+1)) b) n := by
+        calc
+          _ = series z (fun j => a 0*b (j+1)+convolution (fun i => a (i+1)) b j) n :=
+            series_congr _ _ _ _ (fun j _ => convolution_succ a b j)
+          _ = _ := by rw [series_add,series_scale]
+      rw [h]
+      ring
+    rw [hc,series_shift z a n]
+    have hprod := ih (fun i => a (i+1)) b
+    calc
+      _ = a 0*series z b (n+1)+z*(series z (fun i => a (i+1)) n*series z b n)+
+          z^(n+1)*series z (fun i => a (i+1)) n*b n := by rw [series]; ring
+      _ = _ := by rw [hprod,productTail,pow_succ]; ring
+
+theorem productTail_smooth (a b : ℕ → ℝ → ℝ) (ha : ∀ j, Smooth (a j)) (hb : ∀ j, Smooth (b j)) (n : ℕ) :
+    ContDiff ℝ Order (fun p : ℝ × ℝ => productTail p.1 (fun j => a j p.2) (fun j => b j p.2) n) := by
+  induction n generalizing a b with
+  | zero => exact contDiff_const
+  | succ n ih =>
+    exact (ih (fun j => a (j+1)) b (fun j => ha (j+1)) hb).add
+      ((series_smooth (fun j => a (j+1)) (fun j => ha (j+1)) n).mul ((hb n).comp contDiff_snd))
+
+def normTail (M : ℝ → ℝ) (N : ℕ) (p : ℝ × ℝ) : ℝ :=
+  productTail p.1 (fun j => cx M j p.2) (fun j => cx M j p.2) (N+1)+
+  productTail p.1 (fun j => cy M j p.2) (fun j => cy M j p.2) (N+1)+
+  productTail p.1 (fun j => cz M j p.2) (fun j => cz M j p.2) (N+1)
+
+theorem normTail_smooth (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) : ContDiff ℝ Order (normTail M N) := by
+  have hx := productTail_smooth (cx M) (cx M) (fun j => (smooth_coeff M hM j).1) (fun j => (smooth_coeff M hM j).1) (N+1)
+  have hy := productTail_smooth (cy M) (cy M) (fun j => (smooth_coeff M hM j).2.1) (fun j => (smooth_coeff M hM j).2.1) (N+1)
+  have hz := productTail_smooth (cz M) (cz M) (fun j => (smooth_coeff M hM j).2.2) (fun j => (smooth_coeff M hM j).2.2) (N+1)
+  exact (hx.add hy).add hz
+
+theorem raw_norm_factor (M : ℝ → ℝ) (N : ℕ) (z t : ℝ) :
+    (sx M N z t)^2+(sy M N z t)^2+(sz M N z t)^2=1+z^(N+1)*normTail M N (z,t) := by
+  let a := fun j => cx M j t
+  let b := fun j => cy M j t
+  let c := fun j => cz M j t
+  have he (j : ℕ) : convolution a a j+convolution b b j+convolution c c j=normCoeff M j t := by
+    unfold convolution normCoeff
+    rw [← Finset.sum_add_distrib,← Finset.sum_add_distrib]
+    apply Finset.sum_congr rfl
+    intro i hi
+    rfl
+  have hseries : series z (convolution a a) (N+1)+series z (convolution b b) (N+1)+series z (convolution c c) (N+1)=1 := by
+    rw [← series_add,← series_add]
+    calc
+      _ = series z (fun j => normCoeff M j t) (N+1) := by
+        apply series_congr
+        intro j hj
+        exact he j
+      _ = 1 := by
+        rw [series_shift,normCoeff_zero]
+        have hh : series z (fun j => normCoeff M (j+1) t) N=0 :=
+          (series_congr _ _ (fun _ => 0) _ (fun j _ => normCoeff_succ M j t)).trans (series_zero _ _)
+        rw [hh,mul_zero,add_zero]
+  have hx := product_convolution z a a (N+1)
+  have hy := product_convolution z b b (N+1)
+  have hz := product_convolution z c c (N+1)
+  change (series z a (N+1))^2+(series z b (N+1))^2+(series z c (N+1))^2=1+z^(N+1)*_
+  change _=1+z^(N+1)*(productTail z a a (N+1)+productTail z b b (N+1)+productTail z c c (N+1))
+  linear_combination hx+hy+hz+hseries
+
+-- Raw Bloch polynomial as an affine matrix, without asserting that the
+-- unnormalized finite polynomial itself is an exact projector.
+def rawMatrix (M : ℝ → ℝ) (N : ℕ) (k t : ℝ) : Mat :=
+  FHTProjector.proj (sx M N k⁻¹ t) (sy M N k⁻¹ t) (sz M N k⁻¹ t)
+
+theorem normalization_factor (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) :
+    ∃ H : ℝ × ℝ → Mat, ContDiffOn ℝ Order H (good M N) ∧
+      ∀ k t : ℝ, (k⁻¹,t)∈good M N → projector M N k t-rawMatrix M N k t=(k⁻¹)^(N+1) • H (k⁻¹,t) := by
+  let S := good M N
+  let X : ℝ × ℝ → ℝ := fun p => sx M N p.1 p.2
+  let Y : ℝ × ℝ → ℝ := fun p => sy M N p.1 p.2
+  let Z : ℝ × ℝ → ℝ := fun p => sz M N p.1 p.2
+  let R : ℝ × ℝ → ℝ := fun p => rad M N p.1 p.2
+  let d : ℝ × ℝ → ℝ := fun p => -(normTail M N p)/((R p+1)*R p)
+  let H : ℝ × ℝ → Mat := fun p => FHTKClosure.tangent (d p*X p) (d p*Y p) (d p*Z p)
+  have hX : ContDiffOn ℝ Order X S := (series_smooth (cx M) (fun j => (smooth_coeff M hM j).1) (N+1)).contDiffOn
+  have hY : ContDiffOn ℝ Order Y S := (series_smooth (cy M) (fun j => (smooth_coeff M hM j).2.1) (N+1)).contDiffOn
+  have hZ : ContDiffOn ℝ Order Z S := (series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (N+1)).contDiffOn
+  have hR : ContDiffOn ℝ Order R S := (((hX.pow 2).add (hY.pow 2)).add (hZ.pow 2)).sqrt (fun p hp => ne_of_gt hp)
+  have hRp (p : ℝ × ℝ) (hp : p∈S) : 0<R p := Real.sqrt_pos.2 hp
+  have hd : ContDiffOn ℝ Order d S := (normTail_smooth M hM N).contDiffOn.neg.div ((hR.add contDiff_const.contDiffOn).mul hR)
+    (fun p hp => ne_of_gt (mul_pos (add_pos (hRp p hp) (by norm_num)) (hRp p hp)))
+  have hH : ContDiffOn ℝ Order H S := by
+    unfold H FHTKClosure.tangent
+    exact (((hd.mul hX).smul contDiff_const.contDiffOn).add ((hd.mul hY).smul contDiff_const.contDiffOn)).add ((hd.mul hZ).smul contDiff_const.contDiffOn)
+  refine ⟨H,hH,?_⟩
+  intro k t hp
+  let p : ℝ × ℝ := (k⁻¹,t)
+  have hr0 := ne_of_gt (hRp p hp)
+  have hr1 : R p+1≠0 := ne_of_gt (add_pos (hRp p hp) (by norm_num))
+  have hs : (R p)^2=(X p)^2+(Y p)^2+(Z p)^2 := Real.sq_sqrt (by positivity)
+  have hn : (R p)^2=1+p.1^(N+1)*normTail M N p := hs.trans (raw_norm_factor M N p.1 p.2)
+  have he (v : ℝ) : v/R p-v=p.1^(N+1)*(d p*v) := by
+    calc
+      _ = (v*(1-(R p)^2))/((R p+1)*R p) := by field_simp [hr0,hr1] <;> ring
+      _ = (v*(-(p.1^(N+1)*normTail M N p)))/((R p+1)*R p) := by rw [hn]; ring
+      _ = _ := by unfold d; ring
+  change FHTProjector.proj (X p/R p) (Y p/R p) (Z p/R p)-FHTProjector.proj (X p) (Y p) (Z p)=p.1^(N+1) • H p
+  rw [FHTKClosure.proj_affine (X p/R p) (Y p/R p) (Z p/R p),FHTKClosure.proj_affine (X p) (Y p) (Z p)]
+  calc
+    _ = FHTKClosure.tangent (X p/R p-X p) (Y p/R p-Y p) (Z p/R p-Z p) := by unfold FHTKClosure.tangent; module
+    _ = _ := by rw [he,he,he,tangent_scale] <;> rfl
+
+-- The normalization itself changes no coefficient through the retained
+-- order, with a uniform remainder on any compact time interval.
+theorem normalization_all_orders (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) (a b : ℝ) :
+    ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k t, ε⁻¹≤k → t∈Icc a b →
+      ‖projector M N k t-rawMatrix M N k t‖≤C*(k⁻¹)^(N+1) := by
+  obtain ⟨H,hH,hval⟩ := normalization_factor M hM N
+  obtain ⟨ε,he,he1,hε⟩ := uniform_longitudinal M hM N a b
+  have hsub : Icc (0:ℝ) ε ×ˢ Icc a b ⊆ good M N := by
+    intro p hp
+    have h := hε p.1 hp.1 p.2 hp.2
+    change 0<(sx M N p.1 p.2)^2+(sy M N p.1 p.2)^2+(sz M N p.1 p.2)^2
+    nlinarith [sq_nonneg (sx M N p.1 p.2),sq_nonneg (sy M N p.1 p.2)]
+  obtain ⟨C,hC,hb⟩ := mixed_symbol_bound (N+1) 0 0 H (good M N) (good_open M hM N) hH a b ε he hsub
+  refine ⟨ε,C,he,hC,?_⟩
+  intro k t hk ht
+  have hk0 : 0<k := (inv_pos.mpr he).trans_le hk
+  have hz : k⁻¹≤ε := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hk0).2
+    have h := mul_le_mul_of_nonneg_left hk he.le
+    rw [mul_inv_cancel₀ (ne_of_gt he)] at h
+    nlinarith
+  have hp : (k⁻¹,t)∈Icc (0:ℝ) ε ×ˢ Icc a b := ⟨⟨(inv_pos.mpr hk0).le,hz⟩,ht⟩
+  rw [hval k t (hsub hp)]
+  simpa only [repeatDeriv,Nat.add_zero] using hb k t hk ht
+
+-- Full explicit asymptotic coefficient identification in the original
+-- V3 convention: each coefficient is the concrete recursively generated
+-- one, and the actual K matrix has a remainder one order higher.
+theorem algebraic_expansion (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T : ℝ)
+    (hM : Smooth M) (hW : Smooth W) (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
+    (N : ℕ) (a b : ℝ) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b,
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-rawMatrix M N k t‖≤C*(k⁻¹)^(N+1) := by
+  obtain ⟨K,C,hK,hC,h1⟩ := algebraic_all_orders D ν level M W T hM hW A N a b
+  obtain ⟨ε,B,hε,hB,h2⟩ := normalization_all_orders M hM N a b
+  refine ⟨max K ε⁻¹,C+B,hK.trans (le_max_left _ _),add_nonneg hC hB,?_⟩
+  intro k hk t ht
+  calc
+    _ = ‖(FHTKClosure.algebraicProjector A.P A.Q A.R k t-projector M N k t)+(projector M N k t-rawMatrix M N k t)‖ := by rw [sub_add_sub_cancel]
+    _ ≤ ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-projector M N k t‖+‖projector M N k t-rawMatrix M N k t‖ := norm_add_le _ _
+    _ ≤ C*(k⁻¹)^(N+1)+B*(k⁻¹)^(N+1) := add_le_add (h1 k ((le_max_left K ε⁻¹).trans_lt hk) t ht) (h2 k t ((le_max_right K ε⁻¹).trans hk.le) ht)
+    _ = _ := by ring
+
+
+-- The matching is an equality of actual mass functions on an interval,
+-- not an assumption that two independently constructed covariances agree.
+theorem auxiliary_left_zero (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) (t : ℝ) (ht : t≤ -τ/2) :
+    FHTLReference.auxMass M τ t=0 := by
+  have hh : 4*t/τ+2≤0 := by
+    have h := (div_le_iff₀ hτ).2 (show 4*t≤(-2)*τ by linarith)
+    linarith
+  simp [FHTLReference.auxMass,Real.smoothTransition.zero_of_nonpos hh]
+
+theorem auxiliary_right_equal (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) (t : ℝ) (ht : -τ/4≤t) :
+    FHTLReference.auxMass M τ t=M t := by
+  have hh : 1≤4*t/τ+2 := by
+    have h := (le_div_iff₀ hτ).2 (show (-1)*τ≤4*t by linarith)
+    linarith
+  simp [FHTLReference.auxMass,Real.smoothTransition.one_of_one_le hh]
+
+theorem flows_agree (M L : ℝ → ℝ) (T S : ℝ) (F : FHTKClosure.FlowCertificate M T)
+    (G : FHTKClosure.FlowCertificate L S) (hM : Continuous M) (hL : Continuous L)
+    (k a b : ℝ) (hab : a≤b) (he : ∀ t∈Icc a b, M t=L t) : F.U k b a=G.U k b a := by
+  have h := FHTLFrame.local_unitary_comparison
+    (fun t => FHTDiracFlow.generator k (M t)) (fun t => FHTDiracFlow.generator k (L t))
+    (fun t => F.U k t a) (fun t => G.U k t a) a b 0 hab
+    (FHTDiracFlow.generator_continuous k M hM).continuousOn
+    (FHTDiracFlow.generator_continuous k L hL).continuousOn
+    (fun t _ => F.ode k t a) (fun t _ => G.ode k t a)
+    (fun t _ => FHTDiracFlow.generator_skew k (M t))
+    (fun t _ => F.unitary k t a) (fun t _ => F.unitary_right k t a) (fun t _ => G.unitary k t a)
+    (by rw [F.initial,G.initial]) (fun t ht => by simp [he t ht])
+  rw [zero_mul] at h
+  exact (sub_eq_zero.mp (norm_eq_zero.mp (le_antisymm h (norm_nonneg _)))).symm
+
+theorem auxiliary_flow_matching (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (hτ : 0<τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (G : FHTKClosure.FlowCertificate M T) (k t : ℝ) (ht : -τ/4≤t) :
+    G.U k t 0=F.U k t 0 := by
+  have hL := (FHTLReference.aux_smooth M τ hM).continuous
+  by_cases h : 0≤t
+  · exact flows_agree M (FHTLReference.auxMass M τ) T 0 G F hM.continuous hL k 0 t h
+      (fun u hu => (auxiliary_right_equal M τ hτ u (by linarith [hu.1])).symm)
+  · have h' := flows_agree M (FHTLReference.auxMass M τ) T 0 G F hM.continuous hL k t 0 (le_of_not_ge h)
+      (fun u hu => (auxiliary_right_equal M τ hτ u (ht.trans hu.1)).symm)
+    have hs := congrArg star h'
+    rwa [G.adjoint,F.adjoint] at hs
+
+-- Matching of the actual two-time covariance on the common open region.
+theorem reference_two_time_matching (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (hτ : 0<τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (G : FHTKClosure.FlowCertificate M T) (k t s : ℝ) (ht : -τ/4≤t) (hs : -τ/4≤s) :
+    G.U k t 0*FHTLReference.reference F k*star (G.U k s 0)=
+      F.U k t (-τ)*FHTLReference.vacuum*star (F.U k s (-τ)) := by
+  rw [auxiliary_flow_matching M hM T τ hτ F G k t ht,auxiliary_flow_matching M hM T τ hτ F G k s hs]
+  unfold FHTLReference.reference FHTLReference.transported
+  calc
+    _ = (F.U k t 0*F.U k 0 (-τ))*FHTLReference.vacuum*star (F.U k s 0*F.U k 0 (-τ)) := by rw [star_mul]; noncomm_ring
+    _ = _ := by rw [F.compose,F.compose]
+
+-- Uniform high-momentum rotation of the actual local projector, including
+-- exact determinant and both unitary identities.
+theorem frame_certificate (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ k t, ε⁻¹≤k → t∈Icc a b →
+      let W := FHTLConcreteMonodromy.frameTime M n k⁻¹ t
+      star W*W=1 ∧ W*star W=1 ∧ W 0 0*W 1 1-W 0 1*W 1 0=1 ∧
+      W*FHTLReference.vacuum*star W=projector M (n+2) k t := by
+  obtain ⟨ε,he,he1,hε⟩ := uniform_longitudinal M hM (n+2) a b
+  refine ⟨ε,he,he1,?_⟩
+  intro k t hk ht
+  have hk0 : 0<k := (inv_pos.mpr he).trans_le hk
+  have hz : k⁻¹≤ε := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hk0).2
+    have h := mul_le_mul_of_nonneg_left hk he.le
+    rw [mul_inv_cancel₀ (ne_of_gt he)] at h
+    nlinarith
+  have hp : (k⁻¹,t)∈FHTLConcretePhase.phaseDomain M n := by
+    have h := hε k⁻¹ ⟨(inv_pos.mpr hk0).le,hz⟩ t ht
+    change 0<sz M (n+2) k⁻¹ t
+    linarith
+  obtain ⟨hr,hz'⟩ := FHTLConcretePhase.domain_positive M n (k⁻¹,t) hp
+  have hn := normalized_unit M (n+2) k⁻¹ t hr
+  obtain ⟨h1,h2⟩ := FHTLFrame.frame_unitary _ _ _ hn hz'
+  exact ⟨h1,h2,FHTLFrame.frame_det_one _ _ _ hn hz',FHTLFrame.frame_rotates _ _ _ hn hz'⟩
+
+-- Actual K objects and one auxiliary reference, with the smoothness of W
+-- derived from the original derivative equation, not added as a new input.
+theorem quantized_expansion_certificate (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T τ : ℝ)
+    (hT : 0<T) (hτ : 0<τ) (hM : Smooth M) (hp : Function.Periodic M T)
+    (hm : ∀ t, HasDerivAt M (W t) t)
+    (hw : ∀ t, HasDerivAt W (-2*(1/((level:ℝ)+1)^2)*M t^3-ν*M t) t)
+    (he : ∀ t, W t^2=D-(1/((level:ℝ)+1)^2)*M t^4-ν*M t^2) :
+    ∃ (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
+      (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0),
+      (∀ N a b, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b,
+        ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-rawMatrix M N k t‖≤C*(k⁻¹)^(N+1)) ∧
+      (∀ N : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K,
+        ‖FHTKClosure.algebraicProjector A.P A.Q A.R k 0-FHTLReference.reference F k‖≤C*(k⁻¹)^N) := by
+  obtain ⟨A⟩ := FHTKClosure.quantized_algebraic_certificate D ν level M W T hT hp hm hw he
+  obtain ⟨F⟩ := FHTLReference.reference_exists M hM T τ hT hτ hp
+  have hW : Smooth W := by
+    rw [show W=deriv M from funext (fun t => (hm t).deriv.symm)]
+    exact smooth_deriv hM
+  exact ⟨A,F,fun N a b => algebraic_expansion D ν level M W T hM hW A N a b,
+    fun N => algebraic_reference_rapid D ν level M W T τ hM hW hτ A F N⟩
+
+
+-- Export the actual first nontrivial coefficients appearing in V3 §2.
+theorem second_coeff (M : ℝ → ℝ) (t : ℝ) :
+    cx M 2 t=0 ∧ cy M 2 t= -deriv M t/2 ∧ cz M 2 t= -(M t)^2/2 := by
+  have hx : cx M 1=M := funext (fun u => (FHTLPhase.first_coeff M u).1)
+  have hy : cy M 1=(fun _ => 0) := funext (fun u => (FHTLPhase.first_coeff M u).2.1)
+  have hz : cz M 1=(fun _ => 0) := funext (fun u => (FHTLPhase.first_coeff M u).2.2)
+  obtain ⟨a,b,c⟩ := recurrence M 1 t
+  rw [hy,hz] at a
+  rw [hx] at b
+  have hc : cz M 2 t= -(cx M 1 t*cx M 1 t+cy M 1 t*cy M 1 t+cz M 1 t*cz M 1 t)/2 := by
+    simpa [Finset.sum_range_one,dot,cx,cy,cz] using c
+  rw [hx,hy,hz] at hc
+  exact ⟨by simpa using a,b,by simpa [pow_two] using hc⟩
+
+theorem third_coeff (M : ℝ → ℝ) (hM : Smooth M) (t : ℝ) :
+    cx M 3 t= -(deriv (deriv M) t+2*(M t)^3)/4 ∧ cy M 3 t=0 ∧ cz M 3 t=0 := by
+  have hx : cx M 2=(fun _ => 0) := funext (fun u => (second_coeff M u).1)
+  have hy : cy M 2=(fun u => -deriv M u/2) := funext (fun u => (second_coeff M u).2.1)
+  have hz : cz M 2=(fun u => -(M u)^2/2) := funext (fun u => (second_coeff M u).2.2)
+  have hdy : deriv (fun u => -deriv M u/2) t= -deriv (deriv M) t/2 :=
+    ((((smooth_deriv hM).differentiable (by simp) t).hasDerivAt).neg.div_const 2).deriv
+  obtain ⟨a,b,c⟩ := recurrence M 2 t
+  rw [hy,hz,hdy] at a
+  rw [hx] at b
+  have hc : cz M 3 t= -(dot (coeff M 1) (coeff M 2) t+dot (coeff M 2) (coeff M 1) t)/2 := by
+    simpa [Finset.sum_range_succ] using c
+  change cz M 3 t= -((cx M 1 t*cx M 2 t+cy M 1 t*cy M 2 t+cz M 1 t*cz M 2 t)+
+      (cx M 2 t*cx M 1 t+cy M 2 t*cy M 1 t+cz M 2 t*cz M 1 t))/2 at hc
+  obtain ⟨x1,y1,z1⟩ := FHTLPhase.first_coeff M t
+  obtain ⟨x2,y2,z2⟩ := second_coeff M t
+  rw [x1,y1,z1,x2,y2,z2] at hc
+  exact ⟨by linear_combination a,by simpa using b,by simpa using hc⟩
+
+-- General-mass L endpoint. All fields use the same original mass, the
+-- same concrete auxiliary reference and the same physical flow.
+structure GeneralCertificate (M : ℝ → ℝ) (T τ : ℝ) where
+  auxiliary : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0
+  selection : FHTKClosure.SelectionCertificate M T (refX auxiliary) (refY auxiliary) (refZ auxiliary)
+  reference_representation : ∀ k, FHTLReference.reference auxiliary k=FHTProjector.proj (refX auxiliary k) (refY auxiliary k) (refZ auxiliary k)
+  reference_projection : ∀ k, let Q := FHTLReference.reference auxiliary k; Q*Q=Q ∧ star Q=Q ∧ Q 0 0+Q 1 1=1 ∧ Q.rank=1
+  reference_continuity : Continuous (FHTLReference.reference auxiliary)
+  vacuum_side : ∀ t≤ -τ/2, FHTLReference.auxMass M τ t=0
+  matching_side : ∀ t≥ -τ/4, FHTLReference.auxMass M τ t=M t
+  matching_covariance : ∀ k t s, -τ/4≤t → -τ/4≤s →
+    selection.flow.U k t 0*FHTLReference.reference auxiliary k*star (selection.flow.U k s 0)=
+      auxiliary.U k t (-τ)*FHTLReference.vacuum*star (auxiliary.U k s (-τ))
+  reference_all_orders : ∀ n : ℕ, ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k : ℝ, ε⁻¹≤k →
+      ‖FHTLReference.reference auxiliary k-projector M n k 0‖≤C*(k⁻¹)^n
+  residual_symbols : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧
+      (∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b → 0<rad M n k⁻¹ t) ∧
+      ∀ r q : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b →
+        ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^n • residualCoefficient M n v⁻¹ u) q k) r t‖≤C*(k⁻¹)^(n+q)
+  normalization_remainder : ∀ (n : ℕ) (a b : ℝ), ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k t, ε⁻¹≤k → t∈Icc a b →
+      ‖projector M n k t-rawMatrix M n k t‖≤C*(k⁻¹)^(n+1)
+  sharp_frequency : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ q r : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ k t,
+      ε⁻¹≤k → t∈Icc a b →
+      ‖repeatDeriv (fun u => repeatDeriv (fun v => frequencyError M n v u) q k) r t‖≤C*(k⁻¹)^(3+q)
+  frame : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ k t, ε⁻¹≤k → t∈Icc a b →
+      let W := FHTLConcreteMonodromy.frameTime M n k⁻¹ t
+      star W*W=1 ∧ W*star W=1 ∧ W 0 0*W 1 1-W 0 1*W 1 0=1 ∧
+      W*FHTLReference.vacuum*star W=projector M (n+2) k t
+  phase_monodromy : ∀ n : ℕ, ∃ K A B C : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ 0≤C ∧ ∀ k>K,
+      let Φ := FHTLPeriod.phase (fun t z => FHTLConcretePhase.correction M n (z,t)) T
+      |Φ k-T*k|≤A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
+      |deriv Φ k-T|≤((A+B)/k^2)*T ∧ T/2≤deriv Φ k ∧ deriv Φ k≤2*T ∧
+      ‖selection.flow.U k T 0-FHTLConcreteMonodromy.frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (FHTLConcreteMonodromy.frameTime M n k⁻¹ 0)‖≤C*(k⁻¹)^(n+2)
+
+theorem general_analytic_completion (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (hT : 0<T) (hτ : 0<τ)
+    (hp : Function.Periodic M T) : Nonempty (GeneralCertificate M T τ) := by
+  obtain ⟨F,S,hrep,_,hest,hfloq⟩ := reference_certificate M hM T τ hT hτ hp
+  exact ⟨{
+    auxiliary := F
+    selection := S
+    reference_representation := hrep
+    reference_projection := reference_properties M τ F
+    reference_continuity := FHTLReference.reference_continuous M τ F
+    vacuum_side := auxiliary_left_zero M τ hτ
+    matching_side := auxiliary_right_equal M τ hτ
+    matching_covariance := reference_two_time_matching M hM T τ hτ F S.flow
+    reference_all_orders := hest
+    residual_symbols := concrete_symbol_bound M hM
+    normalization_remainder := normalization_all_orders M hM
+    sharp_frequency := sharp_frequency_symbols M hM
+    frame := frame_certificate M hM
+    phase_monodromy := hfloq
+  }⟩
+
+
+-- Convert the exact operator-norm distance into separate bounds for the
+-- three original Bloch coordinates; no coordinate-norm substitution.
+theorem component_distance_bound (x y z u v w B : ℝ) (hB : 0≤B)
+    (h : ‖FHTProjector.proj x y z-FHTProjector.proj u v w‖≤B) :
+    |x-u|≤2*B ∧ |y-v|≤2*B ∧ |z-w|≤2*B := by
+  have hn := norm_nonneg (FHTProjector.proj x y z-FHTProjector.proj u v w)
+  have hsq : ‖FHTProjector.proj x y z-FHTProjector.proj u v w‖^2≤B^2 := by
+    nlinarith [mul_nonneg (sub_nonneg.mpr h) (add_nonneg hB hn)]
+  rw [FHTKClosure.proj_distance_sq] at hsq
+  have hbound (a : ℝ) (ha : a^2≤(2*B)^2) : |a|≤2*B := by
+    by_contra! hn'
+    have h1 : 0<|a|-2*B := sub_pos.mpr hn'
+    have h2 : 0<|a|+2*B := by linarith
+    nlinarith [mul_pos h1 h2,sq_abs a]
+  exact ⟨hbound _ (by nlinarith [sq_nonneg (y-v),sq_nonneg (z-w)]),
+    hbound _ (by nlinarith [sq_nonneg (x-u),sq_nonneg (z-w)]),
+    hbound _ (by nlinarith [sq_nonneg (x-u),sq_nonneg (y-v)])⟩
+
+-- Literal all-orders expansion of the actual K vector in the original
+-- coefficient sequence. The raw sums are the finite Taylor polynomials.
+theorem algebraic_coordinate_expansion (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T : ℝ)
+    (hM : Smooth M) (hW : Smooth W) (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
+    (N : ℕ) (a b : ℝ) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b,
+      |FHTKClosure.nx A.P A.Q A.R k t-series k⁻¹ (fun j => cx M j t) (N+1)|≤C*(k⁻¹)^(N+1) ∧
+      |FHTKClosure.ny A.P A.Q A.R k t-series k⁻¹ (fun j => cy M j t) (N+1)|≤C*(k⁻¹)^(N+1) ∧
+      |FHTKClosure.nz A.P A.Q A.R k t-series k⁻¹ (fun j => cz M j t) (N+1)|≤C*(k⁻¹)^(N+1) := by
+  obtain ⟨K,C,hK,hC,he⟩ := algebraic_expansion D ν level M W T hM hW A N a b
+  refine ⟨K,2*C,hK,by positivity,?_⟩
+  intro k hk t ht
+  have hk0 : 0<k := by linarith
+  have h := he k hk t ht
+  unfold FHTKClosure.algebraicProjector rawMatrix at h
+  obtain ⟨h1,h2,h3⟩ := component_distance_bound _ _ _ _ _ _ _
+    (mul_nonneg hC (pow_nonneg (inv_pos.mpr hk0).le _)) h
+  exact ⟨by simpa only [sx,mul_assoc] using h1,by simpa only [sy,mul_assoc] using h2,
+    by simpa only [sz,mul_assoc] using h3⟩
+
+end FHTLCompletion
+
+#print axioms FHTLCompletion.reference_properties
+#print axioms FHTLCompletion.reference_bloch
+#print axioms FHTLCompletion.reference_certificate
+#print axioms FHTLCompletion.normalize_smooth
+#print axioms FHTLCompletion.normalize_unit_positive
+#print axioms FHTLCompletion.partial_factor_time
+#print axioms FHTLCompletion.smooth_difference_factor
+#print axioms FHTLCompletion.reverse_shift
+#print axioms FHTLCompletion.positive_rectangle
+#print axioms FHTLCompletion.algebraic_all_orders
+#print axioms FHTLCompletion.algebraic_reference_rapid
+#print axioms FHTLCompletion.scaledX_difference
+#print axioms FHTLCompletion.sharp_correction
+#print axioms FHTLCompletion.repeatDeriv_local
+#print axioms FHTLCompletion.mixed_local
+#print axioms FHTLCompletion.sharp_frequency_symbols
+#print axioms FHTLCompletion.convolution_zero
+#print axioms FHTLCompletion.convolution_succ
+#print axioms FHTLCompletion.product_convolution
+#print axioms FHTLCompletion.productTail_smooth
+#print axioms FHTLCompletion.normTail_smooth
+#print axioms FHTLCompletion.raw_norm_factor
+#print axioms FHTLCompletion.normalization_factor
+#print axioms FHTLCompletion.normalization_all_orders
+#print axioms FHTLCompletion.algebraic_expansion
+#print axioms FHTLCompletion.auxiliary_left_zero
+#print axioms FHTLCompletion.auxiliary_right_equal
+#print axioms FHTLCompletion.flows_agree
+#print axioms FHTLCompletion.auxiliary_flow_matching
+#print axioms FHTLCompletion.reference_two_time_matching
+#print axioms FHTLCompletion.frame_certificate
+#print axioms FHTLCompletion.quantized_expansion_certificate
+#print axioms FHTLCompletion.second_coeff
+#print axioms FHTLCompletion.third_coeff
+#print axioms FHTLCompletion.general_analytic_completion
+#print axioms FHTLCompletion.component_distance_bound
+#print axioms FHTLCompletion.algebraic_coordinate_expansion
