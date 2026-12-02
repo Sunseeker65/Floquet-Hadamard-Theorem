@@ -2263,3 +2263,343 @@ theorem resonance_volume_shell (phi dphi : ℝ → ℝ) (K T eta : ℝ)
 end FHTConcreteShell
 
 #print axioms FHTConcreteShell.resonance_volume_shell
+
+namespace FHTPhaseSymbol
+open MeasureTheory Set
+
+-- V3 §3: exact factorization of the diagonal frequency in z=1/k.
+-- a,b,c,db,dc denote the scaled normalized Bloch coordinates
+-- nz=1+z²a, nx=zb, ny=z²c and their time derivatives.
+def correction (z a b c db dc M : ℝ) : ℝ :=
+  a + M*b + z^2*((b*dc-c*db)/(2*(2+z^2*a)))
+
+theorem diagonal_factorization (k a b c db dc M : ℝ) (hk : k ≠ 0) :
+    k*(1+(k⁻¹)^2*a) + M*(k⁻¹*b) +
+      ((k⁻¹*b)*((k⁻¹)^2*dc)-((k⁻¹)^2*c)*(k⁻¹*db))/(2*(1+(1+(k⁻¹)^2*a))) =
+      k+k⁻¹*correction k⁻¹ a b c db dc M := by
+  have hi : k*(k⁻¹)^2 = k⁻¹ := by
+    field_simp
+  have hd : 2*(1+(1+(k⁻¹)^2*a)) = 2*(2+(k⁻¹)^2*a) := by ring
+  rw [hd]
+  unfold correction
+  calc
+    _ = k + (k*(k⁻¹)^2)*a + M*(k⁻¹*b) +
+        ((k⁻¹*b)*((k⁻¹)^2*dc)-((k⁻¹)^2*c)*(k⁻¹*db))/(2*(2+(k⁻¹)^2*a)) := by ring
+    _ = _ := by rw [hi]; ring
+
+-- Exact derivative of the reciprocal-momentum representation.
+def frequency (g : ℝ → ℝ) (k : ℝ) : ℝ := k+k⁻¹*g k⁻¹
+
+def frequencyDerivative (g dg : ℝ → ℝ) (k : ℝ) : ℝ :=
+  1 + (-(k^2)⁻¹)*(g k⁻¹+k⁻¹*dg k⁻¹)
+
+theorem frequency_hasDeriv (g : ℝ → ℝ) (d k : ℝ) (hk : k ≠ 0)
+    (hg : HasDerivAt g d k⁻¹) :
+    HasDerivAt (frequency g) (1 + (-(k^2)⁻¹)*(g k⁻¹+k⁻¹*d)) k := by
+  have hi := hasDerivAt_inv hk
+  have hc := hg.comp k hi
+  have h := (hasDerivAt_id k).add (hi.mul hc)
+  unfold frequency
+  convert h using 1 <;> (try rfl) <;> ring
+
+-- Bound the derivative error with an explicit inverse-square factor.
+theorem frequency_derivative_bound (g dg : ℝ → ℝ) (k A B : ℝ)
+    (hk : 1 ≤ k) (hg : |g k⁻¹| ≤ A) (hd : |dg k⁻¹| ≤ B) :
+    |frequencyDerivative g dg k-1| ≤ (A+B)/k^2 := by
+  have hk0 : 0 < k := by linarith
+  have hz : 0 ≤ k⁻¹ := inv_nonneg.mpr hk0.le
+  have hz1 : k⁻¹ ≤ 1 := by
+    rw [inv_eq_one_div]
+    exact (div_le_iff₀ hk0).2 (by simpa using hk)
+  have hb0 : 0 ≤ B := (abs_nonneg _).trans hd
+  have hprod : |k⁻¹*dg k⁻¹| ≤ B := by
+    rw [abs_mul, abs_of_nonneg hz]
+    calc
+      k⁻¹*|dg k⁻¹| ≤ k⁻¹*B := mul_le_mul_of_nonneg_left hd hz
+      _ ≤ 1*B := mul_le_mul_of_nonneg_right hz1 hb0
+      _ = B := one_mul _
+  have hsum : |g k⁻¹+k⁻¹*dg k⁻¹| ≤ A+B :=
+    (abs_add_le _ _).trans (add_le_add hg hprod)
+  unfold frequencyDerivative
+  rw [show 1 + (-(k^2)⁻¹)*(g k⁻¹+k⁻¹*dg k⁻¹)-1 =
+    (-(k^2)⁻¹)*(g k⁻¹+k⁻¹*dg k⁻¹) from by ring,
+    abs_mul, abs_neg, abs_of_nonneg (inv_nonneg.mpr (sq_nonneg k))]
+  calc
+    _ ≤ (k^2)⁻¹*(A+B) := mul_le_mul_of_nonneg_left hsum (inv_nonneg.mpr (sq_nonneg k))
+    _ = _ := by ring
+
+-- Bounds on the actual period integral of the frequency and its derivative.
+-- The derivative of the integral is established separately below.
+theorem period_integral_error (f : ℝ → ℝ) (T c C : ℝ) (hT : 0 ≤ T)
+    (hi : IntervalIntegrable f volume 0 T)
+    (hb : ∀ t ∈ Set.Icc 0 T, |f t-c| ≤ C) :
+    |(∫ t in (0:ℝ)..T, f t)-T*c| ≤ C*T := by
+  have hc : IntervalIntegrable (fun _ : ℝ => c) volume 0 T := intervalIntegrable_const
+  have h := FHTDuhamel.integral_uniform (fun t => f t-c) 0 T C hT (by
+    intro t ht
+    rw [Real.norm_eq_abs]
+    rw [Set.uIoc_of_le hT] at ht
+    exact hb t ⟨ht.1.le, ht.2⟩)
+  rw [intervalIntegral.integral_sub hi hc, intervalIntegral.integral_const] at h
+  simpa only [Real.norm_eq_abs, sub_zero, smul_eq_mul] using h
+
+-- Differentiation under the actual period integral, not a postulated
+-- derivative of the Floquet phase. Domination/measurability remain explicit.
+theorem period_hasDeriv (f df : ℝ → ℝ → ℝ) (k T : ℝ) (hT : 0 ≤ T)
+    (s : Set ℝ) (hs : s ∈ 𝓝 k) (b : ℝ → ℝ)
+    (hm : ∀ᶠ u in 𝓝 k, AEStronglyMeasurable (f u) (volume.restrict (Ioc 0 T)))
+    (hi : Integrable (f k) (volume.restrict (Ioc 0 T)))
+    (hdm : AEStronglyMeasurable (df k) (volume.restrict (Ioc 0 T)))
+    (hbound : ∀ᵐ a ∂(volume.restrict (Ioc 0 T)), ∀ u ∈ s, ‖df u a‖ ≤ b a)
+    (hb : Integrable b (volume.restrict (Ioc 0 T)))
+    (hd : ∀ᵐ a ∂(volume.restrict (Ioc 0 T)), ∀ u ∈ s,
+      HasDerivAt (fun v => f v a) (df u a) u) :
+    HasDerivAt (fun u => ∫ t in (0:ℝ)..T, f u t)
+      (∫ t in (0:ℝ)..T, df k t) k := by
+  obtain ⟨ε, hε, hsub⟩ := Metric.mem_nhds_iff.mp hs
+  have hbound' : ∀ᵐ a ∂(volume.restrict (Ioc 0 T)), ∀ u ∈ Metric.ball k ε, ‖df u a‖ ≤ b a :=
+    hbound.mono (fun a ha u hu => ha u (hsub hu))
+  have hd' : ∀ᵐ a ∂(volume.restrict (Ioc 0 T)), ∀ u ∈ Metric.ball k ε,
+      HasDerivAt (fun v => f v a) (df u a) u :=
+    hd.mono (fun a ha u hu => ha u (hsub hu))
+  have h := (hasDerivAt_integral_of_dominated_loc_of_deriv_le
+    (𝕜 := ℝ) (F := f) (F' := df) hε hm hi hdm hbound' hb hd').2
+  simpa only [intervalIntegral.integral_of_le hT] using h
+
+-- The derivative estimate required in the concrete resonance theorem.
+theorem phase_derivative_bound (g dg : ℝ → ℝ → ℝ) (k T A B : ℝ)
+    (hk : 1 ≤ k) (hT : 0 ≤ T)
+    (hi : IntervalIntegrable (fun t => frequencyDerivative (g t) (dg t) k) volume 0 T)
+    (hg : ∀ t ∈ Icc 0 T, |g t k⁻¹| ≤ A)
+    (hd : ∀ t ∈ Icc 0 T, |dg t k⁻¹| ≤ B) :
+    |(∫ t in (0:ℝ)..T, frequencyDerivative (g t) (dg t) k)-T| ≤ ((A+B)/k^2)*T := by
+  have h := period_integral_error (fun t => frequencyDerivative (g t) (dg t) k)
+    T 1 ((A+B)/k^2) hT hi (fun t ht => frequency_derivative_bound (g t) (dg t) k A B hk (hg t ht) (hd t ht))
+  simpa only [mul_one] using h
+
+theorem phase_slope_from_error (d T e : ℝ) (hT : 0 ≤ T)
+    (he : e ≤ T/2) (hd : |d-T| ≤ e) : T/2 ≤ d ∧ d ≤ 2*T := by
+  have h := abs_le.mp hd
+  constructor <;> linarith
+
+end FHTPhaseSymbol
+
+#print axioms FHTPhaseSymbol.diagonal_factorization
+#print axioms FHTPhaseSymbol.frequency_hasDeriv
+#print axioms FHTPhaseSymbol.frequency_derivative_bound
+#print axioms FHTPhaseSymbol.period_integral_error
+#print axioms FHTPhaseSymbol.period_hasDeriv
+#print axioms FHTPhaseSymbol.phase_derivative_bound
+#print axioms FHTPhaseSymbol.phase_slope_from_error
+
+namespace FHTPhaseAssembly
+open MeasureTheory Set
+
+-- Derive the large momentum slope regime, with an explicit threshold.
+theorem slope_on_shell (g dg : ℝ → ℝ → ℝ) (K T A B : ℝ)
+    (hK : 1 ≤ K) (hT : 0 < T) (hAB : A+B ≤ K^2/2)
+    (hi : ∀ k ∈ Icc K (2*K), IntervalIntegrable
+      (fun t => FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) volume 0 T)
+    (hg : ∀ k ∈ Icc K (2*K), ∀ t ∈ Icc 0 T, |g t k⁻¹| ≤ A)
+    (hd : ∀ k ∈ Icc K (2*K), ∀ t ∈ Icc 0 T, |dg t k⁻¹| ≤ B) :
+    ∀ k ∈ Icc K (2*K),
+      T/2 ≤ (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) ∧
+      (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) ≤ 2*T := by
+  intro k hk
+  have hk1 : 1 ≤ k := hK.trans hk.1
+  have hk0 : 0 < k := by linarith
+  have hK0 : 0 ≤ K := by linarith
+  have hs : K^2 ≤ k^2 := by nlinarith [mul_nonneg (sub_nonneg.mpr hk.1) (show 0 ≤ k+K by linarith)]
+  have hratio : (A+B)/k^2 ≤ 1/2 := by
+    apply (div_le_iff₀ (sq_pos_of_ne_zero hk0.ne')).2
+    linarith
+  have he := FHTPhaseSymbol.phase_derivative_bound g dg k T A B hk1 hT.le
+    (hi k hk) (hg k hk) (hd k hk)
+  apply FHTPhaseSymbol.phase_slope_from_error _ T (((A+B)/k^2)*T) hT.le _ he
+  calc
+    _ ≤ (1/2)*T := mul_le_mul_of_nonneg_right hratio hT.le
+    _ = T/2 := by ring
+
+-- The resonance set is measurable even if the phase is only continuous
+-- on the momentum shell, rather than on the entire real line.
+theorem resonance_measurable (phi : ℝ → ℝ) (K eta : ℝ)
+    (hc : ContinuousOn phi (Icc K (2*K))) :
+    MeasurableSet {k : ℝ | k ∈ Icc K (2*K) ∧ |Real.sin (phi k)| ≤ eta} := by
+  have hf : ContinuousOn (fun k => |Real.sin (phi k)|) (Icc K (2*K)) :=
+    (Real.continuous_sin.comp_continuousOn hc).abs
+  have hclosed : IsClosed ((Icc K (2*K)) ∩ (fun k => |Real.sin (phi k)|) ⁻¹' Iic eta) :=
+    isClosed_Icc.inter_preimage hf isClosed_Iic
+  exact hclosed.measurableSet
+
+-- Direct composition of the reciprocal-symbol estimate with the actual
+-- three-dimensional resonance bound. The derivative identification is
+-- still an explicit premise (period_hasDeriv supplies it under domination).
+theorem resonance_from_symbol (g dg : ℝ → ℝ → ℝ) (K T A B eta : ℝ)
+    (hK : 1 ≤ K) (hT : 0 < T) (hAB : A+B ≤ K^2/2)
+    (he : 0 ≤ eta) (he1 : eta ≤ 1/2)
+    (hc : ContinuousOn (fun k => ∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequency (g t) k) (Icc K (2*K)))
+    (hder : ∀ k ∈ Ioo K (2*K), HasDerivAt
+      (fun u => ∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequency (g t) u)
+      (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) k)
+    (hi : ∀ k ∈ Icc K (2*K), IntervalIntegrable
+      (fun t => FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) volume 0 T)
+    (hg : ∀ k ∈ Icc K (2*K), ∀ t ∈ Icc 0 T, |g t k⁻¹| ≤ A)
+    (hd : ∀ k ∈ Icc K (2*K), ∀ t ∈ Icc 0 T, |dg t k⁻¹| ≤ B) :
+    (volume : Measure FHTRadial.Momentum3).real
+      {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (∫ t in (0:ℝ)..T,
+        FHTPhaseSymbol.frequency (g t) ‖x‖)| ≤ eta} ≤
+      3*(volume : Measure FHTRadial.Momentum3).real (Metric.ball 0 1) *
+        ((2*K)^2 * ((2*T*K/Real.pi+3)*(16*eta/T))) := by
+  have hs := slope_on_shell g dg K T A B hK hT hAB hi hg hd
+  exact FHTConcreteShell.resonance_volume_shell
+    (fun k => ∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequency (g t) k)
+    (fun k => ∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k)
+    K T eta (by linarith) hT he he1 hc hder
+    (fun k hk => (hs k ⟨hk.1.le, hk.2.le⟩).1)
+    (fun k hk => (hs k ⟨hk.1.le, hk.2.le⟩).2)
+    (resonance_measurable _ K eta hc)
+
+end FHTPhaseAssembly
+
+#print axioms FHTPhaseAssembly.slope_on_shell
+#print axioms FHTPhaseAssembly.resonance_measurable
+#print axioms FHTPhaseAssembly.resonance_from_symbol
+
+namespace FHTTwoTime
+open MeasureTheory
+open scoped FourierTransform
+variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
+  [FiniteDimensional ℝ V] [MeasurableSpace V] [BorelSpace V]
+
+-- Polynomially growing two-time amplitudes preserve every momentum moment.
+-- Applies entrywise to differentiated U(t) (P-Q) U(s)* once their bounds
+-- and measurability have been proved. No joint time regularity is asserted.
+theorem weighted_amplitude (f a : V → ℂ) (m : ℕ) (C : ℝ)
+    (hf : AEStronglyMeasurable f volume) (ha : AEStronglyMeasurable a volume)
+    (h : ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖))
+    (hC : 0 ≤ C) (hb : ∀ k, ‖a k‖ ≤ C*(1+‖k‖)^m) :
+    ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖a k*f k‖) := by
+  intro n
+  have hmajor : Integrable (fun k => C*((1+‖k‖)^(n+m)*‖f k‖)) :=
+    (h (n+m)).const_mul C
+  apply hmajor.mono' (((continuous_const.add continuous_norm).pow n).aestronglyMeasurable.mul (ha.mul hf).norm)
+  filter_upwards with k
+  change ‖((1+‖k‖)^n * ‖a k*f k‖ : ℝ)‖ ≤ C*((1+‖k‖)^(n+m)*‖f k‖)
+  rw [Real.norm_eq_abs, abs_of_nonneg (by positivity)]
+  calc
+    _ ≤ (1+‖k‖)^n * (‖a k‖*‖f k‖) := mul_le_mul_of_nonneg_left (norm_mul_le _ _) (by positivity)
+    _ ≤ (1+‖k‖)^n * ((C*(1+‖k‖)^m)*‖f k‖) :=
+      mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right (hb k) (norm_nonneg _)) (by positivity)
+    _ = _ := by rw [pow_add]; ring
+
+theorem amplitude_spatial_smooth (f a : V → ℂ) (m : ℕ) (C : ℝ)
+    (hf : AEStronglyMeasurable f volume) (ha : AEStronglyMeasurable a volume)
+    (h : ∀ n : ℕ, Integrable (fun k => (1+‖k‖)^n * ‖f k‖))
+    (hC : 0 ≤ C) (hb : ∀ k, ‖a k‖ ≤ C*(1+‖k‖)^m) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : V => (𝓕 (fun k => a k*f k)) (-x)) := by
+  exact FHTFourier.spatial_inverse_smooth _ (ha.mul hf) (weighted_amplitude f a m C hf ha h hC hb)
+
+end FHTTwoTime
+
+#print axioms FHTTwoTime.weighted_amplitude
+#print axioms FHTTwoTime.amplitude_spatial_smooth
+
+namespace FHTGlobalEvolution
+open Set
+open scoped NNReal
+
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
+
+-- Time translation of the verified local existence theorem.
+theorem shifted_local_exists [CompleteSpace E] (A : ℝ → E) (s : ℝ)
+    (x : E) (T : ℝ) (K : NNReal) (hT : 0 ≤ T) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (hshort : (K : ℝ)*(‖x‖+1)*T ≤ 1) :
+    ∃ U : ℝ → E, U 0 = x ∧ ∀ t ∈ Set.Icc 0 T,
+      HasDerivWithinAt U (A (s+t)*U t) (Set.Icc 0 T) t := by
+  exact FHTLocalODE.linear_local_exists (fun t => A (s+t)) x T K hT
+    (hc.comp (continuous_const.add continuous_id)) (fun t _ => hK (s+t)) hshort
+
+-- Two-sided local existence at any initial time, with explicit interval radius.
+theorem symmetric_local_exists [CompleteSpace E] (A : ℝ → E) (s : ℝ)
+    (x : E) (r : ℝ) (K : ℝ≥0) (hr : 0 < r) (hc : Continuous A)
+    (hK : ∀ t, ‖A t‖ ≤ K) (hshort : (K : ℝ)*(‖x‖+1)*r ≤ 1) :
+    ∃ U : ℝ → E, U s = x ∧ ∀ t ∈ Ioo (s-r) (s+r),
+      HasDerivAt U (A t*U t) t := by
+  let t0 : Icc (s-r) (s+r) := ⟨s, by constructor <;> linarith⟩
+  let L : ℝ≥0 := K*(‖x‖₊+1)
+  have hL : (L : ℝ) = (K : ℝ)*(‖x‖+1) := by simp [L]
+  have hp : IsPicardLindelof (fun t y => A t*y) t0 x 1 0 L K := by
+    constructor
+    · intro t ht
+      apply LipschitzOnWith.of_dist_le_mul
+      intro y _ z _
+      simp only [dist_eq_norm, ← mul_sub]
+      exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (hK t) (norm_nonneg _))
+    · intro y _
+      exact (hc.mul continuous_const).continuousOn
+    · intro t ht y hy
+      have hy' : ‖y-x‖ ≤ 1 := by simpa [Metric.mem_closedBall, dist_eq_norm] using hy
+      have hyn : ‖y‖ ≤ ‖x‖+1 := by
+        calc
+          ‖y‖ = ‖(y-x)+x‖ := by rw [sub_add_cancel]
+          _ ≤ ‖y-x‖+‖x‖ := norm_add_le _ _
+          _ ≤ _ := by linarith
+      rw [hL]
+      exact (norm_mul_le _ _).trans (mul_le_mul (hK t) hyn (norm_nonneg _) K.coe_nonneg)
+    · change (L : ℝ) * max (s+r-s) (s-(s-r)) ≤ 1-0
+      have h1 : s+r-s = r := by ring
+      have h2 : s-(s-r) = r := by ring
+      simpa only [h1, h2, max_self, sub_zero, hL] using hshort
+  obtain ⟨U, hu, hd⟩ := hp.exists_eq_forall_mem_Icc_hasDerivWithinAt₀
+  refine ⟨U, hu, ?_⟩
+  intro t ht
+  exact (hd t ⟨ht.1.le, ht.2.le⟩).hasDerivAt (Icc_mem_nhds ht.1 ht.2)
+
+-- Construct the two-time evolution from a fundamental solution and its inverse.
+def propagator (U V : ℝ → E) (t s : ℝ) : E := U t * V s
+
+theorem propagator_initial (U V : ℝ → E)
+    (hr : ∀ t, U t * V t = 1) (s : ℝ) : propagator U V s s = 1 := hr s
+
+theorem propagator_composition (U V : ℝ → E)
+    (hl : ∀ t, V t * U t = 1) (t r s : ℝ) :
+    propagator U V t r * propagator U V r s = propagator U V t s := by
+  unfold propagator
+  calc
+    (U t * V r) * (U r * V s) = U t * (V r * U r) * V s := by noncomm_ring
+    _ = U t * V s := by rw [hl r, mul_one]
+
+theorem propagator_derivative (A U V : ℝ → E)
+    (hU : ∀ t, HasDerivAt U (A t * U t) t) (t s : ℝ) :
+    HasDerivAt (fun r => propagator U V r s) (A t * propagator U V t s) t := by
+  unfold propagator
+  simpa only [mul_assoc] using (hU t).mul_const (V s)
+
+-- A skew-adjoint generator conserves the inner product, represented by
+-- a differentiable adjoint curve. No adjoint differentiability is hidden.
+theorem adjoint_conservation (A U W : ℝ → E)
+    (hU : ∀ t, HasDerivAt U (A t * U t) t)
+    (hW : ∀ t, HasDerivAt W (-(W t * A t)) t)
+    (s : ℝ) (h0 : W s * U s = 1) (t : ℝ) : W t * U t = 1 := by
+  rw [FHTEvolution.inverse_product_constant A U W hU hW s t, h0]
+
+-- Periodicity of the two-time propagator follows from the monodromy law.
+theorem propagator_periodic (U V : ℝ → E) (C D : E) (T : ℝ)
+    (hU : ∀ t, U (t+T) = U t*C) (hV : ∀ t, V (t+T) = D*V t)
+    (hCD : C*D = 1) (t s : ℝ) :
+    propagator U V (t+T) (s+T) = propagator U V t s := by
+  unfold propagator
+  rw [hU, hV]
+  calc
+    (U t*C)*(D*V s) = U t*(C*D)*V s := by noncomm_ring
+    _ = U t*V s := by rw [hCD, mul_one]
+
+end FHTGlobalEvolution
+
+#print axioms FHTGlobalEvolution.shifted_local_exists
+#print axioms FHTGlobalEvolution.symmetric_local_exists
+#print axioms FHTGlobalEvolution.propagator_initial
+#print axioms FHTGlobalEvolution.propagator_composition
+#print axioms FHTGlobalEvolution.propagator_derivative
+#print axioms FHTGlobalEvolution.adjoint_conservation
+#print axioms FHTGlobalEvolution.propagator_periodic
