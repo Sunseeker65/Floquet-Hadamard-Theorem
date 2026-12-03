@@ -14571,3 +14571,219 @@ end FHTNManifold
 #print axioms FHTNManifold.local_frame_inverse_smooth
 #print axioms FHTNManifold.axis_holonomy
 #print axioms FHTNManifold.spin_holonomy_injective
+
+/- N1 final geometric bridge: native quotient topology, actual total space,
+   and the smooth difference kernel in the external Hom bundle. -/
+namespace FHTNGeometry
+open FHTNTorusCover FHTNTorusLattice FHTNTorusFourier FHTNBundle FHTNManifold
+open FHTLCompletion FHTNSpacetime Set Filter Topology
+open scoped Manifold ContDiff Topology
+local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
+
+abbrev IZ := modelWithCornersSelf ℝ Z
+abbrev IF := modelWithCornersSelf ℝ Fibre
+abbrev IE := (modelWithCornersSelf ℝ ℝ).prod IZ
+abbrev IP := IE.prod IE
+abbrev PairBase := BaseEvent × BaseEvent
+abbrev KernelFibre := FHTNKernel.S → FHTNKernel.S → ℂ
+abbrev IK := modelWithCornersSelf ℝ KernelFibre
+abbrev KernelBundle := Bundle.Trivial PairBase KernelFibre
+abbrev KernelTotal := Bundle.TotalSpace KernelFibre KernelBundle
+
+def totalHomeomorph (θ : Shift) : SpinBundle θ ≃ₜ Total :=
+  (spinHomeomorph θ).trans (Bundle.Trivial.homeomorphProd Torus Fibre).symm
+
+theorem totalHomeomorph_eq (θ : Shift) (a : SpinBundle θ) :
+    totalHomeomorph θ a = totalEquiv θ a := rfl
+
+theorem total_manifold : IsManifold (IZ.prod IF) SmoothOrder Total := by infer_instance
+
+theorem pair_manifold : IsManifold IP SmoothOrder PairBase := by infer_instance
+
+theorem hom_bundle_manifold : IsManifold (IP.prod IK) SmoothOrder KernelTotal := by infer_instance
+
+-- Smoothness of actual torus charts, using the already verified native atlas.
+theorem chart_smooth (x : Torus) :
+    ContMDiffAt IZ IZ SmoothOrder (fun y : Torus => chartAt Z x y) x := by
+  have h : ContMDiffOn IZ IZ SmoothOrder (chartAt Z x) (chartAt Z x).source := contMDiffOn_chart
+  exact h.contMDiffAt ((chartAt Z x).open_source.mem_nhds (mem_chart_source Z x))
+
+theorem chart_right_inverse (x y : Torus) (hy : y ∈ (chartAt Z x).source) :
+    q (chartAt Z x y) = y := by
+  change y ∈ (coverChart (preferred x)).target at hy
+  change q ((coverChart (preferred x)).symm y) = y
+  rw [← coverChart_apply (preferred x)]
+  exact (coverChart (preferred x)).right_inv hy
+
+-- Euclidean covering map is smooth into the actual torus manifold.
+theorem q_smooth : ContMDiff IZ IZ SmoothOrder q := by
+  intro z
+  let a : Z := fun i => z i - 1/2
+  have hz : z ∈ (coverChart a).source := by
+    rw [coverChart_source]
+    intro i
+    dsimp [a]
+    constructor <;> linarith
+  have hm : (coverChart a).symm ∈ IsManifold.maximalAtlas IZ SmoothOrder Torus := by
+    apply IsManifold.subset_maximalAtlas
+    exact ⟨a,rfl⟩
+  have hs : ContMDiffAt IZ IZ SmoothOrder (coverChart a) z :=
+    contMDiffAt_symm_of_mem_maximalAtlas hm hz
+  exact hs.congr_of_eventuallyEq (Filter.Eventually.of_forall (fun w => (coverChart_apply a w).symm))
+
+-- The map from the covering spin frame to the genuine Mathlib total space.
+def totalLift (θ : Shift) (a : Z × Fibre) : Total :=
+  totalHomeomorph θ (Quotient.mk _ a)
+
+theorem totalLift_coordinates (θ : Shift) (a : Z × Fibre) :
+    totalLift θ a = ⟨q a.1,twist θ (-a.1) • a.2⟩ := by
+  rw [totalLift,totalHomeomorph_eq]
+  exact totalEquiv_mk θ a.1 a.2
+
+theorem totalLift_smooth (θ : Shift) :
+    ContMDiff (modelWithCornersSelf ℝ (Z × Fibre)) (IZ.prod IF) SmoothOrder (totalLift θ) := by
+  intro a
+  have he : totalLift θ a ∈ (Bundle.Trivial.trivialization Torus Fibre).source := by
+    simp [Bundle.Trivial.trivialization]
+  apply (Bundle.Trivialization.contMDiffAt_iff (e := Bundle.Trivial.trivialization Torus Fibre) he).2
+  constructor
+  · have h : (fun b : Z × Fibre => (totalLift θ b).proj) = fun b => q b.1 := by
+      funext b; rw [totalLift_coordinates]
+    rw [h]
+    exact (q_smooth.comp (contDiff_fst.contMDiff)).contMDiffAt
+  · have h : (fun b : Z × Fibre => ((Bundle.Trivial.trivialization Torus Fibre) (totalLift θ b)).2) =
+        fun b => twist θ (-b.1) • b.2 := by
+      funext b; rw [totalLift_coordinates]; rfl
+    rw [h]
+    exact (fibreGauge_smooth θ).contMDiff.contMDiffAt
+
+-- Matrix coordinates represent the complex-linear map from the second fibre
+-- to the first. No pointwise assertion about the singular full covariance.
+def kernelMatrix {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (p : PairBase) : KernelFibre :=
+  fun i j => descendedKernel G θ l i j p
+
+def kernelSection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (p : PairBase) : KernelTotal := ⟨p,kernelMatrix G θ l p⟩
+
+theorem kernelSection_base {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (p : PairBase) : (kernelSection G θ l p).proj = p := rfl
+
+def pairProjection (p : Event × Event) : PairBase := ((p.1.1,q p.1.2),(p.2.1,q p.2.2))
+def pairLift (p : PairBase) (w : PairBase) : Event × Event :=
+  ((w.1.1,chartAt Z p.1.2 w.1.2),(w.2.1,chartAt Z p.2.2 w.2.2))
+
+theorem pairLift_smooth (p : PairBase) :
+    ContMDiffAt IP (modelWithCornersSelf ℝ (Event × Event)) SmoothOrder (pairLift p) p := by
+  have h1 : ContMDiffAt IP IZ SmoothOrder (fun w : PairBase => w.1.2) p :=
+    contMDiffAt_fst.snd
+  have h2 : ContMDiffAt IP IZ SmoothOrder (fun w : PairBase => w.2.2) p :=
+    contMDiffAt_snd.snd
+  have ht1 : ContMDiffAt IP (modelWithCornersSelf ℝ ℝ) SmoothOrder (fun w : PairBase => w.1.1) p :=
+    contMDiffAt_fst.fst
+  have ht2 : ContMDiffAt IP (modelWithCornersSelf ℝ ℝ) SmoothOrder (fun w : PairBase => w.2.1) p :=
+    contMDiffAt_snd.fst
+  unfold pairLift
+  exact (ht1.prodMk_space ((chart_smooth p.1.2).comp p h1)).prodMk_space
+    (ht2.prodMk_space ((chart_smooth p.2.2).comp p h2))
+
+theorem pairLift_right_inverse (p : PairBase) :
+    (fun w => pairProjection (pairLift p w)) =ᶠ[𝓝 p] id := by
+  have h1 : ∀ᶠ w in 𝓝 p, w.1.2 ∈ (chartAt Z p.1.2).source :=
+    ((chartAt Z p.1.2).open_source.preimage (continuous_snd.comp continuous_fst)).mem_nhds (mem_chart_source Z p.1.2)
+  have h2 : ∀ᶠ w in 𝓝 p, w.2.2 ∈ (chartAt Z p.2.2).source :=
+    ((chartAt Z p.2.2).open_source.preimage (continuous_snd.comp continuous_snd)).mem_nhds (mem_chart_source Z p.2.2)
+  filter_upwards [h1,h2] with w hw1 hw2
+  exact Prod.ext (Prod.ext rfl (chart_right_inverse p.1.2 w.1.2 hw1))
+    (Prod.ext rfl (chart_right_inverse p.2.2 w.2.2 hw2))
+
+theorem kernelMatrix_lift_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
+    ContDiff ℝ SmoothOrder (fun p : Event × Event => kernelMatrix G θ l (pairProjection p)) := by
+  apply contDiff_pi.mpr
+  intro i
+  apply contDiff_pi.mpr
+  intro j
+  exact descended_smooth_lift G θ hθ l hl hR hM hT hp i j
+
+theorem kernelMatrix_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
+    ContMDiff IP IK SmoothOrder (kernelMatrix G θ l) := by
+  intro p
+  have hs := (kernelMatrix_lift_smooth G θ hθ l hl hR hM hT hp).contMDiff
+  have hc : ContMDiffAt IP IK SmoothOrder (fun w => kernelMatrix G θ l (pairProjection (pairLift p w))) p :=
+    hs.contMDiffAt.comp p (pairLift_smooth p)
+  apply hc.congr_of_eventuallyEq
+  filter_upwards [pairLift_right_inverse p] with w hw
+  exact congrArg (kernelMatrix G θ l) hw.symm
+
+theorem kernelSection_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
+    ContMDiff IP (IP.prod IK) SmoothOrder (kernelSection G θ l) := by
+  intro p
+  have he : kernelSection G θ l p ∈ (Bundle.Trivial.trivialization PairBase KernelFibre).source := by
+    simp [Bundle.Trivial.trivialization]
+  apply (Bundle.Trivialization.contMDiffAt_iff (e := Bundle.Trivial.trivialization PairBase KernelFibre) he).2
+  exact ⟨contMDiffAt_id,(kernelMatrix_smooth G θ hθ l hl hR hM hT hp).contMDiffAt⟩
+
+-- The geometric section agrees with the physical kernel in the flat frame.
+theorem kernelSection_flat_frame {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (p : Event × Event) (i j : FHTNKernel.S) :
+    (kernelSection G θ l (pairProjection p)).snd i j =
+      twist θ (p.2.2-p.1.2)*normalizedKernel G θ l i j p :=
+  descended_pullback G θ hθ l hl hR hM hT hp i j p
+
+-- Actual fibrewise linear action; matrix coordinates carry the external Hom.
+def kernelAction (A : KernelFibre) : Fibre →ₗ[ℂ] Fibre := Matrix.mulVecLin A
+
+theorem kernelAction_entry (A : KernelFibre) (v : Fibre) (i : FHTNKernel.S) :
+    kernelAction A v i = ∑ j : FHTNKernel.S, A i j * v j := rfl
+
+-- Independence of flat lifts, in the two physical spin frames.
+theorem kernel_flat_deck {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (p : Event × Event) (a b : Mode) (v : Fibre) :
+    kernelAction (fun i j => normalizedKernel G θ l i j
+      ((p.1.1,p.1.2+lattice a),(p.2.1,p.2.2+lattice b))) (holonomy θ b • v) =
+      holonomy θ a • kernelAction (fun i j => normalizedKernel G θ l i j p) v := by
+  have hh : holonomy θ (-b)*holonomy θ b=1 := by
+    rw [← holonomy_add,neg_add_cancel]
+    change twist θ (lattice (0:Mode))=1
+    have hz : lattice (0:Mode)=0 := by funext j; simp [lattice]
+    rw [hz,twist_zero]
+  funext i
+  simp only [kernelAction_entry,Pi.smul_apply,smul_eq_mul]
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [normalizedKernel_deck G θ hθ l hl hR hM hT hp i j p a b]
+  calc
+    _ = (holonomy θ (-b)*holonomy θ b)*(holonomy θ a*(normalizedKernel G θ l i j p*v j)) := by ring
+    _ = _ := by rw [hh,one_mul]
+
+end FHTNGeometry
+
+#print axioms FHTNGeometry.totalHomeomorph_eq
+#print axioms FHTNGeometry.total_manifold
+#print axioms FHTNGeometry.pair_manifold
+#print axioms FHTNGeometry.hom_bundle_manifold
+#print axioms FHTNGeometry.chart_smooth
+#print axioms FHTNGeometry.chart_right_inverse
+#print axioms FHTNGeometry.q_smooth
+#print axioms FHTNGeometry.totalLift_coordinates
+#print axioms FHTNGeometry.totalLift_smooth
+#print axioms FHTNGeometry.kernelSection_base
+#print axioms FHTNGeometry.pairLift_smooth
+#print axioms FHTNGeometry.pairLift_right_inverse
+#print axioms FHTNGeometry.kernelMatrix_lift_smooth
+#print axioms FHTNGeometry.kernelMatrix_smooth
+#print axioms FHTNGeometry.kernelSection_smooth
+#print axioms FHTNGeometry.kernelSection_flat_frame
+#print axioms FHTNGeometry.kernelAction_entry
+#print axioms FHTNGeometry.kernel_flat_deck
