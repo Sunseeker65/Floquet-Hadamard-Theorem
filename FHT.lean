@@ -14409,7 +14409,7 @@ theorem spinEquiv_inverse_continuous (θ : Shift) : Continuous (spinEquiv θ).sy
     simp only [Function.comp_apply, Equiv.apply_symm_apply]
     rfl
   rw [h]
-  exact continuous_quotient_mk
+  exact continuous_quotient_mk' (s := SpinSetoid θ)
 
 def spinHomeomorph (θ : Shift) : SpinBundle θ ≃ₜ Torus × Fibre where
   toEquiv := spinEquiv θ
@@ -14549,7 +14549,7 @@ theorem spin_holonomy_injective : Function.Injective (fun b : Fin 3 → Bool => 
   have hj := congrFun h (axisMode j)
   change holonomy (spinShift b) (axisMode j) = holonomy (spinShift c) (axisMode j) at hj
   rw [axis_holonomy,axis_holonomy] at hj
-  cases hb : b j <;> cases hc : c j <;> simp_all
+  cases hb : b j <;> cases hc : c j <;> simp_all <;> norm_num at hj
 
 end FHTNManifold
 
