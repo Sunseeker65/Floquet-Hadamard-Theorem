@@ -14403,13 +14403,13 @@ theorem spinEquiv_continuous (θ : Shift) : Continuous (spinEquiv θ) := by
 
 theorem spinEquiv_inverse_continuous (θ : Shift) : Continuous (spinEquiv θ).symm := by
   apply (gauge_openQuotient θ).continuous_comp_iff.mp
-  have h : (spinEquiv θ).symm ∘ fibreGauge θ = (Quotient.mk' : Z × Fibre → SpinBundle θ) := by
+  have h : (spinEquiv θ).symm ∘ fibreGauge θ = (Quotient.mk (SpinSetoid θ) : Z × Fibre → SpinBundle θ) := by
     funext a
     apply (spinEquiv θ).injective
     simp only [Function.comp_apply, Equiv.apply_symm_apply]
     rfl
   rw [h]
-  exact continuous_quotient_mk'
+  exact continuous_quotient_mk
 
 def spinHomeomorph (θ : Shift) : SpinBundle θ ≃ₜ Torus × Fibre where
   toEquiv := spinEquiv θ
@@ -14430,7 +14430,7 @@ theorem coverChart_apply (a z : Z) : coverChart a z = q z := by
 theorem coverChart_source (a : Z) : (coverChart a).source =
     {z | ∀ i, a i < z i ∧ z i < a i+1} := by
   ext z
-  simp [coverChart,OpenPartialHomeomorph.pi_source,AddCircle.openPartialHomeomorphCoe_source,Set.mem_pi]
+  simp [coverChart,AddCircle.openPartialHomeomorphCoe_source,Set.mem_pi]
 
 theorem coverChart_cover (x : Torus) : ∃ a : Z, x ∈ (coverChart a).target := by
   let z := representative x
@@ -14547,6 +14547,7 @@ theorem spin_holonomy_injective : Function.Injective (fun b : Fin 3 → Bool => 
   intro b c h
   funext j
   have hj := congrFun h (axisMode j)
+  change holonomy (spinShift b) (axisMode j) = holonomy (spinShift c) (axisMode j) at hj
   rw [axis_holonomy,axis_holonomy] at hj
   cases hb : b j <;> cases hc : c j <;> simp_all
 
