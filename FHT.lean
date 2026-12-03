@@ -13273,7 +13273,7 @@ def circleChar (n : ℤ) : C(AddCircle (1:ℝ), ℂ) := by
 
 theorem circleChar_lift (n : ℤ) (t : ℝ) : circleChar n (t : AddCircle (1:ℝ)) =
     Complex.exp (2*(Real.pi:ℂ)*Complex.I*(n:ℂ)*(t:ℂ)) := by
-  simp [circleChar, fourier_coe_apply]
+  simp [circleChar]
 
 def torusChar (m : Mode) (x : Torus) : ℂ := ∏ i : Fin 3, circleChar (m i) (x i)
 def twist (θ : Shift) (z : Z) : ℂ := Complex.exp (Complex.I * (↑(2*Real.pi*(∑ i : Fin 3, θ i*z i)) : ℂ))
@@ -13686,7 +13686,8 @@ def D (j : Fin 3) (f : Torus → ℂ) (x : Torus) : ℂ :=
 theorem D_lift (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) (z : Z) :
     D j f (q z)=fderiv ℝ (fun w : Z => f (q w)) z (axis j) := by
   have ht : HasDerivAt (fun t : ℝ => z+t • axis j) (axis j) 0 := by
-    exact ((hasDerivAt_const (0:ℝ) z).add ((hasDerivAt_id (0:ℝ)).smul_const (axis j)))
+    simpa only [zero_add, one_smul, id_eq, Pi.add_apply] using
+      ((hasDerivAt_const (0:ℝ) z).add ((hasDerivAt_id (0:ℝ)).smul_const (axis j)))
   have hfz : HasFDerivAt (fun w : Z => f (q w)) (fderiv ℝ (fun w : Z => f (q w)) z) (z+(0:ℝ) • axis j) := by
     rw [zero_smul,add_zero]
     exact (hf.differentiable (by simp) z).hasFDerivAt
@@ -13708,7 +13709,8 @@ theorem D_translate (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) (x : Tor
   let z := representative x
   have hz : q z=x := q_representative x
   have ht : HasDerivAt (fun u : ℝ => z+u • axis j) (axis j) t := by
-    exact ((hasDerivAt_const t z).add ((hasDerivAt_id t).smul_const (axis j)))
+    simpa only [zero_add, one_smul, id_eq, Pi.add_apply] using
+      ((hasDerivAt_const t z).add ((hasDerivAt_id t).smul_const (axis j)))
   have h := (hf.differentiable (by simp) (z+t • axis j)).hasFDerivAt.comp_hasDerivAt t ht
   have he : (fun u : ℝ => f (x+q (u • axis j))) = (fun u : ℝ => f (q (z+u • axis j))) := by
     funext u
@@ -13927,9 +13929,7 @@ theorem char_orthogonal (m n : Mode) :
   rw [char_integral]
   have he : -n+m=0 ↔ m=n := by
     rw [add_comm,← sub_eq_add_neg,sub_eq_zero]
-  by_cases h : m=n
-  · simp [h, he.mpr h]
-  · simp [h, fun hz => h (he.mp hz)]
+  simp only [he]
 
 def series (a : Mode → ℂ) (x : Torus) : ℂ := ∑' m : Mode, torusChar m x*a m
 
@@ -14082,7 +14082,7 @@ theorem mat4_decompose (A : Mat4) : A=∑ i : S,∑ j : S,A i j • unit4 i j :=
   ext a b
   simp only [unit4,Matrix.sum_apply,Matrix.smul_apply,smul_eq_mul]
   simp_rw [mul_ite,mul_one,mul_zero,ite_and]
-  simp [Finset.sum_ite_eq']
+  simp
 
 theorem mat4_bound (A : Mat4) : ‖A‖≤∑ i : S,∑ j : S,‖A i j‖*‖unit4 i j‖ := by
   calc
