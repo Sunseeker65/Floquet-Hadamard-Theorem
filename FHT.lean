@@ -10804,7 +10804,7 @@ theorem length_derivative (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (c l : ℝ)
   have hi := (hasDerivAt_inv hl).const_mul c
   have hh := (h.hasDerivAt.comp l hi).neg
   have he : (l^2)⁻¹ = l⁻¹^2 := by field_simp [hl]
-  convert hh using 1 <;> (simp only [lengthPhase,lengthDerivative,momentum,Function.comp_apply,he] <;> ring)
+  convert hh using 1 <;> (simp only [lengthDerivative,momentum,he] <;> ring)
 
 theorem length_derivative_bounds (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (a c l : ℝ)
     (ha : 0<a) (hc : 0<c) (hT : 0<T) (hl : l ∈ Icc a (2*a))
@@ -10940,7 +10940,7 @@ theorem embed_one : embed (1 : Mat2)=1 := by
   intro i j
   rcases i with ⟨a,b⟩
   rcases j with ⟨c,d⟩
-  fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;> simp [embed,Matrix.one_apply]
+  fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;> simp [embed]
 
 theorem embed_mul (A B : Mat2) : embed (A*B)=embed A*embed B := by
   apply Matrix.ext
@@ -10953,9 +10953,9 @@ theorem embed_mul (A B : Mat2) : embed (A*B)=embed A*embed B := by
 theorem embed_star (A : Mat2) : embed (star A)=star (embed A) := by
   apply Matrix.ext
   intro i j
-  by_cases h : i.1=j.1
-  · simp [embed,Matrix.star_apply,h,h.symm]
-  · simp [embed,Matrix.star_apply,h,Ne.symm h]
+  rcases i with ⟨a,b⟩
+  rcases j with ⟨c,d⟩
+  fin_cases a <;> fin_cases c <;> simp [embed,Matrix.star_apply]
 
 theorem embed_injective : Function.Injective embed := by
   intro A B h
@@ -10984,8 +10984,8 @@ theorem pauli_square (a b c : ℝ) : pauli a b c * pauli a b c =
   apply Matrix.ext
   intro i j
   fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
-    simp [pauli, Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply, Matrix.smul_apply,
-      Complex.mul_re, Complex.mul_im, Complex.add_re, Complex.add_im] <;> ring
+    simp [pauli, Matrix.mul_apply, Fin.sum_univ_two, Matrix.smul_apply,
+      pow_two, Complex.mul_re, Complex.mul_im, Complex.add_re, Complex.add_im] <;> ring
 
 theorem alpha_square (a b c : ℝ) : alpha a b c * alpha a b c =
     ((a^2+b^2+c^2 : ℝ):ℂ) • (1 : Mat4) := by
@@ -11012,7 +11012,7 @@ theorem alpha_beta (a b c : ℝ) : alpha a b c * beta + beta * alpha a b c=0 := 
   rcases i with ⟨u,v⟩
   rcases j with ⟨w,z⟩
   fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
-    simp [alpha,beta,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,pauli] <;> ring
+    simp [alpha,beta,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,pauli]
 
 theorem alpha_hermitian (a b c : ℝ) : star (alpha a b c)=alpha a b c := by
   apply Matrix.ext
@@ -11161,7 +11161,7 @@ theorem radial_one : radial (1 : Mat2)=1 := by
   intro i j
   rcases i with ⟨a,b⟩
   rcases j with ⟨c,d⟩
-  fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;> simp [radial,Matrix.one_apply]
+  fin_cases a <;> fin_cases b <;> fin_cases c <;> fin_cases d <;> simp [radial]
 
 theorem radial_mul (A B : Mat2) : radial (A*B)=radial A*radial B := by
   apply Matrix.ext
@@ -11174,9 +11174,9 @@ theorem radial_mul (A B : Mat2) : radial (A*B)=radial A*radial B := by
 theorem radial_star (A : Mat2) : radial (star A)=star (radial A) := by
   apply Matrix.ext
   intro i j
-  by_cases h : i.2=j.2
-  · simp [radial,Matrix.star_apply,h,h.symm]
-  · simp [radial,Matrix.star_apply,h,Ne.symm h]
+  rcases i with ⟨a,b⟩
+  rcases j with ⟨c,d⟩
+  fin_cases b <;> fin_cases d <;> simp [radial,Matrix.star_apply]
 
 theorem radial_add (A B : Mat2) : radial (A+B)=radial A+radial B := by
   apply Matrix.ext
@@ -11209,7 +11209,7 @@ theorem had_square : had*had=1 := by
   apply Matrix.ext
   intro i j
   fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
-    simp [had,Matrix.mul_apply,Fin.sum_univ_two,Matrix.one_apply,Complex.mul_re,
+    simp [had,Matrix.mul_apply,Fin.sum_univ_two,Complex.mul_re,
       Complex.mul_im,Complex.add_re,Complex.add_im] <;> nlinarith [hc_sq]
 
 theorem had_z : had*pauli 0 0 1*had=pauli 1 0 0 := by
@@ -11248,7 +11248,7 @@ theorem spinChange_square (a b c : ℝ) (hn : a^2+b^2+c^2=1) :
   rcases j with ⟨w,z⟩
   fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;> apply Complex.ext <;>
     simp [spinChange,pauli,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,
-      Matrix.one_apply,Complex.mul_re,Complex.mul_im,Complex.add_re,Complex.add_im] <;>
+      Complex.mul_re,Complex.mul_im,Complex.add_re,Complex.add_im] <;>
     nlinarith [hn]
 
 theorem spinChange_x (a b c : ℝ) :
@@ -11259,8 +11259,7 @@ theorem spinChange_x (a b c : ℝ) :
   rcases j with ⟨w,z⟩
   fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
     apply Complex.ext <;> simp [spinChange,radial,alpha,pauli,Matrix.mul_apply,
-      Fintype.sum_prod_type,Fin.sum_univ_two,Complex.mul_re,Complex.mul_im,
-      Complex.add_re,Complex.add_im] <;> ring
+      Fintype.sum_prod_type,Fin.sum_univ_two,Complex.mul_re,Complex.mul_im]
 
 theorem spinChange_z (a b c : ℝ) (hn : a^2+b^2+c^2=1) :
     spinChange a b c*radial (pauli 0 0 1)*spinChange a b c=beta := by
@@ -11339,7 +11338,7 @@ theorem generator_pauli (k m : ℝ) : FHTDiracFlow.generator k m =
   intro i j
   fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
     simp [FHTDiracFlow.generator,FHTProjector.mono,pauli,Matrix.smul_apply,
-      Complex.mul_re,Complex.mul_im,Complex.add_re,Complex.add_im] <;> ring
+      Complex.mul_re,Complex.mul_im,Complex.add_re,Complex.add_im]
 
 theorem physical_generator (a b c k m : ℝ) (hn : a^2+b^2+c^2=1) :
     physical a b c (FHTDiracFlow.generator k m)=
@@ -11469,7 +11468,8 @@ theorem radial_components (x y z : ℝ) : radius x y z*dx x y z=x ∧
     radius x y z*dy x y z=y ∧ radius x y z*dz x y z=z := by
   by_cases h : radius x y z=0
   · obtain ⟨hx,hy,hz⟩ := zero_components x y z h
-    simp [h,hx,hy,hz]
+    rw [h, hx, hy, hz]
+    simp
   · simp only [dx,dy,dz,h,if_false]
     constructor
     · field_simp [h]
@@ -11481,7 +11481,7 @@ theorem alpha_scaling (k a b c : ℝ) : (k:ℂ) • alpha a b c=alpha (k*a) (k*b
   rcases i with ⟨u,v⟩
   rcases j with ⟨w,z⟩
   fin_cases u <;> fin_cases v <;> fin_cases w <;> fin_cases z <;>
-    apply Complex.ext <;> simp [alpha,pauli,Matrix.smul_apply,Complex.mul_re,Complex.mul_im] <;> ring
+    apply Complex.ext <;> simp [alpha,pauli,Matrix.smul_apply,Complex.mul_re,Complex.mul_im]
 
 def fullU {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) : Mat4 :=
   U G (dx x y z) (dy x y z) (dz x y z) (radius x y z) t s
