@@ -14373,3 +14373,200 @@ end FHTNBundle
 #print axioms FHTNBundle.deckMap_smooth
 #print axioms FHTNBundle.deckMap_inverse
 #print axioms FHTNBundle.deckMap_quotient
+
+/- N1: the actual quotient topology and the affine atlas of the flat torus. -/
+namespace FHTNManifold
+open FHTNTorusCover FHTNTorusLattice FHTNBundle Set Filter Topology
+open scoped Manifold ContDiff Topology
+local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
+
+theorem q_openQuotient : IsOpenQuotientMap q := by
+  change IsOpenQuotientMap (Pi.map (fun _ : Fin 3 => fun x : ℝ => (x : AddCircle (1:ℝ))))
+  exact IsOpenQuotientMap.piMap (fun _ => QuotientAddGroup.isOpenQuotientMap_mk)
+
+def gaugeHomeomorph (θ : Shift) : Z × Fibre ≃ₜ Z × Fibre where
+  toFun a := (a.1,twist θ (-a.1) • a.2)
+  invFun a := (a.1,ungauge θ a)
+  left_inv a := Prod.ext rfl (ungauge_gauge θ a.1 a.2)
+  right_inv a := Prod.ext rfl (gauge_ungauge θ a.1 a.2)
+  continuous_toFun := continuous_fst.prodMk (fibreGauge_smooth θ).continuous
+  continuous_invFun := continuous_fst.prodMk (ungauge_smooth θ).continuous
+
+theorem gauge_openQuotient (θ : Shift) : IsOpenQuotientMap (fibreGauge θ) := by
+  change IsOpenQuotientMap (Prod.map q id ∘ gaugeHomeomorph θ)
+  exact (q_openQuotient.prodMap IsOpenQuotientMap.id).comp (gaugeHomeomorph θ).isOpenQuotientMap
+
+-- No topology is transported by fiat: SpinBundle retains the native quotient topology.
+theorem spinEquiv_continuous (θ : Shift) : Continuous (spinEquiv θ) := by
+  change Continuous (bundleTrivialization θ)
+  exact (gauge_openQuotient θ).continuous.quotient_lift (fun _ _ h => h)
+
+theorem spinEquiv_inverse_continuous (θ : Shift) : Continuous (spinEquiv θ).symm := by
+  apply (gauge_openQuotient θ).continuous_comp_iff.mp
+  have h : (spinEquiv θ).symm ∘ fibreGauge θ = (Quotient.mk' : Z × Fibre → SpinBundle θ) := by
+    funext a
+    apply (spinEquiv θ).injective
+    simp only [Function.comp_apply, Equiv.apply_symm_apply]
+    rfl
+  rw [h]
+  exact continuous_quotient_mk'
+
+def spinHomeomorph (θ : Shift) : SpinBundle θ ≃ₜ Torus × Fibre where
+  toEquiv := spinEquiv θ
+  continuous_toFun := spinEquiv_continuous θ
+  continuous_invFun := spinEquiv_inverse_continuous θ
+
+theorem spinHomeomorph_mk (θ : Shift) (a : Z × Fibre) :
+    spinHomeomorph θ (Quotient.mk _ a) = fibreGauge θ a := rfl
+
+-- Each chart is an actual open partial homeomorphism, not a measurable section.
+def coverChart (a : Z) : OpenPartialHomeomorph Z Torus :=
+  OpenPartialHomeomorph.pi (fun i : Fin 3 => AddCircle.openPartialHomeomorphCoe (1:ℝ) (a i))
+
+theorem coverChart_apply (a z : Z) : coverChart a z = q z := by
+  funext i
+  simp [coverChart,q]
+
+theorem coverChart_source (a : Z) : (coverChart a).source =
+    {z | ∀ i, a i < z i ∧ z i < a i+1} := by
+  ext z
+  simp [coverChart,OpenPartialHomeomorph.pi_source,AddCircle.openPartialHomeomorphCoe_source,Set.mem_pi]
+
+theorem coverChart_cover (x : Torus) : ∃ a : Z, x ∈ (coverChart a).target := by
+  let z := representative x
+  let a : Z := fun i => z i - 1/2
+  have hz : z ∈ (coverChart a).source := by
+    rw [coverChart_source]
+    intro i
+    dsimp [a]
+    constructor <;> linarith
+  refine ⟨a,?_⟩
+  have h := (coverChart a).map_source hz
+  rwa [coverChart_apply,q_representative] at h
+
+noncomputable def preferred (x : Torus) : Z := Classical.choose (coverChart_cover x)
+
+instance torusCharted : ChartedSpace Z Torus where
+  atlas := Set.range (fun a : Z => (coverChart a).symm)
+  chartAt x := (coverChart (preferred x)).symm
+  mem_chart_source x := Classical.choose_spec (coverChart_cover x)
+  chart_mem_atlas x := ⟨preferred x,rfl⟩
+
+-- At every overlap point the transition is exactly one lattice translation on an open neighborhood.
+theorem overlap_translation (a b : Z) (z : Z)
+    (hz : z ∈ ((coverChart a).trans (coverChart b).symm).source) :
+    ∃ m : Mode, (fun w => (coverChart b).symm (coverChart a w)) =ᶠ[𝓝 z]
+      (fun w => w+lattice m) := by
+  have ha : z ∈ (coverChart a).source := hz.1
+  have hb : coverChart a z ∈ (coverChart b).target := hz.2
+  let v := (coverChart b).symm (coverChart a z)
+  have hv : v ∈ (coverChart b).source := (coverChart b).symm.map_source hb
+  have he : q z = q v := by
+    rw [← coverChart_apply a z, ← coverChart_apply b v]
+    exact ((coverChart b).right_inv hb).symm
+  obtain ⟨m,hm⟩ := (q_eq_iff z v).mp he
+  refine ⟨m,?_⟩
+  have hnear : ∀ᶠ w in 𝓝 z, w+lattice m ∈ (coverChart b).source := by
+    have hh : Continuous (fun w : Z => w+lattice m) := continuous_id.add continuous_const
+    apply ((coverChart b).open_source.preimage hh).mem_nhds
+    change z+lattice m ∈ (coverChart b).source
+    rwa [← hm]
+  filter_upwards [hnear] with w hw
+  have hq : q w = q (w+lattice m) := (q_eq_iff _ _).mpr ⟨m,rfl⟩
+  calc
+    (coverChart b).symm (coverChart a w) = (coverChart b).symm (coverChart b (w+lattice m)) := by
+      rw [coverChart_apply a,coverChart_apply b,hq]
+    _ = w+lattice m := (coverChart b).left_inv hw
+
+theorem overlap_smooth (a b : Z) :
+    ContDiffOn ℝ SmoothOrder (fun w => (coverChart b).symm (coverChart a w))
+      ((coverChart a).trans (coverChart b).symm).source := by
+  intro z hz
+  obtain ⟨m,hm⟩ := overlap_translation a b z hz
+  have hs : ContDiff ℝ SmoothOrder (fun w : Z => w+lattice m) := contDiff_id.add contDiff_const
+  exact (hs.contDiffAt.congr_of_eventuallyEq hm).contDiffWithinAt
+
+theorem torus_manifold : IsManifold (modelWithCornersSelf ℝ Z) SmoothOrder Torus := by
+  apply isManifold_of_contDiffOn
+  intro e e' he he'
+  obtain ⟨a,rfl⟩ := he
+  obtain ⟨b,rfl⟩ := he'
+  simpa [Function.comp_def] using overlap_smooth a b
+
+instance torusSmooth : IsManifold (modelWithCornersSelf ℝ Z) SmoothOrder Torus := torus_manifold
+
+theorem smooth_vector_bundle : ContMDiffVectorBundle SmoothOrder Fibre SpinFibre (modelWithCornersSelf ℝ Z) := by
+  infer_instance
+
+-- Local representatives of sections and their transition functions.
+def localSpin (θ : Shift) (a : Z) (x : Torus × Fibre) : Z × Fibre :=
+  ((coverChart a).symm x.1, ungauge θ ((coverChart a).symm x.1,x.2))
+
+theorem localSpin_section (θ : Shift) (a : Z) (x : Torus × Fibre)
+    (hx : x.1 ∈ (coverChart a).target) : fibreGauge θ (localSpin θ a x)=x := by
+  apply Prod.ext
+  · change q ((coverChart a).symm x.1)=x.1
+    rw [← coverChart_apply a ((coverChart a).symm x.1)]
+    exact (coverChart a).right_inv hx
+  · exact gauge_ungauge θ _ _
+
+theorem localSpin_transition (θ : Shift) (a b : Z) (x : Torus × Fibre)
+    (ha : x.1 ∈ (coverChart a).target) (hb : x.1 ∈ (coverChart b).target) :
+    ∃ m : Mode, localSpin θ b x = deckMap θ m (localSpin θ a x) := by
+  have h : fibreGauge θ (localSpin θ a x)=fibreGauge θ (localSpin θ b x) := by
+    rw [localSpin_section θ a x ha,localSpin_section θ b x hb]
+  obtain ⟨m,hm,hv⟩ := (spinRelation_iff θ _ _).mp h
+  refine ⟨m,Prod.ext hm ?_⟩
+  exact hv
+
+-- The flat frame in each Euclidean chart is obtained by the actual smooth gauge.
+theorem local_frame_smooth (θ : Shift) :
+    ContDiff ℝ SmoothOrder (fun a : Z × Fibre => (a.1,ungauge θ a)) :=
+  contDiff_fst.prodMk (ungauge_smooth θ)
+
+theorem local_frame_inverse_smooth (θ : Shift) :
+    ContDiff ℝ SmoothOrder (fun a : Z × Fibre => (a.1,twist θ (-a.1) • a.2)) :=
+  contDiff_fst.prodMk (fibreGauge_smooth θ)
+
+def axisMode (j : Fin 3) : Mode := fun i => if i=j then 1 else 0
+
+theorem axis_holonomy (b : Fin 3 → Bool) (j : Fin 3) :
+    holonomy (spinShift b) (axisMode j) = if b j then (-1 : ℂ) else 1 := by
+  have hs : (∑ i : Fin 3, spinShift b i * lattice (axisMode j) i) = spinShift b j := by
+    simp [lattice,axisMode,mul_ite]
+  unfold holonomy twist
+  rw [hs]
+  cases h : b j
+  · simp [spinShift,h]
+  · simp only [spinShift,h,if_true]
+    have he : 2*Real.pi*(1/2:ℝ)=Real.pi := by ring
+    rw [he,mul_comm]
+    exact Complex.exp_pi_mul_I
+
+theorem spin_holonomy_injective : Function.Injective (fun b : Fin 3 → Bool => holonomy (spinShift b)) := by
+  intro b c h
+  funext j
+  have hj := congrFun h (axisMode j)
+  rw [axis_holonomy,axis_holonomy] at hj
+  cases hb : b j <;> cases hc : c j <;> simp_all
+
+end FHTNManifold
+
+#print axioms FHTNManifold.q_openQuotient
+#print axioms FHTNManifold.gauge_openQuotient
+#print axioms FHTNManifold.spinEquiv_continuous
+#print axioms FHTNManifold.spinEquiv_inverse_continuous
+#print axioms FHTNManifold.spinHomeomorph_mk
+#print axioms FHTNManifold.coverChart_apply
+#print axioms FHTNManifold.coverChart_source
+#print axioms FHTNManifold.coverChart_cover
+#print axioms FHTNManifold.overlap_translation
+#print axioms FHTNManifold.overlap_smooth
+#print axioms FHTNManifold.torus_manifold
+#print axioms FHTNManifold.smooth_vector_bundle
+#print axioms FHTNManifold.localSpin_section
+#print axioms FHTNManifold.localSpin_transition
+#print axioms FHTNManifold.local_frame_smooth
+#print axioms FHTNManifold.local_frame_inverse_smooth
+#print axioms FHTNManifold.axis_holonomy
+#print axioms FHTNManifold.spin_holonomy_injective
