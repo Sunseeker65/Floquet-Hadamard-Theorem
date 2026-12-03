@@ -11831,13 +11831,12 @@ open scoped Matrix.Norms.L2Operator BigOperators ComplexOrder
 -- the same radial momentum, including zero.
 theorem radius_eq_norm (k : V) : radius (pc 0 k) (pc 1 k) (pc 2 k)=‖k‖ := by
   have h : ‖k‖^2 = ∑ i : Fin 3, (pc i k)^2 := by
-    first
-    | exact EuclideanSpace.real_norm_sq_eq k
-    | simpa only [pc, EuclideanSpace.coe_proj, Real.norm_eq_abs, sq_abs] using
-        (EuclideanSpace.norm_sq_eq k)
-    | rw [EuclideanSpace.norm_eq]
-      rw [Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _)]
-      simp only [pc, EuclideanSpace.coe_proj, Real.norm_eq_abs, sq_abs]
+    rw [EuclideanSpace.norm_eq]
+    rw [Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _)]
+    apply Finset.sum_congr rfl
+    intro i _
+    change ‖k.ofLp i‖^2 = (k.ofLp i)^2
+    rw [Real.norm_eq_abs, sq_abs]
   rw [Fin.sum_univ_succ,Fin.sum_univ_two] at h
   change ‖k‖^2 = (pc 0 k)^2 + ((pc 1 k)^2+(pc 2 k)^2) at h
   unfold radius
@@ -12208,3 +12207,359 @@ end FHTNMeasure
 #print axioms FHTNMeasure.fullP_contraction
 #print axioms FHTNMeasure.fullU_norm_one
 #print axioms FHTNMeasure.two_time_contraction
+
+/- N stage 5: concrete shifted cubic lattice and dyadic Borel–Cantelli.
+   The spin shift is fixed; the exceptional lengths may depend on it. -/
+namespace FHTNTorusLattice
+open FHTMTorus FHTNTorusLength FHTMContinuum FHTMResonance FHTLCompletion
+open MeasureTheory Set Filter
+open scoped ENNReal BigOperators Matrix.Norms.L2Operator
+
+abbrev Mode := Fin 3 → ℤ
+abbrev Shift := Fin 3 → ℝ
+abbrev Cube (j : ℕ) := Fin 3 → Fin (2^(j+3))
+
+def cubeMode (j : ℕ) (u : Cube j) : Mode :=
+  fun i => ((u i).val : ℤ) - (2^(j+2) : ℕ)
+
+def shiftedRadius (θ : Shift) (m : Mode) : ℝ :=
+  FHTNMomentum.radius ((m 0 : ℝ)+θ 0) ((m 1 : ℝ)+θ 1) ((m 2 : ℝ)+θ 2)
+
+def modeC (θ : Shift) (m : Mode) : ℝ := 2*Real.pi*shiftedRadius θ m
+
+theorem shiftedRadius_nonnegative (θ : Shift) (m : Mode) : 0 ≤ shiftedRadius θ m :=
+  Real.sqrt_nonneg _
+
+theorem shiftedRadius_coordinate (θ : Shift) (m : Mode) (i : Fin 3) :
+    |(m i : ℝ)+θ i| ≤ shiftedRadius θ m := by
+  have h := FHTNMomentum.radius_sq ((m 0 : ℝ)+θ 0) ((m 1 : ℝ)+θ 1) ((m 2 : ℝ)+θ 2)
+  change shiftedRadius θ m ^ 2 = _ at h
+  have hr := shiftedRadius_nonnegative θ m
+  fin_cases i <;> nlinarith [sq_abs ((m 0 : ℝ)+θ 0),sq_abs ((m 1 : ℝ)+θ 1),
+    sq_abs ((m 2 : ℝ)+θ 2),abs_nonneg ((m 0 : ℝ)+θ 0),abs_nonneg ((m 1 : ℝ)+θ 1),
+    abs_nonneg ((m 2 : ℝ)+θ 2),sq_nonneg ((m 0 : ℝ)+θ 0),sq_nonneg ((m 1 : ℝ)+θ 1),
+    sq_nonneg ((m 2 : ℝ)+θ 2)]
+
+theorem coordinate_bound (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (m : Mode) (i : Fin 3) :
+    |(m i : ℝ)| ≤ modeC θ m + 1 := by
+  have h := abs_add_le ((m i : ℝ)+θ i) (-θ i)
+  have he : (m i : ℝ)+θ i+(-θ i) = (m i : ℝ) := by ring
+  rw [he,abs_neg] at h
+  have hr := shiftedRadius_nonnegative θ m
+  have hpi : 1 ≤ 2*Real.pi := by linarith [Real.pi_gt_three]
+  have hc : shiftedRadius θ m ≤ modeC θ m := by
+    unfold modeC
+    nlinarith [mul_nonneg hr (sub_nonneg.mpr hpi)]
+  linarith [shiftedRadius_coordinate θ m i,hθ i]
+
+theorem cube_card (j : ℕ) : Fintype.card (Cube j) = 512*(2^j)^3 := by
+  classical
+  change Fintype.card (Fin 3 → Fin (2^(j+3))) = _
+  rw [Fintype.card_fun]
+  simp only [Fintype.card_fin,pow_add]
+  ring
+
+theorem cube_contains (j : ℕ) (m : Mode)
+    (h : ∀ i, |(m i : ℝ)| ≤ 2*(2:ℝ)^j+1) : ∃ u : Cube j, cubeMode j u = m := by
+  have hpow : 1 ≤ (2:ℝ)^j := by
+    induction j with
+    | zero => norm_num
+    | succ j ih => rw [pow_succ]; linarith
+  have hb (i : Fin 3) : -(2^(j+2) : ℤ) ≤ m i ∧ m i < (2^(j+2) : ℤ) := by
+    have hi := abs_le.mp (h i)
+    constructor
+    · exact_mod_cast (show -((2:ℝ)^(j+2)) ≤ (m i : ℝ) by rw [pow_add]; norm_num; linarith [hi.1])
+    · exact_mod_cast (show (m i : ℝ) < (2:ℝ)^(j+2) by rw [pow_add]; norm_num; linarith [hi.2])
+  have he : (2^(j+3) : ℤ) = 2*(2^(j+2) : ℤ) := by rw [show j+3=j+2+1 by omega,pow_succ]; ring
+  have hn (i : Fin 3) : 0 ≤ m i + (2^(j+2) : ℤ) := by linarith [(hb i).1]
+  let u : Cube j := fun i => ⟨(m i + (2^(j+2) : ℤ)).toNat, by
+    have hh : m i + (2^(j+2) : ℤ) < (2^(j+3) : ℤ) := by linarith [(hb i).2]
+    have hh' := Int.toNat_of_nonneg (hn i)
+    exact_mod_cast (show ((m i + (2^(j+2) : ℤ)).toNat : ℤ) < ((2^(j+3) : ℕ) : ℤ) by push_cast; omega)⟩
+  refine ⟨u,?_⟩
+  funext i
+  unfold cubeMode
+  change ((m i + (2^(j+2) : ℤ)).toNat : ℤ) - ((2^(j+2) : ℕ) : ℤ) = m i
+  rw [Int.toNat_of_nonneg (hn i)]
+  push_cast
+  ring
+
+theorem mode_in_cube (θ : Shift) (hθ : ∀ i, |θ i|≤1) (m : Mode) (j : ℕ)
+    (hc : modeC θ m ≤ 2*(2:ℝ)^j) : ∃ u : Cube j, cubeMode j u=m :=
+  cube_contains j m (fun i => (coordinate_bound θ hθ m i).trans (by linarith))
+
+def eta (a : ℝ) (p j : ℕ) : ℝ := min 1 ((2*a)^p*(((2:ℝ)^j)⁻¹)^p)
+
+def shellBad (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (a K : ℝ) (θ : Shift) (p j : ℕ) : Set ℝ :=
+  ⋃ u : Cube j, if K < modeC θ (cubeMode j u) ∧ (2:ℝ)^j ≤ modeC θ (cubeMode j u)
+    then badLength M T n a (modeC θ (cubeMode j u)) (eta a p j) else ∅
+
+theorem eta_bounds (a : ℝ) (ha : 0 < a) (p j : ℕ) :
+    0≤eta a p j ∧ eta a p j≤1 ∧ eta a p j≤(2*a)^p*(((2:ℝ)^j)⁻¹)^p := by
+  unfold eta
+  exact ⟨le_min (by norm_num) (by positivity),min_le_left _ _,min_le_right _ _⟩
+
+theorem shell_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0 < T) (n : ℕ) (a : ℝ) (ha : 0 < a) (θ : Shift) : ∃ K D : ℝ,
+    1≤K ∧ 0≤D ∧ ∀ p j : ℕ, (volume : Measure ℝ) (shellBad M T n a K θ p j) ≤
+      (Fintype.card (Cube j) : ℝ≥0∞)*ENNReal.ofReal (D*eta a p j) := by
+  obtain ⟨K,D,hK,hD,h⟩ := uniform_length_volume G hT n a ha
+  refine ⟨K,D,hK,hD,?_⟩
+  intro p j
+  classical
+  unfold shellBad
+  calc
+    _ ≤ ∑' u : Cube j, volume (if K < modeC θ (cubeMode j u) ∧ (2:ℝ)^j ≤ modeC θ (cubeMode j u)
+        then badLength M T n a (modeC θ (cubeMode j u)) (eta a p j) else ∅) := measure_iUnion_le _
+    _ ≤ ∑' _ : Cube j, ENNReal.ofReal (D*eta a p j) := by
+      apply ENNReal.tsum_le_tsum
+      intro u
+      split_ifs with hu
+      · exact h _ hu.1 _ (eta_bounds a ha p j).1 (eta_bounds a ha p j).2.1
+      · simp
+    _ = _ := by simp [tsum_fintype]
+
+theorem dyadic_majorant (a D : ℝ) (ha : 0 < a) (hD : 0≤D) (p : ℕ) (hp : 5≤p) (j : ℕ) :
+    (Fintype.card (Cube j) : ℝ)* (D*eta a p j) ≤
+      (512*D*(2*a)^p)*(((2:ℝ)^j)⁻¹)^2 := by
+  have hb : 1≤(2:ℝ)^j := by
+    induction j with
+    | zero => norm_num
+    | succ j ih => rw [pow_succ]; linarith
+  let b : ℝ := (2:ℝ)^j
+  have hb0 : 0 < b := by dsimp [b]; positivity
+  have hi : b⁻¹≤1 := by rw [inv_eq_one_div]; exact (div_le_iff₀ hb0).2 hb
+  have hpow : b⁻¹^(p-5)≤1 := by
+    calc
+      _ ≤ (1:ℝ)^(p-5) := pow_le_pow_left₀ (by positivity) hi _
+      _ = _ := one_pow _
+  have hcard : (Fintype.card (Cube j) : ℝ)=512*b^3 := by
+    rw [cube_card]
+    push_cast <;> rfl
+  rw [hcard]
+  calc
+    _ ≤ 512*b^3*(D*((2*a)^p*(b⁻¹)^p)) :=
+      mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (eta_bounds a ha p j).2.2 hD) (by positivity)
+    _ = (512*D*(2*a)^p)*(b⁻¹)^2*(b⁻¹)^(p-5) := by
+      have hsplit : (b⁻¹)^p=(b⁻¹)^5*(b⁻¹)^(p-5) := by
+        rw [← pow_add,show 5+(p-5)=p by omega]
+      rw [hsplit]
+      field_simp [ne_of_gt hb0] <;> ring
+    _ ≤ _ := by
+      simpa only [mul_one] using mul_le_mul_of_nonneg_left hpow (show 0≤(512*D*(2*a)^p)*(b⁻¹)^2 by positivity)
+
+theorem shell_limsup_null {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0 < T) (n : ℕ) (a : ℝ) (ha : 0 < a) (θ : Shift) (p : ℕ) (hp : 5≤p) :
+    ∃ K : ℝ, 1≤K ∧ (volume : Measure ℝ) (Filter.limsup (shellBad M T n a K θ p) atTop)=0 := by
+  obtain ⟨K,D,hK,hD,h⟩ := shell_measure G hT n a ha θ
+  refine ⟨K,hK,?_⟩
+  let C := 512*D*(2*a)^p
+  apply FHTAnalytic.null_limsup volume _ (fun j => ENNReal.ofReal (C*(((2:ℝ)^j)⁻¹)^2))
+  · intro j
+    apply (h p j).trans
+    have hcard : ENNReal.ofReal (Fintype.card (Cube j) : ℝ) = (Fintype.card (Cube j) : ℝ≥0∞) := by simp
+    rw [← hcard, ← ENNReal.ofReal_mul (by positivity : 0≤(Fintype.card (Cube j) : ℝ))]
+    exact ENNReal.ofReal_le_ofReal (dyadic_majorant a D ha hD p hp j)
+  · simpa only [one_mul] using (dyadic_summable 1 C (by norm_num)).tsum_ofReal_ne_top
+
+theorem eventual_good_shells {M : ℝ → ℝ} {T : ℝ} {n : ℕ} {a K : ℝ} {θ : Shift} {p : ℕ} {l : ℝ}
+    (hl : l ∉ Filter.limsup (shellBad M T n a K θ p) atTop) :
+    ∃ J : ℕ, ∀ j≥J, l ∉ shellBad M T n a K θ p j := by
+  rw [Filter.mem_limsup_iff_frequently_mem] at hl
+  exact eventually_atTop.1 (show ∀ᶠ j in atTop, l ∉ shellBad M T n a K θ p j from by simpa only [Filter.Frequently,not_not] using hl)
+
+theorem mode_nonresonance {M : ℝ → ℝ} {T : ℝ} {n : ℕ} {a K : ℝ} {θ : Shift} {p : ℕ} {l : ℝ}
+    (ha : 0 < a) (hθ : ∀ i, |θ i|≤1) (hl : l∈Icc a (2*a))
+    (hgood : l ∉ Filter.limsup (shellBad M T n a K θ p) atTop) :
+    ∃ R : ℝ, ∀ m : Mode, R < modeC θ m →
+      (momentum (modeC θ m) l)⁻¹^p < |Real.sin (phase M T n (momentum (modeC θ m) l))| := by
+  obtain ⟨J,hJ⟩ := eventual_good_shells hgood
+  refine ⟨max K (max (2*a) ((2:ℝ)^J)),?_⟩
+  intro m hm
+  let c := modeC θ m
+  have hcK : K < c := (le_max_left _ _).trans_lt hm
+  have hcA : 2*a < c := ((le_max_left (2*a) ((2:ℝ)^J)).trans (le_max_right K _)).trans_lt hm
+  have hcJ : (2:ℝ)^J < c := ((le_max_right (2*a) ((2:ℝ)^J)).trans (le_max_right K _)).trans_lt hm
+  obtain ⟨d,hd⟩ := dyadic_cover ((2:ℝ)^J) c (by positivity) hcJ.le
+  let j := J+d
+  have hj : j≥J := by dsimp [j]; omega
+  have hlow : (2:ℝ)^j≤c := by simpa only [j,pow_add] using hd.1
+  have hhigh : c≤2*(2:ℝ)^j := by simpa only [j,pow_add] using hd.2
+  obtain ⟨u,hu⟩ := mode_in_cube θ hθ m j hhigh
+  have hc0 : 0 < c := by linarith
+  have hk := momentum_lower a c l ha hc0.le hl
+  have hk1 : 1≤momentum c l := by
+    apply le_trans _ hk
+    rw [← div_eq_mul_inv]
+    exact (le_div_iff₀ (show 0<2*a by positivity)).2 (by linarith)
+  have hbase : (2:ℝ)^j*(2*a)⁻¹ ≤ momentum c l :=
+    (mul_le_mul_of_nonneg_right hlow (by positivity)).trans hk
+  have hinv := inverse_pow_le ((2:ℝ)^j*(2*a)⁻¹) (momentum c l) p (by positivity) hbase
+  have he : (((2:ℝ)^j*(2*a)⁻¹)⁻¹)^p=(2*a)^p*(((2:ℝ)^j)⁻¹)^p := by
+    rw [show ((2:ℝ)^j*(2*a)⁻¹)⁻¹=(2*a)*((2:ℝ)^j)⁻¹ by field_simp [ne_of_gt ha, pow_ne_zero _ (by norm_num : (2:ℝ) ≠ 0)], mul_pow]
+  rw [he] at hinv
+  have hone : (momentum c l)⁻¹^p≤1 := by
+    have hh := inverse_pow_le 1 (momentum c l) p (by norm_num) hk1
+    simpa using hh
+  have hthreshold : (momentum c l)⁻¹^p≤eta a p j := le_min hone hinv
+  by_contra hbad
+  apply hJ j hj
+  unfold shellBad
+  apply mem_iUnion.mpr
+  refine ⟨u,?_⟩
+  rw [hu,if_pos ⟨hcK,hlow⟩]
+  exact ⟨hl,(le_of_not_gt hbad).trans hthreshold⟩
+
+end FHTNTorusLattice
+
+#print axioms FHTNTorusLattice.shiftedRadius_nonnegative
+#print axioms FHTNTorusLattice.shiftedRadius_coordinate
+#print axioms FHTNTorusLattice.coordinate_bound
+#print axioms FHTNTorusLattice.cube_card
+#print axioms FHTNTorusLattice.cube_contains
+#print axioms FHTNTorusLattice.mode_in_cube
+#print axioms FHTNTorusLattice.eta_bounds
+#print axioms FHTNTorusLattice.shell_measure
+#print axioms FHTNTorusLattice.dyadic_majorant
+#print axioms FHTNTorusLattice.shell_limsup_null
+#print axioms FHTNTorusLattice.eventual_good_shells
+#print axioms FHTNTorusLattice.mode_nonresonance
+
+namespace FHTNTorusLattice
+open FHTMTorus FHTNTorusLength FHTMContinuum FHTMResonance FHTLCompletion
+open MeasureTheory Set Filter
+open scoped ENNReal Matrix.Norms.L2Operator
+
+-- One null exceptional set on each compact length interval, simultaneously
+-- for every required inverse-power order and its matching truncation.
+theorem compact_all_orders {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0 < T) (a : ℝ) (ha : 0 < a) (θ : Shift) (hθ : ∀ i, |θ i|≤1) :
+    ∃ E : Set ℝ, (volume : Measure ℝ) E=0 ∧ ∀ l∈Icc a (2*a), l∉E →
+      ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ m : Mode, K < momentum (modeC θ m) l →
+        ‖selected G (momentum (modeC θ m) l)-reference G (momentum (modeC θ m) l)‖ ≤
+          C*(momentum (modeC θ m) l)⁻¹^p := by
+  classical
+  have hex (r : ℕ) := shell_limsup_null G hT (2*(r+5)-2) a ha θ (r+5) (by omega)
+  choose K hK hnull using hex
+  let E := ⋃ r : ℕ, Filter.limsup (shellBad M T (2*(r+5)-2) a (K r) θ (r+5)) atTop
+  have hE : (volume : Measure ℝ) E=0 := by
+    apply le_antisymm _ bot_le
+    calc
+      volume E ≤ ∑' r : ℕ, volume (Filter.limsup (shellBad M T (2*(r+5)-2) a (K r) θ (r+5)) atTop) := measure_iUnion_le _
+      _ = 0 := by simp only [hnull,tsum_zero]
+  refine ⟨E,hE,?_⟩
+  intro l hl hle p
+  have hn : l∉Filter.limsup (shellBad M T (2*(p+5)-2) a (K p) θ (p+5)) atTop := by
+    intro h
+    exact hle (mem_iUnion.mpr ⟨p,h⟩)
+  obtain ⟨R,hR⟩ := mode_nonresonance ha hθ hl hn
+  obtain ⟨L,C,hL,hC,hdec⟩ := good_radial_decay G (p+5) (by omega)
+  refine ⟨max L (R/a),C,by linarith [le_max_left L (R/a)],hC,?_⟩
+  intro m hm
+  let k := momentum (modeC θ m) l
+  have hk : L < k := (le_max_left _ _).trans_lt hm
+  have hkR : R/a < k := (le_max_right _ _).trans_lt hm
+  have hk0 : 0 < k := by linarith
+  have hl0 : 0 < l := ha.trans_le hl.1
+  have he : k*l=modeC θ m := by dsimp [k,momentum]; rw [mul_assoc,inv_mul_cancel₀ (ne_of_gt hl0),mul_one]
+  have hRa : R < k*a := (div_lt_iff₀ ha).1 hkR
+  have hRc : R < modeC θ m := by
+    rw [← he]
+    exact hRa.trans_le (mul_le_mul_of_nonneg_left hl.1 hk0.le)
+  have hgood := hR m hRc
+  have hbound := hdec k hk hgood
+  have hi : k⁻¹≤1 := by rw [inv_eq_one_div]; exact (div_le_iff₀ hk0).2 (by linarith)
+  have hip : k⁻¹^5≤1 := by
+    calc
+      _ ≤ (1:ℝ)^5 := pow_le_pow_left₀ (by positivity) hi _
+      _ = _ := by norm_num
+  apply hbound.trans
+  apply mul_le_mul_of_nonneg_left _ hC
+  rw [pow_add]
+  simpa only [mul_one] using mul_le_mul_of_nonneg_left hip (show 0≤k⁻¹^p by positivity)
+
+-- Algebraic polarizations need no exclusion of side lengths. Sampling the
+-- actual all-order algebraic-reference estimate retains the same pair A,F.
+theorem algebraic_all_lengths (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T τ : ℝ)
+    (hT : 0 < T) (hτ : 0<τ) (hM : FHTLSeries.Smooth M) (hp : Function.Periodic M T)
+    (hm : ∀ t, HasDerivAt M (W t) t)
+    (hw : ∀ t, HasDerivAt W (-2*(1/((level:ℝ)+1)^2)*M t^3-ν*M t) t)
+    (he : ∀ t, W t^2=D-(1/((level:ℝ)+1)^2)*M t^4-ν*M t^2) :
+    ∃ (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
+      (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0),
+      ∀ (θ : Shift) (l : ℝ), 0 < l → ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧
+        ∀ m : Mode, K < momentum (modeC θ m) l →
+        ‖FHTKClosure.algebraicProjector A.P A.Q A.R (momentum (modeC θ m) l) 0-
+          FHTLReference.reference F (momentum (modeC θ m) l)‖≤C*(momentum (modeC θ m) l)⁻¹^p := by
+  obtain ⟨A,F,_,h⟩ := quantized_expansion_certificate D ν level M W T τ hT hτ hM hp hm hw he
+  refine ⟨A,F,?_⟩
+  intro θ l _ p
+  obtain ⟨K,C,hK,hC,hb⟩ := h p
+  exact ⟨K,C,hK,hC,fun m hm' => hb _ hm'⟩
+
+end FHTNTorusLattice
+
+#print axioms FHTNTorusLattice.compact_all_orders
+#print axioms FHTNTorusLattice.algebraic_all_lengths
+
+namespace FHTNTorusLattice
+open FHTMTorus FHTMContinuum FHTMResonance FHTLCompletion
+open MeasureTheory Set Filter
+open scoped ENNReal Matrix.Norms.L2Operator
+
+def intervalStart (i : Bool × ℕ) : ℝ :=
+  if i.1 then (2:ℝ)^i.2 else (2*(2:ℝ)^i.2)⁻¹
+
+theorem intervalStart_pos (i : Bool × ℕ) : 0 < intervalStart i := by
+  unfold intervalStart
+  split_ifs <;> positivity
+
+theorem length_exhaustion (l : ℝ) (hl : 0 < l) :
+    ∃ i : Bool × ℕ, l∈Icc (intervalStart i) (2*intervalStart i) := by
+  by_cases h : 1≤l
+  · obtain ⟨j,hj⟩ := dyadic_cover 1 l (by norm_num) h
+    exact ⟨(true,j),by simpa [intervalStart] using hj⟩
+  · have hi : 1≤l⁻¹ := by
+      rw [inv_eq_one_div]
+      apply (le_div_iff₀ hl).2
+      linarith [lt_of_not_ge h]
+    obtain ⟨j,hj⟩ := dyadic_cover 1 l⁻¹ (by norm_num) hi
+    have hlo : (2:ℝ)^j≤l⁻¹ := by simpa only [one_mul] using hj.1
+    have hhi : l⁻¹≤2*(2:ℝ)^j := by simpa only [one_mul] using hj.2
+    have h1 := inverse_pow_le (l⁻¹) (2*(2:ℝ)^j) 1 (by positivity) hhi
+    have h2 := inverse_pow_le ((2:ℝ)^j) (l⁻¹) 1 (by positivity) hlo
+    simp only [pow_one,inv_inv] at h1 h2
+    have he : 2*(2*(2:ℝ)^j)⁻¹=((2:ℝ)^j)⁻¹ := by
+      field_simp [pow_ne_zero _ (by norm_num : (2:ℝ) ≠ 0)]
+    refine ⟨(false,j),?_⟩
+    change l∈Icc ((2*(2:ℝ)^j)⁻¹) (2*(2*(2:ℝ)^j)⁻¹)
+    rw [he]
+    exact ⟨h1,h2⟩
+
+-- Global rapid sampling for a fixed spin shift, for almost every positive
+-- side length, with one fixed selected/reference pair for every order.
+theorem global_all_orders {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0 < T) (θ : Shift) (hθ : ∀ i, |θ i|≤1) :
+    ∃ E : Set ℝ, (volume : Measure ℝ) E=0 ∧ ∀ l : ℝ, 0 < l → l∉E →
+      ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ m : Mode, K < momentum (modeC θ m) l →
+        ‖selected G (momentum (modeC θ m) l)-reference G (momentum (modeC θ m) l)‖≤
+          C*(momentum (modeC θ m) l)⁻¹^p := by
+  classical
+  have hex (i : Bool × ℕ) := compact_all_orders G hT (intervalStart i) (intervalStart_pos i) θ hθ
+  choose E hn hE using hex
+  let S := ⋃ i : Bool × ℕ, E i
+  have hS : (volume : Measure ℝ) S=0 := by
+    apply le_antisymm _ bot_le
+    calc
+      volume S ≤ ∑' i : Bool × ℕ, volume (E i) := measure_iUnion_le _
+      _ = 0 := by simp only [hn,tsum_zero]
+  refine ⟨S,hS,?_⟩
+  intro l hl hs
+  obtain ⟨i,hi⟩ := length_exhaustion l hl
+  exact hE i l hi (fun h => hs (mem_iUnion.mpr ⟨i,h⟩))
+
+end FHTNTorusLattice
+
+#print axioms FHTNTorusLattice.intervalStart_pos
+#print axioms FHTNTorusLattice.length_exhaustion
+#print axioms FHTNTorusLattice.global_all_orders
