@@ -14163,3 +14163,201 @@ end FHTNTorusCriterion
 #print axioms FHTNTorusCriterion.smooth_physical_iff_rapid
 #print axioms FHTNTorusCriterion.descended_local_smooth
 #print axioms FHTNTorusCriterion.all_spin_lengths
+
+/- N stage 9: actual matrix ranks, bundle realization and flat spin transitions. -/
+namespace FHTNRank
+open FHTLCompletion FHTNMomentum FHTNState
+abbrev Mat4 := FHTNDirac.Mat4
+abbrev S := FHTNKernel.S
+
+-- The trace formula applies to the image of an actual idempotent linear map.
+theorem rank_trace (A : Mat4) (hA : A*A=A) : (A.rank : ℂ)=Matrix.trace A := by
+  let f := A.mulVecLin
+  have hp : LinearMap.IsProj (LinearMap.range f) f := by
+    constructor
+    · intro x
+      exact ⟨x,rfl⟩
+    · intro x hx
+      obtain ⟨y,rfl⟩ := hx
+      change A *ᵥ (A *ᵥ y)=A *ᵥ y
+      rw [Matrix.mulVec_mulVec,hA]
+  have ht := hp.trace
+  rw [Matrix.finrank_range_mulVecLin] at ht
+  rw [Matrix.trace_mulVecLin_eq] at ht
+  exact ht.symm
+
+theorem rank_two (A : Mat4) (hA : A*A=A) (ht : Matrix.trace A=2) : A.rank=2 := by
+  have h := rank_trace A hA
+  rw [ht] at h
+  exact_mod_cast h
+
+theorem complement_idempotent (A : Mat4) (hA : A*A=A) : (1-A)*(1-A)=1-A := by
+  calc
+    _ = 1-A-A+A*A := by noncomm_ring
+    _ = _ := by rw [hA]; abel
+
+theorem complement_trace (A : Mat4) (ht : Matrix.trace A=2) : Matrix.trace (1-A)=2 := by
+  rw [Matrix.trace_sub,ht]
+  norm_num [Matrix.trace_one, Fintype.card_prod]
+
+theorem complement_rank (A : Mat4) (hA : A*A=A) (ht : Matrix.trace A=2) : (1-A).rank=2 :=
+  rank_two _ (complement_idempotent A hA) (complement_trace A ht)
+
+theorem fullP_rank {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) :
+    (fullP G x y z).rank=2 := rank_two _ (fullP_projection G x y z) (fullP_trace G x y z)
+
+theorem fullP_complement_rank {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) :
+    (1-fullP G x y z).rank=2 := complement_rank _ (fullP_projection G x y z) (fullP_trace G x y z)
+
+theorem covariance_rank {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    (fullCovariance G x y z t t).rank=2 := rank_two _ (fullCovariance_projection G x y z t) (fullCovariance_trace G x y z t)
+
+theorem covariance_complement_rank {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    (1-fullCovariance G x y z t t).rank=2 := complement_rank _ (fullCovariance_projection G x y z t) (fullCovariance_trace G x y z t)
+
+theorem complementary_products (A : Mat4) (hA : A*A=A) : A*(1-A)=0 ∧ (1-A)*A=0 := by
+  constructor
+  · rw [mul_sub,mul_one,hA,sub_self]
+  · rw [sub_mul,one_mul,hA,sub_self]
+
+theorem sampled_rank {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTNTorusLattice.Shift) (l : ℝ) (m : FHTNTorusLattice.Mode) (t : ℝ) :
+    let k := FHTNTorusSmooth.sampleVector θ l m
+    (fullCovariance G (FHTNSpacetime.pc 0 k) (FHTNSpacetime.pc 1 k) (FHTNSpacetime.pc 2 k) t t).rank=2 :=
+  covariance_rank G _ _ _ t
+
+end FHTNRank
+
+namespace FHTNBundle
+open FHTNTorusCover FHTNTorusLattice
+open scoped Topology
+local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
+
+-- The existing quotient is identified with the actual Mathlib trivial vector
+-- bundle. The flat spin lift is additional data, not erased by trivialization.
+abbrev SpinFibre := Bundle.Trivial Torus Fibre
+abbrev Total := Bundle.TotalSpace Fibre SpinFibre
+
+theorem vectorBundle_realization : VectorBundle ℂ Fibre SpinFibre := by infer_instance
+
+def totalEquiv (θ : Shift) : SpinBundle θ ≃ Total where
+  toFun a := ⟨(spinEquiv θ a).1,(spinEquiv θ a).2⟩
+  invFun a := (spinEquiv θ).symm (a.proj,a.snd)
+  left_inv a := by simp
+  right_inv a := by cases a; simp
+
+theorem totalEquiv_mk (θ : Shift) (z : Z) (v : Fibre) :
+    totalEquiv θ (Quotient.mk _ (z,v)) = ⟨q z,twist θ (-z) • v⟩ := by rfl
+
+theorem totalEquiv_deck (θ : Shift) (z : Z) (v : Fibre) (m : Mode) :
+    totalEquiv θ (Quotient.mk _ (z+lattice m,holonomy θ m • v)) = totalEquiv θ (Quotient.mk _ (z,v)) := by
+  congr 1
+  exact Quotient.sound (fibreGauge_deck θ z v m)
+
+-- Local flat frame transformations are complex-linear, with smooth inverse.
+def transition (θ : Shift) (m : Mode) : Fibre →ₗ[ℂ] Fibre where
+  toFun v := holonomy θ m • v
+  map_add' v w := smul_add _ _ _
+  map_smul' c v := by simp only [RingHom.id_apply,smul_smul]; rw [mul_comm]
+
+theorem transition_comp (θ : Shift) (m n : Mode) (v : Fibre) :
+    transition θ (m+n) v=transition θ m (transition θ n v) := by
+  change holonomy θ (m+n) • v=holonomy θ m • (holonomy θ n • v)
+  rw [holonomy_add,smul_smul]
+
+theorem transition_zero (θ : Shift) (v : Fibre) : transition θ 0 v=v := by
+  change twist θ (lattice 0) • v=v
+  have h : lattice (0:Mode)=0 := by funext j; simp [lattice]
+  rw [h,twist_zero,one_smul]
+
+theorem transition_inverse (θ : Shift) (m : Mode) (v : Fibre) :
+    transition θ (-m) (transition θ m v)=v := by
+  rw [← transition_comp,neg_add_cancel,transition_zero]
+
+theorem transition_smooth (θ : Shift) (m : Mode) :
+    ContDiff ℝ SmoothOrder (fun v : Fibre => transition θ m v) := by
+  change ContDiff ℝ SmoothOrder (fun v : Fibre => holonomy θ m • v)
+  exact contDiff_const.smul contDiff_id
+
+theorem transition_sign (b : Fin 3 → Bool) (m : Mode) (v : Fibre) :
+    transition (spinShift b) m v=v ∨ transition (spinShift b) m v= -v := by
+  rcases holonomy_sign b m with h|h
+  · left; change holonomy (spinShift b) m • v=v; rw [h,one_smul]
+  · right; change holonomy (spinShift b) m • v= -v; rw [h,neg_one_smul]
+
+def ungauge (θ : Shift) (a : Z × Fibre) : Fibre := twist θ a.1 • a.2
+
+theorem ungauge_smooth (θ : Shift) : ContDiff ℝ SmoothOrder (ungauge θ) := by
+  apply contDiff_pi.mpr
+  intro i
+  change ContDiff ℝ SmoothOrder (fun a : Z × Fibre => twist θ a.1 * a.2 i)
+  exact ((twist_smooth θ).comp (by fun_prop : ContDiff ℝ SmoothOrder (fun a : Z × Fibre => a.1))).mul (by fun_prop)
+
+theorem gauge_ungauge (θ : Shift) (z : Z) (v : Fibre) :
+    twist θ (-z) • ungauge θ (z,v)=v := by
+  change twist θ (-z) • (twist θ z • v)=v
+  rw [smul_smul,twist_neg,one_smul]
+
+theorem ungauge_gauge (θ : Shift) (z : Z) (v : Fibre) :
+    ungauge θ (z,twist θ (-z) • v)=v := by
+  change twist θ z • (twist θ (-z) • v)=v
+  rw [smul_smul,mul_comm,twist_neg,one_smul]
+
+-- Actual bijection of each quotient fibre with its four-component coordinates.
+def fibreEquiv (θ : Shift) (x : Torus) : {a : SpinBundle θ // (spinEquiv θ a).1=x} ≃ Fibre where
+  toFun a := (spinEquiv θ a.val).2
+  invFun v := ⟨(spinEquiv θ).symm (x,v),by simp⟩
+  left_inv a := by
+    apply Subtype.ext
+    apply (spinEquiv θ).injective
+    simp only [Equiv.apply_symm_apply]
+    exact Prod.ext a.property.symm rfl
+  right_inv v := by simp
+
+-- Local frame changes on the cover are integer translations; their action on
+-- spinors is smooth and has the specified sign, rather than an arbitrary map.
+def deckMap (θ : Shift) (m : Mode) (a : Z × Fibre) : Z × Fibre :=
+  (a.1+lattice m,transition θ m a.2)
+
+theorem deckMap_smooth (θ : Shift) (m : Mode) : ContDiff ℝ SmoothOrder (deckMap θ m) := by
+  exact (contDiff_fst.add contDiff_const).prodMk ((transition_smooth θ m).comp contDiff_snd)
+
+theorem deckMap_inverse (θ : Shift) (m : Mode) (a : Z × Fibre) :
+    deckMap θ (-m) (deckMap θ m a)=a := by
+  apply Prod.ext
+  · change a.1+lattice m+lattice (-m)=a.1
+    have h : lattice (-m)= -lattice m := by funext j; simp [lattice,Pi.neg_apply]
+    rw [h,add_neg_cancel_right]
+  · exact transition_inverse θ m a.2
+
+theorem deckMap_quotient (θ : Shift) (m : Mode) (a : Z × Fibre) :
+    totalEquiv θ (Quotient.mk _ (deckMap θ m a))=totalEquiv θ (Quotient.mk _ a) := by
+  exact totalEquiv_deck θ a.1 a.2 m
+
+end FHTNBundle
+
+#print axioms FHTNRank.rank_trace
+#print axioms FHTNRank.rank_two
+#print axioms FHTNRank.complement_idempotent
+#print axioms FHTNRank.complement_trace
+#print axioms FHTNRank.complement_rank
+#print axioms FHTNRank.fullP_rank
+#print axioms FHTNRank.fullP_complement_rank
+#print axioms FHTNRank.covariance_rank
+#print axioms FHTNRank.covariance_complement_rank
+#print axioms FHTNRank.complementary_products
+#print axioms FHTNRank.sampled_rank
+#print axioms FHTNBundle.vectorBundle_realization
+#print axioms FHTNBundle.totalEquiv_mk
+#print axioms FHTNBundle.totalEquiv_deck
+#print axioms FHTNBundle.transition_comp
+#print axioms FHTNBundle.transition_zero
+#print axioms FHTNBundle.transition_inverse
+#print axioms FHTNBundle.transition_smooth
+#print axioms FHTNBundle.transition_sign
+#print axioms FHTNBundle.ungauge_smooth
+#print axioms FHTNBundle.gauge_ungauge
+#print axioms FHTNBundle.ungauge_gauge
+#print axioms FHTNBundle.deckMap_smooth
+#print axioms FHTNBundle.deckMap_inverse
+#print axioms FHTNBundle.deckMap_quotient
