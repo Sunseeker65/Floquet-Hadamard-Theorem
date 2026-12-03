@@ -11637,3 +11637,552 @@ end FHTNMomentum
 #print axioms FHTNMomentum.fullCovariance_projection
 #print axioms FHTNMomentum.fullCovariance_gram
 #print axioms FHTNMomentum.fullCovariance_complement_gram
+
+/- N stage 4: physical momentum multipliers and the actual Fourier difference.
+   The direction coefficients are bounded Borel functions, not smooth at zero.
+   No differentiation in momentum is used. -/
+namespace FHTNKernel
+open FHTNDirac FHTNPhysical FHTNMomentum FHTLCompletion FHTLSeries
+open FHTMContinuum FHTNSpacetime FHTNMixed MeasureTheory Set
+open scoped Matrix.Norms.L2Operator BigOperators
+
+abbrev S := Fin 2 × Fin 2
+abbrev D := ℝ × ℝ × ℝ
+
+def direction (k : V) : D :=
+  (dx (pc 0 k) (pc 1 k) (pc 2 k),dy (pc 0 k) (pc 1 k) (pc 2 k),dz (pc 0 k) (pc 1 k) (pc 2 k))
+
+theorem direction_norm (k : V) : (direction k).1^2+(direction k).2.1^2+(direction k).2.2^2=1 :=
+  direction_unit _ _ _
+
+theorem radius_continuous : Continuous (fun p : D => radius p.1 p.2.1 p.2.2) := by
+  unfold radius
+  fun_prop
+
+theorem direction_measurable : Measurable direction := by
+  let f : V → ℝ := fun k => radius (pc 0 k) (pc 1 k) (pc 2 k)
+  have hf : Measurable f := radius_continuous.measurable.comp
+    ((pc 0).continuous.measurable.prodMk ((pc 1).continuous.measurable.prodMk (pc 2).continuous.measurable))
+  have hz : MeasurableSet {k : V | f k=0} := hf (measurableSet_singleton 0)
+  have hx : Measurable (fun k : V => if f k=0 then 0 else pc 0 k/f k) :=
+    measurable_const.piecewise hz ((pc 0).continuous.measurable.div hf)
+  have hy : Measurable (fun k : V => if f k=0 then 0 else pc 1 k/f k) :=
+    measurable_const.piecewise hz ((pc 1).continuous.measurable.div hf)
+  have hz' : Measurable (fun k : V => if f k=0 then 1 else pc 2 k/f k) :=
+    measurable_const.piecewise hz ((pc 2).continuous.measurable.div hf)
+  exact hx.prodMk (hy.prodMk hz')
+
+theorem direction_cube (k : V) : direction k ∈ Icc (-1:ℝ) 1 ×ˢ (Icc (-1:ℝ) 1 ×ˢ Icc (-1:ℝ) 1) := by
+  have h := direction_norm k
+  have ha := sq_nonneg (direction k).1
+  have hb := sq_nonneg (direction k).2.1
+  have hc := sq_nonneg (direction k).2.2
+  change (-1≤(direction k).1 ∧ (direction k).1≤1) ∧
+    (-1≤(direction k).2.1 ∧ (direction k).2.1≤1) ∧
+    (-1≤(direction k).2.2 ∧ (direction k).2.2≤1)
+  exact ⟨⟨by nlinarith [sq_nonneg ((direction k).1+1)],by nlinarith [sq_nonneg ((direction k).1-1)]⟩,
+    ⟨by nlinarith [sq_nonneg ((direction k).2.1+1)],by nlinarith [sq_nonneg ((direction k).2.1-1)]⟩,
+    ⟨by nlinarith [sq_nonneg ((direction k).2.2+1)],by nlinarith [sq_nonneg ((direction k).2.2-1)]⟩⟩
+
+-- Matrix-entry coefficients of the physical map, using its actual matrix units.
+def unit (u v : Fin 2) : Mat2 := fun i j => if i=u ∧ j=v then 1 else 0
+
+def coeff (i j : S) (u v : Fin 2) (p : D) : ℂ := physical p.1 p.2.1 p.2.2 (unit u v) i j
+
+theorem pauli_entry_continuous (i j : Fin 2) : Continuous (fun p : D => pauli p.1 p.2.1 p.2.2 i j) := by
+  fin_cases i <;> fin_cases j <;> simp [pauli] <;> fun_prop
+
+theorem spin_entry_continuous (i j : S) : Continuous (fun p : D => spinChange p.1 p.2.1 p.2.2 i j) := by
+  unfold spinChange
+  split_ifs <;> first | exact continuous_const | exact pauli_entry_continuous _ _
+
+theorem basis_entry_continuous (i j : S) : Continuous (fun p : D => changeBasis p.1 p.2.1 p.2.2 i j) := by
+  simp only [changeBasis,Matrix.mul_apply]
+  exact continuous_finset_sum _ (fun l _ => (spin_entry_continuous i l).mul continuous_const)
+
+theorem coeff_continuous (i j : S) (u v : Fin 2) : Continuous (coeff i j u v) := by
+  unfold coeff physical
+  simp only [Matrix.mul_apply,Matrix.star_apply]
+  apply continuous_finset_sum
+  intro l _
+  exact (continuous_finset_sum _ (fun m _ => (basis_entry_continuous i m).mul continuous_const)).mul
+    ((basis_entry_continuous j l).star)
+
+theorem coeff_bound (i j : S) (u v : Fin 2) : ∃ C : ℝ, 0≤C ∧ ∀ k : V, ‖coeff i j u v (direction k)‖≤C := by
+  have hc : IsCompact (Icc (-1:ℝ) 1 ×ˢ (Icc (-1:ℝ) 1 ×ˢ Icc (-1:ℝ) 1)) :=
+    isCompact_Icc.prod (isCompact_Icc.prod isCompact_Icc)
+  obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn (coeff_continuous i j u v).continuousOn
+  exact ⟨max C 0,le_max_right _ _,fun k => (hC _ (direction_cube k)).trans (le_max_left _ _)⟩
+
+def physicalWeight (i j : S) (u v : Fin 2) : Weight where
+  f := fun k => coeff i j u v (direction k)
+  measurable := (coeff_continuous i j u v).measurable.comp direction_measurable
+  growth := by
+    obtain ⟨C,hC,h⟩ := coeff_bound i j u v
+    exact ⟨C,0,hC,fun k => by simpa using h k⟩
+
+theorem matrix_units (A : Mat2) : A = ∑ u : Fin 2, ∑ v : Fin 2, A u v • unit u v := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> simp [Fin.sum_univ_two,unit,Matrix.smul_apply,Matrix.add_apply]
+
+theorem physical_sum (a b c : ℝ) (A : Mat2) :
+    physical a b c A = ∑ u : Fin 2, ∑ v : Fin 2, A u v • physical a b c (unit u v) := by
+  conv_lhs => rw [matrix_units A]
+  simp only [Fin.sum_univ_two,physical_add,physical_smul]
+
+theorem physical_entry (p : D) (A : Mat2) (i j : S) :
+    physical p.1 p.2.1 p.2.2 A i j = ∑ u : Fin 2, ∑ v : Fin 2, coeff i j u v p * A u v := by
+  rw [physical_sum]
+  simp only [Fin.sum_univ_two,Matrix.add_apply,Matrix.smul_apply,smul_eq_mul,coeff]
+  ring
+
+-- Connect the actual physical selected and reference covariances before integrating.
+def referenceCovariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (a b c k t s : ℝ) : Mat4 :=
+  U G a b c k t 0 * physical a b c (FHTMResonance.reference G k) * star (U G a b c k s 0)
+
+theorem physical_sub (a b c : ℝ) (A B : Mat2) : physical a b c (A-B)=physical a b c A-physical a b c B := by
+  unfold physical
+  rw [show radial (A-B)=radial A-radial B by
+    apply Matrix.ext
+    intro i j
+    by_cases h : i.2=j.2 <;> simp [radial,h]]
+  noncomm_ring
+
+theorem covariance_difference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (a b c k t s : ℝ) (hn : a^2+b^2+c^2=1) :
+    covariance G a b c k t s-referenceCovariance G a b c k t s =
+      physical a b c (FHTMRegularity.amplitude G t s k) := by
+  simp only [covariance,referenceCovariance,U,P,FHTMRegularity.amplitude,physical_sub,
+    physical_mul a b c hn,physical_star]
+  noncomm_ring
+
+def physicalAmplitude {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) (k : V) : Mat4 :=
+  physical (direction k).1 (direction k).2.1 (direction k).2.2 (FHTMRegularity.amplitude G t s ‖k‖)
+
+theorem physicalAmplitude_covariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) (k : V) :
+    physicalAmplitude G t s k = covariance G (direction k).1 (direction k).2.1 (direction k).2.2 ‖k‖ t s -
+      referenceCovariance G (direction k).1 (direction k).2.1 (direction k).2.2 ‖k‖ t s :=
+  (covariance_difference G _ _ _ _ _ _ (direction_norm k)).symm
+
+def physicalIntegrand {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (x : X) (k : V) : ℂ :=
+  phase k x * physicalAmplitude G (x 0) (x 1) k i j
+
+theorem physicalIntegrand_sum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (x : X) (k : V) :
+    physicalIntegrand G i j x k = ∑ u : Fin 2, ∑ v : Fin 2, integrand G 0 0 (physicalWeight i j u v) u v x k := by
+  simp only [physicalIntegrand,physicalAmplitude,physical_entry,integrand,mixed_zero,physicalWeight,Fin.sum_univ_two]
+  ring
+
+theorem physicalIntegrand_integrable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (x : X) :
+    Integrable (physicalIntegrand G i j x) volume := by
+  have h : physicalIntegrand G i j x = fun k => ∑ u : Fin 2, ∑ v : Fin 2, integrand G 0 0 (physicalWeight i j u v) u v x k :=
+    funext (physicalIntegrand_sum G i j x)
+  rw [h]
+  exact integrable_finset_sum _ (fun u _ => integrable_finset_sum _ (fun v _ =>
+    integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v x))
+
+def physicalDifference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (p : Event × Event) : ℂ :=
+  ((2*Real.pi : ℝ)⁻¹ ^ 3 : ℝ) • ∫ k : V, physicalIntegrand G i j (pullback p) k
+
+theorem physicalDifference_sum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (p : Event × Event) :
+    physicalDifference G i j p = ∑ u : Fin 2, ∑ v : Fin 2, twoPointDifference G (physicalWeight i j u v) u v p := by
+  unfold physicalDifference
+  have h : physicalIntegrand G i j (pullback p) = fun k => ∑ u : Fin 2, ∑ v : Fin 2, integrand G 0 0 (physicalWeight i j u v) u v (pullback p) k :=
+    funext (physicalIntegrand_sum G i j (pullback p))
+  rw [h,integral_finset_sum _ (fun u _ => integrable_finset_sum _ (fun v _ =>
+    integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v (pullback p)))]
+  rw [Finset.smul_sum]
+  apply Finset.sum_congr rfl
+  intro u _
+  rw [integral_finset_sum _ (fun v _ => integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v (pullback p)),Finset.smul_sum] <;> rfl
+
+theorem physicalDifference_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (physicalDifference G i j) := by
+  have he : physicalDifference G i j = fun p => ∑ u : Fin 2, ∑ v : Fin 2, twoPointDifference G (physicalWeight i j u v) u v p :=
+    funext (physicalDifference_sum G hM hT hp i j)
+  rw [he]
+  exact weighted_difference_sum_smooth G hM hT hp (physicalWeight i j)
+
+end FHTNKernel
+
+namespace FHTNState
+open FHTNKernel FHTNDirac FHTNPhysical FHTNMomentum FHTLCompletion FHTLSeries
+open FHTMContinuum FHTNSpacetime MeasureTheory
+open scoped Matrix.Norms.L2Operator BigOperators ComplexOrder
+
+-- The Euclidean-space measure and the Cartesian physical generator use exactly
+-- the same radial momentum, including zero.
+theorem radius_eq_norm (k : V) : radius (pc 0 k) (pc 1 k) (pc 2 k)=‖k‖ := by
+  have h := EuclideanSpace.real_norm_sq_eq k
+  rw [Fin.sum_univ_succ,Fin.sum_univ_two] at h
+  change ‖k‖^2 = (pc 0 k)^2 + ((pc 1 k)^2+(pc 2 k)^2) at h
+  unfold radius
+  rw [show (pc 0 k)^2+(pc 1 k)^2+(pc 2 k)^2=‖k‖^2 by linarith,Real.sqrt_sq_eq_abs,abs_of_nonneg (norm_nonneg k)]
+
+theorem amplitude_actual_covariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) (k : V) :
+    physicalAmplitude G t s k = fullCovariance G (pc 0 k) (pc 1 k) (pc 2 k) t s -
+      referenceCovariance G (direction k).1 (direction k).2.1 (direction k).2.2 ‖k‖ t s := by
+  rw [physicalAmplitude_covariance]
+  unfold fullCovariance fullU fullP covariance direction
+  rw [radius_eq_norm]
+
+-- Unitary transfer preserves the trace. This fixes the spin multiplicity.
+theorem radial_trace (A : Mat2) : Matrix.trace (radial A)=2*Matrix.trace A := by
+  simp [Matrix.trace,radial,Fintype.sum_prod_type,Fin.sum_univ_two] <;> ring
+
+theorem physical_trace (a b c : ℝ) (hn : a^2+b^2+c^2=1) (A : Mat2) :
+    Matrix.trace (physical a b c A)=2*Matrix.trace A := by
+  unfold physical
+  rw [Matrix.trace_mul_comm (changeBasis a b c*radial A) (star (changeBasis a b c)),← mul_assoc,
+    (changeBasis_unitary a b c hn).1,one_mul,radial_trace]
+
+theorem fullP_trace {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) :
+    Matrix.trace (fullP G x y z)=2 := by
+  unfold fullP P
+  rw [physical_trace _ _ _ (direction_unit x y z),Matrix.trace_fin_two]
+  rw [show FHTMResonance.selected G (radius x y z) 0 0 + FHTMResonance.selected G (radius x y z) 1 1=1 from G.selection.trace_one _] <;> ring
+
+theorem fullCovariance_trace {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    Matrix.trace (fullCovariance G x y z t t)=2 := by
+  unfold fullCovariance
+  rw [Matrix.trace_mul_comm (fullU G x y z t 0*fullP G x y z) (star (fullU G x y z t 0)),
+    ← mul_assoc,(fullU_unitary G x y z t 0).1,one_mul,fullP_trace]
+
+-- Genuine positive-semidefinite assertions in Mathlib, not only named Gram certificates.
+theorem covariance_positive {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    (fullCovariance G x y z t t).PosSemidef := by
+  have h := Matrix.posSemidef_conjTranspose_mul_self (fullCovariance G x y z t t)
+  change (star (fullCovariance G x y z t t)*fullCovariance G x y z t t).PosSemidef at h
+  rw [fullCovariance_gram] at h
+  exact h
+
+theorem covariance_complement_positive {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    (1-fullCovariance G x y z t t).PosSemidef := by
+  have h := Matrix.posSemidef_conjTranspose_mul_self (1-fullCovariance G x y z t t)
+  change (star (1-fullCovariance G x y z t t)*(1-fullCovariance G x y z t t)).PosSemidef at h
+  rw [fullCovariance_complement_gram] at h
+  exact h
+
+theorem hermitian_projection_norm_le_one (A : Mat4) (hh : star A=A) (hi : A*A=A) : ‖A‖≤1 := by
+  have h := CStarRing.norm_star_mul_self (x := A)
+  rw [hh,hi] at h
+  by_contra! hn
+  have hpos := mul_pos (sub_pos.mpr hn) (show 0<‖A‖ by linarith)
+  nlinarith
+
+theorem covariance_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    ‖fullCovariance G x y z t t‖≤1 :=
+  hermitian_projection_norm_le_one _ (fullCovariance_adjoint G x y z t t) (fullCovariance_projection G x y z t)
+
+theorem covariance_complement_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
+    ‖1-fullCovariance G x y z t t‖≤1 := by
+  have hh : star (1-fullCovariance G x y z t t)=1-fullCovariance G x y z t t := by
+    rw [star_sub,star_one,fullCovariance_adjoint]
+  have hi := fullCovariance_complement_gram G x y z t
+  rw [hh] at hi
+  exact hermitian_projection_norm_le_one _ hh hi
+
+-- Transfer the exact auxiliary reference across the matching time interval.
+-- This is a dynamical identity, not yet a wavefront-set theorem.
+theorem reference_matching {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (a b c k t s : ℝ) (hn : a^2+b^2+c^2=1) (ht : -τ/4≤t) (hs : -τ/4≤s) :
+    referenceCovariance G a b c k t s =
+      physical a b c (G.auxiliary.U k t (-τ)*FHTLReference.vacuum*star (G.auxiliary.U k s (-τ))) := by
+  unfold referenceCovariance U
+  simp only [← physical_star,← physical_mul a b c hn]
+  exact congrArg (physical a b c) (G.matching_covariance k t s ht hs)
+
+-- Actual two-time covariance solves the mode equation, on both arguments.
+def generator (M : ℝ → ℝ) (x y z t : ℝ) : Mat4 :=
+  (-Complex.I) • (alpha x y z + (M t:ℂ) • beta)
+
+theorem covariance_ode_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    HasDerivAt (fun u => fullCovariance G x y z u s)
+      (generator M x y z t*fullCovariance G x y z t s) t := by
+  have h := (fullU_ode G x y z t 0).mul (hasDerivAt_const t (fullP G x y z))
+  have h' := h.mul (hasDerivAt_const t (star (fullU G x y z s 0)))
+  simpa only [fullCovariance,generator,mul_zero,zero_add,add_zero,mul_assoc] using h'
+
+theorem covariance_ode_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    HasDerivAt (fun u => fullCovariance G x y z t u)
+      (fullCovariance G x y z t s*star (generator M x y z s)) s := by
+  have h := (fullU_ode G x y z s 0).star
+  have h' := (hasDerivAt_const s (fullU G x y z t 0*fullP G x y z)).mul h
+  simpa only [fullCovariance,generator,star_mul,zero_mul,zero_add,add_zero,mul_assoc] using h'
+
+end FHTNState
+
+/- Concrete length-resonance estimate: the interval count grows like c and
+   each inverse interval shrinks like 1/c. The product is uniform in c. -/
+namespace FHTNTorusLength
+open FHTMTorus FHTMContinuum FHTMResonance FHTLCompletion FHTLSeries
+open MeasureTheory Set
+open scoped ENNReal
+
+theorem momentum_lower (a c l : ℝ) (ha : 0<a) (hc : 0≤c) (hl : l∈Icc a (2*a)) :
+    c*(2*a)⁻¹≤momentum c l := by
+  have h := inverse_pow_le l (2*a) 1 (ha.trans_le hl.1) hl.2
+  simp only [pow_one] at h
+  exact mul_le_mul_of_nonneg_left h hc
+
+theorem concrete_length_data {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K : ℝ, 1≤K ∧ ∀ c>K,
+      let phi := lengthPhase M T n c
+      let dphi := lengthDerivative M T n c
+      ContinuousOn phi (Icc a (2*a)) ∧
+      (∀ l∈Ioo a (2*a), HasDerivAt phi (dphi l) l) ∧
+      (∀ l∈Ioo a (2*a), T/2*(c*(2*a)⁻¹^2)≤dphi l) ∧
+      (∀ l∈Ioo a (2*a), dphi l≤2*T*(c*a⁻¹^2)) := by
+  obtain ⟨K,A,B,C,hK,hA,hB,hC,h⟩ := G.phase_monodromy n
+  refine ⟨max 1 (2*a*K),le_max_left _ _,?_⟩
+  intro c hc
+  have hc1 : 1<c := (le_max_left _ _).trans_lt hc
+  have hck : 2*a*K<c := (le_max_right _ _).trans_lt hc
+  have hlarge (l : ℝ) (hl : l∈Icc a (2*a)) : K<momentum c l := by
+    have hh : K<c*(2*a)⁻¹ := by
+      rw [← div_eq_mul_inv]
+      apply (lt_div_iff₀ (show 0<2*a by positivity)).2
+      linarith only [hck]
+    exact hh.trans_le (momentum_lower a c l ha (by linarith) hl)
+  have hd (l : ℝ) (hl : l∈Icc a (2*a)) : HasDerivAt (lengthPhase M T n c) (lengthDerivative M T n c l) l :=
+    length_derivative M T n c l (ne_of_gt (ha.trans_le hl.1)) (h _ (hlarge l hl)).2.1
+  refine ⟨fun l hl => (hd l hl).continuousAt.continuousWithinAt,fun l hl => hd l ⟨hl.1.le,hl.2.le⟩,?_,?_⟩
+  · intro l hl
+    have hph := h _ (hlarge l ⟨hl.1.le,hl.2.le⟩)
+    exact (length_derivative_bounds M T n a c l ha (by linarith) hT ⟨hl.1.le,hl.2.le⟩ hph.2.2.2.1 hph.2.2.2.2.1).1
+  · intro l hl
+    have hph := h _ (hlarge l ⟨hl.1.le,hl.2.le⟩)
+    exact (length_derivative_bounds M T n a c l ha (by linarith) hT ⟨hl.1.le,hl.2.le⟩ hph.2.2.2.1 hph.2.2.2.2.1).2
+
+theorem uniform_length_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K D : ℝ, 1≤K ∧ 0≤D ∧
+      ∀ c>K, ∀ eta : ℝ, 0≤eta → eta≤1 →
+        (volume : Measure ℝ).real (badLength M T n a c eta) ≤ D*eta := by
+  obtain ⟨K,hK,hdata⟩ := concrete_length_data G hT n a ha
+  let L : ℝ := T/2*(2*a)⁻¹^2
+  let H : ℝ := 2*T*a⁻¹^2
+  let D : ℝ := ((H*a+4)/Real.pi+1)*(8/L)
+  have hL : 0<L := by dsimp [L]; positivity
+  have hH : 0≤H := by dsimp [H]; positivity
+  refine ⟨K,D,hK,by dsimp [D]; positivity,?_⟩
+  intro c hc eta he he1
+  let phi := lengthPhase M T n c
+  let dphi := lengthDerivative M T n c
+  have hc1 : 1<c := hK.trans_lt hc
+  have hc0 : 0<c := by linarith
+  obtain ⟨hcont,hd,hlo,hhi⟩ := hdata c hc
+  change ContinuousOn phi (Icc a (2*a)) at hcont
+  change (∀ l∈Ioo a (2*a), HasDerivAt phi (dphi l) l) at hd
+  have hl : ∀ l∈Ioo a (2*a), L*c≤dphi l := by
+    intro l h
+    calc
+      _ = T/2*(c*(2*a)⁻¹^2) := by dsimp [L]; ring
+      _ ≤ _ := hlo l h
+  have hh : ∀ l∈Ioo a (2*a), H*c≥dphi l := by
+    intro l h
+    calc
+      dphi l ≤ 2*T*(c*a⁻¹^2) := hhi l h
+      _ = H*c := by dsimp [H]; ring
+  have hx : a∈Icc a (2*a) := ⟨le_rfl,by linarith⟩
+  have hy : 2*a∈Icc a (2*a) := ⟨by linarith,le_rfl⟩
+  have hs := FHTConcreteShell.shell_slope phi dphi a (L*c) (H*c) a (2*a) hx hy (by linarith) hcont hd hl hh
+  have hpos : 0≤L*c*(2*a-a) := mul_nonneg (by positivity) (by linarith)
+  have hab : phi a≤phi (2*a) := by linarith [hs.1]
+  have hw : phi (2*a)-phi a≤H*a*c := by
+    calc
+      _ ≤ H*c*(2*a-a) := hs.2
+      _ = _ := by ring
+  have himage : ∀ l∈Icc a (2*a), phi l∈Icc (phi a) (phi (2*a)) := by
+    intro l h
+    constructor
+    · rcases lt_or_eq_of_le h.1 with hlt|heq
+      · have hsl := (FHTConcreteShell.shell_slope phi dphi a (L*c) (H*c) a l hx h hlt hcont hd hl hh).1
+        have hp : 0≤L*c*(l-a) := mul_nonneg (by positivity) (sub_nonneg.mpr h.1)
+        linarith
+      · rw [← heq]
+    · rcases lt_or_eq_of_le h.2 with hlt|heq
+      · have hsl := (FHTConcreteShell.shell_slope phi dphi a (L*c) (H*c) l (2*a) h hy hlt hcont hd hl hh).1
+        have hp : 0≤L*c*(2*a-l) := mul_nonneg (by positivity) (sub_nonneg.mpr h.2)
+        linarith
+      · rw [heq]
+  have hset : {l : ℝ | l∈Icc a (2*a) ∧ |Real.sin (phi l)|≤eta}=badLength M T n a c eta := by
+    ext l
+    simp [phi,lengthPhase,badLength]
+  have hb := FHTConcreteShell.radial_resonance_length phi dphi a (L*c) (H*c) (phi a) (phi (2*a)) eta
+    (mul_pos hL hc0) he hab hcont hd hl hh himage
+  rw [hset] at hb
+  have hcount : (phi (2*a)-phi a+4*eta)/Real.pi+1≤c*((H*a+4)/Real.pi+1) := by
+    have hc' : 4*eta≤4*c := by linarith
+    have hd' := div_le_div_of_nonneg_right (add_le_add hw hc') Real.pi_pos.le
+    calc
+      _ ≤ (H*a*c+4*c)/Real.pi+1 := by linarith
+      _ ≤ (H*a*c+4*c)/Real.pi+c := by linarith
+      _ = _ := by ring
+  calc
+    _ ≤ ((phi (2*a)-phi a+4*eta)/Real.pi+1)*(8*eta/(L*c)) := hb
+    _ ≤ (c*((H*a+4)/Real.pi+1))*(8*eta/(L*c)) := mul_le_mul_of_nonneg_right hcount (by positivity)
+    _ = D*eta := by dsimp [D]; field_simp [ne_of_gt hL,ne_of_gt hc0,ne_of_gt Real.pi_pos] <;> ring
+
+theorem uniform_length_volume {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K D : ℝ, 1≤K ∧ 0≤D ∧
+      ∀ c>K, ∀ eta : ℝ, 0≤eta → eta≤1 →
+        (volume : Measure ℝ) (badLength M T n a c eta) ≤ ENNReal.ofReal (D*eta) := by
+  obtain ⟨K,D,hK,hD,h⟩ := uniform_length_measure G hT n a ha
+  refine ⟨K,D,hK,hD,?_⟩
+  intro c hc eta he he1
+  have hsub : badLength M T n a c eta ⊆ Icc a (2*a) := fun _ hl => hl.1
+  have hfin : (volume : Measure ℝ) (badLength M T n a c eta)≠⊤ := by
+    apply ne_of_lt
+    apply (measure_mono hsub).trans_lt
+    rw [Real.volume_Icc]
+    exact ENNReal.ofReal_lt_top
+  exact measure_ofReal_bound volume _ _ hfin (h c hc eta he he1)
+
+end FHTNTorusLength
+
+namespace FHTNMeasure
+open FHTNKernel FHTNState FHTNDirac FHTNPhysical FHTNMomentum FHTLCompletion
+open FHTMContinuum FHTNSpacetime MeasureTheory
+open scoped Matrix.Norms.L2Operator BigOperators
+local instance : MeasurableSpace Mat2 := borel Mat2
+local instance : BorelSpace Mat2 := ⟨rfl⟩
+
+def radialSelected {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s k : ℝ) : Mat2 :=
+  G.selection.flow.U k t 0 * FHTMResonance.selected G k * star (G.selection.flow.U k s 0)
+
+def radialReference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s k : ℝ) : Mat2 :=
+  G.selection.flow.U k t 0 * FHTMResonance.reference G k * star (G.selection.flow.U k s 0)
+
+theorem radialSelected_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) :
+    Measurable (radialSelected G t s) := by
+  exact ((G.selection.flow.momentum_continuous t 0).measurable.mul G.selection.measurable_choice).mul
+    (G.selection.flow.momentum_continuous s 0).star.measurable
+
+theorem radialReference_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) :
+    Measurable (radialReference G t s) := by
+  exact ((G.selection.flow.momentum_continuous t 0).measurable.mul G.reference_continuity.measurable).mul
+    (G.selection.flow.momentum_continuous s 0).star.measurable
+
+theorem covariance_as_physical {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) (k : V) :
+    fullCovariance G (pc 0 k) (pc 1 k) (pc 2 k) t s =
+      physical (direction k).1 (direction k).2.1 (direction k).2.2 (radialSelected G t s ‖k‖) := by
+  unfold fullCovariance fullU fullP U P radialSelected
+  have hn := direction_norm k
+  change (dx (pc 0 k) (pc 1 k) (pc 2 k))^2+(dy (pc 0 k) (pc 1 k) (pc 2 k))^2+
+    (dz (pc 0 k) (pc 1 k) (pc 2 k))^2=1 at hn
+  unfold direction
+  rw [radius_eq_norm]
+  simp only [← physical_star,← physical_mul _ _ _ hn]
+
+theorem reference_as_physical {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) (k : V) :
+    referenceCovariance G (direction k).1 (direction k).2.1 (direction k).2.2 ‖k‖ t s =
+      physical (direction k).1 (direction k).2.1 (direction k).2.2 (radialReference G t s ‖k‖) := by
+  unfold referenceCovariance U radialReference
+  simp only [← physical_star,← physical_mul _ _ _ (direction_norm k)]
+
+-- All actual momentum covariance entries are Borel measurable; no smooth
+-- helicity frame is postulated. The proof uses the same bounded coefficients
+-- as the physical Fourier difference.
+theorem measurable_physical_entry (A : V → Mat2) (hA : Measurable A) (i j : S) :
+    Measurable (fun k => physical (direction k).1 (direction k).2.1 (direction k).2.2 (A k) i j) := by
+  have he : (fun k => physical (direction k).1 (direction k).2.1 (direction k).2.2 (A k) i j) =
+      fun k => ∑ u : Fin 2, ∑ v : Fin 2, coeff i j u v (direction k)*A k u v := by
+    funext k
+    exact physical_entry (direction k) (A k) i j
+  rw [he]
+  simp only [Fin.sum_univ_two]
+  have hm (u v : Fin 2) : Measurable (fun k => coeff i j u v (direction k)*A k u v) :=
+    ((coeff_continuous i j u v).measurable.comp direction_measurable).mul
+      ((FHTDiracFlow.entryCLM u v).continuous.measurable.comp hA)
+  exact ((hm 0 0).add (hm 0 1)).add ((hm 1 0).add (hm 1 1))
+
+theorem covariance_entry_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) (i j : S) :
+    Measurable (fun k : V => fullCovariance G (pc 0 k) (pc 1 k) (pc 2 k) t s i j) := by
+  have he : (fun k : V => fullCovariance G (pc 0 k) (pc 1 k) (pc 2 k) t s i j) =
+    fun k : V => physical (direction k).1 (direction k).2.1 (direction k).2.2 (radialSelected G t s ‖k‖) i j := by
+    funext k
+    rw [covariance_as_physical]
+  rw [he]
+  exact measurable_physical_entry _ ((radialSelected_measurable G t s).comp measurable_norm) i j
+
+theorem reference_entry_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) (i j : S) :
+    Measurable (fun k : V => referenceCovariance G (direction k).1 (direction k).2.1 (direction k).2.2 ‖k‖ t s i j) := by
+  have he : (fun k : V => referenceCovariance G (direction k).1 (direction k).2.1 (direction k).2.2 ‖k‖ t s i j) =
+    fun k : V => physical (direction k).1 (direction k).2.1 (direction k).2.2 (radialReference G t s ‖k‖) i j := by
+    funext k
+    rw [reference_as_physical]
+  rw [he]
+  exact measurable_physical_entry _ ((radialReference_measurable G t s).comp measurable_norm) i j
+
+theorem fullP_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) :
+    ‖fullP G x y z‖≤1 := hermitian_projection_norm_le_one _ (fullP_hermitian G x y z) (fullP_projection G x y z)
+
+theorem fullU_norm_one {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    ‖fullU G x y z t s‖=1 := by
+  have hh := CStarRing.norm_star_mul_self (x := fullU G x y z t s)
+  rw [(fullU_unitary G x y z t s).1,norm_one] at hh
+  nlinarith [norm_nonneg (fullU G x y z t s)]
+
+theorem two_time_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
+    ‖fullCovariance G x y z t s‖≤1 := by
+  unfold fullCovariance
+  have h := norm_mul_le (fullU G x y z t 0 * fullP G x y z) (star (fullU G x y z s 0))
+  rw [norm_star,fullU_norm_one,mul_one] at h
+  apply h.trans
+  have h' := norm_mul_le (fullU G x y z t 0) (fullP G x y z)
+  rw [fullU_norm_one,one_mul] at h'
+  exact h'.trans (fullP_contraction G x y z)
+
+end FHTNMeasure
+
+#print axioms FHTNKernel.direction_norm
+#print axioms FHTNKernel.radius_continuous
+#print axioms FHTNKernel.direction_measurable
+#print axioms FHTNKernel.direction_cube
+#print axioms FHTNKernel.pauli_entry_continuous
+#print axioms FHTNKernel.spin_entry_continuous
+#print axioms FHTNKernel.basis_entry_continuous
+#print axioms FHTNKernel.coeff_continuous
+#print axioms FHTNKernel.coeff_bound
+#print axioms FHTNKernel.matrix_units
+#print axioms FHTNKernel.physical_sum
+#print axioms FHTNKernel.physical_entry
+#print axioms FHTNKernel.physical_sub
+#print axioms FHTNKernel.covariance_difference
+#print axioms FHTNKernel.physicalAmplitude_covariance
+#print axioms FHTNKernel.physicalIntegrand_sum
+#print axioms FHTNKernel.physicalIntegrand_integrable
+#print axioms FHTNKernel.physicalDifference_sum
+#print axioms FHTNKernel.physicalDifference_smooth
+#print axioms FHTNState.radius_eq_norm
+#print axioms FHTNState.amplitude_actual_covariance
+#print axioms FHTNState.radial_trace
+#print axioms FHTNState.physical_trace
+#print axioms FHTNState.fullP_trace
+#print axioms FHTNState.fullCovariance_trace
+#print axioms FHTNState.covariance_positive
+#print axioms FHTNState.covariance_complement_positive
+#print axioms FHTNState.hermitian_projection_norm_le_one
+#print axioms FHTNState.covariance_contraction
+#print axioms FHTNState.covariance_complement_contraction
+#print axioms FHTNState.reference_matching
+#print axioms FHTNState.covariance_ode_left
+#print axioms FHTNState.covariance_ode_right
+#print axioms FHTNTorusLength.momentum_lower
+#print axioms FHTNTorusLength.concrete_length_data
+#print axioms FHTNTorusLength.uniform_length_measure
+#print axioms FHTNTorusLength.uniform_length_volume
+#print axioms FHTNMeasure.radialSelected_measurable
+#print axioms FHTNMeasure.radialReference_measurable
+#print axioms FHTNMeasure.covariance_as_physical
+#print axioms FHTNMeasure.reference_as_physical
+#print axioms FHTNMeasure.measurable_physical_entry
+#print axioms FHTNMeasure.covariance_entry_measurable
+#print axioms FHTNMeasure.reference_entry_measurable
+#print axioms FHTNMeasure.fullP_contraction
+#print axioms FHTNMeasure.fullU_norm_one
+#print axioms FHTNMeasure.two_time_contraction
