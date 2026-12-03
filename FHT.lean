@@ -14189,8 +14189,8 @@ theorem rank_trace (A : Mat4) (hA : A*A=A) : (A.rank : ℂ)=Matrix.trace A := by
     apply Matrix.ext
     intro i j
     rw [LinearMap.toMatrix'_apply]
-    change (A.mulVec (Pi.single j (1 : ℂ))) i = A i j
-    simp [Matrix.mulVec, dotProduct, Pi.single_apply]
+    change (A.mulVec (fun j' : S => if j' = j then (1 : ℂ) else 0)) i = A i j
+    simp [Matrix.mulVec, dotProduct, mul_ite]
   rw [hm] at ht
   exact ht.symm
 
