@@ -14179,11 +14179,19 @@ theorem rank_trace (A : Mat4) (hA : A*A=A) : (A.rank : ℂ)=Matrix.trace A := by
       exact ⟨x,rfl⟩
     · intro x hx
       obtain ⟨y,rfl⟩ := hx
-      change A *ᵥ (A *ᵥ y)=A *ᵥ y
+      change A.mulVec (A.mulVec y) = A.mulVec y
       rw [Matrix.mulVec_mulVec,hA]
   have ht := hp.trace
-  rw [Matrix.finrank_range_mulVecLin] at ht
-  rw [Matrix.trace_mulVecLin_eq] at ht
+  change LinearMap.trace ℂ (S → ℂ) A.mulVecLin = (A.rank : ℂ) at ht
+  rw [LinearMap.trace_eq_matrix_trace ℂ (Pi.basisFun ℂ S)] at ht
+  have hm : LinearMap.toMatrix (Pi.basisFun ℂ S) (Pi.basisFun ℂ S) A.mulVecLin = A := by
+    first
+    | exact LinearMap.toMatrix_mulVecLin A
+    | simp
+    | apply Matrix.ext
+      intro i j
+      simp [LinearMap.toMatrix_apply, Matrix.mulVecLin_apply, Matrix.mulVec, dotProduct]
+  rw [hm] at ht
   exact ht.symm
 
 theorem rank_two (A : Mat4) (hA : A*A=A) (ht : Matrix.trace A=2) : A.rank=2 := by
@@ -14277,7 +14285,11 @@ theorem transition_inverse (θ : Shift) (m : Mode) (v : Fibre) :
 theorem transition_smooth (θ : Shift) (m : Mode) :
     ContDiff ℝ SmoothOrder (fun v : Fibre => transition θ m v) := by
   change ContDiff ℝ SmoothOrder (fun v : Fibre => holonomy θ m • v)
-  exact contDiff_const.smul contDiff_id
+  apply contDiff_pi.mpr
+  intro i
+  change ContDiff ℝ SmoothOrder (fun v : Fibre => holonomy θ m * v i)
+  exact (contDiff_const : ContDiff ℝ SmoothOrder (fun _ : Fibre => holonomy θ m)).mul
+    (by fun_prop)
 
 theorem transition_sign (b : Fin 3 → Bool) (m : Mode) (v : Fibre) :
     transition (spinShift b) m v=v ∨ transition (spinShift b) m v= -v := by
