@@ -12235,10 +12235,22 @@ theorem shiftedRadius_coordinate (θ : Shift) (m : Mode) (i : Fin 3) :
   have h := FHTNMomentum.radius_sq ((m 0 : ℝ)+θ 0) ((m 1 : ℝ)+θ 1) ((m 2 : ℝ)+θ 2)
   change shiftedRadius θ m ^ 2 = _ at h
   have hr := shiftedRadius_nonnegative θ m
-  fin_cases i <;> nlinarith [sq_abs ((m 0 : ℝ)+θ 0),sq_abs ((m 1 : ℝ)+θ 1),
-    sq_abs ((m 2 : ℝ)+θ 2),abs_nonneg ((m 0 : ℝ)+θ 0),abs_nonneg ((m 1 : ℝ)+θ 1),
-    abs_nonneg ((m 2 : ℝ)+θ 2),sq_nonneg ((m 0 : ℝ)+θ 0),sq_nonneg ((m 1 : ℝ)+θ 1),
-    sq_nonneg ((m 2 : ℝ)+θ 2)]
+  have h0 : |(m 0 : ℝ)+θ 0| ≤ shiftedRadius θ m := by
+    by_contra! hbad
+    have hh := mul_pos (sub_pos.mpr hbad) (show 0 < |(m 0 : ℝ)+θ 0|+shiftedRadius θ m by linarith)
+    nlinarith [sq_abs ((m 0 : ℝ)+θ 0),sq_nonneg ((m 1 : ℝ)+θ 1),sq_nonneg ((m 2 : ℝ)+θ 2)]
+  have h1 : |(m 1 : ℝ)+θ 1| ≤ shiftedRadius θ m := by
+    by_contra! hbad
+    have hh := mul_pos (sub_pos.mpr hbad) (show 0 < |(m 1 : ℝ)+θ 1|+shiftedRadius θ m by linarith)
+    nlinarith [sq_abs ((m 1 : ℝ)+θ 1),sq_nonneg ((m 0 : ℝ)+θ 0),sq_nonneg ((m 2 : ℝ)+θ 2)]
+  have h2 : |(m 2 : ℝ)+θ 2| ≤ shiftedRadius θ m := by
+    by_contra! hbad
+    have hh := mul_pos (sub_pos.mpr hbad) (show 0 < |(m 2 : ℝ)+θ 2|+shiftedRadius θ m by linarith)
+    nlinarith [sq_abs ((m 2 : ℝ)+θ 2),sq_nonneg ((m 0 : ℝ)+θ 0),sq_nonneg ((m 1 : ℝ)+θ 1)]
+  fin_cases i
+  · exact h0
+  · exact h1
+  · exact h2
 
 theorem coordinate_bound (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (m : Mode) (i : Fin 3) :
     |(m i : ℝ)| ≤ modeC θ m + 1 := by
@@ -12261,10 +12273,12 @@ theorem cube_card (j : ℕ) : Fintype.card (Cube j) = 512*(2^j)^3 := by
 
 theorem cube_contains (j : ℕ) (m : Mode)
     (h : ∀ i, |(m i : ℝ)| ≤ 2*(2:ℝ)^j+1) : ∃ u : Cube j, cubeMode j u = m := by
-  have hpow : 1 ≤ (2:ℝ)^j := by
-    induction j with
+  have hpow' : ∀ n : ℕ, 1 ≤ (2:ℝ)^n := by
+    intro n
+    induction n with
     | zero => norm_num
-    | succ j ih => rw [pow_succ]; linarith
+    | succ n ih => rw [pow_succ]; linarith
+  have hpow := hpow' j
   have hb (i : Fin 3) : -(2^(j+2) : ℤ) ≤ m i ∧ m i < (2^(j+2) : ℤ) := by
     have hi := abs_le.mp (h i)
     constructor
@@ -12328,7 +12342,12 @@ theorem dyadic_majorant (a D : ℝ) (ha : 0 < a) (hD : 0≤D) (p : ℕ) (hp : 5�
     | succ j ih => rw [pow_succ]; linarith
   let b : ℝ := (2:ℝ)^j
   have hb0 : 0 < b := by dsimp [b]; positivity
-  have hi : b⁻¹≤1 := by rw [inv_eq_one_div]; exact (div_le_iff₀ hb0).2 hb
+  have hi : b⁻¹≤1 := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hb0).2
+    change 1 ≤ 1*(2:ℝ)^j
+    rw [one_mul]
+    exact hb
   have hpow : b⁻¹^(p-5)≤1 := by
     calc
       _ ≤ (1:ℝ)^(p-5) := pow_le_pow_left₀ (by positivity) hi _
@@ -12388,7 +12407,7 @@ theorem mode_nonresonance {M : ℝ → ℝ} {T : ℝ} {n : ℕ} {a K : ℝ} {θ 
   obtain ⟨u,hu⟩ := mode_in_cube θ hθ m j hhigh
   have hc0 : 0 < c := by linarith
   have hk := momentum_lower a c l ha hc0.le hl
-  have hk1 : 1≤momentum c l := by
+  have hk1 : 1 ≤ momentum c l := by
     apply le_trans _ hk
     rw [← div_eq_mul_inv]
     exact (le_div_iff₀ (show 0<2*a by positivity)).2 (by linarith)
@@ -12563,3 +12582,293 @@ end FHTNTorusLattice
 #print axioms FHTNTorusLattice.intervalStart_pos
 #print axioms FHTNTorusLattice.length_exhaustion
 #print axioms FHTNTorusLattice.global_all_orders
+
+/- N stage 6. Genuine summable majorants on the shifted cubic lattice.
+   The dyadic cube is used as an injective coding, not as a multiset of
+   physical modes. The low modes are retained, including momentum zero. -/
+namespace FHTNTorusFourier
+open FHTNTorusLattice FHTMTorus FHTMContinuum FHTMResonance FHTLCompletion
+open Filter Set
+open scoped Matrix.Norms.L2Operator BigOperators
+
+abbrev LatticeCode := Σ j : ℕ, Cube j
+
+def sampleK (θ : Shift) (l : ℝ) (m : Mode) : ℝ := momentum (modeC θ m) l
+
+theorem sampleK_nonnegative (θ : Shift) (l : ℝ) (hl : 0 < l) (m : Mode) :
+    0 ≤ sampleK θ l m := by
+  unfold sampleK momentum modeC
+  exact mul_nonneg (mul_nonneg (by positivity) (shiftedRadius_nonnegative θ m)) (by positivity)
+
+theorem sampleK_mul_length (θ : Shift) (l : ℝ) (hl : 0 < l) (m : Mode) :
+    sampleK θ l m * l = modeC θ m := by
+  unfold sampleK momentum
+  rw [mul_assoc,inv_mul_cancel₀ (ne_of_gt hl),mul_one]
+
+-- Each lattice point gets a single code; the cube radius is controlled from
+-- both sides. The low shell j=0 also includes the zero mode.
+theorem code_exists (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (m : Mode) :
+    ∃ e : LatticeCode, cubeMode e.1 e.2 = m ∧ (2:ℝ)^e.1 ≤ max 1 (modeC θ m) := by
+  by_cases h : 1 ≤ modeC θ m
+  · obtain ⟨j,hj⟩ := dyadic_cover 1 (modeC θ m) (by norm_num) h
+    have hlo : (2:ℝ)^j ≤ modeC θ m := by simpa only [one_mul] using hj.1
+    have hhi : modeC θ m ≤ 2*(2:ℝ)^j := by simpa only [one_mul] using hj.2
+    obtain ⟨u,hu⟩ := mode_in_cube θ hθ m j hhi
+    exact ⟨⟨j,u⟩,hu,hlo.trans (le_max_right _ _)⟩
+  · have hhi : modeC θ m ≤ 2*(2:ℝ)^0 := by norm_num; linarith [lt_of_not_ge h]
+    obtain ⟨u,hu⟩ := mode_in_cube θ hθ m 0 hhi
+    exact ⟨⟨0,u⟩,hu,by simpa only [pow_zero] using (le_max_left (1:ℝ) (modeC θ m))⟩
+
+def code (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (m : Mode) : LatticeCode :=
+  Classical.choose (code_exists θ hθ m)
+
+theorem code_decode (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (m : Mode) :
+    cubeMode (code θ hθ m).1 (code θ hθ m).2 = m :=
+  (Classical.choose_spec (code_exists θ hθ m)).1
+
+theorem code_injective (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) : Function.Injective (code θ hθ) := by
+  intro m n h
+  have he := congrArg (fun e : LatticeCode => cubeMode e.1 e.2) h
+  simpa only [code_decode] using he
+
+theorem code_power_bound (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (m : Mode) :
+    (2:ℝ)^(code θ hθ m).1 ≤ max 1 l * (1+sampleK θ l m) := by
+  have hc := (Classical.choose_spec (code_exists θ hθ m)).2
+  change (2:ℝ)^(code θ hθ m).1 ≤ max 1 (modeC θ m) at hc
+  apply hc.trans
+  have hk := sampleK_nonnegative θ l hl m
+  have hL : 1 ≤ max 1 l := le_max_left _ _
+  have hlL : l ≤ max 1 l := le_max_right _ _
+  apply max_le
+  · nlinarith [mul_nonneg (sub_nonneg.mpr hL) hk]
+  · rw [← sampleK_mul_length θ l hl m]
+    nlinarith [mul_nonneg (sub_nonneg.mpr hlL) hk]
+
+def codeWeight (e : LatticeCode) : ℝ := (((2:ℝ)^e.1)⁻¹)^5
+
+-- Exact sum on each finite fibre of the dependent code type.
+theorem codeWeight_fibre (j : ℕ) :
+    (∑' u : Cube j, codeWeight ⟨j,u⟩) = 512*(((2:ℝ)^j)⁻¹)^2 := by
+  simp only [codeWeight,tsum_fintype,Finset.sum_const,Finset.card_univ,nsmul_eq_mul,cube_card]
+  push_cast
+  have h : (2:ℝ)^j ≠ 0 := pow_ne_zero _ (by norm_num)
+  field_simp [h] <;> ring
+
+theorem codeWeight_summable : Summable codeWeight := by
+  apply (summable_sigma_of_nonneg (fun e : LatticeCode => show 0 ≤ codeWeight e by unfold codeWeight; positivity)).2
+  constructor
+  · intro j
+    exact summable_of_finite _
+  · simpa only [codeWeight_fibre,one_mul] using (dyadic_summable 1 512 (by norm_num))
+
+-- Dimension-three summability derived from the actual shifted integer lattice.
+theorem lattice_inverse_five (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) :
+    Summable (fun m : Mode => ((1+sampleK θ l m)⁻¹)^5) := by
+  have hs : Summable (fun m : Mode => codeWeight (code θ hθ m)) := by
+    classical
+    apply summable_of_sum_le (c := ∑' e : LatticeCode, codeWeight e) (fun m => by unfold codeWeight; positivity)
+    intro u
+    let emb : Mode ↪ LatticeCode := ⟨code θ hθ,code_injective θ hθ⟩
+    calc
+      _ = ∑ e ∈ u.map emb, codeWeight e := by rw [Finset.sum_map] <;> rfl
+      _ ≤ _ := codeWeight_summable.sum_le_tsum _ (fun e _ => by unfold codeWeight; positivity)
+  apply (hs.mul_left ((max 1 l)^5)).of_nonneg_of_le (fun m => by
+    have hh := sampleK_nonnegative θ l hl m
+    positivity)
+  intro m
+  have hL : 0 < max 1 l := lt_of_lt_of_le zero_lt_one (le_max_left _ _)
+  have hb : (2:ℝ)^(code θ hθ m).1 * (max 1 l)⁻¹ ≤ 1+sampleK θ l m := by
+    rw [← div_eq_mul_inv]
+    apply (div_le_iff₀ hL).2
+    simpa only [mul_comm] using code_power_bound θ hθ l hl m
+  have hpos : 0 < (2:ℝ)^(code θ hθ m).1 * (max 1 l)⁻¹ :=
+    mul_pos (by positivity) (inv_pos.mpr hL)
+  have h := inverse_pow_le _ _ 5 hpos hb
+  have he : (((2:ℝ)^(code θ hθ m).1*(max 1 l)⁻¹)⁻¹)^5 =
+      (max 1 l)^5 * codeWeight (code θ hθ m) := by
+    unfold codeWeight
+    have hn : (2:ℝ)^(code θ hθ m).1 ≠ 0 := pow_ne_zero _ (by norm_num)
+    rw [show ((2:ℝ)^(code θ hθ m).1*(max 1 l)⁻¹)⁻¹ =
+      max 1 l * ((2:ℝ)^(code θ hθ m).1)⁻¹ by field_simp [hn,ne_of_gt hL],mul_pow]
+  rw [he] at h
+  exact h
+
+-- A rapid tail plus a uniform low-mode bound controls ALL momenta.
+-- This lemma retains the low modes instead of assuming all-order bounds at 0.
+theorem weighted_rapid_bound (k f : Mode → ℝ) (hk : ∀ m, 0 ≤ k m)
+    (hf : ∀ m, 0 ≤ f m) (hunit : ∀ m, f m ≤ 1)
+    (hrapid : ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ m, K < k m → f m ≤ C*(k m)⁻¹^p)
+    (d : ℕ) : ∃ C : ℝ, 0≤C ∧ ∀ m, (1+k m)^d*f m ≤ C*((1+k m)⁻¹)^5 := by
+  obtain ⟨K,A,hK,hA,hR⟩ := hrapid (d+5)
+  let C := max ((1+K)^(d+5)) (A*(2:ℝ)^(d+5))
+  have hK0 : 0 ≤ K := by linarith
+  have hC : 0 ≤ C := (show 0 ≤ (1+K)^(d+5) by positivity).trans (le_max_left _ _)
+  refine ⟨C,hC,?_⟩
+  intro m
+  have hk0 := hk m
+  have hb : 0 < 1+k m := by linarith
+  have hprod : (1+k m)^(d+5)*f m ≤ C := by
+    by_cases h : K < k m
+    · have hk1 : 1 ≤ k m := hK.trans h.le
+      have hkpos : 0 < k m := by linarith
+      calc
+        _ ≤ (2*k m)^(d+5)*(A*(k m)⁻¹^(d+5)) :=
+          mul_le_mul (pow_le_pow_left₀ hb.le (by linarith) _) (hR m h) (hf m) (by positivity)
+        _ = A*(2:ℝ)^(d+5) := by
+          rw [mul_pow, ← inv_pow]
+          have hn : (k m)^(d+5) ≠ 0 := pow_ne_zero _ (ne_of_gt hkpos)
+          field_simp [hn] <;> ring
+        _ ≤ C := le_max_right _ _
+    · have hh : (1+k m)^(d+5) ≤ (1+K)^(d+5) := pow_le_pow_left₀ hb.le (by linarith [le_of_not_gt h]) _
+      calc
+        _ ≤ (1+K)^(d+5)*1 := mul_le_mul hh (hunit m) (hf m) (by positivity)
+        _ ≤ C := by rw [mul_one]; exact le_max_left _ _
+  have hmul := mul_le_mul_of_nonneg_right hprod (show 0 ≤ ((1+k m)⁻¹)^5 by positivity)
+  calc
+    (1+k m)^d*f m = ((1+k m)^(d+5)*f m)*((1+k m)⁻¹)^5 := by
+      rw [pow_add]
+      have hn : (1+k m)^5 ≠ 0 := pow_ne_zero _ (ne_of_gt hb)
+      rw [← inv_pow]
+      field_simp [hn] <;> ring
+    _ ≤ _ := hmul
+
+def sampledError {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (m : Mode) : ℝ :=
+  ‖selected G (sampleK θ l m)-reference G (sampleK θ l m)‖
+
+def RapidSample {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) : Prop :=
+  ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ m : Mode, K < sampleK θ l m →
+    sampledError G θ l m ≤ C*(sampleK θ l m)⁻¹^p
+
+theorem sampled_weighted_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l) (d : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ m : Mode, (1+sampleK θ l m)^d*sampledError G θ l m ≤
+      C*((1+sampleK θ l m)⁻¹)^5 := by
+  exact weighted_rapid_bound (sampleK θ l) (sampledError G θ l) (sampleK_nonnegative θ l hl)
+    (fun m => norm_nonneg _) (fun m => selected_distance_le_one G (sampleK θ l m)) hR d
+
+theorem sampled_weighted_summable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l) (d : ℕ) :
+    Summable (fun m : Mode => (1+sampleK θ l m)^d*sampledError G θ l m) := by
+  obtain ⟨C,hC,hb⟩ := sampled_weighted_bound G θ l hl hR d
+  exact ((lattice_inverse_five θ hθ l hl).mul_left C).of_nonneg_of_le
+    (fun m => by
+      have hh := sampleK_nonnegative θ l hl m
+      exact mul_nonneg (by positivity) (norm_nonneg _)) hb
+
+-- Uniform summability for every mixed time derivative and every momentum
+-- weight, using the actual derivative coefficients already proved in N576.
+theorem mixed_sample_majorant {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
+    (r q d : ℕ) : ∃ b : Mode → ℝ, Summable b ∧ ∀ t s : ℝ, ∀ m : Mode,
+      (1+sampleK θ l m)^d*‖FHTNMixed.mixedAmplitude G r q t s (sampleK θ l m)‖ ≤ b m := by
+  obtain ⟨C,hC,hb⟩ := FHTNMixed.amplitude_mixed_bound G hM (ne_of_gt hT) hp r q
+  refine ⟨fun m => C*((1+sampleK θ l m)^(d+(r+q))*sampledError G θ l m),
+    (sampled_weighted_summable G θ hθ l hl hR (d+(r+q))).mul_left C,?_⟩
+  intro t s m
+  have hk := sampleK_nonnegative θ l hl m
+  have hh := hb t s (sampleK θ l m)
+  rw [abs_of_nonneg (sampleK_nonnegative θ l hl m)] at hh
+  calc
+    _ ≤ (1+sampleK θ l m)^d*(C*(1+sampleK θ l m)^(r+q)*sampledError G θ l m) :=
+      mul_le_mul_of_nonneg_left hh (by positivity)
+    _ = _ := by rw [pow_add]; ring
+
+-- Explicit shifted Fourier character in the three spatial difference
+-- variables. The spin shift is fixed and is not discarded at zero momentum.
+def waveVector (θ : Shift) (l : ℝ) (m : Mode) (j : Fin 3) : ℝ :=
+  (2*Real.pi*l⁻¹)*((m j : ℝ)+θ j)
+
+def character (θ : Shift) (l : ℝ) (m : Mode) (z : Fin 3 → ℝ) : ℂ :=
+  Complex.exp (Complex.I * (↑(∑ j : Fin 3, waveVector θ l m j*z j) : ℂ))
+
+theorem character_norm (θ : Shift) (l : ℝ) (m : Mode) (z : Fin 3 → ℝ) :
+    ‖character θ l m z‖ = 1 := by
+  rw [character,Complex.norm_exp]
+  simp [Complex.mul_re]
+
+theorem waveVector_bound (θ : Shift) (l : ℝ) (hl : 0 < l) (m : Mode) (j : Fin 3) :
+    |waveVector θ l m j| ≤ sampleK θ l m := by
+  have h : 0 ≤ 2*Real.pi*l⁻¹ := by positivity
+  unfold waveVector sampleK momentum modeC
+  rw [abs_mul,abs_of_nonneg h]
+  calc
+    _ ≤ (2*Real.pi*l⁻¹)*shiftedRadius θ m := mul_le_mul_of_nonneg_left (shiftedRadius_coordinate θ m j) h
+    _ = _ := by ring
+
+def FourierTerm {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (r q : ℕ) (t s : ℝ) (z : Fin 3 → ℝ) (m : Mode) : FHTMResonance.Mat :=
+  character θ l m z • FHTNMixed.mixedAmplitude G r q t s (sampleK θ l m)
+
+-- Absolute convergence of the actual matrix-valued Fourier series with
+-- arbitrary polynomially bounded scalar multiplier. The uniform bound is
+-- independent of both times and the spatial difference coordinate.
+theorem FourierTerm_summable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
+    (r q d : ℕ) (w : Mode → ℂ) (A : ℝ) (hA : 0≤A)
+    (hw : ∀ m, ‖w m‖ ≤ A*(1+sampleK θ l m)^d) (t s : ℝ) (z : Fin 3 → ℝ) :
+    Summable (fun m : Mode => ‖w m • FourierTerm G θ l r q t s z m‖) := by
+  obtain ⟨b,hb,hle⟩ := mixed_sample_majorant G hM hT hp θ hθ l hl hR r q d
+  apply (hb.mul_left A).of_nonneg_of_le (fun m => norm_nonneg _)
+  intro m
+  rw [FourierTerm,norm_smul,norm_smul,character_norm,one_mul]
+  calc
+    _ ≤ (A*(1+sampleK θ l m)^d)*‖FHTNMixed.mixedAmplitude G r q t s (sampleK θ l m)‖ :=
+      mul_le_mul_of_nonneg_right (hw m) (norm_nonneg _)
+    _ = A*((1+sampleK θ l m)^d*‖FHTNMixed.mixedAmplitude G r q t s (sampleK θ l m)‖) := by ring
+    _ ≤ _ := mul_le_mul_of_nonneg_left (hle t s m) hA
+
+def FourierKernel {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (t s : ℝ) (z : Fin 3 → ℝ) : FHTMResonance.Mat :=
+  (l⁻¹^3 : ℝ) • ∑' m : Mode, FourierTerm G θ l 0 0 t s z m
+
+theorem FourierKernel_absolute {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
+    (t s : ℝ) (z : Fin 3 → ℝ) : Summable (fun m : Mode => ‖FourierTerm G θ l 0 0 t s z m‖) := by
+  have hh := FourierTerm_summable G hM hT hp θ hθ l hl hR 0 0 0 (fun _ => 1) 1 (by norm_num)
+    (fun _ => by simp) t s z
+  simpa only [one_smul] using hh
+
+-- One exceptional set works for the actual Fourier series and all weights.
+theorem almost_every_length_fourier {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) :
+    ∃ E : Set ℝ, (MeasureTheory.volume : MeasureTheory.Measure ℝ) E = 0 ∧
+      ∀ l : ℝ, 0 < l → l∉E →
+        (∀ d : ℕ, Summable (fun m : Mode => (1+sampleK θ l m)^d*sampledError G θ l m)) ∧
+        (∀ r q : ℕ, ∀ t s : ℝ, ∀ z : Fin 3 → ℝ,
+          Summable (fun m : Mode => ‖FourierTerm G θ l r q t s z m‖)) := by
+  obtain ⟨E,hE,hR⟩ := global_all_orders G hT θ hθ
+  refine ⟨E,hE,?_⟩
+  intro l hl hle
+  have hr : RapidSample G θ l := hR l hl hle
+  refine ⟨fun d => sampled_weighted_summable G θ hθ l hl hr d,?_⟩
+  intro r q t s z
+  have hh := FourierTerm_summable G hM hT hp θ hθ l hl hr r q 0 (fun _ => 1) 1 (by norm_num)
+    (fun _ => by simp) t s z
+  simpa only [one_smul] using hh
+
+end FHTNTorusFourier
+
+#print axioms FHTNTorusFourier.sampleK_nonnegative
+#print axioms FHTNTorusFourier.sampleK_mul_length
+#print axioms FHTNTorusFourier.code_exists
+#print axioms FHTNTorusFourier.code_decode
+#print axioms FHTNTorusFourier.code_injective
+#print axioms FHTNTorusFourier.code_power_bound
+#print axioms FHTNTorusFourier.codeWeight_fibre
+#print axioms FHTNTorusFourier.codeWeight_summable
+#print axioms FHTNTorusFourier.lattice_inverse_five
+#print axioms FHTNTorusFourier.weighted_rapid_bound
+#print axioms FHTNTorusFourier.sampled_weighted_bound
+#print axioms FHTNTorusFourier.sampled_weighted_summable
+#print axioms FHTNTorusFourier.mixed_sample_majorant
+#print axioms FHTNTorusFourier.character_norm
+#print axioms FHTNTorusFourier.waveVector_bound
+#print axioms FHTNTorusFourier.FourierTerm_summable
+#print axioms FHTNTorusFourier.FourierKernel_absolute
+#print axioms FHTNTorusFourier.almost_every_length_fourier
