@@ -11690,7 +11690,20 @@ def unit (u v : Fin 2) : Mat2 := fun i j => if i=u ∧ j=v then 1 else 0
 def coeff (i j : S) (u v : Fin 2) (p : D) : ℂ := physical p.1 p.2.1 p.2.2 (unit u v) i j
 
 theorem pauli_entry_continuous (i j : Fin 2) : Continuous (fun p : D => pauli p.1 p.2.1 p.2.2 i j) := by
-  fin_cases i <;> fin_cases j <;> simp [pauli] <;> fun_prop
+  have hm (f g : D → ℝ) (hf : Continuous f) (hg : Continuous g) :
+      Continuous (fun p => Complex.mk (f p) (g p)) := by
+    have he : (fun p => Complex.mk (f p) (g p)) =
+        (fun p => (f p : ℂ) + (g p : ℂ) * Complex.I) := by
+      funext p
+      apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im]
+    rw [he]
+    exact (Complex.continuous_ofReal.comp hf).add
+      ((Complex.continuous_ofReal.comp hg).mul continuous_const)
+  fin_cases i <;> fin_cases j <;> simp [pauli] <;>
+    first
+    | exact hm _ _ continuous_fst (continuous_fst.comp continuous_snd).neg
+    | exact hm _ _ continuous_fst (continuous_fst.comp continuous_snd)
+    | fun_prop
 
 theorem spin_entry_continuous (i j : S) : Continuous (fun p : D => spinChange p.1 p.2.1 p.2.2 i j) := by
   unfold spinChange
@@ -11817,7 +11830,14 @@ open scoped Matrix.Norms.L2Operator BigOperators ComplexOrder
 -- The Euclidean-space measure and the Cartesian physical generator use exactly
 -- the same radial momentum, including zero.
 theorem radius_eq_norm (k : V) : radius (pc 0 k) (pc 1 k) (pc 2 k)=‖k‖ := by
-  have h := EuclideanSpace.real_norm_sq_eq k
+  have h : ‖k‖^2 = ∑ i : Fin 3, (pc i k)^2 := by
+    first
+    | exact EuclideanSpace.real_norm_sq_eq k
+    | simpa only [pc, EuclideanSpace.coe_proj, Real.norm_eq_abs, sq_abs] using
+        (EuclideanSpace.norm_sq_eq k)
+    | rw [EuclideanSpace.norm_eq]
+      rw [Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg _)]
+      simp only [pc, EuclideanSpace.coe_proj, Real.norm_eq_abs, sq_abs]
   rw [Fin.sum_univ_succ,Fin.sum_univ_two] at h
   change ‖k‖^2 = (pc 0 k)^2 + ((pc 1 k)^2+(pc 2 k)^2) at h
   unfold radius
@@ -11912,6 +11932,8 @@ theorem covariance_ode_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
       (fullCovariance G x y z t s*star (generator M x y z s)) s := by
   have h := (fullU_ode G x y z s 0).star
   have h' := (hasDerivAt_const s (fullU G x y z t 0*fullP G x y z)).mul h
+  change HasDerivAt (fun u => (fullU G x y z t 0 * fullP G x y z) *
+    star (fullU G x y z u 0)) _ s at h'
   simpa only [fullCovariance,generator,star_mul,zero_mul,zero_add,add_zero,mul_assoc] using h'
 
 end FHTNState
@@ -11924,7 +11946,7 @@ open MeasureTheory Set
 open scoped ENNReal
 
 theorem momentum_lower (a c l : ℝ) (ha : 0<a) (hc : 0≤c) (hl : l∈Icc a (2*a)) :
-    c*(2*a)⁻¹≤momentum c l := by
+    c*(2*a)⁻¹ ≤ FHTMTorus.momentum c l := by
   have h := inverse_pow_le l (2*a) 1 (ha.trans_le hl.1) hl.2
   simp only [pow_one] at h
   exact mul_le_mul_of_nonneg_left h hc
@@ -11942,7 +11964,7 @@ theorem concrete_length_data {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
   intro c hc
   have hc1 : 1<c := (le_max_left _ _).trans_lt hc
   have hck : 2*a*K<c := (le_max_right _ _).trans_lt hc
-  have hlarge (l : ℝ) (hl : l∈Icc a (2*a)) : K<momentum c l := by
+  have hlarge (l : ℝ) (hl : l∈Icc a (2*a)) : K < FHTMTorus.momentum c l := by
     have hh : K<c*(2*a)⁻¹ := by
       rw [← div_eq_mul_inv]
       apply (lt_div_iff₀ (show 0<2*a by positivity)).2
@@ -12025,7 +12047,7 @@ theorem uniform_length_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   calc
     _ ≤ ((phi (2*a)-phi a+4*eta)/Real.pi+1)*(8*eta/(L*c)) := hb
     _ ≤ (c*((H*a+4)/Real.pi+1))*(8*eta/(L*c)) := mul_le_mul_of_nonneg_right hcount (by positivity)
-    _ = D*eta := by dsimp [D]; field_simp [ne_of_gt hL,ne_of_gt hc0,ne_of_gt Real.pi_pos] <;> ring
+    _ = D*eta := by dsimp [D]; field_simp [ne_of_gt hL,ne_of_gt hc0,ne_of_gt Real.pi_pos]
 
 theorem uniform_length_volume {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K D : ℝ, 1≤K ∧ 0≤D ∧
