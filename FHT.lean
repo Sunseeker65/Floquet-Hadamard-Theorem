@@ -14873,8 +14873,7 @@ theorem quotient_manifold (θ : Shift) : IsManifold QI SmoothOrder (SpinBundle �
     letI : IsManifold QI SmoothOrder Total := total_manifold
     first
     | exact IsManifold.compatible ha hb
-    | exact HasGroupoid.compatible ha hb
-    | exact?⟩
+    | exact HasGroupoid.compatible ha hb⟩
   exact IsManifold.mk' QI SmoothOrder (SpinBundle θ)
 
 instance quotientSmooth (θ : Shift) : IsManifold QI SmoothOrder (SpinBundle θ) := quotient_manifold θ
