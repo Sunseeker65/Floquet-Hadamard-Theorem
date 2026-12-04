@@ -14645,7 +14645,15 @@ theorem totalLift_smooth (θ : Shift) :
   intro a
   have he : totalLift θ a ∈ (Bundle.Trivial.trivialization Torus Fibre).source := by
     simp [Bundle.Trivial.trivialization]
-  apply (Bundle.Trivialization.contMDiffAt_iff (e := Bundle.Trivial.trivialization Torus Fibre) he).2
+  have hcriterion : ContMDiffAt (modelWithCornersSelf ℝ (Z × Fibre)) (IZ.prod IF) SmoothOrder (totalLift θ) a ↔
+      ContMDiffAt (modelWithCornersSelf ℝ (Z × Fibre)) IZ SmoothOrder (fun b => ((totalLift θ) b).proj) a ∧
+      ContMDiffAt (modelWithCornersSelf ℝ (Z × Fibre)) IF SmoothOrder (fun b => ((Bundle.Trivial.trivialization Torus Fibre) ((totalLift θ) b)).2) a := by
+    first
+    | exact Bundle.Trivialization.contMDiffAt_totalSpace_iff (e := Bundle.Trivial.trivialization Torus Fibre) he
+    | exact Bundle.Trivialization.contMDiffAt_totalSpace (e := Bundle.Trivial.trivialization Torus Fibre) he
+    | exact Bundle.Trivialization.contMDiffAt_iff (e := Bundle.Trivial.trivialization Torus Fibre) he
+    | exact?
+  apply hcriterion.mpr
   constructor
   · have h : (fun b : Z × Fibre => (totalLift θ b).proj) = fun b => q b.1 := by
       funext b; rw [totalLift_coordinates]
@@ -14726,7 +14734,15 @@ theorem kernelSection_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
   intro p
   have he : kernelSection G θ l p ∈ (Bundle.Trivial.trivialization PairBase KernelFibre).source := by
     simp [Bundle.Trivial.trivialization]
-  apply (Bundle.Trivialization.contMDiffAt_iff (e := Bundle.Trivial.trivialization PairBase KernelFibre) he).2
+  have hcriterion : ContMDiffAt IP (IP.prod IK) SmoothOrder (kernelSection G θ l) p ↔
+      ContMDiffAt IP IP SmoothOrder (fun b => ((kernelSection G θ l) b).proj) p ∧
+      ContMDiffAt IP IK SmoothOrder (fun b => ((Bundle.Trivial.trivialization PairBase KernelFibre) ((kernelSection G θ l) b)).2) p := by
+    first
+    | exact Bundle.Trivialization.contMDiffAt_totalSpace_iff (e := Bundle.Trivial.trivialization PairBase KernelFibre) he
+    | exact Bundle.Trivialization.contMDiffAt_totalSpace (e := Bundle.Trivial.trivialization PairBase KernelFibre) he
+    | exact Bundle.Trivialization.contMDiffAt_iff (e := Bundle.Trivial.trivialization PairBase KernelFibre) he
+    | exact?
+  apply hcriterion.mpr
   exact ⟨contMDiffAt_id,(kernelMatrix_smooth G θ hθ l hl hR hM hT hp).contMDiffAt⟩
 
 -- The geometric section agrees with the physical kernel in the flat frame.
