@@ -14803,3 +14803,165 @@ end FHTNGeometry
 #print axioms FHTNGeometry.kernelSection_flat_frame
 #print axioms FHTNGeometry.kernelAction_entry
 #print axioms FHTNGeometry.kernel_flat_deck
+
+/- N1 closure: actual smooth structure on the native spin quotient.
+   The atlas is pulled back explicitly along the already proved homeomorphism;
+   the original quotient topology and equivalence relation are unchanged. -/
+namespace FHTNQuotient
+open FHTNTorusCover FHTNTorusLattice FHTNBundle FHTNManifold FHTNGeometry
+open Set Filter Topology
+open scoped Manifold ContDiff Topology
+local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
+
+abbrev QH := ModelProd Z Fibre
+abbrev QI := IZ.prod IF
+
+def quotientChart (θ : Shift) (e : OpenPartialHomeomorph Total QH) :
+    OpenPartialHomeomorph (SpinBundle θ) QH :=
+  (totalHomeomorph θ).transOpenPartialHomeomorph e
+
+theorem quotientChart_source (θ : Shift) (e : OpenPartialHomeomorph Total QH) :
+    (quotientChart θ e).source = (totalHomeomorph θ) ⁻¹' e.source := rfl
+
+theorem quotientChart_target (θ : Shift) (e : OpenPartialHomeomorph Total QH) :
+    (quotientChart θ e).target = e.target := rfl
+
+theorem quotientChart_apply (θ : Shift) (e : OpenPartialHomeomorph Total QH)
+    (x : SpinBundle θ) : quotientChart θ e x = e (totalHomeomorph θ x) := rfl
+
+theorem quotientChart_symm_apply (θ : Shift) (e : OpenPartialHomeomorph Total QH)
+    (z : QH) : (quotientChart θ e).symm z = (totalHomeomorph θ).symm (e.symm z) := rfl
+
+instance quotientCharted (θ : Shift) : ChartedSpace QH (SpinBundle θ) where
+  atlas := quotientChart θ '' atlas QH Total
+  chartAt x := quotientChart θ (chartAt QH (totalHomeomorph θ x))
+  mem_chart_source x := by
+    change totalHomeomorph θ x ∈ (chartAt QH (totalHomeomorph θ x)).source
+    exact mem_chart_source QH (totalHomeomorph θ x)
+  chart_mem_atlas x := ⟨chartAt QH (totalHomeomorph θ x), chart_mem_atlas QH _, rfl⟩
+
+theorem quotient_atlas (θ : Shift) :
+    atlas QH (SpinBundle θ) = quotientChart θ '' atlas QH Total := rfl
+
+theorem quotient_chartAt (θ : Shift) (x : SpinBundle θ) :
+    chartAt QH x = quotientChart θ (chartAt QH (totalHomeomorph θ x)) := rfl
+
+-- Equality of the entire transition, not merely of its restriction to an overlap.
+theorem quotient_transition (θ : Shift) (e f : OpenPartialHomeomorph Total QH) :
+    (quotientChart θ e).symm.trans (quotientChart θ f) = e.symm.trans f := by
+  apply OpenPartialHomeomorph.ext
+  · intro z
+    change f (totalHomeomorph θ ((totalHomeomorph θ).symm (e.symm z))) = f (e.symm z)
+    rw [Homeomorph.apply_symm_apply]
+  · intro z
+    change e (totalHomeomorph θ ((totalHomeomorph θ).symm (f.symm z))) = e (f.symm z)
+    rw [Homeomorph.apply_symm_apply]
+  · ext z
+    change (z ∈ e.target ∧ totalHomeomorph θ ((totalHomeomorph θ).symm (e.symm z)) ∈ f.source) ↔
+      (z ∈ e.target ∧ e.symm z ∈ f.source)
+    rw [Homeomorph.apply_symm_apply]
+
+-- Every overlap is in the C-infinity groupoid of the established total space.
+theorem quotient_manifold (θ : Shift) : IsManifold QI SmoothOrder (SpinBundle θ) := by
+  constructor
+  intro e f he hf
+  change e ∈ quotientChart θ '' atlas QH Total at he
+  change f ∈ quotientChart θ '' atlas QH Total at hf
+  obtain ⟨a,ha,rfl⟩ := he
+  obtain ⟨b,hb,rfl⟩ := hf
+  rw [quotient_transition]
+  have h := total_manifold
+  letI : IsManifold QI SmoothOrder Total := h
+  first
+  | exact IsManifold.compatible ha hb
+  | exact HasGroupoid.compatible ha hb
+  | exact?
+
+instance quotientSmooth (θ : Shift) : IsManifold QI SmoothOrder (SpinBundle θ) := quotient_manifold θ
+
+-- Extended coordinates agree globally as functions, with inverse coordinates
+-- related by the inverse homeomorphism.
+theorem quotient_extChart (θ : Shift) (x y : SpinBundle θ) :
+    extChartAt QI x y = extChartAt QI (totalHomeomorph θ x) (totalHomeomorph θ y) := rfl
+
+theorem quotient_extChart_symm (θ : Shift) (x : SpinBundle θ) (z : Z × Fibre) :
+    (extChartAt QI x).symm z = (totalHomeomorph θ).symm ((extChartAt QI (totalHomeomorph θ x)).symm z) := rfl
+
+theorem total_forward_smooth (θ : Shift) :
+    ContMDiff QI QI SmoothOrder (totalHomeomorph θ) := by
+  intro x
+  rw [contMDiffAt_iff]
+  refine ⟨(totalHomeomorph θ).continuous.continuousAt, ?_⟩
+  have h : ContMDiffAt QI QI SmoothOrder (id : Total → Total) (totalHomeomorph θ x) := contMDiffAt_id
+  have hs := (contMDiffAt_iff.mp h).2
+  have he : (fun z : Z × Fibre => extChartAt QI (totalHomeomorph θ x)
+      (totalHomeomorph θ ((extChartAt QI x).symm z))) =
+      (fun z : Z × Fibre => extChartAt QI (totalHomeomorph θ x)
+        ((extChartAt QI (totalHomeomorph θ x)).symm z)) := by
+    funext z
+    rw [quotient_extChart_symm, Homeomorph.apply_symm_apply]
+  simp only [Function.comp_def, he, quotient_extChart θ x x]
+  simpa only [Function.comp_def, id_eq] using hs
+
+-- The inverse proof uses exactly the same total-space identity in coordinates.
+theorem total_inverse_smooth (θ : Shift) :
+    ContMDiff QI QI SmoothOrder (totalHomeomorph θ).symm := by
+  intro x
+  rw [contMDiffAt_iff]
+  refine ⟨(totalHomeomorph θ).continuous_invFun.continuousAt, ?_⟩
+  have h : ContMDiffAt QI QI SmoothOrder (id : Total → Total) x := contMDiffAt_id
+  have hs := (contMDiffAt_iff.mp h).2
+  have he : (fun z : Z × Fibre => extChartAt QI ((totalHomeomorph θ).symm x)
+      ((totalHomeomorph θ).symm ((extChartAt QI x).symm z))) =
+      (fun z : Z × Fibre => extChartAt QI x ((extChartAt QI x).symm z)) := by
+    funext z
+    rw [quotient_extChart, Homeomorph.apply_symm_apply, Homeomorph.apply_symm_apply]
+  simp only [Function.comp_def, he]
+  simpa only [Function.comp_def, id_eq] using hs
+
+def spinDiffeomorph (θ : Shift) : Diffeomorph QI QI (SpinBundle θ) Total SmoothOrder where
+  toEquiv := (totalHomeomorph θ).toEquiv
+  contMDiff_toFun := total_forward_smooth θ
+  contMDiff_invFun := total_inverse_smooth θ
+
+theorem spinDiffeomorph_apply (θ : Shift) (x : SpinBundle θ) :
+    spinDiffeomorph θ x = totalEquiv θ x := totalHomeomorph_eq θ x
+
+theorem spinDiffeomorph_inverse (θ : Shift) (x : Total) :
+    (spinDiffeomorph θ).symm x = (totalHomeomorph θ).symm x := rfl
+
+-- The native quotient projection is smooth; this is not an assumed property
+-- of the quotient or a change of its topology.
+theorem quotient_projection_smooth (θ : Shift) :
+    ContMDiff (modelWithCornersSelf ℝ (Z × Fibre)) QI SmoothOrder
+      (Quotient.mk (SpinSetoid θ) : Z × Fibre → SpinBundle θ) := by
+  have h := (total_inverse_smooth θ).comp (totalLift_smooth θ)
+  have he : ((totalHomeomorph θ).symm ∘ totalLift θ) =
+      (Quotient.mk (SpinSetoid θ) : Z × Fibre → SpinBundle θ) := by
+    funext a
+    exact (totalHomeomorph θ).symm_apply_apply (Quotient.mk _ a)
+  rw [he] at h
+  exact h
+
+theorem quotient_projection_coordinates (θ : Shift) (a : Z × Fibre) :
+    spinDiffeomorph θ (Quotient.mk (SpinSetoid θ) a) = ⟨q a.1,twist θ (-a.1) • a.2⟩ :=
+  totalLift_coordinates θ a
+
+end FHTNQuotient
+
+#print axioms FHTNQuotient.quotientChart_source
+#print axioms FHTNQuotient.quotientChart_target
+#print axioms FHTNQuotient.quotientChart_apply
+#print axioms FHTNQuotient.quotientChart_symm_apply
+#print axioms FHTNQuotient.quotient_atlas
+#print axioms FHTNQuotient.quotient_chartAt
+#print axioms FHTNQuotient.quotient_transition
+#print axioms FHTNQuotient.quotient_manifold
+#print axioms FHTNQuotient.quotient_extChart
+#print axioms FHTNQuotient.quotient_extChart_symm
+#print axioms FHTNQuotient.total_forward_smooth
+#print axioms FHTNQuotient.total_inverse_smooth
+#print axioms FHTNQuotient.spinDiffeomorph_apply
+#print axioms FHTNQuotient.spinDiffeomorph_inverse
+#print axioms FHTNQuotient.quotient_projection_smooth
+#print axioms FHTNQuotient.quotient_projection_coordinates

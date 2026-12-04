@@ -24,8 +24,8 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          export FHT_LOG="lean-verification-913-${GITHUB_SHA:0:7}.log"
-          printf 'Commit: %s\nExpected theorem reports: 913\n' "$GITHUB_SHA" > "$FHT_LOG"
+          export FHT_LOG="lean-verification-929-${GITHUB_SHA:0:7}.log"
+          printf 'Commit: %s\nExpected theorem reports: 929\n' "$GITHUB_SHA" > "$FHT_LOG"
           lake env lean FHT.lean 2>&1 | tee -a "$FHT_LOG"
           python3 - <<'PY'
           import os, re
@@ -35,22 +35,22 @@ jobs:
           allowed = {'propext', 'Classical.choice', 'Quot.sound'}
           checked = set()
           report_names = re.findall(r"^'([^']+)' (?:depends on axioms:|does not depend on any axioms)", log, re.M)
-          assert len(report_names) == len(set(report_names)) == 913, ('report count', len(report_names), len(set(report_names)), 913)
+          assert len(report_names) == len(set(report_names)) == 929, ('report count', len(report_names), len(set(report_names)), 929)
           for name, deps in re.findall(r"'(FHT\w*\.\w+)' depends on axioms:\s*\[([^\]]*)\]", log):
               actual = {s.strip() for s in deps.split(',') if s.strip()}
               assert actual <= allowed, (name, actual - allowed)
               checked.add(name)
           checked.update(re.findall(r"'(FHT\w*\.\w+)' does not depend on any axioms", log))
-          assert len(expected) == 913, ('source theorem count', len(expected), 913)
+          assert len(expected) == 929, ('source theorem count', len(expected), 929)
           assert checked == expected, ('missing', expected - checked, 'unexpected', checked - expected)
           with Path(os.environ['FHT_LOG']).open('a') as out:
-              out.write('\nAll 913 theorem dependency reports accepted.\n')
-          print('All 913 theorem dependency reports accepted.')
+              out.write('\nAll 929 theorem dependency reports accepted.\n')
+          print('All 929 theorem dependency reports accepted.')
           PY
       - name: Archive Lean log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lean-verification-913-${{ github.sha }}
-          path: lean-verification-913-*.log
+          name: lean-verification-929-${{ github.sha }}
+          path: lean-verification-929-*.log
           if-no-files-found: ignore
