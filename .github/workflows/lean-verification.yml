@@ -57,7 +57,11 @@ jobs:
           done) &
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          stdbuf -oL -eL lake env lean -DmaxErrors=10000 -Dprofiler=true -Dprofiler.threshold=1000 -DwarningAsError=true FHT.lean 2>&1 | tee -a "$FHT_LOG"
+          set +e
+          stdbuf -oL -eL lake env lean -DmaxHeartbeats=1000000 -DmaxErrors=10000 -Dprofiler=true -Dprofiler.threshold=1000 -DwarningAsError=true FHT.lean 2>&1 | tee -a "$FHT_LOG"
+          statuses=("${PIPESTATUS[@]}")
+          set -e
+          export LEAN_STATUS="${statuses[0]}" TEE_STATUS="${statuses[1]}"
           python3 - <<'PY'
           import os, re
           from pathlib import Path
@@ -66,6 +70,13 @@ jobs:
           allowed = {'propext', 'Classical.choice', 'Quot.sound'}
           checked = set()
           report_names = re.findall(r"^'([^']+)' (?:depends on axioms:|does not depend on any axioms)", log, re.M)
+          print('Reports:', len(report_names), '/ 929', flush=True)
+          print('Missing reports:', sorted(expected - set(report_names)), flush=True)
+          errors = re.findall(r'^FHT\.lean:(\d+):(\d+): error[^\n]*', log, re.M)
+          print('Error locations:', errors, flush=True)
+          bad = [(n, d) for n, d in re.findall(r"'([^']+)' depends on axioms:\s*\[([^\]]*)\]", log) if {x.strip() for x in d.split(',') if x.strip()} - allowed]
+          print('Disallowed dependencies:', bad, flush=True)
+          assert os.environ['LEAN_STATUS'] == '0' and os.environ['TEE_STATUS'] == '0', 'Lean or log capture failed'
           assert len(report_names) == len(set(report_names)) == 929, ('report count', len(report_names), len(set(report_names)), 929)
           for name, deps in re.findall(r"'(FHT\w*\.\w+)' depends on axioms:\s*\[([^\]]*)\]", log):
               actual = {s.strip() for s in deps.split(',') if s.strip()}
