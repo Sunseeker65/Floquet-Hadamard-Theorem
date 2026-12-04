@@ -57,7 +57,7 @@ jobs:
           done) &
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          stdbuf -oL -eL lake env lean -Dprofiler=true -Dprofiler.threshold=1000 -DwarningAsError=true FHT.lean 2>&1 | tee -a "$FHT_LOG"
+          stdbuf -oL -eL lake env lean -DmaxErrors=10000 -Dprofiler=true -Dprofiler.threshold=1000 -DwarningAsError=true FHT.lean 2>&1 | tee -a "$FHT_LOG"
           python3 - <<'PY'
           import os, re
           from pathlib import Path
