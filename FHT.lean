@@ -1,11 +1,12 @@
 import Mathlib
 import Mathlib.Tactic
-import Mathlib.Data.Real.Basic
-import Mathlib.Data.Real.Sqrt
+import Mathlib.Basic.Real.Basic
+import Mathlib.Analysis.Real.Sqrt
 
 noncomputable section
 
 set_option maxHeartbeats 0
+set_option maxErrors 1000
 set_option maxRecDepth 4096
 set_option linter.unusedVariables false
 set_option linter.unnecessarySeqFocus false
@@ -750,7 +751,7 @@ theorem selected_axis_unit (x y z d qx qy qz : ℝ)
     let r := x^2+y^2+z^2
     selected r d x qx ^ 2 + selected r d y qy ^ 2 + selected r d z qz ^ 2 = 1 := by
   dsimp only
-  simp only [selected, if_neg (ne_of_gt h)]
+  simp only [selected, ite_eq_right (ne_of_gt h)]
   calc
     _ = factor (x^2+y^2+z^2) d ^ 2 * (x^2+y^2+z^2) := by ring
     _ = 1 := factor_sq _ _ h
@@ -761,7 +762,7 @@ theorem selected_axis_commutes (a x y z d qx qy qz : ℝ)
     let P := proj (selected r d x qx) (selected r d y qy) (selected r d z qz)
     mono a x y z * P = P * mono a x y z := by
   dsimp only
-  simp only [selected, if_neg (ne_of_gt h)]
+  simp only [selected, ite_eq_right (ne_of_gt h)]
   exact aligned_commutes _ _ _ _ _
 
 theorem selected_zero (d b q : ℝ) : selected 0 d b q = q := by
@@ -841,7 +842,7 @@ theorem rise_from_monomial (q : ℝ) (j : ℕ) :
   have h : 2*(j:ℝ)+2 ≠ 0 := by positivity
   unfold rise
   field_simp
-  all_goals ring
+  ring
 
 def base (q D ν : ℝ) : ℕ → Coeff
   | 0 => seed
@@ -914,7 +915,7 @@ theorem triangular_span (B : ℕ → Coeff) (n : ℕ)
       simp [show j ≠ n by omega]
     rw [hs]
     change f i = (∑ j ∈ Finset.range n, c j * B j i) + (if n = n then a else c n) * B n i
-    rw [if_pos rfl, ← hc i]
+    rw [ite_eq_left rfl, ← hc i]
     change f i = f i - a * B n i + a * B n i
     ring
 
@@ -1064,14 +1065,14 @@ theorem norm_square_derivative (x y z : ℝ → ℝ) (t dx dy dz : ℝ)
     funext u
     ring
   rw [he]
-  convert h using 1 <;> ring
+  convert h using 1 ; ring
 
 theorem exact_bloch_norm_derivative (x y z m : ℝ → ℝ) (t k : ℝ)
     (hx : HasDerivAt x (-2*k*y t) t)
     (hy : HasDerivAt y (2*k*x t-2*m t*z t) t)
     (hz : HasDerivAt z (2*m t*y t) t) :
     HasDerivAt (fun u => x u^2+y u^2+z u^2) 0 t := by
-  convert norm_square_derivative x y z t _ _ _ hx hy hz using 1 <;> ring
+  convert norm_square_derivative x y z t _ _ _ hx hy hz using 1 ; ring
 
 theorem normalized_residual_algebra (x y z dx dy dz r dr : ℝ)
     (hr : r ≠ 0) (hn : r^2=x^2+y^2+z^2)
@@ -1080,7 +1081,7 @@ theorem normalized_residual_algebra (x y z dx dy dz r dr : ℝ)
       (z/r)*((dz*r-z*dr)/r^2) = 0 := by
   calc
     _ = (r*(x*dx+y*dy+z*dz)-dr*(x^2+y^2+z^2))/r^3 := by
-      field_simp [hr] <;> ring
+      field_simp [hr] ; ring
     _ = 0 := by rw [← hd, ← hn]; ring
 
 end FHTAdiabatic
@@ -1196,15 +1197,15 @@ theorem nearest_transfer {E : Type*} [NormedAddCommGroup E]
 
 -- Countable measure bounds and actual lower Lebesgue integrals.
 theorem union_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : ℕ → Set X) (b : ℕ → ℝ≥0∞) (h : ∀ n, μ (S n) ≤ b n) :
+    (S : ℕ → Set X) (b : ℕ → ℝ≥ 0∞) (h : ∀ n, μ (S n) ≤ b n) :
     μ (⋃ n, S n) ≤ ∑' n, b n := by
-  exact (measure_iUnion_le S).trans (ENNReal.tsum_le_tsum h)
+  exact (measure_iUnion_le S).trans (tsum_le_tsum h)
 
 theorem null_limsup {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : ℕ → Set X) (b : ℕ → ℝ≥0∞) (h : ∀ n, μ (S n) ≤ b n)
+    (S : ℕ → Set X) (b : ℕ → ℝ≥ 0∞) (h : ∀ n, μ (S n) ≤ b n)
     (hb : (∑' n, b n) ≠ ⊤) : μ (Filter.limsup S atTop) = 0 := by
   apply measure_limsup_atTop_eq_zero
-  exact ne_of_lt ((ENNReal.tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
+  exact ne_of_lt ((tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
 
 theorem simultaneous_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
     (S : ℕ → ℕ → Set X) (h : ∀ j, (∑' n, μ (S j n)) ≠ ⊤) :
@@ -1217,29 +1218,29 @@ theorem simultaneous_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
       simp [hz]
 
 theorem integral_constant_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (f : X → ℝ≥0∞) (C : ℝ≥0∞) (h : ∀ x, f x ≤ C) :
+    (f : X → ℝ≥ 0∞) (C : ℝ≥ 0∞) (h : ∀ x, f x ≤ C) :
     (∫⁻ x, f x ∂μ) ≤ C * μ Set.univ := by
   simpa only [lintegral_const] using (lintegral_mono (μ := μ) (g := fun _ => C) h)
 
 theorem integral_finite_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (f : X → ℝ≥0∞) (C : ℝ≥0∞) (h : ∀ x, f x ≤ C)
+    (f : X → ℝ≥ 0∞) (C : ℝ≥ 0∞) (h : ∀ x, f x ≤ C)
     (hc : C ≠ ⊤) (hm : μ Set.univ ≠ ⊤) : (∫⁻ x, f x ∂μ) ≠ ⊤ := by
   exact ne_of_lt ((integral_constant_bound μ f C h).trans_lt
     (lt_top_iff_ne_top.mpr (ENNReal.mul_ne_top hc hm)))
 
 theorem integral_two_regions {X : Type*} [MeasurableSpace X]
-    (μ ν : Measure X) (f : X → ℝ≥0∞) (a b : ℝ≥0∞)
+    (μ ν : Measure X) (f : X → ℝ≥ 0∞) (a b : ℝ≥ 0∞)
     (ha : (∫⁻ x, f x ∂μ) ≤ a) (hb : (∫⁻ x, f x ∂ν) ≤ b) :
     (∫⁻ x, f x ∂(μ+ν)) ≤ a+b := by
   rw [lintegral_add_measure]
   exact add_le_add ha hb
 
 theorem integral_shell_sum {X : Type*} [MeasurableSpace X]
-    (μ : ℕ → Measure X) (f : X → ℝ≥0∞) (b : ℕ → ℝ≥0∞)
+    (μ : ℕ → Measure X) (f : X → ℝ≥ 0∞) (b : ℕ → ℝ≥ 0∞)
     (h : ∀ n, (∫⁻ x, f x ∂(μ n)) ≤ b n) (hb : (∑' n, b n) ≠ ⊤) :
     (∫⁻ x, f x ∂(Measure.sum μ)) ≠ ⊤ := by
   rw [lintegral_sum_measure]
-  exact ne_of_lt ((ENNReal.tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
+  exact ne_of_lt ((tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
 
 -- Dyadic majorant: genuine infinite series, not just finite partial sums.
 theorem summable_shell_majorant (a : ℕ → ℝ) (C D r t : ℝ)
@@ -1318,8 +1319,8 @@ theorem selection_idempotent (x y z d qx qy qz : ℝ)
 
 -- Actual weighted Lebesgue integral, with shell bounds as explicit hypotheses.
 theorem all_weighted_integrals {X : Type*} [MeasurableSpace X]
-    (μ : Measure X) (shell : ℕ → Measure X) (f : ℕ → X → ℝ≥0∞)
-    (b : ℕ → ℕ → ℝ≥0∞) (hμ : μ = Measure.sum shell)
+    (μ : Measure X) (shell : ℕ → Measure X) (f : ℕ → X → ℝ≥ 0∞)
+    (b : ℕ → ℕ → ℝ≥ 0∞) (hμ : μ = Measure.sum shell)
     (h : ∀ s n, (∫⁻ x, f s x ∂(shell n)) ≤ b s n)
     (hb : ∀ s, (∑' n, b s n) ≠ ⊤) :
     ∀ s, (∫⁻ x, f s x ∂μ) ≠ ⊤ := by
@@ -1345,7 +1346,7 @@ theorem integral_derivative {X : Type*} [MeasurableSpace X]
       HasDerivAt (fun v => f v a) (df u a) u :=
     hd.mono (fun a ha u hu => ha u (hsub hu))
   exact (hasDerivAt_integral_of_dominated_loc_of_deriv_le
-    (𝕜 := ℝ) (F := f) (F' := df) hε hm hi hdm hbound' hb hd').2
+    (𝕜 := ℝ) (F := f) (F' := df) (Metric.ball_mem_nhds t hε) hm hi hdm hbound' hb hd').2
 
 -- Smoothness of a series on a normed real space, under summable bounds
 -- for every derivative. The actual Floquet kernel bounds remain to be proved.
@@ -1359,12 +1360,12 @@ theorem smooth_series {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
 
 -- The countable intersection needed for all truncation orders on the torus.
 theorem torus_exceptional_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : ℕ → ℕ → Set X) (b : ℕ → ℕ → ℝ≥0∞)
+    (S : ℕ → ℕ → Set X) (b : ℕ → ℕ → ℝ≥ 0∞)
     (h : ∀ j n, μ (S j n) ≤ b j n) (hb : ∀ j, (∑' n, b j n) ≠ ⊤) :
     μ (⋃ j, Filter.limsup (S j) atTop) = 0 := by
   apply FHTAnalytic.simultaneous_null
   intro j
-  exact ne_of_lt ((ENNReal.tsum_le_tsum (h j)).trans_lt (lt_top_iff_ne_top.mpr (hb j)))
+  exact ne_of_lt ((tsum_le_tsum (h j)).trans_lt (lt_top_iff_ne_top.mpr (hb j)))
 
 end FHTRegularity
 
@@ -1461,7 +1462,7 @@ theorem phase_interval_length (a b fa fb c eta m : ℝ)
 
 -- Actual restricted integral: the measure of the bad region enters directly.
 theorem restricted_error_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : Set X) (f : X → ℝ≥0∞) (C B : ℝ≥0∞)
+    (S : Set X) (f : X → ℝ≥ 0∞) (C B : ℝ≥ 0∞)
     (hf : ∀ x, f x ≤ C) (hS : μ S ≤ B) :
     (∫⁻ x, f x ∂(μ.restrict S)) ≤ C*B := by
   calc
@@ -1472,8 +1473,8 @@ theorem restricted_error_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
 
 -- Derive the integrated good/bad estimate from the two restricted measures.
 theorem split_error_integral {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : Set X) (hS : MeasurableSet S) (f : X → ℝ≥0∞)
-    (a b A B : ℝ≥0∞)
+    (S : Set X) (hS : MeasurableSet S) (f : X → ℝ≥ 0∞)
+    (a b A B : ℝ≥ 0∞)
     (ha : (∫⁻ x, f x ∂(μ.restrict S)) ≤ a*A)
     (hb : (∫⁻ x, f x ∂(μ.restrict Sᶜ)) ≤ b*B) :
     (∫⁻ x, f x ∂μ) ≤ a*A+b*B := by
@@ -1552,7 +1553,7 @@ theorem weighted_integrable_of_lintegral (f : V → ℂ)
 -- The same multiplier f is used for every weight and every shell.
 theorem spatial_smooth_from_shells (f : V → ℂ)
     (hm : AEStronglyMeasurable f volume)
-    (shell : ℕ → Measure V) (b : ℕ → ℕ → ℝ≥0∞)
+    (shell : ℕ → Measure V) (b : ℕ → ℕ → ℝ≥ 0∞)
     (hμ : (volume : Measure V) = Measure.sum shell)
     (h : ∀ s n : ℕ, (∫⁻ k, ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ∂(shell n)) ≤ b s n)
     (hb : ∀ s, (∑' n, b s n) ≠ ⊤) :
@@ -1601,12 +1602,12 @@ theorem phase_band_diameter (phi dphi : ℝ → ℝ) (a b c eta m M : ℝ)
 
 -- Actual finite interval union; the covering itself remains an obligation.
 theorem finite_interval_measure (n : ℕ) (S : Set ℝ) (a b : Fin n → ℝ)
-    (L : ℝ≥0∞) (hS : S ⊆ ⋃ i, Set.Icc (a i) (b i))
-    (hL : ∀ i, ENNReal.ofReal (b i-a i) ≤ L) : volume S ≤ (n : ℝ≥0∞)*L := by
+    (L : ℝ≥ 0∞) (hS : S ⊆ ⋃ i, Set.Icc (a i) (b i))
+    (hL : ∀ i, ENNReal.ofReal (b i-a i) ≤ L) : volume S ≤ (n : ℝ≥ 0∞)*L := by
   calc
     volume S ≤ volume (⋃ i, Set.Icc (a i) (b i)) := measure_mono hS
     _ ≤ ∑' i, volume (Set.Icc (a i) (b i)) := measure_iUnion_le _
-    _ ≤ ∑' _ : Fin n, L := ENNReal.tsum_le_tsum (fun i => by rw [Real.volume_Icc]; exact hL i)
+    _ ≤ ∑' _ : Fin n, L := tsum_le_tsum (fun i => by rw [Real.volume_Icc]; exact hL i)
     _ = _ := by simp [tsum_fintype]
 
 -- Differentiate the interaction-picture product, rather than assume its
@@ -1618,14 +1619,14 @@ theorem interaction_derivative {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
     (hX : HasDerivAt X (-(A*X t)+X t*B+e) t)
     (hR : HasDerivAt R (-(B*R t)) t) :
     HasDerivAt (fun u => L u*X u*R u) (L t*e*R t) t := by
-  convert (hL.mul hX).mul hR using 1 <;>
-    simp only [Pi.mul_apply] <;> noncomm_ring
+  convert (hL.mul hX).mul hR using 1 ;
+    simp only [Pi.mul_apply] ; noncomm_ring
 
 -- V3 equation (4), an actual lower Lebesgue integral over a shell,
 -- splitting good and bad regions. Bounds apply only on their own regions.
 theorem shell_split_pointwise {X : Type*} [MeasurableSpace X]
     (mu : Measure X) (S : Set X) (hS : MeasurableSet S)
-    (f : X → ℝ≥0∞) (a b A B : ℝ≥0∞)
+    (f : X → ℝ≥ 0∞) (a b A B : ℝ≥ 0∞)
     (ha : ∀ x ∈ S, f x ≤ a) (hb : ∀ x ∈ Sᶜ, f x ≤ b)
     (hA : mu S ≤ A) (hB : mu Sᶜ ≤ B) :
     (∫⁻ x, f x ∂mu) ≤ a*A+b*B := by
@@ -1645,7 +1646,7 @@ theorem shell_split_pointwise {X : Type*} [MeasurableSpace X]
 -- and summable majorants are explicitly supplied, not claimed derived.
 theorem weighted_split_shells {X : Type*} [MeasurableSpace X]
     (mu : Measure X) (shell : ℕ → Measure X) (S : ℕ → ℕ → Set X)
-    (f : ℕ → X → ℝ≥0∞) (a b A B : ℕ → ℕ → ℝ≥0∞)
+    (f : ℕ → X → ℝ≥ 0∞) (a b A B : ℕ → ℕ → ℝ≥ 0∞)
     (hmu : mu = Measure.sum shell)
     (hS : ∀ s n, MeasurableSet (S s n))
     (ha : ∀ s n x, x ∈ S s n → f s x ≤ a s n)
@@ -1680,7 +1681,7 @@ theorem inverse_product_constant (A U V : ℝ → E)
     V t * U t = V s * U s := by
   have hd : ∀ x : ℝ, HasDerivAt (fun u => V u * U u) 0 x := by
     intro x
-    convert (hV x).mul (hU x) using 1 <;> noncomm_ring
+    convert (hV x).mul (hU x) using 1 ; noncomm_ring
   exact is_const_of_deriv_eq_zero (fun x => (hd x).differentiableAt)
     (fun x => (hd x).deriv) t s
 
@@ -1734,7 +1735,7 @@ variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
 theorem spatial_regular_from_split (f : V → ℂ)
     (hm : AEStronglyMeasurable f volume)
     (shell : ℕ → Measure V) (S : ℕ → ℕ → Set V)
-    (a b A B : ℕ → ℕ → ℝ≥0∞)
+    (a b A B : ℕ → ℕ → ℝ≥ 0∞)
     (hmu : (volume : Measure V) = Measure.sum shell)
     (hS : ∀ s n, MeasurableSet (S s n))
     (ha : ∀ s n k, k ∈ S s n → ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ≤ a s n)
@@ -2006,13 +2007,13 @@ open scoped NNReal
 -- Banach algebra. The continuous coefficient and its uniform bound are
 -- sufficient on a short interval. No solution is postulated.
 theorem linear_local_exists {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
-    [CompleteSpace E] (A : ℝ → E) (x0 : E) (T : ℝ) (K : ℝ≥0)
+    [CompleteSpace E] (A : ℝ → E) (x0 : E) (T : ℝ) (K : ℝ≥ 0)
     (hT : 0 ≤ T) (hc : Continuous A) (hK : ∀ t ∈ Icc 0 T, ‖A t‖ ≤ K)
     (hshort : (K : ℝ)*(‖x0‖+1)*T ≤ 1) :
     ∃ U : ℝ → E, U 0 = x0 ∧
       ∀ t ∈ Icc 0 T, HasDerivWithinAt U (A t * U t) (Icc 0 T) t := by
   let t0 : Icc (0 : ℝ) T := ⟨0, le_rfl, hT⟩
-  let L : ℝ≥0 := K*(‖x0‖₊+1)
+  let L : ℝ≥ 0 := K*(‖x0‖₊+1)
   have hL : (L : ℝ) = (K : ℝ)*(‖x0‖+1) := by simp [L]
   have hp : IsPicardLindelof (fun t x => A t*x) t0 x0 1 0 L K := by
     constructor
@@ -2052,7 +2053,7 @@ theorem time_derivative_step (U B A dB : ℝ → E) (t : ℝ)
     (hU : HasDerivAt U (A t*U t) t)
     (hB : HasDerivAt B (dB t) t) :
     HasDerivAt (fun x => B x*U x) ((dB t+B t*A t)*U t) t := by
-  convert hB.mul hU using 1 <;> noncomm_ring
+  convert hB.mul hU using 1 ; noncomm_ring
 
 -- Explicit polynomial growth rule for the recursive coefficients.
 omit [NormedAlgebra ℝ E] in
@@ -2119,7 +2120,7 @@ theorem band_cover (phi dphi : ℝ → ℝ) (K m M c eta : ℝ)
       have hy' : y ∈ Icc K (2*K) ∧ |phi y-c| ≤ 2*eta := hy
       have hs := (shell_slope phi dphi K m M x y hx'.1 hy'.1 hxy hc hd hl hh).1
       have h := FHTClosure.phase_interval_length x y (phi x) (phi y) c (2*eta) m hm hx'.2 hy'.2 hs
-      convert h using 1 <;> ring
+      convert h using 1 ; ring
     rcases lt_trichotomy k z with h | h | h
     · have h1 := hle k z hk hz h
       exact ⟨by linarith, by linarith⟩
@@ -2157,14 +2158,14 @@ theorem radial_resonance_length (phi dphi : ℝ → ℝ) (K m M a b eta : ℝ)
     obtain ⟨j, hj, hdist⟩ := FHTResonanceConcrete.bounded_centres (phi k) a b eta
       (himage k hk'.1).1 (himage k hk'.1).2 hk'.2
     exact mem_iUnion.mpr ⟨⟨j, hj⟩, hz ⟨j, hj⟩ ⟨hk'.1, hdist⟩⟩
-  have hv : volume S ≤ (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) := by
+  have hv : volume S ≤ (J.card : ℝ≥ 0∞)*ENNReal.ofReal (2*D) := by
     calc
       volume S ≤ volume (⋃ j : J, Icc (z j-D) (z j+D)) := measure_mono hcover
       _ ≤ ∑' j : J, volume (Icc (z j-D) (z j+D)) := measure_iUnion_le _
       _ = _ := by
         simp only [Real.volume_Icc, show ∀ j : J, z j+D-(z j-D) = 2*D from fun j => by ring]
         simp [tsum_fintype]
-  have hr := ENNReal.toReal_mono (show (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) ≠ ⊤ from by finiteness) hv
+  have hr := ENNReal.toReal_mono (show (J.card : ℝ≥ 0∞)*ENNReal.ofReal (2*D) ≠ ⊤ from by finiteness) hv
   have hr' : volume.real S ≤ (J.card : ℝ)*(2*D) := by
     rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hD)] at hr
     simpa [measureReal_def] using hr
@@ -2301,7 +2302,7 @@ theorem frequency_hasDeriv (g : ℝ → ℝ) (d k : ℝ) (hk : k ≠ 0)
   have hc := hg.comp k hi
   have h := (hasDerivAt_id k).add (hi.mul hc)
   unfold frequency
-  convert h using 1 <;> (simp only [Function.comp_apply] <;> ring)
+  convert h using 1 <;> ring
 
 -- Bound the derivative error with an explicit inverse-square factor.
 theorem frequency_derivative_bound (g dg : ℝ → ℝ) (k A B : ℝ)
@@ -2364,7 +2365,7 @@ theorem period_hasDeriv (f df : ℝ → ℝ → ℝ) (k T : ℝ) (hT : 0 ≤ T)
       HasDerivAt (fun v => f v a) (df u a) u :=
     hd.mono (fun a ha u hu => ha u (hsub hu))
   have h := (hasDerivAt_integral_of_dominated_loc_of_deriv_le
-    (𝕜 := ℝ) (F := f) (F' := df) hε hm hi hdm hbound' hb hd').2
+    (𝕜 := ℝ) (F := f) (F' := df) (Metric.ball_mem_nhds k hε) hm hi hdm hbound' hb hd').2
   simpa only [intervalIntegral.integral_of_le hT] using h
 
 -- The derivative estimate required in the concrete resonance theorem.
@@ -2522,12 +2523,12 @@ theorem shifted_local_exists [CompleteSpace E] (A : ℝ → E) (s : ℝ)
 
 -- Two-sided local existence at any initial time, with explicit interval radius.
 theorem symmetric_local_exists [CompleteSpace E] (A : ℝ → E) (s : ℝ)
-    (x : E) (r : ℝ) (K : ℝ≥0) (hr : 0 < r) (hc : Continuous A)
+    (x : E) (r : ℝ) (K : ℝ≥ 0) (hr : 0 < r) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (hshort : (K : ℝ)*(‖x‖+1)*r ≤ 1) :
     ∃ U : ℝ → E, U s = x ∧ ∀ t ∈ Ioo (s-r) (s+r),
       HasDerivAt U (A t*U t) t := by
   let t0 : Icc (s-r) (s+r) := ⟨s, by constructor <;> linarith⟩
-  let L : ℝ≥0 := K*(‖x‖₊+1)
+  let L : ℝ≥ 0 := K*(‖x‖₊+1)
   have hL : (L : ℝ) = (K : ℝ)*(‖x‖+1) := by simp [L]
   have hp : IsPicardLindelof (fun t y => A t*y) t0 x 1 0 L K := by
     constructor
@@ -2614,7 +2615,7 @@ open scoped NNReal Topology
 variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
 
 -- Uniform local existence: the interval size is independent of the initial value.
-theorem uniform_local [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
+theorem uniform_local [CompleteSpace E] (A : ℝ → E) (K : ℝ≥ 0)
     (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K)
     (r : ℝ) (hr : 0 < r) (hshort : (K : ℝ)*(‖(1:E)‖+1)*(2*r) ≤ 1)
     (s : ℝ) (x : E) :
@@ -2675,7 +2676,7 @@ theorem join_solution (A U V : ℝ → E) (a b c : ℝ)
     exact ⟨hy'.le, hy.2⟩
 
 -- Extend a solution by one uniform step at each end, keeping the old values.
-theorem extend_solution [CompleteSpace E] (A U : ℝ → E) (K : ℝ≥0)
+theorem extend_solution [CompleteSpace E] (A U : ℝ → E) (K : ℝ≥ 0)
     (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K)
     (r a b : ℝ) (hr : 0 < r) (hab : a ≤ b)
     (hshort : (K : ℝ)*(‖(1:E)‖+1)*(2*r) ≤ 1)
@@ -2698,7 +2699,7 @@ theorem extend_solution [CompleteSpace E] (A U : ℝ → E) (K : ℝ≥0)
 
 -- A nested sequence of closed intervals covers the real line. This constructs
 -- the global solution rather than assuming global solutions in the hypotheses.
-theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
+theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥ 0)
     (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) (x : E) :
     ∃ U : ℝ → E, U s = x ∧ ∀ t, HasDerivAt U (A t*U t) t := by
   let d : ℝ := (K : ℝ)*(‖(1:E)‖+1)
@@ -2799,14 +2800,14 @@ theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
 
 -- The coefficient bound is exactly a global Lipschitz bound in the state.
 omit [NormedAlgebra ℝ E] in
-theorem linear_lipschitz (A : ℝ → E) (K : ℝ≥0) (hK : ∀ t, ‖A t‖ ≤ K) (t : ℝ) :
+theorem linear_lipschitz (A : ℝ → E) (K : ℝ≥ 0) (hK : ∀ t, ‖A t‖ ≤ K) (t : ℝ) :
     LipschitzWith K (fun x : E => A t*x) := by
   apply LipschitzWith.of_dist_le_mul
   intro x y
   simp only [dist_eq_norm, ← mul_sub]
   exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (hK t) (norm_nonneg _))
 
-theorem global_unique (A U V : ℝ → E) (K : ℝ≥0) (hK : ∀ t, ‖A t‖ ≤ K)
+theorem global_unique (A U V : ℝ → E) (K : ℝ≥ 0) (hK : ∀ t, ‖A t‖ ≤ K)
     (hU : ∀ t, HasDerivAt U (A t*U t) t)
     (hV : ∀ t, HasDerivAt V (A t*V t) t) (s : ℝ) (h0 : U s = V s) : U = V := by
   apply ODE_solution_unique_univ (v := fun t x => A t*x) (s := fun _ => Set.univ) (K := K) (t₀ := s)
@@ -2818,7 +2819,7 @@ theorem global_unique (A U V : ℝ → E) (K : ℝ≥0) (hK : ∀ t, ‖A t‖ �
     exact ⟨hV t, mem_univ _⟩
   · exact h0
 
-theorem global_exists_unique [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
+theorem global_exists_unique [CompleteSpace E] (A : ℝ → E) (K : ℝ≥ 0)
     (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) (x : E) :
     ∃! U : ℝ → E, U s = x ∧ ∀ t, HasDerivAt U (A t*U t) t := by
   obtain ⟨U, hu, hd⟩ := global_exists A K hc hK s x
@@ -2841,20 +2842,20 @@ open scoped NNReal
 variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E] [CompleteSpace E]
 
 -- Choose the uniquely determined fundamental solution for every initial time.
-def flow (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+def flow (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) : E :=
   Classical.choose (FHTContinuation.global_exists A K hc hK s (1:E)) t
 
-theorem flow_initial (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+theorem flow_initial (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) : flow A K hc hK s s = 1 :=
   (Classical.choose_spec (FHTContinuation.global_exists A K hc hK s (1:E))).1
 
-theorem flow_derivative (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+theorem flow_derivative (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) :
     HasDerivAt (fun u => flow A K hc hK u s) (A t * flow A K hc hK t s) t :=
   (Classical.choose_spec (FHTContinuation.global_exists A K hc hK s (1:E))).2 t
 
-theorem flow_composition (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+theorem flow_composition (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (t r s : ℝ) :
     flow A K hc hK t r * flow A K hc hK r s = flow A K hc hK t s := by
   have h := FHTContinuation.global_unique A
@@ -2864,16 +2865,16 @@ theorem flow_composition (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
       (flow_derivative A K hc hK u r).mul_const (flow A K hc hK r s))
     (fun u => flow_derivative A K hc hK u s) r
     (by
-      change flow A K hc hK r r * flow A K hc hK r s = flow A K hc hK r s
+
       rw [flow_initial, one_mul])
   exact congrFun h t
 
-theorem flow_inverse (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+theorem flow_inverse (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) :
     flow A K hc hK t s * flow A K hc hK s t = 1 := by
   rw [flow_composition, flow_initial]
 
-theorem flow_periodic (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+theorem flow_periodic (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t) (t s : ℝ) :
     flow A K hc hK (t+T) (s+T) = flow A K hc hK t s := by
   have hd : ∀ u, HasDerivAt (fun v => flow A K hc hK (v+T) (s+T))
@@ -2882,13 +2883,13 @@ theorem flow_periodic (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     have hshift : HasDerivAt (fun v : ℝ => v+T) 1 u :=
       (hasDerivAt_id u).add_const T
     have hh := (flow_derivative A K hc hK (u+T) (s+T)).scomp u hshift
-    simpa only [Function.comp_apply, one_smul, hp] using hh
+    simpa only [Function.comp_def, one_smul, hp] using hh
   have he := FHTContinuation.global_unique A _ _ K hK hd
     (fun u => flow_derivative A K hc hK u s) s (by
       rw [flow_initial, flow_initial])
   exact congrFun he t
 
-theorem flow_monodromy (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+theorem flow_monodromy (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t) (t : ℝ) :
     flow A K hc hK (t+T) 0 = flow A K hc hK t 0 * flow A K hc hK T 0 := by
   have h := flow_periodic A K hc hK T hp t 0
@@ -2922,7 +2923,7 @@ theorem horner_derivative (k : ℝ) (f df : ℕ → ℝ → ℝ) (n : ℕ) (t : 
   induction n with
   | zero => simpa [horner] using (hasDerivAt_const t (0:ℝ))
   | succ n ih =>
-    simpa only [horner] using (ih.const_mul (k^2)).add (h n)
+    simpa only [horner, Pi.add_def] using (ih.const_mul (k^2)).add (h n)
 
 theorem horner_scale (k c : ℝ) (f : ℕ → ℝ) (n : ℕ) :
     horner k (fun j => c*f j) n = c*horner k f n := by
@@ -2984,7 +2985,7 @@ theorem terminating_bloch (k : ℝ) (M : ℝ → ℝ)
   · have he : -(horner k (fun j => ddX j t) n)/2 =
         2*k*(k*horner k (fun j => X j t) n)-2*M t*horner k (fun j => Z j t) (n+1) := by
       linear_combination -2*hrec
-    simpa only [he] using hb.neg.div_const 2
+    simpa only [he, Pi.neg_def] using hb.neg.div_const 2
   · rw [hlong] at hc
     convert hc using 1 <;> ring
 
@@ -2996,7 +2997,7 @@ theorem bloch_norm_constant (k : ℝ) (M x y z : ℝ → ℝ)
     x t^2+y t^2+z t^2 = x s^2+y s^2+z s^2 := by
   have hd : ∀ u, HasDerivAt (fun v => x v^2+y v^2+z v^2) 0 u := by
     intro u
-    convert (((hx u).pow 2).add ((hy u).pow 2)).add ((hz u).pow 2) using 1 <;> ring
+    convert (((hx u).pow 2).add ((hy u).pow 2)).add ((hz u).pow 2) using 1 ; ring
   exact is_const_of_deriv_eq_zero (fun u => (hd u).differentiableAt)
     (fun u => (hd u).deriv) t s
 
@@ -3012,9 +3013,9 @@ theorem level1_actual_bloch (k D ν : ℝ) (M W : ℝ → ℝ)
       (2*M t*FHT.l1y k (M t) (W t) D ν) t := by
   refine ⟨?_, ?_, ?_⟩
   · unfold FHT.l1x FHT.l1y
-    convert (hm t).const_mul k using 1 <;> ring
+    convert (hm t).const_mul k using 1 ; ring
   · unfold FHT.l1x FHT.l1y FHT.l1z
-    convert (hw t).const_mul (-(1/2):ℝ) using 1 <;> ring
+    convert (hw t).const_mul (-(1/2):ℝ) using 1 ; ring
   · unfold FHT.l1y FHT.l1z
     convert ((((hm t).pow 2).const_mul (-(1/2):ℝ)).add_const (k^2)).sub_const (ν/4) using 1 <;>
       first | (funext u; simp only [Pi.pow_apply]; ring) | ring
@@ -3035,7 +3036,7 @@ variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E] [CompleteSpace E]
 
 -- Commutation with the actual one-period flow suffices for the periodic
 -- two-time covariance. No separate monodromy law is assumed.
-theorem flow_covariance_periodic (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
+theorem flow_covariance_periodic (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t)
     (P : E) (hP : FHTGlobalFlow.flow A K hc hK T 0 * P =
       P * FHTGlobalFlow.flow A K hc hK T 0) (t s : ℝ) :
@@ -3145,7 +3146,7 @@ theorem odd_eval_derivative (f : FHTTermination.Coeff) (N : ℕ)
     have he : 2*N+1-1 = 2*N := by omega
     rw [he] at hp
     simp only [FHTTerminationAssembly.oddEval, Finset.sum_range_succ] at *
-    convert ih.add hp using 1 <;> ring
+    convert ih.add hp using 1 ; ring
 
 -- Primitive of -M dX/dM, with an arbitrary integration constant.
 def zPrimitive (f : FHTTermination.Coeff) (N : ℕ) (c m : ℝ) : ℝ :=
@@ -3172,14 +3173,14 @@ theorem primitive_sum_derivative (f : FHTTermination.Coeff) (N : ℕ)
   | zero => simpa using (hasDerivAt_const t (0:ℝ))
   | succ N ih =>
     simp only [Finset.sum_range_succ]
-    convert ih.add (primitive_monomial N (f N) M W t hm) using 1 <;> ring
+    convert ih.add (primitive_monomial N (f N) M W t hm) using 1 ; ring
 
 theorem longitudinal_actual (f : FHTTermination.Coeff) (N : ℕ) (c : ℝ)
     (M W : ℝ → ℝ) (t : ℝ) (hm : HasDerivAt M (W t) t) :
     HasDerivAt (fun u => zPrimitive f N c (M u))
       (-M t * (∑ i ∈ Finset.range N, f i*((2*i+1:ℕ):ℝ)*M t^(2*i)*W t)) t := by
   unfold zPrimitive
-  convert (hasDerivAt_const t c).sub (primitive_sum_derivative f N M W t hm) using 1 <;> ring
+  convert (hasDerivAt_const t c).sub (primitive_sum_derivative f N M W t hm) using 1 ; ring
 
 -- The actual second time derivative of an odd monomial, including i=0.
 theorem odd_monomial_second (i : ℕ) (a q D ν : ℝ) (M W : ℝ → ℝ) (t : ℝ)
@@ -3247,7 +3248,7 @@ theorem bezout_no_common_root (p q r a b c : ℝ[X])
 theorem nonzero_norm (x y z : ℝ) (h : ¬ (x=0 ∧ y=0 ∧ z=0)) :
     0 < x^2+y^2+z^2 := by
   by_contra hn
-  push_neg at hn
+  push Not at hn
   have hx : x=0 := by nlinarith [sq_nonneg x, sq_nonneg y, sq_nonneg z]
   have hy : y=0 := by nlinarith [sq_nonneg x, sq_nonneg y, sq_nonneg z]
   have hz : z=0 := by nlinarith [sq_nonneg x, sq_nonneg y, sq_nonneg z]
@@ -3298,24 +3299,24 @@ theorem generator_trace_zero (k m : ℝ) : generator k m 0 0 + generator k m 1 1
 
 -- Instantiation of the actual global existence theorem, with an explicit
 -- uniform coefficient bound supplied by the bounded mass hypothesis.
-def evolution (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+def evolution (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) : Mat :=
   FHTGlobalFlow.flow (fun t => generator k (M t)) K hc hK t s
 
-theorem evolution_ode (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_ode (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     HasDerivAt (fun u => evolution k M K hc hK u s)
       (generator k (M t)*evolution k M K hc hK t s) t :=
   FHTGlobalFlow.flow_derivative _ K hc hK t s
 
-theorem evolution_initial (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_initial (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (s : ℝ) :
     evolution k M K hc hK s s = 1 := FHTGlobalFlow.flow_initial _ K hc hK s
 
-theorem evolution_unitary (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_unitary (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     star (evolution k M K hc hK t s)*evolution k M K hc hK t s = 1 := by
@@ -3335,7 +3336,7 @@ theorem det_derivative_zero (a b c d : ℝ → ℂ) (k m : ℝ) (t : ℝ)
     (hc : HasDerivAt c (-Complex.I*(m*a t-k*c t)) t)
     (hd : HasDerivAt d (-Complex.I*(m*b t-k*d t)) t) :
     HasDerivAt (fun u => a u*d u-b u*c u) 0 t := by
-  convert (ha.mul hd).sub (hb.mul hc) using 1 <;> ring
+  convert (ha.mul hd).sub (hb.mul hc) using 1 ; ring
 
 theorem determinant_constant (a b c d : ℝ → ℂ) (k : ℝ) (M : ℝ → ℝ)
     (ha : ∀ t, HasDerivAt a (-Complex.I*(k*a t+M t*c t)) t)
@@ -3378,7 +3379,7 @@ theorem remove_all_common_roots (p q r : ℝ[X]) (hp : p ≠ 0) :
   classical
   generalize hn : p.natDegree = n
   induction n using Nat.strong_induction_on generalizing p q r with
-  | h n ih =>
+  | ind n ih =>
     by_cases hroot : ∃ a : ℝ, p.eval a = 0 ∧ q.eval a = 0 ∧ r.eval a = 0
     · obtain ⟨a, ha, hb, hc⟩ := hroot
       obtain ⟨p₁, q₁, r₁, h₁, h₂, h₃⟩ := divide_common_root p q r a ha hb hc
@@ -3439,7 +3440,7 @@ theorem secondEval_hasDeriv (f : FHTTermination.Coeff) (N : ℕ) (q D ν : ℝ)
   induction N with
   | zero => simpa [firstEval, secondEval] using (hasDerivAt_const t (0:ℝ))
   | succ N ih =>
-    simpa only [firstEval, secondEval, Finset.sum_range_succ] using
+    simpa only [firstEval, secondEval, Finset.sum_range_succ, Pi.add_def] using
       ih.add (odd_monomial_second N (f N) q D ν M W t hm hw hfirst)
 
 end FHTPolynomialDynamics
@@ -3460,8 +3461,9 @@ theorem entries_of_unitary_det_one (U : Mat) (hu : star U * U = 1)
   have hv : U * V = 1 := by
     apply Matrix.ext
     intro i j
+    rw [Matrix.mul_apply]
     fin_cases i <;> fin_cases j <;>
-      simp [V, Matrix.mul_apply, Fin.sum_univ_two] <;>
+      simp [V, Fin.sum_univ_two] <;>
       first
       | exact hd
       | simpa only [sub_eq_add_neg, add_comm, mul_comm] using hd
@@ -3475,7 +3477,9 @@ theorem entries_of_unitary_det_one (U : Mat) (hu : star U * U = 1)
   have h₁ := congrArg (fun A : Mat => A 0 0) he
   have h₂ := congrArg (fun A : Mat => A 1 0) he
   simp [V, Matrix.star_apply] at h₁ h₂
-  exact ⟨h₁.symm, by simpa only [neg_neg] using (congrArg Neg.neg h₂).symm⟩
+  refine ⟨h₁.symm, ?_⟩
+  change U 1 0 = -(starRingEnd ℂ) (U 0 1)
+  simpa only [neg_neg] using (congrArg Neg.neg h₂).symm
 
 -- Real-linear evaluation of a matrix entry, continuous in finite dimension.
 def entryCLM (i j : Fin 2) : Mat →L[ℝ] ℂ :=
@@ -3484,14 +3488,14 @@ def entryCLM (i j : Fin 2) : Mat →L[ℝ] ℂ :=
       map_add' := by intros; rfl
       map_smul' := by intros; rfl }
 
-theorem evolution_entry_derivative (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_entry_derivative (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) (i j : Fin 2) :
     HasDerivAt (fun u => evolution k M K hc hK u s i j)
       ((generator k (M t)*evolution k M K hc hK t s) i j) t := by
   exact (entryCLM i j).hasFDerivAt.comp_hasDerivAt t (evolution_ode k M K hc hK t s)
 
-theorem evolution_det_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_det_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     evolution k M K hc hK t s 0 0 * evolution k M K hc hK t s 1 1 -
@@ -3501,12 +3505,12 @@ theorem evolution_det_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
       (-Complex.I*(k*U u 0 0+M u*U u 1 0)) u := by
     intro u
     convert evolution_entry_derivative k M K hc hK u s 0 0 using 1
-    apply Complex.ext <;> simp [U, generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.mul_re, Complex.mul_im] <;> ring
+    apply Complex.ext <;> simp [U, generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.mul_re, Complex.mul_im] ; ring
   have hb : ∀ u, HasDerivAt (fun v => U v 0 1)
       (-Complex.I*(k*U u 0 1+M u*U u 1 1)) u := by
     intro u
     convert evolution_entry_derivative k M K hc hK u s 0 1 using 1
-    apply Complex.ext <;> simp [U, generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.mul_re, Complex.mul_im] <;> ring
+    apply Complex.ext <;> simp [U, generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two, Complex.mul_re, Complex.mul_im] ; ring
   have hcc : ∀ u, HasDerivAt (fun v => U v 1 0)
       (-Complex.I*(M u*U u 0 0-k*U u 1 0)) u := by
     intro u
@@ -3520,7 +3524,7 @@ theorem evolution_det_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
   have he := determinant_constant _ _ _ _ k M ha hb hcc hd t s
   simpa [U, evolution_initial, Matrix.one_apply] using he
 
-theorem evolution_mono_coordinates (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_mono_coordinates (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     ∃ a x y z : ℝ, evolution k M K hc hK t s = FHTProjector.mono a x y z := by
@@ -3529,7 +3533,7 @@ theorem evolution_mono_coordinates (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (evolution_unitary k M K hc hK t s) (evolution_det_one k M K hc hK t s)
   exact ⟨_, _, _, _, mono_from_entries U hd hb⟩
 
-theorem evolution_selected_projection (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_selected_projection (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (T qx qy qz : ℝ)
     (hq : qx^2+qy^2+qz^2=1) :
@@ -3558,7 +3562,7 @@ theorem unitary_norm_one (U : Mat) (h : star U * U = 1) : ‖U‖ = 1 := by
   rw [h, norm_one] at hh
   nlinarith [norm_nonneg U]
 
-theorem evolution_norm_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_norm_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     ‖evolution k M K hc hK t s‖ = 1 :=
@@ -3570,7 +3574,7 @@ theorem generator_difference (k l m : ℝ) :
   intro i j
   fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
     simp [generator, FHTProjector.mono, Matrix.sub_apply, Matrix.smul_apply,
-      Complex.mul_re, Complex.mul_im] <;> ring
+      Complex.mul_re, Complex.mul_im] ; ring
 
 theorem generator_difference_bound (k l m : ℝ) :
     ‖generator k m - generator l m‖ = |k-l| * ‖generator 1 0‖ := by
@@ -3593,7 +3597,7 @@ theorem unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
     intro r
     have hh : HasDerivAt (fun u => star (U u)) (-(star (U r)*A r)) r := by
       simpa only [star_mul, hsk, mul_neg] using (hU r).star
-    convert hh.mul (hV r) using 1 <;> (try dsimp [R, X]) <;> noncomm_ring
+    convert hh.mul (hV r) using 1 <;> dsimp [R, X] <;> noncomm_ring
   have huc : Continuous U := continuous_iff_continuousAt.mpr (fun r => (hU r).continuousAt)
   have hvc : Continuous V := continuous_iff_continuousAt.mpr (fun r => (hV r).continuousAt)
   have hRc : Continuous R := (huc.star.mul (hB.sub hA)).mul hvc
@@ -3619,7 +3623,7 @@ theorem unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
     _ ≤ ‖U t‖*‖X t-X s‖ := norm_mul_le _ _
     _ ≤ C*(t-s) := by rw [unitary_norm_one _ (hu t), one_mul]; exact he
 
-theorem evolution_star_inverse (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+theorem evolution_star_inverse (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     star (evolution k M K hc hK t s) = evolution k M K hc hK s t := by
@@ -3631,7 +3635,7 @@ theorem evolution_star_inverse (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     _ = (star (evolution k M K hc hK t s)*evolution k M K hc hK t s)*evolution k M K hc hK s t := by rw [mul_assoc]
     _ = evolution k M K hc hK s t := by rw [evolution_unitary, one_mul]
 
-theorem momentum_stability (k l : ℝ) (M : ℝ → ℝ) (K L : ℝ≥0)
+theorem momentum_stability (k l : ℝ) (M : ℝ → ℝ) (K L : ℝ≥ 0)
     (hc : Continuous (fun t => generator k (M t)))
     (hd : Continuous (fun t => generator l (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K)
@@ -3654,7 +3658,7 @@ theorem momentum_stability (k l : ℝ) (M : ℝ → ℝ) (K L : ℝ≥0)
     exact le_of_eq (generator_difference_bound l k (M r))
 
 -- For arbitrary choices of coefficient bounds the monodromy is Lipschitz.
-theorem momentum_lipschitz (M : ℝ → ℝ) (K : ℝ → ℝ≥0)
+theorem momentum_lipschitz (M : ℝ → ℝ) (K : ℝ → ℝ≥ 0)
     (hc : ∀ k : ℝ, Continuous (fun t => generator k (M t)))
     (hK : ∀ k t, ‖generator k (M t)‖ ≤ K k) (T : ℝ) (hT : 0 ≤ T) :
     LipschitzWith ⟨‖generator 1 0‖*T, mul_nonneg (norm_nonneg _) hT⟩
@@ -3662,7 +3666,8 @@ theorem momentum_lipschitz (M : ℝ → ℝ) (K : ℝ → ℝ≥0)
   apply LipschitzWith.of_dist_le_mul
   intro l k
   have h := momentum_stability k l M (K k) (K l) (hc k) (hc l) (hK k) (hK l) 0 T hT
-  simp only [dist_eq_norm, NNReal.coe_mk]
+  simp only [dist_eq_norm]
+  change _ ≤ |l-k| * (‖generator 1 0‖*T)
   simpa only [Real.norm_eq_abs, sub_zero, mul_assoc, mul_comm, mul_left_comm] using h
 
 end FHTDiracFlow
@@ -3746,7 +3751,7 @@ theorem normPoly_conserved (p q r : ℝ → ℝ[X]) (M : ℝ → ℝ)
   have he : {a : ℝ | (normPoly (p t) (q t) (r t)).eval a =
       (normPoly (p s) (q s) (r s)).eval a} = Set.univ := by
     ext a
-    simp only [Set.mem_setOf_eq, Set.mem_univ, iff_true, normPoly_eval]
+    simp only [Set.mem_ofPred_eq, Set.mem_univ, iff_true, normPoly_eval]
     exact FHTInvariantAssembly.bloch_norm_constant a M _ _ _ (hx a) (hy a) (hz a) s t
   rw [he]
   exact Set.infinite_univ
@@ -3775,7 +3780,7 @@ theorem uniform_root_removal (p q r : ℝ → ℝ[X]) (s : ℝ) (hp : p s ≠ 0)
   classical
   generalize hn : (p s).natDegree = n
   induction n using Nat.strong_induction_on generalizing p q r with
-  | h n ih =>
+  | ind n ih =>
     by_cases hr : ∃ a : ℝ, (p s).eval a=0 ∧ (q s).eval a=0 ∧ (r s).eval a=0
     · obtain ⟨a, ha⟩ := hr
       have hf : (X-C a : ℝ[X]) ≠ 0 := X_sub_C_ne_zero a
@@ -3833,7 +3838,7 @@ theorem generator_continuous (k : ℝ) (M : ℝ → ℝ) (hc : Continuous M) :
 
 theorem periodic_generator_bound (k : ℝ) (M : ℝ → ℝ) (T : ℝ) (hT : T ≠ 0)
     (hc : Continuous M) (hp : Function.Periodic M T) :
-    ∃ K : ℝ≥0, ∀ t, ‖generator k (M t)‖ ≤ K := by
+    ∃ K : ℝ≥ 0, ∀ t, ‖generator k (M t)‖ ≤ K := by
   have hp' : Function.Periodic (fun t => generator k (M t)) T := by
     intro t
     change generator k (M (t+T)) = generator k (M t)
@@ -3896,7 +3901,7 @@ private theorem monomial_step_eval (q D ν : ℝ) (f : Coeff) (m : ℝ) (i : ℕ
   rw [raising_identity,middle_identity]
   unfold lowerTerm
   cases i with
-  | zero => norm_num <;> ring
+  | zero => norm_num ; ring
   | succ i =>
     have h0 : 2*(i+1) = 2*i+2 := by omega
     simp only [h0]
@@ -4173,7 +4178,7 @@ theorem derivative_from_good_nodes (f df : ℝ → ℝ[X]) (g : ℝ[X]) (hg : g 
     (h : ∀ a, g.eval a ≠ 0 → ∀ t, HasDerivAt (fun u => (f u).eval a) ((df t).eval a) t)
     (k t : ℝ) : HasDerivAt (fun u => (f u).eval k) ((df t).eval k) t := by
   classical
-  have hi : {a : ℝ | g.IsRoot a}ᶜ.Infinite := (finite_setOf_isRoot hg).infinite_compl
+  have hi : {a : ℝ | g.IsRoot a}ᶜ.Infinite := (finite_setOfPred_isRoot hg).infinite_compl
   obtain ⟨S,hS,hcard⟩ := hi.exists_subset_card_eq (N+1)
   have interp (p : ℝ[X]) (hp : p.natDegree ≤ N) :
       p.eval k = ∑ i ∈ S, p.eval i * (Lagrange.basis S id i).eval k := by
@@ -4183,7 +4188,7 @@ theorem derivative_from_good_nodes (f df : ℝ → ℝ[X]) (g : ℝ[X]) (hg : g 
     have hpol := Lagrange.eq_interpolate (s := S) (v := id) (f := p) (fun _ _ _ _ he => he) hdeg
     rw [Lagrange.interpolate_apply] at hpol
     have hev := congrArg (fun a : ℝ[X] => a.eval k) hpol
-    simpa only [eval_finset_sum,eval_mul,eval_C,id_eq] using hev
+    simpa only [eval_finsetSum,eval_mul,eval_C,id_eq] using hev
   have hsum : HasDerivAt
       (fun u => ∑ i ∈ S, (f u).eval i * (Lagrange.basis S id i).eval k)
       (∑ i ∈ S, (df t).eval i * (Lagrange.basis S id i).eval k) t := by
@@ -4475,7 +4480,7 @@ theorem monic_root_removal (p q r : ℝ → ℝ[X]) (s : ℝ) (hp : p s ≠ 0)
   classical
   generalize hn : (p s).natDegree = n
   induction n using Nat.strong_induction_on generalizing p q r with
-  | h n ih =>
+  | ind n ih =>
     by_cases hr : ∃ a : ℝ, (p s).eval a=0 ∧ (q s).eval a=0 ∧ (r s).eval a=0
     · obtain ⟨a, ha⟩ := hr
       have hf : (X-C a : ℝ[X]) ≠ 0 := X_sub_C_ne_zero a
@@ -4598,11 +4603,11 @@ theorem normalized_dynamics (P Q R : ℝ → ℝ[X]) (M : ℝ → ℝ)
   refine ⟨?_,?_,?_,?_⟩
   · exact FHTProjector.normalized_axis _ _ _ (hpos t k)
   · rw [ex,ey]
-    convert (h k t).1.div_const d using 1 <;> ring
+    convert (h k t).1.div_const d using 1 ; ring
   · rw [ex,ey,ez]
-    convert (h k t).2.1.div_const d using 1 <;> ring
+    convert (h k t).2.1.div_const d using 1 ; ring
   · rw [ey,ez]
-    convert (h k t).2.2.div_const d using 1 <;> ring
+    convert (h k t).2.2.div_const d using 1 ; ring
 
 theorem normalized_periodic (P Q R : ℝ → ℝ[X]) (T : ℝ)
     (hp : Function.Periodic P T) (hq : Function.Periodic Q T) (hr : Function.Periodic R T) (k : ℝ) :
@@ -4639,13 +4644,13 @@ theorem normalized_limit (P Q R : ℝ[X]) (hR : R.Monic)
   let a := fun k : ℝ => P.eval k / R.eval k
   let b := fun k : ℝ => Q.eval k / R.eval k
   let d := fun k : ℝ => radius (a k) (b k) 1
-  have ha : Tendsto a atTop (𝓝 0) := Polynomial.div_tendsto_zero_of_degree_lt P R hp
-  have hb : Tendsto b atTop (𝓝 0) := Polynomial.div_tendsto_zero_of_degree_lt Q R hq
+  have ha : Tendsto a atTop (𝓝 0) := Polynomial.div_tendsto_atTop_zero_of_degree_lt P R hp
+  have hb : Tendsto b atTop (𝓝 0) := Polynomial.div_tendsto_atTop_zero_of_degree_lt Q R hq
   have hd : Tendsto d atTop (𝓝 1) := by
     have hsum : Tendsto (fun k => (a k)^2+(b k)^2+(1:ℝ)^2) atTop (𝓝 ((0:ℝ)^2+0^2+1^2)) :=
       ((ha.pow 2).add (hb.pow 2)).add tendsto_const_nhds
     have hh := Real.continuous_sqrt.continuousAt.tendsto.comp hsum
-    simpa [d,radius] using hh
+    simpa [d,radius, Function.comp_def] using hh
   have he (k : ℝ) (hk : 0 < R.eval k) :
       radius (P.eval k) (Q.eval k) (R.eval k) = R.eval k*d k := by
     have h1 : R.eval k*a k = P.eval k := by dsimp [a]; field_simp [ne_of_gt hk]
@@ -4655,19 +4660,19 @@ theorem normalized_limit (P Q R : ℝ[X]) (hR : R.Monic)
     apply ne_of_gt
     exact radius_pos _ _ _ (by positivity)
   refine ⟨?_,?_,?_⟩
-  · apply (show Tendsto (fun k => a k/d k) atTop (𝓝 0) by simpa using ha.div hd one_ne_zero).congr'
+  · apply (show Tendsto (fun k => a k/d k) atTop (𝓝 0) by simpa [Pi.div_def] using ha.div hd one_ne_zero).congr'
     filter_upwards [monic_eventually_positive R hR] with k hk
     rw [he k hk]
     dsimp [a]
     field_simp [ne_of_gt hk,hd0 k]
-  · apply (show Tendsto (fun k => b k/d k) atTop (𝓝 0) by simpa using hb.div hd one_ne_zero).congr'
+  · apply (show Tendsto (fun k => b k/d k) atTop (𝓝 0) by simpa [Pi.div_def] using hb.div hd one_ne_zero).congr'
     filter_upwards [monic_eventually_positive R hR] with k hk
     rw [he k hk]
     dsimp [b]
     field_simp [ne_of_gt hk,hd0 k]
   · have h : Tendsto (fun k : ℝ => 1/d k) atTop (𝓝 1) := by
       have hh := (tendsto_const_nhds.div hd one_ne_zero : Tendsto ((fun _ : ℝ => (1:ℝ)) / d) atTop (𝓝 ((1:ℝ)/1)))
-      simpa only [Pi.div_apply, div_one] using hh
+      simpa only [Pi.div_def, div_one] using hh
     apply h.congr'
     filter_upwards [monic_eventually_positive R hR] with k hk
     rw [he k hk]
@@ -4700,7 +4705,7 @@ theorem proj_hasDerivAt (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
   have hlin := ((hx.smul_const (proj 1 0 0-proj 0 0 0)).add
     (hy.smul_const (proj 0 1 0-proj 0 0 0))).add
     (hz.smul_const (proj 0 0 1-proj 0 0 0))
-  simpa only [tangent,zero_add] using (hasDerivAt_const t (proj 0 0 0)).add hlin
+  simpa only [tangent,zero_add,Pi.add_def] using (hasDerivAt_const t (proj 0 0 0)).add hlin
 
 theorem commutator_bloch (k m x y z : ℝ) :
     generator k m * proj x y z-proj x y z*generator k m =
@@ -4731,8 +4736,8 @@ theorem projector_transport (k : ℝ) (M : ℝ → ℝ) (U : ℝ → ℝ → Mat
   have hd (u : ℝ) : HasDerivAt (fun v => star (U v s)*P v*U v s) 0 u := by
     have hs : HasDerivAt (fun v => star (U v s)) (-(star (U u s)*generator k (M u))) u := by
       simpa only [star_mul,FHTDiracFlow.generator_skew,mul_neg] using (hU u s).star
-    convert (hs.mul (hP u)).mul (hU u s) using 1 <;>
-      simp only [Pi.mul_apply] <;> noncomm_ring
+    convert (hs.mul (hP u)).mul (hU u s) using 1 ;
+      simp only [Pi.mul_apply] ; noncomm_ring
   have he : star (U t s)*P t*U t s=P s := by
     have h := is_const_of_deriv_eq_zero (fun u => (hd u).differentiableAt)
       (fun u => (hd u).deriv) t s
@@ -4785,7 +4790,8 @@ theorem physical_flow_certificate (M : ℝ → ℝ) (T : ℝ) (hT : 0 < T)
       apply LipschitzWith.of_dist_le_mul
       intro l k
       have hh := momentum_stability k l M (K k) (K l) (h k) (h l) (hK k) (hK l) s t hst
-      simp only [dist_eq_norm,NNReal.coe_mk]
+      simp only [dist_eq_norm]
+      change _ ≤ |l-k| * (‖generator 1 0‖*(t-s))
       simpa only [U,Real.norm_eq_abs,mul_assoc,mul_comm,mul_left_comm] using hh
     exact hl.continuous
   refine ⟨{
@@ -4963,7 +4969,7 @@ theorem rank_lower_of_trace (A : Mat) (h : A 0 0 + A 1 1 = 1) : 1 ≤ A.rank := 
     exact congrFun h0 i
   let v : S := ⟨A.col i,hmem⟩
   have hv : v ≠ 0 := fun h0 => hn (congrArg Subtype.val h0)
-  letI : Nontrivial S := ⟨⟨v,0,hv⟩⟩
+  let : Nontrivial S := ⟨⟨v,0,hv⟩⟩
   exact (Module.finrank_pos : 0 < Module.finrank ℂ S)
 
 theorem trace_one_idempotent_rank (A : Mat) (hA : A*A=A) (htr : A 0 0+A 1 1=1) : A.rank=1 := by
@@ -5079,14 +5085,14 @@ theorem norm_le_from_square (A B : Mat) (h : ‖A‖^2≤‖B‖^2) : ‖A‖≤
   have hh := mul_pos (sub_pos.mpr hn) (show 0<‖A‖+‖B‖ by linarith [norm_nonneg B])
   nlinarith
 
-theorem antipode_nearest_positive (x y z u v w : ℝ) (h : 0≤x*u+y*v+z*w) :
+theorem antipode_nearest_positive (x y z u v w : ℝ) (h : 0≤ x*u+y*v+z*w) :
     ‖proj x y z-proj u v w‖≤‖proj (-x) (-y) (-z)-proj u v w‖ := by
   apply norm_le_from_square
   rw [proj_distance_sq,proj_distance_sq]
   have hh := FHTProgress.nearest_sign_positive x y z u v w h
   nlinarith
 
-theorem antipode_nearest_negative (x y z u v w : ℝ) (h : x*u+y*v+z*w≤0) :
+theorem antipode_nearest_negative (x y z u v w : ℝ) (h : x*u+y*v+z*w≤ 0) :
     ‖proj (-x) (-y) (-z)-proj u v w‖≤‖proj x y z-proj u v w‖ := by
   apply norm_le_from_square
   rw [proj_distance_sq,proj_distance_sq]
@@ -5108,7 +5114,7 @@ theorem chosen_minimal (a x y z qx qy qz : ℝ) (B : Mat)
   · have hzero : FHTSelectedAssembly.chosen x y z qx qy qz=proj qx qy qz := by
       unfold FHTSelectedAssembly.chosen
       change proj (selected r _ x qx) (selected r _ y qy) (selected r _ z qz)=_
-      simp only [selected,hr,if_true]
+      simp only [selected,hr,ite_true]
     rw [hzero,sub_self,norm_zero]
     exact norm_nonneg _
   · have hr' : 0<r := lt_of_le_of_ne (by dsimp [r]; positivity) (Ne.symm hr)
@@ -5116,11 +5122,11 @@ theorem chosen_minimal (a x y z qx qy qz : ℝ) (B : Mat)
     have hsign : (u=a1 ∧ v=a2 ∧ w=a3) ∨ (u=-a1 ∧ v=-a2 ∧ w=-a3) :=
       commuting_axis_signs a x y z u v w hr' hunit hc
     have hdot : a1*qx+a2*qy+a3*qz=(x*qx+y*qy+z*qz)/d := by dsimp [a1,a2,a3]; ring
-    by_cases hs : 0≤x*qx+y*qy+z*qz
+    by_cases hs : 0≤ x*qx+y*qy+z*qz
     · have hsel : FHTSelectedAssembly.chosen x y z qx qy qz=proj a1 a2 a3 := by
         unfold FHTSelectedAssembly.chosen
         change proj (selected r _ x qx) (selected r _ y qy) (selected r _ z qz)=_
-        simp only [selected,if_neg hr,FHTProjector.factor,if_pos hs,a1,a2,a3,d,radius]
+        simp only [selected,ite_eq_right hr,FHTProjector.factor,ite_eq_left hs,a1,a2,a3,d,radius]
         rfl
       rw [hsel]
       rcases hsign with ⟨h1,h2,h3⟩|⟨h1,h2,h3⟩
@@ -5132,7 +5138,7 @@ theorem chosen_minimal (a x y z qx qy qz : ℝ) (B : Mat)
     · have hsel : FHTSelectedAssembly.chosen x y z qx qy qz=proj (-a1) (-a2) (-a3) := by
         unfold FHTSelectedAssembly.chosen
         change proj (selected r _ x qx) (selected r _ y qy) (selected r _ z qz)=_
-        simp only [selected,if_neg hr,FHTProjector.factor,if_neg hs,a1,a2,a3,d,radius,neg_mul]
+        simp only [selected,ite_eq_right hr,FHTProjector.factor,ite_eq_right hs,a1,a2,a3,d,radius,neg_mul]
         rfl
       rw [hsel]
       rcases hsign with ⟨h1,h2,h3⟩|⟨h1,h2,h3⟩
@@ -5314,14 +5320,14 @@ theorem forward_constants_unique (D ν : ℝ) (n : ℕ) (c d : ℕ → ℝ)
   let q : ℝ := 1/((n:ℝ)+1)^2
   let C := fun i : ℕ => c (n-i)
   let E := fun i : ℕ => d (n-i)
-  have hC (j : ℕ) (hj : j≤n+1) : forward q D ν c j=forward q D ν (fun i => C (n+1-(i+1))) j := by
+  have hC (j : ℕ) (hj : j≤ n+1) : forward q D ν c j=forward q D ν (fun i => C (n+1-(i+1))) j := by
     induction j with
     | zero => rfl
     | succ j ih =>
       rw [forward,forward,ih (by omega)]
       have he : C (n+1-(j+1))=c j := by dsimp [C]; congr 1; omega
       rw [he]
-  have hE (j : ℕ) (hj : j≤n+1) : forward q D ν d j=forward q D ν (fun i => E (n+1-(i+1))) j := by
+  have hE (j : ℕ) (hj : j≤ n+1) : forward q D ν d j=forward q D ν (fun i => E (n+1-(i+1))) j := by
     induction j with
     | zero => rfl
     | succ j ih =>
@@ -5458,7 +5464,7 @@ theorem smooth_sum {ι : Type*} (s : Finset ι) (f : ι → ℝ → ℝ)
 theorem smooth_coeff (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
     Smooth (cx M n) ∧ Smooth (cy M n) ∧ Smooth (cz M n) := by
   induction n using Nat.strong_induction_on with
-  | h n ih =>
+  | ind n ih =>
     cases n with
     | zero =>
       obtain ⟨hx,hy,hz⟩ := initial M
@@ -5493,7 +5499,7 @@ theorem periodic_coeff (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ)
     (hp : Function.Periodic M T) (n : ℕ) :
     Function.Periodic (cx M n) T ∧ Function.Periodic (cy M n) T ∧ Function.Periodic (cz M n) T := by
   induction n using Nat.strong_induction_on with
-  | h n ih =>
+  | ind n ih =>
     cases n with
     | zero =>
       obtain ⟨hx,hy,hz⟩ := initial M
@@ -5564,7 +5570,8 @@ theorem dot_derivative (a b : Coeff) (t : ℝ)
   have h1 := ((ha.1.differentiable (by simp) t).hasDerivAt.mul ((hb.1.differentiable (by simp) t).hasDerivAt))
   have h2 := ((ha.2.1.differentiable (by simp) t).hasDerivAt.mul ((hb.2.1.differentiable (by simp) t).hasDerivAt))
   have h3 := ((ha.2.2.differentiable (by simp) t).hasDerivAt.mul ((hb.2.2.differentiable (by simp) t).hasDerivAt))
-  convert (h1.add h2).add h3 using 1 <;> (try dsimp [dot,dotD]) <;> ring
+  unfold dot dotD
+  convert (h1.add h2).add h3 using 1 <;> ring
 
 theorem normCoeff_derivative (M : ℝ → ℝ) (hM : Smooth M) (j : ℕ) (t : ℝ) :
     (∑ i ∈ Finset.range (j+1), dotD (coeff M i) (coeff M (j-i)) t) = 0 := by
@@ -5655,7 +5662,7 @@ theorem longitudinal (M : ℝ → ℝ) (hM : Smooth M) (j : ℕ) (t : ℝ) :
       _ = 0 := by rw [hd,h1,h2]; ring
   change dz j-2*M t*y j=0
   induction j using Nat.strong_induction_on with
-  | h j ih =>
+  | ind j ih =>
     exact (FHTAdiabatic.all_components_at_order (M t) x y z dx dy dz j hx hy hz
       (fun i _ => ht i) ih (hc j)).2.2
 
@@ -5668,7 +5675,7 @@ theorem germ_deriv {f g : ℝ → ℝ} (t : ℝ) (h : f =ᶠ[𝓝 t] g) :
 theorem germ_coeff (M L : ℝ → ℝ) (t : ℝ) (h : M =ᶠ[𝓝 t] L) (n : ℕ) :
     cx M n =ᶠ[𝓝 t] cx L n ∧ cy M n =ᶠ[𝓝 t] cy L n ∧ cz M n =ᶠ[𝓝 t] cz L n := by
   induction n using Nat.strong_induction_on with
-  | h n ih =>
+  | ind n ih =>
     cases n with
     | zero =>
       obtain ⟨a,b,c⟩ := initial M
@@ -5722,7 +5729,7 @@ theorem series_derivative (z : ℝ) (a : ℕ → ℝ → ℝ) (n : ℕ) (t : ℝ
       (series z (fun j => deriv (a j) t) n) t := by
   induction n with
   | zero => simpa only [series] using (hasDerivAt_const t (0:ℝ))
-  | succ n ih => simpa only [series] using ih.add (((h n t).hasDerivAt).mul_const (z^n))
+  | succ n ih => simpa only [series, Pi.add_def] using ih.add (((h n t).hasDerivAt).mul_const (z^n))
 
 theorem series_add (z : ℝ) (a b : ℕ → ℝ) (n : ℕ) :
     series z (fun j => a j+b j) n=series z a n+series z b n := by
@@ -5805,11 +5812,11 @@ theorem raw_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ) (hk
     dz M n k⁻¹ t-2*M t*sy M n k⁻¹ t=0 := by
   obtain ⟨hx,hy,hz⟩ := initial M
   have h1 := transverse_residual k⁻¹ (fun i => deriv (cx M i) t) (fun i => 2*cy M i t) n
-    (by change 2*cy M 0 t=0; rw [hy]; ring) (fun i => by linarith [(recurrence M i t).2.1])
+    (by rw [hy]; ring) (fun i => by linarith [(recurrence M i t).2.1])
   rw [series_scale] at h1
   change k⁻¹*dx M n k⁻¹ t+2*sy M n k⁻¹ t=deriv (cx M n) t*(k⁻¹)^(n+1) at h1
   have h2 := transverse_residual k⁻¹ (fun i => deriv (cy M i) t+2*M t*cz M i t) (fun i => (-2)*cx M i t) n
-    (by change (-2)*cx M 0 t=0; rw [hx]; ring) (fun i => by linarith [(recurrence M i t).1])
+    (by rw [hx]; ring) (fun i => by linarith [(recurrence M i t).1])
   rw [series_add,series_scale,series_scale] at h2
   change k⁻¹*(dy M n k⁻¹ t+2*M t*sz M n k⁻¹ t)+(-2)*sx M n k⁻¹ t =
     (deriv (cy M n) t+2*M t*cz M n t)*(k⁻¹)^(n+1) at h2
@@ -5826,7 +5833,7 @@ theorem raw_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ) (hk
       _ = k*(deriv (cx M n) t*((k⁻¹)^n*k⁻¹)) := by rw [h1]
       _ = _ := by field_simp [hk]
   · calc
-      _ = k*(k⁻¹*(dy M n k⁻¹ t+2*M t*sz M n k⁻¹ t)+(-2)*sx M n k⁻¹ t) := by field_simp [hk] <;> ring
+      _ = k*(k⁻¹*(dy M n k⁻¹ t+2*M t*sz M n k⁻¹ t)+(-2)*sx M n k⁻¹ t) := by field_simp [hk] ; ring
       _ = k*((deriv (cy M n) t+2*M t*cz M n t)*((k⁻¹)^n*k⁻¹)) := by rw [h2]
       _ = _ := by field_simp [hk]
 
@@ -5836,7 +5843,7 @@ theorem series_continuous (a : ℕ → ℝ → ℝ) (ha : ∀ j, Continuous (a j
     Continuous (fun p : ℝ × ℝ => series p.1 (fun j => a j p.2) n) := by
   induction n with
   | zero => exact continuous_const
-  | succ n ih => simpa only [series] using ih.add (((ha n).comp continuous_snd).mul (continuous_fst.pow n))
+  | succ n ih => simpa only [series, Pi.add_def, Pi.mul_def, Pi.pow_def, Function.comp_def] using ih.add (((ha n).comp continuous_snd).mul (continuous_fst.pow n))
 
 theorem raw_continuous (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
     Continuous (fun p : ℝ × ℝ => sx M n p.1 p.2) ∧
@@ -5849,20 +5856,20 @@ theorem raw_continuous (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
 -- Uniform high-momentum nonvanishing on any compact time interval follows
 -- from a bounded coefficient polynomial (not a pointwise limiting argument).
 theorem uniform_longitudinal (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
-    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ z ∈ Icc 0 ε, ∀ t ∈ Icc a b, 1/2≤sz M n z t := by
+    ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧ ∀ z ∈ Icc 0 ε, ∀ t ∈ Icc a b, (1/2:ℝ) ≤ sz M n z t := by
   have hc := series_continuous (fun j => cz M (j+1)) (fun j => (smooth_coeff M hM (j+1)).2.2.continuous) n
   have hcompact : IsCompact (Icc (0:ℝ) 1 ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
   obtain ⟨C,hC⟩ := hcompact.exists_bound_of_continuousOn hc.continuousOn
   let B := max C 1
   let ε := 1/(2*B)
-  have hB : 1≤B := le_max_right _ _
+  have hB : 1≤ B := le_max_right _ _
   have hBp : 0<B := by linarith
   have he : 0<ε := by dsimp [ε]; positivity
-  have he1 : ε≤1 := by dsimp [ε]; apply (div_le_iff₀ (by positivity)).2; linarith
+  have he1 : ε≤ 1 := by dsimp [ε]; apply (div_le_iff₀ (by positivity)).2; linarith
   refine ⟨ε,he,he1,?_⟩
   intro z hz t ht
   have hzt : (z,t) ∈ Icc (0:ℝ) 1 ×ˢ Icc a b := ⟨⟨hz.1,hz.2.trans he1⟩,ht⟩
-  have hbound : |series z (fun j => cz M (j+1) t) n|≤B := by
+  have hbound : |series z (fun j => cz M (j+1) t) n|≤ B := by
     have h := hC (z,t) hzt
     rw [Real.norm_eq_abs] at h
     exact h.trans (le_max_left _ _)
@@ -5883,11 +5890,11 @@ def nx (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sx M n z t/rad M n z t
 def ny (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sy M n z t/rad M n z t
 def nz (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sz M n z t/rad M n z t
 
-theorem radius_lower (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) (h : 1/2≤sz M n z t) : 1/2≤rad M n z t := by
+theorem radius_lower (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) (h : (1/2:ℝ) ≤ sz M n z t) : (1/2:ℝ) ≤ rad M n z t := by
   have hh : (1/2:ℝ)^2 ≤ (sx M n z t)^2+(sy M n z t)^2+(sz M n z t)^2 := by
-    nlinarith [sq_nonneg (sx M n z t),sq_nonneg (sy M n z t),mul_nonneg (sub_nonneg.mpr h) (show 0≤sz M n z t+1/2 by linarith)]
+    nlinarith [sq_nonneg (sx M n z t),sq_nonneg (sy M n z t),mul_nonneg (sub_nonneg.mpr h) (show 0≤ sz M n z t+1/2 by linarith)]
   have hroot := Real.sqrt_le_sqrt hh
-  rw [Real.sqrt_sq_eq_abs,abs_of_nonneg (by norm_num : 0≤(1/2:ℝ))] at hroot
+  rw [Real.sqrt_sq_eq_abs,abs_of_nonneg (by norm_num : 0≤ (1/2:ℝ))] at hroot
   exact hroot
 
 theorem normalized_unit (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) (h : 0<rad M n z t) :
@@ -5930,7 +5937,7 @@ theorem radius_derivative (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ
     linear_combination (sx M n k⁻¹ t)*h1+(sy M n k⁻¹ t)*h2+(sz M n k⁻¹ t)*h3
   unfold rad FHTKClosure.radius at hr ⊢
   rw [hd] at h
-  convert h using 1 <;> field_simp [ne_of_gt hr]
+  convert h using 1 ; field_simp [ne_of_gt hr]
 
 theorem normalized_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ)
     (hk : k≠0) (hr : 0<rad M n k⁻¹ t) :
@@ -5949,9 +5956,9 @@ theorem normalized_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : �
   rw [hdz] at hz
   refine ⟨?_,?_,?_⟩
   · unfold nx ny gx
-    convert hx.div hd hr0 using 1 <;> field_simp [hr0] <;> ring
+    convert hx.div hd hr0 using 1 ; field_simp [hr0] ; ring
   · unfold nx ny nz gy
-    convert hy.div hd hr0 using 1 <;> field_simp [hr0] <;> ring
+    convert hy.div hd hr0 using 1 ; field_simp [hr0] <;> ring
   · unfold ny nz gz
     convert hz.div hd hr0 using 1 <;> field_simp [hr0] <;> ring
 
@@ -6164,15 +6171,15 @@ theorem mixed_symbol_bound {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E
     (m q r : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
     (hg : ContDiffOn ℝ Order g S) (a b ε : ℝ) (he : 0<ε)
     (hsub : Icc (0:ℝ) ε ×ˢ Icc a b ⊆ S) :
-    ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b →
-      ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^m • g (v⁻¹,u)) q k) r t‖≤C*(k⁻¹)^(m+q) := by
+    ∃ C : ℝ, 0≤ C ∧ ∀ k t : ℝ, ε⁻¹≤ k → t∈Icc a b →
+      ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^m • g (v⁻¹,u)) q k) r t‖≤ C*(k⁻¹)^(m+q) := by
   have hs := timeIter_smooth r _ S hS (symbolIter_smooth m q g S hS hg)
   have hc : IsCompact (Icc (0:ℝ) ε ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
   obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn (hs.continuousOn.mono hsub)
   refine ⟨max C 0,le_max_right _ _,?_⟩
   intro k t hk ht
   have hk0 : 0<k := (inv_pos.mpr he).trans_le hk
-  have hz : k⁻¹≤ε := by
+  have hz : k⁻¹≤ ε := by
     rw [inv_eq_one_div]
     apply (div_le_iff₀ hk0).2
     have h := mul_le_mul_of_nonneg_left hk he.le
@@ -6227,10 +6234,10 @@ theorem residual_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
 -- This is the full mixed-symbol estimate of V3 Section 2 on a compact
 -- interval, for the actual residual of the concrete normalized projector.
 theorem concrete_symbol_bound (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
-    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧
-      (∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b → 0<rad M n k⁻¹ t) ∧
-      ∀ r q : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b →
-        ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^n • residualCoefficient M n v⁻¹ u) q k) r t‖≤C*(k⁻¹)^(n+q) := by
+    ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧
+      (∀ k t : ℝ, ε⁻¹≤ k → t∈Icc a b → 0<rad M n k⁻¹ t) ∧
+      ∀ r q : ℕ, ∃ C : ℝ, 0≤ C ∧ ∀ k t : ℝ, ε⁻¹≤ k → t∈Icc a b →
+        ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^n • residualCoefficient M n v⁻¹ u) q k) r t‖≤ C*(k⁻¹)^(n+q) := by
   obtain ⟨ε,he,he1,hε⟩ := uniform_longitudinal M hM n a b
   have hsub : Icc (0:ℝ) ε ×ˢ Icc a b ⊆ good M n := by
     intro p hp
@@ -6240,7 +6247,7 @@ theorem concrete_symbol_bound (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b :
   refine ⟨ε,he,he1,?_,?_⟩
   · intro k t hk ht
     have hk0 := (inv_pos.mpr he).trans_le hk
-    have hz : k⁻¹≤ε := by
+    have hz : k⁻¹≤ ε := by
       rw [inv_eq_one_div]
       apply (div_le_iff₀ hk0).2
       have h := mul_le_mul_of_nonneg_left hk he.le
@@ -6272,8 +6279,8 @@ theorem aux_initial_germ (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) :
     auxMass M τ =ᶠ[𝓝 (-τ)] (fun _ => 0) := by
   have he : ∀ᶠ t in 𝓝 (-τ), t < -τ/2 := Iio_mem_nhds (by linarith)
   filter_upwards [he] with t ht
-  have hh : 4*t/τ+2≤0 := by
-    have h := (div_le_iff₀ hτ).2 (show 4*t≤(-2)*τ by linarith)
+  have hh : 4*t/τ+2≤ 0 := by
+    have h := (div_le_iff₀ hτ).2 (show 4*t≤ (-2)*τ by linarith)
     linarith
   simp [auxMass,Real.smoothTransition.zero_of_nonpos hh]
 
@@ -6281,15 +6288,15 @@ theorem aux_final_germ (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) :
     auxMass M τ =ᶠ[𝓝 (0:ℝ)] M := by
   have he : ∀ᶠ t in 𝓝 (0:ℝ), -τ/4<t := Ioi_mem_nhds (by linarith)
   filter_upwards [he] with t ht
-  have hh : 1≤4*t/τ+2 := by
-    have h := (le_div_iff₀ hτ).2 (show (-1)*τ≤4*t by linarith)
+  have hh : 1≤ 4*t/τ+2 := by
+    have h := (le_div_iff₀ hτ).2 (show (-1)*τ≤ 4*t by linarith)
     linarith
   simp [auxMass,Real.smoothTransition.one_of_one_le hh]
 
 theorem zero_coeff (n : ℕ) (hn : 0<n) :
     cx (fun _ => 0) n = (fun _ => 0) ∧ cy (fun _ => 0) n = (fun _ => 0) ∧ cz (fun _ => 0) n = (fun _ => 0) := by
   induction n using Nat.strong_induction_on with
-  | h n ih =>
+  | ind n ih =>
     cases n with
     | zero => omega
     | succ n =>
@@ -6371,7 +6378,7 @@ theorem aux_final_projector (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) (n : ℕ) 
   germ_projector _ _ _ (aux_final_germ M τ hτ) n k
 
 -- Global boundedness of the auxiliary mass, without requiring it to be periodic.
-theorem aux_bound (M : ℝ → ℝ) (τ B : ℝ) (hB : ∀ t, |M t|≤B) : ∀ t, |auxMass M τ t|≤B := by
+theorem aux_bound (M : ℝ → ℝ) (τ B : ℝ) (hB : ∀ t, |M t|≤ B) : ∀ t, |auxMass M τ t|≤ B := by
   intro t
   unfold auxMass
   rw [abs_mul,abs_of_nonneg (Real.smoothTransition.nonneg _)]
@@ -6380,15 +6387,15 @@ theorem aux_bound (M : ℝ → ℝ) (τ B : ℝ) (hB : ∀ t, |M t|≤B) : ∀ t
     _ ≤ B := by simpa only [one_mul] using hB t
 
 theorem periodic_mass_bound (M : ℝ → ℝ) (T : ℝ) (hT : T≠0)
-    (hc : Continuous M) (hp : Function.Periodic M T) : ∃ B : ℝ, 0≤B ∧ ∀ t, |M t|≤B := by
+    (hc : Continuous M) (hp : Function.Periodic M T) : ∃ B : ℝ, 0≤ B ∧ ∀ t, |M t|≤ B := by
   obtain ⟨R,hR⟩ := (Metric.isBounded_iff_subset_closedBall (0:ℝ)).mp (hp.isBounded_of_continuous hT hc)
   refine ⟨max R 0,le_max_right _ _,?_⟩
   intro t
   have he := hR (Set.mem_range_self t)
   exact le_trans (by simpa [Metric.mem_closedBall,dist_zero_right,Real.norm_eq_abs] using he) (le_max_left _ _)
 
-theorem bounded_generator (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, |M t|≤B) (k : ℝ) :
-    ∃ K : ℝ≥0, ∀ t, ‖generator k (M t)‖≤K := by
+theorem bounded_generator (M : ℝ → ℝ) (B : ℝ) (hB : 0≤ B) (hb : ∀ t, |M t|≤ B) (k : ℝ) :
+    ∃ K : ℝ≥ 0, ∀ t, ‖generator k (M t)‖≤ K := by
   refine ⟨⟨(abs k) * ‖generator 1 0‖+B*‖generator 0 1‖,by positivity⟩,?_⟩
   intro t
   rw [generator_linear]
@@ -6402,7 +6409,7 @@ theorem bounded_generator (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, 
 -- The existing physical certificate at period zero is used solely as a
 -- container for the nonperiodic bounded auxiliary flow; no periodicity
 -- of the auxiliary mass at positive period is asserted.
-theorem bounded_flow (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, |M t|≤B)
+theorem bounded_flow (M : ℝ → ℝ) (B : ℝ) (hB : 0≤ B) (hb : ∀ t, |M t|≤ B)
     (hc : Continuous M) : Nonempty (FHTKClosure.FlowCertificate M 0) := by
   choose K hK using bounded_generator M B hB hb
   let h := fun k => generator_continuous k M hc
@@ -6412,7 +6419,7 @@ theorem bounded_flow (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, |M t|
   have hcomp (k t r s : ℝ) : U k t r*U k r s=U k t s :=
     FHTGlobalFlow.flow_composition _ (K k) (h k) (hK k) t r s
   have hinit (k s : ℝ) : U k s s=1 := evolution_initial k M (K k) (h k) (hK k) s
-  have hcont (t s : ℝ) (hst : s≤t) : Continuous (fun k => U k t s) := by
+  have hcont (t s : ℝ) (hst : s≤ t) : Continuous (fun k => U k t s) := by
     have hl : LipschitzWith ⟨‖generator 1 0‖*(t-s),mul_nonneg (norm_nonneg _) (sub_nonneg.mpr hst)⟩
         (fun k => U k t s) := by
       apply LipschitzWith.of_dist_le_mul
@@ -6434,7 +6441,7 @@ theorem bounded_flow (M : ℝ → ℝ) (B : ℝ) (hB : 0≤B) (hb : ∀ t, |M t|
   · intro k t s
     rw [hi,hcomp,hinit]
   · intro t s
-    by_cases hst : s≤t
+    by_cases hst : s≤ t
     · exact hcont t s hst
     · have hh : (fun k => U k t s)=(fun k => star (U k s t)) := funext (fun k => (hi k s t).symm)
       rw [hh]
@@ -6472,11 +6479,11 @@ theorem transported_derivative (M : ℝ → ℝ) (T : ℝ) (F : FHTKClosure.Flow
 
 -- Eq. (1) follows from the actual commutator equation and explicit residual.
 theorem comparison (M : ℝ → ℝ) (T : ℝ) (F : FHTKClosure.FlowCertificate M T)
-    (k a b C : ℝ) (hab : a≤b) (P Q E : ℝ → Mat)
+    (k a b C : ℝ) (hab : a≤ b) (P Q E : ℝ → Mat)
     (hP : ∀ t∈Icc a b, HasDerivAt P (generator k (M t)*P t-P t*generator k (M t)) t)
     (hQ : ∀ t∈Icc a b, HasDerivAt Q (generator k (M t)*Q t-Q t*generator k (M t)+E t) t)
-    (hE : ContinuousOn E (Icc a b)) (hb : ∀ t∈Icc a b, ‖E t‖≤C) (h0 : P a=Q a) :
-    ‖P b-Q b‖≤C*(b-a) := by
+    (hE : ContinuousOn E (Icc a b)) (hb : ∀ t∈Icc a b, ‖E t‖≤ C) (h0 : P a=Q a) :
+    ‖P b-Q b‖≤ C*(b-a) := by
   let X := fun t => star (F.U k t a)*(P t-Q t)*F.U k t a
   let R := fun t => -(star (F.U k t a)*E t*F.U k t a)
   have hd (t : ℝ) (ht : t∈Icc a b) : HasDerivAt X (R t) t := by
@@ -6489,15 +6496,15 @@ theorem comparison (M : ℝ → ℝ) (T : ℝ) (F : FHTKClosure.FlowCertificate 
   have hRi : IntervalIntegrable R volume a b := by
     apply ContinuousOn.intervalIntegrable
     rwa [uIcc_of_le hab]
-  have hRb (t : ℝ) (ht : t∈uIoc a b) : ‖R t‖≤C := by
+  have hRb (t : ℝ) (ht : t∈uIoc a b) : ‖R t‖≤ C := by
     rw [uIoc_of_le hab] at ht
-    change ‖-(star (F.U k t a)*E t*F.U k t a)‖≤C
+    change ‖-(star (F.U k t a)*E t*F.U k t a)‖≤ C
     rw [norm_neg,conjugate_norm _ _ (F.unitary k t a) (F.unitary_right k t a)]
     exact hb t ⟨ht.1.le,ht.2⟩
   have hX0 : X a=0 := by simp [X,h0]
   have hd' (t : ℝ) (ht : t∈uIcc a b) : HasDerivAt X (R t) t := hd t (by rwa [uIcc_of_le hab] at ht)
   have he := FHTDuhamel.zero_initial_error X R a b C hab hX0 hd' hRi hRb
-  change ‖star (F.U k b a)*(P b-Q b)*F.U k b a‖≤C*(b-a) at he
+  change ‖star (F.U k b a)*(P b-Q b)*F.U k b a‖≤ C*(b-a) at he
   rwa [conjugate_norm _ _ (F.unitary k b a) (F.unitary_right k b a)] at he
 
 -- One reference covariance, fixed independently of the truncation order.
@@ -6516,8 +6523,8 @@ theorem reference_exists (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (hT : 0<
 -- a separate N obligation, not an assumption in this estimate.
 theorem reference_estimate (M : ℝ → ℝ) (hM : Smooth M) (τ : ℝ) (hτ : 0<τ)
     (F : FHTKClosure.FlowCertificate (auxMass M τ) 0) (n : ℕ) :
-    ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k : ℝ, ε⁻¹≤k →
-      ‖reference F k-projector M n k 0‖≤C*(k⁻¹)^n := by
+    ∃ ε C : ℝ, 0<ε ∧ 0≤ C ∧ ∀ k : ℝ, ε⁻¹≤ k →
+      ‖reference F k-projector M n k 0‖≤ C*(k⁻¹)^n := by
   let L := auxMass M τ
   have hL := aux_smooth M τ hM
   obtain ⟨ε,he,he1,hpos,hb⟩ := concrete_symbol_bound L hL n (-τ) 0
@@ -6672,14 +6679,14 @@ theorem offdiag_norm (E : Mat) (h0 : E 0 0=0) (h1 : E 1 1=0) : ‖E*vacuum-vacuu
 -- Duhamel comparison restricted to a compact interval: no global bound
 -- on the transformed generator is necessary.
 theorem local_unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
-    (hst : s≤t) (hA : ContinuousOn A (Icc s t)) (hB : ContinuousOn B (Icc s t))
+    (hst : s≤ t) (hA : ContinuousOn A (Icc s t)) (hB : ContinuousOn B (Icc s t))
     (hU : ∀ r∈Icc s t, HasDerivAt U (A r*U r) r)
     (hV : ∀ r∈Icc s t, HasDerivAt V (B r*V r) r)
     (hsk : ∀ r∈Icc s t, star (A r)= -A r)
     (hu : ∀ r∈Icc s t, star (U r)*U r=1)
     (hur : ∀ r∈Icc s t, U r*star (U r)=1)
     (hv : ∀ r∈Icc s t, star (V r)*V r=1)
-    (h0 : U s=V s) (hC : ∀ r∈Icc s t, ‖B r-A r‖≤C) : ‖V t-U t‖≤C*(t-s) := by
+    (h0 : U s=V s) (hC : ∀ r∈Icc s t, ‖B r-A r‖≤ C) : ‖V t-U t‖≤ C*(t-s) := by
   let X : ℝ → Mat := fun r => star (U r)*V r
   let R : ℝ → Mat := fun r => star (U r)*(B r-A r)*V r
   have hX (r : ℝ) (hr : r∈Icc s t) : HasDerivAt X (R r) r := by
@@ -6690,16 +6697,16 @@ theorem local_unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
   have hvc : ContinuousOn V (Icc s t) := fun r hr => (hV r hr).continuousAt.continuousWithinAt
   have hRc : ContinuousOn R (Icc s t) := (huc.star.mul (hB.sub hA)).mul hvc
   have hRi : IntervalIntegrable R volume s t := by apply ContinuousOn.intervalIntegrable; rwa [uIcc_of_le hst]
-  have hRb (r : ℝ) (hr : r∈uIoc s t) : ‖R r‖≤C := by
+  have hRb (r : ℝ) (hr : r∈uIoc s t) : ‖R r‖≤ C := by
     rw [uIoc_of_le hst] at hr
     have hr' : r∈Icc s t := ⟨hr.1.le,hr.2⟩
     have h1 : ‖star (U r)‖=1 := by rw [norm_star,unitary_norm_one _ (hu r hr')]
     have h2 : ‖V r‖=1 := unitary_norm_one _ (hv r hr')
     calc
       ‖R r‖≤‖star (U r)*(B r-A r)‖*‖V r‖ := norm_mul_le _ _
-      _≤(‖star (U r)‖*‖B r-A r‖)*‖V r‖ := mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
+      _≤ (‖star (U r)‖*‖B r-A r‖)*‖V r‖ := mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _)
       _=‖B r-A r‖ := by rw [h1,h2,one_mul,mul_one]
-      _≤C := hC r hr'
+      _≤ C := hC r hr'
   have he := FHTDuhamel.derivative_error_bound X R s t C hst
     (fun r hr => hX r (by rwa [uIcc_of_le hst] at hr)) hRi hRb
   have hx0 : X s=1 := by dsimp [X]; rw [← h0,hu s ⟨le_rfl,hst⟩]
@@ -6710,11 +6717,11 @@ theorem local_unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
   calc
     ‖V t-U t‖=‖U t*(X t-X s)‖ := by rw [hrel]
     _≤‖U t‖*‖X t-X s‖ := norm_mul_le _ _
-    _≤C*(t-s) := by rw [unitary_norm_one _ (hu t ⟨hst,le_rfl⟩),one_mul]; exact he
+    _≤ C*(t-s) := by rw [unitary_norm_one _ (hu t ⟨hst,le_rfl⟩),one_mul]; exact he
 
 -- This final algebraic step does not require a gap in the monodromy.
 theorem return_to_original (U V D W : Mat) (hu : star W*W=1) (hur : W*star W=1)
-    (hV : V=star W*U*W) (C : ℝ) (h : ‖V-D‖≤C) : ‖U-W*D*star W‖≤C := by
+    (hV : V=star W*U*W) (C : ℝ) (h : ‖V-D‖≤ C) : ‖U-W*D*star W‖≤ C := by
   have he : W*(V-D)*star W=U-W*D*star W := by
     rw [hV]
     calc
@@ -6791,10 +6798,10 @@ theorem phase_factorization (M : ℝ → ℝ) (n : ℕ) (k t db dc : ℝ) (hk : 
 -- The actual period integral has the required inverse-momentum error
 -- whenever its reciprocal correction is bounded on the period.
 theorem period_frequency_bound (g : ℝ → ℝ → ℝ) (k T A : ℝ)
-    (hk : 0<k) (hT : 0≤T)
+    (hk : 0<k) (hT : 0≤ T)
     (hi : IntervalIntegrable (fun t => FHTPhaseSymbol.frequency (g t) k) volume 0 T)
-    (hg : ∀ t∈Icc 0 T, |g t k⁻¹|≤A) :
-    |(∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequency (g t) k)-T*k|≤A*k⁻¹*T := by
+    (hg : ∀ t∈Icc 0 T, |g t k⁻¹|≤ A) :
+    |(∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequency (g t) k)-T*k|≤ A*k⁻¹*T := by
   apply FHTPhaseSymbol.period_integral_error _ T k (A*k⁻¹) hT hi
   intro t ht
   unfold FHTPhaseSymbol.frequency
@@ -6913,7 +6920,7 @@ theorem recurrence_unique (M : ℝ → ℝ) (a : ℕ → Coeff)
     ∀ j, a j = coeff M j := by
   intro j
   induction j using Nat.strong_induction_on with
-  | h j ih =>
+  | ind j ih =>
     cases j with
     | zero => exact h0
     | succ j =>
@@ -7046,12 +7053,12 @@ open FHTLFrame (Mat)
 def phase (g : ℝ → ℝ → ℝ) (T k : ℝ) : ℝ :=
   ∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequency (g t) k
 
-theorem phase_hasDeriv (g dg : ℝ → ℝ → ℝ) (k T : ℝ) (hT : 0≤T)
+theorem phase_hasDeriv (g dg : ℝ → ℝ → ℝ) (k T : ℝ) (hT : 0≤ T)
     (s : Set ℝ) (hs : s∈𝓝 k) (hs0 : ∀ u∈s, u≠0) (b : ℝ → ℝ)
     (hm : ∀ᶠ u in 𝓝 k, AEStronglyMeasurable (fun t => FHTPhaseSymbol.frequency (g t) u) (volume.restrict (Ioc 0 T)))
     (hi : Integrable (fun t => FHTPhaseSymbol.frequency (g t) k) (volume.restrict (Ioc 0 T)))
     (hdm : AEStronglyMeasurable (fun t => FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) (volume.restrict (Ioc 0 T)))
-    (hbound : ∀ᵐ t ∂(volume.restrict (Ioc 0 T)), ∀ u∈s, ‖FHTPhaseSymbol.frequencyDerivative (g t) (dg t) u‖≤b t)
+    (hbound : ∀ᵐ t ∂(volume.restrict (Ioc 0 T)), ∀ u∈s, ‖FHTPhaseSymbol.frequencyDerivative (g t) (dg t) u‖≤ b t)
     (hb : Integrable b (volume.restrict (Ioc 0 T)))
     (hd : ∀ᵐ t ∂(volume.restrict (Ioc 0 T)), ∀ u∈s, HasDerivAt (g t) (dg t u⁻¹) u⁻¹) :
     HasDerivAt (phase g T) (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) k := by
@@ -7062,19 +7069,19 @@ theorem phase_hasDeriv (g dg : ℝ → ℝ → ℝ) (k T : ℝ) (hT : 0≤T)
 
 -- Simultaneous estimates for phase and derivative, with explicit threshold.
 theorem phase_estimates (g dg : ℝ → ℝ → ℝ) (k T A B : ℝ)
-    (hk : 1≤k) (hT : 0<T) (hAB : 2*(A+B)≤k^2)
+    (hk : 1≤ k) (hT : 0<T) (hAB : 2*(A+B)≤ k^2)
     (hi : IntervalIntegrable (fun t => FHTPhaseSymbol.frequency (g t) k) volume 0 T)
     (hj : IntervalIntegrable (fun t => FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) volume 0 T)
-    (hg : ∀ t∈Icc 0 T, |g t k⁻¹|≤A)
-    (hd : ∀ t∈Icc 0 T, |dg t k⁻¹|≤B)
+    (hg : ∀ t∈Icc 0 T, |g t k⁻¹|≤ A)
+    (hd : ∀ t∈Icc 0 T, |dg t k⁻¹|≤ B)
     (hderiv : HasDerivAt (phase g T) (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (g t) (dg t) k) k) :
-    |phase g T k-T*k|≤A*k⁻¹*T ∧ |deriv (phase g T) k-T|≤((A+B)/k^2)*T ∧
-      T/2≤deriv (phase g T) k ∧ deriv (phase g T) k≤2*T := by
+    |phase g T k-T*k|≤ A*k⁻¹*T ∧ |deriv (phase g T) k-T|≤ ((A+B)/k^2)*T ∧
+      T/2≤ deriv (phase g T) k ∧ deriv (phase g T) k≤ 2*T := by
   rw [hderiv.deriv]
   have h := FHTPhaseSymbol.phase_derivative_bound g dg k T A B hk hT.le hj hg hd
   have hk2 : 0<k^2 := by positivity
-  have hhalf : (A+B)/k^2≤1/2 := (div_le_iff₀ hk2).2 (by linarith)
-  have he : ((A+B)/k^2)*T≤T/2 := by nlinarith [mul_le_mul_of_nonneg_right hhalf hT.le]
+  have hhalf : (A+B)/k^2≤ 1/2 := (div_le_iff₀ hk2).2 (by linarith)
+  have he : ((A+B)/k^2)*T≤ T/2 := by nlinarith [mul_le_mul_of_nonneg_right hhalf hT.le]
   exact ⟨FHTLPhase.period_frequency_bound g k T A (by linarith) hT.le hi hg,h,
     FHTPhaseSymbol.phase_slope_from_error _ T _ hT.le he h⟩
 
@@ -7143,8 +7150,8 @@ theorem monodromy_assembly (M : ℝ → ℝ) (T k C : ℝ) (N : ℕ) (hT : 0<T)
     (hsplit : ∀ t∈Icc 0 T, FHTLFrame.transformed (W t) (dW t) (FHTDiracFlow.generator k (M t))=FHTDiracFlow.generator (ω t) 0+E t)
     (hθ : ∀ t∈Icc 0 T, HasDerivAt θ (ω t) t) (hθ0 : θ 0=0)
     (hθT : θ T=∫ t in (0:ℝ)..T, ω t)
-    (hb : ∀ t∈Icc 0 T, ‖E t‖≤C*(k⁻¹)^N) :
-    ‖F.U k T 0-W 0*diagonal (∫ t in (0:ℝ)..T, ω t)*star (W 0)‖≤C*(k⁻¹)^N*T := by
+    (hb : ∀ t∈Icc 0 T, ‖E t‖≤ C*(k⁻¹)^N) :
+    ‖F.U k T 0-W 0*diagonal (∫ t in (0:ℝ)..T, ω t)*star (W 0)‖≤ C*(k⁻¹)^N*T := by
   let A : ℝ → Mat := fun t => FHTDiracFlow.generator (ω t) 0
   let B : ℝ → Mat := fun t => A t+E t
   let U : ℝ → Mat := fun t => diagonal (θ t)
@@ -7209,13 +7216,13 @@ open FHTLSeries FHTLFinite FHTLSymbol FHTLPhase
 -- derived from joint smoothness, not postulated as separate analytic bounds.
 theorem smooth_phase_on_rectangle (g : ℝ × ℝ → ℝ) (S : Set (ℝ × ℝ))
     (hS : IsOpen S) (hg : ContDiffOn ℝ Order g S) (T ε : ℝ)
-    (hT : 0<T) (he : 0<ε) (he1 : ε≤1) (hsub : Icc (0:ℝ) ε ×ˢ Icc 0 T ⊆ S) :
-    ∃ K A B : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ ∀ k>K,
+    (hT : 0<T) (he : 0<ε) (he1 : ε≤ 1) (hsub : Icc (0:ℝ) ε ×ˢ Icc 0 T ⊆ S) :
+    ∃ K A B : ℝ, 1≤ K ∧ 0≤ A ∧ 0≤ B ∧ ∀ k>K,
       let G := fun t z : ℝ => g (z,t)
-      |FHTLPeriod.phase G T k-T*k|≤A*k⁻¹*T ∧
+      |FHTLPeriod.phase G T k-T*k|≤ A*k⁻¹*T ∧
       DifferentiableAt ℝ (FHTLPeriod.phase G T) k ∧
-      |deriv (FHTLPeriod.phase G T) k-T|≤((A+B)/k^2)*T ∧
-      T/2≤deriv (FHTLPeriod.phase G T) k ∧ deriv (FHTLPeriod.phase G T) k≤2*T := by
+      |deriv (FHTLPeriod.phase G T) k-T|≤ ((A+B)/k^2)*T ∧
+      T/2≤ deriv (FHTLPeriod.phase G T) k ∧ deriv (FHTLPeriod.phase G T) k≤ 2*T := by
   let G := fun t z : ℝ => g (z,t)
   let d := «partial» (1,0) g
   let dg := fun t z : ℝ => d (z,t)
@@ -7225,26 +7232,26 @@ theorem smooth_phase_on_rectangle (g : ℝ × ℝ → ℝ) (S : Set (ℝ × ℝ)
   obtain ⟨B0,hB0⟩ := hc.exists_bound_of_continuousOn (hd.continuousOn.mono hsub)
   let A := max A0 0
   let B := max B0 0
-  have hA : 0≤A := le_max_right _ _
-  have hB : 0≤B := le_max_right _ _
+  have hA : 0≤ A := le_max_right _ _
+  have hB : 0≤ B := le_max_right _ _
   let K := max (max ε⁻¹ 1) (Real.sqrt (2*(A+B)))
-  have hK1 : 1≤K := (le_max_right ε⁻¹ 1).trans (le_max_left _ _)
-  have hKe : ε⁻¹≤K := (le_max_left ε⁻¹ 1).trans (le_max_left _ _)
-  have hKs : Real.sqrt (2*(A+B))≤K := le_max_right _ _
+  have hK1 : 1≤ K := (le_max_right ε⁻¹ 1).trans (le_max_left _ _)
+  have hKe : ε⁻¹≤ K := (le_max_left ε⁻¹ 1).trans (le_max_left _ _)
+  have hKs : Real.sqrt (2*(A+B))≤ K := le_max_right _ _
   have hp (u : ℝ) (hu : K<u) (t : ℝ) (ht : t∈Icc 0 T) : (u⁻¹,t)∈Icc (0:ℝ) ε ×ˢ Icc 0 T := by
     have hu0 : 0<u := by linarith
-    have hz : u⁻¹≤ε := by
+    have hz : u⁻¹≤ ε := by
       rw [inv_eq_one_div]
       apply (div_le_iff₀ hu0).2
       have h := mul_le_mul_of_nonneg_left (hKe.trans hu.le) he.le
       rw [mul_inv_cancel₀ (ne_of_gt he)] at h
       nlinarith
     exact ⟨⟨(inv_pos.mpr hu0).le,hz⟩,ht⟩
-  have hga (u : ℝ) (hu : K<u) (t : ℝ) (ht : t∈Icc 0 T) : |G t u⁻¹|≤A := by
+  have hga (u : ℝ) (hu : K<u) (t : ℝ) (ht : t∈Icc 0 T) : |G t u⁻¹|≤ A := by
     have h := hA0 _ (hp u hu t ht)
     rw [Real.norm_eq_abs] at h
     exact h.trans (le_max_left _ _)
-  have hgb (u : ℝ) (hu : K<u) (t : ℝ) (ht : t∈Icc 0 T) : |dg t u⁻¹|≤B := by
+  have hgb (u : ℝ) (hu : K<u) (t : ℝ) (ht : t∈Icc 0 T) : |dg t u⁻¹|≤ B := by
     have h := hB0 _ (hp u hu t ht)
     rw [Real.norm_eq_abs] at h
     exact h.trans (le_max_left _ _)
@@ -7266,10 +7273,10 @@ theorem smooth_phase_on_rectangle (g : ℝ × ℝ → ℝ) (S : Set (ℝ × ℝ)
     exact hdfc u hu
   refine ⟨K,A,B,hK1,hA,hB,?_⟩
   intro k hk
-  have hk1 : 1≤k := hK1.trans hk.le
-  have hk2 : 2*(A+B)≤k^2 := by
-    have h := Real.sq_sqrt (show 0≤2*(A+B) by positivity)
-    nlinarith [mul_nonneg (sub_nonneg.mpr (hKs.trans hk.le)) (add_nonneg (Real.sqrt_nonneg (2*(A+B))) (show 0≤k by linarith))]
+  have hk1 : 1≤ k := hK1.trans hk.le
+  have hk2 : 2*(A+B)≤ k^2 := by
+    have h := Real.sq_sqrt (show 0≤ 2*(A+B) by positivity)
+    nlinarith [mul_nonneg (sub_nonneg.mpr (hKs.trans hk.le)) (add_nonneg (Real.sqrt_nonneg (2*(A+B))) (show 0≤ k by linarith))]
   have hderiv : HasDerivAt (FHTLPeriod.phase G T) (∫ t in (0:ℝ)..T, FHTPhaseSymbol.frequencyDerivative (G t) (dg t) k) k := by
     apply FHTLPeriod.phase_hasDeriv G dg k T hT.le (Ioi K) (Ioi_mem_nhds hk) (fun u hu => by have h : K<u := hu; linarith) (fun _ => 1+A+B)
     · filter_upwards [Ioi_mem_nhds hk] with u hu
@@ -7278,10 +7285,10 @@ theorem smooth_phase_on_rectangle (g : ℝ × ℝ → ℝ) (S : Set (ℝ × ℝ)
     · exact ((hdfc k hk).mono Ioc_subset_Icc_self).aestronglyMeasurable measurableSet_Ioc
     · filter_upwards [ae_restrict_mem (μ := volume) measurableSet_Ioc] with t ht
       intro u hu
-      have hu1 : 1≤u := hK1.trans (le_of_lt hu)
+      have hu1 : 1≤ u := hK1.trans (le_of_lt hu)
       have h := FHTPhaseSymbol.frequency_derivative_bound (G t) (dg t) u A B hu1 (hga u hu t ⟨ht.1.le,ht.2⟩) (hgb u hu t ⟨ht.1.le,ht.2⟩)
-      have hu2 : 1≤u^2 := by nlinarith
-      have hh : (A+B)/u^2≤A+B := (div_le_iff₀ (by positivity)).2 (by nlinarith [mul_nonneg (add_nonneg hA hB) (sub_nonneg.mpr hu2)])
+      have hu2 : 1≤ u^2 := by nlinarith
+      have hh : (A+B)/u^2≤ A+B := (div_le_iff₀ (by positivity)).2 (by nlinarith [mul_nonneg (add_nonneg hA hB) (sub_nonneg.mpr hu2)])
       rw [Real.norm_eq_abs]
       calc
         |FHTPhaseSymbol.frequencyDerivative (G t) (dg t) u| = |(FHTPhaseSymbol.frequencyDerivative (G t) (dg t) u-1)+1| := by congr 1; ring
@@ -7379,12 +7386,12 @@ theorem correction_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
 -- No assumed scalar bounds: compactness provides them for the concrete
 -- reciprocal correction. The matrix diagonal identification is separate.
 theorem concrete_phase_estimates (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (T : ℝ) (hT : 0<T) :
-    ∃ K A B : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ ∀ k>K,
+    ∃ K A B : ℝ, 1≤ K ∧ 0≤ A ∧ 0≤ B ∧ ∀ k>K,
       let G := fun t z : ℝ => correction M n (z,t)
-      |FHTLPeriod.phase G T k-T*k|≤A*k⁻¹*T ∧
+      |FHTLPeriod.phase G T k-T*k|≤ A*k⁻¹*T ∧
       DifferentiableAt ℝ (FHTLPeriod.phase G T) k ∧
-      |deriv (FHTLPeriod.phase G T) k-T|≤((A+B)/k^2)*T ∧
-      T/2≤deriv (FHTLPeriod.phase G T) k ∧ deriv (FHTLPeriod.phase G T) k≤2*T := by
+      |deriv (FHTLPeriod.phase G T) k-T|≤ ((A+B)/k^2)*T ∧
+      T/2≤ deriv (FHTLPeriod.phase G T) k ∧ deriv (FHTLPeriod.phase G T) k≤ 2*T := by
   obtain ⟨ε,he,he1,hε⟩ := uniform_longitudinal M hM (n+2) 0 T
   apply smooth_phase_on_rectangle (correction M n) (phaseDomain M n) (phaseDomain_open M hM n)
     (correction_smooth M hM n) T ε hT he he1
@@ -7699,19 +7706,19 @@ theorem period_primitive (ω : ℝ → ℝ) (T : ℝ) (hT : 0<T) (hω : Continuo
 -- discharged above from the smooth periodic mass and compactness.
 theorem concrete_monodromy (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : 0<T)
     (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
-    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K,
-      ‖F.U k T 0-frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (FHTLPeriod.phase (fun t z => correction M n (z,t)) T k)*star (frameTime M n k⁻¹ 0)‖≤C*(k⁻¹)^(n+2) := by
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K,
+      ‖F.U k T 0-frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (FHTLPeriod.phase (fun t z => correction M n (z,t)) T k)*star (frameTime M n k⁻¹ 0)‖≤ C*(k⁻¹)^(n+2) := by
   obtain ⟨ε,hε,hε1,hchart⟩ := uniform_longitudinal M hM (n+2) 0 T
   obtain ⟨δ,hδ,hδ1,_,hres⟩ := concrete_symbol_bound M hM (n+2) 0 T
   obtain ⟨C,hC,hbound⟩ := hres 0 0
   let K := max 1 (max ε⁻¹ δ⁻¹)
   refine ⟨K,C*T,le_max_left _ _,mul_nonneg hC hT.le,?_⟩
   intro k hk
-  have hk1 : 1≤k := (le_max_left (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le
+  have hk1 : 1≤ k := (le_max_left (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le
   have hk0 : 0<k := by linarith
-  have hke : ε⁻¹≤k := (le_max_left ε⁻¹ δ⁻¹).trans ((le_max_right (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le)
-  have hkd : δ⁻¹≤k := (le_max_right ε⁻¹ δ⁻¹).trans ((le_max_right (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le)
-  have hz : k⁻¹≤ε := by
+  have hke : ε⁻¹≤ k := (le_max_left ε⁻¹ δ⁻¹).trans ((le_max_right (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le)
+  have hkd : δ⁻¹≤ k := (le_max_right ε⁻¹ δ⁻¹).trans ((le_max_right (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le)
+  have hz : k⁻¹≤ ε := by
     rw [inv_eq_one_div]
     apply (div_le_iff₀ hk0).2
     have h := mul_le_mul_of_nonneg_left hke hε.le
@@ -7750,7 +7757,7 @@ theorem concrete_monodromy (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : 0<T
     (fun t ht => (hunit t ht).1) (fun t ht => (hunit t ht).2.1) (fun t ht => (hunit t ht).2.2)
     hper hωc hEc (fun t _ => by dsimp [E,offdiag]; abel) hθ hθ0 hθT
     (fun t ht => by rw [show E t=offdiag M n k t from rfl,concrete_offdiag_bound M hM n k t (ne_of_gt hk0) (hdom t ht)]; simpa only [repeatDeriv,Nat.add_zero] using hbound k t hkd ht)
-  change ‖F.U k T 0-W 0*FHTLPeriod.diagonal (∫ t in (0:ℝ)..T,ω t)*star (W 0)‖≤C*T*(k⁻¹)^(n+2)
+  change ‖F.U k T 0-W 0*FHTLPeriod.diagonal (∫ t in (0:ℝ)..T,ω t)*star (W 0)‖≤ C*T*(k⁻¹)^(n+2)
   calc
     _ ≤ C*(k⁻¹)^(n+2)*T := hcmp
     _ = _ := by ring
@@ -7878,11 +7885,11 @@ open FHTLSeries FHTLConcreteMonodromy
 -- monodromy, not for separate existentially chosen comparison phases.
 theorem floquet_certificate (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : 0<T)
     (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
-    ∃ K A B C : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ 0≤C ∧ ∀ k>K,
+    ∃ K A B C : ℝ, 1≤ K ∧ 0≤ A ∧ 0≤ B ∧ 0≤ C ∧ ∀ k>K,
       let Φ := FHTLPeriod.phase (fun t z => FHTLConcretePhase.correction M n (z,t)) T
-      |Φ k-T*k|≤A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
-      |deriv Φ k-T|≤((A+B)/k^2)*T ∧ T/2≤deriv Φ k ∧ deriv Φ k≤2*T ∧
-      ‖F.U k T 0-frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (frameTime M n k⁻¹ 0)‖≤C*(k⁻¹)^(n+2) := by
+      |Φ k-T*k|≤ A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
+      |deriv Φ k-T|≤ ((A+B)/k^2)*T ∧ T/2≤ deriv Φ k ∧ deriv Φ k≤ 2*T ∧
+      ‖F.U k T 0-frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (frameTime M n k⁻¹ 0)‖≤ C*(k⁻¹)^(n+2) := by
   obtain ⟨K1,A,B,hK1,hA,hB,hphase⟩ := FHTLConcretePhase.concrete_phase_estimates M hM n T hT
   obtain ⟨K2,C,hK2,hC,hmono⟩ := concrete_monodromy M hM T hT hp F n
   refine ⟨max K1 K2,A,B,C,hK1.trans (le_max_left _ _),hA,hB,hC,?_⟩
@@ -7967,13 +7974,13 @@ theorem reference_certificate (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ)
       (S : FHTKClosure.SelectionCertificate M T (refX F) (refY F) (refZ F)),
       (∀ k, FHTLReference.reference F k=FHTProjector.proj (refX F k) (refY F k) (refZ F k)) ∧
       (∀ k, let Q := FHTLReference.reference F k; Q*Q=Q ∧ star Q=Q ∧ Q.rank=1) ∧
-      (∀ n : ℕ, ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k : ℝ, ε⁻¹≤k →
-        ‖FHTLReference.reference F k-projector M n k 0‖≤C*(k⁻¹)^n) ∧
-      (∀ n : ℕ, ∃ K A B C : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ 0≤C ∧ ∀ k>K,
+      (∀ n : ℕ, ∃ ε C : ℝ, 0<ε ∧ 0≤ C ∧ ∀ k : ℝ, ε⁻¹≤ k →
+        ‖FHTLReference.reference F k-projector M n k 0‖≤ C*(k⁻¹)^n) ∧
+      (∀ n : ℕ, ∃ K A B C : ℝ, 1≤ K ∧ 0≤ A ∧ 0≤ B ∧ 0≤ C ∧ ∀ k>K,
         let Φ := FHTLPeriod.phase (fun t z => FHTLConcretePhase.correction M n (z,t)) T
-        |Φ k-T*k|≤A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
-        |deriv Φ k-T|≤((A+B)/k^2)*T ∧ T/2≤deriv Φ k ∧ deriv Φ k≤2*T ∧
-        ‖S.flow.U k T 0-FHTLConcreteMonodromy.frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (FHTLConcreteMonodromy.frameTime M n k⁻¹ 0)‖≤C*(k⁻¹)^(n+2)) := by
+        |Φ k-T*k|≤ A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
+        |deriv Φ k-T|≤ ((A+B)/k^2)*T ∧ T/2≤ deriv Φ k ∧ deriv Φ k≤ 2*T ∧
+        ‖S.flow.U k T 0-FHTLConcreteMonodromy.frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (FHTLConcreteMonodromy.frameTime M n k⁻¹ 0)‖≤ C*(k⁻¹)^(n+2)) := by
   obtain ⟨F⟩ := FHTLReference.reference_exists M hM T τ hT hτ hp
   obtain ⟨hx,hy,hz,hr⟩ := reference_bloch M τ F
   obtain ⟨S⟩ := FHTKClosure.general_selection_certificate M T hT hM.continuous hp _ _ _
@@ -8040,7 +8047,7 @@ theorem smooth_difference_factor (M : ℝ → ℝ) (hM : Smooth M)
       x p-X p=p.1*(«partial» (0,1) (y-Y) p/2+M p.2*(z p-Z p))+p.1^(N+1)*ry p/2)
     (h2 : ∀ p∈S, 0<p.1 → K<p.1⁻¹ →
       y p-Y p= -p.1*«partial» (0,1) (x-X) p/2-p.1^(N+1)*rx p/2) :
-    ∀ m≤N+1, ∃ u v w : ℝ × ℝ → ℝ,
+    ∀ m≤ N+1, ∃ u v w : ℝ × ℝ → ℝ,
       ContDiffOn ℝ Order u S ∧ ContDiffOn ℝ Order v S ∧ ContDiffOn ℝ Order w S ∧
       ∀ p∈S, 0<p.1 → K<p.1⁻¹ →
         x p-X p=p.1^m*u p ∧ y p-Y p=p.1^m*v p ∧ z p-Z p=p.1^m*w p := by
@@ -8100,26 +8107,26 @@ theorem reverse_shift (z : ℝ) (f : ℕ → ℝ) (n : ℕ) :
 -- Any smooth/continuous explicitly factored longitudinal coordinate has
 -- a common positive chart on a compact time interval.
 theorem positive_rectangle (g : ℝ × ℝ → ℝ) (hg : Continuous g) (a b : ℝ) (m : ℕ) (hm : 0 < m) :
-    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ p∈Icc (0:ℝ) ε ×ˢ Icc a b, 0<1+p.1^m*g p := by
+    ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧ ∀ p∈Icc (0:ℝ) ε ×ˢ Icc a b, 0<1+p.1^m*g p := by
   have hc : IsCompact (Icc (0:ℝ) 1 ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
   obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn hg.continuousOn
   let B := max C 1
   let ε := 1/(2*B)
-  have hB : 1≤B := le_max_right _ _
+  have hB : 1≤ B := le_max_right _ _
   have hBp : 0<B := by linarith
   have he : 0<ε := by dsimp [ε]; positivity
-  have he1 : ε≤1 := by dsimp [ε]; apply (div_le_iff₀ (by positivity)).2; linarith
+  have he1 : ε≤ 1 := by dsimp [ε]; apply (div_le_iff₀ (by positivity)).2; linarith
   refine ⟨ε,he,he1,?_⟩
   intro p hp
   have hpt : p∈Icc (0:ℝ) 1 ×ˢ Icc a b := ⟨⟨hp.1.1,hp.1.2.trans he1⟩,hp.2⟩
   have hbound := (hC p hpt).trans (le_max_left C 1)
   rw [Real.norm_eq_abs] at hbound
-  have hpow : p.1^m≤p.1 := by
+  have hpow : p.1^m≤ p.1 := by
     cases m with
     | zero => omega
     | succ j =>
       rw [pow_succ]
-      have h : p.1^j≤1 := pow_le_one₀ hp.1.1 (hp.1.2.trans he1)
+      have h : p.1^j≤ 1 := pow_le_one₀ hp.1.1 (hp.1.2.trans he1)
       simpa only [one_mul] using mul_le_mul_of_nonneg_right h hp.1.1
   have hh := mul_le_mul_of_nonneg_left (abs_le.mp hbound).1 (pow_nonneg hp.1.1 m)
   have hB' := mul_le_mul_of_nonneg_right (hpow.trans hp.1.2) hBp.le
@@ -8132,8 +8139,8 @@ theorem positive_rectangle (g : ℝ × ℝ → ℝ) (hg : Continuous g) (a b : �
 theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T : ℝ)
     (hM : Smooth M) (hW : Smooth W) (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
     (N : ℕ) (a b : ℝ) :
-    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b,
-      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-projector M N k t‖≤C*(k⁻¹)^(N+1) := by
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K, ∀ t∈Icc a b,
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-projector M N k t‖≤ C*(k⁻¹)^(N+1) := by
   let q : ℝ := 1/((level:ℝ)+1)^2
   let X0 : ℝ × ℝ → ℝ := fun p => FHTLBridge.reverseX q D ν A.c M level p.1 p.2
   let Y0 : ℝ × ℝ → ℝ := fun p => FHTLBridge.reverseY q D ν A.c M W level p.1 p.2
@@ -8174,7 +8181,7 @@ theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T :
   have hry : ContDiffOn ℝ Order ry S :=
     (hb.div hr hr0).sub ((hy0.contDiffOn.mul hd).div (hr.pow 3) (fun p hp => pow_ne_zero _ (hr0 p hp)))
   obtain ⟨K0,hK0⟩ := eventually_atTop.1 (FHTLBridge.algebraic_reciprocal D ν level M W T A)
-  have hrep (k : ℝ) (hk : K0≤k) (t : ℝ) :
+  have hrep (k : ℝ) (hk : K0≤ k) (t : ℝ) :
       FHTKClosure.nx A.P A.Q A.R k t=x (k⁻¹,t) ∧
       FHTKClosure.ny A.P A.Q A.R k t=y (k⁻¹,t) ∧
       FHTKClosure.nz A.P A.Q A.R k t=z (k⁻¹,t) := hK0 k hk t
@@ -8249,11 +8256,11 @@ theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T :
   let K := max 1 (max K0 e⁻¹)
   refine ⟨K,max C 0,le_max_left _ _,le_max_right _ _,?_⟩
   intro k hk t ht
-  have hk1 : 1≤k := (le_max_left (1:ℝ) (max K0 e⁻¹)).trans hk.le
+  have hk1 : 1≤ k := (le_max_left (1:ℝ) (max K0 e⁻¹)).trans hk.le
   have hkpos : 0<k := by linarith
   have hkK : K0<k := (le_max_left K0 e⁻¹).trans_lt ((le_max_right (1:ℝ) (max K0 e⁻¹)).trans_lt hk)
-  have hke : e⁻¹≤k := (le_max_right K0 e⁻¹).trans ((le_max_right (1:ℝ) (max K0 e⁻¹)).trans hk.le)
-  have hze : k⁻¹≤e := by
+  have hke : e⁻¹≤ k := (le_max_right K0 e⁻¹).trans ((le_max_right (1:ℝ) (max K0 e⁻¹)).trans hk.le)
+  have hze : k⁻¹≤ e := by
     rw [inv_eq_one_div]
     apply (div_le_iff₀ hkpos).2
     have h := mul_le_mul_of_nonneg_left hke he'.le
@@ -8289,15 +8296,15 @@ theorem algebraic_reference_rapid (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ)
     (hM : Smooth M) (hW : Smooth W) (hτ : 0<τ)
     (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
     (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (N : ℕ) :
-    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K,
-      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k 0-FHTLReference.reference F k‖≤C*(k⁻¹)^N := by
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K,
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k 0-FHTLReference.reference F k‖≤ C*(k⁻¹)^N := by
   obtain ⟨K1,C1,hK1,hC1,h1⟩ := algebraic_all_orders D ν level M W T hM hW A N 0 0
   obtain ⟨ε,C2,hε,hC2,h2⟩ := FHTLReference.reference_estimate M hM τ hτ F N
   refine ⟨max K1 ε⁻¹,C1+C2,hK1.trans (le_max_left _ _),add_nonneg hC1 hC2,?_⟩
   intro k hk
   have hk1 := hK1.trans ((le_max_left K1 ε⁻¹).trans hk.le)
   have hk0 : 0<k := by linarith
-  have hz : k⁻¹≤1 := by
+  have hz : k⁻¹≤ 1 := by
     rw [inv_eq_one_div]
     exact (div_le_iff₀ hk0).2 (by linarith)
   have ha := h1 k ((le_max_left K1 ε⁻¹).trans_lt hk) 0 ⟨le_rfl,le_rfl⟩
@@ -8471,9 +8478,9 @@ def frequencyError (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) :=
 
 -- The actual differentiated remainder of the sharp frequency expansion.
 theorem sharp_frequency_symbols (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
-    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ q r : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ k t,
-      ε⁻¹≤k → t∈Icc a b →
-      ‖repeatDeriv (fun u => repeatDeriv (fun v => frequencyError M n v u) q k) r t‖≤C*(k⁻¹)^(3+q) := by
+    ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧ ∀ q r : ℕ, ∃ C : ℝ, 0≤ C ∧ ∀ k t,
+      ε⁻¹≤ k → t∈Icc a b →
+      ‖repeatDeriv (fun u => repeatDeriv (fun v => frequencyError M n v u) q k) r t‖≤ C*(k⁻¹)^(3+q) := by
   obtain ⟨H,hH,hval⟩ := sharp_correction M hM n
   let S := FHTLConcretePhase.phaseDomain M n
   have hS := FHTLConcretePhase.phaseDomain_open M hM n
@@ -8497,7 +8504,7 @@ theorem sharp_frequency_symbols (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b
   refine ⟨C,hC,?_⟩
   intro k t hk ht
   have hk0 : 0<k := (inv_pos.mpr he).trans_le hk
-  have hz : k⁻¹≤ε := by
+  have hz : k⁻¹≤ ε := by
     rw [inv_eq_one_div]
     apply (div_le_iff₀ hk0).2
     have h := mul_le_mul_of_nonneg_left hk he.le
@@ -8647,8 +8654,8 @@ theorem normalization_factor (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) :
 -- The normalization itself changes no coefficient through the retained
 -- order, with a uniform remainder on any compact time interval.
 theorem normalization_all_orders (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) (a b : ℝ) :
-    ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k t, ε⁻¹≤k → t∈Icc a b →
-      ‖projector M N k t-rawMatrix M N k t‖≤C*(k⁻¹)^(N+1) := by
+    ∃ ε C : ℝ, 0<ε ∧ 0≤ C ∧ ∀ k t, ε⁻¹≤ k → t∈Icc a b →
+      ‖projector M N k t-rawMatrix M N k t‖≤ C*(k⁻¹)^(N+1) := by
   obtain ⟨H,hH,hval⟩ := normalization_factor M hM N
   obtain ⟨ε,he,he1,hε⟩ := uniform_longitudinal M hM N a b
   have hsub : Icc (0:ℝ) ε ×ˢ Icc a b ⊆ good M N := by
@@ -8660,7 +8667,7 @@ theorem normalization_all_orders (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) (a 
   refine ⟨ε,C,he,hC,?_⟩
   intro k t hk ht
   have hk0 : 0<k := (inv_pos.mpr he).trans_le hk
-  have hz : k⁻¹≤ε := by
+  have hz : k⁻¹≤ ε := by
     rw [inv_eq_one_div]
     apply (div_le_iff₀ hk0).2
     have h := mul_le_mul_of_nonneg_left hk he.le
@@ -8676,8 +8683,8 @@ theorem normalization_all_orders (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) (a 
 theorem algebraic_expansion (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T : ℝ)
     (hM : Smooth M) (hW : Smooth W) (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
     (N : ℕ) (a b : ℝ) :
-    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b,
-      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-rawMatrix M N k t‖≤C*(k⁻¹)^(N+1) := by
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K, ∀ t∈Icc a b,
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-rawMatrix M N k t‖≤ C*(k⁻¹)^(N+1) := by
   obtain ⟨K,C,hK,hC,h1⟩ := algebraic_all_orders D ν level M W T hM hW A N a b
   obtain ⟨ε,B,hε,hB,h2⟩ := normalization_all_orders M hM N a b
   refine ⟨max K ε⁻¹,C+B,hK.trans (le_max_left _ _),add_nonneg hC hB,?_⟩
@@ -8693,21 +8700,21 @@ theorem algebraic_expansion (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T : 
 -- not an assumption that two independently constructed covariances agree.
 theorem auxiliary_left_zero (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) (t : ℝ) (ht : t≤ -τ/2) :
     FHTLReference.auxMass M τ t=0 := by
-  have hh : 4*t/τ+2≤0 := by
-    have h := (div_le_iff₀ hτ).2 (show 4*t≤(-2)*τ by linarith)
+  have hh : 4*t/τ+2≤ 0 := by
+    have h := (div_le_iff₀ hτ).2 (show 4*t≤ (-2)*τ by linarith)
     linarith
   simp [FHTLReference.auxMass,Real.smoothTransition.zero_of_nonpos hh]
 
-theorem auxiliary_right_equal (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) (t : ℝ) (ht : -τ/4≤t) :
+theorem auxiliary_right_equal (M : ℝ → ℝ) (τ : ℝ) (hτ : 0<τ) (t : ℝ) (ht : -τ/4≤ t) :
     FHTLReference.auxMass M τ t=M t := by
-  have hh : 1≤4*t/τ+2 := by
-    have h := (le_div_iff₀ hτ).2 (show (-1)*τ≤4*t by linarith)
+  have hh : 1≤ 4*t/τ+2 := by
+    have h := (le_div_iff₀ hτ).2 (show (-1)*τ≤ 4*t by linarith)
     linarith
   simp [FHTLReference.auxMass,Real.smoothTransition.one_of_one_le hh]
 
 theorem flows_agree (M L : ℝ → ℝ) (T S : ℝ) (F : FHTKClosure.FlowCertificate M T)
     (G : FHTKClosure.FlowCertificate L S) (hM : Continuous M) (hL : Continuous L)
-    (k a b : ℝ) (hab : a≤b) (he : ∀ t∈Icc a b, M t=L t) : F.U k b a=G.U k b a := by
+    (k a b : ℝ) (hab : a≤ b) (he : ∀ t∈Icc a b, M t=L t) : F.U k b a=G.U k b a := by
   have h := FHTLFrame.local_unitary_comparison
     (fun t => FHTDiracFlow.generator k (M t)) (fun t => FHTDiracFlow.generator k (L t))
     (fun t => F.U k t a) (fun t => G.U k t a) a b 0 hab
@@ -8722,10 +8729,10 @@ theorem flows_agree (M L : ℝ → ℝ) (T S : ℝ) (F : FHTKClosure.FlowCertifi
 
 theorem auxiliary_flow_matching (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (hτ : 0<τ)
     (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
-    (G : FHTKClosure.FlowCertificate M T) (k t : ℝ) (ht : -τ/4≤t) :
+    (G : FHTKClosure.FlowCertificate M T) (k t : ℝ) (ht : -τ/4≤ t) :
     G.U k t 0=F.U k t 0 := by
   have hL := (FHTLReference.aux_smooth M τ hM).continuous
-  by_cases h : 0≤t
+  by_cases h : 0≤ t
   · exact flows_agree M (FHTLReference.auxMass M τ) T 0 G F hM.continuous hL k 0 t h
       (fun u hu => (auxiliary_right_equal M τ hτ u (by linarith [hu.1])).symm)
   · have h' := flows_agree M (FHTLReference.auxMass M τ) T 0 G F hM.continuous hL k t 0 (le_of_not_ge h)
@@ -8736,7 +8743,7 @@ theorem auxiliary_flow_matching (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (
 -- Matching of the actual two-time covariance on the common open region.
 theorem reference_two_time_matching (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (hτ : 0<τ)
     (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
-    (G : FHTKClosure.FlowCertificate M T) (k t s : ℝ) (ht : -τ/4≤t) (hs : -τ/4≤s) :
+    (G : FHTKClosure.FlowCertificate M T) (k t s : ℝ) (ht : -τ/4≤ t) (hs : -τ/4≤ s) :
     G.U k t 0*FHTLReference.reference F k*star (G.U k s 0)=
       F.U k t (-τ)*FHTLReference.vacuum*star (F.U k s (-τ)) := by
   rw [auxiliary_flow_matching M hM T τ hτ F G k t ht,auxiliary_flow_matching M hM T τ hτ F G k s hs]
@@ -8748,7 +8755,7 @@ theorem reference_two_time_matching (M : ℝ → ℝ) (hM : Smooth M) (T τ : �
 -- Uniform high-momentum rotation of the actual local projector, including
 -- exact determinant and both unitary identities.
 theorem frame_certificate (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
-    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ k t, ε⁻¹≤k → t∈Icc a b →
+    ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧ ∀ k t, ε⁻¹≤ k → t∈Icc a b →
       let W := FHTLConcreteMonodromy.frameTime M n k⁻¹ t
       star W*W=1 ∧ W*star W=1 ∧ W 0 0*W 1 1-W 0 1*W 1 0=1 ∧
       W*FHTLReference.vacuum*star W=projector M (n+2) k t := by
@@ -8756,7 +8763,7 @@ theorem frame_certificate (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ
   refine ⟨ε,he,he1,?_⟩
   intro k t hk ht
   have hk0 : 0<k := (inv_pos.mpr he).trans_le hk
-  have hz : k⁻¹≤ε := by
+  have hz : k⁻¹≤ ε := by
     rw [inv_eq_one_div]
     apply (div_le_iff₀ hk0).2
     have h := mul_le_mul_of_nonneg_left hk he.le
@@ -8780,10 +8787,10 @@ theorem quantized_expansion_certificate (D ν : ℝ) (level : ℕ) (M W : ℝ �
     (he : ∀ t, W t^2=D-(1/((level:ℝ)+1)^2)*M t^4-ν*M t^2) :
     ∃ (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
       (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0),
-      (∀ N a b, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b,
-        ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-rawMatrix M N k t‖≤C*(k⁻¹)^(N+1)) ∧
-      (∀ N : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K,
-        ‖FHTKClosure.algebraicProjector A.P A.Q A.R k 0-FHTLReference.reference F k‖≤C*(k⁻¹)^N) := by
+      (∀ N a b, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K, ∀ t∈Icc a b,
+        ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t-rawMatrix M N k t‖≤ C*(k⁻¹)^(N+1)) ∧
+      (∀ N : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K,
+        ‖FHTKClosure.algebraicProjector A.P A.Q A.R k 0-FHTLReference.reference F k‖≤ C*(k⁻¹)^N) := by
   obtain ⟨A⟩ := FHTKClosure.quantized_algebraic_certificate D ν level M W T hT hp hm hw he
   obtain ⟨F⟩ := FHTLReference.reference_exists M hM T τ hT hτ hp
   have hW : Smooth W := by
@@ -8836,29 +8843,29 @@ structure GeneralCertificate (M : ℝ → ℝ) (T τ : ℝ) where
   reference_continuity : Continuous (FHTLReference.reference auxiliary)
   vacuum_side : ∀ t≤ -τ/2, FHTLReference.auxMass M τ t=0
   matching_side : ∀ t≥ -τ/4, FHTLReference.auxMass M τ t=M t
-  matching_covariance : ∀ k t s, -τ/4≤t → -τ/4≤s →
+  matching_covariance : ∀ k t s, -τ/4≤ t → -τ/4≤ s →
     selection.flow.U k t 0*FHTLReference.reference auxiliary k*star (selection.flow.U k s 0)=
       auxiliary.U k t (-τ)*FHTLReference.vacuum*star (auxiliary.U k s (-τ))
-  reference_all_orders : ∀ n : ℕ, ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k : ℝ, ε⁻¹≤k →
-      ‖FHTLReference.reference auxiliary k-projector M n k 0‖≤C*(k⁻¹)^n
-  residual_symbols : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧
-      (∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b → 0<rad M n k⁻¹ t) ∧
-      ∀ r q : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ε⁻¹≤k → t∈Icc a b →
-        ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^n • residualCoefficient M n v⁻¹ u) q k) r t‖≤C*(k⁻¹)^(n+q)
-  normalization_remainder : ∀ (n : ℕ) (a b : ℝ), ∃ ε C : ℝ, 0<ε ∧ 0≤C ∧ ∀ k t, ε⁻¹≤k → t∈Icc a b →
-      ‖projector M n k t-rawMatrix M n k t‖≤C*(k⁻¹)^(n+1)
-  sharp_frequency : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ q r : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ k t,
-      ε⁻¹≤k → t∈Icc a b →
-      ‖repeatDeriv (fun u => repeatDeriv (fun v => frequencyError M n v u) q k) r t‖≤C*(k⁻¹)^(3+q)
-  frame : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ k t, ε⁻¹≤k → t∈Icc a b →
+  reference_all_orders : ∀ n : ℕ, ∃ ε C : ℝ, 0<ε ∧ 0≤ C ∧ ∀ k : ℝ, ε⁻¹≤ k →
+      ‖FHTLReference.reference auxiliary k-projector M n k 0‖≤ C*(k⁻¹)^n
+  residual_symbols : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧
+      (∀ k t : ℝ, ε⁻¹≤ k → t∈Icc a b → 0<rad M n k⁻¹ t) ∧
+      ∀ r q : ℕ, ∃ C : ℝ, 0≤ C ∧ ∀ k t : ℝ, ε⁻¹≤ k → t∈Icc a b →
+        ‖repeatDeriv (fun u => repeatDeriv (fun v => (v⁻¹)^n • residualCoefficient M n v⁻¹ u) q k) r t‖≤ C*(k⁻¹)^(n+q)
+  normalization_remainder : ∀ (n : ℕ) (a b : ℝ), ∃ ε C : ℝ, 0<ε ∧ 0≤ C ∧ ∀ k t, ε⁻¹≤ k → t∈Icc a b →
+      ‖projector M n k t-rawMatrix M n k t‖≤ C*(k⁻¹)^(n+1)
+  sharp_frequency : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧ ∀ q r : ℕ, ∃ C : ℝ, 0≤ C ∧ ∀ k t,
+      ε⁻¹≤ k → t∈Icc a b →
+      ‖repeatDeriv (fun u => repeatDeriv (fun v => frequencyError M n v u) q k) r t‖≤ C*(k⁻¹)^(3+q)
+  frame : ∀ (n : ℕ) (a b : ℝ), ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧ ∀ k t, ε⁻¹≤ k → t∈Icc a b →
       let W := FHTLConcreteMonodromy.frameTime M n k⁻¹ t
       star W*W=1 ∧ W*star W=1 ∧ W 0 0*W 1 1-W 0 1*W 1 0=1 ∧
       W*FHTLReference.vacuum*star W=projector M (n+2) k t
-  phase_monodromy : ∀ n : ℕ, ∃ K A B C : ℝ, 1≤K ∧ 0≤A ∧ 0≤B ∧ 0≤C ∧ ∀ k>K,
+  phase_monodromy : ∀ n : ℕ, ∃ K A B C : ℝ, 1≤ K ∧ 0≤ A ∧ 0≤ B ∧ 0≤ C ∧ ∀ k>K,
       let Φ := FHTLPeriod.phase (fun t z => FHTLConcretePhase.correction M n (z,t)) T
-      |Φ k-T*k|≤A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
-      |deriv Φ k-T|≤((A+B)/k^2)*T ∧ T/2≤deriv Φ k ∧ deriv Φ k≤2*T ∧
-      ‖selection.flow.U k T 0-FHTLConcreteMonodromy.frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (FHTLConcreteMonodromy.frameTime M n k⁻¹ 0)‖≤C*(k⁻¹)^(n+2)
+      |Φ k-T*k|≤ A*k⁻¹*T ∧ DifferentiableAt ℝ Φ k ∧
+      |deriv Φ k-T|≤ ((A+B)/k^2)*T ∧ T/2≤ deriv Φ k ∧ deriv Φ k≤ 2*T ∧
+      ‖selection.flow.U k T 0-FHTLConcreteMonodromy.frameTime M n k⁻¹ 0*FHTLPeriod.diagonal (Φ k)*star (FHTLConcreteMonodromy.frameTime M n k⁻¹ 0)‖≤ C*(k⁻¹)^(n+2)
 
 theorem general_analytic_completion (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ) (hT : 0<T) (hτ : 0<τ)
     (hp : Function.Periodic M T) : Nonempty (GeneralCertificate M T τ) := by
@@ -8883,14 +8890,14 @@ theorem general_analytic_completion (M : ℝ → ℝ) (hM : Smooth M) (T τ : �
 
 -- Convert the exact operator-norm distance into separate bounds for the
 -- three original Bloch coordinates; no coordinate-norm substitution.
-theorem component_distance_bound (x y z u v w B : ℝ) (hB : 0≤B)
-    (h : ‖FHTProjector.proj x y z-FHTProjector.proj u v w‖≤B) :
-    |x-u|≤2*B ∧ |y-v|≤2*B ∧ |z-w|≤2*B := by
+theorem component_distance_bound (x y z u v w B : ℝ) (hB : 0≤ B)
+    (h : ‖FHTProjector.proj x y z-FHTProjector.proj u v w‖≤ B) :
+    |x-u|≤ 2*B ∧ |y-v|≤ 2*B ∧ |z-w|≤ 2*B := by
   have hn := norm_nonneg (FHTProjector.proj x y z-FHTProjector.proj u v w)
-  have hsq : ‖FHTProjector.proj x y z-FHTProjector.proj u v w‖^2≤B^2 := by
+  have hsq : ‖FHTProjector.proj x y z-FHTProjector.proj u v w‖^2≤ B^2 := by
     nlinarith [mul_nonneg (sub_nonneg.mpr h) (add_nonneg hB hn)]
   rw [FHTKClosure.proj_distance_sq] at hsq
-  have hbound (a : ℝ) (ha : a^2≤(2*B)^2) : |a|≤2*B := by
+  have hbound (a : ℝ) (ha : a^2≤ (2*B)^2) : |a|≤ 2*B := by
     by_contra! hn'
     have h1 : 0 < |a| - 2 * B := sub_pos.mpr hn'
     have h2 : 0 < |a| + 2 * B := by linarith
@@ -8904,10 +8911,10 @@ theorem component_distance_bound (x y z u v w B : ℝ) (hB : 0≤B)
 theorem algebraic_coordinate_expansion (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T : ℝ)
     (hM : Smooth M) (hW : Smooth W) (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
     (N : ℕ) (a b : ℝ) :
-    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b,
-      |FHTKClosure.nx A.P A.Q A.R k t-series k⁻¹ (fun j => cx M j t) (N+1)|≤C*(k⁻¹)^(N+1) ∧
-      |FHTKClosure.ny A.P A.Q A.R k t-series k⁻¹ (fun j => cy M j t) (N+1)|≤C*(k⁻¹)^(N+1) ∧
-      |FHTKClosure.nz A.P A.Q A.R k t-series k⁻¹ (fun j => cz M j t) (N+1)|≤C*(k⁻¹)^(N+1) := by
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K, ∀ t∈Icc a b,
+      |FHTKClosure.nx A.P A.Q A.R k t-series k⁻¹ (fun j => cx M j t) (N+1)|≤ C*(k⁻¹)^(N+1) ∧
+      |FHTKClosure.ny A.P A.Q A.R k t-series k⁻¹ (fun j => cy M j t) (N+1)|≤ C*(k⁻¹)^(N+1) ∧
+      |FHTKClosure.nz A.P A.Q A.R k t-series k⁻¹ (fun j => cz M j t) (N+1)|≤ C*(k⁻¹)^(N+1) := by
   obtain ⟨K,C,hK,hC,he⟩ := algebraic_expansion D ν level M W T hM hW A N a b
   refine ⟨K,2*C,hK,by positivity,?_⟩
   intro k hk t ht
@@ -9052,7 +9059,7 @@ theorem coefficients_differential_polynomial (n : ℕ) :
     IsDP (fun M t => cx M n t) ∧ IsDP (fun M t => cy M n t) ∧
     IsDP (fun M t => cz M n t) := by
   induction n using Nat.strong_induction_on with
-  | h n ih =>
+  | ind n ih =>
     cases n with
     | zero =>
       exact ⟨dp_congr (dp_constant 0) (fun M _ t => congrFun (initial M).1 t),
@@ -9116,8 +9123,8 @@ def reference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k 
 -- Instantiate the existing three-dimensional estimate with the SAME phase
 -- as the monodromy approximation, including endpoints of the shell.
 theorem concrete_resonance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0<T) (n : ℕ) : ∃ K0 : ℝ, 1≤K0 ∧ ∀ K>K0, ∀ eta : ℝ,
-      0≤eta → eta≤1/2 →
+    (hT : 0<T) (n : ℕ) : ∃ K0 : ℝ, 1≤ K0 ∧ ∀ K>K0, ∀ eta : ℝ,
+      0≤ eta → eta≤ 1/2 →
       (volume : Measure FHTRadial.Momentum3).real
         {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phase M T n ‖x‖)| ≤ eta} ≤
         3*(volume : Measure FHTRadial.Momentum3).real (Metric.ball 0 1) *
@@ -9143,7 +9150,7 @@ theorem concrete_resonance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificat
 theorem projection_distance_le_one (P Q : Mat) (hp : P*P=P)
     (hp' : ∀ i j : Fin 2, star (P j i)=P i j) (ht : P 0 0+P 1 1=1)
     (hq : Q*Q=Q) (hq' : ∀ i j : Fin 2, star (Q j i)=Q i j) (hs : Q 0 0+Q 1 1=1) :
-    ‖P-Q‖≤1 := by
+    ‖P-Q‖≤ 1 := by
   obtain ⟨x,y,z,rfl,hx⟩ := FHTKClosure.projector_bloch_representation P hp' ht hp
   obtain ⟨u,v,w,rfl,hu⟩ := FHTKClosure.projector_bloch_representation Q hq' hs hq
   have h := FHTKClosure.proj_distance_sq x y z u v w
@@ -9153,7 +9160,7 @@ theorem projection_distance_le_one (P Q : Mat) (hp : P*P=P)
   nlinarith [sq_nonneg (x+u),sq_nonneg (y+v),sq_nonneg (z+w)]
 
 theorem selected_distance_le_one {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) :
-    ‖selected G k-reference G k‖≤1 := by
+    ‖selected G k-reference G k‖≤ 1 := by
   obtain ⟨hi,hh,ht,hr⟩ := G.reference_projection k
   apply projection_distance_le_one _ _ (G.selection.idempotent k) (G.selection.hermitian k)
     (G.selection.trace_one k) hi _ ht
@@ -9174,7 +9181,7 @@ theorem mono_difference_sq (a x y z b u v w : ℝ) :
         Matrix.smul_apply,Complex.add_re,Complex.add_im,Complex.sub_re,Complex.sub_im,
         Complex.mul_re,Complex.mul_im,pow_two] <;> ring
   have hn := CStarRing.norm_star_mul_self (x := D)
-  have hr : 0≤r := by dsimp [r]; positivity
+  have hr : 0≤ r := by dsimp [r]; positivity
   rw [hm,norm_smul,norm_one,mul_one,Real.norm_eq_abs,abs_of_nonneg hr] at hn
   change ‖D‖^2=r
   nlinarith
@@ -9182,29 +9189,29 @@ theorem mono_difference_sq (a x y z b u v w : ℝ) :
 -- The gap bound is direct: for a positive unperturbed axis, normalization
 -- of the perturbed axis costs at most 2 e/g in Bloch distance, hence e/g
 -- in operator norm. No contour homotopy or eigenvector choice is necessary.
-theorem normalized_axis_gap (a x y z b g e : ℝ) (hg : 0<g) (he : 0≤e)
-    (hs : e≤g/2) (h : ‖mono a x y z-mono b 0 0 g‖≤e) :
+theorem normalized_axis_gap (a x y z b g e : ℝ) (hg : 0<g) (he : 0≤ e)
+    (hs : e≤ g/2) (h : ‖mono a x y z-mono b 0 0 g‖≤ e) :
     ∃ B : Mat, B*B=B ∧ (∀ i j : Fin 2, star (B j i)=B i j) ∧ B 0 0+B 1 1=1 ∧
-      mono a x y z*B=B*mono a x y z ∧ ‖B-proj 0 0 1‖≤2*e/g := by
-  have hsq : ‖mono a x y z-mono b 0 0 g‖^2≤e^2 := by
+      mono a x y z*B=B*mono a x y z ∧ ‖B-proj 0 0 1‖≤ 2*e/g := by
+  have hsq : ‖mono a x y z-mono b 0 0 g‖^2≤ e^2 := by
     nlinarith [mul_nonneg (sub_nonneg.mpr h) (add_nonneg he (norm_nonneg (mono a x y z-mono b 0 0 g)))]
   rw [mono_difference_sq] at hsq
-  have hxyz : x^2+y^2+(z-g)^2≤e^2 := by nlinarith [sq_nonneg (a-b)]
-  have hz : g-e≤z := by
+  have hxyz : x^2+y^2+(z-g)^2≤ e^2 := by nlinarith [sq_nonneg (a-b)]
+  have hz : g-e≤ z := by
     by_contra! hh
     have hh' : 0<g-z-e := by linarith
     have hh'' : 0<g-z+e := by linarith
     nlinarith [mul_pos hh' hh'',sq_nonneg x,sq_nonneg y]
   let r := Real.sqrt (x^2+y^2+z^2)
   have hr2 : r^2=x^2+y^2+z^2 := Real.sq_sqrt (by positivity)
-  have hr0 : 0≤r := Real.sqrt_nonneg _
+  have hr0 : 0≤ r := Real.sqrt_nonneg _
   have hzg : 0<z := by linarith
-  have hrz : z≤r := by
+  have hrz : z≤ r := by
     by_contra! hh
     nlinarith [mul_pos (sub_pos.mpr hh) (show 0<z+r by linarith),sq_nonneg x,sq_nonneg y]
   have hr : 0<r := hzg.trans_le hrz
-  have hrg : g/2≤r := by linarith
-  have hdiff : r-z≤e := by
+  have hrg : g/2≤ r := by linarith
+  have hdiff : r-z≤ e := by
     by_contra! hh
     have hh' : 0<r-z-e := by linarith
     have hh'' : 0<r+z+e := by linarith
@@ -9220,17 +9227,17 @@ theorem normalized_axis_gap (a x y z b g e : ℝ) (hg : 0<g) (he : 0≤e)
     exact aligned_commutes _ _ _ _ _
   · have hn := FHTKClosure.proj_distance_sq (x/r) (y/r) (z/r) 0 0 1
     change ‖B-proj 0 0 1‖^2=_ at hn
-    have hnum : x^2+y^2+(z-r)^2≤2*e^2 := by
-      have h1 : 0≤r-z := sub_nonneg.mpr hrz
+    have hnum : x^2+y^2+(z-r)^2≤ 2*e^2 := by
+      have h1 : 0≤ r-z := sub_nonneg.mpr hrz
       have h2 := mul_nonneg (sub_nonneg.mpr hdiff) (add_nonneg he h1)
       nlinarith [sq_nonneg (z-g)]
     have heq : (((x/r-0)^2+(y/r-0)^2+(z/r-1)^2)/4)*r^2 =
         (x^2+y^2+(z-r)^2)/4 := by
       field_simp [ne_of_gt hr] <;> ring
-    have hnorm : ‖B-proj 0 0 1‖^2*r^2≤e^2 := by
+    have hnorm : ‖B-proj 0 0 1‖^2*r^2≤ e^2 := by
       rw [hn,heq]
       nlinarith [hnum]
-    have hprod : ‖B-proj 0 0 1‖*r≤e := by
+    have hprod : ‖B-proj 0 0 1‖*r≤ e := by
       by_contra! hh
       have hh' := mul_pos (sub_pos.mpr hh) (show 0<‖B-proj 0 0 1‖*r+e by linarith)
       nlinarith
@@ -9257,16 +9264,16 @@ theorem mono_neg (a x y z : ℝ) : mono (-a) (-x) (-y) (-z) = -mono a x y z := b
 
 -- Both signs of sin Φ are covered; a sign change in the monodromy
 -- changes neither its invariant lines nor the norm of the error.
-theorem signed_axis_gap (a x y z b g e : ℝ) (hg : 0< |g|) (he : 0≤e)
-    (hs : e≤ |g|/2) (h : ‖mono a x y z-mono b 0 0 g‖≤e) :
+theorem signed_axis_gap (a x y z b g e : ℝ) (hg : 0< |g|) (he : 0≤ e)
+    (hs : e≤ |g|/2) (h : ‖mono a x y z-mono b 0 0 g‖≤ e) :
     ∃ B : Mat, B*B=B ∧ (∀ i j : Fin 2, star (B j i)=B i j) ∧ B 0 0+B 1 1=1 ∧
-      mono a x y z*B=B*mono a x y z ∧ ‖B-proj 0 0 1‖≤2*e/ |g| := by
-  by_cases hpos : 0≤g
+      mono a x y z*B=B*mono a x y z ∧ ‖B-proj 0 0 1‖≤ 2*e/ |g| := by
+  by_cases hpos : 0≤ g
   · rw [abs_of_nonneg hpos] at hg hs ⊢
     exact normalized_axis_gap a x y z b g e hg he hs h
   · have hneg : g<0 := lt_of_not_ge hpos
     rw [abs_of_neg hneg] at hg hs ⊢
-    have h' : ‖mono (-a) (-x) (-y) (-z)-mono (-b) 0 0 (-g)‖≤e := by
+    have h' : ‖mono (-a) (-x) (-y) (-z)-mono (-b) 0 0 (-g)‖≤ e := by
       have hh : mono (-b) 0 0 (-g) = -mono b 0 0 g := by
         simpa only [neg_zero] using mono_neg b 0 0 g
       rw [mono_neg,hh]
@@ -9316,10 +9323,10 @@ theorem conjugated_candidate (U W B : Mat) (hu : star W*W=1) (hur : W*star W=1)
 theorem matrix_gap_candidate (U W : Mat) (θ e : ℝ)
     (hu : star W*W=1) (hur : W*star W=1)
     (hV : ∃ a x y z : ℝ, star W*U*W=mono a x y z)
-    (hg : 0< |Real.sin θ|) (he : 0≤e) (hs : e≤ |Real.sin θ|/2)
-    (h : ‖U-W*FHTLPeriod.diagonal θ*star W‖≤e) :
+    (hg : 0< |Real.sin θ|) (he : 0≤ e) (hs : e≤ |Real.sin θ|/2)
+    (h : ‖U-W*FHTLPeriod.diagonal θ*star W‖≤ e) :
     ∃ A : Mat, A*A=A ∧ (∀ i j : Fin 2, star (A j i)=A i j) ∧ A 0 0+A 1 1=1 ∧
-      U*A=A*U ∧ ‖A-W*FHTLReference.vacuum*star W‖≤2*e/ |Real.sin θ| := by
+      U*A=A*U ∧ ‖A-W*FHTLReference.vacuum*star W‖≤ 2*e/ |Real.sin θ| := by
   obtain ⟨a,x,y,z,hv⟩ := hV
   have hnorm := FHTLReference.conjugate_norm W (U-W*FHTLPeriod.diagonal θ*star W) hu hur
   have heq : star W*(U-W*FHTLPeriod.diagonal θ*star W)*W =
@@ -9328,7 +9335,7 @@ theorem matrix_gap_candidate (U W : Mat) (θ e : ℝ)
       _ = star W*U*W-(star W*W)*FHTLPeriod.diagonal θ*(star W*W) := by noncomm_ring
       _ = _ := by rw [hu,one_mul,mul_one]
   rw [heq,hv,FHTLPeriod.diagonal] at hnorm
-  have hb : ‖mono a x y z-mono (Real.cos θ) 0 0 (Real.sin θ)‖≤e := by
+  have hb : ‖mono a x y z-mono (Real.cos θ) 0 0 (Real.sin θ)‖≤ e := by
     rw [hnorm]
     exact h
   obtain ⟨B,hi,hh,ht,hc,hd⟩ := signed_axis_gap a x y z (Real.cos θ) (Real.sin θ) e hg he hs hb
@@ -9385,7 +9392,7 @@ theorem rotated_mono (U W : Mat) (hu : star U*U=1) (hw : star W*W=1)
 -- The main bridge: one actual, fixed selection is estimated by every
 -- adiabatic order outside its small-sine set. No independent choice of P.
 theorem concrete_good_gap {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (n : ℕ) :
-    ∃ K C D : ℝ, 1≤K ∧ 0≤C ∧ 0≤D ∧ ∀ k>K,
+    ∃ K C D : ℝ, 1≤ K ∧ 0≤ C ∧ 0≤ D ∧ ∀ k>K,
       0< |Real.sin (phase M T n k)| → C*(k⁻¹)^(n+2)≤ |Real.sin (phase M T n k)|/2 →
       ‖selected G k-reference G k‖≤
         2*(C*(k⁻¹)^(n+2))/ |Real.sin (phase M T n k)|+D*(k⁻¹)^(n+2) := by
@@ -9396,22 +9403,22 @@ theorem concrete_good_gap {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate
   refine ⟨K,C,D,hK0.trans (le_max_left _ _),hC,hD,?_⟩
   intro k hk hg hs
   have hk0 : K0<k := (le_max_left _ _).trans_lt hk
-  have hkε : ε⁻¹≤k := ((le_max_left ε⁻¹ δ⁻¹).trans (le_max_right K0 _)).trans hk.le
-  have hkδ : δ⁻¹≤k := ((le_max_right ε⁻¹ δ⁻¹).trans (le_max_right K0 _)).trans hk.le
+  have hkε : ε⁻¹≤ k := ((le_max_left ε⁻¹ δ⁻¹).trans (le_max_right K0 _)).trans hk.le
+  have hkδ : δ⁻¹≤ k := ((le_max_right ε⁻¹ δ⁻¹).trans (le_max_right K0 _)).trans hk.le
   have hkpos : 0<k := by linarith
   let W := FHTLConcreteMonodromy.frameTime M n k⁻¹ 0
   let U := G.selection.flow.U k T 0
   obtain ⟨hwu,hwur,hwd,hwq⟩ := hf k 0 hkδ ⟨le_rfl,le_rfl⟩
   have hV := rotated_mono U W (G.selection.flow.unitary k T 0) hwu hwur
     (G.selection.flow.det_one k T 0) hwd
-  have hmono : ‖U-W*FHTLPeriod.diagonal (phase M T n k)*star W‖≤C*(k⁻¹)^(n+2) :=
+  have hmono : ‖U-W*FHTLPeriod.diagonal (phase M T n k)*star W‖≤ C*(k⁻¹)^(n+2) :=
     (hm k hk0).2.2.2.2.2
   obtain ⟨P,hi,hh,ht,hc,hd⟩ := matrix_gap_candidate U W (phase M T n k) (C*(k⁻¹)^(n+2))
     hwu hwur hV hg (by positivity) hs hmono
   have hmin := G.selection.nearest k P hi hh ht hc
   have hmin' : ‖selected G k-reference G k‖≤‖P-reference G k‖ := by
     simpa only [selected,reference,G.reference_representation k] using hmin
-  have hq : ‖projector M (n+2) k 0-reference G k‖≤D*(k⁻¹)^(n+2) := by
+  have hq : ‖projector M (n+2) k 0-reference G k‖≤ D*(k⁻¹)^(n+2) := by
     rw [norm_sub_rev]
     exact hr k hkε
   apply FHTAnalytic.nearest_transfer (selected G k) P (reference G k) (projector M (n+2) k 0) _ _ hmin'
@@ -9434,7 +9441,7 @@ abbrev V := FHTRadial.Momentum3
 
 -- Real and extended measures are compared only after finiteness is proved.
 theorem measure_ofReal_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : Set X) (C : ℝ) (hf : μ S≠⊤) (h : μ.real S≤C) : μ S≤ENNReal.ofReal C := by
+    (S : Set X) (C : ℝ) (hf : μ S≠⊤) (h : μ.real S≤ C) : μ S≤ ENNReal.ofReal C := by
   have he : ENNReal.ofReal (μ.real S)=μ S := by
     rw [measureReal_def,ENNReal.ofReal_toReal hf]
   rw [← he]
@@ -9444,13 +9451,13 @@ theorem measure_ofReal_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
 -- not a false identity between the measure and the sum of the restrictions.
 def shell (K : ℝ) : Set V := {x | ‖x‖ ∈ Icc K (2*K)}
 def bad (phi : ℝ → ℝ) (K eta : ℝ) : Set V :=
-  {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phi ‖x‖)|≤eta}
+  {x | ‖x‖ ∈ Icc K (2*K) ∧ |Real.sin (phi ‖x‖)|≤ eta}
 
 theorem shell_measurable (K : ℝ) : MeasurableSet (shell K) :=
   measurable_norm measurableSet_Icc
 
 theorem shell_volume (K : ℝ) (hK : 0<K) :
-    (volume : Measure V) (shell K)≤ENNReal.ofReal
+    (volume : Measure V) (shell K)≤ ENNReal.ofReal
       ((12*(volume : Measure V).real (Metric.ball 0 1))*K^3) := by
   have hfin := FHTRadial.radial_measure_finite (Icc K (2*K)) (2*K) (fun _ h => h.2)
   apply measure_ofReal_bound volume (shell K) _ hfin
@@ -9464,15 +9471,15 @@ theorem shell_volume (K : ℝ) (hK : 0<K) :
     _ = _ := by ring
 
 -- The prefactor is deliberately generous: the same constant works at every
--- K≥1 and every order, with all T-dependence explicit.
+-- K≥ 1 and every order, with all T-dependence explicit.
 theorem concrete_bad_volume {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0<T) (n : ℕ) : ∃ K0 A : ℝ, 1≤K0 ∧ 0≤A ∧ ∀ K>K0, ∀ eta : ℝ,
-      0≤eta → eta≤1/2 → (volume : Measure V) (bad (phase M T n) K eta)≤ENNReal.ofReal (A*K^3*eta) := by
+    (hT : 0<T) (n : ℕ) : ∃ K0 A : ℝ, 1≤ K0 ∧ 0≤ A ∧ ∀ K>K0, ∀ eta : ℝ,
+      0≤ eta → eta≤ 1/2 → (volume : Measure V) (bad (phase M T n) K eta)≤ ENNReal.ofReal (A*K^3*eta) := by
   obtain ⟨K0,hK0,h⟩ := concrete_resonance G hT n
   let A := 3*(volume : Measure V).real (Metric.ball 0 1)*4*(2*T/Real.pi+3)*(16/T)
   refine ⟨K0,A,hK0,by dsimp [A]; positivity,?_⟩
   intro K hK eta he he1
-  have hK1 : 1≤K := hK0.trans hK.le
+  have hK1 : 1≤ K := hK0.trans hK.le
   have hKp : 0<K := by linarith
   have hh := h K hK eta he he1
   have hfin : (volume : Measure V) (bad (phase M T n) K eta)≠⊤ := by
@@ -9480,7 +9487,7 @@ theorem concrete_bad_volume {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
     apply lt_of_le_of_lt (measure_mono (show bad (phase M T n) K eta ⊆ shell K from fun _ hx => hx.1))
     exact lt_top_iff_ne_top.mpr (FHTRadial.radial_measure_finite (Icc K (2*K)) (2*K) (fun _ hx => hx.2))
   apply measure_ofReal_bound volume _ _ hfin
-  have hcount : 2*T*K/Real.pi+3≤(2*T/Real.pi+3)*K := by
+  have hcount : 2*T*K/Real.pi+3≤ (2*T/Real.pi+3)*K := by
     calc
       _ = (2*T/Real.pi)*K+3 := by ring
       _ ≤ (2*T/Real.pi)*K+3*K := by linarith
@@ -9494,73 +9501,73 @@ theorem concrete_bad_volume {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
 
 -- Inverse powers monotone in the positive radial variable, for integer
 -- weights. No real-power identities are needed in the dyadic proof.
-theorem inverse_pow_le (K k : ℝ) (n : ℕ) (hK : 0<K) (hk : K≤k) :
-    (k⁻¹)^n≤(K⁻¹)^n := by
+theorem inverse_pow_le (K k : ℝ) (n : ℕ) (hK : 0<K) (hk : K≤ k) :
+    (k⁻¹)^n≤ (K⁻¹)^n := by
   have hk0 : 0<k := hK.trans_le hk
-  have hi : k⁻¹≤K⁻¹ := by
+  have hi : k⁻¹≤ K⁻¹ := by
     rw [inv_eq_one_div,inv_eq_one_div]
     exact div_le_div_of_nonneg_left zero_le_one hK hk
-  exact pow_le_pow_left₀ (by positivity : 0≤k⁻¹) hi n
+  exact pow_le_pow_left₀ (by positivity : 0≤ k⁻¹) hi n
 
-theorem eta_le_inv (K : ℝ) (p : ℕ) (hK : 1≤K) (hp : 1≤p) : (K⁻¹)^p≤K⁻¹ := by
+theorem eta_le_inv (K : ℝ) (p : ℕ) (hK : 1≤ K) (hp : 1≤ p) : (K⁻¹)^p≤ K⁻¹ := by
   have hKp : 0<K := by linarith
-  have h : K⁻¹≤1 := by rw [inv_eq_one_div]; exact (div_le_iff₀ hKp).2 (by linarith)
+  have h : K⁻¹≤ 1 := by rw [inv_eq_one_div]; exact (div_le_iff₀ hKp).2 (by linarith)
   obtain ⟨q,rfl⟩ : ∃ q : ℕ, p=q+1 := ⟨p-1,by omega⟩
   rw [pow_succ]
-  have hh : (K⁻¹)^q≤1 := pow_le_one₀ (inv_nonneg.mpr hKp.le) h
+  have hh : (K⁻¹)^q≤ 1 := pow_le_one₀ (inv_nonneg.mpr hKp.le) h
   simpa only [one_mul] using mul_le_mul_of_nonneg_right hh (inv_nonneg.mpr hKp.le)
 
 -- For order N=2p, the good region has a K^{-p} error bound. The
 -- threshold for smallness is derived from the actual L constants.
 theorem concrete_good_shell {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (p : ℕ) (hp : 1≤p) (n : ℕ) (hn : n+2=p+p) :
-    ∃ K0 C : ℝ, 2≤K0 ∧ 0≤C ∧ ∀ K>K0, ∀ k∈Icc K (2*K),
-      (K⁻¹)^p< |Real.sin (phase M T n k)| → ‖selected G k-reference G k‖≤C*(K⁻¹)^p := by
+    (p : ℕ) (hp : 1≤ p) (n : ℕ) (hn : n+2=p+p) :
+    ∃ K0 C : ℝ, 2≤ K0 ∧ 0≤ C ∧ ∀ K>K0, ∀ k∈Icc K (2*K),
+      (K⁻¹)^p< |Real.sin (phase M T n k)| → ‖selected G k-reference G k‖≤ C*(K⁻¹)^p := by
   obtain ⟨K1,A,B,hK1,hA,hB,hgap⟩ := concrete_good_gap G n
   let K0 := max 2 (max K1 (2*A))
   refine ⟨K0,2*A+B,le_max_left _ _,by positivity,?_⟩
   intro K hK k hk hg
-  have hK2 : 2≤K := (le_max_left (2:ℝ) (max K1 (2*A))).trans hK.le
+  have hK2 : 2≤ K := (le_max_left (2:ℝ) (max K1 (2*A))).trans hK.le
   have hKp : 0<K := by linarith
   have hk1 : K1<k := ((le_max_left K1 (2*A)).trans (le_max_right 2 _)).trans_lt (hK.trans_le hk.1)
-  have hKA : 2*A≤K := ((le_max_right K1 (2*A)).trans (le_max_right 2 _)).trans hK.le
+  have hKA : 2*A≤ K := ((le_max_right K1 (2*A)).trans (le_max_right 2 _)).trans hK.le
   let eta := (K⁻¹)^p
   have he : 0<eta := by dsimp [eta]; positivity
-  have he1 : eta≤1 := (eta_le_inv K p (by linarith) hp).trans (by
+  have he1 : eta≤ 1 := (eta_le_inv K p (by linarith) hp).trans (by
     rw [inv_eq_one_div]; exact (div_le_iff₀ hKp).2 (by linarith))
-  have hpower : (k⁻¹)^(n+2)≤eta^2 := by
+  have hpower : (k⁻¹)^(n+2)≤ eta^2 := by
     have hh := inverse_pow_le K k (n+2) hKp hk.1
     rw [hn,pow_add (K⁻¹) p p] at hh
     simpa only [hn,eta,pow_two] using hh
-  have hAe : A*eta≤1/2 := by
+  have hAe : A*eta≤ 1/2 := by
     have hh := mul_le_mul_of_nonneg_left (eta_le_inv K p (by linarith) hp) hA
-    have h' : A*K⁻¹≤1/2 := by
+    have h' : A*K⁻¹≤ 1/2 := by
       rw [← div_eq_mul_inv]
       exact (div_le_iff₀ hKp).2 (by linarith)
     exact hh.trans h'
   change eta< |Real.sin (phase M T n k)| at hg
   have hsin : 0< |Real.sin (phase M T n k)| := he.trans hg
-  have herror : A*(k⁻¹)^(n+2)≤eta/2 := by
+  have herror : A*(k⁻¹)^(n+2)≤ eta/2 := by
     calc
       _ ≤ A*eta^2 := mul_le_mul_of_nonneg_left hpower hA
       _ = (A*eta)*eta := by ring
       _ ≤ _ := by nlinarith [mul_le_mul_of_nonneg_right hAe he.le]
   have hsmall : A*(k⁻¹)^(n+2)≤ |Real.sin (phase M T n k)|/2 := by linarith
   have hh := hgap k hk1 hsin hsmall
-  have hterm : 2*(A*(k⁻¹)^(n+2))/ |Real.sin (phase M T n k)|≤2*A*eta := by
+  have hterm : 2*(A*(k⁻¹)^(n+2))/ |Real.sin (phase M T n k)|≤ 2*A*eta := by
     apply (div_le_iff₀ hsin).2
-    have h1 := mul_le_mul_of_nonneg_left hpower (show 0≤2*A by positivity)
-    have h2 := mul_le_mul_of_nonneg_left hg.le (show 0≤2*A*eta by positivity)
+    have h1 := mul_le_mul_of_nonneg_left hpower (show 0≤ 2*A by positivity)
+    have h2 := mul_le_mul_of_nonneg_left hg.le (show 0≤ 2*A*eta by positivity)
     nlinarith
-  have hterm' : B*(k⁻¹)^(n+2)≤B*eta := by
+  have hterm' : B*(k⁻¹)^(n+2)≤ B*eta := by
     apply (mul_le_mul_of_nonneg_left hpower hB).trans
     exact mul_le_mul_of_nonneg_left (by nlinarith [mul_nonneg he.le (sub_nonneg.mpr he1)]) hB
   nlinarith [hh,hterm,hterm']
 
 -- Actual lower integral on a measurable set, with an on-set bound only.
 theorem set_lintegral_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (f : X → ℝ≥0∞) (S : Set X) (hS : MeasurableSet S) (C A : ℝ≥0∞)
-    (hf : ∀ x∈S, f x≤C) (hA : μ S≤A) : (∫⁻ x in S, f x ∂μ)≤C*A := by
+    (f : X → ℝ≥ 0∞) (S : Set X) (hS : MeasurableSet S) (C A : ℝ≥ 0∞)
+    (hf : ∀ x∈S, f x≤ C) (hA : μ S≤ A) : (∫⁻ x in S, f x ∂μ)≤ C*A := by
   calc
     _ ≤ ∫⁻ _x in S, C ∂μ := lintegral_mono_ae ((ae_restrict_mem hS).mono fun x hx => hf x hx)
     _ = C*μ S := by rw [lintegral_const,Measure.restrict_apply MeasurableSet.univ,Set.univ_inter]
@@ -9583,8 +9590,8 @@ def weightedError {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
   (1+‖x‖)^s*‖selected G ‖x‖-reference G ‖x‖‖
 
 theorem concrete_shell_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0<T) (s : ℕ) : ∃ K0 C : ℝ, 2≤K0 ∧ 0≤C ∧ ∀ K>K0,
-      (∫⁻ x in shell K, ENNReal.ofReal (weightedError G s x))≤ENNReal.ofReal (C*(K⁻¹)^2) := by
+    (hT : 0<T) (s : ℕ) : ∃ K0 C : ℝ, 2≤ K0 ∧ 0≤ C ∧ ∀ K>K0,
+      (∫⁻ x in shell K, ENNReal.ofReal (weightedError G s x))≤ ENNReal.ofReal (C*(K⁻¹)^2) := by
   let p : ℕ := s+5
   let n : ℕ := 2*s+8
   obtain ⟨K1,A,hK1,hA,hbad⟩ := concrete_bad_volume G hT n
@@ -9592,26 +9599,26 @@ theorem concrete_shell_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
   obtain ⟨K3,A3,B3,C3,hK3,hA3,hB3,hC3,hph⟩ := G.phase_monodromy n
   let H := 12*(volume : Measure V).real (Metric.ball 0 1)
   let K0 := max K1 (max K2 K3)
-  have hK0 : 2≤K0 := hK2.trans ((le_max_left K2 K3).trans (le_max_right K1 _))
+  have hK0 : 2≤ K0 := hK2.trans ((le_max_left K2 K3).trans (le_max_right K1 _))
   refine ⟨K0,(A+B*H)*(3:ℝ)^s,hK0,by dsimp [H]; positivity,?_⟩
   intro K hK
-  have hK2' : 2≤K := hK0.trans hK.le
+  have hK2' : 2≤ K := hK0.trans hK.le
   have hKp : 0<K := by linarith
   have hK1' : K1<K := (le_max_left _ _).trans_lt hK
   have hK2'' : K2<K := ((le_max_left K2 K3).trans (le_max_right K1 _)).trans_lt hK
   have hK3' : K3<K := ((le_max_right K2 K3).trans (le_max_right K1 _)).trans_lt hK
   let eta := (K⁻¹)^p
-  have he : 0≤eta := by dsimp [eta]; positivity
-  have he1 : eta≤1/2 := (eta_le_inv K p (by linarith) (by dsimp [p]; omega)).trans (by
+  have he : 0≤ eta := by dsimp [eta]; positivity
+  have he1 : eta≤ 1/2 := (eta_le_inv K p (by linarith) (by dsimp [p]; omega)).trans (by
     rw [inv_eq_one_div]; exact (div_le_iff₀ hKp).2 (by linarith))
   let S := shell K
   let R := bad (phase M T n) K eta
   have hRsub : R⊆S := fun _ hx => hx.1
-  have hweight (x : V) (hx : x∈S) : (1+‖x‖)^s≤(3*K)^s := by
-    have hh : ‖x‖≤2*K := hx.2
+  have hweight (x : V) (hx : x∈S) : (1+‖x‖)^s≤ (3*K)^s := by
+    have hh : ‖x‖≤ 2*K := hx.2
     exact pow_le_pow_left₀ (by positivity) (by linarith) s
-  have hRvol : (volume : Measure V) R≤ENNReal.ofReal (A*K^3*eta) := hbad K hK1' eta he he1
-  have hSvol : (volume : Measure V) S≤ENNReal.ofReal (H*K^3) := shell_volume K hKp
+  have hRvol : (volume : Measure V) R≤ ENNReal.ofReal (A*K^3*eta) := hbad K hK1' eta he he1
+  have hSvol : (volume : Measure V) S≤ ENNReal.ofReal (H*K^3) := shell_volume K hKp
   have hRmeas : MeasurableSet R := by
     have hc : ContinuousOn (phase M T n) (Icc K (2*K)) := by
       intro k hk
@@ -9619,7 +9626,7 @@ theorem concrete_shell_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
     exact measurable_norm (FHTPhaseAssembly.resonance_measurable (phase M T n) K eta hc)
   have hSmeas : MeasurableSet S := shell_measurable K
   let f := fun x : V => ENNReal.ofReal (weightedError G s x)
-  have hb : (∫⁻ x in R, f x)≤ENNReal.ofReal ((3*K)^s)*ENNReal.ofReal (A*K^3*eta) := by
+  have hb : (∫⁻ x in R, f x)≤ ENNReal.ofReal ((3*K)^s)*ENNReal.ofReal (A*K^3*eta) := by
     apply set_lintegral_bound volume f R hRmeas _ _ _ hRvol
     intro x hx
     apply ENNReal.ofReal_le_ofReal
@@ -9628,7 +9635,7 @@ theorem concrete_shell_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
     calc
       _ ≤ (1+‖x‖)^s*1 := mul_le_mul_of_nonneg_left hh (by positivity)
       _ ≤ _ := by rw [mul_one]; exact hweight x (hRsub hx)
-  have hg : (∫⁻ x in S\R, f x)≤ENNReal.ofReal ((3*K)^s*(B*eta))*ENNReal.ofReal (H*K^3) := by
+  have hg : (∫⁻ x in S\R, f x)≤ ENNReal.ofReal ((3*K)^s*(B*eta))*ENNReal.ofReal (H*K^3) := by
     apply set_lintegral_bound volume f (S\R) (hSmeas.diff hRmeas) _ _ _
       ((measure_mono (show S\R⊆S from fun _ hx => hx.1)).trans hSvol)
     intro x hx
@@ -9691,23 +9698,23 @@ open FHTMResonance FHTLCompletion FHTLSeries
 
 -- Every radius above R belongs to a dyadic shell. Use an induction on a
 -- finite upper shell rather than invoking an unproved partition assertion.
-theorem dyadic_cover (R r : ℝ) (hR : 0<R) (hr : R≤r) :
+theorem dyadic_cover (R r : ℝ) (hR : 0<R) (hr : R≤ r) :
     ∃ j : ℕ, r∈Icc (R*2^j) (2*(R*2^j)) := by
-  have hpow (j : ℕ) : 1≤(2:ℝ)^j := by
+  have hpow (j : ℕ) : 1≤ (2:ℝ)^j := by
     induction j with
     | zero => norm_num
     | succ j ih => rw [pow_succ]; linarith
-  have hnat (j : ℕ) : (j:ℝ)≤(2:ℝ)^j := by
+  have hnat (j : ℕ) : (j:ℝ)≤ (2:ℝ)^j := by
     induction j with
     | zero => norm_num
     | succ j ih => rw [Nat.cast_succ,pow_succ]; linarith [hpow j]
   obtain ⟨m,hm⟩ := exists_nat_gt (r/R)
-  have hm' : r≤2*(R*2^m) := by
+  have hm' : r≤ 2*(R*2^m) := by
     have h1 := (div_lt_iff₀ hR).1 hm
     have h2 := mul_le_mul_of_nonneg_right (hnat m) hR.le
-    have h3 : 0≤R*2^m := by positivity
+    have h3 : 0≤ R*2^m := by positivity
     nlinarith
-  have hc (m : ℕ) : ∀ u : ℝ, R≤u → u≤2*(R*2^m) →
+  have hc (m : ℕ) : ∀ u : ℝ, R≤ u → u≤ 2*(R*2^m) →
       ∃ j : ℕ, u∈Icc (R*2^j) (2*(R*2^j)) := by
     induction m with
     | zero =>
@@ -9715,7 +9722,7 @@ theorem dyadic_cover (R r : ℝ) (hR : 0<R) (hr : R≤r) :
       exact ⟨0,by simpa only [pow_zero,mul_one] using (show u∈Icc R (2*R) from ⟨hl,by simpa only [pow_zero,mul_one] using hu⟩)⟩
     | succ m ih =>
       intro u hl hu
-      by_cases h : u≤2*(R*2^m)
+      by_cases h : u≤ 2*(R*2^m)
       · exact ih u hl h
       · refine ⟨m+1,?_,hu⟩
         rw [pow_succ]
@@ -9726,7 +9733,7 @@ theorem dyadic_cover (R r : ℝ) (hR : 0<R) (hr : R≤r) :
 -- from a real summable series, avoiding division by infinity.
 theorem dyadic_summable (R C : ℝ) (hR : 0<R) :
     Summable (fun j : ℕ => C*((R*2^j)⁻¹)^2) := by
-  have hs := (summable_geometric_of_lt_one (by norm_num : (0:ℝ)≤1/4)
+  have hs := (summable_geometric_of_lt_one (by norm_num : (0:ℝ)≤ 1/4)
     (by norm_num : (1/4:ℝ)<1)).mul_left (C*(R⁻¹)^2)
   have he : (fun j : ℕ => C*((R*2^j)⁻¹)^2) = fun j => (C*(R⁻¹)^2)*(1/4:ℝ)^j := by
     funext j
@@ -9751,7 +9758,7 @@ theorem low_integral {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T 
     apply set_lintegral_bound volume _ _ Metric.isClosed_closedBall.measurableSet _ _ _ le_rfl
     intro x hx
     apply ENNReal.ofReal_le_ofReal
-    have hx' : ‖x‖≤R := by simpa [Metric.mem_closedBall,dist_zero_right] using hx
+    have hx' : ‖x‖≤ R := by simpa [Metric.mem_closedBall,dist_zero_right] using hx
     unfold weightedError
     calc
       _ ≤ (1+‖x‖)^s*1 := mul_le_mul_of_nonneg_left (selected_distance_le_one G ‖x‖) (by positivity)
@@ -9767,7 +9774,7 @@ theorem continuum_all_weights_lintegral {M : ℝ → ℝ} {T τ : ℝ} (G : Gene
   let R := K0+1
   have hR : 0<R := by dsimp [R]; linarith
   let K := fun j : ℕ => R*2^j
-  have hpow (j : ℕ) : 1≤(2:ℝ)^j := by
+  have hpow (j : ℕ) : 1≤ (2:ℝ)^j := by
     induction j with
     | zero => norm_num
     | succ j ih => rw [pow_succ]; linarith
@@ -9784,7 +9791,7 @@ theorem continuum_all_weights_lintegral {M : ℝ → ℝ} {T τ : ℝ} (G : Gene
     constructor
     · intro _; exact mem_univ x
     · intro _
-      by_cases hx : ‖x‖≤R
+      by_cases hx : ‖x‖≤ R
       · exact Or.inl (by simpa [S,Metric.mem_closedBall,dist_zero_right] using hx)
       · obtain ⟨j,hj⟩ := dyadic_cover R ‖x‖ hR (le_of_lt (lt_of_not_ge hx))
         exact Or.inr (mem_iUnion.mpr ⟨j,hj⟩)
@@ -9792,10 +9799,10 @@ theorem continuum_all_weights_lintegral {M : ℝ → ℝ} {T τ : ℝ} (G : Gene
     exact (dyadic_summable R C hR).tsum_ofReal_ne_top
   have hhigh : (∫⁻ x in H, f x)≠⊤ := by
     have hh : (∫⁻ x in H, f x)≤∑' j : ℕ, ENNReal.ofReal (C*((K j)⁻¹)^2) :=
-      (lintegral_iUnion_le (fun j : ℕ => shell (K j)) f).trans (ENNReal.tsum_le_tsum (fun j => hs (K j) (hK j)))
+      (lintegral_iUnion_le (fun j : ℕ => shell (K j)) f).trans (tsum_le_tsum (fun j => hs (K j) (hK j)))
     exact ne_of_lt (hh.trans_lt (lt_top_iff_ne_top.mpr hsum))
   have hlow : (∫⁻ x in S, f x)≠⊤ := low_integral G R hR s
-  have htotal : (∫⁻ x, f x)≤(∫⁻ x in S, f x)+(∫⁻ x in H, f x) := by
+  have htotal : (∫⁻ x, f x)≤ (∫⁻ x in S, f x)+(∫⁻ x in H, f x) := by
     have hh := lintegral_union_le (μ := (volume : Measure V)) f S H
     rw [hcover,Measure.restrict_univ] at hh
     exact hh
@@ -9819,7 +9826,7 @@ theorem continuum_all_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifi
     (hT : 0<T) : ∀ s : ℕ, Integrable (weightedError G s) volume := by
   intro s
   refine ⟨(weighted_error_measurable G s).aestronglyMeasurable,?_⟩
-  have hn : ∀ x : V, 0≤weightedError G s x := fun x => by unfold weightedError; positivity
+  have hn : ∀ x : V, 0≤ weightedError G s x := fun x => by unfold weightedError; positivity
   exact (hasFiniteIntegral_iff_ofReal (Filter.Eventually.of_forall hn)).2
     (lt_top_iff_ne_top.mpr (continuum_all_weights_lintegral G hT s))
 
@@ -9851,7 +9858,7 @@ local instance : BorelSpace FHTMResonance.Mat := ⟨rfl⟩
 
 -- Real weights follow from integer weights, without changing P or Q.
 theorem continuum_real_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0<T) (s : ℝ) (hs : 0≤s) :
+    (hT : 0<T) (s : ℝ) (hs : 0≤ s) :
     Integrable (fun x : V => (1+‖x‖)^s*‖selected G ‖x‖-reference G ‖x‖‖) volume := by
   obtain ⟨n,hn⟩ := exists_nat_gt s
   have hp : Measurable (selected G) := G.selection.measurable_choice
@@ -10094,7 +10101,7 @@ theorem eval_momentum_continuous (M : ℝ → ℝ) (t : ℝ) (p : Expr) :
 
 theorem jet_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T ≠ 0)
     (hp : Function.Periodic M T) (j : ℕ) :
-    ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ‖jetEval M k j t‖ ≤ C*(1 + |k|) := by
+    ∃ C : ℝ, 0≤ C ∧ ∀ k t : ℝ, ‖jetEval M k j t‖ ≤ C*(1 + |k|) := by
   cases j with
   | zero =>
     obtain ⟨D,hD,hb⟩ := FHTLReference.periodic_mass_bound M T hT hM.continuous hp
@@ -10110,8 +10117,8 @@ theorem jet_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T ≠
         simp only [norm_smul,Real.norm_eq_abs,a,b]
         exact add_le_add le_rfl (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg _))
       _ ≤ (a+D*b)*(1 + |k|) := by
-        have ha : 0≤a := norm_nonneg _
-        have hb' : 0≤b := norm_nonneg _
+        have ha : 0≤ a := norm_nonneg _
+        have hb' : 0≤ b := norm_nonneg _
         nlinarith [mul_nonneg (mul_nonneg hD hb') (abs_nonneg k)]
   | succ j =>
     obtain ⟨D,hD,hb⟩ := FHTLReference.periodic_mass_bound (massJet M (j+1)) T hT
@@ -10124,19 +10131,19 @@ theorem jet_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T ≠
       _ ≤ D*‖generator 0 1‖ := mul_le_mul_of_nonneg_right (hb t) (norm_nonneg _)
       _ ≤ _ := by nlinarith [mul_nonneg (mul_nonneg hD (norm_nonneg (generator 0 1))) (abs_nonneg k)]
 
-theorem pow_mono (x : ℝ) (hx : 1≤x) {a b : ℕ} (hab : a≤b) : x^a ≤ x^b := by
+theorem pow_mono (x : ℝ) (hx : 1≤ x) {a b : ℕ} (hab : a≤ b) : x^a ≤ x^b := by
   obtain ⟨d,rfl⟩ := Nat.exists_eq_add_of_le hab
-  have h : ∀ n : ℕ, 1≤x^n := by
+  have h : ∀ n : ℕ, 1≤ x^n := by
     intro n
     induction n with
     | zero => simp
     | succ n ih => rw [pow_succ]; nlinarith [mul_nonneg (sub_nonneg.mpr ih) (sub_nonneg.mpr hx)]
   rw [pow_add]
-  simpa only [mul_one] using mul_le_mul_of_nonneg_left (h d) (pow_nonneg (by linarith : 0≤x) a)
+  simpa only [mul_one] using mul_le_mul_of_nonneg_left (h d) (pow_nonneg (by linarith : 0≤ x) a)
 
 theorem eval_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T≠0)
     (hp : Function.Periodic M T) (p : Expr) :
-    ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ‖eval M k p t‖≤C*(1 + |k|)^(degree p) := by
+    ∃ C : ℝ, 0≤ C ∧ ∀ k t : ℝ, ‖eval M k p t‖≤ C*(1 + |k|)^(degree p) := by
   induction p with
   | zero => exact ⟨0,le_rfl,fun k t => by simp [eval]⟩
   | one => exact ⟨1,zero_le_one,fun k t => by simp [eval,degree]⟩
@@ -10148,8 +10155,8 @@ theorem eval_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T≠
     obtain ⟨D,hD,hq'⟩ := ihq
     refine ⟨C+D,add_nonneg hC hD,?_⟩
     intro k t
-    have hk : 1≤1 + |k| := by linarith [abs_nonneg k]
-    change ‖eval M k p t+eval M k q t‖≤(C+D)*(1 + |k|)^(max (degree p) (degree q))
+    have hk : 1≤ 1 + |k| := by linarith [abs_nonneg k]
+    change ‖eval M k p t+eval M k q t‖≤ (C+D)*(1 + |k|)^(max (degree p) (degree q))
     calc
       _ ≤ ‖eval M k p t‖+‖eval M k q t‖ := norm_add_le _ _
       _ ≤ C*(1 + |k|)^(degree p)+D*(1 + |k|)^(degree q) := add_le_add (hp' k t) (hq' k t)
@@ -10162,7 +10169,7 @@ theorem eval_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T≠
     obtain ⟨D,hD,hq'⟩ := ihq
     refine ⟨C*D,mul_nonneg hC hD,?_⟩
     intro k t
-    change ‖eval M k p t*eval M k q t‖≤(C*D)*(1 + |k|)^(degree p+degree q)
+    change ‖eval M k p t*eval M k q t‖≤ (C*D)*(1 + |k|)^(degree p+degree q)
     calc
       _ ≤ ‖eval M k p t‖*‖eval M k q t‖ := norm_mul_le _ _
       _ ≤ (C*(1 + |k|)^(degree p))*(D*(1 + |k|)^(degree q)) :=
@@ -10171,7 +10178,7 @@ theorem eval_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T≠
 
 theorem coefficient_global_bound (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : T≠0)
     (hp : Function.Periodic M T) (n : ℕ) :
-    ∃ C : ℝ, 0≤C ∧ ∀ k t : ℝ, ‖B M k n t‖≤C*(1 + |k|)^n := by
+    ∃ C : ℝ, 0≤ C ∧ ∀ k t : ℝ, ‖B M k n t‖≤ C*(1 + |k|)^n := by
   obtain ⟨C,hC,h⟩ := eval_global_bound M hM T hT hp (word n)
   refine ⟨C,hC,fun k t => (h k t).trans ?_⟩
   exact mul_le_mul_of_nonneg_left (pow_mono _ (by linarith [abs_nonneg k]) (word_degree n)) hC
@@ -10206,7 +10213,7 @@ theorem differentiated_propagator_step {M : ℝ → ℝ} {T : ℝ} (hM : Smooth 
 -- All orders of actual derivatives of the propagator have a uniform bound.
 theorem propagator_global_bound {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : T≠0)
     (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
-    ∃ C : ℝ, 0≤C ∧ ∀ k t s : ℝ, ‖repeatDeriv (fun u => F.U k u s) n t‖≤C*(1 + |k|)^n := by
+    ∃ C : ℝ, 0≤ C ∧ ∀ k t s : ℝ, ‖repeatDeriv (fun u => F.U k u s) n t‖≤ C*(1 + |k|)^n := by
   obtain ⟨C,hC,h⟩ := coefficient_global_bound M hM T hT hp n
   refine ⟨C,hC,?_⟩
   intro k t s
@@ -10355,7 +10362,7 @@ theorem amplitude_mixed_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCe
 
 theorem amplitude_mixed_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (hT : T≠0) (hp : Function.Periodic M T) (r q : ℕ) :
-    ∃ C : ℝ, 0≤C ∧ ∀ t s k : ℝ, ‖mixedAmplitude G r q t s k‖ ≤
+    ∃ C : ℝ, 0≤ C ∧ ∀ t s k : ℝ, ‖mixedAmplitude G r q t s k‖ ≤
       C*(1 + |k|)^(r+q)*‖selected G k-reference G k‖ := by
   obtain ⟨C,hC,hCr⟩ := coefficient_global_bound M hM T hT hp r
   obtain ⟨D,hD,hDq⟩ := coefficient_global_bound M hM T hT hp q
@@ -10383,7 +10390,7 @@ theorem amplitude_all_weighted_moments {M : ℝ → ℝ} {T τ : ℝ} (G : Gener
     (((continuous_const.add continuous_norm).pow m).aestronglyMeasurable.mul hm.norm.aestronglyMeasurable)
   filter_upwards with x
   change ‖(1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖‖ ≤ C*weightedError G (m+(r+q)) x
-  have hn : 0≤(1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖ := by positivity
+  have hn : 0≤ (1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖ := by positivity
   rw [Real.norm_eq_abs,abs_of_nonneg hn]
   have hh := hbound t s ‖x‖
   rw [abs_of_nonneg (norm_nonneg x)] at hh
@@ -10397,7 +10404,7 @@ theorem amplitude_all_weighted_moments {M : ℝ → ℝ} {T τ : ℝ} (G : Gener
 -- times. It is the input for differentiation under the Fourier integral.
 theorem mixed_integrable_majorant {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (r q m : ℕ) :
-    ∃ C : ℝ, 0≤C ∧ Integrable (fun x : V => C*weightedError G (m+(r+q)) x) volume ∧
+    ∃ C : ℝ, 0≤ C ∧ Integrable (fun x : V => C*weightedError G (m+(r+q)) x) volume ∧
       ∀ (t s : ℝ) (x : V), (1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖ ≤
         C*weightedError G (m+(r+q)) x := by
   obtain ⟨C,hC,hbound⟩ := amplitude_mixed_bound G hM (ne_of_gt hT) hp r q
@@ -10421,7 +10428,7 @@ theorem time_mixed_certificate (M : ℝ → ℝ) (hM : Smooth M) (T τ : ℝ)
       (∀ (r q : ℕ) (t s k : ℝ),
         repeatDeriv (fun v => repeatDeriv (fun u => amplitude G u v k) r t) q s =
           mixedAmplitude G r q t s k) ∧
-      (∀ r q : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ t s k : ℝ, ‖mixedAmplitude G r q t s k‖≤
+      (∀ r q : ℕ, ∃ C : ℝ, 0≤ C ∧ ∀ t s k : ℝ, ‖mixedAmplitude G r q t s k‖≤
         C*(1 + |k|)^(r+q)*‖selected G k-reference G k‖) ∧
       (∀ r q m : ℕ, ∀ t s : ℝ,
         Integrable (fun x : V => (1+‖x‖)^m*‖mixedAmplitude G r q t s ‖x‖‖) volume) := by
@@ -10726,7 +10733,7 @@ theorem joint_spacetime_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
 theorem kernel_uniform_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
     (r q : ℕ) (w : Weight) (i j : Fin 2) :
-    ∃ C : ℝ, 0≤C ∧ ∀ x, ‖kernel G r q w i j x‖ ≤ C := by
+    ∃ C : ℝ, 0≤ C ∧ ∀ x, ‖kernel G r q w i j x‖ ≤ C := by
   obtain ⟨b,hb,hle⟩ := integrand_majorant G hM hT hp r q w i j
   refine ⟨∫ k : V, b k,integral_nonneg (fun k => (norm_nonneg _).trans (hle 0 k)),?_⟩
   intro x
@@ -10822,12 +10829,12 @@ theorem length_derivative_bounds (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (a c l : 
 
 -- Radial decay for every order, using precisely the fixed selected/reference pair.
 def Rapid (k f : ℝ → ℝ) : Prop :=
-  ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ x, K<k x → |f x|≤C*((k x)⁻¹)^p
+  ∀ p : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ x, K<k x → |f x|≤ C*((k x)⁻¹)^p
 
 theorem good_radial_decay {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (p : ℕ) (hp : 1≤p) : ∃ K C : ℝ, 2≤K ∧ 0≤C ∧ ∀ k>K,
+    (p : ℕ) (hp : 1≤ p) : ∃ K C : ℝ, 2≤ K ∧ 0≤ C ∧ ∀ k>K,
       (k⁻¹)^p < |Real.sin (phase M T (2*p-2) k)| →
-      ‖selected G k-reference G k‖≤C*(k⁻¹)^p := by
+      ‖selected G k-reference G k‖≤ C*(k⁻¹)^p := by
   obtain ⟨K,C,hK,hC,h⟩ := concrete_good_shell G p hp (2*p-2) (by omega)
   refine ⟨K,C,hK,hC,?_⟩
   intro k hk hg
@@ -10838,7 +10845,7 @@ theorem good_radial_decay {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate
 -- for the shifted integer lattice is a separate obligation.
 theorem sampled_rapid {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (k : ℝ → ℝ)
-    (hgood : ∀ p : ℕ, 1≤p → ∃ K : ℝ, ∀ x, K<k x →
+    (hgood : ∀ p : ℕ, 1≤ p → ∃ K : ℝ, ∀ x, K<k x →
       ((k x)⁻¹)^p < |Real.sin (phase M T (2*p-2) (k x))|) :
     Rapid k (fun x => ‖selected G (k x)-reference G (k x)‖) := by
   intro p
@@ -10850,7 +10857,7 @@ theorem sampled_rapid {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T
   have hk : K<k x := (le_max_left K L).trans_lt hx
   have hl : L<k x := (le_max_right K L).trans_lt hx
   have hkpos : 0<k x := by linarith
-  have hi : (k x)⁻¹≤1 := by
+  have hi : (k x)⁻¹≤ 1 := by
     rw [inv_eq_one_div]
     exact (div_le_iff₀ hkpos).2 (by linarith)
   have hh := h (k x) hk (hL x hl)
@@ -10859,7 +10866,7 @@ theorem sampled_rapid {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T
   apply mul_le_mul_of_nonneg_left _ hC
   dsimp [q]
   rw [pow_succ]
-  simpa only [mul_one] using mul_le_mul_of_nonneg_left hi (show 0≤((k x)⁻¹)^p by positivity)
+  simpa only [mul_one] using mul_le_mul_of_nonneg_left hi (show 0≤ ((k x)⁻¹)^p by positivity)
 
 -- The numerical two-sided criterion is independent of the indexing space.
 -- Identification of the actual minimal projector distance with this scalar
@@ -10873,17 +10880,17 @@ theorem rapid_quotient_iff (k a b : ℝ → ℝ) :
     refine ⟨K,C,hK,hC,?_⟩
     intro x hx
     let r := FHTProgress.quotient (a x) (b x)
-    have hr : 0≤r := FHTProgress.quotient_nonnegative _ _
-    have hd : 0≤FHTSU2.distance r := Real.sqrt_nonneg _
-    have hs : 1≤Real.sqrt (2:ℝ) := by
-      have hh := Real.sq_sqrt (show 0≤(2:ℝ) by norm_num)
+    have hr : 0≤ r := FHTProgress.quotient_nonnegative _ _
+    have hd : 0≤ FHTSU2.distance r := Real.sqrt_nonneg _
+    have hs : 1≤ Real.sqrt (2:ℝ) := by
+      have hh := Real.sq_sqrt (show 0≤ (2:ℝ) by norm_num)
       nlinarith [Real.sqrt_nonneg (2:ℝ)]
     have hu := (FHTProgress.quotient_distance_bounds (a x) (b x)).2
     change FHTSU2.distance r ≤ r / Real.sqrt 2 at hu
     rw [abs_of_nonneg hd]
     apply hu.trans
     have hb' := hb x hx
-    change |r|≤C*((k x)⁻¹)^p at hb'
+    change |r|≤ C*((k x)⁻¹)^p at hb'
     rw [abs_of_nonneg hr] at hb'
     apply le_trans _ hb'
     apply (div_le_iff₀ (show 0<Real.sqrt (2:ℝ) by positivity)).2
@@ -10893,13 +10900,13 @@ theorem rapid_quotient_iff (k a b : ℝ → ℝ) :
     refine ⟨K,2*C,hK,by positivity,?_⟩
     intro x hx
     let r := FHTProgress.quotient (a x) (b x)
-    have hr : 0≤r := FHTProgress.quotient_nonnegative _ _
-    have hd : 0≤FHTSU2.distance r := Real.sqrt_nonneg _
+    have hr : 0≤ r := FHTProgress.quotient_nonnegative _ _
+    have hd : 0≤ FHTSU2.distance r := Real.sqrt_nonneg _
     have hl := (FHTProgress.quotient_distance_bounds (a x) (b x)).1
     have hh := hb x hx
-    change |FHTSU2.distance r|≤C*((k x)⁻¹)^p at hh
+    change |FHTSU2.distance r|≤ C*((k x)⁻¹)^p at hh
     rw [abs_of_nonneg hd] at hh
-    change |r|≤2*C*((k x)⁻¹)^p
+    change |r|≤ 2*C*((k x)⁻¹)^p
     rw [abs_of_nonneg hr]
     linarith
 
@@ -11116,7 +11123,7 @@ theorem difference4_entry_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCert
     (i j : Fin 2 × Fin 2) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun p => difference4 G w p i j) := by
   by_cases h : i.1=j.1
   · simpa [difference4,h] using FHTNSpacetime.two_point_joint_smooth G hM hT hp w i.2 j.2
-  · simp only [difference4,h,if_false]
+  · simp only [difference4,h,ite_false]
     exact contDiff_const
 
 -- Positivity certificates in Gram form, for both the covariance and its complement.
@@ -11460,7 +11467,7 @@ theorem zero_components (x y z : ℝ) (h : radius x y z=0) : x=0 ∧ y=0 ∧ z=0
 theorem direction_unit (x y z : ℝ) : dx x y z^2+dy x y z^2+dz x y z^2=1 := by
   by_cases h : radius x y z=0
   · simp [dx,dy,dz,h]
-  · simp only [dx,dy,dz,h,if_false,div_pow]
+  · simp only [dx,dy,dz,h,ite_false,div_pow]
     rw [← add_div,← add_div,← radius_sq]
     exact div_self (pow_ne_zero 2 h)
 
@@ -11470,7 +11477,7 @@ theorem radial_components (x y z : ℝ) : radius x y z*dx x y z=x ∧
   · obtain ⟨hx,hy,hz⟩ := zero_components x y z h
     rw [h, hx, hy, hz]
     simp
-  · simp only [dx,dy,dz,h,if_false]
+  · simp only [dx,dy,dz,h,ite_false]
     constructor
     · field_simp [h]
     · constructor <;> field_simp [h]
@@ -11677,9 +11684,9 @@ theorem direction_cube (k : V) : direction k ∈ Icc (-1:ℝ) 1 ×ˢ (Icc (-1:�
   have ha := sq_nonneg (direction k).1
   have hb := sq_nonneg (direction k).2.1
   have hc := sq_nonneg (direction k).2.2
-  change (-1≤(direction k).1 ∧ (direction k).1≤1) ∧
-    (-1≤(direction k).2.1 ∧ (direction k).2.1≤1) ∧
-    (-1≤(direction k).2.2 ∧ (direction k).2.2≤1)
+  change (-1≤ (direction k).1 ∧ (direction k).1≤ 1) ∧
+    (-1≤ (direction k).2.1 ∧ (direction k).2.1≤ 1) ∧
+    (-1≤ (direction k).2.2 ∧ (direction k).2.2≤ 1)
   exact ⟨⟨by nlinarith [sq_nonneg ((direction k).1+1)],by nlinarith [sq_nonneg ((direction k).1-1)]⟩,
     ⟨by nlinarith [sq_nonneg ((direction k).2.1+1)],by nlinarith [sq_nonneg ((direction k).2.1-1)]⟩,
     ⟨by nlinarith [sq_nonneg ((direction k).2.2+1)],by nlinarith [sq_nonneg ((direction k).2.2-1)]⟩⟩
@@ -11721,7 +11728,7 @@ theorem coeff_continuous (i j : S) (u v : Fin 2) : Continuous (coeff i j u v) :=
   exact (continuous_finset_sum _ (fun m _ => (basis_entry_continuous i m).mul continuous_const)).mul
     ((basis_entry_continuous j l).star)
 
-theorem coeff_bound (i j : S) (u v : Fin 2) : ∃ C : ℝ, 0≤C ∧ ∀ k : V, ‖coeff i j u v (direction k)‖≤C := by
+theorem coeff_bound (i j : S) (u v : Fin 2) : ∃ C : ℝ, 0≤ C ∧ ∀ k : V, ‖coeff i j u v (direction k)‖≤ C := by
   have hc : IsCompact (Icc (-1:ℝ) 1 ×ˢ (Icc (-1:ℝ) 1 ×ˢ Icc (-1:ℝ) 1)) :=
     isCompact_Icc.prod (isCompact_Icc.prod isCompact_Icc)
   obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn (coeff_continuous i j u v).continuousOn
@@ -11886,7 +11893,7 @@ theorem covariance_complement_positive {M : ℝ → ℝ} {T τ : ℝ} (G : Gener
   rw [fullCovariance_complement_gram] at h
   exact h
 
-theorem hermitian_projection_norm_le_one (A : Mat4) (hh : star A=A) (hi : A*A=A) : ‖A‖≤1 := by
+theorem hermitian_projection_norm_le_one (A : Mat4) (hh : star A=A) (hi : A*A=A) : ‖A‖≤ 1 := by
   have h := CStarRing.norm_star_mul_self (x := A)
   rw [hh,hi] at h
   by_contra! hn
@@ -11894,11 +11901,11 @@ theorem hermitian_projection_norm_le_one (A : Mat4) (hh : star A=A) (hi : A*A=A)
   nlinarith
 
 theorem covariance_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
-    ‖fullCovariance G x y z t t‖≤1 :=
+    ‖fullCovariance G x y z t t‖≤ 1 :=
   hermitian_projection_norm_le_one _ (fullCovariance_adjoint G x y z t t) (fullCovariance_projection G x y z t)
 
 theorem covariance_complement_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
-    ‖1-fullCovariance G x y z t t‖≤1 := by
+    ‖1-fullCovariance G x y z t t‖≤ 1 := by
   have hh : star (1-fullCovariance G x y z t t)=1-fullCovariance G x y z t t := by
     rw [star_sub,star_one,fullCovariance_adjoint]
   have hi := fullCovariance_complement_gram G x y z t
@@ -11908,7 +11915,7 @@ theorem covariance_complement_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : Ge
 -- Transfer the exact auxiliary reference across the matching time interval.
 -- This is a dynamical identity, not yet a wavefront-set theorem.
 theorem reference_matching {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (a b c k t s : ℝ) (hn : a^2+b^2+c^2=1) (ht : -τ/4≤t) (hs : -τ/4≤s) :
+    (a b c k t s : ℝ) (hn : a^2+b^2+c^2=1) (ht : -τ/4≤ t) (hs : -τ/4≤ s) :
     referenceCovariance G a b c k t s =
       physical a b c (G.auxiliary.U k t (-τ)*FHTLReference.vacuum*star (G.auxiliary.U k s (-τ))) := by
   unfold referenceCovariance U
@@ -11944,20 +11951,20 @@ open FHTMTorus FHTMContinuum FHTMResonance FHTLCompletion FHTLSeries
 open MeasureTheory Set
 open scoped ENNReal
 
-theorem momentum_lower (a c l : ℝ) (ha : 0<a) (hc : 0≤c) (hl : l∈Icc a (2*a)) :
+theorem momentum_lower (a c l : ℝ) (ha : 0<a) (hc : 0≤ c) (hl : l∈Icc a (2*a)) :
     c*(2*a)⁻¹ ≤ FHTMTorus.momentum c l := by
   have h := inverse_pow_le l (2*a) 1 (ha.trans_le hl.1) hl.2
   simp only [pow_one] at h
   exact mul_le_mul_of_nonneg_left h hc
 
 theorem concrete_length_data {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K : ℝ, 1≤K ∧ ∀ c>K,
+    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K : ℝ, 1≤ K ∧ ∀ c>K,
       let phi := lengthPhase M T n c
       let dphi := lengthDerivative M T n c
       ContinuousOn phi (Icc a (2*a)) ∧
       (∀ l∈Ioo a (2*a), HasDerivAt phi (dphi l) l) ∧
-      (∀ l∈Ioo a (2*a), T/2*(c*(2*a)⁻¹^2)≤dphi l) ∧
-      (∀ l∈Ioo a (2*a), dphi l≤2*T*(c*a⁻¹^2)) := by
+      (∀ l∈Ioo a (2*a), T/2*(c*(2*a)⁻¹^2)≤ dphi l) ∧
+      (∀ l∈Ioo a (2*a), dphi l≤ 2*T*(c*a⁻¹^2)) := by
   obtain ⟨K,A,B,C,hK,hA,hB,hC,h⟩ := G.phase_monodromy n
   refine ⟨max 1 (2*a*K),le_max_left _ _,?_⟩
   intro c hc
@@ -11980,15 +11987,15 @@ theorem concrete_length_data {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
     exact (length_derivative_bounds M T n a c l ha (by linarith) hT ⟨hl.1.le,hl.2.le⟩ hph.2.2.2.1 hph.2.2.2.2.1).2
 
 theorem uniform_length_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K D : ℝ, 1≤K ∧ 0≤D ∧
-      ∀ c>K, ∀ eta : ℝ, 0≤eta → eta≤1 →
+    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K D : ℝ, 1≤ K ∧ 0≤ D ∧
+      ∀ c>K, ∀ eta : ℝ, 0≤ eta → eta≤ 1 →
         (volume : Measure ℝ).real (badLength M T n a c eta) ≤ D*eta := by
   obtain ⟨K,hK,hdata⟩ := concrete_length_data G hT n a ha
   let L : ℝ := T/2*(2*a)⁻¹^2
   let H : ℝ := 2*T*a⁻¹^2
   let D : ℝ := ((H*a+4)/Real.pi+1)*(8/L)
   have hL : 0<L := by dsimp [L]; positivity
-  have hH : 0≤H := by dsimp [H]; positivity
+  have hH : 0≤ H := by dsimp [H]; positivity
   refine ⟨K,D,hK,by dsimp [D]; positivity,?_⟩
   intro c hc eta he he1
   let phi := lengthPhase M T n c
@@ -11998,12 +12005,12 @@ theorem uniform_length_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   obtain ⟨hcont,hd,hlo,hhi⟩ := hdata c hc
   change ContinuousOn phi (Icc a (2*a)) at hcont
   change (∀ l∈Ioo a (2*a), HasDerivAt phi (dphi l) l) at hd
-  have hl : ∀ l∈Ioo a (2*a), L*c≤dphi l := by
+  have hl : ∀ l∈Ioo a (2*a), L*c≤ dphi l := by
     intro l h
     calc
       _ = T/2*(c*(2*a)⁻¹^2) := by dsimp [L]; ring
       _ ≤ _ := hlo l h
-  have hh : ∀ l∈Ioo a (2*a), H*c≥dphi l := by
+  have hh : ∀ l∈Ioo a (2*a), H*c≥ dphi l := by
     intro l h
     calc
       dphi l ≤ 2*T*(c*a⁻¹^2) := hhi l h
@@ -12011,9 +12018,9 @@ theorem uniform_length_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   have hx : a∈Icc a (2*a) := ⟨le_rfl,by linarith⟩
   have hy : 2*a∈Icc a (2*a) := ⟨by linarith,le_rfl⟩
   have hs := FHTConcreteShell.shell_slope phi dphi a (L*c) (H*c) a (2*a) hx hy (by linarith) hcont hd hl hh
-  have hpos : 0≤L*c*(2*a-a) := mul_nonneg (by positivity) (by linarith)
-  have hab : phi a≤phi (2*a) := by linarith [hs.1]
-  have hw : phi (2*a)-phi a≤H*a*c := by
+  have hpos : 0≤ L*c*(2*a-a) := mul_nonneg (by positivity) (by linarith)
+  have hab : phi a≤ phi (2*a) := by linarith [hs.1]
+  have hw : phi (2*a)-phi a≤ H*a*c := by
     calc
       _ ≤ H*c*(2*a-a) := hs.2
       _ = _ := by ring
@@ -12022,22 +12029,22 @@ theorem uniform_length_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
     constructor
     · rcases lt_or_eq_of_le h.1 with hlt|heq
       · have hsl := (FHTConcreteShell.shell_slope phi dphi a (L*c) (H*c) a l hx h hlt hcont hd hl hh).1
-        have hp : 0≤L*c*(l-a) := mul_nonneg (by positivity) (sub_nonneg.mpr h.1)
+        have hp : 0≤ L*c*(l-a) := mul_nonneg (by positivity) (sub_nonneg.mpr h.1)
         linarith
       · rw [← heq]
     · rcases lt_or_eq_of_le h.2 with hlt|heq
       · have hsl := (FHTConcreteShell.shell_slope phi dphi a (L*c) (H*c) l (2*a) h hy hlt hcont hd hl hh).1
-        have hp : 0≤L*c*(2*a-l) := mul_nonneg (by positivity) (sub_nonneg.mpr h.2)
+        have hp : 0≤ L*c*(2*a-l) := mul_nonneg (by positivity) (sub_nonneg.mpr h.2)
         linarith
       · rw [heq]
-  have hset : {l : ℝ | l∈Icc a (2*a) ∧ |Real.sin (phi l)|≤eta}=badLength M T n a c eta := by
+  have hset : {l : ℝ | l∈Icc a (2*a) ∧ |Real.sin (phi l)|≤ eta}=badLength M T n a c eta := by
     ext l
     simp [phi,lengthPhase,badLength]
   have hb := FHTConcreteShell.radial_resonance_length phi dphi a (L*c) (H*c) (phi a) (phi (2*a)) eta
     (mul_pos hL hc0) he hab hcont hd hl hh himage
   rw [hset] at hb
-  have hcount : (phi (2*a)-phi a+4*eta)/Real.pi+1≤c*((H*a+4)/Real.pi+1) := by
-    have hc' : 4*eta≤4*c := by linarith
+  have hcount : (phi (2*a)-phi a+4*eta)/Real.pi+1≤ c*((H*a+4)/Real.pi+1) := by
+    have hc' : 4*eta≤ 4*c := by linarith
     have hd' := div_le_div_of_nonneg_right (add_le_add hw hc') Real.pi_pos.le
     calc
       _ ≤ (H*a*c+4*c)/Real.pi+1 := by linarith
@@ -12049,8 +12056,8 @@ theorem uniform_length_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
     _ = D*eta := by dsimp [D]; field_simp [ne_of_gt hL,ne_of_gt hc0,ne_of_gt Real.pi_pos]
 
 theorem uniform_length_volume {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K D : ℝ, 1≤K ∧ 0≤D ∧
-      ∀ c>K, ∀ eta : ℝ, 0≤eta → eta≤1 →
+    (hT : 0<T) (n : ℕ) (a : ℝ) (ha : 0<a) : ∃ K D : ℝ, 1≤ K ∧ 0≤ D ∧
+      ∀ c>K, ∀ eta : ℝ, 0≤ eta → eta≤ 1 →
         (volume : Measure ℝ) (badLength M T n a c eta) ≤ ENNReal.ofReal (D*eta) := by
   obtain ⟨K,D,hK,hD,h⟩ := uniform_length_measure G hT n a ha
   refine ⟨K,D,hK,hD,?_⟩
@@ -12140,7 +12147,7 @@ theorem reference_entry_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCe
   exact measurable_physical_entry _ ((radialReference_measurable G t s).comp measurable_norm) i j
 
 theorem fullP_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z : ℝ) :
-    ‖fullP G x y z‖≤1 := hermitian_projection_norm_le_one _ (fullP_hermitian G x y z) (fullP_projection G x y z)
+    ‖fullP G x y z‖≤ 1 := hermitian_projection_norm_le_one _ (fullP_hermitian G x y z) (fullP_projection G x y z)
 
 theorem fullU_norm_one {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
     ‖fullU G x y z t s‖=1 := by
@@ -12149,7 +12156,7 @@ theorem fullU_norm_one {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M 
   nlinarith [norm_nonneg (fullU G x y z t s)]
 
 theorem two_time_contraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
-    ‖fullCovariance G x y z t s‖≤1 := by
+    ‖fullCovariance G x y z t s‖≤ 1 := by
   unfold fullCovariance
   have h := norm_mul_le (fullU G x y z t 0 * fullP G x y z) (star (fullU G x y z s 0))
   rw [norm_star,fullU_norm_one,mul_one] at h
@@ -12298,7 +12305,7 @@ theorem cube_contains (j : ℕ) (m : Mode)
   push_cast
   ring
 
-theorem mode_in_cube (θ : Shift) (hθ : ∀ i, |θ i|≤1) (m : Mode) (j : ℕ)
+theorem mode_in_cube (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (m : Mode) (j : ℕ)
     (hc : modeC θ m ≤ 2*(2:ℝ)^j) : ∃ u : Cube j, cubeMode j u=m :=
   cube_contains j m (fun i => (coordinate_bound θ hθ m i).trans (by linarith))
 
@@ -12309,14 +12316,14 @@ def shellBad (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (a K : ℝ) (θ : Shift) (p j
     then badLength M T n a (modeC θ (cubeMode j u)) (eta a p j) else ∅
 
 theorem eta_bounds (a : ℝ) (ha : 0 < a) (p j : ℕ) :
-    0≤eta a p j ∧ eta a p j≤1 ∧ eta a p j≤(2*a)^p*(((2:ℝ)^j)⁻¹)^p := by
+    0≤ eta a p j ∧ eta a p j≤ 1 ∧ eta a p j≤ (2*a)^p*(((2:ℝ)^j)⁻¹)^p := by
   unfold eta
   exact ⟨le_min (by norm_num) (by positivity),min_le_left _ _,min_le_right _ _⟩
 
 theorem shell_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hT : 0 < T) (n : ℕ) (a : ℝ) (ha : 0 < a) (θ : Shift) : ∃ K D : ℝ,
-    1≤K ∧ 0≤D ∧ ∀ p j : ℕ, (volume : Measure ℝ) (shellBad M T n a K θ p j) ≤
-      (Fintype.card (Cube j) : ℝ≥0∞)*ENNReal.ofReal (D*eta a p j) := by
+    1≤ K ∧ 0≤ D ∧ ∀ p j : ℕ, (volume : Measure ℝ) (shellBad M T n a K θ p j) ≤
+      (Fintype.card (Cube j) : ℝ≥ 0∞)*ENNReal.ofReal (D*eta a p j) := by
   obtain ⟨K,D,hK,hD,h⟩ := uniform_length_volume G hT n a ha
   refine ⟨K,D,hK,hD,?_⟩
   intro p j
@@ -12326,29 +12333,29 @@ theorem shell_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T
     _ ≤ ∑' u : Cube j, volume (if K < modeC θ (cubeMode j u) ∧ (2:ℝ)^j ≤ modeC θ (cubeMode j u)
         then badLength M T n a (modeC θ (cubeMode j u)) (eta a p j) else ∅) := measure_iUnion_le _
     _ ≤ ∑' _ : Cube j, ENNReal.ofReal (D*eta a p j) := by
-      apply ENNReal.tsum_le_tsum
+      apply tsum_le_tsum
       intro u
       split_ifs with hu
       · exact h _ hu.1 _ (eta_bounds a ha p j).1 (eta_bounds a ha p j).2.1
       · simp
     _ = _ := by simp [tsum_fintype]
 
-theorem dyadic_majorant (a D : ℝ) (ha : 0 < a) (hD : 0≤D) (p : ℕ) (hp : 5≤p) (j : ℕ) :
+theorem dyadic_majorant (a D : ℝ) (ha : 0 < a) (hD : 0≤ D) (p : ℕ) (hp : 5≤ p) (j : ℕ) :
     (Fintype.card (Cube j) : ℝ)* (D*eta a p j) ≤
       (512*D*(2*a)^p)*(((2:ℝ)^j)⁻¹)^2 := by
-  have hb : 1≤(2:ℝ)^j := by
+  have hb : 1≤ (2:ℝ)^j := by
     induction j with
     | zero => norm_num
     | succ j ih => rw [pow_succ]; linarith
   let b : ℝ := (2:ℝ)^j
   have hb0 : 0 < b := by dsimp [b]; positivity
-  have hi : b⁻¹≤1 := by
+  have hi : b⁻¹≤ 1 := by
     rw [inv_eq_one_div]
     apply (div_le_iff₀ hb0).2
     change 1 ≤ 1*(2:ℝ)^j
     rw [one_mul]
     exact hb
-  have hpow : b⁻¹^(p-5)≤1 := by
+  have hpow : b⁻¹^(p-5)≤ 1 := by
     calc
       _ ≤ (1:ℝ)^(p-5) := pow_le_pow_left₀ (by positivity) hi _
       _ = _ := one_pow _
@@ -12365,30 +12372,30 @@ theorem dyadic_majorant (a D : ℝ) (ha : 0 < a) (hD : 0≤D) (p : ℕ) (hp : 5�
       rw [hsplit]
       field_simp [ne_of_gt hb0]
     _ ≤ _ := by
-      simpa only [mul_one] using mul_le_mul_of_nonneg_left hpow (show 0≤(512*D*(2*a)^p)*(b⁻¹)^2 by positivity)
+      simpa only [mul_one] using mul_le_mul_of_nonneg_left hpow (show 0≤ (512*D*(2*a)^p)*(b⁻¹)^2 by positivity)
 
 theorem shell_limsup_null {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0 < T) (n : ℕ) (a : ℝ) (ha : 0 < a) (θ : Shift) (p : ℕ) (hp : 5≤p) :
-    ∃ K : ℝ, 1≤K ∧ (volume : Measure ℝ) (Filter.limsup (shellBad M T n a K θ p) atTop)=0 := by
+    (hT : 0 < T) (n : ℕ) (a : ℝ) (ha : 0 < a) (θ : Shift) (p : ℕ) (hp : 5≤ p) :
+    ∃ K : ℝ, 1≤ K ∧ (volume : Measure ℝ) (Filter.limsup (shellBad M T n a K θ p) atTop)=0 := by
   obtain ⟨K,D,hK,hD,h⟩ := shell_measure G hT n a ha θ
   refine ⟨K,hK,?_⟩
   let C := 512*D*(2*a)^p
   apply FHTAnalytic.null_limsup volume _ (fun j => ENNReal.ofReal (C*(((2:ℝ)^j)⁻¹)^2))
   · intro j
     apply (h p j).trans
-    have hcard : ENNReal.ofReal (Fintype.card (Cube j) : ℝ) = (Fintype.card (Cube j) : ℝ≥0∞) := by simp
-    rw [← hcard, ← ENNReal.ofReal_mul (by positivity : 0≤(Fintype.card (Cube j) : ℝ))]
+    have hcard : ENNReal.ofReal (Fintype.card (Cube j) : ℝ) = (Fintype.card (Cube j) : ℝ≥ 0∞) := by simp
+    rw [← hcard, ← ENNReal.ofReal_mul (by positivity : 0≤ (Fintype.card (Cube j) : ℝ))]
     exact ENNReal.ofReal_le_ofReal (dyadic_majorant a D ha hD p hp j)
   · simpa only [one_mul] using (dyadic_summable 1 C (by norm_num)).tsum_ofReal_ne_top
 
 theorem eventual_good_shells {M : ℝ → ℝ} {T : ℝ} {n : ℕ} {a K : ℝ} {θ : Shift} {p : ℕ} {l : ℝ}
     (hl : l ∉ Filter.limsup (shellBad M T n a K θ p) atTop) :
-    ∃ J : ℕ, ∀ j≥J, l ∉ shellBad M T n a K θ p j := by
+    ∃ J : ℕ, ∀ j≥ J, l ∉ shellBad M T n a K θ p j := by
   rw [Filter.mem_limsup_iff_frequently_mem] at hl
   exact eventually_atTop.1 (show ∀ᶠ j in atTop, l ∉ shellBad M T n a K θ p j from by simpa only [Filter.Frequently,not_not] using hl)
 
 theorem mode_nonresonance {M : ℝ → ℝ} {T : ℝ} {n : ℕ} {a K : ℝ} {θ : Shift} {p : ℕ} {l : ℝ}
-    (ha : 0 < a) (hθ : ∀ i, |θ i|≤1) (hl : l∈Icc a (2*a))
+    (ha : 0 < a) (hθ : ∀ i, |θ i|≤ 1) (hl : l∈Icc a (2*a))
     (hgood : l ∉ Filter.limsup (shellBad M T n a K θ p) atTop) :
     ∃ R : ℝ, ∀ m : Mode, R < modeC θ m →
       (momentum (modeC θ m) l)⁻¹^p < |Real.sin (phase M T n (momentum (modeC θ m) l))| := by
@@ -12401,9 +12408,9 @@ theorem mode_nonresonance {M : ℝ → ℝ} {T : ℝ} {n : ℕ} {a K : ℝ} {θ 
   have hcJ : (2:ℝ)^J < c := ((le_max_right (2*a) ((2:ℝ)^J)).trans (le_max_right K _)).trans_lt hm
   obtain ⟨d,hd⟩ := dyadic_cover ((2:ℝ)^J) c (by positivity) hcJ.le
   let j := J+d
-  have hj : j≥J := by dsimp [j]; omega
-  have hlow : (2:ℝ)^j≤c := by simpa only [j,pow_add] using hd.1
-  have hhigh : c≤2*(2:ℝ)^j := by simpa only [j,pow_add] using hd.2
+  have hj : j≥ J := by dsimp [j]; omega
+  have hlow : (2:ℝ)^j≤ c := by simpa only [j,pow_add] using hd.1
+  have hhigh : c≤ 2*(2:ℝ)^j := by simpa only [j,pow_add] using hd.2
   obtain ⟨u,hu⟩ := mode_in_cube θ hθ m j hhigh
   have hc0 : 0 < c := by linarith
   have hk := momentum_lower a c l ha hc0.le hl
@@ -12417,16 +12424,16 @@ theorem mode_nonresonance {M : ℝ → ℝ} {T : ℝ} {n : ℕ} {a K : ℝ} {θ 
   have he : (((2:ℝ)^j*(2*a)⁻¹)⁻¹)^p=(2*a)^p*(((2:ℝ)^j)⁻¹)^p := by
     rw [show ((2:ℝ)^j*(2*a)⁻¹)⁻¹=(2*a)*((2:ℝ)^j)⁻¹ by field_simp [ne_of_gt ha, pow_ne_zero _ (by norm_num : (2:ℝ) ≠ 0)], mul_pow]
   rw [he] at hinv
-  have hone : (momentum c l)⁻¹^p≤1 := by
+  have hone : (momentum c l)⁻¹^p≤ 1 := by
     have hh := inverse_pow_le 1 (momentum c l) p (by norm_num) hk1
     simpa using hh
-  have hthreshold : (momentum c l)⁻¹^p≤eta a p j := le_min hone hinv
+  have hthreshold : (momentum c l)⁻¹^p≤ eta a p j := le_min hone hinv
   by_contra hbad
   apply hJ j hj
   unfold shellBad
   apply mem_iUnion.mpr
   refine ⟨u,?_⟩
-  rw [hu,if_pos ⟨hcK,hlow⟩]
+  rw [hu,ite_eq_left ⟨hcK,hlow⟩]
   exact ⟨hl,(le_of_not_gt hbad).trans hthreshold⟩
 
 end FHTNTorusLattice
@@ -12452,9 +12459,9 @@ open scoped ENNReal Matrix.Norms.L2Operator
 -- One null exceptional set on each compact length interval, simultaneously
 -- for every required inverse-power order and its matching truncation.
 theorem compact_all_orders {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0 < T) (a : ℝ) (ha : 0 < a) (θ : Shift) (hθ : ∀ i, |θ i|≤1) :
+    (hT : 0 < T) (a : ℝ) (ha : 0 < a) (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) :
     ∃ E : Set ℝ, (volume : Measure ℝ) E=0 ∧ ∀ l∈Icc a (2*a), l∉E →
-      ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ m : Mode, K < momentum (modeC θ m) l →
+      ∀ p : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ m : Mode, K < momentum (modeC θ m) l →
         ‖selected G (momentum (modeC θ m) l)-reference G (momentum (modeC θ m) l)‖ ≤
           C*(momentum (modeC θ m) l)⁻¹^p := by
   classical
@@ -12487,15 +12494,15 @@ theorem compact_all_orders {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificat
     exact hRa.trans_le (mul_le_mul_of_nonneg_left hl.1 hk0.le)
   have hgood := hR m hRc
   have hbound := hdec k hk hgood
-  have hi : k⁻¹≤1 := by rw [inv_eq_one_div]; exact (div_le_iff₀ hk0).2 (by linarith)
-  have hip : k⁻¹^5≤1 := by
+  have hi : k⁻¹≤ 1 := by rw [inv_eq_one_div]; exact (div_le_iff₀ hk0).2 (by linarith)
+  have hip : k⁻¹^5≤ 1 := by
     calc
       _ ≤ (1:ℝ)^5 := pow_le_pow_left₀ (by positivity) hi _
       _ = _ := by norm_num
   apply hbound.trans
   apply mul_le_mul_of_nonneg_left _ hC
   rw [pow_add]
-  simpa only [mul_one] using mul_le_mul_of_nonneg_left hip (show 0≤k⁻¹^p by positivity)
+  simpa only [mul_one] using mul_le_mul_of_nonneg_left hip (show 0≤ k⁻¹^p by positivity)
 
 -- Algebraic polarizations need no exclusion of side lengths. Sampling the
 -- actual all-order algebraic-reference estimate retains the same pair A,F.
@@ -12506,10 +12513,10 @@ theorem algebraic_all_lengths (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T 
     (he : ∀ t, W t^2=D-(1/((level:ℝ)+1)^2)*M t^4-ν*M t^2) :
     ∃ (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
       (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0),
-      ∀ (θ : Shift) (l : ℝ), 0 < l → ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧
+      ∀ (θ : Shift) (l : ℝ), 0 < l → ∀ p : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧
         ∀ m : Mode, K < momentum (modeC θ m) l →
         ‖FHTKClosure.algebraicProjector A.P A.Q A.R (momentum (modeC θ m) l) 0-
-          FHTLReference.reference F (momentum (modeC θ m) l)‖≤C*(momentum (modeC θ m) l)⁻¹^p := by
+          FHTLReference.reference F (momentum (modeC θ m) l)‖≤ C*(momentum (modeC θ m) l)⁻¹^p := by
   obtain ⟨A,F,_,h⟩ := quantized_expansion_certificate D ν level M W T τ hT hτ hM hp hm hw he
   refine ⟨A,F,?_⟩
   intro θ l _ p
@@ -12535,16 +12542,16 @@ theorem intervalStart_pos (i : Bool × ℕ) : 0 < intervalStart i := by
 
 theorem length_exhaustion (l : ℝ) (hl : 0 < l) :
     ∃ i : Bool × ℕ, l∈Icc (intervalStart i) (2*intervalStart i) := by
-  by_cases h : 1≤l
+  by_cases h : 1≤ l
   · obtain ⟨j,hj⟩ := dyadic_cover 1 l (by norm_num) h
     exact ⟨(true,j),by simpa [intervalStart] using hj⟩
-  · have hi : 1≤l⁻¹ := by
+  · have hi : 1≤ l⁻¹ := by
       rw [inv_eq_one_div]
       apply (le_div_iff₀ hl).2
       linarith [lt_of_not_ge h]
     obtain ⟨j,hj⟩ := dyadic_cover 1 l⁻¹ (by norm_num) hi
-    have hlo : (2:ℝ)^j≤l⁻¹ := by simpa only [one_mul] using hj.1
-    have hhi : l⁻¹≤2*(2:ℝ)^j := by simpa only [one_mul] using hj.2
+    have hlo : (2:ℝ)^j≤ l⁻¹ := by simpa only [one_mul] using hj.1
+    have hhi : l⁻¹≤ 2*(2:ℝ)^j := by simpa only [one_mul] using hj.2
     have h1 := inverse_pow_le (l⁻¹) (2*(2:ℝ)^j) 1 (by positivity) hhi
     have h2 := inverse_pow_le ((2:ℝ)^j) (l⁻¹) 1 (by positivity) hlo
     simp only [pow_one,inv_inv] at h1 h2
@@ -12558,9 +12565,9 @@ theorem length_exhaustion (l : ℝ) (hl : 0 < l) :
 -- Global rapid sampling for a fixed spin shift, for almost every positive
 -- side length, with one fixed selected/reference pair for every order.
 theorem global_all_orders {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (hT : 0 < T) (θ : Shift) (hθ : ∀ i, |θ i|≤1) :
+    (hT : 0 < T) (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) :
     ∃ E : Set ℝ, (volume : Measure ℝ) E=0 ∧ ∀ l : ℝ, 0 < l → l∉E →
-      ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ m : Mode, K < momentum (modeC θ m) l →
+      ∀ p : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ m : Mode, K < momentum (modeC θ m) l →
         ‖selected G (momentum (modeC θ m) l)-reference G (momentum (modeC θ m) l)‖≤
           C*(momentum (modeC θ m) l)⁻¹^p := by
   classical
@@ -12697,8 +12704,8 @@ theorem lattice_inverse_five (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) 
 -- This lemma retains the low modes instead of assuming all-order bounds at 0.
 theorem weighted_rapid_bound (k f : Mode → ℝ) (hk : ∀ m, 0 ≤ k m)
     (hf : ∀ m, 0 ≤ f m) (hunit : ∀ m, f m ≤ 1)
-    (hrapid : ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ m, K < k m → f m ≤ C*(k m)⁻¹^p)
-    (d : ℕ) : ∃ C : ℝ, 0≤C ∧ ∀ m, (1+k m)^d*f m ≤ C*((1+k m)⁻¹)^5 := by
+    (hrapid : ∀ p : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ m, K < k m → f m ≤ C*(k m)⁻¹^p)
+    (d : ℕ) : ∃ C : ℝ, 0≤ C ∧ ∀ m, (1+k m)^d*f m ≤ C*((1+k m)⁻¹)^5 := by
   obtain ⟨K,A,hK,hA,hR⟩ := hrapid (d+5)
   let C := max ((1+K)^(d+5)) (A*(2:ℝ)^(d+5))
   have hK0 : 0 ≤ K := by linarith
@@ -12743,12 +12750,12 @@ def sampledError {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 
 def RapidSample {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (θ : Shift) (l : ℝ) : Prop :=
-  ∀ p : ℕ, ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ m : Mode, K < sampleK θ l m →
+  ∀ p : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ m : Mode, K < sampleK θ l m →
     sampledError G θ l m ≤ C*(sampleK θ l m)⁻¹^p
 
 theorem sampled_weighted_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (θ : Shift) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l) (d : ℕ) :
-    ∃ C : ℝ, 0≤C ∧ ∀ m : Mode, (1+sampleK θ l m)^d*sampledError G θ l m ≤
+    ∃ C : ℝ, 0≤ C ∧ ∀ m : Mode, (1+sampleK θ l m)^d*sampledError G θ l m ≤
       C*((1+sampleK θ l m)⁻¹)^5 := by
   exact weighted_rapid_bound (sampleK θ l) (sampledError G θ l) (sampleK_nonnegative θ l hl)
     (fun m => norm_nonneg _) (fun m => selected_distance_le_one G (sampleK θ l m)) hR d
@@ -12813,7 +12820,7 @@ def FourierTerm {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 theorem FourierTerm_summable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : FHTLSeries.Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
     (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
-    (r q d : ℕ) (w : Mode → ℂ) (A : ℝ) (hA : 0≤A)
+    (r q d : ℕ) (w : Mode → ℂ) (A : ℝ) (hA : 0≤ A)
     (hw : ∀ m, ‖w m‖ ≤ A*(1+sampleK θ l m)^d) (t s : ℝ) (z : Fin 3 → ℝ) :
     Summable (fun m : Mode => ‖w m • FourierTerm G θ l r q t s z m‖) := by
   obtain ⟨b,hb,hle⟩ := mixed_sample_majorant G hM hT hp θ hθ l hl hR r q d
@@ -13347,7 +13354,7 @@ theorem character_scaled (θ : Shift) (l : ℝ) (hl : 0<l) (m : Mode) (z : Z) :
 def spinShift (b : Fin 3 → Bool) : Shift := fun j => if b j then (1/2:ℝ) else 0
 def holonomy (θ : Shift) (m : Mode) : ℂ := twist θ (lattice m)
 
-theorem spinShift_bound (b : Fin 3 → Bool) (j : Fin 3) : |spinShift b j|≤1 := by
+theorem spinShift_bound (b : Fin 3 → Bool) (j : Fin 3) : |spinShift b j|≤ 1 := by
   unfold spinShift
   split <;> norm_num
 
@@ -13402,7 +13409,7 @@ theorem pullback_smooth : ContDiff ℝ SmoothOrder pullback := by
       fun_prop
 
 theorem pairKernel_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
     ContDiff ℝ SmoothOrder (pairKernel G θ l i j) :=
   (physicalCount_smooth G θ hθ l hl hR hM hT hp i j).comp pullback_smooth
@@ -13414,7 +13421,7 @@ def normalizedKernel {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T 
   pairKernel G θ l i j (coverPoint l p.1,coverPoint l p.2)
 
 theorem normalizedKernel_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
     ContDiff ℝ SmoothOrder (normalizedKernel G θ l i j) := by
   have hc : ContDiff ℝ SmoothOrder (fun p : Event × Event => (coverPoint l p.1,coverPoint l p.2)) := by
@@ -13428,7 +13435,7 @@ def gaugedKernel {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
   twist θ (p.2.2-p.1.2)*normalizedKernel G θ l i j p
 
 theorem gaugedKernel_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
     ContDiff ℝ SmoothOrder (gaugedKernel G θ l i j) :=
   ((twist_smooth θ).comp (by fun_prop : ContDiff ℝ SmoothOrder (fun p : Event × Event => p.2.2-p.1.2))).mul
@@ -13436,7 +13443,7 @@ theorem gaugedKernel_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
 
 -- Termwise exact de-twisting, with the l^-3 normalization retained.
 theorem gaugedKernel_series {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) (p : Event × Event) :
     gaugedKernel G θ l i j p = (l⁻¹^3 : ℝ) • ∑' m : Mode,
       torusChar m (q (p.1.2-p.2.2))*FHTNKernel.physicalAmplitude G p.1.1 p.2.1 (sampleVector θ l m) i j := by
@@ -13479,13 +13486,13 @@ theorem q_sub (z w : Z) : q (z-w)=q z-q w := by
   exact AddCircle.coe_sub 1 (z j) (w j)
 
 theorem descended_pullback {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) (p : Event × Event) :
     descendedKernel G θ l i j ((p.1.1,q p.1.2),(p.2.1,q p.2.2))=gaugedKernel G θ l i j p := by
   rw [gaugedKernel_series G θ hθ l hl hR hM hT hp,descendedKernel,q_sub]
 
 theorem descended_smooth_lift {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
     ContDiff ℝ SmoothOrder (fun p : Event × Event => descendedKernel G θ l i j ((p.1.1,q p.1.2),(p.2.1,q p.2.2))) := by
   rw [show (fun p : Event × Event => descendedKernel G θ l i j ((p.1.1,q p.1.2),(p.2.1,q p.2.2))) = gaugedKernel G θ l i j from
@@ -13569,7 +13576,7 @@ theorem fibreGauge_smooth (θ : Shift) :
 -- The original lifted kernel transforms in both spin fibres.  We prove
 -- the sign law by first removing the smooth gauge and using the quotient.
 theorem normalizedKernel_deck {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : FHTNKernel.S)
     (p : Event × Event) (a b : Mode) :
     normalizedKernel G θ l i j ((p.1.1,p.1.2+lattice a),(p.2.1,p.2.2+lattice b)) =
@@ -13660,7 +13667,7 @@ theorem smoothLift_measurable {f : Torus → ℂ} (hf : SmoothLift f) : Measurab
   exact hf.continuous.measurable.comp representative_measurable
 
 theorem smoothLift_bound {f : Torus → ℂ} (hf : SmoothLift f) :
-    ∃ C : ℝ, 0≤C ∧ ∀ x, ‖f x‖≤C := by
+    ∃ C : ℝ, 0≤ C ∧ ∀ x, ‖f x‖≤ C := by
   have hc : IsCompact (Icc (0:Z) 1) := isCompact_Icc
   obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn hf.continuous.continuousOn
   refine ⟨max C 0,le_max_right _ _,fun x => ?_⟩
@@ -13738,7 +13745,7 @@ theorem integral_D_zero (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) :
   have hzero : F 0=f := by funext x; simp [F,q_zero]
   have hzero' : F' 0=D j f := by funext x; simp [F',q_zero]
   have h := hasDerivAt_integral_of_dominated_loc_of_deriv_le (μ:=haar) (F:=F) (F':=F')
-    (x₀:=(0:ℝ)) (ε:=1) (bound:=fun _ : Torus => C) (by norm_num)
+    (x₀:=(0:ℝ)) (bound:=fun _ : Torus => C) (Metric.ball_mem_nhds (0:ℝ) (show (0:ℝ)<1 by norm_num))
     (Eventually.of_forall hmeas) (by rw [hzero]; exact smoothLift_integrable hf)
     (by rw [hzero']; exact (smoothLift_measurable hd).aestronglyMeasurable)
     (Eventually.of_forall (fun x t _ => hb (x+q (t • axis j)))) (integrable_const C)
@@ -13799,7 +13806,7 @@ theorem coefficient_const_mul (c : ℂ) (f : Torus → ℂ) (m : Mode) :
   rw [show (fun x : Torus => torusChar (-m) x*(c*f x)) = (fun x : Torus => c*(torusChar (-m) x*f x)) by funext x; ring,integral_const_mul]
 
 theorem coefficient_bound {f : Torus → ℂ} (hf : SmoothLift f) :
-    ∃ C : ℝ, 0≤C ∧ ∀ m, ‖coefficient f m‖≤C := by
+    ∃ C : ℝ, 0≤ C ∧ ∀ m, ‖coefficient f m‖≤ C := by
   obtain ⟨C,hC,hb⟩ := smoothLift_bound hf
   refine ⟨C,hC,fun m => ?_⟩
   unfold coefficient
@@ -13861,7 +13868,7 @@ theorem spinIter_coefficient (θ : Shift) (l : ℝ) (j : Fin 3) {f : Torus → �
     ring
 
 theorem sampleK_coord (θ : Shift) (l : ℝ) (hl : 0<l) (m : Mode) :
-    ∃ j : Fin 3, sampleK θ l m≤3*|waveVector θ l m j| := by
+    ∃ j : Fin 3, sampleK θ l m≤ 3*|waveVector θ l m j| := by
   have hr := FHTNMomentum.radius_sq (waveVector θ l m 0) (waveVector θ l m 1) (waveVector θ l m 2)
   simp_rw [← sampleVector_coord θ l m] at hr
   rw [FHTNState.radius_eq_norm,sampleVector_norm θ l hl] at hr
@@ -13877,8 +13884,8 @@ theorem sampleK_coord (θ : Shift) (l : ℝ) (hl : 0<l) (m : Mode) :
 -- This is the genuine converse, for every smooth lifted section in the
 -- normalized spin frame, with the actual momentum at all lattice modes.
 theorem Fourier_decay (θ : Shift) (l : ℝ) (hl : 0<l) {f : Torus → ℂ} (hf : SmoothLift f) (p : ℕ) :
-    ∃ C : ℝ, 0≤C ∧ ∀ m : Mode, (sampleK θ l m)^p*‖coefficient f m‖≤C := by
-  have h : ∀ j : Fin 3, ∃ C : ℝ, 0≤C ∧ ∀ m : Mode, ‖coefficient (spinIter θ l j f p) m‖≤C :=
+    ∃ C : ℝ, 0≤ C ∧ ∀ m : Mode, (sampleK θ l m)^p*‖coefficient f m‖≤ C := by
+  have h : ∀ j : Fin 3, ∃ C : ℝ, 0≤ C ∧ ∀ m : Mode, ‖coefficient (spinIter θ l j f p) m‖≤ C :=
     fun j => coefficient_bound (spinIter_smooth θ l j hf p)
   choose C hC hB using h
   refine ⟨(3:ℝ)^p*(∑ j : Fin 3, C j),mul_nonneg (by positivity) (Finset.sum_nonneg fun j _ => hC j),?_⟩
@@ -13900,7 +13907,7 @@ theorem char_integral (m : Mode) : (∫ x : Torus, torusChar m x ∂haar)=if m=0
   by_cases h : m=0
   · subst m
     simp [torusChar_zero]
-  · rw [if_neg h]
+  · rw [ite_eq_right h]
     have hj : ∃ j : Fin 3, m j≠0 := by
       by_contra! hh
       apply h
@@ -14044,7 +14051,7 @@ theorem physical_norm_lower (a b c : ℝ) (hn : a^2+b^2+c^2=1) (A : Mat2) :
     _ ≤ _ := mul_le_mul_of_nonneg_left hb (ContinuousLinearMap.opNorm_nonneg radialExtract)
 
 theorem zeroCoefficient_summable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) :
     Summable (fun m : Mode => ‖zeroCoefficient G θ l m i j‖) := by
   have h := (integrable_count_iff).1 (physicalTerm_integrable G θ hθ l hl hR hM hT hp i j (0:X))
@@ -14056,7 +14063,7 @@ def SmoothPhysicalCoefficients {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   ∀ i j : S, ∃ f : Torus → ℂ, SmoothLift f ∧ ∀ m : Mode, coefficient f m=zeroCoefficient G θ l m i j
 
 theorem rapid_to_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) : SmoothPhysicalCoefficients G θ l := by
   intro i j
   let a := fun m : Mode => zeroCoefficient G θ l m i j
@@ -14094,17 +14101,17 @@ theorem smooth_to_rapid {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M
     (hs : SmoothPhysicalCoefficients G θ l) : RapidSample G θ l := by
   intro p
   choose f hf hc using hs
-  have hB : ∀ i j : S, ∃ C : ℝ, 0≤C ∧ ∀ m : Mode, (sampleK θ l m)^p*‖zeroCoefficient G θ l m i j‖≤C := by
+  have hB : ∀ i j : S, ∃ C : ℝ, 0≤ C ∧ ∀ m : Mode, (sampleK θ l m)^p*‖zeroCoefficient G θ l m i j‖≤ C := by
     intro i j
     obtain ⟨C,hC,h⟩ := Fourier_decay θ l hl (hf i j) p
     exact ⟨C,hC,fun m => by simpa only [hc i j m] using h m⟩
   choose C hC hb using hB
   let B := ∑ i : S,∑ j : S,C i j*‖unit4 i j‖
-  have hB0 : 0≤B := Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun j _ => mul_nonneg (hC i j) (norm_nonneg _)
+  have hB0 : 0≤ B := Finset.sum_nonneg fun i _ => Finset.sum_nonneg fun j _ => mul_nonneg (hC i j) (norm_nonneg _)
   refine ⟨1,‖radialExtract‖*B,by norm_num,mul_nonneg (ContinuousLinearMap.opNorm_nonneg radialExtract) hB0,?_⟩
   intro m hm
   have hk : 0<sampleK θ l m := by linarith
-  have hA : (sampleK θ l m)^p*‖zeroCoefficient G θ l m‖≤B := by
+  have hA : (sampleK θ l m)^p*‖zeroCoefficient G θ l m‖≤ B := by
     calc
       _ ≤ (sampleK θ l m)^p*(∑ i : S,∑ j : S,‖zeroCoefficient G θ l m i j‖*‖unit4 i j‖) :=
         mul_le_mul_of_nonneg_left (mat4_bound _) (pow_nonneg hk.le _)
@@ -14122,14 +14129,14 @@ theorem smooth_to_rapid {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M
   exact (le_div_iff₀ (pow_pos hk p)).2 (by simpa only [mul_comm] using hprod)
 
 theorem smooth_physical_iff_rapid {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
     SmoothPhysicalCoefficients G θ l ↔ RapidSample G θ l :=
   ⟨smooth_to_rapid G θ l hl,fun h => rapid_to_smooth G θ hθ l hl h hM hT hp⟩
 
 -- Smooth local frames, expressed as arbitrary smooth lifts to the cover.
 theorem descended_local_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S)
     {W : Type*} [NormedAddCommGroup W] [NormedSpace ℝ W] (L : W → Event × Event)
     (hL : ContDiff ℝ SmoothOrder L) : ContDiff ℝ SmoothOrder (fun x =>
@@ -14538,7 +14545,7 @@ theorem axis_holonomy (b : Fin 3 → Bool) (j : Fin 3) :
   rw [hs]
   cases h : b j
   · simp [spinShift,h]
-  · simp only [spinShift,h,if_true]
+  · simp only [spinShift,h,ite_true]
     have he : 2*Real.pi*(1/2:ℝ)=Real.pi := by ring
     rw [he,mul_comm]
     exact Complex.exp_pi_mul_I
@@ -14706,7 +14713,7 @@ theorem pairLift_right_inverse (p : PairBase) :
     (Prod.ext rfl (chart_right_inverse p.2.2 w.2.2 hw2))
 
 theorem kernelMatrix_lift_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
     ContDiff ℝ SmoothOrder (fun p : Event × Event => kernelMatrix G θ l (pairProjection p)) := by
   apply contDiff_pi.mpr
@@ -14716,7 +14723,7 @@ theorem kernelMatrix_lift_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCert
   exact descended_smooth_lift G θ hθ l hl hR hM hT hp i j
 
 theorem kernelMatrix_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
     ContMDiff IP IK SmoothOrder (kernelMatrix G θ l) := by
   intro p
@@ -14728,7 +14735,7 @@ theorem kernelMatrix_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
   exact congrArg (kernelMatrix G θ l) hw.symm
 
 theorem kernelSection_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
     ContMDiff IP (IP.prod IK) SmoothOrder (kernelSection G θ l) := by
   intro p
@@ -14747,7 +14754,7 @@ theorem kernelSection_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
 
 -- The geometric section agrees with the physical kernel in the flat frame.
 theorem kernelSection_flat_frame {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
     (p : Event × Event) (i j : FHTNKernel.S) :
     (kernelSection G θ l (pairProjection p)).snd i j =
@@ -14762,7 +14769,7 @@ theorem kernelAction_entry (A : KernelFibre) (v : Fibre) (i : FHTNKernel.S) :
 
 -- Independence of flat lifts, in the two physical spin frames.
 theorem kernel_flat_deck {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤ 1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
     (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
     (p : Event × Event) (a b : Mode) (v : Fibre) :
     kernelAction (fun i j => normalizedKernel G θ l i j
