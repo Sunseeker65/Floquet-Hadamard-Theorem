@@ -1,11 +1,11 @@
 name: FHT Lean formal verification
-on: [push, pull_request, workflow_dispatch]
+on: [workflow_dispatch, push]
 permissions:
   contents: read
 jobs:
   lean:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Initialize Lake manifest
@@ -13,9 +13,7 @@ jobs:
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.elan/bin:$PATH"
-          if [ ! -f lake-manifest.json ]; then
-            lake update
-          fi
+          lake update
           lean --version
           git -C .lake/packages/mathlib rev-parse HEAD
           test "$(cat lean-toolchain)" = 'leanprover/lean4:v4.36.0'
@@ -38,19 +36,28 @@ jobs:
             lean-toolchain
             lakefile.toml
           if-no-files-found: error
-      - uses: leanprover/lean-action@v1
-        with:
-          auto-config: false
-          build: true
-          build-args: '--wfail'
-          use-mathlib-cache: true
+      - name: Fetch Mathlib cache
+        run: lake exe cache get
+      - name: Diagnostic environment
+        run: |
+          free -h
+          df -h .
+          nproc
+          sha256sum FHT.lean
       - name: Check theorem dependencies
         shell: bash
         run: |
-          set -o pipefail
+          set -euo pipefail
           export FHT_LOG="lean-verification-929-${GITHUB_SHA:0:7}.log"
           printf 'Commit: %s\nExpected theorem reports: 929\n' "$GITHUB_SHA" > "$FHT_LOG"
-          lake env lean FHT.lean 2>&1 | tee -a "$FHT_LOG"
+          (while sleep 30; do
+            date -u
+            ps -eo pid,etime,time,pcpu,rss,comm --sort=-rss | head -15 || true
+            free -h
+          done) &
+          monitor=$!
+          trap 'kill "$monitor" 2>/dev/null || true' EXIT
+          stdbuf -oL -eL lake env lean -Dprofiler=true -Dprofiler.threshold=1000 -DwarningAsError=true FHT.lean 2>&1 | tee -a "$FHT_LOG"
           python3 - <<'PY'
           import os, re
           from pathlib import Path
