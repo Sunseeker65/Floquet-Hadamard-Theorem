@@ -14863,19 +14863,19 @@ theorem quotient_transition (θ : Shift) (e f : OpenPartialHomeomorph Total QH) 
 
 -- Every overlap is in the C-infinity groupoid of the established total space.
 theorem quotient_manifold (θ : Shift) : IsManifold QI SmoothOrder (SpinBundle θ) := by
-  constructor
-  intro e f he hf
-  change e ∈ quotientChart θ '' atlas QH Total at he
-  change f ∈ quotientChart θ '' atlas QH Total at hf
-  obtain ⟨a,ha,rfl⟩ := he
-  obtain ⟨b,hb,rfl⟩ := hf
-  rw [quotient_transition]
-  have h := total_manifold
-  letI : IsManifold QI SmoothOrder Total := h
-  first
-  | exact IsManifold.compatible ha hb
-  | exact HasGroupoid.compatible ha hb
-  | exact?
+  letI : HasGroupoid (SpinBundle θ) (contDiffGroupoid SmoothOrder QI) := ⟨by
+    intro e f he hf
+    change e ∈ quotientChart θ '' atlas QH Total at he
+    change f ∈ quotientChart θ '' atlas QH Total at hf
+    obtain ⟨a,ha,rfl⟩ := he
+    obtain ⟨b,hb,rfl⟩ := hf
+    rw [quotient_transition]
+    letI : IsManifold QI SmoothOrder Total := total_manifold
+    first
+    | exact IsManifold.compatible ha hb
+    | exact HasGroupoid.compatible ha hb
+    | exact?⟩
+  exact IsManifold.mk' QI SmoothOrder (SpinBundle θ)
 
 instance quotientSmooth (θ : Shift) : IsManifold QI SmoothOrder (SpinBundle θ) := quotient_manifold θ
 
