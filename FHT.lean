@@ -1197,12 +1197,12 @@ theorem nearest_transfer {E : Type*} [NormedAddCommGroup E]
 
 -- Countable measure bounds and actual lower Lebesgue integrals.
 theorem union_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : ℕ → Set X) (b : ℕ → ℝ≥ 0∞) (h : ∀ n, μ (S n) ≤ b n) :
+    (S : ℕ → Set X) (b : ℕ → ℝ≥0∞) (h : ∀ n, μ (S n) ≤ b n) :
     μ (⋃ n, S n) ≤ ∑' n, b n := by
   exact (measure_iUnion_le S).trans (tsum_le_tsum h)
 
 theorem null_limsup {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : ℕ → Set X) (b : ℕ → ℝ≥ 0∞) (h : ∀ n, μ (S n) ≤ b n)
+    (S : ℕ → Set X) (b : ℕ → ℝ≥0∞) (h : ∀ n, μ (S n) ≤ b n)
     (hb : (∑' n, b n) ≠ ⊤) : μ (Filter.limsup S atTop) = 0 := by
   apply measure_limsup_atTop_eq_zero
   exact ne_of_lt ((tsum_le_tsum h).trans_lt (lt_top_iff_ne_top.mpr hb))
@@ -1218,25 +1218,25 @@ theorem simultaneous_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
       simp [hz]
 
 theorem integral_constant_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (f : X → ℝ≥ 0∞) (C : ℝ≥ 0∞) (h : ∀ x, f x ≤ C) :
+    (f : X → ℝ≥0∞) (C : ℝ≥0∞) (h : ∀ x, f x ≤ C) :
     (∫⁻ x, f x ∂μ) ≤ C * μ Set.univ := by
   simpa only [lintegral_const] using (lintegral_mono (μ := μ) (g := fun _ => C) h)
 
 theorem integral_finite_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (f : X → ℝ≥ 0∞) (C : ℝ≥ 0∞) (h : ∀ x, f x ≤ C)
+    (f : X → ℝ≥0∞) (C : ℝ≥0∞) (h : ∀ x, f x ≤ C)
     (hc : C ≠ ⊤) (hm : μ Set.univ ≠ ⊤) : (∫⁻ x, f x ∂μ) ≠ ⊤ := by
   exact ne_of_lt ((integral_constant_bound μ f C h).trans_lt
     (lt_top_iff_ne_top.mpr (ENNReal.mul_ne_top hc hm)))
 
 theorem integral_two_regions {X : Type*} [MeasurableSpace X]
-    (μ ν : Measure X) (f : X → ℝ≥ 0∞) (a b : ℝ≥ 0∞)
+    (μ ν : Measure X) (f : X → ℝ≥0∞) (a b : ℝ≥0∞)
     (ha : (∫⁻ x, f x ∂μ) ≤ a) (hb : (∫⁻ x, f x ∂ν) ≤ b) :
     (∫⁻ x, f x ∂(μ+ν)) ≤ a+b := by
   rw [lintegral_add_measure]
   exact add_le_add ha hb
 
 theorem integral_shell_sum {X : Type*} [MeasurableSpace X]
-    (μ : ℕ → Measure X) (f : X → ℝ≥ 0∞) (b : ℕ → ℝ≥ 0∞)
+    (μ : ℕ → Measure X) (f : X → ℝ≥0∞) (b : ℕ → ℝ≥0∞)
     (h : ∀ n, (∫⁻ x, f x ∂(μ n)) ≤ b n) (hb : (∑' n, b n) ≠ ⊤) :
     (∫⁻ x, f x ∂(Measure.sum μ)) ≠ ⊤ := by
   rw [lintegral_sum_measure]
@@ -1319,8 +1319,8 @@ theorem selection_idempotent (x y z d qx qy qz : ℝ)
 
 -- Actual weighted Lebesgue integral, with shell bounds as explicit hypotheses.
 theorem all_weighted_integrals {X : Type*} [MeasurableSpace X]
-    (μ : Measure X) (shell : ℕ → Measure X) (f : ℕ → X → ℝ≥ 0∞)
-    (b : ℕ → ℕ → ℝ≥ 0∞) (hμ : μ = Measure.sum shell)
+    (μ : Measure X) (shell : ℕ → Measure X) (f : ℕ → X → ℝ≥0∞)
+    (b : ℕ → ℕ → ℝ≥0∞) (hμ : μ = Measure.sum shell)
     (h : ∀ s n, (∫⁻ x, f s x ∂(shell n)) ≤ b s n)
     (hb : ∀ s, (∑' n, b s n) ≠ ⊤) :
     ∀ s, (∫⁻ x, f s x ∂μ) ≠ ⊤ := by
@@ -1360,7 +1360,7 @@ theorem smooth_series {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
 
 -- The countable intersection needed for all truncation orders on the torus.
 theorem torus_exceptional_null {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : ℕ → ℕ → Set X) (b : ℕ → ℕ → ℝ≥ 0∞)
+    (S : ℕ → ℕ → Set X) (b : ℕ → ℕ → ℝ≥0∞)
     (h : ∀ j n, μ (S j n) ≤ b j n) (hb : ∀ j, (∑' n, b j n) ≠ ⊤) :
     μ (⋃ j, Filter.limsup (S j) atTop) = 0 := by
   apply FHTAnalytic.simultaneous_null
@@ -1462,7 +1462,7 @@ theorem phase_interval_length (a b fa fb c eta m : ℝ)
 
 -- Actual restricted integral: the measure of the bad region enters directly.
 theorem restricted_error_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : Set X) (f : X → ℝ≥ 0∞) (C B : ℝ≥ 0∞)
+    (S : Set X) (f : X → ℝ≥0∞) (C B : ℝ≥0∞)
     (hf : ∀ x, f x ≤ C) (hS : μ S ≤ B) :
     (∫⁻ x, f x ∂(μ.restrict S)) ≤ C*B := by
   calc
@@ -1473,8 +1473,8 @@ theorem restricted_error_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
 
 -- Derive the integrated good/bad estimate from the two restricted measures.
 theorem split_error_integral {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (S : Set X) (hS : MeasurableSet S) (f : X → ℝ≥ 0∞)
-    (a b A B : ℝ≥ 0∞)
+    (S : Set X) (hS : MeasurableSet S) (f : X → ℝ≥0∞)
+    (a b A B : ℝ≥0∞)
     (ha : (∫⁻ x, f x ∂(μ.restrict S)) ≤ a*A)
     (hb : (∫⁻ x, f x ∂(μ.restrict Sᶜ)) ≤ b*B) :
     (∫⁻ x, f x ∂μ) ≤ a*A+b*B := by
@@ -1553,7 +1553,7 @@ theorem weighted_integrable_of_lintegral (f : V → ℂ)
 -- The same multiplier f is used for every weight and every shell.
 theorem spatial_smooth_from_shells (f : V → ℂ)
     (hm : AEStronglyMeasurable f volume)
-    (shell : ℕ → Measure V) (b : ℕ → ℕ → ℝ≥ 0∞)
+    (shell : ℕ → Measure V) (b : ℕ → ℕ → ℝ≥0∞)
     (hμ : (volume : Measure V) = Measure.sum shell)
     (h : ∀ s n : ℕ, (∫⁻ k, ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ∂(shell n)) ≤ b s n)
     (hb : ∀ s, (∑' n, b s n) ≠ ⊤) :
@@ -1602,8 +1602,8 @@ theorem phase_band_diameter (phi dphi : ℝ → ℝ) (a b c eta m M : ℝ)
 
 -- Actual finite interval union; the covering itself remains an obligation.
 theorem finite_interval_measure (n : ℕ) (S : Set ℝ) (a b : Fin n → ℝ)
-    (L : ℝ≥ 0∞) (hS : S ⊆ ⋃ i, Set.Icc (a i) (b i))
-    (hL : ∀ i, ENNReal.ofReal (b i-a i) ≤ L) : volume S ≤ (n : ℝ≥ 0∞)*L := by
+    (L : ℝ≥0∞) (hS : S ⊆ ⋃ i, Set.Icc (a i) (b i))
+    (hL : ∀ i, ENNReal.ofReal (b i-a i) ≤ L) : volume S ≤ (n : ℝ≥0∞)*L := by
   calc
     volume S ≤ volume (⋃ i, Set.Icc (a i) (b i)) := measure_mono hS
     _ ≤ ∑' i, volume (Set.Icc (a i) (b i)) := measure_iUnion_le _
@@ -1626,7 +1626,7 @@ theorem interaction_derivative {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
 -- splitting good and bad regions. Bounds apply only on their own regions.
 theorem shell_split_pointwise {X : Type*} [MeasurableSpace X]
     (mu : Measure X) (S : Set X) (hS : MeasurableSet S)
-    (f : X → ℝ≥ 0∞) (a b A B : ℝ≥ 0∞)
+    (f : X → ℝ≥0∞) (a b A B : ℝ≥0∞)
     (ha : ∀ x ∈ S, f x ≤ a) (hb : ∀ x ∈ Sᶜ, f x ≤ b)
     (hA : mu S ≤ A) (hB : mu Sᶜ ≤ B) :
     (∫⁻ x, f x ∂mu) ≤ a*A+b*B := by
@@ -1646,7 +1646,7 @@ theorem shell_split_pointwise {X : Type*} [MeasurableSpace X]
 -- and summable majorants are explicitly supplied, not claimed derived.
 theorem weighted_split_shells {X : Type*} [MeasurableSpace X]
     (mu : Measure X) (shell : ℕ → Measure X) (S : ℕ → ℕ → Set X)
-    (f : ℕ → X → ℝ≥ 0∞) (a b A B : ℕ → ℕ → ℝ≥ 0∞)
+    (f : ℕ → X → ℝ≥0∞) (a b A B : ℕ → ℕ → ℝ≥0∞)
     (hmu : mu = Measure.sum shell)
     (hS : ∀ s n, MeasurableSet (S s n))
     (ha : ∀ s n x, x ∈ S s n → f s x ≤ a s n)
@@ -1735,7 +1735,7 @@ variable {V : Type*} [NormedAddCommGroup V] [InnerProductSpace ℝ V]
 theorem spatial_regular_from_split (f : V → ℂ)
     (hm : AEStronglyMeasurable f volume)
     (shell : ℕ → Measure V) (S : ℕ → ℕ → Set V)
-    (a b A B : ℕ → ℕ → ℝ≥ 0∞)
+    (a b A B : ℕ → ℕ → ℝ≥0∞)
     (hmu : (volume : Measure V) = Measure.sum shell)
     (hS : ∀ s n, MeasurableSet (S s n))
     (ha : ∀ s n k, k ∈ S s n → ENNReal.ofReal ((1+‖k‖)^s * ‖f k‖) ≤ a s n)
@@ -2007,13 +2007,13 @@ open scoped NNReal
 -- Banach algebra. The continuous coefficient and its uniform bound are
 -- sufficient on a short interval. No solution is postulated.
 theorem linear_local_exists {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
-    [CompleteSpace E] (A : ℝ → E) (x0 : E) (T : ℝ) (K : ℝ≥ 0)
+    [CompleteSpace E] (A : ℝ → E) (x0 : E) (T : ℝ) (K : ℝ≥0)
     (hT : 0 ≤ T) (hc : Continuous A) (hK : ∀ t ∈ Icc 0 T, ‖A t‖ ≤ K)
     (hshort : (K : ℝ)*(‖x0‖+1)*T ≤ 1) :
     ∃ U : ℝ → E, U 0 = x0 ∧
       ∀ t ∈ Icc 0 T, HasDerivWithinAt U (A t * U t) (Icc 0 T) t := by
   let t0 : Icc (0 : ℝ) T := ⟨0, le_rfl, hT⟩
-  let L : ℝ≥ 0 := K*(‖x0‖₊+1)
+  let L : ℝ≥0 := K*(‖x0‖₊+1)
   have hL : (L : ℝ) = (K : ℝ)*(‖x0‖+1) := by simp [L]
   have hp : IsPicardLindelof (fun t x => A t*x) t0 x0 1 0 L K := by
     constructor
@@ -2158,14 +2158,14 @@ theorem radial_resonance_length (phi dphi : ℝ → ℝ) (K m M a b eta : ℝ)
     obtain ⟨j, hj, hdist⟩ := FHTResonanceConcrete.bounded_centres (phi k) a b eta
       (himage k hk'.1).1 (himage k hk'.1).2 hk'.2
     exact mem_iUnion.mpr ⟨⟨j, hj⟩, hz ⟨j, hj⟩ ⟨hk'.1, hdist⟩⟩
-  have hv : volume S ≤ (J.card : ℝ≥ 0∞)*ENNReal.ofReal (2*D) := by
+  have hv : volume S ≤ (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) := by
     calc
       volume S ≤ volume (⋃ j : J, Icc (z j-D) (z j+D)) := measure_mono hcover
       _ ≤ ∑' j : J, volume (Icc (z j-D) (z j+D)) := measure_iUnion_le _
       _ = _ := by
         simp only [Real.volume_Icc, show ∀ j : J, z j+D-(z j-D) = 2*D from fun j => by ring]
         simp [tsum_fintype]
-  have hr := ENNReal.toReal_mono (show (J.card : ℝ≥ 0∞)*ENNReal.ofReal (2*D) ≠ ⊤ from by finiteness) hv
+  have hr := ENNReal.toReal_mono (show (J.card : ℝ≥0∞)*ENNReal.ofReal (2*D) ≠ ⊤ from by finiteness) hv
   have hr' : volume.real S ≤ (J.card : ℝ)*(2*D) := by
     rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hD)] at hr
     simpa [measureReal_def] using hr
@@ -2302,7 +2302,11 @@ theorem frequency_hasDeriv (g : ℝ → ℝ) (d k : ℝ) (hk : k ≠ 0)
   have hc := hg.comp k hi
   have h := (hasDerivAt_id k).add (hi.mul hc)
   unfold frequency
-  convert h using 1 <;> ring
+  change HasDerivAt (fun u : ℝ => u + u⁻¹ * g u⁻¹)
+    (1 + (-(k^2)⁻¹ * g k⁻¹ + k⁻¹ * (d * -(k^2)⁻¹))) k at h
+  rw [show 1 + (-(k^2)⁻¹ * g k⁻¹ + k⁻¹ * (d * -(k^2)⁻¹)) =
+      1 + (-(k^2)⁻¹)*(g k⁻¹+k⁻¹*d) by ring] at h
+  exact h
 
 -- Bound the derivative error with an explicit inverse-square factor.
 theorem frequency_derivative_bound (g dg : ℝ → ℝ) (k A B : ℝ)
@@ -2523,12 +2527,12 @@ theorem shifted_local_exists [CompleteSpace E] (A : ℝ → E) (s : ℝ)
 
 -- Two-sided local existence at any initial time, with explicit interval radius.
 theorem symmetric_local_exists [CompleteSpace E] (A : ℝ → E) (s : ℝ)
-    (x : E) (r : ℝ) (K : ℝ≥ 0) (hr : 0 < r) (hc : Continuous A)
+    (x : E) (r : ℝ) (K : ℝ≥0) (hr : 0 < r) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (hshort : (K : ℝ)*(‖x‖+1)*r ≤ 1) :
     ∃ U : ℝ → E, U s = x ∧ ∀ t ∈ Ioo (s-r) (s+r),
       HasDerivAt U (A t*U t) t := by
   let t0 : Icc (s-r) (s+r) := ⟨s, by constructor <;> linarith⟩
-  let L : ℝ≥ 0 := K*(‖x‖₊+1)
+  let L : ℝ≥0 := K*(‖x‖₊+1)
   have hL : (L : ℝ) = (K : ℝ)*(‖x‖+1) := by simp [L]
   have hp : IsPicardLindelof (fun t y => A t*y) t0 x 1 0 L K := by
     constructor
@@ -2615,7 +2619,7 @@ open scoped NNReal Topology
 variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E]
 
 -- Uniform local existence: the interval size is independent of the initial value.
-theorem uniform_local [CompleteSpace E] (A : ℝ → E) (K : ℝ≥ 0)
+theorem uniform_local [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
     (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K)
     (r : ℝ) (hr : 0 < r) (hshort : (K : ℝ)*(‖(1:E)‖+1)*(2*r) ≤ 1)
     (s : ℝ) (x : E) :
@@ -2676,7 +2680,7 @@ theorem join_solution (A U V : ℝ → E) (a b c : ℝ)
     exact ⟨hy'.le, hy.2⟩
 
 -- Extend a solution by one uniform step at each end, keeping the old values.
-theorem extend_solution [CompleteSpace E] (A U : ℝ → E) (K : ℝ≥ 0)
+theorem extend_solution [CompleteSpace E] (A U : ℝ → E) (K : ℝ≥0)
     (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K)
     (r a b : ℝ) (hr : 0 < r) (hab : a ≤ b)
     (hshort : (K : ℝ)*(‖(1:E)‖+1)*(2*r) ≤ 1)
@@ -2699,7 +2703,7 @@ theorem extend_solution [CompleteSpace E] (A U : ℝ → E) (K : ℝ≥ 0)
 
 -- A nested sequence of closed intervals covers the real line. This constructs
 -- the global solution rather than assuming global solutions in the hypotheses.
-theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥ 0)
+theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
     (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) (x : E) :
     ∃ U : ℝ → E, U s = x ∧ ∀ t, HasDerivAt U (A t*U t) t := by
   let d : ℝ := (K : ℝ)*(‖(1:E)‖+1)
@@ -2800,14 +2804,14 @@ theorem global_exists [CompleteSpace E] (A : ℝ → E) (K : ℝ≥ 0)
 
 -- The coefficient bound is exactly a global Lipschitz bound in the state.
 omit [NormedAlgebra ℝ E] in
-theorem linear_lipschitz (A : ℝ → E) (K : ℝ≥ 0) (hK : ∀ t, ‖A t‖ ≤ K) (t : ℝ) :
+theorem linear_lipschitz (A : ℝ → E) (K : ℝ≥0) (hK : ∀ t, ‖A t‖ ≤ K) (t : ℝ) :
     LipschitzWith K (fun x : E => A t*x) := by
   apply LipschitzWith.of_dist_le_mul
   intro x y
   simp only [dist_eq_norm, ← mul_sub]
   exact (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (hK t) (norm_nonneg _))
 
-theorem global_unique (A U V : ℝ → E) (K : ℝ≥ 0) (hK : ∀ t, ‖A t‖ ≤ K)
+theorem global_unique (A U V : ℝ → E) (K : ℝ≥0) (hK : ∀ t, ‖A t‖ ≤ K)
     (hU : ∀ t, HasDerivAt U (A t*U t) t)
     (hV : ∀ t, HasDerivAt V (A t*V t) t) (s : ℝ) (h0 : U s = V s) : U = V := by
   apply ODE_solution_unique_univ (v := fun t x => A t*x) (s := fun _ => Set.univ) (K := K) (t₀ := s)
@@ -2819,7 +2823,7 @@ theorem global_unique (A U V : ℝ → E) (K : ℝ≥ 0) (hK : ∀ t, ‖A t‖ 
     exact ⟨hV t, mem_univ _⟩
   · exact h0
 
-theorem global_exists_unique [CompleteSpace E] (A : ℝ → E) (K : ℝ≥ 0)
+theorem global_exists_unique [CompleteSpace E] (A : ℝ → E) (K : ℝ≥0)
     (hc : Continuous A) (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) (x : E) :
     ∃! U : ℝ → E, U s = x ∧ ∀ t, HasDerivAt U (A t*U t) t := by
   obtain ⟨U, hu, hd⟩ := global_exists A K hc hK s x
@@ -2842,20 +2846,20 @@ open scoped NNReal
 variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E] [CompleteSpace E]
 
 -- Choose the uniquely determined fundamental solution for every initial time.
-def flow (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
+def flow (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) : E :=
   Classical.choose (FHTContinuation.global_exists A K hc hK s (1:E)) t
 
-theorem flow_initial (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
+theorem flow_initial (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (s : ℝ) : flow A K hc hK s s = 1 :=
   (Classical.choose_spec (FHTContinuation.global_exists A K hc hK s (1:E))).1
 
-theorem flow_derivative (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
+theorem flow_derivative (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) :
     HasDerivAt (fun u => flow A K hc hK u s) (A t * flow A K hc hK t s) t :=
   (Classical.choose_spec (FHTContinuation.global_exists A K hc hK s (1:E))).2 t
 
-theorem flow_composition (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
+theorem flow_composition (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (t r s : ℝ) :
     flow A K hc hK t r * flow A K hc hK r s = flow A K hc hK t s := by
   have h := FHTContinuation.global_unique A
@@ -2869,12 +2873,12 @@ theorem flow_composition (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
       rw [flow_initial, one_mul])
   exact congrFun h t
 
-theorem flow_inverse (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
+theorem flow_inverse (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (t s : ℝ) :
     flow A K hc hK t s * flow A K hc hK s t = 1 := by
   rw [flow_composition, flow_initial]
 
-theorem flow_periodic (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
+theorem flow_periodic (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t) (t s : ℝ) :
     flow A K hc hK (t+T) (s+T) = flow A K hc hK t s := by
   have hd : ∀ u, HasDerivAt (fun v => flow A K hc hK (v+T) (s+T))
@@ -2889,7 +2893,7 @@ theorem flow_periodic (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
       rw [flow_initial, flow_initial])
   exact congrFun he t
 
-theorem flow_monodromy (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
+theorem flow_monodromy (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t) (t : ℝ) :
     flow A K hc hK (t+T) 0 = flow A K hc hK t 0 * flow A K hc hK T 0 := by
   have h := flow_periodic A K hc hK T hp t 0
@@ -2981,13 +2985,13 @@ theorem terminating_bloch (k : ℝ) (M : ℝ → ℝ)
   have hlong := horner_longitudinal k (M t) (fun j => dZ j t) (fun j => dX j t)
     n (hz0 t) (fun j => hl j t)
   refine ⟨?_, ?_, ?_⟩
-  · convert ha.const_mul k using 1 <;> ring
+  · convert ha.const_mul k using 1 ; ring
   · have he : -(horner k (fun j => ddX j t) n)/2 =
         2*k*(k*horner k (fun j => X j t) n)-2*M t*horner k (fun j => Z j t) (n+1) := by
       linear_combination -2*hrec
     simpa only [he, Pi.neg_def] using hb.neg.div_const 2
   · rw [hlong] at hc
-    convert hc using 1 <;> ring
+    convert hc using 1 ; ring
 
 -- The invariant is a genuine constant of motion, not just a pointwise identity.
 theorem bloch_norm_constant (k : ℝ) (M x y z : ℝ → ℝ)
@@ -3036,7 +3040,7 @@ variable {E : Type*} [NormedRing E] [NormedAlgebra ℝ E] [CompleteSpace E]
 
 -- Commutation with the actual one-period flow suffices for the periodic
 -- two-time covariance. No separate monodromy law is assumed.
-theorem flow_covariance_periodic (A : ℝ → E) (K : ℝ≥ 0) (hc : Continuous A)
+theorem flow_covariance_periodic (A : ℝ → E) (K : ℝ≥0) (hc : Continuous A)
     (hK : ∀ t, ‖A t‖ ≤ K) (T : ℝ) (hp : ∀ t, A (t+T) = A t)
     (P : E) (hP : FHTGlobalFlow.flow A K hc hK T 0 * P =
       P * FHTGlobalFlow.flow A K hc hK T 0) (t s : ℝ) :
@@ -3299,24 +3303,24 @@ theorem generator_trace_zero (k m : ℝ) : generator k m 0 0 + generator k m 1 1
 
 -- Instantiation of the actual global existence theorem, with an explicit
 -- uniform coefficient bound supplied by the bounded mass hypothesis.
-def evolution (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+def evolution (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) : Mat :=
   FHTGlobalFlow.flow (fun t => generator k (M t)) K hc hK t s
 
-theorem evolution_ode (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_ode (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     HasDerivAt (fun u => evolution k M K hc hK u s)
       (generator k (M t)*evolution k M K hc hK t s) t :=
   FHTGlobalFlow.flow_derivative _ K hc hK t s
 
-theorem evolution_initial (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_initial (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (s : ℝ) :
     evolution k M K hc hK s s = 1 := FHTGlobalFlow.flow_initial _ K hc hK s
 
-theorem evolution_unitary (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_unitary (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     star (evolution k M K hc hK t s)*evolution k M K hc hK t s = 1 := by
@@ -3488,14 +3492,14 @@ def entryCLM (i j : Fin 2) : Mat →L[ℝ] ℂ :=
       map_add' := by intros; rfl
       map_smul' := by intros; rfl }
 
-theorem evolution_entry_derivative (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_entry_derivative (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) (i j : Fin 2) :
     HasDerivAt (fun u => evolution k M K hc hK u s i j)
       ((generator k (M t)*evolution k M K hc hK t s) i j) t := by
   exact (entryCLM i j).hasFDerivAt.comp_hasDerivAt t (evolution_ode k M K hc hK t s)
 
-theorem evolution_det_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_det_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     evolution k M K hc hK t s 0 0 * evolution k M K hc hK t s 1 1 -
@@ -3524,7 +3528,7 @@ theorem evolution_det_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
   have he := determinant_constant _ _ _ _ k M ha hb hcc hd t s
   simpa [U, evolution_initial, Matrix.one_apply] using he
 
-theorem evolution_mono_coordinates (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_mono_coordinates (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     ∃ a x y z : ℝ, evolution k M K hc hK t s = FHTProjector.mono a x y z := by
@@ -3533,7 +3537,7 @@ theorem evolution_mono_coordinates (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     (evolution_unitary k M K hc hK t s) (evolution_det_one k M K hc hK t s)
   exact ⟨_, _, _, _, mono_from_entries U hd hb⟩
 
-theorem evolution_selected_projection (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_selected_projection (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (T qx qy qz : ℝ)
     (hq : qx^2+qy^2+qz^2=1) :
@@ -3562,7 +3566,7 @@ theorem unitary_norm_one (U : Mat) (h : star U * U = 1) : ‖U‖ = 1 := by
   rw [h, norm_one] at hh
   nlinarith [norm_nonneg U]
 
-theorem evolution_norm_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_norm_one (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     ‖evolution k M K hc hK t s‖ = 1 :=
@@ -3597,7 +3601,7 @@ theorem unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
     intro r
     have hh : HasDerivAt (fun u => star (U u)) (-(star (U r)*A r)) r := by
       simpa only [star_mul, hsk, mul_neg] using (hU r).star
-    convert hh.mul (hV r) using 1 <;> dsimp [R, X] <;> noncomm_ring
+    convert hh.mul (hV r) using 1 ; dsimp [R, X] ; noncomm_ring
   have huc : Continuous U := continuous_iff_continuousAt.mpr (fun r => (hU r).continuousAt)
   have hvc : Continuous V := continuous_iff_continuousAt.mpr (fun r => (hV r).continuousAt)
   have hRc : Continuous R := (huc.star.mul (hB.sub hA)).mul hvc
@@ -3623,7 +3627,7 @@ theorem unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
     _ ≤ ‖U t‖*‖X t-X s‖ := norm_mul_le _ _
     _ ≤ C*(t-s) := by rw [unitary_norm_one _ (hu t), one_mul]; exact he
 
-theorem evolution_star_inverse (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
+theorem evolution_star_inverse (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t s : ℝ) :
     star (evolution k M K hc hK t s) = evolution k M K hc hK s t := by
@@ -3635,7 +3639,7 @@ theorem evolution_star_inverse (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥ 0)
     _ = (star (evolution k M K hc hK t s)*evolution k M K hc hK t s)*evolution k M K hc hK s t := by rw [mul_assoc]
     _ = evolution k M K hc hK s t := by rw [evolution_unitary, one_mul]
 
-theorem momentum_stability (k l : ℝ) (M : ℝ → ℝ) (K L : ℝ≥ 0)
+theorem momentum_stability (k l : ℝ) (M : ℝ → ℝ) (K L : ℝ≥0)
     (hc : Continuous (fun t => generator k (M t)))
     (hd : Continuous (fun t => generator l (M t)))
     (hK : ∀ t, ‖generator k (M t)‖ ≤ K)
@@ -3658,7 +3662,7 @@ theorem momentum_stability (k l : ℝ) (M : ℝ → ℝ) (K L : ℝ≥ 0)
     exact le_of_eq (generator_difference_bound l k (M r))
 
 -- For arbitrary choices of coefficient bounds the monodromy is Lipschitz.
-theorem momentum_lipschitz (M : ℝ → ℝ) (K : ℝ → ℝ≥ 0)
+theorem momentum_lipschitz (M : ℝ → ℝ) (K : ℝ → ℝ≥0)
     (hc : ∀ k : ℝ, Continuous (fun t => generator k (M t)))
     (hK : ∀ k t, ‖generator k (M t)‖ ≤ K k) (T : ℝ) (hT : 0 ≤ T) :
     LipschitzWith ⟨‖generator 1 0‖*T, mul_nonneg (norm_nonneg _) hT⟩
@@ -3667,7 +3671,7 @@ theorem momentum_lipschitz (M : ℝ → ℝ) (K : ℝ → ℝ≥ 0)
   intro l k
   have h := momentum_stability k l M (K k) (K l) (hc k) (hc l) (hK k) (hK l) 0 T hT
   simp only [dist_eq_norm]
-  change _ ≤ |l-k| * (‖generator 1 0‖*T)
+  change _ ≤ (‖generator 1 0‖*T) * ‖l-k‖
   simpa only [Real.norm_eq_abs, sub_zero, mul_assoc, mul_comm, mul_left_comm] using h
 
 end FHTDiracFlow
@@ -3838,7 +3842,7 @@ theorem generator_continuous (k : ℝ) (M : ℝ → ℝ) (hc : Continuous M) :
 
 theorem periodic_generator_bound (k : ℝ) (M : ℝ → ℝ) (T : ℝ) (hT : T ≠ 0)
     (hc : Continuous M) (hp : Function.Periodic M T) :
-    ∃ K : ℝ≥ 0, ∀ t, ‖generator k (M t)‖ ≤ K := by
+    ∃ K : ℝ≥0, ∀ t, ‖generator k (M t)‖ ≤ K := by
   have hp' : Function.Periodic (fun t => generator k (M t)) T := by
     intro t
     change generator k (M (t+T)) = generator k (M t)
@@ -4644,8 +4648,8 @@ theorem normalized_limit (P Q R : ℝ[X]) (hR : R.Monic)
   let a := fun k : ℝ => P.eval k / R.eval k
   let b := fun k : ℝ => Q.eval k / R.eval k
   let d := fun k : ℝ => radius (a k) (b k) 1
-  have ha : Tendsto a atTop (𝓝 0) := Polynomial.div_tendsto_atTop_zero_of_degree_lt P R hp
-  have hb : Tendsto b atTop (𝓝 0) := Polynomial.div_tendsto_atTop_zero_of_degree_lt Q R hq
+  have ha : Tendsto a atTop (𝓝 0) := Polynomial.div_tendsto_atTop_zero_of_degree_lt hp
+  have hb : Tendsto b atTop (𝓝 0) := Polynomial.div_tendsto_atTop_zero_of_degree_lt hq
   have hd : Tendsto d atTop (𝓝 1) := by
     have hsum : Tendsto (fun k => (a k)^2+(b k)^2+(1:ℝ)^2) atTop (𝓝 ((0:ℝ)^2+0^2+1^2)) :=
       ((ha.pow 2).add (hb.pow 2)).add tendsto_const_nhds
@@ -4791,7 +4795,7 @@ theorem physical_flow_certificate (M : ℝ → ℝ) (T : ℝ) (hT : 0 < T)
       intro l k
       have hh := momentum_stability k l M (K k) (K l) (h k) (h l) (hK k) (hK l) s t hst
       simp only [dist_eq_norm]
-      change _ ≤ |l-k| * (‖generator 1 0‖*(t-s))
+      change _ ≤ (‖generator 1 0‖*(t-s)) * ‖l-k‖
       simpa only [U,Real.norm_eq_abs,mul_assoc,mul_comm,mul_left_comm] using hh
     exact hl.continuous
   refine ⟨{
@@ -5571,7 +5575,7 @@ theorem dot_derivative (a b : Coeff) (t : ℝ)
   have h2 := ((ha.2.1.differentiable (by simp) t).hasDerivAt.mul ((hb.2.1.differentiable (by simp) t).hasDerivAt))
   have h3 := ((ha.2.2.differentiable (by simp) t).hasDerivAt.mul ((hb.2.2.differentiable (by simp) t).hasDerivAt))
   unfold dot dotD
-  convert (h1.add h2).add h3 using 1 <;> ring
+  convert (h1.add h2).add h3 using 1 ; ring
 
 theorem normCoeff_derivative (M : ℝ → ℝ) (hM : Smooth M) (j : ℕ) (t : ℝ) :
     (∑ i ∈ Finset.range (j+1), dotD (coeff M i) (coeff M (j-i)) t) = 0 := by
@@ -5856,7 +5860,7 @@ theorem raw_continuous (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
 -- Uniform high-momentum nonvanishing on any compact time interval follows
 -- from a bounded coefficient polynomial (not a pointwise limiting argument).
 theorem uniform_longitudinal (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
-    ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧ ∀ z ∈ Icc 0 ε, ∀ t ∈ Icc a b, (1/2:ℝ) ≤ sz M n z t := by
+    ∃ ε : ℝ, 0<ε ∧ ε≤ 1 ∧ ∀ z ∈ Icc 0 ε, ∀ t ∈ Icc a b, (1/2:ℝ) ≤ (sz M n z t) := by
   have hc := series_continuous (fun j => cz M (j+1)) (fun j => (smooth_coeff M hM (j+1)).2.2.continuous) n
   have hcompact : IsCompact (Icc (0:ℝ) 1 ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
   obtain ⟨C,hC⟩ := hcompact.exists_bound_of_continuousOn hc.continuousOn
@@ -5890,9 +5894,9 @@ def nx (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sx M n z t/rad M n z t
 def ny (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sy M n z t/rad M n z t
 def nz (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) := sz M n z t/rad M n z t
 
-theorem radius_lower (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) (h : (1/2:ℝ) ≤ sz M n z t) : (1/2:ℝ) ≤ rad M n z t := by
+theorem radius_lower (M : ℝ → ℝ) (n : ℕ) (z t : ℝ) (h : (1/2:ℝ) ≤ (sz M n z t)) : (1/2:ℝ) ≤ (rad M n z t) := by
   have hh : (1/2:ℝ)^2 ≤ (sx M n z t)^2+(sy M n z t)^2+(sz M n z t)^2 := by
-    nlinarith [sq_nonneg (sx M n z t),sq_nonneg (sy M n z t),mul_nonneg (sub_nonneg.mpr h) (show 0≤ sz M n z t+1/2 by linarith)]
+    nlinarith [sq_nonneg (sx M n z t),sq_nonneg (sy M n z t),mul_nonneg (sub_nonneg.mpr h) (show 0≤ (sz M n z t+1/2) by linarith)]
   have hroot := Real.sqrt_le_sqrt hh
   rw [Real.sqrt_sq_eq_abs,abs_of_nonneg (by norm_num : 0≤ (1/2:ℝ))] at hroot
   exact hroot
@@ -5958,7 +5962,7 @@ theorem normalized_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : �
   · unfold nx ny gx
     convert hx.div hd hr0 using 1 ; field_simp [hr0] ; ring
   · unfold nx ny nz gy
-    convert hy.div hd hr0 using 1 ; field_simp [hr0] <;> ring
+    convert hy.div hd hr0 using 1 ; field_simp [hr0] ; ring
   · unfold ny nz gz
     convert hz.div hd hr0 using 1 <;> field_simp [hr0] <;> ring
 
@@ -6395,7 +6399,7 @@ theorem periodic_mass_bound (M : ℝ → ℝ) (T : ℝ) (hT : T≠0)
   exact le_trans (by simpa [Metric.mem_closedBall,dist_zero_right,Real.norm_eq_abs] using he) (le_max_left _ _)
 
 theorem bounded_generator (M : ℝ → ℝ) (B : ℝ) (hB : 0≤ B) (hb : ∀ t, |M t|≤ B) (k : ℝ) :
-    ∃ K : ℝ≥ 0, ∀ t, ‖generator k (M t)‖≤ K := by
+    ∃ K : ℝ≥0, ∀ t, ‖generator k (M t)‖≤ K := by
   refine ⟨⟨(abs k) * ‖generator 1 0‖+B*‖generator 0 1‖,by positivity⟩,?_⟩
   intro t
   rw [generator_linear]
@@ -9566,7 +9570,7 @@ theorem concrete_good_shell {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
 
 -- Actual lower integral on a measurable set, with an on-set bound only.
 theorem set_lintegral_bound {X : Type*} [MeasurableSpace X] (μ : Measure X)
-    (f : X → ℝ≥ 0∞) (S : Set X) (hS : MeasurableSet S) (C A : ℝ≥ 0∞)
+    (f : X → ℝ≥0∞) (S : Set X) (hS : MeasurableSet S) (C A : ℝ≥0∞)
     (hf : ∀ x∈S, f x≤ C) (hA : μ S≤ A) : (∫⁻ x in S, f x ∂μ)≤ C*A := by
   calc
     _ ≤ ∫⁻ _x in S, C ∂μ := lintegral_mono_ae ((ae_restrict_mem hS).mono fun x hx => hf x hx)
@@ -12323,7 +12327,7 @@ theorem eta_bounds (a : ℝ) (ha : 0 < a) (p j : ℕ) :
 theorem shell_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hT : 0 < T) (n : ℕ) (a : ℝ) (ha : 0 < a) (θ : Shift) : ∃ K D : ℝ,
     1≤ K ∧ 0≤ D ∧ ∀ p j : ℕ, (volume : Measure ℝ) (shellBad M T n a K θ p j) ≤
-      (Fintype.card (Cube j) : ℝ≥ 0∞)*ENNReal.ofReal (D*eta a p j) := by
+      (Fintype.card (Cube j) : ℝ≥0∞)*ENNReal.ofReal (D*eta a p j) := by
   obtain ⟨K,D,hK,hD,h⟩ := uniform_length_volume G hT n a ha
   refine ⟨K,D,hK,hD,?_⟩
   intro p j
@@ -12383,7 +12387,7 @@ theorem shell_limsup_null {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate
   apply FHTAnalytic.null_limsup volume _ (fun j => ENNReal.ofReal (C*(((2:ℝ)^j)⁻¹)^2))
   · intro j
     apply (h p j).trans
-    have hcard : ENNReal.ofReal (Fintype.card (Cube j) : ℝ) = (Fintype.card (Cube j) : ℝ≥ 0∞) := by simp
+    have hcard : ENNReal.ofReal (Fintype.card (Cube j) : ℝ) = (Fintype.card (Cube j) : ℝ≥0∞) := by simp
     rw [← hcard, ← ENNReal.ofReal_mul (by positivity : 0≤ (Fintype.card (Cube j) : ℝ))]
     exact ENNReal.ofReal_le_ofReal (dyadic_majorant a D ha hD p hp j)
   · simpa only [one_mul] using (dyadic_summable 1 C (by norm_num)).tsum_ofReal_ne_top
