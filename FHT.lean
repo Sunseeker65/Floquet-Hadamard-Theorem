@@ -7464,7 +7464,9 @@ theorem numerator_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
     unfold numeratorRate
     rw [numerator_affine,show 1+(dz-1)=dz by ring]
   rw [he]
-  simpa only [zero_add, Pi.add_apply, Pi.smul_apply] using h
+  convert h using 1
+  · rfl
+  · simp only [zero_add]
 
 set_option backward.isDefEq.respectTransparency false in
 theorem explicit_frame_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
@@ -7477,7 +7479,10 @@ theorem explicit_frame_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
   have h := ((hasDerivAt_const t (2:ℝ)).mul ((hasDerivAt_const t (1:ℝ)).add hz)).sqrt (ne_of_gt hp)
   have hs : DifferentiableAt ℝ (fun u => (Real.sqrt (2*(1+z u)))⁻¹) t := (h.inv hd).differentiableAt
   have hn := numerator_derivative x y z dx dy dz t hx hy hz
-  simpa only [Pi.add_apply, Pi.mul_apply, Function.comp_def, frame,frameRate,Pi.smul_apply,add_comm] using hs.hasDerivAt.smul hn
+  have hd' := hs.hasDerivAt.smul hn
+  convert hd' using 1
+  · rfl
+  · simp only [frame,frameRate,add_comm]
 
 -- The diagonal coefficient is exactly the one in V3, including the
 -- connection term. The derivative of the real normalization scalar drops
@@ -8248,10 +8253,14 @@ theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T :
     have hdy' := hy'.sub hY'
     have hdx'' : HasDerivAt (fun t => (x-X) (p.1,t))
         (-2*k*y p-(-2*k*Y p+p.1^N*rx p)) p.2 := by
-      simpa only [k,inv_inv,X,Y,Z,x0,y0,z0,radiusOf,rad,nx,ny,nz,rx,ry,Pi.sub_apply,Prod.eta] using hdx'
+      convert hdx' using 1
+      · funext t; rfl
+      · simp only [k,inv_inv,X,Y,Z,x0,y0,z0,radiusOf,rad,nx,ny,nz,rx,ry,Prod.eta]
     have hdy'' : HasDerivAt (fun t => (y-Y) (p.1,t))
         (2*k*x p-2*M p.2*z p-(2*k*X p-2*M p.2*Z p+p.1^N*ry p)) p.2 := by
-      simpa only [k,inv_inv,X,Y,Z,x0,y0,z0,radiusOf,rad,nx,ny,nz,rx,ry,Pi.sub_apply,Prod.eta] using hdy'
+      convert hdy' using 1
+      · funext t; rfl
+      · simp only [k,inv_inv,X,Y,Z,x0,y0,z0,radiusOf,rad,nx,ny,nz,rx,ry,Prod.eta]
     have e1 := hdx.unique hdx''
     have e2 := hdy.unique hdy''
     exact ⟨by rw [e1] <;> (dsimp [k]; ring),by rw [e2] <;> (dsimp [k]; ring)⟩
@@ -9902,9 +9911,7 @@ theorem continuum_real_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   have hp : Measurable (selected G) := G.selection.measurable_choice
   have hq : Measurable (reference G) := G.reference_continuity.measurable
   have hw : Continuous (fun x : V => (1+‖x‖)^s) := by
-    apply Continuous.rpow_const (continuous_const.add continuous_norm)
-    intro x
-    exact Or.inl (by positivity)
+    exact (continuous_const.add continuous_norm).rpow_const (fun x => Or.inl (by linarith [norm_nonneg x]))
   apply (continuum_all_weights G hT n).mono' (hw.measurable.mul ((hp.sub hq).norm.comp measurable_norm)).aestronglyMeasurable
   filter_upwards with x
   change ‖(1+‖x‖)^s*‖selected G ‖x‖-reference G ‖x‖‖‖ ≤ weightedError G n x
@@ -10029,9 +10036,11 @@ theorem jet_derivative (M : ℝ → ℝ) (hM : Smooth M) (k : ℝ) (j : ℕ) (t 
     have he : jetEval M k 0 = (fun u => k • generator 1 0 + M u • generator 0 1) :=
       funext (fun u => generator_linear k (M u))
     rw [he]
-    simpa only [Pi.add_apply, Pi.mul_apply, Function.comp_def, jetEval,massJet,zero_add] using
-      (hasDerivAt_const t (k • generator 1 0)).add
-        (((hM.differentiable (by simp) t).hasDerivAt).smul_const (generator 0 1))
+    have hd := (hasDerivAt_const t (k • generator 1 0)).add
+      (((hM.differentiable (by simp) t).hasDerivAt).smul_const (generator 0 1))
+    convert hd using 1
+    · rfl
+    · simp only [jetEval,massJet,zero_add]
   | succ j =>
     exact ((massJet_smooth M hM (j+1)).differentiable (by simp) t).hasDerivAt.smul_const (generator 0 1)
 
@@ -10319,8 +10328,10 @@ theorem mixed_time_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate 
     (hM : Smooth M) (r q : ℕ) (t s k : ℝ) :
     HasDerivAt (fun u => mixedAmplitude G r q t u k) (mixedAmplitude G r (q+1) t s k) s := by
   have h := (differentiated_propagator_step hM G.selection.flow k 0 q s).star
-  simpa only [Pi.add_apply, Pi.mul_apply, Function.comp_def, mixedAmplitude,zero_mul,zero_add] using
-    (hasDerivAt_const s ((B M k r t * G.selection.flow.U k t 0) * (selected G k-reference G k))).mul h
+  have hd := (hasDerivAt_const s ((B M k r t * G.selection.flow.U k t 0) * (selected G k-reference G k))).mul h
+  convert hd using 1
+  · rfl
+  · simp only [mixedAmplitude,zero_mul,zero_add]
 
 -- Both orders of differentiation are proved through actual one-variable
 -- derivative identities. No differentiability in momentum is required.
@@ -10693,6 +10704,7 @@ theorem integrand_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate 
       (∑ a : Fin 5, lift a (nextIntegrand G r q w i j a x k)) x := by
   have h := ((phase_fderiv k x).const_mul (w.f k)).mul (mixed_entry_fderiv G hM r q i j k x)
   convert h using 1
+  · rfl
   ext v
   simp only [smul_apply, add_apply,
     sum_apply, lift_apply, smul_eq_mul]
@@ -10851,7 +10863,10 @@ theorem length_derivative (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (c l : ℝ)
   have hi := (hasDerivAt_inv hl).const_mul c
   have hh := (h.hasDerivAt.comp l hi).neg
   have he : (l^2)⁻¹ = l⁻¹^2 := by field_simp [hl]
-  convert hh using 1 <;> (simp only [lengthDerivative,momentum,he] <;> ring)
+  convert hh using 1
+  · rfl
+  · simp only [lengthDerivative,momentum,he]
+    ring
 
 theorem length_derivative_bounds (M : ℝ → ℝ) (T : ℝ) (n : ℕ) (a c l : ℝ)
     (ha : 0<a) (hc : 0<c) (hT : 0<T) (hl : l ∈ Icc a (2*a))
@@ -11857,7 +11872,7 @@ theorem physicalDifference_sum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   rw [Finset.smul_sum]
   apply Finset.sum_congr rfl
   intro u _
-  rw [integral_finsetSum _ (fun v _ => integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v (pullback p)),Finset.smul_sum] <;> rfl
+  rw [integral_finsetSum _ (fun v _ => integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v (pullback p)),Finset.smul_sum]; rfl
 
 theorem physicalDifference_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) :
@@ -11971,7 +11986,10 @@ theorem covariance_ode_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
       (generator M x y z t*fullCovariance G x y z t s) t := by
   have h := (fullU_ode G x y z t 0).mul (hasDerivAt_const t (fullP G x y z))
   have h' := h.mul (hasDerivAt_const t (star (fullU G x y z s 0)))
-  simpa only [Pi.add_apply, Pi.mul_apply, Function.comp_def, fullCovariance,generator,mul_zero,zero_add,add_zero,mul_assoc] using h'
+  convert h' using 1
+  · funext u
+    simp only [Pi.mul_apply,fullCovariance,mul_assoc]
+  · simp only [fullCovariance,generator,mul_zero,zero_add,add_zero,mul_assoc]
 
 theorem covariance_ode_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
     HasDerivAt (fun u => fullCovariance G x y z t u)
@@ -12375,6 +12393,8 @@ theorem shell_measure {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T
     _ ≤ ∑' _ : Cube j, ENNReal.ofReal (D*eta a p j) := by
       apply tsum_le_tsum
       intro u
+      change volume (if K < modeC θ (cubeMode j u) ∧ (2:ℝ)^j ≤ modeC θ (cubeMode j u)
+        then badLength M T n a (modeC θ (cubeMode j u)) (eta a p j) else ∅) ≤ ENNReal.ofReal (D*eta a p j)
       split_ifs with hu
       · exact h _ hu.1 _ (eta_bounds a ha p j).1 (eta_bounds a ha p j).2.1
       · simp
@@ -13041,6 +13061,7 @@ theorem term_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T �
       (∑ a : Fin 5, lift a (nextTerm G θ l hl r q w i j a x m)) x := by
   have h := ((phase_fderiv (sampleVector θ l m) x).const_mul (w.f m)).mul (mixed_entry_fderiv G hM r q i j (sampleVector θ l m) x)
   convert h using 1
+  · rfl
   ext v
   simp only [smul_apply,add_apply,
     sum_apply,lift_apply,smul_eq_mul]
@@ -13125,10 +13146,7 @@ theorem countKernel_eq_tsum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
     countKernel G θ l r q w i j x = ∑' m : Mode, term G θ l r q w i j x m := by
   unfold countKernel
   have hi := term_integrable G θ hθ l hl hR hM hT hp r q w i j x
-  first
-  | exact integral_countable hi
-  | rw [integral_countable hi]; simp
-  | exact?
+  rw [integral_countable hi]
 
 theorem joint_series_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
@@ -13195,12 +13213,15 @@ theorem physicalCount_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
     ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (physicalCountKernel G θ l i j) := by
   rw [show physicalCountKernel G θ l i j = fun x => (l⁻¹^3 : ℝ) • ∑ u : Fin 2, ∑ v : Fin 2,
       countKernel G θ l 0 0 (spinWeight θ l i j u v) u v x from funext (physicalCount_sum G θ hθ l hl hR hM hT hp i j)]
-  apply contDiff_const.smul
-  apply ContDiff.sum
-  intro u _
-  apply ContDiff.sum
-  intro v _
-  exact joint_count_smooth G θ hθ l hl hR hM hT hp u v 0 0 (spinWeight θ l i j u v)
+  have hc : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun _ : X => (l⁻¹^3 : ℝ)) := contDiff_const
+  have hs : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : X => ∑ u : Fin 2, ∑ v : Fin 2,
+      countKernel G θ l 0 0 (spinWeight θ l i j u v) u v x) := by
+    apply ContDiff.sum
+    intro u _
+    apply ContDiff.sum
+    intro v _
+    exact joint_count_smooth G θ hθ l hl hR hM hT hp u v 0 0 (spinWeight θ l i j u v)
+  exact hc.smul hs
 
 theorem physicalCount_eq_tsum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
@@ -13208,10 +13229,7 @@ theorem physicalCount_eq_tsum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifi
     physicalCountKernel G θ l i j x = (l⁻¹^3 : ℝ) • ∑' m : Mode, physicalTerm G θ l i j x m := by
   unfold physicalCountKernel
   have hi := physicalTerm_integrable G θ hθ l hl hR hM hT hp i j x
-  first
-  | exact integral_countable hi
-  | rw [integral_countable hi]; simp
-  | exact?
+  rw [integral_countable hi]
 
 theorem physicalSeries_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
@@ -13313,8 +13331,8 @@ theorem representative_measurable : Measurable representative := by
 theorem representative_box (x : Torus) : representative x ∈ Icc (0:Z) 1 := by
   constructor <;> intro i
   · exact (AddCircle.measurableEquivIoc (1:ℝ) 0 (x i)).property.1.le
-  · change representative x i ≤ (1:ℝ)
-    exact (AddCircle.measurableEquivIoc (1:ℝ) 0 (x i)).property.2
+  · change (↑(AddCircle.measurableEquivIoc (1:ℝ) 0 (x i)) : ℝ) ≤ (1:ℝ)
+    simpa only [zero_add] using (AddCircle.measurableEquivIoc (1:ℝ) 0 (x i)).property.2
 
 -- Actual product of the normalized Haar probability measures, not an
 -- abstract coefficient functional or a measure introduced as a hypothesis.
@@ -13498,7 +13516,7 @@ theorem gaugedKernel_series {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
   rw [physicalCount_eq_tsum G θ hθ l hl hR hM hT hp]
   simp only [Complex.real_smul]
   rw [mul_left_comm (twist θ (p.2.2-p.1.2)),← tsum_mul_left]
-  congr 1
+  apply congrArg (fun z : ℂ => ((l⁻¹^3 : ℝ) : ℂ) * z)
   apply tsum_congr
   intro m
   unfold physicalTerm FHTNKernel.physicalIntegrand
@@ -13740,8 +13758,10 @@ def D (j : Fin 3) (f : Torus → ℂ) (x : Torus) : ℂ :=
 theorem D_lift (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) (z : Z) :
     D j f (q z)=fderiv ℝ (fun w : Z => f (q w)) z (axis j) := by
   have ht : HasDerivAt (fun t : ℝ => z+t • axis j) (axis j) 0 := by
-    simpa only [zero_add, one_smul, id_eq, Pi.add_apply] using
-      ((hasDerivAt_const (0:ℝ) z).add ((hasDerivAt_id (0:ℝ)).smul_const (axis j)))
+    have hd := (hasDerivAt_const (0:ℝ) z).add ((hasDerivAt_id (0:ℝ)).smul_const (axis j))
+    convert hd using 1
+    · rfl
+    · simp only [zero_add,one_smul]
   have hfz : HasFDerivAt (fun w : Z => f (q w)) (fderiv ℝ (fun w : Z => f (q w)) z) (z+(0:ℝ) • axis j) := by
     rw [zero_smul,add_zero]
     exact (hf.differentiable (by simp) z).hasFDerivAt
@@ -13753,19 +13773,23 @@ theorem D_lift (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) (z : Z) :
   rw [he]
   exact h.deriv
 
-set_option maxHeartbeats 2000000 in
 theorem D_smooth (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) : SmoothLift (D j f) := by
   unfold SmoothLift
   simp only [D_lift j hf]
-  exact (hf.contDiff_fderiv_apply (by simp)).comp (contDiff_id.prodMk contDiff_const)
+  have hd : ContDiff ℝ SmoothOrder (fun z : Z => fderiv ℝ (fun w : Z => f (q w)) z) :=
+    hf.contDiff_fderiv (by simp)
+  have ha : ContDiff ℝ SmoothOrder (fun _ : Z => axis j) := contDiff_const
+  exact hd.clm_apply ha
 
 theorem D_translate (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) (x : Torus) (t : ℝ) :
     HasDerivAt (fun u : ℝ => f (x+q (u • axis j))) (D j f (x+q (t • axis j))) t := by
   let z := representative x
   have hz : q z=x := q_representative x
   have ht : HasDerivAt (fun u : ℝ => z+u • axis j) (axis j) t := by
-    simpa only [zero_add, one_smul, id_eq, Pi.add_apply] using
-      ((hasDerivAt_const t z).add ((hasDerivAt_id t).smul_const (axis j)))
+    have hd := (hasDerivAt_const t z).add ((hasDerivAt_id t).smul_const (axis j))
+    convert hd using 1
+    · rfl
+    · simp only [zero_add,one_smul]
   have h := (hf.differentiable (by simp) (z+t • axis j)).hasFDerivAt.comp_hasDerivAt t ht
   have he : (fun u : ℝ => f (x+q (u • axis j))) = (fun u : ℝ => f (q (z+u • axis j))) := by
     funext u
@@ -13836,7 +13860,10 @@ theorem D_char (m : Mode) (j : Fin 3) (x : Torus) :
 theorem D_mul (j : Fin 3) {f g : Torus → ℂ} (hf : SmoothLift f) (hg : SmoothLift g) (x : Torus) :
     D j (fun y => f y*g y) x=D j f x*g x+f x*D j g x := by
   have h := (D_at_zero j hf x).mul (D_at_zero j hg x)
-  exact (by simpa only [D,zero_smul,q_zero,add_zero] using h.deriv)
+  unfold D
+  convert h.deriv using 1
+  · rfl
+  · simp only [zero_smul,q_zero,add_zero]
 
 def coefficient (f : Torus → ℂ) (m : Mode) : ℂ :=
   ∫ x : Torus, torusChar (-m) x*f x ∂haar
@@ -14129,7 +14156,10 @@ theorem rapid_to_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M
     rw [hc,one_smul]
     simp only [a,zeroCoefficient]
   rw [he]
-  exact contDiff_const.smul (by simpa only [Function.comp_apply,q_zero] using hh)
+  have hc : ContDiff ℝ SmoothOrder (fun z : Z => (l^3 : ℝ)) := contDiff_const
+  have hd : ContDiff ℝ SmoothOrder (fun z : Z => descendedKernel G θ l i j ((0,q z),(0,0))) := by
+    simpa only [Function.comp_apply,q_zero] using hh
+  exact hc.smul hd
 
 def unit4 (i j : S) : Mat4 := fun a b => if a=i ∧ b=j then 1 else 0
 
@@ -14245,7 +14275,7 @@ theorem rank_trace (A : Mat4) (hA : A*A=A) : (A.rank : ℂ)=Matrix.trace A := by
     apply Matrix.ext
     intro i j
     rw [LinearMap.toMatrix'_apply]
-    simp [Matrix.mulVecLin, Matrix.mulVec, dotProduct, Pi.single, mul_ite]
+    simp [Matrix.mulVecLin, Matrix.mulVec, dotProduct, Pi.single, Function.update_apply]
   rw [hm] at ht
   exact ht.symm
 
@@ -14910,14 +14940,14 @@ theorem quotient_transition (θ : Shift) (e f : OpenPartialHomeomorph Total QH) 
 
 -- Every overlap is in the C-infinity groupoid of the established total space.
 theorem quotient_manifold (θ : Shift) : IsManifold QI SmoothOrder (SpinBundle θ) := by
-  letI : HasGroupoid (SpinBundle θ) (contDiffGroupoid SmoothOrder QI) := ⟨by
+  let : HasGroupoid (SpinBundle θ) (contDiffGroupoid SmoothOrder QI) := ⟨by
     intro e f he hf
     change e ∈ quotientChart θ '' atlas QH Total at he
     change f ∈ quotientChart θ '' atlas QH Total at hf
     obtain ⟨a,ha,rfl⟩ := he
     obtain ⟨b,hb,rfl⟩ := hf
     rw [quotient_transition]
-    letI : IsManifold QI SmoothOrder Total := total_manifold
+    let : IsManifold QI SmoothOrder Total := total_manifold
     first
     | exact IsManifold.compatible ha hb
     | exact HasGroupoid.compatible ha hb⟩
