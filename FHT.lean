@@ -5,9 +5,11 @@ import Mathlib.Analysis.Real.Sqrt
 
 noncomputable section
 
-set_option maxHeartbeats 0
-set_option maxErrors 1000
+set_option maxHeartbeats 1000000
+set_option Elab.async false
+set_option maxErrors 10000
 set_option maxRecDepth 4096
+set_option synthInstance.maxHeartbeats 50000
 set_option linter.unusedVariables false
 set_option linter.unnecessarySeqFocus false
 
@@ -5964,7 +5966,7 @@ theorem normalized_residual (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : �
   · unfold nx ny nz gy
     convert hy.div hd hr0 using 1 ; field_simp [hr0] ; ring
   · unfold ny nz gz
-    convert hz.div hd hr0 using 1 <;> field_simp [hr0] <;> ring
+    convert hz.div hd hr0 using 1; field_simp [hr0]; ring
 
 abbrev Mat := FHTDiracFlow.Mat
 open FHTProjector (proj)
@@ -6017,17 +6019,19 @@ theorem partial_smooth {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   have h := (contDiffOn_infty_iff_fderiv_of_isOpen hS).mp hg
   exact h.2.clm_apply contDiff_const.contDiffOn
 
+set_option backward.isDefEq.respectTransparency false in
 theorem partial_momentum {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (g : ℝ × ℝ → E) (z t : ℝ) (hg : DifferentiableAt ℝ g (z,t)) :
     HasDerivAt (fun u => g (u,t)) («partial» (1,0) g (z,t)) z := by
   have h := (hasDerivAt_id z).prodMk (hasDerivAt_const z t)
-  simpa only [Function.comp_apply] using hg.hasFDerivAt.comp_hasDerivAt z h
+  simpa only [Function.comp_def, id_eq, «partial»] using hg.hasFDerivAt.comp_hasDerivAt z h
 
+set_option backward.isDefEq.respectTransparency false in
 theorem partial_time {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (g : ℝ × ℝ → E) (z t : ℝ) (hg : DifferentiableAt ℝ g (z,t)) :
     HasDerivAt (fun u => g (z,u)) («partial» (0,1) g (z,t)) t := by
   have h := (hasDerivAt_const t z).prodMk (hasDerivAt_id t)
-  simpa only [Function.comp_apply] using hg.hasFDerivAt.comp_hasDerivAt t h
+  simpa only [Function.comp_def, id_eq, «partial»] using hg.hasFDerivAt.comp_hasDerivAt t h
 
 def step {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (m : ℕ) (g : ℝ × ℝ → E) (p : ℝ × ℝ) : E :=
@@ -6050,6 +6054,7 @@ theorem power_inv_derivative (m : ℕ) (k : ℝ) (hk : k≠0) :
 
 -- The exact chain rule, with one additional inverse momentum factor per
 -- differentiation, valid also for Banach-valued coefficient functions.
+set_option backward.isDefEq.respectTransparency false in
 theorem symbol_hasDerivAt {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (g : ℝ × ℝ → E) (m : ℕ) (k t : ℝ) (hk : k≠0)
     (hg : DifferentiableAt ℝ g (k⁻¹,t)) :
@@ -6059,7 +6064,10 @@ theorem symbol_hasDerivAt {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   have h := (power_inv_derivative m k hk).smul hc
   have he : -(k^2)⁻¹ = -(k⁻¹)^2 := by field_simp [hk]
   rw [he] at h
-  convert h using 1 <;> (try simp only [Function.comp_apply,step,pow_succ]) <;> module
+  convert h using 1
+  · rfl
+  · simp only [Function.comp_def, Pi.smul_apply, step, pow_succ]
+    module
 
 def symbolIter {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (m : ℕ) (g : ℝ × ℝ → E) : ℕ → (ℝ × ℝ → E)
@@ -6111,7 +6119,7 @@ theorem momentum_iterated {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     have hd := ((symbolIter_smooth m q g S hS hg).contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp)
     have hh := symbol_hasDerivAt (symbolIter m g q) (m+q) k t hk hd
     change deriv (repeatDeriv (fun u => (u⁻¹)^m • g (u⁻¹,t)) q) k = _
-    rw [hEq.deriv_eq,hh.deriv] <;> rfl
+    rw [hEq.deriv_eq,hh.deriv]; rfl
 
 theorem time_iterated {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (r : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
@@ -6127,7 +6135,7 @@ theorem time_iterated {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
       exact ih u hu
     have hd := ((timeIter_smooth r g S hS hg).contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp)
     change deriv (repeatDeriv (fun u => g (z,u)) r) t = _
-    rw [hEq.deriv_eq,(partial_time (timeIter g r) z t hd).deriv] <;> rfl
+    rw [hEq.deriv_eq,(partial_time (timeIter g r) z t hd).deriv]; rfl
 
 theorem mixed_iterated {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
     (m q r : ℕ) (g : ℝ × ℝ → E) (S : Set (ℝ × ℝ)) (hS : IsOpen S)
@@ -6202,7 +6210,7 @@ theorem series_smooth (a : ℕ → ℝ → ℝ) (ha : ∀ j, Smooth (a j)) (n : 
     ContDiff ℝ Order (fun p : ℝ × ℝ => series p.1 (fun j => a j p.2) n) := by
   induction n with
   | zero => exact contDiff_const
-  | succ n ih => simpa only [series] using ih.add (((ha n).comp contDiff_snd).mul (contDiff_fst.pow n))
+  | succ n ih => simpa only [series, Function.comp_def] using ih.add (((ha n).comp contDiff_snd).mul (contDiff_fst.pow n))
 
 def good (M : ℝ → ℝ) (n : ℕ) : Set (ℝ × ℝ) := {p | 0 < (sx M n p.1 p.2)^2+(sy M n p.1 p.2)^2+(sz M n p.1 p.2)^2}
 
@@ -6406,7 +6414,7 @@ theorem bounded_generator (M : ℝ → ℝ) (B : ℝ) (hB : 0≤ B) (hb : ∀ t,
   calc
     _ ≤ ‖k • generator 1 0‖+‖M t • generator 0 1‖ := norm_add_le _ _
     _ ≤ _ := by
-      simp only [norm_smul,Real.norm_eq_abs,NNReal.coe_mk]
+      simp only [norm_smul,Real.norm_eq_abs]
       exact add_le_add_right (mul_le_mul_of_nonneg_right (hb t)
         (norm_nonneg (generator 0 1))) (|k| * ‖generator 1 0‖)
 
@@ -6429,7 +6437,8 @@ theorem bounded_flow (M : ℝ → ℝ) (B : ℝ) (hB : 0≤ B) (hb : ∀ t, |M t
       apply LipschitzWith.of_dist_le_mul
       intro l k
       have hh := momentum_stability k l M (K k) (K l) (h k) (h l) (hK k) (hK l) s t hst
-      simp only [dist_eq_norm,NNReal.coe_mk]
+      simp only [dist_eq_norm]
+      change _ ≤ (‖generator 1 0‖*(t-s)) * ‖l-k‖
       simpa only [U,Real.norm_eq_abs,mul_assoc,mul_comm,mul_left_comm] using hh
     exact hl.continuous
   refine ⟨{ U := U
@@ -6474,12 +6483,16 @@ theorem conjugate_norm (U X : Mat) (hU : star U*U=1) (hUr : U*star U=1) : ‖sta
 def transported {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T) (k a : ℝ) (B : Mat) (t : ℝ) : Mat :=
   F.U k t a*B*star (F.U k t a)
 
+set_option backward.isDefEq.respectTransparency false in
 theorem transported_derivative (M : ℝ → ℝ) (T : ℝ) (F : FHTKClosure.FlowCertificate M T)
     (k a : ℝ) (B : Mat) (t : ℝ) : HasDerivAt (transported F k a B)
       (generator k (M t)*transported F k a B t-transported F k a B t*generator k (M t)) t := by
   have hs : HasDerivAt (fun u => star (F.U k u a)) (-(star (F.U k t a)*generator k (M t))) t := by
     simpa only [star_mul,generator_skew,mul_neg] using (F.ode k t a).star
-  convert ((F.ode k t a).mul_const B).mul hs using 1 <;> (try simp only [transported]) <;> noncomm_ring
+  convert ((F.ode k t a).mul_const B).mul hs using 1
+  · rfl
+  · simp only [transported]
+    noncomm_ring
 
 -- Eq. (1) follows from the actual commutator equation and explicit residual.
 theorem comparison (M : ℝ → ℝ) (T : ℝ) (F : FHTKClosure.FlowCertificate M T)
@@ -6493,8 +6506,9 @@ theorem comparison (M : ℝ → ℝ) (T : ℝ) (F : FHTKClosure.FlowCertificate 
   have hd (t : ℝ) (ht : t∈Icc a b) : HasDerivAt X (R t) t := by
     have hs : HasDerivAt (fun u => star (F.U k u a)) (-(star (F.U k t a)*generator k (M t))) t := by
       simpa only [star_mul,generator_skew,mul_neg] using (F.ode k t a).star
-    convert (hs.mul ((hP t ht).sub (hQ t ht))).mul (F.ode k t a) using 1 <;>
-      (try simp only [R,Pi.mul_apply,Pi.sub_apply]) <;> noncomm_ring
+    convert (hs.mul ((hP t ht).sub (hQ t ht))).mul (F.ode k t a) using 1
+    simp only [R,Pi.mul_apply,Pi.sub_apply]
+    noncomm_ring
   have hc : Continuous (fun t => F.U k t a) := continuous_iff_continuousAt.mpr (fun t => (F.ode k t a).continuousAt)
   have hRc : ContinuousOn R (Icc a b) := ((hc.star.continuousOn.mul hE).mul hc.continuousOn).neg
   have hRi : IntervalIntegrable R volume a b := by
@@ -6547,7 +6561,7 @@ theorem reference_estimate (M : ℝ → ℝ) (hM : Smooth M) (τ : ℝ) (hτ : 0
       have hz : (sx L n k⁻¹ t)^2+(sy L n k⁻¹ t)^2+(sz L n k⁻¹ t)^2=0 := by nlinarith [sq_nonneg (sx L n k⁻¹ t),sq_nonneg (sy L n k⁻¹ t),sq_nonneg (sz L n k⁻¹ t)]
       have hr : rad L n k⁻¹ t=0 := by simp [rad,FHTKClosure.radius,hz]
       linarith
-    exact (hs.comp (continuous_const.prodMk continuous_id).continuousOn hmap).const_smul _
+    exact (hs.comp (continuous_const.prodMk continuous_id).continuousOn hmap).const_smul ((k⁻¹)^n : ℝ)
   have he' := comparison L 0 F k (-τ) 0 (C*(k⁻¹)^n) (by linarith)
     (transported F k (-τ) vacuum) (projector L n k) E
     (fun t _ => transported_derivative L 0 F k (-τ) vacuum t)
@@ -6594,7 +6608,7 @@ theorem frame_det_one (x y z : ℝ) (h : x^2+y^2+z^2=1) (hz : 0<1+z) :
   have h2 : d^2=2*(1+z) := Real.sq_sqrt (by positivity)
   apply Complex.ext <;>
     simp [-Real.sqrt_mul,frame,frameNumerator,Matrix.smul_apply,Complex.sub_re,Complex.sub_im,Complex.mul_re,Complex.mul_im] <;>
-    (try rw [← show d = Real.sqrt (2*(1+z)) from rfl]) <;> field_simp [hd] <;> nlinarith [h,h2]
+    (rw [← show d = Real.sqrt (2*(1+z)) from rfl]) <;> field_simp [hd] <;> nlinarith [h,h2]
 
 theorem frame_rotates (x y z : ℝ) (h : x^2+y^2+z^2=1) (hz : 0<1+z) :
     frame x y z*vacuum*star (frame x y z)=proj x y z := by
@@ -6609,7 +6623,7 @@ theorem frame_rotates (x y z : ℝ) (h : x^2+y^2+z^2=1) (hz : 0<1+z) :
   fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
     simp [-Real.sqrt_mul,frame,frameNumerator,vacuum,proj,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
       Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;>
-    (try rw [← show d = Real.sqrt (2*(1+z)) from rfl]) <;> field_simp [hd] <;> nlinarith [h,h2,h2x,h2y,h2z]
+    (rw [← show d = Real.sqrt (2*(1+z)) from rfl]) <;> field_simp [hd] <;> nlinarith [h,h2,h2x,h2y,h2z]
 
 -- The transformed equation and residual identity in the skew-generator
 -- convention A=-iH used throughout the Lean development.
@@ -6633,7 +6647,8 @@ theorem transformed_flow_derivative (W U : ℝ → Mat) (G dW W0 : Mat) (t : ℝ
       (transformed (W t) dW G*(star (W t)*U t*W0)) t := by
   have hs := hw.star
   rw [star_derivative_inverse (W t) dW hu hd] at hs
-  convert (hs.mul hU).mul_const W0 using 1 <;> (try simp only [transformed])
+  convert (hs.mul hU).mul_const W0 using 1
+  simp only [transformed]
   calc
     _ = (star (W t)*G*(W t*star (W t))*U t-star (W t)*dW*star (W t)*U t)*W0 := by noncomm_ring
     _ = _ := by rw [hu,mul_one]; noncomm_ring
@@ -6696,7 +6711,9 @@ theorem local_unitary_comparison (A B U V : ℝ → Mat) (s t C : ℝ)
   have hX (r : ℝ) (hr : r∈Icc s t) : HasDerivAt X (R r) r := by
     have hh : HasDerivAt (fun u => star (U u)) (-(star (U r)*A r)) r := by
       simpa only [star_mul,hsk r hr,mul_neg] using (hU r hr).star
-    convert hh.mul (hV r hr) using 1 <;> (try dsimp [R,X]) <;> noncomm_ring
+    convert hh.mul (hV r hr) using 1
+    dsimp [R,X]
+    noncomm_ring
   have huc : ContinuousOn U (Icc s t) := fun r hr => (hU r hr).continuousAt.continuousWithinAt
   have hvc : ContinuousOn V (Icc s t) := fun r hr => (hV r hr).continuousAt.continuousWithinAt
   have hRc : ContinuousOn R (Icc s t) := (huc.star.mul (hB.sub hA)).mul hvc
@@ -7042,7 +7059,7 @@ theorem reverseHorner_smooth (f : ℕ → ℝ → ℝ) (hf : ∀ j, Smooth (f j)
   induction n with
   | zero => exact contDiff_const
   | succ n ih =>
-    simpa only [reverseHorner] using ih.add (((hf n).comp contDiff_snd).mul (contDiff_fst.pow (2*n)))
+    simpa only [reverseHorner, Function.comp_def] using ih.add (((hf n).comp contDiff_snd).mul (contDiff_fst.pow (2*n)))
 
 end FHTLBridge
 
@@ -7103,6 +7120,7 @@ theorem diagonal_unitary (θ : ℝ) : star (diagonal θ)*diagonal θ=1 ∧ diago
   constructor <;> apply Matrix.ext <;> intro i j <;> fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
     simp [diagonal,FHTProjector.mono,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> nlinarith
 
+set_option backward.isDefEq.respectTransparency false in
 theorem diagonal_derivative (θ : ℝ → ℝ) (ω t : ℝ) (h : HasDerivAt θ ω t) :
     HasDerivAt (fun u => diagonal (θ u)) (FHTDiracFlow.generator ω 0*diagonal (θ t)) t := by
   let I : Mat := 1
@@ -7116,10 +7134,11 @@ theorem diagonal_derivative (θ : ℝ → ℝ) (ω t : ℝ) (h : HasDerivAt θ �
   rw [hf]
   have hd := (((Real.hasDerivAt_cos (θ t)).comp t h).smul_const I).add (((Real.hasDerivAt_sin (θ t)).comp t h).smul_const J)
   convert hd using 1
-  apply Matrix.ext
-  intro i j
-  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
-    simp [diagonal,FHTDiracFlow.generator,FHTProjector.mono,I,J,Matrix.mul_apply,Fin.sum_univ_two,Matrix.add_apply,Matrix.smul_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im,Complex.cos_ofReal_re,Complex.sin_ofReal_re] <;> ring
+  · rfl
+  · apply Matrix.ext
+    intro i j
+    fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+      simp [diagonal,FHTDiracFlow.generator,FHTProjector.mono,I,J,Matrix.mul_apply,Fin.sum_univ_two,Matrix.add_apply,Matrix.smul_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im,Complex.cos_ofReal_re,Complex.sin_ofReal_re] <;> ring
 
 -- The residual is exactly the norm of the off-diagonal part. No gap.
 theorem offdiag_residual_norm (W dW G Q dQ E : Mat) (ω : ℝ)
@@ -7431,6 +7450,7 @@ theorem numerator_affine (x y z : ℝ) : frameNumerator x y z =
   fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
     simp [frameNumerator,Matrix.add_apply,Matrix.smul_apply,Complex.add_re,Complex.add_im]
 
+set_option backward.isDefEq.respectTransparency false in
 theorem numerator_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
     (hx : HasDerivAt x dx t) (hy : HasDerivAt y dy t) (hz : HasDerivAt z dz t) :
     HasDerivAt (fun u => frameNumerator (x u) (y u) (z u)) (numeratorRate dx dy dz) t := by
@@ -7444,8 +7464,9 @@ theorem numerator_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
     unfold numeratorRate
     rw [numerator_affine,show 1+(dz-1)=dz by ring]
   rw [he]
-  simpa only [zero_add] using h
+  simpa only [zero_add, Pi.add_apply, Pi.smul_apply] using h
 
+set_option backward.isDefEq.respectTransparency false in
 theorem explicit_frame_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
     (hx : HasDerivAt x dx t) (hy : HasDerivAt y dy t) (hz : HasDerivAt z dz t)
     (hpos : 0<1+z t) :
@@ -7471,11 +7492,11 @@ theorem hamiltonian_diagonal (k m x y z : ℝ) (hunit : x^2+y^2+z^2=1) (hz : 0<1
   have h0 : -((star (frame x y z)*generator k m*frame x y z) 0 0).im =
       ((Real.sqrt (2*(1+z)))⁻¹)^2*(k*((1+z)^2-x^2-y^2)+2*m*x*(1+z)) := by
     simp [-Real.sqrt_mul,frame,frameNumerator,generator,FHTProjector.mono,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
-      Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> ring
+      Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im]; ring
   have h1 : -((star (frame x y z)*generator k m*frame x y z) 1 1).im =
       -(((Real.sqrt (2*(1+z)))⁻¹)^2*(k*((1+z)^2-x^2-y^2)+2*m*x*(1+z))) := by
     simp [-Real.sqrt_mul,frame,frameNumerator,generator,FHTProjector.mono,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
-      Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> ring
+      Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im]; ring
   have hmul : (2*(1+z))⁻¹*(2*(1+z)*(k*z+m*x))=k*z+m*x := by
     rw [← mul_assoc,inv_mul_cancel₀ (ne_of_gt hp),one_mul]
   exact ⟨by rw [h0,ha,hpoly,hmul],by rw [h1,ha,hpoly,hmul]⟩
@@ -7488,11 +7509,11 @@ theorem connection_diagonal (x y z dx dy dz r : ℝ) (hz : 0<1+z) :
   have h0 : ((star (frame x y z)*frameRate x y z dx dy dz r) 0 0).im=
       ((Real.sqrt (2*(1+z)))⁻¹)^2*(x*dy-y*dx) := by
     simp [-Real.sqrt_mul,frame,frameRate,frameNumerator,numeratorRate,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
-      Matrix.add_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> ring
+      Matrix.add_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im]; ring
   have h1 : ((star (frame x y z)*frameRate x y z dx dy dz r) 1 1).im=
       -(((Real.sqrt (2*(1+z)))⁻¹)^2*(x*dy-y*dx)) := by
     simp [-Real.sqrt_mul,frame,frameRate,frameNumerator,numeratorRate,Matrix.star_apply,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,
-      Matrix.add_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im] <;> ring
+      Matrix.add_apply,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im]; ring
   rw [h0,h1,ha]
   constructor <;> ring
 
@@ -7544,13 +7565,19 @@ def omega (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) : ℝ := FHTPhaseSymbol.freque
 def offdiag (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) : Mat :=
   transformed (frameTime M n k⁻¹ t) (frameTimeRate M n k⁻¹ t) (generator k (M t))-generator (omega M n k t) 0
 
+#eval IO.println "FHT migration: entering FHTLConcreteMonodromy.joint_frame_smooth"
 theorem joint_frame_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
     ContDiffOn ℝ Order (jointFrame M n) (phaseDomain M n) := by
   let S := phaseDomain M n
   obtain ⟨hx,hy,hz,_,_,_⟩ := coordinates_smooth M hM n
   have hn : ContDiffOn ℝ Order (fun p => frameNumerator (nx M (n+2) p.1 p.2) (ny M (n+2) p.1 p.2) (nz M (n+2) p.1 p.2)) S := by
     rw [show (fun p : ℝ × ℝ => frameNumerator (nx M (n+2) p.1 p.2) (ny M (n+2) p.1 p.2) (nz M (n+2) p.1 p.2)) = (fun p => (1+nz M (n+2) p.1 p.2) • (1:Mat)+nx M (n+2) p.1 p.2 • frameNumerator 1 0 (-1)+ny M (n+2) p.1 p.2 • frameNumerator 0 1 (-1)) from funext (fun p => FHTLFrameBridge.numerator_affine _ _ _)]
-    exact (((contDiff_const.contDiffOn.add hz).smul contDiff_const.contDiffOn).add (hx.smul contDiff_const.contDiffOn)).add (hy.smul contDiff_const.contDiffOn)
+    have h1 : ContDiffOn ℝ Order (fun p : ℝ × ℝ => (1:ℝ)+nz M (n+2) p.1 p.2) S :=
+      (contDiff_const (c := (1:ℝ))).contDiffOn.add hz
+    have hI : ContDiffOn ℝ Order (fun _ : ℝ × ℝ => (1:Mat)) S := contDiff_const.contDiffOn
+    have hX : ContDiffOn ℝ Order (fun _ : ℝ × ℝ => frameNumerator 1 0 (-1)) S := contDiff_const.contDiffOn
+    have hY : ContDiffOn ℝ Order (fun _ : ℝ × ℝ => frameNumerator 0 1 (-1)) S := contDiff_const.contDiffOn
+    exact ((h1.smul hI).add (hx.smul hX)).add (hy.smul hY)
   have hd : ContDiffOn ℝ Order (fun p => Real.sqrt (2*(1+nz M (n+2) p.1 p.2))) S :=
     (contDiff_const.contDiffOn.mul (contDiff_const.contDiffOn.add hz)).sqrt (fun p hp => ne_of_gt (by have h := (domain_positive M n p hp).2; positivity))
   have hs : ContDiffOn ℝ Order (fun p => (Real.sqrt (2*(1+nz M (n+2) p.1 p.2)))⁻¹) S := by
@@ -7559,10 +7586,12 @@ theorem joint_frame_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
     simpa only [one_div] using hh
   exact hs.smul hn
 
+#eval IO.println "FHT migration: entering FHTLConcreteMonodromy.frame_time_derivative"
 theorem frame_time_derivative (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (z t : ℝ)
     (hp : (z,t)∈phaseDomain M n) : HasDerivAt (frameTime M n z) (frameTimeRate M n z t) t :=
   partial_time _ z t (((joint_frame_smooth M hM n).contDiffAt ((phaseDomain_open M hM n).mem_nhds hp)).differentiableAt (by simp))
 
+#eval IO.println "FHT migration: entering FHTLConcreteMonodromy.frame_local_unitary"
 theorem frame_local_unitary (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (z t : ℝ)
     (hp : (z,t)∈phaseDomain M n) :
     let W := frameTime M n z
@@ -7579,6 +7608,7 @@ theorem frame_local_unitary (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (z t : �
 
 -- Identify the actual diagonal of the differentiated frame with the scalar
 -- correction used in the period estimate, without an extra frequency axiom.
+#eval IO.println "FHT migration: entering FHTLConcreteMonodromy.concrete_diagonal"
 theorem concrete_diagonal (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ) (hk : k≠0)
     (hp : (k⁻¹,t)∈phaseDomain M n) : offdiag M n k t 0 0=0 ∧ offdiag M n k t 1 1=0 := by
   let z := k⁻¹
@@ -7644,6 +7674,7 @@ theorem concrete_diagonal (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ
 
 -- Differentiate the actual rotated vacuum, then use the residual norm
 -- identity. No spectral gap or independent error bound on E is assumed.
+#eval IO.println "FHT migration: entering FHTLConcreteMonodromy.concrete_offdiag_bound"
 theorem concrete_offdiag_bound (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ) (hk : k≠0)
     (hp : (k⁻¹,t)∈phaseDomain M n) :
     ‖offdiag M n k t‖=‖(k⁻¹)^(n+2) • residualCoefficient M (n+2) k⁻¹ t‖ := by
@@ -7684,6 +7715,7 @@ theorem concrete_offdiag_bound (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t 
 
 -- A continuous frequency on the compact period has a genuine antiderivative
 -- there. The clamp extension supplies the endpoint derivatives too.
+#eval IO.println "FHT migration: entering FHTLConcreteMonodromy.period_primitive"
 theorem period_primitive (ω : ℝ → ℝ) (T : ℝ) (hT : 0<T) (hω : ContinuousOn ω (Icc 0 T)) :
     ∃ θ : ℝ → ℝ, θ 0=0 ∧ θ T=(∫ t in (0:ℝ)..T,ω t) ∧ ∀ t∈Icc 0 T, HasDerivAt θ (ω t) t := by
   let clamp := fun t : ℝ => max 0 (min t T)
@@ -7708,6 +7740,7 @@ theorem period_primitive (ω : ℝ → ℝ) (T : ℝ) (hT : 0<T) (hω : Continuo
 -- V3 Eq. (3) for the explicit adiabatic truncation n+2 and the actual
 -- physical monodromy. All chart, error and scalar phase properties are
 -- discharged above from the smooth periodic mass and compactness.
+#eval IO.println "FHT migration: entering FHTLConcreteMonodromy.concrete_monodromy"
 theorem concrete_monodromy (M : ℝ → ℝ) (hM : Smooth M) (T : ℝ) (hT : 0<T)
     (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
     ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K,
