@@ -15363,7 +15363,11 @@ theorem evolution_entry {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M
     unfold evolutionMatrix FHTNMomentum.fullU FHTNPhysical.U FHTNKernel.direction
     rw [FHTNState.radius_eq_norm]
   rw [he]
-  exact FHTNMeasure.measurable_physical_entry _ ((G.selection.flow.momentum_continuous t s).measurable.comp measurable_norm) i j
+  letI : MeasurableSpace FHTNDirac.Mat2 := borel FHTNDirac.Mat2
+  letI : BorelSpace FHTNDirac.Mat2 := ⟨rfl⟩
+  have hU : Measurable (fun k : V => G.selection.flow.U ‖k‖ t s) :=
+    (G.selection.flow.momentum_continuous t s).measurable.comp measurable_norm
+  exact FHTNMeasure.measurable_physical_entry _ hU i j
 
 theorem evolution_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (t s : ℝ) : Measurable (evolutionMatrix G t s) := by
@@ -15456,8 +15460,12 @@ def referenceMatrix {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T �
     (FHTNKernel.direction k).2.2 (FHTMResonance.reference G ‖k‖)
 
 theorem reference_entry {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (i j : FHTNKernel.S) : Measurable (fun k : V => referenceMatrix G k i j) :=
-  FHTNMeasure.measurable_physical_entry _ (G.reference_continuity.measurable.comp measurable_norm) i j
+    (i j : FHTNKernel.S) : Measurable (fun k : V => referenceMatrix G k i j) := by
+  letI : MeasurableSpace FHTNDirac.Mat2 := borel FHTNDirac.Mat2
+  letI : BorelSpace FHTNDirac.Mat2 := ⟨rfl⟩
+  have hR : Measurable (fun k : V => FHTMResonance.reference G ‖k‖) :=
+    G.reference_continuity.measurable.comp measurable_norm
+  exact FHTNMeasure.measurable_physical_entry _ hR i j
 
 theorem reference_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : Measurable (referenceMatrix G) := by
   change Measurable (fun k : V => fun i : FHTNKernel.S => fun j : FHTNKernel.S => referenceMatrix G k i j)
