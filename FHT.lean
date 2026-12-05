@@ -17509,7 +17509,7 @@ theorem energy_identity (R : Representation (E := E) (K := K)) (f : E) (v : K) :
   rw [inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K,
     inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K] at hv
   have hr := congrArg Complex.re hv
-  simpa only [Complex.add_re, Complex.ofReal_re, ← Complex.ofReal_mul, ← Complex.ofReal_pow] using hr
+  simpa only [← Complex.ofReal_pow, ← Complex.ofReal_mul, Complex.add_re, Complex.ofReal_re] using hr
 
 theorem creation_bound (R : Representation (E := E) (K := K)) (f : E) (v : K) :
     ‖R.hom (create E f) v‖ ≤ ‖f‖ * ‖v‖ := by
@@ -17568,7 +17568,7 @@ theorem right_annihilation (f : E) (hf : P f = f) (a : CAR E) :
   change aug (V E) (rep P hi hs a (A P f (1 : F E))) = 0
   have he : A P f (1 : F E) = 0 := by
     change d (V E) (pd P f) 1 + w (V E) (h P f) 1 = 0
-    rw [d_vac,h_range P f hf,wedge_zero]; rfl
+    rw [d_vac,h_range P f hf,wedge_zero]; simp
   rw [he,map_zero,map_zero]
 
 theorem right_creation (f : E) (hf : P f = 0) (a : CAR E) :
@@ -17578,7 +17578,7 @@ theorem right_creation (f : E) (hf : P f = 0) (a : CAR E) :
   change aug (V E) (rep P hi hs a (C P f (1 : F E))) = 0
   have he : C P f (1 : F E) = 0 := by
     change w (V E) (p P f) 1 + d (V E) (hd P f) 1 = 0
-    rw [p_kernel P f hf,wedge_zero,d_vac]; rfl
+    rw [p_kernel P f hf,wedge_zero,d_vac]; simp
   rw [he,map_zero,map_zero]
 
 theorem left_creation (f : E) (hf : P f = f) (a : CAR E) :
