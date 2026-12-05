@@ -15840,9 +15840,27 @@ theorem continuum_phase_scaled (k : V) (y : V) (t s : ℝ) :
 abbrev ScalarTorus := Lp ℂ 2 (volume : Measure Tor)
 abbrev ScalarModes := lp (fun _ : Mode => ℂ) 2
 
-set_option maxHeartbeats 3000000 in
+-- Elaborate the Fourier equivalence with an abstract dimension first.
+-- This keeps the finite-product measure and Hilbert-space instances symbolic
+-- instead of reducing the concrete three-dimensional product during inference.
+def torusFourierGeneric {d : Type} [Fintype d] :
+    Lp ℂ 2 (volume : Measure (UnitAddTorus d)) ≃ₗᵢ[ℂ]
+      lp (fun _ : d → ℤ => ℂ) 2 :=
+  (UnitAddTorus.mFourierBasis (d := d)).repr
+
+theorem torusFourierGeneric_coefficient {d : Type} [Fintype d]
+    (f : Lp ℂ 2 (volume : Measure (UnitAddTorus d))) (m : d → ℤ) :
+    torusFourierGeneric f m = UnitAddTorus.mFourierCoeff (fun z => f z) m :=
+  UnitAddTorus.mFourierBasis_repr (d := d) f m
+
+theorem torusFourierGeneric_series {d : Type} [Fintype d]
+    (f : Lp ℂ 2 (volume : Measure (UnitAddTorus d))) :
+    HasSum (fun m : d → ℤ => torusFourierGeneric f m • UnitAddTorus.mFourierLp 2 m) f := by
+  simpa only [torusFourierGeneric_coefficient] using
+    UnitAddTorus.hasSum_mFourier_series_L2 (d := d) f
+
 def scalarTorusFourier : ScalarTorus ≃ₗᵢ[ℂ] ScalarModes :=
-  (UnitAddTorus.mFourierBasis (d := Fin 3)).repr
+  torusFourierGeneric (d := Fin 3)
 
 theorem torus_character_eq (m : Mode) (z : Tor) :
     UnitAddTorus.mFourier m z = FHTNTorusCover.torusChar m z := by
@@ -15850,7 +15868,7 @@ theorem torus_character_eq (m : Mode) (z : Tor) :
 
 theorem scalar_torus_coefficient (f : ScalarTorus) (m : Mode) :
     scalarTorusFourier f m = UnitAddTorus.mFourierCoeff (fun z => f z) m :=
-  UnitAddTorus.mFourierBasis_repr (d := Fin 3) f m
+  torusFourierGeneric_coefficient (d := Fin 3) f m
 
 theorem scalar_torus_norm (f : ScalarTorus) : ‖scalarTorusFourier f‖ = ‖f‖ :=
   scalarTorusFourier.norm_map f
@@ -15866,8 +15884,8 @@ theorem scalar_torus_surjective (a : ScalarModes) : scalarTorusFourier (scalarTo
   scalarTorusFourier.apply_symm_apply a
 
 theorem scalar_torus_series (f : ScalarTorus) :
-    HasSum (fun m : Mode => scalarTorusFourier f m • UnitAddTorus.mFourierLp 2 m) f := by
-  simpa only [scalar_torus_coefficient] using UnitAddTorus.hasSum_mFourier_series_L2 (d := Fin 3) f
+    HasSum (fun m : Mode => scalarTorusFourier f m • UnitAddTorus.mFourierLp 2 m) f := 
+  torusFourierGeneric_series (d := Fin 3) f
 
 -- Physical spin waves are exactly the gauge-lifted Fourier characters.
 theorem spin_character (θ : Shift) (l : ℝ) (hl : 0 < l) (m : Mode) (z : FHTNTorusCover.Z) :
@@ -16114,8 +16132,8 @@ theorem inject_coordinate_apply (i j : SI) (c : ℂ) :
   change (c • EuclideanSpace.single i (1 : ℂ)) j = _
   by_cases h : i = j
   · subst j
-    simp [PiLp.single_apply]
-  · simp [PiLp.single_apply, h, Ne.symm h]
+    simp
+  · simp [h, Ne.symm h]
 
 def assemble (a : SI → Lp ℂ 2 μ) : H μ :=
   ∑ i : SI, (injectCoordinate i).compLp (a i)
