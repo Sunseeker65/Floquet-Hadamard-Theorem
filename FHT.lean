@@ -15109,7 +15109,13 @@ private theorem action_measurable_aux (A : ContractiveField X μ)
   have hc : Continuous (fun p : Mat × Spinor => action p.1 p.2) := by
     unfold action
     exact Matrix.continuous_uncurry_toEuclideanCLM
-  exact hc.comp_aestronglyMeasurable (A.stronglyMeasurable.prodMk hg)
+  have hpair : AEStronglyMeasurable (fun x : X => (A.value x, g x)) μ :=
+    A.stronglyMeasurable.prodMk hg
+  have hcomp : AEStronglyMeasurable
+      ((fun p : Mat × Spinor => action p.1 p.2) ∘
+        (fun x : X => (A.value x, g x))) μ :=
+    hc.comp_aestronglyMeasurable hpair
+  exact hcomp
 
 theorem action_measurable (A : ContractiveField X μ) (f : H μ) :
     AEStronglyMeasurable (fun x : X => action (A.value x) ((f : X → Spinor) x)) μ := by
@@ -15155,7 +15161,7 @@ theorem applyField_norm (A : ContractiveField X μ) (f : H μ) :
     filter_upwards [applyField_ae A f] with x hx
     rw [hx]
     exact action_bound _ _ (A.bound x)
-  exact eLpNorm_mono_ae (Lp.aestronglyMeasurable f) h
+  exact eLpNorm_mono_ae (Lp.aestronglyMeasurable (applyField A f)) h
 
 def multiplierLinear (A : ContractiveField X μ) : H μ →ₗ[ℂ] H μ where
   toFun := applyField A
