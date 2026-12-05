@@ -16602,7 +16602,7 @@ abbrev W := CliffordAlgebra (0 : QuadraticForm ℂ E)
 def dual (f : E) : Module.Dual ℂ E where
   toFun g := inner ℂ f g
   map_add' g h := inner_add_right f g h
-  map_smul' z g := by simp [inner_smul_right]
+  map_smul' z g := by simp
 
 theorem dual_add (f g : E) : dual E (f+g) = dual E f + dual E g := by
   ext h
@@ -16610,24 +16610,26 @@ theorem dual_add (f g : E) : dual E (f+g) = dual E f + dual E g := by
 
 theorem dual_smul (z : ℂ) (f : E) : dual E (z • f) = star z • dual E f := by
   ext h
-  simp [dual, inner_smul_left]
+  simp [dual, mul_comm]
 
 def wedge (f : E) : Module.End ℂ (W E) where
   toFun x := CliffordAlgebra.ι (0 : QuadraticForm ℂ E) f * x
   map_add' x y := mul_add _ _ _
-  map_smul' z x := by simp [mul_smul_comm]
+  map_smul' z x := by simp
 
 def contract (f : E) : Module.End ℂ (W E) := CliffordAlgebra.contractLeft (dual E f)
 
 theorem wedge_add (f g : E) : wedge E (f+g) = wedge E f + wedge E g := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ E) (f+g) * x = _
-  simp [wedge, add_mul]
+  rw [map_add, add_mul] <;> rfl
 
 theorem wedge_smul (z : ℂ) (f : E) : wedge E (z • f) = z • wedge E f := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ E) (z • f) * x = _
-  simp [wedge, smul_mul_assoc]
+  rw [map_smul, smul_mul_assoc] <;> rfl
 
 theorem contract_add (f g : E) : contract E (f+g) = contract E f + contract E g := by
   rw [contract, dual_add, map_add]
@@ -16638,7 +16640,8 @@ theorem contract_smul (z : ℂ) (f : E) : contract E (z • f) = star z • cont
   rfl
 
 theorem wedge_anti (f g : E) : wedge E f * wedge E g + wedge E g * wedge E f = 0 := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ E) f *
       (CliffordAlgebra.ι (0 : QuadraticForm ℂ E) g * x) +
     CliffordAlgebra.ι (0 : QuadraticForm ℂ E) g *
@@ -16652,7 +16655,8 @@ theorem wedge_anti (f g : E) : wedge E f * wedge E g + wedge E g * wedge E f = 0
   rw [← mul_assoc, ← mul_assoc, ← add_mul, h, zero_mul]
 
 theorem contract_anti (f g : E) : contract E f * contract E g + contract E g * contract E f = 0 := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.contractLeft (dual E f) (CliffordAlgebra.contractLeft (dual E g) x) +
     CliffordAlgebra.contractLeft (dual E g) (CliffordAlgebra.contractLeft (dual E f) x) = 0
   rw [CliffordAlgebra.contractLeft_comm (dual E f) (dual E g) x, neg_add_cancel]
@@ -16666,7 +16670,8 @@ theorem mixed_action (f g : E) (x : W E) :
 
 theorem mixed_anti (f g : E) : contract E f * wedge E g + wedge E g * contract E f =
     algebraMap ℂ (Module.End ℂ (W E)) (inner ℂ f g) := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change contract E f (wedge E g x) + wedge E g (contract E f x) = inner ℂ f g • x
   exact mixed_action E f g x
 
@@ -16698,7 +16703,7 @@ theorem freeRep_respects {x y : Free E} (h : Rel E x y) : freeRep E x = freeRep 
   | mixed f g => simpa only [freeRep_cr, freeRep_an, map_add, map_mul, AlgHom.commutes] using mixed_anti E f g
 
 def exteriorRep : CAR E →ₐ[ℂ] Module.End ℂ (W E) :=
-  RingQuot.liftAlgHom ℂ ⟨freeRep E, fun h => freeRep_respects E h⟩
+  RingQuot.liftAlgHom ℂ ⟨freeRep E, fun _ _ h => freeRep_respects E h⟩
 
 theorem exteriorRep_create (f : E) : exteriorRep E (create E f) = wedge E f := by
   simp [exteriorRep, create, q, freeRep_cr]
@@ -16758,15 +16763,16 @@ theorem image_mem (R : Representation (E := E) (K := K)) (a : CAR E) : R.hom a �
 theorem completed_closed (R : Representation (E := E) (K := K)) :
     IsClosed (completed R : Set (Op K)) := (generated R).isClosed_topologicalClosure
 
-def completedCStar (R : Representation (E := E) (K := K)) : CStarAlgebra (completed R) := by
+@[instance_reducible] def completedCStar (R : Representation (E := E) (K := K)) : CStarAlgebra (completed R) := by
   letI : IsClosed (completed R : Set (Op K)) := completed_closed R
   infer_instance
 
 def vectorState (v : K) : Op K →ₗ[ℂ] ℂ where
   toFun A := inner ℂ v (A v)
-  map_add' A B := by simp [inner_add_right]
-  map_smul' z A := by simp [inner_smul_right]
+  map_add' A B := by simp
+  map_smul' z A := by simp
 
+omit [CompleteSpace K] in
 theorem vectorState_one (v : K) (hv : ‖v‖ = 1) : vectorState v 1 = 1 := by
   change inner ℂ v v = 1
   simp [inner_self_eq_norm_sq_to_K, hv]
@@ -16818,19 +16824,21 @@ abbrev W := CliffordAlgebra (0 : QuadraticForm ℂ V)
 def w (v : V) : Module.End ℂ (W V) where
   toFun x := CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * x
   map_add' x y := mul_add _ _ _
-  map_smul' z x := by simp [mul_smul_comm]
+  map_smul' z x := by simp
 
 def d (f : Module.Dual ℂ V) : Module.End ℂ (W V) := CliffordAlgebra.contractLeft f
 
 theorem w_add (u v : V) : w V (u+v) = w V u + w V v := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ V) (u+v) * x = _
-  simp [w, add_mul]
+  rw [map_add, add_mul] <;> rfl
 
 theorem w_smul (z : ℂ) (u : V) : w V (z • u) = z • w V u := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ V) (z • u) * x = _
-  simp [w, smul_mul_assoc]
+  rw [map_smul, smul_mul_assoc] <;> rfl
 
 theorem d_add (f g : Module.Dual ℂ V) : d V (f+g) = d V f + d V g := by
   exact map_add (CliffordAlgebra.contractLeft (Q := (0 : QuadraticForm ℂ V))) f g
@@ -16839,7 +16847,8 @@ theorem d_smul (z : ℂ) (f : Module.Dual ℂ V) : d V (z • f) = z • d V f :
   exact map_smul (CliffordAlgebra.contractLeft (Q := (0 : QuadraticForm ℂ V))) z f
 
 theorem w_anti (u v : V) : w V u * w V v + w V v * w V u = 0 := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ V) u *
       (CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * x) +
     CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v *
@@ -16853,14 +16862,16 @@ theorem w_anti (u v : V) : w V u * w V v + w V v * w V u = 0 := by
   rw [← mul_assoc, ← mul_assoc, ← add_mul, h, zero_mul]
 
 theorem d_anti (f g : Module.Dual ℂ V) : d V f * d V g + d V g * d V f = 0 := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.contractLeft f (CliffordAlgebra.contractLeft g x) +
     CliffordAlgebra.contractLeft g (CliffordAlgebra.contractLeft f x) = 0
   rw [CliffordAlgebra.contractLeft_comm f g x, neg_add_cancel]
 
 theorem dw_anti (f : Module.Dual ℂ V) (v : V) :
     d V f * w V v + w V v * d V f = algebraMap ℂ (Module.End ℂ (W V)) (f v) := by
-  ext x
+  apply LinearMap.ext
+  intro x
   change CliffordAlgebra.contractLeft f (CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * x) +
     CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * CliffordAlgebra.contractLeft f x = f v • x
   rw [CliffordAlgebra.contractLeft_ι_mul]
@@ -16892,7 +16903,7 @@ def h (P : E →L[ℂ] E) (f : E) : V E := (0, FHTN2Exterior.dual E (f-P f))
 def pd (P : E →L[ℂ] E) (f : E) : Module.Dual ℂ (V E) where
   toFun x := inner ℂ (P f) x.1
   map_add' x y := inner_add_right _ _ _
-  map_smul' z x := by simp [inner_smul_right]
+  map_smul' z x := by simp
 def hd (P : E →L[ℂ] E) (f : E) : Module.Dual ℂ (V E) where
   toFun x := x.2 (f-P f)
   map_add' x y := by rfl
@@ -16904,20 +16915,34 @@ theorem p_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : p P (z • f) = z • p P
   simp [p]
 theorem h_add (P : E →L[ℂ] E) (f g : E) : h P (f+g) = h P f + h P g := by
   have hh : f+g-P (f+g) = (f-P f)+(g-P g) := by rw [map_add]; abel
-  simp [h, hh, FHTN2Exterior.dual_add]
+  unfold h
+  rw [hh, FHTN2Exterior.dual_add] <;> rfl
 theorem h_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : h P (z • f) = star z • h P f := by
   have hh : z • f-P (z • f) = z • (f-P f) := by rw [map_smul, smul_sub]
-  simp [h, hh, FHTN2Exterior.dual_smul]
+  unfold h
+  rw [hh, FHTN2Exterior.dual_smul] <;> simp
 theorem pd_add (P : E →L[ℂ] E) (f g : E) : pd P (f+g) = pd P f + pd P g := by
-  ext x; simp [pd, inner_add_left]
+  apply LinearMap.ext
+  intro x
+  change inner ℂ (P (f+g)) x.1 = inner ℂ (P f) x.1 + inner ℂ (P g) x.1
+  rw [map_add, inner_add_left]
 theorem pd_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : pd P (z • f) = star z • pd P f := by
-  ext x; simp [pd, inner_smul_left]
+  apply LinearMap.ext
+  intro x
+  change inner ℂ (P (z • f)) x.1 = star z * inner ℂ (P f) x.1
+  rw [map_smul, inner_smul_left] <;> ring
 theorem hd_add (P : E →L[ℂ] E) (f g : E) : hd P (f+g) = hd P f + hd P g := by
   have hh : f+g-P (f+g) = (f-P f)+(g-P g) := by rw [map_add]; abel
-  ext x; simp [hd, hh]
+  apply LinearMap.ext
+  intro x
+  change x.2 (f+g-P (f+g)) = x.2 (f-P f) + x.2 (g-P g)
+  rw [hh, map_add]
 theorem hd_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : hd P (z • f) = z • hd P f := by
   have hh : z • f-P (z • f) = z • (f-P f) := by rw [map_smul, smul_sub]
-  ext x; simp [hd, hh]
+  apply LinearMap.ext
+  intro x
+  change x.2 (z • f-P (z • f)) = z * x.2 (f-P f)
+  rw [hh, map_smul] <;> rfl
 
 theorem pd_p (P : E →L[ℂ] E) (f g : E) : pd P f (p P g) = inner ℂ (P f) (P g) := rfl
 theorem hd_h (P : E →L[ℂ] E) (f g : E) : hd P g (h P f) = inner ℂ (f-P f) (g-P g) := rfl
@@ -17001,7 +17026,7 @@ theorem respects (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
 
 def rep (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) : CAR E →ₐ[ℂ] Module.End ℂ (F E) :=
-  RingQuot.liftAlgHom ℂ ⟨freeRep P, fun r => respects P hi hs r⟩
+  RingQuot.liftAlgHom ℂ ⟨freeRep P, fun _ _ r => respects P hi hs r⟩
 theorem rep_cr (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f : E) :
     rep P hi hs (create E f) = C P f := by simp [rep,create,q,free_cr]
@@ -17020,7 +17045,8 @@ def vacuumFunctional (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
 theorem vacuum_one (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) : vacuumFunctional P hi hs 1 = 1 := by
   change aug (V E) (rep P hi hs 1 (1 : F E)) = 1
-  rw [map_one]; exact map_one _
+  rw [map_one]
+  exact (aug (V E)).map_one
 
 theorem vacuum_AC (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f g : E) :
@@ -17365,11 +17391,13 @@ variable {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
 def RapidOn (S : Set X) (f : X → ℂ) : Prop :=
   ∀ n : ℕ, ∃ C : ℝ, ∀ x ∈ S, ‖x‖^n * ‖f x‖ ≤ C
 
+omit [InnerProductSpace ℝ X] [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem rapid_restrict {S U : Set X} {f : X → ℂ} (h : RapidOn U f) (hS : S ⊆ U) : RapidOn S f := by
   intro n
   obtain ⟨C,hC⟩ := h n
   exact ⟨C, fun x hx => hC x (hS hx)⟩
 
+omit [InnerProductSpace ℝ X] [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem rapid_add {S : Set X} {f g : X → ℂ} (hf : RapidOn S f) (hg : RapidOn S g) :
     RapidOn S (fun x => f x + g x) := by
   intro n
@@ -17382,11 +17410,13 @@ theorem rapid_add {S : Set X} {f g : X → ℂ} (hf : RapidOn S f) (hg : RapidOn
     _ = ‖x‖^n * ‖f x‖ + ‖x‖^n * ‖g x‖ := by ring
     _ ≤ A+B := add_le_add (hA x hx) (hB x hx)
 
+omit [InnerProductSpace ℝ X] [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem rapid_neg {S : Set X} {f : X → ℂ} (hf : RapidOn S f) : RapidOn S (fun x => -f x) := by
   intro n
   obtain ⟨C,hC⟩ := hf n
   exact ⟨C, fun x hx => by simpa only [norm_neg] using hC x hx⟩
 
+omit [InnerProductSpace ℝ X] [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem rapid_perturbation {S : Set X} {f g : X → ℂ} (hg : RapidOn S g) :
     RapidOn S (fun x => f x+g x) ↔ RapidOn S f := by
   constructor
@@ -17396,6 +17426,7 @@ theorem rapid_perturbation {S : Set X} {f g : X → ℂ} (hg : RapidOn S g) :
   · intro h
     exact rapid_add h hg
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem schwartz_rapid (f : SchwartzMap X ℂ) (S : Set X) : RapidOn S f := by
   intro n
   exact ⟨SchwartzMap.seminorm ℂ n 0 f, fun x _ => SchwartzMap.norm_pow_mul_le_seminorm ℂ f n x⟩
@@ -17427,3 +17458,21 @@ end FHTN2Microlocal
 #print axioms FHTN2Microlocal.schwartz_rapid
 #print axioms FHTN2Microlocal.localized_fourier_rapid
 #print axioms FHTN2Microlocal.localized_transfer
+
+namespace FHTN2StateBound
+open FHTN2BoundedCAR
+variable {K : Type*} [NormedAddCommGroup K] [InnerProductSpace ℂ K]
+
+theorem vector_bound (v : K) (A : K →L[ℂ] K) :
+    ‖vectorState v A‖ ≤ ‖v‖ * (‖A‖ * ‖v‖) := by
+  change ‖inner ℂ v (A v)‖ ≤ _
+  exact (norm_inner_le_norm v (A v)).trans
+    (mul_le_mul_of_nonneg_left (A.le_opNorm v) (norm_nonneg v))
+
+theorem unit_vector_bound (v : K) (hv : ‖v‖ = 1) (A : K →L[ℂ] K) :
+    ‖vectorState v A‖ ≤ ‖A‖ := by
+  simpa only [hv, mul_one, one_mul] using vector_bound v A
+
+end FHTN2StateBound
+#print axioms FHTN2StateBound.vector_bound
+#print axioms FHTN2StateBound.unit_vector_bound
