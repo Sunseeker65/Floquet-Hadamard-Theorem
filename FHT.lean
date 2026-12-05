@@ -13783,7 +13783,7 @@ theorem D_smooth (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) : SmoothLif
     apply contDiff_iff_forall_nat_le.mpr
     intro n _
     have hn : ContDiff ℝ ((n + 1 : ℕ) : WithTop ENat) (fun z : Z => f (q z)) :=
-      contDiff_iff_forall_nat_le.mp hf (n + 1) (by simp [SmoothOrder])
+      contDiff_iff_forall_nat_le.mp hf (n + 1) (by simp)
     rw [Nat.cast_succ, contDiff_succ_iff_hasFDerivAt] at hn
     obtain ⟨g, hg, hder⟩ := hn
     have he : (fun z : Z => fderiv ℝ (fun w : Z => f (q w)) z) = g := by
