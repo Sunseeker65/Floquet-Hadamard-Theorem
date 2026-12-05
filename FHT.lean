@@ -15542,31 +15542,70 @@ variable {X : Type*} [MeasurableSpace X] {μ : Measure X}
 
 -- Use ordinary representatives before passing to Lp, avoiding any assertion
 -- of simultaneous almost-everywhere equality for uncountably many times.
+private theorem dominated_L2_continuous {E : Type*} [NormedAddCommGroup E]
+    {Y : Type*} [TopologicalSpace Y] [FirstCountableTopology Y]
+    (g : Y → X → E) (hg : ∀ u, MemLp (g u) 2 μ)
+    (b : X → ℝ≥0∞) (hb : (∫⁻ x, b x ∂μ) ≠ ⊤)
+    (hbound : ∀ u t, ∀ᵐ x ∂μ, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ≤ b x)
+    (hc : ∀ x, Continuous (fun u => g u x)) :
+    Continuous (fun u => (hg u).toLp (g u)) := by
+  apply continuous_iff_continuousAt.mpr
+  intro t
+  apply (Lp.tendsto_Lp_iff_tendsto_eLpNorm'' g hg (g t) (hg t)).2
+  have hm (u : Y) : AEMeasurable (fun x => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) μ := by
+    exact ((MemLp.aestronglyMeasurable (hg u)).sub
+      (MemLp.aestronglyMeasurable (hg t))).eNorm.pow_const _
+  have hlim : ∀ᵐ x ∂μ, Tendsto (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) (𝓝 t) (𝓝 0) := by
+    apply Eventually.of_forall
+    intro x
+    have hd : Continuous (fun u => g u x - g t x) := (hc x).sub continuous_const
+    have he : Continuous (fun u => ‖g u x - g t x‖ₑ) :=
+      continuous_eNorm.comp hd
+    have hh : Continuous (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) :=
+      (ENNReal.continuous_rpow_const (2 : ℝ)).comp he
+    have ht : ContinuousAt (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) t := hh.continuousAt
+    simpa using ht.tendsto
+  have hI : Tendsto (fun u => ∫⁻ x, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ∂μ) (𝓝 t) (𝓝 0) := by
+    simpa using (tendsto_lintegral_filter_of_dominated_convergence' (f := fun _ : X => 0) b
+      (Eventually.of_forall hm) (Eventually.of_forall (fun u => hbound u t)) hb hlim)
+  have hnorm (u : Y) : eLpNorm (g u - g t) 2 μ =
+      (∫⁻ x, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ∂μ) ^ (1 / 2 : ℝ) := by
+    rw [eLpNorm_eq_eLpNorm' (by norm_num) (by norm_num)]
+    simp [eLpNorm', Pi.sub_apply]
+  simp only [hnorm]
+  have hr : Tendsto (fun z : ℝ≥0∞ => z ^ (1 / 2 : ℝ)) (𝓝 0) (𝓝 0) := by
+    have h : ContinuousAt (fun z : ℝ≥0∞ => z ^ (1 / 2 : ℝ)) 0 :=
+      (ENNReal.continuous_rpow_const (1 / 2 : ℝ)).continuousAt
+    simpa using h.tendsto
+  exact hr.comp hI
+
+private theorem action_continuous_parameter {Y : Type*} [TopologicalSpace Y]
+    (a : Y → Mat) (ha : Continuous a) (v : Spinor) :
+    Continuous (fun u => action (a u) v) := by
+  have h : Continuous (fun p : Mat × Spinor => action p.1 p.2) := by
+    unfold action
+    exact Matrix.continuous_uncurry_toEuclideanCLM
+  exact h.comp (ha.prodMk continuous_const)
+
 set_option maxHeartbeats 4000000 in
 theorem multiplier_strong_continuous_general {Y : Type*} [TopologicalSpace Y]
     [FirstCountableTopology Y] (A : Y → ContractiveField X μ)
     (hA : ∀ x, Continuous (fun t => (A t).value x)) (f : H μ) :
     Continuous (fun t => multiplier (A t) f) := by
-  apply continuous_iff_continuousAt.mpr
-  intro t
   let g : Y → X → Spinor := fun u x => action ((A u).value x) (f x)
   have hg (u : Y) : MemLp (g u) 2 μ := action_memLp (A u) f
-  change Tendsto (fun u => (hg u).toLp (g u)) (𝓝 t) (𝓝 ((hg t).toLp (g t)))
-  apply (Lp.tendsto_Lp_iff_tendsto_eLpNorm'' g hg (g t) (hg t)).2
   let b : X → ℝ≥0∞ := fun x => ‖(2 : ℂ) • f x‖ₑ ^ (2 : ℝ)
   have hbLp : MemLp (fun x => (2 : ℂ) • f x) 2 μ := (Lp.memLp f).const_smul (2 : ℂ)
   have hb : (∫⁻ x, b x ∂μ) ≠ ⊤ := by
     have hh : eLpNorm (fun x => (2 : ℂ) • f x) 2 μ ≠ ⊤ :=
       MemLp.eLpNorm_ne_top hbLp
-    rw [eLpNorm_eq_lintegral_rpow_enorm (by norm_num) (by norm_num)] at hh
+    rw [eLpNorm_eq_eLpNorm' (by norm_num) (by norm_num)] at hh
     intro h
     apply hh
     change (∫⁻ x, b x ∂μ) ^ (1 / (2 : ℝ≥0∞).toReal) = ⊤
     rw [h]
     simp
-  have hm (u : Y) : AEMeasurable (fun x => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) μ :=
-    ((MemLp.aestronglyMeasurable (hg u)).sub (MemLp.aestronglyMeasurable (hg t))).enorm.aemeasurable.pow_const _
-  have hbound (u : Y) : ∀ᵐ x ∂μ, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ≤ b x := by
+  have hbound (u t : Y) : ∀ᵐ x ∂μ, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ≤ b x := by
     apply Eventually.of_forall
     intro x
     apply ENNReal.rpow_le_rpow _ (by norm_num)
@@ -15576,23 +15615,9 @@ theorem multiplier_strong_continuous_general {Y : Type*} [TopologicalSpace Y]
       ‖g u x - g t x‖ ≤ ‖g u x‖ + ‖g t x‖ := norm_sub_le _ _
       _ ≤ ‖f x‖ + ‖f x‖ := add_le_add (action_bound _ _ ((A u).bound x)) (action_bound _ _ ((A t).bound x))
       _ = ‖(2 : ℂ) • f x‖ := by rw [norm_smul]; norm_num; ring
-  have hlim : ∀ᵐ x ∂μ, Tendsto (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) (𝓝 t) (𝓝 0) := by
-    apply Eventually.of_forall
-    intro x
-    have hc : Continuous (fun u => g u x) := by
-      change Continuous (fun u => action ((A u).value x) (f x))
-      unfold action
-      exact Matrix.continuous_uncurry_toEuclideanCLM.comp ((hA x).prodMk continuous_const)
-    have hd := hc.continuousAt.tendsto.sub (tendsto_const_nhds (x := g t x))
-    have he := continuous_enorm.continuousAt.tendsto.comp hd
-    have hh := (ENNReal.continuous_rpow_const (2 : ℝ)).continuousAt.tendsto.comp he
-    simpa using hh
-  have hI : Tendsto (fun u => ∫⁻ x, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ∂μ) (𝓝 t) (𝓝 0) := by
-    simpa using (tendsto_lintegral_filter_of_dominated_convergence' b
-      (Eventually.of_forall hm) (Eventually.of_forall hbound) hb hlim)
-  simp only [eLpNorm_eq_lintegral_rpow_enorm (by norm_num : (2 : ℝ≥0∞) ≠ 0)
-    (by norm_num : (2 : ℝ≥0∞) ≠ ⊤), Pi.sub_apply, ENNReal.toReal_ofNat]
-  simpa using ((ENNReal.continuous_rpow_const (1 / 2 : ℝ)).continuousAt.tendsto.comp hI)
+  have hc (x : X) : Continuous (fun u => g u x) :=
+    action_continuous_parameter (fun u => (A u).value x) (hA x) (f x)
+  exact dominated_L2_continuous g hg b hb hbound hc
 
 theorem multiplier_strong_continuous (A : ℝ → ContractiveField X μ)
     (hA : ∀ x, Continuous (fun t => (A t).value x)) (f : H μ) :
