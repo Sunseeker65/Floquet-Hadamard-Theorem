@@ -17479,3 +17479,178 @@ theorem unit_vector_bound (v : K) (hv : ‖v‖ = 1) (A : K →L[ℂ] K) :
 end FHTN2StateBound
 #print axioms FHTN2StateBound.vector_bound
 #print axioms FHTN2StateBound.unit_vector_bound
+
+/- N2D/E: quantitative bounds forced by CAR, and exact vacuum boundary
+   identities for arbitrary algebraic CAR elements. These are steps toward
+   a Hilbert realization and the pure-state uniqueness argument. -/
+namespace FHTN2CARBounds
+open FHTN2CAR FHTN2BoundedCAR
+variable {E K : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+  [NormedAddCommGroup K] [InnerProductSpace ℂ K] [CompleteSpace K]
+
+theorem energy_identity (R : Representation (E := E) (K := K)) (f : E) (v : K) :
+    ‖R.hom (create E f) v‖^2 + ‖R.hom (annihilate E f) v‖^2 = ‖f‖^2 * ‖v‖^2 := by
+  let C := R.hom (create E f)
+  let A := R.hom (annihilate E f)
+  have ha : A = star C := R.adjoint_pair f
+  have hc : C = star A := by rw [ha, star_star]
+  have h := congrArg R.hom (mixed_anti E f f)
+  rw [map_add, map_mul, map_mul, AlgHom.commutes] at h
+  change A*C+C*A = algebraMap ℂ (Op K) (inner ℂ f f) at h
+  have hv := congrArg (vectorState v) h
+  rw [map_add] at hv
+  have h1 : vectorState v (A*C) = inner ℂ (C v) (C v) := by
+    rw [ha, vectorState_square]
+  have h2 : vectorState v (C*A) = inner ℂ (A v) (A v) := by
+    rw [hc, vectorState_square]
+  rw [h1,h2,Algebra.algebraMap_eq_smul_one,map_smul] at hv
+  change inner ℂ (C v) (C v) + inner ℂ (A v) (A v) =
+    inner ℂ f f * inner ℂ v v at hv
+  rw [inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K,
+    inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K] at hv
+  have hr := congrArg Complex.re hv
+  simpa only [Complex.add_re, Complex.ofReal_re, ← Complex.ofReal_mul, ← Complex.ofReal_pow] using hr
+
+theorem creation_bound (R : Representation (E := E) (K := K)) (f : E) (v : K) :
+    ‖R.hom (create E f) v‖ ≤ ‖f‖ * ‖v‖ := by
+  have h := energy_identity R f v
+  have hh : 0 ≤ ‖f‖ * ‖v‖ := mul_nonneg (norm_nonneg _) (norm_nonneg _)
+  have hs : ‖R.hom (create E f) v‖^2 ≤ (‖f‖ * ‖v‖)^2 := by
+    rw [mul_pow, ← h]; exact le_add_of_nonneg_right (sq_nonneg _)
+  nlinarith [norm_nonneg (R.hom (create E f) v)]
+
+theorem annihilation_bound (R : Representation (E := E) (K := K)) (f : E) (v : K) :
+    ‖R.hom (annihilate E f) v‖ ≤ ‖f‖ * ‖v‖ := by
+  have h := energy_identity R f v
+  have hh : 0 ≤ ‖f‖ * ‖v‖ := mul_nonneg (norm_nonneg _) (norm_nonneg _)
+  have hs : ‖R.hom (annihilate E f) v‖^2 ≤ (‖f‖ * ‖v‖)^2 := by
+    rw [mul_pow, ← h]; exact le_add_of_nonneg_left (sq_nonneg _)
+  nlinarith [norm_nonneg (R.hom (annihilate E f) v)]
+
+theorem creation_opNorm (R : Representation (E := E) (K := K)) (f : E) :
+    ‖R.hom (create E f)‖ ≤ ‖f‖ :=
+  ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg _) (creation_bound R f)
+
+theorem annihilation_opNorm (R : Representation (E := E) (K := K)) (f : E) :
+    ‖R.hom (annihilate E f)‖ ≤ ‖f‖ :=
+  ContinuousLinearMap.opNorm_le_bound _ (norm_nonneg _) (annihilation_bound R f)
+end FHTN2CARBounds
+
+namespace FHTN2VacuumBoundary
+open FHTN2CAR FHTN2Polarized FHTN2Wick FHTN2Forms
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+  (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+theorem p_kernel (f : E) (hf : P f = 0) : p P f = 0 := by
+  simp [p,hf]
+theorem h_range (f : E) (hf : P f = f) : h P f = 0 := by
+  unfold h
+  rw [hf,sub_self]
+  have hz : FHTN2Exterior.dual E (0 : E) = 0 := by
+    apply LinearMap.ext; intro x; simp [FHTN2Exterior.dual]
+  rw [hz]; rfl
+theorem pd_kernel (f : E) (hf : P f = 0) : pd P f = 0 := by
+  apply LinearMap.ext; intro x; simp [pd,hf]
+theorem hd_range (f : E) (hf : P f = f) : hd P f = 0 := by
+  apply LinearMap.ext; intro x; simp [hd,hf]
+theorem wedge_zero : w (V E) 0 = 0 := by
+  apply LinearMap.ext; intro x
+  change CliffordAlgebra.ι (0 : QuadraticForm ℂ (V E)) 0 * x = 0
+  rw [map_zero,zero_mul]
+theorem contraction_zero : d (V E) 0 = 0 := by
+  unfold d; rw [map_zero]
+
+theorem right_annihilation (f : E) (hf : P f = f) (a : CAR E) :
+    vacuumFunctional P hi hs (a * annihilate E f) = 0 := by
+  change aug (V E) (rep P hi hs (a * annihilate E f) (1 : F E)) = 0
+  rw [map_mul,rep_an]
+  change aug (V E) (rep P hi hs a (A P f (1 : F E))) = 0
+  have he : A P f (1 : F E) = 0 := by
+    change d (V E) (pd P f) 1 + w (V E) (h P f) 1 = 0
+    rw [d_vac,h_range P f hf,wedge_zero]; rfl
+  rw [he,map_zero,map_zero]
+
+theorem right_creation (f : E) (hf : P f = 0) (a : CAR E) :
+    vacuumFunctional P hi hs (a * create E f) = 0 := by
+  change aug (V E) (rep P hi hs (a * create E f) (1 : F E)) = 0
+  rw [map_mul,rep_cr]
+  change aug (V E) (rep P hi hs a (C P f (1 : F E))) = 0
+  have he : C P f (1 : F E) = 0 := by
+    change w (V E) (p P f) 1 + d (V E) (hd P f) 1 = 0
+    rw [p_kernel P f hf,wedge_zero,d_vac]; rfl
+  rw [he,map_zero,map_zero]
+
+theorem left_creation (f : E) (hf : P f = f) (a : CAR E) :
+    vacuumFunctional P hi hs (create E f * a) = 0 := by
+  change aug (V E) (rep P hi hs (create E f * a) (1 : F E)) = 0
+  rw [map_mul,rep_cr]
+  let x := rep P hi hs a (1 : F E)
+  change aug (V E) (w (V E) (p P f) x + d (V E) (hd P f) x) = 0
+  rw [hd_range P f hf,contraction_zero]
+  simp only [LinearMap.zero_apply,add_zero,aug_w]
+
+theorem left_annihilation (f : E) (hf : P f = 0) (a : CAR E) :
+    vacuumFunctional P hi hs (annihilate E f * a) = 0 := by
+  change aug (V E) (rep P hi hs (annihilate E f * a) (1 : F E)) = 0
+  rw [map_mul,rep_an]
+  let x := rep P hi hs a (1 : F E)
+  change aug (V E) (d (V E) (pd P f) x + w (V E) (h P f) x) = 0
+  rw [pd_kernel P f hf,contraction_zero]
+  simp only [LinearMap.zero_apply,zero_add,aug_w]
+
+theorem anomalous_CC (f g : E) :
+    vacuumFunctional P hi hs (create E f * create E g) = 0 := by
+  have he := vacuum_word P hi hs [Sum.inl f, Sum.inl g]
+  change vacuumFunctional P hi hs (create E f * (create E g * 1)) =
+    expect [generator P (Sum.inl f),generator P (Sum.inl g)] at he
+  rw [mul_one,expect_pair] at he
+  exact he.trans (hd_p P f g)
+
+theorem anomalous_AA (f g : E) :
+    vacuumFunctional P hi hs (annihilate E f * annihilate E g) = 0 := by
+  have he := vacuum_word P hi hs [Sum.inr f, Sum.inr g]
+  change vacuumFunctional P hi hs (annihilate E f * (annihilate E g * 1)) =
+    expect [generator P (Sum.inr f),generator P (Sum.inr g)] at he
+  rw [mul_one,expect_pair] at he
+  exact he.trans (pd_h P f g)
+
+/-- Positive Gram form for arbitrary sums of one particle/hole excitations,
+    represented by the two summed vectors f and g. -/
+theorem excitation_gram (f g u v : E) :
+    vacuumFunctional P hi hs ((annihilate E f + create E g) *
+      (create E u + annihilate E v)) =
+      inner ℂ (P f) (P u) + inner ℂ (v-P v) (g-P g) := by
+  rw [add_mul,mul_add,mul_add,map_add,map_add,map_add,vacuum_AC,
+    anomalous_AA P hi hs,anomalous_CC P hi hs,vacuum_CA,
+    add_zero,zero_add,form_gram P hi hs,complement_gram P hi hs]
+
+theorem excitation_positive (f g : E) :
+    0 ≤ (vacuumFunctional P hi hs ((annihilate E f + create E g) *
+      (create E f + annihilate E g))).re := by
+  rw [excitation_gram P hi hs,Complex.add_re]
+  change 0 ≤ RCLike.re (inner ℂ (P f) (P f)) +
+    RCLike.re (inner ℂ (g-P g) (g-P g))
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ), ← norm_sq_eq_re_inner (𝕜 := ℂ)]
+  exact add_nonneg (sq_nonneg _) (sq_nonneg _)
+end FHTN2VacuumBoundary
+
+#print axioms FHTN2CARBounds.energy_identity
+#print axioms FHTN2CARBounds.creation_bound
+#print axioms FHTN2CARBounds.annihilation_bound
+#print axioms FHTN2CARBounds.creation_opNorm
+#print axioms FHTN2CARBounds.annihilation_opNorm
+#print axioms FHTN2VacuumBoundary.p_kernel
+#print axioms FHTN2VacuumBoundary.h_range
+#print axioms FHTN2VacuumBoundary.pd_kernel
+#print axioms FHTN2VacuumBoundary.hd_range
+#print axioms FHTN2VacuumBoundary.wedge_zero
+#print axioms FHTN2VacuumBoundary.contraction_zero
+#print axioms FHTN2VacuumBoundary.right_annihilation
+#print axioms FHTN2VacuumBoundary.right_creation
+#print axioms FHTN2VacuumBoundary.left_creation
+#print axioms FHTN2VacuumBoundary.left_annihilation
+#print axioms FHTN2VacuumBoundary.anomalous_CC
+#print axioms FHTN2VacuumBoundary.anomalous_AA
+#print axioms FHTN2VacuumBoundary.excitation_gram
+#print axioms FHTN2VacuumBoundary.excitation_positive
