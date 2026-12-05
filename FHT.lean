@@ -18023,15 +18023,17 @@ theorem mode_inner_reindex (i : ℕ) (f g : Fock) (s : Occupation) :
   rw [create_fock_apply, annihilate_fock_apply]
   by_cases h : i ∈ s
   · have ht : i ∉ toggle i s := fun hh => (toggle_mem i s).1 hh h
-    rw [createMode, if_pos h, annihilateMode, if_neg ht,
+    rw [createMode, ite_eq_left h, annihilateMode, ite_eq_right ht,
       sign_toggle_self, toggle_involutive i s]
     change inner ℂ (sign i s • f (toggle i s)) (g s) =
       inner ℂ (f (toggle i s)) (sign i s • g s)
     rw [inner_smul_left, inner_smul_right]
-    simpa only [sign_star, starRingEnd_apply]
+    simp only [sign_star, starRingEnd_apply]
   · have ht : i ∈ toggle i s := (toggle_mem i s).2 h
-    rw [createMode, if_neg h, annihilateMode, if_pos ht, zero_inner, inner_zero]
+    rw [createMode, ite_eq_right h, annihilateMode, ite_eq_left ht]
+    simp
 
+set_option maxHeartbeats 4000000 in
 theorem mode_inner_adjoint (i : ℕ) (f g : Fock) :
     inner ℂ (createFock i f) g = inner ℂ f (annihilateFock i g) := by
   rw [lp.inner_eq_tsum, lp.inner_eq_tsum]
@@ -18040,11 +18042,14 @@ theorem mode_inner_adjoint (i : ℕ) (f g : Fock) :
         ∑' s : Occupation, inner ℂ (f (toggle i s)) (annihilateFock i g (toggle i s)) :=
       tsum_congr (mode_inner_reindex i f g)
     _ = ∑' s : Occupation, inner ℂ (f s) (annihilateFock i g s) :=
-      (toggleEquiv i).tsum_eq _
+      by
+      let F : Occupation → ℂ := fun s => inner ℂ (f s) (annihilateFock i g s)
+      change (∑' s : Occupation, F (toggleEquiv i s)) = ∑' s : Occupation, F s
+      exact (toggleEquiv i).tsum_eq F
 
 theorem mode_inner_adjoint_reverse (i : ℕ) (f g : Fock) :
     inner ℂ (annihilateFock i f) g = inner ℂ f (createFock i g) := by
-  have h := congrArg star (mode_inner_adjoint i g f)
+  have h := congrArg (starRingEnd ℂ) (mode_inner_adjoint i g f)
   simpa only [inner_conj_symm] using h.symm
 
 /-- Hilbert norm conservation follows from CAR and the concrete adjoint identity. -/
@@ -18094,7 +18099,9 @@ theorem annihilate_bounded_norm (i : ℕ) : ‖annihilateBounded i‖ ≤ 1 := b
 
 theorem bounded_same_CAR (i : ℕ) :
     annihilateBounded i * createBounded i + createBounded i * annihilateBounded i = 1 := by
-  ext f
+  apply ContinuousLinearMap.ext
+  intro f
+  change annihilateFock i (createFock i f) + createFock i (annihilateFock i f) = f
   exact fock_same_mode_CAR i f
 
 theorem bounded_inner_adjoint (i : ℕ) (f g : Fock) :
