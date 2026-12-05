@@ -15053,3 +15053,230 @@ end FHTNQuotient
 #print axioms FHTNQuotient.spinDiffeomorph_inverse
 #print axioms FHTNQuotient.quotient_projection_smooth
 #print axioms FHTNQuotient.quotient_projection_coordinates
+
+/- N2A: actual L² multiplication operators. The measure is arbitrary so the
+   same construction applies to continuum volume and torus counting measure.
+   No CAR state or microlocal conclusion is asserted in this package. -/
+namespace FHTN2Hilbert
+open MeasureTheory FHTLCompletion FHTNMomentum FHTNSpacetime
+open scoped Matrix.Norms.L2Operator ENNReal
+abbrev Spinor := EuclideanSpace ℂ FHTNKernel.S
+abbrev Mat := FHTNDirac.Mat4
+abbrev H {X : Type*} [MeasurableSpace X] (μ : Measure X) := Lp Spinor 2 μ
+
+variable {X : Type*} [MeasurableSpace X] {μ : Measure X}
+
+-- Only analytic properties of the multiplier are assumed here. They are
+-- discharged below for the actual physical covariance and sampled covariance.
+structure ContractiveField (X : Type*) [MeasurableSpace X] (μ : Measure X) where
+  value : X → Mat
+  stronglyMeasurable : AEStronglyMeasurable value μ
+  bound : ∀ x, ‖value x‖ ≤ 1
+
+def action (A : Mat) (v : Spinor) : Spinor := Matrix.toEuclideanCLM A v
+
+theorem action_bound (A : Mat) (v : Spinor) (hA : ‖A‖ ≤ 1) :
+    ‖action A v‖ ≤ ‖v‖ := by
+  calc
+    ‖action A v‖ ≤ ‖Matrix.toEuclideanCLM A‖ * ‖v‖ :=
+      (Matrix.toEuclideanCLM A).le_opNorm v
+    _ = ‖A‖ * ‖v‖ := by rw [Matrix.l2_opNorm_toEuclideanCLM]
+    _ ≤ ‖v‖ := by simpa only [one_mul] using mul_le_mul_of_nonneg_right hA (norm_nonneg v)
+
+theorem action_mul (A B : Mat) (v : Spinor) :
+    action (A * B) v = action A (action B v) := by
+  unfold action
+  exact congrArg (fun L : Spinor →L[ℂ] Spinor => L v) (map_mul Matrix.toEuclideanCLM A B)
+
+theorem action_one (v : Spinor) : action 1 v = v := by
+  unfold action
+  exact congrArg (fun L : Spinor →L[ℂ] Spinor => L v) (map_one Matrix.toEuclideanCLM)
+
+theorem action_add (A : Mat) (v w : Spinor) : action A (v+w) = action A v+action A w :=
+  (Matrix.toEuclideanCLM A).map_add v w
+
+theorem action_smul (A : Mat) (c : ℂ) (v : Spinor) : action A (c • v) = c • action A v :=
+  (Matrix.toEuclideanCLM A).map_smul c v
+
+theorem action_measurable (A : ContractiveField X μ) (f : H μ) :
+    AEStronglyMeasurable (fun x => action (A.value x) (f x)) μ := by
+  exact Matrix.continuous_uncurry_toEuclideanCLM.comp_aestronglyMeasurable
+    (A.stronglyMeasurable.prodMk (Lp.aestronglyMeasurable f))
+
+theorem action_memLp (A : ContractiveField X μ) (f : H μ) :
+    MemLp (fun x => action (A.value x) (f x)) 2 μ := by
+  exact (Lp.memLp f).of_le (action_measurable A f)
+    (Filter.Eventually.of_forall fun x => action_bound _ _ (A.bound x))
+
+def applyField (A : ContractiveField X μ) (f : H μ) : H μ :=
+  (action_memLp A f).toLp _
+
+theorem applyField_ae (A : ContractiveField X μ) (f : H μ) :
+    ∀ᵐ x ∂μ, applyField A f x = action (A.value x) (f x) :=
+  (action_memLp A f).coeFn_toLp
+
+theorem applyField_add (A : ContractiveField X μ) (f g : H μ) :
+    applyField A (f+g) = applyField A f + applyField A g := by
+  apply Lp.ext
+  filter_upwards [applyField_ae A (f+g), applyField_ae A f, applyField_ae A g,
+    Lp.coeFn_add f g, Lp.coeFn_add (applyField A f) (applyField A g)] with x h₁ h₂ h₃ h₄ h₅
+  change (f+g) x = f x+g x at h₄
+  change (applyField A f+applyField A g) x = applyField A f x+applyField A g x at h₅
+  rw [h₁,h₄,action_add,h₅,h₂,h₃]
+
+theorem applyField_smul (A : ContractiveField X μ) (c : ℂ) (f : H μ) :
+    applyField A (c • f) = c • applyField A f := by
+  apply Lp.ext
+  filter_upwards [applyField_ae A (c • f), applyField_ae A f,
+    Lp.coeFn_smul c f, Lp.coeFn_smul c (applyField A f)] with x h₁ h₂ h₃ h₄
+  change (c • f) x = c • f x at h₃
+  change (c • applyField A f) x = c • applyField A f x at h₄
+  rw [h₁,h₃,action_smul,h₄,h₂]
+
+theorem applyField_norm (A : ContractiveField X μ) (f : H μ) :
+    ‖applyField A f‖ ≤ ‖f‖ := by
+  rw [Lp.norm_def,Lp.norm_def]
+  apply ENNReal.toReal_mono (Lp.memLp f).2.ne
+  apply eLpNorm_mono_ae
+  filter_upwards [applyField_ae A f] with x hx
+  rw [hx]
+  exact action_bound _ _ (A.bound x)
+
+def multiplierLinear (A : ContractiveField X μ) : H μ →ₗ[ℂ] H μ where
+  toFun := applyField A
+  map_add' := applyField_add A
+  map_smul' := applyField_smul A
+
+def multiplier (A : ContractiveField X μ) : H μ →L[ℂ] H μ :=
+  (multiplierLinear A).mkContinuous 1 (fun f => by simpa only [one_mul] using applyField_norm A f)
+
+theorem multiplier_ae (A : ContractiveField X μ) (f : H μ) :
+    ∀ᵐ x ∂μ, multiplier A f x = action (A.value x) (f x) := applyField_ae A f
+
+theorem multiplier_idempotent (A : ContractiveField X μ)
+    (hA : ∀ x, A.value x * A.value x = A.value x) (f : H μ) :
+    multiplier A (multiplier A f) = multiplier A f := by
+  apply Lp.ext
+  filter_upwards [multiplier_ae A (multiplier A f), multiplier_ae A f] with x h₁ h₂
+  rw [h₁,h₂,← action_mul,hA]
+
+theorem multiplier_compose (A B C : ContractiveField X μ)
+    (h : ∀ x, A.value x * B.value x = C.value x) (f : H μ) :
+    multiplier A (multiplier B f) = multiplier C f := by
+  apply Lp.ext
+  filter_upwards [multiplier_ae A (multiplier B f), multiplier_ae B f, multiplier_ae C f] with x h₁ h₂ h₃
+  rw [h₁,h₂,h₃,← action_mul,h]
+
+-- Concrete physical projection at initial time; its entries were already
+-- proved measurable in N929 via the Borel direction map.
+def physicalProjection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : V) : Mat :=
+  fullP G (pc 0 k) (pc 1 k) (pc 2 k)
+
+theorem physicalProjection_entry {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (i j : FHTNKernel.S) : Measurable (fun k => physicalProjection G k i j) := by
+  have he : (fun k : V => fullCovariance G (pc 0 k) (pc 1 k) (pc 2 k) 0 0 i j) =
+      fun k => physicalProjection G k i j := by
+    funext k
+    simp only [fullCovariance,fullU_initial,one_mul,star_one,mul_one,physicalProjection]
+  rw [← he]
+  exact FHTNMeasure.covariance_entry_measurable G 0 0 i j
+
+theorem physicalProjection_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : V) :
+    ‖physicalProjection G k‖ ≤ 1 := FHTNMeasure.fullP_contraction G _ _ _
+
+theorem physicalProjection_idempotent {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : V) :
+    physicalProjection G k * physicalProjection G k = physicalProjection G k := fullP_projection G _ _ _
+
+theorem physicalProjection_hermitian {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : V) :
+    star (physicalProjection G k) = physicalProjection G k := fullP_hermitian G _ _ _
+
+-- Measurability of the matrix-valued field follows from finite coordinates.
+theorem physicalProjection_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) :
+    Measurable (physicalProjection G) := by
+  exact measurable_pi_lambda _ (fun i => measurable_pi_lambda _ (physicalProjection_entry G i))
+
+def continuumField {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) :
+    ContractiveField V volume where
+  value := physicalProjection G
+  stronglyMeasurable := (physicalProjection_measurable G).aestronglyMeasurable
+  bound := physicalProjection_bound G
+
+def torusField {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTNTorusLattice.Shift) (l : ℝ) : ContractiveField FHTNTorusLattice.Mode Measure.count where
+  value m := physicalProjection G (FHTNTorusSmooth.sampleVector θ l m)
+  stronglyMeasurable := (measurable_of_countable _).aestronglyMeasurable
+  bound m := physicalProjection_bound G _
+
+theorem continuum_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (f : H (volume : Measure V)) :
+    multiplier (continuumField G) (multiplier (continuumField G) f) = multiplier (continuumField G) f :=
+  multiplier_idempotent _ (physicalProjection_idempotent G) f
+
+theorem torus_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTNTorusLattice.Shift) (l : ℝ) (f : H (Measure.count : Measure FHTNTorusLattice.Mode)) :
+    multiplier (torusField G θ l) (multiplier (torusField G θ l) f) = multiplier (torusField G θ l) f :=
+  multiplier_idempotent _ (fun m => physicalProjection_idempotent G _) f
+
+
+theorem action_symmetric (A : Mat) (hA : star A = A) (v w : Spinor) :
+    inner ℂ (action A v) w = inner ℂ v (action A w) := by
+  have hs : star (Matrix.toEuclideanCLM A) = Matrix.toEuclideanCLM A := by
+    rw [← map_star, hA]
+  have h := ContinuousLinearMap.adjoint_inner_right (Matrix.toEuclideanCLM A) v w
+  rw [← ContinuousLinearMap.star_eq_adjoint, hs] at h
+  exact h.symm
+
+theorem multiplier_symmetric (A : ContractiveField X μ)
+    (hA : ∀ x, star (A.value x) = A.value x) (f g : H μ) :
+    inner ℂ (multiplier A f) g = inner ℂ f (multiplier A g) := by
+  rw [L2.inner_def, L2.inner_def]
+  apply integral_congr_ae
+  filter_upwards [multiplier_ae A f, multiplier_ae A g] with x hf hg
+  rw [hf,hg]
+  exact action_symmetric _ (hA x) _ _
+
+theorem multiplier_orthogonal (A : ContractiveField X μ)
+    (hi : ∀ x, A.value x * A.value x = A.value x)
+    (hs : ∀ x, star (A.value x) = A.value x) (f g : H μ) :
+    inner ℂ (multiplier A f) (g - multiplier A g) = 0 := by
+  rw [multiplier_symmetric A hs, map_sub, multiplier_idempotent A hi, sub_self, inner_zero_right]
+
+theorem continuum_orthogonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (f g : H (volume : Measure V)) :
+    inner ℂ (multiplier (continuumField G) f) (g - multiplier (continuumField G) g) = 0 :=
+  multiplier_orthogonal _ (physicalProjection_idempotent G) (physicalProjection_hermitian G) f g
+
+theorem torus_orthogonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTNTorusLattice.Shift) (l : ℝ) (f g : H (Measure.count : Measure FHTNTorusLattice.Mode)) :
+    inner ℂ (multiplier (torusField G θ l) f) (g - multiplier (torusField G θ l) g) = 0 :=
+  multiplier_orthogonal _ (fun m => physicalProjection_idempotent G _)
+    (fun m => physicalProjection_hermitian G _) f g
+
+end FHTN2Hilbert
+
+#print axioms FHTN2Hilbert.action_bound
+#print axioms FHTN2Hilbert.action_mul
+#print axioms FHTN2Hilbert.action_one
+#print axioms FHTN2Hilbert.action_add
+#print axioms FHTN2Hilbert.action_smul
+#print axioms FHTN2Hilbert.action_measurable
+#print axioms FHTN2Hilbert.action_memLp
+#print axioms FHTN2Hilbert.applyField_ae
+#print axioms FHTN2Hilbert.applyField_add
+#print axioms FHTN2Hilbert.applyField_smul
+#print axioms FHTN2Hilbert.applyField_norm
+#print axioms FHTN2Hilbert.multiplier_ae
+#print axioms FHTN2Hilbert.multiplier_idempotent
+#print axioms FHTN2Hilbert.multiplier_compose
+#print axioms FHTN2Hilbert.physicalProjection_entry
+#print axioms FHTN2Hilbert.physicalProjection_bound
+#print axioms FHTN2Hilbert.physicalProjection_idempotent
+#print axioms FHTN2Hilbert.physicalProjection_hermitian
+#print axioms FHTN2Hilbert.physicalProjection_measurable
+#print axioms FHTN2Hilbert.continuum_projection
+#print axioms FHTN2Hilbert.torus_projection
+#print axioms FHTN2Hilbert.action_symmetric
+#print axioms FHTN2Hilbert.multiplier_symmetric
+#print axioms FHTN2Hilbert.multiplier_orthogonal
+#print axioms FHTN2Hilbert.continuum_orthogonal
+#print axioms FHTN2Hilbert.torus_orthogonal
