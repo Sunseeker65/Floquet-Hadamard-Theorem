@@ -17654,3 +17654,303 @@ end FHTN2VacuumBoundary
 #print axioms FHTN2VacuumBoundary.anomalous_AA
 #print axioms FHTN2VacuumBoundary.excitation_gram
 #print axioms FHTN2VacuumBoundary.excitation_positive
+
+/-! N1244: occupation-space construction. The underlying Hilbert space is
+    the square-summable functions on finite subsets of the mode index.
+    This block constructs individual mode operators; the arbitrary-vector
+    extension and identification with the polarized functional are separate. -/
+namespace FHTN2Occupation
+open scoped BigOperators
+abbrev Occupation := Finset ℕ
+abbrev Fock := lp (fun _ : Occupation => ℂ) 2
+
+/-- Toggle a single occupation, including at the empty configuration. -/
+def toggle (i : ℕ) (s : Occupation) : Occupation :=
+  if i ∈ s then s.erase i else insert i s
+
+theorem toggle_mem (i : ℕ) (s : Occupation) :
+    i ∈ toggle i s ↔ i ∉ s := by
+  by_cases h : i ∈ s <;> simp [toggle,h]
+
+theorem toggle_other (i j : ℕ) (hij : j ≠ i) (s : Occupation) :
+    j ∈ toggle i s ↔ j ∈ s := by
+  by_cases h : i ∈ s <;> simp [toggle,h,hij]
+
+theorem toggle_involutive (i : ℕ) : Function.Involutive (toggle i) := by
+  intro s
+  ext j
+  by_cases h : j = i
+  · subst j
+    rw [toggle_mem,toggle_mem]
+    simp
+  · rw [toggle_other i j h,toggle_other i j h]
+
+def toggleEquiv (i : ℕ) : Occupation ≃ Occupation where
+  toFun := toggle i
+  invFun := toggle i
+  left_inv := toggle_involutive i
+  right_inv := toggle_involutive i
+
+theorem toggle_commute (i j : ℕ) (hij : i ≠ j) (s : Occupation) :
+    toggle i (toggle j s) = toggle j (toggle i s) := by
+  ext k
+  by_cases hi : k = i
+  · subst k
+    simp only [toggle_mem,toggle_other j i hij]
+  · by_cases hj : k = j
+    · subst k
+      simp only [toggle_other i j hij.symm,toggle_mem]
+    · simp only [toggle_other i k hi,toggle_other j k hj]
+
+def below (i : ℕ) (s : Occupation) : Occupation := s.filter (fun j => j < i)
+def sign (i : ℕ) (s : Occupation) : ℂ := (-1 : ℂ) ^ (below i s).card
+
+theorem below_toggle_self (i : ℕ) (s : Occupation) : below i (toggle i s) = below i s := by
+  ext j
+  simp only [below,Finset.mem_filter]
+  by_cases h : j = i
+  · subst j; simp
+  · rw [toggle_other i j h]
+
+theorem sign_toggle_self (i : ℕ) (s : Occupation) : sign i (toggle i s) = sign i s := by
+  unfold sign
+  rw [below_toggle_self]
+
+theorem sign_square (i : ℕ) (s : Occupation) : sign i s * sign i s = 1 := by
+  unfold sign
+  rw [← mul_pow]
+  norm_num
+
+theorem sign_norm (i : ℕ) (s : Occupation) : ‖sign i s‖ = 1 := by
+  simp [sign,norm_pow]
+
+/-- Coefficient action on the full occupation-coordinate space. -/
+def createMode (i : ℕ) (f : Occupation → ℂ) (s : Occupation) : ℂ :=
+  if i ∈ s then sign i s * f (toggle i s) else 0
+
+def annihilateMode (i : ℕ) (f : Occupation → ℂ) (s : Occupation) : ℂ :=
+  if i ∈ s then 0 else sign i s * f (toggle i s)
+
+theorem create_mode_add (i : ℕ) (f g : Occupation → ℂ) :
+    createMode i (f+g) = createMode i f + createMode i g := by
+  funext s
+  by_cases h : i ∈ s <;> simp [createMode,h,mul_add]
+
+theorem annihilate_mode_add (i : ℕ) (f g : Occupation → ℂ) :
+    annihilateMode i (f+g) = annihilateMode i f + annihilateMode i g := by
+  funext s
+  by_cases h : i ∈ s <;> simp [annihilateMode,h,mul_add]
+
+theorem create_mode_square (i : ℕ) (f : Occupation → ℂ) :
+    createMode i (createMode i f) = 0 := by
+  funext s
+  by_cases h : i ∈ s <;> simp [createMode,h,toggle_mem]
+
+theorem annihilate_mode_square (i : ℕ) (f : Occupation → ℂ) :
+    annihilateMode i (annihilateMode i f) = 0 := by
+  funext s
+  by_cases h : i ∈ s <;> simp [annihilateMode,h,toggle_mem]
+
+theorem same_mode_CAR (i : ℕ) (f : Occupation → ℂ) :
+    annihilateMode i (createMode i f) + createMode i (annihilateMode i f) = f := by
+  funext s
+  by_cases h : i ∈ s <;>
+    simp [createMode,annihilateMode,h,toggle_mem,sign_toggle_self,
+      toggle_involutive,← mul_assoc,sign_square]
+
+/-- Pointwise norm conservation under the two complementary mode actions. -/
+theorem mode_energy (i : ℕ) (f : Occupation → ℂ) (s : Occupation) :
+    ‖createMode i f s‖^2 + ‖annihilateMode i f s‖^2 = ‖f (toggle i s)‖^2 := by
+  by_cases h : i ∈ s <;> simp [createMode,annihilateMode,h,norm_mul,sign_norm]
+
+/-- A toggle above the counting threshold leaves the parity unchanged. -/
+theorem below_toggle_ge (i j : ℕ) (hij : i ≤ j) (s : Occupation) :
+    below i (toggle j s) = below i s := by
+  ext k
+  simp only [below,Finset.mem_filter]
+  by_cases h : k = j
+  · subst k
+    simp [not_lt_of_ge hij]
+  · rw [toggle_other j k h]
+
+theorem below_insert_lt (i j : ℕ) (hij : j < i) (s : Occupation) :
+    below i (insert j s) = insert j (below i s) := by
+  ext k
+  simp only [below,Finset.mem_filter,Finset.mem_insert]
+  by_cases h : k = j
+  · subst k; simp [hij]
+  · simp [h]
+
+theorem sign_toggle_ge (i j : ℕ) (hij : i ≤ j) (s : Occupation) :
+    sign i (toggle j s) = sign i s := by
+  unfold sign
+  rw [below_toggle_ge i j hij]
+
+theorem sign_toggle_lt (i j : ℕ) (hij : j < i) (s : Occupation) :
+    sign i (toggle j s) = -sign i s := by
+  have hnew : ∀ u : Occupation, j ∉ u → sign i (toggle j u) = -sign i u := by
+    intro u hu
+    have hb : j ∉ below i u := by simp [below,hu]
+    unfold sign
+    rw [toggle,if_neg hu,below_insert_lt i j hij,Finset.card_insert_of_notMem hb,pow_succ]
+    ring
+  by_cases h : j ∈ s
+  · have hn : j ∉ toggle j s := by
+      intro hm
+      exact (toggle_mem j s).1 hm h
+    have he := hnew (toggle j s) hn
+    rw [toggle_involutive] at he
+    linear_combination -he
+  · exact hnew s h
+
+theorem sign_cross (i j : ℕ) (hij : i ≠ j) (s : Occupation) :
+    sign i s * sign j (toggle i s) = -(sign j s * sign i (toggle j s)) := by
+  rcases lt_or_gt_of_ne hij with h | h
+  · rw [sign_toggle_lt j i h,sign_toggle_ge i j h.le]; ring
+  · rw [sign_toggle_ge j i h.le,sign_toggle_lt i j h]; ring
+
+/-- The two possible mode actions, indexed by target occupation. -/
+def modeAction (occupied : Bool) (i : ℕ) (f : Occupation → ℂ) (s : Occupation) : ℂ :=
+  if (i ∈ s ↔ occupied = true) then sign i s * f (toggle i s) else 0
+
+theorem modeAction_true (i : ℕ) (f : Occupation → ℂ) :
+    modeAction true i f = createMode i f := by
+  funext s; simp [modeAction,createMode]
+
+theorem modeAction_false (i : ℕ) (f : Occupation → ℂ) :
+    modeAction false i f = annihilateMode i f := by
+  funext s; by_cases h : i ∈ s <;> simp [modeAction,annihilateMode,h]
+
+theorem distinct_mode_CAR (b c : Bool) (i j : ℕ) (hij : i ≠ j) (f : Occupation → ℂ) :
+    modeAction b i (modeAction c j f) + modeAction c j (modeAction b i f) = 0 := by
+  funext s
+  have hi := toggle_other j i hij s
+  have hj := toggle_other i j hij.symm s
+  have hc := toggle_commute i j hij s
+  have hs := sign_cross i j hij s
+  change modeAction b i (modeAction c j f) s + modeAction c j (modeAction b i f) s = 0
+  unfold modeAction
+  rw [hi,hj]
+  by_cases hb : (i ∈ s ↔ b = true) <;> by_cases hd : (j ∈ s ↔ c = true)
+  · simp only [hb,hd,if_true]
+    rw [hc]
+    rw [← mul_assoc,← mul_assoc,hs]
+    ring
+  · simp [hb,hd]
+  · simp [hb,hd]
+  · simp [hb,hd]
+
+/-- Square summability of an actual Fock vector, not a finite-mode assumption. -/
+theorem fock_summable (f : Fock) : Summable (fun s : Occupation => ‖f s‖ ^ 2) := by
+  simpa [Memℓp] using lp.memℓp f
+
+theorem toggle_summable (i : ℕ) (f : Fock) :
+    Summable (fun s : Occupation => ‖f (toggle i s)‖ ^ 2) := by
+  exact (toggleEquiv i).summable_iff.mpr (fock_summable f)
+
+theorem create_summable (i : ℕ) (f : Fock) :
+    Summable (fun s : Occupation => ‖createMode i f s‖ ^ 2) := by
+  apply Summable.of_nonneg_of_le (fun _ => sq_nonneg _) _ (toggle_summable i f)
+  intro s
+  rw [← mode_energy i f s]
+  exact le_add_of_nonneg_right (sq_nonneg _)
+
+theorem annihilate_summable (i : ℕ) (f : Fock) :
+    Summable (fun s : Occupation => ‖annihilateMode i f s‖ ^ 2) := by
+  apply Summable.of_nonneg_of_le (fun _ => sq_nonneg _) _ (toggle_summable i f)
+  intro s
+  rw [← mode_energy i f s]
+  exact le_add_of_nonneg_left (sq_nonneg _)
+
+def createFock (i : ℕ) (f : Fock) : Fock :=
+  ⟨createMode i f, by simpa [Memℓp] using create_summable i f⟩
+
+def annihilateFock (i : ℕ) (f : Fock) : Fock :=
+  ⟨annihilateMode i f, by simpa [Memℓp] using annihilate_summable i f⟩
+
+theorem create_fock_apply (i : ℕ) (f : Fock) (s : Occupation) :
+    createFock i f s = createMode i f s := rfl
+
+theorem annihilate_fock_apply (i : ℕ) (f : Fock) (s : Occupation) :
+    annihilateFock i f s = annihilateMode i f s := rfl
+
+theorem create_fock_add (i : ℕ) (f g : Fock) :
+    createFock i (f+g) = createFock i f + createFock i g := by
+  apply lp.ext
+  funext s
+  change createMode i (fun u => f u + g u) s = createMode i f s + createMode i g s
+  exact congrFun (create_mode_add i (fun u => f u) (fun u => g u)) s
+
+theorem annihilate_fock_add (i : ℕ) (f g : Fock) :
+    annihilateFock i (f+g) = annihilateFock i f + annihilateFock i g := by
+  apply lp.ext
+  funext s
+  change annihilateMode i (fun u => f u + g u) s = annihilateMode i f s + annihilateMode i g s
+  exact congrFun (annihilate_mode_add i (fun u => f u) (fun u => g u)) s
+
+theorem create_fock_smul (i : ℕ) (z : ℂ) (f : Fock) :
+    createFock i (z • f) = z • createFock i f := by
+  apply lp.ext
+  funext s
+  change createMode i (fun u => z * f u) s = z * createMode i f s
+  by_cases h : i ∈ s <;> simp [createMode,h,mul_left_comm]
+
+theorem annihilate_fock_smul (i : ℕ) (z : ℂ) (f : Fock) :
+    annihilateFock i (z • f) = z • annihilateFock i f := by
+  apply lp.ext
+  funext s
+  change annihilateMode i (fun u => z * f u) s = z * annihilateMode i f s
+  by_cases h : i ∈ s <;> simp [annihilateMode,h,mul_left_comm]
+
+def createLinear (i : ℕ) : Fock →ₗ[ℂ] Fock where
+  toFun := createFock i
+  map_add' := create_fock_add i
+  map_smul' := create_fock_smul i
+
+def annihilateLinear (i : ℕ) : Fock →ₗ[ℂ] Fock where
+  toFun := annihilateFock i
+  map_add' := annihilate_fock_add i
+  map_smul' := annihilate_fock_smul i
+
+theorem fock_same_mode_CAR (i : ℕ) (f : Fock) :
+    annihilateFock i (createFock i f) + createFock i (annihilateFock i f) = f := by
+  apply lp.ext
+  funext s
+  change annihilateMode i (createMode i f) s + createMode i (annihilateMode i f) s = f s
+  exact congrFun (same_mode_CAR i (fun u => f u)) s
+
+end FHTN2Occupation
+
+#print axioms FHTN2Occupation.toggle_mem
+#print axioms FHTN2Occupation.toggle_other
+#print axioms FHTN2Occupation.toggle_involutive
+#print axioms FHTN2Occupation.toggle_commute
+#print axioms FHTN2Occupation.below_toggle_self
+#print axioms FHTN2Occupation.sign_toggle_self
+#print axioms FHTN2Occupation.sign_square
+#print axioms FHTN2Occupation.sign_norm
+#print axioms FHTN2Occupation.create_mode_add
+#print axioms FHTN2Occupation.annihilate_mode_add
+#print axioms FHTN2Occupation.create_mode_square
+#print axioms FHTN2Occupation.annihilate_mode_square
+#print axioms FHTN2Occupation.same_mode_CAR
+#print axioms FHTN2Occupation.mode_energy
+#print axioms FHTN2Occupation.below_toggle_ge
+#print axioms FHTN2Occupation.below_insert_lt
+#print axioms FHTN2Occupation.sign_toggle_ge
+#print axioms FHTN2Occupation.sign_toggle_lt
+#print axioms FHTN2Occupation.sign_cross
+#print axioms FHTN2Occupation.modeAction_true
+#print axioms FHTN2Occupation.modeAction_false
+#print axioms FHTN2Occupation.distinct_mode_CAR
+#print axioms FHTN2Occupation.fock_summable
+#print axioms FHTN2Occupation.toggle_summable
+#print axioms FHTN2Occupation.create_summable
+#print axioms FHTN2Occupation.annihilate_summable
+#print axioms FHTN2Occupation.create_fock_apply
+#print axioms FHTN2Occupation.annihilate_fock_apply
+#print axioms FHTN2Occupation.create_fock_add
+#print axioms FHTN2Occupation.annihilate_fock_add
+#print axioms FHTN2Occupation.create_fock_smul
+#print axioms FHTN2Occupation.annihilate_fock_smul
+#print axioms FHTN2Occupation.fock_same_mode_CAR
