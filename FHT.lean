@@ -15562,7 +15562,7 @@ private theorem dominated_L2_continuous {E : Type*} [NormedAddCommGroup E]
     have he : Continuous (fun u => ‖g u x - g t x‖ₑ) :=
       continuous_eNorm.comp hd
     have hh : Continuous (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) :=
-      (ENNReal.continuous_rpow_const (2 : ℝ)).comp he
+      (ENNReal.continuous_rpow_const : Continuous (fun z : ℝ≥0∞ => z ^ (2 : ℝ))).comp he
     have ht : ContinuousAt (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) t := hh.continuousAt
     simpa using ht.tendsto
   have hI : Tendsto (fun u => ∫⁻ x, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ∂μ) (𝓝 t) (𝓝 0) := by
@@ -15570,12 +15570,14 @@ private theorem dominated_L2_continuous {E : Type*} [NormedAddCommGroup E]
       (Eventually.of_forall hm) (Eventually.of_forall (fun u => hbound u t)) hb hlim)
   have hnorm (u : Y) : eLpNorm (g u - g t) 2 μ =
       (∫⁻ x, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ∂μ) ^ (1 / 2 : ℝ) := by
-    rw [eLpNorm_eq_eLpNorm' (by norm_num) (by norm_num)]
+    have hm' : AEStronglyMeasurable (g u - g t) μ :=
+      (MemLp.aestronglyMeasurable (hg u)).sub (MemLp.aestronglyMeasurable (hg t))
+    rw [eLpNorm_eq_eLpNorm' (by norm_num) (by norm_num) hm']
     simp [eLpNorm', Pi.sub_apply]
   simp only [hnorm]
   have hr : Tendsto (fun z : ℝ≥0∞ => z ^ (1 / 2 : ℝ)) (𝓝 0) (𝓝 0) := by
     have h : ContinuousAt (fun z : ℝ≥0∞ => z ^ (1 / 2 : ℝ)) 0 :=
-      (ENNReal.continuous_rpow_const (1 / 2 : ℝ)).continuousAt
+      (ENNReal.continuous_rpow_const : Continuous (fun z : ℝ≥0∞ => z ^ (1 / 2 : ℝ))).continuousAt
     simpa using h.tendsto
   exact hr.comp hI
 
@@ -15585,7 +15587,10 @@ private theorem action_continuous_parameter {Y : Type*} [TopologicalSpace Y]
   have h : Continuous (fun p : Mat × Spinor => action p.1 p.2) := by
     unfold action
     exact Matrix.continuous_uncurry_toEuclideanCLM
-  exact h.comp (ha.prodMk continuous_const)
+  have hp : Continuous (fun u : Y => (a u, v)) := ha.prodMk continuous_const
+  have hh : Continuous ((fun p : Mat × Spinor => action p.1 p.2) ∘
+      (fun u : Y => (a u, v))) := h.comp hp
+  exact hh
 
 set_option maxHeartbeats 4000000 in
 theorem multiplier_strong_continuous_general {Y : Type*} [TopologicalSpace Y]
@@ -15599,7 +15604,8 @@ theorem multiplier_strong_continuous_general {Y : Type*} [TopologicalSpace Y]
   have hb : (∫⁻ x, b x ∂μ) ≠ ⊤ := by
     have hh : eLpNorm (fun x => (2 : ℂ) • f x) 2 μ ≠ ⊤ :=
       MemLp.eLpNorm_ne_top hbLp
-    rw [eLpNorm_eq_eLpNorm' (by norm_num) (by norm_num)] at hh
+    rw [eLpNorm_eq_eLpNorm' (by norm_num) (by norm_num)
+      (MemLp.aestronglyMeasurable hbLp)] at hh
     intro h
     apply hh
     change (∫⁻ x, b x ∂μ) ^ (1 / (2 : ℝ≥0∞).toReal) = ⊤
