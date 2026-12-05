@@ -15103,20 +15103,22 @@ theorem action_add (A : Mat) (v w : Spinor) : action A (v+w) = action A v+action
 theorem action_smul (A : Mat) (c : ℂ) (v : Spinor) : action A (c • v) = c • action A v :=
   (matrixEquiv A).map_smul c v
 
-theorem action_measurable (A : ContractiveField X μ) (f : H μ) :
-    AEStronglyMeasurable (fun x => action (A.value x) (f x)) μ := by
+private theorem action_measurable_aux (A : ContractiveField X μ)
+    (g : X → Spinor) (hg : AEStronglyMeasurable g μ) :
+    AEStronglyMeasurable (fun x : X => action (A.value x) (g x)) μ := by
   have hc : Continuous (fun p : Mat × Spinor => action p.1 p.2) := by
     unfold action
     exact Matrix.continuous_uncurry_toEuclideanCLM
-  have hf : AEStronglyMeasurable (fun x : X => f x) μ := Lp.aestronglyMeasurable f
-  have hp : AEStronglyMeasurable (fun x : X => (A.value x, f x)) μ :=
-    A.stronglyMeasurable.prodMk hf
-  exact hc.comp_aestronglyMeasurable hp
+  exact hc.comp_aestronglyMeasurable (A.stronglyMeasurable.prodMk hg)
+
+theorem action_measurable (A : ContractiveField X μ) (f : H μ) :
+    AEStronglyMeasurable (fun x : X => action (A.value x) ((f : X → Spinor) x)) μ := by
+  exact action_measurable_aux A (f : X → Spinor) (Lp.aestronglyMeasurable f)
 
 theorem action_memLp (A : ContractiveField X μ) (f : H μ) :
     MemLp (fun x => action (A.value x) (f x)) 2 μ := by
   have hf : MemLp (fun x => f x) 2 μ :=
-    ⟨Lp.aestronglyMeasurable f, Lp.memLp f⟩
+    Lp.memLp f
   exact hf.of_le (action_measurable A f)
     (Filter.Eventually.of_forall fun x => action_bound _ _ (A.bound x))
 
@@ -15153,7 +15155,7 @@ theorem applyField_norm (A : ContractiveField X μ) (f : H μ) :
     filter_upwards [applyField_ae A f] with x hx
     rw [hx]
     exact action_bound _ _ (A.bound x)
-  exact eLpNorm_mono_ae h
+  exact eLpNorm_mono_ae (Lp.aestronglyMeasurable f) h
 
 def multiplierLinear (A : ContractiveField X μ) : H μ →ₗ[ℂ] H μ where
   toFun := applyField A
