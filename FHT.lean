@@ -15795,7 +15795,18 @@ local instance : MeasurableSpace Mode := ⊤
 local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
 abbrev HM := H (Measure.count : Measure Mode)
 abbrev Tor := UnitAddTorus (Fin 3)
+-- Select the very same normalized circle measure used by Mathlib's
+-- multivariate Fourier basis. The general AddCircle.measureSpace has
+-- volume ofReal T • haarAddCircle and is not definitionally the same.
+local instance (priority := 2000) : MeasureSpace UnitAddCircle :=
+  instMeasureSpaceUnitAddCircle
+local attribute [-instance] AddCircle.measureSpace
+
 abbrev HT := H (volume : Measure Tor)
+
+-- The normalized product measure is precisely the measure used in N1.
+theorem torus_volume_eq_haar : (volume : Measure Tor) = FHTNTorusCover.haar := by
+  rfl
 
 -- Actual vector-valued Plancherel equivalence, not an abstract Hilbert-space identification.
 def continuumFourier : HC ≃ₗᵢ[ℂ] HC := Lp.fourierTransformₗᵢ V Spinor
@@ -15842,10 +15853,11 @@ abbrev ScalarModes := lp (fun _ : Mode => ℂ) 2
 
 -- Preserve Mathlib's inferred instance arguments rather than reconstructing
 -- the type of its Hilbert basis representation against an expected type.
-def scalarTorusFourier := (UnitAddTorus.mFourierBasis (d := Fin 3)).repr
+def scalarTorusFourier : ScalarTorus ≃ₗᵢ[ℂ] ScalarModes :=
+  (UnitAddTorus.mFourierBasis (d := Fin 3)).repr
 
 -- A named mode family avoids repeatedly elaborating the Lp coercions.
-def scalarTorusMode := UnitAddTorus.mFourierLp (d := Fin 3) 2
+def scalarTorusMode : Mode → ScalarTorus := UnitAddTorus.mFourierLp (d := Fin 3) 2
 
 theorem torus_character_eq (m : Mode) (z : Tor) :
     UnitAddTorus.mFourier m z = FHTNTorusCover.torusChar m z := by
@@ -16431,3 +16443,5 @@ end FHTN2Fourier
 #print axioms FHTN2Fourier.torus_covariance_factorization
 #print axioms FHTN2Fourier.torus_covariance_periodic
 #print axioms FHTN2Fourier.torus_covariance_projection
+
+#print axioms FHTN2Fourier.torus_volume_eq_haar
