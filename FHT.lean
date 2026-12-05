@@ -17756,12 +17756,13 @@ theorem same_mode_CAR (i : ℕ) (f : Occupation → ℂ) :
   funext s
   by_cases h : i ∈ s <;>
     simp [createMode,annihilateMode,h,toggle_mem,sign_toggle_self,
-      toggle_involutive,← mul_assoc,sign_square]
+      ← mul_assoc,sign_square]
+  all_goals rw [toggle_involutive i s]
 
 /-- Pointwise norm conservation under the two complementary mode actions. -/
 theorem mode_energy (i : ℕ) (f : Occupation → ℂ) (s : Occupation) :
     ‖createMode i f s‖^2 + ‖annihilateMode i f s‖^2 = ‖f (toggle i s)‖^2 := by
-  by_cases h : i ∈ s <;> simp [createMode,annihilateMode,h,norm_mul,sign_norm]
+  by_cases h : i ∈ s <;> simp [createMode,annihilateMode,h,sign_norm]
 
 /-- A toggle above the counting threshold leaves the parity unchanged. -/
 theorem below_toggle_ge (i j : ℕ) (hij : i ≤ j) (s : Occupation) :
@@ -17792,7 +17793,8 @@ theorem sign_toggle_lt (i j : ℕ) (hij : j < i) (s : Occupation) :
     intro u hu
     have hb : j ∉ below i u := by simp [below,hu]
     unfold sign
-    rw [toggle,if_neg hu,below_insert_lt i j hij,Finset.card_insert_of_notMem hb,pow_succ]
+    simp only [toggle,hu,if_false]
+    rw [below_insert_lt i j hij,Finset.card_insert_of_notMem hb,pow_succ]
     ring
   by_cases h : j ∈ s
   · have hn : j ∉ toggle j s := by
@@ -17800,7 +17802,7 @@ theorem sign_toggle_lt (i j : ℕ) (hij : j < i) (s : Occupation) :
       exact (toggle_mem j s).1 hm h
     have he := hnew (toggle j s) hn
     rw [toggle_involutive] at he
-    linear_combination -he
+    rw [he, neg_neg]
   · exact hnew s h
 
 theorem sign_cross (i j : ℕ) (hij : i ≠ j) (s : Occupation) :
@@ -17830,7 +17832,7 @@ theorem distinct_mode_CAR (b c : Bool) (i j : ℕ) (hij : i ≠ j) (f : Occupati
   have hs := sign_cross i j hij s
   change modeAction b i (modeAction c j f) s + modeAction c j (modeAction b i f) s = 0
   unfold modeAction
-  rw [hi,hj]
+  simp only [hi,hj]
   by_cases hb : (i ∈ s ↔ b = true) <;> by_cases hd : (j ∈ s ↔ c = true)
   · simp only [hb,hd,if_true]
     rw [hc]
@@ -17863,10 +17865,14 @@ theorem annihilate_summable (i : ℕ) (f : Fock) :
   exact le_add_of_nonneg_left (sq_nonneg _)
 
 def createFock (i : ℕ) (f : Fock) : Fock :=
-  ⟨createMode i f, by simpa [Memℓp] using create_summable i f⟩
+  ⟨createMode i f, by
+    change Memℓp (createMode i f) 2
+    simpa [Memℓp] using create_summable i f⟩
 
 def annihilateFock (i : ℕ) (f : Fock) : Fock :=
-  ⟨annihilateMode i f, by simpa [Memℓp] using annihilate_summable i f⟩
+  ⟨annihilateMode i f, by
+    change Memℓp (annihilateMode i f) 2
+    simpa [Memℓp] using annihilate_summable i f⟩
 
 theorem create_fock_apply (i : ℕ) (f : Fock) (s : Occupation) :
     createFock i f s = createMode i f s := rfl
@@ -17954,3 +17960,51 @@ end FHTN2Occupation
 #print axioms FHTN2Occupation.create_fock_smul
 #print axioms FHTN2Occupation.annihilate_fock_smul
 #print axioms FHTN2Occupation.fock_same_mode_CAR
+
+namespace FHTN2Occupation
+
+theorem fock_create_square (i : ℕ) (f : Fock) :
+    createFock i (createFock i f) = 0 := by
+  apply lp.ext
+  funext s
+  change createMode i (createMode i f) s = 0
+  exact congrFun (create_mode_square i (fun u => f u)) s
+
+theorem fock_annihilate_square (i : ℕ) (f : Fock) :
+    annihilateFock i (annihilateFock i f) = 0 := by
+  apply lp.ext
+  funext s
+  change annihilateMode i (annihilateMode i f) s = 0
+  exact congrFun (annihilate_mode_square i (fun u => f u)) s
+
+theorem fock_create_anti (i j : ℕ) (hij : i ≠ j) (f : Fock) :
+    createFock i (createFock j f) + createFock j (createFock i f) = 0 := by
+  apply lp.ext
+  funext s
+  change createMode i (createMode j f) s + createMode j (createMode i f) s = 0
+  have h := congrFun (distinct_mode_CAR true true i j hij (fun u => f u)) s
+  simpa only [modeAction_true, Pi.add_apply, Pi.zero_apply] using h
+
+theorem fock_annihilate_anti (i j : ℕ) (hij : i ≠ j) (f : Fock) :
+    annihilateFock i (annihilateFock j f) + annihilateFock j (annihilateFock i f) = 0 := by
+  apply lp.ext
+  funext s
+  change annihilateMode i (annihilateMode j f) s + annihilateMode j (annihilateMode i f) s = 0
+  have h := congrFun (distinct_mode_CAR false false i j hij (fun u => f u)) s
+  simpa only [modeAction_false, Pi.add_apply, Pi.zero_apply] using h
+
+theorem fock_mixed_anti (i j : ℕ) (hij : i ≠ j) (f : Fock) :
+    annihilateFock i (createFock j f) + createFock j (annihilateFock i f) = 0 := by
+  apply lp.ext
+  funext s
+  change annihilateMode i (createMode j f) s + createMode j (annihilateMode i f) s = 0
+  have h := congrFun (distinct_mode_CAR false true i j hij (fun u => f u)) s
+  simpa only [modeAction_false, modeAction_true, Pi.add_apply, Pi.zero_apply] using h
+
+end FHTN2Occupation
+
+#print axioms FHTN2Occupation.fock_create_square
+#print axioms FHTN2Occupation.fock_annihilate_square
+#print axioms FHTN2Occupation.fock_create_anti
+#print axioms FHTN2Occupation.fock_annihilate_anti
+#print axioms FHTN2Occupation.fock_mixed_anti
