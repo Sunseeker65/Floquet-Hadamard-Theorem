@@ -15800,7 +15800,6 @@ abbrev Tor := UnitAddTorus (Fin 3)
 -- volume ofReal T • haarAddCircle and is not definitionally the same.
 local instance (priority := 2000) : MeasureSpace UnitAddCircle :=
   instMeasureSpaceUnitAddCircle
-local attribute [-instance] AddCircle.measureSpace
 
 abbrev HT := H (volume : Measure Tor)
 
@@ -16445,3 +16444,107 @@ end FHTN2Fourier
 #print axioms FHTN2Fourier.torus_covariance_projection
 
 #print axioms FHTN2Fourier.torus_volume_eq_haar
+
+/- N2D: algebraic CAR presentation (before C*-completion).
+   Creation is complex linear; annihilation is conjugate linear. -/
+namespace FHTN2CAR
+open scoped ComplexConjugate
+variable (E : Type*) [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+abbrev Free := FreeAlgebra ℂ (E ⊕ E)
+def cr (f : E) : Free E := FreeAlgebra.ι ℂ (Sum.inl f)
+def an (f : E) : Free E := FreeAlgebra.ι ℂ (Sum.inr f)
+inductive Rel : Free E → Free E → Prop
+  | crAdd (f g : E) : Rel (cr E (f+g)) (cr E f + cr E g)
+  | anAdd (f g : E) : Rel (an E (f+g)) (an E f + an E g)
+  | crSmul (z : ℂ) (f : E) : Rel (cr E (z • f)) (z • cr E f)
+  | anSmul (z : ℂ) (f : E) : Rel (an E (z • f)) (star z • an E f)
+  | crAnti (f g : E) : Rel (cr E f * cr E g + cr E g * cr E f) 0
+  | anAnti (f g : E) : Rel (an E f * an E g + an E g * an E f) 0
+  | mixed (f g : E) : Rel (an E f * cr E g + cr E g * an E f)
+      (algebraMap ℂ (Free E) (inner ℂ f g))
+abbrev CAR := RingQuot (Rel E)
+def q : Free E →ₐ[ℂ] CAR E := RingQuot.mkAlgHom ℂ (Rel E)
+def create (f : E) : CAR E := q E (cr E f)
+def annihilate (f : E) : CAR E := q E (an E f)
+theorem create_add (f g : E) : create E (f+g) = create E f + create E g := by
+  simpa only [create,q,map_add] using RingQuot.mkAlgHom_rel ℂ (Rel.crAdd E f g)
+theorem annihilate_add (f g : E) : annihilate E (f+g) = annihilate E f + annihilate E g := by
+  simpa only [annihilate,q,map_add] using RingQuot.mkAlgHom_rel ℂ (Rel.anAdd E f g)
+theorem create_smul (z : ℂ) (f : E) : create E (z • f) = z • create E f := by
+  simpa only [create,q,map_smul] using RingQuot.mkAlgHom_rel ℂ (Rel.crSmul E z f)
+theorem annihilate_smul (z : ℂ) (f : E) : annihilate E (z • f) = star z • annihilate E f := by
+  simpa only [annihilate,q,map_smul] using RingQuot.mkAlgHom_rel ℂ (Rel.anSmul E z f)
+theorem create_anti (f g : E) : create E f * create E g + create E g * create E f = 0 := by
+  simpa only [create,q,map_add,map_mul,map_zero] using RingQuot.mkAlgHom_rel ℂ (Rel.crAnti E f g)
+theorem annihilate_anti (f g : E) : annihilate E f * annihilate E g + annihilate E g * annihilate E f = 0 := by
+  simpa only [annihilate,q,map_add,map_mul,map_zero] using RingQuot.mkAlgHom_rel ℂ (Rel.anAnti E f g)
+theorem mixed_anti (f g : E) : annihilate E f * create E g + create E g * annihilate E f =
+    algebraMap ℂ (CAR E) (inner ℂ f g) := by
+  simpa only [annihilate,create,q,map_add,map_mul,AlgHom.commutes] using RingQuot.mkAlgHom_rel ℂ (Rel.mixed E f g)
+theorem quotient_surjective : Function.Surjective (q E) := RingQuot.mkAlgHom_surjective ℂ _
+end FHTN2CAR
+
+/- N2E: covariance forms of orthogonal projections. These are not yet
+   positive functionals on the CAR quotient. -/
+namespace FHTN2Forms
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+def form (P : E →L[ℂ] E) (f g : E) : ℂ := inner ℂ f (P g)
+theorem form_gram (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f g : E) :
+    form P f g = inner ℂ (P f) (P g) := by
+  rw [form,hs,hi]
+theorem complement_gram (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f g : E) :
+    inner ℂ f g - form P f g = inner ℂ (f-P f) (g-P g) := by
+  rw [inner_sub_left,inner_sub_right,inner_sub_right,hs f g,hs f (P g),hi,form]
+  ring
+theorem form_positive (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f : E) :
+    0 ≤ (form P f f).re := by
+  rw [form_gram P hi hs, inner_self_eq_norm_sq_to_K]
+  simp <;> positivity
+theorem complement_positive (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f : E) :
+    0 ≤ (inner ℂ f f - form P f f).re := by
+  rw [complement_gram P hi hs,inner_self_eq_norm_sq_to_K]
+  simp <;> positivity
+end FHTN2Forms
+
+/- N2F: actual continuum covariance forms and Floquet invariance. -/
+namespace FHTN2Quantum
+open FHTN2Fourier FHTN2Forms FHTLCompletion
+
+def twoPoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f g : HC) : ℂ := inner ℂ f (spatialCovariance G t s g)
+theorem two_point_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f g : HC) : twoPoint G (t+T) (s+T) f g = twoPoint G t s f g := by
+  rw [twoPoint,twoPoint,spatial_covariance_periodic]
+theorem two_point_gram {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f g : HC) : twoPoint G t s f g =
+    inner ℂ (spatialP G (spatialU G 0 t f)) (spatialP G (spatialU G 0 s g)) := by
+  rw [twoPoint,spatial_covariance_factorization, ← spatial_U_adjoint G 0 t]
+  exact form_gram (spatialP G) (spatial_P_projection G) (spatial_P_symmetric G) _ _
+theorem initial_form_positive {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (f : HC) :
+    0 ≤ (form (spatialP G) f f).re :=
+  form_positive _ (spatial_P_projection G) (spatial_P_symmetric G) f
+theorem initial_complement_positive {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (f : HC) :
+    0 ≤ (inner ℂ f f - form (spatialP G) f f).re :=
+  complement_positive _ (spatial_P_projection G) (spatial_P_symmetric G) f
+end FHTN2Quantum
+
+#print axioms FHTN2CAR.create_add
+#print axioms FHTN2CAR.annihilate_add
+#print axioms FHTN2CAR.create_smul
+#print axioms FHTN2CAR.annihilate_smul
+#print axioms FHTN2CAR.create_anti
+#print axioms FHTN2CAR.annihilate_anti
+#print axioms FHTN2CAR.mixed_anti
+#print axioms FHTN2CAR.quotient_surjective
+#print axioms FHTN2Forms.form_gram
+#print axioms FHTN2Forms.complement_gram
+#print axioms FHTN2Forms.form_positive
+#print axioms FHTN2Forms.complement_positive
+#print axioms FHTN2Quantum.two_point_periodic
+#print axioms FHTN2Quantum.two_point_gram
+#print axioms FHTN2Quantum.initial_form_positive
+#print axioms FHTN2Quantum.initial_complement_positive
