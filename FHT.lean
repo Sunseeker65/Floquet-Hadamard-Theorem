@@ -15781,3 +15781,643 @@ end FHTN2Strong
 #print axioms FHTN2Strong.multiplier_strong_continuous_general
 #print axioms FHTN2Strong.evolution_continuous_joint
 #print axioms FHTN2Strong.propagator_strong_joint
+
+/- N2C: Fourier-Plancherel identification. In the continuum the position
+   coordinate is y = x/(2*pi), so that the dual variable remains the physical
+   momentum k. On the torus we use normalized Haar volume and the existing
+   spin trivialization. No Fourier isomorphism is postulated. -/
+namespace FHTN2Fourier
+open MeasureTheory FHTN2Hilbert FHTN2Dynamics FHTN2Strong FHTLCompletion
+open scoped ENNReal BigOperators
+
+abbrev HC := H (volume : Measure V)
+local instance : MeasurableSpace Mode := ⊤
+local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
+abbrev HM := H (Measure.count : Measure Mode)
+abbrev Tor := FHTNTorusCover.Torus
+abbrev HT := H (volume : Measure Tor)
+
+-- Actual vector-valued Plancherel equivalence, not an abstract Hilbert-space identification.
+def continuumFourier : HC ≃ₗᵢ[ℂ] HC := Lp.fourierTransformₗᵢ V Spinor
+
+theorem continuum_fourier_norm (f : HC) : ‖continuumFourier f‖ = ‖f‖ :=
+  continuumFourier.norm_map f
+
+theorem continuum_fourier_inner (f g : HC) :
+    inner ℂ (continuumFourier f) (continuumFourier g) = inner ℂ f g :=
+  continuumFourier.inner_map_map f g
+
+theorem continuum_fourier_inverse (f : HC) : continuumFourier.symm (continuumFourier f) = f :=
+  continuumFourier.symm_apply_apply f
+
+theorem continuum_inverse_fourier (f : HC) : continuumFourier (continuumFourier.symm f) = f :=
+  continuumFourier.apply_symm_apply f
+
+theorem continuum_fourier_schwartz (f : SchwartzMap V Spinor) :
+    continuumFourier (f.toLp 2 volume) = (FourierTransform.fourier f).toLp 2 volume := by
+  exact SchwartzMap.toLp_fourier_eq f
+
+theorem continuum_inverse_schwartz (f : SchwartzMap V Spinor) :
+    continuumFourier.symm (f.toLp 2 volume) = (FourierTransformInv.fourierInv f).toLp 2 volume := by
+  exact SchwartzMap.toLp_fourierInv_eq f
+
+-- Explicit phase normalization in the spatial chart x = 2*pi*y.
+theorem continuum_phase_scaled (k : V) (y : V) (t s : ℝ) :
+    FHTNSpacetime.phase k (Fin.cases t (Fin.cases s
+      (fun j : Fin 3 => 2 * Real.pi * FHTNSpacetime.pc j y))) =
+    Complex.exp (Complex.I * (↑(2 * Real.pi * (∑ j : Fin 3,
+      FHTNSpacetime.pc j k * FHTNSpacetime.pc j y)) : ℂ)) := by
+  rw [FHTNSpacetime.phase, FHTNSpacetime.phase_arg_formula]
+  congr 2
+  rw [Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro j _
+  change FHTNSpacetime.pc j k * (2 * Real.pi * FHTNSpacetime.pc j y) = _
+  ring
+
+-- Scalar torus Fourier series with the same characters as the spin cover.
+abbrev ScalarTorus := Lp ℂ 2 (volume : Measure Tor)
+abbrev ScalarModes := lp (fun _ : Mode => ℂ) 2
+
+def scalarTorusFourier : ScalarTorus ≃ₗᵢ[ℂ] ScalarModes :=
+  (UnitAddTorus.mFourierBasis (d := Fin 3)).repr
+
+theorem torus_character_eq (m : Mode) (z : Tor) :
+    UnitAddTorus.mFourier m z = FHTNTorusCover.torusChar m z := by
+  rfl
+
+theorem scalar_torus_coefficient (f : ScalarTorus) (m : Mode) :
+    scalarTorusFourier f m = UnitAddTorus.mFourierCoeff (fun z => f z) m :=
+  UnitAddTorus.mFourierBasis_repr f m
+
+theorem scalar_torus_norm (f : ScalarTorus) : ‖scalarTorusFourier f‖ = ‖f‖ :=
+  scalarTorusFourier.norm_map f
+
+theorem scalar_torus_inner (f g : ScalarTorus) :
+    inner ℂ (scalarTorusFourier f) (scalarTorusFourier g) = inner ℂ f g :=
+  scalarTorusFourier.inner_map_map f g
+
+theorem scalar_torus_inverse (f : ScalarTorus) : scalarTorusFourier.symm (scalarTorusFourier f) = f :=
+  scalarTorusFourier.symm_apply_apply f
+
+theorem scalar_torus_surjective (a : ScalarModes) : scalarTorusFourier (scalarTorusFourier.symm a) = a :=
+  scalarTorusFourier.apply_symm_apply a
+
+theorem scalar_torus_series (f : ScalarTorus) :
+    HasSum (fun m : Mode => scalarTorusFourier f m • UnitAddTorus.mFourierLp 2 m) f := by
+  simpa only [scalar_torus_coefficient] using UnitAddTorus.hasSum_mFourier_series_L2 f
+
+-- Physical spin waves are exactly the gauge-lifted Fourier characters.
+theorem spin_character (θ : Shift) (l : ℝ) (hl : 0 < l) (m : Mode) (z : FHTNTorusCover.Z) :
+    FHTNTorusFourier.character θ l m (l • z) =
+      FHTNTorusCover.twist θ z * UnitAddTorus.mFourier m (FHTNTorusCover.q z) := by
+  rw [torus_character_eq, FHTNTorusCover.character_scaled θ l hl]
+
+theorem spin_wave_deck (θ : Shift) (l : ℝ) (hl : 0 < l) (m n : Mode) (z : FHTNTorusCover.Z) :
+    FHTNTorusFourier.character θ l m (l • (z + FHTNTorusCover.lattice n)) =
+      FHTNTorusCover.holonomy θ n * FHTNTorusFourier.character θ l m (l • z) := by
+  rw [spin_character θ l hl, spin_character θ l hl, FHTNTorusCover.twist_add,
+    FHTNTorusCover.q_add, FHTNTorusCover.q_lattice, add_zero]
+  unfold FHTNTorusCover.holonomy
+  ring
+
+theorem spin_wave_norm (θ : Shift) (l : ℝ) (hl : 0 < l) (m : Mode) (z : FHTNTorusCover.Z) :
+    ‖FHTNTorusFourier.character θ l m (l • z)‖ = 1 := by
+  rw [FHTNTorusCover.character_scaled θ l hl, norm_mul,
+    FHTNTorusCover.twist_norm, FHTNTorusCover.torusChar_norm, one_mul]
+
+-- The following conjugation facts are proved once for any unitary equivalence.
+section Transport
+variable {E F : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+  [NormedAddCommGroup F] [InnerProductSpace ℂ F]
+
+def conjugate (Q : E ≃ₗᵢ[ℂ] F) (A : F →L[ℂ] F) : E →L[ℂ] E :=
+  Q.symm.toContinuousLinearEquiv.toContinuousLinearMap.comp
+    (A.comp Q.toContinuousLinearEquiv.toContinuousLinearMap)
+
+theorem conjugate_apply (Q : E ≃ₗᵢ[ℂ] F) (A : F →L[ℂ] F) (f : E) :
+    conjugate Q A f = Q.symm (A (Q f)) := rfl
+
+theorem conjugate_intertwine (Q : E ≃ₗᵢ[ℂ] F) (A : F →L[ℂ] F) (f : E) :
+    Q (conjugate Q A f) = A (Q f) := by
+  rw [conjugate_apply, Q.apply_symm_apply]
+
+theorem conjugate_norm (Q : E ≃ₗᵢ[ℂ] F) (A : F →L[ℂ] F) (f : E) :
+    ‖conjugate Q A f‖ = ‖A (Q f)‖ := by
+  rw [conjugate_apply, Q.symm.norm_map]
+
+theorem conjugate_inner (Q : E ≃ₗᵢ[ℂ] F) (A : F →L[ℂ] F) (f g : E) :
+    inner ℂ (conjugate Q A f) g = inner ℂ (A (Q f)) (Q g) := by
+  rw [← Q.inner_map_map, conjugate_intertwine]
+
+theorem conjugate_compose (Q : E ≃ₗᵢ[ℂ] F) (A B : F →L[ℂ] F) (f : E) :
+    conjugate Q A (conjugate Q B f) = conjugate Q (A.comp B) f := by
+  simp only [conjugate_apply, Q.apply_symm_apply, ContinuousLinearMap.comp_apply]
+
+theorem conjugate_projection (Q : E ≃ₗᵢ[ℂ] F) (P : F →L[ℂ] F)
+    (h : ∀ f : F, P (P f) = P f) (f : E) :
+    conjugate Q P (conjugate Q P f) = conjugate Q P f := by
+  simp only [conjugate_apply, Q.apply_symm_apply, h]
+
+theorem conjugate_adjoint (Q : E ≃ₗᵢ[ℂ] F) (A B : F →L[ℂ] F)
+    (h : ∀ f g : F, inner ℂ (A f) g = inner ℂ f (B g)) (f g : E) :
+    inner ℂ (conjugate Q A f) g = inner ℂ f (conjugate Q B g) := by
+  rw [conjugate_inner, h, ← Q.inner_map_map f (conjugate Q B g), conjugate_intertwine]
+
+end Transport
+
+-- Spatial continuum operators obtained by genuine inverse Fourier transformation.
+def spatialU {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) : HC →L[ℂ] HC :=
+  conjugate continuumFourier (continuumU G t s)
+
+def spatialP {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : HC →L[ℂ] HC :=
+  conjugate continuumFourier (multiplier (selectedField G id measurable_id))
+
+def spatialReference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : HC →L[ℂ] HC :=
+  conjugate continuumFourier (multiplier (referenceField G id measurable_id))
+
+theorem spatial_U_intertwine {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f : HC) : continuumFourier (spatialU G t s f) = continuumU G t s (continuumFourier f) :=
+  conjugate_intertwine _ _ _
+
+theorem spatial_U_initial {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t : ℝ) (f : HC) :
+    spatialU G t t f = f := by
+  simp only [spatialU, conjugate_apply, continuumU, propagator_initial, continuumFourier.symm_apply_apply]
+
+theorem spatial_U_compose {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t r s : ℝ) (f : HC) : spatialU G t r (spatialU G r s f) = spatialU G t s f := by
+  simp only [spatialU, conjugate_apply, continuumFourier.apply_symm_apply, continuumU, propagator_compose]
+
+theorem spatial_U_norm {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f : HC) : ‖spatialU G t s f‖ = ‖f‖ := by
+  rw [spatialU, conjugate_norm, continuumU, propagator_norm, continuum_fourier_norm]
+
+theorem spatial_U_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f g : HC) : inner ℂ (spatialU G t s f) g = inner ℂ f (spatialU G s t g) := by
+  apply conjugate_adjoint
+  intro a b
+  exact propagator_adjoint G id measurable_id t s a b
+
+theorem spatial_U_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f : HC) : spatialU G (t+T) (s+T) f = spatialU G t s f := by
+  simp only [spatialU, conjugate_apply, continuumU, propagator_periodic]
+
+theorem spatial_U_strong {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (f : HC) :
+    Continuous (fun ts : ℝ × ℝ => spatialU G ts.1 ts.2 f) := by
+  change Continuous (fun ts : ℝ × ℝ => continuumFourier.symm
+    (propagator G id measurable_id ts.1 ts.2 (continuumFourier f)))
+  exact continuumFourier.symm.continuous.comp (propagator_strong_joint G id measurable_id (continuumFourier f))
+
+theorem spatial_P_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (f : HC) :
+    spatialP G (spatialP G f) = spatialP G f := by
+  apply conjugate_projection
+  exact multiplier_idempotent _ (fun x => physicalProjection_idempotent G x)
+
+theorem spatial_P_symmetric {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (f g : HC) :
+    inner ℂ (spatialP G f) g = inner ℂ f (spatialP G g) := by
+  apply conjugate_adjoint
+  exact multiplier_symmetric _ (fun x => physicalProjection_hermitian G x)
+
+theorem spatial_reference_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (f : HC) :
+    spatialReference G (spatialReference G f) = spatialReference G f := by
+  apply conjugate_projection
+  exact reference_projection G id measurable_id
+
+theorem spatial_reference_symmetric {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (f g : HC) :
+    inner ℂ (spatialReference G f) g = inner ℂ f (spatialReference G g) := by
+  apply conjugate_adjoint
+  exact multiplier_symmetric _ (fun x => reference_hermitian G x)
+
+def spatialCovariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) (f : HC) : HC :=
+  continuumFourier.symm (transported G id measurable_id (selectedField G id measurable_id) t s (continuumFourier f))
+
+theorem spatial_covariance_factorization {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f : HC) : spatialCovariance G t s f = spatialU G t 0 (spatialP G (spatialU G 0 s f)) := by
+  simp only [spatialCovariance, spatialU, spatialP, conjugate_apply, continuumFourier.apply_symm_apply,
+    continuumU, transported]
+
+theorem spatial_covariance_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f : HC) : spatialCovariance G (t+T) (s+T) f = spatialCovariance G t s f := by
+  simp only [spatialCovariance, selected_covariance_periodic]
+
+theorem spatial_covariance_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t : ℝ) (f : HC) : spatialCovariance G t t (spatialCovariance G t t f) = spatialCovariance G t t f := by
+  simp only [spatialCovariance, continuumFourier.apply_symm_apply, selected_covariance_projection]
+
+-- Counting measure and the ordinary scalar sequence space are identified
+-- explicitly: a representative has no exceptional modes for counting measure.
+section CountBridge
+abbrev CountScalar := Lp ℂ 2 (Measure.count : Measure Mode)
+
+theorem count_ae_everywhere {p : Mode → Prop} (h : ∀ᵐ m ∂(Measure.count : Measure Mode), p m) :
+    ∀ m, p m := by
+  classical
+  rw [ae_iff] at h
+  intro m
+  by_contra hn
+  have hs : ({m} : Set Mode) ⊆ {x | ¬ p x} := by
+    intro x hx
+    have he : x = m := Set.mem_singleton_iff.mp hx
+    simpa [he] using hn
+  have hh := measure_mono (μ := (Measure.count : Measure Mode)) hs
+  rw [h, Measure.count_singleton] at hh
+  exact (not_le_of_gt (by norm_num : (0 : ℝ≥0∞) < 1)) hh
+
+theorem count_scalar_mem (f : Mode → ℂ) :
+    MemLp f 2 (Measure.count : Measure Mode) ↔ Memℓp f 2 := by
+  have hm : AEStronglyMeasurable f (Measure.count : Measure Mode) :=
+    (measurable_of_countable f).aestronglyMeasurable
+  rw [memLp_two_iff_integrable_sq_norm hm, integrable_count_iff]
+  simp [Memℓp, Real.rpow_natCast]
+
+def countToSeq (f : CountScalar) : ScalarModes :=
+  ⟨fun m => f m, (count_scalar_mem _).1 (Lp.memLp f)⟩
+
+def seqToCount (f : ScalarModes) : CountScalar :=
+  ((count_scalar_mem (fun m => f m)).2 (lp.memℓp f)).toLp _
+
+theorem count_to_seq_apply (f : CountScalar) (m : Mode) : countToSeq f m = f m := rfl
+
+theorem seq_to_count_apply (f : ScalarModes) (m : Mode) : seqToCount f m = f m :=
+  count_ae_everywhere (((count_scalar_mem (fun n => f n)).2 (lp.memℓp f)).coeFn_toLp) m
+
+theorem count_to_seq_inverse (f : CountScalar) : seqToCount (countToSeq f) = f := by
+  apply Lp.ext
+  exact Filter.Eventually.of_forall (fun m => seq_to_count_apply (countToSeq f) m)
+
+theorem seq_to_count_inverse (f : ScalarModes) : countToSeq (seqToCount f) = f := by
+  apply lp.ext
+  intro m
+  exact seq_to_count_apply f m
+
+theorem count_to_seq_add (f g : CountScalar) : countToSeq (f+g) = countToSeq f + countToSeq g := by
+  apply lp.ext
+  intro m
+  change (f+g) m = f m + g m
+  exact count_ae_everywhere (Lp.coeFn_add f g) m
+
+theorem count_to_seq_smul (c : ℂ) (f : CountScalar) : countToSeq (c • f) = c • countToSeq f := by
+  apply lp.ext
+  intro m
+  change (c • f) m = c • f m
+  exact count_ae_everywhere (Lp.coeFn_smul c f) m
+
+theorem count_to_seq_inner (f g : CountScalar) : inner ℂ (countToSeq f) (countToSeq g) = inner ℂ f g := by
+  rw [lp.inner_eq_tsum, L2.inner_def]
+  rw [integral_countable (L2.integrable_inner f g)]
+  simp [count_to_seq_apply, measureReal_def]
+
+theorem count_to_seq_norm (f : CountScalar) : ‖countToSeq f‖ = ‖f‖ := by
+  have h := congrArg Complex.re (count_to_seq_inner f f)
+  have h1 := @norm_sq_eq_re_inner ℂ _ _ _ (countToSeq f)
+  have h2 := @norm_sq_eq_re_inner ℂ _ _ _ f
+  change ‖countToSeq f‖ ^ 2 = (inner ℂ (countToSeq f) (countToSeq f)).re at h1
+  change ‖f‖ ^ 2 = (inner ℂ f f).re at h2
+  nlinarith [norm_nonneg (countToSeq f), norm_nonneg f]
+
+def countEquiv : CountScalar ≃ₗᵢ[ℂ] ScalarModes where
+  toFun := countToSeq
+  invFun := seqToCount
+  left_inv := count_to_seq_inverse
+  right_inv := seq_to_count_inverse
+  map_add' := count_to_seq_add
+  map_smul' := count_to_seq_smul
+  norm_map' := count_to_seq_norm
+
+def scalarTorusCountFourier : ScalarTorus ≃ₗᵢ[ℂ] CountScalar :=
+  scalarTorusFourier.trans countEquiv.symm
+
+theorem scalar_torus_count_coefficient (f : ScalarTorus) (m : Mode) :
+    scalarTorusCountFourier f m = UnitAddTorus.mFourierCoeff (fun z => f z) m := by
+  change seqToCount (scalarTorusFourier f) m = _
+  rw [seq_to_count_apply, scalar_torus_coefficient]
+
+end CountBridge
+
+-- The spin coordinates are assembled within L2, using finite sums of
+-- continuous linear embeddings. This works for arbitrary measures.
+section Coordinates
+variable {X : Type*} [MeasurableSpace X] {μ : Measure X}
+abbrev SI := FHTNKernel.S
+
+def component (i : SI) : H μ →L[ℂ] Lp ℂ 2 μ :=
+  (EuclideanSpace.proj i : Spinor →L[ℂ] ℂ).compLpL 2 μ
+
+def injectCoordinate (i : SI) : ℂ →L[ℂ] Spinor :=
+  ContinuousLinearMap.toSpanSingleton ℂ (EuclideanSpace.single i (1 : ℂ))
+
+theorem inject_coordinate_apply (i j : SI) (c : ℂ) :
+    (injectCoordinate i c) j = if i = j then c else 0 := by
+  classical
+  change (c • EuclideanSpace.single i (1 : ℂ)) j = _
+  by_cases h : i = j
+  · subst j
+    simp [EuclideanSpace.single_apply]
+  · simp [EuclideanSpace.single_apply, h, Ne.symm h]
+
+def assemble (a : SI → Lp ℂ 2 μ) : H μ :=
+  ∑ i : SI, (injectCoordinate i).compLp (a i)
+
+theorem component_ae (i : SI) (f : H μ) : ∀ᵐ x ∂μ, component i f x = f x i :=
+  (EuclideanSpace.proj i : Spinor →L[ℂ] ℂ).coeFn_compLp f
+
+private theorem sum_Lp_ae {ι : Type*} (s : Finset ι) (a : ι → H μ) :
+    ∀ᵐ x ∂μ, (∑ i ∈ s, a i) x = ∑ i ∈ s, a i x := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    simpa only [Finset.sum_empty] using (Lp.coeFn_zero Spinor 2 μ)
+  | @insert i s hi ih =>
+    simp only [Finset.sum_insert hi]
+    filter_upwards [Lp.coeFn_add (a i) (∑ j ∈ s, a j), ih] with x hx hy
+    change (a i + ∑ j ∈ s, a j) x = a i x + (∑ j ∈ s, a j) x at hx
+    rw [hx,hy]
+
+theorem assemble_ae (a : SI → Lp ℂ 2 μ) : ∀ᵐ x ∂μ, ∀ j : SI, assemble a x j = a j x := by
+  classical
+  have ha : ∀ᵐ x ∂μ, ∀ i : SI, (injectCoordinate i).compLp (a i) x = injectCoordinate i (a i x) :=
+    ae_all_iff.mpr (fun i => (injectCoordinate i).coeFn_compLp (a i))
+  filter_upwards [sum_Lp_ae Finset.univ (fun i : SI => (injectCoordinate i).compLp (a i)),ha] with x hs hx
+  intro j
+  change (∑ i : SI, (injectCoordinate i).compLp (a i)) x j = a j x
+  rw [hs]
+  change (∑ i : SI, (injectCoordinate i).compLp (a i) x) j = a j x
+  rw [show (∑ i : SI, (injectCoordinate i).compLp (a i) x) j =
+    ∑ i : SI, ((injectCoordinate i).compLp (a i) x) j by
+      exact map_sum (EuclideanSpace.proj j : Spinor →L[ℂ] ℂ) _ _]
+  simp only [hx,inject_coordinate_apply]
+  simp
+
+theorem component_assemble (a : SI → Lp ℂ 2 μ) (i : SI) : component i (assemble a) = a i := by
+  apply Lp.ext
+  filter_upwards [component_ae i (assemble a),assemble_ae a] with x hx hy
+  rw [hx,hy]
+
+theorem assemble_component (f : H μ) : assemble (fun i => component i f) = f := by
+  apply Lp.ext
+  have hf : ∀ᵐ x ∂μ, ∀ i : SI, component i f x = f x i :=
+    ae_all_iff.mpr (fun i => component_ae i f)
+  filter_upwards [assemble_ae (fun i => component i f),hf] with x hx hy
+  ext i
+  exact (hx i).trans (hy i)
+
+theorem component_ext (f g : H μ) (h : ∀ i : SI, component i f = component i g) : f = g := by
+  rw [← assemble_component f, ← assemble_component g]
+  exact congrArg assemble (funext h)
+
+theorem component_inner (f g : H μ) :
+    inner ℂ f g = ∑ i : SI, inner ℂ (component i f) (component i g) := by
+  have hf : ∀ᵐ x ∂μ, ∀ i : SI, component i f x = f x i := ae_all_iff.mpr (fun i => component_ae i f)
+  have hg : ∀ᵐ x ∂μ, ∀ i : SI, component i g x = g x i := ae_all_iff.mpr (fun i => component_ae i g)
+  calc
+    inner ℂ f g = ∫ x, ∑ i : SI, inner ℂ (component i f x) (component i g x) ∂μ := by
+      rw [L2.inner_def]
+      apply integral_congr_ae
+      filter_upwards [hf,hg] with x hx hy
+      simp only [hx,hy]
+      exact PiLp.inner_apply (f x) (g x)
+    _ = ∑ i : SI, inner ℂ (component i f) (component i g) := by
+      rw [integral_finsetSum _ (fun i _ => L2.integrable_inner (component i f) (component i g))]
+      apply Finset.sum_congr rfl
+      intro i _
+      exact (L2.inner_def _ _).symm
+
+end Coordinates
+
+-- A genuine four-component Fourier isometry, between exactly the Hilbert
+-- spaces used by the Dirac multipliers. Each component is the concrete
+-- scalar Fourier series, not a choice of an arbitrary orthonormal basis.
+def torusForward (f : HT) : HM :=
+  assemble (fun i => scalarTorusCountFourier (component i f))
+
+def torusBackward (f : HM) : HT :=
+  assemble (fun i => scalarTorusCountFourier.symm (component i f))
+
+theorem torus_forward_component (f : HT) (i : SI) :
+    component i (torusForward f) = scalarTorusCountFourier (component i f) :=
+  component_assemble _ _
+
+theorem torus_backward_component (f : HM) (i : SI) :
+    component i (torusBackward f) = scalarTorusCountFourier.symm (component i f) :=
+  component_assemble _ _
+
+theorem torus_backward_forward (f : HT) : torusBackward (torusForward f) = f := by
+  apply component_ext
+  intro i
+  rw [torus_backward_component,torus_forward_component,scalarTorusCountFourier.symm_apply_apply]
+
+theorem torus_forward_backward (f : HM) : torusForward (torusBackward f) = f := by
+  apply component_ext
+  intro i
+  rw [torus_forward_component,torus_backward_component,scalarTorusCountFourier.apply_symm_apply]
+
+theorem torus_forward_add (f g : HT) : torusForward (f+g) = torusForward f + torusForward g := by
+  apply component_ext
+  intro i
+  rw [torus_forward_component,map_add,map_add,torus_forward_component,torus_forward_component]
+
+theorem torus_forward_smul (c : ℂ) (f : HT) : torusForward (c • f) = c • torusForward f := by
+  apply component_ext
+  intro i
+  rw [torus_forward_component,map_smul,map_smul,torus_forward_component]
+
+theorem torus_forward_inner (f g : HT) : inner ℂ (torusForward f) (torusForward g) = inner ℂ f g := by
+  rw [component_inner (torusForward f) (torusForward g),component_inner f g]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [torus_forward_component,torus_forward_component,scalarTorusCountFourier.inner_map_map]
+
+theorem torus_forward_norm (f : HT) : ‖torusForward f‖ = ‖f‖ := by
+  have h := congrArg Complex.re (torus_forward_inner f f)
+  have h1 := @norm_sq_eq_re_inner ℂ _ _ _ (torusForward f)
+  have h2 := @norm_sq_eq_re_inner ℂ _ _ _ f
+  change ‖torusForward f‖ ^ 2 = (inner ℂ (torusForward f) (torusForward f)).re at h1
+  change ‖f‖ ^ 2 = (inner ℂ f f).re at h2
+  nlinarith [norm_nonneg (torusForward f),norm_nonneg f]
+
+def torusFourier : HT ≃ₗᵢ[ℂ] HM where
+  toFun := torusForward
+  invFun := torusBackward
+  left_inv := torus_backward_forward
+  right_inv := torus_forward_backward
+  map_add' := torus_forward_add
+  map_smul' := torus_forward_smul
+  norm_map' := torus_forward_norm
+
+theorem torus_fourier_coefficient (f : HT) (m : Mode) (i : SI) :
+    torusFourier f m i = UnitAddTorus.mFourierCoeff (fun z => component i f z) m := by
+  have h := count_ae_everywhere (component_ae i (torusForward f)) m
+  change torusForward f m i = _
+  rw [← h,torus_forward_component,scalar_torus_count_coefficient]
+
+-- All torus states are represented in the unit-volume trivialization;
+-- physical spin boundary conditions are encoded by the verified lift above.
+def torusSpatialU {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) : HT →L[ℂ] HT := conjugate torusFourier (torusU G θ l t s)
+
+def torusSpatialP {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) : HT →L[ℂ] HT :=
+  conjugate torusFourier (multiplier (selectedField G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _)))
+
+def torusSpatialReference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) : HT →L[ℂ] HT :=
+  conjugate torusFourier (multiplier (referenceField G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _)))
+
+theorem torus_spatial_intertwine {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f : HT) :
+    torusFourier (torusSpatialU G θ l t s f) = torusU G θ l t s (torusFourier f) :=
+  conjugate_intertwine _ _ _
+
+theorem torus_spatial_initial {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t : ℝ) (f : HT) : torusSpatialU G θ l t t f = f := by
+  simp only [torusSpatialU,conjugate_apply,torusU,propagator_initial,torusFourier.symm_apply_apply]
+
+theorem torus_spatial_compose {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t r s : ℝ) (f : HT) :
+    torusSpatialU G θ l t r (torusSpatialU G θ l r s f) = torusSpatialU G θ l t s f := by
+  simp only [torusSpatialU,conjugate_apply,torusFourier.apply_symm_apply,torusU,propagator_compose]
+
+theorem torus_spatial_norm {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f : HT) : ‖torusSpatialU G θ l t s f‖ = ‖f‖ := by
+  rw [torusSpatialU,conjugate_norm,torusU,propagator_norm,torusFourier.norm_map]
+
+theorem torus_spatial_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f g : HT) :
+    inner ℂ (torusSpatialU G θ l t s f) g = inner ℂ f (torusSpatialU G θ l s t g) := by
+  apply conjugate_adjoint
+  intro a b
+  exact propagator_adjoint G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _) t s a b
+
+theorem torus_spatial_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f : HT) :
+    torusSpatialU G θ l (t+T) (s+T) f = torusSpatialU G θ l t s f := by
+  simp only [torusSpatialU,conjugate_apply,torusU,propagator_periodic]
+
+theorem torus_spatial_strong {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (f : HT) : Continuous (fun ts : ℝ × ℝ => torusSpatialU G θ l ts.1 ts.2 f) := by
+  change Continuous (fun ts : ℝ × ℝ => torusFourier.symm
+    (propagator G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _) ts.1 ts.2 (torusFourier f)))
+  exact torusFourier.symm.continuous.comp (propagator_strong_joint G _ (measurable_of_countable _) (torusFourier f))
+
+theorem torus_spatial_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (f : HT) : torusSpatialP G θ l (torusSpatialP G θ l f) = torusSpatialP G θ l f := by
+  apply conjugate_projection
+  exact multiplier_idempotent _ (fun m => physicalProjection_idempotent G (FHTNTorusSmooth.sampleVector θ l m))
+
+theorem torus_spatial_symmetric {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (f g : HT) : inner ℂ (torusSpatialP G θ l f) g = inner ℂ f (torusSpatialP G θ l g) := by
+  apply conjugate_adjoint
+  exact multiplier_symmetric _ (fun m => physicalProjection_hermitian G (FHTNTorusSmooth.sampleVector θ l m))
+
+theorem torus_reference_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (f : HT) : torusSpatialReference G θ l (torusSpatialReference G θ l f) = torusSpatialReference G θ l f := by
+  apply conjugate_projection
+  exact reference_projection G _ (measurable_of_countable _)
+
+theorem torus_reference_symmetric {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (f g : HT) : inner ℂ (torusSpatialReference G θ l f) g = inner ℂ f (torusSpatialReference G θ l g) := by
+  apply conjugate_adjoint
+  exact multiplier_symmetric _ (fun m => reference_hermitian G (FHTNTorusSmooth.sampleVector θ l m))
+
+def torusSpatialCovariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f : HT) : HT :=
+  torusFourier.symm (transported G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _)
+    (selectedField G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _)) t s (torusFourier f))
+
+theorem torus_covariance_factorization {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f : HT) :
+    torusSpatialCovariance G θ l t s f = torusSpatialU G θ l t 0 (torusSpatialP G θ l (torusSpatialU G θ l 0 s f)) := by
+  simp only [torusSpatialCovariance,torusSpatialU,torusSpatialP,conjugate_apply,torusFourier.apply_symm_apply,
+    torusU,transported]
+
+theorem torus_covariance_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f : HT) :
+    torusSpatialCovariance G θ l (t+T) (s+T) f = torusSpatialCovariance G θ l t s f := by
+  simp only [torusSpatialCovariance,selected_covariance_periodic]
+
+theorem torus_covariance_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t : ℝ) (f : HT) :
+    torusSpatialCovariance G θ l t t (torusSpatialCovariance G θ l t t f) = torusSpatialCovariance G θ l t t f := by
+  simp only [torusSpatialCovariance,torusFourier.apply_symm_apply,selected_covariance_projection]
+
+end FHTN2Fourier
+
+#print axioms FHTN2Fourier.continuum_fourier_norm
+#print axioms FHTN2Fourier.continuum_fourier_inner
+#print axioms FHTN2Fourier.continuum_fourier_inverse
+#print axioms FHTN2Fourier.continuum_inverse_fourier
+#print axioms FHTN2Fourier.continuum_fourier_schwartz
+#print axioms FHTN2Fourier.continuum_inverse_schwartz
+#print axioms FHTN2Fourier.continuum_phase_scaled
+#print axioms FHTN2Fourier.torus_character_eq
+#print axioms FHTN2Fourier.scalar_torus_coefficient
+#print axioms FHTN2Fourier.scalar_torus_norm
+#print axioms FHTN2Fourier.scalar_torus_inner
+#print axioms FHTN2Fourier.scalar_torus_inverse
+#print axioms FHTN2Fourier.scalar_torus_surjective
+#print axioms FHTN2Fourier.scalar_torus_series
+#print axioms FHTN2Fourier.spin_character
+#print axioms FHTN2Fourier.spin_wave_deck
+#print axioms FHTN2Fourier.spin_wave_norm
+#print axioms FHTN2Fourier.conjugate_apply
+#print axioms FHTN2Fourier.conjugate_intertwine
+#print axioms FHTN2Fourier.conjugate_norm
+#print axioms FHTN2Fourier.conjugate_inner
+#print axioms FHTN2Fourier.conjugate_compose
+#print axioms FHTN2Fourier.conjugate_projection
+#print axioms FHTN2Fourier.conjugate_adjoint
+#print axioms FHTN2Fourier.spatial_U_intertwine
+#print axioms FHTN2Fourier.spatial_U_initial
+#print axioms FHTN2Fourier.spatial_U_compose
+#print axioms FHTN2Fourier.spatial_U_norm
+#print axioms FHTN2Fourier.spatial_U_adjoint
+#print axioms FHTN2Fourier.spatial_U_periodic
+#print axioms FHTN2Fourier.spatial_U_strong
+#print axioms FHTN2Fourier.spatial_P_projection
+#print axioms FHTN2Fourier.spatial_P_symmetric
+#print axioms FHTN2Fourier.spatial_reference_projection
+#print axioms FHTN2Fourier.spatial_reference_symmetric
+#print axioms FHTN2Fourier.spatial_covariance_factorization
+#print axioms FHTN2Fourier.spatial_covariance_periodic
+#print axioms FHTN2Fourier.spatial_covariance_projection
+#print axioms FHTN2Fourier.count_ae_everywhere
+#print axioms FHTN2Fourier.count_scalar_mem
+#print axioms FHTN2Fourier.count_to_seq_apply
+#print axioms FHTN2Fourier.seq_to_count_apply
+#print axioms FHTN2Fourier.count_to_seq_inverse
+#print axioms FHTN2Fourier.seq_to_count_inverse
+#print axioms FHTN2Fourier.count_to_seq_add
+#print axioms FHTN2Fourier.count_to_seq_smul
+#print axioms FHTN2Fourier.count_to_seq_inner
+#print axioms FHTN2Fourier.count_to_seq_norm
+#print axioms FHTN2Fourier.scalar_torus_count_coefficient
+#print axioms FHTN2Fourier.inject_coordinate_apply
+#print axioms FHTN2Fourier.component_ae
+#print axioms FHTN2Fourier.assemble_ae
+#print axioms FHTN2Fourier.component_assemble
+#print axioms FHTN2Fourier.assemble_component
+#print axioms FHTN2Fourier.component_ext
+#print axioms FHTN2Fourier.component_inner
+#print axioms FHTN2Fourier.torus_forward_component
+#print axioms FHTN2Fourier.torus_backward_component
+#print axioms FHTN2Fourier.torus_backward_forward
+#print axioms FHTN2Fourier.torus_forward_backward
+#print axioms FHTN2Fourier.torus_forward_add
+#print axioms FHTN2Fourier.torus_forward_smul
+#print axioms FHTN2Fourier.torus_forward_inner
+#print axioms FHTN2Fourier.torus_forward_norm
+#print axioms FHTN2Fourier.torus_fourier_coefficient
+#print axioms FHTN2Fourier.torus_spatial_intertwine
+#print axioms FHTN2Fourier.torus_spatial_initial
+#print axioms FHTN2Fourier.torus_spatial_compose
+#print axioms FHTN2Fourier.torus_spatial_norm
+#print axioms FHTN2Fourier.torus_spatial_adjoint
+#print axioms FHTN2Fourier.torus_spatial_periodic
+#print axioms FHTN2Fourier.torus_spatial_strong
+#print axioms FHTN2Fourier.torus_spatial_projection
+#print axioms FHTN2Fourier.torus_spatial_symmetric
+#print axioms FHTN2Fourier.torus_reference_projection
+#print axioms FHTN2Fourier.torus_reference_symmetric
+#print axioms FHTN2Fourier.torus_covariance_factorization
+#print axioms FHTN2Fourier.torus_covariance_periodic
+#print axioms FHTN2Fourier.torus_covariance_projection
