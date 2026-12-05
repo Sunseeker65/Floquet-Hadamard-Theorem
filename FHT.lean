@@ -16586,3 +16586,844 @@ end FHTN2Quantum
 #print axioms FHTN2Quantum.torus_two_point_gram
 #print axioms FHTN2Quantum.torus_initial_form_positive
 #print axioms FHTN2Quantum.torus_initial_complement_positive
+
+/- N2D/E: algebraic exterior representation and bounded-representation bridge.
+   The exterior module below is algebraic, not yet a Hilbert Fock space.
+   The bounded completion and vector state theorems explicitly take a
+   bounded CAR representation; no existence of such a representation is assumed
+   as an axiom or asserted by these conditional theorems. -/
+namespace FHTN2Exterior
+open FHTN2CAR
+open scoped ComplexConjugate
+variable (E : Type*) [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+
+abbrev W := CliffordAlgebra (0 : QuadraticForm ℂ E)
+
+def dual (f : E) : Module.Dual ℂ E where
+  toFun g := inner ℂ f g
+  map_add' g h := inner_add_right f g h
+  map_smul' z g := by simp [inner_smul_right]
+
+theorem dual_add (f g : E) : dual E (f+g) = dual E f + dual E g := by
+  ext h
+  exact inner_add_left f g h
+
+theorem dual_smul (z : ℂ) (f : E) : dual E (z • f) = star z • dual E f := by
+  ext h
+  simp [dual, inner_smul_left]
+
+def wedge (f : E) : Module.End ℂ (W E) where
+  toFun x := CliffordAlgebra.ι (0 : QuadraticForm ℂ E) f * x
+  map_add' x y := mul_add _ _ _
+  map_smul' z x := by simp [mul_smul_comm]
+
+def contract (f : E) : Module.End ℂ (W E) := CliffordAlgebra.contractLeft (dual E f)
+
+theorem wedge_add (f g : E) : wedge E (f+g) = wedge E f + wedge E g := by
+  ext x
+  change CliffordAlgebra.ι (0 : QuadraticForm ℂ E) (f+g) * x = _
+  simp [wedge, add_mul]
+
+theorem wedge_smul (z : ℂ) (f : E) : wedge E (z • f) = z • wedge E f := by
+  ext x
+  change CliffordAlgebra.ι (0 : QuadraticForm ℂ E) (z • f) * x = _
+  simp [wedge, smul_mul_assoc]
+
+theorem contract_add (f g : E) : contract E (f+g) = contract E f + contract E g := by
+  rw [contract, dual_add, map_add]
+  rfl
+
+theorem contract_smul (z : ℂ) (f : E) : contract E (z • f) = star z • contract E f := by
+  rw [contract, dual_smul, map_smul]
+  rfl
+
+theorem wedge_anti (f g : E) : wedge E f * wedge E g + wedge E g * wedge E f = 0 := by
+  ext x
+  change CliffordAlgebra.ι (0 : QuadraticForm ℂ E) f *
+      (CliffordAlgebra.ι (0 : QuadraticForm ℂ E) g * x) +
+    CliffordAlgebra.ι (0 : QuadraticForm ℂ E) g *
+      (CliffordAlgebra.ι (0 : QuadraticForm ℂ E) f * x) = 0
+  have h : CliffordAlgebra.ι (0 : QuadraticForm ℂ E) f *
+      CliffordAlgebra.ι (0 : QuadraticForm ℂ E) g +
+      CliffordAlgebra.ι (0 : QuadraticForm ℂ E) g *
+      CliffordAlgebra.ι (0 : QuadraticForm ℂ E) f = 0 := by
+    rw [CliffordAlgebra.ι_mul_ι_add_swap]
+    simp [QuadraticMap.polar]
+  rw [← mul_assoc, ← mul_assoc, ← add_mul, h, zero_mul]
+
+theorem contract_anti (f g : E) : contract E f * contract E g + contract E g * contract E f = 0 := by
+  ext x
+  change CliffordAlgebra.contractLeft (dual E f) (CliffordAlgebra.contractLeft (dual E g) x) +
+    CliffordAlgebra.contractLeft (dual E g) (CliffordAlgebra.contractLeft (dual E f) x) = 0
+  rw [CliffordAlgebra.contractLeft_comm (dual E f) (dual E g) x, neg_add_cancel]
+
+theorem mixed_action (f g : E) (x : W E) :
+    contract E f (wedge E g x) + wedge E g (contract E f x) = inner ℂ f g • x := by
+  change CliffordAlgebra.contractLeft (dual E f) (CliffordAlgebra.ι (0 : QuadraticForm ℂ E) g * x) +
+    CliffordAlgebra.ι (0 : QuadraticForm ℂ E) g * CliffordAlgebra.contractLeft (dual E f) x = _
+  rw [CliffordAlgebra.contractLeft_ι_mul]
+  exact sub_add_cancel _ _
+
+theorem mixed_anti (f g : E) : contract E f * wedge E g + wedge E g * contract E f =
+    algebraMap ℂ (Module.End ℂ (W E)) (inner ℂ f g) := by
+  ext x
+  change contract E f (wedge E g x) + wedge E g (contract E f x) = inner ℂ f g • x
+  exact mixed_action E f g x
+
+theorem vacuum_annihilated (f : E) : contract E f (1 : W E) = 0 :=
+  CliffordAlgebra.contractLeft_one (0 : QuadraticForm ℂ E) (dual E f)
+
+theorem vacuum_pair (f g : E) : contract E f (wedge E g (1 : W E)) = inner ℂ f g • (1 : W E) := by
+  have h := mixed_action E f g (1 : W E)
+  rw [vacuum_annihilated, map_zero, add_zero] at h
+  exact h
+
+def freeRep : Free E →ₐ[ℂ] Module.End ℂ (W E) :=
+  FreeAlgebra.lift ℂ (Sum.elim (wedge E) (contract E))
+
+theorem freeRep_cr (f : E) : freeRep E (cr E f) = wedge E f := by
+  simp [freeRep, cr]
+
+theorem freeRep_an (f : E) : freeRep E (an E f) = contract E f := by
+  simp [freeRep, an]
+
+theorem freeRep_respects {x y : Free E} (h : Rel E x y) : freeRep E x = freeRep E y := by
+  cases h with
+  | crAdd f g => simpa only [freeRep_cr, map_add] using wedge_add E f g
+  | anAdd f g => simpa only [freeRep_an, map_add] using contract_add E f g
+  | crSmul z f => simpa only [freeRep_cr, map_smul] using wedge_smul E z f
+  | anSmul z f => simpa only [freeRep_an, map_smul] using contract_smul E z f
+  | crAnti f g => simpa only [freeRep_cr, map_add, map_mul, map_zero] using wedge_anti E f g
+  | anAnti f g => simpa only [freeRep_an, map_add, map_mul, map_zero] using contract_anti E f g
+  | mixed f g => simpa only [freeRep_cr, freeRep_an, map_add, map_mul, AlgHom.commutes] using mixed_anti E f g
+
+def exteriorRep : CAR E →ₐ[ℂ] Module.End ℂ (W E) :=
+  RingQuot.liftAlgHom ℂ ⟨freeRep E, fun h => freeRep_respects E h⟩
+
+theorem exteriorRep_create (f : E) : exteriorRep E (create E f) = wedge E f := by
+  simp [exteriorRep, create, q, freeRep_cr]
+
+theorem exteriorRep_annihilate (f : E) : exteriorRep E (annihilate E f) = contract E f := by
+  simp [exteriorRep, annihilate, q, freeRep_an]
+
+theorem car_nontrivial : (0 : CAR E) ≠ 1 := by
+  intro h
+  have h' := congrArg (exteriorRep E) h
+  rw [map_zero, map_one] at h'
+  have h'' := congrArg (fun A : Module.End ℂ (W E) => A (1 : W E)) h'
+  exact zero_ne_one (show (0 : W E) = 1 from h'')
+
+end FHTN2Exterior
+
+#print axioms FHTN2Exterior.dual_add
+#print axioms FHTN2Exterior.dual_smul
+#print axioms FHTN2Exterior.wedge_add
+#print axioms FHTN2Exterior.wedge_smul
+#print axioms FHTN2Exterior.contract_add
+#print axioms FHTN2Exterior.contract_smul
+#print axioms FHTN2Exterior.wedge_anti
+#print axioms FHTN2Exterior.contract_anti
+#print axioms FHTN2Exterior.mixed_action
+#print axioms FHTN2Exterior.mixed_anti
+#print axioms FHTN2Exterior.vacuum_annihilated
+#print axioms FHTN2Exterior.vacuum_pair
+#print axioms FHTN2Exterior.freeRep_cr
+#print axioms FHTN2Exterior.freeRep_an
+#print axioms FHTN2Exterior.freeRep_respects
+#print axioms FHTN2Exterior.exteriorRep_create
+#print axioms FHTN2Exterior.exteriorRep_annihilate
+#print axioms FHTN2Exterior.car_nontrivial
+
+namespace FHTN2BoundedCAR
+open FHTN2CAR
+variable {E K : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+  [NormedAddCommGroup K] [InnerProductSpace ℂ K] [CompleteSpace K]
+
+abbrev Op (K : Type*) [NormedAddCommGroup K] [InnerProductSpace ℂ K] := K →L[ℂ] K
+
+/-- Explicit interface for a bounded *-representation; existence is not supplied here. -/
+structure Representation where
+  hom : CAR E →ₐ[ℂ] Op K
+  adjoint_pair : ∀ f : E, hom (annihilate E f) = star (hom (create E f))
+
+def generated (R : Representation (E := E) (K := K)) : StarSubalgebra ℂ (Op K) :=
+  StarAlgebra.adjoin ℂ (Set.range R.hom)
+
+def completed (R : Representation (E := E) (K := K)) : StarSubalgebra ℂ (Op K) :=
+  (generated R).topologicalClosure
+
+theorem image_mem (R : Representation (E := E) (K := K)) (a : CAR E) : R.hom a ∈ completed R :=
+  (generated R).le_topologicalClosure (StarAlgebra.subset_adjoin ℂ _ ⟨a, rfl⟩)
+
+theorem completed_closed (R : Representation (E := E) (K := K)) :
+    IsClosed (completed R : Set (Op K)) := (generated R).isClosed_topologicalClosure
+
+def completedCStar (R : Representation (E := E) (K := K)) : CStarAlgebra (completed R) := by
+  letI : IsClosed (completed R : Set (Op K)) := completed_closed R
+  infer_instance
+
+def vectorState (v : K) : Op K →ₗ[ℂ] ℂ where
+  toFun A := inner ℂ v (A v)
+  map_add' A B := by simp [inner_add_right]
+  map_smul' z A := by simp [inner_smul_right]
+
+theorem vectorState_one (v : K) (hv : ‖v‖ = 1) : vectorState v 1 = 1 := by
+  change inner ℂ v v = 1
+  simp [inner_self_eq_norm_sq_to_K, hv]
+
+theorem vectorState_square (v : K) (A : Op K) :
+    vectorState v (star A * A) = inner ℂ (A v) (A v) := by
+  change inner ℂ v ((star A) (A v)) = _
+  rw [ContinuousLinearMap.star_eq_adjoint, ContinuousLinearMap.adjoint_inner_right]
+
+theorem vectorState_positive (v : K) (A : Op K) : 0 ≤ (vectorState v (star A * A)).re := by
+  rw [vectorState_square]
+  change 0 ≤ RCLike.re (inner ℂ (A v) (A v))
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ)]
+  exact sq_nonneg _
+
+def completedState (R : Representation (E := E) (K := K)) (v : K) : completed R →ₗ[ℂ] ℂ where
+  toFun A := vectorState v A.1
+  map_add' A B := (vectorState v).map_add A.1 B.1
+  map_smul' z A := (vectorState v).map_smul z A.1
+
+theorem completedState_one (R : Representation (E := E) (K := K)) (v : K) (hv : ‖v‖ = 1) :
+    completedState R v 1 = 1 := vectorState_one v hv
+
+theorem completedState_positive (R : Representation (E := E) (K := K)) (v : K) (A : completed R) :
+    0 ≤ (completedState R v (star A * A)).re := vectorState_positive v A.1
+
+end FHTN2BoundedCAR
+
+#print axioms FHTN2BoundedCAR.image_mem
+#print axioms FHTN2BoundedCAR.completed_closed
+#print axioms FHTN2BoundedCAR.completedCStar
+#print axioms FHTN2BoundedCAR.vectorState_one
+#print axioms FHTN2BoundedCAR.vectorState_square
+#print axioms FHTN2BoundedCAR.vectorState_positive
+#print axioms FHTN2BoundedCAR.completedState_one
+#print axioms FHTN2BoundedCAR.completedState_positive
+
+/- Algebraic particle-hole polarization. The auxiliary dual is algebraic;
+   no Hilbert norm on it is postulated. -/
+namespace FHTN2Polarized
+open FHTN2CAR FHTN2Forms
+open scoped ComplexConjugate
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+
+section Exterior
+variable (V : Type*) [AddCommGroup V] [Module ℂ V]
+abbrev W := CliffordAlgebra (0 : QuadraticForm ℂ V)
+
+def w (v : V) : Module.End ℂ (W V) where
+  toFun x := CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * x
+  map_add' x y := mul_add _ _ _
+  map_smul' z x := by simp [mul_smul_comm]
+
+def d (f : Module.Dual ℂ V) : Module.End ℂ (W V) := CliffordAlgebra.contractLeft f
+
+theorem w_add (u v : V) : w V (u+v) = w V u + w V v := by
+  ext x
+  change CliffordAlgebra.ι (0 : QuadraticForm ℂ V) (u+v) * x = _
+  simp [w, add_mul]
+
+theorem w_smul (z : ℂ) (u : V) : w V (z • u) = z • w V u := by
+  ext x
+  change CliffordAlgebra.ι (0 : QuadraticForm ℂ V) (z • u) * x = _
+  simp [w, smul_mul_assoc]
+
+theorem d_add (f g : Module.Dual ℂ V) : d V (f+g) = d V f + d V g := by
+  exact map_add (CliffordAlgebra.contractLeft (Q := (0 : QuadraticForm ℂ V))) f g
+
+theorem d_smul (z : ℂ) (f : Module.Dual ℂ V) : d V (z • f) = z • d V f := by
+  exact map_smul (CliffordAlgebra.contractLeft (Q := (0 : QuadraticForm ℂ V))) z f
+
+theorem w_anti (u v : V) : w V u * w V v + w V v * w V u = 0 := by
+  ext x
+  change CliffordAlgebra.ι (0 : QuadraticForm ℂ V) u *
+      (CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * x) +
+    CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v *
+      (CliffordAlgebra.ι (0 : QuadraticForm ℂ V) u * x) = 0
+  have h : CliffordAlgebra.ι (0 : QuadraticForm ℂ V) u *
+      CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v +
+      CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v *
+      CliffordAlgebra.ι (0 : QuadraticForm ℂ V) u = 0 := by
+    rw [CliffordAlgebra.ι_mul_ι_add_swap]
+    simp [QuadraticMap.polar]
+  rw [← mul_assoc, ← mul_assoc, ← add_mul, h, zero_mul]
+
+theorem d_anti (f g : Module.Dual ℂ V) : d V f * d V g + d V g * d V f = 0 := by
+  ext x
+  change CliffordAlgebra.contractLeft f (CliffordAlgebra.contractLeft g x) +
+    CliffordAlgebra.contractLeft g (CliffordAlgebra.contractLeft f x) = 0
+  rw [CliffordAlgebra.contractLeft_comm f g x, neg_add_cancel]
+
+theorem dw_anti (f : Module.Dual ℂ V) (v : V) :
+    d V f * w V v + w V v * d V f = algebraMap ℂ (Module.End ℂ (W V)) (f v) := by
+  ext x
+  change CliffordAlgebra.contractLeft f (CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * x) +
+    CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * CliffordAlgebra.contractLeft f x = f v • x
+  rw [CliffordAlgebra.contractLeft_ι_mul]
+  exact sub_add_cancel _ _
+
+def aug : W V →ₐ[ℂ] ℂ := CliffordAlgebra.lift (0 : QuadraticForm ℂ V)
+  ⟨(0 : V →ₗ[ℂ] ℂ), by intro v; simp⟩
+
+theorem aug_ι (v : V) : aug V (CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v) = 0 := by
+  simp [aug, CliffordAlgebra.lift_ι_apply]
+
+theorem aug_w (v : V) (x : W V) : aug V (w V v x) = 0 := by
+  change aug V (CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * x) = 0
+  rw [map_mul, aug_ι, zero_mul]
+
+theorem d_vac (f : Module.Dual ℂ V) : d V f (1 : W V) = 0 :=
+  CliffordAlgebra.contractLeft_one (0 : QuadraticForm ℂ V) f
+
+theorem dw_vac (f : Module.Dual ℂ V) (v : V) : d V f (w V v (1 : W V)) = f v • (1 : W V) := by
+  change CliffordAlgebra.contractLeft f (CliffordAlgebra.ι (0 : QuadraticForm ℂ V) v * 1) = _
+  rw [CliffordAlgebra.contractLeft_ι_mul, CliffordAlgebra.contractLeft_one, mul_zero, sub_zero]
+end Exterior
+
+abbrev V (E : Type*) [AddCommGroup E] [Module ℂ E] := E × Module.Dual ℂ E
+abbrev F (E : Type*) [AddCommGroup E] [Module ℂ E] := W (V E)
+
+def p (P : E →L[ℂ] E) (f : E) : V E := (P f, 0)
+def h (P : E →L[ℂ] E) (f : E) : V E := (0, FHTN2Exterior.dual E (f-P f))
+def pd (P : E →L[ℂ] E) (f : E) : Module.Dual ℂ (V E) where
+  toFun x := inner ℂ (P f) x.1
+  map_add' x y := inner_add_right _ _ _
+  map_smul' z x := by simp [inner_smul_right]
+def hd (P : E →L[ℂ] E) (f : E) : Module.Dual ℂ (V E) where
+  toFun x := x.2 (f-P f)
+  map_add' x y := by rfl
+  map_smul' z x := by rfl
+
+theorem p_add (P : E →L[ℂ] E) (f g : E) : p P (f+g) = p P f + p P g := by
+  simp [p]
+theorem p_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : p P (z • f) = z • p P f := by
+  simp [p]
+theorem h_add (P : E →L[ℂ] E) (f g : E) : h P (f+g) = h P f + h P g := by
+  have hh : f+g-P (f+g) = (f-P f)+(g-P g) := by rw [map_add]; abel
+  simp [h, hh, FHTN2Exterior.dual_add]
+theorem h_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : h P (z • f) = star z • h P f := by
+  have hh : z • f-P (z • f) = z • (f-P f) := by rw [map_smul, smul_sub]
+  simp [h, hh, FHTN2Exterior.dual_smul]
+theorem pd_add (P : E →L[ℂ] E) (f g : E) : pd P (f+g) = pd P f + pd P g := by
+  ext x; simp [pd, inner_add_left]
+theorem pd_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : pd P (z • f) = star z • pd P f := by
+  ext x; simp [pd, inner_smul_left]
+theorem hd_add (P : E →L[ℂ] E) (f g : E) : hd P (f+g) = hd P f + hd P g := by
+  have hh : f+g-P (f+g) = (f-P f)+(g-P g) := by rw [map_add]; abel
+  ext x; simp [hd, hh]
+theorem hd_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : hd P (z • f) = z • hd P f := by
+  have hh : z • f-P (z • f) = z • (f-P f) := by rw [map_smul, smul_sub]
+  ext x; simp [hd, hh]
+
+theorem pd_p (P : E →L[ℂ] E) (f g : E) : pd P f (p P g) = inner ℂ (P f) (P g) := rfl
+theorem hd_h (P : E →L[ℂ] E) (f g : E) : hd P g (h P f) = inner ℂ (f-P f) (g-P g) := rfl
+theorem pd_h (P : E →L[ℂ] E) (f g : E) : pd P f (h P g) = 0 := by simp [pd,h]
+theorem hd_p (P : E →L[ℂ] E) (f g : E) : hd P f (p P g) = 0 := by simp [hd,p]
+
+def C (P : E →L[ℂ] E) (f : E) : Module.End ℂ (F E) := w (V E) (p P f) + d (V E) (hd P f)
+def A (P : E →L[ℂ] E) (f : E) : Module.End ℂ (F E) := d (V E) (pd P f) + w (V E) (h P f)
+
+theorem C_add (P : E →L[ℂ] E) (f g : E) : C P (f+g) = C P f + C P g := by
+  rw [C, p_add, hd_add, w_add, d_add, C, C]; abel
+theorem A_add (P : E →L[ℂ] E) (f g : E) : A P (f+g) = A P f + A P g := by
+  rw [A, pd_add, h_add, d_add, w_add, A, A]; abel
+theorem C_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : C P (z • f) = z • C P f := by
+  rw [C, p_smul, hd_smul, w_smul, d_smul, C, smul_add]
+theorem A_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : A P (z • f) = star z • A P f := by
+  rw [A, pd_smul, h_smul, d_smul, w_smul, A, smul_add]
+
+theorem C_anti (P : E →L[ℂ] E) (f g : E) : C P f * C P g + C P g * C P f = 0 := by
+  have h1 := w_anti (V E) (p P f) (p P g)
+  have h2 := d_anti (V E) (hd P f) (hd P g)
+  have h3 := dw_anti (V E) (hd P f) (p P g)
+  have h4 := dw_anti (V E) (hd P g) (p P f)
+  rw [hd_p, map_zero] at h3 h4
+  unfold C
+  calc
+    _ = (w (V E) (p P f) * w (V E) (p P g) + w (V E) (p P g) * w (V E) (p P f)) +
+        (d (V E) (hd P f) * d (V E) (hd P g) + d (V E) (hd P g) * d (V E) (hd P f)) +
+        (d (V E) (hd P f) * w (V E) (p P g) + w (V E) (p P g) * d (V E) (hd P f)) +
+        (d (V E) (hd P g) * w (V E) (p P f) + w (V E) (p P f) * d (V E) (hd P g)) := by noncomm_ring
+    _ = 0 := by rw [h1,h2,h3,h4]; simp
+
+theorem A_anti (P : E →L[ℂ] E) (f g : E) : A P f * A P g + A P g * A P f = 0 := by
+  have h1 := d_anti (V E) (pd P f) (pd P g)
+  have h2 := w_anti (V E) (h P f) (h P g)
+  have h3 := dw_anti (V E) (pd P f) (h P g)
+  have h4 := dw_anti (V E) (pd P g) (h P f)
+  rw [pd_h, map_zero] at h3 h4
+  unfold A
+  calc
+    _ = (d (V E) (pd P f) * d (V E) (pd P g) + d (V E) (pd P g) * d (V E) (pd P f)) +
+        (w (V E) (h P f) * w (V E) (h P g) + w (V E) (h P g) * w (V E) (h P f)) +
+        (d (V E) (pd P f) * w (V E) (h P g) + w (V E) (h P g) * d (V E) (pd P f)) +
+        (d (V E) (pd P g) * w (V E) (h P f) + w (V E) (h P f) * d (V E) (pd P g)) := by noncomm_ring
+    _ = 0 := by rw [h1,h2,h3,h4]; simp
+
+theorem AC_anti (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f g : E) :
+    A P f * C P g + C P g * A P f = algebraMap ℂ (Module.End ℂ (F E)) (inner ℂ f g) := by
+  have h1 := dw_anti (V E) (pd P f) (p P g)
+  have h2 := dw_anti (V E) (hd P g) (h P f)
+  have h3 := d_anti (V E) (pd P f) (hd P g)
+  have h4 := w_anti (V E) (h P f) (p P g)
+  rw [pd_p] at h1
+  rw [hd_h] at h2
+  have hh : inner ℂ (P f) (P g) + inner ℂ (f-P f) (g-P g) = inner ℂ f g := by
+    rw [← form_gram P hi hs, ← complement_gram P hi hs]; ring
+  unfold A C
+  calc
+    _ = (d (V E) (pd P f) * w (V E) (p P g) + w (V E) (p P g) * d (V E) (pd P f)) +
+        (d (V E) (hd P g) * w (V E) (h P f) + w (V E) (h P f) * d (V E) (hd P g)) +
+        (d (V E) (pd P f) * d (V E) (hd P g) + d (V E) (hd P g) * d (V E) (pd P f)) +
+        (w (V E) (h P f) * w (V E) (p P g) + w (V E) (p P g) * w (V E) (h P f)) := by noncomm_ring
+    _ = _ := by rw [h1,h2,h3,h4,add_zero,add_zero,← map_add,hh]
+
+def freeRep (P : E →L[ℂ] E) : Free E →ₐ[ℂ] Module.End ℂ (F E) :=
+  FreeAlgebra.lift ℂ (Sum.elim (C P) (A P))
+theorem free_cr (P : E →L[ℂ] E) (f : E) : freeRep P (cr E f) = C P f := by simp [freeRep,cr]
+theorem free_an (P : E →L[ℂ] E) (f : E) : freeRep P (an E f) = A P f := by simp [freeRep,an]
+theorem respects (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) {x y : Free E} (r : Rel E x y) :
+    freeRep P x = freeRep P y := by
+  cases r with
+  | crAdd f g => simpa only [free_cr,map_add] using C_add P f g
+  | anAdd f g => simpa only [free_an,map_add] using A_add P f g
+  | crSmul z f => simpa only [free_cr,map_smul] using C_smul P z f
+  | anSmul z f => simpa only [free_an,map_smul] using A_smul P z f
+  | crAnti f g => simpa only [free_cr,map_add,map_mul,map_zero] using C_anti P f g
+  | anAnti f g => simpa only [free_an,map_add,map_mul,map_zero] using A_anti P f g
+  | mixed f g => simpa only [free_cr,free_an,map_add,map_mul,AlgHom.commutes] using AC_anti P hi hs f g
+
+def rep (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) : CAR E →ₐ[ℂ] Module.End ℂ (F E) :=
+  RingQuot.liftAlgHom ℂ ⟨freeRep P, fun r => respects P hi hs r⟩
+theorem rep_cr (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f : E) :
+    rep P hi hs (create E f) = C P f := by simp [rep,create,q,free_cr]
+theorem rep_an (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f : E) :
+    rep P hi hs (annihilate E f) = A P f := by simp [rep,annihilate,q,free_an]
+
+/-- Algebraic vacuum functional on the actual CAR quotient. Positivity for
+    arbitrary words and the C*-norm extension still require a Hilbert realization. -/
+def vacuumFunctional (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) : CAR E →ₗ[ℂ] ℂ where
+  toFun x := aug (V E) (rep P hi hs x (1 : F E))
+  map_add' x y := by simp [map_add]
+  map_smul' z x := by simp [map_smul]
+
+theorem vacuum_one (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) : vacuumFunctional P hi hs 1 = 1 := by
+  change aug (V E) (rep P hi hs 1 (1 : F E)) = 1
+  rw [map_one]; exact map_one _
+
+theorem vacuum_AC (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f g : E) :
+    vacuumFunctional P hi hs (annihilate E f * create E g) = form P f g := by
+  change aug (V E) (rep P hi hs (annihilate E f * create E g) (1 : F E)) = _
+  rw [map_mul, rep_an, rep_cr]
+  change aug (V E) (A P f (C P g (1 : F E))) = _
+  have hc : C P g (1 : F E) = w (V E) (p P g) 1 := by
+    change w (V E) (p P g) 1 + d (V E) (hd P g) 1 = _
+    rw [d_vac,add_zero]
+  rw [hc]
+  change aug (V E) (d (V E) (pd P f) (w (V E) (p P g) 1) +
+    w (V E) (h P f) (w (V E) (p P g) 1)) = _
+  rw [map_add,dw_vac,aug_w,add_zero,map_smul,map_one,smul_eq_mul,mul_one,pd_p]
+  exact (form_gram P hi hs f g).symm
+
+theorem vacuum_CA (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f g : E) :
+    vacuumFunctional P hi hs (create E g * annihilate E f) = inner ℂ f g - form P f g := by
+  have he := congrArg (vacuumFunctional P hi hs) (FHTN2CAR.mixed_anti E f g)
+  rw [map_add, vacuum_AC] at he
+  have hc : vacuumFunctional P hi hs (algebraMap ℂ (CAR E) (inner ℂ f g)) = inner ℂ f g := by
+    rw [Algebra.algebraMap_eq_smul_one, map_smul, vacuum_one, smul_eq_mul, mul_one]
+  rw [hc] at he
+  linear_combination he
+
+end FHTN2Polarized
+
+#print axioms FHTN2Polarized.w_add
+#print axioms FHTN2Polarized.w_smul
+#print axioms FHTN2Polarized.d_add
+#print axioms FHTN2Polarized.d_smul
+#print axioms FHTN2Polarized.w_anti
+#print axioms FHTN2Polarized.d_anti
+#print axioms FHTN2Polarized.dw_anti
+#print axioms FHTN2Polarized.aug_ι
+#print axioms FHTN2Polarized.aug_w
+#print axioms FHTN2Polarized.d_vac
+#print axioms FHTN2Polarized.dw_vac
+#print axioms FHTN2Polarized.p_add
+#print axioms FHTN2Polarized.p_smul
+#print axioms FHTN2Polarized.h_add
+#print axioms FHTN2Polarized.h_smul
+#print axioms FHTN2Polarized.pd_add
+#print axioms FHTN2Polarized.pd_smul
+#print axioms FHTN2Polarized.hd_add
+#print axioms FHTN2Polarized.hd_smul
+#print axioms FHTN2Polarized.pd_p
+#print axioms FHTN2Polarized.hd_h
+#print axioms FHTN2Polarized.pd_h
+#print axioms FHTN2Polarized.hd_p
+#print axioms FHTN2Polarized.C_add
+#print axioms FHTN2Polarized.A_add
+#print axioms FHTN2Polarized.C_smul
+#print axioms FHTN2Polarized.A_smul
+#print axioms FHTN2Polarized.C_anti
+#print axioms FHTN2Polarized.A_anti
+#print axioms FHTN2Polarized.AC_anti
+#print axioms FHTN2Polarized.free_cr
+#print axioms FHTN2Polarized.free_an
+#print axioms FHTN2Polarized.respects
+#print axioms FHTN2Polarized.rep_cr
+#print axioms FHTN2Polarized.rep_an
+#print axioms FHTN2Polarized.vacuum_one
+#print axioms FHTN2Polarized.vacuum_AC
+#print axioms FHTN2Polarized.vacuum_CA
+
+/- Projection extremality is the operator-theoretic part of the pure
+   quasifree state criterion, not yet purity among all CAR states. -/
+namespace FHTN2Purity
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+
+theorem midpoint_rigid (x y z : E) (hx : ‖x‖ ≤ ‖z‖) (hy : ‖y‖ ≤ ‖z‖)
+    (h : x+y = (2 : ℂ) • z) : x = y := by
+  have he : ‖x+y‖ = 2 * ‖z‖ := by rw [h,norm_smul]; norm_num
+  have hp := parallelogram_law_with_norm ℂ x y
+  rw [he] at hp
+  have hx2 : ‖x‖^2 ≤ ‖z‖^2 := by nlinarith [norm_nonneg x,norm_nonneg z]
+  have hy2 : ‖y‖^2 ≤ ‖z‖^2 := by nlinarith [norm_nonneg y,norm_nonneg z]
+  have hz : ‖x-y‖ = 0 := by nlinarith [sq_nonneg ‖x-y‖]
+  exact sub_eq_zero.mp (norm_eq_zero.mp hz)
+
+theorem projection_midpoint_extreme (P Q R : E →L[ℂ] E)
+    (hi : ∀ f, P (P f) = P f)
+    (hQ : ∀ f, ‖Q f‖ ≤ ‖f‖) (hR : ∀ f, ‖R f‖ ≤ ‖f‖)
+    (hQc : ∀ f, ‖f-Q f‖ ≤ ‖f‖) (hRc : ∀ f, ‖f-R f‖ ≤ ‖f‖)
+    (hm : ∀ f, Q f+R f = (2 : ℂ) • P f) : Q = P ∧ R = P := by
+  have rangeEq (f : E) : Q (P f) = P f ∧ R (P f) = P f := by
+    have hh := hm (P f)
+    rw [hi] at hh
+    have he := midpoint_rigid (Q (P f)) (R (P f)) (P f) (hQ _) (hR _) hh
+    have hq : Q (P f) = P f := by
+      rw [← he, ← two_smul ℂ] at hh
+      have hh' : (2 : ℂ) • (Q (P f) - P f) = 0 := by rw [smul_sub,hh,sub_self]
+      exact sub_eq_zero.mp ((smul_eq_zero.mp hh').resolve_left (by norm_num))
+    exact ⟨hq,he.symm.trans hq⟩
+  have kerEq (f : E) : Q (f-P f) = 0 ∧ R (f-P f) = 0 := by
+    let z := f-P f
+    have hz : P z = 0 := by dsimp [z]; rw [map_sub,hi,sub_self]
+    have hh := hm z
+    rw [hz,smul_zero] at hh
+    have hc : (z-Q z)+(z-R z) = (2 : ℂ) • z := by
+      rw [two_smul]
+      calc
+        (z-Q z)+(z-R z) = z+z-(Q z+R z) := by abel
+        _ = z+z := by rw [hh,sub_zero]
+    have he := midpoint_rigid (z-Q z) (z-R z) z (hQc z) (hRc z) hc
+    have he' : Q z = R z := by
+      have hh' := congrArg (fun u : E => z-u) he
+      simpa only [sub_sub_cancel] using hh'
+    have hq : Q z = 0 := by
+      rw [← he',← two_smul ℂ] at hh
+      exact (smul_eq_zero.mp hh).resolve_left (by norm_num)
+    exact ⟨hq,he'.symm.trans hq⟩
+  constructor
+  · ext f
+    have hsplit : f = P f + (f-P f) := by abel
+    calc
+      Q f = Q (P f + (f-P f)) := congrArg Q hsplit
+      _ = P f := by rw [map_add,(rangeEq f).1,(kerEq f).1,add_zero]
+  · ext f
+    have hsplit : f = P f + (f-P f) := by abel
+    calc
+      R f = R (P f + (f-P f)) := congrArg R hsplit
+      _ = P f := by rw [map_add,(rangeEq f).2,(kerEq f).2,add_zero]
+end FHTN2Purity
+
+#print axioms FHTN2Purity.midpoint_rigid
+#print axioms FHTN2Purity.projection_midpoint_extreme
+
+namespace FHTN2Quantum
+open FHTN2Fourier FHTN2Forms FHTLCompletion FHTN2CAR FHTN2Polarized
+
+def continuumVacuum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : CAR HC →ₗ[ℂ] ℂ :=
+  vacuumFunctional (spatialP G) (spatial_P_projection G) (spatial_P_symmetric G)
+
+def torusVacuum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTN2Dynamics.Shift) (l : ℝ) : CAR HT →ₗ[ℂ] ℂ :=
+  vacuumFunctional (torusSpatialP G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l)
+
+theorem continuum_vacuum_one {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) :
+    continuumVacuum G 1 = 1 := vacuum_one _ _ _
+
+theorem torus_vacuum_one {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTN2Dynamics.Shift) (l : ℝ) : torusVacuum G θ l 1 = 1 := vacuum_one _ _ _
+
+theorem continuum_vacuum_two_point {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f g : HC) : continuumVacuum G
+      (annihilate HC (spatialU G 0 t f) * create HC (spatialU G 0 s g)) = twoPoint G t s f g := by
+  rw [continuumVacuum,vacuum_AC,two_point_gram]
+  exact form_gram _ (spatial_P_projection G) (spatial_P_symmetric G) _ _
+
+theorem torus_vacuum_two_point {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTN2Dynamics.Shift) (l t s : ℝ) (f g : HT) : torusVacuum G θ l
+      (annihilate HT (torusSpatialU G θ l 0 t f) * create HT (torusSpatialU G θ l 0 s g)) =
+      torusTwoPoint G θ l t s f g := by
+  rw [torusVacuum,vacuum_AC,torus_two_point_gram]
+  exact form_gram _ (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) _ _
+
+theorem continuum_vacuum_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (f g : HC) : continuumVacuum G
+      (annihilate HC (spatialU G 0 (t+T) f) * create HC (spatialU G 0 (s+T) g)) =
+    continuumVacuum G (annihilate HC (spatialU G 0 t f) * create HC (spatialU G 0 s g)) := by
+  rw [continuum_vacuum_two_point,continuum_vacuum_two_point,two_point_periodic]
+
+theorem torus_vacuum_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTN2Dynamics.Shift) (l t s : ℝ) (f g : HT) : torusVacuum G θ l
+      (annihilate HT (torusSpatialU G θ l 0 (t+T) f) * create HT (torusSpatialU G θ l 0 (s+T) g)) =
+    torusVacuum G θ l (annihilate HT (torusSpatialU G θ l 0 t f) * create HT (torusSpatialU G θ l 0 s g)) := by
+  rw [torus_vacuum_two_point,torus_vacuum_two_point,torus_two_point_periodic]
+end FHTN2Quantum
+
+#print axioms FHTN2Quantum.continuum_vacuum_one
+#print axioms FHTN2Quantum.torus_vacuum_one
+#print axioms FHTN2Quantum.continuum_vacuum_two_point
+#print axioms FHTN2Quantum.torus_vacuum_two_point
+#print axioms FHTN2Quantum.continuum_vacuum_periodic
+#print axioms FHTN2Quantum.torus_vacuum_periodic
+
+/- N2E: all-length algebraic Wick contraction recursion, with explicit
+   deletion of the contracted field. No positivity assumption is used. -/
+namespace FHTN2Wick
+open FHTN2Polarized FHTN2CAR
+variable {V : Type*} [AddCommGroup V] [Module ℂ V]
+abbrev Field (V : Type*) [AddCommGroup V] [Module ℂ V] := V × Module.Dual ℂ V
+
+def field (b : Field V) : Module.End ℂ (W V) := w V b.1 + d V b.2
+
+def wordOp : List (Field V) → Module.End ℂ (W V)
+  | [] => 1
+  | b :: bs => field b * wordOp bs
+
+def expect (bs : List (Field V)) : ℂ := aug V (wordOp bs (1 : W V))
+
+theorem word_append (xs ys : List (Field V)) : wordOp (xs ++ ys) = wordOp xs * wordOp ys := by
+  induction xs with
+  | nil => simp [wordOp]
+  | cons b bs ih => simp only [List.cons_append, wordOp, ih, mul_assoc]
+
+theorem expect_nil : expect ([] : List (Field V)) = 1 := by
+  change aug V (1 : W V) = 1
+  exact map_one _
+
+theorem left_wedge_zero (b : Field V) (x : W V) :
+    aug V (field b x) = aug V (d V b.2 x) := by
+  change aug V (w V b.1 x + d V b.2 x) = _
+  rw [map_add, aug_w, zero_add]
+
+theorem contraction_commute (f : Module.Dual ℂ V) (b : Field V) (x : W V) :
+    d V f (field b x) = f b.1 • x - field b (d V f x) := by
+  have h1 := congrArg (fun A : Module.End ℂ (W V) => A x) (dw_anti V f b.1)
+  change d V f (w V b.1 x) + w V b.1 (d V f x) = f b.1 • x at h1
+  have h2 := congrArg (fun A : Module.End ℂ (W V) => A x) (d_anti V f b.2)
+  change d V f (d V b.2 x) + d V b.2 (d V f x) = 0 at h2
+  change d V f (w V b.1 x + d V b.2 x) =
+    f b.1 • x - (w V b.1 (d V f x) + d V b.2 (d V f x))
+  rw [map_add]
+  exact eq_sub_of_add_eq (by
+    calc
+      _ = (d V f (w V b.1 x) + w V b.1 (d V f x)) +
+          (d V f (d V b.2 x) + d V b.2 (d V f x)) := by abel
+      _ = _ := by rw [h1, h2, add_zero])
+
+/-- Alternating sum over all possible partners of the leading field.
+    `pre` consists of the fields passed over by the contraction. -/
+def pairFold (f : Module.Dual ℂ V) (pre : List (Field V)) : List (Field V) → ℂ
+  | [] => 0
+  | b :: bs => f b.1 * expect (pre ++ bs) - pairFold f (pre ++ [b]) bs
+
+theorem contraction_fold (f : Module.Dual ℂ V) (pre xs : List (Field V)) :
+    aug V (wordOp pre (d V f (wordOp xs (1 : W V)))) = pairFold f pre xs := by
+  induction xs generalizing pre with
+  | nil =>
+    change aug V (wordOp pre (d V f (1 : W V))) = 0
+    rw [d_vac, map_zero, map_zero]
+  | cons b bs ih =>
+    change aug V (wordOp pre (d V f (field b (wordOp bs (1 : W V))))) = _
+    rw [contraction_commute, map_sub, map_smul, map_sub, map_smul]
+    change f b.1 • aug V (wordOp pre (wordOp bs (1 : W V))) -
+      aug V (wordOp pre (field b (d V f (wordOp bs (1 : W V))))) = _
+    have hpre : wordOp (pre ++ [b]) = wordOp pre * field b := by
+      rw [word_append]; simp [wordOp]
+    have ha : aug V (wordOp pre (wordOp bs (1 : W V))) = expect (pre ++ bs) := by
+      unfold expect; rw [word_append]; rfl
+    have hb : aug V (wordOp pre (field b (d V f (wordOp bs (1 : W V))))) =
+        pairFold f (pre ++ [b]) bs := by
+      rw [← ih (pre ++ [b]), hpre]; rfl
+    rw [ha, hb]
+    rfl
+
+theorem wick_recursion (a : Field V) (xs : List (Field V)) :
+    expect (a :: xs) = pairFold a.2 [] xs := by
+  change aug V (field a (wordOp xs (1 : W V))) = _
+  rw [left_wedge_zero]
+  exact contraction_fold a.2 [] xs
+
+theorem expect_single (a : Field V) : expect [a] = 0 := by
+  rw [wick_recursion]; rfl
+
+theorem expect_pair (a b : Field V) : expect [a,b] = a.2 b.1 := by
+  rw [wick_recursion]
+  simp [pairFold, expect_nil]
+
+theorem expect_triple (a b c : Field V) : expect [a,b,c] = 0 := by
+  rw [wick_recursion]
+  simp [pairFold, expect_single]
+
+theorem expect_four (a b c e : Field V) : expect [a,b,c,e] =
+    a.2 b.1 * c.2 e.1 - a.2 c.1 * b.2 e.1 + a.2 e.1 * b.2 c.1 := by
+  rw [wick_recursion]
+  simp [pairFold, expect_pair]
+  ring
+
+section Physical
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+
+def generator (P : E →L[ℂ] E) : E ⊕ E → Field (FHTN2Polarized.V E)
+  | Sum.inl f => (p P f, hd P f)
+  | Sum.inr f => (h P f, pd P f)
+
+def carGenerator : E ⊕ E → CAR E
+  | Sum.inl f => create E f
+  | Sum.inr f => annihilate E f
+
+def carWord : List (E ⊕ E) → CAR E
+  | [] => 1
+  | b :: bs => carGenerator b * carWord bs
+
+theorem generator_rep (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (b : E ⊕ E) :
+    rep P hi hs (carGenerator b) = field (generator P b) := by
+  cases b with
+  | inl f => exact rep_cr P hi hs f
+  | inr f => rw [carGenerator, rep_an]; exact add_comm _ _
+
+theorem word_rep (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (xs : List (E ⊕ E)) :
+    rep P hi hs (carWord xs) = wordOp (xs.map (generator P)) := by
+  induction xs with
+  | nil => exact map_one _
+  | cons b bs ih =>
+    simp only [carWord, map_mul, List.map_cons, wordOp, generator_rep P hi hs, ih]
+
+theorem vacuum_word (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (xs : List (E ⊕ E)) :
+    vacuumFunctional P hi hs (carWord xs) = expect (xs.map (generator P)) := by
+  change aug (FHTN2Polarized.V E) (rep P hi hs (carWord xs) 1) = _
+  rw [word_rep]; rfl
+
+theorem vacuum_wick (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (a : E ⊕ E) (xs : List (E ⊕ E)) :
+    vacuumFunctional P hi hs (carWord (a :: xs)) =
+      pairFold (generator P a).2 [] (xs.map (generator P)) := by
+  rw [vacuum_word, List.map_cons, wick_recursion]
+
+end Physical
+end FHTN2Wick
+
+#print axioms FHTN2Wick.word_append
+#print axioms FHTN2Wick.expect_nil
+#print axioms FHTN2Wick.left_wedge_zero
+#print axioms FHTN2Wick.contraction_commute
+#print axioms FHTN2Wick.contraction_fold
+#print axioms FHTN2Wick.wick_recursion
+#print axioms FHTN2Wick.expect_single
+#print axioms FHTN2Wick.expect_pair
+#print axioms FHTN2Wick.expect_triple
+#print axioms FHTN2Wick.expect_four
+#print axioms FHTN2Wick.generator_rep
+#print axioms FHTN2Wick.word_rep
+#print axioms FHTN2Wick.vacuum_word
+#print axioms FHTN2Wick.vacuum_wick
+
+/- N2F: actual Fourier estimates for localized smooth corrections.
+   The following transfer concerns localized Fourier amplitudes, not an
+   assertion that the reference distribution has the Hadamard wavefront. -/
+namespace FHTN2Microlocal
+open scoped FourierTransform
+variable {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
+  [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X]
+
+def RapidOn (S : Set X) (f : X → ℂ) : Prop :=
+  ∀ n : ℕ, ∃ C : ℝ, ∀ x ∈ S, ‖x‖^n * ‖f x‖ ≤ C
+
+theorem rapid_restrict {S U : Set X} {f : X → ℂ} (h : RapidOn U f) (hS : S ⊆ U) : RapidOn S f := by
+  intro n
+  obtain ⟨C,hC⟩ := h n
+  exact ⟨C, fun x hx => hC x (hS hx)⟩
+
+theorem rapid_add {S : Set X} {f g : X → ℂ} (hf : RapidOn S f) (hg : RapidOn S g) :
+    RapidOn S (fun x => f x + g x) := by
+  intro n
+  obtain ⟨A,hA⟩ := hf n
+  obtain ⟨B,hB⟩ := hg n
+  refine ⟨A+B, fun x hx => ?_⟩
+  calc
+    ‖x‖^n * ‖f x+g x‖ ≤ ‖x‖^n * (‖f x‖+‖g x‖) :=
+      mul_le_mul_of_nonneg_left (norm_add_le _ _) (pow_nonneg (norm_nonneg _) _)
+    _ = ‖x‖^n * ‖f x‖ + ‖x‖^n * ‖g x‖ := by ring
+    _ ≤ A+B := add_le_add (hA x hx) (hB x hx)
+
+theorem rapid_neg {S : Set X} {f : X → ℂ} (hf : RapidOn S f) : RapidOn S (fun x => -f x) := by
+  intro n
+  obtain ⟨C,hC⟩ := hf n
+  exact ⟨C, fun x hx => by simpa only [norm_neg] using hC x hx⟩
+
+theorem rapid_perturbation {S : Set X} {f g : X → ℂ} (hg : RapidOn S g) :
+    RapidOn S (fun x => f x+g x) ↔ RapidOn S f := by
+  constructor
+  · intro h
+    have he := rapid_add h (rapid_neg hg)
+    simpa only [add_neg_cancel_right] using he
+  · intro h
+    exact rapid_add h hg
+
+theorem schwartz_rapid (f : SchwartzMap X ℂ) (S : Set X) : RapidOn S f := by
+  intro n
+  exact ⟨SchwartzMap.seminorm ℂ n 0 f, fun x _ => SchwartzMap.norm_pow_mul_le_seminorm ℂ f n x⟩
+
+theorem localized_fourier_rapid (f χ : X → ℂ)
+    (hf : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) f)
+    (hc : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) χ) (hs : HasCompactSupport χ)
+    (S : Set X) : RapidOn S (FourierTransform.fourier (fun x => χ x * f x)) := by
+  let ψ : SchwartzMap X ℂ := (hs.mul_right (f' := f)).toSchwartzMap (hc.mul hf)
+  have he : (ψ : X → ℂ) = fun x => χ x*f x := rfl
+  have h := schwartz_rapid (FourierTransform.fourier ψ) S
+  rw [← he]
+  simpa only [SchwartzMap.fourier_coe] using h
+
+theorem localized_transfer (f χ A B : X → ℂ)
+    (hf : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) f)
+    (hc : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) χ) (hs : HasCompactSupport χ)
+    (hAB : ∀ x, A x = B x + FourierTransform.fourier (fun y => χ y*f y) x)
+    (S : Set X) : RapidOn S A ↔ RapidOn S B := by
+  rw [show A = fun x => B x + FourierTransform.fourier (fun y => χ y*f y) x from funext hAB]
+  exact rapid_perturbation (localized_fourier_rapid f χ hf hc hs S)
+
+end FHTN2Microlocal
+
+#print axioms FHTN2Microlocal.rapid_restrict
+#print axioms FHTN2Microlocal.rapid_add
+#print axioms FHTN2Microlocal.rapid_neg
+#print axioms FHTN2Microlocal.rapid_perturbation
+#print axioms FHTN2Microlocal.schwartz_rapid
+#print axioms FHTN2Microlocal.localized_fourier_rapid
+#print axioms FHTN2Microlocal.localized_transfer
