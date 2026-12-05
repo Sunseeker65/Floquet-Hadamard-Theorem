@@ -8264,15 +8264,15 @@ theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T :
       · simp only [k,inv_inv,X,Z,x0,y0,z0,radiusOf,rad,nx,nz,ry,Prod.eta]
     have e1 := hdx.unique hdx''
     have e2 := hdy.unique hdy''
-    exact ⟨by rw [e1] <;> (dsimp [k]; ring),by rw [e2] <;> (dsimp [k]; ring)⟩
+    exact ⟨by rw [e1] ; (dsimp [k]; ring),by rw [e2] ; (dsimp [k]; ring)⟩
   have h1 (p : ℝ × ℝ) (hp : p∈S) (hp1 : 0<p.1) (hk : K0<p.1⁻¹) :
       x p-X p=p.1*(«partial» (0,1) (y-Y) p/2+M p.2*(z p-Z p))+p.1^(N+1)*ry p/2 := by
     rw [(hdif p hp hp1 hk).2,pow_succ]
-    field_simp [ne_of_gt hp1] <;> ring
+    field_simp [ne_of_gt hp1] ; ring
   have h2 (p : ℝ × ℝ) (hp : p∈S) (hp1 : 0<p.1) (hk : K0<p.1⁻¹) :
       y p-Y p= -p.1*«partial» (0,1) (x-X) p/2-p.1^(N+1)*rx p/2 := by
     rw [(hdif p hp hp1 hk).1,pow_succ]
-    field_simp [ne_of_gt hp1] <;> ring
+    field_simp [ne_of_gt hp1] ; ring
   obtain ⟨u,v,w,hu,hv,hw,hfactor⟩ := smooth_difference_factor M hM x y z X Y Z rx ry S hS hx hy hz hX hY hZ hrx hry K0 N hn h1 h2 (N+1) le_rfl
   let g : ℝ × ℝ → ℝ := fun p => FHTLBridge.reverseHorner p.1 (fun j => FHTPolynomialDynamics.curveZ q D ν A.c M (j+1) p.2) (level+1)
   have hg : Continuous g := (FHTLBridge.reverseHorner_smooth _ (fun j => (FHTLAlgebraicJets.curve_smooth q D ν A.c M W hM hW (j+1)).2.2) (level+1)).continuous
@@ -8289,8 +8289,7 @@ theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T :
     have hpe : p∈Icc (0:ℝ) ε ×ˢ Icc a b := ⟨⟨hp.1.1,hp.1.2.trans (min_le_left _ _)⟩,hp.2⟩
     have hpd : p.1∈Icc (0:ℝ) δ := ⟨hp.1.1,hp.1.2.trans (min_le_right _ _)⟩
     refine ⟨?_,?_⟩
-    · change 0<Z0 p
-      rw [hZtail]
+    · rw [hZtail]
       exact hε p hpe
     · have h := hδ' p.1 hpd p.2 hp.2
       change 0<sz M N p.1 p.2
@@ -13780,9 +13779,18 @@ theorem D_lift (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) (z : Z) :
 theorem D_smooth (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) : SmoothLift (D j f) := by
   unfold SmoothLift
   simp only [D_lift j hf]
-  change ContDiff ℝ SmoothOrder (fun z : Z => f (q z)) at hf
-  have hd : ContDiff ℝ SmoothOrder (fun z : Z => fderiv ℝ (fun w : Z => f (q w)) z) :=
-    hf.contDiff_fderiv (by simp)
+  have hd : ContDiff ℝ SmoothOrder (fun z : Z => fderiv ℝ (fun w : Z => f (q w)) z) := by
+    apply contDiff_iff_forall_nat_le.mpr
+    intro n _
+    have hn : ContDiff ℝ ((n + 1 : ℕ) : WithTop ENat) (fun z : Z => f (q z)) :=
+      contDiff_iff_forall_nat_le.mp hf (n + 1) (by simp [SmoothOrder])
+    rw [Nat.cast_succ, contDiff_succ_iff_hasFDerivAt] at hn
+    obtain ⟨g, hg, hder⟩ := hn
+    have he : (fun z : Z => fderiv ℝ (fun w : Z => f (q w)) z) = g := by
+      funext z
+      exact (hder z).fderiv
+    rw [he]
+    exact hg
   have ha : ContDiff ℝ SmoothOrder (fun _ : Z => axis j) := contDiff_const
   exact hd.clm_apply ha
 
@@ -13867,7 +13875,7 @@ theorem D_mul (j : Fin 3) {f g : Torus → ℂ} (hf : SmoothLift f) (hg : Smooth
   have h := (D_at_zero j hf x).mul (D_at_zero j hg x)
   unfold D
   convert h.deriv using 1
-  simp only [zero_smul,q_zero,add_zero]
+  simp only [zero_smul,q_zero,add_zero,D]
 
 def coefficient (f : Torus → ℂ) (m : Mode) : ℂ :=
   ∫ x : Torus, torusChar (-m) x*f x ∂haar
