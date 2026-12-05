@@ -16623,13 +16623,13 @@ theorem wedge_add (f g : E) : wedge E (f+g) = wedge E f + wedge E g := by
   apply LinearMap.ext
   intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ E) (f+g) * x = _
-  rw [map_add, add_mul] <;> rfl
+  rw [map_add, add_mul]; rfl
 
 theorem wedge_smul (z : ℂ) (f : E) : wedge E (z • f) = z • wedge E f := by
   apply LinearMap.ext
   intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ E) (z • f) * x = _
-  rw [map_smul, smul_mul_assoc] <;> rfl
+  rw [map_smul, smul_mul_assoc]; rfl
 
 theorem contract_add (f g : E) : contract E (f+g) = contract E f + contract E g := by
   rw [contract, dual_add, map_add]
@@ -16832,13 +16832,13 @@ theorem w_add (u v : V) : w V (u+v) = w V u + w V v := by
   apply LinearMap.ext
   intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ V) (u+v) * x = _
-  rw [map_add, add_mul] <;> rfl
+  rw [map_add, add_mul]; rfl
 
 theorem w_smul (z : ℂ) (u : V) : w V (z • u) = z • w V u := by
   apply LinearMap.ext
   intro x
   change CliffordAlgebra.ι (0 : QuadraticForm ℂ V) (z • u) * x = _
-  rw [map_smul, smul_mul_assoc] <;> rfl
+  rw [map_smul, smul_mul_assoc]; rfl
 
 theorem d_add (f g : Module.Dual ℂ V) : d V (f+g) = d V f + d V g := by
   exact map_add (CliffordAlgebra.contractLeft (Q := (0 : QuadraticForm ℂ V))) f g
@@ -16916,11 +16916,12 @@ theorem p_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : p P (z • f) = z • p P
 theorem h_add (P : E →L[ℂ] E) (f g : E) : h P (f+g) = h P f + h P g := by
   have hh : f+g-P (f+g) = (f-P f)+(g-P g) := by rw [map_add]; abel
   unfold h
-  rw [hh, FHTN2Exterior.dual_add] <;> rfl
+  rw [hh, FHTN2Exterior.dual_add]
+  exact Prod.ext (by simp) rfl
 theorem h_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : h P (z • f) = star z • h P f := by
   have hh : z • f-P (z • f) = z • (f-P f) := by rw [map_smul, smul_sub]
   unfold h
-  rw [hh, FHTN2Exterior.dual_smul] <;> simp
+  rw [hh, FHTN2Exterior.dual_smul]; simp
 theorem pd_add (P : E →L[ℂ] E) (f g : E) : pd P (f+g) = pd P f + pd P g := by
   apply LinearMap.ext
   intro x
@@ -16930,7 +16931,9 @@ theorem pd_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : pd P (z • f) = star z 
   apply LinearMap.ext
   intro x
   change inner ℂ (P (z • f)) x.1 = star z * inner ℂ (P f) x.1
-  rw [map_smul, inner_smul_left] <;> ring
+  rw [map_smul, inner_smul_left]
+  change (star z : ℂ) * inner ℂ (P f) x.1 = inner ℂ (P f) x.1 * star z
+  exact mul_comm _ _
 theorem hd_add (P : E →L[ℂ] E) (f g : E) : hd P (f+g) = hd P f + hd P g := by
   have hh : f+g-P (f+g) = (f-P f)+(g-P g) := by rw [map_add]; abel
   apply LinearMap.ext
@@ -16942,7 +16945,7 @@ theorem hd_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : hd P (z • f) = z • h
   apply LinearMap.ext
   intro x
   change x.2 (z • f-P (z • f)) = z * x.2 (f-P f)
-  rw [hh, map_smul] <;> rfl
+  rw [hh, map_smul]; rfl
 
 theorem pd_p (P : E →L[ℂ] E) (f g : E) : pd P f (p P g) = inner ℂ (P f) (P g) := rfl
 theorem hd_h (P : E →L[ℂ] E) (f g : E) : hd P g (h P f) = inner ℂ (f-P f) (g-P g) := rfl
@@ -17045,7 +17048,8 @@ def vacuumFunctional (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
 theorem vacuum_one (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) : vacuumFunctional P hi hs 1 = 1 := by
   change aug (V E) (rep P hi hs 1 (1 : F E)) = 1
-  rw [map_one]
+  rw [map_one (rep P hi hs)]
+  change aug (V E) (1 : F E) = 1
   exact (aug (V E)).map_one
 
 theorem vacuum_AC (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
