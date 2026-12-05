@@ -15542,6 +15542,7 @@ variable {X : Type*} [MeasurableSpace X] {μ : Measure X}
 
 -- Use ordinary representatives before passing to Lp, avoiding any assertion
 -- of simultaneous almost-everywhere equality for uncountably many times.
+set_option maxHeartbeats 4000000 in
 theorem multiplier_strong_continuous_general {Y : Type*} [TopologicalSpace Y]
     [FirstCountableTopology Y] (A : Y → ContractiveField X μ)
     (hA : ∀ x, Continuous (fun t => (A t).value x)) (f : H μ) :
@@ -15555,7 +15556,8 @@ theorem multiplier_strong_continuous_general {Y : Type*} [TopologicalSpace Y]
   let b : X → ℝ≥0∞ := fun x => ‖(2 : ℂ) • f x‖ₑ ^ (2 : ℝ)
   have hbLp : MemLp (fun x => (2 : ℂ) • f x) 2 μ := (Lp.memLp f).const_smul (2 : ℂ)
   have hb : (∫⁻ x, b x ∂μ) ≠ ⊤ := by
-    have hh := hbLp.2.ne
+    have hh : eLpNorm (fun x => (2 : ℂ) • f x) 2 μ ≠ ⊤ :=
+      MemLp.eLpNorm_ne_top hbLp
     rw [eLpNorm_eq_lintegral_rpow_enorm (by norm_num) (by norm_num)] at hh
     intro h
     apply hh
@@ -15563,7 +15565,7 @@ theorem multiplier_strong_continuous_general {Y : Type*} [TopologicalSpace Y]
     rw [h]
     simp
   have hm (u : Y) : AEMeasurable (fun x => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) μ :=
-    ((hg u).1.sub (hg t).1).enorm.aemeasurable.pow_const _
+    ((MemLp.aestronglyMeasurable (hg u)).sub (MemLp.aestronglyMeasurable (hg t))).enorm.aemeasurable.pow_const _
   have hbound (u : Y) : ∀ᵐ x ∂μ, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ≤ b x := by
     apply Eventually.of_forall
     intro x
