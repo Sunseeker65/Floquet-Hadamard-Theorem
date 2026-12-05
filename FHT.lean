@@ -16467,20 +16467,20 @@ def q : Free E →ₐ[ℂ] CAR E := RingQuot.mkAlgHom ℂ (Rel E)
 def create (f : E) : CAR E := q E (cr E f)
 def annihilate (f : E) : CAR E := q E (an E f)
 theorem create_add (f g : E) : create E (f+g) = create E f + create E g := by
-  simpa only [create,q,map_add] using RingQuot.mkAlgHom_rel ℂ (Rel.crAdd E f g)
+  simpa only [create,q,map_add] using RingQuot.mkAlgHom_rel ℂ (Rel.crAdd (E := E) f g)
 theorem annihilate_add (f g : E) : annihilate E (f+g) = annihilate E f + annihilate E g := by
-  simpa only [annihilate,q,map_add] using RingQuot.mkAlgHom_rel ℂ (Rel.anAdd E f g)
+  simpa only [annihilate,q,map_add] using RingQuot.mkAlgHom_rel ℂ (Rel.anAdd (E := E) f g)
 theorem create_smul (z : ℂ) (f : E) : create E (z • f) = z • create E f := by
-  simpa only [create,q,map_smul] using RingQuot.mkAlgHom_rel ℂ (Rel.crSmul E z f)
+  simpa only [create,q,map_smul] using RingQuot.mkAlgHom_rel ℂ (Rel.crSmul (E := E) z f)
 theorem annihilate_smul (z : ℂ) (f : E) : annihilate E (z • f) = star z • annihilate E f := by
-  simpa only [annihilate,q,map_smul] using RingQuot.mkAlgHom_rel ℂ (Rel.anSmul E z f)
+  simpa only [annihilate,q,map_smul] using RingQuot.mkAlgHom_rel ℂ (Rel.anSmul (E := E) z f)
 theorem create_anti (f g : E) : create E f * create E g + create E g * create E f = 0 := by
-  simpa only [create,q,map_add,map_mul,map_zero] using RingQuot.mkAlgHom_rel ℂ (Rel.crAnti E f g)
+  simpa only [create,q,map_add,map_mul,map_zero] using RingQuot.mkAlgHom_rel ℂ (Rel.crAnti (E := E) f g)
 theorem annihilate_anti (f g : E) : annihilate E f * annihilate E g + annihilate E g * annihilate E f = 0 := by
-  simpa only [annihilate,q,map_add,map_mul,map_zero] using RingQuot.mkAlgHom_rel ℂ (Rel.anAnti E f g)
+  simpa only [annihilate,q,map_add,map_mul,map_zero] using RingQuot.mkAlgHom_rel ℂ (Rel.anAnti (E := E) f g)
 theorem mixed_anti (f g : E) : annihilate E f * create E g + create E g * annihilate E f =
     algebraMap ℂ (CAR E) (inner ℂ f g) := by
-  simpa only [annihilate,create,q,map_add,map_mul,AlgHom.commutes] using RingQuot.mkAlgHom_rel ℂ (Rel.mixed E f g)
+  simpa only [annihilate,create,q,map_add,map_mul,AlgHom.commutes] using RingQuot.mkAlgHom_rel ℂ (Rel.mixed (E := E) f g)
 theorem quotient_surjective : Function.Surjective (q E) := RingQuot.mkAlgHom_surjective ℂ _
 end FHTN2CAR
 
@@ -16501,13 +16501,17 @@ theorem complement_gram (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
 theorem form_positive (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f : E) :
     0 ≤ (form P f f).re := by
-  rw [form_gram P hi hs, inner_self_eq_norm_sq_to_K]
-  simp <;> positivity
+  rw [form_gram P hi hs]
+  change 0 ≤ RCLike.re (inner ℂ (P f) (P f))
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ)]
+  exact sq_nonneg _
 theorem complement_positive (P : E →L[ℂ] E) (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f : E) :
     0 ≤ (inner ℂ f f - form P f f).re := by
-  rw [complement_gram P hi hs,inner_self_eq_norm_sq_to_K]
-  simp <;> positivity
+  rw [complement_gram P hi hs]
+  change 0 ≤ RCLike.re (inner ℂ (f-P f) (f-P f))
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ)]
+  exact sq_nonneg _
 end FHTN2Forms
 
 /- N2F: actual continuum covariance forms and Floquet invariance. -/
@@ -16548,3 +16552,37 @@ end FHTN2Quantum
 #print axioms FHTN2Quantum.two_point_gram
 #print axioms FHTN2Quantum.initial_form_positive
 #print axioms FHTN2Quantum.initial_complement_positive
+
+namespace FHTN2Quantum
+open FHTN2Fourier FHTN2Forms FHTLCompletion
+
+def torusTwoPoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f g : HT) : ℂ :=
+  inner ℂ f (torusSpatialCovariance G θ l t s g)
+
+theorem torus_two_point_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f g : HT) :
+    torusTwoPoint G θ l (t+T) (s+T) f g = torusTwoPoint G θ l t s f g := by
+  rw [torusTwoPoint, torusTwoPoint, torus_covariance_periodic]
+
+theorem torus_two_point_gram {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l t s : ℝ) (f g : HT) : torusTwoPoint G θ l t s f g =
+    inner ℂ (torusSpatialP G θ l (torusSpatialU G θ l 0 t f))
+      (torusSpatialP G θ l (torusSpatialU G θ l 0 s g)) := by
+  rw [torusTwoPoint, torus_covariance_factorization, ← torus_spatial_adjoint G θ l 0 t]
+  exact form_gram (torusSpatialP G θ l) (torus_spatial_projection G θ l)
+    (torus_spatial_symmetric G θ l) _ _
+
+theorem torus_initial_form_positive {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (f : HT) : 0 ≤ (form (torusSpatialP G θ l) f f).re :=
+  form_positive _ (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) f
+
+theorem torus_initial_complement_positive {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (l : ℝ) (f : HT) : 0 ≤ (inner ℂ f f - form (torusSpatialP G θ l) f f).re :=
+  complement_positive _ (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) f
+end FHTN2Quantum
+
+#print axioms FHTN2Quantum.torus_two_point_periodic
+#print axioms FHTN2Quantum.torus_two_point_gram
+#print axioms FHTN2Quantum.torus_initial_form_positive
+#print axioms FHTN2Quantum.torus_initial_complement_positive
