@@ -17793,7 +17793,7 @@ theorem sign_toggle_lt (i j : ℕ) (hij : j < i) (s : Occupation) :
     intro u hu
     have hb : j ∉ below i u := by simp [below,hu]
     unfold sign
-    simp only [toggle,hu,if_false]
+    simp only [toggle,hu,ite_false]
     rw [below_insert_lt i j hij,Finset.card_insert_of_notMem hb,pow_succ]
     ring
   by_cases h : j ∈ s
@@ -17834,7 +17834,7 @@ theorem distinct_mode_CAR (b c : Bool) (i j : ℕ) (hij : i ≠ j) (f : Occupati
   unfold modeAction
   simp only [hi,hj]
   by_cases hb : (i ∈ s ↔ b = true) <;> by_cases hd : (j ∈ s ↔ c = true)
-  · simp only [hb,hd,if_true]
+  · simp only [hb,hd,ite_true]
     rw [hc]
     rw [← mul_assoc,← mul_assoc,hs]
     ring
@@ -18008,3 +18008,109 @@ end FHTN2Occupation
 #print axioms FHTN2Occupation.fock_create_anti
 #print axioms FHTN2Occupation.fock_annihilate_anti
 #print axioms FHTN2Occupation.fock_mixed_anti
+
+namespace FHTN2Occupation
+
+open scoped ComplexConjugate
+
+theorem sign_star (i : ℕ) (s : Occupation) : star (sign i s) = sign i s := by
+  simp [sign]
+
+/-- The change of occupation exchanges the two adjoint matrix entries. -/
+theorem mode_inner_reindex (i : ℕ) (f g : Fock) (s : Occupation) :
+    inner ℂ (createFock i f s) (g s) =
+      inner ℂ (f (toggle i s)) (annihilateFock i g (toggle i s)) := by
+  rw [create_fock_apply, annihilate_fock_apply]
+  by_cases h : i ∈ s
+  · have ht : i ∉ toggle i s := fun hh => (toggle_mem i s).1 hh h
+    rw [createMode, if_pos h, annihilateMode, if_neg ht,
+      sign_toggle_self, toggle_involutive i s]
+    change inner ℂ (sign i s • f (toggle i s)) (g s) =
+      inner ℂ (f (toggle i s)) (sign i s • g s)
+    rw [inner_smul_left, inner_smul_right]
+    simpa only [sign_star, starRingEnd_apply]
+  · have ht : i ∈ toggle i s := (toggle_mem i s).2 h
+    rw [createMode, if_neg h, annihilateMode, if_pos ht, zero_inner, inner_zero]
+
+theorem mode_inner_adjoint (i : ℕ) (f g : Fock) :
+    inner ℂ (createFock i f) g = inner ℂ f (annihilateFock i g) := by
+  rw [lp.inner_eq_tsum, lp.inner_eq_tsum]
+  calc
+    (∑' s : Occupation, inner ℂ (createFock i f s) (g s)) =
+        ∑' s : Occupation, inner ℂ (f (toggle i s)) (annihilateFock i g (toggle i s)) :=
+      tsum_congr (mode_inner_reindex i f g)
+    _ = ∑' s : Occupation, inner ℂ (f s) (annihilateFock i g s) :=
+      (toggleEquiv i).tsum_eq _
+
+theorem mode_inner_adjoint_reverse (i : ℕ) (f g : Fock) :
+    inner ℂ (annihilateFock i f) g = inner ℂ f (createFock i g) := by
+  have h := congrArg star (mode_inner_adjoint i g f)
+  simpa only [inner_conj_symm] using h.symm
+
+/-- Hilbert norm conservation follows from CAR and the concrete adjoint identity. -/
+theorem fock_energy (i : ℕ) (f : Fock) :
+    ‖createFock i f‖ ^ 2 + ‖annihilateFock i f‖ ^ 2 = ‖f‖ ^ 2 := by
+  have h : inner ℂ (createFock i f) (createFock i f) +
+      inner ℂ (annihilateFock i f) (annihilateFock i f) = inner ℂ f f := by
+    rw [mode_inner_adjoint, mode_inner_adjoint_reverse, ← inner_add_right,
+      fock_same_mode_CAR]
+  rw [inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K,
+    inner_self_eq_norm_sq_to_K] at h
+  exact_mod_cast h
+
+theorem create_fock_bound (i : ℕ) (f : Fock) : ‖createFock i f‖ ≤ ‖f‖ := by
+  have h := fock_energy i f
+  nlinarith [sq_nonneg ‖annihilateFock i f‖, norm_nonneg (createFock i f), norm_nonneg f]
+
+theorem annihilate_fock_bound (i : ℕ) (f : Fock) : ‖annihilateFock i f‖ ≤ ‖f‖ := by
+  have h := fock_energy i f
+  nlinarith [sq_nonneg ‖createFock i f‖, norm_nonneg (annihilateFock i f), norm_nonneg f]
+
+def createBounded (i : ℕ) : Fock →L[ℂ] Fock :=
+  (createLinear i).mkContinuous 1 (fun f => by
+    change ‖createFock i f‖ ≤ 1 * ‖f‖
+    rw [one_mul]
+    exact create_fock_bound i f)
+
+def annihilateBounded (i : ℕ) : Fock →L[ℂ] Fock :=
+  (annihilateLinear i).mkContinuous 1 (fun f => by
+    change ‖annihilateFock i f‖ ≤ 1 * ‖f‖
+    rw [one_mul]
+    exact annihilate_fock_bound i f)
+
+theorem create_bounded_norm (i : ℕ) : ‖createBounded i‖ ≤ 1 := by
+  apply ContinuousLinearMap.opNorm_le_bound _ zero_le_one
+  intro f
+  change ‖createFock i f‖ ≤ 1 * ‖f‖
+  rw [one_mul]
+  exact create_fock_bound i f
+
+theorem annihilate_bounded_norm (i : ℕ) : ‖annihilateBounded i‖ ≤ 1 := by
+  apply ContinuousLinearMap.opNorm_le_bound _ zero_le_one
+  intro f
+  change ‖annihilateFock i f‖ ≤ 1 * ‖f‖
+  rw [one_mul]
+  exact annihilate_fock_bound i f
+
+theorem bounded_same_CAR (i : ℕ) :
+    annihilateBounded i * createBounded i + createBounded i * annihilateBounded i = 1 := by
+  ext f
+  exact fock_same_mode_CAR i f
+
+theorem bounded_inner_adjoint (i : ℕ) (f g : Fock) :
+    inner ℂ (createBounded i f) g = inner ℂ f (annihilateBounded i g) :=
+  mode_inner_adjoint i f g
+
+end FHTN2Occupation
+
+#print axioms FHTN2Occupation.sign_star
+#print axioms FHTN2Occupation.mode_inner_reindex
+#print axioms FHTN2Occupation.mode_inner_adjoint
+#print axioms FHTN2Occupation.mode_inner_adjoint_reverse
+#print axioms FHTN2Occupation.fock_energy
+#print axioms FHTN2Occupation.create_fock_bound
+#print axioms FHTN2Occupation.annihilate_fock_bound
+#print axioms FHTN2Occupation.create_bounded_norm
+#print axioms FHTN2Occupation.annihilate_bounded_norm
+#print axioms FHTN2Occupation.bounded_same_CAR
+#print axioms FHTN2Occupation.bounded_inner_adjoint
