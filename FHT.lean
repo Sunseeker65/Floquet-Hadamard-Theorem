@@ -15542,17 +15542,18 @@ variable {X : Type*} [MeasurableSpace X] {μ : Measure X}
 
 -- Use ordinary representatives before passing to Lp, avoiding any assertion
 -- of simultaneous almost-everywhere equality for uncountably many times.
-theorem multiplier_strong_continuous (A : ℝ → ContractiveField X μ)
+theorem multiplier_strong_continuous_general {Y : Type*} [TopologicalSpace Y]
+    [FirstCountableTopology Y] (A : Y → ContractiveField X μ)
     (hA : ∀ x, Continuous (fun t => (A t).value x)) (f : H μ) :
     Continuous (fun t => multiplier (A t) f) := by
   apply continuous_iff_continuousAt.mpr
   intro t
-  let g : ℝ → X → Spinor := fun u x => action ((A u).value x) (f x)
-  have hg (u : ℝ) : MemLp (g u) 2 μ := action_memLp (A u) f
+  let g : Y → X → Spinor := fun u x => action ((A u).value x) (f x)
+  have hg (u : Y) : MemLp (g u) 2 μ := action_memLp (A u) f
   change Tendsto (fun u => (hg u).toLp (g u)) (𝓝 t) (𝓝 ((hg t).toLp (g t)))
   apply (Lp.tendsto_Lp_iff_tendsto_eLpNorm'' g hg (g t) (hg t)).2
   let b : X → ℝ≥0∞ := fun x => ‖(2 : ℂ) • f x‖ₑ ^ (2 : ℝ)
-  have hbLp : MemLp (fun x => (2 : ℂ) • f x) 2 μ := (Lp.memLp f).const_smul 2
+  have hbLp : MemLp (fun x => (2 : ℂ) • f x) 2 μ := (Lp.memLp f).const_smul (2 : ℂ)
   have hb : (∫⁻ x, b x ∂μ) ≠ ⊤ := by
     have hh := hbLp.2.ne
     rw [eLpNorm_eq_lintegral_rpow_enorm (by norm_num) (by norm_num)] at hh
@@ -15561,9 +15562,9 @@ theorem multiplier_strong_continuous (A : ℝ → ContractiveField X μ)
     change (∫⁻ x, b x ∂μ) ^ (1 / (2 : ℝ≥0∞).toReal) = ⊤
     rw [h]
     simp
-  have hm (u : ℝ) : AEMeasurable (fun x => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) μ :=
+  have hm (u : Y) : AEMeasurable (fun x => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) μ :=
     ((hg u).1.sub (hg t).1).enorm.aemeasurable.pow_const _
-  have hbound (u : ℝ) : ∀ᵐ x ∂μ, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ≤ b x := by
+  have hbound (u : Y) : ∀ᵐ x ∂μ, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ≤ b x := by
     apply Eventually.of_forall
     intro x
     apply ENNReal.rpow_le_rpow _ (by norm_num)
@@ -15591,6 +15592,11 @@ theorem multiplier_strong_continuous (A : ℝ → ContractiveField X μ)
     (by norm_num : (2 : ℝ≥0∞) ≠ ⊤), Pi.sub_apply, ENNReal.toReal_ofNat]
   simpa using ((ENNReal.continuous_rpow_const (1 / 2 : ℝ)).continuousAt.tendsto.comp hI)
 
+theorem multiplier_strong_continuous (A : ℝ → ContractiveField X μ)
+    (hA : ∀ x, Continuous (fun t => (A t).value x)) (f : H μ) :
+    Continuous (fun t => multiplier (A t) f) :=
+  multiplier_strong_continuous_general A hA f
+
 theorem evolution_continuous_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (k : V) (s : ℝ) : Continuous (fun t => evolutionMatrix G t s k) := by
   apply continuous_iff_continuousAt.mpr
@@ -15607,9 +15613,13 @@ theorem propagator_strong_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
 theorem propagator_norm {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (p : X → V) (hp : Measurable p) (t s : ℝ) (f : H μ) :
     ‖propagator G p hp t s f‖ = ‖f‖ := by
-  have h := congrArg Complex.re (propagator_inner G p hp t s f f)
-  simp only [inner_self_eq_norm_sq_to_K, Complex.ofReal_re] at h
-  nlinarith [norm_nonneg (propagator G p hp t s f), norm_nonneg f]
+  apply le_antisymm
+  · exact applyField_norm (evolutionField G p hp t s) f
+  · calc
+      ‖f‖ = ‖propagator G p hp s t (propagator G p hp t s f)‖ := by
+        rw [propagator_inverse]
+      _ ≤ ‖propagator G p hp t s f‖ :=
+        applyField_norm (evolutionField G p hp s t) (propagator G p hp t s f)
 
 theorem evolution_continuous_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (k : V) (t : ℝ) : Continuous (fun s => evolutionMatrix G t s k) := by
@@ -15624,6 +15634,23 @@ theorem propagator_strong_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
     Continuous (fun s => propagator G p hp t s f) :=
   multiplier_strong_continuous (fun s => evolutionField G p hp t s)
     (fun x => evolution_continuous_right G (p x) t) f
+
+-- Joint continuity follows from the composition law at the fixed time zero.
+theorem evolution_continuous_joint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (k : V) : Continuous (fun ts : ℝ × ℝ => evolutionMatrix G ts.1 ts.2 k) := by
+  have he : (fun ts : ℝ × ℝ => evolutionMatrix G ts.1 ts.2 k) =
+      fun ts => evolutionMatrix G ts.1 0 k * evolutionMatrix G 0 ts.2 k := by
+    funext ts
+    exact (evolution_compose G ts.1 0 ts.2 k).symm
+  rw [he]
+  exact ((evolution_continuous_left G k 0).comp continuous_fst).mul
+    ((evolution_continuous_right G k 0).comp continuous_snd)
+
+theorem propagator_strong_joint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (f : H μ) :
+    Continuous (fun ts : ℝ × ℝ => propagator G p hp ts.1 ts.2 f) :=
+  multiplier_strong_continuous_general (fun ts : ℝ × ℝ => evolutionField G p hp ts.1 ts.2)
+    (fun x => evolution_continuous_joint G (p x)) f
 
 def selectedField {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (p : X → V) (hp : Measurable p) : ContractiveField X μ where
@@ -15717,3 +15744,7 @@ end FHTN2Strong
 #print axioms FHTN2Strong.selected_covariance_periodic
 #print axioms FHTN2Strong.selected_covariance_projection
 #print axioms FHTN2Strong.reference_covariance_projection
+
+#print axioms FHTN2Strong.multiplier_strong_continuous_general
+#print axioms FHTN2Strong.evolution_continuous_joint
+#print axioms FHTN2Strong.propagator_strong_joint
