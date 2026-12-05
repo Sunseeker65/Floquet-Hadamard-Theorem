@@ -15363,8 +15363,8 @@ theorem evolution_entry {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M
     unfold evolutionMatrix FHTNMomentum.fullU FHTNPhysical.U FHTNKernel.direction
     rw [FHTNState.radius_eq_norm]
   rw [he]
-  letI : MeasurableSpace FHTNDirac.Mat2 := borel FHTNDirac.Mat2
-  letI : BorelSpace FHTNDirac.Mat2 := ⟨rfl⟩
+  let : MeasurableSpace FHTNDirac.Mat2 := borel FHTNDirac.Mat2
+  let : BorelSpace FHTNDirac.Mat2 := ⟨rfl⟩
   have hU : Measurable (fun k : V => G.selection.flow.U ‖k‖ t s) :=
     (G.selection.flow.momentum_continuous t s).measurable.comp measurable_norm
   exact FHTNMeasure.measurable_physical_entry _ hU i j
@@ -15461,8 +15461,8 @@ def referenceMatrix {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T �
 
 theorem reference_entry {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (i j : FHTNKernel.S) : Measurable (fun k : V => referenceMatrix G k i j) := by
-  letI : MeasurableSpace FHTNDirac.Mat2 := borel FHTNDirac.Mat2
-  letI : BorelSpace FHTNDirac.Mat2 := ⟨rfl⟩
+  let : MeasurableSpace FHTNDirac.Mat2 := borel FHTNDirac.Mat2
+  let : BorelSpace FHTNDirac.Mat2 := ⟨rfl⟩
   have hR : Measurable (fun k : V => FHTMResonance.reference G ‖k‖) :=
     G.reference_continuity.measurable.comp measurable_norm
   exact FHTNMeasure.measurable_physical_entry _ hR i j
@@ -15533,3 +15533,187 @@ end FHTN2Dynamics
 #print axioms FHTN2Dynamics.reference_bound
 #print axioms FHTN2Dynamics.reference_projection
 #print axioms FHTN2Dynamics.reference_orthogonal
+
+/- N2B2: strong evolution and transported covariances on the actual L² space. -/
+namespace FHTN2Strong
+open MeasureTheory FHTN2Hilbert FHTN2Dynamics FHTLCompletion Filter
+open scoped Matrix.Norms.L2Operator ENNReal Topology
+variable {X : Type*} [MeasurableSpace X] {μ : Measure X}
+
+-- Use ordinary representatives before passing to Lp, avoiding any assertion
+-- of simultaneous almost-everywhere equality for uncountably many times.
+theorem multiplier_strong_continuous (A : ℝ → ContractiveField X μ)
+    (hA : ∀ x, Continuous (fun t => (A t).value x)) (f : H μ) :
+    Continuous (fun t => multiplier (A t) f) := by
+  apply continuous_iff_continuousAt.mpr
+  intro t
+  let g : ℝ → X → Spinor := fun u x => action ((A u).value x) (f x)
+  have hg (u : ℝ) : MemLp (g u) 2 μ := action_memLp (A u) f
+  change Tendsto (fun u => (hg u).toLp (g u)) (𝓝 t) (𝓝 ((hg t).toLp (g t)))
+  apply (Lp.tendsto_Lp_iff_tendsto_eLpNorm'' g hg (g t) (hg t)).2
+  let b : X → ℝ≥0∞ := fun x => ‖(2 : ℂ) • f x‖ₑ ^ (2 : ℝ)
+  have hbLp : MemLp (fun x => (2 : ℂ) • f x) 2 μ := (Lp.memLp f).const_smul 2
+  have hb : (∫⁻ x, b x ∂μ) ≠ ⊤ := by
+    have hh := hbLp.2.ne
+    rw [eLpNorm_eq_lintegral_rpow_enorm (by norm_num) (by norm_num)] at hh
+    intro h
+    apply hh
+    change (∫⁻ x, b x ∂μ) ^ (1 / (2 : ℝ≥0∞).toReal) = ⊤
+    rw [h]
+    simp
+  have hm (u : ℝ) : AEMeasurable (fun x => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) μ :=
+    ((hg u).1.sub (hg t).1).enorm.aemeasurable.pow_const _
+  have hbound (u : ℝ) : ∀ᵐ x ∂μ, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ≤ b x := by
+    apply Eventually.of_forall
+    intro x
+    apply ENNReal.rpow_le_rpow _ (by norm_num)
+    rw [← ofReal_norm, ← ofReal_norm]
+    apply ENNReal.ofReal_le_ofReal
+    calc
+      ‖g u x - g t x‖ ≤ ‖g u x‖ + ‖g t x‖ := norm_sub_le _ _
+      _ ≤ ‖f x‖ + ‖f x‖ := add_le_add (action_bound _ _ ((A u).bound x)) (action_bound _ _ ((A t).bound x))
+      _ = ‖(2 : ℂ) • f x‖ := by rw [norm_smul]; norm_num; ring
+  have hlim : ∀ᵐ x ∂μ, Tendsto (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) (𝓝 t) (𝓝 0) := by
+    apply Eventually.of_forall
+    intro x
+    have hc : Continuous (fun u => g u x) := by
+      change Continuous (fun u => action ((A u).value x) (f x))
+      unfold action
+      exact Matrix.continuous_uncurry_toEuclideanCLM.comp ((hA x).prodMk continuous_const)
+    have hd := hc.continuousAt.tendsto.sub (tendsto_const_nhds (x := g t x))
+    have he := continuous_enorm.continuousAt.tendsto.comp hd
+    have hh := (ENNReal.continuous_rpow_const (2 : ℝ)).continuousAt.tendsto.comp he
+    simpa using hh
+  have hI : Tendsto (fun u => ∫⁻ x, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ∂μ) (𝓝 t) (𝓝 0) := by
+    simpa using (tendsto_lintegral_filter_of_dominated_convergence' b
+      (Eventually.of_forall hm) (Eventually.of_forall hbound) hb hlim)
+  simp only [eLpNorm_eq_lintegral_rpow_enorm (by norm_num : (2 : ℝ≥0∞) ≠ 0)
+    (by norm_num : (2 : ℝ≥0∞) ≠ ⊤), Pi.sub_apply, ENNReal.toReal_ofNat]
+  simpa using ((ENNReal.continuous_rpow_const (1 / 2 : ℝ)).continuousAt.tendsto.comp hI)
+
+theorem evolution_continuous_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (k : V) (s : ℝ) : Continuous (fun t => evolutionMatrix G t s k) := by
+  apply continuous_iff_continuousAt.mpr
+  intro t
+  exact (FHTNMomentum.fullU_ode G (FHTNSpacetime.pc 0 k) (FHTNSpacetime.pc 1 k)
+    (FHTNSpacetime.pc 2 k) t s).continuousAt
+
+theorem propagator_strong_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (s : ℝ) (f : H μ) :
+    Continuous (fun t => propagator G p hp t s f) :=
+  multiplier_strong_continuous (fun t => evolutionField G p hp t s)
+    (fun x => evolution_continuous_left G (p x) s) f
+
+theorem propagator_norm {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) (f : H μ) :
+    ‖propagator G p hp t s f‖ = ‖f‖ := by
+  have h := congrArg Complex.re (propagator_inner G p hp t s f f)
+  simp only [inner_self_eq_norm_sq_to_K, Complex.ofReal_re] at h
+  nlinarith [norm_nonneg (propagator G p hp t s f), norm_nonneg f]
+
+theorem evolution_continuous_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (k : V) (t : ℝ) : Continuous (fun s => evolutionMatrix G t s k) := by
+  have he : (fun s => evolutionMatrix G t s k) = fun s => star (evolutionMatrix G s t k) := by
+    funext s
+    exact (evolution_adjoint G s t k).symm
+  rw [he]
+  exact (evolution_continuous_left G k t).star
+
+theorem propagator_strong_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t : ℝ) (f : H μ) :
+    Continuous (fun s => propagator G p hp t s f) :=
+  multiplier_strong_continuous (fun s => evolutionField G p hp t s)
+    (fun x => evolution_continuous_right G (p x) t) f
+
+def selectedField {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) : ContractiveField X μ where
+  value x := physicalProjection G (p x)
+  stronglyMeasurable := ((physicalProjection_measurable G).comp hp).aestronglyMeasurable
+  bound x := physicalProjection_bound G (p x)
+
+-- Transport any fixed contractive field, in particular the actual selected
+-- and auxiliary reference projections, using the same physical evolution.
+def transported {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (P : ContractiveField X μ) (t s : ℝ) (f : H μ) : H μ :=
+  propagator G p hp t 0 (multiplier P (propagator G p hp 0 s f))
+
+theorem transported_ae {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (P : ContractiveField X μ) (t s : ℝ) (f : H μ) :
+    ∀ᵐ x ∂μ, transported G p hp P t s f x =
+      action (evolutionMatrix G t 0 (p x) * P.value x * star (evolutionMatrix G s 0 (p x))) (f x) := by
+  unfold transported propagator
+  filter_upwards [multiplier_ae (evolutionField G p hp t 0) (multiplier P (multiplier (evolutionField G p hp 0 s) f)),
+    multiplier_ae P (multiplier (evolutionField G p hp 0 s) f),
+    multiplier_ae (evolutionField G p hp 0 s) f] with x h1 h2 h3
+  rw [h1,h2,h3,action_mul,action_mul]
+  simp only [evolutionField, evolution_adjoint]
+
+theorem transported_initial {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (P : ContractiveField X μ) (f : H μ) :
+    transported G p hp P 0 0 f = multiplier P f := by
+  simp only [transported,propagator_initial]
+
+theorem transported_transport {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (P : ContractiveField X μ) (t r q s : ℝ) (f : H μ) :
+    propagator G p hp t r (transported G p hp P r q (propagator G p hp q s f)) =
+      transported G p hp P t s f := by
+  simp only [transported,propagator_compose]
+
+theorem transported_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (P : ContractiveField X μ)
+    (hP : ∀ x, P.value x * P.value x = P.value x) (t : ℝ) (f : H μ) :
+    transported G p hp P t t (transported G p hp P t t f) = transported G p hp P t t f := by
+  simp only [transported,propagator_compose,propagator_initial,multiplier_idempotent P hP]
+
+theorem transported_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (P : ContractiveField X μ)
+    (hP : ∀ x, star (P.value x) = P.value x) (t s : ℝ) (f g : H μ) :
+    inner ℂ (transported G p hp P t s f) g = inner ℂ f (transported G p hp P s t g) := by
+  unfold transported
+  rw [propagator_adjoint,multiplier_adjoint P P hP,propagator_adjoint]
+
+theorem selected_covariance_ae {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) (f : H μ) :
+    ∀ᵐ x ∂μ, transported G p hp (selectedField G p hp) t s f x =
+      action (FHTNMomentum.fullCovariance G (FHTNSpacetime.pc 0 (p x))
+        (FHTNSpacetime.pc 1 (p x)) (FHTNSpacetime.pc 2 (p x)) t s) (f x) :=
+  transported_ae G p hp (selectedField G p hp) t s f
+
+theorem selected_covariance_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) (f : H μ) :
+    transported G p hp (selectedField G p hp) (t+T) (s+T) f =
+      transported G p hp (selectedField G p hp) t s f := by
+  apply Lp.ext
+  filter_upwards [selected_covariance_ae G p hp (t+T) (s+T) f,
+    selected_covariance_ae G p hp t s f] with x h1 h2
+  rw [h1,h2,FHTNMomentum.fullCovariance_periodic]
+
+theorem selected_covariance_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t : ℝ) (f : H μ) :
+    transported G p hp (selectedField G p hp) t t (transported G p hp (selectedField G p hp) t t f) =
+      transported G p hp (selectedField G p hp) t t f :=
+  transported_projection G p hp (selectedField G p hp) (fun x => physicalProjection_idempotent G (p x)) t f
+
+theorem reference_covariance_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t : ℝ) (f : H μ) :
+    transported G p hp (referenceField G p hp) t t (transported G p hp (referenceField G p hp) t t f) =
+      transported G p hp (referenceField G p hp) t t f :=
+  transported_projection G p hp (referenceField G p hp) (fun x => reference_idempotent G (p x)) t f
+
+end FHTN2Strong
+
+#print axioms FHTN2Strong.multiplier_strong_continuous
+#print axioms FHTN2Strong.evolution_continuous_left
+#print axioms FHTN2Strong.propagator_strong_left
+#print axioms FHTN2Strong.propagator_norm
+#print axioms FHTN2Strong.evolution_continuous_right
+#print axioms FHTN2Strong.propagator_strong_right
+#print axioms FHTN2Strong.transported_ae
+#print axioms FHTN2Strong.transported_initial
+#print axioms FHTN2Strong.transported_transport
+#print axioms FHTN2Strong.transported_projection
+#print axioms FHTN2Strong.transported_adjoint
+#print axioms FHTN2Strong.selected_covariance_ae
+#print axioms FHTN2Strong.selected_covariance_periodic
+#print axioms FHTN2Strong.selected_covariance_projection
+#print axioms FHTN2Strong.reference_covariance_projection
