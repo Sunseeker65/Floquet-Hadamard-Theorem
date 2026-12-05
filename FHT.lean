@@ -15105,14 +15105,18 @@ theorem action_smul (A : Mat) (c : ℂ) (v : Spinor) : action A (c • v) = c �
 
 theorem action_measurable (A : ContractiveField X μ) (f : H μ) :
     AEStronglyMeasurable (fun x => action (A.value x) (f x)) μ := by
-  unfold action
-  exact Matrix.continuous_uncurry_toEuclideanCLM.comp_aestronglyMeasurable
-    (A.stronglyMeasurable.prodMk (Lp.aestronglyMeasurable f))
+  have hc : Continuous (fun p : Mat × Spinor => action p.1 p.2) := by
+    unfold action
+    exact Matrix.continuous_uncurry_toEuclideanCLM
+  have hf : AEStronglyMeasurable (fun x : X => f x) μ := Lp.aestronglyMeasurable f
+  have hp : AEStronglyMeasurable (fun x : X => (A.value x, f x)) μ :=
+    A.stronglyMeasurable.prodMk hf
+  exact hc.comp_aestronglyMeasurable hp
 
 theorem action_memLp (A : ContractiveField X μ) (f : H μ) :
     MemLp (fun x => action (A.value x) (f x)) 2 μ := by
-  have hf : MemLp (fun x => f x) 2 μ := by
-    first | exact Lp.memLp f | exact ⟨Lp.aestronglyMeasurable f, Lp.memLp f⟩
+  have hf : MemLp (fun x => f x) 2 μ :=
+    ⟨Lp.aestronglyMeasurable f, Lp.memLp f⟩
   exact hf.of_le (action_measurable A f)
     (Filter.Eventually.of_forall fun x => action_bound _ _ (A.bound x))
 
@@ -15144,12 +15148,12 @@ theorem applyField_smul (A : ContractiveField X μ) (c : ℂ) (f : H μ) :
 theorem applyField_norm (A : ContractiveField X μ) (f : H μ) :
     ‖applyField A f‖ ≤ ‖f‖ := by
   rw [Lp.norm_def,Lp.norm_def]
-  apply ENNReal.toReal_mono (by first | exact Lp.eLpNorm_ne_top f | exact (Lp.memLp f).ne | exact (Lp.memLp f).2.ne)
+  apply ENNReal.toReal_mono (Lp.eLpNorm_ne_top f)
   have h : ∀ᵐ x ∂μ, ‖applyField A f x‖ ≤ ‖f x‖ := by
     filter_upwards [applyField_ae A f] with x hx
     rw [hx]
     exact action_bound _ _ (A.bound x)
-  first | exact eLpNorm_mono_ae h | exact eLpNorm_mono_ae (Lp.aestronglyMeasurable (applyField A f)) h | exact eLpNorm_mono_ae (Lp.aestronglyMeasurable f) h
+  exact eLpNorm_mono_ae h
 
 def multiplierLinear (A : ContractiveField X μ) : H μ →ₗ[ℂ] H μ where
   toFun := applyField A
@@ -15205,7 +15209,11 @@ theorem physicalProjection_hermitian {M : ℝ → ℝ} {T τ : ℝ} (G : General
 theorem physicalProjection_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) :
     Measurable (physicalProjection G) := by
   change Measurable (fun k : FHTMContinuum.V => fun i : FHTNKernel.S => fun j : FHTNKernel.S => physicalProjection G k i j)
-  exact measurable_pi_lambda _ (fun i => measurable_pi_lambda _ (physicalProjection_entry G i))
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  exact physicalProjection_entry G i j
 
 def continuumField {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) :
     ContractiveField FHTMContinuum.V volume where
@@ -15236,7 +15244,7 @@ theorem action_symmetric (A : Mat) (hA : star A = A) (v w : Spinor) :
     rw [← map_star, hA]
   have h := ContinuousLinearMap.adjoint_inner_right (matrixEquiv A) v w
   rw [← ContinuousLinearMap.star_eq_adjoint, hs] at h
-  first | exact h.symm | exact h
+  exact h.symm
 
 theorem multiplier_symmetric (A : ContractiveField X μ)
     (hA : ∀ x, star (A.value x) = A.value x) (f g : H μ) :
