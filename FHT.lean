@@ -15308,3 +15308,220 @@ end FHTN2Hilbert
 #print axioms FHTN2Hilbert.multiplier_orthogonal
 #print axioms FHTN2Hilbert.continuum_orthogonal
 #print axioms FHTN2Hilbert.torus_orthogonal
+
+/- N2B1: actual two-parameter Hilbert-space evolution and reference projection.
+   Strong time continuity is reserved for N2B2; no norm continuity is assumed. -/
+namespace FHTN2Dynamics
+open MeasureTheory FHTN2Hilbert FHTLCompletion
+open scoped Matrix.Norms.L2Operator ENNReal
+local instance : MeasurableSpace FHTNTorusLattice.Mode := ⊤
+local instance : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
+variable {X : Type*} [MeasurableSpace X] {μ : Measure X}
+
+abbrev V := FHTMContinuum.V
+abbrev Mode := FHTNTorusLattice.Mode
+abbrev Shift := FHTNTorusLattice.Shift
+
+theorem multiplier_congr (A B : ContractiveField X μ)
+    (h : ∀ x, A.value x = B.value x) (f : H μ) : multiplier A f = multiplier B f := by
+  apply Lp.ext
+  filter_upwards [multiplier_ae A f, multiplier_ae B f] with x ha hb
+  rw [ha,hb,h]
+
+theorem multiplier_one (A : ContractiveField X μ) (h : ∀ x, A.value x = 1)
+    (f : H μ) : multiplier A f = f := by
+  apply Lp.ext
+  filter_upwards [multiplier_ae A f] with x hx
+  rw [hx,h,action_one]
+
+theorem action_adjoint (A B : Mat) (h : star A = B) (v w : Spinor) :
+    inner ℂ (action A v) w = inner ℂ v (action B w) := by
+  have hs : star (matrixEquiv A) = matrixEquiv B := by rw [← map_star,h]
+  have hh := ContinuousLinearMap.adjoint_inner_right (matrixEquiv A) v w
+  rw [← ContinuousLinearMap.star_eq_adjoint,hs] at hh
+  exact hh.symm
+
+theorem multiplier_adjoint (A B : ContractiveField X μ)
+    (h : ∀ x, star (A.value x) = B.value x) (f g : H μ) :
+    inner ℂ (multiplier A f) g = inner ℂ f (multiplier B g) := by
+  rw [L2.inner_def,L2.inner_def]
+  apply integral_congr_ae
+  filter_upwards [multiplier_ae A f,multiplier_ae B g] with x hf hg
+  rw [hf,hg]
+  exact action_adjoint _ _ (h x) _ _
+
+def evolutionMatrix {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (k : V) : Mat :=
+  FHTNMomentum.fullU G (FHTNSpacetime.pc 0 k) (FHTNSpacetime.pc 1 k) (FHTNSpacetime.pc 2 k) t s
+
+theorem evolution_entry {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (i j : FHTNKernel.S) : Measurable (fun k : V => evolutionMatrix G t s k i j) := by
+  have he : (fun k : V => evolutionMatrix G t s k i j) =
+      fun k : V => FHTNPhysical.physical (FHTNKernel.direction k).1
+        (FHTNKernel.direction k).2.1 (FHTNKernel.direction k).2.2 (G.selection.flow.U ‖k‖ t s) i j := by
+    funext k
+    unfold evolutionMatrix FHTNMomentum.fullU FHTNPhysical.U FHTNKernel.direction
+    rw [FHTNState.radius_eq_norm]
+  rw [he]
+  exact FHTNMeasure.measurable_physical_entry _ ((G.selection.flow.momentum_continuous t s).measurable.comp measurable_norm) i j
+
+theorem evolution_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) : Measurable (evolutionMatrix G t s) := by
+  change Measurable (fun k : V => fun i : FHTNKernel.S => fun j : FHTNKernel.S => evolutionMatrix G t s k i j)
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  exact evolution_entry G t s i j
+
+theorem evolution_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (k : V) : ‖evolutionMatrix G t s k‖ ≤ 1 :=
+  le_of_eq (FHTNMeasure.fullU_norm_one G _ _ _ t s)
+
+theorem evolution_initial {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t : ℝ) (k : V) : evolutionMatrix G t t k = 1 := FHTNMomentum.fullU_initial G _ _ _ t
+
+theorem evolution_compose {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t r s : ℝ) (k : V) : evolutionMatrix G t r k * evolutionMatrix G r s k = evolutionMatrix G t s k :=
+  FHTNMomentum.fullU_compose G _ _ _ t r s
+
+theorem evolution_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (k : V) : star (evolutionMatrix G t s k) = evolutionMatrix G s t k := by
+  have hu : star (evolutionMatrix G t s k) * evolutionMatrix G t s k = 1 :=
+    (FHTNMomentum.fullU_unitary G _ _ _ t s).1
+  have hc := evolution_compose G t s t k
+  rw [evolution_initial] at hc
+  calc
+    _ = star (evolutionMatrix G t s k) * 1 := by rw [mul_one]
+    _ = star (evolutionMatrix G t s k) * (evolutionMatrix G t s k * evolutionMatrix G s t k) := by rw [hc]
+    _ = _ := by rw [← mul_assoc,hu,one_mul]
+
+theorem evolution_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (t s : ℝ) (k : V) : evolutionMatrix G (t+T) (s+T) k = evolutionMatrix G t s k :=
+  FHTNMomentum.fullU_periodic G _ _ _ t s
+
+-- A measurable momentum parametrization covers both the continuum and the lattice.
+def evolutionField {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) : ContractiveField X μ where
+  value x := evolutionMatrix G t s (p x)
+  stronglyMeasurable := ((evolution_measurable G t s).comp hp).aestronglyMeasurable
+  bound x := evolution_bound G t s (p x)
+
+def propagator {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) : H μ →L[ℂ] H μ :=
+  multiplier (evolutionField G p hp t s)
+
+theorem propagator_initial {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t : ℝ) (f : H μ) : propagator G p hp t t f = f :=
+  multiplier_one (evolutionField G p hp t t) (fun x => evolution_initial G t (p x)) f
+
+theorem propagator_compose {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t r s : ℝ) (f : H μ) :
+    propagator G p hp t r (propagator G p hp r s f) = propagator G p hp t s f :=
+  multiplier_compose (evolutionField G p hp t r) (evolutionField G p hp r s)
+    (evolutionField G p hp t s) (fun x => evolution_compose G t r s (p x)) f
+
+theorem propagator_adjoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) (f g : H μ) :
+    inner ℂ (propagator G p hp t s f) g = inner ℂ f (propagator G p hp s t g) :=
+  multiplier_adjoint (evolutionField G p hp t s) (evolutionField G p hp s t)
+    (fun x => evolution_adjoint G t s (p x)) f g
+
+theorem propagator_inverse {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) (f : H μ) :
+    propagator G p hp s t (propagator G p hp t s f) = f := by
+  rw [propagator_compose,propagator_initial]
+
+theorem propagator_inner {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) (f g : H μ) :
+    inner ℂ (propagator G p hp t s f) (propagator G p hp t s g) = inner ℂ f g := by
+  rw [propagator_adjoint,propagator_inverse]
+
+theorem propagator_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (t s : ℝ) (f : H μ) :
+    propagator G p hp (t+T) (s+T) f = propagator G p hp t s f :=
+  multiplier_congr (evolutionField G p hp (t+T) (s+T)) (evolutionField G p hp t s)
+    (fun x => evolution_periodic G t s (p x)) f
+
+def continuumU {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (t s : ℝ) :
+    H (volume : Measure V) →L[ℂ] H (volume : Measure V) := propagator G id measurable_id t s
+
+def torusU {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l t s : ℝ) :
+    H (Measure.count : Measure Mode) →L[ℂ] H (Measure.count : Measure Mode) :=
+  propagator G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _) t s
+
+-- The reference is the actual auxiliary-vacuum projector, not an arbitrary projection.
+def referenceMatrix {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : V) : Mat :=
+  FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+    (FHTNKernel.direction k).2.2 (FHTMResonance.reference G ‖k‖)
+
+theorem reference_entry {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (i j : FHTNKernel.S) : Measurable (fun k : V => referenceMatrix G k i j) :=
+  FHTNMeasure.measurable_physical_entry _ (G.reference_continuity.measurable.comp measurable_norm) i j
+
+theorem reference_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : Measurable (referenceMatrix G) := by
+  change Measurable (fun k : V => fun i : FHTNKernel.S => fun j : FHTNKernel.S => referenceMatrix G k i j)
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  exact reference_entry G i j
+
+theorem reference_idempotent {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : V) :
+    referenceMatrix G k * referenceMatrix G k = referenceMatrix G k := by
+  unfold referenceMatrix
+  rw [← FHTNPhysical.physical_mul _ _ _ (FHTNKernel.direction_norm k)]
+  exact congrArg (FHTNPhysical.physical _ _ _) (G.reference_projection ‖k‖).1
+
+theorem reference_hermitian {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : V) :
+    star (referenceMatrix G k) = referenceMatrix G k := by
+  unfold referenceMatrix
+  rw [← FHTNPhysical.physical_star]
+  exact congrArg (FHTNPhysical.physical _ _ _) (G.reference_projection ‖k‖).2.1
+
+theorem reference_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : V) : ‖referenceMatrix G k‖ ≤ 1 :=
+  FHTNState.hermitian_projection_norm_le_one _ (reference_hermitian G k) (reference_idempotent G k)
+
+def referenceField {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) : ContractiveField X μ where
+  value x := referenceMatrix G (p x)
+  stronglyMeasurable := ((reference_measurable G).comp hp).aestronglyMeasurable
+  bound x := reference_bound G (p x)
+
+theorem reference_projection {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (f : H μ) :
+    multiplier (referenceField G p hp) (multiplier (referenceField G p hp) f) = multiplier (referenceField G p hp) f :=
+  multiplier_idempotent (referenceField G p hp) (fun x => reference_idempotent G (p x)) f
+
+theorem reference_orthogonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (p : X → V) (hp : Measurable p) (f g : H μ) :
+    inner ℂ (multiplier (referenceField G p hp) f) (g - multiplier (referenceField G p hp) g) = 0 :=
+  multiplier_orthogonal (referenceField G p hp) (fun x => reference_idempotent G (p x))
+    (fun x => reference_hermitian G (p x)) f g
+
+end FHTN2Dynamics
+
+#print axioms FHTN2Dynamics.multiplier_congr
+#print axioms FHTN2Dynamics.multiplier_one
+#print axioms FHTN2Dynamics.action_adjoint
+#print axioms FHTN2Dynamics.multiplier_adjoint
+#print axioms FHTN2Dynamics.evolution_entry
+#print axioms FHTN2Dynamics.evolution_measurable
+#print axioms FHTN2Dynamics.evolution_bound
+#print axioms FHTN2Dynamics.evolution_initial
+#print axioms FHTN2Dynamics.evolution_compose
+#print axioms FHTN2Dynamics.evolution_adjoint
+#print axioms FHTN2Dynamics.evolution_periodic
+#print axioms FHTN2Dynamics.propagator_initial
+#print axioms FHTN2Dynamics.propagator_compose
+#print axioms FHTN2Dynamics.propagator_adjoint
+#print axioms FHTN2Dynamics.propagator_inverse
+#print axioms FHTN2Dynamics.propagator_inner
+#print axioms FHTN2Dynamics.propagator_periodic
+#print axioms FHTN2Dynamics.reference_entry
+#print axioms FHTN2Dynamics.reference_measurable
+#print axioms FHTN2Dynamics.reference_idempotent
+#print axioms FHTN2Dynamics.reference_hermitian
+#print axioms FHTN2Dynamics.reference_bound
+#print axioms FHTN2Dynamics.reference_projection
+#print axioms FHTN2Dynamics.reference_orthogonal
