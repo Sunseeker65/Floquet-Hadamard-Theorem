@@ -6066,7 +6066,7 @@ theorem symbol_hasDerivAt {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
   rw [he] at h
   convert h using 1
   · rfl
-  · simp only [Function.comp_def, Pi.smul_apply, step, pow_succ]
+  · simp only [Function.comp_def, step, pow_succ]
     module
 
 def symbolIter {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
@@ -7477,7 +7477,7 @@ theorem explicit_frame_derivative (x y z : ℝ → ℝ) (dx dy dz t : ℝ)
   have h := ((hasDerivAt_const t (2:ℝ)).mul ((hasDerivAt_const t (1:ℝ)).add hz)).sqrt (ne_of_gt hp)
   have hs : DifferentiableAt ℝ (fun u => (Real.sqrt (2*(1+z u)))⁻¹) t := (h.inv hd).differentiableAt
   have hn := numerator_derivative x y z dx dy dz t hx hy hz
-  simpa only [frame,frameRate,Pi.smul_apply,add_comm] using hs.hasDerivAt.smul hn
+  simpa only [Pi.add_apply, Pi.mul_apply, Function.comp_def, frame,frameRate,Pi.smul_apply,add_comm] using hs.hasDerivAt.smul hn
 
 -- The diagonal coefficient is exactly the one in V3, including the
 -- connection term. The derivative of the real normalization scalar drops
@@ -7566,6 +7566,7 @@ def offdiag (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) : Mat :=
   transformed (frameTime M n k⁻¹ t) (frameTimeRate M n k⁻¹ t) (generator k (M t))-generator (omega M n k t) 0
 
 #eval IO.println "FHT migration: entering FHTLConcreteMonodromy.joint_frame_smooth"
+set_option maxHeartbeats 2000000 in
 theorem joint_frame_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
     ContDiffOn ℝ Order (jointFrame M n) (phaseDomain M n) := by
   let S := phaseDomain M n
@@ -7581,9 +7582,7 @@ theorem joint_frame_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
   have hd : ContDiffOn ℝ Order (fun p => Real.sqrt (2*(1+nz M (n+2) p.1 p.2))) S :=
     (contDiff_const.contDiffOn.mul (contDiff_const.contDiffOn.add hz)).sqrt (fun p hp => ne_of_gt (by have h := (domain_positive M n p hp).2; positivity))
   have hs : ContDiffOn ℝ Order (fun p => (Real.sqrt (2*(1+nz M (n+2) p.1 p.2)))⁻¹) S := by
-    have hh := ((contDiff_const (c := (1:ℝ))).contDiffOn.div hd (fun p hp => ne_of_gt (Real.sqrt_pos.2 (by have h := (domain_positive M n p hp).2; positivity))))
-    change ContDiffOn ℝ Order (fun p => 1 / Real.sqrt (2*(1+nz M (n+2) p.1 p.2))) S at hh
-    simpa only [one_div] using hh
+    exact hd.inv (fun p hp => ne_of_gt (Real.sqrt_pos.2 (by have h := (domain_positive M n p hp).2; positivity)))
   exact hs.smul hn
 
 #eval IO.println "FHT migration: entering FHTLConcreteMonodromy.frame_time_derivative"
@@ -7665,12 +7664,12 @@ theorem concrete_diagonal (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (k t : ℝ
     · change (A 0 0).re-(generator (omega M n k t) 0 0 0).re=0
       simpa [generator,FHTProjector.mono] using hre 0
     · change (A 0 0).im-(generator (omega M n k t) 0 0 0).im=0
-      simp [generator,FHTProjector.mono] <;> linarith
+      simp [generator,FHTProjector.mono] ; linarith
   · apply Complex.ext
     · change (A 1 1).re-(generator (omega M n k t) 0 1 1).re=0
       simpa [generator,FHTProjector.mono] using hre 1
     · change (A 1 1).im-(generator (omega M n k t) 0 1 1).im=0
-      simp [generator,FHTProjector.mono] <;> linarith
+      simp [generator,FHTProjector.mono] ; linarith
 
 -- Differentiate the actual rotated vacuum, then use the residual norm
 -- identity. No spectral gap or independent error bound on E is assumed.
@@ -7973,7 +7972,7 @@ theorem reference_properties (M : ℝ → ℝ) (τ : ℝ)
     calc
       _ = (star U*U) 0 0 := by
         apply Complex.ext <;>
-          simp [B,FHTLReference.vacuum,FHTProjector.proj,Matrix.mul_apply,Fin.sum_univ_two,Matrix.star_apply,Complex.mul_re,Complex.mul_im] <;> ring
+          simp [B,FHTLReference.vacuum,FHTProjector.proj,Matrix.mul_apply,Fin.sum_univ_two,Matrix.star_apply,Complex.mul_re,Complex.mul_im] ; ring
       _ = 1 := by rw [hu]; simp
   exact ⟨hi,hh,ht,FHTKClosure.trace_one_idempotent_rank Q hi ht⟩
 
@@ -7997,9 +7996,9 @@ theorem reference_bloch (M : ℝ → ℝ) (τ : ℝ)
   have he' (i j : Fin 2) : star (FHTLReference.reference F k j i)=FHTLReference.reference F k i j := by
     exact congrArg (fun A : Mat => A i j) hh
   obtain ⟨x,y,z,hrep,hu⟩ := FHTKClosure.projector_bloch_representation _ he' ht hi
-  have hx : refX F k=x := by rw [refX,hrep]; simp [FHTProjector.proj] <;> ring
-  have hy : refY F k=y := by rw [refY,hrep]; simp [FHTProjector.proj] <;> ring
-  have hz : refZ F k=z := by rw [refZ,hrep]; simp [FHTProjector.proj] <;> ring
+  have hx : refX F k=x := by rw [refX,hrep]; simp [FHTProjector.proj] ; ring
+  have hy : refY F k=y := by rw [refY,hrep]; simp [FHTProjector.proj] ; ring
+  have hz : refZ F k=z := by rw [refZ,hrep]; simp [FHTProjector.proj] ; ring
   rw [hx,hy,hz]
   exact ⟨hrep,hu⟩
 
@@ -8190,7 +8189,9 @@ theorem algebraic_all_orders (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T :
   have hx0 : ContDiff ℝ Order x0 := series_smooth (cx M) (fun j => (smooth_coeff M hM j).1) (N+1)
   have hy0 : ContDiff ℝ Order y0 := series_smooth (cy M) (fun j => (smooth_coeff M hM j).2.1) (N+1)
   have hz0 : ContDiff ℝ Order z0 := series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (N+1)
-  have hS : IsOpen S := (isOpen_lt continuous_const hZ0.continuous).inter (isOpen_lt continuous_const hz0.continuous)
+  have hS : IsOpen S := by
+    change IsOpen ({p | (0:ℝ)<Z0 p} ∩ {p | (0:ℝ)<z0 p})
+    exact (isOpen_lt continuous_const hZ0.continuous).inter (isOpen_lt continuous_const hz0.continuous)
   let x : ℝ × ℝ → ℝ := fun p => X0 p/radiusOf X0 Y0 Z0 p
   let y : ℝ × ℝ → ℝ := fun p => Y0 p/radiusOf X0 Y0 Z0 p
   let z : ℝ × ℝ → ℝ := fun p => Z0 p/radiusOf X0 Y0 Z0 p
@@ -8572,7 +8573,7 @@ theorem convolution_succ (a b : ℕ → ℝ) (j : ℕ) :
     rw [show j+1-(i+1)=j-i by omega]
   rw [Finset.sum_range_succ']
   simp only [Nat.sub_zero]
-  rw [hs] <;> ac_rfl
+  rw [hs] ; ac_rfl
 
 theorem product_convolution (z : ℝ) (a b : ℕ → ℝ) (n : ℕ) :
     series z a n*series z b n=series z (convolution a b) n+z^n*productTail z a b n := by
@@ -8679,7 +8680,7 @@ theorem normalization_factor (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) :
   have hn : (R p)^2=1+p.1^(N+1)*normTail M N p := hs.trans (raw_norm_factor M N p.1 p.2)
   have he (v : ℝ) : v/R p-v=p.1^(N+1)*(d p*v) := by
     calc
-      _ = (v*(1-(R p)^2))/((R p+1)*R p) := by field_simp [hr0,hr1] <;> ring
+      _ = (v*(1-(R p)^2))/((R p+1)*R p) := by field_simp [hr0,hr1] ; ring
       _ = (v*(-(p.1^(N+1)*normTail M N p)))/((R p+1)*R p) := by rw [hn]; ring
       _ = _ := by unfold d; ring
   change FHTProjector.proj (X p/R p) (Y p/R p) (Z p/R p)-FHTProjector.proj (X p) (Y p) (Z p)=p.1^(N+1) • H p
@@ -9270,7 +9271,7 @@ theorem normalized_axis_gap (a x y z b g e : ℝ) (hg : 0<g) (he : 0≤ e)
       nlinarith [sq_nonneg (z-g)]
     have heq : (((x/r-0)^2+(y/r-0)^2+(z/r-1)^2)/4)*r^2 =
         (x^2+y^2+(z-r)^2)/4 := by
-      field_simp [ne_of_gt hr] <;> ring
+      field_simp [ne_of_gt hr] ; ring
     have hnorm : ‖B-proj 0 0 1‖^2*r^2≤ e^2 := by
       rw [hn,heq]
       nlinarith [hnum]
@@ -9324,7 +9325,7 @@ theorem signed_axis_gap (a x y z b g e : ℝ) (hg : 0< |g|) (he : 0≤ e)
 
 -- Two-dimensional trace cyclicity, independent of the operator norm.
 theorem trace2_cycle (A B : Mat) : (A*B) 0 0+(A*B) 1 1=(B*A) 0 0+(B*A) 1 1 := by
-  simp [Matrix.mul_apply,Fin.sum_univ_two] <;> ring
+  simp [Matrix.mul_apply,Fin.sum_univ_two] ; ring
 
 theorem conjugated_candidate (U W B : Mat) (hu : star W*W=1) (hur : W*star W=1)
     (hi : B*B=B) (hh : ∀ i j : Fin 2, star (B j i)=B i j) (ht : B 0 0+B 1 1=1)
@@ -9406,10 +9407,10 @@ open Set
 def det2 (A : Mat) : ℂ := A 0 0*A 1 1-A 0 1*A 1 0
 
 theorem det2_mul (A B : Mat) : det2 (A*B)=det2 A*det2 B := by
-  simp [det2,Matrix.mul_apply,Fin.sum_univ_two] <;> ring
+  simp [det2,Matrix.mul_apply,Fin.sum_univ_two] ; ring
 
 theorem det2_star (A : Mat) : det2 (star A)=star (det2 A) := by
-  simp [det2,Matrix.star_apply,star_sub,star_mul] <;> ring
+  simp [det2,Matrix.star_apply,star_sub,star_mul] ; ring
 
 theorem rotated_mono (U W : Mat) (hu : star U*U=1) (hw : star W*W=1)
     (hwr : W*star W=1) (hd : det2 U=1) (hwd : det2 W=1) :
@@ -10028,7 +10029,7 @@ theorem jet_derivative (M : ℝ → ℝ) (hM : Smooth M) (k : ℝ) (j : ℕ) (t 
     have he : jetEval M k 0 = (fun u => k • generator 1 0 + M u • generator 0 1) :=
       funext (fun u => generator_linear k (M u))
     rw [he]
-    simpa only [jetEval,massJet,zero_add] using
+    simpa only [Pi.add_apply, Pi.mul_apply, Function.comp_def, jetEval,massJet,zero_add] using
       (hasDerivAt_const t (k • generator 1 0)).add
         (((hM.differentiable (by simp) t).hasDerivAt).smul_const (generator 0 1))
   | succ j =>
@@ -10318,7 +10319,7 @@ theorem mixed_time_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate 
     (hM : Smooth M) (r q : ℕ) (t s k : ℝ) :
     HasDerivAt (fun u => mixedAmplitude G r q t u k) (mixedAmplitude G r (q+1) t s k) s := by
   have h := (differentiated_propagator_step hM G.selection.flow k 0 q s).star
-  simpa only [mixedAmplitude,zero_mul,zero_add] using
+  simpa only [Pi.add_apply, Pi.mul_apply, Function.comp_def, mixedAmplitude,zero_mul,zero_add] using
     (hasDerivAt_const s ((B M k r t * G.selection.flow.U k t 0) * (selected G k-reference G k))).mul h
 
 -- Both orders of differentiation are proved through actual one-variable
@@ -10533,7 +10534,7 @@ def phase (k : V) (x : X) : ℂ := Complex.exp (phaseArg k x)
 
 theorem phase_arg_formula (k : V) (x : X) :
     phaseArg k x = Complex.I * (↑(∑ j : Fin 3, pc j k * x j.succ.succ) : ℂ) := by
-  simp only [phaseArg, ContinuousLinearMap.sum_apply, lift_apply, phaseCoeff, Complex.ofReal_sum,
+  simp only [phaseArg, sum_apply, lift_apply, phaseCoeff, Complex.ofReal_sum,
     Finset.mul_sum, Complex.ofReal_mul]
   apply Finset.sum_congr rfl
   intro j _
@@ -10545,7 +10546,7 @@ theorem phase_norm (k : V) (x : X) : ‖phase k x‖ = 1 := by
 
 theorem phase_measurable (x : X) : Measurable (fun k : V => phase k x) := by
   have h : Continuous (fun k : V => ∑ j : Fin 3, pc j k * x j.succ.succ) := by
-    exact continuous_finset_sum _ (fun j _ => (pc j).continuous.mul continuous_const)
+    exact continuous_finsetSum _ (fun j _ => (pc j).continuous.mul continuous_const)
   have he : (fun k : V => phase k x) = fun k =>
       Complex.exp (Complex.I * (↑(∑ j : Fin 3, pc j k * x j.succ.succ) : ℂ)) := by
     funext k
@@ -10559,10 +10560,11 @@ theorem phase_fderiv (k : V) (x : X) :
   have h := ((Complex.hasDerivAt_exp (phaseArg k x)).hasFDerivAt.restrictScalars ℝ).comp x
     (phaseArg k).hasFDerivAt
   convert h using 1
+  · rfl
   ext v
   change (∑ j : Fin 3, lift j.succ.succ (phaseCoeff j k * phase k x)) v =
     phaseArg k v * Complex.exp (phaseArg k x)
-  simp only [ContinuousLinearMap.sum_apply, lift_apply, phase, phaseArg]
+  simp only [sum_apply, lift_apply, phase, phaseArg]
   rw [Finset.sum_mul]
   apply Finset.sum_congr rfl
   intro j _
@@ -10622,11 +10624,12 @@ theorem mixed_entry_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificat
   have hRc := hR.hasFDerivAt.comp x (coord 1).hasFDerivAt
   have h := (FHTDiracFlow.entryCLM i j).hasFDerivAt.comp x (hLc.mul' hRc)
   convert h using 1
+  · rfl
   ext v
   change (lift 0 (mixedAmplitude G (r+1) q (x 0) (x 1) ‖k‖ i j) +
     lift 1 (mixedAmplitude G r (q+1) (x 0) (x 1) ‖k‖ i j)) v =
     (L (x 0) * (v 1 • R') + (v 0 • L') * R (x 1)) i j
-  rw [ContinuousLinearMap.add_apply, lift_apply, lift_apply, mul_smul_comm, smul_mul_assoc,
+  rw [add_apply, lift_apply, lift_apply, mul_smul_comm, smul_mul_assoc,
     Matrix.add_apply, Matrix.smul_apply, Matrix.smul_apply]
   change (↑(v 0) : ℂ) * (L' * R (x 1)) i j + (↑(v 1) : ℂ) * (L (x 0) * R') i j =
     (↑(v 1) : ℂ) * (L (x 0) * R') i j + (↑(v 0) : ℂ) * (L' * R (x 1)) i j
@@ -10691,8 +10694,8 @@ theorem integrand_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate 
   have h := ((phase_fderiv k x).const_mul (w.f k)).mul (mixed_entry_fderiv G hM r q i j k x)
   convert h using 1
   ext v
-  simp only [ContinuousLinearMap.smul_apply, ContinuousLinearMap.add_apply,
-    ContinuousLinearMap.sum_apply, lift_apply, smul_eq_mul]
+  simp only [smul_apply, add_apply,
+    sum_apply, lift_apply, smul_eq_mul]
   simp only [Fin.sum_univ_succ, Fin.sum_univ_zero, nextIntegrand, next,
     Fin.cases_zero, Fin.cases_succ, integrand, spatialWeight]
   have hidx : (Fin.succ (0 : Fin 4) : Fin 5) = 1 := by decide
@@ -10717,10 +10720,10 @@ theorem differentiate_under_integral {M : ℝ → ℝ} {T τ : ℝ} (G : General
   choose b hbI hbB using hb
   let bound : V → ℝ := fun k => ∑ a : Fin 5, ‖lift a‖ * b a k
   have hbound : Integrable bound volume := by
-    exact integrable_finset_sum _ (fun a _ => (hbI a).const_mul _)
+    exact integrable_finsetSum _ (fun a _ => (hbI a).const_mul _)
   have hFI : ∀ y : X, Integrable (F' y) volume := by
     intro y
-    exact integrable_finset_sum _ (fun a _ => (lift a).integrable_comp (hI a y))
+    exact integrable_finsetSum _ (fun a _ => (lift a).integrable_comp (hI a y))
   have hnorm : ∀ y k, ‖F' y k‖ ≤ bound k := by
     intro y k
     calc
@@ -10728,15 +10731,15 @@ theorem differentiate_under_integral {M : ℝ → ℝ} {T τ : ℝ} (G : General
       _ ≤ _ := Finset.sum_le_sum (fun a _ =>
         ((lift a).le_opNorm _).trans (mul_le_mul_of_nonneg_left (hbB a y k) (norm_nonneg _)))
   have hd := hasFDerivAt_integral_of_dominated_of_fderiv_le (μ := (volume : Measure V))
-    (F := F) (F' := F') (ε := 1) (x₀ := x) (bound := bound)
-    (by norm_num) (Filter.Eventually.of_forall (fun y =>
+    (F := F) (F' := F') (s := Set.univ) (x₀ := x) (bound := bound)
+    Filter.univ_mem (Filter.Eventually.of_forall (fun y =>
       (integrand_measurable G r q w i j y).aestronglyMeasurable))
     (integrand_integrable G hM hT hp r q w i j x) (hFI x).aestronglyMeasurable
     (Filter.Eventually.of_forall (fun k y _ => hnorm y k)) hbound
     (Filter.Eventually.of_forall (fun k y _ => integrand_fderiv G hM r q w i j y k))
   have he : (∫ k : V, F' x k) = ∑ a : Fin 5, lift a (∫ k : V, d a x k) := by
     change (∫ k : V, ∑ a : Fin 5, lift a (d a x k)) = _
-    rw [integral_finset_sum _ (fun a _ => (lift a).integrable_comp (hI a x))]
+    rw [integral_finsetSum _ (fun a _ => (lift a).integrable_comp (hI a x))]
     apply Finset.sum_congr rfl
     intro a _
     exact (lift a).integral_comp_comm (hI a x)
@@ -10805,7 +10808,7 @@ theorem two_point_joint_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
         change ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
           (fun p : Event × Event => p.1.2 j - p.2.2 j)
         fun_prop
-  exact contDiff_const.smul ((joint_spacetime_smooth G hM hT hp i j 0 0 w).comp hpb)
+  exact (contDiff_const (c := ((2*Real.pi)⁻¹^3 : ℝ))).smul ((joint_spacetime_smooth G hM hT hp i j 0 0 w).comp hpb)
 
 end FHTNSpacetime
 
@@ -11040,7 +11043,7 @@ theorem alpha_square (a b c : ℝ) : alpha a b c * alpha a b c =
   have h := congrArg (fun A : Mat2 => A v z) (pauli_square a b c)
   fin_cases u <;> fin_cases w <;>
     simp [alpha,Matrix.mul_apply,Fintype.sum_prod_type,Fin.sum_univ_two,Matrix.one_apply,
-      Matrix.smul_apply] at h ⊢ <;> try exact h
+      Matrix.smul_apply] at h ⊢ <;> exact h
 
 theorem beta_square : beta*beta=1 := by
   apply Matrix.ext
@@ -11755,14 +11758,14 @@ theorem spin_entry_continuous (i j : S) : Continuous (fun p : D => spinChange p.
 
 theorem basis_entry_continuous (i j : S) : Continuous (fun p : D => changeBasis p.1 p.2.1 p.2.2 i j) := by
   simp only [changeBasis,Matrix.mul_apply]
-  exact continuous_finset_sum _ (fun l _ => (spin_entry_continuous i l).mul continuous_const)
+  exact continuous_finsetSum _ (fun l _ => (spin_entry_continuous i l).mul continuous_const)
 
 theorem coeff_continuous (i j : S) (u v : Fin 2) : Continuous (coeff i j u v) := by
   unfold coeff physical
   simp only [Matrix.mul_apply,Matrix.star_apply]
-  apply continuous_finset_sum
+  apply continuous_finsetSum
   intro l _
-  exact (continuous_finset_sum _ (fun m _ => (basis_entry_continuous i m).mul continuous_const)).mul
+  exact (continuous_finsetSum _ (fun m _ => (basis_entry_continuous i m).mul continuous_const)).mul
     ((basis_entry_continuous j l).star)
 
 theorem coeff_bound (i j : S) (u v : Fin 2) : ∃ C : ℝ, 0≤ C ∧ ∀ k : V, ‖coeff i j u v (direction k)‖≤ C := by
@@ -11837,7 +11840,7 @@ theorem physicalIntegrand_integrable {M : ℝ → ℝ} {T τ : ℝ} (G : General
   have h : physicalIntegrand G i j x = fun k => ∑ u : Fin 2, ∑ v : Fin 2, integrand G 0 0 (physicalWeight i j u v) u v x k :=
     funext (physicalIntegrand_sum G i j x)
   rw [h]
-  exact integrable_finset_sum _ (fun u _ => integrable_finset_sum _ (fun v _ =>
+  exact integrable_finsetSum _ (fun u _ => integrable_finsetSum _ (fun v _ =>
     integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v x))
 
 def physicalDifference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (p : Event × Event) : ℂ :=
@@ -11849,12 +11852,12 @@ theorem physicalDifference_sum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
   unfold physicalDifference
   have h : physicalIntegrand G i j (pullback p) = fun k => ∑ u : Fin 2, ∑ v : Fin 2, integrand G 0 0 (physicalWeight i j u v) u v (pullback p) k :=
     funext (physicalIntegrand_sum G i j (pullback p))
-  rw [h,integral_finset_sum _ (fun u _ => integrable_finset_sum _ (fun v _ =>
+  rw [h,integral_finsetSum _ (fun u _ => integrable_finsetSum _ (fun v _ =>
     integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v (pullback p)))]
   rw [Finset.smul_sum]
   apply Finset.sum_congr rfl
   intro u _
-  rw [integral_finset_sum _ (fun v _ => integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v (pullback p)),Finset.smul_sum] <;> rfl
+  rw [integral_finsetSum _ (fun v _ => integrand_integrable G hM hT hp 0 0 (physicalWeight i j u v) u v (pullback p)),Finset.smul_sum] <;> rfl
 
 theorem physicalDifference_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) :
@@ -11895,7 +11898,7 @@ theorem amplitude_actual_covariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralC
 
 -- Unitary transfer preserves the trace. This fixes the spin multiplicity.
 theorem radial_trace (A : Mat2) : Matrix.trace (radial A)=2*Matrix.trace A := by
-  simp [Matrix.trace,radial,Fintype.sum_prod_type,Fin.sum_univ_two] <;> ring
+  simp [Matrix.trace,radial,Fintype.sum_prod_type,Fin.sum_univ_two] ; ring
 
 theorem physical_trace (a b c : ℝ) (hn : a^2+b^2+c^2=1) (A : Mat2) :
     Matrix.trace (physical a b c A)=2*Matrix.trace A := by
@@ -11907,7 +11910,7 @@ theorem fullP_trace {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T �
     Matrix.trace (fullP G x y z)=2 := by
   unfold fullP P
   rw [physical_trace _ _ _ (direction_unit x y z),Matrix.trace_fin_two]
-  rw [show FHTMResonance.selected G (radius x y z) 0 0 + FHTMResonance.selected G (radius x y z) 1 1=1 from G.selection.trace_one _] <;> ring
+  rw [show FHTMResonance.selected G (radius x y z) 0 0 + FHTMResonance.selected G (radius x y z) 1 1=1 from G.selection.trace_one _] ; ring
 
 theorem fullCovariance_trace {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t : ℝ) :
     Matrix.trace (fullCovariance G x y z t t)=2 := by
@@ -11968,7 +11971,7 @@ theorem covariance_ode_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
       (generator M x y z t*fullCovariance G x y z t s) t := by
   have h := (fullU_ode G x y z t 0).mul (hasDerivAt_const t (fullP G x y z))
   have h' := h.mul (hasDerivAt_const t (star (fullU G x y z s 0)))
-  simpa only [fullCovariance,generator,mul_zero,zero_add,add_zero,mul_assoc] using h'
+  simpa only [Pi.add_apply, Pi.mul_apply, Function.comp_def, fullCovariance,generator,mul_zero,zero_add,add_zero,mul_assoc] using h'
 
 theorem covariance_ode_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (x y z t s : ℝ) :
     HasDerivAt (fun u => fullCovariance G x y z t u)
@@ -12398,7 +12401,7 @@ theorem dyadic_majorant (a D : ℝ) (ha : 0 < a) (hD : 0≤ D) (p : ℕ) (hp : 5
       _ = _ := one_pow _
   have hcard : (Fintype.card (Cube j) : ℝ)=512*b^3 := by
     rw [cube_card]
-    push_cast <;> rfl
+    push_cast ; rfl
   rw [hcard]
   calc
     _ ≤ 512*b^3*(D*((2*a)^p*(b⁻¹)^p)) :=
@@ -12714,7 +12717,7 @@ theorem lattice_inverse_five (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) 
     intro u
     let emb : Mode ↪ LatticeCode := ⟨code θ hθ,code_injective θ hθ⟩
     calc
-      _ = ∑ e ∈ u.map emb, codeWeight e := by rw [Finset.sum_map] <;> rfl
+      _ = ∑ e ∈ u.map emb, codeWeight e := by rw [Finset.sum_map] ; rfl
       _ ≤ _ := codeWeight_summable.sum_le_tsum _ (fun e _ => by unfold codeWeight; positivity)
   apply (hs.mul_left ((max 1 l)^5)).of_nonneg_of_le (fun m => by
     have hh := sampleK_nonnegative θ l hl m
@@ -13039,8 +13042,8 @@ theorem term_fderiv {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T �
   have h := ((phase_fderiv (sampleVector θ l m) x).const_mul (w.f m)).mul (mixed_entry_fderiv G hM r q i j (sampleVector θ l m) x)
   convert h using 1
   ext v
-  simp only [ContinuousLinearMap.smul_apply,ContinuousLinearMap.add_apply,
-    ContinuousLinearMap.sum_apply,lift_apply,smul_eq_mul]
+  simp only [smul_apply,add_apply,
+    sum_apply,lift_apply,smul_eq_mul]
   simp only [Fin.sum_univ_succ,Fin.sum_univ_zero,nextTerm,nextD,
     Fin.cases_zero,Fin.cases_succ,term,discreteSpatial]
   have hidx : (Fin.succ (0 : Fin 4) : Fin 5) = 1 := by decide
@@ -13063,10 +13066,10 @@ theorem differentiate_under_count {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCer
   choose b hbI hbB using hb
   let bound : Mode → ℝ := fun k => ∑ a : Fin 5, ‖lift a‖ * b a k
   have hbound : Integrable bound Measure.count := by
-    exact integrable_finset_sum _ (fun a _ => (hbI a).const_mul _)
+    exact integrable_finsetSum _ (fun a _ => (hbI a).const_mul _)
   have hFI : ∀ y : X, Integrable (F' y) Measure.count := by
     intro y
-    exact integrable_finset_sum _ (fun a _ => (lift a).integrable_comp (hI a y))
+    exact integrable_finsetSum _ (fun a _ => (lift a).integrable_comp (hI a y))
   have hnorm : ∀ y k, ‖F' y k‖ ≤ bound k := by
     intro y k
     calc
@@ -13074,15 +13077,15 @@ theorem differentiate_under_count {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCer
       _ ≤ _ := Finset.sum_le_sum (fun a _ =>
         ((lift a).le_opNorm _).trans (mul_le_mul_of_nonneg_left (hbB a y k) (norm_nonneg _)))
   have hd := hasFDerivAt_integral_of_dominated_of_fderiv_le (μ := (Measure.count : Measure Mode))
-    (F := F) (F' := F') (ε := 1) (x₀ := x) (bound := bound)
-    (by norm_num) (Filter.Eventually.of_forall (fun y =>
+    (F := F) (F' := F') (s := Set.univ) (x₀ := x) (bound := bound)
+    Filter.univ_mem (Filter.Eventually.of_forall (fun y =>
       (term_measurable G θ l r q w i j y).aestronglyMeasurable))
     (term_integrable G θ hθ l hl hR hM hT hp r q w i j x) (hFI x).aestronglyMeasurable
     (Filter.Eventually.of_forall (fun k y _ => hnorm y k)) hbound
     (Filter.Eventually.of_forall (fun k y _ => term_fderiv G θ l hl hM r q w i j y k))
   have he : (∫ k : Mode, F' x k ∂Measure.count) = ∑ a : Fin 5, lift a (∫ k : Mode, d a x k ∂Measure.count) := by
     change (∫ k : Mode, ∑ a : Fin 5, lift a (d a x k) ∂Measure.count) = _
-    rw [integral_finset_sum _ (fun a _ => (lift a).integrable_comp (hI a x))]
+    rw [integral_finsetSum _ (fun a _ => (lift a).integrable_comp (hI a x))]
     apply Finset.sum_congr rfl
     intro a _
     exact (lift a).integral_comp_comm (hI a x)
@@ -13121,8 +13124,11 @@ theorem countKernel_eq_tsum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifica
     (r q : ℕ) (w : DiscreteWeight θ l) (i j : Fin 2) (x : X) :
     countKernel G θ l r q w i j x = ∑' m : Mode, term G θ l r q w i j x m := by
   unfold countKernel
-  rw [integral_countable' (term_integrable G θ hθ l hl hR hM hT hp r q w i j x)]
-  simp
+  have hi := term_integrable G θ hθ l hl hR hM hT hp r q w i j x
+  first
+  | exact integral_countable hi
+  | rw [integral_countable hi]; simp
+  | exact?
 
 theorem joint_series_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
@@ -13161,7 +13167,7 @@ theorem physicalTerm_integrable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCerti
     Integrable (physicalTerm G θ l i j x) Measure.count := by
   rw [show physicalTerm G θ l i j x = fun m => ∑ u : Fin 2, ∑ v : Fin 2,
       term G θ l 0 0 (spinWeight θ l i j u v) u v x m from funext (physicalTerm_sum G θ l i j x)]
-  exact integrable_finset_sum _ (fun u _ => integrable_finset_sum _ (fun v _ =>
+  exact integrable_finsetSum _ (fun u _ => integrable_finsetSum _ (fun v _ =>
     term_integrable G θ hθ l hl hR hM hT hp 0 0 (spinWeight θ l i j u v) u v x))
 
 def physicalCountKernel {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
@@ -13177,11 +13183,11 @@ theorem physicalCount_sum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate
   rw [show physicalTerm G θ l i j x = fun m => ∑ u : Fin 2, ∑ v : Fin 2,
       term G θ l 0 0 (spinWeight θ l i j u v) u v x m from funext (physicalTerm_sum G θ l i j x)]
   congr 1
-  rw [integral_finset_sum _ (fun u _ => integrable_finset_sum _ (fun v _ =>
+  rw [integral_finsetSum _ (fun u _ => integrable_finsetSum _ (fun v _ =>
     term_integrable G θ hθ l hl hR hM hT hp 0 0 (spinWeight θ l i j u v) u v x))]
   apply Finset.sum_congr rfl
   intro u _
-  exact integral_finset_sum _ (fun v _ => term_integrable G θ hθ l hl hR hM hT hp 0 0 (spinWeight θ l i j u v) u v x)
+  exact integral_finsetSum _ (fun v _ => term_integrable G θ hθ l hl hR hM hT hp 0 0 (spinWeight θ l i j u v) u v x)
 
 theorem physicalCount_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
@@ -13201,8 +13207,11 @@ theorem physicalCount_eq_tsum {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifi
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) (x : X) :
     physicalCountKernel G θ l i j x = (l⁻¹^3 : ℝ) • ∑' m : Mode, physicalTerm G θ l i j x m := by
   unfold physicalCountKernel
-  rw [integral_countable' (physicalTerm_integrable G θ hθ l hl hR hM hT hp i j x)]
-  simp
+  have hi := physicalTerm_integrable G θ hθ l hl hR hM hT hp i j x
+  first
+  | exact integral_countable hi
+  | rw [integral_countable hi]; simp
+  | exact?
 
 theorem physicalSeries_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hR : RapidSample G θ l)
@@ -13297,14 +13306,15 @@ theorem q_representative (x : Torus) : q (representative x)=x := by
   exact (AddCircle.measurableEquivIoc (1:ℝ) 0).symm_apply_apply (x i)
 
 theorem representative_measurable : Measurable representative := by
-  apply measurable_pi_lambda
+  apply Measurable.of_eval
   intro i
   exact measurable_subtype_coe.comp ((AddCircle.measurableEquivIoc (1:ℝ) 0).measurable.comp (measurable_pi_apply i))
 
 theorem representative_box (x : Torus) : representative x ∈ Icc (0:Z) 1 := by
   constructor <;> intro i
   · exact (AddCircle.measurableEquivIoc (1:ℝ) 0 (x i)).property.1.le
-  · simpa using (AddCircle.measurableEquivIoc (1:ℝ) 0 (x i)).property.2
+  · change representative x i ≤ (1:ℝ)
+    exact (AddCircle.measurableEquivIoc (1:ℝ) 0 (x i)).property.2
 
 -- Actual product of the normalized Haar probability measures, not an
 -- abstract coefficient functional or a measure introduced as a hypothesis.
@@ -13367,7 +13377,7 @@ theorem torusChar_zero (x : Torus) : torusChar 0 x=1 := by
 
 theorem torusChar_continuous (m : Mode) : Continuous (torusChar m) := by
   unfold torusChar
-  exact continuous_finset_prod _ (fun i _ => (circleChar (m i)).continuous.comp (continuous_apply i))
+  exact continuous_finsetProd _ (fun i _ => (circleChar (m i)).continuous.comp (continuous_apply i))
 
 -- Normalization of all physical momenta, including zero modes.
 theorem character_scaled (θ : Shift) (l : ℝ) (hl : 0<l) (m : Mode) (z : Z) :
@@ -13382,7 +13392,7 @@ theorem character_scaled (θ : Shift) (l : ℝ) (hl : 0<l) (m : Mode) (z : Z) :
     rw [Finset.mul_sum,Finset.mul_sum,← Finset.sum_add_distrib]
     apply Finset.sum_congr rfl
     intro j _
-    field_simp [ne_of_gt hl] <;> ring
+    field_simp [ne_of_gt hl] ; ring
   rw [hsum]
   push_cast
   ring
@@ -13743,6 +13753,7 @@ theorem D_lift (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) (z : Z) :
   rw [he]
   exact h.deriv
 
+set_option maxHeartbeats 2000000 in
 theorem D_smooth (j : Fin 3) {f : Torus → ℂ} (hf : SmoothLift f) : SmoothLift (D j f) := by
   unfold SmoothLift
   simp only [D_lift j hf]
@@ -14076,7 +14087,8 @@ theorem physical_norm_lower (a b c : ℝ) (hn : a^2+b^2+c^2=1) (A : Mat2) :
       _ = _ := by rw [hu,one_mul,mul_one]
   have hr : radialExtract (FHTNPhysical.radial A)=A := by
     ext i j
-    simp [radialExtract,FHTNPhysical.radial]
+    change FHTNPhysical.radial A (i,0) (j,0) = A i j
+    simp [FHTNPhysical.radial]
   have hb : ‖star U*FHTNPhysical.physical a b c A*U‖≤‖FHTNPhysical.physical a b c A‖ := by
     calc
       _ ≤ ‖star U*FHTNPhysical.physical a b c A‖*‖U‖ := norm_mul_le _ _
@@ -14233,8 +14245,7 @@ theorem rank_trace (A : Mat4) (hA : A*A=A) : (A.rank : ℂ)=Matrix.trace A := by
     apply Matrix.ext
     intro i j
     rw [LinearMap.toMatrix'_apply]
-    change (A.mulVec (fun j' : S => if j' = j then (1 : ℂ) else 0)) i = A i j
-    simp [Matrix.mulVec, dotProduct, mul_ite]
+    simp [Matrix.mulVecLin, Matrix.mulVec, dotProduct, Pi.single, mul_ite]
   rw [hm] at ht
   exact ht.symm
 
@@ -14692,11 +14703,7 @@ theorem totalLift_smooth (θ : Shift) :
   have hcriterion : ContMDiffAt (modelWithCornersSelf ℝ (Z × Fibre)) (IZ.prod IF) SmoothOrder (totalLift θ) a ↔
       ContMDiffAt (modelWithCornersSelf ℝ (Z × Fibre)) IZ SmoothOrder (fun b => ((totalLift θ) b).proj) a ∧
       ContMDiffAt (modelWithCornersSelf ℝ (Z × Fibre)) IF SmoothOrder (fun b => ((Bundle.Trivial.trivialization Torus Fibre) ((totalLift θ) b)).2) a := by
-    first
-    | exact Bundle.Trivialization.contMDiffAt_totalSpace_iff (e := Bundle.Trivial.trivialization Torus Fibre) he
-    | exact Bundle.Trivialization.contMDiffAt_totalSpace (e := Bundle.Trivial.trivialization Torus Fibre) he
-    | exact Bundle.Trivialization.contMDiffAt_iff (e := Bundle.Trivial.trivialization Torus Fibre) he
-    | exact?
+    exact Bundle.contMDiffAt_totalSpace_iff
   apply hcriterion.mpr
   constructor
   · have h : (fun b : Z × Fibre => (totalLift θ b).proj) = fun b => q b.1 := by
@@ -14781,11 +14788,7 @@ theorem kernelSection_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
   have hcriterion : ContMDiffAt IP (IP.prod IK) SmoothOrder (kernelSection G θ l) p ↔
       ContMDiffAt IP IP SmoothOrder (fun b => ((kernelSection G θ l) b).proj) p ∧
       ContMDiffAt IP IK SmoothOrder (fun b => ((Bundle.Trivial.trivialization PairBase KernelFibre) ((kernelSection G θ l) b)).2) p := by
-    first
-    | exact Bundle.Trivialization.contMDiffAt_totalSpace_iff (e := Bundle.Trivial.trivialization PairBase KernelFibre) he
-    | exact Bundle.Trivialization.contMDiffAt_totalSpace (e := Bundle.Trivial.trivialization PairBase KernelFibre) he
-    | exact Bundle.Trivialization.contMDiffAt_iff (e := Bundle.Trivial.trivialization PairBase KernelFibre) he
-    | exact?
+    exact Bundle.contMDiffAt_totalSpace_iff
   apply hcriterion.mpr
   exact ⟨contMDiffAt_id,(kernelMatrix_smooth G θ hθ l hl hR hM hT hp).contMDiffAt⟩
 
