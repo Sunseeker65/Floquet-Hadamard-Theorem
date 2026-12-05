@@ -48,8 +48,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export FHT_LOG="lean-verification-929-${GITHUB_SHA:0:7}.log"
-          printf 'Commit: %s\nExpected theorem reports: 929\n' "$GITHUB_SHA" > "$FHT_LOG"
+          export FHT_LOG="lean-verification-955-${GITHUB_SHA:0:7}.log"
+          printf 'Commit: %s\nExpected theorem reports: 955\n' "$GITHUB_SHA" > "$FHT_LOG"
           (while sleep 30; do
             date -u
             ps -eo pid,etime,time,pcpu,rss,comm --sort=-rss | head -15 || true
@@ -70,32 +70,32 @@ jobs:
           allowed = {'propext', 'Classical.choice', 'Quot.sound'}
           checked = set()
           report_names = re.findall(r"^'([^']+)' (?:depends on axioms:|does not depend on any axioms)", log, re.M)
-          print('Reports:', len(report_names), '/ 929', flush=True)
+          print('Reports:', len(report_names), '/ 955', flush=True)
           print('Missing reports:', sorted(expected - set(report_names)), flush=True)
           errors = re.findall(r'^FHT\.lean:(\d+):(\d+): error[^\n]*', log, re.M)
           print('Error locations:', errors, flush=True)
           bad = [(n, d) for n, d in re.findall(r"'([^']+)' depends on axioms:\s*\[([^\]]*)\]", log) if {x.strip() for x in d.split(',') if x.strip()} - allowed]
           print('Disallowed dependencies:', bad, flush=True)
           assert os.environ['LEAN_STATUS'] == '0' and os.environ['TEE_STATUS'] == '0', 'Lean or log capture failed'
-          assert len(report_names) == len(set(report_names)) == 929, ('report count', len(report_names), len(set(report_names)), 929)
+          assert len(report_names) == len(set(report_names)) == 955, ('report count', len(report_names), len(set(report_names)), 955)
           for name, deps in re.findall(r"'(FHT\w*\.\w+)' depends on axioms:\s*\[([^\]]*)\]", log):
               actual = {s.strip() for s in deps.split(',') if s.strip()}
               assert actual <= allowed, (name, actual - allowed)
               checked.add(name)
           checked.update(re.findall(r"'(FHT\w*\.\w+)' does not depend on any axioms", log))
-          assert len(expected) == 929, ('source theorem count', len(expected), 929)
+          assert len(expected) == 955, ('source theorem count', len(expected), 955)
           assert checked == expected, ('missing', expected - checked, 'unexpected', checked - expected)
           with Path(os.environ['FHT_LOG']).open('a') as out:
-              out.write('\nAll 929 theorem dependency reports accepted.\n')
-          print('All 929 theorem dependency reports accepted.')
+              out.write('\nAll 955 theorem dependency reports accepted.\n')
+          print('All 955 theorem dependency reports accepted.')
           PY
       - name: Archive Lean log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lean-verification-929-${{ github.sha }}
+          name: lean-verification-955-${{ github.sha }}
           path: |
-            lean-verification-929-*.log
+            lean-verification-955-*.log
             lake-manifest.json
             lean-toolchain
             lakefile.toml
