@@ -15794,7 +15794,7 @@ abbrev HC := H (volume : Measure V)
 local instance : MeasurableSpace Mode := ⊤
 local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
 abbrev HM := H (Measure.count : Measure Mode)
-abbrev Tor := FHTNTorusCover.Torus
+abbrev Tor := UnitAddTorus (Fin 3)
 abbrev HT := H (volume : Measure Tor)
 
 -- Actual vector-valued Plancherel equivalence, not an abstract Hilbert-space identification.
@@ -15830,6 +15830,7 @@ theorem continuum_phase_scaled (k : V) (y : V) (t s : ℝ) :
   rw [FHTNSpacetime.phase, FHTNSpacetime.phase_arg_formula]
   congr 2
   rw [Finset.mul_sum]
+  apply congrArg (fun r : ℝ => (r : ℂ))
   apply Finset.sum_congr rfl
   intro j _
   change FHTNSpacetime.pc j k * (2 * Real.pi * FHTNSpacetime.pc j y) = _
@@ -15839,6 +15840,7 @@ theorem continuum_phase_scaled (k : V) (y : V) (t s : ℝ) :
 abbrev ScalarTorus := Lp ℂ 2 (volume : Measure Tor)
 abbrev ScalarModes := lp (fun _ : Mode => ℂ) 2
 
+set_option maxHeartbeats 3000000 in
 def scalarTorusFourier : ScalarTorus ≃ₗᵢ[ℂ] ScalarModes :=
   (UnitAddTorus.mFourierBasis (d := Fin 3)).repr
 
@@ -15848,7 +15850,7 @@ theorem torus_character_eq (m : Mode) (z : Tor) :
 
 theorem scalar_torus_coefficient (f : ScalarTorus) (m : Mode) :
     scalarTorusFourier f m = UnitAddTorus.mFourierCoeff (fun z => f z) m :=
-  UnitAddTorus.mFourierBasis_repr f m
+  UnitAddTorus.mFourierBasis_repr (d := Fin 3) f m
 
 theorem scalar_torus_norm (f : ScalarTorus) : ‖scalarTorusFourier f‖ = ‖f‖ :=
   scalarTorusFourier.norm_map f
@@ -15865,7 +15867,7 @@ theorem scalar_torus_surjective (a : ScalarModes) : scalarTorusFourier (scalarTo
 
 theorem scalar_torus_series (f : ScalarTorus) :
     HasSum (fun m : Mode => scalarTorusFourier f m • UnitAddTorus.mFourierLp 2 m) f := by
-  simpa only [scalar_torus_coefficient] using UnitAddTorus.hasSum_mFourier_series_L2 f
+  simpa only [scalar_torus_coefficient] using UnitAddTorus.hasSum_mFourier_series_L2 (d := Fin 3) f
 
 -- Physical spin waves are exactly the gauge-lifted Fourier characters.
 theorem spin_character (θ : Shift) (l : ℝ) (hl : 0 < l) (m : Mode) (z : FHTNTorusCover.Z) :
@@ -16028,7 +16030,7 @@ theorem count_scalar_mem (f : Mode → ℂ) :
   have hm : AEStronglyMeasurable f (Measure.count : Measure Mode) :=
     (measurable_of_countable f).aestronglyMeasurable
   rw [memLp_two_iff_integrable_sq_norm hm, integrable_count_iff]
-  simp [Memℓp, Real.rpow_natCast]
+  simp [Memℓp]
 
 def countToSeq (f : CountScalar) : ScalarModes :=
   ⟨fun m => f m, (count_scalar_mem _).1 (Lp.memLp f)⟩
@@ -16047,18 +16049,18 @@ theorem count_to_seq_inverse (f : CountScalar) : seqToCount (countToSeq f) = f :
 
 theorem seq_to_count_inverse (f : ScalarModes) : countToSeq (seqToCount f) = f := by
   apply lp.ext
-  intro m
+  funext m
   exact seq_to_count_apply f m
 
 theorem count_to_seq_add (f g : CountScalar) : countToSeq (f+g) = countToSeq f + countToSeq g := by
   apply lp.ext
-  intro m
+  funext m
   change (f+g) m = f m + g m
   exact count_ae_everywhere (Lp.coeFn_add f g) m
 
 theorem count_to_seq_smul (c : ℂ) (f : CountScalar) : countToSeq (c • f) = c • countToSeq f := by
   apply lp.ext
-  intro m
+  funext m
   change (c • f) m = c • f m
   exact count_ae_everywhere (Lp.coeFn_smul c f) m
 
@@ -16069,8 +16071,8 @@ theorem count_to_seq_inner (f g : CountScalar) : inner ℂ (countToSeq f) (count
 
 theorem count_to_seq_norm (f : CountScalar) : ‖countToSeq f‖ = ‖f‖ := by
   have h := congrArg Complex.re (count_to_seq_inner f f)
-  have h1 := @norm_sq_eq_re_inner ℂ _ _ _ (countToSeq f)
-  have h2 := @norm_sq_eq_re_inner ℂ _ _ _ f
+  have h1 := norm_sq_eq_re_inner (𝕜 := ℂ) (countToSeq f)
+  have h2 := norm_sq_eq_re_inner (𝕜 := ℂ) f
   change ‖countToSeq f‖ ^ 2 = (inner ℂ (countToSeq f) (countToSeq f)).re at h1
   change ‖f‖ ^ 2 = (inner ℂ f f).re at h2
   nlinarith [norm_nonneg (countToSeq f), norm_nonneg f]
@@ -16112,8 +16114,8 @@ theorem inject_coordinate_apply (i j : SI) (c : ℂ) :
   change (c • EuclideanSpace.single i (1 : ℂ)) j = _
   by_cases h : i = j
   · subst j
-    simp [EuclideanSpace.single_apply]
-  · simp [EuclideanSpace.single_apply, h, Ne.symm h]
+    simp [PiLp.single_apply]
+  · simp [PiLp.single_apply, h, Ne.symm h]
 
 def assemble (a : SI → Lp ℂ 2 μ) : H μ :=
   ∑ i : SI, (injectCoordinate i).compLp (a i)
@@ -16126,7 +16128,9 @@ private theorem sum_Lp_ae {ι : Type*} (s : Finset ι) (a : ι → H μ) :
   classical
   induction s using Finset.induction_on with
   | empty =>
-    simpa only [Finset.sum_empty] using (Lp.coeFn_zero Spinor 2 μ)
+    simp only [Finset.sum_empty]
+    filter_upwards [Lp.coeFn_zero Spinor 2 μ] with x hx
+    exact hx
   | @insert i s hi ih =>
     simp only [Finset.sum_insert hi]
     filter_upwards [Lp.coeFn_add (a i) (∑ j ∈ s, a j), ih] with x hx hy
@@ -16144,6 +16148,8 @@ theorem assemble_ae (a : SI → Lp ℂ 2 μ) : ∀ᵐ x ∂μ, ∀ j : SI, assem
   change (∑ i : SI, (injectCoordinate i).compLp (a i) x) j = a j x
   rw [show (∑ i : SI, (injectCoordinate i).compLp (a i) x) j =
     ∑ i : SI, ((injectCoordinate i).compLp (a i) x) j by
+      change (EuclideanSpace.proj j : Spinor →L[ℂ] ℂ) (∑ i : SI, (injectCoordinate i).compLp (a i) x) =
+        ∑ i : SI, (EuclideanSpace.proj j : Spinor →L[ℂ] ℂ) ((injectCoordinate i).compLp (a i) x)
       exact map_sum (EuclideanSpace.proj j : Spinor →L[ℂ] ℂ) _ _]
   simp only [hx,inject_coordinate_apply]
   simp
@@ -16214,12 +16220,12 @@ theorem torus_forward_backward (f : HM) : torusForward (torusBackward f) = f := 
 theorem torus_forward_add (f g : HT) : torusForward (f+g) = torusForward f + torusForward g := by
   apply component_ext
   intro i
-  rw [torus_forward_component,map_add,map_add,torus_forward_component,torus_forward_component]
+  simp only [map_add, torus_forward_component]
 
 theorem torus_forward_smul (c : ℂ) (f : HT) : torusForward (c • f) = c • torusForward f := by
   apply component_ext
   intro i
-  rw [torus_forward_component,map_smul,map_smul,torus_forward_component]
+  simp only [map_smul, torus_forward_component]
 
 theorem torus_forward_inner (f g : HT) : inner ℂ (torusForward f) (torusForward g) = inner ℂ f g := by
   rw [component_inner (torusForward f) (torusForward g),component_inner f g]
@@ -16229,8 +16235,8 @@ theorem torus_forward_inner (f g : HT) : inner ℂ (torusForward f) (torusForwar
 
 theorem torus_forward_norm (f : HT) : ‖torusForward f‖ = ‖f‖ := by
   have h := congrArg Complex.re (torus_forward_inner f f)
-  have h1 := @norm_sq_eq_re_inner ℂ _ _ _ (torusForward f)
-  have h2 := @norm_sq_eq_re_inner ℂ _ _ _ f
+  have h1 := norm_sq_eq_re_inner (𝕜 := ℂ) (torusForward f)
+  have h2 := norm_sq_eq_re_inner (𝕜 := ℂ) f
   change ‖torusForward f‖ ^ 2 = (inner ℂ (torusForward f) (torusForward f)).re at h1
   change ‖f‖ ^ 2 = (inner ℂ f f).re at h2
   nlinarith [norm_nonneg (torusForward f),norm_nonneg f]
