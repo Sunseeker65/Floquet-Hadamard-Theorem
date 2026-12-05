@@ -16557,16 +16557,16 @@ namespace FHTN2Quantum
 open FHTN2Fourier FHTN2Forms FHTLCompletion
 
 def torusTwoPoint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (l t s : ℝ) (f g : HT) : ℂ :=
+    (θ : FHTN2Dynamics.Shift) (l t s : ℝ) (f g : HT) : ℂ :=
   inner ℂ f (torusSpatialCovariance G θ l t s g)
 
 theorem torus_two_point_periodic {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (l t s : ℝ) (f g : HT) :
+    (θ : FHTN2Dynamics.Shift) (l t s : ℝ) (f g : HT) :
     torusTwoPoint G θ l (t+T) (s+T) f g = torusTwoPoint G θ l t s f g := by
   rw [torusTwoPoint, torusTwoPoint, torus_covariance_periodic]
 
 theorem torus_two_point_gram {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (l t s : ℝ) (f g : HT) : torusTwoPoint G θ l t s f g =
+    (θ : FHTN2Dynamics.Shift) (l t s : ℝ) (f g : HT) : torusTwoPoint G θ l t s f g =
     inner ℂ (torusSpatialP G θ l (torusSpatialU G θ l 0 t f))
       (torusSpatialP G θ l (torusSpatialU G θ l 0 s g)) := by
   rw [torusTwoPoint, torus_covariance_factorization, ← torus_spatial_adjoint G θ l 0 t]
@@ -16574,11 +16574,11 @@ theorem torus_two_point_gram {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
     (torus_spatial_symmetric G θ l) _ _
 
 theorem torus_initial_form_positive {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (l : ℝ) (f : HT) : 0 ≤ (form (torusSpatialP G θ l) f f).re :=
+    (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : HT) : 0 ≤ (form (torusSpatialP G θ l) f f).re :=
   form_positive _ (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) f
 
 theorem torus_initial_complement_positive {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
-    (θ : Shift) (l : ℝ) (f : HT) : 0 ≤ (inner ℂ f f - form (torusSpatialP G θ l) f f).re :=
+    (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : HT) : 0 ≤ (inner ℂ f f - form (torusSpatialP G θ l) f f).re :=
   complement_positive _ (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) f
 end FHTN2Quantum
 
