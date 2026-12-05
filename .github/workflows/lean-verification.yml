@@ -58,7 +58,7 @@ jobs:
           monitor=$!
           trap 'kill "$monitor" 2>/dev/null || true' EXIT
           set +e
-          stdbuf -oL -eL lake env lean -DmaxHeartbeats=1000000 -DmaxErrors=10000 -Dprofiler=true -Dprofiler.threshold=1000 -DwarningAsError=true FHT.lean 2>&1 | tee -a "$FHT_LOG"
+          timeout --signal=TERM --kill-after=30s 25m stdbuf -oL -eL lake env lean -DElab.async=false -DmaxHeartbeats=1000000 -DmaxErrors=10000 -Dprofiler=true -Dprofiler.threshold=1000 -DwarningAsError=true FHT.lean 2>&1 | tee -a "$FHT_LOG"
           statuses=("${PIPESTATUS[@]}")
           set -e
           export LEAN_STATUS="${statuses[0]}" TEE_STATUS="${statuses[1]}"
