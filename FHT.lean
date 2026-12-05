@@ -16932,8 +16932,7 @@ theorem pd_smul (P : E →L[ℂ] E) (z : ℂ) (f : E) : pd P (z • f) = star z 
   intro x
   change inner ℂ (P (z • f)) x.1 = star z * inner ℂ (P f) x.1
   rw [map_smul, inner_smul_left]
-  change (star z : ℂ) * inner ℂ (P f) x.1 = inner ℂ (P f) x.1 * star z
-  exact mul_comm _ _
+  rfl
 theorem hd_add (P : E →L[ℂ] E) (f g : E) : hd P (f+g) = hd P f + hd P g := by
   have hh : f+g-P (f+g) = (f-P f)+(g-P g) := by rw [map_add]; abel
   apply LinearMap.ext
