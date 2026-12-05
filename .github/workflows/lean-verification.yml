@@ -8,6 +8,8 @@ jobs:
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Initialize Lake manifest
         run: |
           curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
@@ -19,9 +21,8 @@ jobs:
           test "$(cat lean-toolchain)" = 'leanprover/lean4:v4.36.0'
           lean --version | grep -F 'version 4.36.0'
           python3 - <<'PY'
-          import json
+          import json, subprocess
           from pathlib import Path
-          import subprocess
           m = json.loads(Path('lake-manifest.json').read_text())
           pkg = next(p for p in m['packages'] if p['name'] == 'mathlib')
           assert pkg['inputRev'] == 'v4.36.0', pkg
@@ -30,12 +31,40 @@ jobs:
       - name: Archive resolved dependencies
         uses: actions/upload-artifact@v4
         with:
-          name: fht-migration-manifest-${{ github.sha }}
+          name: fht-manifest-${{ github.sha }}
           path: |
             lake-manifest.json
             lean-toolchain
             lakefile.toml
           if-no-files-found: error
+      - name: Determine expected reports and protect previous inventory
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess, json
+          from pathlib import Path
+          pattern = r'^\s*#print\s+axioms\s+(FHT\w*\.\w+)\s*$'
+          def inventory(source):
+              return re.findall(pattern, source, re.M)
+          names = inventory(Path('FHT.lean').read_text())
+          assert len(names) == len(set(names)), 'Duplicate source reports'
+          assert len(names) >= 955, 'Below N955 baseline'
+          # Check the parent and the pre-push commit (including multi-commit pushes).
+          refs = ['HEAD^']
+          before = os.environ.get('BEFORE', '')
+          if before and set(before) != {'0'}:
+              refs.append(before)
+          for ref in dict.fromkeys(refs):
+              previous = subprocess.check_output(['git', 'show', f'{ref}:FHT.lean'], text=True)
+              missing = set(inventory(previous)) - set(names)
+              assert not missing, (ref, 'Removed previous reports', sorted(missing))
+          Path('fht-expected-reports.json').write_text(json.dumps(sorted(names), indent=2))
+          with open(os.environ['GITHUB_ENV'], 'a') as out:
+              out.write(f'FHT_COUNT={len(names)}\n')
+              out.write(f'FHT_LOG=lean-verification-{len(names)}-{os.environ["GITHUB_SHA"][:7]}.log\n')
+          print('Expected reports:', len(names))
+          PY
       - name: Fetch Mathlib cache
         run: lake exe cache get
       - name: Diagnostic environment
@@ -48,8 +77,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export FHT_LOG="lean-verification-955-${GITHUB_SHA:0:7}.log"
-          printf 'Commit: %s\nExpected theorem reports: 955\n' "$GITHUB_SHA" > "$FHT_LOG"
+          printf 'Commit: %s\nExpected theorem reports: %s\n' "$GITHUB_SHA" "$FHT_COUNT" > "$FHT_LOG"
           (while sleep 30; do
             date -u
             ps -eo pid,etime,time,pcpu,rss,comm --sort=-rss | head -15 || true
@@ -63,39 +91,38 @@ jobs:
           set -e
           export LEAN_STATUS="${statuses[0]}" TEE_STATUS="${statuses[1]}"
           python3 - <<'PY'
-          import os, re
+          import os, re, json
           from pathlib import Path
           log = Path(os.environ['FHT_LOG']).read_text()
-          expected = set(re.findall(r'^#print axioms (FHT\w*\.\w+)$', Path('FHT.lean').read_text(), re.M))
+          expected = set(json.loads(Path('fht-expected-reports.json').read_text()))
           allowed = {'propext', 'Classical.choice', 'Quot.sound'}
-          checked = set()
-          report_names = re.findall(r"^'([^']+)' (?:depends on axioms:|does not depend on any axioms)", log, re.M)
-          print('Reports:', len(report_names), '/ 955', flush=True)
-          print('Missing reports:', sorted(expected - set(report_names)), flush=True)
+          reports = re.findall(r"^'([^']+)' (?:depends on axioms:|does not depend on any axioms)", log, re.M)
+          print('Reports:', len(reports), '/', len(expected), flush=True)
+          print('Missing reports:', sorted(expected - set(reports)), flush=True)
           errors = re.findall(r'^FHT\.lean:(\d+):(\d+): error[^\n]*', log, re.M)
           print('Error locations:', errors, flush=True)
-          bad = [(n, d) for n, d in re.findall(r"'([^']+)' depends on axioms:\s*\[([^\]]*)\]", log) if {x.strip() for x in d.split(',') if x.strip()} - allowed]
+          bad = [(n, d) for n, d in re.findall(r"^'([^']+)' depends on axioms:\s*\[([^\]]*)\]", log, re.M) if {x.strip() for x in d.split(',') if x.strip()} - allowed]
           print('Disallowed dependencies:', bad, flush=True)
           assert os.environ['LEAN_STATUS'] == '0' and os.environ['TEE_STATUS'] == '0', 'Lean or log capture failed'
-          assert len(report_names) == len(set(report_names)) == 955, ('report count', len(report_names), len(set(report_names)), 955)
-          for name, deps in re.findall(r"'(FHT\w*\.\w+)' depends on axioms:\s*\[([^\]]*)\]", log):
-              actual = {s.strip() for s in deps.split(',') if s.strip()}
-              assert actual <= allowed, (name, actual - allowed)
-              checked.add(name)
-          checked.update(re.findall(r"'(FHT\w*\.\w+)' does not depend on any axioms", log))
-          assert len(expected) == 955, ('source theorem count', len(expected), 955)
-          assert checked == expected, ('missing', expected - checked, 'unexpected', checked - expected)
+          assert not errors and not bad
+          assert len(reports) == len(set(reports)) == len(expected)
+          assert set(reports) == expected, ('Missing', expected - set(reports), 'Unexpected', set(reports) - expected)
+          checked = set(re.findall(r"^'([^']+)' depends on axioms:\s*\[[^\]]*\]", log, re.M))
+          checked.update(re.findall(r"^'([^']+)' does not depend on any axioms", log, re.M))
+          assert checked == expected, 'Unparsed dependency report'
+          message = f'All {len(expected)} theorem dependency reports accepted.'
           with Path(os.environ['FHT_LOG']).open('a') as out:
-              out.write('\nAll 955 theorem dependency reports accepted.\n')
-          print('All 955 theorem dependency reports accepted.')
+              out.write('\n' + message + '\n')
+          print(message)
           PY
       - name: Archive Lean log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lean-verification-955-${{ github.sha }}
+          name: lean-verification-${{ env.FHT_COUNT || 'unknown' }}-${{ github.sha }}
           path: |
-            lean-verification-955-*.log
+            lean-verification-*.log
+            fht-expected-reports.json
             lake-manifest.json
             lean-toolchain
             lakefile.toml
