@@ -21537,7 +21537,8 @@ theorem weak_boundary {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E]
     rwa [add_comm] at h
   have hi : IntervalIntegrable (fun t => φ' t • A t + φ t • B t) volume a b :=
     by
-      have h := ((hφ'.smul hcA).add (hcφ.smul hB)).intervalIntegrable a b
+      have h : IntervalIntegrable (φ' • A + φ • B : ℝ → E) volume a b :=
+        ((hφ'.smul hcA).add (hcφ.smul hB)).intervalIntegrable a b
       have he : (φ' • A + φ • B : ℝ → E) =
           (fun t => φ' t • A t + φ t • B t) := by
         funext t
