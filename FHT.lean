@@ -18784,7 +18784,15 @@ theorem annihilation_smul (z : ℂ) (f : E) : annihilation B (z • f) = star z 
     full_annihilation_smul, smul_add]
 
 theorem creation_star (f : E) : star (creation B f) = annihilation B f := by
-  rw [creation, annihilation, star_add, ← full_star, full_star (B.hole f), star_star]
+  unfold creation annihilation
+  calc
+    star (fullCreation (B.particle f) + fullAnnihilation (B.hole f)) =
+        star (fullCreation (B.particle f)) + star (fullAnnihilation (B.hole f)) :=
+      star_add (fullCreation (B.particle f)) (fullAnnihilation (B.hole f))
+    _ = fullAnnihilation (B.particle f) + fullCreation (B.hole f) := by
+      have hh : star (fullAnnihilation (B.hole f)) = fullCreation (B.hole f) := by
+        rw [full_star (B.hole f), star_star]
+      rw [← full_star (B.particle f), hh]
 
 theorem annihilation_star (f : E) : star (annihilation B f) = creation B f := by
   rw [← creation_star, star_star]
@@ -18813,23 +18821,28 @@ theorem anti_CA (x y : OneParticle) : anti (fullCreation x) (fullAnnihilation y)
 
 theorem polarized_CC (f g : E) : anti (creation B f) (creation B g) = 0 := by
   simp only [creation, anti_add_left, anti_add_right, anti_CC, anti_AA, anti_AC, anti_CA,
-    B.cross_ph, B.cross_hp]
-  simp
+    B.cross_hp, add_zero, zero_add]
+  have hz : (0 : ℂ) • (1 : FockOp) = 0 := zero_smul ℂ (1 : FockOp)
+  rw [hz, add_zero]
 
 theorem polarized_AA (f g : E) : anti (annihilation B f) (annihilation B g) = 0 := by
   simp only [annihilation, anti_add_left, anti_add_right, anti_CC, anti_AA, anti_AC, anti_CA,
-    B.cross_ph, B.cross_hp]
-  simp
+    B.cross_ph, add_zero, zero_add]
+  have hz : (0 : ℂ) • (1 : FockOp) = 0 := zero_smul ℂ (1 : FockOp)
+  rw [hz, add_zero]
 
 theorem polarized_AC (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f g : E) :
     anti (annihilation B f) (creation B g) = inner ℂ f g • (1 : FockOp) := by
   simp only [annihilation, creation, anti_add_left, anti_add_right, anti_CC, anti_AA, anti_AC, anti_CA,
     B.particle_inner, B.hole_inner, add_zero, zero_add]
-  rw [← add_smul, ← FHTN2Forms.form_gram P hi hs,
-    ← FHTN2Forms.complement_gram P hi hs]
-  congr 1
-  ring
+  calc
+    _ = (inner ℂ (P f) (P g) + inner ℂ (f-P f) (g-P g)) • (1 : FockOp) :=
+      (add_smul (inner ℂ (P f) (P g)) (inner ℂ (f-P f) (g-P g)) (1 : FockOp)).symm
+    _ = inner ℂ f g • (1 : FockOp) := by
+      rw [← FHTN2Forms.form_gram P hi hs, ← FHTN2Forms.complement_gram P hi hs]
+      congr 1
+      ring
 
 theorem particle_norm (f : E) : ‖B.particle f‖ = ‖P f‖ := by
   have h := congrArg (RCLike.re : ℂ → ℝ) (B.particle_inner f f)
@@ -18875,7 +18888,10 @@ theorem respects (hi : ∀ f, P (P f) = P f)
     (a b : FHTN2CAR.Free E) (h : FHTN2CAR.Rel E a b) : freeRep B a = freeRep B b := by
   cases h <;> simp only [free_cr, free_an, map_add, map_smul, map_mul, map_zero,
     Algebra.algebraMap_eq_smul_one, map_one, creation_add, annihilation_add,
-    creation_smul, annihilation_smul, ← anti, polarized_CC, polarized_AA, polarized_AC B hi hs]
+    creation_smul, annihilation_smul]
+  · exact polarized_CC B _ _
+  · exact polarized_AA B _ _
+  · exact polarized_AC B hi hs _ _
 
 def rep (hi : ∀ f, P (P f) = P f)
     (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) : FHTN2CAR.CAR E →ₐ[ℂ] FockOp :=
@@ -18893,11 +18909,13 @@ def representation : FHTN2BoundedCAR.Representation (E := E) (K := Fock) where
   hom := rep B hi hs
   adjoint_pair f := by rw [rep_create, rep_annihilate, creation_star]
 
+include hi hs in
 theorem creation_bound (f : E) : ‖creation B f‖ ≤ ‖f‖ := by
   have h := FHTN2CARBounds.creation_opNorm (representation B hi hs) f
   change ‖rep B hi hs (FHTN2CAR.create E f)‖ ≤ ‖f‖ at h
   rwa [rep_create] at h
 
+include hi hs in
 theorem annihilation_bound (f : E) : ‖annihilation B f‖ ≤ ‖f‖ := by
   have h := FHTN2CARBounds.annihilation_opNorm (representation B hi hs) f
   change ‖rep B hi hs (FHTN2CAR.annihilate E f)‖ ≤ ‖f‖ at h
