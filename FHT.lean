@@ -22180,19 +22180,27 @@ theorem spatial_translate (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
   unfold FHTN4Position.phase FHTNSpacetime.phase
   rw [← Complex.exp_add, phase_arg_formula, phase_arg_formula]
   congr 1
-  simp [pullback, direction, smul_eq_mul]
-  rw [show (∑ i : Fin 3, pc i k * (p.1.2 i + u * (if i = j then 1 else 0) - p.2.2 i)) =
-      (∑ i : Fin 3, pc i k * (p.1.2 i - p.2.2 i)) + u * pc j k by
+  have he : (∑ i : Fin 3, pc i k * ((pullback (p + u • direction j)) i.succ.succ)) =
+      (∑ i : Fin 3, pc i k * (pullback p) i.succ.succ) + u * pc j k := by
     calc
-      _ = ∑ i : Fin 3, (pc i k * (p.1.2 i - p.2.2 i) + if i = j then u * pc j k else 0) := by
+      _ = ∑ i : Fin 3, (pc i k * (pullback p) i.succ.succ + if i = j then u * pc j k else 0) := by
         apply Finset.sum_congr rfl
         intro i _
-        split_ifs with hi
-        · subst i; ring
-        · ring
-      _ = _ := by rw [Finset.sum_add_distrib]; simp]
-  simp only [Complex.ofReal_add, Complex.ofReal_mul, phaseCoeff]
+        by_cases hi : i = j
+        · subst i; simp [pullback, direction, smul_eq_mul]; ring
+        · simp [pullback, direction, smul_eq_mul, hi]
+      _ = _ := by rw [Finset.sum_add_distrib]; simp
+  rw [he]
+  push_cast
+  unfold phaseCoeff
   ring
+
+-- Time coordinates are unchanged by spatial translations.
+private theorem spatial_times (p : PSpace) (j : Fin 3) (u : ℝ) :
+    ((p + u • direction j).1.1, (p + u • direction j).2.1) = (p.1.1,p.2.1) := by
+  change (p.1.1 + u * 0, p.2.1 + u * 0) = (p.1.1,p.2.1)
+  simp
+
 
 -- The actual weighted mode, not a symbolic plane wave.
 theorem spatial_mode_derivative (A : FHTN3JointMomentum.Domain → Matrix4)
@@ -22203,18 +22211,14 @@ theorem spatial_mode_derivative (A : FHTN3JointMomentum.Domain → Matrix4)
   have he : (fun u : ℝ => FHTN4Position.integrand A (p + u • direction j) k) =
       fun u : ℝ => Complex.exp ((u : ℂ) * phaseCoeff j k) • FHTN4Position.integrand A p k := by
     funext u
-    rw [FHTN4Position.integrand, spatial_translate]
-    simp only [direction, Prod.fst_add, Prod.snd_add, Prod.fst_smul, Prod.snd_smul, smul_zero, add_zero,
-      FHTN4Position.integrand, smul_smul]
+    simp only [FHTN4Position.integrand, spatial_translate, spatial_times, smul_smul]
     congr 1
     ring
   rw [he]
-  have h := ((Complex.hasDerivAt_exp (0 : ℂ)).comp 0
-    (show HasDerivAt (fun u : ℂ => u * phaseCoeff j k) (phaseCoeff j k) 0 by
-      simpa using (hasDerivAt_id (0 : ℂ)).mul_const (phaseCoeff j k)))
-  have hr := h.comp_ofReal
-  simpa only [Complex.ofReal_zero, zero_mul, Complex.exp_zero, one_mul, mul_one] using
-    hr.smul_const (FHTN4Position.integrand A p k)
+  have hl : HasDerivAt (fun u : ℝ => (u : ℂ) * phaseCoeff j k) (phaseCoeff j k) 0 := by
+    simpa using (Complex.ofRealCLM.hasDerivAt (x := (0 : ℝ))).mul_const (phaseCoeff j k)
+  have hr := ((Complex.hasDerivAt_exp ((0 : ℂ) * phaseCoeff j k)).hasFDerivAt.restrictScalars ℝ).comp_hasDerivAt (0 : ℝ) hl
+  simpa [mul_comm] using hr.smul_const (FHTN4Position.integrand A p k)
 
 -- Apply the preceding lemma twice: the second derivative has the exact
 -- negative square of the physical momentum as its eigenvalue.
@@ -22224,9 +22228,11 @@ theorem spatial_mode_ibp (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measu
     (k : Momentum) (j : Fin 3) (f : TestSpace) :
     (∫ p, D j f p • FHTN4Position.integrand A p k) =
       -(phaseCoeff j k • ∫ p, f p • FHTN4Position.integrand A p k) := by
-  let a := fun p => FHTN4Position.integrand A p k
-  let c := phaseCoeff j k
-  have hm : Measurable a := (FHTN4Position.integrand_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  let a : PSpace → Matrix4 := fun p => FHTN4Position.integrand A p k
+  let c : ℂ := phaseCoeff j k
+  have hmap : Measurable (fun p : PSpace => (p,k)) := measurable_id.prodMk measurable_const
+  have hj : Measurable (fun z : PSpace × Momentum => FHTN4Position.integrand A z.1 z.2) := FHTN4Position.integrand_measurable A hA
+  have hm : Measurable a := hj.comp hmap
   have h : ∀ p, ‖a p‖ ≤ C * weight k := fun p => FHTN4Position.integrand_norm A C hb p k
   have hi := directional_ibp (direction j) f a (fun p => c • a p) hm.aestronglyMeasurable
     (measurable_const.smul hm).aestronglyMeasurable (C * weight k) (‖c‖ * (C * weight k))
@@ -22259,7 +22265,7 @@ def modePair (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A)
     (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) (k : Momentum) : TemperedDistribution PSpace Matrix4 :=
   FHTN3Distribution.regular volume (fun p => FHTN4Position.integrand A p k)
     (FHTN3Distribution.bounded_memLp volume _
-      ((FHTN4Position.integrand_measurable A hA).comp (measurable_id.prodMk measurable_const)).aestronglyMeasurable
+      ((FHTN4Position.integrand_measurable A hA).comp (show Measurable (fun p : PSpace => (p,k)) from measurable_id.prodMk measurable_const)).aestronglyMeasurable
       (C * weight k) (fun p => FHTN4Position.integrand_norm A C hb p k))
 
 theorem modePair_apply (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A)
@@ -22395,7 +22401,7 @@ theorem test_fubini (a : PSpace × Momentum → Matrix4) (ha : Measurable a)
     have hprod := (f.integrable (μ := (volume : Measure PSpace))).norm.mul_prod hb
     apply hprod.mono' ((f.continuous.measurable.comp measurable_fst).smul ha).aestronglyMeasurable
     exact Eventually.of_forall fun z => by
-      change ‖_ • _‖ ≤ _
+      change ‖f z.1 • a z‖ ≤ ‖f z.1‖ * b z.2
       rw [norm_smul]
       exact mul_le_mul_of_nonneg_left (h z.1 z.2) (norm_nonneg _)
   calc
@@ -22544,7 +22550,7 @@ theorem plainPair_integrable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : M
     have hd := (g.integrable (μ := (volume : Measure PSpace))).norm.mul_prod (weight_integrable.const_mul C)
     apply hd.mono' ((g.continuous.measurable.comp measurable_fst).smul (FHTN4Position.integrand_measurable A hA)).aestronglyMeasurable
     exact Eventually.of_forall fun z => by
-      change ‖_ • _‖ ≤ _
+      change ‖g z.1 • FHTN4Position.integrand A z.1 z.2‖ ≤ ‖g z.1‖ * (C * weight z.2)
       rw [norm_smul]
       exact mul_le_mul_of_nonneg_left (FHTN4Position.integrand_norm A C hb z.1 z.2) (norm_nonneg _)
   have hh := hi.integral_prod_left
@@ -22604,7 +22610,7 @@ theorem phase_rightSpace (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
 -- Real-parameter complex exponential derivative, valid also at k=0.
 theorem exponential_zero (c : ℂ) : HasDerivAt (fun u : ℝ => Complex.exp ((u : ℂ)*c)) c 0 := by
   have hl : HasDerivAt (fun u : ℝ => (u : ℂ)*c) c 0 := by
-    simpa using (Complex.ofRealCLM.hasFDerivAt.hasDerivAt (x := (0:ℝ))).mul_const c
+    simpa using (Complex.ofRealCLM.hasDerivAt (x := (0:ℝ))).mul_const c
   have hx : HasFDerivAt Complex.exp _ ((fun u : ℝ => (u : ℂ)*c) 0) := (Complex.hasDerivAt_exp _).hasFDerivAt
   have he := (hx.restrictScalars ℝ).comp_hasDerivAt 0 hl
   simpa only [Complex.ofReal_zero,zero_mul,Complex.exp_zero,one_mul,ContinuousLinearMap.smulRight_apply,
