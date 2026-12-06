@@ -18217,7 +18217,9 @@ theorem finite_creation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
   calc
     _ = (z i * w j) • (createBounded i * createBounded j + createBounded j * createBounded i) :=
       (smul_add (z i * w j) _ _).symm
-    _ = 0 := by rw [bounded_create_anti]; simp only [smul_zero]
+    _ = 0 := by
+      rw [bounded_create_anti]
+      exact smul_zero (z i * w j)
 
 theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
     finiteAnnihilation s z * finiteAnnihilation t w +
@@ -18233,7 +18235,9 @@ theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
   calc
     _ = (star (z i) * star (w j)) • (annihilateBounded i * annihilateBounded j + annihilateBounded j * annihilateBounded i) :=
       (smul_add (star (z i) * star (w j)) _ _).symm
-    _ = 0 := by rw [bounded_annihilate_anti]; simp only [smul_zero]
+    _ = 0 := by
+      rw [bounded_annihilate_anti]
+      exact smul_zero (star (z i) * star (w j) : ℂ)
 
 theorem finite_mixed_CAR (s : Finset ℕ) (z w : ℕ → ℂ) :
     finiteAnnihilation s z * finiteCreation s w +
@@ -18258,9 +18262,18 @@ theorem finite_mixed_CAR (s : Finset ℕ) (z w : ℕ → ℂ) :
               rw [bounded_mixed_anti]
               by_cases h : j = i
               · subst j; simp
-              · simp [h, Ne.symm h, smul_zero]
+              · rw [if_neg (Ne.symm h), if_neg h]
+                exact smul_zero (star (z i) * w j : ℂ)
         _ = _ := by simp [hi]
     _ = _ := (Finset.sum_smul).symm
+
+theorem complex_self_product (z : ℂ) : star z * z = ((‖z‖ ^ 2 : ℝ) : ℂ) := by
+  first
+  | rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq]
+  | change Complex.conj z * z = _
+    rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq]
+  | convert (inner_self_eq_norm_sq_to_K (𝕜 := ℂ) z) using 1
+    <;> simp [RCLike.inner_apply']
 
 theorem finite_energy (s : Finset ℕ) (z : ℕ → ℂ) (f : Fock) :
     ‖finiteCreation s z f‖ ^ 2 + ‖finiteAnnihilation s z f‖ ^ 2 =
@@ -18277,12 +18290,10 @@ theorem finite_energy (s : Finset ℕ) (z : ℕ → ℂ) (f : Fock) :
     push_cast
     apply Finset.sum_congr rfl
     intro i hi
-    simpa only [RCLike.inner_apply', starRingEnd_apply] using inner_self_eq_norm_sq_to_K (𝕜 := ℂ) (z i)
+    exact complex_self_product (z i)
   rw [hz, inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K,
     inner_self_eq_norm_sq_to_K] at h
-  apply Complex.ofReal_injective
-  push_cast
-  exact h
+  exact_mod_cast h
 
 end FHTN2Occupation
 
@@ -18361,7 +18372,7 @@ theorem particle_weight_limit (x : OneParticle) :
     apply Finset.sum_congr rfl
     intro i hi
     have he : star (x i) * x i = (‖x i‖ : ℂ)^2 := by
-      simpa only [RCLike.inner_apply', starRingEnd_apply] using inner_self_eq_norm_sq_to_K (𝕜 := ℂ) (x i)
+      exact complex_self_product (x i)
     rw [he]
     simp [pow_two, Complex.mul_re]
   · simp [pow_two, Complex.mul_re]
@@ -18546,19 +18557,25 @@ theorem full_mixed_CAR (x y : OneParticle) :
 
 theorem full_creation_zero : fullCreation (0 : OneParticle) = 0 := by
   have h := full_creation_smul (0 : ℂ) (0 : OneParticle)
-  simpa only [zero_smul] using h
+  have hx : (0 : ℂ) • (0 : OneParticle) = 0 := zero_smul ℂ (0 : OneParticle)
+  rw [hx] at h
+  exact h.trans (zero_smul ℂ (fullCreation 0))
 
 theorem full_annihilation_zero : fullAnnihilation (0 : OneParticle) = 0 := by
   have h := full_annihilation_smul (0 : ℂ) (0 : OneParticle)
-  simpa only [star_zero, zero_smul] using h
+  have hx : (0 : ℂ) • (0 : OneParticle) = 0 := zero_smul ℂ (0 : OneParticle)
+  rw [hx, star_zero] at h
+  exact h.trans (zero_smul ℂ (fullAnnihilation 0))
 
 theorem full_creation_sub (x y : OneParticle) : fullCreation (x-y) = fullCreation x - fullCreation y := by
   rw [sub_eq_add_neg, full_creation_add, ← neg_one_smul ℂ y, full_creation_smul]
-  simp [sub_eq_add_neg, neg_smul]
+  rw [neg_one_smul ℂ]
+  abel
 
 theorem full_annihilation_sub (x y : OneParticle) : fullAnnihilation (x-y) = fullAnnihilation x - fullAnnihilation y := by
   rw [sub_eq_add_neg, full_annihilation_add, ← neg_one_smul ℂ y, full_annihilation_smul, star_neg, star_one]
-  simp [sub_eq_add_neg, neg_smul]
+  rw [neg_one_smul ℂ]
+  abel
 
 theorem full_creation_lipschitz : LipschitzWith 1 fullCreation := by
   apply LipschitzWith.of_dist_le_mul
@@ -18631,15 +18648,20 @@ theorem full_inner_adjoint (x : OneParticle) (f g : Fock) :
     ((ContinuousLinearMap.apply ℂ Fock f).continuous.continuousAt.tendsto).comp (full_creation_limit x)
   have ha : Tendsto (fun n => cutA n x g) atTop (𝓝 (fullAnnihilation x g)) :=
     ((ContinuousLinearMap.apply ℂ Fock g).continuous.continuousAt.tendsto).comp (full_annihilation_limit x)
-  have h1 := hc.inner (tendsto_const_nhds : Tendsto (fun _ : ℕ => g) atTop (𝓝 g))
-  have h2 := (tendsto_const_nhds : Tendsto (fun _ : ℕ => f) atTop (𝓝 f)).inner ha
+  have h1 : Tendsto (fun n => inner ℂ (cutC n x f) g) atTop
+      (𝓝 (inner ℂ (fullCreation x f) g)) :=
+    hc.inner (tendsto_const_nhds : Tendsto (fun _ : ℕ => g) atTop (𝓝 g))
+  have h2 : Tendsto (fun n => inner ℂ f (cutA n x g)) atTop
+      (𝓝 (inner ℂ f (fullAnnihilation x g))) :=
+    (tendsto_const_nhds : Tendsto (fun _ : ℕ => f) atTop (𝓝 f)).inner ha
   apply tendsto_nhds_unique h1
   convert h2 using 1
   funext n
   exact finite_inner_adjoint _ _ _ _
 
 theorem full_star (x : OneParticle) : fullAnnihilation x = star (fullCreation x) := by
-  ext f
+  apply ContinuousLinearMap.ext
+  intro f
   apply ext_inner_left ℂ
   intro g
   rw [ContinuousLinearMap.star_eq_adjoint, ContinuousLinearMap.adjoint_inner_right]
@@ -18656,8 +18678,8 @@ theorem fullFree_an (f : OneParticle) : fullFreeRep (FHTN2CAR.an OneParticle f) 
 
 theorem fullFree_respects (a b : FHTN2CAR.Free OneParticle) (h : FHTN2CAR.Rel OneParticle a b) :
     fullFreeRep a = fullFreeRep b := by
-  cases h <;> simp only [fullFree_cr, fullFree_an, map_add, map_smul, map_mul, map_zero,
-    AlgHom.commutes, Algebra.algebraMap_eq_smul_one, full_creation_add, full_annihilation_add,
+  cases h <;> simp only [fullFree_cr, fullFree_an, map_add, map_smul, map_mul, map_zero, map_one,
+    Algebra.algebraMap_eq_smul_one, full_creation_add, full_annihilation_add,
     full_creation_smul, full_annihilation_smul, full_creation_CAR, full_annihilation_CAR, full_mixed_CAR]
 
 def fullRep : FHTN2CAR.CAR OneParticle →ₐ[ℂ] FockOp :=
@@ -18690,3 +18712,26 @@ end FHTN2Occupation
 #print axioms FHTN2Occupation.boundedRepresentation
 #print axioms FHTN2Occupation.concrete_completion_closed
 #print axioms FHTN2Occupation.concrete_creation_bound
+
+
+namespace FHTN2Occupation
+
+/-- The concrete completion is a C-star algebra, with the adjoint inherited from operators. -/
+@[instance_reducible] def concreteCStar : CStarAlgebra (FHTN2BoundedCAR.completed boundedRepresentation) :=
+  FHTN2BoundedCAR.completedCStar boundedRepresentation
+
+/-- Every represented algebraic element belongs to the concrete completion. -/
+theorem concrete_image_mem (a : FHTN2CAR.CAR OneParticle) :
+    fullRep a ∈ FHTN2BoundedCAR.completed boundedRepresentation :=
+  FHTN2BoundedCAR.image_mem boundedRepresentation a
+
+/-- The concrete annihilation operator satisfies the same bound as creation. -/
+theorem concrete_annihilation_bound (f : OneParticle) : ‖fullAnnihilation f‖ ≤ ‖f‖ :=
+  full_annihilation_bound f
+
+end FHTN2Occupation
+
+#print axioms FHTN2Occupation.complex_self_product
+#print axioms FHTN2Occupation.concreteCStar
+#print axioms FHTN2Occupation.concrete_image_mem
+#print axioms FHTN2Occupation.concrete_annihilation_bound
