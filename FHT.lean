@@ -19937,7 +19937,7 @@ theorem continuum_moving_integrable (f : ℝ → HC) (hf : Continuous f) (hc : H
   have h : Continuous (fun t : ℝ => ((0 : ℝ), t)) := continuous_const.prodMk continuous_id
   have hx : Continuous (fun ts : ℝ × ℝ => spatialU G ts.1 ts.2 x) := spatial_U_strong G x
   have hh : Continuous ((fun ts : ℝ × ℝ => spatialU G ts.1 ts.2 x) ∘ (fun t : ℝ => ((0 : ℝ), t))) := hx.comp h
-  simpa only [Function.comp_apply] using hh
+  exact hh
 
 set_option maxHeartbeats 4000000 in
 theorem torus_moving_integrable (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT)
@@ -19947,7 +19947,7 @@ theorem torus_moving_integrable (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ �
   have h : Continuous (fun t : ℝ => ((0 : ℝ), t)) := continuous_const.prodMk continuous_id
   have hx : Continuous (fun ts : ℝ × ℝ => torusSpatialU G θ l ts.1 ts.2 x) := torus_spatial_strong G θ l x
   have hh : Continuous ((fun ts : ℝ × ℝ => torusSpatialU G θ l ts.1 ts.2 x) ∘ (fun t : ℝ => ((0 : ℝ), t))) := hx.comp h
-  simpa only [Function.comp_apply] using hh
+  exact hh
 
 theorem continuum_smear_bound (f : ℝ → HC) : ‖continuumSmear G f‖ ≤ ∫ t : ℝ, ‖f t‖ :=
   smear_bound _ (spatial_U_norm G 0) f
@@ -20014,12 +20014,12 @@ def Tests : Submodule ℂ (ℝ → E) where
     change Integrable (fun t => U t (f t)) at hf
     change Integrable (fun t => U t (g t)) at hg
     change Integrable (fun t => U t (f t + g t))
-    simpa only [map_add] using hf.add hg
+    simpa only [map_add, Pi.add_apply] using hf.add hg
   smul_mem' := by
     intro c f hf
     change Integrable (fun t => U t (f t)) at hf
     change Integrable (fun t => U t (c • f t))
-    simpa only [map_smul] using hf.smul c
+    simpa only [map_smul, Pi.smul_apply] using hf.smul c
 
 theorem test_integrable (f : Tests U) : Integrable (fun t => U t (f.1 t)) := f.2
 
@@ -20176,7 +20176,7 @@ theorem null_mixed_real (φ : A →ₗ[ℂ] ℂ) (hp : Positive φ) (a b : A)
     simp only [mul_smul_comm,smul_mul_assoc,smul_smul,smul_add,pow_two]
     abel
   rw [he] at h
-  simpa only [map_add,map_smul,smul_eq_mul,Complex.add_re,Complex.mul_re,Complex.ofReal_re,Complex.ofReal_im,pow_two,zero_mul,mul_zero,sub_zero,add_zero] using h
+  simpa only [map_add,map_smul,smul_eq_mul,Complex.add_re,Complex.mul_re,Complex.ofReal_re,Complex.ofReal_im,pow_two,Complex.mul_im,zero_mul,mul_zero,sub_zero,add_zero] using h
 
 theorem null_mixed (φ : A →ₗ[ℂ] ℂ) (hp : Positive φ) (hh : Hermitian φ) (a b : A)
     (hb : (φ (star b*b)).re = 0) : φ (star a*b) = 0 := by
@@ -20188,9 +20188,9 @@ theorem null_mixed (φ : A →ₗ[ℂ] ℂ) (hp : Positive φ) (hh : Hermitian �
   rw [star_smul,smul_mul_assoc,mul_smul_comm,map_add,map_smul,map_smul,hconj] at hi
   apply Complex.ext
   · simp [Complex.add_re] at hr
-    linarith
+    simpa using hr
   · simp [smul_eq_mul,Complex.add_re,Complex.mul_re] at hi
-    linarith
+    simpa using hi
 
 end Algebra
 end FHTN2PositiveRigidity
@@ -20226,3 +20226,631 @@ end FHTN2PositiveRigidity
 #print axioms FHTN2PositiveRigidity.midpoint_null
 #print axioms FHTN2PositiveRigidity.null_mixed_real
 #print axioms FHTN2PositiveRigidity.null_mixed
+
+/-! N2E: unrestricted competitors on the completed polarized CAR algebra.
+    The normal-order argument below uses positivity, not quasifreeness,
+    of the competing functionals. -/
+namespace FHTN2PureClosure
+open FHTN2Occupation FHTN2HilbertPolarization FHTN2HilbertVacuum
+open FHTN2BoundedCAR FHTN2PositiveRigidity FHTN2VacuumNull
+open scoped ComplexConjugate
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable {P : E →L[ℂ] E} (B : Coordinates P)
+variable (hi : ∀ f, P (P f) = P f) (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+abbrev A := completed (representation B hi hs)
+
+def lower : E ⊕ E → A B hi hs
+  | Sum.inl f => represented B hi hs (FHTN2CAR.create E (f-P f))
+  | Sum.inr f => represented B hi hs (FHTN2CAR.annihilate E (P f))
+
+def raise : E ⊕ E → A B hi hs
+  | Sum.inl f => represented B hi hs (FHTN2CAR.create E (P f))
+  | Sum.inr f => represented B hi hs (FHTN2CAR.annihilate E (f-P f))
+
+def gen (b : E ⊕ E) : A B hi hs := represented B hi hs (FHTN2Wick.carGenerator b)
+
+theorem lower_coe (b : E ⊕ E) : (lower B hi hs b).1 = fullAnnihilation (FHTN2BoundedWick.generator B b).2 := by
+  cases b with
+  | inl f =>
+    change rep B hi hs (FHTN2CAR.create E (f-P f)) = fullAnnihilation (B.hole f)
+    have h : P (f-P f) = 0 := by rw [map_sub,hi,sub_self]
+    rw [rep_create,creation_kernel B _ h]
+    have hh : B.hole (P f) = 0 := hole_range B _ (hi f)
+    have he := B.hole_add (f-P f) (P f)
+    rw [sub_add_cancel,hh,add_zero] at he
+    rw [← he]
+  | inr f =>
+    change rep B hi hs (FHTN2CAR.annihilate E (P f)) = fullAnnihilation (B.particle f)
+    rw [rep_annihilate,annihilation_range B _ (hi f)]
+    have hh : B.particle (f-P f) = 0 := particle_kernel B _ (by rw [map_sub,hi,sub_self])
+    have he := B.particle_add (f-P f) (P f)
+    rw [sub_add_cancel,hh,zero_add] at he
+    rw [← he]
+
+theorem raise_coe (b : E ⊕ E) : (raise B hi hs b).1 = fullCreation (FHTN2BoundedWick.generator B b).1 := by
+  cases b with
+  | inl f =>
+    change rep B hi hs (FHTN2CAR.create E (P f)) = fullCreation (B.particle f)
+    rw [rep_create,creation_range B _ (hi f)]
+    have hh : B.particle (f-P f) = 0 := particle_kernel B _ (by rw [map_sub,hi,sub_self])
+    have he := B.particle_add (f-P f) (P f)
+    rw [sub_add_cancel,hh,zero_add] at he
+    rw [← he]
+  | inr f =>
+    change rep B hi hs (FHTN2CAR.annihilate E (f-P f)) = fullCreation (B.hole f)
+    rw [rep_annihilate,annihilation_kernel B _ (by rw [map_sub,hi,sub_self])]
+    have hh : B.hole (P f) = 0 := hole_range B _ (hi f)
+    have he := B.hole_add (f-P f) (P f)
+    rw [sub_add_cancel,hh,add_zero] at he
+    rw [← he]
+
+theorem gen_coe (b : E ⊕ E) : (gen B hi hs b).1 = FHTN2BoundedWick.field (FHTN2BoundedWick.generator B b) :=
+  FHTN2BoundedWick.generator_rep B hi hs b
+
+theorem gen_split (b : E ⊕ E) : gen B hi hs b = raise B hi hs b + lower B hi hs b := by
+  apply Subtype.ext
+  change (gen B hi hs b).1 = (raise B hi hs b).1 + (lower B hi hs b).1
+  rw [gen_coe,raise_coe,lower_coe]
+  rfl
+
+theorem lower_null (b : E ⊕ E) : (lower B hi hs b).1 vacuum = 0 := by
+  rw [lower_coe,full_annihilates]
+
+theorem raise_star_null (b : E ⊕ E) : (star (raise B hi hs b)).1 vacuum = 0 := by
+  change (star (raise B hi hs b).1) vacuum = 0
+  rw [raise_coe,← full_star,full_annihilates]
+
+theorem lower_square_zero (b : E ⊕ E) :
+    (state B hi hs (star (lower B hi hs b) * lower B hi hs b)).re = 0 := by
+  change (omega (star (lower B hi hs b).1 * (lower B hi hs b).1)).re = 0
+  rw [square_norm,lower_null,norm_zero,pow_two,mul_zero]
+
+theorem raise_square_zero (b : E ⊕ E) :
+    (state B hi hs (star (star (raise B hi hs b)) * star (raise B hi hs b))).re = 0 := by
+  change (omega (star (star (raise B hi hs b).1) * star (raise B hi hs b).1)).re = 0
+  rw [square_norm]
+  have h := raise_star_null B hi hs b
+  change (star (raise B hi hs b).1) vacuum = 0 at h
+  rw [h,norm_zero,pow_two,mul_zero]
+
+def contraction (a b : E ⊕ E) : ℂ := inner ℂ (FHTN2BoundedWick.generator B a).2 (FHTN2BoundedWick.generator B b).1
+
+theorem lower_commute (a b : E ⊕ E) : lower B hi hs a * gen B hi hs b =
+    contraction B a b • (1 : A B hi hs) - gen B hi hs b * lower B hi hs a := by
+  apply Subtype.ext
+  change (lower B hi hs a).1 * (gen B hi hs b).1 =
+    contraction B a b • (1 : FockOp) - (gen B hi hs b).1 * (lower B hi hs a).1
+  rw [lower_coe,gen_coe]
+  exact FHTN2BoundedWick.contraction_step _ _
+
+def word : List (E ⊕ E) → A B hi hs
+  | [] => 1
+  | b::bs => gen B hi hs b * word bs
+
+theorem word_append (xs ys : List (E ⊕ E)) : word B hi hs (xs++ys) = word B hi hs xs * word B hi hs ys := by
+  induction xs with
+  | nil => simp [word]
+  | cons a as ih => simp only [List.cons_append,word,ih,mul_assoc]
+
+theorem word_coe (xs : List (E ⊕ E)) : (word B hi hs xs).1 = FHTN2BoundedWick.word (xs.map (FHTN2BoundedWick.generator B)) := by
+  induction xs with
+  | nil => rfl
+  | cons a as ih =>
+    change (gen B hi hs a).1 * (word B hi hs as).1 = _
+    rw [gen_coe,ih]
+    rfl
+
+theorem word_represented (xs : List (E ⊕ E)) : word B hi hs xs = represented B hi hs (FHTN2Wick.carWord xs) := by
+  apply Subtype.ext
+  rw [word_coe]
+  exact (FHTN2BoundedWick.word_rep B hi hs xs).symm
+
+-- A positive Hermitian competitor dominated on positive squares is forced
+-- to have the same vacuum boundary, irrespective of its higher correlations.
+def Dominated (φ : A B hi hs →ₗ[ℂ] ℂ) (C : ℝ) : Prop :=
+  ∀ a, (φ (star a*a)).re ≤ C * (state B hi hs (star a*a)).re
+
+theorem dominated_null (φ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positive φ) (C : ℝ)
+    (hd : Dominated B hi hs φ C) (a : A B hi hs)
+    (ha : (state B hi hs (star a*a)).re = 0) : (φ (star a*a)).re = 0 := by
+  have h := hd a
+  rw [ha,mul_zero] at h
+  exact le_antisymm h (hp a)
+
+theorem dominated_lower_boundary (φ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positive φ) (hh : Hermitian φ)
+    (C : ℝ) (hd : Dominated B hi hs φ C) (a : A B hi hs) (b : E ⊕ E) :
+    φ (a * lower B hi hs b) = 0 := by
+  have h := dominated_null B hi hs φ hp C hd _ (lower_square_zero B hi hs b)
+  simpa only [star_star] using null_mixed φ hp hh (star a) (lower B hi hs b) h
+
+theorem dominated_raise_boundary (φ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positive φ) (hh : Hermitian φ)
+    (C : ℝ) (hd : Dominated B hi hs φ C) (a : A B hi hs) (b : E ⊕ E) :
+    φ (raise B hi hs b * a) = 0 := by
+  have h := dominated_null B hi hs φ hp C hd _ (raise_square_zero B hi hs b)
+  have hz := null_mixed φ hp hh (star a) (star (raise B hi hs b)) h
+  have hh' := hh (star (star a) * star (raise B hi hs b))
+  rw [hz,star_zero,star_mul,star_star,star_star] at hh'
+  exact hh'
+
+section Recursion
+variable (φ : A B hi hs →ₗ[ℂ] ℂ)
+variable (hr : ∀ a b, φ (a * lower B hi hs b) = 0)
+variable (hl : ∀ a b, φ (raise B hi hs b * a) = 0)
+
+def pairFold (a : E ⊕ E) (pre : List (E ⊕ E)) : List (E ⊕ E) → ℂ
+  | [] => 0
+  | b::bs => contraction B a b * φ (word B hi hs (pre++bs)) - pairFold a (pre++[b]) bs
+
+include hr in
+theorem lower_fold (a : E ⊕ E) (pre xs : List (E ⊕ E)) :
+    φ (word B hi hs pre * lower B hi hs a * word B hi hs xs) = pairFold B hi hs φ a pre xs := by
+  induction xs generalizing pre with
+  | nil => simp only [word,mul_one,pairFold]; exact hr _ _
+  | cons b bs ih =>
+    have he : word B hi hs pre * lower B hi hs a * word B hi hs (b::bs) =
+        contraction B a b • (word B hi hs pre * word B hi hs bs) -
+          word B hi hs (pre++[b]) * lower B hi hs a * word B hi hs bs := by
+      calc
+        _ = word B hi hs pre * (lower B hi hs a * gen B hi hs b) * word B hi hs bs := by simp only [word,mul_assoc]
+        _ = _ := by
+          rw [lower_commute,mul_sub,sub_mul,mul_smul_comm,smul_mul_assoc,mul_one,word_append]
+          simp only [word,mul_one,mul_assoc]
+    rw [he,map_sub,map_smul,smul_eq_mul,← word_append,ih]
+    rfl
+
+include hr hl in
+theorem recursion (a : E ⊕ E) (xs : List (E ⊕ E)) :
+    φ (word B hi hs (a::xs)) = pairFold B hi hs φ a [] xs := by
+  rw [word,gen_split,add_mul,map_add,hl,zero_add]
+  simpa only [word,one_mul] using lower_fold B hi hs φ hr a [] xs
+
+end Recursion
+
+-- Comparing the two recursions only uses strictly shorter words.
+theorem fold_congr (φ ψ : A B hi hs →ₗ[ℂ] ℂ) (a : E ⊕ E)
+    (pre xs : List (E ⊕ E)) (n : ℕ) (hlen : pre.length + xs.length ≤ n)
+    (ih : ∀ ys : List (E ⊕ E), ys.length < n → φ (word B hi hs ys) = ψ (word B hi hs ys)) :
+    pairFold B hi hs φ a pre xs = pairFold B hi hs ψ a pre xs := by
+  induction xs generalizing pre with
+  | nil => rfl
+  | cons b bs hrec =>
+    have h₁ : (pre++bs).length < n := by simp only [List.length_append,List.length_cons] at hlen ⊢; omega
+    have h₂ : (pre++[b]).length + bs.length ≤ n := by simp only [List.length_append,List.length_cons,List.length_nil] at hlen ⊢; omega
+    simp only [pairFold,ih _ h₁,hrec _ h₂]
+
+theorem words_unique (φ ψ : A B hi hs →ₗ[ℂ] ℂ) (h₁ : φ 1 = ψ 1)
+    (hrφ : ∀ a b, φ (a * lower B hi hs b) = 0) (hlφ : ∀ a b, φ (raise B hi hs b * a) = 0)
+    (hrψ : ∀ a b, ψ (a * lower B hi hs b) = 0) (hlψ : ∀ a b, ψ (raise B hi hs b * a) = 0)
+    (xs : List (E ⊕ E)) : φ (word B hi hs xs) = ψ (word B hi hs xs) := by
+  generalize hn : xs.length = n
+  induction n using Nat.strong_induction_on generalizing xs with
+  | ind n ih =>
+    cases xs with
+    | nil => exact h₁
+    | cons a as =>
+      rw [recursion B hi hs φ hrφ hlφ,recursion B hi hs ψ hrψ hlψ]
+      apply fold_congr B hi hs φ ψ a [] as n
+      · simp only [List.length_nil,zero_add,List.length_cons] at hn ⊢; omega
+      · intro ys hy; exact ih ys.length hy ys rfl
+
+theorem state_lower_boundary (a : A B hi hs) (b : E ⊕ E) : state B hi hs (a * lower B hi hs b) = 0 := by
+  change omega (a.1 * (lower B hi hs b).1) = 0
+  exact null_right_boundary _ (lower_null B hi hs b)
+
+theorem state_raise_boundary (a : A B hi hs) (b : E ⊕ E) : state B hi hs (raise B hi hs b * a) = 0 := by
+  change omega ((raise B hi hs b).1 * a.1) = 0
+  rw [raise_coe]
+  exact omega_left_C _ _
+
+theorem dominated_words (φ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positive φ) (hh : Hermitian φ)
+    (h₁ : φ 1 = 1) (C : ℝ) (hd : Dominated B hi hs φ C) (xs : List (E ⊕ E)) :
+    φ (word B hi hs xs) = state B hi hs (word B hi hs xs) := by
+  apply words_unique B hi hs φ (state B hi hs)
+  · rw [h₁,state_one]
+  · exact dominated_lower_boundary B hi hs φ hp hh C hd
+  · exact dominated_raise_boundary B hi hs φ hp hh C hd
+  · exact state_lower_boundary B hi hs
+  · exact state_raise_boundary B hi hs
+
+theorem midpoint_dominated_left (φ ψ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positive ψ)
+    (hm : ∀ a, state B hi hs a = (φ a + ψ a)/2) : Dominated B hi hs φ 2 := by
+  intro a
+  have h := congrArg Complex.re (hm (star a*a))
+  have hn := hp a
+  have he : ((φ (star a*a) + ψ (star a*a))/2).re = ((φ (star a*a)).re + (ψ (star a*a)).re)/2 := by
+    rw [div_eq_mul_inv]
+    norm_num [Complex.mul_re,Complex.add_re]
+  rw [he] at h
+  linarith
+
+theorem midpoint_words (φ ψ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positive φ) (hq : Positive ψ)
+    (hh : Hermitian φ) (hk : Hermitian ψ) (h₁ : φ 1 = 1) (h₂ : ψ 1 = 1)
+    (hm : ∀ a, state B hi hs a = (φ a + ψ a)/2) (xs : List (E ⊕ E)) :
+    φ (word B hi hs xs) = state B hi hs (word B hi hs xs) ∧
+      ψ (word B hi hs xs) = state B hi hs (word B hi hs xs) := by
+  refine ⟨dominated_words B hi hs φ hp hh h₁ 2 (midpoint_dominated_left B hi hs φ ψ hq hm) xs, ?_⟩
+  apply dominated_words B hi hs ψ hq hk h₂ 2 _ xs
+  apply midpoint_dominated_left B hi hs ψ φ hp
+  intro a; rw [hm,add_comm]
+
+end FHTN2PureClosure
+
+namespace FHTN2PureClosure
+open FHTN2Occupation FHTN2HilbertPolarization FHTN2HilbertVacuum
+open FHTN2BoundedCAR FHTN2PositiveRigidity
+open scoped ComplexConjugate
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable {P : E →L[ℂ] E} (B : Coordinates P)
+variable (hi : ∀ f, P (P f) = P f) (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+def wordSpan : Submodule ℂ (A B hi hs) := Submodule.span ℂ (Set.range (word B hi hs))
+
+theorem word_mem (xs : List (E ⊕ E)) : word B hi hs xs ∈ wordSpan B hi hs := Submodule.subset_span ⟨xs,rfl⟩
+
+theorem span_mul_word (x : A B hi hs) (hx : x ∈ wordSpan B hi hs) (ys : List (E ⊕ E)) :
+    x * word B hi hs ys ∈ wordSpan B hi hs := by
+  change x ∈ Submodule.span ℂ (Set.range (word B hi hs)) at hx
+  induction hx using Submodule.span_induction with
+  | mem x hx =>
+    obtain ⟨xs,rfl⟩ := hx
+    rw [← word_append]
+    exact word_mem B hi hs _
+  | zero => rw [zero_mul]; exact (wordSpan B hi hs).zero_mem
+  | add x y hx hy ihx ihy => rw [add_mul]; exact (wordSpan B hi hs).add_mem ihx ihy
+  | smul c x hx ih => rw [smul_mul_assoc]; exact (wordSpan B hi hs).smul_mem c ih
+
+theorem span_mul (x y : A B hi hs) (hx : x ∈ wordSpan B hi hs) (hy : y ∈ wordSpan B hi hs) :
+    x*y ∈ wordSpan B hi hs := by
+  change y ∈ Submodule.span ℂ (Set.range (word B hi hs)) at hy
+  induction hy using Submodule.span_induction with
+  | mem y hy => obtain ⟨ys,rfl⟩ := hy; exact span_mul_word B hi hs x hx ys
+  | zero => rw [mul_zero]; exact (wordSpan B hi hs).zero_mem
+  | add y z hy hz ihy ihz => rw [mul_add]; exact (wordSpan B hi hs).add_mem ihy ihz
+  | smul c y hy ih => rw [mul_smul_comm]; exact (wordSpan B hi hs).smul_mem c ih
+
+def flip : E ⊕ E → E ⊕ E
+  | Sum.inl f => Sum.inr f
+  | Sum.inr f => Sum.inl f
+
+theorem gen_star (b : E ⊕ E) : star (gen B hi hs b) = gen B hi hs (flip b) := by
+  apply Subtype.ext
+  cases b with
+  | inl f =>
+    change star (rep B hi hs (FHTN2CAR.create E f)) = rep B hi hs (FHTN2CAR.annihilate E f)
+    rw [rep_create,rep_annihilate,creation_star]
+  | inr f =>
+    change star (rep B hi hs (FHTN2CAR.annihilate E f)) = rep B hi hs (FHTN2CAR.create E f)
+    rw [rep_create,rep_annihilate,annihilation_star]
+
+theorem word_star (xs : List (E ⊕ E)) : star (word B hi hs xs) = word B hi hs ((xs.map flip).reverse) := by
+  induction xs with
+  | nil => simp [word]
+  | cons b bs ih =>
+    rw [word,star_mul,ih,gen_star,List.map_cons,List.reverse_cons,word_append]
+    simp only [word,mul_one]
+
+theorem span_star (x : A B hi hs) (hx : x ∈ wordSpan B hi hs) : star x ∈ wordSpan B hi hs := by
+  change x ∈ Submodule.span ℂ (Set.range (word B hi hs)) at hx
+  induction hx using Submodule.span_induction with
+  | mem x hx => obtain ⟨xs,rfl⟩ := hx; rw [word_star]; exact word_mem B hi hs _
+  | zero => rw [star_zero]; exact (wordSpan B hi hs).zero_mem
+  | add x y hx hy ihx ihy => rw [star_add]; exact (wordSpan B hi hs).add_mem ihx ihy
+  | smul c x hx ih => rw [star_smul]; exact (wordSpan B hi hs).smul_mem _ ih
+
+def polynomials : StarSubalgebra ℂ (A B hi hs) where
+  carrier := wordSpan B hi hs
+  mul_mem' := fun hx hy => span_mul B hi hs _ _ hx hy
+  one_mem' := word_mem B hi hs []
+  add_mem' := fun hx hy => (wordSpan B hi hs).add_mem hx hy
+  zero_mem' := (wordSpan B hi hs).zero_mem
+  algebraMap_mem' c := by
+    rw [Algebra.algebraMap_eq_smul_one]
+    exact (wordSpan B hi hs).smul_mem c (word_mem B hi hs [])
+  star_mem' := fun hx => span_star B hi hs _ hx
+
+def representedHom : FHTN2CAR.CAR E →ₐ[ℂ] A B hi hs where
+  toFun := represented B hi hs
+  map_one' := by apply Subtype.ext; exact map_one _
+  map_mul' x y := by apply Subtype.ext; exact map_mul _ _ _
+  map_zero' := by apply Subtype.ext; exact map_zero _
+  map_add' x y := by apply Subtype.ext; exact map_add _ _ _
+  commutes' c := by apply Subtype.ext; exact (rep B hi hs).commutes c
+
+theorem represented_mem_span (x : FHTN2CAR.CAR E) : represented B hi hs x ∈ wordSpan B hi hs := by
+  obtain ⟨z,rfl⟩ := FHTN2CAR.quotient_surjective E x
+  let F : FHTN2CAR.Free E →ₐ[ℂ] A B hi hs := (representedHom B hi hs).comp (FHTN2CAR.q E)
+  change F z ∈ wordSpan B hi hs
+  apply FreeAlgebra.induction ℂ (E ⊕ E) (motive := fun z => F z ∈ wordSpan B hi hs) _ _ _ _ z
+  · intro c
+    rw [F.commutes,Algebra.algebraMap_eq_smul_one]
+    exact (wordSpan B hi hs).smul_mem c (word_mem B hi hs [])
+  · intro b
+    have h : F (FreeAlgebra.ι ℂ b) = word B hi hs [b] := by
+      cases b <;> simp only [F,AlgHom.comp_apply,representedHom,word,gen,FHTN2Wick.carGenerator,FHTN2CAR.create,FHTN2CAR.annihilate,FHTN2CAR.cr,FHTN2CAR.an,mul_one] <;> rfl
+    rw [h]
+    exact word_mem B hi hs _
+  · intro x y hx hy; rw [map_mul]; exact span_mul B hi hs _ _ hx hy
+  · intro x y hx hy; rw [map_add]; exact (wordSpan B hi hs).add_mem hx hy
+
+-- The image of the closure of the polynomial algebra is closed in the
+-- ambient bounded operators, because the completed CAR is itself closed.
+theorem polynomials_dense (a : A B hi hs) : a ∈ (polynomials B hi hs).topologicalClosure := by
+  let S : StarSubalgebra ℂ FockOp := StarSubalgebra.map (completed (representation B hi hs)).subtype (polynomials B hi hs).topologicalClosure
+  have hc : IsClosed (S : Set FockOp) := by
+    change IsClosed (Subtype.val '' ((polynomials B hi hs).topologicalClosure : Set (A B hi hs)))
+    exact (completed_closed (representation B hi hs)).isClosedMap_subtype_val _ (polynomials B hi hs).isClosed_topologicalClosure
+  have hg : generated (representation B hi hs) ≤ S := by
+    apply StarAlgebra.adjoin_le.mpr
+    rintro _ ⟨x,rfl⟩
+    change ∃ y : A B hi hs, y ∈ (polynomials B hi hs).topologicalClosure ∧ y.1 = rep B hi hs x
+    exact ⟨represented B hi hs x, (polynomials B hi hs).le_topologicalClosure (represented_mem_span B hi hs x),rfl⟩
+  have hm : completed (representation B hi hs) ≤ S := StarSubalgebra.topologicalClosure_minimal hg hc
+  have ha := hm a.2
+  change ∃ y : A B hi hs, y ∈ (polynomials B hi hs).topologicalClosure ∧ y.1 = a.1 at ha
+  obtain ⟨y,hy,he⟩ := ha
+  exact (Subtype.ext he : y = a) ▸ hy
+
+theorem state_continuous : Continuous (state B hi hs) := by
+  let F := (state B hi hs).mkContinuous 1 (by intro a; simpa only [one_mul] using state_bound B hi hs a)
+  exact F.continuous
+
+theorem words_determine_continuous (φ ψ : A B hi hs →ₗ[ℂ] ℂ)
+    (hcφ : Continuous φ) (hcψ : Continuous ψ)
+    (h : ∀ xs, φ (word B hi hs xs) = ψ (word B hi hs xs)) : φ = ψ := by
+  have he : ∀ x ∈ wordSpan B hi hs, φ x = ψ x := by
+    intro x hx
+    change x ∈ Submodule.span ℂ (Set.range (word B hi hs)) at hx
+    induction hx using Submodule.span_induction with
+    | mem x hx => obtain ⟨xs,rfl⟩ := hx; exact h xs
+    | zero => simp
+    | add x y hx hy ihx ihy => rw [map_add,map_add,ihx,ihy]
+    | smul c x hx ih => rw [map_smul,map_smul,ih]
+  have hclosed : IsClosed {x : A B hi hs | φ x = ψ x} := isClosed_eq hcφ hcψ
+  have hsub : (polynomials B hi hs : Set (A B hi hs)) ⊆ {x : A B hi hs | φ x = ψ x} := he
+  have hcl := closure_minimal hsub hclosed
+  ext x
+  exact hcl (polynomials_dense B hi hs x)
+
+/-- A state is a normalized continuous positive Hermitian functional.
+    This definition does not assume quasifreeness of a competitor. -/
+structure IsState (φ : A B hi hs →ₗ[ℂ] ℂ) : Prop where
+  positive : Positive φ
+  hermitian : Hermitian φ
+  normalized : φ 1 = 1
+  continuous : Continuous φ
+
+theorem state_hermitian : Hermitian (state B hi hs) := by
+  intro a
+  change inner ℂ vacuum ((star a.1) vacuum) = star (inner ℂ vacuum (a.1 vacuum))
+  rw [ContinuousLinearMap.star_eq_adjoint,ContinuousLinearMap.adjoint_inner_right,inner_conj_symm]
+
+theorem physical_isState : IsState B hi hs (state B hi hs) :=
+  ⟨state_positive B hi hs,state_hermitian B hi hs,state_one B hi hs,state_continuous B hi hs⟩
+
+theorem dominated_state_unique (φ : A B hi hs →ₗ[ℂ] ℂ) (hφ : IsState B hi hs φ) (C : ℝ)
+    (hd : Dominated B hi hs φ C) : φ = state B hi hs :=
+  words_determine_continuous B hi hs φ (state B hi hs) hφ.continuous (state_continuous B hi hs)
+    (dominated_words B hi hs φ hφ.positive hφ.hermitian hφ.normalized C hd)
+
+/-- Full convex extremality on the completed CAR, for arbitrary states. -/
+theorem pure_state (φ ψ : A B hi hs →ₗ[ℂ] ℂ) (hφ : IsState B hi hs φ) (hψ : IsState B hi hs ψ)
+    (r : ℝ) (hr : 0 < r) (hr' : r < 1)
+    (hm : ∀ a, state B hi hs a = (r : ℂ) * φ a + ((1-r : ℝ) : ℂ) * ψ a) :
+    φ = state B hi hs ∧ ψ = state B hi hs := by
+  have hreal (a : A B hi hs) : (state B hi hs a).re = r*(φ a).re+(1-r)*(ψ a).re := by
+    have h := congrArg Complex.re (hm a)
+    simpa only [Complex.add_re,Complex.mul_re,Complex.ofReal_re,Complex.ofReal_im,zero_mul,sub_zero] using h
+  have hp : Dominated B hi hs φ (1/r) := by
+    intro a
+    have h := hreal (star a*a)
+    have hq := mul_nonneg (sub_nonneg.mpr hr'.le) (hψ.positive a)
+    have hh : r * (φ (star a*a)).re ≤ (state B hi hs (star a*a)).re := by linarith
+    rw [one_div,inv_mul_eq_div]
+    exact (le_div_iff₀ hr).mpr (by simpa only [mul_comm] using hh)
+  have hq : Dominated B hi hs ψ (1/(1-r)) := by
+    intro a
+    have h := hreal (star a*a)
+    have hp' := mul_nonneg hr.le (hφ.positive a)
+    have hh : (1-r) * (ψ (star a*a)).re ≤ (state B hi hs (star a*a)).re := by linarith
+    rw [one_div,inv_mul_eq_div]
+    exact (le_div_iff₀ (sub_pos.mpr hr')).mpr (by simpa only [mul_comm] using hh)
+  exact ⟨dominated_state_unique B hi hs φ hφ _ hp,dominated_state_unique B hi hs ψ hψ _ hq⟩
+
+end FHTN2PureClosure
+
+namespace FHTN2PureClosure
+open FHTN2Occupation FHTN2HilbertPolarization FHTN2HilbertVacuum FHTN2BoundedCAR
+open FHTN2Fourier FHTN2PhysicalBasis FHTLCompletion
+open scoped ComplexConjugate
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable {P : E →L[ℂ] E} (B : Coordinates P)
+variable (hi : ∀ f, P (P f) = P f) (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+-- The GNS Hilbert space is the closed cyclic orbit, not necessarily
+-- the entire auxiliary occupation space (the coordinate padding is harmless).
+def orbitMap : A B hi hs →ₗ[ℂ] Fock where
+  toFun a := a.1 vacuum
+  map_add' a b := rfl
+  map_smul' c a := rfl
+
+def cyclicSpace : Submodule ℂ Fock := (LinearMap.range (orbitMap B hi hs)).topologicalClosure
+
+theorem orbit_mem (a : A B hi hs) : a.1 vacuum ∈ cyclicSpace B hi hs :=
+  (LinearMap.range (orbitMap B hi hs)).le_topologicalClosure ⟨a,rfl⟩
+
+theorem cyclic_closed : IsClosed (cyclicSpace B hi hs : Set Fock) :=
+  (LinearMap.range (orbitMap B hi hs)).isClosed_topologicalClosure
+
+def cyclicVacuum : cyclicSpace B hi hs := ⟨vacuum,by
+  have h := orbit_mem B hi hs (1 : A B hi hs)
+  exact h⟩
+
+theorem cyclic_invariant (a : A B hi hs) (x : Fock) (hx : x ∈ cyclicSpace B hi hs) :
+    a.1 x ∈ cyclicSpace B hi hs := by
+  change x ∈ closure (LinearMap.range (orbitMap B hi hs) : Set Fock) at hx
+  change a.1 x ∈ closure (LinearMap.range (orbitMap B hi hs) : Set Fock)
+  apply map_mem_closure a.1.continuous hx
+  rintro y ⟨b,rfl⟩
+  exact ⟨a*b,rfl⟩
+
+def cyclicAction (a : A B hi hs) : cyclicSpace B hi hs →L[ℂ] cyclicSpace B hi hs :=
+  a.1.restrict (cyclic_invariant B hi hs a)
+
+theorem cyclic_action_apply (a : A B hi hs) (x : cyclicSpace B hi hs) :
+    (cyclicAction B hi hs a x).1 = a.1 x.1 := rfl
+
+theorem cyclic_action_one : cyclicAction B hi hs 1 = 1 := by
+  ext x
+  apply Subtype.ext
+  rfl
+
+theorem cyclic_action_mul (a b : A B hi hs) : cyclicAction B hi hs (a*b) = cyclicAction B hi hs a * cyclicAction B hi hs b := by
+  ext x
+  apply Subtype.ext
+  rfl
+
+theorem cyclic_action_add (a b : A B hi hs) : cyclicAction B hi hs (a+b) = cyclicAction B hi hs a + cyclicAction B hi hs b := by
+  ext x
+  apply Subtype.ext
+  rfl
+
+theorem cyclic_action_smul (c : ℂ) (a : A B hi hs) : cyclicAction B hi hs (c • a) = c • cyclicAction B hi hs a := by
+  ext x
+  apply Subtype.ext
+  rfl
+
+theorem cyclic_action_adjoint (a : A B hi hs) (x y : cyclicSpace B hi hs) :
+    inner ℂ (cyclicAction B hi hs a x) y = inner ℂ x (cyclicAction B hi hs (star a) y) := by
+  change inner ℂ (a.1 x.1) y.1 = inner ℂ x.1 ((star a.1) y.1)
+  rw [ContinuousLinearMap.star_eq_adjoint,ContinuousLinearMap.adjoint_inner_right]
+
+theorem cyclic_vacuum_norm : ‖cyclicVacuum B hi hs‖ = 1 := vacuum_norm
+
+theorem cyclic_state (a : A B hi hs) :
+    inner ℂ (cyclicVacuum B hi hs) (cyclicAction B hi hs a (cyclicVacuum B hi hs)) = state B hi hs a := rfl
+
+theorem orbit_inner (a b : A B hi hs) :
+    inner ℂ (orbitMap B hi hs a) (orbitMap B hi hs b) = state B hi hs (star a*b) := by
+  change inner ℂ (a.1 vacuum) (b.1 vacuum) = inner ℂ vacuum ((star a.1) (b.1 vacuum))
+  rw [ContinuousLinearMap.star_eq_adjoint,ContinuousLinearMap.adjoint_inner_right]
+
+theorem orbit_kernel (a : A B hi hs) : orbitMap B hi hs a = 0 ↔ (state B hi hs (star a*a)).re = 0 := by
+  exact FHTN2VacuumNull.null_iff_square a.1
+
+theorem cyclic_orbit_dense (x : cyclicSpace B hi hs) :
+    x.1 ∈ closure (Set.range (fun a : A B hi hs => (cyclicAction B hi hs a (cyclicVacuum B hi hs)).1)) := by
+  exact x.2
+
+section Physical
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+theorem continuum_pure (φ ψ : A (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G) →ₗ[ℂ] ℂ)
+    (hφ : IsState (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G) φ)
+    (hψ : IsState (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G) ψ)
+    (r : ℝ) (hr : 0 < r) (hr' : r < 1)
+    (hm : ∀ a, continuumState G a = (r : ℂ)*φ a + ((1-r : ℝ) : ℂ)*ψ a) :
+    φ = continuumState G ∧ ψ = continuumState G :=
+  pure_state _ _ _ φ ψ hφ hψ r hr hr' hm
+
+theorem torus_pure (θ : FHTN2Dynamics.Shift) (l : ℝ)
+    (φ ψ : A (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) →ₗ[ℂ] ℂ)
+    (hφ : IsState (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) φ)
+    (hψ : IsState (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) ψ)
+    (r : ℝ) (hr : 0 < r) (hr' : r < 1)
+    (hm : ∀ a, torusState G θ l a = (r : ℂ)*φ a + ((1-r : ℝ) : ℂ)*ψ a) :
+    φ = torusState G θ l ∧ ψ = torusState G θ l :=
+  pure_state _ _ _ φ ψ hφ hψ r hr hr' hm
+
+theorem continuum_monodromy_commutes (f : HC) : spatialP G (spatialU G 0 T f) = spatialU G 0 T (spatialP G f) := by
+  have h := spatial_covariance_periodic G 0 0 f
+  simp only [zero_add,spatial_covariance_factorization,spatial_U_initial] at h
+  have h' := congrArg (spatialU G 0 T) h
+  simpa only [spatial_U_compose,spatial_U_initial] using h'
+
+theorem torus_monodromy_commutes (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : HT) :
+    torusSpatialP G θ l (torusSpatialU G θ l 0 T f) = torusSpatialU G θ l 0 T (torusSpatialP G θ l f) := by
+  have h := torus_covariance_periodic G θ l 0 0 f
+  simp only [zero_add,torus_covariance_factorization,torus_spatial_initial] at h
+  have h' := congrArg (torusSpatialU G θ l 0 T) h
+  simpa only [torus_spatial_compose,torus_spatial_initial] using h'
+
+theorem continuum_all_correlations_periodic (xs : List (HC ⊕ HC)) :
+    algebraicState (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G)
+      (FHTN2Wick.carWord (xs.map (Sum.map (spatialU G 0 T) (spatialU G 0 T)))) =
+    algebraicState (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G) (FHTN2Wick.carWord xs) := by
+  apply FHTN2WickClosure.word_state_invariant
+  · intro f g
+    rw [spatial_U_adjoint,spatial_U_compose,spatial_U_initial]
+  · exact continuum_monodromy_commutes G
+
+theorem torus_all_correlations_periodic (θ : FHTN2Dynamics.Shift) (l : ℝ) (xs : List (HT ⊕ HT)) :
+    algebraicState (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l)
+      (FHTN2Wick.carWord (xs.map (Sum.map (torusSpatialU G θ l 0 T) (torusSpatialU G θ l 0 T)))) =
+    algebraicState (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) (FHTN2Wick.carWord xs) := by
+  apply FHTN2WickClosure.word_state_invariant
+  · intro f g
+    rw [torus_spatial_adjoint,torus_spatial_compose,torus_spatial_initial]
+  · exact torus_monodromy_commutes G θ l
+
+end Physical
+end FHTN2PureClosure
+
+#print axioms FHTN2PureClosure.lower_coe
+#print axioms FHTN2PureClosure.raise_coe
+#print axioms FHTN2PureClosure.gen_coe
+#print axioms FHTN2PureClosure.gen_split
+#print axioms FHTN2PureClosure.lower_null
+#print axioms FHTN2PureClosure.raise_star_null
+#print axioms FHTN2PureClosure.lower_square_zero
+#print axioms FHTN2PureClosure.raise_square_zero
+#print axioms FHTN2PureClosure.lower_commute
+#print axioms FHTN2PureClosure.word_append
+#print axioms FHTN2PureClosure.word_coe
+#print axioms FHTN2PureClosure.word_represented
+#print axioms FHTN2PureClosure.dominated_null
+#print axioms FHTN2PureClosure.dominated_lower_boundary
+#print axioms FHTN2PureClosure.dominated_raise_boundary
+#print axioms FHTN2PureClosure.lower_fold
+#print axioms FHTN2PureClosure.recursion
+#print axioms FHTN2PureClosure.fold_congr
+#print axioms FHTN2PureClosure.words_unique
+#print axioms FHTN2PureClosure.state_lower_boundary
+#print axioms FHTN2PureClosure.state_raise_boundary
+#print axioms FHTN2PureClosure.dominated_words
+#print axioms FHTN2PureClosure.midpoint_dominated_left
+#print axioms FHTN2PureClosure.midpoint_words
+#print axioms FHTN2PureClosure.word_mem
+#print axioms FHTN2PureClosure.span_mul_word
+#print axioms FHTN2PureClosure.span_mul
+#print axioms FHTN2PureClosure.gen_star
+#print axioms FHTN2PureClosure.word_star
+#print axioms FHTN2PureClosure.span_star
+#print axioms FHTN2PureClosure.represented_mem_span
+#print axioms FHTN2PureClosure.polynomials_dense
+#print axioms FHTN2PureClosure.state_continuous
+#print axioms FHTN2PureClosure.words_determine_continuous
+#print axioms FHTN2PureClosure.state_hermitian
+#print axioms FHTN2PureClosure.physical_isState
+#print axioms FHTN2PureClosure.dominated_state_unique
+#print axioms FHTN2PureClosure.pure_state
+#print axioms FHTN2PureClosure.orbit_mem
+#print axioms FHTN2PureClosure.cyclic_closed
+#print axioms FHTN2PureClosure.cyclic_invariant
+#print axioms FHTN2PureClosure.cyclic_action_apply
+#print axioms FHTN2PureClosure.cyclic_action_one
+#print axioms FHTN2PureClosure.cyclic_action_mul
+#print axioms FHTN2PureClosure.cyclic_action_add
+#print axioms FHTN2PureClosure.cyclic_action_smul
+#print axioms FHTN2PureClosure.cyclic_action_adjoint
+#print axioms FHTN2PureClosure.cyclic_vacuum_norm
+#print axioms FHTN2PureClosure.cyclic_state
+#print axioms FHTN2PureClosure.orbit_inner
+#print axioms FHTN2PureClosure.orbit_kernel
+#print axioms FHTN2PureClosure.cyclic_orbit_dense
+#print axioms FHTN2PureClosure.continuum_pure
+#print axioms FHTN2PureClosure.torus_pure
+#print axioms FHTN2PureClosure.continuum_monodromy_commutes
+#print axioms FHTN2PureClosure.torus_monodromy_commutes
+#print axioms FHTN2PureClosure.continuum_all_correlations_periodic
+#print axioms FHTN2PureClosure.torus_all_correlations_periodic
