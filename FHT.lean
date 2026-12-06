@@ -18967,3 +18967,641 @@ end FHTN2HilbertPolarization
 #print axioms FHTN2HilbertPolarization.completion_closed
 #print axioms FHTN2HilbertPolarization.polarizedCStar
 #print axioms FHTN2HilbertPolarization.image_mem
+
+/-! N2E: occupation vacuum, all-operator positivity, and physical covariance.
+The coordinate interface remains explicit; no existence of coordinates is assumed globally. -/
+namespace FHTN2HilbertVacuum
+open FHTN2Occupation FHTN2HilbertPolarization FHTN2BoundedCAR
+open Filter Topology
+open scoped ComplexConjugate BigOperators
+
+def vacuumCoeff (s : Occupation) : ℂ := if s = ∅ then 1 else 0
+
+def vacuum : Fock := ⟨vacuumCoeff, by
+  change Memℓp vacuumCoeff 2
+  have h : Summable (fun s : Occupation => ‖vacuumCoeff s‖ ^ 2) := by
+    apply summable_of_ne_finset_zero (s := {∅})
+    intro s hs
+    have hn : s ≠ ∅ := by simpa using hs
+    simp [vacuumCoeff, hn]
+  simpa [Memℓp] using h⟩
+
+theorem vacuum_apply (s : Occupation) : vacuum s = vacuumCoeff s := rfl
+
+theorem vacuum_empty : vacuum ∅ = 1 := by simp [vacuum_apply, vacuumCoeff]
+
+theorem vacuum_nonempty (s : Occupation) (h : s ≠ ∅) : vacuum s = 0 := by
+  simp [vacuum_apply, vacuumCoeff, h]
+
+theorem vacuum_inner : inner ℂ vacuum vacuum = 1 := by
+  rw [lp.inner_eq_tsum]
+  rw [tsum_eq_single (∅ : Occupation)]
+  · simp [vacuum_empty]
+  · intro s hs
+    simp [vacuum_nonempty s hs]
+
+theorem vacuum_norm : ‖vacuum‖ = 1 := by
+  have h := congrArg (RCLike.re : ℂ → ℝ) vacuum_inner
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ)] at h
+  norm_num at h
+  nlinarith [norm_nonneg vacuum]
+
+theorem mode_annihilates (i : ℕ) : annihilateFock i vacuum = 0 := by
+  apply lp.ext
+  funext s
+  change annihilateMode i vacuumCoeff s = 0
+  by_cases h : i ∈ s
+  · simp [annihilateMode, h]
+  · have hn : toggle i s ≠ ∅ := by
+      intro he
+      have hm : i ∈ toggle i s := by rw [toggle_mem]; exact h
+      rw [he] at hm
+      exact Finset.notMem_empty i hm
+    simp [annihilateMode, h, vacuumCoeff, hn]
+
+theorem bounded_annihilates (i : ℕ) : annihilateBounded i vacuum = 0 := mode_annihilates i
+
+theorem finite_annihilates (s : Finset ℕ) (z : ℕ → ℂ) : finiteAnnihilation s z vacuum = 0 := by
+  unfold finiteAnnihilation
+  induction s using Finset.induction_on with
+  | empty => simp
+  | insert i s hi ih =>
+    rw [Finset.sum_insert hi]
+    change star (z i) • annihilateBounded i vacuum + (∑ j ∈ s, star (z j) • annihilateBounded j) vacuum = 0
+    rw [bounded_annihilates, ih, smul_zero, add_zero]
+
+theorem full_annihilates (x : OneParticle) : fullAnnihilation x vacuum = 0 := by
+  have h : Tendsto (fun n => cutA n x vacuum) atTop (𝓝 (fullAnnihilation x vacuum)) :=
+    ((ContinuousLinearMap.apply ℂ Fock vacuum).continuous.continuousAt.tendsto).comp (full_annihilation_limit x)
+  have he : (fun n : ℕ => cutA n x vacuum) = fun _ => (0 : Fock) := by
+    funext n
+    exact finite_annihilates (Finset.range n) x
+  rw [he] at h
+  exact tendsto_nhds_unique h tendsto_const_nhds
+
+def omega : FockOp →ₗ[ℂ] ℂ := vectorState vacuum
+
+theorem omega_one : omega 1 = 1 := vectorState_one vacuum vacuum_norm
+
+theorem omega_positive (a : FockOp) : 0 ≤ (omega (star a * a)).re := vectorState_positive vacuum a
+
+theorem omega_bound (a : FockOp) : ‖omega a‖ ≤ ‖a‖ := FHTN2StateBound.unit_vector_bound vacuum vacuum_norm a
+
+theorem omega_right_A (a : FockOp) (x : OneParticle) : omega (a * fullAnnihilation x) = 0 := by
+  change inner ℂ vacuum (a (fullAnnihilation x vacuum)) = 0
+  rw [full_annihilates, map_zero, inner_zero_right]
+
+theorem omega_left_C (a : FockOp) (x : OneParticle) : omega (fullCreation x * a) = 0 := by
+  change inner ℂ vacuum (fullCreation x (a vacuum)) = 0
+  have h := full_inner_adjoint x (a vacuum) vacuum
+  rw [full_annihilates, inner_zero_right] at h
+  rw [← inner_conj_symm, h]
+  simp
+
+theorem omega_AC (x y : OneParticle) : omega (fullAnnihilation x * fullCreation y) = inner ℂ x y := by
+  have h := congrArg omega (full_mixed_CAR x y)
+  rw [map_add, omega_left_C, add_zero, map_smul, omega_one, smul_eq_mul, mul_one] at h
+  exact h
+
+theorem omega_CA (x y : OneParticle) : omega (fullCreation x * fullAnnihilation y) = 0 := omega_left_C _ _
+
+theorem omega_CC (x y : OneParticle) : omega (fullCreation x * fullCreation y) = 0 := omega_left_C _ _
+
+theorem omega_AA (x y : OneParticle) : omega (fullAnnihilation x * fullAnnihilation y) = 0 := omega_right_A _ _
+
+theorem creation_gram (x y : OneParticle) : inner ℂ (fullCreation x vacuum) (fullCreation y vacuum) = inner ℂ x y := by
+  rw [full_inner_adjoint]
+  exact omega_AC x y
+
+theorem creation_vacuum_norm (x : OneParticle) : ‖fullCreation x vacuum‖ = ‖x‖ := by
+  have h := congrArg (RCLike.re : ℂ → ℝ) (creation_gram x x)
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ), ← norm_sq_eq_re_inner (𝕜 := ℂ)] at h
+  nlinarith [norm_nonneg (fullCreation x vacuum), norm_nonneg x]
+
+section Polarized
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable {P : E →L[ℂ] E} (B : Coordinates P)
+variable (hi : ∀ f, P (P f) = P f) (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+theorem creation_vacuum (f : E) : creation B f vacuum = fullCreation (B.particle f) vacuum := by
+  change fullCreation (B.particle f) vacuum + fullAnnihilation (B.hole f) vacuum = _
+  rw [full_annihilates, add_zero]
+
+theorem annihilation_vacuum (f : E) : annihilation B f vacuum = fullCreation (B.hole f) vacuum := by
+  change fullAnnihilation (B.particle f) vacuum + fullCreation (B.hole f) vacuum = _
+  rw [full_annihilates, zero_add]
+
+theorem polarized_creation_norm (f : E) : ‖creation B f vacuum‖ = ‖P f‖ := by
+  rw [creation_vacuum, creation_vacuum_norm, particle_norm]
+
+theorem polarized_annihilation_norm (f : E) : ‖annihilation B f vacuum‖ = ‖f-P f‖ := by
+  rw [annihilation_vacuum, creation_vacuum_norm, hole_norm]
+
+theorem polarized_omega_AC (f g : E) : omega (annihilation B f * creation B g) = inner ℂ (P f) (P g) := by
+  unfold annihilation creation
+  rw [add_mul, mul_add, mul_add, map_add, map_add, map_add, omega_AC, omega_AA, omega_CC, omega_CA,
+    add_zero, add_zero, add_zero, B.particle_inner]
+
+theorem polarized_omega_CA (f g : E) : omega (creation B f * annihilation B g) = inner ℂ (g-P g) (f-P f) := by
+  unfold annihilation creation
+  rw [add_mul, mul_add, mul_add, map_add, map_add, map_add, omega_CA, omega_CC, omega_AA, omega_AC,
+    add_zero, zero_add, zero_add, B.hole_inner]
+
+theorem polarized_omega_CC (f g : E) : omega (creation B f * creation B g) = 0 := by
+  unfold creation
+  simp only [add_mul, mul_add, map_add, omega_CC, omega_CA, omega_AC, omega_AA, B.cross_hp, add_zero]
+
+theorem polarized_omega_AA (f g : E) : omega (annihilation B f * annihilation B g) = 0 := by
+  unfold annihilation
+  simp only [add_mul, mul_add, map_add, omega_CC, omega_CA, omega_AC, omega_AA, B.cross_ph, add_zero]
+
+def algebraicState : FHTN2CAR.CAR E →ₗ[ℂ] ℂ := omega.comp (rep B hi hs).toLinearMap
+
+theorem algebraic_one : algebraicState B hi hs 1 = 1 := by
+  change omega (rep B hi hs 1) = 1
+  rw [map_one, omega_one]
+
+theorem algebraic_AC (f g : E) : algebraicState B hi hs (FHTN2CAR.annihilate E f * FHTN2CAR.create E g) = FHTN2Forms.form P f g := by
+  change omega (rep B hi hs _) = _
+  rw [map_mul, rep_annihilate, rep_create, polarized_omega_AC, ← FHTN2Forms.form_gram P hi hs]
+
+theorem algebraic_CC (f g : E) : algebraicState B hi hs (FHTN2CAR.create E f * FHTN2CAR.create E g) = 0 := by
+  change omega (rep B hi hs _) = _
+  rw [map_mul, rep_create, rep_create, polarized_omega_CC]
+
+theorem algebraic_AA (f g : E) : algebraicState B hi hs (FHTN2CAR.annihilate E f * FHTN2CAR.annihilate E g) = 0 := by
+  change omega (rep B hi hs _) = _
+  rw [map_mul, rep_annihilate, rep_annihilate, polarized_omega_AA]
+
+def state : completed (representation B hi hs) →ₗ[ℂ] ℂ := completedState (representation B hi hs) vacuum
+
+theorem state_one : state B hi hs 1 = 1 := completedState_one _ vacuum vacuum_norm
+
+theorem state_positive (a : completed (representation B hi hs)) : 0 ≤ (state B hi hs (star a * a)).re := completedState_positive _ vacuum a
+
+theorem state_bound (a : completed (representation B hi hs)) : ‖state B hi hs a‖ ≤ ‖a‖ := omega_bound a.1
+
+def represented (a : FHTN2CAR.CAR E) : completed (representation B hi hs) := ⟨rep B hi hs a, image_mem B hi hs a⟩
+
+theorem state_represented (a : FHTN2CAR.CAR E) : state B hi hs (represented B hi hs a) = algebraicState B hi hs a := rfl
+
+theorem state_AC (f g : E) : state B hi hs (represented B hi hs (FHTN2CAR.annihilate E f * FHTN2CAR.create E g)) = FHTN2Forms.form P f g := by
+  rw [state_represented, algebraic_AC]
+
+end Polarized
+end FHTN2HilbertVacuum
+
+#print axioms FHTN2HilbertVacuum.vacuum_apply
+#print axioms FHTN2HilbertVacuum.vacuum_empty
+#print axioms FHTN2HilbertVacuum.vacuum_nonempty
+#print axioms FHTN2HilbertVacuum.vacuum_inner
+#print axioms FHTN2HilbertVacuum.vacuum_norm
+#print axioms FHTN2HilbertVacuum.mode_annihilates
+#print axioms FHTN2HilbertVacuum.bounded_annihilates
+#print axioms FHTN2HilbertVacuum.finite_annihilates
+#print axioms FHTN2HilbertVacuum.full_annihilates
+#print axioms FHTN2HilbertVacuum.omega_one
+#print axioms FHTN2HilbertVacuum.omega_positive
+#print axioms FHTN2HilbertVacuum.omega_bound
+#print axioms FHTN2HilbertVacuum.omega_right_A
+#print axioms FHTN2HilbertVacuum.omega_left_C
+#print axioms FHTN2HilbertVacuum.omega_AC
+#print axioms FHTN2HilbertVacuum.omega_CA
+#print axioms FHTN2HilbertVacuum.omega_CC
+#print axioms FHTN2HilbertVacuum.omega_AA
+#print axioms FHTN2HilbertVacuum.creation_gram
+#print axioms FHTN2HilbertVacuum.creation_vacuum_norm
+#print axioms FHTN2HilbertVacuum.creation_vacuum
+#print axioms FHTN2HilbertVacuum.annihilation_vacuum
+#print axioms FHTN2HilbertVacuum.polarized_creation_norm
+#print axioms FHTN2HilbertVacuum.polarized_annihilation_norm
+#print axioms FHTN2HilbertVacuum.polarized_omega_AC
+#print axioms FHTN2HilbertVacuum.polarized_omega_CA
+#print axioms FHTN2HilbertVacuum.polarized_omega_CC
+#print axioms FHTN2HilbertVacuum.polarized_omega_AA
+#print axioms FHTN2HilbertVacuum.algebraic_one
+#print axioms FHTN2HilbertVacuum.algebraic_AC
+#print axioms FHTN2HilbertVacuum.algebraic_CC
+#print axioms FHTN2HilbertVacuum.algebraic_AA
+#print axioms FHTN2HilbertVacuum.state_one
+#print axioms FHTN2HilbertVacuum.state_positive
+#print axioms FHTN2HilbertVacuum.state_bound
+#print axioms FHTN2HilbertVacuum.state_represented
+#print axioms FHTN2HilbertVacuum.state_AC
+
+/-! Countable coordinate realization by zero extension and a pair of disjoint
+    embeddings, followed by the bounded-operator Wick recursion. -/
+namespace FHTN2BasisRealization
+open FHTN2Occupation FHTN2HilbertPolarization
+open scoped ComplexConjugate
+variable {ι : Type*}
+abbrev Seq (ι : Type*) := lp (fun _ : ι => ℂ) 2
+
+def pad (e : ι → ℕ) (x : ι → ℂ) (n : ℕ) : ℂ :=
+  if h : n ∈ Set.range e then x (Classical.choose h) else 0
+
+theorem pad_at (e : ι → ℕ) (he : Function.Injective e) (x : ι → ℂ) (i : ι) :
+    pad e x (e i) = x i := by
+  unfold pad
+  split
+  next h => rw [he (Classical.choose_spec h)]
+  next h => exact (h ⟨i,rfl⟩).elim
+
+theorem pad_off (e : ι → ℕ) (x : ι → ℂ) (n : ℕ) (h : n ∉ Set.range e) : pad e x n = 0 := by
+  simp [pad,h]
+
+theorem pad_summable (e : ι → ℕ) (he : Function.Injective e) (x : Seq ι) :
+    Summable (fun n => ‖pad e x n‖ ^ 2) := by
+  apply (he.summable_iff (fun n hn => by simp [pad_off e x n hn])).mp
+  have hx : Summable (fun i : ι => ‖x i‖ ^ 2) := by simpa [Memℓp] using lp.memℓp x
+  simpa only [Function.comp_def, pad_at e he] using hx
+
+def extendSeq (e : ι → ℕ) (he : Function.Injective e) (x : Seq ι) : OneParticle :=
+  ⟨pad e x, by change Memℓp (pad e x) 2; simpa [Memℓp] using pad_summable e he x⟩
+
+theorem extend_at (e : ι → ℕ) (he : Function.Injective e) (x : Seq ι) (i : ι) :
+    extendSeq e he x (e i) = x i := pad_at e he x i
+
+theorem extend_off (e : ι → ℕ) (he : Function.Injective e) (x : Seq ι) (n : ℕ) (h : n ∉ Set.range e) :
+    extendSeq e he x n = 0 := pad_off e x n h
+
+theorem extend_add (e : ι → ℕ) (he : Function.Injective e) (x y : Seq ι) :
+    extendSeq e he (x+y) = extendSeq e he x + extendSeq e he y := by
+  apply lp.ext; funext n
+  by_cases h : n ∈ Set.range e
+  · obtain ⟨i,rfl⟩ := h
+    change extendSeq e he (x+y) (e i) = extendSeq e he x (e i) + extendSeq e he y (e i)
+    rw [extend_at, extend_at, extend_at]; rfl
+  · change extendSeq e he (x+y) n = extendSeq e he x n + extendSeq e he y n
+    rw [extend_off e he _ n h, extend_off e he _ n h, extend_off e he _ n h, add_zero]
+
+theorem extend_smul (e : ι → ℕ) (he : Function.Injective e) (z : ℂ) (x : Seq ι) :
+    extendSeq e he (z • x) = z • extendSeq e he x := by
+  apply lp.ext; funext n
+  by_cases h : n ∈ Set.range e
+  · obtain ⟨i,rfl⟩ := h
+    change extendSeq e he (z • x) (e i) = z * extendSeq e he x (e i)
+    rw [extend_at, extend_at]; rfl
+  · change extendSeq e he (z • x) n = z * extendSeq e he x n
+    rw [extend_off e he _ n h, extend_off e he _ n h, mul_zero]
+
+theorem extend_inner (e : ι → ℕ) (he : Function.Injective e) (x y : Seq ι) :
+    inner ℂ (extendSeq e he x) (extendSeq e he y) = inner ℂ x y := by
+  rw [lp.inner_eq_tsum, lp.inner_eq_tsum]
+  let F : ℕ → ℂ := fun n => inner ℂ (extendSeq e he x n) (extendSeq e he y n)
+  have hs : Function.support F ⊆ Set.range e := by
+    intro n hn
+    by_contra h
+    exact hn (by simp [F, extend_off e he x n h])
+  change (∑' n, F n) = _
+  rw [← he.tsum_eq hs]
+  apply tsum_congr
+  intro i
+  simp only [F, extend_at]
+
+theorem extend_cross {κ : Type*} (e : ι → ℕ) (d : κ → ℕ) (he : Function.Injective e)
+    (hd : Function.Injective d) (h : ∀ i j, e i ≠ d j) (x : Seq ι) (y : Seq κ) :
+    inner ℂ (extendSeq e he x) (extendSeq d hd y) = 0 := by
+  rw [lp.inner_eq_tsum]
+  have hz : (fun n : ℕ => inner ℂ (extendSeq e he x n) (extendSeq d hd y n)) = fun _ => 0 := by
+    funext n
+    by_cases hn : n ∈ Set.range e
+    · obtain ⟨i,rfl⟩ := hn
+      have hn' : e i ∉ Set.range d := by rintro ⟨j,hj⟩; exact h i j hj.symm
+      rw [extend_off d hd y _ hn', inner_zero_right]
+    · rw [extend_off e he x _ hn, inner_zero_left]
+  rw [hz, tsum_zero]
+
+theorem conjugate_inner (x y : Seq ι) : inner ℂ (star x) (star y) = inner ℂ y x := by
+  rw [lp.inner_eq_tsum, lp.inner_eq_tsum]
+  apply tsum_congr; intro i
+  change inner ℂ (star (x i)) (star (y i)) = inner ℂ (y i) (x i)
+  simp [Complex.inner_def, mul_comm]
+
+section Basis
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable (P : E →L[ℂ] E) (b : HilbertBasis ι ℂ E) (e : ι → ℕ) (he : Function.Injective e)
+
+def evenCode (i : ι) : ℕ := 2 * e i
+def oddCode (i : ι) : ℕ := 2 * e i + 1
+
+theorem even_injective : Function.Injective (evenCode e) := by
+  intro i j h; apply he; unfold evenCode at h; omega
+
+theorem odd_injective : Function.Injective (oddCode e) := by
+  intro i j h; apply he; unfold oddCode at h; omega
+
+theorem even_odd (i j : ι) : evenCode e i ≠ oddCode e j := by
+  unfold evenCode oddCode; omega
+
+def basisParticle (f : E) : OneParticle := extendSeq (evenCode e) (even_injective e he) (b.repr (P f))
+def basisHole (f : E) : OneParticle := extendSeq (oddCode e) (odd_injective e he) (star (b.repr (f-P f)))
+
+theorem basis_particle_add (f g : E) : basisParticle P b e he (f+g) = basisParticle P b e he f + basisParticle P b e he g := by
+  simp only [basisParticle, map_add, extend_add]
+
+theorem basis_particle_smul (z : ℂ) (f : E) : basisParticle P b e he (z • f) = z • basisParticle P b e he f := by
+  simp only [basisParticle, map_smul, extend_smul]
+
+theorem basis_hole_add (f g : E) : basisHole P b e he (f+g) = basisHole P b e he f + basisHole P b e he g := by
+  have h : f+g-P (f+g) = (f-P f)+(g-P g) := by rw [map_add]; abel
+  rw [basisHole, h, map_add, star_add, extend_add]; rfl
+
+theorem basis_hole_smul (z : ℂ) (f : E) : basisHole P b e he (z • f) = star z • basisHole P b e he f := by
+  have h : z • f - P (z • f) = z • (f-P f) := by rw [map_smul, smul_sub]
+  rw [basisHole, h, map_smul, star_smul, extend_smul]; rfl
+
+theorem basis_particle_inner (f g : E) : inner ℂ (basisParticle P b e he f) (basisParticle P b e he g) = inner ℂ (P f) (P g) := by
+  rw [basisParticle, basisParticle, extend_inner]
+  exact b.repr.inner_map_map _ _
+
+theorem basis_hole_inner (f g : E) : inner ℂ (basisHole P b e he f) (basisHole P b e he g) = inner ℂ (g-P g) (f-P f) := by
+  rw [basisHole, basisHole, extend_inner, conjugate_inner]
+  exact b.repr.inner_map_map _ _
+
+theorem basis_cross (f g : E) : inner ℂ (basisParticle P b e he f) (basisHole P b e he g) = 0 :=
+  extend_cross _ _ _ _ (even_odd e) _ _
+
+theorem basis_cross_reverse (f g : E) : inner ℂ (basisHole P b e he f) (basisParticle P b e he g) = 0 := by
+  rw [← inner_conj_symm, basis_cross]; simp
+
+def basisCoordinates : Coordinates P where
+  particle := basisParticle P b e he
+  hole := basisHole P b e he
+  particle_add := basis_particle_add P b e he
+  hole_add := basis_hole_add P b e he
+  particle_smul := basis_particle_smul P b e he
+  hole_smul := basis_hole_smul P b e he
+  particle_inner := basis_particle_inner P b e he
+  hole_inner := basis_hole_inner P b e he
+  cross_ph := basis_cross P b e he
+  cross_hp := basis_cross_reverse P b e he
+
+theorem coordinates_of_countable_basis [Countable ι] : Nonempty (Coordinates P) := by
+  obtain ⟨e,he⟩ := (show ∃ e : ι → ℕ, Function.Injective e from Countable.exists_injective_nat ι)
+  exact ⟨basisCoordinates P b e he⟩
+
+end Basis
+end FHTN2BasisRealization
+
+namespace FHTN2BoundedWick
+open FHTN2Occupation FHTN2HilbertVacuum
+open scoped ComplexConjugate
+abbrev Field := OneParticle × OneParticle
+
+def field (b : Field) : FockOp := fullCreation b.1 + fullAnnihilation b.2
+
+def word : List Field → FockOp
+  | [] => 1
+  | b::bs => field b * word bs
+
+def expect (xs : List Field) : ℂ := omega (word xs)
+
+theorem word_append (xs ys : List Field) : word (xs++ys) = word xs * word ys := by
+  induction xs with
+  | nil => simp [word]
+  | cons x xs ih => simp only [List.cons_append,word,ih,mul_assoc]
+
+theorem expect_nil : expect [] = 1 := omega_one
+
+theorem left_creation_zero (x : OneParticle) (a : FockOp) : omega (fullCreation x * a) = 0 := omega_left_C a x
+
+theorem contraction_step (x : OneParticle) (b : Field) :
+    fullAnnihilation x * field b = inner ℂ x b.1 • (1 : FockOp) - field b * fullAnnihilation x := by
+  apply eq_sub_of_add_eq
+  unfold field
+  calc
+    _ = (fullAnnihilation x * fullCreation b.1 + fullCreation b.1 * fullAnnihilation x) +
+      (fullAnnihilation x * fullAnnihilation b.2 + fullAnnihilation b.2 * fullAnnihilation x) := by noncomm_ring
+    _ = _ := by rw [full_mixed_CAR,full_annihilation_CAR,add_zero]
+
+def pairFold (x : OneParticle) (pre : List Field) : List Field → ℂ
+  | [] => 0
+  | b::bs => inner ℂ x b.1 * expect (pre++bs) - pairFold x (pre++[b]) bs
+
+theorem contraction_fold (x : OneParticle) (pre xs : List Field) :
+    omega (word pre * fullAnnihilation x * word xs) = pairFold x pre xs := by
+  induction xs generalizing pre with
+  | nil => simp only [word, mul_one, pairFold]; exact omega_right_A _ _
+  | cons b bs ih =>
+    have h : word pre * fullAnnihilation x * word (b::bs) =
+        inner ℂ x b.1 • (word pre * word bs) - (word (pre++[b]) * fullAnnihilation x * word bs) := by
+      calc
+        _ = word pre * (fullAnnihilation x * field b) * word bs := by simp only [word, mul_assoc]
+        _ = _ := by
+          rw [contraction_step, mul_sub, sub_mul, mul_smul_comm, smul_mul_assoc, mul_one, word_append]
+          simp only [word, mul_one, mul_assoc]
+    rw [h, map_sub, map_smul, smul_eq_mul, ← word_append, ih]
+    rfl
+
+theorem wick_recursion (b : Field) (xs : List Field) : expect (b::xs) = pairFold b.2 [] xs := by
+  change omega ((fullCreation b.1 + fullAnnihilation b.2) * word xs) = _
+  rw [add_mul, map_add, omega_left_C, zero_add]
+  simpa only [word, one_mul] using contraction_fold b.2 [] xs
+
+theorem expect_single (b : Field) : expect [b] = 0 := by rw [wick_recursion]; rfl
+
+theorem expect_pair (a b : Field) : expect [a,b] = inner ℂ a.2 b.1 := by
+  rw [wick_recursion]; simp [pairFold, expect_nil]
+
+theorem expect_triple (a b c : Field) : expect [a,b,c] = 0 := by
+  rw [wick_recursion]; simp [pairFold,expect_single]
+
+theorem expect_four (a b c d : Field) : expect [a,b,c,d] =
+    inner ℂ a.2 b.1 * inner ℂ c.2 d.1 - inner ℂ a.2 c.1 * inner ℂ b.2 d.1 + inner ℂ a.2 d.1 * inner ℂ b.2 c.1 := by
+  rw [wick_recursion]; simp [pairFold,expect_pair]; ring
+
+section Physical
+open FHTN2HilbertPolarization
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable {P : E →L[ℂ] E} (B : Coordinates P)
+variable (hi : ∀ f, P (P f) = P f) (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+def generator : E ⊕ E → Field
+  | Sum.inl f => (B.particle f, B.hole f)
+  | Sum.inr f => (B.hole f, B.particle f)
+
+theorem generator_rep (b : E ⊕ E) : rep B hi hs (FHTN2Wick.carGenerator b) = field (generator B b) := by
+  cases b with
+  | inl f => exact rep_create B hi hs f
+  | inr f => rw [FHTN2Wick.carGenerator, rep_annihilate]; exact add_comm _ _
+
+theorem word_rep (xs : List (E ⊕ E)) : rep B hi hs (FHTN2Wick.carWord xs) = word (xs.map (generator B)) := by
+  induction xs with
+  | nil => exact map_one _
+  | cons b bs ih => simp only [FHTN2Wick.carWord,map_mul,List.map_cons,word,generator_rep B hi hs,ih]
+
+theorem state_word (xs : List (E ⊕ E)) : algebraicState B hi hs (FHTN2Wick.carWord xs) = expect (xs.map (generator B)) := by
+  change omega (rep B hi hs (FHTN2Wick.carWord xs)) = _
+  rw [word_rep]; rfl
+
+theorem state_wick (b : E ⊕ E) (xs : List (E ⊕ E)) :
+    algebraicState B hi hs (FHTN2Wick.carWord (b::xs)) = pairFold (generator B b).2 [] (xs.map (generator B)) := by
+  rw [state_word,List.map_cons,wick_recursion]
+
+end Physical
+end FHTN2BoundedWick
+
+namespace FHTN2PhysicalBasis
+open FHTN2BasisRealization FHTN2HilbertPolarization FHTN2HilbertVacuum
+open FHTN2Fourier FHTLCompletion FHTN2CAR
+open MeasureTheory
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+
+theorem basis_separation {ι : Type*} (b : HilbertBasis ι ℂ E) (i j : ι) (h : i ≠ j) :
+    1 ≤ dist (b i) (b j) := by
+  have hi : inner ℂ (b i) (b i - b j) = 1 := by
+    rw [inner_sub_right, b.orthonormal.inner_eq_zero h, inner_self_eq_norm_sq_to_K, b.orthonormal.norm_eq_one, sub_zero]
+    norm_num
+  have hn := norm_inner_le_norm (b i) (b i - b j)
+  rw [hi, norm_one, b.orthonormal.norm_eq_one, one_mul] at hn
+  simpa only [dist_eq_norm] using hn
+
+theorem basis_countable {ι : Type*} [TopologicalSpace.SeparableSpace E] (b : HilbertBasis ι ℂ E) : Countable ι := by
+  classical
+  let d : ℕ → E := TopologicalSpace.denseSeq E
+  have hd : DenseRange d := TopologicalSpace.denseRange_denseSeq E
+  have h : ∀ i : ι, ∃ n : ℕ, dist (b i) (d n) < (1/3 : ℝ) := fun i =>
+    Metric.denseRange_iff.mp hd (b i) (1/3) (by norm_num)
+  choose c hc using h
+  refine ⟨c, ?_⟩
+  intro i j hij
+  by_contra hn
+  have h1 := basis_separation b i j hn
+  have h2 := dist_triangle (b i) (d (c i)) (b j)
+  have h3 := hc i
+  have h4 := hc j
+  rw [← hij] at h4
+  rw [dist_comm (d (c i)) (b j)] at h2
+  linarith
+
+theorem coordinates_exist [CompleteSpace E] [TopologicalSpace.SeparableSpace E]
+    (P : E →L[ℂ] E) : Nonempty (Coordinates P) := by
+  obtain ⟨w,b,_⟩ := exists_hilbertBasis ℂ E
+  letI : Countable w := basis_countable b
+  exact coordinates_of_countable_basis P b
+
+-- The following two instances are checked in CI rather than assumed as premises.
+theorem continuum_separable : TopologicalSpace.SeparableSpace HC := by
+  infer_instance
+
+theorem torus_separable : TopologicalSpace.SeparableSpace HT := by
+  infer_instance
+
+def continuumCoordinates {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : Coordinates (spatialP G) := by
+  letI : TopologicalSpace.SeparableSpace HC := continuum_separable
+  exact Classical.choice (coordinates_exist (spatialP G))
+
+def torusCoordinates {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : FHTN2Dynamics.Shift) (l : ℝ) : Coordinates (torusSpatialP G θ l) := by
+  letI : TopologicalSpace.SeparableSpace HT := torus_separable
+  exact Classical.choice (coordinates_exist (torusSpatialP G θ l))
+
+section Physical
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+def continuumState := state (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G)
+def torusState (θ : FHTN2Dynamics.Shift) (l : ℝ) := state (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l)
+
+theorem continuum_state_one : continuumState G 1 = 1 := state_one _ _ _
+theorem torus_state_one (θ : FHTN2Dynamics.Shift) (l : ℝ) : torusState G θ l 1 = 1 := state_one _ _ _
+
+theorem continuum_state_positive (a : FHTN2BoundedCAR.completed (representation (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G))) :
+    0 ≤ (continuumState G (star a * a)).re := state_positive _ _ _ a
+
+theorem torus_state_positive (θ : FHTN2Dynamics.Shift) (l : ℝ)
+    (a : FHTN2BoundedCAR.completed (representation (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l))) :
+    0 ≤ (torusState G θ l (star a * a)).re := state_positive _ _ _ a
+
+theorem continuum_state_bound (a : FHTN2BoundedCAR.completed (representation (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G))) :
+    ‖continuumState G a‖ ≤ ‖a‖ := state_bound _ _ _ a
+
+theorem torus_state_bound (θ : FHTN2Dynamics.Shift) (l : ℝ)
+    (a : FHTN2BoundedCAR.completed (representation (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l))) :
+    ‖torusState G θ l a‖ ≤ ‖a‖ := state_bound _ _ _ a
+
+theorem continuum_state_two_point (t s : ℝ) (f g : HC) :
+    algebraicState (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G)
+      (annihilate HC (spatialU G 0 t f) * create HC (spatialU G 0 s g)) = FHTN2Quantum.twoPoint G t s f g := by
+  rw [algebraic_AC, FHTN2Quantum.two_point_gram]
+  exact FHTN2Forms.form_gram _ (spatial_P_projection G) (spatial_P_symmetric G) _ _
+
+theorem torus_state_two_point (θ : FHTN2Dynamics.Shift) (l t s : ℝ) (f g : HT) :
+    algebraicState (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l)
+      (annihilate HT (torusSpatialU G θ l 0 t f) * create HT (torusSpatialU G θ l 0 s g)) = FHTN2Quantum.torusTwoPoint G θ l t s f g := by
+  rw [algebraic_AC, FHTN2Quantum.torus_two_point_gram]
+  exact FHTN2Forms.form_gram _ (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) _ _
+
+theorem continuum_state_periodic (t s : ℝ) (f g : HC) :
+    algebraicState (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G)
+      (annihilate HC (spatialU G 0 (t+T) f) * create HC (spatialU G 0 (s+T) g)) =
+    algebraicState (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G)
+      (annihilate HC (spatialU G 0 t f) * create HC (spatialU G 0 s g)) := by
+  rw [continuum_state_two_point, continuum_state_two_point, FHTN2Quantum.two_point_periodic]
+
+theorem torus_state_periodic (θ : FHTN2Dynamics.Shift) (l t s : ℝ) (f g : HT) :
+    algebraicState (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l)
+      (annihilate HT (torusSpatialU G θ l 0 (t+T) f) * create HT (torusSpatialU G θ l 0 (s+T) g)) =
+    algebraicState (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l)
+      (annihilate HT (torusSpatialU G θ l 0 t f) * create HT (torusSpatialU G θ l 0 s g)) := by
+  rw [torus_state_two_point, torus_state_two_point, FHTN2Quantum.torus_two_point_periodic]
+
+end Physical
+end FHTN2PhysicalBasis
+
+#print axioms FHTN2BasisRealization.pad_at
+#print axioms FHTN2BasisRealization.pad_off
+#print axioms FHTN2BasisRealization.pad_summable
+#print axioms FHTN2BasisRealization.extend_at
+#print axioms FHTN2BasisRealization.extend_off
+#print axioms FHTN2BasisRealization.extend_add
+#print axioms FHTN2BasisRealization.extend_smul
+#print axioms FHTN2BasisRealization.extend_inner
+#print axioms FHTN2BasisRealization.extend_cross
+#print axioms FHTN2BasisRealization.conjugate_inner
+#print axioms FHTN2BasisRealization.even_injective
+#print axioms FHTN2BasisRealization.odd_injective
+#print axioms FHTN2BasisRealization.even_odd
+#print axioms FHTN2BasisRealization.basis_particle_add
+#print axioms FHTN2BasisRealization.basis_particle_smul
+#print axioms FHTN2BasisRealization.basis_hole_add
+#print axioms FHTN2BasisRealization.basis_hole_smul
+#print axioms FHTN2BasisRealization.basis_particle_inner
+#print axioms FHTN2BasisRealization.basis_hole_inner
+#print axioms FHTN2BasisRealization.basis_cross
+#print axioms FHTN2BasisRealization.basis_cross_reverse
+#print axioms FHTN2BasisRealization.basisCoordinates
+#print axioms FHTN2BasisRealization.coordinates_of_countable_basis
+#print axioms FHTN2BoundedWick.word_append
+#print axioms FHTN2BoundedWick.expect_nil
+#print axioms FHTN2BoundedWick.left_creation_zero
+#print axioms FHTN2BoundedWick.contraction_step
+#print axioms FHTN2BoundedWick.contraction_fold
+#print axioms FHTN2BoundedWick.wick_recursion
+#print axioms FHTN2BoundedWick.expect_single
+#print axioms FHTN2BoundedWick.expect_pair
+#print axioms FHTN2BoundedWick.expect_triple
+#print axioms FHTN2BoundedWick.expect_four
+#print axioms FHTN2BoundedWick.generator_rep
+#print axioms FHTN2BoundedWick.word_rep
+#print axioms FHTN2BoundedWick.state_word
+#print axioms FHTN2BoundedWick.state_wick
+#print axioms FHTN2PhysicalBasis.basis_separation
+#print axioms FHTN2PhysicalBasis.basis_countable
+#print axioms FHTN2PhysicalBasis.coordinates_exist
+#print axioms FHTN2PhysicalBasis.continuum_separable
+#print axioms FHTN2PhysicalBasis.torus_separable
+#print axioms FHTN2PhysicalBasis.continuumCoordinates
+#print axioms FHTN2PhysicalBasis.torusCoordinates
+#print axioms FHTN2PhysicalBasis.continuumState
+#print axioms FHTN2PhysicalBasis.torusState
+#print axioms FHTN2PhysicalBasis.continuum_state_one
+#print axioms FHTN2PhysicalBasis.torus_state_one
+#print axioms FHTN2PhysicalBasis.continuum_state_positive
+#print axioms FHTN2PhysicalBasis.torus_state_positive
+#print axioms FHTN2PhysicalBasis.continuum_state_bound
+#print axioms FHTN2PhysicalBasis.torus_state_bound
+#print axioms FHTN2PhysicalBasis.continuum_state_two_point
+#print axioms FHTN2PhysicalBasis.torus_state_two_point
+#print axioms FHTN2PhysicalBasis.continuum_state_periodic
+#print axioms FHTN2PhysicalBasis.torus_state_periodic
