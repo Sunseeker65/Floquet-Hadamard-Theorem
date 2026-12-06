@@ -20464,7 +20464,7 @@ theorem midpoint_dominated_left (φ ψ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positi
   have hn := hp a
   have he : ((φ (star a*a) + ψ (star a*a))/2).re = ((φ (star a*a)).re + (ψ (star a*a)).re)/2 := by
     rw [div_eq_mul_inv]
-    norm_num [Complex.mul_re,Complex.add_re] <;> ring
+    norm_num [Complex.mul_re,Complex.add_re]
   rw [he] at h
   linarith
 
@@ -20590,12 +20590,7 @@ theorem polynomials_dense (a : A B hi hs) : a ∈ (polynomials B hi hs).topologi
       change ∃ y : A B hi hs, y ∈ (polynomials B hi hs).topologicalClosure ∧ y.1 = rep B hi hs x
       exact ⟨represented B hi hs x, (polynomials B hi hs).le_topologicalClosure (represented_mem_span B hi hs x),rfl⟩
     unfold generated
-    first
-    | exact StarAlgebra.adjoin_le hgen
-    | exact StarAlgebra.adjoin_le_iff.mpr hgen
-    | exact StarAlgebra.adjoin_le_iff.2 hgen
-    | exact (StarAlgebra.gc ℂ).le_iff_le.mpr hgen
-    | exact?
+    exact StarAlgebra.adjoin_le hgen
   have hm : completed (representation B hi hs) ≤ S := StarSubalgebra.topologicalClosure_minimal hg hc
   have ha := hm a.2
   change ∃ y : A B hi hs, y ∈ (polynomials B hi hs).topologicalClosure ∧ y.1 = a.1 at ha
@@ -20862,3 +20857,450 @@ end FHTN2PureClosure
 #print axioms FHTN2PureClosure.torus_monodromy_commutes
 #print axioms FHTN2PureClosure.continuum_all_correlations_periodic
 #print axioms FHTN2PureClosure.torus_all_correlations_periodic
+
+
+/-! N2F/N3: genuine tempered distributions and their physical Fourier
+    slices. The joint time-position kernel theorem and the reference
+    Hadamard wavefront computation are distinct from these results. -/
+namespace FHTN3Distribution
+open MeasureTheory Filter Topology
+open scoped ENNReal FourierTransform
+
+theorem bounded_memLp {X : Type*} [MeasurableSpace X]
+    {F : Type*} [NormedAddCommGroup F] (μ : Measure X)
+    (a : X → F) (ha : AEStronglyMeasurable a μ) (C : ℝ)
+    (hb : ∀ x, ‖a x‖ ≤ C) : MemLp a ⊤ μ :=
+  memLp_top_of_bound ha C (Eventually.of_forall hb)
+
+section Regular
+variable {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+  [MeasurableSpace X] [BorelSpace X]
+variable {F : Type*} [NormedAddCommGroup F] [NormedSpace ℂ F] [CompleteSpace F]
+variable (μ : Measure X) [μ.HasTemperateGrowth]
+
+-- The distribution is the Mathlib continuous functional, not a formal symbol.
+def regular (a : X → F) (ha : MemLp a ⊤ μ) : TemperedDistribution X F :=
+  (ha.toLp a).toTemperedDistribution
+
+theorem regular_apply (a : X → F) (ha : MemLp a ⊤ μ) (f : SchwartzMap X ℂ) :
+    regular μ a ha f = ∫ x, f x • a x ∂μ := by
+  rw [regular,Lp.toTemperedDistribution_apply]
+  apply integral_congr_ae
+  filter_upwards [ha.coeFn_toLp] with x hx
+  rw [hx]
+
+theorem regular_congr (a b : X → F) (ha : MemLp a ⊤ μ) (hb : MemLp b ⊤ μ)
+    (h : a =ᵐ[μ] b) : regular μ a ha = regular μ b hb := by
+  ext f
+  rw [regular_apply,regular_apply]
+  apply integral_congr_ae
+  filter_upwards [h] with x hx
+  rw [hx]
+
+-- A bounded density can be integrated against every Schwartz test.
+-- The integral is absolutely convergent even for a merely measurable density.
+omit [CompleteSpace F] in
+theorem bounded_integrable [SecondCountableTopology X] (a : X → F)
+    (ha : AEStronglyMeasurable a μ) (C : ℝ) (hC : 0 ≤ C)
+    (hb : ∀ x, ‖a x‖ ≤ C) (f : SchwartzMap X ℂ) :
+    Integrable (fun x => f x • a x) μ := by
+  have h : Integrable (fun x => C * ‖f x‖) μ := (f.integrable (μ := μ)).norm.const_mul C
+  apply h.mono' (f.continuous.aestronglyMeasurable.smul ha)
+  apply Eventually.of_forall
+  intro x
+  rw [norm_smul]
+  calc
+    ‖f x‖ * ‖a x‖ ≤ ‖f x‖ * C := mul_le_mul_of_nonneg_left (hb x) (norm_nonneg _)
+    _ = C * ‖f x‖ := mul_comm _ _
+
+theorem regular_bound [SecondCountableTopology X] (a : X → F) (ha : MemLp a ⊤ μ)
+    (C : ℝ) (hC : 0 ≤ C) (hb : ∀ x, ‖a x‖ ≤ C) (f : SchwartzMap X ℂ) :
+    ‖regular μ a ha f‖ ≤ C * (∫ x, ‖f x‖ ∂μ) := by
+  rw [regular_apply]
+  calc
+    _ ≤ ∫ x, ‖f x • a x‖ ∂μ := norm_integral_le_integral_norm _
+    _ ≤ ∫ x, C * ‖f x‖ ∂μ := by
+      apply integral_mono (bounded_integrable μ a ha.aestronglyMeasurable C hC hb f).norm
+        ((f.integrable (μ := μ)).norm.const_mul C)
+      intro x
+      rw [norm_smul,mul_comm C]
+      exact mul_le_mul_of_nonneg_left (hb x) (norm_nonneg _)
+    _ = _ := integral_const_mul _ _
+
+theorem regular_add [SecondCountableTopology X] (a b : X → F)
+    (ha : MemLp a ⊤ μ) (hb : MemLp b ⊤ μ) (hab : MemLp (a+b) ⊤ μ)
+    (A B : ℝ) (hA : 0 ≤ A) (hB : 0 ≤ B)
+    (h₁ : ∀ x, ‖a x‖ ≤ A) (h₂ : ∀ x, ‖b x‖ ≤ B) :
+    regular μ (a+b) hab = regular μ a ha + regular μ b hb := by
+  ext f
+  change regular μ (a+b) hab f = regular μ a ha f + regular μ b hb f
+  rw [regular_apply,regular_apply,regular_apply]
+  simp only [Pi.add_apply,smul_add]
+  exact integral_add (bounded_integrable μ a ha.aestronglyMeasurable A hA h₁ f)
+    (bounded_integrable μ b hb.aestronglyMeasurable B hB h₂ f)
+
+theorem regular_sub [SecondCountableTopology X] (a b : X → F)
+    (ha : MemLp a ⊤ μ) (hb : MemLp b ⊤ μ) (hab : MemLp (a-b) ⊤ μ)
+    (A B : ℝ) (hA : 0 ≤ A) (hB : 0 ≤ B)
+    (h₁ : ∀ x, ‖a x‖ ≤ A) (h₂ : ∀ x, ‖b x‖ ≤ B) :
+    regular μ (a-b) hab = regular μ a ha - regular μ b hb := by
+  ext f
+  change regular μ (a-b) hab f = regular μ a ha f - regular μ b hb f
+  rw [regular_apply,regular_apply,regular_apply]
+  simp only [Pi.sub_apply,smul_sub]
+  exact integral_sub (bounded_integrable μ a ha.aestronglyMeasurable A hA h₁ f)
+    (bounded_integrable μ b hb.aestronglyMeasurable B hB h₂ f)
+
+end Regular
+
+section Fourier
+variable {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
+  [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X]
+variable {F : Type*} [NormedAddCommGroup F] [NormedSpace ℂ F] [CompleteSpace F]
+
+-- Fixed-time spatial separation kernels, in coordinates dual to k/(2π).
+def spatialKernel (a : X → F) (ha : MemLp a ⊤ volume) : TemperedDistribution X F :=
+  FourierTransformInv.fourierInv (regular volume a ha)
+
+theorem spatial_kernel_apply (a : X → F) (ha : MemLp a ⊤ volume) (f : SchwartzMap X ℂ) :
+    spatialKernel a ha f = ∫ k, (FourierTransformInv.fourierInv f : SchwartzMap X ℂ) k • a k := by
+  rw [spatialKernel,TemperedDistribution.fourierInv_apply,regular_apply]
+
+theorem spatial_kernel_congr (a b : X → F) (ha : MemLp a ⊤ volume) (hb : MemLp b ⊤ volume)
+    (h : a =ᵐ[volume] b) : spatialKernel a ha = spatialKernel b hb := by
+  unfold spatialKernel
+  rw [regular_congr volume a b ha hb h]
+
+theorem spatial_kernel_sub (a b : X → F) (ha : MemLp a ⊤ volume) (hb : MemLp b ⊤ volume)
+    (hab : MemLp (a-b) ⊤ volume) (A B : ℝ) (hA : 0 ≤ A) (hB : 0 ≤ B)
+    (h₁ : ∀ x, ‖a x‖ ≤ A) (h₂ : ∀ x, ‖b x‖ ≤ B) :
+    spatialKernel (a-b) hab = spatialKernel a ha - spatialKernel b hb := by
+  ext f
+  change spatialKernel (a-b) hab f = spatialKernel a ha f - spatialKernel b hb f
+  simp only [spatial_kernel_apply,Pi.sub_apply,smul_sub]
+  exact integral_sub (bounded_integrable volume a ha.aestronglyMeasurable A hA h₁ _)
+    (bounded_integrable volume b hb.aestronglyMeasurable B hB h₂ _)
+
+end Fourier
+end FHTN3Distribution
+
+namespace FHTN3PhysicalKernel
+open MeasureTheory Filter Topology FHTN2Hilbert FHTN2Dynamics FHTN2Strong FHTN2Fourier FHTLCompletion
+open scoped Matrix.Norms.L2Operator ENNReal FourierTransform
+local instance : MeasurableSpace Mode := ⊤
+local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
+local instance (priority := 2000) : MeasureSpace UnitAddCircle := instMeasureSpaceUnitAddCircle
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+-- Both densities use the very same physical Dirac propagator and the
+-- previously constructed selected and reference projectors.
+def selected (t s : ℝ) (k : V) : Mat :=
+  evolutionMatrix G t 0 k * physicalProjection G k * star (evolutionMatrix G s 0 k)
+
+def reference (t s : ℝ) (k : V) : Mat :=
+  evolutionMatrix G t 0 k * referenceMatrix G k * star (evolutionMatrix G s 0 k)
+
+theorem selected_eq (t s : ℝ) (k : V) : selected G t s k =
+    FHTNMomentum.fullCovariance G (FHTNSpacetime.pc 0 k) (FHTNSpacetime.pc 1 k)
+      (FHTNSpacetime.pc 2 k) t s := rfl
+
+theorem reference_eq (t s : ℝ) (k : V) : reference G t s k =
+    FHTNKernel.referenceCovariance G (FHTNKernel.direction k).1
+      (FHTNKernel.direction k).2.1 (FHTNKernel.direction k).2.2 ‖k‖ t s := by
+  unfold reference evolutionMatrix FHTNMomentum.fullU FHTNKernel.referenceCovariance referenceMatrix
+  simp only [FHTNState.radius_eq_norm, FHTNKernel.direction]
+
+theorem selected_measurable (t s : ℝ) : Measurable (selected G t s) := by
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  simpa only [selected_eq] using FHTNMeasure.covariance_entry_measurable G t s i j
+
+theorem reference_measurable (t s : ℝ) : Measurable (reference G t s) := by
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  simpa only [reference_eq] using FHTNMeasure.reference_entry_measurable G t s i j
+
+theorem selected_bound (t s : ℝ) (k : V) : ‖selected G t s k‖ ≤ 1 := by
+  rw [selected_eq]
+  exact FHTNMeasure.two_time_contraction G _ _ _ t s
+
+theorem reference_bound (t s : ℝ) (k : V) : ‖reference G t s k‖ ≤ 1 := by
+  unfold reference
+  calc
+    _ ≤ ‖evolutionMatrix G t 0 k * referenceMatrix G k‖ * ‖star (evolutionMatrix G s 0 k)‖ := norm_mul_le _ _
+    _ ≤ 1 * 1 := by
+      apply mul_le_mul _ _ (norm_nonneg _) (by norm_num)
+      · exact (norm_mul_le _ _).trans (by simpa using mul_le_mul (evolution_bound G t 0 k)
+          (FHTN2Dynamics.reference_bound G k) (norm_nonneg _) (by norm_num : (0:ℝ) ≤ 1))
+      · rw [norm_star]; exact evolution_bound G s 0 k
+    _ = 1 := by norm_num
+
+theorem selected_periodic (t s : ℝ) (k : V) : selected G (t+T) (s+T) k = selected G t s k := by
+  rw [selected_eq,selected_eq,FHTNMomentum.fullCovariance_periodic]
+
+theorem selected_adjoint (t s : ℝ) (k : V) : star (selected G t s k) = selected G s t k := by
+  simp only [selected,star_mul,star_star,physicalProjection_hermitian,mul_assoc]
+
+theorem reference_adjoint (t s : ℝ) (k : V) : star (reference G t s k) = reference G s t k := by
+  simp only [reference,star_mul,star_star,reference_hermitian,mul_assoc]
+
+theorem selected_time_continuous (k : V) : Continuous (fun ts : ℝ × ℝ => selected G ts.1 ts.2 k) :=
+  (((evolution_continuous_left G k 0).comp continuous_fst).mul continuous_const).mul
+    (((evolution_continuous_left G k 0).comp continuous_snd).star)
+
+theorem reference_time_continuous (k : V) : Continuous (fun ts : ℝ × ℝ => reference G ts.1 ts.2 k) :=
+  (((evolution_continuous_left G k 0).comp continuous_fst).mul continuous_const).mul
+    (((evolution_continuous_left G k 0).comp continuous_snd).star)
+
+theorem selectedLp (t s : ℝ) : MemLp (selected G t s) ⊤ (volume : Measure V) :=
+  FHTN3Distribution.bounded_memLp volume _ (selected_measurable G t s).aestronglyMeasurable 1 (selected_bound G t s)
+
+theorem referenceLp (t s : ℝ) : MemLp (reference G t s) ⊤ (volume : Measure V) :=
+  FHTN3Distribution.bounded_memLp volume _ (reference_measurable G t s).aestronglyMeasurable 1 (reference_bound G t s)
+
+def selectedKernel (t s : ℝ) : TemperedDistribution V Mat :=
+  FHTN3Distribution.spatialKernel (selected G t s) (selectedLp G t s)
+
+def referenceKernel (t s : ℝ) : TemperedDistribution V Mat :=
+  FHTN3Distribution.spatialKernel (reference G t s) (referenceLp G t s)
+
+def differenceKernel (t s : ℝ) : TemperedDistribution V Mat :=
+  FHTN3Distribution.spatialKernel (selected G t s-reference G t s) ((selectedLp G t s).sub (referenceLp G t s))
+
+theorem selected_kernel_apply (t s : ℝ) (f : SchwartzMap V ℂ) :
+    selectedKernel G t s f = ∫ k, (FourierTransformInv.fourierInv f : SchwartzMap V ℂ) k • selected G t s k :=
+  FHTN3Distribution.spatial_kernel_apply _ _ _
+
+theorem reference_kernel_apply (t s : ℝ) (f : SchwartzMap V ℂ) :
+    referenceKernel G t s f = ∫ k, (FourierTransformInv.fourierInv f : SchwartzMap V ℂ) k • reference G t s k :=
+  FHTN3Distribution.spatial_kernel_apply _ _ _
+
+theorem kernel_difference (t s : ℝ) : differenceKernel G t s = selectedKernel G t s-referenceKernel G t s :=
+  FHTN3Distribution.spatial_kernel_sub _ _ _ _ _ 1 1 (by norm_num) (by norm_num)
+    (selected_bound G t s) (reference_bound G t s)
+
+theorem kernel_periodic (t s : ℝ) : selectedKernel G (t+T) (s+T) = selectedKernel G t s := by
+  apply FHTN3Distribution.spatial_kernel_congr
+  exact Eventually.of_forall (selected_periodic G t s)
+
+-- The same density acts in the actual Plancherel representation, for all
+-- Hilbert-space tests (not only for a finite set of modes).
+theorem selected_pairing (t s : ℝ) (f g : HC) :
+    FHTN2Quantum.twoPoint G t s f g =
+      ∫ k : V, inner ℂ ((continuumFourier f) k) (action (selected G t s k) ((continuumFourier g) k)) := by
+  unfold FHTN2Quantum.twoPoint spatialCovariance
+  rw [← continuum_fourier_inner]
+  simp only [continuumFourier.apply_symm_apply]
+  rw [L2.inner_def]
+  apply integral_congr_ae
+  filter_upwards [transported_ae G id measurable_id (selectedField G id measurable_id) t s (continuumFourier g)] with k hk
+  exact congrArg (fun v : Spinor => inner ℂ ((continuumFourier f) k) v) hk
+
+theorem torus_selected_pairing (θ : Shift) (l t s : ℝ) (f g : HT) :
+    FHTN2Quantum.torusTwoPoint G θ l t s f g =
+      ∫ m : Mode, inner ℂ ((torusFourier f) m)
+        (action (selected G t s (FHTNTorusSmooth.sampleVector θ l m)) ((torusFourier g) m)) ∂(Measure.count : Measure Mode) := by
+  unfold FHTN2Quantum.torusTwoPoint torusSpatialCovariance
+  rw [← (torusFourier.inner_map_map _ _)]
+  simp only [torusFourier.apply_symm_apply]
+  rw [L2.inner_def]
+  apply integral_congr_ae
+  filter_upwards [transported_ae G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _)
+    (selectedField G (FHTNTorusSmooth.sampleVector θ l) (measurable_of_countable _)) t s (torusFourier g)] with m hm
+  exact congrArg (fun v : Spinor => inner ℂ ((torusFourier f) m) v) hm
+
+end FHTN3PhysicalKernel
+
+/-! The already proved smooth eight-variable difference is a genuine
+    regular tempered distribution. This does not yet identify it with the
+    difference of the full eight-variable singular distributions. -/
+namespace FHTN3RegularDifference
+open MeasureTheory Filter FHTNSpacetime FHTLCompletion FHTLSeries
+open scoped ENNReal BigOperators
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+variable (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+
+theorem two_point_bound (w : Weight) (i j : Fin 2) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ p, ‖twoPointDifference G w i j p‖ ≤ C := by
+  obtain ⟨C,hC,h⟩ := kernel_uniform_bound G hM hT hp 0 0 w i j
+  refine ⟨‖((2*Real.pi : ℝ)⁻¹ ^ 3 : ℝ)‖ * C, mul_nonneg (norm_nonneg _) hC, ?_⟩
+  intro p
+  rw [twoPointDifference,norm_smul]
+  exact mul_le_mul_of_nonneg_left (h (pullback p)) (norm_nonneg _)
+
+theorem physical_difference_bound (i j : FHTNKernel.S) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ p, ‖FHTNKernel.physicalDifference G i j p‖ ≤ C := by
+  classical
+  choose C hC h using fun u v : Fin 2 => two_point_bound G hM hT hp (FHTNKernel.physicalWeight i j u v) u v
+  refine ⟨∑ u : Fin 2, ∑ v : Fin 2, C u v, Finset.sum_nonneg (fun u _ => Finset.sum_nonneg (fun v _ => hC u v)), ?_⟩
+  intro p
+  rw [FHTNKernel.physicalDifference_sum G hM hT hp]
+  exact (norm_sum_le _ _).trans (Finset.sum_le_sum fun u _ =>
+    (norm_sum_le _ _).trans (Finset.sum_le_sum fun v _ => h u v p))
+
+theorem physical_difference_memLp (i j : FHTNKernel.S) :
+    MemLp (FHTNKernel.physicalDifference G i j) ⊤ (volume : Measure (Event × Event)) := by
+  obtain ⟨C,_,hC⟩ := physical_difference_bound G hM hT hp i j
+  exact FHTN3Distribution.bounded_memLp volume _
+    (FHTNKernel.physicalDifference_smooth G hM hT hp i j).continuous.aestronglyMeasurable C hC
+
+def physicalDifferenceDistribution (i j : FHTNKernel.S) : TemperedDistribution (Event × Event) ℂ :=
+  FHTN3Distribution.regular volume _ (physical_difference_memLp G hM hT hp i j)
+
+theorem physical_difference_distribution_apply (i j : FHTNKernel.S) (f : SchwartzMap (Event × Event) ℂ) :
+    physicalDifferenceDistribution G hM hT hp i j f = ∫ p, f p * FHTNKernel.physicalDifference G i j p :=
+  FHTN3Distribution.regular_apply volume _ _ f
+
+end FHTN3RegularDifference
+
+/-! Microlocal regularity defined by evaluation of an actual distribution
+    on compactly supported oscillatory tests. The smooth-transfer theorem
+    is independent of the particular choice of cutoff and cone. -/
+namespace FHTN3Wavefront
+open MeasureTheory Filter Topology FHTN2Microlocal
+open scoped FourierTransform
+variable {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
+  [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X]
+
+structure Cutoff (X : Type*) [NormedAddCommGroup X] [NormedSpace ℝ X] where
+  value : X → ℂ
+  smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) value
+  compact : HasCompactSupport value
+
+def oscillation (ξ : X) (x : X) : ℂ :=
+  Complex.exp (-(↑(2 * Real.pi * inner ℝ x ξ) * Complex.I))
+
+theorem oscillation_smooth (ξ : X) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (oscillation ξ) := by
+  unfold oscillation
+  fun_prop
+
+def localizedTest (χ : Cutoff X) (ξ : X) : SchwartzMap X ℂ :=
+  (χ.compact.mul_right (f' := oscillation ξ)).toSchwartzMap (χ.smooth.mul (oscillation_smooth ξ))
+
+theorem localized_test_apply (χ : Cutoff X) (ξ x : X) : localizedTest χ ξ x = χ.value x * oscillation ξ x := rfl
+
+theorem localized_test_compact (χ : Cutoff X) (ξ : X) : HasCompactSupport (localizedTest χ ξ : X → ℂ) :=
+  χ.compact.mul_right
+
+def amplitude (u : TemperedDistribution X ℂ) (χ : Cutoff X) (ξ : X) : ℂ := u (localizedTest χ ξ)
+
+def IsOpenCone (Γ : Set X) : Prop := IsOpen Γ ∧ ∀ ξ ∈ Γ, ∀ r : ℝ, 0 < r → r • ξ ∈ Γ
+
+def RegularAt (u : TemperedDistribution X ℂ) (x ξ : X) : Prop :=
+  ∃ χ : Cutoff X, (∀ᶠ y in 𝓝 x, χ.value y = 1) ∧
+    ∃ Γ : Set X, IsOpenCone Γ ∧ ξ ∈ Γ ∧ RapidOn Γ (amplitude u χ)
+
+def wavefront (u : TemperedDistribution X ℂ) : Set (X × X) :=
+  {p | p.2 ≠ 0 ∧ ¬ RegularAt u p.1 p.2}
+
+def SmoothDifference (u v : TemperedDistribution X ℂ) (K : X → ℂ) : Prop :=
+  ∀ f : SchwartzMap X ℂ, HasCompactSupport (f : X → ℂ) → u f - v f = ∫ x, f x * K x
+
+theorem localized_difference (u v : TemperedDistribution X ℂ) (K : X → ℂ)
+    (h : SmoothDifference u v K) (χ : Cutoff X) (ξ : X) :
+    amplitude u χ ξ = amplitude v χ ξ + FourierTransform.fourier (fun x => χ.value x * K x) ξ := by
+  have he := h (localizedTest χ ξ) (localized_test_compact χ ξ)
+  have hF : u (localizedTest χ ξ) - v (localizedTest χ ξ) =
+      FourierTransform.fourier (fun x => χ.value x * K x) ξ := by
+    rw [he,Real.fourier_eq']
+    apply integral_congr_ae
+    filter_upwards with x
+    simp only [localized_test_apply,oscillation,smul_eq_mul]
+    ring
+  change u (localizedTest χ ξ) = v (localizedTest χ ξ) + _
+  calc
+    _ = v (localizedTest χ ξ) + (u (localizedTest χ ξ) - v (localizedTest χ ξ)) := by ring
+    _ = _ := by rw [hF]
+
+theorem regularAt_smooth_transfer (u v : TemperedDistribution X ℂ) (K : X → ℂ)
+    (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K) (h : SmoothDifference u v K) (x ξ : X) :
+    RegularAt u x ξ ↔ RegularAt v x ξ := by
+  constructor
+  · rintro ⟨χ,hχ,Γ,hΓ,hξ,hR⟩
+    exact ⟨χ,hχ,Γ,hΓ,hξ,(localized_transfer K χ.value (amplitude u χ) (amplitude v χ) hK χ.smooth χ.compact
+      (localized_difference u v K h χ) Γ).mp hR⟩
+  · rintro ⟨χ,hχ,Γ,hΓ,hξ,hR⟩
+    exact ⟨χ,hχ,Γ,hΓ,hξ,(localized_transfer K χ.value (amplitude u χ) (amplitude v χ) hK χ.smooth χ.compact
+      (localized_difference u v K h χ) Γ).mpr hR⟩
+
+theorem wavefront_smooth_transfer (u v : TemperedDistribution X ℂ) (K : X → ℂ)
+    (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K) (h : SmoothDifference u v K) :
+    wavefront u = wavefront v := by
+  ext p
+  change (p.2 ≠ 0 ∧ ¬ RegularAt u p.1 p.2) ↔ (p.2 ≠ 0 ∧ ¬ RegularAt v p.1 p.2)
+  rw [regularAt_smooth_transfer u v K hK h]
+
+theorem wavefront_nonzero (u : TemperedDistribution X ℂ) (p : X × X) (h : p ∈ wavefront u) : p.2 ≠ 0 := h.1
+
+theorem regularAt_positive_scale (u : TemperedDistribution X ℂ) (x ξ : X) (r : ℝ) (hr : 0 < r) :
+    RegularAt u x ξ ↔ RegularAt u x (r • ξ) := by
+  constructor
+  · rintro ⟨χ,hχ,Γ,hΓ,hξ,hR⟩
+    exact ⟨χ,hχ,Γ,hΓ,hΓ.2 ξ hξ r hr,hR⟩
+  · rintro ⟨χ,hχ,Γ,hΓ,hξ,hR⟩
+    have hh := hΓ.2 (r • ξ) hξ r⁻¹ (inv_pos.mpr hr)
+    rw [smul_smul,inv_mul_cancel₀ (ne_of_gt hr),one_smul] at hh
+    exact ⟨χ,hχ,Γ,hΓ,hh,hR⟩
+
+end FHTN3Wavefront
+
+#print axioms FHTN3Distribution.bounded_memLp
+#print axioms FHTN3Distribution.regular
+#print axioms FHTN3Distribution.regular_apply
+#print axioms FHTN3Distribution.regular_congr
+#print axioms FHTN3Distribution.bounded_integrable
+#print axioms FHTN3Distribution.regular_bound
+#print axioms FHTN3Distribution.regular_add
+#print axioms FHTN3Distribution.regular_sub
+#print axioms FHTN3Distribution.spatialKernel
+#print axioms FHTN3Distribution.spatial_kernel_apply
+#print axioms FHTN3Distribution.spatial_kernel_congr
+#print axioms FHTN3Distribution.spatial_kernel_sub
+#print axioms FHTN3PhysicalKernel.selected
+#print axioms FHTN3PhysicalKernel.reference
+#print axioms FHTN3PhysicalKernel.selected_eq
+#print axioms FHTN3PhysicalKernel.reference_eq
+#print axioms FHTN3PhysicalKernel.selected_measurable
+#print axioms FHTN3PhysicalKernel.reference_measurable
+#print axioms FHTN3PhysicalKernel.selected_bound
+#print axioms FHTN3PhysicalKernel.reference_bound
+#print axioms FHTN3PhysicalKernel.selected_periodic
+#print axioms FHTN3PhysicalKernel.selected_adjoint
+#print axioms FHTN3PhysicalKernel.reference_adjoint
+#print axioms FHTN3PhysicalKernel.selected_time_continuous
+#print axioms FHTN3PhysicalKernel.reference_time_continuous
+#print axioms FHTN3PhysicalKernel.selectedLp
+#print axioms FHTN3PhysicalKernel.referenceLp
+#print axioms FHTN3PhysicalKernel.selectedKernel
+#print axioms FHTN3PhysicalKernel.referenceKernel
+#print axioms FHTN3PhysicalKernel.differenceKernel
+#print axioms FHTN3PhysicalKernel.selected_kernel_apply
+#print axioms FHTN3PhysicalKernel.reference_kernel_apply
+#print axioms FHTN3PhysicalKernel.kernel_difference
+#print axioms FHTN3PhysicalKernel.kernel_periodic
+#print axioms FHTN3PhysicalKernel.selected_pairing
+#print axioms FHTN3PhysicalKernel.torus_selected_pairing
+#print axioms FHTN3RegularDifference.two_point_bound
+#print axioms FHTN3RegularDifference.physical_difference_bound
+#print axioms FHTN3RegularDifference.physical_difference_memLp
+#print axioms FHTN3RegularDifference.physicalDifferenceDistribution
+#print axioms FHTN3RegularDifference.physical_difference_distribution_apply
+#print axioms FHTN3Wavefront.oscillation
+#print axioms FHTN3Wavefront.oscillation_smooth
+#print axioms FHTN3Wavefront.localizedTest
+#print axioms FHTN3Wavefront.localized_test_apply
+#print axioms FHTN3Wavefront.localized_test_compact
+#print axioms FHTN3Wavefront.amplitude
+#print axioms FHTN3Wavefront.IsOpenCone
+#print axioms FHTN3Wavefront.RegularAt
+#print axioms FHTN3Wavefront.wavefront
+#print axioms FHTN3Wavefront.SmoothDifference
+#print axioms FHTN3Wavefront.localized_difference
+#print axioms FHTN3Wavefront.regularAt_smooth_transfer
+#print axioms FHTN3Wavefront.wavefront_smooth_transfer
+#print axioms FHTN3Wavefront.wavefront_nonzero
+#print axioms FHTN3Wavefront.regularAt_positive_scale
