@@ -19497,11 +19497,11 @@ theorem continuum_separable : TopologicalSpace.SeparableSpace HC := by
   infer_instance
 
 theorem torus_separable : TopologicalSpace.SeparableSpace HT := by
-  letI : Fact ((1 : ENNReal) ≤ 2) := ⟨by norm_num⟩
-  letI : Fact ((2 : ENNReal) ≠ ⊤) := ⟨by norm_num⟩
-  letI : MeasurableSpace FHTNTorusLattice.Mode := ⊤
-  letI : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
-  letI : TopologicalSpace.SeparableSpace HM := by infer_instance
+  let : Fact ((1 : ENNReal) ≤ 2) := ⟨by norm_num⟩
+  let : Fact ((2 : ENNReal) ≠ ⊤) := ⟨by norm_num⟩
+  let : MeasurableSpace FHTNTorusLattice.Mode := ⊤
+  let : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
+  let : TopologicalSpace.SeparableSpace HM := by infer_instance
   exact torusFourier.symm.surjective.denseRange.separableSpace torusFourier.symm.continuous
 
 def continuumCoordinates {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : Coordinates (spatialP G) := by
@@ -19621,3 +19621,361 @@ end FHTN2PhysicalBasis
 #print axioms FHTN2PhysicalBasis.torus_state_two_point
 #print axioms FHTN2PhysicalBasis.continuum_state_periodic
 #print axioms FHTN2PhysicalBasis.torus_state_periodic
+
+/-! N2E/N2F: covariance-determined Wick correlations, vacuum null ideals,
+    and Bochner time smearing.  No purity or wavefront conclusion is asserted. -/
+namespace FHTN2WickClosure
+open FHTN2Occupation FHTN2BoundedWick FHTN2HilbertVacuum
+open FHTN2HilbertPolarization
+open scoped ComplexConjugate
+
+section Uniqueness
+variable {A : Type*} (F G : A → Field)
+variable (h : ∀ a b, inner ℂ (F a).2 (F b).1 = inner ℂ (G a).2 (G b).1)
+
+include h in
+theorem pairFold_map_congr (a : A) (pre xs : List A) (n : ℕ)
+    (hlen : pre.length + xs.length ≤ n)
+    (ih : ∀ ys : List A, ys.length < n → expect (ys.map F) = expect (ys.map G)) :
+    pairFold (F a).2 (pre.map F) (xs.map F) = pairFold (G a).2 (pre.map G) (xs.map G) := by
+  induction xs generalizing pre with
+  | nil => rfl
+  | cons b bs hb =>
+    have hs : (pre ++ bs).length < n := by simp only [List.length_append, List.length_cons] at hlen ⊢; omega
+    have ht : (pre ++ [b]).length + bs.length ≤ n := by
+      simp only [List.length_append, List.length_cons, List.length_nil] at hlen ⊢; omega
+    have he := ih (pre ++ bs) hs
+    have hh := hb (pre ++ [b]) ht
+    simp only [List.map_append, List.map_cons, List.map_nil] at he hh
+    simp only [List.map_cons, pairFold, h, he, hh]
+
+include h in
+theorem all_words_congr (xs : List A) : expect (xs.map F) = expect (xs.map G) := by
+  generalize hn : xs.length = n
+  induction n using Nat.strong_induction_on generalizing xs with
+  | ind n ih =>
+    cases xs with
+    | nil => rfl
+    | cons a as =>
+      simp only [List.map_cons, wick_recursion]
+      apply pairFold_map_congr F G h a [] as n
+      · simp only [List.length_nil, zero_add, List.length_cons] at hn ⊢; omega
+      · intro ys hy
+        exact ih ys.length hy ys rfl
+end Uniqueness
+
+section Polarized
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable {P : E →L[ℂ] E} (B D : Coordinates P)
+variable (hi : ∀ f, P (P f) = P f) (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+theorem generator_pair_independent (a b : E ⊕ E) :
+    inner ℂ (generator B a).2 (generator B b).1 = inner ℂ (generator D a).2 (generator D b).1 := by
+  cases a <;> cases b <;> simp only [generator, B.cross_hp, D.cross_hp, B.cross_ph, D.cross_ph,
+    B.particle_inner, D.particle_inner, B.hole_inner, D.hole_inner]
+
+theorem word_state_independent (xs : List (E ⊕ E)) :
+    algebraicState B hi hs (FHTN2Wick.carWord xs) = algebraicState D hi hs (FHTN2Wick.carWord xs) := by
+  rw [state_word, state_word]
+  exact all_words_congr _ _ (generator_pair_independent B D) xs
+
+-- Covariance-preserving isometries preserve every ordered field correlation.
+theorem generator_pair_invariant (R : E →L[ℂ] E)
+    (hR : ∀ f g, inner ℂ (R f) (R g) = inner ℂ f g)
+    (hc : ∀ f, P (R f) = R (P f)) (a b : E ⊕ E) :
+    inner ℂ (generator B (Sum.map R R a)).2 (generator B (Sum.map R R b)).1 =
+      inner ℂ (generator B a).2 (generator B b).1 := by
+  cases a <;> cases b <;> simp only [Sum.map, generator, B.cross_hp, B.cross_ph,
+    B.particle_inner, B.hole_inner, hc, ← map_sub, hR]
+
+theorem word_state_invariant (R : E →L[ℂ] E)
+    (hR : ∀ f g, inner ℂ (R f) (R g) = inner ℂ f g)
+    (hc : ∀ f, P (R f) = R (P f)) (xs : List (E ⊕ E)) :
+    algebraicState B hi hs (FHTN2Wick.carWord (xs.map (Sum.map R R))) =
+      algebraicState B hi hs (FHTN2Wick.carWord xs) := by
+  rw [state_word, state_word, List.map_map]
+  exact all_words_congr (generator B ∘ Sum.map R R) (generator B)
+    (generator_pair_invariant B R hR hc) xs
+end Polarized
+end FHTN2WickClosure
+
+#print axioms FHTN2WickClosure.pairFold_map_congr
+#print axioms FHTN2WickClosure.all_words_congr
+#print axioms FHTN2WickClosure.generator_pair_independent
+#print axioms FHTN2WickClosure.word_state_independent
+#print axioms FHTN2WickClosure.generator_pair_invariant
+#print axioms FHTN2WickClosure.word_state_invariant
+
+namespace FHTN2VacuumNull
+open FHTN2Occupation FHTN2HilbertVacuum FHTN2HilbertPolarization FHTN2BoundedCAR
+
+-- The vacuum-null space is a left ideal. This is the GNS null ideal,
+-- not an assertion of irreducibility of the ambient occupation representation.
+def nullIdeal : Set FockOp := {a | a vacuum = 0}
+
+theorem null_zero : (0 : FockOp) ∈ nullIdeal := by simp [nullIdeal]
+
+theorem null_add {a b : FockOp} (ha : a ∈ nullIdeal) (hb : b ∈ nullIdeal) : a+b ∈ nullIdeal := by
+  change a vacuum = 0 at ha
+  change b vacuum = 0 at hb
+  change a vacuum + b vacuum = 0
+  rw [ha,hb,add_zero]
+
+theorem null_smul (z : ℂ) {a : FockOp} (ha : a ∈ nullIdeal) : z • a ∈ nullIdeal := by
+  change a vacuum = 0 at ha
+  change z • a vacuum = 0
+  rw [ha,smul_zero]
+
+theorem null_left_mul (a : FockOp) {b : FockOp} (hb : b ∈ nullIdeal) : a*b ∈ nullIdeal := by
+  change b vacuum = 0 at hb
+  change a (b vacuum) = 0
+  rw [hb,map_zero]
+
+theorem null_closed : IsClosed nullIdeal := by
+  change IsClosed ((fun a : FockOp => a vacuum) ⁻¹' {0})
+  exact isClosed_singleton.preimage (ContinuousLinearMap.apply ℂ Fock vacuum).continuous
+
+theorem square_norm (a : FockOp) : (omega (star a * a)).re = ‖a vacuum‖^2 := by
+  change (vectorState vacuum (star a * a)).re = _
+  rw [vectorState_square]
+  exact (norm_sq_eq_re_inner (𝕜 := ℂ) _).symm
+
+theorem null_iff_square (a : FockOp) : a ∈ nullIdeal ↔ (omega (star a*a)).re = 0 := by
+  rw [square_norm]
+  change a vacuum = 0 ↔ ‖a vacuum‖^2 = 0
+  constructor
+  · intro h; simp [h]
+  · intro h
+    apply norm_eq_zero.mp
+    nlinarith [norm_nonneg (a vacuum)]
+
+theorem null_expect {a : FockOp} (ha : a ∈ nullIdeal) : omega a = 0 := by
+  change a vacuum = 0 at ha
+  change inner ℂ vacuum (a vacuum) = 0
+  rw [ha,inner_zero_right]
+
+theorem null_right_boundary (a : FockOp) {b : FockOp} (hb : b ∈ nullIdeal) : omega (a*b) = 0 :=
+  null_expect (null_left_mul a hb)
+
+theorem null_left_boundary (a : FockOp) {b : FockOp} (hb : b ∈ nullIdeal) : omega (star b*a) = 0 := by
+  change b vacuum = 0 at hb
+  change inner ℂ vacuum ((star b) (a vacuum)) = 0
+  rw [ContinuousLinearMap.star_eq_adjoint, ContinuousLinearMap.adjoint_inner_right, hb, inner_zero_left]
+
+section Polarized
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable {P : E →L[ℂ] E} (B : Coordinates P)
+
+theorem range_annihilator_null (f : E) (hf : P f = f) : annihilation B f ∈ nullIdeal := by
+  change annihilation B f vacuum = 0
+  rw [annihilation_range B f hf,full_annihilates]
+
+theorem kernel_creator_null (f : E) (hf : P f = 0) : creation B f ∈ nullIdeal := by
+  change creation B f vacuum = 0
+  rw [creation_kernel B f hf,full_annihilates]
+
+theorem range_annihilator_square (f : E) (hf : P f = f) :
+    (omega (star (annihilation B f) * annihilation B f)).re = 0 :=
+  (null_iff_square _).mp (range_annihilator_null B f hf)
+
+theorem kernel_creator_square (f : E) (hf : P f = 0) :
+    (omega (star (creation B f) * creation B f)).re = 0 :=
+  (null_iff_square _).mp (kernel_creator_null B f hf)
+end Polarized
+end FHTN2VacuumNull
+
+#print axioms FHTN2VacuumNull.null_zero
+#print axioms FHTN2VacuumNull.null_add
+#print axioms FHTN2VacuumNull.null_smul
+#print axioms FHTN2VacuumNull.null_left_mul
+#print axioms FHTN2VacuumNull.null_closed
+#print axioms FHTN2VacuumNull.square_norm
+#print axioms FHTN2VacuumNull.null_iff_square
+#print axioms FHTN2VacuumNull.null_expect
+#print axioms FHTN2VacuumNull.null_right_boundary
+#print axioms FHTN2VacuumNull.null_left_boundary
+#print axioms FHTN2VacuumNull.range_annihilator_null
+#print axioms FHTN2VacuumNull.kernel_creator_null
+#print axioms FHTN2VacuumNull.range_annihilator_square
+#print axioms FHTN2VacuumNull.kernel_creator_square
+
+namespace FHTN2TimeSmearing
+open MeasureTheory Filter Topology
+open FHTN2Fourier FHTLCompletion
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+
+-- Strong continuity plus the uniform isometry bound suffices even for
+-- time-dependent Hilbert-valued test functions.
+theorem moving_continuous (U : ℝ → E →L[ℂ] E)
+    (hU : ∀ x, Continuous (fun t => U t x)) (hn : ∀ t x, ‖U t x‖ = ‖x‖)
+    (f : ℝ → E) (hf : Continuous f) : Continuous (fun t => U t (f t)) := by
+  apply continuous_iff_continuousAt.mpr
+  intro t
+  apply Metric.continuousAt_iff.mpr
+  intro ε hε
+  obtain ⟨δ, hδ, h1⟩ := Metric.continuousAt_iff.mp hf.continuousAt (ε/2) (by positivity)
+  obtain ⟨γ, hγ, h2⟩ := Metric.continuousAt_iff.mp (hU (f t)).continuousAt (ε/2) (by positivity)
+  refine ⟨min δ γ, lt_min hδ hγ, ?_⟩
+  intro s hs
+  have h3 := h1 (lt_of_lt_of_le hs (min_le_left δ γ))
+  have h4 := h2 (lt_of_lt_of_le hs (min_le_right δ γ))
+  rw [dist_eq_norm] at h3 h4 ⊢
+  calc
+    ‖U s (f s) - U t (f t)‖ = ‖(U s (f s) - U s (f t)) + (U s (f t) - U t (f t))‖ := by congr 1; abel
+    _ ≤ ‖U s (f s) - U s (f t)‖ + ‖U s (f t) - U t (f t)‖ := norm_add_le _ _
+    _ = ‖f s - f t‖ + ‖U s (f t) - U t (f t)‖ := by rw [← map_sub,hn]
+    _ < ε := by linarith
+
+theorem moving_support (U : ℝ → E →L[ℂ] E) (f : ℝ → E) (hf : HasCompactSupport f) :
+    HasCompactSupport (fun t => U t (f t)) := by
+  change IsCompact (closure (Function.support f)) at hf
+  change IsCompact (closure (Function.support (fun t => U t (f t))))
+  apply hf.of_isClosed_subset isClosed_closure
+  apply closure_mono
+  intro t ht
+  change U t (f t) ≠ 0 at ht
+  change f t ≠ 0
+  intro hz
+  exact ht (by rw [hz,map_zero])
+
+theorem moving_integrable (U : ℝ → E →L[ℂ] E)
+    (hU : ∀ x, Continuous (fun t => U t x)) (hn : ∀ t x, ‖U t x‖ = ‖x‖)
+    (f : ℝ → E) (hf : Continuous f) (hc : HasCompactSupport f) :
+    Integrable (fun t => U t (f t)) :=
+  (moving_continuous U hU hn f hf).integrable_of_hasCompactSupport (moving_support U f hc)
+
+variable [CompleteSpace E]
+
+def smear (U : ℝ → E →L[ℂ] E) (f : ℝ → E) : E := ∫ t : ℝ, U t (f t)
+
+theorem smear_zero (U : ℝ → E →L[ℂ] E) : smear U (fun _ => 0) = 0 := by simp [smear]
+
+theorem smear_add (U : ℝ → E →L[ℂ] E) (f g : ℝ → E)
+    (hf : Integrable (fun t => U t (f t))) (hg : Integrable (fun t => U t (g t))) :
+    smear U (fun t => f t+g t) = smear U f + smear U g := by
+  unfold smear
+  simp only [map_add]
+  exact integral_add hf hg
+
+theorem smear_smul (U : ℝ → E →L[ℂ] E) (z : ℂ) (f : ℝ → E) :
+    smear U (fun t => z • f t) = z • smear U f := by
+  simp only [smear,map_smul,integral_smul]
+
+theorem smear_bound (U : ℝ → E →L[ℂ] E) (hn : ∀ t x, ‖U t x‖ = ‖x‖) (f : ℝ → E) :
+    ‖smear U f‖ ≤ ∫ t : ℝ, ‖f t‖ := by
+  unfold smear
+  calc
+    _ ≤ ∫ t : ℝ, ‖U t (f t)‖ := norm_integral_le_integral_norm _
+    _ = _ := by simp only [hn]
+
+theorem projection_smear (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f : ℝ → E)
+    (hf : Integrable (fun t => U t (f t))) :
+    P (smear U f) = ∫ t : ℝ, P (U t (f t)) :=
+  P.integral_comp_comm hf
+
+-- This is the sesquilinear smeared covariance on Hilbert-valued time tests.
+-- Identification with a distribution on arbitrary joint spacetime tests
+-- remains a separate kernel theorem.
+def smeared (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f g : ℝ → E) : ℂ :=
+  inner ℂ (P (smear U f)) (P (smear U g))
+
+theorem smeared_positive (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f : ℝ → E) :
+    0 ≤ (smeared U P f f).re := by
+  unfold smeared
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ)]
+  exact sq_nonneg _
+
+theorem smeared_hermitian (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f g : ℝ → E) :
+    star (smeared U P f g) = smeared U P g f := by
+  exact inner_conj_symm _ _
+
+theorem smeared_covariance (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E)
+    (hi : ∀ x, P (P x) = P x) (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (f g : ℝ → E) :
+    smeared U P f g = inner ℂ (smear U f) (P (smear U g)) :=
+  (FHTN2Forms.form_gram P hi hs _ _).symm
+
+omit [CompleteSpace E] in
+theorem projection_contraction (P : E →L[ℂ] E)
+    (hi : ∀ x, P (P x) = P x) (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (x : E) :
+    ‖P x‖ ≤ ‖x‖ := by
+  have h := FHTN2Forms.complement_positive P hi hs x
+  rw [FHTN2Forms.form_gram P hi hs] at h
+  change 0 ≤ RCLike.re (inner ℂ x x) - RCLike.re (inner ℂ (P x) (P x)) at h
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ), ← norm_sq_eq_re_inner (𝕜 := ℂ)] at h
+  nlinarith [norm_nonneg (P x),norm_nonneg x]
+
+theorem smeared_bound (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E)
+    (hn : ∀ t x, ‖U t x‖ = ‖x‖) (hi : ∀ x, P (P x) = P x)
+    (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (f g : ℝ → E) :
+    ‖smeared U P f g‖ ≤ (∫ t : ℝ, ‖f t‖) * (∫ t : ℝ, ‖g t‖) := by
+  have hf := (projection_contraction P hi hs (smear U f)).trans (smear_bound U hn f)
+  have hg := (projection_contraction P hi hs (smear U g)).trans (smear_bound U hn g)
+  exact (norm_inner_le_norm _ _).trans (mul_le_mul hf hg (norm_nonneg _) ((norm_nonneg _).trans hf))
+
+section Physical
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+def continuumSmear (f : ℝ → HC) : HC := smear (spatialU G 0) f
+
+def torusSmear (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT) : HT := smear (torusSpatialU G θ l 0) f
+
+theorem continuum_moving_integrable (f : ℝ → HC) (hf : Continuous f) (hc : HasCompactSupport f) :
+    Integrable (fun t => spatialU G 0 t (f t)) := by
+  apply moving_integrable (spatialU G 0) _ (spatial_U_norm G 0) f hf hc
+  intro x
+  exact (spatial_U_strong G x).comp (continuous_const.prodMk continuous_id)
+
+theorem torus_moving_integrable (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT)
+    (hf : Continuous f) (hc : HasCompactSupport f) : Integrable (fun t => torusSpatialU G θ l 0 t (f t)) := by
+  apply moving_integrable (torusSpatialU G θ l 0) _ (torus_spatial_norm G θ l 0) f hf hc
+  intro x
+  exact (torus_spatial_strong G θ l x).comp (continuous_const.prodMk continuous_id)
+
+theorem continuum_smear_bound (f : ℝ → HC) : ‖continuumSmear G f‖ ≤ ∫ t : ℝ, ‖f t‖ :=
+  smear_bound _ (spatial_U_norm G 0) f
+
+theorem torus_smear_bound (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT) :
+    ‖torusSmear G θ l f‖ ≤ ∫ t : ℝ, ‖f t‖ :=
+  smear_bound _ (torus_spatial_norm G θ l 0) f
+
+def continuumSmeared (f g : ℝ → HC) : ℂ := smeared (spatialU G 0) (spatialP G) f g
+
+def torusSmeared (θ : FHTN2Dynamics.Shift) (l : ℝ) (f g : ℝ → HT) : ℂ :=
+  smeared (torusSpatialU G θ l 0) (torusSpatialP G θ l) f g
+
+theorem continuum_smeared_positive (f : ℝ → HC) : 0 ≤ (continuumSmeared G f f).re := smeared_positive _ _ _
+
+theorem torus_smeared_positive (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT) :
+    0 ≤ (torusSmeared G θ l f f).re := smeared_positive _ _ _
+
+theorem continuum_smeared_bound (f g : ℝ → HC) :
+    ‖continuumSmeared G f g‖ ≤ (∫ t : ℝ, ‖f t‖) * (∫ t : ℝ, ‖g t‖) :=
+  smeared_bound _ _ (spatial_U_norm G 0) (spatial_P_projection G) (spatial_P_symmetric G) f g
+
+theorem torus_smeared_bound (θ : FHTN2Dynamics.Shift) (l : ℝ) (f g : ℝ → HT) :
+    ‖torusSmeared G θ l f g‖ ≤ (∫ t : ℝ, ‖f t‖) * (∫ t : ℝ, ‖g t‖) :=
+  smeared_bound _ _ (torus_spatial_norm G θ l 0) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l) f g
+end Physical
+end FHTN2TimeSmearing
+
+#print axioms FHTN2TimeSmearing.moving_continuous
+#print axioms FHTN2TimeSmearing.moving_support
+#print axioms FHTN2TimeSmearing.moving_integrable
+#print axioms FHTN2TimeSmearing.smear_zero
+#print axioms FHTN2TimeSmearing.smear_add
+#print axioms FHTN2TimeSmearing.smear_smul
+#print axioms FHTN2TimeSmearing.smear_bound
+#print axioms FHTN2TimeSmearing.projection_smear
+#print axioms FHTN2TimeSmearing.smeared_positive
+#print axioms FHTN2TimeSmearing.smeared_hermitian
+#print axioms FHTN2TimeSmearing.smeared_covariance
+#print axioms FHTN2TimeSmearing.projection_contraction
+#print axioms FHTN2TimeSmearing.smeared_bound
+#print axioms FHTN2TimeSmearing.continuum_moving_integrable
+#print axioms FHTN2TimeSmearing.torus_moving_integrable
+#print axioms FHTN2TimeSmearing.continuum_smear_bound
+#print axioms FHTN2TimeSmearing.torus_smear_bound
+#print axioms FHTN2TimeSmearing.continuum_smeared_positive
+#print axioms FHTN2TimeSmearing.torus_smeared_positive
+#print axioms FHTN2TimeSmearing.continuum_smeared_bound
+#print axioms FHTN2TimeSmearing.torus_smeared_bound
