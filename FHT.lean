@@ -20014,12 +20014,16 @@ def Tests : Submodule ℂ (ℝ → E) where
     change Integrable (fun t => U t (f t)) at hf
     change Integrable (fun t => U t (g t)) at hg
     change Integrable (fun t => U t (f t + g t))
-    simpa only [map_add, Pi.add_apply] using hf.add hg
+    rw [show (fun t => U t (f t + g t)) = (fun t => U t (f t)) + (fun t => U t (g t)) by
+      funext t; exact map_add (U t) (f t) (g t)]
+    exact hf.add hg
   smul_mem' := by
     intro c f hf
     change Integrable (fun t => U t (f t)) at hf
     change Integrable (fun t => U t (c • f t))
-    simpa only [map_smul, Pi.smul_apply] using hf.smul c
+    rw [show (fun t => U t (c • f t)) = c • (fun t => U t (f t)) by
+      funext t; exact map_smul (U t) c (f t)]
+    exact hf.smul c
 
 theorem test_integrable (f : Tests U) : Integrable (fun t => U t (f.1 t)) := f.2
 
@@ -20368,8 +20372,8 @@ theorem dominated_raise_boundary (φ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positive
     (C : ℝ) (hd : Dominated B hi hs φ C) (a : A B hi hs) (b : E ⊕ E) :
     φ (raise B hi hs b * a) = 0 := by
   have h := dominated_null B hi hs φ hp C hd _ (raise_square_zero B hi hs b)
-  have hz := null_mixed φ hp hh (star a) (star (raise B hi hs b)) h
-  have hh' := hh (star (star a) * star (raise B hi hs b))
+  have hz := null_mixed φ hp hh a (star (raise B hi hs b)) h
+  have hh' := hh (star a * star (raise B hi hs b))
   rw [hz,star_zero,star_mul,star_star,star_star] at hh'
   exact hh'
 
@@ -20460,7 +20464,7 @@ theorem midpoint_dominated_left (φ ψ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positi
   have hn := hp a
   have he : ((φ (star a*a) + ψ (star a*a))/2).re = ((φ (star a*a)).re + (ψ (star a*a)).re)/2 := by
     rw [div_eq_mul_inv]
-    norm_num [Complex.mul_re,Complex.add_re]
+    norm_num [Complex.mul_re,Complex.add_re] <;> ring
   rw [he] at h
   linarith
 
@@ -20581,10 +20585,17 @@ theorem polynomials_dense (a : A B hi hs) : a ∈ (polynomials B hi hs).topologi
     change IsClosed (Subtype.val '' ((polynomials B hi hs).topologicalClosure : Set (A B hi hs)))
     exact (completed_closed (representation B hi hs)).isClosedMap_subtype_val _ (polynomials B hi hs).isClosed_topologicalClosure
   have hg : generated (representation B hi hs) ≤ S := by
-    apply StarAlgebra.adjoin_le.mpr
-    rintro _ ⟨x,rfl⟩
-    change ∃ y : A B hi hs, y ∈ (polynomials B hi hs).topologicalClosure ∧ y.1 = rep B hi hs x
-    exact ⟨represented B hi hs x, (polynomials B hi hs).le_topologicalClosure (represented_mem_span B hi hs x),rfl⟩
+    have hgen : Set.range (representation B hi hs).hom ⊆ (S : Set FockOp) := by
+      rintro _ ⟨x,rfl⟩
+      change ∃ y : A B hi hs, y ∈ (polynomials B hi hs).topologicalClosure ∧ y.1 = rep B hi hs x
+      exact ⟨represented B hi hs x, (polynomials B hi hs).le_topologicalClosure (represented_mem_span B hi hs x),rfl⟩
+    unfold generated
+    first
+    | exact StarAlgebra.adjoin_le hgen
+    | exact StarAlgebra.adjoin_le_iff.mpr hgen
+    | exact StarAlgebra.adjoin_le_iff.2 hgen
+    | exact (StarAlgebra.gc ℂ).le_iff_le.mpr hgen
+    | exact?
   have hm : completed (representation B hi hs) ≤ S := StarSubalgebra.topologicalClosure_minimal hg hc
   have ha := hm a.2
   change ∃ y : A B hi hs, y ∈ (polynomials B hi hs).topologicalClosure ∧ y.1 = a.1 at ha
@@ -20623,7 +20634,8 @@ structure IsState (φ : A B hi hs →ₗ[ℂ] ℂ) : Prop where
 theorem state_hermitian : Hermitian (state B hi hs) := by
   intro a
   change inner ℂ vacuum ((star a.1) vacuum) = star (inner ℂ vacuum (a.1 vacuum))
-  rw [ContinuousLinearMap.star_eq_adjoint,ContinuousLinearMap.adjoint_inner_right,inner_conj_symm]
+  rw [ContinuousLinearMap.star_eq_adjoint,ContinuousLinearMap.adjoint_inner_right]
+  exact (inner_conj_symm (𝕜 := ℂ) _ _).symm
 
 theorem physical_isState : IsState B hi hs (state B hi hs) :=
   ⟨state_positive B hi hs,state_hermitian B hi hs,state_one B hi hs,state_continuous B hi hs⟩
@@ -20702,22 +20714,18 @@ theorem cyclic_action_apply (a : A B hi hs) (x : cyclicSpace B hi hs) :
 
 theorem cyclic_action_one : cyclicAction B hi hs 1 = 1 := by
   ext x
-  apply Subtype.ext
   rfl
 
 theorem cyclic_action_mul (a b : A B hi hs) : cyclicAction B hi hs (a*b) = cyclicAction B hi hs a * cyclicAction B hi hs b := by
   ext x
-  apply Subtype.ext
   rfl
 
 theorem cyclic_action_add (a b : A B hi hs) : cyclicAction B hi hs (a+b) = cyclicAction B hi hs a + cyclicAction B hi hs b := by
   ext x
-  apply Subtype.ext
   rfl
 
 theorem cyclic_action_smul (c : ℂ) (a : A B hi hs) : cyclicAction B hi hs (c • a) = c • cyclicAction B hi hs a := by
   ext x
-  apply Subtype.ext
   rfl
 
 theorem cyclic_action_adjoint (a : A B hi hs) (x y : cyclicSpace B hi hs) :
