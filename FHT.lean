@@ -19004,7 +19004,9 @@ theorem vacuum_norm : ‖vacuum‖ = 1 := by
   have h := congrArg (RCLike.re : ℂ → ℝ) vacuum_inner
   rw [← norm_sq_eq_re_inner (𝕜 := ℂ)] at h
   norm_num at h
-  nlinarith [norm_nonneg vacuum]
+  rcases h with h | h
+  · exact h
+  · linarith [norm_nonneg vacuum]
 
 theorem mode_annihilates (i : ℕ) : annihilateFock i vacuum = 0 := by
   apply lp.ext
@@ -19122,15 +19124,15 @@ theorem algebraic_one : algebraicState B hi hs 1 = 1 := by
   rw [map_one, omega_one]
 
 theorem algebraic_AC (f g : E) : algebraicState B hi hs (FHTN2CAR.annihilate E f * FHTN2CAR.create E g) = FHTN2Forms.form P f g := by
-  change omega (rep B hi hs _) = _
+  simp only [algebraicState, LinearMap.comp_apply, AlgHom.toLinearMap_apply]
   rw [map_mul, rep_annihilate, rep_create, polarized_omega_AC, ← FHTN2Forms.form_gram P hi hs]
 
 theorem algebraic_CC (f g : E) : algebraicState B hi hs (FHTN2CAR.create E f * FHTN2CAR.create E g) = 0 := by
-  change omega (rep B hi hs _) = _
+  simp only [algebraicState, LinearMap.comp_apply, AlgHom.toLinearMap_apply]
   rw [map_mul, rep_create, rep_create, polarized_omega_CC]
 
 theorem algebraic_AA (f g : E) : algebraicState B hi hs (FHTN2CAR.annihilate E f * FHTN2CAR.annihilate E g) = 0 := by
-  change omega (rep B hi hs _) = _
+  simp only [algebraicState, LinearMap.comp_apply, AlgHom.toLinearMap_apply]
   rw [map_mul, rep_annihilate, rep_annihilate, polarized_omega_AA]
 
 def state : completed (representation B hi hs) →ₗ[ℂ] ℂ := completedState (representation B hi hs) vacuum
@@ -19197,17 +19199,20 @@ open scoped ComplexConjugate
 variable {ι : Type*}
 abbrev Seq (ι : Type*) := lp (fun _ : ι => ℂ) 2
 
-def pad (e : ι → ℕ) (x : ι → ℂ) (n : ℕ) : ℂ :=
-  if h : n ∈ Set.range e then x (Classical.choose h) else 0
+def pad (e : ι → ℕ) (x : ι → ℂ) (n : ℕ) : ℂ := by
+  classical
+  exact if h : n ∈ Set.range e then x (Classical.choose h) else 0
 
 theorem pad_at (e : ι → ℕ) (he : Function.Injective e) (x : ι → ℂ) (i : ι) :
     pad e x (e i) = x i := by
+  classical
   unfold pad
   split
   next h => rw [he (Classical.choose_spec h)]
   next h => exact (h ⟨i,rfl⟩).elim
 
 theorem pad_off (e : ι → ℕ) (x : ι → ℂ) (n : ℕ) (h : n ∉ Set.range e) : pad e x n = 0 := by
+  classical
   simp [pad,h]
 
 theorem pad_summable (e : ι → ℕ) (he : Function.Injective e) (x : Seq ι) :
@@ -19276,7 +19281,7 @@ theorem conjugate_inner (x y : Seq ι) : inner ℂ (star x) (star y) = inner ℂ
   rw [lp.inner_eq_tsum, lp.inner_eq_tsum]
   apply tsum_congr; intro i
   change inner ℂ (star (x i)) (star (y i)) = inner ℂ (y i) (x i)
-  simp [Complex.inner_def, mul_comm]
+  simp [RCLike.inner_apply', starRingEnd_apply, mul_comm]
 
 section Basis
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
@@ -19285,9 +19290,11 @@ variable (P : E →L[ℂ] E) (b : HilbertBasis ι ℂ E) (e : ι → ℕ) (he : 
 def evenCode (i : ι) : ℕ := 2 * e i
 def oddCode (i : ι) : ℕ := 2 * e i + 1
 
+include he in
 theorem even_injective : Function.Injective (evenCode e) := by
   intro i j h; apply he; unfold evenCode at h; omega
 
+include he in
 theorem odd_injective : Function.Injective (oddCode e) := by
   intro i j h; apply he; unfold oddCode at h; omega
 
@@ -19337,6 +19344,7 @@ def basisCoordinates : Coordinates P where
   cross_ph := basis_cross P b e he
   cross_hp := basis_cross_reverse P b e he
 
+include b in
 theorem coordinates_of_countable_basis [Countable ι] : Nonempty (Coordinates P) := by
   obtain ⟨e,he⟩ := (show ∃ e : ι → ℕ, Function.Injective e from Countable.exists_injective_nat ι)
   exact ⟨basisCoordinates P b e he⟩
@@ -19453,7 +19461,7 @@ theorem basis_separation {ι : Type*} (b : HilbertBasis ι ℂ E) (i j : ι) (h 
   have hi : inner ℂ (b i) (b i - b j) = 1 := by
     rw [inner_sub_right, b.orthonormal.inner_eq_zero h, inner_self_eq_norm_sq_to_K, b.orthonormal.norm_eq_one, sub_zero]
     norm_num
-  have hn := norm_inner_le_norm (b i) (b i - b j)
+  have hn := norm_inner_le_norm (𝕜 := ℂ) (b i) (b i - b j)
   rw [hi, norm_one, b.orthonormal.norm_eq_one, one_mul] at hn
   simpa only [dist_eq_norm] using hn
 
@@ -19478,14 +19486,18 @@ theorem basis_countable {ι : Type*} [TopologicalSpace.SeparableSpace E] (b : Hi
 theorem coordinates_exist [CompleteSpace E] [TopologicalSpace.SeparableSpace E]
     (P : E →L[ℂ] E) : Nonempty (Coordinates P) := by
   obtain ⟨w,b,_⟩ := exists_hilbertBasis ℂ E
-  letI : Countable w := basis_countable b
+  let : Countable w := basis_countable b
   exact coordinates_of_countable_basis P b
 
 -- The following two instances are checked in CI rather than assumed as premises.
 theorem continuum_separable : TopologicalSpace.SeparableSpace HC := by
+  let : Fact ((1 : ENNReal) ≤ 2) := ⟨by norm_num⟩
+  let : Fact ((2 : ENNReal) ≠ ⊤) := ⟨by norm_num⟩
   infer_instance
 
 theorem torus_separable : TopologicalSpace.SeparableSpace HT := by
+  let : Fact ((1 : ENNReal) ≤ 2) := ⟨by norm_num⟩
+  let : Fact ((2 : ENNReal) ≠ ⊤) := ⟨by norm_num⟩
   infer_instance
 
 def continuumCoordinates {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : Coordinates (spatialP G) := by
