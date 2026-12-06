@@ -21526,9 +21526,13 @@ theorem weak_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ)
   have hcA : Continuous A := continuous_iff_continuousAt.mpr fun t => (hA t).continuousAt
   have hcφ : Continuous φ := continuous_iff_continuousAt.mpr fun t => (hφ t).continuousAt
   have hd : ∀ t ∈ Set.uIcc a b, HasDerivAt (fun t => φ t • A t)
-      (φ' t • A t + φ t • B t) t := fun t _ => (hφ t).smul (hA t)
+      (φ' t • A t + φ t • B t) t := by
+    intro t _
+    simpa only [Pi.smul_apply, add_comm] using (hφ t).smul (hA t)
   have hi : IntervalIntegrable (fun t => φ' t • A t + φ t • B t) volume a b :=
-    ((hφ'.smul hcA).add (hcφ.smul hB)).intervalIntegrable
+    by
+      simpa only [Pi.add_apply, Pi.smul_apply] using
+        ((hφ'.smul hcA).add (hcφ.smul hB)).intervalIntegrable a b
   exact intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi
 
 theorem weak_zero_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ)
@@ -21541,7 +21545,7 @@ theorem gen_continuous (hM : Continuous M) (k : V) : Continuous (fun t => gen G 
   unfold gen FHTNState.generator
   have hc : Continuous (fun t : ℝ => (M t : ℂ)) := Complex.continuous_ofReal.comp hM
   have hb : Continuous (fun t : ℝ => (M t : ℂ) • FHTNDirac.beta) := hc.smul continuous_const
-  exact continuous_const.smul (continuous_const.add hb)
+  exact (continuous_const : Continuous (fun _ : ℝ => -Complex.I)).smul (continuous_const.add hb)
 
 theorem selected_left_weak (hM : Continuous M) (s : ℝ) (k : V) (φ φ' : ℝ → ℂ) (a b : ℝ)
     (hφ : ∀ t, HasDerivAt φ (φ' t) t) (hφ' : Continuous φ') (ha : φ a = 0) (hb : φ b = 0) :
@@ -21762,9 +21766,8 @@ theorem position_difference : differencePosition G = chosenPosition G - referenc
 set_option maxHeartbeats 4000000 in
 theorem amplitude_difference (t s : ℝ) (k : V) :
     chosenDensity G ((t,s),k) - referenceDensity G ((t,s),k) = FHTNKernel.physicalAmplitude G t s k := by
-  rw [chosenDensity,referenceDensity,selected_eq,reference_eq,FHTNKernel.physicalAmplitude_covariance]
-  rw [FHTNMeasure.covariance_as_physical]
-  rfl
+  rw [chosenDensity,referenceDensity,selected_eq,reference_eq]
+  exact (FHTNState.amplitude_actual_covariance G t s k).symm
 
 end FHTN4Position
 
@@ -21785,6 +21788,7 @@ theorem regularAt_neighbourhood (u : TemperedDistribution X ℂ) (x ξ : X)
   refine ⟨χ,?_,Γ,hΓ,hη,hR⟩
   exact Filter.mem_of_superset (hUopen.mem_nhds hy) hU
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem regular_open (u : TemperedDistribution X ℂ) : IsOpen {p : X × X | RegularAt u p.1 p.2} := by
   rw [isOpen_iff_mem_nhds]
   intro p hp
@@ -21796,6 +21800,7 @@ theorem regular_open (u : TemperedDistribution X ℂ) : IsOpen {p : X × X | Reg
 theorem singular_closed (u : TemperedDistribution X ℂ) : IsClosed {p : X × X | ¬ RegularAt u p.1 p.2} :=
   (regular_open u).isClosed_compl
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem wavefront_scale (u : TemperedDistribution X ℂ) (x ξ : X) (r : ℝ) (hr : 0 < r) :
     (x,ξ) ∈ wavefront u ↔ (x,r • ξ) ∈ wavefront u := by
   change (ξ ≠ 0 ∧ ¬ RegularAt u x ξ) ↔ (r • ξ ≠ 0 ∧ ¬ RegularAt u x (r • ξ))
@@ -21826,6 +21831,7 @@ theorem rapid_smul (c : ℂ) (Γ : Set X) (f : X → ℂ) (h : RapidOn Γ f) :
     ‖ξ‖ ^ n * (‖c‖ * ‖f ξ‖) = ‖c‖ * (‖ξ‖ ^ n * ‖f ξ‖) := by ring
     _ ≤ _ := mul_le_mul_of_nonneg_left (hC ξ hξ) (norm_nonneg _)
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem regularAt_smul (c : ℂ) (u : TemperedDistribution X ℂ) (x ξ : X) (h : RegularAt u x ξ) :
     RegularAt (c • u) x ξ := by
   obtain ⟨χ,hχ,Γ,hΓ,hξ,hR⟩ := h
@@ -21915,7 +21921,7 @@ end FHTN4Microlocal
 namespace FHTN5
 open MeasureTheory Filter FHTLCompletion FHTLSeries
 open scoped Matrix.Norms.L2Operator ENNReal BigOperators
-abbrev V := FHTNSpacetime.V
+abbrev V := FHTMContinuum.V
 abbrev Mat := FHTNDirac.Mat4
 abbrev PairSpace := FHTN4Position.PairSpace
 variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
