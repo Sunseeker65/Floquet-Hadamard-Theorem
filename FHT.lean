@@ -21519,7 +21519,8 @@ theorem difference_right (t s : ℝ) (k : V) :
 -- Integration by parts on a compact time interval, with exact boundary term.
 -- No decay assumption on the solution itself is needed.
 set_option maxHeartbeats 4000000 in
-theorem weak_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ)
+theorem weak_boundary {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E]
+    [NormedSpace ℝ E] [IsScalarTower ℝ ℂ E] [CompleteSpace E] (A B : ℝ → E) (φ φ' : ℝ → ℂ) (a b : ℝ)
     (hA : ∀ t, HasDerivAt A (B t) t) (hφ : ∀ t, HasDerivAt φ (φ' t) t)
     (hB : Continuous B) (hφ' : Continuous φ') :
     (∫ t in a..b, φ' t • A t + φ t • B t) = φ b • A b - φ a • A a := by
@@ -21535,7 +21536,8 @@ theorem weak_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ)
         ((hφ'.smul hcA).add (hcφ.smul hB)).intervalIntegrable a b
   exact intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi
 
-theorem weak_zero_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ)
+theorem weak_zero_boundary {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E]
+    [NormedSpace ℝ E] [IsScalarTower ℝ ℂ E] [CompleteSpace E] (A B : ℝ → E) (φ φ' : ℝ → ℂ) (a b : ℝ)
     (hA : ∀ t, HasDerivAt A (B t) t) (hφ : ∀ t, HasDerivAt φ (φ' t) t)
     (hB : Continuous B) (hφ' : Continuous φ') (ha : φ a = 0) (hb : φ b = 0) :
     (∫ t in a..b, φ' t • A t + φ t • B t) = 0 := by
@@ -21797,6 +21799,7 @@ theorem regular_open (u : TemperedDistribution X ℂ) : IsOpen {p : X × X | Reg
   intro q hq
   exact h q.1 hq.1 q.2 hq.2
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem singular_closed (u : TemperedDistribution X ℂ) : IsClosed {p : X × X | ¬ RegularAt u p.1 p.2} :=
   (regular_open u).isClosed_compl
 
@@ -21842,10 +21845,12 @@ theorem regularAt_smul (c : ℂ) (u : TemperedDistribution X ℂ) (x ξ : X) (h 
   rw [he]
   exact rapid_smul c Γ (amplitude u χ) hR
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem wavefront_smul_subset (c : ℂ) (u : TemperedDistribution X ℂ) : wavefront (c • u) ⊆ wavefront u := by
   intro p hp
   exact ⟨hp.1,fun h => hp.2 (regularAt_smul c u p.1 p.2 h)⟩
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem wavefront_smul_nonzero (c : ℂ) (hc : c ≠ 0) (u : TemperedDistribution X ℂ) :
     wavefront (c • u) = wavefront u := by
   apply Set.Subset.antisymm (wavefront_smul_subset c u)
