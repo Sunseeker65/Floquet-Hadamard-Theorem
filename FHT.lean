@@ -18121,3 +18121,192 @@ end FHTN2Occupation
 #print axioms FHTN2Occupation.annihilate_bounded_norm
 #print axioms FHTN2Occupation.bounded_same_CAR
 #print axioms FHTN2Occupation.bounded_inner_adjoint
+
+namespace FHTN2Occupation
+
+open scoped ComplexConjugate BigOperators
+
+abbrev FockOp := Fock →L[ℂ] Fock
+
+theorem bounded_create_anti (i j : ℕ) :
+    createBounded i * createBounded j + createBounded j * createBounded i = 0 := by
+  apply ContinuousLinearMap.ext
+  intro f
+  change createFock i (createFock j f) + createFock j (createFock i f) = 0
+  by_cases h : i = j
+  · subst j
+    rw [fock_create_square, add_zero]
+  · exact fock_create_anti i j h f
+
+theorem bounded_annihilate_anti (i j : ℕ) :
+    annihilateBounded i * annihilateBounded j + annihilateBounded j * annihilateBounded i = 0 := by
+  apply ContinuousLinearMap.ext
+  intro f
+  change annihilateFock i (annihilateFock j f) + annihilateFock j (annihilateFock i f) = 0
+  by_cases h : i = j
+  · subst j
+    rw [fock_annihilate_square, add_zero]
+  · exact fock_annihilate_anti i j h f
+
+theorem bounded_mixed_anti (i j : ℕ) :
+    annihilateBounded i * createBounded j + createBounded j * annihilateBounded i =
+      if i = j then 1 else 0 := by
+  by_cases h : i = j
+  · subst j
+    simpa using bounded_same_CAR i
+  · rw [ite_eq_right h]
+    apply ContinuousLinearMap.ext
+    intro f
+    change annihilateFock i (createFock j f) + createFock j (annihilateFock i f) = 0
+    exact fock_mixed_anti i j h f
+
+def finiteCreation (s : Finset ℕ) (z : ℕ → ℂ) : FockOp :=
+  ∑ i ∈ s, z i • createBounded i
+
+def finiteAnnihilation (s : Finset ℕ) (z : ℕ → ℂ) : FockOp :=
+  ∑ i ∈ s, star (z i) • annihilateBounded i
+
+theorem finite_creation_add (s : Finset ℕ) (z w : ℕ → ℂ) :
+    finiteCreation s (z+w) = finiteCreation s z + finiteCreation s w := by
+  simp only [finiteCreation, Pi.add_apply, add_smul, Finset.sum_add_distrib]
+
+theorem finite_creation_smul (s : Finset ℕ) (c : ℂ) (z : ℕ → ℂ) :
+    finiteCreation s (c • z) = c • finiteCreation s z := by
+  simp only [finiteCreation, Pi.smul_apply, smul_eq_mul, mul_smul, Finset.smul_sum]
+
+theorem finite_inner_adjoint (s : Finset ℕ) (z : ℕ → ℂ) (f g : Fock) :
+    inner ℂ (finiteCreation s z f) g = inner ℂ f (finiteAnnihilation s z g) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [finiteCreation, finiteAnnihilation]
+  | @insert i s hi ih =>
+    simp only [finiteCreation, finiteAnnihilation, Finset.sum_insert hi,
+      ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply,
+      inner_add_left, inner_add_right, inner_smul_left, inner_smul_right,
+      starRingEnd_apply, bounded_inner_adjoint] at ih ⊢
+    rw [ih]
+
+theorem finite_inner_adjoint_reverse (s : Finset ℕ) (z : ℕ → ℂ) (f g : Fock) :
+    inner ℂ (finiteAnnihilation s z f) g = inner ℂ f (finiteCreation s z g) := by
+  have h := congrArg (starRingEnd ℂ) (finite_inner_adjoint s z g f)
+  simpa only [inner_conj_symm] using h.symm
+
+/-- Bilinear expansion of the anticommutator of two finite mode sums. -/
+theorem finite_anticommutator (s t : Finset ℕ) (A B : ℕ → FockOp) :
+    (∑ i ∈ s, A i) * (∑ j ∈ t, B j) +
+      (∑ j ∈ t, B j) * (∑ i ∈ s, A i) =
+    ∑ i ∈ s, ∑ j ∈ t, (A i * B j + B j * A i) := by
+  simp only [Finset.sum_mul, Finset.mul_sum, Finset.sum_add_distrib]
+  congr 1
+  exact Finset.sum_comm
+
+theorem finite_creation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
+    finiteCreation s z * finiteCreation t w + finiteCreation t w * finiteCreation s z = 0 := by
+  simp only [finiteCreation]
+  rw [finite_anticommutator]
+  apply Finset.sum_eq_zero
+  intro i hi
+  apply Finset.sum_eq_zero
+  intro j hj
+  rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, mul_smul_comm,
+    ← mul_smul, ← mul_smul, mul_comm (w j) (z i), ← smul_add,
+    bounded_create_anti, smul_zero]
+
+theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
+    finiteAnnihilation s z * finiteAnnihilation t w +
+      finiteAnnihilation t w * finiteAnnihilation s z = 0 := by
+  simp only [finiteAnnihilation]
+  rw [finite_anticommutator]
+  apply Finset.sum_eq_zero
+  intro i hi
+  apply Finset.sum_eq_zero
+  intro j hj
+  rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, mul_smul_comm,
+    ← mul_smul, ← mul_smul, mul_comm (star (w j)) (star (z i)), ← smul_add,
+    bounded_annihilate_anti, smul_zero]
+
+theorem finite_mixed_CAR (s : Finset ℕ) (z w : ℕ → ℂ) :
+    finiteAnnihilation s z * finiteCreation s w +
+      finiteCreation s w * finiteAnnihilation s z =
+    (∑ i ∈ s, star (z i) * w i) • (1 : FockOp) := by
+  classical
+  rw [finiteAnnihilation, finiteCreation, finite_anticommutator, Finset.sum_smul]
+  apply Finset.sum_congr rfl
+  intro i hi
+  calc
+    _ = ∑ j ∈ s, if j = i then (star (z i) * w i) • (1 : FockOp) else 0 := by
+      apply Finset.sum_congr rfl
+      intro j hj
+      rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, mul_smul_comm,
+        ← mul_smul, ← mul_smul, mul_comm (w j) (star (z i)), ← smul_add,
+        bounded_mixed_anti]
+      by_cases h : j = i
+      · subst j
+        simp
+      · simp [h, Ne.symm h]
+    _ = _ := by simp [hi]
+
+theorem finite_energy (s : Finset ℕ) (z : ℕ → ℂ) (f : Fock) :
+    ‖finiteCreation s z f‖ ^ 2 + ‖finiteAnnihilation s z f‖ ^ 2 =
+      (∑ i ∈ s, ‖z i‖ ^ 2) * ‖f‖ ^ 2 := by
+  have h := congrArg (fun T : FockOp => inner ℂ f (T f)) (finite_mixed_CAR s z z)
+  change inner ℂ f (finiteAnnihilation s z (finiteCreation s z f) +
+    finiteCreation s z (finiteAnnihilation s z f)) =
+    inner ℂ f ((∑ i ∈ s, star (z i) * z i) • f) at h
+  rw [inner_add_right, ← finite_inner_adjoint, ← finite_inner_adjoint_reverse,
+    inner_smul_right] at h
+  have hz : (∑ i ∈ s, star (z i) * z i) = ((∑ i ∈ s, ‖z i‖ ^ 2 : ℝ) : ℂ) := by
+    push_cast
+    apply Finset.sum_congr rfl
+    intro i hi
+    change inner ℂ (z i) (z i) = _
+    exact inner_self_eq_norm_sq_to_K (z i)
+  rw [hz, inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K,
+    inner_self_eq_norm_sq_to_K] at h
+  exact_mod_cast h
+
+end FHTN2Occupation
+
+#print axioms FHTN2Occupation.bounded_create_anti
+#print axioms FHTN2Occupation.bounded_annihilate_anti
+#print axioms FHTN2Occupation.bounded_mixed_anti
+#print axioms FHTN2Occupation.finite_creation_add
+#print axioms FHTN2Occupation.finite_creation_smul
+#print axioms FHTN2Occupation.finite_inner_adjoint
+#print axioms FHTN2Occupation.finite_inner_adjoint_reverse
+#print axioms FHTN2Occupation.finite_anticommutator
+#print axioms FHTN2Occupation.finite_creation_CAR
+#print axioms FHTN2Occupation.finite_annihilation_CAR
+#print axioms FHTN2Occupation.finite_mixed_CAR
+#print axioms FHTN2Occupation.finite_energy
+
+namespace FHTN2Occupation
+
+theorem finite_creation_norm (s : Finset ℕ) (z : ℕ → ℂ) :
+    ‖finiteCreation s z‖ ≤ Real.sqrt (∑ i ∈ s, ‖z i‖ ^ 2) := by
+  apply ContinuousLinearMap.opNorm_le_bound _ (Real.sqrt_nonneg _)
+  intro f
+  have hs : 0 ≤ ∑ i ∈ s, ‖z i‖ ^ 2 := Finset.sum_nonneg (fun i _ => sq_nonneg _)
+  have h := finite_energy s z f
+  have hh := Real.sq_sqrt hs
+  have he : (Real.sqrt (∑ i ∈ s, ‖z i‖ ^ 2) * ‖f‖) ^ 2 =
+      (∑ i ∈ s, ‖z i‖ ^ 2) * ‖f‖ ^ 2 := by rw [mul_pow, hh]
+  nlinarith [sq_nonneg ‖finiteAnnihilation s z f‖, norm_nonneg (finiteCreation s z f),
+    mul_nonneg (Real.sqrt_nonneg (∑ i ∈ s, ‖z i‖ ^ 2)) (norm_nonneg f)]
+
+theorem finite_annihilation_norm (s : Finset ℕ) (z : ℕ → ℂ) :
+    ‖finiteAnnihilation s z‖ ≤ Real.sqrt (∑ i ∈ s, ‖z i‖ ^ 2) := by
+  apply ContinuousLinearMap.opNorm_le_bound _ (Real.sqrt_nonneg _)
+  intro f
+  have hs : 0 ≤ ∑ i ∈ s, ‖z i‖ ^ 2 := Finset.sum_nonneg (fun i _ => sq_nonneg _)
+  have h := finite_energy s z f
+  have hh := Real.sq_sqrt hs
+  have he : (Real.sqrt (∑ i ∈ s, ‖z i‖ ^ 2) * ‖f‖) ^ 2 =
+      (∑ i ∈ s, ‖z i‖ ^ 2) * ‖f‖ ^ 2 := by rw [mul_pow, hh]
+  nlinarith [sq_nonneg ‖finiteCreation s z f‖, norm_nonneg (finiteAnnihilation s z f),
+    mul_nonneg (Real.sqrt_nonneg (∑ i ∈ s, ‖z i‖ ^ 2)) (norm_nonneg f)]
+
+end FHTN2Occupation
+
+#print axioms FHTN2Occupation.finite_creation_norm
+#print axioms FHTN2Occupation.finite_annihilation_norm
