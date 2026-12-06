@@ -18219,7 +18219,7 @@ theorem finite_creation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
       (smul_add (z i * w j) _ _).symm
     _ = 0 := by
       rw [bounded_create_anti]
-      exact smul_zero (z i * w j)
+      exact (smul_zero (z i * w j) : (z i * w j) • (0 : FockOp) = 0)
 
 theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
     finiteAnnihilation s z * finiteAnnihilation t w +
@@ -18237,7 +18237,7 @@ theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
       (smul_add (star (z i) * star (w j)) _ _).symm
     _ = 0 := by
       rw [bounded_annihilate_anti]
-      exact smul_zero (star (z i) * star (w j) : ℂ)
+      exact (smul_zero (star (z i) * star (w j)) : (star (z i) * star (w j)) • (0 : FockOp) = 0)
 
 theorem finite_mixed_CAR (s : Finset ℕ) (z w : ℕ → ℂ) :
     finiteAnnihilation s z * finiteCreation s w +
@@ -18262,18 +18262,17 @@ theorem finite_mixed_CAR (s : Finset ℕ) (z w : ℕ → ℂ) :
               rw [bounded_mixed_anti]
               by_cases h : j = i
               · subst j; simp
-              · rw [if_neg (Ne.symm h), if_neg h]
-                exact smul_zero (star (z i) * w j : ℂ)
+              · simp only [h, Ne.symm h, ite_false]
+                exact (smul_zero (star (z i) * w j) : (star (z i) * w j) • (0 : FockOp) = 0)
         _ = _ := by simp [hi]
     _ = _ := (Finset.sum_smul).symm
 
-theorem complex_self_product (z : ℂ) : star z * z = ((‖z‖ ^ 2 : ℝ) : ℂ) := by
-  first
-  | rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq]
-  | change Complex.conj z * z = _
-    rw [mul_comm, Complex.mul_conj, Complex.normSq_eq_norm_sq]
-  | convert (inner_self_eq_norm_sq_to_K (𝕜 := ℂ) z) using 1
-    <;> simp [RCLike.inner_apply']
+theorem complex_self_product (z : ℂ) : star z * z = (‖z‖ : ℂ)^2 := by
+  change Complex.conj z * z = _
+  calc
+    Complex.conj z * z = z * Complex.conj z := mul_comm _ _
+    _ = (Complex.normSq z : ℂ) := Complex.mul_conj z
+    _ = (‖z‖ : ℂ)^2 := by rw [Complex.normSq_eq_norm_sq, Complex.ofReal_pow]
 
 theorem finite_energy (s : Finset ℕ) (z : ℕ → ℂ) (f : Fock) :
     ‖finiteCreation s z f‖ ^ 2 + ‖finiteAnnihilation s z f‖ ^ 2 =
@@ -18293,7 +18292,8 @@ theorem finite_energy (s : Finset ℕ) (z : ℕ → ℂ) (f : Fock) :
     exact complex_self_product (z i)
   rw [hz, inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K,
     inner_self_eq_norm_sq_to_K] at h
-  exact_mod_cast h
+  have hr := congrArg Complex.re h
+  simpa [Complex.add_re, Complex.mul_re, pow_two] using hr
 
 end FHTN2Occupation
 
@@ -18568,14 +18568,12 @@ theorem full_annihilation_zero : fullAnnihilation (0 : OneParticle) = 0 := by
   exact h.trans (zero_smul ℂ (fullAnnihilation 0))
 
 theorem full_creation_sub (x y : OneParticle) : fullCreation (x-y) = fullCreation x - fullCreation y := by
-  rw [sub_eq_add_neg, full_creation_add, ← neg_one_smul ℂ y, full_creation_smul]
-  rw [neg_one_smul ℂ]
-  abel
+  apply eq_sub_of_add_eq
+  rw [← full_creation_add, sub_add_cancel]
 
 theorem full_annihilation_sub (x y : OneParticle) : fullAnnihilation (x-y) = fullAnnihilation x - fullAnnihilation y := by
-  rw [sub_eq_add_neg, full_annihilation_add, ← neg_one_smul ℂ y, full_annihilation_smul, star_neg, star_one]
-  rw [neg_one_smul ℂ]
-  abel
+  apply eq_sub_of_add_eq
+  rw [← full_annihilation_add, sub_add_cancel]
 
 theorem full_creation_lipschitz : LipschitzWith 1 fullCreation := by
   apply LipschitzWith.of_dist_le_mul
