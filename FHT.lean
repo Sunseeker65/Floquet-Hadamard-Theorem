@@ -19685,7 +19685,7 @@ theorem generator_pair_invariant (R : E →L[ℂ] E)
     (hc : ∀ f, P (R f) = R (P f)) (a b : E ⊕ E) :
     inner ℂ (generator B (Sum.map R R a)).2 (generator B (Sum.map R R b)).1 =
       inner ℂ (generator B a).2 (generator B b).1 := by
-  cases a <;> cases b <;> simp only [Sum.map, generator, B.cross_hp, B.cross_ph,
+  cases a <;> cases b <;> simp [Sum.map, generator, B.cross_hp, B.cross_ph,
     B.particle_inner, B.hole_inner, hc, ← map_sub, hR]
 
 theorem word_state_invariant (R : E →L[ℂ] E)
@@ -19848,8 +19848,10 @@ variable [CompleteSpace E]
 
 def smear (U : ℝ → E →L[ℂ] E) (f : ℝ → E) : E := ∫ t : ℝ, U t (f t)
 
+omit [CompleteSpace E] in
 theorem smear_zero (U : ℝ → E →L[ℂ] E) : smear U (fun _ => 0) = 0 := by simp [smear]
 
+omit [CompleteSpace E] in
 theorem smear_add (U : ℝ → E →L[ℂ] E) (f g : ℝ → E)
     (hf : Integrable (fun t => U t (f t))) (hg : Integrable (fun t => U t (g t))) :
     smear U (fun t => f t+g t) = smear U f + smear U g := by
@@ -19857,10 +19859,12 @@ theorem smear_add (U : ℝ → E →L[ℂ] E) (f g : ℝ → E)
   simp only [map_add]
   exact integral_add hf hg
 
+omit [CompleteSpace E] in
 theorem smear_smul (U : ℝ → E →L[ℂ] E) (z : ℂ) (f : ℝ → E) :
     smear U (fun t => z • f t) = z • smear U f := by
   simp only [smear,map_smul,integral_smul]
 
+omit [CompleteSpace E] in
 theorem smear_bound (U : ℝ → E →L[ℂ] E) (hn : ∀ t x, ‖U t x‖ = ‖x‖) (f : ℝ → E) :
     ‖smear U f‖ ≤ ∫ t : ℝ, ‖f t‖ := by
   unfold smear
@@ -19871,7 +19875,7 @@ theorem smear_bound (U : ℝ → E →L[ℂ] E) (hn : ∀ t x, ‖U t x‖ = ‖
 theorem projection_smear (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f : ℝ → E)
     (hf : Integrable (fun t => U t (f t))) :
     P (smear U f) = ∫ t : ℝ, P (U t (f t)) :=
-  P.integral_comp_comm hf
+  (P.integral_comp_comm hf).symm
 
 -- This is the sesquilinear smeared covariance on Hilbert-valued time tests.
 -- Identification with a distribution on arbitrary joint spacetime tests
@@ -19882,13 +19886,16 @@ def smeared (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f g : ℝ → E) : 
 theorem smeared_positive (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f : ℝ → E) :
     0 ≤ (smeared U P f f).re := by
   unfold smeared
-  rw [← norm_sq_eq_re_inner (𝕜 := ℂ)]
-  exact sq_nonneg _
+  calc
+    0 ≤ ‖P (smear U f)‖ ^ 2 := sq_nonneg _
+    _ = (inner ℂ (P (smear U f)) (P (smear U f))).re := norm_sq_eq_re_inner (𝕜 := ℂ) _
 
+omit [CompleteSpace E] in
 theorem smeared_hermitian (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f g : ℝ → E) :
     star (smeared U P f g) = smeared U P g f := by
   exact inner_conj_symm _ _
 
+omit [CompleteSpace E] in
 theorem smeared_covariance (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E)
     (hi : ∀ x, P (P x) = P x) (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (f g : ℝ → E) :
     smeared U P f g = inner ℂ (smear U f) (P (smear U g)) :=
@@ -19919,17 +19926,21 @@ def continuumSmear (f : ℝ → HC) : HC := smear (spatialU G 0) f
 
 def torusSmear (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT) : HT := smear (torusSpatialU G θ l 0) f
 
+set_option maxHeartbeats 4000000 in
 theorem continuum_moving_integrable (f : ℝ → HC) (hf : Continuous f) (hc : HasCompactSupport f) :
     Integrable (fun t => spatialU G 0 t (f t)) := by
   apply moving_integrable (spatialU G 0) _ (spatial_U_norm G 0) f hf hc
   intro x
-  exact (spatial_U_strong G x).comp (continuous_const.prodMk continuous_id)
+  have h : Continuous (fun t : ℝ => ((0 : ℝ), t)) := continuous_const.prodMk continuous_id
+  exact (spatial_U_strong G x).comp h
 
+set_option maxHeartbeats 4000000 in
 theorem torus_moving_integrable (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT)
     (hf : Continuous f) (hc : HasCompactSupport f) : Integrable (fun t => torusSpatialU G θ l 0 t (f t)) := by
   apply moving_integrable (torusSpatialU G θ l 0) _ (torus_spatial_norm G θ l 0) f hf hc
   intro x
-  exact (torus_spatial_strong G θ l x).comp (continuous_const.prodMk continuous_id)
+  have h : Continuous (fun t : ℝ => ((0 : ℝ), t)) := continuous_const.prodMk continuous_id
+  exact (torus_spatial_strong G θ l x).comp h
 
 theorem continuum_smear_bound (f : ℝ → HC) : ‖continuumSmear G f‖ ≤ ∫ t : ℝ, ‖f t‖ :=
   smear_bound _ (spatial_U_norm G 0) f
