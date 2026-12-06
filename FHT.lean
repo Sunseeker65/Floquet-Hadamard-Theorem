@@ -18219,7 +18219,10 @@ theorem finite_creation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
       (smul_add (z i * w j) _ _).symm
     _ = 0 := by
       rw [bounded_create_anti]
-      exact (smul_zero (z i * w j) : (z i * w j) • (0 : FockOp) = 0)
+      apply ContinuousLinearMap.ext
+      intro v
+      change (z i * w j) • (0 : Fock) = 0
+      exact smul_zero _
 
 theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
     finiteAnnihilation s z * finiteAnnihilation t w +
@@ -18237,7 +18240,10 @@ theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
       (smul_add (star (z i) * star (w j)) _ _).symm
     _ = 0 := by
       rw [bounded_annihilate_anti]
-      exact (smul_zero (star (z i) * star (w j)) : (star (z i) * star (w j)) • (0 : FockOp) = 0)
+      apply ContinuousLinearMap.ext
+      intro v
+      change (star (z i) * star (w j)) • (0 : Fock) = 0
+      exact smul_zero _
 
 theorem finite_mixed_CAR (s : Finset ℕ) (z w : ℕ → ℂ) :
     finiteAnnihilation s z * finiteCreation s w +
@@ -18263,14 +18269,17 @@ theorem finite_mixed_CAR (s : Finset ℕ) (z w : ℕ → ℂ) :
               by_cases h : j = i
               · subst j; simp
               · simp only [h, Ne.symm h, ite_false]
-                exact (smul_zero (star (z i) * w j) : (star (z i) * w j) • (0 : FockOp) = 0)
+                apply ContinuousLinearMap.ext
+                intro v
+                change (star (z i) * w j) • (0 : Fock) = 0
+                exact smul_zero _
         _ = _ := by simp [hi]
     _ = _ := (Finset.sum_smul).symm
 
 theorem complex_self_product (z : ℂ) : star z * z = (‖z‖ : ℂ)^2 := by
-  change Complex.conj z * z = _
+  change (starRingEnd ℂ) z * z = _
   calc
-    Complex.conj z * z = z * Complex.conj z := mul_comm _ _
+    (starRingEnd ℂ) z * z = z * (starRingEnd ℂ) z := mul_comm _ _
     _ = (Complex.normSq z : ℂ) := Complex.mul_conj z
     _ = (‖z‖ : ℂ)^2 := by rw [Complex.normSq_eq_norm_sq, Complex.ofReal_pow]
 
