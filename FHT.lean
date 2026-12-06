@@ -22180,8 +22180,7 @@ theorem spatial_translate (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
   unfold FHTN4Position.phase FHTNSpacetime.phase
   rw [← Complex.exp_add, phase_arg_formula, phase_arg_formula]
   congr 1
-  simp only [pullback, Fin.cases_succ, Prod.fst_add, Prod.snd_add, Prod.fst_smul, Prod.snd_smul,
-    Pi.add_apply, Pi.smul_apply, direction, smul_eq_mul, Pi.zero_apply, mul_zero, add_zero]
+  simp [pullback, direction, smul_eq_mul]
   rw [show (∑ i : Fin 3, pc i k * (p.1.2 i + u * (if i = j then 1 else 0) - p.2.2 i)) =
       (∑ i : Fin 3, pc i k * (p.1.2 i - p.2.2 i)) + u * pc j k by
     calc
@@ -22202,7 +22201,7 @@ theorem spatial_mode_derivative (A : FHTN3JointMomentum.Domain → Matrix4)
       (phaseCoeff j k • FHTN4Position.integrand A p k) p (direction j) := by
   change HasDerivAt (fun u : ℝ => FHTN4Position.integrand A (p + u • direction j) k) _ 0
   have he : (fun u : ℝ => FHTN4Position.integrand A (p + u • direction j) k) =
-      fun u => Complex.exp ((u : ℂ) * phaseCoeff j k) • FHTN4Position.integrand A p k := by
+      fun u : ℝ => Complex.exp ((u : ℂ) * phaseCoeff j k) • FHTN4Position.integrand A p k := by
     funext u
     rw [FHTN4Position.integrand, spatial_translate]
     simp only [direction, Prod.fst_add, Prod.snd_add, Prod.fst_smul, Prod.snd_smul, smul_zero, add_zero,
@@ -22219,7 +22218,7 @@ theorem spatial_mode_derivative (A : FHTN3JointMomentum.Domain → Matrix4)
 
 -- Apply the preceding lemma twice: the second derivative has the exact
 -- negative square of the physical momentum as its eigenvalue.
-set_option maxHeartbeats 4000000 in
+set_option maxHeartbeats 16000000 in
 theorem spatial_mode_ibp (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A)
     (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
     (k : Momentum) (j : Fin 3) (f : TestSpace) :
@@ -22276,7 +22275,7 @@ theorem modePair_compensate (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Me
   let L := modePair A hA C hb k
   have hstep (g : TestSpace) : L (laplace g) = (-(‖k‖ : ℂ)^2) • L g := by
     have he : laplace g = ∑ j : Fin 3, D j (D j g) := by
-      simp [laplace, ContinuousLinearMap.sum_apply]
+      simp [laplace]
     rw [he, map_sum]
     have hh (j : Fin 3) : L (D j (D j g)) = (-(pc j k : ℂ)^2) • L g := by
       simp only [L, modePair_apply]
@@ -22291,7 +22290,7 @@ theorem modePair_compensate (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Me
     rfl
   change L (compensate n f) = _
   induction n with
-  | zero => simp [compensate_zero]
+  | zero => simp [compensate_zero, L]
   | succ n ih =>
     rw [compensate_succ, map_sub, hstep, ih, smul_smul, ← sub_smul]
     push_cast
@@ -22344,7 +22343,7 @@ theorem torus_quotient_pairing (i j : FHTNKernel.S) (f : SchwartzMap (Event × E
       ∫ p, f p * descendedKernel G θ l i j ((p.1.1,q p.1.2),(p.2.1,q p.2.2)) := by
   rw [FHTN6.torus_distribution_apply]
   apply integral_congr_ae
-  exact Eventually.of_forall fun p => by rw [descended_pullback G θ hθ l hl hR hM hT hp]
+  exact Eventually.of_forall fun p => by dsimp only; rw [descended_pullback G θ hθ l hl hR hM hT hp]
 
 -- The quotient kernel itself is bounded, using surjectivity of q.
 theorem quotient_bound (i j : FHTNKernel.S) :
@@ -22396,12 +22395,13 @@ theorem test_fubini (a : PSpace × Momentum → Matrix4) (ha : Measurable a)
     have hprod := (f.integrable (μ := (volume : Measure PSpace))).norm.mul_prod hb
     apply hprod.mono' ((f.continuous.measurable.comp measurable_fst).smul ha).aestronglyMeasurable
     exact Eventually.of_forall fun z => by
+      change ‖_ • _‖ ≤ _
       rw [norm_smul]
       exact mul_le_mul_of_nonneg_left (h z.1 z.2) (norm_nonneg _)
   calc
     _ = ∫ p, ∫ k, f p • a (p,k) := by
       apply integral_congr_ae
-      exact Eventually.of_forall fun p => by rw [integral_smul]
+      exact Eventually.of_forall fun p => by dsimp only; rw [integral_smul]
     _ = _ := integral_integral_swap hi
 
 variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
@@ -22437,14 +22437,14 @@ theorem physicalMode_majorant (hM : Smooth M) (hT : 0 < T) (hp : Function.Period
 
 -- Main unregularized identity: the distribution from polynomial
 -- compensation is exactly the unregularized Fourier integral on every test.
-set_option maxHeartbeats 8000000 in
+set_option maxHeartbeats 24000000 in
 theorem unregularized_identity (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (f : TestSpace) :
     differencePosition G f = ((2*Real.pi : ℂ)⁻¹^3) •
       ∫ p, f p • ∫ k, physicalMode G (p,k) := by
   let A := chosenDensity G - referenceDensity G
   have ha : Measurable A := (chosen_measurable G).sub (reference_measurable_joint G)
   have hA : ∀ z, ‖A z‖ ≤ (2 : ℝ) := fun z =>
-    (norm_sub_le _ _).trans (by simpa using add_le_add (chosen_bound G z) (reference_bound_joint G z))
+    (norm_sub_le _ _).trans (by have h := add_le_add (chosen_bound G z) (reference_bound_joint G z); norm_num at h ⊢; exact h)
   obtain ⟨b,hb,hB⟩ := physicalMode_majorant G hM hT hp
   have hw := test_fubini (fun z => FHTN4Position.integrand A z.1 z.2)
     (FHTN4Position.integrand_measurable A ha) (fun k => 2 * weight k)
@@ -22544,6 +22544,7 @@ theorem plainPair_integrable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : M
     have hd := (g.integrable (μ := (volume : Measure PSpace))).norm.mul_prod (weight_integrable.const_mul C)
     apply hd.mono' ((g.continuous.measurable.comp measurable_fst).smul (FHTN4Position.integrand_measurable A hA)).aestronglyMeasurable
     exact Eventually.of_forall fun z => by
+      change ‖_ • _‖ ≤ _
       rw [norm_smul]
       exact mul_le_mul_of_nonneg_left (FHTN4Position.integrand_norm A C hb z.1 z.2) (norm_nonneg _)
   have hh := hi.integral_prod_left
@@ -22589,7 +22590,8 @@ theorem phase_rightSpace (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
       FHTN4Position.phase (p + (-u) • direction j) k := by
     unfold FHTN4Position.phase FHTNSpacetime.phase
     rw [phase_arg_formula,phase_arg_formula]
-    congr 2
+    congr 1
+    congr 1
     apply Finset.sum_congr rfl
     intro i _
     simp only [pullback,Fin.cases_succ,rightSpace,direction,Prod.fst_add,Prod.snd_add,Prod.fst_smul,Prod.snd_smul,
@@ -22603,7 +22605,8 @@ theorem phase_rightSpace (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
 theorem exponential_zero (c : ℂ) : HasDerivAt (fun u : ℝ => Complex.exp ((u : ℂ)*c)) c 0 := by
   have hl : HasDerivAt (fun u : ℝ => (u : ℂ)*c) c 0 := by
     simpa using (Complex.ofRealCLM.hasFDerivAt.hasDerivAt (x := (0:ℝ))).mul_const c
-  have he := ((Complex.hasDerivAt_exp (0 : ℂ)).hasFDerivAt.restrictScalars ℝ).comp_hasDerivAt 0 hl
+  have hx : HasFDerivAt Complex.exp _ ((fun u : ℝ => (u : ℂ)*c) 0) := (Complex.hasDerivAt_exp _).hasFDerivAt
+  have he := (hx.restrictScalars ℝ).comp_hasDerivAt 0 hl
   simpa only [Complex.ofReal_zero,zero_mul,Complex.exp_zero,one_mul,ContinuousLinearMap.smulRight_apply,
     ContinuousLinearMap.restrictScalars_apply,ContinuousLinearMap.one_apply,smul_eq_mul,mul_one] using he
 
@@ -22611,7 +22614,7 @@ theorem plain_leftSpace_deriv (A : FHTN3JointMomentum.Domain → Matrix4) (p : P
     HasLineDerivAt ℝ (fun q => plainMode A q k) (phaseCoeff j k • plainMode A p k) p (direction j) := by
   change HasDerivAt (fun u : ℝ => plainMode A (p+u • direction j) k) _ 0
   have he : (fun u : ℝ => plainMode A (p+u • direction j) k) =
-      fun u => Complex.exp ((u : ℂ)*phaseCoeff j k) • plainMode A p k := by
+      fun u : ℝ => Complex.exp ((u : ℂ)*phaseCoeff j k) • plainMode A p k := by
     funext u
     rw [plainMode,spatial_translate]
     simp only [plainMode,direction,Prod.fst_add,Prod.snd_add,Prod.fst_smul,Prod.snd_smul,smul_zero,add_zero,smul_smul]
@@ -22624,7 +22627,7 @@ theorem plain_rightSpace_deriv (A : FHTN3JointMomentum.Domain → Matrix4) (p : 
     HasLineDerivAt ℝ (fun q => plainMode A q k) ((-phaseCoeff j k) • plainMode A p k) p (rightSpace j) := by
   change HasDerivAt (fun u : ℝ => plainMode A (p+u • rightSpace j) k) _ 0
   have he : (fun u : ℝ => plainMode A (p+u • rightSpace j) k) =
-      fun u => Complex.exp ((u : ℂ)*(-phaseCoeff j k)) • plainMode A p k := by
+      fun u : ℝ => Complex.exp ((u : ℂ)*(-phaseCoeff j k)) • plainMode A p k := by
     funext u
     rw [plainMode,phase_rightSpace]
     simp only [plainMode,rightSpace,Prod.fst_add,Prod.snd_add,Prod.fst_smul,Prod.snd_smul,smul_zero,add_zero,smul_smul]
@@ -22652,7 +22655,9 @@ theorem plain_leftTime_deriv (A : FHTN3JointMomentum.Domain → Matrix4)
     simp [leftTime]
   rw [he]
   have ht : HasDerivAt (fun u : ℝ => p.1.1+u) 1 0 := by simpa using (hasDerivAt_id (0:ℝ)).const_add p.1.1
-  have h := (hL p.1.1 p.2.1 k).comp 0 ht
+  have hh := hL p.1.1 p.2.1 k
+  rw [← add_zero p.1.1] at hh
+  have h := hh.comp 0 ht
   rw [plainMode,mul_smul_comm]
   simpa only [add_zero,one_smul] using h.const_smul (FHTN4Position.phase p k)
 
@@ -22668,7 +22673,9 @@ theorem plain_rightTime_deriv (A : FHTN3JointMomentum.Domain → Matrix4)
     simp [rightTime]
   rw [he]
   have ht : HasDerivAt (fun u : ℝ => p.2.1+u) 1 0 := by simpa using (hasDerivAt_id (0:ℝ)).const_add p.2.1
-  have h := (hR p.1.1 p.2.1 k).comp 0 ht
+  have hh := hR p.1.1 p.2.1 k
+  rw [← add_zero p.2.1] at hh
+  have h := hh.comp 0 ht
   rw [plainMode,smul_mul_assoc]
   simpa only [add_zero,one_smul] using h.const_smul (FHTN4Position.phase p k)
 
@@ -22727,7 +22734,7 @@ def rightMass (p : PSpace) : ℂ := (M p.2.1 : ℂ)
 
 def massTest (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ))
     (m : PSpace → ℂ) (hm : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) m) : TestSpace :=
-  (hf.mul_right (f' := m)).toSchwartzMap (f.smooth.mul hm)
+  (hf.mul_right (f' := m)).toSchwartzMap ((f.smooth ⊤).mul hm)
 
 theorem massTest_apply (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ))
     (m : PSpace → ℂ) (hm : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) m) (p : PSpace) :
@@ -22746,7 +22753,7 @@ theorem pair_ibp (A : Domain → Matrix4) (hA : Measurable A)
     (hm : Measurable B) (E : ℝ) (hE : 0 ≤ E) (hB : ∀ p, ‖B p‖ ≤ E)
     (hd : ∀ p, HasLineDerivAt ℝ (fun q => plainMode A q k) (B p) p v) :
     plainPair A (testD v f) k = -(∫ p, f p • B p) := by
-  have ha := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
   have h := directional_ibp v f (fun p => plainMode A p k) B ha.aestronglyMeasurable
     hm.aestronglyMeasurable C E hC hE (fun p => plainMode_bound A C hb p k) hB hd
   exact neg_eq_iff_eq_neg.mp h.symm
@@ -22754,7 +22761,7 @@ theorem pair_ibp (A : Domain → Matrix4) (hA : Measurable A)
 theorem spatial_pair_left (A : Domain → Matrix4) (hA : Measurable A)
     (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C) (k : Momentum) (j : Fin 3) (f : TestSpace) :
     plainPair A (testD (FHTN4Position.direction j) f) k = -(phaseCoeff j k • plainPair A f k) := by
-  have ha := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
   rw [pair_ibp A hA C hC hb k f _ _ (measurable_const.smul ha) (‖phaseCoeff j k‖ * C)
     (mul_nonneg (norm_nonneg _) hC) (fun p => by rw [norm_smul]; exact mul_le_mul_of_nonneg_left (plainMode_bound A C hb p k) (norm_nonneg _))
     (fun p => plain_leftSpace_deriv A p k j)]
@@ -22767,7 +22774,7 @@ theorem spatial_pair_left (A : Domain → Matrix4) (hA : Measurable A)
 theorem spatial_pair_right (A : Domain → Matrix4) (hA : Measurable A)
     (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C) (k : Momentum) (j : Fin 3) (f : TestSpace) :
     plainPair A (testD (rightSpace j) f) k = -((-phaseCoeff j k) • plainPair A f k) := by
-  have ha := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
   rw [pair_ibp A hA C hC hb k f _ _ (measurable_const.smul ha) (‖-phaseCoeff j k‖ * C)
     (mul_nonneg (norm_nonneg _) hC) (fun p => by rw [norm_smul]; exact mul_le_mul_of_nonneg_left (plainMode_bound A C hb p k) (norm_nonneg _))
     (fun p => plain_rightSpace_deriv A p k j)]
@@ -22794,7 +22801,7 @@ theorem temporal_pair_left (hM : Continuous M) (B : ℝ) (hB : 0 ≤ B) (hm : �
     plainPair A (testD leftTime f) k = -(∫ p, f p • (leftGenerator G p.1.1 k * plainMode A p k)) := by
   let K := ‖FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)‖ + B * ‖FHTNDirac.beta‖
   have hK : 0 ≤ K := by dsimp [K]; positivity
-  have ha := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
   have hg : Measurable (fun p : PSpace => leftGenerator G p.1.1 k) :=
     (FHTN4WeakTime.gen_continuous G hM k).measurable.comp measurable_fst.fst
   apply pair_ibp A hA C hC hb k f leftTime _ (hg.mul ha) (K*C) (mul_nonneg hK hC) _
@@ -22809,7 +22816,7 @@ theorem temporal_pair_right (hM : Continuous M) (B : ℝ) (hB : 0 ≤ B) (hm : �
     plainPair A (testD rightTime f) k = -(∫ p, f p • (plainMode A p k * rightGenerator G p.2.1 k)) := by
   let K := ‖FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)‖ + B * ‖FHTNDirac.beta‖
   have hK : 0 ≤ K := by dsimp [K]; positivity
-  have ha := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
   have hg : Measurable (fun p : PSpace => rightGenerator G p.2.1 k) :=
     ((FHTN4WeakTime.gen_continuous G hM k).star).measurable.comp measurable_snd.fst
   apply pair_ibp A hA C hC hb k f rightTime _ (ha.mul hg) (C*K) (mul_nonneg hC hK) _
@@ -22833,7 +22840,7 @@ theorem right_generator_split (p : PSpace) (k : Momentum) :
   have h := left_generator_split G ((p.2,p.1) : PSpace) k
   change star (leftGenerator G p.2.1 k) = _
   rw [show leftGenerator G p.2.1 k = leftGenerator G ((p.2,p.1) : PSpace).1.1 k by rfl, h, Fin.sum_univ_three]
-  simp [rightMass,leftMass,phaseCoeff,star_sub,star_add,star_smul,alpha_axis_hermitian,FHTNDirac.beta_hermitian,smul_smul,sub_eq_add_neg]
+  simp [rightMass,leftMass,phaseCoeff,star_add,star_smul,alpha_axis_hermitian,FHTNDirac.beta_hermitian,sub_eq_add_neg] <;> abel
 
 -- The mass multiplication is a genuine compactly supported test.
 theorem mass_pair (A : Domain → Matrix4) (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ))
@@ -22841,7 +22848,7 @@ theorem mass_pair (A : Domain → Matrix4) (f : TestSpace) (hf : HasCompactSuppo
     plainPair A (massTest f hf m hm) k = ∫ p, f p • (m p • plainMode A p k) := by
   unfold plainPair
   apply integral_congr_ae
-  exact Eventually.of_forall fun p => by rw [massTest_apply, smul_smul]
+  exact Eventually.of_forall fun p => by dsimp only; rw [massTest_apply, smul_smul]
 
 -- Mode residuals in the physical Hamiltonian convention.
 def leftResidual (A : Domain → Matrix4) (hM : Smooth M) (f : TestSpace)
@@ -22863,10 +22870,12 @@ theorem pair_integrable_test (A : Domain → Matrix4) (hA : Measurable A)
 
 -- Constant left/right multiplication may be moved through a Bochner integral.
 def lmulCLM (a : Matrix4) : Matrix4 →L[ℂ] Matrix4 :=
-  LinearMap.toContinuousLinearMap {toFun := fun b => a*b, map_add' := mul_add a,
+  LinearMap.toContinuousLinearMap {toFun := fun b => a*b
+    map_add' := fun b c => mul_add a b c
     map_smul' := fun c b => mul_smul_comm a c b}
 def rmulCLM (a : Matrix4) : Matrix4 →L[ℂ] Matrix4 :=
-  LinearMap.toContinuousLinearMap {toFun := fun b => b*a, map_add' := fun b c => add_mul b c a,
+  LinearMap.toContinuousLinearMap {toFun := fun b => b*a
+    map_add' := fun b c => add_mul b c a
     map_smul' := fun c b => smul_mul_assoc c b a}
 
 theorem lmul_integral {X : Type*} [MeasurableSpace X] (μ : Measure X) (a : Matrix4)
@@ -22965,7 +22974,7 @@ theorem position_left_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic 
   have hzero : (∫ k, leftResidual A hM f hf k) = 0 := by
     simp [left_residual_zero G hM hT hp A hA C hC hb hL f hf]
   unfold leftResidual at hzero
-  rw [Fin.sum_univ_three] at hzero
+  simp only [Fin.sum_univ_three] at hzero
   have hmul (j : Fin 3) : Integrable (fun k => ax j * plainPair A (testD (FHTN4Position.direction j) f) k) volume :=
     (lmulCLM _).integrable_comp (hi _)
   have hg : Integrable (fun k => Complex.I • (FHTNDirac.beta * plainPair A g k)) volume :=
@@ -22991,7 +23000,7 @@ theorem position_right_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
   have hzero : (∫ k, rightResidual A hM f hf k) = 0 := by
     simp [right_residual_zero G hM hT hp A hA C hC hb hR f hf]
   unfold rightResidual at hzero
-  rw [Fin.sum_univ_three] at hzero
+  simp only [Fin.sum_univ_three] at hzero
   have hmul (j : Fin 3) : Integrable (fun k => plainPair A (testD (rightSpace j) f) k * ax j) volume :=
     (rmulCLM _).integrable_comp (hi _)
   have hg : Integrable (fun k => Complex.I • (plainPair A g k * FHTNDirac.beta)) volume :=
