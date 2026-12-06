@@ -21213,8 +21213,10 @@ theorem oscillation_smooth (ξ : X) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
 def localizedTest (χ : Cutoff X) (ξ : X) : SchwartzMap X ℂ :=
   (χ.compact.mul_right (f' := oscillation ξ)).toSchwartzMap (χ.smooth.mul (oscillation_smooth ξ))
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem localized_test_apply (χ : Cutoff X) (ξ x : X) : localizedTest χ ξ x = χ.value x * oscillation ξ x := rfl
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem localized_test_compact (χ : Cutoff X) (ξ : X) : HasCompactSupport (localizedTest χ ξ : X → ℂ) :=
   χ.compact.mul_right
 
@@ -21266,8 +21268,10 @@ theorem wavefront_smooth_transfer (u v : TemperedDistribution X ℂ) (K : X → 
   change (p.2 ≠ 0 ∧ ¬ RegularAt u p.1 p.2) ↔ (p.2 ≠ 0 ∧ ¬ RegularAt v p.1 p.2)
   rw [regularAt_smooth_transfer u v K hK h]
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem wavefront_nonzero (u : TemperedDistribution X ℂ) (p : X × X) (h : p ∈ wavefront u) : p.2 ≠ 0 := h.1
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem regularAt_positive_scale (u : TemperedDistribution X ℂ) (x ξ : X) (r : ℝ) (hr : 0 < r) :
     RegularAt u x ξ ↔ RegularAt u x (r • ξ) := by
   constructor
@@ -21407,12 +21411,12 @@ theorem difference_identity : differenceDistribution G = chosenDistribution G - 
 
 theorem chosen_test_bound (f : SchwartzMap Domain ℂ) :
     ‖chosenDistribution G f‖ ≤ ∫ p, ‖f p‖ := by
-  simpa only [one_mul] using FHTN3Distribution.regular_bound volume _ (chosen_mem G) 1
+  simpa only [chosenDistribution,one_mul] using FHTN3Distribution.regular_bound volume _ (chosen_mem G) 1
     (by norm_num) (chosen_bound G) f
 
 theorem reference_test_bound (f : SchwartzMap Domain ℂ) :
     ‖referenceDistribution G f‖ ≤ ∫ p, ‖f p‖ := by
-  simpa only [one_mul] using FHTN3Distribution.regular_bound volume _ (reference_mem G) 1
+  simpa only [referenceDistribution,one_mul] using FHTN3Distribution.regular_bound volume _ (reference_mem G) 1
     (by norm_num) (reference_bound_joint G) f
 
 theorem difference_test_bound (f : SchwartzMap Domain ℂ) :
@@ -21485,27 +21489,36 @@ theorem reference_left (t s : ℝ) (k : V) :
   have h := (FHTNMomentum.fullU_ode G (FHTNSpacetime.pc 0 k) (FHTNSpacetime.pc 1 k)
     (FHTNSpacetime.pc 2 k) t 0).mul (hasDerivAt_const t (referenceMatrix G k))
   have h' := h.mul (hasDerivAt_const t (star (evolutionMatrix G s 0 k)))
-  convert h' using 1 <;> simp [reference,gen,evolutionMatrix,FHTNState.generator,mul_assoc]
+  convert h' using 1
+  · funext u
+    simp only [Pi.mul_apply,reference,evolutionMatrix,mul_assoc]
+  · simp only [reference,gen,evolutionMatrix,FHTNState.generator,mul_zero,add_zero,mul_assoc]
 
 theorem reference_right (t s : ℝ) (k : V) :
     HasDerivAt (fun u => reference G t u k) (reference G t s k * star (gen G s k)) s := by
   have h := (FHTNMomentum.fullU_ode G (FHTNSpacetime.pc 0 k) (FHTNSpacetime.pc 1 k)
     (FHTNSpacetime.pc 2 k) s 0).star
   have h' := (hasDerivAt_const s (evolutionMatrix G t 0 k * referenceMatrix G k)).mul h
-  convert h' using 1 <;> simp [reference,gen,evolutionMatrix,FHTNState.generator,star_mul,mul_assoc]
+  convert h' using 1
+  · funext u
+    simp only [Pi.mul_apply,reference,evolutionMatrix,mul_assoc]
+  · simp only [reference,gen,evolutionMatrix,FHTNState.generator,star_mul,zero_mul,zero_add,mul_assoc]
 
 theorem difference_left (t s : ℝ) (k : V) :
     HasDerivAt (fun u => selected G u s k - reference G u s k)
       (gen G t k * (selected G t s k - reference G t s k)) t := by
-  simpa only [gen,mul_sub] using (chosen_left_ode G t s k).sub (reference_left G t s k)
+  rw [mul_sub]
+  exact (chosen_left_ode G t s k).sub (reference_left G t s k)
 
 theorem difference_right (t s : ℝ) (k : V) :
     HasDerivAt (fun u => selected G t u k - reference G t u k)
       ((selected G t s k - reference G t s k) * star (gen G s k)) s := by
-  simpa only [gen,sub_mul] using (chosen_right_ode G t s k).sub (reference_right G t s k)
+  rw [sub_mul]
+  exact (chosen_right_ode G t s k).sub (reference_right G t s k)
 
 -- Integration by parts on a compact time interval, with exact boundary term.
 -- No decay assumption on the solution itself is needed.
+set_option maxHeartbeats 4000000 in
 theorem weak_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ)
     (hA : ∀ t, HasDerivAt A (B t) t) (hφ : ∀ t, HasDerivAt φ (φ' t) t)
     (hB : Continuous B) (hφ' : Continuous φ') :
@@ -21514,8 +21527,9 @@ theorem weak_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ)
   have hcφ : Continuous φ := continuous_iff_continuousAt.mpr fun t => (hφ t).continuousAt
   have hd : ∀ t ∈ Set.uIcc a b, HasDerivAt (fun t => φ t • A t)
       (φ' t • A t + φ t • B t) t := fun t _ => (hφ t).smul (hA t)
-  exact intervalIntegral.integral_eq_sub_of_hasDerivAt hd
+  have hi : IntervalIntegrable (fun t => φ' t • A t + φ t • B t) volume a b :=
     ((hφ'.smul hcA).add (hcφ.smul hB)).intervalIntegrable
+  exact intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi
 
 theorem weak_zero_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ)
     (hA : ∀ t, HasDerivAt A (B t) t) (hφ : ∀ t, HasDerivAt φ (φ' t) t)
@@ -21525,7 +21539,9 @@ theorem weak_zero_boundary (A B : ℝ → Mat) (φ φ' : ℝ → ℂ) (a b : ℝ
 
 theorem gen_continuous (hM : Continuous M) (k : V) : Continuous (fun t => gen G t k) := by
   unfold gen FHTNState.generator
-  exact continuous_const.smul (continuous_const.add ((Complex.continuous_ofReal.comp hM).smul continuous_const))
+  have hc : Continuous (fun t : ℝ => (M t : ℂ)) := Complex.continuous_ofReal.comp hM
+  have hb : Continuous (fun t : ℝ => (M t : ℂ) • FHTNDirac.beta) := hc.smul continuous_const
+  exact continuous_const.smul (continuous_const.add hb)
 
 theorem selected_left_weak (hM : Continuous M) (s : ℝ) (k : V) (φ φ' : ℝ → ℂ) (a b : ℝ)
     (hφ : ∀ t, HasDerivAt φ (φ' t) t) (hφ' : Continuous φ') (ha : φ a = 0) (hb : φ b = 0) :
@@ -21608,10 +21624,31 @@ def phase (p : PairSpace) (k : V) : ℂ := FHTNSpacetime.phase k (FHTNSpacetime.
 theorem phase_unit (p : PairSpace) (k : V) : ‖phase p k‖ = 1 := FHTNSpacetime.phase_norm _ _
 
 theorem phase_joint_measurable : Measurable (fun q : PairSpace × V => phase q.1 q.2) := by
-  unfold phase FHTNSpacetime.phase
-  simp only [FHTNSpacetime.phase_arg_formula]
-  unfold FHTNSpacetime.pullback
-  fun_prop
+  have hp : Continuous (fun p : PairSpace => FHTNSpacetime.pullback p) := by
+    apply continuous_pi
+    intro a
+    refine Fin.cases ?_ ?_ a
+    · change Continuous (fun p : PairSpace => p.1.1)
+      fun_prop
+    · intro b
+      refine Fin.cases ?_ ?_ b
+      · change Continuous (fun p : PairSpace => p.2.1)
+        fun_prop
+      · intro j
+        change Continuous (fun p : PairSpace => p.1.2 j - p.2.2 j)
+        fun_prop
+  have h : Continuous (fun q : PairSpace × V => ∑ j : Fin 3,
+      FHTNSpacetime.pc j q.2 * FHTNSpacetime.pullback q.1 j.succ.succ) := by
+    exact continuous_finsetSum _ (fun j _ =>
+      ((FHTNSpacetime.pc j).continuous.comp continuous_snd).mul
+        ((continuous_apply j.succ.succ).comp (hp.comp continuous_fst)))
+  have he : (fun q : PairSpace × V => phase q.1 q.2) = fun q =>
+      Complex.exp (Complex.I * (↑(∑ j : Fin 3,
+        FHTNSpacetime.pc j q.2 * FHTNSpacetime.pullback q.1 j.succ.succ) : ℂ)) := by
+    funext q
+    exact congrArg Complex.exp (FHTNSpacetime.phase_arg_formula q.2 (FHTNSpacetime.pullback q.1))
+  rw [he]
+  exact (Complex.continuous_exp.comp (continuous_const.mul (Complex.continuous_ofReal.comp h))).measurable
 
 -- The following construction is also valid for any bounded jointly measurable
 -- amplitude, so selected and reference states use precisely the same operator.
@@ -21622,10 +21659,11 @@ def kernel (A : Domain → Mat) (p : PairSpace) : Mat := ∫ k : V, integrand A 
 
 theorem integrand_measurable (A : Domain → Mat) (hA : Measurable A) :
     Measurable (fun q : PairSpace × V => integrand A q.1 q.2) := by
-  unfold integrand
-  apply Measurable.smul
-  · exact (Complex.continuous_ofReal.measurable.comp (weight_measurable.comp measurable_snd)).mul phase_joint_measurable
-  · exact hA.comp ((measurable_fst.fst.fst.prodMk measurable_fst.snd.fst).prodMk measurable_snd)
+  have hc : Measurable (fun q : PairSpace × V => (weight q.2 : ℂ) * phase q.1 q.2) :=
+    (Complex.continuous_ofReal.measurable.comp (weight_measurable.comp measurable_snd)).mul phase_joint_measurable
+  have hm : Measurable (fun q : PairSpace × V => A ((q.1.1.1,q.1.2.1),q.2)) :=
+    hA.comp ((measurable_fst.fst.fst.prodMk measurable_fst.snd.fst).prodMk measurable_snd)
+  exact hc.smul hm
 
 theorem integrand_norm (A : Domain → Mat) (C : ℝ) (hA : ∀ z, ‖A z‖ ≤ C)
     (p : PairSpace) (k : V) : ‖integrand A p k‖ ≤ C * weight k := by
@@ -21698,7 +21736,8 @@ theorem position_sub (A B : Domain → Mat) (hA : Measurable A) (hB : Measurable
     (C D' : ℝ) (hC : 0 ≤ C) (hD : 0 ≤ D') (ha : ∀ z, ‖A z‖ ≤ C) (hb : ∀ z, ‖B z‖ ≤ D') :
     position (A-B) (hA.sub hB) (C+D') (fun z => (norm_sub_le _ _).trans (add_le_add (ha z) (hb z))) =
       position A hA C ha - position B hB D' hb := by
-  ext f
+  apply ContinuousLinearMap.ext
+  intro f
   change position (A-B) _ _ _ f = position A hA C ha f - position B hB D' hb f
   simp only [position_apply,kernel_sub A B hA hB C D' ha hb,Pi.sub_apply,smul_sub]
   rw [integral_sub]
@@ -21711,13 +21750,16 @@ theorem position_sub (A B : Domain → Mat) (hA : Measurable A) (hB : Measurable
 variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 def chosenPosition : TemperedDistribution PairSpace Mat := position (chosenDensity G) (chosen_measurable G) 1 (chosen_bound G)
 def referencePosition : TemperedDistribution PairSpace Mat := position (referenceDensity G) (reference_measurable_joint G) 1 (reference_bound_joint G)
+set_option maxHeartbeats 4000000 in
 def differencePosition : TemperedDistribution PairSpace Mat := position (chosenDensity G-referenceDensity G)
   ((chosen_measurable G).sub (reference_measurable_joint G)) (1+1)
   (fun z => (norm_sub_le _ _).trans (add_le_add (chosen_bound G z) (reference_bound_joint G z)))
 
+set_option maxHeartbeats 4000000 in
 theorem position_difference : differencePosition G = chosenPosition G - referencePosition G :=
   position_sub _ _ (chosen_measurable G) (reference_measurable_joint G) 1 1 (by norm_num) (by norm_num) (chosen_bound G) (reference_bound_joint G)
 
+set_option maxHeartbeats 4000000 in
 theorem amplitude_difference (t s : ℝ) (k : V) :
     chosenDensity G ((t,s),k) - referenceDensity G ((t,s),k) = FHTNKernel.physicalAmplitude G t s k := by
   rw [chosenDensity,referenceDensity,selected_eq,reference_eq,FHTNKernel.physicalAmplitude_covariance]
@@ -21732,6 +21774,7 @@ variable {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
   [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X]
 
 -- A regularity witness works on an open neighbourhood in phase space.
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem regularAt_neighbourhood (u : TemperedDistribution X ℂ) (x ξ : X)
     (h : RegularAt u x ξ) : ∃ U V : Set X, IsOpen U ∧ IsOpen V ∧ x ∈ U ∧ ξ ∈ V ∧
       ∀ y ∈ U, ∀ η ∈ V, RegularAt u y η := by
@@ -21757,17 +21800,21 @@ theorem wavefront_scale (u : TemperedDistribution X ℂ) (x ξ : X) (r : ℝ) (h
     (x,ξ) ∈ wavefront u ↔ (x,r • ξ) ∈ wavefront u := by
   change (ξ ≠ 0 ∧ ¬ RegularAt u x ξ) ↔ (r • ξ ≠ 0 ∧ ¬ RegularAt u x (r • ξ))
   rw [← regularAt_positive_scale u x ξ r hr]
-  simp [smul_eq_zero,ne_of_gt hr]
+  simp [ne_of_gt hr]
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem amplitude_add (u v : TemperedDistribution X ℂ) (χ : Cutoff X) (ξ : X) :
     amplitude (u+v) χ ξ = amplitude u χ ξ + amplitude v χ ξ := rfl
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem amplitude_sub (u v : TemperedDistribution X ℂ) (χ : Cutoff X) (ξ : X) :
     amplitude (u-v) χ ξ = amplitude u χ ξ - amplitude v χ ξ := rfl
 
+omit [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem amplitude_smul (c : ℂ) (u : TemperedDistribution X ℂ) (χ : Cutoff X) (ξ : X) :
     amplitude (c • u) χ ξ = c * amplitude u χ ξ := rfl
 
+omit [InnerProductSpace ℝ X] [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X] in
 theorem rapid_smul (c : ℂ) (Γ : Set X) (f : X → ℂ) (h : RapidOn Γ f) :
     RapidOn Γ (fun ξ => c * f ξ) := by
   intro n
@@ -21782,7 +21829,12 @@ theorem rapid_smul (c : ℂ) (Γ : Set X) (f : X → ℂ) (h : RapidOn Γ f) :
 theorem regularAt_smul (c : ℂ) (u : TemperedDistribution X ℂ) (x ξ : X) (h : RegularAt u x ξ) :
     RegularAt (c • u) x ξ := by
   obtain ⟨χ,hχ,Γ,hΓ,hξ,hR⟩ := h
-  exact ⟨χ,hχ,Γ,hΓ,hξ,by simpa only [amplitude_smul] using rapid_smul c Γ (amplitude u χ) hR⟩
+  refine ⟨χ,hχ,Γ,hΓ,hξ,?_⟩
+  have he : amplitude (c • u) χ = fun η => c * amplitude u χ η := by
+    funext η
+    exact amplitude_smul c u χ η
+  rw [he]
+  exact rapid_smul c Γ (amplitude u χ) hR
 
 theorem wavefront_smul_subset (c : ℂ) (u : TemperedDistribution X ℂ) : wavefront (c • u) ⊆ wavefront u := by
   intro p hp
@@ -21856,3 +21908,104 @@ end FHTN4Microlocal
 #print axioms FHTN4Microlocal.wavefront_smul_nonzero
 #print axioms FHTN4Microlocal.smooth_difference_of_regular
 #print axioms FHTN4Microlocal.wavefront_regular_transfer
+
+/-! N5: concrete distributional continuation of N1704.1.
+    The remaining compensation/Fubini identity on arbitrary Schwartz tests
+    is not assumed as an axiom, nor claimed by the results below. -/
+namespace FHTN5
+open MeasureTheory Filter FHTLCompletion FHTLSeries
+open scoped Matrix.Norms.L2Operator ENNReal BigOperators
+abbrev V := FHTNSpacetime.V
+abbrev Mat := FHTNDirac.Mat4
+abbrev PairSpace := FHTN4Position.PairSpace
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+-- The cancellation factor is the exact Euclidean Fourier symbol, not
+-- an asymptotic bound.
+theorem weight_cancel (k : V) :
+    FHTN4Position.weight k * (1 + ‖k‖ ^ 2) ^ FHTN4Position.power = 1 := by
+  have h : (1 + ‖k‖ ^ 2 : ℝ) ≠ 0 := by positivity
+  unfold FHTN4Position.weight
+  rw [← mul_pow, inv_mul_cancel₀ h, one_pow]
+
+theorem coordinate_symbol (k : V) :
+    (1 + ∑ j : Fin 3, (FHTNSpacetime.pc j k)^2 : ℝ) = 1 + ‖k‖^2 := by
+  congr 1
+  rw [EuclideanSpace.norm_eq, Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg (‖k.ofLp i‖))]
+  apply Finset.sum_congr rfl
+  intro j _
+  change (k.ofLp j)^2 = ‖k.ofLp j‖^2
+  rw [Real.norm_eq_abs, sq_abs]
+
+-- Uniform absolutely integrable bound for the actual unregularized entry,
+-- using the earlier all-orders estimate, not an assumed smoothness witness.
+theorem physical_majorant (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
+    (i j : FHTNKernel.S) : ∃ b : V → ℝ, Integrable b volume ∧
+      ∀ x k, ‖FHTNKernel.physicalIntegrand G i j x k‖ ≤ b k := by
+  classical
+  choose b hb h using fun u v : Fin 2 => FHTNSpacetime.integrand_majorant G hM hT hp
+    0 0 (FHTNKernel.physicalWeight i j u v) u v
+  refine ⟨fun k => ∑ u : Fin 2, ∑ v : Fin 2, b u v k,
+    integrable_finsetSum _ (fun u _ => integrable_finsetSum _ (fun v _ => hb u v)), ?_⟩
+  intro x k
+  rw [FHTNKernel.physicalIntegrand_sum]
+  exact (norm_sum_le _ _).trans (Finset.sum_le_sum fun u _ =>
+    (norm_sum_le _ _).trans (Finset.sum_le_sum fun v _ => h u v x k))
+
+-- The difference solves both weak time equations, without introducing
+-- a separate reference or difference evolution assumption.
+set_option maxHeartbeats 4000000 in
+theorem difference_left_weak (hM : Continuous M) (s : ℝ) (k : V)
+    (φ φ' : ℝ → ℂ) (a b : ℝ)
+    (hφ : ∀ t, HasDerivAt φ (φ' t) t) (hφ' : Continuous φ') (ha : φ a = 0) (hb : φ b = 0) :
+    (∫ t in a..b, φ' t • (FHTN3PhysicalKernel.selected G t s k - FHTN3PhysicalKernel.reference G t s k) +
+      φ t • (FHTN4WeakTime.gen G t k * (FHTN3PhysicalKernel.selected G t s k - FHTN3PhysicalKernel.reference G t s k))) = 0 := by
+  apply FHTN4WeakTime.weak_zero_boundary _ _ _ _ _ _ (fun t => FHTN4WeakTime.difference_left G t s k) hφ _ hφ' ha hb
+  exact (FHTN4WeakTime.gen_continuous G hM k).mul
+    (continuous_iff_continuousAt.mpr fun t => (FHTN4WeakTime.difference_left G t s k).continuousAt)
+
+set_option maxHeartbeats 4000000 in
+theorem difference_right_weak (hM : Continuous M) (t : ℝ) (k : V)
+    (φ φ' : ℝ → ℂ) (a b : ℝ)
+    (hφ : ∀ s, HasDerivAt φ (φ' s) s) (hφ' : Continuous φ') (ha : φ a = 0) (hb : φ b = 0) :
+    (∫ s in a..b, φ' s • (FHTN3PhysicalKernel.selected G t s k - FHTN3PhysicalKernel.reference G t s k) +
+      φ s • ((FHTN3PhysicalKernel.selected G t s k - FHTN3PhysicalKernel.reference G t s k) * star (FHTN4WeakTime.gen G s k))) = 0 := by
+  apply FHTN4WeakTime.weak_zero_boundary _ _ _ _ _ _ (fun s => FHTN4WeakTime.difference_right G t s k) hφ _ hφ' ha hb
+  exact (continuous_iff_continuousAt.mpr fun s => (FHTN4WeakTime.difference_right G t s k).continuousAt).mul
+    (FHTN4WeakTime.gen_continuous G hM k).star
+
+-- Regularized difference has the actual physical amplitude at every mode.
+theorem regularized_mode (p : PairSpace) (k : V) :
+    FHTN4Position.integrand (FHTN3JointMomentum.chosenDensity G - FHTN3JointMomentum.referenceDensity G) p k =
+      ((FHTN4Position.weight k : ℂ) * FHTN4Position.phase p k) •
+        FHTNKernel.physicalAmplitude G p.1.1 p.2.1 k := by
+  unfold FHTN4Position.integrand
+  rw [Pi.sub_apply, FHTN4Position.amplitude_difference]
+
+-- Actual sampled physical difference inherits the same mode equation.
+theorem torus_left_ode (θ : FHTNTorusLattice.Shift) (l : ℝ) (m : FHTNTorusLattice.Mode) (t s : ℝ) :
+    HasDerivAt (fun u => FHTN3PhysicalKernel.selected G u s (FHTNTorusSmooth.sampleVector θ l m) -
+      FHTN3PhysicalKernel.reference G u s (FHTNTorusSmooth.sampleVector θ l m))
+      (FHTN4WeakTime.gen G t (FHTNTorusSmooth.sampleVector θ l m) *
+        (FHTN3PhysicalKernel.selected G t s (FHTNTorusSmooth.sampleVector θ l m) -
+          FHTN3PhysicalKernel.reference G t s (FHTNTorusSmooth.sampleVector θ l m))) t :=
+  FHTN4WeakTime.difference_left G t s _
+
+theorem torus_right_ode (θ : FHTNTorusLattice.Shift) (l : ℝ) (m : FHTNTorusLattice.Mode) (t s : ℝ) :
+    HasDerivAt (fun u => FHTN3PhysicalKernel.selected G t u (FHTNTorusSmooth.sampleVector θ l m) -
+      FHTN3PhysicalKernel.reference G t u (FHTNTorusSmooth.sampleVector θ l m))
+      ((FHTN3PhysicalKernel.selected G t s (FHTNTorusSmooth.sampleVector θ l m) -
+          FHTN3PhysicalKernel.reference G t s (FHTNTorusSmooth.sampleVector θ l m)) *
+        star (FHTN4WeakTime.gen G s (FHTNTorusSmooth.sampleVector θ l m))) s :=
+  FHTN4WeakTime.difference_right G t s _
+
+end FHTN5
+
+#print axioms FHTN5.weight_cancel
+#print axioms FHTN5.coordinate_symbol
+#print axioms FHTN5.physical_majorant
+#print axioms FHTN5.difference_left_weak
+#print axioms FHTN5.difference_right_weak
+#print axioms FHTN5.regularized_mode
+#print axioms FHTN5.torus_left_ode
+#print axioms FHTN5.torus_right_ode
