@@ -19883,6 +19883,7 @@ theorem projection_smear (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f : �
 def smeared (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f g : ℝ → E) : ℂ :=
   inner ℂ (P (smear U f)) (P (smear U g))
 
+omit [CompleteSpace E] in
 theorem smeared_positive (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E) (f : ℝ → E) :
     0 ≤ (smeared U P f f).re := by
   unfold smeared
@@ -19911,6 +19912,7 @@ theorem projection_contraction (P : E →L[ℂ] E)
   rw [← norm_sq_eq_re_inner (𝕜 := ℂ), ← norm_sq_eq_re_inner (𝕜 := ℂ)] at h
   nlinarith [norm_nonneg (P x),norm_nonneg x]
 
+omit [CompleteSpace E] in
 theorem smeared_bound (U : ℝ → E →L[ℂ] E) (P : E →L[ℂ] E)
     (hn : ∀ t x, ‖U t x‖ = ‖x‖) (hi : ∀ x, P (P x) = P x)
     (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (f g : ℝ → E) :
@@ -19927,20 +19929,25 @@ def continuumSmear (f : ℝ → HC) : HC := smear (spatialU G 0) f
 def torusSmear (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT) : HT := smear (torusSpatialU G θ l 0) f
 
 set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 4096 in
 theorem continuum_moving_integrable (f : ℝ → HC) (hf : Continuous f) (hc : HasCompactSupport f) :
     Integrable (fun t => spatialU G 0 t (f t)) := by
-  apply moving_integrable (spatialU G 0) _ (spatial_U_norm G 0) f hf hc
+  refine @moving_integrable HC _ _ (spatialU G 0) ?_ (spatial_U_norm G 0) f hf hc
   intro x
   have h : Continuous (fun t : ℝ => ((0 : ℝ), t)) := continuous_const.prodMk continuous_id
-  exact (spatial_U_strong G x).comp h
+  have hx : Continuous (fun ts : ℝ × ℝ => spatialU G ts.1 ts.2 x) := spatial_U_strong G x
+  have hh : Continuous ((fun ts : ℝ × ℝ => spatialU G ts.1 ts.2 x) ∘ (fun t : ℝ => ((0 : ℝ), t))) := hx.comp h
+  simpa only [Function.comp_apply] using hh
 
 set_option maxHeartbeats 4000000 in
 theorem torus_moving_integrable (θ : FHTN2Dynamics.Shift) (l : ℝ) (f : ℝ → HT)
     (hf : Continuous f) (hc : HasCompactSupport f) : Integrable (fun t => torusSpatialU G θ l 0 t (f t)) := by
-  apply moving_integrable (torusSpatialU G θ l 0) _ (torus_spatial_norm G θ l 0) f hf hc
+  refine @moving_integrable HT _ _ (torusSpatialU G θ l 0) ?_ (torus_spatial_norm G θ l 0) f hf hc
   intro x
   have h : Continuous (fun t : ℝ => ((0 : ℝ), t)) := continuous_const.prodMk continuous_id
-  exact (torus_spatial_strong G θ l x).comp h
+  have hx : Continuous (fun ts : ℝ × ℝ => torusSpatialU G θ l ts.1 ts.2 x) := torus_spatial_strong G θ l x
+  have hh : Continuous ((fun ts : ℝ × ℝ => torusSpatialU G θ l ts.1 ts.2 x) ∘ (fun t : ℝ => ((0 : ℝ), t))) := hx.comp h
+  simpa only [Function.comp_apply] using hh
 
 theorem continuum_smear_bound (f : ℝ → HC) : ‖continuumSmear G f‖ ≤ ∫ t : ℝ, ‖f t‖ :=
   smear_bound _ (spatial_U_norm G 0) f
@@ -19990,3 +19997,232 @@ end FHTN2TimeSmearing
 #print axioms FHTN2TimeSmearing.torus_smeared_positive
 #print axioms FHTN2TimeSmearing.continuum_smeared_bound
 #print axioms FHTN2TimeSmearing.torus_smeared_bound
+
+/-! N2F: integrable temporal tests, bounded sesquilinear covariance, CAR
+    complement and finite families.  No joint Schwartz kernel is assumed. -/
+namespace FHTN2SmearedForms
+open MeasureTheory FHTN2TimeSmearing
+open scoped ComplexConjugate
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+variable (U : ℝ → E →L[ℂ] E)
+
+def Tests : Submodule ℂ (ℝ → E) where
+  carrier := {f | Integrable (fun t => U t (f t))}
+  zero_mem' := by change Integrable (fun t => U t 0); simp
+  add_mem' := by
+    intro f g hf hg
+    change Integrable (fun t => U t (f t)) at hf
+    change Integrable (fun t => U t (g t)) at hg
+    change Integrable (fun t => U t (f t + g t))
+    simpa only [map_add] using hf.add hg
+  smul_mem' := by
+    intro c f hf
+    change Integrable (fun t => U t (f t)) at hf
+    change Integrable (fun t => U t (c • f t))
+    simpa only [map_smul] using hf.smul c
+
+theorem test_integrable (f : Tests U) : Integrable (fun t => U t (f.1 t)) := f.2
+
+def smearLinear : Tests U →ₗ[ℂ] E where
+  toFun f := smear U f.1
+  map_add' f g := smear_add U f.1 g.1 f.2 g.2
+  map_smul' c f := smear_smul U c f.1
+
+theorem smear_linear_apply (f : Tests U) : smearLinear U f = smear U f.1 := rfl
+
+def L1size (f : Tests U) : ℝ := ∫ t : ℝ, ‖f.1 t‖
+
+theorem size_nonnegative (f : Tests U) : 0 ≤ L1size U f :=
+  integral_nonneg (fun _ => norm_nonneg _)
+
+theorem linear_bound (hn : ∀ t x, ‖U t x‖ = ‖x‖) (f : Tests U) :
+    ‖smearLinear U f‖ ≤ L1size U f := smear_bound U hn f.1
+
+def projected (P : E →L[ℂ] E) : Tests U →ₗ[ℂ] E := P.toLinearMap.comp (smearLinear U)
+
+def covariance (P : E →L[ℂ] E) (f g : Tests U) : ℂ :=
+  inner ℂ (projected U P f) (projected U P g)
+
+theorem covariance_eq (P : E →L[ℂ] E) (f g : Tests U) :
+    covariance U P f g = smeared U P f.1 g.1 := rfl
+
+theorem covariance_add_left (P : E →L[ℂ] E) (f g h : Tests U) :
+    covariance U P (f+g) h = covariance U P f h + covariance U P g h := by
+  simp only [covariance,map_add,inner_add_left]
+
+theorem covariance_add_right (P : E →L[ℂ] E) (f g h : Tests U) :
+    covariance U P f (g+h) = covariance U P f g + covariance U P f h := by
+  simp only [covariance,map_add,inner_add_right]
+
+theorem covariance_smul_left (P : E →L[ℂ] E) (c : ℂ) (f g : Tests U) :
+    covariance U P (c • f) g = star c * covariance U P f g := by
+  simp only [covariance,map_smul,inner_smul_left,starRingEnd_apply]
+
+theorem covariance_smul_right (P : E →L[ℂ] E) (c : ℂ) (f g : Tests U) :
+    covariance U P f (c • g) = c * covariance U P f g := by
+  simp only [covariance,map_smul,inner_smul_right]
+
+theorem covariance_hermitian (P : E →L[ℂ] E) (f g : Tests U) :
+    star (covariance U P f g) = covariance U P g f := inner_conj_symm _ _
+
+theorem covariance_positive (P : E →L[ℂ] E) (f : Tests U) :
+    0 ≤ (covariance U P f f).re := smeared_positive U P f.1
+
+theorem covariance_bound (P : E →L[ℂ] E) (hn : ∀ t x, ‖U t x‖ = ‖x‖)
+    (hi : ∀ x, P (P x) = P x) (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (f g : Tests U) :
+    ‖covariance U P f g‖ ≤ L1size U f * L1size U g := smeared_bound U P hn hi hs f.1 g.1
+
+theorem covariance_zero_left (P : E →L[ℂ] E) (f : Tests U) : covariance U P 0 f = 0 := by
+  simp [covariance]
+
+theorem covariance_zero_right (P : E →L[ℂ] E) (f : Tests U) : covariance U P f 0 = 0 := by
+  simp [covariance]
+
+theorem covariance_null_left (P : E →L[ℂ] E) (f g : Tests U)
+    (h : projected U P f = 0) : covariance U P f g = 0 := by simp [covariance,h]
+
+theorem covariance_null_right (P : E →L[ℂ] E) (f g : Tests U)
+    (h : projected U P g = 0) : covariance U P f g = 0 := by simp [covariance,h]
+
+theorem covariance_diagonal (P : E →L[ℂ] E) (f : Tests U) :
+    (covariance U P f f).re = ‖projected U P f‖^2 :=
+  (norm_sq_eq_re_inner (𝕜 := ℂ) _).symm
+
+theorem covariance_null_iff (P : E →L[ℂ] E) (f : Tests U) :
+    (covariance U P f f).re = 0 ↔ projected U P f = 0 := by
+  rw [covariance_diagonal]
+  constructor
+  · intro h; apply norm_eq_zero.mp; nlinarith [norm_nonneg (projected U P f)]
+  · intro h; simp [h]
+
+theorem covariance_CS (P : E →L[ℂ] E) (f g : Tests U) :
+    ‖covariance U P f g‖ ≤ ‖projected U P f‖ * ‖projected U P g‖ := norm_inner_le_norm _ _
+
+def complement (P : E →L[ℂ] E) : E →L[ℂ] E := 1 - P
+
+theorem complement_apply (P : E →L[ℂ] E) (x : E) : complement P x = x-P x := rfl
+
+theorem complement_projection (P : E →L[ℂ] E) (hi : ∀ x, P (P x) = P x) (x : E) :
+    complement P (complement P x) = complement P x := by
+  simp only [complement_apply,map_sub,hi,sub_self,sub_zero]
+
+theorem complement_symmetric (P : E →L[ℂ] E)
+    (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (x y : E) :
+    inner ℂ (complement P x) y = inner ℂ x (complement P y) := by
+  simp only [complement_apply,inner_sub_left,inner_sub_right,hs]
+
+theorem complement_orthogonal (P : E →L[ℂ] E) (hi : ∀ x, P (P x) = P x)
+    (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (x y : E) :
+    inner ℂ (P x) (complement P y) = 0 := by
+  rw [complement_apply,hs, map_sub,hi,sub_self,inner_zero_right]
+
+theorem covariance_partition (P : E →L[ℂ] E) (hi : ∀ x, P (P x) = P x)
+    (hs : ∀ x y, inner ℂ (P x) y = inner ℂ x (P y)) (f g : Tests U) :
+    covariance U P f g + covariance U (complement P) f g = inner ℂ (smearLinear U f) (smearLinear U g) := by
+  change inner ℂ (P (smearLinear U f)) (P (smearLinear U g)) +
+    inner ℂ (complement P (smearLinear U f)) (complement P (smearLinear U g)) = _
+  rw [← FHTN2Forms.form_gram P hi hs]
+  simp only [complement_apply]
+  rw [← FHTN2Forms.complement_gram P hi hs]
+  ring
+
+theorem covariance_finite_gram {ι : Type*} (P : E →L[ℂ] E) (s : Finset ι) (f : ι → Tests U) (c : ι → ℂ) :
+    covariance U P (∑ i ∈ s, c i • f i) (∑ i ∈ s, c i • f i) =
+      inner ℂ (∑ i ∈ s, c i • projected U P (f i)) (∑ i ∈ s, c i • projected U P (f i)) := by
+  simp only [covariance,map_sum,map_smul]
+
+theorem covariance_finite_positive {ι : Type*} (P : E →L[ℂ] E) (s : Finset ι) (f : ι → Tests U) (c : ι → ℂ) :
+    0 ≤ (covariance U P (∑ i ∈ s, c i • f i) (∑ i ∈ s, c i • f i)).re := covariance_positive U P _
+
+end FHTN2SmearedForms
+
+/-! Positivity forces null mixed terms for dominated functionals.  This
+    lemma is the analytic step in a future unrestricted purity proof. -/
+namespace FHTN2PositiveRigidity
+
+theorem affine_nonnegative_zero (a b : ℝ) (h : ∀ t : ℝ, 0 ≤ a+t*b) : b = 0 := by
+  by_contra hb
+  have ht := h ((-a-1)/b)
+  have he : (-a-1)/b*b = -a-1 := div_mul_cancel₀ _ hb
+  rw [he] at ht
+  linarith
+
+theorem quadratic_null_cross (a b c : ℝ) (hc : c = 0)
+    (h : ∀ t : ℝ, 0 ≤ a+t*b+t^2*c) : b = 0 := by
+  apply affine_nonnegative_zero a b
+  intro t
+  simpa [hc] using h t
+
+theorem midpoint_null (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) (h : (a+b)/2 = 0) : a = 0 ∧ b = 0 := by
+  constructor <;> linarith
+
+section Algebra
+variable {A : Type*} [Ring A] [Algebra ℂ A] [StarRing A] [StarModule ℂ A]
+
+def Positive (φ : A →ₗ[ℂ] ℂ) : Prop := ∀ a : A, 0 ≤ (φ (star a*a)).re
+
+def Hermitian (φ : A →ₗ[ℂ] ℂ) : Prop := ∀ a : A, φ (star a) = star (φ a)
+
+theorem null_mixed_real (φ : A →ₗ[ℂ] ℂ) (hp : Positive φ) (a b : A)
+    (hb : (φ (star b*b)).re = 0) : (φ (star a*b + star b*a)).re = 0 := by
+  apply quadratic_null_cross (φ (star a*a)).re _ (φ (star b*b)).re hb
+  intro t
+  have h := hp (a + (t : ℂ) • b)
+  have he : star (a + (t : ℂ) • b) * (a + (t : ℂ) • b) =
+      star a*a + (t : ℂ) • (star a*b + star b*a) + ((t : ℂ)^2) • (star b*b) := by
+    rw [star_add,star_smul]
+    have ht : star (t : ℂ) = (t : ℂ) := by simp
+    rw [ht,add_mul,mul_add,mul_add]
+    simp only [mul_smul_comm,smul_mul_assoc,smul_smul,smul_add,pow_two]
+    abel
+  rw [he] at h
+  simpa only [map_add,map_smul,smul_eq_mul,Complex.add_re,Complex.mul_re,Complex.ofReal_re,Complex.ofReal_im,pow_two,zero_mul,mul_zero,sub_zero,add_zero] using h
+
+theorem null_mixed (φ : A →ₗ[ℂ] ℂ) (hp : Positive φ) (hh : Hermitian φ) (a b : A)
+    (hb : (φ (star b*b)).re = 0) : φ (star a*b) = 0 := by
+  have hr := null_mixed_real φ hp a b hb
+  have hi := null_mixed_real φ hp (Complex.I • a) b hb
+  have hconj : φ (star b*a) = star (φ (star a*b)) := by
+    simpa only [star_mul,star_star] using hh (star a*b)
+  rw [map_add,hconj] at hr
+  rw [star_smul,smul_mul_assoc,mul_smul_comm,map_add,map_smul,map_smul,hconj] at hi
+  apply Complex.ext
+  · simp [Complex.add_re] at hr
+    linarith
+  · simp [smul_eq_mul,Complex.add_re,Complex.mul_re] at hi
+    linarith
+
+end Algebra
+end FHTN2PositiveRigidity
+
+#print axioms FHTN2SmearedForms.test_integrable
+#print axioms FHTN2SmearedForms.smear_linear_apply
+#print axioms FHTN2SmearedForms.size_nonnegative
+#print axioms FHTN2SmearedForms.linear_bound
+#print axioms FHTN2SmearedForms.covariance_eq
+#print axioms FHTN2SmearedForms.covariance_add_left
+#print axioms FHTN2SmearedForms.covariance_add_right
+#print axioms FHTN2SmearedForms.covariance_smul_left
+#print axioms FHTN2SmearedForms.covariance_smul_right
+#print axioms FHTN2SmearedForms.covariance_hermitian
+#print axioms FHTN2SmearedForms.covariance_positive
+#print axioms FHTN2SmearedForms.covariance_bound
+#print axioms FHTN2SmearedForms.covariance_zero_left
+#print axioms FHTN2SmearedForms.covariance_zero_right
+#print axioms FHTN2SmearedForms.covariance_null_left
+#print axioms FHTN2SmearedForms.covariance_null_right
+#print axioms FHTN2SmearedForms.covariance_diagonal
+#print axioms FHTN2SmearedForms.covariance_null_iff
+#print axioms FHTN2SmearedForms.covariance_CS
+#print axioms FHTN2SmearedForms.complement_apply
+#print axioms FHTN2SmearedForms.complement_projection
+#print axioms FHTN2SmearedForms.complement_symmetric
+#print axioms FHTN2SmearedForms.complement_orthogonal
+#print axioms FHTN2SmearedForms.covariance_partition
+#print axioms FHTN2SmearedForms.covariance_finite_gram
+#print axioms FHTN2SmearedForms.covariance_finite_positive
+#print axioms FHTN2PositiveRigidity.affine_nonnegative_zero
+#print axioms FHTN2PositiveRigidity.quadratic_null_cross
+#print axioms FHTN2PositiveRigidity.midpoint_null
+#print axioms FHTN2PositiveRigidity.null_mixed_real
+#print axioms FHTN2PositiveRigidity.null_mixed
