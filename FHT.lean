@@ -19281,7 +19281,8 @@ theorem conjugate_inner (x y : Seq ι) : inner ℂ (star x) (star y) = inner ℂ
   rw [lp.inner_eq_tsum, lp.inner_eq_tsum]
   apply tsum_congr; intro i
   change inner ℂ (star (x i)) (star (y i)) = inner ℂ (y i) (x i)
-  simp [RCLike.inner_apply', starRingEnd_apply, mul_comm]
+  simp only [RCLike.inner_apply', starRingEnd_apply, star_star]
+  exact mul_comm _ _
 
 section Basis
 variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
@@ -19496,9 +19497,12 @@ theorem continuum_separable : TopologicalSpace.SeparableSpace HC := by
   infer_instance
 
 theorem torus_separable : TopologicalSpace.SeparableSpace HT := by
-  let : Fact ((1 : ENNReal) ≤ 2) := ⟨by norm_num⟩
-  let : Fact ((2 : ENNReal) ≠ ⊤) := ⟨by norm_num⟩
-  infer_instance
+  letI : Fact ((1 : ENNReal) ≤ 2) := ⟨by norm_num⟩
+  letI : Fact ((2 : ENNReal) ≠ ⊤) := ⟨by norm_num⟩
+  letI : MeasurableSpace FHTNTorusLattice.Mode := ⊤
+  letI : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
+  letI : TopologicalSpace.SeparableSpace HM := by infer_instance
+  exact torusFourier.symm.surjective.denseRange.separableSpace torusFourier.symm.continuous
 
 def continuumCoordinates {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) : Coordinates (spatialP G) := by
   letI : TopologicalSpace.SeparableSpace HC := continuum_separable
