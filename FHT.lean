@@ -20465,6 +20465,7 @@ theorem midpoint_dominated_left (φ ψ : A B hi hs →ₗ[ℂ] ℂ) (hp : Positi
   have he : ((φ (star a*a) + ψ (star a*a))/2).re = ((φ (star a*a)).re + (ψ (star a*a)).re)/2 := by
     rw [div_eq_mul_inv]
     norm_num [Complex.mul_re,Complex.add_re]
+    ring
   rw [he] at h
   linarith
 
@@ -20880,11 +20881,14 @@ variable (μ : Measure X) [μ.HasTemperateGrowth]
 
 -- The distribution is the Mathlib continuous functional, not a formal symbol.
 def regular (a : X → F) (ha : MemLp a ⊤ μ) : TemperedDistribution X F :=
-  (ha.toLp a).toTemperedDistribution
+  by
+  letI : Fact (1 ≤ (⊤ : ℝ≥0∞)) := ⟨by simp⟩
+  exact MeasureTheory.Lp.toTemperedDistribution (ha.toLp a)
 
 theorem regular_apply (a : X → F) (ha : MemLp a ⊤ μ) (f : SchwartzMap X ℂ) :
     regular μ a ha f = ∫ x, f x • a x ∂μ := by
-  rw [regular,Lp.toTemperedDistribution_apply]
+  letI : Fact (1 ≤ (⊤ : ℝ≥0∞)) := ⟨by simp⟩
+  rw [regular,MeasureTheory.Lp.toTemperedDistribution_apply]
   apply integral_congr_ae
   filter_upwards [ha.coeFn_toLp] with x hx
   rw [hx]
@@ -20908,6 +20912,7 @@ theorem bounded_integrable [SecondCountableTopology X] (a : X → F)
   apply h.mono' (f.continuous.aestronglyMeasurable.smul ha)
   apply Eventually.of_forall
   intro x
+  change ‖f x • a x‖ ≤ C * ‖f x‖
   rw [norm_smul]
   calc
     ‖f x‖ * ‖a x‖ ≤ ‖f x‖ * C := mul_le_mul_of_nonneg_left (hb x) (norm_nonneg _)
@@ -20923,6 +20928,7 @@ theorem regular_bound [SecondCountableTopology X] (a : X → F) (ha : MemLp a �
       apply integral_mono (bounded_integrable μ a ha.aestronglyMeasurable C hC hb f).norm
         ((f.integrable (μ := μ)).norm.const_mul C)
       intro x
+      change ‖f x • a x‖ ≤ C * ‖f x‖
       rw [norm_smul,mul_comm C]
       exact mul_le_mul_of_nonneg_left (hb x) (norm_nonneg _)
     _ = _ := integral_const_mul _ _
@@ -21029,14 +21035,19 @@ theorem selected_bound (t s : ℝ) (k : V) : ‖selected G t s k‖ ≤ 1 := by
   exact FHTNMeasure.two_time_contraction G _ _ _ t s
 
 theorem reference_bound (t s : ℝ) (k : V) : ‖reference G t s k‖ ≤ 1 := by
+  have h₁ : ‖evolutionMatrix G t 0 k * referenceMatrix G k‖ ≤ 1 := by
+    calc
+      _ ≤ ‖evolutionMatrix G t 0 k‖ * ‖referenceMatrix G k‖ := norm_mul_le _ _
+      _ ≤ 1 * 1 := mul_le_mul (evolution_bound G t 0 k)
+        (FHTN2Dynamics.reference_bound G k) (norm_nonneg _) (by norm_num)
+      _ = 1 := by norm_num
+  have h₂ : ‖star (evolutionMatrix G s 0 k)‖ ≤ 1 := by
+    rw [norm_star]
+    exact evolution_bound G s 0 k
   unfold reference
   calc
     _ ≤ ‖evolutionMatrix G t 0 k * referenceMatrix G k‖ * ‖star (evolutionMatrix G s 0 k)‖ := norm_mul_le _ _
-    _ ≤ 1 * 1 := by
-      apply mul_le_mul _ _ (norm_nonneg _) (by norm_num)
-      · exact (norm_mul_le _ _).trans (by simpa using mul_le_mul (evolution_bound G t 0 k)
-          (FHTN2Dynamics.reference_bound G k) (norm_nonneg _) (by norm_num : (0:ℝ) ≤ 1))
-      · rw [norm_star]; exact evolution_bound G s 0 k
+    _ ≤ 1 * 1 := mul_le_mul h₁ h₂ (norm_nonneg _) (by norm_num)
     _ = 1 := by norm_num
 
 theorem selected_periodic (t s : ℝ) (k : V) : selected G (t+T) (s+T) k = selected G t s k := by
@@ -21124,6 +21135,8 @@ open scoped ENNReal BigOperators
 variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 variable (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
 
+include hM hT hp
+
 theorem two_point_bound (w : Weight) (i j : Fin 2) :
     ∃ C : ℝ, 0 ≤ C ∧ ∀ p, ‖twoPointDifference G w i j p‖ ≤ C := by
   obtain ⟨C,hC,h⟩ := kernel_uniform_bound G hM hT hp 0 0 w i j
@@ -21147,6 +21160,13 @@ theorem physical_difference_memLp (i j : FHTNKernel.S) :
   obtain ⟨C,_,hC⟩ := physical_difference_bound G hM hT hp i j
   exact FHTN3Distribution.bounded_memLp volume _
     (FHTNKernel.physicalDifference_smooth G hM hT hp i j).continuous.aestronglyMeasurable C hC
+
+local instance : (volume : Measure (Event × Event)).HasTemperateGrowth := by
+  letI : FiniteDimensional ℝ (Event × Event) := by infer_instance
+  letI : (volume : Measure (Event × Event)).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure Event) (volume : Measure Event)).IsAddHaarMeasure
+    infer_instance
+  infer_instance
 
 def physicalDifferenceDistribution (i j : FHTNKernel.S) : TemperedDistribution (Event × Event) ℂ :=
   FHTN3Distribution.regular volume _ (physical_difference_memLp G hM hT hp i j)
@@ -21172,11 +21192,14 @@ structure Cutoff (X : Type*) [NormedAddCommGroup X] [NormedSpace ℝ X] where
   compact : HasCompactSupport value
 
 def oscillation (ξ : X) (x : X) : ℂ :=
-  Complex.exp (-(↑(2 * Real.pi * inner ℝ x ξ) * Complex.I))
+  Complex.exp (Complex.I * ↑(-(2 * Real.pi * inner ℝ x ξ)))
 
 theorem oscillation_smooth (ξ : X) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (oscillation ξ) := by
   unfold oscillation
-  fun_prop
+  have h : ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+      (fun x : X => -(2 * Real.pi * inner ℝ x ξ)) := by
+    fun_prop
+  exact Complex.contDiff_exp.comp (contDiff_const.mul (Complex.ofRealCLM.contDiff.comp h))
 
 def localizedTest (χ : Cutoff X) (ξ : X) : SchwartzMap X ℂ :=
   (χ.compact.mul_right (f' := oscillation ξ)).toSchwartzMap (χ.smooth.mul (oscillation_smooth ξ))
