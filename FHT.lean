@@ -18168,7 +18168,11 @@ def finiteAnnihilation (s : Finset ℕ) (z : ℕ → ℂ) : FockOp :=
 
 theorem finite_creation_add (s : Finset ℕ) (z w : ℕ → ℂ) :
     finiteCreation s (z+w) = finiteCreation s z + finiteCreation s w := by
-  simp only [finiteCreation, Pi.add_apply, add_smul, Finset.sum_add_distrib]
+  unfold finiteCreation
+  rw [← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro i hi
+  exact add_smul (z i) (w i) (createBounded i)
 
 theorem finite_creation_smul (s : Finset ℕ) (c : ℂ) (z : ℕ → ℂ) :
     finiteCreation s (c • z) = c • finiteCreation s z := by
@@ -18181,7 +18185,7 @@ theorem finite_inner_adjoint (s : Finset ℕ) (z : ℕ → ℂ) (f g : Fock) :
   | empty => simp [finiteCreation, finiteAnnihilation]
   | @insert i s hi ih =>
     simp only [finiteCreation, finiteAnnihilation, Finset.sum_insert hi,
-      ContinuousLinearMap.add_apply, ContinuousLinearMap.smul_apply,
+      add_apply, smul_apply,
       inner_add_left, inner_add_right, inner_smul_left, inner_smul_right,
       starRingEnd_apply, bounded_inner_adjoint] at ih ⊢
     rw [ih]
@@ -18209,8 +18213,11 @@ theorem finite_creation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
   apply Finset.sum_eq_zero
   intro j hj
   rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, mul_smul_comm,
-    ← mul_smul, ← mul_smul, mul_comm (w j) (z i), ← smul_add,
-    bounded_create_anti, smul_zero]
+    ← mul_smul, ← mul_smul, mul_comm (w j) (z i)]
+  calc
+    _ = (z i * w j) • (createBounded i * createBounded j + createBounded j * createBounded i) :=
+      (smul_add (z i * w j) _ _).symm
+    _ = 0 := by rw [bounded_create_anti]; exact smul_zero _
 
 theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
     finiteAnnihilation s z * finiteAnnihilation t w +
@@ -18222,29 +18229,38 @@ theorem finite_annihilation_CAR (s t : Finset ℕ) (z w : ℕ → ℂ) :
   apply Finset.sum_eq_zero
   intro j hj
   rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, mul_smul_comm,
-    ← mul_smul, ← mul_smul, mul_comm (star (w j)) (star (z i)), ← smul_add,
-    bounded_annihilate_anti, smul_zero]
+    ← mul_smul, ← mul_smul, mul_comm (star (w j)) (star (z i))]
+  calc
+    _ = (star (z i) * star (w j)) • (annihilateBounded i * annihilateBounded j + annihilateBounded j * annihilateBounded i) :=
+      (smul_add (star (z i) * star (w j)) _ _).symm
+    _ = 0 := by rw [bounded_annihilate_anti]; exact smul_zero _
 
 theorem finite_mixed_CAR (s : Finset ℕ) (z w : ℕ → ℂ) :
     finiteAnnihilation s z * finiteCreation s w +
       finiteCreation s w * finiteAnnihilation s z =
     (∑ i ∈ s, star (z i) * w i) • (1 : FockOp) := by
   classical
-  rw [finiteAnnihilation, finiteCreation, finite_anticommutator, Finset.sum_smul]
-  apply Finset.sum_congr rfl
-  intro i hi
+  rw [finiteAnnihilation, finiteCreation, finite_anticommutator]
   calc
-    _ = ∑ j ∈ s, if j = i then (star (z i) * w i) • (1 : FockOp) else 0 := by
+    _ = ∑ i ∈ s, (star (z i) * w i) • (1 : FockOp) := by
       apply Finset.sum_congr rfl
-      intro j hj
-      rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, mul_smul_comm,
-        ← mul_smul, ← mul_smul, mul_comm (w j) (star (z i)), ← smul_add,
-        bounded_mixed_anti]
-      by_cases h : j = i
-      · subst j
-        simp
-      · simp [h, Ne.symm h]
-    _ = _ := by simp [hi]
+      intro i hi
+      calc
+        _ = ∑ j ∈ s, if j = i then (star (z i) * w i) • (1 : FockOp) else 0 := by
+          apply Finset.sum_congr rfl
+          intro j hj
+          rw [smul_mul_assoc, mul_smul_comm, smul_mul_assoc, mul_smul_comm,
+            ← mul_smul, ← mul_smul, mul_comm (w j) (star (z i))]
+          calc
+            _ = (star (z i) * w j) • (annihilateBounded i * createBounded j + createBounded j * annihilateBounded i) :=
+              (smul_add (star (z i) * w j) _ _).symm
+            _ = _ := by
+              rw [bounded_mixed_anti]
+              by_cases h : j = i
+              · subst j; simp
+              · simp [h, Ne.symm h]
+        _ = _ := by simp [hi]
+    _ = _ := (Finset.sum_smul s (fun i => star (z i) * w i) (1 : FockOp)).symm
 
 theorem finite_energy (s : Finset ℕ) (z : ℕ → ℂ) (f : Fock) :
     ‖finiteCreation s z f‖ ^ 2 + ‖finiteAnnihilation s z f‖ ^ 2 =
@@ -18253,14 +18269,15 @@ theorem finite_energy (s : Finset ℕ) (z : ℕ → ℂ) (f : Fock) :
   change inner ℂ f (finiteAnnihilation s z (finiteCreation s z f) +
     finiteCreation s z (finiteAnnihilation s z f)) =
     inner ℂ f ((∑ i ∈ s, star (z i) * z i) • f) at h
-  rw [inner_add_right, ← finite_inner_adjoint, ← finite_inner_adjoint_reverse,
-    inner_smul_right] at h
+  rw [inner_add_right, inner_smul_right] at h
+  have hc := finite_inner_adjoint s z f (finiteCreation s z f)
+  have ha := finite_inner_adjoint_reverse s z f (finiteAnnihilation s z f)
+  rw [← hc, ← ha] at h
   have hz : (∑ i ∈ s, star (z i) * z i) = ((∑ i ∈ s, ‖z i‖ ^ 2 : ℝ) : ℂ) := by
     push_cast
     apply Finset.sum_congr rfl
     intro i hi
-    change inner ℂ (z i) (z i) = _
-    exact inner_self_eq_norm_sq_to_K (z i)
+    simpa only [RCLike.inner_apply', starRingEnd_apply] using inner_self_eq_norm_sq_to_K (z i)
   rw [hz, inner_self_eq_norm_sq_to_K, inner_self_eq_norm_sq_to_K,
     inner_self_eq_norm_sq_to_K] at h
   exact_mod_cast h
@@ -18310,3 +18327,291 @@ end FHTN2Occupation
 
 #print axioms FHTN2Occupation.finite_creation_norm
 #print axioms FHTN2Occupation.finite_annihilation_norm
+
+/-! N2D.1: norm-convergent CAR mode sums on the entire one-particle space. -/
+namespace FHTN2Occupation
+
+open Filter Topology
+open scoped ComplexConjugate BigOperators
+
+abbrev OneParticle := lp (fun _ : ℕ => ℂ) 2
+
+def cutC (n : ℕ) (x : OneParticle) : FockOp := finiteCreation (Finset.range n) x
+def cutA (n : ℕ) (x : OneParticle) : FockOp := finiteAnnihilation (Finset.range n) x
+def weight (n : ℕ) (x : OneParticle) : ℝ := ∑ i ∈ Finset.range n, ‖x i‖ ^ 2
+
+theorem particle_summable (x : OneParticle) : Summable (fun i : ℕ => ‖x i‖ ^ 2) := by
+  simpa [Memℓp] using lp.memℓp x
+
+theorem particle_inner_sum (x y : OneParticle) :
+    HasSum (fun i : ℕ => star (x i) * y i) (inner ℂ x y) := by
+  simpa only [RCLike.inner_apply', starRingEnd_apply] using lp.hasSum_inner x y
+
+theorem particle_weight_limit (x : OneParticle) :
+    Tendsto (fun n => weight n x) atTop (𝓝 (‖x‖ ^ 2)) := by
+  have h := (particle_inner_sum x x).tendsto_sum_nat
+  have h' := Complex.continuous_re.continuousAt.tendsto.comp h
+  rw [inner_self_eq_norm_sq_to_K] at h'
+  convert h' using 1
+  · funext n
+    change weight n x = (∑ i ∈ Finset.range n, star (x i) * x i).re
+    rw [Complex.re_sum]
+    apply Finset.sum_congr rfl
+    intro i hi
+    have he : star (x i) * x i = (‖x i‖ : ℂ)^2 := by
+      simpa only [RCLike.inner_apply', starRingEnd_apply] using inner_self_eq_norm_sq_to_K (x i)
+    rw [he]
+    simp [pow_two, Complex.mul_re]
+  · simp [pow_two, Complex.mul_re]
+
+theorem weight_nonnegative (n : ℕ) (x : OneParticle) : 0 ≤ weight n x :=
+  Finset.sum_nonneg (fun _ _ => sq_nonneg _)
+
+theorem weight_mono (x : OneParticle) : Monotone (fun n => weight n x) := by
+  intro n m h
+  exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.range_mono h) (fun _ _ _ => sq_nonneg _)
+
+theorem weight_le_norm (n : ℕ) (x : OneParticle) : weight n x ≤ ‖x‖ ^ 2 := by
+  apply le_of_tendsto (particle_weight_limit x)
+  filter_upwards [eventually_ge_atTop n] with m hm
+  exact weight_mono x hm
+
+theorem cutC_norm (n : ℕ) (x : OneParticle) : ‖cutC n x‖ ≤ ‖x‖ := by
+  refine (finite_creation_norm (Finset.range n) x).trans ?_
+  exact (Real.sqrt_le_sqrt (weight_le_norm n x)).trans_eq (Real.sqrt_sq (norm_nonneg x))
+
+theorem cutA_norm (n : ℕ) (x : OneParticle) : ‖cutA n x‖ ≤ ‖x‖ := by
+  refine (finite_annihilation_norm (Finset.range n) x).trans ?_
+  exact (Real.sqrt_le_sqrt (weight_le_norm n x)).trans_eq (Real.sqrt_sq (norm_nonneg x))
+
+theorem cutC_difference (x : OneParticle) {n m : ℕ} (h : n ≤ m) :
+    cutC m x - cutC n x = finiteCreation (Finset.range m \ Finset.range n) x := by
+  apply sub_eq_of_eq_add
+  exact (Finset.sum_sdiff (Finset.range_mono h)).symm
+
+theorem cutA_difference (x : OneParticle) {n m : ℕ} (h : n ≤ m) :
+    cutA m x - cutA n x = finiteAnnihilation (Finset.range m \ Finset.range n) x := by
+  apply sub_eq_of_eq_add
+  exact (Finset.sum_sdiff (Finset.range_mono h)).symm
+
+theorem weight_difference (x : OneParticle) {n m : ℕ} (h : n ≤ m) :
+    weight m x - weight n x = ∑ i ∈ Finset.range m \ Finset.range n, ‖x i‖ ^ 2 := by
+  apply sub_eq_of_eq_add
+  exact (Finset.sum_sdiff (Finset.range_mono h)).symm
+
+theorem cutC_tail (x : OneParticle) {n m : ℕ} (h : n ≤ m) :
+    ‖cutC m x - cutC n x‖ ≤ Real.sqrt (weight m x - weight n x) := by
+  rw [cutC_difference x h, weight_difference x h]
+  exact finite_creation_norm _ _
+
+theorem cutA_tail (x : OneParticle) {n m : ℕ} (h : n ≤ m) :
+    ‖cutA m x - cutA n x‖ ≤ Real.sqrt (weight m x - weight n x) := by
+  rw [cutA_difference x h, weight_difference x h]
+  exact finite_annihilation_norm _ _
+
+/-- Any sequence controlled by the square root of a convergent monotone energy tail is Cauchy. -/
+theorem cauchy_of_energy_tail (T : ℕ → FockOp) (w : ℕ → ℝ) (L : ℝ)
+    (hw : Monotone w) (hl : Tendsto w atTop (𝓝 L))
+    (ht : ∀ n m, n ≤ m → ‖T m - T n‖ ≤ Real.sqrt (w m - w n)) : CauchySeq T := by
+  rw [Metric.cauchySeq_iff]
+  intro ε hε
+  have hδ : 0 < ε^2/4 := by positivity
+  obtain ⟨N,hN⟩ := (Metric.tendsto_atTop.1 hl) (ε^2/4) hδ
+  have hb : ∀ n m, N ≤ n → N ≤ m → n ≤ m → dist (T m) (T n) < ε := by
+    intro n m hn hm hnm
+    have h1 := hN n hn
+    have h2 := hN m hm
+    rw [Real.dist_eq] at h1 h2
+    have h3 := (abs_lt.mp h1).1
+    have h4 := (abs_lt.mp h2).2
+    have h5 : w m - w n < ε^2 := by nlinarith [sq_pos_of_pos hε]
+    rw [dist_eq_norm]
+    refine (ht n m hnm).trans_lt ?_
+    have hs := Real.sq_sqrt (sub_nonneg.mpr (hw hnm))
+    nlinarith [Real.sqrt_nonneg (w m - w n)]
+  refine ⟨N, ?_⟩
+  intro n hn m hm
+  rcases le_total n m with h | h
+  · rw [dist_comm]
+    exact hb n m hn hm h
+  · exact hb m n hm hn h
+
+theorem cutC_cauchy (x : OneParticle) : CauchySeq (fun n => cutC n x) :=
+  cauchy_of_energy_tail _ _ _ (weight_mono x) (particle_weight_limit x) (fun _ _ h => cutC_tail x h)
+
+theorem cutA_cauchy (x : OneParticle) : CauchySeq (fun n => cutA n x) :=
+  cauchy_of_energy_tail _ _ _ (weight_mono x) (particle_weight_limit x) (fun _ _ h => cutA_tail x h)
+
+def fullCreation (x : OneParticle) : FockOp := Classical.choose (cauchySeq_tendsto_of_complete (cutC_cauchy x))
+def fullAnnihilation (x : OneParticle) : FockOp := Classical.choose (cauchySeq_tendsto_of_complete (cutA_cauchy x))
+
+theorem full_creation_limit (x : OneParticle) : Tendsto (fun n => cutC n x) atTop (𝓝 (fullCreation x)) :=
+  Classical.choose_spec (cauchySeq_tendsto_of_complete (cutC_cauchy x))
+
+theorem full_annihilation_limit (x : OneParticle) : Tendsto (fun n => cutA n x) atTop (𝓝 (fullAnnihilation x)) :=
+  Classical.choose_spec (cauchySeq_tendsto_of_complete (cutA_cauchy x))
+
+theorem full_creation_bound (x : OneParticle) : ‖fullCreation x‖ ≤ ‖x‖ := by
+  apply le_of_tendsto_of_tendsto (full_creation_limit x).norm tendsto_const_nhds
+  exact Filter.Eventually.of_forall (fun n => cutC_norm n x)
+
+theorem full_annihilation_bound (x : OneParticle) : ‖fullAnnihilation x‖ ≤ ‖x‖ := by
+  apply le_of_tendsto_of_tendsto (full_annihilation_limit x).norm tendsto_const_nhds
+  exact Filter.Eventually.of_forall (fun n => cutA_norm n x)
+
+theorem finite_annihilation_add (s : Finset ℕ) (z w : ℕ → ℂ) :
+    finiteAnnihilation s (z+w) = finiteAnnihilation s z + finiteAnnihilation s w := by
+  unfold finiteAnnihilation
+  rw [← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro i hi
+  change star (z i + w i) • annihilateBounded i = _
+  rw [star_add]
+  exact add_smul _ _ _
+
+theorem finite_annihilation_smul (s : Finset ℕ) (c : ℂ) (z : ℕ → ℂ) :
+    finiteAnnihilation s (c • z) = star c • finiteAnnihilation s z := by
+  unfold finiteAnnihilation
+  rw [Finset.smul_sum]
+  apply Finset.sum_congr rfl
+  intro i hi
+  change star (c * z i) • annihilateBounded i = _
+  rw [star_mul, mul_comm, mul_smul]
+
+theorem cutC_add (n : ℕ) (x y : OneParticle) : cutC n (x+y) = cutC n x + cutC n y :=
+  finite_creation_add _ _ _
+
+theorem cutA_add (n : ℕ) (x y : OneParticle) : cutA n (x+y) = cutA n x + cutA n y :=
+  finite_annihilation_add _ _ _
+
+theorem cutC_smul (n : ℕ) (c : ℂ) (x : OneParticle) : cutC n (c • x) = c • cutC n x :=
+  finite_creation_smul _ _ _
+
+theorem cutA_smul (n : ℕ) (c : ℂ) (x : OneParticle) : cutA n (c • x) = star c • cutA n x :=
+  finite_annihilation_smul _ _ _
+
+theorem full_creation_add (x y : OneParticle) : fullCreation (x+y) = fullCreation x + fullCreation y := by
+  apply tendsto_nhds_unique (full_creation_limit (x+y))
+  convert (full_creation_limit x).add (full_creation_limit y) using 1
+  funext n
+  exact cutC_add n x y
+
+theorem full_annihilation_add (x y : OneParticle) : fullAnnihilation (x+y) = fullAnnihilation x + fullAnnihilation y := by
+  apply tendsto_nhds_unique (full_annihilation_limit (x+y))
+  convert (full_annihilation_limit x).add (full_annihilation_limit y) using 1
+  funext n
+  exact cutA_add n x y
+
+theorem full_creation_smul (c : ℂ) (x : OneParticle) : fullCreation (c • x) = c • fullCreation x := by
+  apply tendsto_nhds_unique (full_creation_limit (c • x))
+  convert (full_creation_limit x).const_smul c using 1
+  funext n
+  exact cutC_smul n c x
+
+theorem full_annihilation_smul (c : ℂ) (x : OneParticle) : fullAnnihilation (c • x) = star c • fullAnnihilation x := by
+  apply tendsto_nhds_unique (full_annihilation_limit (c • x))
+  convert (full_annihilation_limit x).const_smul (star c) using 1
+  funext n
+  exact cutA_smul n c x
+
+theorem full_creation_CAR (x y : OneParticle) :
+    fullCreation x * fullCreation y + fullCreation y * fullCreation x = 0 := by
+  have h := ((full_creation_limit x).mul (full_creation_limit y)).add
+    ((full_creation_limit y).mul (full_creation_limit x))
+  apply tendsto_nhds_unique h
+  convert (tendsto_const_nhds : Tendsto (fun _ : ℕ => (0 : FockOp)) atTop (𝓝 0)) using 1
+  funext n
+  exact finite_creation_CAR _ _ _ _
+
+theorem full_annihilation_CAR (x y : OneParticle) :
+    fullAnnihilation x * fullAnnihilation y + fullAnnihilation y * fullAnnihilation x = 0 := by
+  have h := ((full_annihilation_limit x).mul (full_annihilation_limit y)).add
+    ((full_annihilation_limit y).mul (full_annihilation_limit x))
+  apply tendsto_nhds_unique h
+  convert (tendsto_const_nhds : Tendsto (fun _ : ℕ => (0 : FockOp)) atTop (𝓝 0)) using 1
+  funext n
+  exact finite_annihilation_CAR _ _ _ _
+
+theorem full_mixed_CAR (x y : OneParticle) :
+    fullAnnihilation x * fullCreation y + fullCreation y * fullAnnihilation x =
+      inner ℂ x y • (1 : FockOp) := by
+  have h := ((full_annihilation_limit x).mul (full_creation_limit y)).add
+    ((full_creation_limit y).mul (full_annihilation_limit x))
+  apply tendsto_nhds_unique h
+  convert ((particle_inner_sum x y).tendsto_sum_nat.smul (tendsto_const_nhds : Tendsto (fun _ : ℕ => (1 : FockOp)) atTop (𝓝 1))) using 1
+  funext n
+  exact finite_mixed_CAR _ _ _
+
+theorem full_creation_zero : fullCreation (0 : OneParticle) = 0 := by
+  have h := full_creation_smul (0 : ℂ) (0 : OneParticle)
+  simpa using h
+
+theorem full_annihilation_zero : fullAnnihilation (0 : OneParticle) = 0 := by
+  have h := full_annihilation_smul (0 : ℂ) (0 : OneParticle)
+  simpa using h
+
+theorem full_creation_sub (x y : OneParticle) : fullCreation (x-y) = fullCreation x - fullCreation y := by
+  rw [sub_eq_add_neg, full_creation_add, ← neg_one_smul ℂ y, full_creation_smul, neg_one_smul, ← sub_eq_add_neg]
+
+theorem full_annihilation_sub (x y : OneParticle) : fullAnnihilation (x-y) = fullAnnihilation x - fullAnnihilation y := by
+  rw [sub_eq_add_neg, full_annihilation_add, ← neg_one_smul ℂ y, full_annihilation_smul, star_neg, star_one, neg_one_smul, ← sub_eq_add_neg]
+
+theorem full_creation_lipschitz : LipschitzWith 1 fullCreation := by
+  apply LipschitzWith.of_dist_le_mul
+  intro x y
+  rw [dist_eq_norm, dist_eq_norm, ← full_creation_sub]
+  simpa using full_creation_bound (x-y)
+
+theorem full_annihilation_lipschitz : LipschitzWith 1 fullAnnihilation := by
+  apply LipschitzWith.of_dist_le_mul
+  intro x y
+  rw [dist_eq_norm, dist_eq_norm, ← full_annihilation_sub]
+  simpa using full_annihilation_bound (x-y)
+
+theorem full_creation_continuous : Continuous fullCreation := full_creation_lipschitz.continuous
+
+theorem full_annihilation_continuous : Continuous fullAnnihilation := full_annihilation_lipschitz.continuous
+
+end FHTN2Occupation
+
+#print axioms FHTN2Occupation.particle_summable
+#print axioms FHTN2Occupation.particle_inner_sum
+#print axioms FHTN2Occupation.particle_weight_limit
+#print axioms FHTN2Occupation.weight_nonnegative
+#print axioms FHTN2Occupation.weight_mono
+#print axioms FHTN2Occupation.weight_le_norm
+#print axioms FHTN2Occupation.cutC_norm
+#print axioms FHTN2Occupation.cutA_norm
+#print axioms FHTN2Occupation.cutC_difference
+#print axioms FHTN2Occupation.cutA_difference
+#print axioms FHTN2Occupation.weight_difference
+#print axioms FHTN2Occupation.cutC_tail
+#print axioms FHTN2Occupation.cutA_tail
+#print axioms FHTN2Occupation.cauchy_of_energy_tail
+#print axioms FHTN2Occupation.cutC_cauchy
+#print axioms FHTN2Occupation.cutA_cauchy
+#print axioms FHTN2Occupation.full_creation_limit
+#print axioms FHTN2Occupation.full_annihilation_limit
+#print axioms FHTN2Occupation.full_creation_bound
+#print axioms FHTN2Occupation.full_annihilation_bound
+#print axioms FHTN2Occupation.finite_annihilation_add
+#print axioms FHTN2Occupation.finite_annihilation_smul
+#print axioms FHTN2Occupation.cutC_add
+#print axioms FHTN2Occupation.cutA_add
+#print axioms FHTN2Occupation.cutC_smul
+#print axioms FHTN2Occupation.cutA_smul
+#print axioms FHTN2Occupation.full_creation_add
+#print axioms FHTN2Occupation.full_annihilation_add
+#print axioms FHTN2Occupation.full_creation_smul
+#print axioms FHTN2Occupation.full_annihilation_smul
+#print axioms FHTN2Occupation.full_creation_CAR
+#print axioms FHTN2Occupation.full_annihilation_CAR
+#print axioms FHTN2Occupation.full_mixed_CAR
+#print axioms FHTN2Occupation.full_creation_zero
+#print axioms FHTN2Occupation.full_annihilation_zero
+#print axioms FHTN2Occupation.full_creation_sub
+#print axioms FHTN2Occupation.full_annihilation_sub
+#print axioms FHTN2Occupation.full_creation_lipschitz
+#print axioms FHTN2Occupation.full_annihilation_lipschitz
+#print axioms FHTN2Occupation.full_creation_continuous
+#print axioms FHTN2Occupation.full_annihilation_continuous
