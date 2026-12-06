@@ -20887,7 +20887,7 @@ def regular (a : X → F) (ha : MemLp a ⊤ μ) : TemperedDistribution X F :=
 
 theorem regular_apply (a : X → F) (ha : MemLp a ⊤ μ) (f : SchwartzMap X ℂ) :
     regular μ a ha f = ∫ x, f x • a x ∂μ := by
-  letI : Fact (1 ≤ (⊤ : ℝ≥0∞)) := ⟨by simp⟩
+  let : Fact (1 ≤ (⊤ : ℝ≥0∞)) := ⟨by simp⟩
   rw [regular,MeasureTheory.Lp.toTemperedDistribution_apply]
   apply integral_congr_ae
   filter_upwards [ha.coeFn_toLp] with x hx
@@ -21161,12 +21161,18 @@ theorem physical_difference_memLp (i j : FHTNKernel.S) :
   exact FHTN3Distribution.bounded_memLp volume _
     (FHTNKernel.physicalDifference_smooth G hM hT hp i j).continuous.aestronglyMeasurable C hC
 
+set_option synthInstance.maxHeartbeats 400000 in
 local instance : (volume : Measure (Event × Event)).HasTemperateGrowth := by
-  letI : FiniteDimensional ℝ (Event × Event) := by infer_instance
-  letI : (volume : Measure (Event × Event)).IsAddHaarMeasure := by
+  let : FiniteDimensional ℝ (Event × Event) := by infer_instance
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := by
+    exact Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  let : (volume : Measure (Event × Event)).IsAddHaarMeasure := by
     change (Measure.prod (volume : Measure Event) (volume : Measure Event)).IsAddHaarMeasure
-    infer_instance
-  infer_instance
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  exact Measure.IsAddHaarMeasure.instHasTemperateGrowth
 
 def physicalDifferenceDistribution (i j : FHTNKernel.S) : TemperedDistribution (Event × Event) ℂ :=
   FHTN3Distribution.regular volume _ (physical_difference_memLp G hM hT hp i j)
@@ -21198,7 +21204,9 @@ theorem oscillation_smooth (ξ : X) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
   unfold oscillation
   have h : ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
       (fun x : X => -(2 * Real.pi * inner ℝ x ξ)) := by
-    fun_prop
+    have hi : ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+        (fun x : X => inner ℝ x ξ) := (Function.hasTemperateGrowth_inner_left ξ).1
+    exact (contDiff_const.mul hi).neg
   exact Complex.contDiff_exp.comp (contDiff_const.mul (Complex.ofRealCLM.contDiff.comp h))
 
 def localizedTest (χ : Cutoff X) (ξ : X) : SchwartzMap X ℂ :=
