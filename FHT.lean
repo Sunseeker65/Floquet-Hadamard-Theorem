@@ -21529,11 +21529,21 @@ theorem weak_boundary {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E]
   have hd : ∀ t ∈ Set.uIcc a b, HasDerivAt (fun t => φ t • A t)
       (φ' t • A t + φ t • B t) t := by
     intro t _
-    simpa only [Pi.smul_apply, add_comm] using (hφ t).smul (hA t)
+    have h := (hφ t).smul (hA t)
+    have he : (φ • A : ℝ → E) = (fun u => φ u • A u) := by
+      funext u
+      rfl
+    rw [he] at h
+    rwa [add_comm] at h
   have hi : IntervalIntegrable (fun t => φ' t • A t + φ t • B t) volume a b :=
     by
-      simpa only [Pi.add_apply, Pi.smul_apply] using
-        ((hφ'.smul hcA).add (hcφ.smul hB)).intervalIntegrable a b
+      have h := ((hφ'.smul hcA).add (hcφ.smul hB)).intervalIntegrable a b
+      have he : (φ' • A + φ • B : ℝ → E) =
+          (fun t => φ' t • A t + φ t • B t) := by
+        funext t
+        rfl
+      rw [he] at h
+      exact h
   exact intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi
 
 theorem weak_zero_boundary {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E]
