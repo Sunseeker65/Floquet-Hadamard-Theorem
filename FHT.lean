@@ -18742,3 +18742,210 @@ end FHTN2Occupation
 #print axioms FHTN2Occupation.concreteCStar
 #print axioms FHTN2Occupation.concrete_image_mem
 #print axioms FHTN2Occupation.concrete_annihilation_bound
+
+/-! Polarized bounded CAR: the coordinate interface separates Hilbert-space
+    realization from the algebraic and operator-norm arguments. -/
+namespace FHTN2HilbertPolarization
+open FHTN2Occupation
+open scoped ComplexConjugate
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+
+structure Coordinates (P : E →L[ℂ] E) where
+  particle : E → OneParticle
+  hole : E → OneParticle
+  particle_add : ∀ f g, particle (f+g) = particle f + particle g
+  hole_add : ∀ f g, hole (f+g) = hole f + hole g
+  particle_smul : ∀ (z : ℂ) f, particle (z • f) = z • particle f
+  hole_smul : ∀ (z : ℂ) f, hole (z • f) = star z • hole f
+  particle_inner : ∀ f g, inner ℂ (particle f) (particle g) = inner ℂ (P f) (P g)
+  hole_inner : ∀ f g, inner ℂ (hole f) (hole g) = inner ℂ (g-P g) (f-P f)
+  cross_ph : ∀ f g, inner ℂ (particle f) (hole g) = 0
+  cross_hp : ∀ f g, inner ℂ (hole f) (particle g) = 0
+
+variable {P : E →L[ℂ] E} (B : Coordinates P)
+
+def creation (f : E) : FockOp := fullCreation (B.particle f) + fullAnnihilation (B.hole f)
+def annihilation (f : E) : FockOp := fullAnnihilation (B.particle f) + fullCreation (B.hole f)
+
+theorem creation_add (f g : E) : creation B (f+g) = creation B f + creation B g := by
+  simp only [creation, B.particle_add, B.hole_add, full_creation_add, full_annihilation_add]
+  abel
+
+theorem annihilation_add (f g : E) : annihilation B (f+g) = annihilation B f + annihilation B g := by
+  simp only [annihilation, B.particle_add, B.hole_add, full_creation_add, full_annihilation_add]
+  abel
+
+theorem creation_smul (z : ℂ) (f : E) : creation B (z • f) = z • creation B f := by
+  simp only [creation, B.particle_smul, B.hole_smul, full_creation_smul,
+    full_annihilation_smul, star_star, smul_add]
+
+theorem annihilation_smul (z : ℂ) (f : E) : annihilation B (z • f) = star z • annihilation B f := by
+  simp only [annihilation, B.particle_smul, B.hole_smul, full_creation_smul,
+    full_annihilation_smul, smul_add]
+
+theorem creation_star (f : E) : star (creation B f) = annihilation B f := by
+  rw [creation, annihilation, star_add, ← full_star, full_star (B.hole f), star_star]
+
+theorem annihilation_star (f : E) : star (annihilation B f) = creation B f := by
+  rw [← creation_star, star_star]
+
+def anti (a b : FockOp) : FockOp := a*b+b*a
+
+theorem anti_swap (a b : FockOp) : anti a b = anti b a := by unfold anti; abel
+
+theorem anti_add_left (a b c : FockOp) : anti (a+b) c = anti a c + anti b c := by
+  unfold anti; noncomm_ring
+
+theorem anti_add_right (a b c : FockOp) : anti a (b+c) = anti a b + anti a c := by
+  unfold anti; noncomm_ring
+
+theorem anti_CC (x y : OneParticle) : anti (fullCreation x) (fullCreation y) = 0 :=
+  full_creation_CAR x y
+
+theorem anti_AA (x y : OneParticle) : anti (fullAnnihilation x) (fullAnnihilation y) = 0 :=
+  full_annihilation_CAR x y
+
+theorem anti_AC (x y : OneParticle) : anti (fullAnnihilation x) (fullCreation y) = inner ℂ x y • (1 : FockOp) :=
+  full_mixed_CAR x y
+
+theorem anti_CA (x y : OneParticle) : anti (fullCreation x) (fullAnnihilation y) = inner ℂ y x • (1 : FockOp) := by
+  rw [anti_swap, anti_AC]
+
+theorem polarized_CC (f g : E) : anti (creation B f) (creation B g) = 0 := by
+  simp only [creation, anti_add_left, anti_add_right, anti_CC, anti_AA, anti_AC, anti_CA,
+    B.cross_ph, B.cross_hp]
+  simp
+
+theorem polarized_AA (f g : E) : anti (annihilation B f) (annihilation B g) = 0 := by
+  simp only [annihilation, anti_add_left, anti_add_right, anti_CC, anti_AA, anti_AC, anti_CA,
+    B.cross_ph, B.cross_hp]
+  simp
+
+theorem polarized_AC (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) (f g : E) :
+    anti (annihilation B f) (creation B g) = inner ℂ f g • (1 : FockOp) := by
+  simp only [annihilation, creation, anti_add_left, anti_add_right, anti_CC, anti_AA, anti_AC, anti_CA,
+    B.particle_inner, B.hole_inner, add_zero, zero_add]
+  rw [← add_smul, ← FHTN2Forms.form_gram P hi hs,
+    ← FHTN2Forms.complement_gram P hi hs]
+  congr 1
+  ring
+
+theorem particle_norm (f : E) : ‖B.particle f‖ = ‖P f‖ := by
+  have h := congrArg (RCLike.re : ℂ → ℝ) (B.particle_inner f f)
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ), ← norm_sq_eq_re_inner (𝕜 := ℂ)] at h
+  nlinarith [norm_nonneg (B.particle f), norm_nonneg (P f)]
+
+theorem hole_norm (f : E) : ‖B.hole f‖ = ‖f-P f‖ := by
+  have h := congrArg (RCLike.re : ℂ → ℝ) (B.hole_inner f f)
+  rw [← norm_sq_eq_re_inner (𝕜 := ℂ), ← norm_sq_eq_re_inner (𝕜 := ℂ)] at h
+  nlinarith [norm_nonneg (B.hole f), norm_nonneg (f-P f)]
+
+theorem particle_kernel (f : E) (h : P f = 0) : B.particle f = 0 := by
+  apply norm_eq_zero.mp
+  rw [particle_norm B, h, norm_zero]
+
+theorem hole_range (f : E) (h : P f = f) : B.hole f = 0 := by
+  apply norm_eq_zero.mp
+  rw [hole_norm B, h, sub_self, norm_zero]
+
+theorem creation_range (f : E) (h : P f = f) : creation B f = fullCreation (B.particle f) := by
+  rw [creation, hole_range B f h, full_annihilation_zero, add_zero]
+
+theorem annihilation_range (f : E) (h : P f = f) : annihilation B f = fullAnnihilation (B.particle f) := by
+  rw [annihilation, hole_range B f h, full_creation_zero, add_zero]
+
+theorem creation_kernel (f : E) (h : P f = 0) : creation B f = fullAnnihilation (B.hole f) := by
+  rw [creation, particle_kernel B f h, full_creation_zero, zero_add]
+
+theorem annihilation_kernel (f : E) (h : P f = 0) : annihilation B f = fullCreation (B.hole f) := by
+  rw [annihilation, particle_kernel B f h, full_annihilation_zero, zero_add]
+
+def freeRep : FHTN2CAR.Free E →ₐ[ℂ] FockOp :=
+  FreeAlgebra.lift ℂ (Sum.elim (creation B) (annihilation B))
+
+theorem free_cr (f : E) : freeRep B (FHTN2CAR.cr E f) = creation B f := by
+  simp [freeRep, FHTN2CAR.cr]
+
+theorem free_an (f : E) : freeRep B (FHTN2CAR.an E f) = annihilation B f := by
+  simp [freeRep, FHTN2CAR.an]
+
+theorem respects (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+    (a b : FHTN2CAR.Free E) (h : FHTN2CAR.Rel E a b) : freeRep B a = freeRep B b := by
+  cases h <;> simp only [free_cr, free_an, map_add, map_smul, map_mul, map_zero,
+    Algebra.algebraMap_eq_smul_one, map_one, creation_add, annihilation_add,
+    creation_smul, annihilation_smul, ← anti, polarized_CC, polarized_AA, polarized_AC B hi hs]
+
+def rep (hi : ∀ f, P (P f) = P f)
+    (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g)) : FHTN2CAR.CAR E →ₐ[ℂ] FockOp :=
+  RingQuot.liftAlgHom ℂ ⟨freeRep B, respects B hi hs⟩
+
+variable (hi : ∀ f, P (P f) = P f) (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+theorem rep_create (f : E) : rep B hi hs (FHTN2CAR.create E f) = creation B f := by
+  simp [rep, FHTN2CAR.create, FHTN2CAR.q, free_cr]
+
+theorem rep_annihilate (f : E) : rep B hi hs (FHTN2CAR.annihilate E f) = annihilation B f := by
+  simp [rep, FHTN2CAR.annihilate, FHTN2CAR.q, free_an]
+
+def representation : FHTN2BoundedCAR.Representation (E := E) (K := Fock) where
+  hom := rep B hi hs
+  adjoint_pair f := by rw [rep_create, rep_annihilate, creation_star]
+
+theorem creation_bound (f : E) : ‖creation B f‖ ≤ ‖f‖ := by
+  have h := FHTN2CARBounds.creation_opNorm (representation B hi hs) f
+  change ‖rep B hi hs (FHTN2CAR.create E f)‖ ≤ ‖f‖ at h
+  rwa [rep_create] at h
+
+theorem annihilation_bound (f : E) : ‖annihilation B f‖ ≤ ‖f‖ := by
+  have h := FHTN2CARBounds.annihilation_opNorm (representation B hi hs) f
+  change ‖rep B hi hs (FHTN2CAR.annihilate E f)‖ ≤ ‖f‖ at h
+  rwa [rep_annihilate] at h
+
+theorem completion_closed : IsClosed (FHTN2BoundedCAR.completed (representation B hi hs) : Set FockOp) :=
+  FHTN2BoundedCAR.completed_closed _
+
+@[instance_reducible] def polarizedCStar : CStarAlgebra (FHTN2BoundedCAR.completed (representation B hi hs)) :=
+  FHTN2BoundedCAR.completedCStar _
+
+theorem image_mem (a : FHTN2CAR.CAR E) : rep B hi hs a ∈ FHTN2BoundedCAR.completed (representation B hi hs) :=
+  FHTN2BoundedCAR.image_mem _ a
+
+end FHTN2HilbertPolarization
+
+#print axioms FHTN2HilbertPolarization.creation_add
+#print axioms FHTN2HilbertPolarization.annihilation_add
+#print axioms FHTN2HilbertPolarization.creation_smul
+#print axioms FHTN2HilbertPolarization.annihilation_smul
+#print axioms FHTN2HilbertPolarization.creation_star
+#print axioms FHTN2HilbertPolarization.annihilation_star
+#print axioms FHTN2HilbertPolarization.anti_swap
+#print axioms FHTN2HilbertPolarization.anti_add_left
+#print axioms FHTN2HilbertPolarization.anti_add_right
+#print axioms FHTN2HilbertPolarization.anti_CC
+#print axioms FHTN2HilbertPolarization.anti_AA
+#print axioms FHTN2HilbertPolarization.anti_AC
+#print axioms FHTN2HilbertPolarization.anti_CA
+#print axioms FHTN2HilbertPolarization.polarized_CC
+#print axioms FHTN2HilbertPolarization.polarized_AA
+#print axioms FHTN2HilbertPolarization.polarized_AC
+#print axioms FHTN2HilbertPolarization.particle_norm
+#print axioms FHTN2HilbertPolarization.hole_norm
+#print axioms FHTN2HilbertPolarization.particle_kernel
+#print axioms FHTN2HilbertPolarization.hole_range
+#print axioms FHTN2HilbertPolarization.creation_range
+#print axioms FHTN2HilbertPolarization.annihilation_range
+#print axioms FHTN2HilbertPolarization.creation_kernel
+#print axioms FHTN2HilbertPolarization.annihilation_kernel
+#print axioms FHTN2HilbertPolarization.free_cr
+#print axioms FHTN2HilbertPolarization.free_an
+#print axioms FHTN2HilbertPolarization.respects
+#print axioms FHTN2HilbertPolarization.rep_create
+#print axioms FHTN2HilbertPolarization.rep_annihilate
+#print axioms FHTN2HilbertPolarization.representation
+#print axioms FHTN2HilbertPolarization.creation_bound
+#print axioms FHTN2HilbertPolarization.annihilation_bound
+#print axioms FHTN2HilbertPolarization.completion_closed
+#print axioms FHTN2HilbertPolarization.polarizedCStar
+#print axioms FHTN2HilbertPolarization.image_mem
