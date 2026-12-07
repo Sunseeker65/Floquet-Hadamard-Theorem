@@ -22129,6 +22129,26 @@ end FHTN6
 #print axioms FHTN6.torus_distribution_series
 #print axioms FHTN6.torus_distribution_linear
 
+-- FHT-CACHE-BOUNDARY: active research follows
+
+noncomputable section
+
+set_option maxHeartbeats 1000000
+set_option Elab.async false
+set_option maxErrors 10000
+set_option maxRecDepth 4096
+set_option synthInstance.maxHeartbeats 50000
+set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
+
+namespace FHTTransfer
+-- Fix a parameter in a measurable function without inferring a concrete product topology.
+theorem measurable_fixed {X Y Z : Type*} [MeasurableSpace X] [MeasurableSpace Y]
+    [MeasurableSpace Z] (a : X × Y → Z) (ha : Measurable a) (y : Y) :
+    Measurable (fun x => a (x,y)) := ha.comp (measurable_id.prodMk measurable_const)
+end FHTTransfer
+#print axioms FHTTransfer.measurable_fixed
+
 /-! N7: compensation on arbitrary Schwartz tests, weak mode equations on
     the full eight-coordinate space, and descent of the torus distribution.
     The geometric reference Hadamard wavefront theorem is not assumed. -/
@@ -22239,9 +22259,9 @@ theorem spatial_mode_ibp (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measu
       -(phaseCoeff j k • ∫ p, f p • FHTN4Position.integrand A p k) := by
   let a : PSpace → Matrix4 := fun p => FHTN4Position.integrand A p k
   let c : ℂ := phaseCoeff j k
-  have hmap : Measurable (fun p : PSpace => (p,k)) := measurable_id.prodMk measurable_const
-  have hj : Measurable (fun z : PSpace × Momentum => FHTN4Position.integrand A z.1 z.2) := FHTN4Position.integrand_measurable A hA
-  have hm : Measurable a := hj.comp hmap
+  have hm : Measurable a := FHTTransfer.measurable_fixed
+    (fun z : PSpace × Momentum => FHTN4Position.integrand A z.1 z.2)
+    (FHTN4Position.integrand_measurable A hA) k
   have h : ∀ p, ‖a p‖ ≤ C * weight k := fun p => FHTN4Position.integrand_norm A C hb p k
   have hd : ∀ p, HasLineDerivAt ℝ a (c • a p) p (direction j) := fun p => spatial_mode_derivative A p k j
   have hi : (∫ p, f p • (c • a p)) = -(∫ p, D j f p • a p) :=
@@ -22539,6 +22559,7 @@ theorem unregularized_entry (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
   apply integral_congr_ae
   apply Eventually.of_forall
   intro p
+  dsimp only
   rw [map_smul, smul_eq_mul, ← (entryCLM i j).integral_comp_comm (hi p)]
   simp only [entryCLM_apply, physicalMode_entry, FHTNKernel.physicalDifference, Complex.real_smul]
   push_cast
@@ -22584,9 +22605,8 @@ theorem plainMode_measurable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : M
 
 theorem plainMode_fixed_measurable (A : FHTN3JointMomentum.Domain → Matrix4)
     (hA : Measurable A) (k : Momentum) : Measurable (fun p : PSpace => plainMode A p k) := by
-  have hmap : Measurable (fun p : PSpace => (p,k)) := measurable_id.prodMk measurable_const
-  have hj : Measurable (fun z : PSpace × Momentum => plainMode A z.1 z.2) := plainMode_measurable A hA
-  exact hj.comp hmap
+  exact FHTTransfer.measurable_fixed (fun z : PSpace × Momentum => plainMode A z.1 z.2)
+    (plainMode_measurable A hA) k
 
 #print axioms FHTN7Dirac.plainMode_fixed_measurable
 
@@ -22671,7 +22691,7 @@ theorem phase_rightSpace (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
     apply Finset.sum_congr rfl
     intro i _
     simp [pullback,rightSpace,direction,smul_eq_mul]
-    split <;> ring
+    split <;> simp
   rw [he,h]
   push_cast
   rw [neg_mul,mul_neg]
@@ -22920,7 +22940,7 @@ theorem generator_bound (B : ℝ) (hB : 0 ≤ B) (hb : ∀ t, |M t| ≤ B) (k : 
   rw [norm_smul, norm_neg, Complex.norm_I, one_mul]
   apply (norm_add_le (FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)) ((M t : ℂ) • FHTNDirac.beta)).trans
   rw [norm_smul, Complex.norm_real, Real.norm_eq_abs]
-  exact add_le_add_left (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg (FHTNDirac.beta : Matrix4))) _
+  exact add_le_add_right (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg (FHTNDirac.beta : Matrix4))) _
 
 
 #print axioms FHTN8Dirac.generator_bound
@@ -23262,7 +23282,7 @@ theorem principal_companion (w x y z : ℝ) :
     ring
   rw [← he, sub_smul]
   simp only [sub_mul, mul_add, smul_mul_assoc, mul_smul_comm, one_mul, mul_one,
-    smul_smul, alpha_square]
+    smul_add, smul_smul, alpha_square]
   abel
 #print axioms FHTN9Symbol.principal_companion
 
@@ -23275,7 +23295,7 @@ theorem companion_principal (w x y z : ℝ) :
     ring
   rw [← he, sub_smul]
   simp only [add_mul, mul_sub, smul_mul_assoc, mul_smul_comm, one_mul, mul_one,
-    smul_smul, alpha_square]
+    smul_sub, smul_smul, alpha_square]
   abel
 #print axioms FHTN9Symbol.companion_principal
 
@@ -23290,3 +23310,45 @@ theorem principal_inverse_off_cone (w x y z : ℝ) (h : w^2 ≠ x^2+y^2+z^2) :
 
 #print axioms FHTN9Symbol.principal_inverse_off_cone
 end FHTN9Symbol
+
+/-! EBP AX49 method: quantitative conic exclusion for actual FHT localized
+Fourier amplitudes. The decay estimate and cutoff are explicit hypotheses;
+this is not a proof that the physical reference satisfies them. -/
+namespace FHTN10Conic
+open Filter Topology FHTN3Wavefront FHTN2Microlocal
+variable {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
+
+ theorem conic_exclusion (u : TemperedDistribution X ℂ) (χ : Cutoff X) (x ξ : X)
+    (hχ : ∀ᶠ y in 𝓝 x, χ.value y = 1)
+    (G : X → ℝ) (hG : Continuous G)
+    (hhom : ∀ q (t : ℝ), 0 < t → G (t • q) = t * G q)
+    (hgap : 0 < G ξ) (hξ : ξ ≠ 0)
+    (hdec : ∀ d : ℝ, 0 < d → d ≤ 1 → ∀ n : ℕ,
+      ∃ C : ℝ, ∀ q : X, d * ‖q‖ ≤ G q → ‖q‖^n * ‖amplitude u χ q‖ ≤ C) :
+    RegularAt u x ξ := by
+  let d : ℝ := min 1 (G ξ / (2 * ‖ξ‖))
+  have hn : 0 < ‖ξ‖ := norm_pos_iff.mpr hξ
+  have hd : 0 < d := lt_min (by norm_num) (div_pos hgap (by positivity))
+  have hd1 : d ≤ 1 := min_le_left _ _
+  have hdk : d * ‖ξ‖ < G ξ := by
+    have hh := mul_le_mul_of_nonneg_right (min_le_right 1 (G ξ / (2 * ‖ξ‖))) hn.le
+    have he : G ξ / (2 * ‖ξ‖) * ‖ξ‖ = G ξ / 2 := by field_simp [ne_of_gt hn]
+    change d * ‖ξ‖ ≤ _ at hh
+    rw [he] at hh
+    linarith
+  let S : Set X := {q | d * ‖q‖ < G q}
+  have ho : IsOpen S := isOpen_lt (continuous_const.mul continuous_norm) hG
+  have hs : ∀ q ∈ S, ∀ t : ℝ, 0 < t → t • q ∈ S := by
+    intro q hq t ht
+    change d * ‖q‖ < G q at hq
+    change d * ‖t • q‖ < G (t • q)
+    rw [hhom q t ht, norm_smul, Real.norm_eq_abs, abs_of_pos ht]
+    calc
+      d * (t * ‖q‖) = t * (d * ‖q‖) := by ring
+      _ < t * G q := mul_lt_mul_of_pos_left hq ht
+  refine ⟨χ,hχ,S,⟨ho,hs⟩,hdk,?_⟩
+  intro n
+  obtain ⟨C,hC⟩ := hdec d hd hd1 n
+  exact ⟨C,fun q hq => hC q (le_of_lt hq)⟩
+#print axioms FHTN10Conic.conic_exclusion
+end FHTN10Conic
