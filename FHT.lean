@@ -26933,6 +26933,7 @@ theorem chart_integral (e : PSpace ≃L[ℝ] E) (a : E → ℂ) (ha : Continuous
     unfold chartMeasure
     exact integral_map e.continuous.aemeasurable ha.aestronglyMeasurable
   rw [← h, chart_measure_eq, integral_smul_nnreal_measure]
+  rfl
 
 def pullTest (e : PSpace ≃L[ℝ] E) : SchwartzMap E ℂ →L[ℂ] TestSpace :=
   SchwartzMap.compCLMOfContinuousLinearEquiv ℂ e
@@ -26959,7 +26960,7 @@ theorem coordinate_entry_apply (e : PSpace ≃L[ℝ] E) (W : TemperedDistributio
 theorem coordinate_entry_sub (e : PSpace ≃L[ℝ] E) (U V : TemperedDistribution PSpace Matrix4)
     (i j : FHTNKernel.S) : coordinateEntry e (U-V) i j = coordinateEntry e U i j - coordinateEntry e V i j := by
   ext f
-  simp only [coordinate_entry_apply, ContinuousLinearMap.sub_apply, Matrix.sub_apply]
+  simp only [coordinate_entry_apply, sub_apply, Matrix.sub_apply]
 
 variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 variable (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
@@ -26973,6 +26974,7 @@ def coordinateReference (e : PSpace ≃L[ℝ] E) (i j : FHTNKernel.S) : Tempered
 def coordinateKernel (e : PSpace ≃L[ℝ] E) (i j : FHTNKernel.S) (q : E) : ℂ :=
   (chartFactor e : ℝ) • pairKernel G θ l i j (e.symm q)
 
+include hθ hl in
 theorem coordinate_kernel_smooth (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
     ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (coordinateKernel G θ l e i j) := by
@@ -27117,6 +27119,7 @@ theorem vacuum_selfadjoint : star FHTLReference.vacuum = FHTLReference.vacuum :=
 
 theorem vacuum_trace : Matrix.trace FHTLReference.vacuum = 1 := by
   norm_num [Matrix.trace_fin_two, FHTLReference.vacuum, FHTProjector.proj]
+  apply Complex.ext <;> norm_num [Complex.add_re, Complex.add_im]
 
 def frequency (k : ℝ) : ℂ := -Complex.I * (k : ℂ)
 
@@ -27154,7 +27157,7 @@ theorem free_phase_star (k u : ℝ) : star (freePhase k u) = freePhase k (-u) :=
   change (starRingEnd ℂ) (Complex.exp ((u : ℂ)*frequency k)) = _
   rw [← Complex.exp_conj]
   congr 1
-  simp [frequency] <;> ring
+  simp [frequency]
 
 theorem free_phase_derivative (k u : ℝ) : HasDerivAt (freePhase k) (frequency k * freePhase k u) u := by
   have hl : HasDerivAt (fun v : ℝ => (v : ℂ)*frequency k) (frequency k) u := by
@@ -27184,9 +27187,8 @@ theorem auxiliary_projected_phase {M : ℝ → ℝ} {τ : ℝ}
       dsimp only [P]
       rw [mul_smul_comm, generator_vacuum, smul_smul, smul_smul, mul_comm]
     convert ((hs.mul (hP u)).sub_const FHTLReference.vacuum) using 1
-    · rfl
-    · rw [← he]
-      noncomm_ring
+    rw [← he]
+    noncomm_ring
   have h0 : X (-τ) = 0 := by
     simp [X, P, F.initial, free_phase_zero]
   have hb := FHTDuhamel.zero_initial_error X (fun _ => (0 : Mat2)) (-τ) t 0 ht₀ h0 hX
@@ -27215,7 +27217,7 @@ theorem auxiliary_two_time_seed {M : ℝ → ℝ} {τ : ℝ}
     _ = _ := by
       rw [ht, hs, star_smul, vacuum_selfadjoint, free_phase_star,
         smul_mul_assoc, mul_smul_comm, vacuum_idempotent, smul_smul, ← free_phase_add]
-      congr 1 <;> ring
+      congr 1; ring
 
 variable {M : ℝ → ℝ} {T τ : ℝ}
 
@@ -27367,7 +27369,7 @@ end FHTN12B
     a uniform separated cone is regular. No reference WF equality assumed. -/
 namespace FHTN12C
 open MeasureTheory Filter Topology FHTN12A FHTN12B FHTN7 FHTNTorusLattice FHTNTorusSmooth
-open FHTN3Wavefront FHTN2Microlocal
+open FHTN3Wavefront FHTN2Microlocal FHTNTorusFourier
 open scoped Matrix.Norms.L2Operator BigOperators FourierTransform
 set_option maxHeartbeats 4000000
 set_option synthInstance.maxHeartbeats 400000
@@ -27417,13 +27419,13 @@ def phaseLinear (k : FHTN12B.V) : FHTN7.PSpace →L[ℝ] ℝ :=
       intro p q
       change (-(‖k‖*((p.1.1+q.1.1)-(p.2.1+q.2.1))) +
         ∑ j : Fin 3, FHTNSpacetime.pc j k*((p.1.2 j+q.1.2 j)-(p.2.2 j+q.2.2 j)))/(2*Real.pi) = _
-      simp only [Fin.sum_univ_succ, Fin.sum_univ_two]
+      simp only [Fin.sum_univ_succ]
       ring
     map_smul' := by
       intro r p
       change (-(‖k‖*(r*p.1.1-r*p.2.1)) +
         ∑ j : Fin 3, FHTNSpacetime.pc j k*(r*p.1.2 j-r*p.2.2 j))/(2*Real.pi) = _
-      simp only [RingHom.id_apply, smul_eq_mul, Fin.sum_univ_succ, Fin.sum_univ_two]
+      simp only [RingHom.id_apply, smul_eq_mul, Fin.sum_univ_succ]
       ring }
 
 def shellVector (e : FHTN7.PSpace ≃L[ℝ] E) (k : FHTN12B.V) : E :=
@@ -27472,12 +27474,12 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
       Complex.I * ↑(2*Real.pi*((-(‖k‖*(p.1.1-p.2.1)) +
         ∑ j : Fin 3, FHTNSpacetime.pc j k*(p.1.2 j-p.2.2 j))/(2*Real.pi)))
   have hh : 2*Real.pi ≠ 0 := by positivity
-  rw [mul_div_cancel₀ _ hh] <;> simp [frequency] <;> push_cast <;> ring
+  rw [mul_div_cancel₀ _ hh]; simp [frequency]; ring
 
  theorem localized_phase_shift (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : FHTN12B.V) (ξ : E) :
-    oscillation ξ (e p)*Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) =
-      oscillation (ξ-shellVector e k) (e p) := by
-  unfold oscillation
+    FHTN3Wavefront.oscillation ξ (e p)*Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) =
+      FHTN3Wavefront.oscillation (ξ-shellVector e k) (e p) := by
+  unfold FHTN3Wavefront.oscillation
   rw [← Complex.exp_add, inner_sub_right]
   congr 1
   push_cast
@@ -27489,7 +27491,7 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
     FHTN7Dirac.plainPair freeDensity (pullTest e (localizedTest χ ξ)) k i j =
       ((chartFactor e : ℝ) • FourierTransform.fourier χ.value (ξ-shellVector e k))*seedProjection k i j := by
   let f := pullTest e (localizedTest χ ξ)
-  let a : E → ℂ := fun q => χ.value q * oscillation (ξ-shellVector e k) q
+  let a : E → ℂ := fun q => χ.value q * FHTN3Wavefront.oscillation (ξ-shellVector e k) q
   have ha : Continuous a := χ.smooth.continuous.mul (oscillation_smooth _).continuous
   have hi := FHTN8Dirac.mode_test_integrable freeDensity free_density_measurable 1 (by norm_num) free_density_bound f k
   change FHTN7Closure.entryCLM i j (∫ p, f p • FHTN7Dirac.plainMode freeDensity p k) = _
@@ -27500,15 +27502,20 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
       apply integral_congr_ae
       exact Eventually.of_forall fun p => by
         simp only [FHTN7Closure.entryCLM_apply, Matrix.smul_apply, smul_eq_mul, f, pull_test_apply,
-          localized_test_apply, free_mode_phase, a]
-        rw [mul_assoc, ← mul_assoc (oscillation ξ (e p)), localized_phase_shift]
+          localized_test_apply, a]
+        change χ.value (e p) * (FHTN3Wavefront.oscillation ξ (e p) *
+          (FHTN7Dirac.plainMode freeDensity p k) i j) = _
+        rw [free_mode_phase e p k, Matrix.smul_apply, smul_eq_mul,
+          ← mul_assoc (FHTN3Wavefront.oscillation ξ (e p)), localized_phase_shift]
         ring
     _ = _ := by
       rw [chart_integral e a ha]
       congr 2
       rw [Real.fourier_eq']
       apply integral_congr_ae
-      exact Eventually.of_forall fun q => by simp [a, oscillation, smul_eq_mul, mul_comm]
+      exact Eventually.of_forall fun q => by
+         simp only [a, FHTN3Wavefront.oscillation, smul_eq_mul]
+         ring
 
 -- The exact lattice series, without high-momentum truncation.
  theorem free_localized_series (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
@@ -27525,8 +27532,7 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
   change ((l⁻¹^3 : ℝ):ℂ) * FHTN7Closure.entryCLM i j (∫ m : Mode, FHTN7Dirac.plainPair freeDensity f (sampleVector θ l m) ∂Measure.count) = _
   rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi,
     integral_countable ((FHTN7Closure.entryCLM i j).integrable_comp hi)]
-  simp only [measureReal_def, Measure.count_apply_singleton, ENNReal.toReal_one, one_smul,
-    FHTN7Closure.entryCLM_apply, f, free_mode_localized]
+  simp [measureReal_def, FHTN7Closure.entryCLM_apply, f, free_mode_localized]
 
 -- A Schwartz function has the requisite weighted decay also near the origin.
  theorem schwartz_max_decay (f : SchwartzMap E ℂ) (n : ℕ) (q : E) :
@@ -27552,7 +27558,7 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
   have hA0 : 0 ≤ A := by linarith
   have hq' : ‖q‖ ≤ A*d := hq.trans (mul_le_mul_of_nonneg_left (le_max_right _ _) hA0)
   have hs' : 1+r ≤ (1+A)*d := by
-    have h := hs.trans (mul_le_mul_of_nonneg_left (le_max_right _ _) hA0)
+    have h : r ≤ A*d := hs.trans (mul_le_mul_of_nonneg_left (le_max_right 1 ‖u‖) hA0)
     linarith [h, hd]
   have hp : ‖q‖^n*(1+r)^5 ≤ (A*d)^n*((1+A)*d)^5 :=
     mul_le_mul (pow_le_pow_left₀ (norm_nonneg _) hq' _) (pow_le_pow_left₀ (by linarith) hs' _) (by positivity) (by positivity)
@@ -27616,7 +27622,7 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
     change ‖seedProjection (sampleVector θ l m) i j‖ ≤ _ at h
     have hb := seed_projection_bound (sampleVector θ l m)
     calc
-      ‖a m‖ = (chartFactor e : ℝ)*‖seedProjection (sampleVector θ l m) i j‖ := by simp [a, norm_mul, Complex.norm_real, abs_of_nonneg (NNReal.coe_nonneg _)]
+      ‖a m‖ = (chartFactor e : ℝ)*‖seedProjection (sampleVector θ l m) i j‖ := by simp [a, Complex.norm_real, abs_of_nonneg (NNReal.coe_nonneg _)]
       _ ≤ B := mul_le_mul_of_nonneg_left (h.trans (by simpa using mul_le_mul_of_nonneg_left hb (norm_nonneg (FHTN7Closure.entryCLM i j)))) (NNReal.coe_nonneg _)
   have hr := separated_lattice_decay θ hθ l hl (fun m => shellVector e (sampleVector θ l m)) f a B (by dsimp [B]; positivity) ha Γ A hA hsep
   have he (q : E) : amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ q =
