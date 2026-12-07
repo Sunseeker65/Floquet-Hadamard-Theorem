@@ -27511,7 +27511,12 @@ set_option maxHeartbeats 24000000 in
             Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) * seedProjection k i j := by
           have h := congrArg (fun A : Matrix4 => A i j) (free_mode_phase e p k)
           exact h
-        rw [FHTN7Closure.entryCLM_apply, Matrix.smul_apply, smul_eq_mul, hf, hm]
+        dsimp only
+        rw [map_smul, smul_eq_mul]
+        have he : FHTN7Closure.entryCLM i j (FHTN7Dirac.plainMode freeDensity p k) =
+            Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) * seedProjection k i j :=
+          (FHTN7Closure.entryCLM_apply i j _).trans hm
+        rw [hf, he]
         change (χ.value (e p) * FHTN3Wavefront.oscillation ξ (e p)) *
           (Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) * seedProjection k i j) =
           (χ.value (e p) * FHTN3Wavefront.oscillation (ξ-shellVector e k) (e p)) * seedProjection k i j
@@ -27617,7 +27622,7 @@ set_option maxHeartbeats 24000000 in
     rw [show (∑' m : Mode, g m) = ((‖q‖^n : ℝ):ℂ)*(∑' m : Mode, f (q-σ m)*a m) by simp [g, tsum_mul_left], norm_mul, Complex.norm_real]
     rw [Real.norm_of_nonneg (pow_nonneg (norm_nonneg q) n)]
   rw [he]
-  exact (norm_tsum_le_tsum_norm (by first | exact hs.of_norm | exact hs)).trans (Summable.tsum_le_tsum hg hs hb)
+  exact (norm_tsum_le_tsum_norm hs).trans (Summable.tsum_le_tsum hg hs hb)
 
 -- Any open separated cone is regular for the actual free spin distribution.
  theorem free_regular_separated (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
