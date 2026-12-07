@@ -25838,10 +25838,12 @@ theorem shift_add (l : ℝ) (a b : Deck) : shiftVector l (a+b) = shiftVector l a
   rw [← scale_add]
   congr 1
   apply Prod.ext <;> apply Prod.ext
-  · rfl
+  · change (0 : ℝ) = 0 + 0
+    exact (zero_add (0 : ℝ)).symm
   · funext j
     exact Int.cast_add _ _
-  · rfl
+  · change (0 : ℝ) = 0 + 0
+    exact (zero_add (0 : ℝ)).symm
   · funext j
     exact Int.cast_add _ _
 
@@ -25940,9 +25942,7 @@ theorem period_smooth (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
   rw [contDiff_iff_contDiffAt]
   intro p
   obtain ⟨S,hS⟩ := period_locally_finite θ l hl f hf p
-  have he : finitePeriod θ l S f =ᶠ[𝓝 p] period θ l f :=
-    hS.mono (fun _ hx => hx.symm)
-  exact (finite_period_smooth θ l S f).contDiffAt.congr_of_eventuallyEq he
+  exact (finite_period_smooth θ l S f).contDiffAt.congr_of_eventuallyEq hS
 
 theorem period_deck (θ : Shift) (l : ℝ) (f : TestSpace) (p : PSpace) (a : Deck) :
     period θ l f (p + shiftVector l a) = period θ l f p := by
