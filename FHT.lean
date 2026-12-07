@@ -26978,7 +26978,10 @@ include hθ hl in
 theorem coordinate_kernel_smooth (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
     ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (coordinateKernel G θ l e i j) := by
-  exact contDiff_const.smul ((pairKernel_smooth G θ hθ l hl hR hM hT hp i j).comp e.symm.toContinuousLinearMap.contDiff)
+  have hc : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun _ : E => (chartFactor e : ℝ)) := contDiff_const
+  have hk : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun q : E => pairKernel G θ l i j (e.symm q)) :=
+    (pairKernel_smooth G θ hθ l hl hR hM hT hp i j).comp e.symm.toContinuousLinearMap.contDiff
+  exact hc.smul hk
 
 theorem coordinate_difference_integral (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
     (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (i j : FHTNKernel.S)
@@ -27486,6 +27489,7 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
   ring
 
 -- Actual exact localized Fourier transform of one physical spin component.
+set_option maxHeartbeats 24000000 in
  theorem free_mode_localized (e : FHTN7.PSpace ≃L[ℝ] E) (χ : Cutoff E) (ξ : E)
     (k : FHTN12B.V) (i j : FHTNKernel.S) :
     FHTN7Dirac.plainPair freeDensity (pullTest e (localizedTest χ ξ)) k i j =
@@ -27501,13 +27505,17 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
       rw [← integral_mul_const]
       apply integral_congr_ae
       exact Eventually.of_forall fun p => by
-        simp only [FHTN7Closure.entryCLM_apply, Matrix.smul_apply, smul_eq_mul, f, pull_test_apply,
-          localized_test_apply, a]
-        change χ.value (e p) * (FHTN3Wavefront.oscillation ξ (e p) *
-          (FHTN7Dirac.plainMode freeDensity p k) i j) = _
-        rw [free_mode_phase e p k, Matrix.smul_apply, smul_eq_mul,
-          ← mul_assoc (FHTN3Wavefront.oscillation ξ (e p)), localized_phase_shift]
-        ring
+        have hf : f p = χ.value (e p) * FHTN3Wavefront.oscillation ξ (e p) :=
+          (pull_test_apply e (localizedTest χ ξ) p).trans (localized_test_apply χ ξ (e p))
+        have hm : (FHTN7Dirac.plainMode freeDensity p k) i j =
+            Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) * seedProjection k i j := by
+          have h := congrArg (fun A : Matrix4 => A i j) (free_mode_phase e p k)
+          exact h
+        rw [FHTN7Closure.entryCLM_apply, Matrix.smul_apply, smul_eq_mul, hf, hm]
+        change (χ.value (e p) * FHTN3Wavefront.oscillation ξ (e p)) *
+          (Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) * seedProjection k i j) =
+          (χ.value (e p) * FHTN3Wavefront.oscillation (ξ-shellVector e k) (e p)) * seedProjection k i j
+        rw [mul_assoc (χ.value (e p)), ← mul_assoc (FHTN3Wavefront.oscillation ξ (e p)), localized_phase_shift, ← mul_assoc]
     _ = _ := by
       rw [chart_integral e a ha]
       congr 2
@@ -27532,7 +27540,12 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
   change ((l⁻¹^3 : ℝ):ℂ) * FHTN7Closure.entryCLM i j (∫ m : Mode, FHTN7Dirac.plainPair freeDensity f (sampleVector θ l m) ∂Measure.count) = _
   rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi,
     integral_countable ((FHTN7Closure.entryCLM i j).integrable_comp hi)]
-  simp [measureReal_def, FHTN7Closure.entryCLM_apply, f, free_mode_localized]
+  apply congrArg (fun z : ℂ => ((l⁻¹^3 : ℝ):ℂ) * z)
+  apply tsum_congr
+  intro m
+  have hc : (Measure.count : Measure Mode).real {m} = 1 := by simp [measureReal_def]
+  rw [hc, one_smul, FHTN7Closure.entryCLM_apply]
+  exact free_mode_localized e χ ξ (sampleVector θ l m) i j
 
 -- A Schwartz function has the requisite weighted decay also near the origin.
  theorem schwartz_max_decay (f : SchwartzMap E ℂ) (n : ℕ) (q : E) :
@@ -27592,7 +27605,7 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
     have h := separated_schwartz_bound f n A hA q (q-σ m) (sampleK θ l m)
       (sampleK_nonnegative θ l hl m) (hsep q hq m).1 (hsep q hq m).2
     calc
-      ‖g m‖ = (‖q‖^n*‖f (q-σ m)‖)*‖a m‖ := by simp [g, norm_mul, Complex.norm_real, abs_of_nonneg (pow_nonneg (norm_nonneg _) _)]; ring
+      ‖g m‖ = (‖q‖^n*‖f (q-σ m)‖)*‖a m‖ := by simp [g, Complex.norm_real]; ring
       _ ≤ _ := mul_le_mul_of_nonneg_left (ha m) (by positivity)
       _ ≤ b m := by
         dsimp [b,C]
@@ -27601,7 +27614,8 @@ theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : F
           _ = _ := by ring
   have hs : Summable (fun m => ‖g m‖) := hb.of_nonneg_of_le (fun m => norm_nonneg _) hg
   have he : ‖q‖^n*‖∑' m : Mode, f (q-σ m)*a m‖ = ‖∑' m : Mode, g m‖ := by
-    rw [show (∑' m : Mode, g m) = ((‖q‖^n : ℝ):ℂ)*(∑' m : Mode, f (q-σ m)*a m) by simp [g, tsum_mul_left], norm_mul, Complex.norm_real, abs_of_nonneg (pow_nonneg (norm_nonneg _) _)]
+    rw [show (∑' m : Mode, g m) = ((‖q‖^n : ℝ):ℂ)*(∑' m : Mode, f (q-σ m)*a m) by simp [g, tsum_mul_left], norm_mul, Complex.norm_real]
+    rw [Real.norm_of_nonneg (pow_nonneg (norm_nonneg q) n)]
   rw [he]
   exact (norm_tsum_le_tsum_norm (by first | exact hs.of_norm | exact hs)).trans (Summable.tsum_le_tsum hg hs hb)
 
