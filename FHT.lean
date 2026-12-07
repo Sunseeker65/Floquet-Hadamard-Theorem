@@ -23463,11 +23463,13 @@ open MeasureTheory Filter Topology FHTLCompletion FHTLSeries FHTNSpacetime
 open FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth FHTNTorusCover
 open FHTN4Position FHTN3JointMomentum FHTN7 FHTN7Dirac FHTN8Dirac
 open scoped Matrix.Norms.L2Operator ENNReal BigOperators
-local instance : MeasurableSpace Mode := ⊤
-local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
 local instance (priority := 2000) : MeasureSpace Mode where
   toMeasurableSpace := ⊤
   volume := Measure.count
+local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
+set_option maxHeartbeats 4000000
+set_option maxErrors 10000
+set_option synthInstance.maxHeartbeats 400000
 local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
 set_option synthInstance.maxHeartbeats 400000 in
 local instance : (volume : Measure PSpace).IsAddHaarMeasure := by
@@ -23486,9 +23488,13 @@ def w (k : Momentum) : ℝ := (1 + ‖k‖^2)⁻¹ ^ 3
 
 theorem w_positive (k : Momentum) : 0 < w k := by unfold w; positivity
 
+#print axioms FHTN11.w_positive
+
 theorem w_cancel (k : Momentum) : w k * (1+‖k‖^2)^3 = 1 := by
   unfold w
   rw [← mul_pow, inv_mul_cancel₀ (by positivity : (1+‖k‖^2 : ℝ) ≠ 0), one_pow]
+
+#print axioms FHTN11.w_cancel
 
 theorem w_bound (k : Momentum) : w k ≤ 8 * ((1+‖k‖)⁻¹)^5 := by
   let r : ℝ := ‖k‖
@@ -23511,46 +23517,69 @@ theorem w_bound (k : Momentum) : w k ≤ 8 * ((1+‖k‖)⁻¹)^5 := by
     _ ≤ 8*((1+r)⁻¹)^5*1 := mul_le_mul_of_nonneg_left hi (by positivity)
     _ = _ := by simp [r]
 
+#print axioms FHTN11.w_bound
+
 variable (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
 
+include hθ hl in
 theorem w_summable : Summable (fun m : Mode => w (sampleVector θ l m)) := by
-  apply ((lattice_inverse_five θ hθ l hl).mul_left 8).of_nonneg_of_le
-    (fun m => (w_positive _).le)
+  have hs : Summable (fun m : Mode => (8 : ℝ) * ((1 + sampleK θ l m)⁻¹)^5) :=
+    (lattice_inverse_five θ hθ l hl).mul_left 8
+  apply hs.of_nonneg_of_le (fun m => (w_positive (sampleVector θ l m)).le)
   intro m
-  simpa only [sampleVector_norm θ l hl] using w_bound (sampleVector θ l m)
+  have hh := w_bound (sampleVector θ l m)
+  rw [sampleVector_norm θ l hl m] at hh
+  exact hh
 
+#print axioms FHTN11.w_summable
+
+include hθ hl in
 theorem w_integrable : Integrable (fun m : Mode => w (sampleVector θ l m)) Measure.count := by
   apply integrable_count_iff.mpr
-  simpa only [Real.norm_eq_abs, abs_of_pos (w_positive _)] using w_summable θ hθ l hl
+  exact (w_summable θ hθ l hl).norm
+
+#print axioms FHTN11.w_integrable
 
 -- Actual bounded regularizing density on the physical cover.
-def term (A : Domain → Matrix4) (p : PSpace) (m : Mode) : Matrix4 :=
+def term (A : FHTN3JointMomentum.Domain → Matrix4) (p : PSpace) (m : Mode) : Matrix4 :=
   (w (sampleVector θ l m) : ℂ) • plainMode A p (sampleVector θ l m)
 
-theorem term_measurable (A : Domain → Matrix4) (hA : Measurable A) :
+theorem term_measurable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) :
     Measurable (fun z : PSpace × Mode => term θ l A z.1 z.2) := by
-  have hs : Measurable (fun m : Mode => sampleVector θ l m) := measurable_of_countable _
-  have hw : Measurable (fun m : Mode => (w (sampleVector θ l m) : ℂ)) := measurable_of_countable _
-  exact (hw.comp measurable_snd).smul ((plainMode_measurable A hA).comp
-    (measurable_fst.prodMk (hs.comp measurable_snd)))
+  have hs : Measurable (fun m : Mode => sampleVector θ l m) := measurable_from_top
+  have hw : Measurable (fun m : Mode => (w (sampleVector θ l m) : ℂ)) := measurable_from_top
+  have hm : Measurable (fun z : PSpace × Mode => plainMode A z.1 (sampleVector θ l z.2)) :=
+    (plainMode_measurable A hA).comp (measurable_fst.prodMk (hs.comp measurable_snd))
+  have hc : Measurable (fun z : PSpace × Mode => (w (sampleVector θ l z.2) : ℂ)) := hw.comp measurable_snd
+  exact hc.smul hm
 
-theorem term_bound (A : Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
+#print axioms FHTN11.term_measurable
+
+theorem term_bound (A : FHTN3JointMomentum.Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
     (p : PSpace) (m : Mode) : ‖term θ l A p m‖ ≤ C*w (sampleVector θ l m) := by
   rw [term,norm_smul,Complex.norm_real,Real.norm_eq_abs,abs_of_pos (w_positive _),mul_comm C]
   exact mul_le_mul_of_nonneg_left (plainMode_bound A C hb p _) (w_positive _).le
 
-theorem term_integrable (A : Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) (p : PSpace) :
+#print axioms FHTN11.term_bound
+
+include hθ hl in
+theorem term_integrable (A : FHTN3JointMomentum.Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) (p : PSpace) :
     Integrable (term θ l A p) Measure.count :=
-  ((w_integrable θ hθ l hl).const_mul C).mono' (measurable_of_countable _).aestronglyMeasurable
+  ((w_integrable θ hθ l hl).const_mul C).mono' (measurable_from_top : Measurable _).aestronglyMeasurable
     (Eventually.of_forall (term_bound θ l A C hb p))
 
-def kernel (A : Domain → Matrix4) (p : PSpace) : Matrix4 :=
+#print axioms FHTN11.term_integrable
+
+def kernel (A : FHTN3JointMomentum.Domain → Matrix4) (p : PSpace) : Matrix4 :=
   ∫ m : Mode, term θ l A p m ∂Measure.count
 
-theorem kernel_measurable (A : Domain → Matrix4) (hA : Measurable A) : Measurable (kernel θ l A) :=
+theorem kernel_measurable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) : Measurable (kernel θ l A) :=
   (term_measurable θ l A hA).stronglyMeasurable.integral_prod_right'.measurable
 
-theorem kernel_bound (A : Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) (p : PSpace) :
+#print axioms FHTN11.kernel_measurable
+
+include hθ hl in
+theorem kernel_bound (A : FHTN3JointMomentum.Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) (p : PSpace) :
     ‖kernel θ l A p‖ ≤ C * ∫ m : Mode, w (sampleVector θ l m) ∂Measure.count := by
   unfold kernel
   calc
@@ -23560,24 +23589,33 @@ theorem kernel_bound (A : Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ �
         ((w_integrable θ hθ l hl).const_mul C) (term_bound θ l A C hb p)
     _ = _ := integral_const_mul _ _
 
-theorem kernel_mem (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) :
+#print axioms FHTN11.kernel_bound
+
+include hθ hl in
+theorem kernel_mem (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) :
     MemLp (kernel θ l A) ⊤ (volume : Measure PSpace) :=
   FHTN3Distribution.bounded_memLp volume _ (kernel_measurable θ l A hA).aestronglyMeasurable _
     (kernel_bound θ hθ l hl A C hb)
 
+#print axioms FHTN11.kernel_mem
+
 -- Continuous Schwartz functional, not a pointwise sum of singular modes.
-def distribution (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) :
+include hθ hl in
+def distribution (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C) :
     TemperedDistribution PSpace Matrix4 :=
   ((l⁻¹^3 : ℝ) : ℂ) • (FHTN3Distribution.regular volume _ (kernel_mem θ hθ l hl A hA C hb)).comp (compensate 3)
 
-theorem distribution_apply (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
+include hθ hl in
+theorem distribution_apply (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
     (f : TestSpace) : distribution θ hθ l hl A hA C hb f =
     ((l⁻¹^3 : ℝ) : ℂ) • ∫ p, compensate 3 f p • kernel θ l A p := by
   change ((l⁻¹^3 : ℝ) : ℂ) • FHTN3Distribution.regular volume _ (kernel_mem θ hθ l hl A hA C hb) (compensate 3 f) = _
   rw [FHTN3Distribution.regular_apply]
 
+#print axioms FHTN11.distribution_apply
+
 -- Transfer the exact N7 compensation from its original weight to any power.
-theorem old_mode_pair (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
+theorem old_mode_pair (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
     (k : Momentum) (f : TestSpace) :
     FHTN7.modePair A hA C hb k f = (FHTN4Position.weight k : ℂ) • plainPair A f k := by
   rw [FHTN7.modePair_apply,plainPair,← integral_smul]
@@ -23587,8 +23625,10 @@ theorem old_mode_pair (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hb
     congr 1
     ring
 
+#print axioms FHTN11.old_mode_pair
+
 set_option maxHeartbeats 4000000 in
-theorem plain_compensation (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
+theorem plain_compensation (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
     (hb : ∀ z, ‖A z‖ ≤ C) (k : Momentum) (n : ℕ) (f : TestSpace) :
     plainPair A (compensate n f) k = ((1+‖k‖^2 : ℝ)^n : ℂ) • plainPair A f k := by
   have h := FHTN7.modePair_compensate A hA C hC hb k n f
@@ -23603,7 +23643,9 @@ theorem plain_compensation (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ
     (((1+‖k‖^2 : ℝ)^n : ℂ) * (FHTN4Position.weight k : ℂ)) = ((1+‖k‖^2 : ℝ)^n : ℂ) by field_simp] at he
   exact he
 
-theorem term_compensation (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
+#print axioms FHTN11.plain_compensation
+
+theorem term_compensation (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
     (hb : ∀ z, ‖A z‖ ≤ C) (f : TestSpace) (m : Mode) :
     (∫ p, compensate 3 f p • term θ l A p m) = plainPair A f (sampleVector θ l m) := by
   let k := sampleVector θ l m
@@ -23614,6 +23656,8 @@ theorem term_compensation (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ)
   rw [he,plain_compensation A hA C hC hb,smul_smul]
   have hc : (w k : ℂ) * ((1+‖k‖^2 : ℝ)^3 : ℂ) = 1 := by exact_mod_cast w_cancel k
   rw [hc,one_smul]
+
+#print axioms FHTN11.term_compensation
 
 -- Generic count-measure Fubini, with an explicit integrable majorant.
 theorem count_product_integrable (a : PSpace × Mode → Matrix4) (ha : Measurable a)
@@ -23627,6 +23671,8 @@ theorem count_product_integrable (a : PSpace × Mode → Matrix4) (ha : Measurab
     rw [norm_smul]
     exact mul_le_mul_of_nonneg_left (h z.1 z.2) (norm_nonneg _)
 
+#print axioms FHTN11.count_product_integrable
+
 theorem count_fubini (a : PSpace × Mode → Matrix4) (ha : Measurable a)
     (b : Mode → ℝ) (hb : Integrable b Measure.count) (h : ∀ p m, ‖a (p,m)‖ ≤ b m)
     (f : TestSpace) :
@@ -23637,7 +23683,10 @@ theorem count_fubini (a : PSpace × Mode → Matrix4) (ha : Measurable a)
       exact Eventually.of_forall fun p => by dsimp only; rw [integral_smul]
     _ = _ := integral_integral_swap (count_product_integrable a ha b hb h f)
 
-theorem sampled_pair_integrable (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
+#print axioms FHTN11.count_fubini
+
+include hθ hl in
+theorem sampled_pair_integrable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
     (hb : ∀ z, ‖A z‖ ≤ C) (f : TestSpace) :
     Integrable (fun m : Mode => plainPair A f (sampleVector θ l m)) Measure.count := by
   have hi := count_product_integrable (fun z => term θ l A z.1 z.2) (term_measurable θ l A hA)
@@ -23647,58 +23696,84 @@ theorem sampled_pair_integrable (A : Domain → Matrix4) (hA : Measurable A) (C 
       fun m => plainPair A f (sampleVector θ l m) := funext (term_compensation θ l A hA C hC hb f)
   rwa [he] at hh
 
-theorem distribution_plain (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
+#print axioms FHTN11.sampled_pair_integrable
+
+include hθ hl in
+theorem distribution_plain (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
     (hb : ∀ z, ‖A z‖ ≤ C) (f : TestSpace) : distribution θ hθ l hl A hA C hb f =
     ((l⁻¹^3 : ℝ) : ℂ) • ∫ m : Mode, plainPair A f (sampleVector θ l m) ∂Measure.count := by
-  rw [distribution_apply,kernel]
+  rw [distribution_apply]
+  change ((l⁻¹^3 : ℝ) : ℂ) • (∫ p, compensate 3 f p • ∫ m : Mode, term θ l A p m ∂Measure.count) = _
   rw [count_fubini (fun z => term θ l A z.1 z.2) (term_measurable θ l A hA)
     (fun m => C*w (sampleVector θ l m)) ((w_integrable θ hθ l hl).const_mul C) (term_bound θ l A C hb)]
   apply congrArg (fun x : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • x)
   apply integral_congr_ae
   exact Eventually.of_forall (term_compensation θ l A hA C hC hb f)
 
-theorem distribution_series (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
+#print axioms FHTN11.distribution_plain
+
+include hθ hl in
+theorem distribution_series (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
     (hb : ∀ z, ‖A z‖ ≤ C) (f : TestSpace) : distribution θ hθ l hl A hA C hb f =
     ((l⁻¹^3 : ℝ) : ℂ) • ∑' m : Mode, plainPair A f (sampleVector θ l m) := by
-  rw [distribution_plain θ hθ l hl A hA C hC hb, integral_countable (sampled_pair_integrable θ hθ l hl A hA C hC hb f)]
+  rw [distribution_plain θ hθ l hl A hA C hC hb]
+  apply congrArg (fun z : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • z)
+  rw [integral_countable (sampled_pair_integrable θ hθ l hl A hA C hC hb f)]
   simp [measureReal_def]
+
+#print axioms FHTN11.distribution_series
 
 variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 
+include hθ hl in
 def chosen : TemperedDistribution PSpace Matrix4 :=
   distribution θ hθ l hl (chosenDensity G) (chosen_measurable G) 1 (chosen_bound G)
 
+include hθ hl in
 def reference : TemperedDistribution PSpace Matrix4 :=
   distribution θ hθ l hl (referenceDensity G) (reference_measurable_joint G) 1 (reference_bound_joint G)
 
+include hθ hl in
 def difference : TemperedDistribution PSpace Matrix4 := chosen θ hθ l hl G - reference θ hθ l hl G
 
+include hθ hl in
 theorem chosen_series (f : TestSpace) : chosen θ hθ l hl G f =
     ((l⁻¹^3 : ℝ) : ℂ) • ∑' m : Mode, plainPair (chosenDensity G) f (sampleVector θ l m) :=
   distribution_series θ hθ l hl _ (chosen_measurable G) 1 (by norm_num) (chosen_bound G) f
 
+#print axioms FHTN11.chosen_series
+
+include hθ hl in
 theorem reference_series (f : TestSpace) : reference θ hθ l hl G f =
     ((l⁻¹^3 : ℝ) : ℂ) • ∑' m : Mode, plainPair (referenceDensity G) f (sampleVector θ l m) :=
   distribution_series θ hθ l hl _ (reference_measurable_joint G) 1 (by norm_num) (reference_bound_joint G) f
 
+#print axioms FHTN11.reference_series
+
 -- The regularized coefficient is genuinely defined on the compact quotient.
-def quotientTerm (A : Domain → Matrix4) (p : BaseEvent × BaseEvent) (m : Mode) : Matrix4 :=
+def quotientTerm (A : FHTN3JointMomentum.Domain → Matrix4) (p : BaseEvent × BaseEvent) (m : Mode) : Matrix4 :=
   ((w (sampleVector θ l m) : ℂ) * torusChar m (p.1.2-p.2.2)) • A ((p.1.1,p.2.1),sampleVector θ l m)
 
-theorem quotient_term_bound (A : Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
+theorem quotient_term_bound (A : FHTN3JointMomentum.Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
     (p : BaseEvent × BaseEvent) (m : Mode) : ‖quotientTerm θ l A p m‖ ≤ C*w (sampleVector θ l m) := by
   rw [quotientTerm,norm_smul,norm_mul,torusChar_norm,mul_one,Complex.norm_real,Real.norm_eq_abs,abs_of_pos (w_positive _),mul_comm C]
   exact mul_le_mul_of_nonneg_left (hb _) (w_positive _).le
 
-theorem quotient_term_integrable (A : Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
+#print axioms FHTN11.quotient_term_bound
+
+include hθ hl in
+theorem quotient_term_integrable (A : FHTN3JointMomentum.Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
     (p : BaseEvent × BaseEvent) : Integrable (quotientTerm θ l A p) Measure.count :=
-  ((w_integrable θ hθ l hl).const_mul C).mono' (measurable_of_countable _).aestronglyMeasurable
+  ((w_integrable θ hθ l hl).const_mul C).mono' (measurable_from_top : Measurable _).aestronglyMeasurable
     (Eventually.of_forall (quotient_term_bound θ l A C hb p))
 
-def quotientKernel (A : Domain → Matrix4) (p : BaseEvent × BaseEvent) : Matrix4 :=
+#print axioms FHTN11.quotient_term_integrable
+
+def quotientKernel (A : FHTN3JointMomentum.Domain → Matrix4) (p : BaseEvent × BaseEvent) : Matrix4 :=
   ∫ m : Mode, quotientTerm θ l A p m ∂Measure.count
 
-theorem quotient_kernel_bound (A : Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
+include hθ hl in
+theorem quotient_kernel_bound (A : FHTN3JointMomentum.Domain → Matrix4) (C : ℝ) (hb : ∀ z, ‖A z‖ ≤ C)
     (p : BaseEvent × BaseEvent) : ‖quotientKernel θ l A p‖ ≤ C * ∫ m : Mode, w (sampleVector θ l m) ∂Measure.count := by
   unfold quotientKernel
   calc
@@ -23708,30 +23783,41 @@ theorem quotient_kernel_bound (A : Domain → Matrix4) (C : ℝ) (hb : ∀ z, �
       (quotient_term_bound θ l A C hb p)
     _ = _ := integral_const_mul _ _
 
-theorem quotient_term_lift (A : Domain → Matrix4) (p : PSpace) (m : Mode) :
+#print axioms FHTN11.quotient_kernel_bound
+
+include hl in
+theorem quotient_term_lift (A : FHTN3JointMomentum.Domain → Matrix4) (p : PSpace) (m : Mode) :
     term θ l A (coverPoint l p.1,coverPoint l p.2) m =
     twist θ (p.1.2-p.2.2) • quotientTerm θ l A ((p.1.1,q p.1.2),(p.2.1,q p.2.2)) m := by
   have hsp : (fun a : Fin 3 => pullback (coverPoint l p.1,coverPoint l p.2) a.succ.succ) = l • (p.1.2-p.2.2) := by
     funext a
     change l*p.1.2 a-l*p.2.2 a=l*(p.1.2 a-p.2.2 a)
     ring
-  simp only [term,plainMode,FHTN4Position.phase,sampleVector_phase,hsp,character_scaled θ l hl,quotientTerm,← q_sub,smul_smul]
+  unfold term plainMode FHTN4Position.phase
+  rw [sampleVector_phase, hsp, character_scaled θ l hl]
+  unfold quotientTerm
+  rw [← q_sub]
+  simp only [smul_smul]
   change ((w (sampleVector θ l m) : ℂ) * (twist θ (p.1.2-p.2.2) * torusChar m (q (p.1.2-p.2.2)))) • _ =
     (twist θ (p.1.2-p.2.2) * ((w (sampleVector θ l m) : ℂ) * torusChar m (q (p.1.2-p.2.2)))) • _
   congr 1
   ring
 
-theorem quotient_kernel_lift (A : Domain → Matrix4) (p : PSpace) :
+#print axioms FHTN11.quotient_term_lift
+
+include hl in
+theorem quotient_kernel_lift (A : FHTN3JointMomentum.Domain → Matrix4) (p : PSpace) :
     kernel θ l A (coverPoint l p.1,coverPoint l p.2) =
     twist θ (p.1.2-p.2.2) • quotientKernel θ l A ((p.1.1,q p.1.2),(p.2.1,q p.2.2)) := by
   rw [kernel,quotientKernel,← integral_smul]
   apply integral_congr_ae
   exact Eventually.of_forall (quotient_term_lift θ l hl A p)
 
+#print axioms FHTN11.quotient_kernel_lift
 
-set_option maxHeartbeats 4000000 in
+include hθ hl in
 theorem discrete_left_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
-    (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
     (hL : ∀ t s k, HasDerivAt (fun u => A ((u,s),k)) (leftGenerator G t k * A ((t,s),k)) t)
     (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
     leftWeak (distribution θ hθ l hl A hA C hb) hM f hf = 0 := by
@@ -23781,10 +23867,11 @@ theorem discrete_left_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic 
   have hh := congrArg (fun a : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • a) hz
   simpa [distribution_plain θ hθ l hl A hA C hC hb, Fin.sum_univ_three, g, mul_smul_comm, smul_add, smul_sub, smul_smul, mul_comm, add_assoc] using hh
 
+#print axioms FHTN11.discrete_left_weak
 
-set_option maxHeartbeats 4000000 in
+include hθ hl in
 theorem discrete_right_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
-    (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
     (hR : ∀ t s k, HasDerivAt (fun u => A ((t,u),k)) (A ((t,s),k) * rightGenerator G s k) s)
     (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
     rightWeak (distribution θ hθ l hl A hA C hb) hM f hf = 0 := by
@@ -23834,7 +23921,9 @@ theorem discrete_right_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
   have hh := congrArg (fun a : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • a) hz
   simpa [distribution_plain θ hθ l hl A hA C hC hb, Fin.sum_univ_three, g, smul_mul_assoc, smul_add, smul_smul, mul_comm, add_assoc] using hh
 
+#print axioms FHTN11.discrete_right_weak
 
+include hθ hl in
 theorem discrete_chosen_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
     (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
     leftWeak (chosen θ hθ l hl G) hM f hf = 0 ∧
@@ -23845,7 +23934,9 @@ theorem discrete_chosen_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Function.P
   · exact discrete_right_weak θ hθ l hl G hM hT hp _ (chosen_measurable G) 1 (by norm_num) (chosen_bound G)
       (fun t s k => chosen_right_ode G t s k) f hf
 
+#print axioms FHTN11.discrete_chosen_bisolution
 
+include hθ hl in
 theorem discrete_reference_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
     (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
     leftWeak (reference θ hθ l hl G) hM f hf = 0 ∧
@@ -23856,11 +23947,12 @@ theorem discrete_reference_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Functio
   · exact discrete_right_weak θ hθ l hl G hM hT hp _ (reference_measurable_joint G) 1 (by norm_num) (reference_bound_joint G)
       (fun t s k => FHTN4WeakTime.reference_right G t s k) f hf
 
-
+#print axioms FHTN11.discrete_reference_bisolution
 
 -- Deck covariance is an identity of the regularized density, including
 -- independent shifts in the two spacetime arguments.
-theorem kernel_deck (A : Domain → Matrix4) (p : PSpace) (a b : Mode) :
+include hl in
+theorem kernel_deck (A : FHTN3JointMomentum.Domain → Matrix4) (p : PSpace) (a b : Mode) :
     kernel θ l A (coverPoint l (p.1.1,p.1.2+lattice a),coverPoint l (p.2.1,p.2.2+lattice b)) =
       (holonomy θ a * holonomy θ (-b)) • kernel θ l A (coverPoint l p.1,coverPoint l p.2) := by
   let p' : PSpace := ((p.1.1,p.1.2+lattice a),(p.2.1,p.2.2+lattice b))
@@ -23875,8 +23967,10 @@ theorem kernel_deck (A : Domain → Matrix4) (p : PSpace) (a b : Mode) :
   rw [he,twist_add,twist_add]
   rfl
 
+#print axioms FHTN11.kernel_deck
+
 -- Subtraction at the distributional level preserves all low modes.
-theorem plain_pair_sub (A B : Domain → Matrix4) (hA : Measurable A) (hB : Measurable B)
+theorem plain_pair_sub (A B : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (hB : Measurable B)
     (C D : ℝ) (hC : 0 ≤ C) (hD : 0 ≤ D) (ha : ∀ z, ‖A z‖ ≤ C) (hb : ∀ z, ‖B z‖ ≤ D)
     (f : TestSpace) (k : Momentum) : plainPair (A-B) f k = plainPair A f k - plainPair B f k := by
   unfold plainPair
@@ -23884,7 +23978,10 @@ theorem plain_pair_sub (A B : Domain → Matrix4) (hA : Measurable A) (hB : Meas
   apply integral_congr_ae
   exact Eventually.of_forall fun p => by simp [plainMode,Pi.sub_apply,smul_sub]
 
-theorem distribution_sub (A B : Domain → Matrix4) (hA : Measurable A) (hB : Measurable B)
+#print axioms FHTN11.plain_pair_sub
+
+include hθ hl in
+theorem distribution_sub (A B : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (hB : Measurable B)
     (C D : ℝ) (hC : 0 ≤ C) (hD : 0 ≤ D) (ha : ∀ z, ‖A z‖ ≤ C) (hb : ∀ z, ‖B z‖ ≤ D) :
     distribution θ hθ l hl (A-B) (hA.sub hB) (C+D) (fun z => (norm_sub_le _ _).trans (add_le_add (ha z) (hb z))) =
       distribution θ hθ l hl A hA C ha - distribution θ hθ l hl B hB D hb := by
@@ -23899,12 +23996,17 @@ theorem distribution_sub (A B : Domain → Matrix4) (hA : Measurable A) (hB : Me
   apply integral_congr_ae
   exact Eventually.of_forall fun m => plain_pair_sub A B hA hB C D hC hD ha hb f (sampleVector θ l m)
 
+#print axioms FHTN11.distribution_sub
+
+include hθ hl in
 theorem difference_as_distribution : difference θ hθ l hl G =
     distribution θ hθ l hl (chosenDensity G-referenceDensity G)
       ((chosen_measurable G).sub (reference_measurable_joint G)) (1+1)
       (fun z => (norm_sub_le _ _).trans (add_le_add (chosen_bound G z) (reference_bound_joint G z))) :=
   (distribution_sub θ hθ l hl _ _ (chosen_measurable G) (reference_measurable_joint G)
     1 1 (by norm_num) (by norm_num) (chosen_bound G) (reference_bound_joint G)).symm
+
+#print axioms FHTN11.difference_as_distribution
 
 -- In contrast to the two individual covariances, the difference admits
 -- a uniform integrable lattice majorant without any compensation.
@@ -23913,13 +24015,17 @@ def deltaMode (p : PSpace) (m : Mode) : Matrix4 :=
 
 theorem delta_mode_measurable : Measurable (fun z : PSpace × Mode => deltaMode θ l G z.1 z.2) :=
   (FHTN7Closure.physicalMode_measurable G).comp (measurable_fst.prodMk
-    ((measurable_of_countable (sampleVector θ l)).comp measurable_snd))
+    ((show Measurable (sampleVector θ l) from measurable_from_top).comp measurable_snd))
+
+#print axioms FHTN11.delta_mode_measurable
 
 theorem delta_mode_entry (p : PSpace) (m : Mode) (i j : FHTNKernel.S) :
     deltaMode θ l G p m i j = physicalTerm G θ l i j (pullback p) m :=
   FHTN7Closure.physicalMode_entry G p (sampleVector θ l m) i j
 
-set_option maxHeartbeats 4000000 in
+#print axioms FHTN11.delta_mode_entry
+
+include hθ hl in
 theorem delta_majorant (hR : RapidSample G θ l) (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) :
     ∃ b : Mode → ℝ, Integrable b Measure.count ∧ ∀ p m, ‖deltaMode θ l G p m‖ ≤ b m := by
   classical
@@ -23932,7 +24038,9 @@ theorem delta_majorant (hR : RapidSample G θ l) (hM : Smooth M) (hT : 0 < T) (h
     rw [delta_mode_entry]
     exact mul_le_mul_of_nonneg_right (h i j (pullback p) m) (norm_nonneg _)
 
-set_option maxHeartbeats 4000000 in
+#print axioms FHTN11.delta_majorant
+
+include hθ hl in
 theorem difference_unregularized (hR : RapidSample G θ l) (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
     (f : TestSpace) : difference θ hθ l hl G f = ((l⁻¹^3 : ℝ) : ℂ) •
       ∫ p, f p • ∫ m, deltaMode θ l G p m ∂Measure.count := by
@@ -23941,15 +24049,17 @@ theorem difference_unregularized (hR : RapidSample G θ l) (hM : Smooth M) (hT :
     count_fubini (fun z => deltaMode θ l G z.1 z.2) (delta_mode_measurable θ l G) b hb hB f]
   rfl
 
+#print axioms FHTN11.difference_unregularized
+
 -- The matrix-valued difference coincides entrywise with the actual smooth
 -- physical kernel on the cover, not only with a formal mode subtraction.
-set_option maxHeartbeats 4000000 in
+include hθ hl in
 theorem difference_entry (hR : RapidSample G θ l) (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
     (i j : FHTNKernel.S) (f : TestSpace) : difference θ hθ l hl G f i j =
       ∫ p, f p * pairKernel G θ l i j p := by
   obtain ⟨b,hb,hB⟩ := delta_majorant θ hθ l hl G hR hM hT hp
   have hi (p : PSpace) : Integrable (deltaMode θ l G p) Measure.count :=
-    hb.mono' (measurable_of_countable _).aestronglyMeasurable (Eventually.of_forall (hB p))
+    hb.mono' (measurable_from_top : Measurable _).aestronglyMeasurable (Eventually.of_forall (hB p))
   have hm : Measurable (fun p => ∫ m, deltaMode θ l G p m ∂Measure.count) :=
     (delta_mode_measurable θ l G).stronglyMeasurable.integral_prod_right'.measurable
   have hc : ∀ p, ‖∫ m, deltaMode θ l G p m ∂Measure.count‖ ≤ ∫ m, b m ∂Measure.count := fun p =>
@@ -23967,7 +24077,10 @@ theorem difference_entry (hR : RapidSample G θ l) (hM : Smooth M) (hT : 0 < T) 
   simp only [FHTN7Closure.entryCLM_apply,delta_mode_entry,pairKernel,physicalCountKernel,Complex.real_smul]
   ring
 
+#print axioms FHTN11.difference_entry
+
 -- The distributional difference itself satisfies both Dirac equations.
+include hθ hl in
 theorem discrete_difference_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
     (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
     leftWeak (difference θ hθ l hl G) hM f hf = 0 ∧ rightWeak (difference θ hθ l hl G) hM f hf = 0 := by
@@ -23981,46 +24094,7 @@ theorem discrete_difference_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Functi
   · exact discrete_right_weak θ hθ l hl G hM hT hp A ha (1+1) (by norm_num) hb
       (fun t s k => FHTN4WeakTime.difference_right G t s k) f hf
 
+#print axioms FHTN11.discrete_difference_bisolution
+
 end FHTN11
 
-#print axioms FHTN11.w_positive
-#print axioms FHTN11.w_cancel
-#print axioms FHTN11.w_bound
-#print axioms FHTN11.w_summable
-#print axioms FHTN11.w_integrable
-#print axioms FHTN11.term_measurable
-#print axioms FHTN11.term_bound
-#print axioms FHTN11.term_integrable
-#print axioms FHTN11.kernel_measurable
-#print axioms FHTN11.kernel_bound
-#print axioms FHTN11.kernel_mem
-#print axioms FHTN11.distribution_apply
-#print axioms FHTN11.old_mode_pair
-#print axioms FHTN11.plain_compensation
-#print axioms FHTN11.term_compensation
-#print axioms FHTN11.count_product_integrable
-#print axioms FHTN11.count_fubini
-#print axioms FHTN11.sampled_pair_integrable
-#print axioms FHTN11.distribution_plain
-#print axioms FHTN11.distribution_series
-#print axioms FHTN11.chosen_series
-#print axioms FHTN11.reference_series
-#print axioms FHTN11.quotient_term_bound
-#print axioms FHTN11.quotient_term_integrable
-#print axioms FHTN11.quotient_kernel_bound
-#print axioms FHTN11.quotient_term_lift
-#print axioms FHTN11.quotient_kernel_lift
-#print axioms FHTN11.discrete_left_weak
-#print axioms FHTN11.discrete_right_weak
-#print axioms FHTN11.discrete_chosen_bisolution
-#print axioms FHTN11.discrete_reference_bisolution
-#print axioms FHTN11.kernel_deck
-#print axioms FHTN11.plain_pair_sub
-#print axioms FHTN11.distribution_sub
-#print axioms FHTN11.difference_as_distribution
-#print axioms FHTN11.delta_mode_measurable
-#print axioms FHTN11.delta_mode_entry
-#print axioms FHTN11.delta_majorant
-#print axioms FHTN11.difference_unregularized
-#print axioms FHTN11.difference_entry
-#print axioms FHTN11.discrete_difference_bisolution
