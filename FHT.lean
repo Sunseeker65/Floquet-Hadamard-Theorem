@@ -23463,9 +23463,7 @@ open MeasureTheory Filter Topology FHTLCompletion FHTLSeries FHTNSpacetime
 open FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth FHTNTorusCover
 open FHTN4Position FHTN3JointMomentum FHTN7 FHTN7Dirac FHTN8Dirac
 open scoped Matrix.Norms.L2Operator ENNReal BigOperators
-local instance (priority := 2000) : MeasureSpace Mode where
-  toMeasurableSpace := ⊤
-  volume := Measure.count
+local instance : MeasurableSpace Mode := ⊤
 local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
 set_option maxHeartbeats 4000000
 set_option maxErrors 10000
@@ -23823,46 +23821,46 @@ theorem discrete_left_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic 
     leftWeak (distribution θ hθ l hl A hA C hb) hM f hf = 0 := by
   let g := massTest f hf (leftMass (M:=M)) (leftMass_smooth hM)
   have hi (u : TestSpace) := sampled_pair_integrable θ hθ l hl A hA C hC hb u
-  have hzero : (∫ k, leftResidual A hM f hf (sampleVector θ l k)) = 0 := by
+  have hzero : (∫ k, leftResidual A hM f hf (sampleVector θ l k) ∂Measure.count) = 0 := by
     simp [left_residual_zero G hM hT hp A hA C hC hb hL f hf]
   let t : Mode → Matrix4 := fun m => plainPair A (testD leftTime f) (sampleVector θ l m)
   let d (j : Fin 3) : Mode → Matrix4 := fun k => ax j * plainPair A (testD (FHTN4Position.direction j) f) (sampleVector θ l k)
   let m : Mode → Matrix4 := fun k => Complex.I • (FHTNDirac.beta * plainPair A g (sampleVector θ l k))
-  have ht : Integrable t volume := hi _
-  have hd (j : Fin 3) : Integrable (d j) volume :=
+  have ht : Integrable t Measure.count := hi _
+  have hd (j : Fin 3) : Integrable (d j) Measure.count :=
     (lmulCLM (ax j)).integrable_comp (hi _)
-  have hm : Integrable m volume :=
+  have hm : Integrable m Measure.count :=
     (Complex.I • lmulCLM FHTNDirac.beta).integrable_comp (hi g)
   have he : (fun k => leftResidual A hM f hf (sampleVector θ l k)) =
       (t + (d 0 + (d 1 + d 2))) - m := by
     funext k
     change leftResidual A hM f hf (sampleVector θ l k) = t k + (d 0 k + (d 1 k + d 2 k)) - m k
     simp [leftResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
-  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) - m) k) =
-      (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) - (∫ k, m k) := by
+  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) - m) k ∂Measure.count) =
+      (∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + ((∫ k, d 1 k ∂Measure.count) + (∫ k, d 2 k ∂Measure.count))) - (∫ k, m k ∂Measure.count) := by
     calc
-      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k) - (∫ k, m k) :=
+      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k ∂Measure.count) - (∫ k, m k ∂Measure.count) :=
         integral_sub (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm
-      _ = ((∫ k, t k) + (∫ k, (d 0 + (d 1 + d 2)) k)) - (∫ k, m k) := by
-        exact congrArg (fun z : Matrix4 => z - (∫ k, m k))
+      _ = ((∫ k, t k ∂Measure.count) + (∫ k, (d 0 + (d 1 + d 2)) k ∂Measure.count)) - (∫ k, m k ∂Measure.count) := by
+        exact congrArg (fun z : Matrix4 => z - (∫ k, m k ∂Measure.count))
           (integral_add ht ((hd 0).add ((hd 1).add (hd 2))))
-      _ = ((∫ k, t k) + ((∫ k, d 0 k) + (∫ k, (d 1 + d 2) k))) - (∫ k, m k) := by
-        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + z) - (∫ k, m k))
+      _ = ((∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + (∫ k, (d 1 + d 2) k ∂Measure.count))) - (∫ k, m k ∂Measure.count) := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k ∂Measure.count) + z) - (∫ k, m k ∂Measure.count))
           (integral_add (hd 0) ((hd 1).add (hd 2)))
       _ = _ := by
-        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + ((∫ k, d 0 k) + z)) - (∫ k, m k))
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + z)) - (∫ k, m k ∂Measure.count))
           (integral_add (hd 1) (hd 2))
-  have hz : (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) - (∫ k, m k) = 0 :=
-    hsplit.symm.trans ((congrArg (fun v : Mode → Matrix4 => ∫ k, v k) he).symm.trans hzero)
-  have hdi (j : Fin 3) : (∫ k, d j k) = ax j * (∫ k, plainPair A (testD (FHTN4Position.direction j) f) (sampleVector θ l k)) :=
-    lmul_integral volume (ax j) (fun k : Mode => plainPair A (testD (FHTN4Position.direction j) f) (sampleVector θ l k)) (hi _)
-  have hmi : (∫ k, m k) = Complex.I • (FHTNDirac.beta * (∫ k, plainPair A g (sampleVector θ l k))) := by
+  have hz : (∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + ((∫ k, d 1 k ∂Measure.count) + (∫ k, d 2 k ∂Measure.count))) - (∫ k, m k ∂Measure.count) = 0 :=
+    hsplit.symm.trans ((congrArg (fun v : Mode → Matrix4 => ∫ k, v k ∂Measure.count) he).symm.trans hzero)
+  have hdi (j : Fin 3) : (∫ k, d j k ∂Measure.count) = ax j * (∫ k, plainPair A (testD (FHTN4Position.direction j) f) (sampleVector θ l k) ∂Measure.count) :=
+    lmul_integral Measure.count (ax j) (fun k : Mode => plainPair A (testD (FHTN4Position.direction j) f) (sampleVector θ l k)) (hi _)
+  have hmi : (∫ k, m k ∂Measure.count) = Complex.I • (FHTNDirac.beta * (∫ k, plainPair A g (sampleVector θ l k) ∂Measure.count)) := by
     calc
-      _ = Complex.I • (∫ k, FHTNDirac.beta * plainPair A g (sampleVector θ l k)) := integral_smul _ _
+      _ = Complex.I • (∫ k, FHTNDirac.beta * plainPair A g (sampleVector θ l k) ∂Measure.count) := integral_smul _ _
       _ = _ := congrArg (fun z : Matrix4 => Complex.I • z)
-        (lmul_integral volume FHTNDirac.beta (fun k : Mode => plainPair A g (sampleVector θ l k)) (hi g))
+        (lmul_integral Measure.count FHTNDirac.beta (fun k : Mode => plainPair A g (sampleVector θ l k)) (hi g))
   rw [hdi 0, hdi 1, hdi 2, hmi] at hz
-  change (∫ k, plainPair A (testD leftTime f) (sampleVector θ l k)) + _ - _ = 0 at hz
+  change (∫ k, plainPair A (testD leftTime f) (sampleVector θ l k) ∂Measure.count) + _ - _ = 0 at hz
   unfold leftWeak
   have hh := congrArg (fun a : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • a) hz
   simpa [distribution_plain θ hθ l hl A hA C hC hb, Fin.sum_univ_three, g, mul_smul_comm, smul_add, smul_sub, smul_smul, mul_comm, add_assoc] using hh
@@ -23877,46 +23875,46 @@ theorem discrete_right_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
     rightWeak (distribution θ hθ l hl A hA C hb) hM f hf = 0 := by
   let g := massTest f hf (rightMass (M:=M)) (rightMass_smooth hM)
   have hi (u : TestSpace) := sampled_pair_integrable θ hθ l hl A hA C hC hb u
-  have hzero : (∫ k, rightResidual A hM f hf (sampleVector θ l k)) = 0 := by
+  have hzero : (∫ k, rightResidual A hM f hf (sampleVector θ l k) ∂Measure.count) = 0 := by
     simp [right_residual_zero G hM hT hp A hA C hC hb hR f hf]
   let t : Mode → Matrix4 := fun m => plainPair A (testD rightTime f) (sampleVector θ l m)
   let d (j : Fin 3) : Mode → Matrix4 := fun k => plainPair A (testD (rightSpace j) f) (sampleVector θ l k) * ax j
   let m : Mode → Matrix4 := fun k => Complex.I • (plainPair A g (sampleVector θ l k) * FHTNDirac.beta)
-  have ht : Integrable t volume := hi _
-  have hd (j : Fin 3) : Integrable (d j) volume :=
+  have ht : Integrable t Measure.count := hi _
+  have hd (j : Fin 3) : Integrable (d j) Measure.count :=
     (rmulCLM (ax j)).integrable_comp (hi _)
-  have hm : Integrable m volume :=
+  have hm : Integrable m Measure.count :=
     (Complex.I • rmulCLM FHTNDirac.beta).integrable_comp (hi g)
   have he : (fun k => rightResidual A hM f hf (sampleVector θ l k)) =
       (t + (d 0 + (d 1 + d 2))) + m := by
     funext k
     change rightResidual A hM f hf (sampleVector θ l k) = t k + (d 0 k + (d 1 k + d 2 k)) + m k
     simp [rightResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
-  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) + m) k) =
-      (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) + (∫ k, m k) := by
+  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) + m) k ∂Measure.count) =
+      (∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + ((∫ k, d 1 k ∂Measure.count) + (∫ k, d 2 k ∂Measure.count))) + (∫ k, m k ∂Measure.count) := by
     calc
-      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k) + (∫ k, m k) :=
+      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k ∂Measure.count) + (∫ k, m k ∂Measure.count) :=
         integral_add (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm
-      _ = ((∫ k, t k) + (∫ k, (d 0 + (d 1 + d 2)) k)) + (∫ k, m k) := by
-        exact congrArg (fun z : Matrix4 => z + (∫ k, m k))
+      _ = ((∫ k, t k ∂Measure.count) + (∫ k, (d 0 + (d 1 + d 2)) k ∂Measure.count)) + (∫ k, m k ∂Measure.count) := by
+        exact congrArg (fun z : Matrix4 => z + (∫ k, m k ∂Measure.count))
           (integral_add ht ((hd 0).add ((hd 1).add (hd 2))))
-      _ = ((∫ k, t k) + ((∫ k, d 0 k) + (∫ k, (d 1 + d 2) k))) + (∫ k, m k) := by
-        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + z) + (∫ k, m k))
+      _ = ((∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + (∫ k, (d 1 + d 2) k ∂Measure.count))) + (∫ k, m k ∂Measure.count) := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k ∂Measure.count) + z) + (∫ k, m k ∂Measure.count))
           (integral_add (hd 0) ((hd 1).add (hd 2)))
       _ = _ := by
-        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + ((∫ k, d 0 k) + z)) + (∫ k, m k))
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + z)) + (∫ k, m k ∂Measure.count))
           (integral_add (hd 1) (hd 2))
-  have hz : (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) + (∫ k, m k) = 0 :=
-    hsplit.symm.trans ((congrArg (fun v : Mode → Matrix4 => ∫ k, v k) he).symm.trans hzero)
-  have hdi (j : Fin 3) : (∫ k, d j k) = (∫ k, plainPair A (testD (rightSpace j) f) (sampleVector θ l k)) * ax j :=
-    rmul_integral volume (ax j) (fun k : Mode => plainPair A (testD (rightSpace j) f) (sampleVector θ l k)) (hi _)
-  have hmi : (∫ k, m k) = Complex.I • ((∫ k, plainPair A g (sampleVector θ l k)) * FHTNDirac.beta) := by
+  have hz : (∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + ((∫ k, d 1 k ∂Measure.count) + (∫ k, d 2 k ∂Measure.count))) + (∫ k, m k ∂Measure.count) = 0 :=
+    hsplit.symm.trans ((congrArg (fun v : Mode → Matrix4 => ∫ k, v k ∂Measure.count) he).symm.trans hzero)
+  have hdi (j : Fin 3) : (∫ k, d j k ∂Measure.count) = (∫ k, plainPair A (testD (rightSpace j) f) (sampleVector θ l k) ∂Measure.count) * ax j :=
+    rmul_integral Measure.count (ax j) (fun k : Mode => plainPair A (testD (rightSpace j) f) (sampleVector θ l k)) (hi _)
+  have hmi : (∫ k, m k ∂Measure.count) = Complex.I • ((∫ k, plainPair A g (sampleVector θ l k) ∂Measure.count) * FHTNDirac.beta) := by
     calc
-      _ = Complex.I • (∫ k, plainPair A g (sampleVector θ l k) * FHTNDirac.beta) := integral_smul _ _
+      _ = Complex.I • (∫ k, plainPair A g (sampleVector θ l k) * FHTNDirac.beta ∂Measure.count) := integral_smul _ _
       _ = _ := congrArg (fun z : Matrix4 => Complex.I • z)
-        (rmul_integral volume FHTNDirac.beta (fun k : Mode => plainPair A g (sampleVector θ l k)) (hi g))
+        (rmul_integral Measure.count FHTNDirac.beta (fun k : Mode => plainPair A g (sampleVector θ l k)) (hi g))
   rw [hdi 0, hdi 1, hdi 2, hmi] at hz
-  change (∫ k, plainPair A (testD rightTime f) (sampleVector θ l k)) + _ + _ = 0 at hz
+  change (∫ k, plainPair A (testD rightTime f) (sampleVector θ l k) ∂Measure.count) + _ + _ = 0 at hz
   unfold rightWeak
   have hh := congrArg (fun a : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • a) hz
   simpa [distribution_plain θ hθ l hl A hA C hC hb, Fin.sum_univ_three, g, smul_mul_assoc, smul_add, smul_smul, mul_comm, add_assoc] using hh
