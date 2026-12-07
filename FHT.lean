@@ -26584,7 +26584,7 @@ theorem lift_pointwise_jet_bound (θ : Shift) (l : ℝ) (hl : 0 < l) (R : ℝ)
       apply Finset.sum_le_sum
       intro i hi
       exact mul_le_mul_of_nonneg_left (hj (n-i) (Nat.sub_le _ _) p hp) (by positivity)
-    _ = _ := by unfold leibnizWeight; rw [Finset.sum_mul]; ring
+    _ = _ := by unfold leibnizWeight; rw [← Finset.sum_mul]; ring
 
 -- This is the needed quantitative continuity on every fixed compact-time stage.
 theorem lift_schwartz_stage_bound (θ : Shift) (l : ℝ) (hl : 0 < l) (R : ℝ) (hR : 0 ≤ R)
@@ -26787,13 +26787,13 @@ local instance stageAdd (l R : ℝ) : IsTopologicalAddGroup (stageSpace l R) :=
 
 -- Exactly the usual continuous seminorms on each fixed compact-time stage.
 theorem lf_admissible_iff_stage_continuous (l : ℝ) (q : Seminorm ℂ (Geo l)) :
-    LFAdmissible l q ↔ ∀ R : ℝ, 0 ≤ R → Continuous (q.comp (stageSpace l R).subtype) := by
+    LFAdmissible l q ↔ ∀ R : ℝ, 0 ≤ R → Continuous ((q.comp (stageSpace l R).subtype : Seminorm ℂ (stageSpace l R))) := by
   constructor
   · intro h R hR
     obtain ⟨N,C,hC,hb⟩ := h R hR
     let c : ℝ≥0 := ⟨C,hC⟩
     let s := Finset.range (N+1)
-    have hq : q.comp (stageSpace l R).subtype ≤ c • s.sup (stageFamily l R) := by
+    have hq : (q.comp (stageSpace l R).subtype : Seminorm ℂ (stageSpace l R)) ≤ c • s.sup (stageFamily l R) := by
       apply Seminorm.le_def.mpr
       intro g
       have hm : 0 ≤ s.sup (stageFamily l R) g := by positivity
@@ -26805,7 +26805,7 @@ theorem lf_admissible_iff_stage_continuous (l : ℝ) (q : Seminorm ℂ (Geo l)) 
     exact continuous_const.mul hc
   · intro h R hR
     obtain ⟨s,c,hc,hb⟩ := Seminorm.bound_of_continuous (stage_withSeminorms l R)
-      (q.comp (stageSpace l R).subtype) (h R hR)
+      ((q.comp (stageSpace l R).subtype : Seminorm ℂ (stageSpace l R))) (h R hR)
     let N := s.sup id
     refine ⟨N,(c : ℝ),c.coe_nonneg,?_⟩
     intro g hg M hM hj
@@ -26821,8 +26821,8 @@ theorem lf_admissible_iff_stage_continuous (l : ℝ) (q : Seminorm ℂ (Geo l)) 
     exact hq.trans (mul_le_mul_of_nonneg_left hS c.coe_nonneg)
 
 theorem stage_inclusion_continuous (l R : ℝ) (hR : 0 ≤ R) :
-    Continuous (stageSpace l R).subtype := by
-  apply (geo_withSeminorms l).continuous_of_continuous_comp (stageSpace l R).subtype
+    Continuous[stageTopology l R, geoLF l] (stageSpace l R).subtype := by
+  refine (geo_withSeminorms l).continuous_of_continuous_comp (τ₁₂ := RingHom.id ℂ) (stageSpace l R).subtype ?_
   intro q
   exact (lf_admissible_iff_stage_continuous l q.1).mp q.2 R hR
 
