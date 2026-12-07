@@ -24110,7 +24110,7 @@ end FHTN11
 namespace FHTN11B
 open MeasureTheory Filter Topology FHTLCompletion FHTLSeries FHTNSpacetime
 open FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth FHTNTorusCover
-open FHTN4Position FHTN3JointMomentum FHTN7Dirac FHTN8Dirac
+open FHTN4Position FHTN3JointMomentum FHTN7 FHTN7Dirac FHTN8Dirac
 open scoped Matrix.Norms.L2Operator ENNReal BigOperators
 set_option maxHeartbeats 4000000
 set_option maxErrors 10000
@@ -24652,7 +24652,7 @@ end FHTN11B
 namespace FHTN11B
 open MeasureTheory Filter Topology FHTLCompletion FHTLSeries FHTNSpacetime
 open FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth FHTNTorusCover
-open FHTN4Position FHTN3JointMomentum FHTN7Dirac FHTN8Dirac
+open FHTN4Position FHTN3JointMomentum FHTN7 FHTN7Dirac FHTN8Dirac
 open scoped Matrix.Norms.L2Operator ENNReal BigOperators
 set_option maxHeartbeats 4000000
 set_option maxErrors 10000
