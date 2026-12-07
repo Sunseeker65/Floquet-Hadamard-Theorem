@@ -22264,7 +22264,8 @@ theorem spatial_mode_ibp (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measu
     (FHTN4Position.integrand_measurable A hA) k
   have h : ∀ p, ‖a p‖ ≤ C * weight k := fun p => FHTN4Position.integrand_norm A C hb p k
   have hd : ∀ p, HasLineDerivAt ℝ a (c • a p) p (direction j) := fun p => spatial_mode_derivative A p k j
-  have hm' : Measurable (fun p : PSpace => c • a p) := measurable_const.smul hm
+  have hm' : Measurable (fun p : PSpace => c • a p) := by
+    simpa only [Pi.smul_apply] using ((measurable_const : Measurable (fun _ : PSpace => c)).smul hm)
   have hi : (∫ p, f p • (c • a p)) = -(∫ p, D j f p • a p) :=
     directional_ibp (direction j) f a (fun p => c • a p) hm.aestronglyMeasurable
     hm'.aestronglyMeasurable (C * weight k) (‖c‖ * (C * weight k))
@@ -22692,7 +22693,7 @@ theorem phase_rightSpace (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
     apply Finset.sum_congr rfl
     intro i _
     simp [pullback,rightSpace,direction,smul_eq_mul]
-    split <;> simp_all
+    split <;> simp_all <;> ring
   rw [he,h]
   push_cast
   rw [neg_mul,mul_neg]
@@ -22907,7 +22908,8 @@ theorem spatial_pair_left (A : Domain → Matrix4) (hA : Measurable A)
   let c : ℂ := phaseCoeff j k
   let B : PSpace → Matrix4 := fun p => c • plainMode A p k
   have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
-  have hm : Measurable B := measurable_const.smul ha
+  have hm : Measurable B := by
+    simpa only [B, Pi.smul_apply] using ((measurable_const : Measurable (fun _ : PSpace => c)).smul ha)
   have hb' (p : PSpace) : ‖B p‖ ≤ ‖c‖ * C := by
     change ‖c • plainMode A p k‖ ≤ ‖c‖ * C
     rw [norm_smul]
@@ -22932,7 +22934,8 @@ theorem spatial_pair_right (A : Domain → Matrix4) (hA : Measurable A)
   let c : ℂ := -phaseCoeff j k
   let B : PSpace → Matrix4 := fun p => c • plainMode A p k
   have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
-  have hm : Measurable B := measurable_const.smul ha
+  have hm : Measurable B := by
+    simpa only [B, Pi.smul_apply] using ((measurable_const : Measurable (fun _ : PSpace => c)).smul ha)
   have hb' (p : PSpace) : ‖B p‖ ≤ ‖c‖ * C := by
     change ‖c • plainMode A p k‖ ≤ ‖c‖ * C
     rw [norm_smul]
@@ -23066,7 +23069,7 @@ def lmulCLM (a : Matrix4) : Matrix4 →L[ℂ] Matrix4 :=
   LinearMap.toContinuousLinearMap
     { toFun := fun b => a*b
       map_add' := fun b c => mul_add a b c
-      map_smul' := by intro c b; simp only [mul_smul_comm] }
+      map_smul' := by intro c b; exact mul_smul_comm a c b }
 def rmulCLM (a : Matrix4) : Matrix4 →L[ℂ] Matrix4 :=
   LinearMap.toContinuousLinearMap
     { toFun := fun b => b*a
@@ -23112,20 +23115,20 @@ theorem left_residual_zero (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic 
   have h₁ : Integrable (fun p => -(∑ j : Fin 3, phaseCoeff j k • ax j) * (f p • plainMode A p k)) volume :=
     (lmulCLM _).integrable_comp hi
   have h₂ : Integrable (fun p => (-Complex.I) • (FHTNDirac.beta * (g p • plainMode A p k))) volume :=
-    ((lmulCLM FHTNDirac.beta).integrable_comp hg).const_smul _
+    ((-Complex.I) • lmulCLM FHTNDirac.beta).integrable_comp hg
   have he : (fun p => f p • (leftGenerator G p.1.1 k * plainMode A p k)) =
       fun p => -(∑ j : Fin 3, phaseCoeff j k • ax j) * (f p • plainMode A p k) +
         (-Complex.I) • (FHTNDirac.beta * (g p • plainMode A p k)) := by
     funext p
     rw [left_generator_split G p k]
-    simp only [g,massTest_apply,sub_mul,smul_sub,smul_mul_assoc,mul_smul_comm,smul_smul,neg_smul,sub_eq_add_neg]
-    abel
+    simp only [g,massTest_apply,sub_eq_add_neg,add_mul,smul_add,mul_smul_comm,smul_mul_assoc,smul_smul]
+    <;> module
   unfold leftResidual
   rw [temporal_pair_left G hM.continuous B hB hm A hA C hC hb hL, he, integral_add h₁ h₂,
     lmul_integral volume _ _ hi, integral_smul, lmul_integral volume _ _ hg]
   simp only [spatial_pair_left A hA C hC hb k,Fin.sum_univ_three,add_mul,neg_mul,mul_neg,mul_smul_comm,smul_mul_assoc,neg_smul]
-  change -(_ + _) + _ - _ = 0
-  abel
+  simp only [plainPair, g]
+  module
 
 
 #print axioms FHTN8Dirac.left_residual_zero
@@ -23143,7 +23146,7 @@ theorem right_residual_zero (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
   have h₁ : Integrable (fun p => (f p • plainMode A p k) * (∑ j : Fin 3, phaseCoeff j k • ax j)) volume :=
     (rmulCLM _).integrable_comp hi
   have h₂ : Integrable (fun p => Complex.I • ((g p • plainMode A p k) * FHTNDirac.beta)) volume :=
-    ((rmulCLM FHTNDirac.beta).integrable_comp hg).const_smul _
+    (Complex.I • rmulCLM FHTNDirac.beta).integrable_comp hg
   have he : (fun p => f p • (plainMode A p k * rightGenerator G p.2.1 k)) =
       fun p => (f p • plainMode A p k) * (∑ j : Fin 3, phaseCoeff j k • ax j) +
         Complex.I • ((g p • plainMode A p k) * FHTNDirac.beta) := by
@@ -23156,9 +23159,9 @@ theorem right_residual_zero (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
   unfold rightResidual
   rw [temporal_pair_right G hM.continuous B hB hm A hA C hC hb hR, he, integral_add h₁ h₂,
     rmul_integral volume _ _ hi, integral_smul, rmul_integral volume _ _ hg]
-  simp only [spatial_pair_right A hA C hC hb k,Fin.sum_univ_three,mul_add,neg_mul,mul_neg,mul_smul_comm,smul_mul_assoc,neg_smul,neg_neg]
-  change -(_ + _) + _ + _ = 0
-  abel
+  simp only [spatial_pair_right A hA C hC hb k,Fin.sum_univ_three,mul_add,mul_smul_comm,smul_mul_assoc,neg_smul,neg_neg]
+  simp only [plainPair, g]
+  module
 
 
 #print axioms FHTN8Dirac.right_residual_zero
@@ -23186,11 +23189,10 @@ theorem position_left_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic 
     simp [left_residual_zero G hM hT hp A hA C hC hb hL f hf]
   unfold leftResidual at hzero
   simp only [Fin.sum_univ_three] at hzero
-  dsimp only at hzero
   have hmul (j : Fin 3) : Integrable (fun k => ax j * plainPair A (testD (FHTN4Position.direction j) f) k) volume :=
     (lmulCLM _).integrable_comp (hi _)
   have hg : Integrable (fun k => Complex.I • (FHTNDirac.beta * plainPair A g k)) volume :=
-    ((lmulCLM _).integrable_comp (hi g)).const_smul _
+    (Complex.I • lmulCLM FHTNDirac.beta).integrable_comp (hi g)
   rw [integral_sub ((hi _).add (((hmul 0).add (hmul 1)).add (hmul 2))) hg,
     integral_add (hi _) (((hmul 0).add (hmul 1)).add (hmul 2)),
     integral_add ((hmul 0).add (hmul 1)) (hmul 2), integral_add (hmul 0) (hmul 1),
@@ -23216,11 +23218,10 @@ theorem position_right_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
     simp [right_residual_zero G hM hT hp A hA C hC hb hR f hf]
   unfold rightResidual at hzero
   simp only [Fin.sum_univ_three] at hzero
-  dsimp only at hzero
   have hmul (j : Fin 3) : Integrable (fun k => plainPair A (testD (rightSpace j) f) k * ax j) volume :=
     (rmulCLM _).integrable_comp (hi _)
   have hg : Integrable (fun k => Complex.I • (plainPair A g k * FHTNDirac.beta)) volume :=
-    ((rmulCLM _).integrable_comp (hi g)).const_smul _
+    (Complex.I • rmulCLM FHTNDirac.beta).integrable_comp (hi g)
   rw [integral_add ((hi _).add (((hmul 0).add (hmul 1)).add (hmul 2))) hg,
     integral_add (hi _) (((hmul 0).add (hmul 1)).add (hmul 2)),
     integral_add ((hmul 0).add (hmul 1)) (hmul 2), integral_add (hmul 0) (hmul 1),
