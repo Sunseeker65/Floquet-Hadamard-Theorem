@@ -22271,7 +22271,7 @@ theorem spatial_mode_ibp (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measu
     directional_ibp (direction j) f a (fun p => c • a p) hm.aestronglyMeasurable
     hm'.aestronglyMeasurable (C * weight k) (‖c‖ * (C * weight k))
     (mul_nonneg hC (weight_nonnegative k)) (mul_nonneg (norm_nonneg c) (mul_nonneg hC (weight_nonnegative k))) h
-    (fun p => by change ‖c • a p‖ ≤ ‖c‖ * (C * weight k); rw [norm_smul]; exact mul_le_mul_of_nonneg_left (h p) (norm_nonneg c))
+    (fun p => by rw [norm_smul]; exact mul_le_mul_of_nonneg_left (h p) (norm_nonneg c))
     hd
   have he : (∫ p, f p • (c • a p)) = c • ∫ p, f p • a p := by
     rw [← integral_smul]
@@ -22696,7 +22696,7 @@ theorem phase_rightSpace (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
     apply congrArg (fun r : ℝ => pc i k * r)
     by_cases hij : i = j
     · subst i
-      simp [pullback,rightSpace,direction,smul_eq_mul] <;> ring
+      simp [pullback,rightSpace,direction,smul_eq_mul]; ring
     · simp [pullback,rightSpace,direction,smul_eq_mul,hij]
   rw [he,h]
   push_cast
@@ -23196,21 +23196,31 @@ theorem position_left_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic 
   have hi (u : TestSpace) := plainPair_integrable A hA C hC hb u
   have hzero : (∫ k, leftResidual A hM f hf k) = 0 := by
     simp [left_residual_zero G hM hT hp A hA C hC hb hL f hf]
-  unfold leftResidual at hzero
-  simp only [Fin.sum_univ_three, add_assoc] at hzero
-  have hmul (j : Fin 3) : Integrable (fun k => ax j * plainPair A (testD (FHTN4Position.direction j) f) k) volume :=
-    (lmulCLM _).integrable_comp (hi _)
-  have hg : Integrable (fun k => Complex.I • (FHTNDirac.beta * plainPair A g k)) volume :=
+  let t : Momentum → Matrix4 := plainPair A (testD leftTime f)
+  let d (j : Fin 3) : Momentum → Matrix4 := fun k => ax j * plainPair A (testD (FHTN4Position.direction j) f) k
+  let m : Momentum → Matrix4 := fun k => Complex.I • (FHTNDirac.beta * plainPair A g k)
+  have ht : Integrable t volume := hi _
+  have hd (j : Fin 3) : Integrable (d j) volume :=
+    (lmulCLM (ax j)).integrable_comp (hi _)
+  have hm : Integrable m volume :=
     (Complex.I • lmulCLM FHTNDirac.beta).integrable_comp (hi g)
-  rw [integral_sub ((hi _).add ((hmul 0).add ((hmul 1).add (hmul 2)))) hg,
-    integral_add (hi _) ((hmul 0).add ((hmul 1).add (hmul 2))),
-    integral_add (hmul 0) ((hmul 1).add (hmul 2)), integral_add (hmul 1) (hmul 2),
-    lmul_integral volume _ _ (hi _), lmul_integral volume _ _ (hi _), lmul_integral volume _ _ (hi _),
-    integral_smul, lmul_integral volume _ _ (hi g)] at hzero
+  have he : (fun k => leftResidual A hM f hf k) =
+      (t + (d 0 + (d 1 + d 2))) - m := by
+    funext k
+    change leftResidual A hM f hf k = t k + (d 0 k + (d 1 k + d 2 k)) - m k
+    simp [leftResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
+  rw [he] at hzero
+  rw [integral_sub (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm,
+    integral_add ht ((hd 0).add ((hd 1).add (hd 2))),
+    integral_add (hd 0) ((hd 1).add (hd 2)), integral_add (hd 1) (hd 2)] at hzero
+  change (∫ k, plainPair A (testD leftTime f) k) +
+    ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) - (∫ k, m k) = 0 at hzero
+  unfold d m at hzero
+  rw [lmul_integral volume _ _ (hi _), lmul_integral volume _ _ (hi _),
+    lmul_integral volume _ _ (hi _), integral_smul, lmul_integral volume _ _ (hi g)] at hzero
   unfold leftWeak
-  simp only [position_plain A hA C hC hb,Fin.sum_univ_three,mul_smul_comm,smul_add,smul_sub,smul_smul]
   have hh := congrArg (fun a : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • a) hzero
-  simpa only [smul_sub,smul_add,smul_zero,smul_smul,mul_comm,add_assoc] using hh
+  simpa [position_plain A hA C hC hb, Fin.sum_univ_three, g, mul_smul_comm, smul_add, smul_sub, smul_smul, mul_comm, add_assoc] using hh
 
 
 #print axioms FHTN8Dirac.position_left_weak
@@ -23225,21 +23235,31 @@ theorem position_right_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
   have hi (u : TestSpace) := plainPair_integrable A hA C hC hb u
   have hzero : (∫ k, rightResidual A hM f hf k) = 0 := by
     simp [right_residual_zero G hM hT hp A hA C hC hb hR f hf]
-  unfold rightResidual at hzero
-  simp only [Fin.sum_univ_three, add_assoc] at hzero
-  have hmul (j : Fin 3) : Integrable (fun k => plainPair A (testD (rightSpace j) f) k * ax j) volume :=
-    (rmulCLM _).integrable_comp (hi _)
-  have hg : Integrable (fun k => Complex.I • (plainPair A g k * FHTNDirac.beta)) volume :=
+  let t : Momentum → Matrix4 := plainPair A (testD rightTime f)
+  let d (j : Fin 3) : Momentum → Matrix4 := fun k => plainPair A (testD (rightSpace j) f) k * ax j
+  let m : Momentum → Matrix4 := fun k => Complex.I • (plainPair A g k * FHTNDirac.beta)
+  have ht : Integrable t volume := hi _
+  have hd (j : Fin 3) : Integrable (d j) volume :=
+    (rmulCLM (ax j)).integrable_comp (hi _)
+  have hm : Integrable m volume :=
     (Complex.I • rmulCLM FHTNDirac.beta).integrable_comp (hi g)
-  rw [integral_add ((hi _).add ((hmul 0).add ((hmul 1).add (hmul 2)))) hg,
-    integral_add (hi _) ((hmul 0).add ((hmul 1).add (hmul 2))),
-    integral_add (hmul 0) ((hmul 1).add (hmul 2)), integral_add (hmul 1) (hmul 2),
-    rmul_integral volume _ _ (hi _), rmul_integral volume _ _ (hi _), rmul_integral volume _ _ (hi _),
-    integral_smul, rmul_integral volume _ _ (hi g)] at hzero
+  have he : (fun k => rightResidual A hM f hf k) =
+      (t + (d 0 + (d 1 + d 2))) + m := by
+    funext k
+    change rightResidual A hM f hf k = t k + (d 0 k + (d 1 k + d 2 k)) + m k
+    simp [rightResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
+  rw [he] at hzero
+  rw [integral_add (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm,
+    integral_add ht ((hd 0).add ((hd 1).add (hd 2))),
+    integral_add (hd 0) ((hd 1).add (hd 2)), integral_add (hd 1) (hd 2)] at hzero
+  change (∫ k, plainPair A (testD rightTime f) k) +
+    ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) + (∫ k, m k) = 0 at hzero
+  unfold d m at hzero
+  rw [rmul_integral volume _ _ (hi _), rmul_integral volume _ _ (hi _),
+    rmul_integral volume _ _ (hi _), integral_smul, rmul_integral volume _ _ (hi g)] at hzero
   unfold rightWeak
-  simp only [position_plain A hA C hC hb,Fin.sum_univ_three,smul_mul_assoc,smul_add,smul_smul]
   have hh := congrArg (fun a : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • a) hzero
-  simpa only [smul_add,smul_zero,smul_smul,mul_comm,add_assoc] using hh
+  simpa [position_plain A hA C hC hb, Fin.sum_univ_three, g, smul_mul_assoc, smul_add, smul_smul, mul_comm, add_assoc] using hh
 
 
 #print axioms FHTN8Dirac.position_right_weak
