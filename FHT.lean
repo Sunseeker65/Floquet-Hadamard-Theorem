@@ -23209,17 +23209,33 @@ theorem position_left_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic 
     funext k
     change leftResidual A hM f hf k = t k + (d 0 k + (d 1 k + d 2 k)) - m k
     simp [leftResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
-  rw [he] at hzero
-  rw [integral_sub (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm,
-    integral_add ht ((hd 0).add ((hd 1).add (hd 2))),
-    integral_add (hd 0) ((hd 1).add (hd 2)), integral_add (hd 1) (hd 2)] at hzero
-  change (∫ k, plainPair A (testD leftTime f) k) +
-    ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) - (∫ k, m k) = 0 at hzero
-  unfold d m at hzero
-  rw [lmul_integral volume _ _ (hi _), lmul_integral volume _ _ (hi _),
-    lmul_integral volume _ _ (hi _), integral_smul, lmul_integral volume _ _ (hi g)] at hzero
+  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) - m) k) =
+      (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) - (∫ k, m k) := by
+    calc
+      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k) - (∫ k, m k) :=
+        integral_sub (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm
+      _ = ((∫ k, t k) + (∫ k, (d 0 + (d 1 + d 2)) k)) - (∫ k, m k) := by
+        exact congrArg (fun z : Matrix4 => z - (∫ k, m k))
+          (integral_add ht ((hd 0).add ((hd 1).add (hd 2))))
+      _ = ((∫ k, t k) + ((∫ k, d 0 k) + (∫ k, (d 1 + d 2) k))) - (∫ k, m k) := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + z) - (∫ k, m k))
+          (integral_add (hd 0) ((hd 1).add (hd 2)))
+      _ = _ := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + ((∫ k, d 0 k) + z)) - (∫ k, m k))
+          (integral_add (hd 1) (hd 2))
+  have hz : (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) - (∫ k, m k) = 0 :=
+    hsplit.symm.trans ((congrArg (fun v : Momentum → Matrix4 => ∫ k, v k) he).symm.trans hzero)
+  have hdi (j : Fin 3) : (∫ k, d j k) = ax j * (∫ k, plainPair A (testD (FHTN4Position.direction j) f) k) :=
+    lmul_integral volume (ax j) (plainPair A (testD (FHTN4Position.direction j) f)) (hi _)
+  have hmi : (∫ k, m k) = Complex.I • (FHTNDirac.beta * (∫ k, plainPair A g k)) := by
+    calc
+      _ = Complex.I • (∫ k, FHTNDirac.beta * plainPair A g k) := integral_smul _ _
+      _ = _ := congrArg (fun z : Matrix4 => Complex.I • z)
+        (lmul_integral volume FHTNDirac.beta (plainPair A g) (hi g))
+  rw [hdi 0, hdi 1, hdi 2, hmi] at hz
+  change (∫ k, plainPair A (testD leftTime f) k) + _ - _ = 0 at hz
   unfold leftWeak
-  have hh := congrArg (fun a : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • a) hzero
+  have hh := congrArg (fun a : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • a) hz
   simpa [position_plain A hA C hC hb, Fin.sum_univ_three, g, mul_smul_comm, smul_add, smul_sub, smul_smul, mul_comm, add_assoc] using hh
 
 
@@ -23248,17 +23264,33 @@ theorem position_right_weak (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic
     funext k
     change rightResidual A hM f hf k = t k + (d 0 k + (d 1 k + d 2 k)) + m k
     simp [rightResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
-  rw [he] at hzero
-  rw [integral_add (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm,
-    integral_add ht ((hd 0).add ((hd 1).add (hd 2))),
-    integral_add (hd 0) ((hd 1).add (hd 2)), integral_add (hd 1) (hd 2)] at hzero
-  change (∫ k, plainPair A (testD rightTime f) k) +
-    ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) + (∫ k, m k) = 0 at hzero
-  unfold d m at hzero
-  rw [rmul_integral volume _ _ (hi _), rmul_integral volume _ _ (hi _),
-    rmul_integral volume _ _ (hi _), integral_smul, rmul_integral volume _ _ (hi g)] at hzero
+  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) + m) k) =
+      (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) + (∫ k, m k) := by
+    calc
+      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k) + (∫ k, m k) :=
+        integral_add (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm
+      _ = ((∫ k, t k) + (∫ k, (d 0 + (d 1 + d 2)) k)) + (∫ k, m k) := by
+        exact congrArg (fun z : Matrix4 => z + (∫ k, m k))
+          (integral_add ht ((hd 0).add ((hd 1).add (hd 2))))
+      _ = ((∫ k, t k) + ((∫ k, d 0 k) + (∫ k, (d 1 + d 2) k))) + (∫ k, m k) := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + z) + (∫ k, m k))
+          (integral_add (hd 0) ((hd 1).add (hd 2)))
+      _ = _ := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + ((∫ k, d 0 k) + z)) + (∫ k, m k))
+          (integral_add (hd 1) (hd 2))
+  have hz : (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) + (∫ k, m k) = 0 :=
+    hsplit.symm.trans ((congrArg (fun v : Momentum → Matrix4 => ∫ k, v k) he).symm.trans hzero)
+  have hdi (j : Fin 3) : (∫ k, d j k) = (∫ k, plainPair A (testD (rightSpace j) f) k) * ax j :=
+    rmul_integral volume (ax j) (plainPair A (testD (rightSpace j) f)) (hi _)
+  have hmi : (∫ k, m k) = Complex.I • ((∫ k, plainPair A g k) * FHTNDirac.beta) := by
+    calc
+      _ = Complex.I • (∫ k, plainPair A g k * FHTNDirac.beta) := integral_smul _ _
+      _ = _ := congrArg (fun z : Matrix4 => Complex.I • z)
+        (rmul_integral volume FHTNDirac.beta (plainPair A g) (hi g))
+  rw [hdi 0, hdi 1, hdi 2, hmi] at hz
+  change (∫ k, plainPair A (testD rightTime f) k) + _ + _ = 0 at hz
   unfold rightWeak
-  have hh := congrArg (fun a : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • a) hzero
+  have hh := congrArg (fun a : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • a) hz
   simpa [position_plain A hA C hC hb, Fin.sum_univ_three, g, smul_mul_assoc, smul_add, smul_smul, mul_comm, add_assoc] using hh
 
 
