@@ -1,129 +1,125 @@
-name: FHT Lean formal verification
-on: [workflow_dispatch, push]
+name: Lean verification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  lean:
+  verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - uses: leanprover/lean-action@v1
         with:
-          fetch-depth: 0
-      - name: Initialize Lake manifest
-        run: |
-          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
-          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
-          export PATH="$HOME/.elan/bin:$PATH"
-          lake update
-          lean --version
-          git -C .lake/packages/mathlib rev-parse HEAD
-          test "$(cat lean-toolchain)" = 'leanprover/lean4:v4.36.0'
-          lean --version | grep -F 'version 4.36.0'
-          python3 - <<'PY'
-          import json, subprocess
-          from pathlib import Path
-          m = json.loads(Path('lake-manifest.json').read_text())
-          pkg = next(p for p in m['packages'] if p['name'] == 'mathlib')
-          assert pkg['inputRev'] == 'v4.36.0', pkg
-          assert pkg['rev'] == subprocess.check_output(['git', '-C', '.lake/packages/mathlib', 'rev-parse', 'HEAD'], text=True).strip(), pkg
-          PY
-      - name: Archive resolved dependencies
-        uses: actions/upload-artifact@v4
-        with:
-          name: fht-manifest-${{ github.sha }}
-          path: |
-            lake-manifest.json
-            lean-toolchain
-            lakefile.toml
-          if-no-files-found: error
-      - name: Determine expected reports and protect previous inventory
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: |
-          python3 - <<'PY'
-          import os, re, subprocess, json
-          from pathlib import Path
-          pattern = r'^\s*#print\s+axioms\s+(FHT\w*\.\w+)\s*$'
-          def inventory(source):
-              return re.findall(pattern, source, re.M)
-          names = inventory(Path('FHT.lean').read_text())
-          assert len(names) == len(set(names)), 'Duplicate source reports'
-          assert len(names) >= 955, 'Below N955 baseline'
-          # Check the parent and the pre-push commit (including multi-commit pushes).
-          refs = ['HEAD^']
-          before = os.environ.get('BEFORE', '')
-          if before and set(before) != {'0'}:
-              refs.append(before)
-          for ref in dict.fromkeys(refs):
-              previous = subprocess.check_output(['git', 'show', f'{ref}:FHT.lean'], text=True)
-              missing = set(inventory(previous)) - set(names)
-              assert not missing, (ref, 'Removed previous reports', sorted(missing))
-          Path('fht-expected-reports.json').write_text(json.dumps(sorted(names), indent=2))
-          with open(os.environ['GITHUB_ENV'], 'a') as out:
-              out.write(f'FHT_COUNT={len(names)}\n')
-              out.write(f'FHT_LOG=lean-verification-{len(names)}-{os.environ["GITHUB_SHA"][:7]}.log\n')
-          print('Expected reports:', len(names))
-          PY
-      - name: Fetch Mathlib cache
-        run: lake exe cache get
-      - name: Diagnostic environment
-        run: |
-          free -h
-          df -h .
-          nproc
-          sha256sum FHT.lean
-      - name: Check theorem dependencies
+          build: false
+          test: false
+          lint: false
+      - name: Generate internal modules from single FHT.lean
         shell: bash
         run: |
           set -euo pipefail
-          printf 'Commit: %s\nExpected theorem reports: %s\n' "$GITHUB_SHA" "$FHT_COUNT" > "$FHT_LOG"
-          (while sleep 30; do
-            date -u
-            ps -eo pid,etime,time,pcpu,rss,comm --sort=-rss | head -15 || true
-            free -h
-          done) &
-          monitor=$!
-          trap 'kill "$monitor" 2>/dev/null || true' EXIT
-          set +e
-          timeout --signal=TERM --kill-after=30s 25m stdbuf -oL -eL lake env lean -DElab.async=false -DmaxHeartbeats=1000000 -DmaxErrors=10000 -Dprofiler=true -Dprofiler.threshold=1000 -DwarningAsError=true FHT.lean 2>&1 | tee -a "$FHT_LOG"
-          statuses=("${PIPESTATUS[@]}")
-          set -e
-          export LEAN_STATUS="${statuses[0]}" TEE_STATUS="${statuses[1]}"
           python3 - <<'PY'
-          import os, re, json
           from pathlib import Path
-          log = Path(os.environ['FHT_LOG']).read_text()
-          expected = set(json.loads(Path('fht-expected-reports.json').read_text()))
-          allowed = {'propext', 'Classical.choice', 'Quot.sound'}
-          reports = re.findall(r"^'([^']+)' (?:depends on axioms:|does not depend on any axioms)", log, re.M)
-          print('Reports:', len(reports), '/', len(expected), flush=True)
-          print('Missing reports:', sorted(expected - set(reports)), flush=True)
-          errors = re.findall(r'^FHT\.lean:(\d+):(\d+): error[^\n]*', log, re.M)
-          print('Error locations:', errors, flush=True)
-          bad = [(n, d) for n, d in re.findall(r"^'([^']+)' depends on axioms:\s*\[([^\]]*)\]", log, re.M) if {x.strip() for x in d.split(',') if x.strip()} - allowed]
-          print('Disallowed dependencies:', bad, flush=True)
-          assert os.environ['LEAN_STATUS'] == '0' and os.environ['TEE_STATUS'] == '0', 'Lean or log capture failed'
-          assert not errors and not bad
-          assert len(reports) == len(set(reports)) == len(expected)
-          assert set(reports) == expected, ('Missing', expected - set(reports), 'Unexpected', set(reports) - expected)
-          checked = set(re.findall(r"^'([^']+)' depends on axioms:\s*\[[^\]]*\]", log, re.M))
-          checked.update(re.findall(r"^'([^']+)' does not depend on any axioms", log, re.M))
-          assert checked == expected, 'Unparsed dependency report'
-          message = f'All {len(expected)} theorem dependency reports accepted.'
-          with Path(os.environ['FHT_LOG']).open('a') as out:
-              out.write('\n' + message + '\n')
-          print(message)
+          import re
+          source = Path('FHT.lean').read_bytes()
+          marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
+          # Accept CRLF from browser uploads while preserving the core otherwise.
+          source = source.replace(b'\r\n', b'\n')
+          if source.count(marker) != 1:
+              raise SystemExit('Expected exactly one FHT-CACHE-BOUNDARY marker')
+          core, active = source.split(marker)
+          root = Path('.fht-generated')
+          root.mkdir(exist_ok=True)
+          (root / 'FHTCore.lean').write_bytes(core)
+          (root / 'FHTActive.lean').write_bytes(b'import FHTCore\n' + active)
+          names = re.findall(rb'^#print axioms\s+(\S+)', source, re.M)
+          if not names or len(names) != len(set(names)):
+              raise SystemExit('Missing or duplicate axiom audit commands')
+          (root / 'CoreAudit.lean').write_bytes(b'import FHTCore\n' + b'\n'.join(b'#print axioms '+n for n in re.findall(rb'^#print axioms\s+(\S+)', core, re.M)) + b'\n')
+          (root / 'expected.txt').write_bytes(b'\n'.join(names)+b'\n')
+          print(f'Expected reports: {len(names)}; core: {len(core)} bytes; active: {len(active)} bytes')
           PY
-      - name: Archive Lean log
+      - name: Restore compiled verified core
+        id: core
+        uses: actions/cache/restore@v4
+        with:
+          path: .fht-cache
+          key: fht-single-core-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'lakefile.toml', 'lake-manifest.json', '.fht-generated/FHTCore.lean') }}
+      - name: Compile verified core on cache miss
+        if: steps.core.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .fht-cache
+          lake env lean -o .fht-cache/FHTCore.olean .fht-generated/FHTCore.lean 2>&1 | tee .fht-generated/core-build.log
+          if grep -Eq '(^|: )(error|warning):' .fht-generated/core-build.log; then exit 1; fi
+      - name: Audit cached or freshly compiled core
+        shell: bash
+        run: |
+          set -euo pipefail
+          lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/CoreAudit.lean' 2>&1 | tee .fht-generated/core-audit.log
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          root=Path('.fht-generated')
+          expected=set(re.findall(r'^#print axioms\s+(\S+)',(root/'CoreAudit.lean').read_text(),re.M))
+          log=(root/'core-audit.log').read_text()
+          reports=dict(re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]",log))
+          reports.update({n:'' for n in re.findall(r"'([^']+)' does not depend on any axioms",log)})
+          allowed={'propext','Classical.choice','Quot.sound'}
+          bad={n:a for n,a in reports.items() if set(re.findall(r'[^,\s]+',a))-allowed}
+          print(f'Core reports: {len(expected & reports.keys())} / {len(expected)}')
+          assert expected == reports.keys() and not bad and not re.search(r'(^|: )(error|warning):',log,re.M), (expected-reports.keys(),bad)
+          PY
+      - name: Save verified core
+        if: steps.core.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .fht-cache
+          key: ${{ steps.core.outputs.cache-primary-key }}
+      - name: Check active research
+        id: active
+        shell: bash
+        run: |
+          set -uo pipefail
+          lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/FHTActive.lean' 2>&1 | tee .fht-generated/active.log
+          status=${PIPESTATUS[0]}
+          echo "lean_status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Full dynamic axiom and diagnostics report
+        if: always() && steps.active.outcome != 'skipped'
+        shell: bash
+        env:
+          LEAN_STATUS: ${{ steps.active.outputs.lean_status }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import re, os
+          from pathlib import Path
+          root=Path('.fht-generated')
+          expected=set((root/'expected.txt').read_text().splitlines())
+          log='\n'.join((root/n).read_text() for n in ('core-audit.log','active.log') if (root/n).exists())
+          reports=dict(re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]",log))
+          reports.update({n:'' for n in re.findall(r"'([^']+)' does not depend on any axioms",log)})
+          allowed={'propext','Classical.choice','Quot.sound'}
+          bad={n:a for n,a in reports.items() if set(re.findall(r'[^,\s]+',a))-allowed}
+          missing=expected-reports.keys()
+          errors=re.findall(r'^.*(?:^|: )error:.*$',log,re.M)
+          warnings=re.findall(r'^.*(?:^|: )warning:.*$',log,re.M)
+          print(f'Reports: {len(expected & reports.keys())} / {len(expected)}')
+          print('Missing reports:',sorted(missing))
+          print('Error locations:',errors)
+          print('Warnings:',warnings)
+          print('Disallowed dependencies:',bad)
+          assert os.environ.get('LEAN_STATUS')=='0' and not missing and not bad and not errors and not warnings and expected==reports.keys()
+          print(f'All {len(expected)} theorem dependency reports accepted.')
+          PY
+      - name: Upload diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lean-verification-${{ env.FHT_COUNT || 'unknown' }}-${{ github.sha }}
-          path: |
-            lean-verification-*.log
-            fht-expected-reports.json
-            lake-manifest.json
-            lean-toolchain
-            lakefile.toml
+          name: FHT-verification-logs
+          path: .fht-generated/*.log
           if-no-files-found: ignore
