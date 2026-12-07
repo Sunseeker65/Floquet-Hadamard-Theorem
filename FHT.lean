@@ -25797,3 +25797,605 @@ theorem lift_period_injective (θ : Shift) (l : ℝ) (hl : 0 < l) (g h : Geometr
 #print axioms FHTN11D.lift_period_injective
 
 end FHTN11D
+
+/- N11E: genuine locally finite periodization of arbitrary compact cover tests.
+   The classical LF comparison is not replaced by a quotient topology. -/
+namespace FHTN11E
+open MeasureTheory Filter Set Topology FHTNSpacetime
+open FHTNTorusLattice FHTNTorusFourier FHTNTorusCover FHTN4Position
+open FHTN7 FHTN11B FHTN11C FHTN11D
+open scoped Matrix.Norms.L2Operator ENNReal BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
+local instance : (volume : Measure PSpace).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := by
+    exact Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure Event) (volume : Measure Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure PSpace).HasTemperateGrowth :=
+  Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+theorem coordinate_left_bound (p : PSpace) (j : Fin 3) : |p.1.2 j| ≤ ‖p‖ := by
+  calc
+    |p.1.2 j| = ‖p.1.2 j‖ := (Real.norm_eq_abs _).symm
+    _ ≤ ‖p.1.2‖ := norm_le_pi_norm _ _
+    _ ≤ ‖p.1‖ := norm_snd_le _
+    _ ≤ ‖p‖ := norm_fst_le _
+
+theorem coordinate_right_bound (p : PSpace) (j : Fin 3) : |p.2.2 j| ≤ ‖p‖ := by
+  calc
+    |p.2.2 j| = ‖p.2.2 j‖ := (Real.norm_eq_abs _).symm
+    _ ≤ ‖p.2.2‖ := norm_le_pi_norm _ _
+    _ ≤ ‖p.2‖ := norm_snd_le _
+    _ ≤ ‖p‖ := norm_snd_le _
+
+theorem shift_add (l : ℝ) (a b : Deck) : shiftVector l (a+b) = shiftVector l a + shiftVector l b := by
+  unfold shiftVector deckVector
+  rw [← scale_add]
+  congr 1
+  apply Prod.ext <;> apply Prod.ext <;> simp [lattice,Pi.add_apply]
+
+theorem shift_normalize (l : ℝ) (hl : 0 < l) (p : PSpace) (n : Deck) :
+    FHTN11B.normalize l (p + shiftVector l n) =
+      FHTN11B.normalize l p + ((0,lattice n.1),(0,lattice n.2)) := by
+  rw [normalize_add]
+  change _ + FHTN11B.normalize l (scale l _) = _
+  rw [normalize_scale l hl]
+
+-- All nonzero values of a compact test have a uniformly bounded normalized lift.
+theorem compact_normalized_bound (l : ℝ) (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ p : PSpace, f p ≠ 0 → ‖FHTN11B.normalize l p‖ ≤ C := by
+  obtain ⟨C,hC⟩ := (show IsCompact (tsupport (f : PSpace → ℂ)) from hf).exists_bound_of_continuousOn (normalize_continuous l).continuousOn
+  refine ⟨max C 0,le_max_right _ _,?_⟩
+  intro p hp
+  exact (hC p (subset_closure hp)).trans (le_max_left _ _)
+
+def latticeBox (N : ℤ) : Finset Deck :=
+  Finset.Icc ((fun _ => -N),(fun _ => -N)) ((fun _ => N),(fun _ => N))
+
+theorem mem_latticeBox (N : ℤ) (n : Deck) : n ∈ latticeBox N ↔
+    (∀ j : Fin 3, -N ≤ n.1 j ∧ n.1 j ≤ N) ∧
+    (∀ j : Fin 3, -N ≤ n.2 j ∧ n.2 j ≤ N) := by
+  rw [latticeBox,Finset.mem_Icc]
+  constructor
+  · intro h
+    exact ⟨fun j => ⟨h.1.1 j,h.2.1 j⟩,fun j => ⟨h.1.2 j,h.2.2 j⟩⟩
+  · intro h
+    exact ⟨⟨fun j => (h.1 j).1,fun j => (h.2 j).1⟩,⟨fun j => (h.1 j).2,fun j => (h.2 j).2⟩⟩
+
+theorem int_coordinate_bound (a : ℝ) (n N : ℤ) (C R : ℝ)
+    (ha : |a| ≤ R) (hb : |a+(n:ℝ)| ≤ C) (hN : C+R < (N:ℝ)) : -N ≤ n ∧ n ≤ N := by
+  have h1 := abs_le.mp ha
+  have h2 := abs_le.mp hb
+  have h3 : -(N:ℝ) ≤ (n:ℝ) := by linarith [h1.2,h2.1]
+  have h4 : (n:ℝ) ≤ (N:ℝ) := by linarith [h1.1,h2.2]
+  exact ⟨by exact_mod_cast h3,by exact_mod_cast h4⟩
+
+theorem compact_uniform_spatial_finite (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (R : ℝ) :
+    ∃ S : Finset Deck, ∀ p : PSpace,
+      (∀ j : Fin 3, |(FHTN11B.normalize l p).1.2 j| ≤ R) →
+      (∀ j : Fin 3, |(FHTN11B.normalize l p).2.2 j| ≤ R) →
+      ∀ n : Deck, n ∉ S → f (p + shiftVector l n) = 0 := by
+  obtain ⟨C,_,hC⟩ := compact_normalized_bound l f hf
+  obtain ⟨N,hN⟩ := exists_int_gt (C+R)
+  refine ⟨latticeBox N,?_⟩
+  intro p hp hq n hn
+  by_contra hval
+  apply hn
+  apply (mem_latticeBox N n).mpr
+  have hb := hC _ hval
+  rw [shift_normalize l hl] at hb
+  constructor
+  · intro j
+    have hh := (coordinate_left_bound (FHTN11B.normalize l p + ((0,lattice n.1),(0,lattice n.2))) j).trans hb
+    change |(FHTN11B.normalize l p).1.2 j + (n.1 j : ℝ)| ≤ C at hh
+    exact int_coordinate_bound _ _ _ C R (hp j) hh hN
+  · intro j
+    have hh := (coordinate_right_bound (FHTN11B.normalize l p + ((0,lattice n.1),(0,lattice n.2))) j).trans hb
+    change |(FHTN11B.normalize l p).2.2 j + (n.2 j : ℝ)| ≤ C at hh
+    exact int_coordinate_bound _ _ _ C R (hq j) hh hN
+
+def periodTerm (θ : Shift) (l : ℝ) (f : TestSpace) (p : PSpace) (n : Deck) : ℂ :=
+  f (p + shiftVector l n) * spinFactor θ l (p + shiftVector l n)
+
+def period (θ : Shift) (l : ℝ) (f : TestSpace) (p : PSpace) : ℂ := ∑' n : Deck, periodTerm θ l f p n
+
+theorem period_eq_finite (θ : Shift) (l : ℝ) (f : TestSpace) (p : PSpace) (S : Finset Deck)
+    (h : ∀ n : Deck, n ∉ S → f (p + shiftVector l n) = 0) :
+    period θ l f p = finitePeriod θ l S f p := by
+  unfold period finitePeriod
+  apply tsum_eq_sum
+  intro n hn
+  simp [periodTerm,h n hn]
+
+theorem period_locally_finite (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (p : PSpace) :
+    ∃ S : Finset Deck, ∀ᶠ x in 𝓝 p, period θ l f x = finitePeriod θ l S f x := by
+  let R := ‖FHTN11B.normalize l p‖ + 1
+  obtain ⟨S,hS⟩ := compact_uniform_spatial_finite l hl f hf R
+  refine ⟨S,?_⟩
+  have hc : Continuous (fun x : PSpace => ‖FHTN11B.normalize l x‖) := (normalize_continuous l).norm
+  have hn : ∀ᶠ x in 𝓝 p, ‖FHTN11B.normalize l x‖ < R :=
+    hc.continuousAt (gt_mem_nhds (by dsimp [R]; linarith))
+  filter_upwards [hn] with x hx
+  exact period_eq_finite θ l f x S (hS x
+    (fun j => (coordinate_left_bound _ j).trans hx.le)
+    (fun j => (coordinate_right_bound _ j).trans hx.le))
+
+theorem period_smooth (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (period θ l f) := by
+  rw [contDiff_iff_contDiffAt]
+  intro p
+  obtain ⟨S,hS⟩ := period_locally_finite θ l hl f hf p
+  exact (finite_period_smooth θ l S f).contDiffAt.congr_of_eventuallyEq hS.symm
+
+theorem period_deck (θ : Shift) (l : ℝ) (f : TestSpace) (p : PSpace) (a : Deck) :
+    period θ l f (p + shiftVector l a) = period θ l f p := by
+  unfold period
+  calc
+    _ = ∑' n : Deck, periodTerm θ l f p (a+n) := by
+      apply tsum_congr
+      intro n
+      simp only [periodTerm,shift_add,add_assoc]
+    _ = _ := (Equiv.addLeft a).tsum_eq _
+
+theorem period_section_finite (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    ∃ S : Finset Deck, ∀ x : QPair, ∀ n : Deck, n ∉ S →
+      f (sectionPoint l x + shiftVector l n) = 0 := by
+  obtain ⟨S,hS⟩ := compact_uniform_spatial_finite l hl f hf 1
+  refine ⟨S,?_⟩
+  intro x
+  apply hS
+  · intro j
+    rw [sectionPoint,normalize_scale l hl]
+    exact abs_le.mpr ⟨by linarith [(representative_box x.1.2).1 j],(representative_box x.1.2).2 j⟩
+  · intro j
+    rw [sectionPoint,normalize_scale l hl]
+    exact abs_le.mpr ⟨by linarith [(representative_box x.2.2).1 j],(representative_box x.2.2).2 j⟩
+
+theorem shift_preserves_time (l : ℝ) (p : PSpace) (n : Deck) :
+    (p + shiftVector l n).1.1 = p.1.1 ∧ (p + shiftVector l n).2.1 = p.2.1 := by
+  constructor <;> simp [shiftVector,deckVector,scale,coverPoint]
+
+theorem compact_time_bound (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    ∃ R : ℝ, 0 ≤ R ∧ ∀ p : PSpace, f p ≠ 0 → |p.1.1| ≤ R ∧ |p.2.1| ≤ R := by
+  obtain ⟨C,hC⟩ := (show IsCompact (tsupport (f : PSpace → ℂ)) from hf).exists_bound_of_continuousOn (continuous_id : Continuous (id : PSpace → PSpace)).continuousOn
+  refine ⟨max C 0,le_max_right _ _,?_⟩
+  intro p hp
+  have hb : ‖p‖ ≤ max C 0 := (hC p (subset_closure hp)).trans (le_max_left _ _)
+  exact ⟨(le_of_eq (Real.norm_eq_abs _).symm).trans ((norm_fst_le p.1).trans ((norm_fst_le p).trans hb)),
+    (le_of_eq (Real.norm_eq_abs _).symm).trans ((norm_fst_le p.2).trans ((norm_snd_le p).trans hb))⟩
+
+theorem period_time_support (θ : Shift) (l : ℝ) (f : TestSpace) (R : ℝ)
+    (hR : ∀ p : PSpace, f p ≠ 0 → |p.1.1| ≤ R ∧ |p.2.1| ≤ R) (p : PSpace)
+    (hp : period θ l f p ≠ 0) : |p.1.1| ≤ R ∧ |p.2.1| ≤ R := by
+  by_contra hn
+  apply hp
+  unfold period
+  have hz : ∀ n : Deck, periodTerm θ l f p n = 0 := by
+    intro n
+    have h : f (p + shiftVector l n) = 0 := by
+      by_contra hne
+      apply hn
+      have ht := hR _ hne
+      rwa [(shift_preserves_time l p n).1,(shift_preserves_time l p n).2] at ht
+    simp [periodTerm,h]
+  simp [hz]
+
+def periodGeometric (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) : GeometricTest l := by
+  let R := Classical.choose (compact_time_bound f hf)
+  have hR := Classical.choose_spec (compact_time_bound f hf)
+  exact ⟨period θ l f,period_smooth θ l hl f hf,period_deck θ l f,R,hR.1,fun p hp => period_time_support θ l f R hR.2 p hp⟩
+
+theorem period_geometric_apply (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (p : PSpace) :
+    (periodGeometric θ l hl f hf).value p = period θ l f p := rfl
+
+-- Enumerating the 64 binary shifts is an actual embedding, not a multiplicity assumption.
+theorem bitDeck_injective : Function.Injective bitDeck := by
+  intro a b h
+  have h0 := congrArg (fun n : Deck => n.1 (0 : Fin 3)) h
+  have h1 := congrArg (fun n : Deck => n.1 (1 : Fin 3)) h
+  have h2 := congrArg (fun n : Deck => n.1 (2 : Fin 3)) h
+  have h3 := congrArg (fun n : Deck => n.2 (0 : Fin 3)) h
+  have h4 := congrArg (fun n : Deck => n.2 (1 : Fin 3)) h
+  have h5 := congrArg (fun n : Deck => n.2 (2 : Fin 3)) h
+  simp [bitDeck] at h0 h1 h2 h3 h4 h5
+  exact Prod.ext (Fin.ext (by exact_mod_cast h0)) (Prod.ext (Fin.ext (by exact_mod_cast h1)) (Prod.ext (Fin.ext (by exact_mod_cast h2)) (Prod.ext (Fin.ext (by exact_mod_cast h3)) (Prod.ext (Fin.ext (by exact_mod_cast h4)) (Fin.ext (by exact_mod_cast h5))))))
+
+theorem bitDeck_range (n : Deck)
+    (hL : ∀ j : Fin 3, n.1 j = 0 ∨ n.1 j = 1)
+    (hR : ∀ j : Fin 3, n.2 j = 0 ∨ n.2 j = 1) : ∃ b : Bits, bitDeck b = n := by
+  let digit (k : ℤ) : Fin 2 := if k = 0 then 0 else 1
+  have hd (k : ℤ) (hk : k = 0 ∨ k = 1) : ((digit k).val : ℤ) = k := by
+    rcases hk with h | h <;> simp [digit,h]
+  refine ⟨(digit (n.1 0),digit (n.1 1),digit (n.1 2),digit (n.2 0),digit (n.2 1),digit (n.2 2)),?_⟩
+  apply Prod.ext
+  · funext j; fin_cases j <;> exact hd _ (hL _)
+  · funext j; fin_cases j <;> exact hd _ (hR _)
+
+theorem lift_period_section (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) (x : QPair) :
+    period θ l (liftTest θ l hl g) (sectionPoint l x) = g.value (sectionPoint l x) := by
+  classical
+  let e : Bits ↪ Deck := ⟨bitDeck,bitDeck_injective⟩
+  let S : Finset Deck := Finset.univ.map e
+  have hS : ∀ n : Deck, n ∉ S → liftTest θ l hl g (sectionPoint l x + shiftVector l n) = 0 := by
+    intro n hn
+    apply lift_outside_binary θ l hl g x n
+    by_contra h
+    have hL : ∀ j : Fin 3, n.1 j = 0 ∨ n.1 j = 1 := by
+      intro j
+      by_cases hz : n.1 j = 0
+      · exact Or.inl hz
+      · right
+        by_contra ho
+        exact h (Or.inl ⟨j,hz,ho⟩)
+    have hR : ∀ j : Fin 3, n.2 j = 0 ∨ n.2 j = 1 := by
+      intro j
+      by_cases hz : n.2 j = 0
+      · exact Or.inl hz
+      · right
+        by_contra ho
+        exact h (Or.inr ⟨j,hz,ho⟩)
+    obtain ⟨b,hb⟩ := bitDeck_range n hL hR
+    apply hn
+    exact Finset.mem_map.mpr ⟨b,Finset.mem_univ _,hb⟩
+  rw [period_eq_finite θ l _ _ S hS]
+  change (∑ n ∈ Finset.univ.map e, periodTerm θ l (liftTest θ l hl g) (sectionPoint l x) n) = _
+  rw [Finset.sum_map]
+  exact binary_period_lift θ l hl g x
+
+theorem lift_period_global (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) :
+    period θ l (liftTest θ l hl g) = g.value := by
+  funext p
+  obtain ⟨n,hn⟩ := fiber_lattice l hl p
+  conv_lhs => rw [hn,period_deck,lift_period_section θ l hl]
+  exact (congrArg g.value hn).trans (g.periodic _ _) |>.symm
+
+theorem period_surjective_on_values (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) :
+    ∃ f : TestSpace, HasCompactSupport (f : PSpace → ℂ) ∧ period θ l f = g.value :=
+  ⟨liftTest θ l hl g,lift_test_compact θ l hl g,lift_period_global θ l hl g⟩
+
+
+-- Periodization is linear on compactly supported cover tests.  A common
+-- finite support set at each point is obtained from compactness, not assumed.
+theorem period_add (θ : Shift) (l : ℝ) (hl : 0 < l) (f g : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (hg : HasCompactSupport (g : PSpace → ℂ)) :
+    period θ l (f+g) = fun p => period θ l f p + period θ l g p := by
+  classical
+  funext p
+  obtain ⟨S,hS⟩ := compact_uniform_spatial_finite l hl f hf ‖FHTN11B.normalize l p‖
+  obtain ⟨T,hT⟩ := compact_uniform_spatial_finite l hl g hg ‖FHTN11B.normalize l p‖
+  have hs : ∀ n : Deck, n ∉ S ∪ T → f (p + shiftVector l n) = 0 := by
+    intro n hn
+    exact hS p (coordinate_left_bound _) (coordinate_right_bound _) n (fun h => hn (Finset.mem_union_left _ h))
+  have ht : ∀ n : Deck, n ∉ S ∪ T → g (p + shiftVector l n) = 0 := by
+    intro n hn
+    exact hT p (coordinate_left_bound _) (coordinate_right_bound _) n (fun h => hn (Finset.mem_union_right _ h))
+  have hst : ∀ n : Deck, n ∉ S ∪ T → (f+g) (p + shiftVector l n) = 0 := by
+    intro n hn
+    change f (p + shiftVector l n) + g (p + shiftVector l n) = 0
+    rw [hs n hn,ht n hn,add_zero]
+  rw [period_eq_finite θ l _ p _ hst,period_eq_finite θ l _ p _ hs,period_eq_finite θ l _ p _ ht]
+  exact finite_period_add θ l _ f g p
+
+theorem period_smul (θ : Shift) (l : ℝ) (hl : 0 < l) (c : ℂ) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    period θ l (c • f) = fun p => c * period θ l f p := by
+  funext p
+  obtain ⟨S,hS⟩ := compact_uniform_spatial_finite l hl f hf ‖FHTN11B.normalize l p‖
+  have hs := hS p (coordinate_left_bound _) (coordinate_right_bound _)
+  have ht : ∀ n : Deck, n ∉ S → (c • f) (p + shiftVector l n) = 0 := by
+    intro n hn
+    change c * f (p + shiftVector l n) = 0
+    rw [hs n hn,mul_zero]
+  rw [period_eq_finite θ l _ p _ ht,period_eq_finite θ l _ p _ hs]
+  exact finite_period_smul θ l S c f p
+
+theorem period_zero (θ : Shift) (l : ℝ) : period θ l (0 : TestSpace) = 0 := by
+  funext p
+  simp [period,periodTerm]
+
+theorem period_fundamental_finite (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    ∃ S : Finset Deck, ∀ p ∈ cell l 0, ∀ n : Deck, n ∉ S → f (p+shiftVector l n) = 0 := by
+  obtain ⟨S,hS⟩ := period_section_finite θ l hl f hf
+  refine ⟨S,?_⟩
+  intro p hp n hn
+  have he : p = sectionPoint l (base l p) := by
+    have h : p = sectionPoint l (base l p) + shiftVector l 0 := hp
+    simpa only [shift_zero,add_zero] using h
+  calc
+    f (p+shiftVector l n) = f (sectionPoint l (base l p)+shiftVector l n) := congrArg (fun r : PSpace => f r) (congrArg (fun r : PSpace => r + shiftVector l n) he)
+    _ = 0 := hS _ n hn
+
+theorem base_shift (l : ℝ) (hl : 0 < l) (p : PSpace) (n : Deck) :
+    base l (p+shiftVector l n) = base l p := by
+  rw [base_add,shift_base l hl,add_zero]
+
+theorem translated_probe_term (θ : Shift) (l : ℝ) (hl : 0 < l) (B : Probe) (f : TestSpace)
+    (p : PSpace) (n : Deck) :
+    f (p+shiftVector l n) • probeLift θ l B (p+shiftVector l n) =
+      periodTerm θ l f p n • B.value (base l p) := by
+  rw [probeLift,base_shift l hl,smul_smul]
+  rfl
+
+theorem translated_probe_integrable (θ : Shift) (l : ℝ) (hl : 0 < l) (B : Probe) (f : TestSpace) (n : Deck) :
+    Integrable (fun p => periodTerm θ l f p n • B.value (base l p)) volume := by
+  have h := (probe_integrable θ l B f).comp_add_right (shiftVector l n)
+  apply h.congr
+  exact Eventually.of_forall fun p => translated_probe_term θ l hl B f p n
+
+theorem period_pair_fundamental (θ : Shift) (l : ℝ) (hl : 0 < l) (B : Probe) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    probeFunctional θ l B f = ∫ p in cell l 0, period θ l f p • B.value (base l p) := by
+  classical
+  obtain ⟨S,hS⟩ := period_fundamental_finite θ l hl f hf
+  rw [probe_apply,fundamental_integral_tsum l hl _ (probe_integrable θ l B f)]
+  have he : (fun n : Deck => ∫ p in cell l 0, (fun p => f p • probeLift θ l B p) (p+shiftVector l n)) =
+      fun n : Deck => ∫ p in cell l 0, periodTerm θ l f p n • B.value (base l p) := by
+    funext n
+    apply integral_congr_ae
+    exact Eventually.of_forall fun p => translated_probe_term θ l hl B f p n
+  rw [he,tsum_eq_sum (s := S)]
+  · rw [← integral_finsetSum S (fun n _ => (translated_probe_integrable θ l hl B f n).integrableOn)]
+    apply integral_congr_ae
+    filter_upwards [ae_restrict_mem (μ := (volume : Measure PSpace)) (cell_measurable l 0)] with p hp
+    rw [period_eq_finite θ l f p S (hS p hp)]
+    change (∑ n ∈ S, periodTerm θ l f p n • B.value (base l p)) = _
+    rw [← Finset.sum_smul]
+    rfl
+  · intro n hn
+    calc
+      _ = ∫ p in cell l 0, (0 : Matrix4) := by
+        apply integral_congr_ae
+        filter_upwards [ae_restrict_mem (μ := (volume : Measure PSpace)) (cell_measurable l 0)] with p hp
+        simp [periodTerm,hS p hp n hn]
+      _ = 0 := by simp
+
+theorem period_zero_imp_null (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (h : period θ l f = 0) : f ∈ nullTests θ l := by
+  apply (null_iff θ l f).mpr
+  intro B
+  rw [period_pair_fundamental θ l hl B f hf,h]
+  simp
+
+-- The uniform finite reduction also supplies an integrable density on each
+-- fundamental cell, independently of a selected state.
+theorem period_pair_integrable_fundamental (θ : Shift) (l : ℝ) (hl : 0 < l) (B : Probe) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    IntegrableOn (fun p => period θ l f p • B.value (base l p)) (cell l 0) volume := by
+  obtain ⟨S,hS⟩ := period_fundamental_finite θ l hl f hf
+  have hi : Integrable (fun p => ∑ n ∈ S, periodTerm θ l f p n • B.value (base l p))
+      (volume.restrict (cell l 0)) := integrable_finsetSum S (fun n _ => (translated_probe_integrable θ l hl B f n).integrableOn)
+  apply hi.congr
+  filter_upwards [ae_restrict_mem (μ := (volume : Measure PSpace)) (cell_measurable l 0)] with p hp
+  change (∑ n ∈ S, periodTerm θ l f p n • B.value (base l p)) = _
+  rw [← Finset.sum_smul,period_eq_finite θ l f p S (hS p hp)]
+  rfl
+
+-- Boundedness of the periodized test follows from the finite reduction on the
+-- section and the zeroth Schwartz seminorm.
+theorem period_section_bound (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ x : QPair, ‖period θ l f (sectionPoint l x)‖ ≤ C := by
+  obtain ⟨S,hS⟩ := period_section_finite θ l hl f hf
+  let c := max (SchwartzMap.seminorm ℂ 0 0 f) 0
+  refine ⟨∑ _n ∈ S, c,Finset.sum_nonneg (fun _ _ => le_max_right _ _),?_⟩
+  intro x
+  rw [period_eq_finite θ l f _ S (hS x)]
+  unfold finitePeriod
+  apply (norm_sum_le _ _).trans
+  apply Finset.sum_le_sum
+  intro n hn
+  rw [norm_mul,spin_norm,mul_one]
+  exact (show ‖f (sectionPoint l x + shiftVector l n)‖ ≤ SchwartzMap.seminorm ℂ 0 0 f by
+    simpa using SchwartzMap.norm_pow_mul_le_seminorm ℂ f 0 (sectionPoint l x + shiftVector l n)).trans (le_max_left _ _)
+
+-- A bounded conjugate probe separates nonzero periodized tests.
+def conjugateProbe (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) : Probe := by
+  let C := Classical.choose (period_section_bound θ l hl f hf)
+  have hC := Classical.choose_spec (period_section_bound θ l hl f hf)
+  refine ⟨fun x => (starRingEnd ℂ) (period θ l f (sectionPoint l x)) • (1 : Matrix4),?_,
+    C * ‖(1 : Matrix4)‖,mul_nonneg hC.1 (norm_nonneg _),?_⟩
+  · exact (Complex.continuous_conj.measurable.comp ((period_smooth θ l hl f hf).continuous.measurable.comp (section_measurable l))).smul measurable_const
+  · intro x
+    rw [norm_smul,Complex.norm_conj]
+    exact mul_le_mul_of_nonneg_right (hC.2 x) (norm_nonneg _)
+
+theorem period_section_value (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace) (p : PSpace) :
+    period θ l f (sectionPoint l (base l p)) = period θ l f p := by
+  obtain ⟨n,hn⟩ := fiber_lattice l hl p
+  calc
+    _ = period θ l f (sectionPoint l (base l p) + shiftVector l n) := (period_deck θ l f _ n).symm
+    _ = _ := congrArg (period θ l f) hn.symm
+
+theorem conjugate_probe_density (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (p : PSpace) :
+    Complex.reCLM (FHTN7Closure.entryCLM 0 0
+      (period θ l f p • (conjugateProbe θ l hl f hf).value (base l p))) = ‖period θ l f p‖ ^ 2 := by
+  change Complex.reCLM (FHTN7Closure.entryCLM 0 0
+    (period θ l f p • ((starRingEnd ℂ) (period θ l f (sectionPoint l (base l p))) • (1 : Matrix4)))) = _
+  rw [period_section_value θ l hl,smul_smul]
+  simp only [FHTN7Closure.entryCLM_apply,Matrix.smul_apply,Matrix.one_apply_eq,smul_eq_mul,mul_one]
+  rw [Complex.mul_conj,Complex.reCLM_apply,Complex.ofReal_re,Complex.normSq_eq_norm_sq]
+
+-- Local finiteness on every translated fundamental domain.
+theorem period_cell_finite (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (a : Deck) :
+    ∃ S : Finset Deck, ∀ p ∈ cell l a, ∀ n : Deck, n ∉ S → f (p+shiftVector l n) = 0 := by
+  classical
+  obtain ⟨S,hS⟩ := period_section_finite θ l hl f hf
+  refine ⟨S.image (fun n => n-a),?_⟩
+  intro p hp n hn
+  have he : p = sectionPoint l (base l p) + shiftVector l a := hp
+  have hnot : a+n ∉ S := by
+    intro hh
+    apply hn
+    exact Finset.mem_image.mpr ⟨a+n,hh,by abel⟩
+  calc
+    f (p+shiftVector l n) = f ((sectionPoint l (base l p)+shiftVector l a)+shiftVector l n) := congrArg (fun r : PSpace => f r) (congrArg (fun r : PSpace => r + shiftVector l n) he)
+    _ = f (sectionPoint l (base l p)+shiftVector l (a+n)) := by rw [shift_add,add_assoc]
+    _ = 0 := hS _ _ hnot
+
+theorem period_pair_integrable_cell (θ : Shift) (l : ℝ) (hl : 0 < l) (B : Probe) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (a : Deck) :
+    IntegrableOn (fun p => period θ l f p • B.value (base l p)) (cell l a) volume := by
+  obtain ⟨S,hS⟩ := period_cell_finite θ l hl f hf a
+  have hi : Integrable (fun p => ∑ n ∈ S, periodTerm θ l f p n • B.value (base l p))
+      (volume.restrict (cell l a)) := integrable_finsetSum S (fun n _ => (translated_probe_integrable θ l hl B f n).integrableOn)
+  apply hi.congr
+  filter_upwards [ae_restrict_mem (μ := (volume : Measure PSpace)) (cell_measurable l a)] with p hp
+  change (∑ n ∈ S, periodTerm θ l f p n • B.value (base l p)) = _
+  rw [← Finset.sum_smul,period_eq_finite θ l f p S (hS p hp)]
+  rfl
+
+theorem period_norm_sq_integrable_cell (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (a : Deck) :
+    IntegrableOn (fun p => ‖period θ l f p‖ ^ 2) (cell l a) volume := by
+  let B := conjugateProbe θ l hl f hf
+  have hi := period_pair_integrable_cell θ l hl B f hf a
+  have he := (FHTN7Closure.entryCLM 0 0).integrable_comp hi
+  have hr := Complex.reCLM.integrable_comp he
+  apply hr.congr
+  exact Eventually.of_forall (conjugate_probe_density θ l hl f hf)
+
+theorem null_period_norm_integral (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (hn : f ∈ nullTests θ l) :
+    (∫ p in cell l 0, ‖period θ l f p‖ ^ 2) = 0 := by
+  let B := conjugateProbe θ l hl f hf
+  have h := probe_annihilates θ l B f hn
+  rw [period_pair_fundamental θ l hl B f hf] at h
+  have hi := period_pair_integrable_cell θ l hl B f hf 0
+  have he := (FHTN7Closure.entryCLM 0 0).integrable_comp hi
+  have hx := congrArg (FHTN7Closure.entryCLM 0 0) h
+  rw [← (FHTN7Closure.entryCLM 0 0).integral_comp_comm hi,map_zero] at hx
+  have hr := congrArg Complex.reCLM hx
+  rw [← Complex.reCLM.integral_comp_comm he,map_zero] at hr
+  calc
+    _ = ∫ p in cell l 0, Complex.reCLM (FHTN7Closure.entryCLM 0 0
+        (period θ l f p • B.value (base l p))) := by
+          apply integral_congr_ae
+          exact Eventually.of_forall fun p => (conjugate_probe_density θ l hl f hf p).symm
+    _ = 0 := hr
+
+theorem null_period_ae_zero_cell (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (hn : f ∈ nullTests θ l) (a : Deck) :
+    period θ l f =ᵐ[(volume : Measure PSpace).restrict (cell l a)] 0 := by
+  have hz : (∫ p in cell l a, ‖period θ l f p‖ ^ 2) = 0 := by
+    rw [cell_integral_translate l hl _ a]
+    calc
+      _ = ∫ p in cell l 0, ‖period θ l f p‖ ^ 2 := by
+        apply integral_congr_ae
+        exact Eventually.of_forall fun p => by simp only [period_deck θ l f p a]
+      _ = 0 := null_period_norm_integral θ l hl f hf hn
+  have h := (integral_eq_zero_iff_of_nonneg_ae
+    (Eventually.of_forall fun p : PSpace => sq_nonneg ‖period θ l f p‖)
+    (period_norm_sq_integrable_cell θ l hl f hf a)).mp hz
+  filter_upwards [h] with p hp
+  change ‖period θ l f p‖ ^ 2 = 0 at hp
+  exact norm_eq_zero.mp (by nlinarith [norm_nonneg (period θ l f p)])
+
+theorem null_imp_period_zero (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (hn : f ∈ nullTests θ l) : period θ l f = 0 := by
+  have h := (ae_eq_restrict_iUnion_iff (μ := (volume : Measure PSpace)) (cell l) (period θ l f) 0).mpr
+    (null_period_ae_zero_cell θ l hl f hf hn)
+  rw [cell_cover l hl,Measure.restrict_univ] at h
+  exact Measure.eq_of_ae_eq h (period_smooth θ l hl f hf).continuous continuous_const
+
+theorem period_kernel_iff (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) : period θ l f = 0 ↔ f ∈ nullTests θ l :=
+  ⟨period_zero_imp_null θ l hl f hf,null_imp_period_zero θ l hl f hf⟩
+
+theorem period_sub (θ : Shift) (l : ℝ) (hl : 0 < l) (f g : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (hg : HasCompactSupport (g : PSpace → ℂ)) :
+    period θ l (f-g) = period θ l f - period θ l g := by
+  have hneg : HasCompactSupport ((-g : TestSpace) : PSpace → ℂ) := hg.neg
+  rw [sub_eq_add_neg,period_add θ l hl f (-g) hf hneg]
+  have h := period_smul θ l hl (-1) g hg
+  have he : (-1 : ℂ) • g = -g := neg_one_smul ℂ g
+  rw [he] at h
+  rw [h]
+  funext p
+  change period θ l f p + -1 * period θ l g p = period θ l f p - period θ l g p
+  ring
+
+theorem compact_period_eq_iff_project (θ : Shift) (l : ℝ) (hl : 0 < l) (f g : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) (hg : HasCompactSupport (g : PSpace → ℂ)) :
+    period θ l f = period θ l g ↔ project θ l f = project θ l g := by
+  have hs : HasCompactSupport ((f-g : TestSpace) : PSpace → ℂ) := hf.sub hg
+  rw [← sub_eq_zero,← period_sub θ l hl f g hf hg,period_kernel_iff θ l hl _ hs]
+  rw [← sub_eq_zero,← map_sub,project_zero_iff]
+  exact null_iff θ l _
+
+-- The canonical compact lift preserves the quotient class of every compact
+-- cover test, not just the specially constructed 64-cell lift.
+theorem lift_period_project (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
+    (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    project θ l (liftTest θ l hl (periodGeometric θ l hl f hf)) = project θ l f := by
+  apply (compact_period_eq_iff_project θ l hl _ f (lift_test_compact θ l hl _) hf).mp
+  exact lift_period_global θ l hl _
+
+-- Distributional identification on the entire compact geometric test image.
+theorem compact_distribution_identification (θ : Shift) (l : ℝ) (hl : 0 < l)
+    (W : QTest θ l →L[ℂ] Matrix4) (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    W (project θ l (liftTest θ l hl (periodGeometric θ l hl f hf))) = W (project θ l f) := by
+  rw [lift_period_project θ l hl f hf]
+
+#print axioms FHTN11E.coordinate_left_bound
+#print axioms FHTN11E.coordinate_right_bound
+#print axioms FHTN11E.shift_add
+#print axioms FHTN11E.shift_normalize
+#print axioms FHTN11E.compact_normalized_bound
+#print axioms FHTN11E.mem_latticeBox
+#print axioms FHTN11E.int_coordinate_bound
+#print axioms FHTN11E.compact_uniform_spatial_finite
+#print axioms FHTN11E.period_eq_finite
+#print axioms FHTN11E.period_locally_finite
+#print axioms FHTN11E.period_smooth
+#print axioms FHTN11E.period_deck
+#print axioms FHTN11E.period_section_finite
+#print axioms FHTN11E.shift_preserves_time
+#print axioms FHTN11E.compact_time_bound
+#print axioms FHTN11E.period_time_support
+#print axioms FHTN11E.period_geometric_apply
+#print axioms FHTN11E.bitDeck_injective
+#print axioms FHTN11E.bitDeck_range
+#print axioms FHTN11E.lift_period_section
+#print axioms FHTN11E.lift_period_global
+#print axioms FHTN11E.period_surjective_on_values
+#print axioms FHTN11E.period_add
+#print axioms FHTN11E.period_smul
+#print axioms FHTN11E.period_zero
+#print axioms FHTN11E.period_fundamental_finite
+#print axioms FHTN11E.base_shift
+#print axioms FHTN11E.translated_probe_term
+#print axioms FHTN11E.translated_probe_integrable
+#print axioms FHTN11E.period_pair_fundamental
+#print axioms FHTN11E.period_zero_imp_null
+#print axioms FHTN11E.period_pair_integrable_fundamental
+#print axioms FHTN11E.period_section_bound
+#print axioms FHTN11E.period_section_value
+#print axioms FHTN11E.conjugate_probe_density
+#print axioms FHTN11E.period_cell_finite
+#print axioms FHTN11E.period_pair_integrable_cell
+#print axioms FHTN11E.period_norm_sq_integrable_cell
+#print axioms FHTN11E.null_period_norm_integral
+#print axioms FHTN11E.null_period_ae_zero_cell
+#print axioms FHTN11E.null_imp_period_zero
+#print axioms FHTN11E.period_kernel_iff
+#print axioms FHTN11E.period_sub
+#print axioms FHTN11E.compact_period_eq_iff_project
+#print axioms FHTN11E.lift_period_project
+#print axioms FHTN11E.compact_distribution_identification
+
+end FHTN11E
