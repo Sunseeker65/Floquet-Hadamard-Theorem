@@ -25553,7 +25553,7 @@ structure GeometricTest (l : ℝ) where
 
 -- Opposite character in the dual test bundle.
 def inverseSpin (θ : Shift) (l : ℝ) (p : PSpace) : ℂ :=
-  twist θ (-((normalize l p).1.2-(normalize l p).2.2))
+  twist θ (-((FHTN11B.normalize l p).1.2-(FHTN11B.normalize l p).2.2))
 
 theorem inverse_spin_cancel (θ : Shift) (l : ℝ) (p : PSpace) :
     inverseSpin θ l p * spinFactor θ l p = 1 :=
@@ -25561,20 +25561,20 @@ theorem inverse_spin_cancel (θ : Shift) (l : ℝ) (p : PSpace) :
 
 theorem inverse_spin_smooth (θ : Shift) (l : ℝ) :
     ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (inverseSpin θ l) := by
-  unfold inverseSpin normalize
+  unfold inverseSpin FHTN11B.normalize
   exact (twist_smooth θ).comp (by fun_prop)
 
 theorem spin_smooth (θ : Shift) (l : ℝ) :
     ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (spinFactor θ l) := by
-  unfold spinFactor normalize
+  unfold spinFactor FHTN11B.normalize
   exact (twist_smooth θ).comp (by fun_prop)
 
 theorem normalize_smooth (l : ℝ) :
-    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (normalize l) := by
-  unfold normalize
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (FHTN11B.normalize l) := by
+  unfold FHTN11B.normalize
   fun_prop
 
-def window (l : ℝ) (p : PSpace) : ℝ := cutoff (normalize l p)
+def window (l : ℝ) (p : PSpace) : ℝ := cutoff (FHTN11B.normalize l p)
 
 theorem window_smooth (l : ℝ) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (window l) :=
   cutoff_smooth.comp (normalize_smooth l)
@@ -25626,15 +25626,15 @@ theorem lift_support (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) :
     Function.support (liftValue θ l g) ⊆ scale l '' supportBox g.radius := by
   intro p hp
   change liftValue θ l g p ≠ 0 at hp
-  have hw : cutoff (normalize l p) ≠ 0 := by
+  have hw : cutoff (FHTN11B.normalize l p) ≠ 0 := by
     intro h; apply hp; simp [liftValue,window,h]
   have hg : g.value p ≠ 0 := by
     intro h; apply hp; simp [liftValue,h]
   obtain ⟨hL,hR⟩ := cutoff_coordinates _ hw
   obtain ⟨htL,htR⟩ := g.time_support p hg
-  refine ⟨normalize l p,?_,scale_normalize l hl p⟩
-  change ((p.1.1 ∈ Icc (-g.radius) g.radius) ∧ (normalize l p).1.2 ∈ Icc (0 : Z) 2) ∧
-    ((p.2.1 ∈ Icc (-g.radius) g.radius) ∧ (normalize l p).2.2 ∈ Icc (0 : Z) 2)
+  refine ⟨FHTN11B.normalize l p,?_,scale_normalize l hl p⟩
+  change ((p.1.1 ∈ Icc (-g.radius) g.radius) ∧ (FHTN11B.normalize l p).1.2 ∈ Icc (0 : Z) 2) ∧
+    ((p.2.1 ∈ Icc (-g.radius) g.radius) ∧ (FHTN11B.normalize l p).2.2 ∈ Icc (0 : Z) 2)
   exact ⟨⟨abs_le.mp htL,⟨fun j => (hL j).1,fun j => (hL j).2⟩⟩,
     ⟨abs_le.mp htR,⟨fun j => (hR j).1,fun j => (hR j).2⟩⟩⟩
 
@@ -25642,7 +25642,7 @@ theorem lift_compact (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) :
     HasCompactSupport (liftValue θ l g) := by
   apply HasCompactSupport.of_support_subset_isCompact
     ((support_box_compact g.radius).image (scale_continuous l))
-  exact subset_trans (lift_support θ l hl g) subset_closure
+  exact lift_support θ l hl g
 
 def liftTest (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) : TestSpace :=
   (lift_compact θ l hl g).toSchwartzMap (lift_smooth θ l g)
@@ -25694,10 +25694,10 @@ def bitDeck (b : Bits) : Deck :=
    ![ (b.2.2.2.1.val : ℤ), (b.2.2.2.2.1.val : ℤ), (b.2.2.2.2.2.val : ℤ) ])
 
 theorem normalize_section_shift (l : ℝ) (hl : 0 < l) (x : QPair) (n : Deck) :
-    normalize l (sectionPoint l x + shiftVector l n) =
+    FHTN11B.normalize l (sectionPoint l x + shiftVector l n) =
       ((x.1.1,representative x.1.2 + lattice n.1),(x.2.1,representative x.2.2 + lattice n.2)) := by
   rw [normalize_add]
-  change normalize l (scale l _) + normalize l (scale l _) = _
+  change FHTN11B.normalize l (scale l _) + FHTN11B.normalize l (scale l _) = _
   rw [normalize_scale l hl,normalize_scale l hl]
   apply Prod.ext <;> apply Prod.ext <;> simp
 
@@ -25717,8 +25717,10 @@ theorem window_section_outside (l : ℝ) (hl : 0 < l) (x : QPair) (n : Deck)
   rcases h with ⟨j,h0,h1⟩ | ⟨j,h0,h1⟩
   · rw [Finset.prod_eq_zero (Finset.mem_univ j)
       (cell_cutoff_other _ ((representative_box x.1.2).1 j) ((representative_box x.1.2).2 j) _ h0 h1),zero_mul]
-  · rw [Finset.prod_eq_zero (Finset.mem_univ j)
-      (cell_cutoff_other _ ((representative_box x.2.2).1 j) ((representative_box x.2.2).2 j) _ h0 h1),mul_zero]
+  · have hz : (∏ k : Fin 3, cellCutoff (representative x.2.2 k + (n.2 k : ℝ))) = 0 :=
+      Finset.prod_eq_zero (Finset.mem_univ j)
+        (cell_cutoff_other _ ((representative_box x.2.2).1 j) ((representative_box x.2.2).2 j) _ h0 h1)
+    rw [hz,mul_zero]
 
 -- The following equality expands the finite tensor-product partition; it
 -- is not a postulated partition of unity.
@@ -25729,8 +25731,8 @@ theorem binary_window_sum (l : ℝ) (hl : 0 < l) (x : QPair) :
   calc
     _ = (∏ j : Fin 3, (cellCutoff (representative x.1.2 j) + cellCutoff (representative x.1.2 j+1))) *
         (∏ j : Fin 3, (cellCutoff (representative x.2.2 j) + cellCutoff (representative x.2.2 j+1))) := by
-      simp [Fintype.sum_prod_type,Fin.sum_univ_two,window_section_shift l hl,bitDeck,Fin.prod_univ_succ,Fin.prod_univ_zero]
-      <;> ring
+      simp [Fintype.sum_prod_type,Fin.sum_univ_two,window_section_shift l hl,bitDeck,Fin.prod_univ_succ]
+      ring
     _ = 1 := h
 
 def binaryPeriod (θ : Shift) (l : ℝ) (f : TestSpace) (x : QPair) : ℂ :=
