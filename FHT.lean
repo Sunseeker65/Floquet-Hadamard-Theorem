@@ -24318,6 +24318,7 @@ theorem mode_lift_scaled (θ : Shift) (l : ℝ) (hl : 0 < l) (A : Domain → Mat
   rw [sampleVector_phase,hsp,character_scaled θ l hl]
   unfold modeValue FHTNGeometry.pairProjection
   rw [← q_sub,smul_smul]
+  rfl
 
 
 #print axioms FHTN11B.mode_lift_scaled
@@ -24336,7 +24337,9 @@ theorem mode_probe_pair (θ : Shift) (l : ℝ) (hl : 0 < l) (A : Domain → Matr
     (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C) (m : Mode) (f : TestSpace) :
     probeFunctional θ l (modeProbe θ l A hA C hC hb m) f = plainPair A f (sampleVector θ l m) := by
   rw [probe_apply,plainPair]
-  exact integral_congr_ae (Eventually.of_forall fun p => by rw [mode_lift θ l hl])
+  apply integral_congr_ae
+  exact Eventually.of_forall fun p => congrArg (fun X : Matrix4 => f p • X)
+    (mode_lift θ l hl A hA C hC hb p m)
 
 
 #print axioms FHTN11B.mode_probe_pair
@@ -24500,7 +24503,6 @@ theorem quotient_distribution_series (A : Domain → Matrix4) (hA : Measurable A
   apply congrArg (fun x : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • x)
   apply tsum_congr
   intro m
-  change plainPair A f (sampleVector θ l m) = quotientProbe θ l (modeProbe θ l A hA C hC hb m) (project θ l f)
   unfold quotientProbe
   rw [descend_apply,mode_probe_pair θ l hl]
 
@@ -24707,7 +24709,17 @@ theorem spin_add (θ : Shift) (l : ℝ) (p v : PSpace) :
 #print axioms FHTN11B.spin_add
 
 def shiftProbe (l : ℝ) (v : PSpace) (B : Probe) : Probe :=
-  ⟨fun p => B.value (p+base l v), B.measurable_value.comp (measurable_id.add_const _),
+  ⟨fun p => B.value (p+base l v), B.measurable_value.comp (by
+    have hq : Measurable q := FHTNManifold.q_openQuotient.continuous.measurable
+    have ht (x : Torus) : Measurable (fun y : Torus => y+x) := by
+      have he : (fun y : Torus => y+x) = fun y => q (representative y + representative x) := by
+        funext y
+        rw [q_add, q_representative, q_representative]
+      rw [he]
+      exact hq.comp (representative_measurable.add measurable_const)
+    have he (x : BaseEvent) : Measurable (fun y : BaseEvent => y+x) := by
+      exact (measurable_fst.add measurable_const).prodMk ((ht x.2).comp measurable_snd)
+    exact ((he (base l v).1).comp measurable_fst).prodMk ((he (base l v).2).comp measurable_snd)),
     B.bound,B.nonnegative,fun p => B.norm_bound _⟩
 
 theorem probe_translate (θ : Shift) (l : ℝ) (v : PSpace) (B : Probe) (p : PSpace) :
@@ -24749,7 +24761,8 @@ theorem null_translation (θ : Shift) (l : ℝ) (f g : TestSpace) (hf : f ∈ nu
   rw [probe_apply]
   calc
     (∫ p, g p • probeLift θ l B p) = ∫ p, f (p+v) • probeLift θ l B p :=
-      integral_congr_ae (Eventually.of_forall fun p => by rw [hg])
+      integral_congr_ae (Eventually.of_forall fun p =>
+        congrArg (fun c : ℂ => c • probeLift θ l B p) (hg p))
     _ = 0 := null_translation_integral θ l f hf v B
 
 
@@ -24818,7 +24831,8 @@ theorem deck_test_equiv (θ : Shift) (l : ℝ) (hl : 0 < l) (a b : Mode) (f g : 
     _ = ∫ p, f p • probeLift θ l B p := by
       apply integral_congr_ae
       exact Eventually.of_forall fun p => by
-        rw [hg,deck_probe θ l hl,smul_smul]
+        change g (p+deckVector l a b) • probeLift θ l B (p+deckVector l a b) = f p • probeLift θ l B p
+        rw [hg p,deck_probe θ l hl,smul_smul]
         rw [show deckPhase θ (-a) (-b) * f p * deckPhase θ a b =
           (deckPhase θ (-a) (-b) * deckPhase θ a b) * f p by ring,
           deck_phase_inverse,one_mul]
@@ -24835,7 +24849,9 @@ theorem weighted_density_integrable (θ : Shift) (l : ℝ) (f : TestSpace) :
     Integrable (fun p => f p * spinFactor θ l p) volume := by
   apply (f.integrable (μ := (volume : Measure PSpace))).norm.mono'
     (f.continuous.measurable.mul (spin_measurable θ l)).aestronglyMeasurable
-  exact Eventually.of_forall fun p => by rw [norm_mul,spin_norm,mul_one]
+  exact Eventually.of_forall fun p => by
+    change ‖f p * spinFactor θ l p‖ ≤ ‖f p‖
+    rw [norm_mul,spin_norm,mul_one]
 
 
 #print axioms FHTN11B.weighted_density_integrable
@@ -24921,7 +24937,7 @@ theorem translated_decay (f : TestSpace) (N : ℕ) (C : ℝ)
     calc
       ‖p‖ = ‖(p+t • v)-t • v‖ := by rw [add_sub_cancel_right]
       _ ≤ ‖p+t • v‖+‖t • v‖ := norm_sub_le _ _
-      _ ≤ _ := add_le_add_left hsm _
+      _ ≤ _ := add_le_add le_rfl hsm
   have hrad : 1+‖p‖ ≤ (1+‖v‖)*(1+‖p+t • v‖) := by
     nlinarith [mul_nonneg (norm_nonneg v) (norm_nonneg (p+t • v))]
   apply (le_div_iff₀ (pow_pos (by positivity : 0 < 1+‖p‖) N)).2
@@ -24939,9 +24955,15 @@ theorem translated_decay (f : TestSpace) (N : ℕ) (C : ℝ)
 theorem translated_test_derivative (f : TestSpace) (p v : PSpace) (t : ℝ) :
     HasDerivAt (fun u : ℝ => f (p+u • v)) ((testD v f) (p+t • v)) t := by
   have ht : HasDerivAt (fun u : ℝ => p+u • v) v t := by
-    simpa only [zero_add,one_smul] using (hasDerivAt_const t p).add ((hasDerivAt_id t).smul_const v)
+    have hd := (hasDerivAt_const t p).add ((hasDerivAt_id t).smul_const v)
+    convert hd using 1
+    · rfl
+    · simp only [zero_add,one_smul]
   have hd := (f.hasFDerivAt (p+t • v)).comp_hasDerivAt t ht
-  simpa only [testD,LineDeriv.lineDerivOpCLM_apply,SchwartzMap.lineDerivOp_apply_eq_fderiv] using hd
+  have he : (testD v f) (p+t • v) = fderiv ℝ (f : PSpace → ℂ) (p+t • v) v := by
+    rw [testD,LineDeriv.lineDerivOpCLM_apply,SchwartzMap.lineDerivOp_apply_eq_fderiv]
+  rw [he]
+  exact hd
 
 
 #print axioms FHTN11B.translated_test_derivative
@@ -25044,6 +25066,7 @@ theorem probe_mass_test (θ : Shift) (l : ℝ) (B : Probe) (a : QPair → ℂ) (
   rw [probe_apply,probe_apply]
   apply integral_congr_ae
   exact Eventually.of_forall fun p => by
+    change (massTest f hf m hm) p • probeLift θ l B p = f p • probeLift θ l (multiplyProbe a ha C hC hb B) p
     rw [massTest_apply,hbase p]
     change (f p * a (base l p)) • (spinFactor θ l p • B.value (base l p)) =
       f p • (spinFactor θ l p • (a (base l p) • B.value (base l p)))
