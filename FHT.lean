@@ -25837,7 +25837,13 @@ theorem shift_add (l : ℝ) (a b : Deck) : shiftVector l (a+b) = shiftVector l a
   unfold shiftVector deckVector
   rw [← scale_add]
   congr 1
-  apply Prod.ext <;> apply Prod.ext <;> simp [lattice,Pi.add_apply]
+  apply Prod.ext <;> apply Prod.ext
+  · rfl
+  · funext j
+    exact Int.cast_add _ _
+  · rfl
+  · funext j
+    exact Int.cast_add _ _
 
 theorem shift_normalize (l : ℝ) (hl : 0 < l) (p : PSpace) (n : Deck) :
     FHTN11B.normalize l (p + shiftVector l n) =
@@ -25921,7 +25927,8 @@ theorem period_locally_finite (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace
   refine ⟨S,?_⟩
   have hc : Continuous (fun x : PSpace => ‖FHTN11B.normalize l x‖) := (normalize_continuous l).norm
   have hn : ∀ᶠ x in 𝓝 p, ‖FHTN11B.normalize l x‖ < R :=
-    hc.continuousAt (gt_mem_nhds (by dsimp [R]; linarith))
+    hc.continuousAt (gt_mem_nhds (show ‖FHTN11B.normalize l p‖ < R from
+      lt_add_of_pos_right _ zero_lt_one))
   filter_upwards [hn] with x hx
   exact period_eq_finite θ l f x S (hS x
     (fun j => (coordinate_left_bound _ j).trans hx.le)
@@ -25933,7 +25940,9 @@ theorem period_smooth (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace)
   rw [contDiff_iff_contDiffAt]
   intro p
   obtain ⟨S,hS⟩ := period_locally_finite θ l hl f hf p
-  exact (finite_period_smooth θ l S f).contDiffAt.congr_of_eventuallyEq hS.symm
+  have he : finitePeriod θ l S f =ᶠ[𝓝 p] period θ l f :=
+    hS.mono (fun _ hx => hx.symm)
+  exact (finite_period_smooth θ l S f).contDiffAt.congr_of_eventuallyEq he
 
 theorem period_deck (θ : Shift) (l : ℝ) (f : TestSpace) (p : PSpace) (a : Deck) :
     period θ l f (p + shiftVector l a) = period θ l f p := by
@@ -25955,10 +25964,14 @@ theorem period_section_finite (θ : Shift) (l : ℝ) (hl : 0 < l) (f : TestSpace
   apply hS
   · intro j
     rw [sectionPoint,normalize_scale l hl]
-    exact abs_le.mpr ⟨by linarith [(representative_box x.1.2).1 j],(representative_box x.1.2).2 j⟩
+    change |representative x.1.2 j| ≤ 1
+    exact abs_le.mpr ⟨(neg_nonpos.mpr zero_le_one).trans ((representative_box x.1.2).1 j),
+      (representative_box x.1.2).2 j⟩
   · intro j
     rw [sectionPoint,normalize_scale l hl]
-    exact abs_le.mpr ⟨by linarith [(representative_box x.2.2).1 j],(representative_box x.2.2).2 j⟩
+    change |representative x.2.2 j| ≤ 1
+    exact abs_le.mpr ⟨(neg_nonpos.mpr zero_le_one).trans ((representative_box x.2.2).1 j),
+      (representative_box x.2.2).2 j⟩
 
 theorem shift_preserves_time (l : ℝ) (p : PSpace) (n : Deck) :
     (p + shiftVector l n).1.1 = p.1.1 ∧ (p + shiftVector l n).2.1 = p.2.1 := by
@@ -26178,7 +26191,6 @@ theorem period_pair_integrable_fundamental (θ : Shift) (l : ℝ) (hl : 0 < l) (
       (volume.restrict (cell l 0)) := integrable_finsetSum S (fun n _ => (translated_probe_integrable θ l hl B f n).integrableOn)
   apply hi.congr
   filter_upwards [ae_restrict_mem (μ := (volume : Measure PSpace)) (cell_measurable l 0)] with p hp
-  change (∑ n ∈ S, periodTerm θ l f p n • B.value (base l p)) = _
   rw [← Finset.sum_smul,period_eq_finite θ l f p S (hS p hp)]
   rfl
 
@@ -26255,7 +26267,6 @@ theorem period_pair_integrable_cell (θ : Shift) (l : ℝ) (hl : 0 < l) (B : Pro
       (volume.restrict (cell l a)) := integrable_finsetSum S (fun n _ => (translated_probe_integrable θ l hl B f n).integrableOn)
   apply hi.congr
   filter_upwards [ae_restrict_mem (μ := (volume : Measure PSpace)) (cell_measurable l a)] with p hp
-  change (∑ n ∈ S, periodTerm θ l f p n • B.value (base l p)) = _
   rw [← Finset.sum_smul,period_eq_finite θ l f p S (hS p hp)]
   rfl
 
