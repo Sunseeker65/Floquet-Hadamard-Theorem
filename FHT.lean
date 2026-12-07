@@ -26890,3 +26890,766 @@ theorem geometric_distribution_stage_continuous (θ : Shift) (l : ℝ) (hl : 0 <
 #print axioms FHTN11F.geometric_distribution_stage_continuous
 
 end FHTN11F
+
+/-! N12A. Actual scalar microlocal realization of the already constructed
+    discrete spin two-point distributions. Coordinate change includes the
+    push-forward Haar density. No reference Hadamard equality is assumed in
+    the smooth-difference and wavefront-transfer results. -/
+namespace FHTN12A
+open MeasureTheory Filter Topology FHTN7 FHTN3Wavefront FHTN2Microlocal
+open FHTLCompletion FHTLSeries FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth FHTNTorusCover
+open scoped Matrix.Norms.L2Operator ENNReal BigOperators
+set_option maxHeartbeats 4000000
+set_option synthInstance.maxHeartbeats 400000
+
+abbrev E := EuclideanSpace ℝ (Fin (Module.finrank ℝ PSpace))
+
+def chart : PSpace ≃L[ℝ] E :=
+  (LinearEquiv.ofFinrankEq (R := ℝ) PSpace E (by simp)).toContinuousLinearEquiv
+
+local instance : (volume : Measure PSpace).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := by
+    exact Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure FHTNSpacetime.Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure FHTNSpacetime.Event) (volume : Measure FHTNSpacetime.Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+
+def chartMeasure (e : PSpace ≃L[ℝ] E) : Measure E := Measure.map e volume
+
+local instance chartHaar (e : PSpace ≃L[ℝ] E) : (chartMeasure e).IsAddHaarMeasure := by
+  unfold chartMeasure
+  exact e.isAddHaarMeasure_map volume
+
+def chartFactor (e : PSpace ≃L[ℝ] E) : NNReal := (chartMeasure e).addHaarScalarFactor volume
+
+theorem chart_measure_eq (e : PSpace ≃L[ℝ] E) : chartMeasure e = chartFactor e • volume :=
+  (chartMeasure e).isAddLeftInvariant_eq_smul volume
+
+theorem chart_integral (e : PSpace ≃L[ℝ] E) (a : E → ℂ) (ha : Continuous a) :
+    (∫ p, a (e p)) = (chartFactor e : ℝ) • ∫ q, a q := by
+  have h : (∫ q, a q ∂chartMeasure e) = ∫ p, a (e p) := by
+    unfold chartMeasure
+    exact integral_map e.continuous.aemeasurable ha.aestronglyMeasurable
+  rw [← h, chart_measure_eq, integral_smul_nnreal_measure]
+
+def pullTest (e : PSpace ≃L[ℝ] E) : SchwartzMap E ℂ →L[ℂ] TestSpace :=
+  SchwartzMap.compCLMOfContinuousLinearEquiv ℂ e
+
+theorem pull_test_apply (e : PSpace ≃L[ℝ] E) (f : SchwartzMap E ℂ) (p : PSpace) :
+    pullTest e f p = f (e p) := by
+  change (SchwartzMap.compCLMOfContinuousLinearEquiv ℂ e f : PSpace → ℂ) p = _
+  simp only [SchwartzMap.compCLMOfContinuousLinearEquiv_apply, Function.comp_apply]
+
+theorem pull_test_injective (e : PSpace ≃L[ℝ] E) : Function.Injective (pullTest e) := by
+  intro f g h
+  ext q
+  obtain ⟨p,rfl⟩ := e.surjective q
+  exact (pull_test_apply e f p).symm.trans ((congrArg (fun u : TestSpace => u p) h).trans (pull_test_apply e g p))
+
+def coordinateEntry (e : PSpace ≃L[ℝ] E) (W : TemperedDistribution PSpace Matrix4)
+    (i j : FHTNKernel.S) : TemperedDistribution E ℂ :=
+  (FHTN7Closure.entryCLM i j).comp (W.comp (pullTest e))
+
+theorem coordinate_entry_apply (e : PSpace ≃L[ℝ] E) (W : TemperedDistribution PSpace Matrix4)
+    (i j : FHTNKernel.S) (f : SchwartzMap E ℂ) :
+    coordinateEntry e W i j f = W (pullTest e f) i j := rfl
+
+theorem coordinate_entry_sub (e : PSpace ≃L[ℝ] E) (U V : TemperedDistribution PSpace Matrix4)
+    (i j : FHTNKernel.S) : coordinateEntry e (U-V) i j = coordinateEntry e U i j - coordinateEntry e V i j := by
+  ext f
+  simp only [coordinate_entry_apply, ContinuousLinearMap.sub_apply, Matrix.sub_apply]
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+variable (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+
+def coordinateChosen (e : PSpace ≃L[ℝ] E) (i j : FHTNKernel.S) : TemperedDistribution E ℂ :=
+  coordinateEntry e (FHTN11.chosen θ hθ l hl G) i j
+
+def coordinateReference (e : PSpace ≃L[ℝ] E) (i j : FHTNKernel.S) : TemperedDistribution E ℂ :=
+  coordinateEntry e (FHTN11.reference θ hθ l hl G) i j
+
+def coordinateKernel (e : PSpace ≃L[ℝ] E) (i j : FHTNKernel.S) (q : E) : ℂ :=
+  (chartFactor e : ℝ) • pairKernel G θ l i j (e.symm q)
+
+theorem coordinate_kernel_smooth (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
+    (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (coordinateKernel G θ l e i j) := by
+  exact contDiff_const.smul ((pairKernel_smooth G θ hθ l hl hR hM hT hp i j).comp e.symm.toContinuousLinearMap.contDiff)
+
+theorem coordinate_difference_integral (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
+    (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (i j : FHTNKernel.S)
+    (f : SchwartzMap E ℂ) :
+    coordinateChosen G θ hθ l hl e i j f - coordinateReference G θ hθ l hl e i j f =
+      ∫ q, f q * coordinateKernel G θ l e i j q := by
+  change (FHTN11.difference θ hθ l hl G (pullTest e f)) i j = _
+  rw [FHTN11.difference_entry θ hθ l hl G hR hM hT hp]
+  let a : E → ℂ := fun q => f q * pairKernel G θ l i j (e.symm q)
+  have ha : Continuous a := f.continuous.mul ((pairKernel_smooth G θ hθ l hl hR hM hT hp i j).continuous.comp e.symm.continuous)
+  calc
+    _ = ∫ p, a (e p) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall fun p => by simp [a, pull_test_apply]
+    _ = (chartFactor e : ℝ) • ∫ q, a q := chart_integral e a ha
+    _ = _ := by
+      rw [← integral_smul]
+      apply integral_congr_ae
+      exact Eventually.of_forall fun q => by simp only [a, coordinateKernel, Complex.real_smul]; ring
+
+theorem actual_smooth_difference (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
+    (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
+    SmoothDifference (coordinateChosen G θ hθ l hl e i j) (coordinateReference G θ hθ l hl e i j)
+      (coordinateKernel G θ l e i j) := by
+  intro f _
+  exact coordinate_difference_integral G θ hθ l hl e hR hM hT hp i j f
+
+theorem actual_wavefront_transfer (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
+    (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
+    wavefront (coordinateChosen G θ hθ l hl e i j) = wavefront (coordinateReference G θ hθ l hl e i j) :=
+  wavefront_smooth_transfer _ _ _ (coordinate_kernel_smooth G θ hθ l hl e hR hM hT hp i j)
+    (actual_smooth_difference G θ hθ l hl e hR hM hT hp i j)
+
+-- The union, rather than the intersection, is the wavefront of a finite matrix.
+def matrixWavefront (e : PSpace ≃L[ℝ] E) (W : TemperedDistribution PSpace Matrix4) : Set (E × E) :=
+  {p | ∃ i j : FHTNKernel.S, p ∈ wavefront (coordinateEntry e W i j)}
+
+theorem actual_matrix_wavefront_transfer (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
+    (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) :
+    matrixWavefront e (FHTN11.chosen θ hθ l hl G) = matrixWavefront e (FHTN11.reference θ hθ l hl G) := by
+  ext p
+  constructor
+  · rintro ⟨i,j,hi⟩
+    refine ⟨i,j,?_⟩
+    change p ∈ wavefront (coordinateReference G θ hθ l hl e i j)
+    change p ∈ wavefront (coordinateChosen G θ hθ l hl e i j) at hi
+    rw [← actual_wavefront_transfer G θ hθ l hl e hR hM hT hp i j]
+    exact hi
+  · rintro ⟨i,j,hi⟩
+    refine ⟨i,j,?_⟩
+    change p ∈ wavefront (coordinateChosen G θ hθ l hl e i j)
+    change p ∈ wavefront (coordinateReference G θ hθ l hl e i j) at hi
+    rw [actual_wavefront_transfer G θ hθ l hl e hR hM hT hp i j]
+    exact hi
+
+theorem matrix_wavefront_nonzero (e : PSpace ≃L[ℝ] E) (W : TemperedDistribution PSpace Matrix4)
+    (p : E × E) (h : p ∈ matrixWavefront e W) : p.2 ≠ 0 := by
+  obtain ⟨i,j,hi⟩ := h
+  exact hi.1
+
+theorem matrix_wavefront_scale (e : PSpace ≃L[ℝ] E) (W : TemperedDistribution PSpace Matrix4)
+    (x ξ : E) (r : ℝ) (hr : 0 < r) :
+    (x,ξ) ∈ matrixWavefront e W ↔ (x,r • ξ) ∈ matrixWavefront e W := by
+  constructor
+  · rintro ⟨i,j,h⟩
+    exact ⟨i,j,(FHTN4Microlocal.wavefront_scale _ x ξ r hr).mp h⟩
+  · rintro ⟨i,j,h⟩
+    exact ⟨i,j,(FHTN4Microlocal.wavefront_scale _ x ξ r hr).mpr h⟩
+
+-- Both directions are explicit; the reference equality is a separate task.
+theorem actual_wavefront_upper_transfer (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
+    (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (C : Set (E × E))
+    (h : matrixWavefront e (FHTN11.reference θ hθ l hl G) ⊆ C) :
+    matrixWavefront e (FHTN11.chosen θ hθ l hl G) ⊆ C := by
+  rw [actual_matrix_wavefront_transfer G θ hθ l hl e hR hM hT hp]
+  exact h
+
+theorem actual_wavefront_lower_transfer (e : PSpace ≃L[ℝ] E) (hR : RapidSample G θ l)
+    (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) (C : Set (E × E))
+    (h : C ⊆ matrixWavefront e (FHTN11.reference θ hθ l hl G)) :
+    C ⊆ matrixWavefront e (FHTN11.chosen θ hθ l hl G) := by
+  rw [actual_matrix_wavefront_transfer G θ hθ l hl e hR hM hT hp]
+  exact h
+
+end FHTN12A
+
+#print axioms FHTN12A.chart_measure_eq
+#print axioms FHTN12A.chart_integral
+#print axioms FHTN12A.pull_test_apply
+#print axioms FHTN12A.pull_test_injective
+#print axioms FHTN12A.coordinate_entry_apply
+#print axioms FHTN12A.coordinate_entry_sub
+#print axioms FHTN12A.coordinate_kernel_smooth
+#print axioms FHTN12A.coordinate_difference_integral
+#print axioms FHTN12A.actual_smooth_difference
+#print axioms FHTN12A.actual_wavefront_transfer
+#print axioms FHTN12A.actual_matrix_wavefront_transfer
+#print axioms FHTN12A.matrix_wavefront_nonzero
+#print axioms FHTN12A.matrix_wavefront_scale
+#print axioms FHTN12A.actual_wavefront_upper_transfer
+#print axioms FHTN12A.actual_wavefront_lower_transfer
+
+/-! N12B: exact massless seed, physical spin multiplicity, flat null-ray
+    geometry and quantitative lattice separation. These are ingredients of
+    the reference Hadamard proof, not a replacement for propagation or the
+    lower wavefront inclusion. -/
+namespace FHTN12B
+open MeasureTheory Filter Set FHTLCompletion FHTNTorusLattice FHTNTorusSmooth
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 4000000
+abbrev Mat2 := FHTDiracFlow.Mat
+abbrev PSpace := FHTN7.PSpace
+abbrev V := FHTMContinuum.V
+
+-- The actual switch is identically zero on the entire initial half-line.
+theorem auxiliary_massless (M : ℝ → ℝ) (τ t : ℝ) (hτ : 0 < τ) (ht : t ≤ -τ/2) :
+    FHTLReference.auxMass M τ t = 0 := by
+  have h : 4*t/τ+2 ≤ 0 := by
+    have hh := (div_le_iff₀ hτ).2 (show 4*t ≤ (-2)*τ by linarith)
+    linarith
+  simp [FHTLReference.auxMass, Real.smoothTransition.zero_of_nonpos h]
+
+theorem auxiliary_matching (M : ℝ → ℝ) (τ t : ℝ) (hτ : 0 < τ) (ht : -τ/4 ≤ t) :
+    FHTLReference.auxMass M τ t = M t := by
+  have h : 1 ≤ 4*t/τ+2 := by
+    have hh := (le_div_iff₀ hτ).2 (show (-1)*τ ≤ 4*t by linarith)
+    linarith
+  simp [FHTLReference.auxMass, Real.smoothTransition.one_of_one_le h]
+
+theorem vacuum_idempotent : FHTLReference.vacuum * FHTLReference.vacuum = FHTLReference.vacuum := by
+  exact FHTProjector.proj_idempotent 0 0 1 (by norm_num)
+
+theorem vacuum_selfadjoint : star FHTLReference.vacuum = FHTLReference.vacuum := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    norm_num [FHTLReference.vacuum, FHTProjector.proj, Matrix.star_apply]
+
+theorem vacuum_trace : Matrix.trace FHTLReference.vacuum = 1 := by
+  norm_num [Matrix.trace_fin_two, FHTLReference.vacuum, FHTProjector.proj]
+
+def frequency (k : ℝ) : ℂ := -Complex.I * (k : ℂ)
+
+theorem generator_vacuum (k : ℝ) : FHTDiracFlow.generator k 0 * FHTLReference.vacuum =
+    frequency k • FHTLReference.vacuum := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    norm_num [FHTDiracFlow.generator, FHTProjector.mono, FHTLReference.vacuum,
+      FHTProjector.proj, frequency, Matrix.mul_apply, Fin.sum_univ_two, Matrix.smul_apply,
+      smul_eq_mul, Complex.mul_re, Complex.mul_im]
+
+theorem vacuum_generator (k : ℝ) : FHTLReference.vacuum * FHTDiracFlow.generator k 0 =
+    frequency k • FHTLReference.vacuum := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    norm_num [FHTDiracFlow.generator, FHTProjector.mono, FHTLReference.vacuum,
+      FHTProjector.proj, frequency, Matrix.mul_apply, Fin.sum_univ_two, Matrix.smul_apply,
+      smul_eq_mul, Complex.mul_re, Complex.mul_im]
+
+def freePhase (k u : ℝ) : ℂ := Complex.exp ((u : ℂ) * frequency k)
+
+theorem free_phase_zero (k : ℝ) : freePhase k 0 = 1 := by simp [freePhase]
+
+theorem free_phase_add (k u v : ℝ) : freePhase k (u+v) = freePhase k u * freePhase k v := by
+  unfold freePhase
+  rw [Complex.ofReal_add, add_mul, Complex.exp_add]
+
+theorem free_phase_norm (k u : ℝ) : ‖freePhase k u‖ = 1 := by
+  rw [freePhase, Complex.norm_exp]
+  simp [frequency, Complex.mul_re, Complex.mul_im]
+
+theorem free_phase_star (k u : ℝ) : star (freePhase k u) = freePhase k (-u) := by
+  change (starRingEnd ℂ) (Complex.exp ((u : ℂ)*frequency k)) = _
+  rw [← Complex.exp_conj]
+  congr 1
+  simp [frequency] <;> ring
+
+theorem free_phase_derivative (k u : ℝ) : HasDerivAt (freePhase k) (frequency k * freePhase k u) u := by
+  have hl : HasDerivAt (fun v : ℝ => (v : ℂ)*frequency k) (frequency k) u := by
+    simpa using ((Complex.ofRealCLM.hasFDerivAt).hasDerivAt.mul_const (frequency k) :
+      HasDerivAt (fun v : ℝ => (v : ℂ)*frequency k) (Complex.ofRealCLM 1 * frequency k) u)
+  exact ((Complex.hasDerivAt_exp ((u : ℂ)*frequency k)).hasFDerivAt.restrictScalars ℝ).comp_hasDerivAt u hl
+
+-- Exact phase of the projected auxiliary evolution, on the interval where
+-- the mass is identically zero. No asymptotic replacement of low modes.
+theorem auxiliary_projected_phase {M : ℝ → ℝ} {τ : ℝ}
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (hτ : 0 < τ) (k t : ℝ) (ht₀ : -τ ≤ t) (ht₁ : t ≤ -τ/2) :
+    F.U k t (-τ) * FHTLReference.vacuum = freePhase k (t+τ) • FHTLReference.vacuum := by
+  let P : ℝ → Mat2 := fun u => freePhase k (u+τ) • FHTLReference.vacuum
+  let X : ℝ → Mat2 := fun u => star (F.U k u (-τ))*P u-FHTLReference.vacuum
+  have hP (u : ℝ) : HasDerivAt P (frequency k • P u) u := by
+    have h := (free_phase_derivative k (u+τ)).scomp u ((hasDerivAt_id u).add_const τ)
+    simpa [P, Function.comp_def, smul_smul, mul_comm] using
+      (h.smul_const FHTLReference.vacuum)
+  have hX (u : ℝ) (hu : u ∈ Set.uIcc (-τ) t) : HasDerivAt X 0 u := by
+    rw [uIcc_of_le ht₀] at hu
+    have hm := auxiliary_massless M τ u hτ (hu.2.trans ht₁)
+    have hs : HasDerivAt (fun v => star (F.U k v (-τ)))
+        (-(star (F.U k u (-τ))*FHTDiracFlow.generator k 0)) u := by
+      simpa only [hm, star_mul, FHTDiracFlow.generator_skew, mul_neg] using (F.ode k u (-τ)).star
+    have he : FHTDiracFlow.generator k 0 * P u = frequency k • P u := by
+      dsimp only [P]
+      rw [mul_smul_comm, generator_vacuum, smul_smul, smul_smul, mul_comm]
+    convert ((hs.mul (hP u)).sub_const FHTLReference.vacuum) using 1
+    · rfl
+    · rw [← he]
+      noncomm_ring
+  have h0 : X (-τ) = 0 := by
+    simp [X, P, F.initial, free_phase_zero]
+  have hb := FHTDuhamel.zero_initial_error X (fun _ => (0 : Mat2)) (-τ) t 0 ht₀ h0 hX
+    (continuous_const.intervalIntegrable _ _) (fun _ _ => by simp)
+  have hz : X t = 0 := norm_eq_zero.mp (le_antisymm (by simpa using hb) (norm_nonneg _))
+  have he : star (F.U k t (-τ))*P t = FHTLReference.vacuum := sub_eq_zero.mp hz
+  calc
+    F.U k t (-τ)*FHTLReference.vacuum = F.U k t (-τ)*(star (F.U k t (-τ))*P t) := by rw [he]
+    _ = P t := by rw [← mul_assoc, F.unitary_right, one_mul]
+    _ = _ := rfl
+
+theorem auxiliary_two_time_seed {M : ℝ → ℝ} {τ : ℝ}
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (hτ : 0 < τ) (k t s : ℝ) (ht₀ : -τ ≤ t) (ht₁ : t ≤ -τ/2)
+    (hs₀ : -τ ≤ s) (hs₁ : s ≤ -τ/2) :
+    F.U k t (-τ)*FHTLReference.vacuum*star (F.U k s (-τ)) =
+      freePhase k (t-s) • FHTLReference.vacuum := by
+  have ht := auxiliary_projected_phase F hτ k t ht₀ ht₁
+  have hs := auxiliary_projected_phase F hτ k s hs₀ hs₁
+  calc
+    _ = (F.U k t (-τ)*FHTLReference.vacuum)*star (F.U k s (-τ)*FHTLReference.vacuum) := by
+      rw [star_mul, vacuum_selfadjoint]
+      calc
+        _ = F.U k t (-τ)*(FHTLReference.vacuum*FHTLReference.vacuum)*star (F.U k s (-τ)) := by rw [vacuum_idempotent]
+        _ = _ := by noncomm_ring
+    _ = _ := by
+      rw [ht, hs, star_smul, vacuum_selfadjoint, free_phase_star,
+        smul_mul_assoc, mul_smul_comm, vacuum_idempotent, smul_smul, ← free_phase_add]
+      congr 1 <;> ring
+
+variable {M : ℝ → ℝ} {T τ : ℝ}
+
+-- Exact connection to the physical (four-spinor) reference on the matching
+-- half-line. The auxiliary seed and physical reference are not conflated.
+def auxiliaryPhysical (G : GeneralCertificate M T τ) (t s : ℝ) (k : V) : FHTN7.Matrix4 :=
+  FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+    (FHTNKernel.direction k).2.2
+    (G.auxiliary.U ‖k‖ t (-τ)*FHTLReference.vacuum*star (G.auxiliary.U ‖k‖ s (-τ)))
+
+def seedProjection (k : V) : FHTN7.Matrix4 :=
+  FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+    (FHTNKernel.direction k).2.2 FHTLReference.vacuum
+
+theorem seed_projection_idempotent (k : V) : seedProjection k * seedProjection k = seedProjection k := by
+  unfold seedProjection
+  rw [← FHTNPhysical.physical_mul _ _ _ (FHTNKernel.direction_norm k), vacuum_idempotent]
+
+theorem seed_projection_hermitian (k : V) : star (seedProjection k) = seedProjection k := by
+  unfold seedProjection
+  rw [← FHTNPhysical.physical_star, vacuum_selfadjoint]
+
+theorem seed_projection_trace (k : V) : Matrix.trace (seedProjection k) = 2 := by
+  unfold seedProjection
+  rw [FHTNState.physical_trace _ _ _ (FHTNKernel.direction_norm k), vacuum_trace, mul_one]
+
+theorem seed_projection_nonzero (k : V) : seedProjection k ≠ 0 := by
+  intro h
+  have he := seed_projection_trace k
+  rw [h, Matrix.trace_zero] at he
+  norm_num at he
+
+theorem auxiliary_physical_seed (G : GeneralCertificate M T τ) (hτ : 0 < τ)
+    (t s : ℝ) (k : V) (ht₀ : -τ ≤ t) (ht₁ : t ≤ -τ/2) (hs₀ : -τ ≤ s) (hs₁ : s ≤ -τ/2) :
+    auxiliaryPhysical G t s k = freePhase ‖k‖ (t-s) • seedProjection k := by
+  unfold auxiliaryPhysical seedProjection
+  rw [auxiliary_two_time_seed G.auxiliary hτ ‖k‖ t s ht₀ ht₁ hs₀ hs₁,
+    FHTNPhysical.physical_smul]
+
+theorem auxiliary_matches_physical (G : GeneralCertificate M T τ) (t s : ℝ) (k : V)
+    (ht : -τ/4 ≤ t) (hs : -τ/4 ≤ s) :
+    FHTN3PhysicalKernel.reference G t s k = auxiliaryPhysical G t s k := by
+  rw [FHTN3PhysicalKernel.reference_eq, FHTNMeasure.reference_as_physical]
+  unfold FHTNMeasure.radialReference auxiliaryPhysical FHTMResonance.reference
+  exact congrArg (FHTNPhysical.physical _ _ _) (G.matching_covariance ‖k‖ t s ht hs)
+
+theorem reference_spin_trace (G : GeneralCertificate M T τ) (k : V) :
+    Matrix.trace (FHTN2Dynamics.referenceMatrix G k) = 2 := by
+  unfold FHTN2Dynamics.referenceMatrix
+  rw [FHTNState.physical_trace _ _ _ (FHTNKernel.direction_norm k), Matrix.trace_fin_two]
+  change 2 * (FHTLReference.reference G.auxiliary ‖k‖ 0 0 + FHTLReference.reference G.auxiliary ‖k‖ 1 1) = 2
+  rw [(G.reference_projection ‖k‖).2.2.1, mul_one]
+
+-- Signed positive-energy mass shell and flat null rays on the cover.
+abbrev Spatial := Fin 3 → ℝ
+
+def spatialSquare (v : Spatial) : ℝ := v 0^2+v 1^2+v 2^2
+
+def nullCovector (w : ℝ) (v : Spatial) : Prop := w^2 = spatialSquare v
+
+def futureNull (w : ℝ) (v : Spatial) : Prop := 0 < w ∧ nullCovector w v
+
+def nullRay (x y : FHTNSpacetime.Event) (w : ℝ) (v : Spatial) : Prop :=
+  futureNull w v ∧ ∀ j, w*(y.2 j-x.2 j) = (y.1-x.1)*v j
+
+theorem spatial_square_nonneg (v : Spatial) : 0 ≤ spatialSquare v := by
+  unfold spatialSquare
+  positivity
+
+theorem spatial_square_scale (v : Spatial) (r : ℝ) : spatialSquare (r • v) = r^2*spatialSquare v := by
+  simp only [spatialSquare, Pi.smul_apply, smul_eq_mul]
+  ring
+
+theorem future_null_scale (w : ℝ) (v : Spatial) (r : ℝ) (hr : 0 < r) :
+    futureNull (r*w) (r • v) ↔ futureNull w v := by
+  unfold futureNull nullCovector
+  rw [spatial_square_scale, mul_pow]
+  constructor
+  · rintro ⟨hp,he⟩
+    exact ⟨(mul_pos_iff_of_pos_left hr).mp hp, mul_left_cancel₀ (pow_ne_zero 2 (ne_of_gt hr)) he⟩
+  · rintro ⟨hp,he⟩
+    exact ⟨mul_pos hr hp, congrArg (fun a : ℝ => r^2*a) he⟩
+
+theorem null_ray_reflexive (x : FHTNSpacetime.Event) (w : ℝ) (v : Spatial) (h : futureNull w v) :
+    nullRay x x w v := by
+  exact ⟨h, fun j => by simp⟩
+
+theorem null_ray_symmetric (x y : FHTNSpacetime.Event) (w : ℝ) (v : Spatial)
+    (h : nullRay x y w v) : nullRay y x w v := by
+  refine ⟨h.1, fun j => ?_⟩
+  have he := h.2 j
+  linarith
+
+theorem null_ray_transitive (x y z : FHTNSpacetime.Event) (w : ℝ) (v : Spatial)
+    (h : nullRay x y w v) (h' : nullRay y z w v) : nullRay x z w v := by
+  refine ⟨h.1, fun j => ?_⟩
+  have h₁ := h.2 j
+  have h₂ := h'.2 j
+  linarith
+
+theorem null_ray_interval (x y : FHTNSpacetime.Event) (w : ℝ) (v : Spatial)
+    (h : nullRay x y w v) : spatialSquare (y.2-x.2) = (y.1-x.1)^2 := by
+  have hw : w ≠ 0 := ne_of_gt h.1.1
+  have he (j : Fin 3) : (y.2 j-x.2 j) = (y.1-x.1)/w*v j := by
+    have hj := h.2 j
+    have hh : (y.2 j-x.2 j)*w = ((y.1-x.1)*v j) := by simpa [mul_comm w] using hj
+    calc
+      _ = ((y.1-x.1)*v j)/w := (eq_div_iff hw).2 hh
+      _ = _ := by ring
+  have hv : y.2-x.2 = ((y.1-x.1)/w) • v := by
+    funext j
+    exact he j
+  rw [hv, spatial_square_scale, ← h.1.2]
+  field_simp [hw]
+
+end FHTN12B
+
+#print axioms FHTN12B.auxiliary_massless
+#print axioms FHTN12B.auxiliary_matching
+#print axioms FHTN12B.vacuum_idempotent
+#print axioms FHTN12B.vacuum_selfadjoint
+#print axioms FHTN12B.vacuum_trace
+#print axioms FHTN12B.generator_vacuum
+#print axioms FHTN12B.vacuum_generator
+#print axioms FHTN12B.free_phase_zero
+#print axioms FHTN12B.free_phase_add
+#print axioms FHTN12B.free_phase_norm
+#print axioms FHTN12B.free_phase_star
+#print axioms FHTN12B.free_phase_derivative
+#print axioms FHTN12B.auxiliary_projected_phase
+#print axioms FHTN12B.auxiliary_two_time_seed
+#print axioms FHTN12B.seed_projection_idempotent
+#print axioms FHTN12B.seed_projection_hermitian
+#print axioms FHTN12B.seed_projection_trace
+#print axioms FHTN12B.seed_projection_nonzero
+#print axioms FHTN12B.auxiliary_physical_seed
+#print axioms FHTN12B.auxiliary_matches_physical
+#print axioms FHTN12B.reference_spin_trace
+#print axioms FHTN12B.spatial_square_nonneg
+#print axioms FHTN12B.spatial_square_scale
+#print axioms FHTN12B.future_null_scale
+#print axioms FHTN12B.null_ray_reflexive
+#print axioms FHTN12B.null_ray_symmetric
+#print axioms FHTN12B.null_ray_transitive
+#print axioms FHTN12B.null_ray_interval
+
+/-! N12C: actual massless lattice distribution and its localized Fourier
+    spectrum in the Riesz-dual chart. Quantitative decay sums all modes;
+    a uniform separated cone is regular. No reference WF equality assumed. -/
+namespace FHTN12C
+open MeasureTheory Filter Topology FHTN12A FHTN12B FHTN7 FHTNTorusLattice FHTNTorusSmooth
+open FHTN3Wavefront FHTN2Microlocal
+open scoped Matrix.Norms.L2Operator BigOperators FourierTransform
+set_option maxHeartbeats 4000000
+set_option synthInstance.maxHeartbeats 400000
+local instance : MeasurableSpace Mode := ⊤
+local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
+
+-- The seed includes every lattice mode, including the zero momentum mode.
+theorem seed_projection_bound (k : FHTN12B.V) : ‖seedProjection k‖ ≤ 1 :=
+  FHTNState.hermitian_projection_norm_le_one _ (seed_projection_hermitian k) (seed_projection_idempotent k)
+
+theorem seed_projection_measurable : Measurable seedProjection := by
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  let : MeasurableSpace FHTN12B.Mat2 := borel FHTN12B.Mat2
+  let : BorelSpace FHTN12B.Mat2 := ⟨rfl⟩
+  exact FHTNMeasure.measurable_physical_entry (fun _ => FHTLReference.vacuum) measurable_const i j
+
+def freeDensity (z : FHTN3JointMomentum.Domain) : Matrix4 :=
+  freePhase ‖z.2‖ (z.1.1-z.1.2) • seedProjection z.2
+
+theorem free_density_measurable : Measurable freeDensity := by
+  have hp : Continuous (fun z : FHTN3JointMomentum.Domain => freePhase ‖z.2‖ (z.1.1-z.1.2)) := by
+    unfold freePhase frequency
+    fun_prop
+  exact hp.measurable.smul (seed_projection_measurable.comp measurable_snd)
+
+theorem free_density_bound (z : FHTN3JointMomentum.Domain) : ‖freeDensity z‖ ≤ 1 := by
+  rw [freeDensity, norm_smul, free_phase_norm, one_mul]
+  exact seed_projection_bound z.2
+
+def freeDistribution (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) :
+    TemperedDistribution FHTN7.PSpace Matrix4 :=
+  FHTN11.distribution θ hθ l hl freeDensity free_density_measurable 1 free_density_bound
+
+theorem free_distribution_series (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (f : TestSpace) :
+    freeDistribution θ hθ l hl f = ((l⁻¹^3 : ℝ):ℂ) • ∑' m : Mode,
+      FHTN7Dirac.plainPair freeDensity f (sampleVector θ l m) :=
+  FHTN11.distribution_series θ hθ l hl _ free_density_measurable 1 (by norm_num) free_density_bound f
+
+-- Use the actual dual of the chart, not the chart on tangent vectors.
+def phaseLinear (k : FHTN12B.V) : FHTN7.PSpace →L[ℝ] ℝ :=
+  LinearMap.toContinuousLinearMap {
+    toFun := fun p => (-(‖k‖*(p.1.1-p.2.1)) + ∑ j : Fin 3, FHTNSpacetime.pc j k * (p.1.2 j-p.2.2 j))/(2*Real.pi)
+    map_add' := by
+      intro p q
+      change (-(‖k‖*((p.1.1+q.1.1)-(p.2.1+q.2.1))) +
+        ∑ j : Fin 3, FHTNSpacetime.pc j k*((p.1.2 j+q.1.2 j)-(p.2.2 j+q.2.2 j)))/(2*Real.pi) = _
+      simp only [Fin.sum_univ_succ, Fin.sum_univ_two]
+      ring
+    map_smul' := by
+      intro r p
+      change (-(‖k‖*(r*p.1.1-r*p.2.1)) +
+        ∑ j : Fin 3, FHTNSpacetime.pc j k*(r*p.1.2 j-r*p.2.2 j))/(2*Real.pi) = _
+      simp only [RingHom.id_apply, smul_eq_mul, Fin.sum_univ_succ, Fin.sum_univ_two]
+      ring }
+
+def shellVector (e : FHTN7.PSpace ≃L[ℝ] E) (k : FHTN12B.V) : E :=
+  (InnerProductSpace.toDual ℝ E).symm ((phaseLinear k).comp e.symm.toContinuousLinearMap)
+
+theorem shell_vector_dual (e : FHTN7.PSpace ≃L[ℝ] E) (k : FHTN12B.V) (p : FHTN7.PSpace) :
+    inner ℝ (e p) (shellVector e k) = phaseLinear k p := by
+  rw [real_inner_comm, shellVector, InnerProductSpace.toDual_symm_apply]
+  simp
+
+theorem shell_vector_time (e : FHTN7.PSpace ≃L[ℝ] E) (k : FHTN12B.V) :
+    inner ℝ (e FHTN7Dirac.leftTime) (shellVector e k) = -‖k‖/(2*Real.pi) := by
+  rw [shell_vector_dual]
+  simp [phaseLinear, FHTN7Dirac.leftTime]
+
+theorem shell_vector_right_time (e : FHTN7.PSpace ≃L[ℝ] E) (k : FHTN12B.V) :
+    inner ℝ (e FHTN7Dirac.rightTime) (shellVector e k) = ‖k‖/(2*Real.pi) := by
+  rw [shell_vector_dual]
+  simp [phaseLinear, FHTN7Dirac.rightTime]
+
+theorem shell_vector_energy_bound (e : FHTN7.PSpace ≃L[ℝ] E) (k : FHTN12B.V) :
+    ‖k‖ ≤ (2*Real.pi*‖e FHTN7Dirac.leftTime‖)*‖shellVector e k‖ := by
+  have h := norm_inner_le_norm (𝕜 := ℝ) (e FHTN7Dirac.leftTime) (shellVector e k)
+  rw [shell_vector_time, Real.norm_eq_abs, abs_div, abs_neg, abs_of_nonneg (norm_nonneg k),
+    abs_of_pos (by positivity : 0 < 2*Real.pi)] at h
+  have hh := (div_le_iff₀ (by positivity : 0 < 2*Real.pi)).mp h
+  linarith only [hh, show ‖e FHTN7Dirac.leftTime‖*‖shellVector e k‖*(2*Real.pi) =
+    (2*Real.pi*‖e FHTN7Dirac.leftTime‖)*‖shellVector e k‖ by ring]
+
+-- Temporal covector has negative coordinate in the -+++ convention;
+-- the energy is positive. Both spacetime arguments have opposite signs.
+theorem shell_vector_time_antidiagonal (e : FHTN7.PSpace ≃L[ℝ] E) (k : FHTN12B.V) :
+    inner ℝ (e (FHTN7Dirac.leftTime+FHTN7Dirac.rightTime)) (shellVector e k) = 0 := by
+  rw [map_add, inner_add_left, shell_vector_time, shell_vector_right_time]
+  ring
+
+theorem free_mode_phase (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : FHTN12B.V) :
+    FHTN7Dirac.plainMode freeDensity p k =
+      Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) • seedProjection k := by
+  rw [FHTN7Dirac.plainMode, freeDensity, smul_smul, FHTN4Position.phase, FHTNSpacetime.phase,
+    FHTNSpacetime.phase_arg_formula, freePhase, ← Complex.exp_add, shell_vector_dual]
+  congr 1
+  apply congrArg Complex.exp
+  change Complex.I * ↑(∑ j : Fin 3, FHTNSpacetime.pc j k*(p.1.2 j-p.2.2 j)) +
+    (↑(p.1.1-p.2.1):ℂ)*frequency ‖k‖ =
+      Complex.I * ↑(2*Real.pi*((-(‖k‖*(p.1.1-p.2.1)) +
+        ∑ j : Fin 3, FHTNSpacetime.pc j k*(p.1.2 j-p.2.2 j))/(2*Real.pi)))
+  have hh : 2*Real.pi ≠ 0 := by positivity
+  rw [mul_div_cancel₀ _ hh] <;> simp [frequency] <;> push_cast <;> ring
+
+ theorem localized_phase_shift (e : FHTN7.PSpace ≃L[ℝ] E) (p : FHTN7.PSpace) (k : FHTN12B.V) (ξ : E) :
+    oscillation ξ (e p)*Complex.exp (Complex.I * ↑(2*Real.pi*inner ℝ (e p) (shellVector e k))) =
+      oscillation (ξ-shellVector e k) (e p) := by
+  unfold oscillation
+  rw [← Complex.exp_add, inner_sub_right]
+  congr 1
+  push_cast
+  ring
+
+-- Actual exact localized Fourier transform of one physical spin component.
+ theorem free_mode_localized (e : FHTN7.PSpace ≃L[ℝ] E) (χ : Cutoff E) (ξ : E)
+    (k : FHTN12B.V) (i j : FHTNKernel.S) :
+    FHTN7Dirac.plainPair freeDensity (pullTest e (localizedTest χ ξ)) k i j =
+      ((chartFactor e : ℝ) • FourierTransform.fourier χ.value (ξ-shellVector e k))*seedProjection k i j := by
+  let f := pullTest e (localizedTest χ ξ)
+  let a : E → ℂ := fun q => χ.value q * oscillation (ξ-shellVector e k) q
+  have ha : Continuous a := χ.smooth.continuous.mul (oscillation_smooth _).continuous
+  have hi := FHTN8Dirac.mode_test_integrable freeDensity free_density_measurable 1 (by norm_num) free_density_bound f k
+  change FHTN7Closure.entryCLM i j (∫ p, f p • FHTN7Dirac.plainMode freeDensity p k) = _
+  rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi]
+  calc
+    _ = (∫ p, a (e p))*seedProjection k i j := by
+      rw [← integral_mul_const]
+      apply integral_congr_ae
+      exact Eventually.of_forall fun p => by
+        simp only [FHTN7Closure.entryCLM_apply, Matrix.smul_apply, smul_eq_mul, f, pull_test_apply,
+          localized_test_apply, free_mode_phase, a]
+        rw [mul_assoc, ← mul_assoc (oscillation ξ (e p)), localized_phase_shift]
+        ring
+    _ = _ := by
+      rw [chart_integral e a ha]
+      congr 2
+      rw [Real.fourier_eq']
+      apply integral_congr_ae
+      exact Eventually.of_forall fun q => by simp [a, oscillation, smul_eq_mul, mul_comm]
+
+-- The exact lattice series, without high-momentum truncation.
+ theorem free_localized_series (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : FHTN7.PSpace ≃L[ℝ] E) (χ : Cutoff E) (ξ : E) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ ξ =
+      ((l⁻¹^3 : ℝ):ℂ) * ∑' m : Mode,
+        ((chartFactor e : ℝ) • FourierTransform.fourier χ.value (ξ-shellVector e (sampleVector θ l m))) *
+          seedProjection (sampleVector θ l m) i j := by
+  let f := pullTest e (localizedTest χ ξ)
+  have hi := FHTN11.sampled_pair_integrable θ hθ l hl freeDensity free_density_measurable 1 (by norm_num) free_density_bound f
+  rw [amplitude, coordinate_entry_apply]
+  change freeDistribution θ hθ l hl f i j = _
+  rw [freeDistribution, FHTN11.distribution_plain θ hθ l hl freeDensity free_density_measurable 1 (by norm_num) free_density_bound]
+  change ((l⁻¹^3 : ℝ):ℂ) * FHTN7Closure.entryCLM i j (∫ m : Mode, FHTN7Dirac.plainPair freeDensity f (sampleVector θ l m) ∂Measure.count) = _
+  rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi,
+    integral_countable ((FHTN7Closure.entryCLM i j).integrable_comp hi)]
+  simp only [measureReal_def, Measure.count_apply_singleton, ENNReal.toReal_one, one_smul,
+    FHTN7Closure.entryCLM_apply, f, free_mode_localized]
+
+-- A Schwartz function has the requisite weighted decay also near the origin.
+ theorem schwartz_max_decay (f : SchwartzMap E ℂ) (n : ℕ) (q : E) :
+    (max 1 ‖q‖)^n*‖f q‖ ≤ SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ n 0 f := by
+  have h0 := SchwartzMap.norm_pow_mul_le_seminorm ℂ f 0 q
+  have hn := SchwartzMap.norm_pow_mul_le_seminorm ℂ f n q
+  by_cases h : ‖q‖ ≤ 1
+  · rw [max_eq_left h, one_pow, one_mul]
+    have h0' : ‖f q‖ ≤ SchwartzMap.seminorm ℂ 0 0 f := by simpa using h0
+    exact h0'.trans (le_add_of_nonneg_right (apply_nonneg _ _))
+  · rw [max_eq_right (le_of_lt (lt_of_not_ge h))]
+    exact hn.trans (le_add_of_nonneg_left (apply_nonneg _ _))
+
+-- Quantitative separation converts arbitrary-dimensional Fourier decay into
+-- summable lattice weights, preserving the requested frequency order.
+ theorem separated_schwartz_bound (f : SchwartzMap E ℂ) (n : ℕ) (A : ℝ) (hA : 1 ≤ A)
+    (q u : E) (r : ℝ) (hr : 0 ≤ r) (hq : ‖q‖ ≤ A*‖u‖) (hs : r ≤ A*‖u‖) :
+    ‖q‖^n*‖f u‖ ≤
+      (A^n*(1+A)^5*(SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ (n+5) 0 f))*((1+r)⁻¹)^5 := by
+  let d := max 1 ‖u‖
+  have hd : 1 ≤ d := le_max_left _ _
+  have hd' : 0 ≤ d := by linarith
+  have hA0 : 0 ≤ A := by linarith
+  have hq' : ‖q‖ ≤ A*d := hq.trans (mul_le_mul_of_nonneg_left (le_max_right _ _) hA0)
+  have hs' : 1+r ≤ (1+A)*d := by
+    have h := hs.trans (mul_le_mul_of_nonneg_left (le_max_right _ _) hA0)
+    linarith [h, hd]
+  have hp : ‖q‖^n*(1+r)^5 ≤ (A*d)^n*((1+A)*d)^5 :=
+    mul_le_mul (pow_le_pow_left₀ (norm_nonneg _) hq' _) (pow_le_pow_left₀ (by linarith) hs' _) (by positivity) (by positivity)
+  have hh := mul_le_mul_of_nonneg_right hp (norm_nonneg (f u))
+  have hmax := schwartz_max_decay f (n+5) u
+  change d^(n+5)*‖f u‖ ≤ _ at hmax
+  have hfinal : (‖q‖^n*‖f u‖)*(1+r)^5 ≤
+      A^n*(1+A)^5*(SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ (n+5) 0 f) := by
+    calc
+      _ = (‖q‖^n*(1+r)^5)*‖f u‖ := by ring
+      _ ≤ _ := hh
+      _ = A^n*(1+A)^5*(d^(n+5)*‖f u‖) := by rw [mul_pow, mul_pow, pow_add]; ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left hmax (by positivity)
+  rw [inv_pow, ← div_eq_mul_inv]
+  exact (le_div_iff₀ (pow_pos (by linarith : 0 < 1+r) 5)).2 hfinal
+
+-- The estimate is for the actual shifted three-dimensional lattice sum.
+ theorem separated_lattice_decay (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (σ : Mode → E) (f : SchwartzMap E ℂ) (a : Mode → ℂ) (B : ℝ) (hB : 0 ≤ B)
+    (ha : ∀ m, ‖a m‖ ≤ B) (Γ : Set E) (A : ℝ) (hA : 1 ≤ A)
+    (hsep : ∀ q ∈ Γ, ∀ m, ‖q‖ ≤ A*‖q-σ m‖ ∧ sampleK θ l m ≤ A*‖q-σ m‖) :
+    RapidOn Γ (fun q => ∑' m : Mode, f (q-σ m)*a m) := by
+  intro n
+  let C := A^n*(1+A)^5*(SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ (n+5) 0 f)*B
+  let b : Mode → ℝ := fun m => C*((1+sampleK θ l m)⁻¹)^5
+  have hb := (lattice_inverse_five θ hθ l hl).mul_left C
+  refine ⟨∑' m : Mode, b m, ?_⟩
+  intro q hq
+  let g : Mode → ℂ := fun m => ((‖q‖^n : ℝ):ℂ) * (f (q-σ m)*a m)
+  have hg (m : Mode) : ‖g m‖ ≤ b m := by
+    have h := separated_schwartz_bound f n A hA q (q-σ m) (sampleK θ l m)
+      (sampleK_nonnegative θ l hl m) (hsep q hq m).1 (hsep q hq m).2
+    calc
+      ‖g m‖ = (‖q‖^n*‖f (q-σ m)‖)*‖a m‖ := by simp [g, norm_mul, Complex.norm_real, abs_of_nonneg (pow_nonneg (norm_nonneg _) _)]; ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left (ha m) (by positivity)
+      _ ≤ b m := by
+        dsimp [b,C]
+        calc
+          _ ≤ _ := mul_le_mul_of_nonneg_right h hB
+          _ = _ := by ring
+  have hs : Summable (fun m => ‖g m‖) := hb.of_nonneg_of_le (fun m => norm_nonneg _) hg
+  have he : ‖q‖^n*‖∑' m : Mode, f (q-σ m)*a m‖ = ‖∑' m : Mode, g m‖ := by
+    rw [show (∑' m : Mode, g m) = ((‖q‖^n : ℝ):ℂ)*(∑' m : Mode, f (q-σ m)*a m) by simp [g, tsum_mul_left], norm_mul, Complex.norm_real, abs_of_nonneg (pow_nonneg (norm_nonneg _) _)]
+  rw [he]
+  exact (norm_tsum_le_tsum_norm (by first | exact hs.of_norm | exact hs)).trans (Summable.tsum_le_tsum hg hs hb)
+
+-- Any open separated cone is regular for the actual free spin distribution.
+ theorem free_regular_separated (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : FHTN7.PSpace ≃L[ℝ] E) (χ : Cutoff E) (x ξ : E) (i j : FHTNKernel.S)
+    (hχ : ∀ᶠ y in 𝓝 x, χ.value y = 1) (Γ : Set E) (hΓ : IsOpenCone Γ) (hξ : ξ ∈ Γ)
+    (A : ℝ) (hA : 1 ≤ A)
+    (hsep : ∀ q ∈ Γ, ∀ m, ‖q‖ ≤ A*‖q-shellVector e (sampleVector θ l m)‖ ∧
+      sampleK θ l m ≤ A*‖q-shellVector e (sampleVector θ l m)‖) :
+    RegularAt (coordinateEntry e (freeDistribution θ hθ l hl) i j) x ξ := by
+  let φ : SchwartzMap E ℂ := χ.compact.toSchwartzMap χ.smooth
+  let f : SchwartzMap E ℂ := FourierTransform.fourier φ
+  let a : Mode → ℂ := fun m => ((chartFactor e : ℝ):ℂ)*seedProjection (sampleVector θ l m) i j
+  let B : ℝ := (chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖
+  have ha (m : Mode) : ‖a m‖ ≤ B := by
+    have h := (FHTN7Closure.entryCLM i j).le_opNorm (seedProjection (sampleVector θ l m))
+    change ‖seedProjection (sampleVector θ l m) i j‖ ≤ _ at h
+    have hb := seed_projection_bound (sampleVector θ l m)
+    calc
+      ‖a m‖ = (chartFactor e : ℝ)*‖seedProjection (sampleVector θ l m) i j‖ := by simp [a, norm_mul, Complex.norm_real, abs_of_nonneg (NNReal.coe_nonneg _)]
+      _ ≤ B := mul_le_mul_of_nonneg_left (h.trans (by simpa using mul_le_mul_of_nonneg_left hb (norm_nonneg (FHTN7Closure.entryCLM i j)))) (NNReal.coe_nonneg _)
+  have hr := separated_lattice_decay θ hθ l hl (fun m => shellVector e (sampleVector θ l m)) f a B (by dsimp [B]; positivity) ha Γ A hA hsep
+  have he (q : E) : amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ q =
+      ((l⁻¹^3 : ℝ):ℂ)*(∑' m : Mode, f (q-shellVector e (sampleVector θ l m))*a m) := by
+    rw [free_localized_series θ hθ l hl e χ q i j]
+    congr 1
+    apply tsum_congr
+    intro m
+    have hf : (φ : E → ℂ) = χ.value := rfl
+    simp only [a, f, SchwartzMap.fourier_coe, hf, Complex.real_smul]
+    ring
+  refine ⟨χ,hχ,Γ,hΓ,hξ,?_⟩
+  have h := FHTN4Microlocal.rapid_smul ((l⁻¹^3 : ℝ):ℂ) Γ _ hr
+  rw [show amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ = _ from funext he]
+  exact h
+
+end FHTN12C
+
+#print axioms FHTN12C.seed_projection_bound
+#print axioms FHTN12C.seed_projection_measurable
+#print axioms FHTN12C.free_density_measurable
+#print axioms FHTN12C.free_density_bound
+#print axioms FHTN12C.free_distribution_series
+#print axioms FHTN12C.shell_vector_dual
+#print axioms FHTN12C.shell_vector_time
+#print axioms FHTN12C.shell_vector_right_time
+#print axioms FHTN12C.shell_vector_energy_bound
+#print axioms FHTN12C.shell_vector_time_antidiagonal
+#print axioms FHTN12C.free_mode_phase
+#print axioms FHTN12C.localized_phase_shift
+#print axioms FHTN12C.free_mode_localized
+#print axioms FHTN12C.free_localized_series
+#print axioms FHTN12C.schwartz_max_decay
+#print axioms FHTN12C.separated_schwartz_bound
+#print axioms FHTN12C.separated_lattice_decay
+#print axioms FHTN12C.free_regular_separated
