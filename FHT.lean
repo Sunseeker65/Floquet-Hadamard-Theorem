@@ -26791,7 +26791,7 @@ theorem lf_admissible_iff_stage_continuous (l : ℝ) (q : Seminorm ℂ (Geo l)) 
   constructor
   · intro h R hR
     obtain ⟨N,C,hC,hb⟩ := h R hR
-    let c : ℝ≥0 := ⟨C,hC⟩
+    let c : NNReal := ⟨C,hC⟩
     let s := Finset.range (N+1)
     have hq : (q.comp (stageSpace l R).subtype : Seminorm ℂ (stageSpace l R)) ≤ c • s.sup (stageFamily l R) := by
       apply Seminorm.le_def.mpr
@@ -26822,7 +26822,7 @@ theorem lf_admissible_iff_stage_continuous (l : ℝ) (q : Seminorm ℂ (Geo l)) 
 
 theorem stage_inclusion_continuous (l R : ℝ) (hR : 0 ≤ R) :
     Continuous[stageTopology l R, geoLF l] (stageSpace l R).subtype := by
-  refine (geo_withSeminorms l).continuous_of_continuous_comp (τ₁₂ := RingHom.id ℂ) (stageSpace l R).subtype ?_
+  refine (geo_withSeminorms l).continuous_of_continuous_comp (E := ↥(stageSpace l R)) (τ₁₂ := RingHom.id ℂ) (stageSpace l R).subtype ?_
   intro q
   exact (lf_admissible_iff_stage_continuous l q.1).mp q.2 R hR
 
