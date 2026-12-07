@@ -25413,6 +25413,8 @@ theorem cell_integral_translate {E : Type*} [NormedAddCommGroup E] [NormedSpace 
       apply integral_congr_ae
       apply Eventually.of_forall
       intro p
+      change (cell l n).indicator F (p + shiftVector l n) =
+        (cell l 0).indicator (fun x => F (x + shiftVector l n)) p
       by_cases h : p ∈ cell l 0
       · rw [Set.indicator_of_mem ((cell_translate_iff l hl p n).mpr h),Set.indicator_of_mem h]
       · rw [Set.indicator_of_notMem (fun hn => h ((cell_translate_iff l hl p n).mp hn)),Set.indicator_of_notMem h]
