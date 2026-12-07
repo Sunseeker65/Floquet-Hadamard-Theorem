@@ -25529,3 +25529,269 @@ theorem compact_restriction_unique (θ : Shift) (l : ℝ) (W V : compactImage θ
 #print axioms FHTN11C.compact_restriction_unique
 
 end FHTN11C
+
+/- N11D: explicit compact lifting of smooth periodic tests in the global
+   gauge, and finite weighted periodization on the fundamental domain.
+   The classical LF topology and general periodization kernel remain separate. -/
+namespace FHTN11D
+open MeasureTheory Filter Set Topology FHTNSpacetime
+open FHTNTorusLattice FHTNTorusFourier FHTNTorusCover FHTN4Position
+open FHTN7 FHTN11B FHTN11C
+open scoped Matrix.Norms.L2Operator ENNReal BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
+
+-- A gauge-periodic smooth test is compact in the two time variables.
+structure GeometricTest (l : ℝ) where
+  value : PSpace → ℂ
+  smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) value
+  periodic : ∀ p n, value (p + shiftVector l n) = value p
+  radius : ℝ
+  radius_nonneg : 0 ≤ radius
+  time_support : ∀ p, value p ≠ 0 → |p.1.1| ≤ radius ∧ |p.2.1| ≤ radius
+
+-- Opposite character in the dual test bundle.
+def inverseSpin (θ : Shift) (l : ℝ) (p : PSpace) : ℂ :=
+  twist θ (-((normalize l p).1.2-(normalize l p).2.2))
+
+theorem inverse_spin_cancel (θ : Shift) (l : ℝ) (p : PSpace) :
+    inverseSpin θ l p * spinFactor θ l p = 1 :=
+  twist_neg θ _
+
+theorem inverse_spin_smooth (θ : Shift) (l : ℝ) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (inverseSpin θ l) := by
+  unfold inverseSpin normalize
+  exact (twist_smooth θ).comp (by fun_prop)
+
+theorem spin_smooth (θ : Shift) (l : ℝ) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (spinFactor θ l) := by
+  unfold spinFactor normalize
+  exact (twist_smooth θ).comp (by fun_prop)
+
+theorem normalize_smooth (l : ℝ) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (normalize l) := by
+  unfold normalize
+  fun_prop
+
+def window (l : ℝ) (p : PSpace) : ℝ := cutoff (normalize l p)
+
+theorem window_smooth (l : ℝ) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (window l) :=
+  cutoff_smooth.comp (normalize_smooth l)
+
+theorem cutoff_coordinates (p : PSpace) (h : cutoff p ≠ 0) :
+    (∀ j : Fin 3, 0 ≤ p.1.2 j ∧ p.1.2 j ≤ 2) ∧
+    (∀ j : Fin 3, 0 ≤ p.2.2 j ∧ p.2.2 j ≤ 2) := by
+  have hL : (∏ j : Fin 3, cellCutoff (p.1.2 j)) ≠ 0 := by
+    intro hz; apply h; unfold cutoff; rw [hz,zero_mul]
+  have hR : (∏ j : Fin 3, cellCutoff (p.2.2 j)) ≠ 0 := by
+    intro hz; apply h; unfold cutoff; rw [hz,mul_zero]
+  constructor
+  · intro j
+    have hn : cellCutoff (p.1.2 j) ≠ 0 := by
+      intro hz; exact hL (Finset.prod_eq_zero (Finset.mem_univ j) hz)
+    exact ⟨le_of_not_ge (fun hh => hn (cell_cutoff_left _ hh)),
+      le_of_not_ge (fun hh => hn (cell_cutoff_right _ hh))⟩
+  · intro j
+    have hn : cellCutoff (p.2.2 j) ≠ 0 := by
+      intro hz; exact hR (Finset.prod_eq_zero (Finset.mem_univ j) hz)
+    exact ⟨le_of_not_ge (fun hh => hn (cell_cutoff_left _ hh)),
+      le_of_not_ge (fun hh => hn (cell_cutoff_right _ hh))⟩
+
+def liftValue (θ : Shift) (l : ℝ) (g : GeometricTest l) (p : PSpace) : ℂ :=
+  (window l p : ℂ) * inverseSpin θ l p * g.value p
+
+theorem lift_smooth (θ : Shift) (l : ℝ) (g : GeometricTest l) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (liftValue θ l g) :=
+  ((Complex.ofRealCLM.contDiff.comp (window_smooth l)).mul (inverse_spin_smooth θ l)).mul g.smooth
+
+theorem lift_gauge_cancel (θ : Shift) (l : ℝ) (g : GeometricTest l) (p : PSpace) :
+    liftValue θ l g p * spinFactor θ l p = (window l p : ℂ) * g.value p := by
+  unfold liftValue
+  calc
+    _ = (window l p : ℂ) * g.value p * (inverseSpin θ l p * spinFactor θ l p) := by ring
+    _ = _ := by rw [inverse_spin_cancel,mul_one]
+
+def supportBox (R : ℝ) : Set PSpace :=
+  (Icc (-R) R ×ˢ Icc (0 : Z) 2) ×ˢ (Icc (-R) R ×ˢ Icc (0 : Z) 2)
+
+theorem support_box_compact (R : ℝ) : IsCompact (supportBox R) :=
+  (isCompact_Icc.prod isCompact_Icc).prod (isCompact_Icc.prod isCompact_Icc)
+
+theorem scale_continuous (l : ℝ) : Continuous (scale l : PSpace → PSpace) := by
+  unfold scale coverPoint
+  fun_prop
+
+theorem lift_support (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) :
+    Function.support (liftValue θ l g) ⊆ scale l '' supportBox g.radius := by
+  intro p hp
+  change liftValue θ l g p ≠ 0 at hp
+  have hw : cutoff (normalize l p) ≠ 0 := by
+    intro h; apply hp; simp [liftValue,window,h]
+  have hg : g.value p ≠ 0 := by
+    intro h; apply hp; simp [liftValue,h]
+  obtain ⟨hL,hR⟩ := cutoff_coordinates _ hw
+  obtain ⟨htL,htR⟩ := g.time_support p hg
+  refine ⟨normalize l p,?_,scale_normalize l hl p⟩
+  change ((p.1.1 ∈ Icc (-g.radius) g.radius) ∧ (normalize l p).1.2 ∈ Icc (0 : Z) 2) ∧
+    ((p.2.1 ∈ Icc (-g.radius) g.radius) ∧ (normalize l p).2.2 ∈ Icc (0 : Z) 2)
+  exact ⟨⟨abs_le.mp htL,⟨fun j => (hL j).1,fun j => (hL j).2⟩⟩,
+    ⟨abs_le.mp htR,⟨fun j => (hR j).1,fun j => (hR j).2⟩⟩⟩
+
+theorem lift_compact (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) :
+    HasCompactSupport (liftValue θ l g) := by
+  apply HasCompactSupport.of_support_subset_isCompact
+    ((support_box_compact g.radius).image (scale_continuous l))
+  exact subset_trans (lift_support θ l hl g) subset_closure
+
+def liftTest (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) : TestSpace :=
+  (lift_compact θ l hl g).toSchwartzMap (lift_smooth θ l g)
+
+theorem lift_test_apply (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) (p : PSpace) :
+    liftTest θ l hl g p = liftValue θ l g p := rfl
+
+theorem lift_test_compact (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) :
+    HasCompactSupport (liftTest θ l hl g : PSpace → ℂ) := lift_compact θ l hl g
+
+theorem lift_project_mem (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) :
+    project θ l (liftTest θ l hl g) ∈ compactImage θ l :=
+  (compact_image_iff θ l _).mpr ⟨_,lift_test_compact θ l hl g,rfl⟩
+
+-- Finite sums are smooth on the cover, with no differentiability assumption
+-- on the measurable representative section.
+def finitePeriod (θ : Shift) (l : ℝ) (S : Finset Deck) (f : TestSpace) (p : PSpace) : ℂ :=
+  ∑ n ∈ S, f (p + shiftVector l n) * spinFactor θ l (p + shiftVector l n)
+
+theorem finite_period_smooth (θ : Shift) (l : ℝ) (S : Finset Deck) (f : TestSpace) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (finitePeriod θ l S f) := by
+  unfold finitePeriod
+  apply ContDiff.sum
+  intro n hn
+  exact ((f.smooth ⊤).comp (by fun_prop)).mul ((spin_smooth θ l).comp (by fun_prop))
+
+theorem finite_period_add (θ : Shift) (l : ℝ) (S : Finset Deck) (f g : TestSpace) (p : PSpace) :
+    finitePeriod θ l S (f+g) p = finitePeriod θ l S f p + finitePeriod θ l S g p := by
+  simp [finitePeriod,add_mul,Finset.sum_add_distrib]
+
+theorem finite_period_smul (θ : Shift) (l : ℝ) (S : Finset Deck) (c : ℂ) (f : TestSpace) (p : PSpace) :
+    finitePeriod θ l S (c • f) p = c * finitePeriod θ l S f p := by
+  simp [finitePeriod,smul_eq_mul,Finset.mul_sum,mul_assoc]
+
+theorem finite_period_lift (θ : Shift) (l : ℝ) (hl : 0 < l) (S : Finset Deck)
+    (g : GeometricTest l) (p : PSpace) :
+    finitePeriod θ l S (liftTest θ l hl g) p =
+      (∑ n ∈ S, (window l (p + shiftVector l n) : ℂ)) * g.value p := by
+  rw [finitePeriod,Finset.sum_mul]
+  apply Finset.sum_congr rfl
+  intro n hn
+  rw [lift_test_apply,lift_gauge_cancel,g.periodic p n]
+
+-- Explicit rectangular two-cell sum, 64 terms in six dimensions.
+abbrev Bits := Fin 2 × Fin 2 × Fin 2 × Fin 2 × Fin 2 × Fin 2
+
+def bitDeck (b : Bits) : Deck :=
+  (![ (b.1.val : ℤ), (b.2.1.val : ℤ), (b.2.2.1.val : ℤ) ],
+   ![ (b.2.2.2.1.val : ℤ), (b.2.2.2.2.1.val : ℤ), (b.2.2.2.2.2.val : ℤ) ])
+
+theorem normalize_section_shift (l : ℝ) (hl : 0 < l) (x : QPair) (n : Deck) :
+    normalize l (sectionPoint l x + shiftVector l n) =
+      ((x.1.1,representative x.1.2 + lattice n.1),(x.2.1,representative x.2.2 + lattice n.2)) := by
+  rw [normalize_add]
+  change normalize l (scale l _) + normalize l (scale l _) = _
+  rw [normalize_scale l hl,normalize_scale l hl]
+  apply Prod.ext <;> apply Prod.ext <;> simp
+
+theorem window_section_shift (l : ℝ) (hl : 0 < l) (x : QPair) (n : Deck) :
+    window l (sectionPoint l x + shiftVector l n) =
+      (∏ j : Fin 3, cellCutoff (representative x.1.2 j + (n.1 j : ℝ))) *
+      (∏ j : Fin 3, cellCutoff (representative x.2.2 j + (n.2 j : ℝ))) := by
+  unfold window
+  rw [normalize_section_shift l hl]
+  rfl
+
+theorem window_section_outside (l : ℝ) (hl : 0 < l) (x : QPair) (n : Deck)
+    (h : (∃ j : Fin 3, n.1 j ≠ 0 ∧ n.1 j ≠ 1) ∨
+         (∃ j : Fin 3, n.2 j ≠ 0 ∧ n.2 j ≠ 1)) :
+    window l (sectionPoint l x + shiftVector l n) = 0 := by
+  rw [window_section_shift l hl]
+  rcases h with ⟨j,h0,h1⟩ | ⟨j,h0,h1⟩
+  · rw [Finset.prod_eq_zero (Finset.mem_univ j)
+      (cell_cutoff_other _ ((representative_box x.1.2).1 j) ((representative_box x.1.2).2 j) _ h0 h1),zero_mul]
+  · rw [Finset.prod_eq_zero (Finset.mem_univ j)
+      (cell_cutoff_other _ ((representative_box x.2.2).1 j) ((representative_box x.2.2).2 j) _ h0 h1),mul_zero]
+
+-- The following equality expands the finite tensor-product partition; it
+-- is not a postulated partition of unity.
+theorem binary_window_sum (l : ℝ) (hl : 0 < l) (x : QPair) :
+    (∑ b : Bits, window l (sectionPoint l x + shiftVector l (bitDeck b))) = 1 := by
+  have h := cutoff_section_partition l hl x
+  rw [sectionPoint,normalize_scale l hl] at h
+  calc
+    _ = (∏ j : Fin 3, (cellCutoff (representative x.1.2 j) + cellCutoff (representative x.1.2 j+1))) *
+        (∏ j : Fin 3, (cellCutoff (representative x.2.2 j) + cellCutoff (representative x.2.2 j+1))) := by
+      simp [Fintype.sum_prod_type,Fin.sum_univ_two,window_section_shift l hl,bitDeck,Fin.prod_univ_succ,Fin.prod_univ_zero]
+      <;> ring
+    _ = 1 := h
+
+def binaryPeriod (θ : Shift) (l : ℝ) (f : TestSpace) (x : QPair) : ℂ :=
+  ∑ b : Bits, f (sectionPoint l x + shiftVector l (bitDeck b)) *
+    spinFactor θ l (sectionPoint l x + shiftVector l (bitDeck b))
+
+theorem binary_period_lift (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) (x : QPair) :
+    binaryPeriod θ l (liftTest θ l hl g) x = g.value (sectionPoint l x) := by
+  unfold binaryPeriod
+  simp only [lift_test_apply,lift_gauge_cancel,g.periodic]
+  rw [← Finset.sum_mul,← Complex.ofReal_sum,binary_window_sum l hl x,Complex.ofReal_one,one_mul]
+
+theorem lift_outside_binary (θ : Shift) (l : ℝ) (hl : 0 < l) (g : GeometricTest l) (x : QPair) (n : Deck)
+    (h : (∃ j : Fin 3, n.1 j ≠ 0 ∧ n.1 j ≠ 1) ∨ (∃ j : Fin 3, n.2 j ≠ 0 ∧ n.2 j ≠ 1)) :
+    liftTest θ l hl g (sectionPoint l x + shiftVector l n) = 0 := by
+  rw [lift_test_apply]
+  simp [liftValue,window_section_outside l hl x n h]
+
+theorem geometric_test_ext_on_section (l : ℝ) (hl : 0 < l) (g h : GeometricTest l)
+    (he : ∀ x, g.value (sectionPoint l x) = h.value (sectionPoint l x)) : g.value = h.value := by
+  funext p
+  obtain ⟨n,hn⟩ := fiber_lattice l hl p
+  calc
+    g.value p = g.value (sectionPoint l (base l p) + shiftVector l n) := congrArg g.value hn
+    _ = g.value (sectionPoint l (base l p)) := g.periodic _ _
+    _ = h.value (sectionPoint l (base l p)) := he _
+    _ = h.value (sectionPoint l (base l p) + shiftVector l n) := (h.periodic _ _).symm
+    _ = h.value p := congrArg h.value hn.symm
+
+theorem lift_period_injective (θ : Shift) (l : ℝ) (hl : 0 < l) (g h : GeometricTest l)
+    (he : liftTest θ l hl g = liftTest θ l hl h) : g.value = h.value := by
+  apply geometric_test_ext_on_section l hl
+  intro x
+  rw [← binary_period_lift θ l hl g x,← binary_period_lift θ l hl h x,he]
+
+#print axioms FHTN11D.inverse_spin_cancel
+#print axioms FHTN11D.inverse_spin_smooth
+#print axioms FHTN11D.spin_smooth
+#print axioms FHTN11D.normalize_smooth
+#print axioms FHTN11D.window_smooth
+#print axioms FHTN11D.cutoff_coordinates
+#print axioms FHTN11D.lift_smooth
+#print axioms FHTN11D.lift_gauge_cancel
+#print axioms FHTN11D.support_box_compact
+#print axioms FHTN11D.scale_continuous
+#print axioms FHTN11D.lift_support
+#print axioms FHTN11D.lift_compact
+#print axioms FHTN11D.lift_test_apply
+#print axioms FHTN11D.lift_test_compact
+#print axioms FHTN11D.lift_project_mem
+#print axioms FHTN11D.finite_period_smooth
+#print axioms FHTN11D.finite_period_add
+#print axioms FHTN11D.finite_period_smul
+#print axioms FHTN11D.finite_period_lift
+#print axioms FHTN11D.normalize_section_shift
+#print axioms FHTN11D.window_section_shift
+#print axioms FHTN11D.window_section_outside
+#print axioms FHTN11D.binary_window_sum
+#print axioms FHTN11D.binary_period_lift
+#print axioms FHTN11D.lift_outside_binary
+#print axioms FHTN11D.geometric_test_ext_on_section
+#print axioms FHTN11D.lift_period_injective
+
+end FHTN11D
