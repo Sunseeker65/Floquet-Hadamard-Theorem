@@ -22243,12 +22243,13 @@ theorem spatial_mode_ibp (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measu
   have hj : Measurable (fun z : PSpace × Momentum => FHTN4Position.integrand A z.1 z.2) := FHTN4Position.integrand_measurable A hA
   have hm : Measurable a := hj.comp hmap
   have h : ∀ p, ‖a p‖ ≤ C * weight k := fun p => FHTN4Position.integrand_norm A C hb p k
+  have hd : ∀ p, HasLineDerivAt ℝ a (c • a p) p (direction j) := fun p => spatial_mode_derivative A p k j
   have hi : (∫ p, f p • (c • a p)) = -(∫ p, D j f p • a p) :=
     directional_ibp (direction j) f a (fun p => c • a p) hm.aestronglyMeasurable
     (measurable_const.smul hm).aestronglyMeasurable (C * weight k) (‖c‖ * (C * weight k))
     (mul_nonneg hC (weight_nonnegative k)) (by positivity) h
     (fun p => by rw [norm_smul]; exact mul_le_mul_of_nonneg_left (h p) (norm_nonneg _))
-    (fun p => spatial_mode_derivative A p k j)
+    hd
   have he : (∫ p, f p • (c • a p)) = c • ∫ p, f p • a p := by
     rw [← integral_smul]
     apply integral_congr_ae
@@ -22499,7 +22500,7 @@ theorem unregularized_identity (hM : Smooth M) (hT : 0 < T) (hp : Function.Perio
   rw [differencePosition, position_apply]
   change ((2*Real.pi : ℂ)⁻¹^3) • (∫ p, compensate power f p • ∫ k, FHTN4Position.integrand A p k) = _
   rw [hw, hu]
-  congr 1
+  apply congrArg (fun x : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • x)
   apply integral_congr_ae
   exact Eventually.of_forall fun k => compensated_mode A ha 2 (by norm_num) hA k f
 
@@ -22581,6 +22582,14 @@ theorem plainMode_measurable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : M
 
 #print axioms FHTN7Dirac.plainMode_measurable
 
+theorem plainMode_fixed_measurable (A : FHTN3JointMomentum.Domain → Matrix4)
+    (hA : Measurable A) (k : Momentum) : Measurable (fun p : PSpace => plainMode A p k) := by
+  have hmap : Measurable (fun p : PSpace => (p,k)) := measurable_id.prodMk measurable_const
+  have hj : Measurable (fun z : PSpace × Momentum => plainMode A z.1 z.2) := plainMode_measurable A hA
+  exact hj.comp hmap
+
+#print axioms FHTN7Dirac.plainMode_fixed_measurable
+
 theorem plainMode_bound (A : FHTN3JointMomentum.Domain → Matrix4) (C : ℝ) (hA : ∀ z, ‖A z‖ ≤ C)
     (p : PSpace) (k : Momentum) : ‖plainMode A p k‖ ≤ C := by
   rw [plainMode, norm_smul, phase_unit, one_mul]
@@ -22617,7 +22626,7 @@ theorem position_plain (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measura
   change ((2*Real.pi : ℂ)⁻¹^3) • (∫ p, compensate power f p • ∫ k, FHTN4Position.integrand A p k) = _
   rw [test_fubini (fun z => FHTN4Position.integrand A z.1 z.2) (FHTN4Position.integrand_measurable A hA)
     (fun k => C * weight k) (weight_integrable.const_mul C) (FHTN4Position.integrand_norm A C hb)]
-  congr 1
+  apply congrArg (fun x : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • x)
   apply integral_congr_ae
   exact Eventually.of_forall fun k => compensated_mode A hA C hC hb k f
 
@@ -22661,9 +22670,8 @@ theorem phase_rightSpace (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
     apply congrArg (fun x : ℝ => (x : ℂ))
     apply Finset.sum_congr rfl
     intro i _
-    simp only [pullback,Fin.cases_succ,rightSpace,direction,Prod.fst_add,Prod.snd_add,Prod.fst_smul,Prod.snd_smul,
-      Pi.add_apply,Pi.smul_apply,smul_eq_mul,Pi.zero_apply,mul_zero,add_zero]
-    ring
+    simp [pullback,rightSpace,direction,smul_eq_mul]
+    split <;> ring
   rw [he,h]
   push_cast
   rw [neg_mul,mul_neg]
@@ -22674,10 +22682,12 @@ theorem phase_rightSpace (p : PSpace) (k : Momentum) (j : Fin 3) (u : ℝ) :
 -- Real-parameter complex exponential derivative, valid also at k=0.
 theorem exponential_zero (c : ℂ) : HasDerivAt (fun u : ℝ => Complex.exp ((u : ℂ)*c)) c 0 := by
   have hl : HasDerivAt (fun u : ℝ => (u : ℂ)*c) c 0 := by
-    simpa using (Complex.ofRealCLM.hasDerivAt (x := (0:ℝ))).mul_const c
-  have hx : HasFDerivAt Complex.exp _ ((fun u : ℝ => (u : ℂ)*c) 0) := (Complex.hasDerivAt_exp _).hasFDerivAt
-  have he := (hx.restrictScalars ℝ).comp_hasDerivAt 0 hl
-  simpa [Function.comp_def, ContinuousLinearMap.toSpanSingleton_apply] using he
+    simpa using ((Complex.ofRealCLM.hasFDerivAt).hasDerivAt.mul_const c :
+      HasDerivAt (fun u : ℝ => (u : ℂ)*c) (Complex.ofRealCLM 1 * c) 0)
+  have he := ((Complex.hasDerivAt_exp ((0 : ℂ)*c)).hasFDerivAt.restrictScalars ℝ).comp_hasDerivAt (0 : ℝ) hl
+  apply he.congr_deriv
+  change c * Complex.exp ((0 : ℂ)*c) = c
+  simp
 
 
 #print axioms FHTN7Dirac.exponential_zero
@@ -22726,6 +22736,26 @@ def leftGenerator (t : ℝ) (k : Momentum) := FHTN4WeakTime.gen G t k
 
 def rightGenerator (t : ℝ) (k : Momentum) := star (leftGenerator G t k)
 
+-- SAP-style explicit real derivative transport, isolated from matrix instances.
+theorem translate_smul_derivative {E : Type*} [NormedAddCommGroup E]
+    [NormedSpace ℂ E] [NormedSpace ℝ E] [IsScalarTower ℝ ℂ E]
+    (a : ℝ → E) (t : ℝ) (b : E) (c : ℂ) (h : HasDerivAt a b t) :
+    HasDerivAt (fun u : ℝ => c • a (t+u)) (c • b) 0 := by
+  have ht : HasDerivAt (fun u : ℝ => t+u) 1 0 := by
+    simpa using (hasDerivAt_id (0 : ℝ)).const_add t
+  have hh : HasDerivAt a b (t+0) := by simpa only [add_zero] using h
+  have hd := hh.scomp 0 ht
+  have he : HasDerivAt (fun u : ℝ => a (t+u)) b 0 := by
+    simpa only [Function.comp_def, one_smul] using hd
+  have hf := he.const_smul c
+  have eqf : (c • (fun u : ℝ => a (t+u))) = (fun u : ℝ => c • a (t+u)) := by
+    funext u
+    rfl
+  rw [eqf] at hf
+  exact hf
+
+#print axioms FHTN7Dirac.translate_smul_derivative
+
 -- No assumption about differentiability in k; the ODE is in time only.
 theorem plain_leftTime_deriv (A : FHTN3JointMomentum.Domain → Matrix4)
     (hL : ∀ t s k, HasDerivAt (fun u => A ((u,s),k)) (leftGenerator G t k * A ((t,s),k)) t)
@@ -22738,12 +22768,9 @@ theorem plain_leftTime_deriv (A : FHTN3JointMomentum.Domain → Matrix4)
     rw [plainMode,phase_leftTime]
     simp [leftTime]
   rw [he]
-  have ht : HasDerivAt (fun u : ℝ => p.1.1+u) 1 0 := by simpa using (hasDerivAt_id (0:ℝ)).const_add p.1.1
-  have hh := hL p.1.1 p.2.1 k
-  rw [← add_zero p.1.1] at hh
-  have h := hh.scomp 0 ht
   rw [plainMode,mul_smul_comm]
-  simpa only [add_zero,one_smul] using h.const_smul (FHTN4Position.phase p k)
+  exact translate_smul_derivative (fun u : ℝ => A ((u,p.2.1),k)) p.1.1 _ (FHTN4Position.phase p k)
+    (hL p.1.1 p.2.1 k)
 
 
 #print axioms FHTN7Dirac.plain_leftTime_deriv
@@ -22759,12 +22786,9 @@ theorem plain_rightTime_deriv (A : FHTN3JointMomentum.Domain → Matrix4)
     rw [plainMode,phase_rightTime]
     simp [rightTime]
   rw [he]
-  have ht : HasDerivAt (fun u : ℝ => p.2.1+u) 1 0 := by simpa using (hasDerivAt_id (0:ℝ)).const_add p.2.1
-  have hh := hR p.1.1 p.2.1 k
-  rw [← add_zero p.2.1] at hh
-  have h := hh.scomp 0 ht
   rw [plainMode,smul_mul_assoc]
-  simpa only [add_zero,one_smul] using h.const_smul (FHTN4Position.phase p k)
+  exact translate_smul_derivative (fun u : ℝ => A ((p.1.1,u),k)) p.2.1 _ (FHTN4Position.phase p k)
+    (hR p.1.1 p.2.1 k)
 
 
 #print axioms FHTN7Dirac.plain_rightTime_deriv
@@ -22847,7 +22871,7 @@ theorem pair_ibp (A : Domain → Matrix4) (hA : Measurable A)
     (hm : Measurable B) (E : ℝ) (hE : 0 ≤ E) (hB : ∀ p, ‖B p‖ ≤ E)
     (hd : ∀ p, HasLineDerivAt ℝ (fun q => plainMode A q k) (B p) p v) :
     plainPair A (testD v f) k = -(∫ p, f p • B p) := by
-  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
   have h := directional_ibp v f (fun p => plainMode A p k) B ha.aestronglyMeasurable
     hm.aestronglyMeasurable C E hC hE (fun p => plainMode_bound A C hb p k) hB hd
   exact neg_eq_iff_eq_neg.mp h.symm
@@ -22859,7 +22883,7 @@ set_option maxHeartbeats 2000000 in
 theorem spatial_pair_left (A : Domain → Matrix4) (hA : Measurable A)
     (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C) (k : Momentum) (j : Fin 3) (f : TestSpace) :
     plainPair A (testD (FHTN4Position.direction j) f) k = -(phaseCoeff j k • plainPair A f k) := by
-  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
   rw [pair_ibp A hA C hC hb k f _ _ (measurable_const.smul ha) (‖phaseCoeff j k‖ * C)
     (mul_nonneg (norm_nonneg _) hC) (fun p => by rw [norm_smul]; exact mul_le_mul_of_nonneg_left (plainMode_bound A C hb p k) (norm_nonneg _))
     (fun p => plain_leftSpace_deriv A p k j)]
@@ -22876,7 +22900,7 @@ set_option maxHeartbeats 2000000 in
 theorem spatial_pair_right (A : Domain → Matrix4) (hA : Measurable A)
     (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C) (k : Momentum) (j : Fin 3) (f : TestSpace) :
     plainPair A (testD (rightSpace j) f) k = -((-phaseCoeff j k) • plainPair A f k) := by
-  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
   rw [pair_ibp A hA C hC hb k f _ _ (measurable_const.smul ha) (‖-phaseCoeff j k‖ * C)
     (mul_nonneg (norm_nonneg _) hC) (fun p => by rw [norm_smul]; exact mul_le_mul_of_nonneg_left (plainMode_bound A C hb p k) (norm_nonneg _))
     (fun p => plain_rightSpace_deriv A p k j)]
@@ -22896,7 +22920,7 @@ theorem generator_bound (B : ℝ) (hB : 0 ≤ B) (hb : ∀ t, |M t| ≤ B) (k : 
   rw [norm_smul, norm_neg, Complex.norm_I, one_mul]
   apply (norm_add_le (FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)) ((M t : ℂ) • FHTNDirac.beta)).trans
   rw [norm_smul, Complex.norm_real, Real.norm_eq_abs]
-  exact add_le_add_left (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg _)) _
+  exact add_le_add_left (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg (FHTNDirac.beta : Matrix4))) _
 
 
 #print axioms FHTN8Dirac.generator_bound
@@ -22910,10 +22934,10 @@ theorem temporal_pair_left (hM : Continuous M) (B : ℝ) (hB : 0 ≤ B) (hm : �
     plainPair A (testD leftTime f) k = -(∫ p, f p • (leftGenerator G p.1.1 k * plainMode A p k)) := by
   let K := ‖FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)‖ + B * ‖FHTNDirac.beta‖
   have hK : 0 ≤ K := by dsimp [K]; positivity
-  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
   have hg : Measurable (fun p : PSpace => leftGenerator G p.1.1 k) :=
     (FHTN4WeakTime.gen_continuous G hM k).measurable.comp measurable_fst.fst
-  apply pair_ibp A hA C hC hb k f leftTime _ (hg.mul ha) (K*C) (mul_nonneg hK hC) _
+  apply pair_ibp A hA C hC hb k f leftTime (fun p => leftGenerator G p.1.1 k * plainMode A p k) (hg.mul ha) (K*C) (mul_nonneg hK hC) _
   · intro p
     exact (norm_mul_le _ _).trans (mul_le_mul (generator_bound G B hB hm k p.1.1) (plainMode_bound A C hb p k) (norm_nonneg _) hK)
   · exact fun p => plain_leftTime_deriv G A hL p k
@@ -22929,10 +22953,10 @@ theorem temporal_pair_right (hM : Continuous M) (B : ℝ) (hB : 0 ≤ B) (hm : �
     plainPair A (testD rightTime f) k = -(∫ p, f p • (plainMode A p k * rightGenerator G p.2.1 k)) := by
   let K := ‖FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)‖ + B * ‖FHTNDirac.beta‖
   have hK : 0 ≤ K := by dsimp [K]; positivity
-  have ha : Measurable (fun p : PSpace => plainMode A p k) := (plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
   have hg : Measurable (fun p : PSpace => rightGenerator G p.2.1 k) :=
     ((FHTN4WeakTime.gen_continuous G hM k).star).measurable.comp measurable_snd.fst
-  apply pair_ibp A hA C hC hb k f rightTime _ (ha.mul hg) (C*K) (mul_nonneg hC hK) _
+  apply pair_ibp A hA C hC hb k f rightTime (fun p => plainMode A p k * rightGenerator G p.2.1 k) (ha.mul hg) (C*K) (mul_nonneg hC hK) _
   · intro p
     apply (norm_mul_le _ _).trans
     apply mul_le_mul (plainMode_bound A C hb p k) _ (norm_nonneg _) hC
@@ -22998,13 +23022,15 @@ theorem pair_integrable_test (A : Domain → Matrix4) (hA : Measurable A)
 
 -- Constant left/right multiplication may be moved through a Bochner integral.
 def lmulCLM (a : Matrix4) : Matrix4 →L[ℂ] Matrix4 :=
-  LinearMap.toContinuousLinearMap {toFun := fun b => a*b,
-    map_add' := fun b c => mul_add a b c,
-    map_smul' := fun c b => mul_smul_comm a c b}
+  LinearMap.toContinuousLinearMap
+    { toFun := fun b => a*b
+      map_add' := fun b c => mul_add a b c
+      map_smul' := fun c b => mul_smul_comm a c b }
 def rmulCLM (a : Matrix4) : Matrix4 →L[ℂ] Matrix4 :=
-  LinearMap.toContinuousLinearMap {toFun := fun b => b*a,
-    map_add' := fun b c => add_mul b c a,
-    map_smul' := fun c b => smul_mul_assoc c b a}
+  LinearMap.toContinuousLinearMap
+    { toFun := fun b => b*a
+      map_add' := fun b c => add_mul b c a
+      map_smul' := fun c b => smul_mul_assoc c b a }
 
 theorem lmul_integral {X : Type*} [MeasurableSpace X] (μ : Measure X) (a : Matrix4)
     (f : X → Matrix4) (hf : Integrable f μ) : (∫ x, a * f x ∂μ) = a * ∫ x, f x ∂μ := by
@@ -23025,7 +23051,7 @@ theorem mode_test_integrable (A : Domain → Matrix4) (hA : Measurable A)
     (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C) (f : TestSpace) (k : Momentum) :
     Integrable (fun p => f p • plainMode A p k) volume :=
   FHTN3Distribution.bounded_integrable volume _
-    ((plainMode_measurable A hA).comp (measurable_id.prodMk measurable_const)).aestronglyMeasurable
+    (plainMode_fixed_measurable A hA k).aestronglyMeasurable
     C hC (fun p => plainMode_bound A C hb p k) f
 
 
@@ -23210,3 +23236,57 @@ theorem difference_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Function.Period
 #print axioms FHTN8Dirac.difference_bisolution
 
 end FHTN8Dirac
+
+/-! N9A: characteristic factorization in the Hamiltonian Dirac convention.
+The GLT factorization method is applied to the existing FHT Clifford matrices.
+This is an algebraic precursor to microlocal elliptic regularity, not a
+wavefront-set assertion. No GLT imports or cosmological hypotheses are used. -/
+namespace FHTN9Symbol
+open FHTNDirac
+
+noncomputable def principal (w x y z : ℝ) : Mat4 :=
+  (w : ℂ) • (1 : Mat4) - alpha x y z
+
+noncomputable def companion (w x y z : ℝ) : Mat4 :=
+  (w : ℂ) • (1 : Mat4) + alpha x y z
+
+noncomputable def characteristic (w x y z : ℝ) : ℂ :=
+  ((w^2 - (x^2+y^2+z^2) : ℝ) : ℂ)
+
+theorem principal_companion (w x y z : ℝ) :
+    principal w x y z * companion w x y z = characteristic w x y z • (1 : Mat4) := by
+  unfold principal companion characteristic
+  have he : (w : ℂ) * (w : ℂ) - ((x^2+y^2+z^2 : ℝ) : ℂ) =
+      ((w^2-(x^2+y^2+z^2) : ℝ) : ℂ) := by
+    push_cast
+    ring
+  rw [← he, sub_smul]
+  simp only [sub_mul, mul_add, smul_mul_assoc, mul_smul_comm, one_mul, mul_one,
+    smul_smul, alpha_square]
+  abel
+#print axioms FHTN9Symbol.principal_companion
+
+theorem companion_principal (w x y z : ℝ) :
+    companion w x y z * principal w x y z = characteristic w x y z • (1 : Mat4) := by
+  unfold principal companion characteristic
+  have he : (w : ℂ) * (w : ℂ) - ((x^2+y^2+z^2 : ℝ) : ℂ) =
+      ((w^2-(x^2+y^2+z^2) : ℝ) : ℂ) := by
+    push_cast
+    ring
+  rw [← he, sub_smul]
+  simp only [add_mul, mul_sub, smul_mul_assoc, mul_smul_comm, one_mul, mul_one,
+    smul_smul, alpha_square]
+  abel
+#print axioms FHTN9Symbol.companion_principal
+
+theorem principal_inverse_off_cone (w x y z : ℝ) (h : w^2 ≠ x^2+y^2+z^2) :
+    ∃ B : Mat4, principal w x y z * B = 1 ∧ B * principal w x y z = 1 := by
+  have hc : characteristic w x y z ≠ 0 := by
+    unfold characteristic
+    exact_mod_cast (sub_ne_zero.mpr h)
+  refine ⟨(characteristic w x y z)⁻¹ • companion w x y z, ?_, ?_⟩
+  · rw [mul_smul_comm, principal_companion, smul_smul, inv_mul_cancel₀ hc, one_smul]
+  · rw [smul_mul_assoc, companion_principal, smul_smul, inv_mul_cancel₀ hc, one_smul]
+
+#print axioms FHTN9Symbol.principal_inverse_off_cone
+end FHTN9Symbol
