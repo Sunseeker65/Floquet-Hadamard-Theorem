@@ -25211,3 +25211,319 @@ theorem spatial_cell_partition (p : PSpace)
 #print axioms FHTN11B.spatial_cell_partition
 
 end FHTN11B
+
+/- N11C: actual measurable lattice cells and integration on the fundamental
+   domain. The Schwartz quotient is not identified with the compact-support
+   LF space: that identification would require a separate topology theorem. -/
+namespace FHTN11C
+open MeasureTheory Filter Set Topology FHTNSpacetime
+open FHTNTorusLattice FHTNTorusFourier FHTNTorusCover FHTN4Position
+open FHTN7 FHTN11B
+open scoped Matrix.Norms.L2Operator ENNReal BigOperators
+set_option maxHeartbeats 4000000
+set_option synthInstance.maxHeartbeats 400000
+local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
+local instance : (volume : Measure PSpace).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := by
+    exact Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure Event) (volume : Measure Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure PSpace).HasTemperateGrowth :=
+  Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+abbrev Deck := Mode × Mode
+
+def sectionPoint (l : ℝ) (x : QPair) : PSpace :=
+  scale l ((x.1.1,representative x.1.2),(x.2.1,representative x.2.2))
+
+theorem section_base (l : ℝ) (hl : 0 < l) (x : QPair) :
+    base l (sectionPoint l x) = x := by
+  rw [sectionPoint,base_scale l hl]
+  simp [FHTNGeometry.pairProjection,q_representative]
+
+#print axioms FHTN11C.section_base
+
+theorem section_measurable (l : ℝ) : Measurable (sectionPoint l) := by
+  have h : Measurable (scale l : PSpace → PSpace) := by
+    have hc : Continuous (scale l : PSpace → PSpace) := by
+      unfold scale coverPoint
+      fun_prop
+    exact hc.measurable
+  exact h.comp ((measurable_fst.fst.prodMk (representative_measurable.comp measurable_fst.snd)).prodMk
+    (measurable_snd.fst.prodMk (representative_measurable.comp measurable_snd.snd)))
+
+#print axioms FHTN11C.section_measurable
+
+theorem section_injective (l : ℝ) (hl : 0 < l) : Function.Injective (sectionPoint l) := by
+  intro x y h
+  simpa only [section_base l hl] using congrArg (base l) h
+
+#print axioms FHTN11C.section_injective
+
+theorem scale_add (l : ℝ) (p r : PSpace) : scale l (p+r) = scale l p + scale l r := by
+  apply Prod.ext <;> apply Prod.ext
+  · rfl
+  · exact smul_add l p.1.2 r.1.2
+  · rfl
+  · exact smul_add l p.2.2 r.2.2
+
+#print axioms FHTN11C.scale_add
+
+def shiftVector (l : ℝ) (n : Deck) : PSpace := deckVector l n.1 n.2
+
+theorem shift_zero (l : ℝ) : shiftVector l 0 = 0 := by
+  have h : lattice (0 : Mode) = 0 := by funext i; simp [lattice]
+  simp [shiftVector,deckVector,scale,coverPoint,h]
+
+#print axioms FHTN11C.shift_zero
+
+theorem shift_injective (l : ℝ) (hl : 0 < l) : Function.Injective (shiftVector l) := by
+  intro a b h
+  have hn := congrArg (normalize l) h
+  change normalize l (scale l ((0,lattice a.1),(0,lattice a.2))) =
+    normalize l (scale l ((0,lattice b.1),(0,lattice b.2))) at hn
+  rw [normalize_scale l hl,normalize_scale l hl] at hn
+  apply Prod.ext
+  · funext i
+    have hi := congrArg (fun p : PSpace => p.1.2 i) hn
+    change (a.1 i : ℝ) = (b.1 i : ℝ) at hi
+    exact_mod_cast hi
+  · funext i
+    have hi := congrArg (fun p : PSpace => p.2.2 i) hn
+    change (a.2 i : ℝ) = (b.2 i : ℝ) at hi
+    exact_mod_cast hi
+
+#print axioms FHTN11C.shift_injective
+
+theorem shift_base (l : ℝ) (hl : 0 < l) (n : Deck) : base l (shiftVector l n) = 0 :=
+  deck_base l hl n.1 n.2
+
+#print axioms FHTN11C.shift_base
+
+theorem section_translate_base (l : ℝ) (hl : 0 < l) (x : QPair) (n : Deck) :
+    base l (sectionPoint l x + shiftVector l n) = x := by
+  rw [base_add,section_base l hl,shift_base l hl,add_zero]
+
+#print axioms FHTN11C.section_translate_base
+
+theorem fiber_lattice (l : ℝ) (hl : 0 < l) (p : PSpace) :
+    ∃ n : Deck, p = sectionPoint l (base l p) + shiftVector l n := by
+  let r := normalize l p
+  have hL : q (representative (q r.1.2)) = q r.1.2 := q_representative _
+  have hR : q (representative (q r.2.2)) = q r.2.2 := q_representative _
+  obtain ⟨a,ha⟩ := (q_eq_iff _ _).mp hL
+  obtain ⟨b,hb⟩ := (q_eq_iff _ _).mp hR
+  refine ⟨(a,b),?_⟩
+  have hr : r = ((r.1.1,representative (q r.1.2)),(r.2.1,representative (q r.2.2))) +
+    ((0,lattice a),(0,lattice b)) := by
+    apply Prod.ext <;> apply Prod.ext
+    · simp
+    · exact ha
+    · simp
+    · exact hb
+  have hs := congrArg (scale l) hr
+  rw [scale_add] at hs
+  change scale l (normalize l p) = sectionPoint l (base l p) + shiftVector l (a,b) at hs
+  rw [scale_normalize l hl] at hs
+  exact hs
+
+#print axioms FHTN11C.fiber_lattice
+
+theorem fiber_unique (l : ℝ) (hl : 0 < l) (p : PSpace) (a b : Deck)
+    (ha : p = sectionPoint l (base l p) + shiftVector l a)
+    (hb : p = sectionPoint l (base l p) + shiftVector l b) : a = b := by
+  exact shift_injective l hl (add_left_cancel (ha.symm.trans hb))
+
+#print axioms FHTN11C.fiber_unique
+
+def cell (l : ℝ) (n : Deck) : Set PSpace :=
+  {p | p = sectionPoint l (base l p) + shiftVector l n}
+
+theorem cell_measurable (l : ℝ) (n : Deck) : MeasurableSet (cell l n) := by
+  exact measurableSet_eq_fun measurable_id (((section_measurable l).comp (base_measurable l)).add measurable_const)
+
+#print axioms FHTN11C.cell_measurable
+
+theorem cell_cover (l : ℝ) (hl : 0 < l) : (⋃ n : Deck, cell l n) = univ := by
+  ext p
+  simp only [mem_iUnion,mem_univ,iff_true]
+  exact fiber_lattice l hl p
+
+#print axioms FHTN11C.cell_cover
+
+theorem cell_disjoint (l : ℝ) (hl : 0 < l) : Pairwise (Function.onFun Disjoint (cell l)) := by
+  intro a b hab
+  apply Set.disjoint_left.mpr
+  intro p ha hb
+  exact hab (fiber_unique l hl p a b ha hb)
+
+#print axioms FHTN11C.cell_disjoint
+
+theorem cell_section (l : ℝ) (hl : 0 < l) (x : QPair) (n : Deck) :
+    sectionPoint l x + shiftVector l n ∈ cell l n := by
+  change sectionPoint l x + shiftVector l n = sectionPoint l (base l (sectionPoint l x + shiftVector l n)) + shiftVector l n
+  rw [section_translate_base l hl]
+
+#print axioms FHTN11C.cell_section
+
+theorem cell_translate_iff (l : ℝ) (hl : 0 < l) (p : PSpace) (n : Deck) :
+    p + shiftVector l n ∈ cell l n ↔ p ∈ cell l 0 := by
+  change p + shiftVector l n = sectionPoint l (base l (p + shiftVector l n)) + shiftVector l n ↔
+    p = sectionPoint l (base l p) + shiftVector l 0
+  rw [base_add,shift_base l hl,add_zero,shift_zero,add_zero]
+  exact ⟨add_right_cancel,fun h => congrArg (fun x : PSpace => x + shiftVector l n) h⟩
+
+#print axioms FHTN11C.cell_translate_iff
+
+theorem fundamental_base_bijective (l : ℝ) (hl : 0 < l) :
+    Function.Bijective (fun p : cell l 0 => base l p.1) := by
+  constructor
+  · intro p r h
+    apply Subtype.ext
+    have hp : p.1 = sectionPoint l (base l p.1) + shiftVector l 0 := p.2
+    have hr : r.1 = sectionPoint l (base l r.1) + shiftVector l 0 := r.2
+    exact hp.trans ((congrArg (fun x : QPair => sectionPoint l x + shiftVector l 0) h).trans hr.symm)
+  · intro x
+    refine ⟨⟨sectionPoint l x,?_⟩,section_base l hl x⟩
+    simpa only [shift_zero,add_zero] using cell_section l hl x 0
+
+#print axioms FHTN11C.fundamental_base_bijective
+
+-- Countable, disjoint, measurable decomposition of the actual cover.
+theorem cell_integral_hasSum {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (l : ℝ) (hl : 0 < l) (F : PSpace → E) (hF : Integrable F volume) :
+    HasSum (fun n : Deck => ∫ p in cell l n, F p) (∫ p, F p) := by
+  have h := hasSum_integral_iUnion (s := cell l) (cell_measurable l) (cell_disjoint l hl)
+    (hF.integrableOn : IntegrableOn F (⋃ n : Deck, cell l n) volume)
+  rwa [cell_cover l hl,setIntegral_univ] at h
+
+#print axioms FHTN11C.cell_integral_hasSum
+
+theorem cell_integral_translate {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (l : ℝ) (hl : 0 < l) (F : PSpace → E) (n : Deck) :
+    (∫ p in cell l n, F p) = ∫ p in cell l 0, F (p + shiftVector l n) := by
+  rw [← integral_indicator (cell_measurable l n),← integral_indicator (cell_measurable l 0)]
+  calc
+    (∫ p, (cell l n).indicator F p) = ∫ p, (cell l n).indicator F (p + shiftVector l n) :=
+      (integral_add_right_eq_self (μ := (volume : Measure PSpace)) ((cell l n).indicator F) (shiftVector l n)).symm
+    _ = _ := by
+      apply integral_congr_ae
+      apply Eventually.of_forall
+      intro p
+      by_cases h : p ∈ cell l 0
+      · rw [Set.indicator_of_mem ((cell_translate_iff l hl p n).mpr h),Set.indicator_of_mem h]
+      · rw [Set.indicator_of_notMem (fun hn => h ((cell_translate_iff l hl p n).mp hn)),Set.indicator_of_notMem h]
+
+#print axioms FHTN11C.cell_integral_translate
+
+theorem fundamental_integral_hasSum {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (l : ℝ) (hl : 0 < l) (F : PSpace → E) (hF : Integrable F volume) :
+    HasSum (fun n : Deck => ∫ p in cell l 0, F (p + shiftVector l n)) (∫ p, F p) := by
+  simpa only [← cell_integral_translate l hl F] using cell_integral_hasSum l hl F hF
+
+#print axioms FHTN11C.fundamental_integral_hasSum
+
+theorem fundamental_integral_tsum {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [T2Space E]
+    (l : ℝ) (hl : 0 < l) (F : PSpace → E) (hF : Integrable F volume) :
+    (∫ p, F p) = ∑' n : Deck, ∫ p in cell l 0, F (p + shiftVector l n) :=
+  (fundamental_integral_hasSum l hl F hF).tsum_eq.symm
+
+#print axioms FHTN11C.fundamental_integral_tsum
+
+-- Actual spin-weighted disintegration for arbitrary Schwartz tests and probes.
+theorem probe_fundamental_series (θ : Shift) (l : ℝ) (hl : 0 < l) (B : Probe) (f : TestSpace) :
+    HasSum (fun n : Deck => ∫ p in cell l 0,
+      (f (p + shiftVector l n) * deckPhase θ n.1 n.2) • probeLift θ l B p)
+      (probeFunctional θ l B f) := by
+  rw [probe_apply]
+  have h := fundamental_integral_hasSum l hl (fun p => f p • probeLift θ l B p) (probe_integrable θ l B f)
+  have he : (fun n : Deck => ∫ p in cell l 0,
+      (f (p + shiftVector l n) * deckPhase θ n.1 n.2) • probeLift θ l B p) =
+      fun n : Deck => ∫ p in cell l 0, (fun p => f p • probeLift θ l B p) (p + shiftVector l n) := by
+    funext n
+    apply integral_congr_ae
+    apply Eventually.of_forall
+    intro p
+    change _ = f (p + shiftVector l n) • probeLift θ l B (p + deckVector l n.1 n.2)
+    rw [deck_probe θ l hl,smul_smul]
+  rw [he]
+  exact h
+
+#print axioms FHTN11C.probe_fundamental_series
+
+-- Exact finite periodization on the representative box, including corners.
+def cutoff (p : PSpace) : ℝ :=
+  (∏ j : Fin 3, cellCutoff (p.1.2 j)) * (∏ j : Fin 3, cellCutoff (p.2.2 j))
+
+theorem cutoff_smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) cutoff := by
+  unfold cutoff
+  apply ContDiff.mul <;> apply contDiff_prod <;> intro j hj <;>
+    exact cell_cutoff_smooth.comp (by fun_prop)
+
+#print axioms FHTN11C.cutoff_smooth
+
+theorem cutoff_section_partition (l : ℝ) (hl : 0 < l) (x : QPair) :
+    (∏ j : Fin 3, (cellCutoff ((normalize l (sectionPoint l x)).1.2 j) +
+      cellCutoff ((normalize l (sectionPoint l x)).1.2 j+1))) *
+    (∏ j : Fin 3, (cellCutoff ((normalize l (sectionPoint l x)).2.2 j) +
+      cellCutoff ((normalize l (sectionPoint l x)).2.2 j+1))) = 1 := by
+  apply spatial_cell_partition
+  · intro j
+    rw [sectionPoint,normalize_scale l hl]
+    exact ⟨(representative_box x.1.2).1 j,(representative_box x.1.2).2 j⟩
+  · intro j
+    rw [sectionPoint,normalize_scale l hl]
+    exact ⟨(representative_box x.2.2).1 j,(representative_box x.2.2).2 j⟩
+
+#print axioms FHTN11C.cutoff_section_partition
+
+-- The compactly supported smooth covering tests form their own linear space.
+-- Its image in QTest is the compact geometric test subspace, not all QTest.
+def compactTests : Submodule ℂ TestSpace where
+  carrier := {f | HasCompactSupport (f : PSpace → ℂ)}
+  zero_mem' := by
+    change HasCompactSupport (0 : PSpace → ℂ)
+    simp [HasCompactSupport, tsupport]
+  add_mem' := by
+    intro f g hf hg
+    exact hf.add hg
+  smul_mem' := by
+    intro c f hf
+    change HasCompactSupport ((fun _ : PSpace => c) • (f : PSpace → ℂ))
+    exact hf.smul_left
+
+def compactImage (θ : Shift) (l : ℝ) : Submodule ℂ (QTest θ l) :=
+  compactTests.map (project θ l).toLinearMap
+
+theorem compact_image_iff (θ : Shift) (l : ℝ) (u : QTest θ l) :
+    u ∈ compactImage θ l ↔ ∃ f : TestSpace, HasCompactSupport (f : PSpace → ℂ) ∧ project θ l f = u := by
+  rfl
+
+#print axioms FHTN11C.compact_image_iff
+
+def compactRestriction (θ : Shift) (l : ℝ) (W : QTest θ l →L[ℂ] Matrix4) :
+    compactImage θ l →L[ℂ] Matrix4 := W.comp (compactImage θ l).subtypeL
+
+theorem compact_restriction_apply (θ : Shift) (l : ℝ) (W : QTest θ l →L[ℂ] Matrix4)
+    (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    compactRestriction θ l W ⟨project θ l f,(compact_image_iff θ l _).mpr ⟨f,hf,rfl⟩⟩ = W (project θ l f) := rfl
+
+#print axioms FHTN11C.compact_restriction_apply
+
+theorem compact_restriction_unique (θ : Shift) (l : ℝ) (W V : compactImage θ l →L[ℂ] Matrix4)
+    (h : ∀ f : TestSpace, ∀ hf : HasCompactSupport (f : PSpace → ℂ),
+      W ⟨project θ l f,(compact_image_iff θ l _).mpr ⟨f,hf,rfl⟩⟩ =
+      V ⟨project θ l f,(compact_image_iff θ l _).mpr ⟨f,hf,rfl⟩⟩) : W = V := by
+  apply ContinuousLinearMap.ext
+  intro u
+  obtain ⟨f,hf,he⟩ := (compact_image_iff θ l u.1).mp u.2
+  have hu : (⟨project θ l f,(compact_image_iff θ l _).mpr ⟨f,hf,rfl⟩⟩ : compactImage θ l) = u := Subtype.ext he
+  rw [← hu]
+  exact h f hf
+
+#print axioms FHTN11C.compact_restriction_unique
+
+end FHTN11C
