@@ -26410,3 +26410,483 @@ theorem compact_distribution_identification (θ : Shift) (l : ℝ) (hl : 0 < l)
 #print axioms FHTN11E.compact_distribution_identification
 
 end FHTN11E
+
+/- N11F: classical geometric test topology in the global spin gauge.
+   Use the compact-time exhaustion and all seminorms which are bounded on
+   each stage by finitely many uniform derivative norms.  This is the locally
+   convex inductive-limit topology, not the subspace topology from QTest. -/
+namespace FHTN11F
+open MeasureTheory Filter Set Topology FHTNSpacetime
+open FHTNTorusLattice FHTNTorusFourier FHTNTorusCover FHTN4Position
+open FHTN7 FHTN11B FHTN11C FHTN11D FHTN11E
+open scoped Matrix.Norms.L2Operator ENNReal BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+local instance : Fact (0 < (1 : ℝ)) := ⟨by norm_num⟩
+
+def TimeSupported (R : ℝ) (f : PSpace → ℂ) : Prop :=
+  ∀ p, f p ≠ 0 → |p.1.1| ≤ R ∧ |p.2.1| ≤ R
+
+theorem time_supported_mono {R S : ℝ} {f : PSpace → ℂ} (h : TimeSupported R f) (hRS : R ≤ S) :
+    TimeSupported S f := fun p hp => ⟨(h p hp).1.trans hRS,(h p hp).2.trans hRS⟩
+
+theorem time_supported_add {R : ℝ} {f g : PSpace → ℂ}
+    (hf : TimeSupported R f) (hg : TimeSupported R g) : TimeSupported R (f+g) := by
+  intro p hp
+  by_cases h : f p = 0
+  · apply hg p
+    intro hz
+    apply hp
+    change f p + g p = 0
+    rw [h,hz,zero_add]
+  · exact hf p h
+
+theorem time_supported_smul {R : ℝ} {f : PSpace → ℂ} (hf : TimeSupported R f) (c : ℂ) :
+    TimeSupported R (c • f) := by
+  intro p hp
+  apply hf p
+  intro hz
+  apply hp
+  change c * f p = 0
+  rw [hz,mul_zero]
+
+-- Remove the arbitrary radius from the identity of a geometric test.
+def geoSpace (l : ℝ) : Submodule ℂ (PSpace → ℂ) where
+  carrier := {f | ContDiff ℝ ((⊤ : ENat) : WithTop ENat) f ∧
+    (∀ (p : PSpace) (n : Deck), f (p + shiftVector l n) = f p) ∧
+    ∃ R : ℝ, 0 ≤ R ∧ TimeSupported R f}
+  zero_mem' := by
+    refine ⟨contDiff_const,?_,0,le_rfl,?_⟩
+    · intro p n; rfl
+    · intro p hp; exact (hp rfl).elim
+  add_mem' := by
+    intro f g hf hg
+    obtain ⟨hfs,hfp,R,hR,hfR⟩ := hf
+    obtain ⟨hgs,hgp,S,hS,hgS⟩ := hg
+    refine ⟨hfs.add hgs,?_,max R S,hR.trans (le_max_left _ _),?_⟩
+    · intro p n
+      change f (p + shiftVector l n) + g (p + shiftVector l n) = f p + g p
+      rw [hfp,hgp]
+    · exact time_supported_add (time_supported_mono hfR (le_max_left _ _))
+        (time_supported_mono hgS (le_max_right _ _))
+  smul_mem' := by
+    intro c f hf
+    obtain ⟨hs,hp,R,hR,hfR⟩ := hf
+    refine ⟨contDiff_const.smul hs,?_,R,hR,time_supported_smul hfR c⟩
+    intro p n
+    change c * f (p + shiftVector l n) = c * f p
+    rw [hp]
+
+abbrev Geo (l : ℝ) := geoSpace l
+
+def ofGeometric (l : ℝ) (g : GeometricTest l) : Geo l :=
+  ⟨g.value,g.smooth,g.periodic,g.radius,g.radius_nonneg,g.time_support⟩
+
+def toGeometric (l : ℝ) (g : Geo l) : GeometricTest l :=
+  ⟨g.1,g.2.1,g.2.2.1,Classical.choose g.2.2.2,
+    (Classical.choose_spec g.2.2.2).1,(Classical.choose_spec g.2.2.2).2⟩
+
+theorem geometric_value_roundtrip (l : ℝ) (g : Geo l) :
+    ofGeometric l (toGeometric l g) = g := Subtype.ext rfl
+
+def liftLM (θ : Shift) (l : ℝ) (hl : 0 < l) : Geo l →ₗ[ℂ] TestSpace where
+  toFun g := liftTest θ l hl (toGeometric l g)
+  map_add' g h := by
+    apply SchwartzMap.ext
+    intro p
+    change (window l p : ℂ) * inverseSpin θ l p * (g.1 p + h.1 p) =
+      (window l p : ℂ) * inverseSpin θ l p * g.1 p +
+      (window l p : ℂ) * inverseSpin θ l p * h.1 p
+    ring
+  map_smul' c g := by
+    apply SchwartzMap.ext
+    intro p
+    change (window l p : ℂ) * inverseSpin θ l p * (c * g.1 p) =
+      c * ((window l p : ℂ) * inverseSpin θ l p * g.1 p)
+    ring
+
+def multiplier (θ : Shift) (l : ℝ) (p : PSpace) : ℂ :=
+  (window l p : ℂ) * inverseSpin θ l p
+
+theorem multiplier_smooth (θ : Shift) (l : ℝ) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (multiplier θ l) :=
+  (Complex.ofRealCLM.contDiff.comp (window_smooth l)).mul (inverse_spin_smooth θ l)
+
+theorem liftLM_apply (θ : Shift) (l : ℝ) (hl : 0 < l) (g : Geo l) :
+    ((liftLM θ l hl g : TestSpace) : PSpace → ℂ) = fun p => multiplier θ l p * g.1 p := rfl
+
+def stageBox (l R : ℝ) : Set PSpace := scale l '' supportBox R
+
+theorem stage_box_compact (l R : ℝ) : IsCompact (stageBox l R) :=
+  (support_box_compact R).image (scale_continuous l)
+
+theorem stage_lift_support (θ : Shift) (l : ℝ) (hl : 0 < l) (R : ℝ) (hR : 0 ≤ R)
+    (g : Geo l) (hg : TimeSupported R g.1) :
+    tsupport ((liftLM θ l hl g : TestSpace) : PSpace → ℂ) ⊆ stageBox l R := by
+  let a : GeometricTest l := ⟨g.1,g.2.1,g.2.2.1,R,hR,hg⟩
+  have he : ((liftLM θ l hl g : TestSpace) : PSpace → ℂ) = liftValue θ l a := rfl
+  rw [he]
+  exact closure_minimal (lift_support θ l hl a) (stage_box_compact l R).isClosed
+
+theorem stage_lift_derivative_zero (θ : Shift) (l : ℝ) (hl : 0 < l) (R : ℝ) (hR : 0 ≤ R)
+    (g : Geo l) (hg : TimeSupported R g.1) (n : ℕ) (p : PSpace) (hp : p ∉ stageBox l R) :
+    iteratedFDeriv ℝ n ((liftLM θ l hl g : TestSpace) : PSpace → ℂ) p = 0 := by
+  by_contra h
+  apply hp
+  apply stage_lift_support θ l hl R hR g hg
+  apply tsupport_iteratedFDeriv_subset (𝕜 := ℝ) n
+  apply subset_tsupport
+  exact h
+
+-- Finite-jet control on the compact box, using genuine Frechet derivatives.
+def JetBound (l R : ℝ) (N : ℕ) (g : Geo l) (M : ℝ) : Prop :=
+  ∀ j : ℕ, j ≤ N → ∀ p ∈ stageBox l R, ‖iteratedFDeriv ℝ j g.1 p‖ ≤ M
+
+def leibnizWeight (θ : Shift) (l : ℝ) (k n : ℕ) (p : PSpace) : ℝ :=
+  ‖p‖^k * ∑ i ∈ Finset.range (n+1), (n.choose i : ℝ) * ‖iteratedFDeriv ℝ i (multiplier θ l) p‖
+
+theorem leibniz_weight_nonneg (θ : Shift) (l : ℝ) (k n : ℕ) (p : PSpace) :
+    0 ≤ leibnizWeight θ l k n p := by
+  unfold leibnizWeight
+  positivity
+
+theorem leibniz_weight_continuous (θ : Shift) (l : ℝ) (k n : ℕ) :
+    Continuous (leibnizWeight θ l k n) := by
+  unfold leibnizWeight
+  apply (continuous_norm.pow k).mul
+  apply continuous_finsetSum
+  intro i hi
+  exact continuous_const.mul (ContDiff.continuous_iteratedFDeriv (by simp) (multiplier_smooth θ l)).norm
+
+theorem leibniz_weight_bound (θ : Shift) (l R : ℝ) (k n : ℕ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ p ∈ stageBox l R, leibnizWeight θ l k n p ≤ C := by
+  obtain ⟨C,hC⟩ := (stage_box_compact l R).exists_bound_of_continuousOn
+    (leibniz_weight_continuous θ l k n).continuousOn
+  refine ⟨max C 0,le_max_right _ _,fun p hp => ?_⟩
+  have hh := hC p hp
+  rw [Real.norm_of_nonneg (leibniz_weight_nonneg θ l k n p)] at hh
+  exact hh.trans (le_max_left _ _)
+
+theorem lift_pointwise_jet_bound (θ : Shift) (l : ℝ) (hl : 0 < l) (R : ℝ)
+    (g : Geo l) (k n : ℕ) (M : ℝ) (hM : 0 ≤ M) (hj : JetBound l R n g M)
+    (p : PSpace) (hp : p ∈ stageBox l R) :
+    ‖p‖^k * ‖iteratedFDeriv ℝ n ((liftLM θ l hl g : TestSpace) : PSpace → ℂ) p‖ ≤
+      leibnizWeight θ l k n p * M := by
+  rw [liftLM_apply]
+  have h := norm_iteratedFDeriv_mul_le (multiplier_smooth θ l) g.2.1 p (n := n) (by simp)
+  calc
+    _ ≤ ‖p‖^k * (∑ i ∈ Finset.range (n+1), (n.choose i : ℝ) *
+          ‖iteratedFDeriv ℝ i (multiplier θ l) p‖ * ‖iteratedFDeriv ℝ (n-i) g.1 p‖) :=
+      mul_le_mul_of_nonneg_left h (by positivity)
+    _ ≤ ‖p‖^k * (∑ i ∈ Finset.range (n+1), (n.choose i : ℝ) *
+          ‖iteratedFDeriv ℝ i (multiplier θ l) p‖ * M) := by
+      apply mul_le_mul_of_nonneg_left _ (by positivity)
+      apply Finset.sum_le_sum
+      intro i hi
+      exact mul_le_mul_of_nonneg_left (hj (n-i) (Nat.sub_le _ _) p hp) (by positivity)
+    _ = _ := by unfold leibnizWeight; rw [Finset.sum_mul]; ring
+
+-- This is the needed quantitative continuity on every fixed compact-time stage.
+theorem lift_schwartz_stage_bound (θ : Shift) (l : ℝ) (hl : 0 < l) (R : ℝ) (hR : 0 ≤ R)
+    (k n : ℕ) : ∃ C : ℝ, 0 ≤ C ∧ ∀ (g : Geo l), TimeSupported R g.1 →
+    ∀ M : ℝ, 0 ≤ M → JetBound l R n g M →
+      SchwartzMap.seminorm ℂ k n (liftLM θ l hl g) ≤ C*M := by
+  obtain ⟨C,hC,hb⟩ := leibniz_weight_bound θ l R k n
+  refine ⟨C,hC,?_⟩
+  intro g hg M hM hj
+  apply SchwartzMap.seminorm_le_bound ℂ k n _ (mul_nonneg hC hM)
+  intro p
+  by_cases hp : p ∈ stageBox l R
+  · exact (lift_pointwise_jet_bound θ l hl R g k n M hM hj p hp).trans
+      (mul_le_mul_of_nonneg_right (hb p hp) hM)
+  · rw [stage_lift_derivative_zero θ l hl R hR g hg n p hp,norm_zero,mul_zero]
+    exact mul_nonneg hC hM
+
+-- All continuous seminorms of the classical fixed-support stages, taken
+-- simultaneously.  A bound by the maximum of finitely many derivative
+-- seminorms is expressed without choosing a maximising point.
+def LFAdmissible (l : ℝ) (q : Seminorm ℂ (Geo l)) : Prop :=
+  ∀ R : ℝ, 0 ≤ R → ∃ N : ℕ, ∃ C : ℝ, 0 ≤ C ∧
+    ∀ (g : Geo l), TimeSupported R g.1 → ∀ M : ℝ, 0 ≤ M →
+      JetBound l R N g M → q g ≤ C*M
+
+def lfFamily (l : ℝ) : SeminormFamily ℂ (Geo l) {q : Seminorm ℂ (Geo l) // LFAdmissible l q} :=
+  fun q => q.1
+
+-- A separate topology, defined from classical finite-jet bounds and not
+-- pulled back from the Schwartz quotient.
+local instance geoLF (l : ℝ) : TopologicalSpace (Geo l) :=
+  (lfFamily l).moduleFilterBasis.topology'
+
+theorem geo_withSeminorms (l : ℝ) : WithSeminorms (lfFamily l) := ⟨rfl⟩
+
+local instance geoAdd (l : ℝ) : IsTopologicalAddGroup (Geo l) :=
+  (geo_withSeminorms l).isTopologicalAddGroup
+
+theorem lf_admissible_continuous (l : ℝ) (q : Seminorm ℂ (Geo l)) (hq : LFAdmissible l q) :
+    Continuous q := (geo_withSeminorms l).continuous_seminorm ⟨q,hq⟩
+
+theorem lift_seminorm_admissible (θ : Shift) (l : ℝ) (hl : 0 < l) (k n : ℕ) :
+    LFAdmissible l ((SchwartzMap.seminorm ℂ k n).comp (liftLM θ l hl)) := by
+  intro R hR
+  obtain ⟨C,hC,hb⟩ := lift_schwartz_stage_bound θ l hl R hR k n
+  exact ⟨n,C,hC,hb⟩
+
+theorem lift_LF_continuous (θ : Shift) (l : ℝ) (hl : 0 < l) :
+    Continuous (liftLM θ l hl) := by
+  apply (schwartz_withSeminorms ℂ PSpace ℂ).continuous_of_continuous_comp (liftLM θ l hl)
+  intro i
+  exact lf_admissible_continuous l _ (lift_seminorm_admissible θ l hl i.1 i.2)
+
+def liftCLM (θ : Shift) (l : ℝ) (hl : 0 < l) : Geo l →L[ℂ] TestSpace :=
+  ⟨liftLM θ l hl,lift_LF_continuous θ l hl⟩
+
+def geometricDistribution (θ : Shift) (l : ℝ) (hl : 0 < l) (W : QTest θ l →L[ℂ] Matrix4) :
+    Geo l →L[ℂ] Matrix4 := W.comp ((project θ l).comp (liftCLM θ l hl))
+
+theorem geometric_distribution_continuous (θ : Shift) (l : ℝ) (hl : 0 < l)
+    (W : QTest θ l →L[ℂ] Matrix4) : Continuous (geometricDistribution θ l hl W) :=
+  (geometricDistribution θ l hl W).continuous
+
+def periodLM (θ : Shift) (l : ℝ) (hl : 0 < l) : compactTests →ₗ[ℂ] Geo l where
+  toFun f := ofGeometric l (periodGeometric θ l hl f.1 f.2)
+  map_add' f g := by
+    apply Subtype.ext
+    exact period_add θ l hl f.1 g.1 f.2 g.2
+  map_smul' c f := by
+    apply Subtype.ext
+    exact period_smul θ l hl c f.1 f.2
+
+theorem periodLM_apply (θ : Shift) (l : ℝ) (hl : 0 < l) (f : compactTests) :
+    (periodLM θ l hl f).1 = period θ l f.1 := rfl
+
+theorem liftLM_compact (θ : Shift) (l : ℝ) (hl : 0 < l) (g : Geo l) :
+    HasCompactSupport ((liftLM θ l hl g : TestSpace) : PSpace → ℂ) :=
+  lift_test_compact θ l hl (toGeometric l g)
+
+theorem period_lift_rightInverse (θ : Shift) (l : ℝ) (hl : 0 < l) (g : Geo l) :
+    periodLM θ l hl ⟨liftLM θ l hl g,liftLM_compact θ l hl g⟩ = g := by
+  apply Subtype.ext
+  exact lift_period_global θ l hl (toGeometric l g)
+
+theorem geometric_distribution_pullback (θ : Shift) (l : ℝ) (hl : 0 < l)
+    (W : QTest θ l →L[ℂ] Matrix4) (f : compactTests) :
+    geometricDistribution θ l hl W (periodLM θ l hl f) = W (project θ l f.1) := by
+  change W (project θ l (liftLM θ l hl (periodLM θ l hl f))) = _
+  congr 1
+  apply (compact_period_eq_iff_project θ l hl _ f.1 (liftLM_compact θ l hl _) f.2).mp
+  exact congrArg (fun x : Geo l => x.1) (period_lift_rightInverse θ l hl (periodLM θ l hl f))
+
+theorem geometric_distribution_unique (θ : Shift) (l : ℝ) (hl : 0 < l)
+    (W : QTest θ l →L[ℂ] Matrix4) (V : Geo l →L[ℂ] Matrix4)
+    (hV : ∀ f : compactTests, V (periodLM θ l hl f) = W (project θ l f.1)) :
+    V = geometricDistribution θ l hl W := by
+  apply ContinuousLinearMap.ext
+  intro g
+  let f : compactTests := ⟨liftLM θ l hl g,liftLM_compact θ l hl g⟩
+  have he : periodLM θ l hl f = g := period_lift_rightInverse θ l hl g
+  rw [← he,hV,geometric_distribution_pullback]
+
+-- The exact kernel and the continuous descended distribution coexist on the
+-- same geometric test space; no hypothesis about the missing continuity.
+theorem geometric_descent (θ : Shift) (l : ℝ) (hl : 0 < l)
+    (W : QTest θ l →L[ℂ] Matrix4) :
+    (∀ f g : compactTests, periodLM θ l hl f = periodLM θ l hl g ↔
+      project θ l f.1 = project θ l g.1) ∧
+    (∃! V : Geo l →L[ℂ] Matrix4,
+      ∀ f : compactTests, V (periodLM θ l hl f) = W (project θ l f.1)) := by
+  constructor
+  · intro f g
+    constructor
+    · intro h
+      exact (compact_period_eq_iff_project θ l hl f.1 g.1 f.2 g.2).mp (congrArg (fun x : Geo l => x.1) h)
+    · intro h
+      exact Subtype.ext ((compact_period_eq_iff_project θ l hl f.1 g.1 f.2 g.2).mpr h)
+  · exact ⟨geometricDistribution θ l hl W,geometric_distribution_pullback θ l hl W,
+      fun V hV => geometric_distribution_unique θ l hl W V hV⟩
+
+
+-- Compare the finite-jet definition with the genuine norm seminorms of
+-- continuous derivative functions on the compact coordinate box.
+def stageSpace (l R : ℝ) : Submodule ℂ (Geo l) where
+  carrier := {g | TimeSupported R g.1}
+  zero_mem' := by
+    intro p hp
+    exact (hp rfl).elim
+  add_mem' := by
+    intro f g hf hg
+    exact time_supported_add hf hg
+  smul_mem' := by
+    intro c f hf
+    exact time_supported_smul hf c
+
+def stageCompact (l R : ℝ) : TopologicalSpace.Compacts PSpace :=
+  ⟨stageBox l R,stage_box_compact l R⟩
+
+abbrev JetTarget (l R : ℝ) (n : ℕ) :=
+  ContinuousMap (↥(stageCompact l R)) (ContinuousMultilinearMap ℝ (fun _ : Fin n => PSpace) ℂ)
+
+def stageJetLM (l R : ℝ) (n : ℕ) : stageSpace l R →ₗ[ℂ] JetTarget l R n where
+  toFun g := ⟨fun p => iteratedFDeriv ℝ n g.1.1 p.1,
+    (ContDiff.continuous_iteratedFDeriv (by simp) g.1.2.1).comp continuous_subtype_val⟩
+  map_add' f g := by
+    apply ContinuousMap.ext
+    intro p
+    change iteratedFDeriv ℝ n (f.1.1 + g.1.1) p.1 =
+      iteratedFDeriv ℝ n f.1.1 p.1 + iteratedFDeriv ℝ n g.1.1 p.1
+    exact iteratedFDeriv_add_apply
+      (f.1.2.1.of_le (by simp)).contDiffAt (g.1.2.1.of_le (by simp)).contDiffAt
+  map_smul' c f := by
+    apply ContinuousMap.ext
+    intro p
+    change iteratedFDeriv ℝ n (c • f.1.1) p.1 = c • iteratedFDeriv ℝ n f.1.1 p.1
+    exact iteratedFDeriv_const_smul_apply (f.1.2.1.of_le (by simp)).contDiffAt
+
+def stageFamily (l R : ℝ) : SeminormFamily ℂ (stageSpace l R) ℕ :=
+  fun n => (normSeminorm ℂ (JetTarget l R n)).comp (stageJetLM l R n)
+
+theorem stage_seminorm_apply (l R : ℝ) (n : ℕ) (g : stageSpace l R) :
+    stageFamily l R n g = ‖stageJetLM l R n g‖ := rfl
+
+theorem stage_jet_point_le (l R : ℝ) (n : ℕ) (g : stageSpace l R) (p : PSpace)
+    (hp : p ∈ stageBox l R) :
+    ‖iteratedFDeriv ℝ n g.1.1 p‖ ≤ stageFamily l R n g :=
+  ContinuousMap.norm_coe_le_norm (stageJetLM l R n g) ⟨p,hp⟩
+
+theorem stage_jet_norm_le (l R : ℝ) (n : ℕ) (g : stageSpace l R) (M : ℝ) (hM : 0 ≤ M)
+    (h : ∀ p ∈ stageBox l R, ‖iteratedFDeriv ℝ n g.1.1 p‖ ≤ M) : stageFamily l R n g ≤ M := by
+  rw [stage_seminorm_apply]
+  apply (ContinuousMap.norm_le _ hM).mpr
+  intro p
+  exact h p.1 p.2
+
+theorem stage_sup_controls_jets (l R : ℝ) (N : ℕ) (g : stageSpace l R) :
+    JetBound l R N g.1 ((Finset.range (N+1)).sup (stageFamily l R) g) := by
+  intro j hj p hp
+  apply (stage_jet_point_le l R j g p hp).trans
+  exact (Seminorm.le_def.mp (Finset.le_sup (f := stageFamily l R)
+    (Finset.mem_range.mpr (Nat.lt_succ_of_le hj)))) g
+
+theorem stage_finite_sup_le (l R : ℝ) (s : Finset ℕ) (g : stageSpace l R) (M : ℝ)
+    (hM : 0 ≤ M) (h : ∀ i ∈ s, stageFamily l R i g ≤ M) :
+    s.sup (stageFamily l R) g ≤ M := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using hM
+  | @insert i s hi ih =>
+    rw [Finset.sup_insert,Seminorm.sup_apply]
+    exact max_le (h i (Finset.mem_insert_self _ _)) (ih (fun j hj => h j (Finset.mem_insert_of_mem hj)))
+
+local instance stageTopology (l R : ℝ) : TopologicalSpace (stageSpace l R) :=
+  (stageFamily l R).moduleFilterBasis.topology'
+
+theorem stage_withSeminorms (l R : ℝ) : WithSeminorms (stageFamily l R) := ⟨rfl⟩
+
+local instance stageAdd (l R : ℝ) : IsTopologicalAddGroup (stageSpace l R) :=
+  (stage_withSeminorms l R).isTopologicalAddGroup
+
+-- Exactly the usual continuous seminorms on each fixed compact-time stage.
+theorem lf_admissible_iff_stage_continuous (l : ℝ) (q : Seminorm ℂ (Geo l)) :
+    LFAdmissible l q ↔ ∀ R : ℝ, 0 ≤ R → Continuous (q.comp (stageSpace l R).subtype) := by
+  constructor
+  · intro h R hR
+    obtain ⟨N,C,hC,hb⟩ := h R hR
+    let c : ℝ≥0 := ⟨C,hC⟩
+    let s := Finset.range (N+1)
+    have hq : q.comp (stageSpace l R).subtype ≤ c • s.sup (stageFamily l R) := by
+      apply Seminorm.le_def.mpr
+      intro g
+      have hm : 0 ≤ s.sup (stageFamily l R) g := by positivity
+      have hh := hb g.1 g.2 _ hm (stage_sup_controls_jets l R N g)
+      exact hh
+    apply Seminorm.continuous_of_le _ hq
+    have hc := (stage_withSeminorms l R).continuous_finsetSup_seminorm s
+    change Continuous (fun g => C * (s.sup (stageFamily l R)) g)
+    exact continuous_const.mul hc
+  · intro h R hR
+    obtain ⟨s,c,hc,hb⟩ := Seminorm.bound_of_continuous (stage_withSeminorms l R)
+      (q.comp (stageSpace l R).subtype) (h R hR)
+    let N := s.sup id
+    refine ⟨N,(c : ℝ),c.coe_nonneg,?_⟩
+    intro g hg M hM hj
+    let a : stageSpace l R := ⟨g,hg⟩
+    have hS : s.sup (stageFamily l R) a ≤ M := by
+      apply stage_finite_sup_le l R s a M hM
+      intro i hi
+      apply stage_jet_norm_le l R i a M hM
+      have hiN : i ≤ N := Finset.le_sup (f := id) hi
+      exact hj i hiN
+    have hq := Seminorm.le_def.mp hb a
+    change q g ≤ (c : ℝ) * (s.sup (stageFamily l R)) a at hq
+    exact hq.trans (mul_le_mul_of_nonneg_left hS c.coe_nonneg)
+
+theorem stage_inclusion_continuous (l R : ℝ) (hR : 0 ≤ R) :
+    Continuous (stageSpace l R).subtype := by
+  apply (geo_withSeminorms l).continuous_of_continuous_comp (stageSpace l R).subtype
+  intro q
+  exact (lf_admissible_iff_stage_continuous l q.1).mp q.2 R hR
+
+theorem stage_exhausts (l : ℝ) (g : Geo l) : ∃ R : ℝ, 0 ≤ R ∧ g ∈ stageSpace l R := by
+  obtain ⟨R,hR,h⟩ := g.2.2.2
+  exact ⟨R,hR,h⟩
+
+-- Universal property: all linear maps to a seminorm-generated locally
+-- convex target are continuous exactly when all stage restrictions are.
+theorem lf_linear_universal (l : ℝ) {E : Type*} [AddCommGroup E] [Module ℂ E]
+    [TopologicalSpace E] {ι : Type*} (q : SeminormFamily ℂ E ι) (hq : WithSeminorms q)
+    (A : Geo l →ₗ[ℂ] E) : Continuous A ↔
+      ∀ R : ℝ, 0 ≤ R → Continuous (A.comp (stageSpace l R).subtype) := by
+  constructor
+  · intro h R hR
+    exact h.comp (stage_inclusion_continuous l R hR)
+  · intro h
+    apply hq.continuous_of_continuous_comp A
+    intro i
+    apply lf_admissible_continuous l
+    apply (lf_admissible_iff_stage_continuous l _).mpr
+    intro R hR
+    exact (hq.continuous_seminorm i).comp (h R hR)
+
+theorem geometric_distribution_stage_continuous (θ : Shift) (l : ℝ) (hl : 0 < l)
+    (W : QTest θ l →L[ℂ] Matrix4) (R : ℝ) (hR : 0 ≤ R) :
+    Continuous (fun g : stageSpace l R => geometricDistribution θ l hl W g.1) :=
+  (geometric_distribution_continuous θ l hl W).comp (stage_inclusion_continuous l R hR)
+
+#print axioms FHTN11F.time_supported_mono
+#print axioms FHTN11F.time_supported_add
+#print axioms FHTN11F.time_supported_smul
+#print axioms FHTN11F.geometric_value_roundtrip
+#print axioms FHTN11F.multiplier_smooth
+#print axioms FHTN11F.liftLM_apply
+#print axioms FHTN11F.stage_box_compact
+#print axioms FHTN11F.stage_lift_support
+#print axioms FHTN11F.stage_lift_derivative_zero
+#print axioms FHTN11F.leibniz_weight_nonneg
+#print axioms FHTN11F.leibniz_weight_continuous
+#print axioms FHTN11F.leibniz_weight_bound
+#print axioms FHTN11F.lift_pointwise_jet_bound
+#print axioms FHTN11F.lift_schwartz_stage_bound
+#print axioms FHTN11F.geo_withSeminorms
+#print axioms FHTN11F.lf_admissible_continuous
+#print axioms FHTN11F.lift_seminorm_admissible
+#print axioms FHTN11F.lift_LF_continuous
+#print axioms FHTN11F.geometric_distribution_continuous
+#print axioms FHTN11F.periodLM_apply
+#print axioms FHTN11F.liftLM_compact
+#print axioms FHTN11F.period_lift_rightInverse
+#print axioms FHTN11F.geometric_distribution_pullback
+#print axioms FHTN11F.geometric_distribution_unique
+#print axioms FHTN11F.geometric_descent
+#print axioms FHTN11F.stage_seminorm_apply
+#print axioms FHTN11F.stage_jet_point_le
+#print axioms FHTN11F.stage_jet_norm_le
+#print axioms FHTN11F.stage_sup_controls_jets
+#print axioms FHTN11F.stage_finite_sup_le
+#print axioms FHTN11F.stage_withSeminorms
+#print axioms FHTN11F.lf_admissible_iff_stage_continuous
+#print axioms FHTN11F.stage_inclusion_continuous
+#print axioms FHTN11F.stage_exhausts
+#print axioms FHTN11F.lf_linear_universal
+#print axioms FHTN11F.geometric_distribution_stage_continuous
+
+end FHTN11F
