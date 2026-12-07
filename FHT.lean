@@ -23543,12 +23543,15 @@ def term (A : FHTN3JointMomentum.Domain → Matrix4) (p : PSpace) (m : Mode) : M
   (w (sampleVector θ l m) : ℂ) • plainMode A p (sampleVector θ l m)
 
 theorem term_measurable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) :
-    Measurable (fun z : PSpace × Mode => term θ l A z.1 z.2) := by
-  have hs : Measurable (fun m : Mode => sampleVector θ l m) := measurable_from_top
+    Measurable (Function.uncurry (FHTN11.term θ l A)) := by
+  have hs : Measurable (sampleVector θ l : Mode → Momentum) := measurable_from_top
   have hw : Measurable (fun m : Mode => (w (sampleVector θ l m) : ℂ)) := measurable_from_top
-  have hm : Measurable (fun z : PSpace × Mode => plainMode A z.1 (sampleVector θ l z.2)) :=
-    (plainMode_measurable A hA).comp (measurable_fst.prodMk (hs.comp measurable_snd))
+  let S : PSpace × Mode → PSpace × Momentum := fun z => (z.1, sampleVector θ l z.2)
+  have hS : Measurable S := measurable_fst.prodMk (hs.comp measurable_snd)
+  have hm : Measurable (fun z : PSpace × Mode => plainMode A (S z).1 (S z).2) :=
+    (FHTN7Dirac.plainMode_measurable A hA).comp hS
   have hc : Measurable (fun z : PSpace × Mode => (w (sampleVector θ l z.2) : ℂ)) := hw.comp measurable_snd
+  change Measurable (fun z : PSpace × Mode => (w (sampleVector θ l z.2) : ℂ) • plainMode A (S z).1 (S z).2)
   exact hc.smul hm
 
 #print axioms FHTN11.term_measurable
@@ -23572,7 +23575,7 @@ def kernel (A : FHTN3JointMomentum.Domain → Matrix4) (p : PSpace) : Matrix4 :=
   ∫ m : Mode, term θ l A p m ∂Measure.count
 
 theorem kernel_measurable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) : Measurable (kernel θ l A) :=
-  (term_measurable θ l A hA).stronglyMeasurable.integral_prod_right'.measurable
+  (FHTN11.term_measurable θ l A hA).stronglyMeasurable.integral_prod_right'.measurable
 
 #print axioms FHTN11.kernel_measurable
 
@@ -23687,7 +23690,7 @@ include hθ hl in
 theorem sampled_pair_integrable (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C)
     (hb : ∀ z, ‖A z‖ ≤ C) (f : TestSpace) :
     Integrable (fun m : Mode => plainPair A f (sampleVector θ l m)) Measure.count := by
-  have hi := count_product_integrable (fun z => term θ l A z.1 z.2) (term_measurable θ l A hA)
+  have hi := count_product_integrable (fun z => term θ l A z.1 z.2) (FHTN11.term_measurable θ l A hA)
     (fun m => C*w (sampleVector θ l m)) ((w_integrable θ hθ l hl).const_mul C) (term_bound θ l A C hb) (compensate 3 f)
   have hh := hi.integral_prod_right
   have he : (fun m : Mode => ∫ p, compensate 3 f p • term θ l A p m) =
@@ -23702,11 +23705,14 @@ theorem distribution_plain (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Mea
     ((l⁻¹^3 : ℝ) : ℂ) • ∫ m : Mode, plainPair A f (sampleVector θ l m) ∂Measure.count := by
   rw [distribution_apply]
   change ((l⁻¹^3 : ℝ) : ℂ) • (∫ p, compensate 3 f p • ∫ m : Mode, term θ l A p m ∂Measure.count) = _
-  rw [count_fubini (fun z => term θ l A z.1 z.2) (term_measurable θ l A hA)
-    (fun m => C*w (sampleVector θ l m)) ((w_integrable θ hθ l hl).const_mul C) (term_bound θ l A C hb)]
   apply congrArg (fun x : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • x)
-  apply integral_congr_ae
-  exact Eventually.of_forall (term_compensation θ l A hA C hC hb f)
+  calc
+    (∫ p, compensate 3 f p • ∫ m : Mode, term θ l A p m ∂Measure.count) =
+        ∫ m : Mode, (∫ p, compensate 3 f p • term θ l A p m) ∂Measure.count :=
+      count_fubini (Function.uncurry (FHTN11.term θ l A)) (FHTN11.term_measurable θ l A hA)
+        (fun m => C*w (sampleVector θ l m)) ((w_integrable θ hθ l hl).const_mul C)
+        (term_bound θ l A C hb) (compensate 3 f)
+    _ = _ := integral_congr_ae (Eventually.of_forall (term_compensation θ l A hA C hC hb f))
 
 #print axioms FHTN11.distribution_plain
 
