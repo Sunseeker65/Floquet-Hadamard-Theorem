@@ -11,6 +11,20 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+      - name: Bootstrap Lake manifest if missing
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f lake-manifest.json ]; then
+            if ! command -v elan >/dev/null 2>&1; then
+              curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+              sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+            fi
+            export PATH="$HOME/.elan/bin:$PATH"
+            echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+            lake update
+            test -s lake-manifest.json
+          fi
       - uses: leanprover/lean-action@v1
         with:
           build: false
