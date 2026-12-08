@@ -30103,22 +30103,22 @@ set_option maxHeartbeats 8000000
 abbrev SmoothC (a : ℝ → ℂ) := ContDiff ℝ ((⊤ : ENat) : WithTop ENat) a
 abbrev SmoothR (a : ℝ → ℝ) := ContDiff ℝ ((⊤ : ENat) : WithTop ENat) a
 
-def osc (φ : ℝ → ℝ) (λ : ℝ) (x : ℝ) : ℂ := Complex.exp (Complex.I * ↑(λ * φ x))
+def osc (φ : ℝ → ℝ) (lam : ℝ) (x : ℝ) : ℂ := Complex.exp (Complex.I * ↑(lam * φ x))
 
-theorem osc_norm (φ : ℝ → ℝ) (λ x : ℝ) : ‖osc φ λ x‖ = 1 := by
+theorem osc_norm (φ : ℝ → ℝ) (lam x : ℝ) : ‖osc φ lam x‖ = 1 := by
   rw [osc, Complex.norm_exp]
   simp [Complex.mul_re, Complex.mul_im]
 
-theorem osc_derivative (φ : ℝ → ℝ) (λ x : ℝ) (hφ : DifferentiableAt ℝ φ x) :
-    HasDerivAt (osc φ λ) (Complex.I * (λ:ℂ) * (deriv φ x:ℂ) * osc φ λ x) x := by
-  have h := Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt x (hφ.hasDerivAt.const_mul λ)
+theorem osc_derivative (φ : ℝ → ℝ) (lam x : ℝ) (hφ : DifferentiableAt ℝ φ x) :
+    HasDerivAt (osc φ lam) (Complex.I * (lam:ℂ) * ((deriv φ x : ℝ):ℂ) * osc φ lam x) x := by
+  have h := Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt x (hφ.hasDerivAt.const_mul lam)
   have h' := h.const_mul Complex.I
-  have hd := ((Complex.hasDerivAt_exp (Complex.I * ↑(λ*φ x))).hasFDerivAt.restrictScalars ℝ).comp_hasDerivAt x h'
+  have hd := ((Complex.hasDerivAt_exp (Complex.I * ↑(lam*φ x))).hasFDerivAt.restrictScalars ℝ).comp_hasDerivAt x h'
   apply hd.congr_deriv
   simp only [osc, Complex.ofRealCLM_apply, Complex.ofReal_mul]
   ring
 
-theorem osc_smooth (φ : ℝ → ℝ) (λ : ℝ) (hφ : SmoothR φ) : SmoothC (osc φ λ) := by
+theorem osc_smooth (φ : ℝ → ℝ) (lam : ℝ) (hφ : SmoothR φ) : SmoothC (osc φ lam) := by
   exact Complex.contDiff_exp.comp (contDiff_const.mul (Complex.ofRealCLM.contDiff.comp (contDiff_const.mul hφ)))
 
 def step (b a : ℝ → ℂ) : ℝ → ℂ := deriv (fun x => b x*a x)
@@ -30151,27 +30151,28 @@ theorem step_add (b a c : ℝ → ℂ) (hb : Differentiable ℝ b) (ha : Differe
     step b (a+c) = step b a + step b c := by
   funext x
   have h := (ha x).hasDerivAt.add (hc x).hasDerivAt
-  change step b (fun x => a x+c x) x = step b a x+step b c x
+  change step b (a+c) x = step b a x+step b c x
   rw [step_apply b _ hb (ha.add hc),step_apply b a hb ha,step_apply b c hb hc,h.deriv]
+  change deriv b x * (a x+c x) + b x * (deriv a x+deriv c x) = _
   ring
 
 theorem step_const_mul (b a : ℝ → ℂ) (hb : Differentiable ℝ b) (ha : Differentiable ℝ a) (c : ℂ) :
     step b (fun x => c*a x) = fun x => c*step b a x := by
   funext x
-  rw [step_apply b _ hb (differentiable_const.mul ha),step_apply b a hb ha,((ha x).hasDerivAt.const_mul c).deriv]
+  rw [step_apply b _ hb ((differentiable_const c).mul ha),step_apply b a hb ha,((ha x).hasDerivAt.const_mul c).deriv]
   ring
 
-def oscillatoryIntegral (φ : ℝ → ℝ) (λ : ℝ) (a : ℝ → ℂ) : ℂ := ∫ x, a x*osc φ λ x
+def oscillatoryIntegral (φ : ℝ → ℝ) (lam : ℝ) (a : ℝ → ℂ) : ℂ := ∫ x, a x*osc φ lam x
 
-theorem oscillatory_integrable (φ : ℝ → ℝ) (λ : ℝ) (a : ℝ → ℂ) (hφ : SmoothR φ) (ha : SmoothC a)
-    (hc : HasCompactSupport a) : Integrable (fun x => a x*osc φ λ x) volume :=
-  (ha.continuous.mul (osc_smooth φ λ hφ).continuous).integrable_of_hasCompactSupport hc.mul_right
+theorem oscillatory_integrable (φ : ℝ → ℝ) (lam : ℝ) (a : ℝ → ℂ) (hφ : SmoothR φ) (ha : SmoothC a)
+    (hc : HasCompactSupport a) : Integrable (fun x => a x*osc φ lam x) volume :=
+  (ha.continuous.mul (osc_smooth φ lam hφ).continuous).integrable_of_hasCompactSupport hc.mul_right
 
-theorem oscillatory_bound (φ : ℝ → ℝ) (λ : ℝ) (a : ℝ → ℂ) :
-    ‖oscillatoryIntegral φ λ a‖ ≤ ∫ x, ‖a x‖ := by
+theorem oscillatory_bound (φ : ℝ → ℝ) (lam : ℝ) (a : ℝ → ℂ) :
+    ‖oscillatoryIntegral φ lam a‖ ≤ ∫ x, ‖a x‖ := by
   unfold oscillatoryIntegral
   calc
-    _ ≤ ∫ x, ‖a x*osc φ λ x‖ := norm_integral_le_integral_norm _
+    _ ≤ ∫ x, ‖a x*osc φ lam x‖ := norm_integral_le_integral_norm _
     _ = _ := by
       apply integral_congr_ae
       filter_upwards with x
@@ -30179,50 +30180,50 @@ theorem oscillatory_bound (φ : ℝ → ℝ) (λ : ℝ) (a : ℝ → ℂ) :
 
 -- The reciprocal can be any smooth extension on the support, not a
 -- globally defined reciprocal across zeros of the phase gradient.
-theorem oscillatory_ibp (φ : ℝ → ℝ) (b a : ℝ → ℂ) (λ : ℝ)
+theorem oscillatory_ibp (φ : ℝ → ℝ) (b a : ℝ → ℂ) (lam : ℝ)
     (hφ : SmoothR φ) (hb : SmoothC b) (ha : SmoothC a) (hc : HasCompactSupport a)
-    (hinv : ∀ x, a x * (b x * (deriv φ x:ℂ)) = a x) :
-    (Complex.I*(λ:ℂ))*oscillatoryIntegral φ λ a = -oscillatoryIntegral φ λ (step b a) := by
-  let F : ℝ → ℂ := fun x => (b x*a x)*osc φ λ x
-  have hF (x : ℝ) : HasDerivAt F (step b a x*osc φ λ x + (Complex.I*(λ:ℂ))*(a x*osc φ λ x)) x := by
+    (hinv : ∀ x, a x * (b x * ((deriv φ x : ℝ):ℂ)) = a x) :
+    (Complex.I*(lam:ℂ))*oscillatoryIntegral φ lam a = -oscillatoryIntegral φ lam (step b a) := by
+  let F : ℝ → ℂ := fun x => (b x*a x)*osc φ lam x
+  have hF (x : ℝ) : HasDerivAt F (step b a x*osc φ lam x + (Complex.I*(lam:ℂ))*(a x*osc φ lam x)) x := by
     have hd := ((hb.mul ha).differentiable (by simp) x).hasDerivAt.mul
-      (osc_derivative φ λ x (hφ.differentiable (by simp) x))
+      (osc_derivative φ lam x (hφ.differentiable (by simp) x))
     apply hd.congr_deriv
-    change step b a x*osc φ λ x + (b x*a x)*(Complex.I*(λ:ℂ)*(deriv φ x:ℂ)*osc φ λ x) = _
+    change step b a x*osc φ lam x + (b x*a x)*(Complex.I*(lam:ℂ)*((deriv φ x : ℝ):ℂ)*osc φ lam x) = _
     have he := hinv x
     calc
-      _ = step b a x*osc φ λ x + (Complex.I*(λ:ℂ))*((a x*(b x*(deriv φ x:ℂ)))*osc φ λ x) := by ring
+      _ = step b a x*osc φ lam x + (Complex.I*(lam:ℂ))*((a x*(b x*((deriv φ x : ℝ):ℂ)))*osc φ lam x) := by ring
       _ = _ := by rw [he]
   have hFc : HasCompactSupport F := (hc.mul_left (f:=b)).mul_right
-  have hi := oscillatory_integrable φ λ (step b a) hφ (step_smooth b a hb ha) (step_compact b a hc)
-  have hj := (oscillatory_integrable φ λ a hφ ha hc).const_mul (Complex.I*(λ:ℂ))
-  have hFint : Integrable F volume := ((hb.mul ha).continuous.mul (osc_smooth φ λ hφ).continuous).integrable_of_hasCompactSupport hFc
+  have hi := oscillatory_integrable φ lam (step b a) hφ (step_smooth b a hb ha) (step_compact b a hc)
+  have hj := (oscillatory_integrable φ lam a hφ ha hc).const_mul (Complex.I*(lam:ℂ))
+  have hFint : Integrable F volume := ((hb.mul ha).continuous.mul (osc_smooth φ lam hφ).continuous).integrable_of_hasCompactSupport hFc
   have hz := MeasureTheory.integral_eq_zero_of_hasDerivAt_of_integrable hF (hi.add hj) hFint
   rw [integral_add hi hj,integral_const_mul] at hz
   linear_combination hz
 
 -- Repeated integration by parts gives the exact nth-order identity.
-theorem oscillatory_iterate (φ : ℝ → ℝ) (b a : ℝ → ℂ) (λ : ℝ)
+theorem oscillatory_iterate (φ : ℝ → ℝ) (b a : ℝ → ℂ) (lam : ℝ)
     (hφ : SmoothR φ) (hb : SmoothC b) (ha : SmoothC a) (hc : HasCompactSupport a)
-    (hinv : ∀ n x, iterate b n a x * (b x * (deriv φ x:ℂ)) = iterate b n a x) (n : ℕ) :
-    (-(Complex.I*(λ:ℂ)))^n * oscillatoryIntegral φ λ a = oscillatoryIntegral φ λ (iterate b n a) := by
+    (hinv : ∀ n x, iterate b n a x * (b x * ((deriv φ x : ℝ):ℂ)) = iterate b n a x) (n : ℕ) :
+    (-(Complex.I*(lam:ℂ)))^n * oscillatoryIntegral φ lam a = oscillatoryIntegral φ lam (iterate b n a) := by
   induction n with
   | zero => simp [iterate]
   | succ n ih =>
-    have h := oscillatory_ibp φ b (iterate b n a) λ hφ hb (iterate_smooth b a hb ha n) (iterate_compact b a hc n) (hinv n)
+    have h := oscillatory_ibp φ b (iterate b n a) lam hφ hb (iterate_smooth b a hb ha n) (iterate_compact b a hc n) (hinv n)
     calc
-      _ = (-(Complex.I*(λ:ℂ))) * ((-(Complex.I*(λ:ℂ)))^n * oscillatoryIntegral φ λ a) := by rw [pow_succ]; ring
-      _ = (-(Complex.I*(λ:ℂ))) * oscillatoryIntegral φ λ (iterate b n a) := by rw [ih]
-      _ = oscillatoryIntegral φ λ (iterate b (n+1) a) := by rw [neg_mul,h,neg_neg]; rfl
+      _ = (-(Complex.I*(lam:ℂ))) * ((-(Complex.I*(lam:ℂ)))^n * oscillatoryIntegral φ lam a) := by rw [pow_succ]; ring
+      _ = (-(Complex.I*(lam:ℂ))) * oscillatoryIntegral φ lam (iterate b n a) := by rw [ih]
+      _ = oscillatoryIntegral φ lam (iterate b (n+1) a) := by rw [neg_mul,h,neg_neg]; rfl
 
-theorem oscillatory_all_order_bound (φ : ℝ → ℝ) (b a : ℝ → ℂ) (λ : ℝ)
+theorem oscillatory_all_order_bound (φ : ℝ → ℝ) (b a : ℝ → ℂ) (lam : ℝ)
     (hφ : SmoothR φ) (hb : SmoothC b) (ha : SmoothC a) (hc : HasCompactSupport a)
-    (hinv : ∀ n x, iterate b n a x * (b x * (deriv φ x:ℂ)) = iterate b n a x) (n : ℕ) :
-    |λ|^n * ‖oscillatoryIntegral φ λ a‖ ≤ ∫ x, ‖iterate b n a x‖ := by
-  have h := congrArg norm (oscillatory_iterate φ b a λ hφ hb ha hc hinv n)
+    (hinv : ∀ n x, iterate b n a x * (b x * ((deriv φ x : ℝ):ℂ)) = iterate b n a x) (n : ℕ) :
+    |lam|^n * ‖oscillatoryIntegral φ lam a‖ ≤ ∫ x, ‖iterate b n a x‖ := by
+  have h := congrArg norm (oscillatory_iterate φ b a lam hφ hb ha hc hinv n)
   rw [norm_mul,norm_pow,norm_neg,norm_mul,Complex.norm_I,one_mul,Complex.norm_real,Real.norm_eq_abs] at h
   rw [h]
-  exact oscillatory_bound φ λ _
+  exact oscillatory_bound φ lam _
 
 end FHTN14A
 
@@ -30243,7 +30244,11 @@ theorem right_generator_neg (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
 
 theorem right_generator_derivative (M : ℝ → ℝ) (t : ℝ) (k : Mom) (hM : DifferentiableAt ℝ M t) :
     HasDerivAt (fun u => boundedRightGen M u k) (-massRate M t) t := by
-  simpa only [right_generator_neg] using (generator_derivative M t k hM).neg
+  have hd := (generator_derivative M t k hM).neg
+  have he : (fun u => boundedRightGen M u k) = (fun u => -boundedGen M u k) :=
+    funext (fun u => right_generator_neg M u k)
+  rw [he]
+  exact hd
 
 theorem right_generator_square (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
     boundedRightGen M t k * boundedRightGen M t k = (-((‖k‖^2+(M t)^2:ℝ):ℂ)) • (1:Matrix4) := by
@@ -30265,8 +30270,8 @@ theorem second_order_mode_right (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4
   rw [he]
   have hd := (ha t).mul (right_generator_derivative M t k (hM t))
   apply hd.congr_deriv
-  rw [← right_second_coefficient,mul_sub,← mul_assoc]
-  abel
+  rw [← right_second_coefficient,mul_sub,← mul_assoc,mul_neg]
+  rfl
 
 theorem second_order_mode_right_eq (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4)
     (hM : Differentiable ℝ M) (ha : ∀ t, HasDerivAt a (a t*boundedRightGen M t k) t) (t : ℝ) :
@@ -30339,7 +30344,7 @@ theorem step_tsupport (b a : ℝ → ℂ) : tsupport (step b a) ⊆ tsupport a :
   apply closure_mono
   intro x hx
   intro hz
-  exact hx (by rw [hz,mul_zero])
+  exact hx (by change b x * a x = 0; rw [hz,mul_zero])
 
 theorem iterate_tsupport (b a : ℝ → ℂ) (n : ℕ) : tsupport (iterate b n a) ⊆ tsupport a := by
   induction n with
@@ -30347,8 +30352,8 @@ theorem iterate_tsupport (b a : ℝ → ℂ) (n : ℕ) : tsupport (iterate b n a
   | succ n ih => exact (step_tsupport b (iterate b n a)).trans ih
 
 theorem iterate_inverse_on_support (φ : ℝ → ℝ) (b a : ℝ → ℂ)
-    (h : ∀ x ∈ tsupport a, b x*(deriv φ x:ℂ)=1) (n : ℕ) (x : ℝ) :
-    iterate b n a x*(b x*(deriv φ x:ℂ))=iterate b n a x := by
+    (h : ∀ x ∈ tsupport a, b x*((deriv φ x : ℝ):ℂ)=1) (n : ℕ) (x : ℝ) :
+    iterate b n a x*(b x*((deriv φ x : ℝ):ℂ))=iterate b n a x := by
   by_cases hx : x ∈ tsupport a
   · rw [h x hx,mul_one]
   · have hz : iterate b n a x=0 := by
@@ -30388,26 +30393,26 @@ theorem safe_reciprocal_inverse (g χ : ℝ → ℝ) (h : ∀ x, χ x=1 → g x�
   unfold safeReciprocal
   exact_mod_cast he
 
-theorem all_order_on_support (φ : ℝ → ℝ) (χ : ℝ → ℝ) (a : ℝ → ℂ) (λ : ℝ)
+theorem all_order_on_support (φ : ℝ → ℝ) (χ : ℝ → ℝ) (a : ℝ → ℂ) (lam : ℝ)
     (hφ : SmoothR φ) (hχ : SmoothR χ) (ha : SmoothC a) (hc : HasCompactSupport a)
     (hχa : ∀ x ∈ tsupport a, χ x=1) (hχg : ∀ x, χ x=1 → deriv φ x≠0) (n : ℕ) :
-    |λ|^n*‖oscillatoryIntegral φ λ a‖ ≤ ∫ x, ‖iterate (safeReciprocal (deriv φ) χ) n a x‖ := by
+    |lam|^n*‖oscillatoryIntegral φ lam a‖ ≤ ∫ x, ‖iterate (safeReciprocal (deriv φ) χ) n a x‖ := by
   let b := safeReciprocal (deriv φ) χ
   have hb : SmoothC b := safe_reciprocal_smooth _ _ (contDiff_infty_iff_deriv.mp hφ).2 hχ hχg
-  have hi (x : ℝ) (hx : x ∈ tsupport a) : b x*(deriv φ x:ℂ)=1 :=
+  have hi (x : ℝ) (hx : x ∈ tsupport a) : b x*((deriv φ x : ℝ):ℂ)=1 :=
     safe_reciprocal_inverse _ _ hχg x (hχa x hx)
-  exact oscillatory_all_order_bound φ b a λ hφ hb ha hc (iterate_inverse_on_support φ b a hi) n
+  exact oscillatory_all_order_bound φ b a lam hφ hb ha hc (iterate_inverse_on_support φ b a hi) n
 
 -- This is genuine uniform rapid decay for a fixed compact amplitude and
 -- a fixed nonstationary phase, with explicitly constructed constants.
 theorem rapid_nonstationary (φ : ℝ → ℝ) (χ : ℝ → ℝ) (a : ℝ → ℂ)
     (hφ : SmoothR φ) (hχ : SmoothR χ) (ha : SmoothC a) (hc : HasCompactSupport a)
     (hχa : ∀ x ∈ tsupport a, χ x=1) (hχg : ∀ x, χ x=1 → deriv φ x≠0) :
-    ∀ n : ℕ, ∃ C : ℝ, 0 ≤ C ∧ ∀ λ : ℝ, |λ|^n*‖oscillatoryIntegral φ λ a‖ ≤ C := by
+    ∀ n : ℕ, ∃ C : ℝ, 0 ≤ C ∧ ∀ lam : ℝ, |lam|^n*‖oscillatoryIntegral φ lam a‖ ≤ C := by
   intro n
   refine ⟨∫ x, ‖iterate (safeReciprocal (deriv φ) χ) n a x‖, integral_nonneg (fun x => norm_nonneg _), ?_⟩
-  intro λ
-  exact all_order_on_support φ χ a λ hφ hχ ha hc hχa hχg n
+  intro lam
+  exact all_order_on_support φ χ a lam hφ hχ ha hc hχa hχg n
 
 -- Uniform families: the remaining analytic obligation is the L1 bound
 -- on the iterated *amplitudes*, not an assumed bound on their oscillatory integrals.
@@ -30417,9 +30422,9 @@ theorem rapid_family {Y : Type*} (φ χ : Y → ℝ → ℝ) (a : Y → ℝ → 
     (hχa : ∀ y x, x ∈ tsupport (a y) → χ y x=1)
     (hχg : ∀ y x, χ y x=1 → deriv (φ y) x≠0)
     (B : ℕ → ℝ) (hB : ∀ n y, (∫ x, ‖iterate (safeReciprocal (deriv (φ y)) (χ y)) n (a y) x‖) ≤ B n) :
-    ∀ n y λ, |λ|^n*‖oscillatoryIntegral (φ y) λ (a y)‖ ≤ B n := by
-  intro n y λ
-  exact (all_order_on_support (φ y) (χ y) (a y) λ (hφ y) (hχ y) (ha y) (hc y) (hχa y) (hχg y) n).trans (hB n y)
+    ∀ n y lam, |lam|^n*‖oscillatoryIntegral (φ y) lam (a y)‖ ≤ B n := by
+  intro n y lam
+  exact (all_order_on_support (φ y) (χ y) (a y) lam (hφ y) (hχ y) (ha y) (hc y) (hχa y) (hχg y) n).trans (hB n y)
 
 end FHTN14C
 
@@ -30612,12 +30617,12 @@ theorem free_discrete_bisolution (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ
 
 theorem free_second_order_left (t s : ℝ) (k : Mom) :
     deriv (deriv (fun u => freeDensity ((u,s),k))) t + ((‖k‖^2:ℝ):ℂ) • freeDensity ((t,s),k)=0 := by
-  have h := second_order_mode_left_eq (fun _ => 0) k _ differentiable_const (fun u => free_density_left_ode u s k) t
+  have h := second_order_mode_left_eq (fun _ => 0) k _ (differentiable_const (0:ℝ)) (fun u => free_density_left_ode u s k) t
   rwa [potential_zero_mass,zero_mul] at h
 
 theorem free_second_order_right (t s : ℝ) (k : Mom) :
     deriv (deriv (fun u => freeDensity ((t,u),k))) s + ((‖k‖^2:ℝ):ℂ) • freeDensity ((t,s),k)=0 := by
-  have h := second_order_mode_right_eq (fun _ => 0) k _ differentiable_const (fun u => free_density_right_ode t u k) s
+  have h := second_order_mode_right_eq (fun _ => 0) k _ (differentiable_const (0:ℝ)) (fun u => free_density_right_ode t u k) s
   rwa [right_potential_zero,mul_zero] at h
 
 end FHTN14E
@@ -30651,8 +30656,8 @@ theorem phase_slice_first_rapid (p : P) (b c : ℝ) (h : 0<b^2+c^2)
     (χ : ℝ → ℝ) (a : ℝ → ℂ) (hχ : SmoothR χ) (ha : SmoothC a) (hc : HasCompactSupport a)
     (hχa : ∀ x ∈ tsupport a, χ x=1)
     (hχg : ∀ x, χ x=1 → (p.1.2 0-p.2.2 0)-(p.1.1-p.2.1)*x/Real.sqrt (x^2+b^2+c^2)≠0) :
-    ∀ n : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ λ : ℝ,
-      |λ|^n*‖oscillatoryIntegral (fun u => cartesianPhase p u b c) λ a‖≤C := by
+    ∀ n : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ lam : ℝ,
+      |lam|^n*‖oscillatoryIntegral (fun u => cartesianPhase p u b c) lam a‖≤C := by
   apply rapid_nonstationary _ χ a (phase_slice_first_smooth p b c h) hχ ha hc hχa
   intro x hx
   rw [phase_slice_first_derivative p b c x h]
