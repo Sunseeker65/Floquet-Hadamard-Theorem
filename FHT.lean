@@ -27876,7 +27876,7 @@ theorem shell_lipschitz_bound (e : Pair ≃L[ℝ] Coord) (k h : Mom) :
   rw [he]
   calc
     _ ≤ ‖(‖k‖-‖h‖) • temporalVector e‖+‖spatialShell e (k-h)‖ := norm_add_le _ _
-    _ = |‖k‖-‖h‖|*‖temporalVector e‖+‖spatialShell e (k-h)‖ := by rw [norm_smul,Real.norm_eq_abs]
+    _ = |‖k‖-‖h‖| * ‖temporalVector e‖+‖spatialShell e (k-h)‖ := by rw [norm_smul,Real.norm_eq_abs]
     _ ≤ ‖k-h‖*‖temporalVector e‖+‖spatialShell e‖*‖k-h‖ :=
       add_le_add (mul_le_mul_of_nonneg_right (norm_difference_abs k h) (norm_nonneg _)) ((spatialShell e).le_opNorm (k-h))
     _ = _ := by unfold shellLip; ring
@@ -27939,7 +27939,7 @@ theorem shell_gap_bound (e : Pair ≃L[ℝ] Coord) (q : Coord) (k : Mom) :
     ‖q-shellVector e (momentumRead e q)‖ = ‖(q-shellVector e k)-(shellVector e (momentumRead e q)-shellVector e k)‖ := by congr 1; abel
     _ ≤ ‖q-shellVector e k‖+‖shellVector e (momentumRead e q)-shellVector e k‖ := norm_sub_le _ _
     _ ≤ ‖q-shellVector e k‖+shellLip e * (‖momentumRead e‖*‖q-shellVector e k‖) :=
-      add_le_add_left (hs.trans (mul_le_mul_of_nonneg_left hm (shell_lip_nonneg e))) _
+      add_le_add_right (hs.trans (mul_le_mul_of_nonneg_left hm (shell_lip_nonneg e))) _
     _ = _ := by unfold gapConstant; ring
 
 -- Every direction off the mass shell has an open cone with uniform separation
@@ -27997,7 +27997,7 @@ theorem separated_shell_quantitative (e : Pair ≃L[ℝ] Coord) (d : ℝ) (hd : 
     calc
       ‖k‖ ≤ energyConstant e*‖shellVector e k‖ := shell_vector_energy_bound e k
       _ ≤ energyConstant e*(u+‖q‖) := mul_le_mul_of_nonneg_left hs (energy_constant_nonneg e)
-      _ ≤ energyConstant e*(u+C*u) := mul_le_mul_of_nonneg_left (add_le_add_left hq' _) (energy_constant_nonneg e)
+      _ ≤ energyConstant e*(u+C*u) := mul_le_mul_of_nonneg_left (add_le_add_right hq' _) (energy_constant_nonneg e)
       _ = _ := by ring
   have hC : C ≤ separationConstant e d := (le_max_left _ _).trans (le_max_right _ _)
   have hK : energyConstant e*(1+C) ≤ separationConstant e d := (le_max_right _ _).trans (le_max_right _ _)
@@ -28031,7 +28031,6 @@ theorem cutoff_in_ball (x : Coord) (r : ℝ) (hr : 0 < r) :
       (hsupport.trans Metric.ball_subset_closedBall)
   refine ⟨⟨fun y => (b y : ℂ),Complex.ofRealCLM.contDiff.comp b.contDiff,hc⟩,?_,hsupport⟩
   filter_upwards [Metric.ball_mem_nhds x (show 0 < r/2 by linarith)] with y hy
-  change (b y : ℂ) = 1
   have hh : y ∈ Metric.closedBall x (r/2) := Metric.ball_subset_closedBall hy
   rw [b.one_of_mem_closedBall hh]
   norm_num
@@ -28081,10 +28080,9 @@ theorem shell_null_covector (e : Pair ≃L[ℝ] Coord) (q : Coord) (hs : q ∈ s
   rw [he]
   unfold FHTN12B.nullCovector FHTN12B.spatialSquare
   rw [EuclideanSpace.norm_eq,Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg (‖k.ofLp i‖))]
-  apply Finset.sum_congr rfl
-  intro j _
-  change ‖k.ofLp j‖^2 = (k.ofLp j)^2
-  rw [Real.norm_eq_abs,sq_abs]
+  rw [Fin.sum_univ_three]
+  change ‖k.ofLp 0‖^2 + ‖k.ofLp 1‖^2 + ‖k.ofLp 2‖^2 = (k.ofLp 0)^2 + (k.ofLp 1)^2 + (k.ofLp 2)^2
+  simp only [Real.norm_eq_abs, sq_abs]
 
 theorem free_matrix_wavefront_future_null (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
     (e : Pair ≃L[ℝ] Coord) (p : Coord × Coord) (hp : p ∈ matrixWavefront e (freeDistribution θ hθ l hl)) :
@@ -28196,7 +28194,10 @@ theorem auxiliary_physical_measurable (t s : ℝ) : Measurable (auxiliaryPhysica
   have he : auxiliaryPhysical G t s = fun k => auxiliaryU G t (-τ) k*seedProjection k*star (auxiliaryU G s (-τ) k) :=
     funext (auxiliary_physical_factor G t s)
   rw [he]
-  exact (((auxiliary_U_measurable G t (-τ)).mul seed_projection_measurable).mul ((auxiliary_U_measurable G s (-τ)).star))
+  have hstar : (fun k : Mom => star (auxiliaryU G s (-τ) k)) = auxiliaryU G (-τ) s :=
+    funext (auxiliary_U_adjoint G s (-τ))
+  rw [hstar]
+  exact ((auxiliary_U_measurable G t (-τ)).mul seed_projection_measurable).mul (auxiliary_U_measurable G (-τ) s)
 
 theorem auxiliary_physical_time_continuous (k : Mom) : Continuous (fun ts : ℝ × ℝ => auxiliaryPhysical G ts.1 ts.2 k) := by
   have he : (fun ts : ℝ × ℝ => auxiliaryPhysical G ts.1 ts.2 k) =
@@ -28235,7 +28236,7 @@ theorem plain_pair_local_agreement (A B : Domain → Matrix4) (f : TestSpace) (k
   exact Eventually.of_forall fun p => by
     by_cases hp : f p = 0
     · simp [hp]
-    · rw [FHTN7Dirac.plainMode,FHTN7Dirac.plainMode,h p hp]
+    · simp only [FHTN7Dirac.plainMode, h p hp]
 
 theorem distribution_local_agreement (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
     (A B : Domain → Matrix4) (hA : Measurable A) (hB : Measurable B) (C D : ℝ)
