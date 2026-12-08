@@ -30115,7 +30115,9 @@ theorem osc_derivative (φ : ℝ → ℝ) (lam x : ℝ) (hφ : DifferentiableAt 
   have h' := h.const_mul Complex.I
   have hd := ((Complex.hasDerivAt_exp (Complex.I * ↑(lam*φ x))).hasFDerivAt.restrictScalars ℝ).comp_hasDerivAt x h'
   apply hd.congr_deriv
-  simp only [osc, Complex.ofRealCLM_apply, Complex.ofReal_mul]
+  change (Complex.I * ((lam * deriv φ x : ℝ) : ℂ)) *
+    Complex.exp (Complex.I * ((lam * φ x : ℝ) : ℂ)) = _
+  simp only [osc, Complex.ofReal_mul]
   ring
 
 theorem osc_smooth (φ : ℝ → ℝ) (lam : ℝ) (hφ : SmoothR φ) : SmoothC (osc φ lam) := by
@@ -30159,7 +30161,11 @@ theorem step_add (b a c : ℝ → ℂ) (hb : Differentiable ℝ b) (ha : Differe
 theorem step_const_mul (b a : ℝ → ℂ) (hb : Differentiable ℝ b) (ha : Differentiable ℝ a) (c : ℂ) :
     step b (fun x => c*a x) = fun x => c*step b a x := by
   funext x
-  rw [step_apply b _ hb ((differentiable_const c).mul ha),step_apply b a hb ha,((ha x).hasDerivAt.const_mul c).deriv]
+  change step b ((fun _ : ℝ => c) * a) x = c * step b a x
+  have hd : HasDerivAt ((fun _ : ℝ => c) * a) (c * deriv a x) x :=
+    (ha x).hasDerivAt.const_mul c
+  rw [step_apply b _ hb ((differentiable_const c).mul ha), step_apply b a hb ha, hd.deriv]
+  change deriv b x * (c * a x) + b x * (c * deriv a x) = _
   ring
 
 def oscillatoryIntegral (φ : ℝ → ℝ) (lam : ℝ) (a : ℝ → ℂ) : ℂ := ∫ x, a x*osc φ lam x
@@ -30200,6 +30206,7 @@ theorem oscillatory_ibp (φ : ℝ → ℝ) (b a : ℝ → ℂ) (lam : ℝ)
   have hFint : Integrable F volume := ((hb.mul ha).continuous.mul (osc_smooth φ lam hφ).continuous).integrable_of_hasCompactSupport hFc
   have hz := MeasureTheory.integral_eq_zero_of_hasDerivAt_of_integrable hF (hi.add hj) hFint
   rw [integral_add hi hj,integral_const_mul] at hz
+  unfold oscillatoryIntegral
   linear_combination hz
 
 -- Repeated integration by parts gives the exact nth-order identity.
@@ -30342,8 +30349,7 @@ set_option maxHeartbeats 8000000
 theorem step_tsupport (b a : ℝ → ℂ) : tsupport (step b a) ⊆ tsupport a := by
   apply (tsupport_deriv_subset (f := fun x => b x*a x)).trans
   apply closure_mono
-  intro x hx
-  intro hz
+  intro x hx hz
   exact hx (by change b x * a x = 0; rw [hz,mul_zero])
 
 theorem iterate_tsupport (b a : ℝ → ℂ) (n : ℕ) : tsupport (iterate b n a) ⊆ tsupport a := by
