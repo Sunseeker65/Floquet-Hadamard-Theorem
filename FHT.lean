@@ -30769,13 +30769,13 @@ abbrev K := FHTN12B.V
 
 -- The exact scalar diagonal of the physical vacuum projector.
 theorem vacuum_pauli_expansion : FHTLReference.vacuum =
-    (1/2 : ℂ) • ((1 : FHTNDirac.Mat2) + FHTNPhysical.pauli 0 0 1) := by
+    (1/2 : ℂ) • ((1 : FHTNDirac.Mat2) + FHTNDirac.pauli 0 0 1) := by
   ext i j
   fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
-    norm_num [FHTLReference.vacuum,FHTProjector.proj,FHTNPhysical.pauli,Matrix.smul_apply,Matrix.add_apply,Matrix.one_apply,Complex.div_re,Complex.div_im,Complex.mul_re,Complex.mul_im]
+    norm_num [FHTLReference.vacuum,FHTProjector.proj,FHTNDirac.pauli,Matrix.smul_apply,Matrix.add_apply,Matrix.one_apply,Complex.div_re,Complex.div_im,Complex.mul_re,Complex.mul_im]
 
 theorem seed_pauli_expansion (k : K) : seedProjection k =
-    (1/2 : ℂ) • ((1 : FHTN7.Matrix4) + FHTNPhysical.alpha (FHTNKernel.direction k).1
+    (1/2 : ℂ) • ((1 : FHTN7.Matrix4) + FHTNDirac.alpha (FHTNKernel.direction k).1
       (FHTNKernel.direction k).2.1 (FHTNKernel.direction k).2.2) := by
   unfold seedProjection
   rw [vacuum_pauli_expansion,FHTNPhysical.physical_smul,FHTNPhysical.physical_add,
@@ -30783,7 +30783,7 @@ theorem seed_pauli_expansion (k : K) : seedProjection k =
 
 theorem seed_diagonal_half (k : K) (i : FHTNKernel.S) : seedProjection k i i = (1/2 : ℂ) := by
   rw [seed_pauli_expansion]
-  simp [FHTNPhysical.alpha,Matrix.smul_apply,Matrix.add_apply,Matrix.one_apply]
+  simp [FHTNDirac.alpha,Matrix.smul_apply,Matrix.add_apply,Matrix.one_apply]
 
 theorem free_density_diagonal (t s : ℝ) (k : K) (i : FHTNKernel.S) :
     FHTN12C.freeDensity ((t,s),k) i i = (1/2 : ℂ)*freePhase ‖k‖ (t-s) := by
@@ -30815,7 +30815,7 @@ theorem energy_linear_dot (k v : K) (hk : k ≠ 0) :
     ‖k‖ * energyLinear k v = pc 0 k*pc 0 v+pc 1 k*pc 1 v+pc 2 k*pc 2 v := by
   rw [energy_linear_apply,Fin.sum_univ_three]
   unfold velocity
-  field_simp [ne_of_gt (norm_pos_iff.mpr hk)] <;> ring
+  field_simp [ne_of_gt (norm_pos_iff.mpr hk)]
 
 def shellTangent (e : P ≃L[ℝ] C) (k : K) : K →L[ℝ] C :=
   (ContinuousLinearMap.toSpanSingleton ℝ (temporalVector e)).comp (energyLinear k) + spatialShell e
@@ -30836,7 +30836,7 @@ theorem tangent_pairing (e : P ≃L[ℝ] C) (p : P) (k v : K) :
   rw [shell_tangent_apply,inner_add_right,inner_smul_right,temporalVector,inner_smul_right,
     dual_vector_eval,time_diff_apply,spatial_shell_apply,energy_linear_apply]
   simp only [Fin.sum_univ_three,inner_add_right,inner_smul_right,dual_vector_eval,space_diff_apply,phaseGradient]
-  field_simp [ne_of_gt Real.pi_pos] <;> ring
+  field_simp [ne_of_gt Real.pi_pos]; ring
 
 theorem geometric_tangent_annihilation (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0)
     (h : (e p,shellVector e k) ∈ geometricRelation e) (v : K) :
@@ -30973,7 +30973,7 @@ theorem projected_frequency_control (R : C →L[ℝ] K) (η z : C) (v : K) (h : 
   have he : v=R η-R z := by rw [h]; abel
   have hle : ‖v‖ ≤ ‖R η‖+‖R‖*‖z‖ := by
     rw [he]
-    exact (norm_sub_le _ _).trans (add_le_add_left (R.le_opNorm z) _)
+    exact (norm_sub_le _ _).trans (add_le_add_right (R.le_opNorm z) _)
   have h1 : 1 ≤ max 1 ‖z‖ := le_max_left _ _
   have h2 : ‖z‖ ≤ max 1 ‖z‖ := le_max_right _ _
   have h3 := mul_le_mul_of_nonneg_left h2 (norm_nonneg R)
@@ -31014,6 +31014,7 @@ theorem tangent_fourier_integrable (e : P ≃L[ℝ] C) (k : K) (η : C) (f : Sch
     Integrable (fun v : K => f (η-shellTangent e k v)) volume := by
   apply projected_integrable (momentumRead e) η f _ (continuous_const.sub (shellTangent e k).continuous)
   intro v
+  change momentumRead e (η-shellTangent e k v) = momentumRead e η-v
   rw [map_sub,tangent_momentum_identity]
 
 theorem translated_fourier_integrable (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (η : C) (f : SchwartzMap C ℂ) :
@@ -31023,6 +31024,7 @@ theorem translated_fourier_integrable (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (η 
     exact ((shell_continuous e).comp (continuous_const.add continuous_id)).sub continuous_const
   apply projected_integrable (momentumRead e) η f _ (continuous_const.sub hc)
   intro v
+  change momentumRead e (η-shellIncrement e k r v) = momentumRead e η-v
   rw [map_sub,shell_increment_momentum]
 
 -- This is the actual global limit of the translated Fourier integrals.
@@ -31051,7 +31053,6 @@ theorem shell_fourier_translate (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (hr : 0 �
       exact Eventually.of_forall (fun v => by
         unfold a shellIncrement
         rw [shell_scale e k r hr]
-        congr 1
         abel)
 
 -- The actual diagonal matrix element reduces to the scalar integral with
@@ -31062,7 +31063,7 @@ def cutoffFourier (χ : Cutoff C) : SchwartzMap C ℂ := FourierTransform.fourie
 
 theorem cutoff_fourier_coe (χ : Cutoff C) : (cutoffFourier χ : C → ℂ) = FourierTransform.fourier χ.value := by
   unfold cutoffFourier
-  rw [SchwartzMap.fourier_coe] <;> rfl
+  rw [SchwartzMap.fourier_coe]; rfl
 
 theorem continuum_diagonal_amplitude (e : P ≃L[ℝ] C) (χ : Cutoff C) (ξ : C) (i : FHTNKernel.S) :
     amplitude (coordinateEntry e FHTN12G.freeContinuum i i) χ ξ =
@@ -31084,7 +31085,9 @@ theorem continuum_diagonal_ray_limit (e : P ≃L[ℝ] C) (k : K) (hk : k ≠ 0) 
   have h := (tendsto_const_nhds : Tendsto (fun _ : ℕ => diagonalFactor e) atTop (𝓝 (diagonalFactor e))).mul
     (translated_fourier_limit e k hk η (cutoffFourier χ))
   apply h.congr'
-  exact Eventually.of_forall (fun n => by rw [continuum_diagonal_amplitude,shell_fourier_translate e k _ (ray_scale_positive n).le])
+  exact Eventually.of_forall (fun n => by
+    dsimp only
+    rw [continuum_diagonal_amplitude,shell_fourier_translate e k _ (ray_scale_positive n).le])
 
 end FHTN15B
 
@@ -31093,7 +31096,7 @@ end FHTN15B
     positivity or factorization of the user's localization cutoff is made.
     The auxiliary momentum weight is only a tool for proving nonvanishing. -/
 namespace FHTN15C
-open MeasureTheory Filter Set Topology FHTN12A FHTN12H FHTN15A FHTN15B FHTN3Wavefront
+open MeasureTheory Filter Set Topology FHTN12A FHTN12C FHTN12D FHTN12H FHTN15A FHTN15B FHTN3Wavefront
 open scoped FourierTransform BigOperators
 set_option maxHeartbeats 16000000
 set_option synthInstance.maxHeartbeats 600000
@@ -31116,7 +31119,7 @@ theorem inverse_phase_continuous (x : C) : Continuous (inversePhase x) := by
 theorem inverse_phase_tangent_shift (x q : C) (L : K →L[ℝ] C) (h : ∀ v : K, inner ℝ x (L v)=0) (v : K) :
     inversePhase x (q-L v)=inversePhase x q := by
   unfold inversePhase
-  rw [inner_sub_left,real_inner_comm (L v) x,h v,sub_zero]
+  rw [inner_sub_left,show inner ℝ (L v) x = 0 from (real_inner_comm _ _).trans (h v),sub_zero]
 
 def sliceIntegral (f : SchwartzMap C ℂ) (L : K →L[ℝ] C) (q : C) : ℂ := ∫ v : K, f (q-L v)
 
@@ -31124,6 +31127,7 @@ theorem slice_integrable (f : SchwartzMap C ℂ) (R : C →L[ℝ] K) (L : K →L
     (h : ∀ v, R (L v)=v) (q : C) : Integrable (fun v : K => f (q-L v)) volume := by
   apply projected_integrable R q f _ (continuous_const.sub L.continuous)
   intro v
+  change R (q-L v) = R q-v
   rw [map_sub,h]
 
 theorem slice_translation_invariance (f : SchwartzMap C ℂ) (L : K →L[ℝ] C) (q : C) (w : K) :
@@ -31133,7 +31137,7 @@ theorem slice_translation_invariance (f : SchwartzMap C ℂ) (L : K →L[ℝ] C)
   calc
     _ = ∫ v : K, a (v-w) := by
       apply integral_congr_ae
-      exact Eventually.of_forall (fun v => by unfold a; rw [map_sub]; congr 1; abel)
+      exact Eventually.of_forall (fun v => by dsimp [a]; rw [map_sub]; congr 1; abel)
     _ = _ := by simpa [sub_eq_add_neg,a] using integral_add_right_eq_self (μ:=volume) a (-w)
 
 -- A concrete positive, integrable and everywhere nonzero auxiliary weight.
@@ -31145,7 +31149,7 @@ theorem real_slice_weight_positive (v : K) : 0 < realSliceWeight v := by
 
 theorem real_slice_weight_continuous : Continuous realSliceWeight := by
   unfold realSliceWeight
-  exact ((continuous_const.add continuous_norm).inv₀ (fun v => by positivity)).pow _
+  exact ((continuous_const.add continuous_norm).inv₀ (fun v => ne_of_gt (by positivity : 0 < (1:ℝ)+‖v‖))).pow _
 
 theorem real_slice_weight_integrable : Integrable realSliceWeight volume := continuum_inverse_power_integrable
 
@@ -31155,7 +31159,10 @@ theorem real_slice_weight_integral_pos : 0 < ∫ v : K, realSliceWeight v := by
     ext v
     simp [Function.mem_support,ne_of_gt (real_slice_weight_positive v)]
   rw [h]
-  exact measure_univ_pos
+  exact bot_lt_iff_ne_bot.mpr (by
+    intro hz
+    have hm : (volume : Measure K) = 0 := Measure.measure_univ_eq_zero.mp hz
+    exact (NeZero.ne (volume : Measure K)) hm)
 
 def sliceWeight (v : K) : ℂ := (realSliceWeight v : ℂ)
 
@@ -31219,7 +31226,7 @@ theorem sheared_product_integrable (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : 
         _ = _ := by simpa only [sub_eq_add_neg] using
           (integral_add_right_eq_self (μ:=volume) (fun q : C => ‖H (q,v)‖) (-L v))
     rw [hnorm]
-    exact hH.integral_norm_prod_left
+    exact hH.swap.integral_norm_prod_left
 
 -- A completely explicit double-integral form of the Fourier slice theorem.
 -- The exponential is invariant along the tangent because x annihilates it.
@@ -31243,6 +31250,7 @@ theorem slice_test_identity (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, 
     _ = ∫ q : C, ∫ v : K, F q v := by
       apply integral_congr_ae
       exact Eventually.of_forall (fun q => by
+        change (inversePhase x q*g (R q))*sliceIntegral f L q = ∫ v : K, F q v
         unfold sliceIntegral
         rw [← integral_const_mul]
         apply integral_congr_ae
@@ -31322,7 +31330,9 @@ theorem chart_factor_nonzero (e : P ≃L[ℝ] C) : chartFactor e ≠ 0 := by
   have hu := congrArg (fun μ : Measure C => μ Set.univ) he
   change (Measure.map e volume) Set.univ = (0 : Measure C) Set.univ at hu
   rw [Measure.map_apply e.continuous.measurable MeasurableSet.univ] at hu
-  have hn : (volume : Measure P) Set.univ ≠ 0 := ne_of_gt measure_univ_pos
+  have hn : (volume : Measure P) Set.univ ≠ 0 := by
+    intro hz
+    exact (NeZero.ne (volume : Measure P)) (Measure.measure_univ_eq_zero.mp hz)
   apply hn
   simpa using hu
 
