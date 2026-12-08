@@ -28191,12 +28191,10 @@ theorem auxiliary_physical_projection (t : ℝ) (k : Mom) : auxiliaryPhysical G 
     _ = _ := by rw [hu,mul_one,mul_assoc U P P,hp] 
 
 theorem auxiliary_physical_measurable (t s : ℝ) : Measurable (auxiliaryPhysical G t s) := by
-  have he : auxiliaryPhysical G t s = fun k => auxiliaryU G t (-τ) k*seedProjection k*star (auxiliaryU G s (-τ) k) :=
-    funext (auxiliary_physical_factor G t s)
+  have he : auxiliaryPhysical G t s = fun k => auxiliaryU G t (-τ) k*seedProjection k*auxiliaryU G (-τ) s k := by
+    funext k
+    rw [auxiliary_physical_factor G t s k, auxiliary_U_adjoint G s (-τ) k]
   rw [he]
-  have hstar : (fun k : Mom => star (auxiliaryU G s (-τ) k)) = auxiliaryU G (-τ) s :=
-    funext (auxiliary_U_adjoint G s (-τ))
-  rw [hstar]
   exact ((auxiliary_U_measurable G t (-τ)).mul seed_projection_measurable).mul (auxiliary_U_measurable G (-τ) s)
 
 theorem auxiliary_physical_time_continuous (k : Mom) : Continuous (fun ts : ℝ × ℝ => auxiliaryPhysical G ts.1 ts.2 k) := by
