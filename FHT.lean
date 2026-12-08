@@ -27678,3 +27678,1455 @@ end FHTN12C
 #print axioms FHTN12C.separated_schwartz_bound
 #print axioms FHTN12C.separated_lattice_decay
 #print axioms FHTN12C.free_regular_separated
+
+
+/-! N12D: derive uniform spectral separation from the actual massless
+    momentum cone, without a separation hypothesis on the final upper bound.
+    This controls covector directions, not yet the base-point null relation. -/
+namespace FHTN12D
+open MeasureTheory Filter Set Topology FHTN12A FHTN12C FHTN3Wavefront
+open FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier
+open scoped BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev Mom := FHTN12B.V
+abbrev Pair := FHTN7.PSpace
+abbrev Coord := FHTN12A.E
+
+-- Coordinate covectors are evaluated on tangent vectors via the Riesz dual.
+def covectorEval (e : Pair ≃L[ℝ] Coord) (p : Pair) : Coord →L[ℝ] ℝ :=
+  LinearMap.toContinuousLinearMap {
+    toFun := fun q => inner ℝ (e p) q
+    map_add' := by intro q r; exact inner_add_right _ _ _
+    map_smul' := by intro r q; simp [inner_smul_right] }
+
+theorem covector_eval_apply (e : Pair ≃L[ℝ] Coord) (p : Pair) (q : Coord) :
+    covectorEval e p q = inner ℝ (e p) q := rfl
+
+def energyRead (e : Pair ≃L[ℝ] Coord) : Coord →L[ℝ] ℝ :=
+  (-(2*Real.pi)) • covectorEval e FHTN7Dirac.leftTime
+
+def spatialRead (e : Pair ≃L[ℝ] Coord) (j : Fin 3) : Coord →L[ℝ] ℝ :=
+  (2*Real.pi) • covectorEval e (FHTN4Position.direction j)
+
+theorem energy_read_apply (e : Pair ≃L[ℝ] Coord) (q : Coord) :
+    energyRead e q = -(2*Real.pi)*inner ℝ (e FHTN7Dirac.leftTime) q := rfl
+
+theorem spatial_read_apply (e : Pair ≃L[ℝ] Coord) (j : Fin 3) (q : Coord) :
+    spatialRead e j q = (2*Real.pi)*inner ℝ (e (FHTN4Position.direction j)) q := rfl
+
+theorem energy_read_shell (e : Pair ≃L[ℝ] Coord) (k : Mom) :
+    energyRead e (shellVector e k) = ‖k‖ := by
+  rw [energy_read_apply, shell_vector_time]
+  have h : 2*Real.pi ≠ 0 := by positivity
+  calc
+    _ = (2*Real.pi)*(‖k‖/(2*Real.pi)) := by ring
+    _ = _ := by rw [mul_comm,div_mul_cancel₀ _ h]
+
+theorem phase_left_spatial (k : Mom) (j : Fin 3) :
+    phaseLinear k (FHTN4Position.direction j) = FHTNSpacetime.pc j k/(2*Real.pi) := by
+  classical
+  change (-(‖k‖*(0-0)) + ∑ i : Fin 3, FHTNSpacetime.pc i k*((if i=j then 1 else 0)-0))/(2*Real.pi) = _
+  simp [mul_ite]
+
+theorem phase_right_spatial (k : Mom) (j : Fin 3) :
+    phaseLinear k (FHTN7Dirac.rightSpace j) = -FHTNSpacetime.pc j k/(2*Real.pi) := by
+  classical
+  change (-(‖k‖*(0-0)) + ∑ i : Fin 3, FHTNSpacetime.pc i k*(0-(if i=j then 1 else 0)))/(2*Real.pi) = _
+  simp only [sub_self,mul_zero,neg_zero,zero_add,zero_sub,mul_neg,Finset.sum_neg_distrib]
+  simp [mul_ite]
+
+theorem shell_left_spatial (e : Pair ≃L[ℝ] Coord) (k : Mom) (j : Fin 3) :
+    inner ℝ (e (FHTN4Position.direction j)) (shellVector e k) = FHTNSpacetime.pc j k/(2*Real.pi) := by
+  rw [shell_vector_dual,phase_left_spatial]
+
+theorem shell_right_spatial (e : Pair ≃L[ℝ] Coord) (k : Mom) (j : Fin 3) :
+    inner ℝ (e (FHTN7Dirac.rightSpace j)) (shellVector e k) = -FHTNSpacetime.pc j k/(2*Real.pi) := by
+  rw [shell_vector_dual,phase_right_spatial]
+
+theorem shell_spatial_antidiagonal (e : Pair ≃L[ℝ] Coord) (k : Mom) (j : Fin 3) :
+    inner ℝ (e (FHTN4Position.direction j+FHTN7Dirac.rightSpace j)) (shellVector e k) = 0 := by
+  rw [map_add,inner_add_left,shell_left_spatial,shell_right_spatial]
+  ring
+
+theorem spatial_read_shell (e : Pair ≃L[ℝ] Coord) (k : Mom) (j : Fin 3) :
+    spatialRead e j (shellVector e k) = FHTNSpacetime.pc j k := by
+  rw [spatial_read_apply,shell_left_spatial]
+  have h : 2*Real.pi ≠ 0 := by positivity
+  rw [mul_comm,div_mul_cancel₀ _ h]
+
+-- Read all three spatial covector components in the genuine Euclidean norm.
+def momentumRead (e : Pair ≃L[ℝ] Coord) : Coord →L[ℝ] Mom :=
+  LinearMap.toContinuousLinearMap {
+    toFun := fun q => WithLp.toLp 2 (fun j => spatialRead e j q)
+    map_add' := by
+      intro q r
+      ext j
+      change spatialRead e j (q+r) = spatialRead e j q + spatialRead e j r
+      exact map_add _ _ _
+    map_smul' := by
+      intro r q
+      ext j
+      change spatialRead e j (r • q) = r • spatialRead e j q
+      exact map_smul _ _ _ }
+
+theorem momentum_read_coord (e : Pair ≃L[ℝ] Coord) (q : Coord) (j : Fin 3) :
+    FHTNSpacetime.pc j (momentumRead e q) = spatialRead e j q := rfl
+
+theorem momentum_read_shell (e : Pair ≃L[ℝ] Coord) (k : Mom) : momentumRead e (shellVector e k) = k := by
+  ext j
+  change spatialRead e j (shellVector e k) = FHTNSpacetime.pc j k
+  exact spatial_read_shell e k j
+
+def timeDiff : Pair →L[ℝ] ℝ :=
+  LinearMap.toContinuousLinearMap {
+    toFun := fun p => p.1.1-p.2.1
+    map_add' := by intro p q; change (p.1.1+q.1.1)-(p.2.1+q.2.1) = (p.1.1-p.2.1)+(q.1.1-q.2.1); ring
+    map_smul' := by intro r p; change r*p.1.1-r*p.2.1 = r*(p.1.1-p.2.1); ring }
+
+def spaceDiff (j : Fin 3) : Pair →L[ℝ] ℝ :=
+  LinearMap.toContinuousLinearMap {
+    toFun := fun p => p.1.2 j-p.2.2 j
+    map_add' := by intro p q; change (p.1.2 j+q.1.2 j)-(p.2.2 j+q.2.2 j) = (p.1.2 j-p.2.2 j)+(q.1.2 j-q.2.2 j); ring
+    map_smul' := by intro r p; change r*p.1.2 j-r*p.2.2 j = r*(p.1.2 j-p.2.2 j); ring }
+
+theorem time_diff_apply (p : Pair) : timeDiff p = p.1.1-p.2.1 := rfl
+
+theorem space_diff_apply (j : Fin 3) (p : Pair) : spaceDiff j p = p.1.2 j-p.2.2 j := rfl
+
+def dualVector (e : Pair ≃L[ℝ] Coord) (L : Pair →L[ℝ] ℝ) : Coord :=
+  (InnerProductSpace.toDual ℝ Coord).symm (L.comp e.symm.toContinuousLinearMap)
+
+theorem dual_vector_eval (e : Pair ≃L[ℝ] Coord) (L : Pair →L[ℝ] ℝ) (p : Pair) :
+    inner ℝ (e p) (dualVector e L) = L p := by
+  rw [real_inner_comm,dualVector,InnerProductSpace.toDual_symm_apply]
+  simp
+
+def temporalVector (e : Pair ≃L[ℝ] Coord) : Coord :=
+  (-(1/(2*Real.pi))) • dualVector e timeDiff
+
+def spatialShell (e : Pair ≃L[ℝ] Coord) : Mom →L[ℝ] Coord :=
+  ∑ j : Fin 3, (ContinuousLinearMap.toSpanSingleton ℝ ((1/(2*Real.pi)) • dualVector e (spaceDiff j))).comp (FHTNSpacetime.pc j)
+
+theorem spatial_shell_apply (e : Pair ≃L[ℝ] Coord) (k : Mom) :
+    spatialShell e k = ∑ j : Fin 3, (FHTNSpacetime.pc j k/(2*Real.pi)) • dualVector e (spaceDiff j) := by
+  unfold spatialShell
+  rw [sum_apply]
+  apply Finset.sum_congr rfl
+  intro j _
+  change FHTNSpacetime.pc j k • ((1/(2*Real.pi)) • dualVector e (spaceDiff j)) = _
+  rw [smul_smul]
+  congr 1
+  ring
+
+theorem shell_expansion (e : Pair ≃L[ℝ] Coord) (k : Mom) :
+    shellVector e k = ‖k‖ • temporalVector e + spatialShell e k := by
+  apply ext_inner_left ℝ
+  intro y
+  obtain ⟨p,rfl⟩ := e.surjective y
+  rw [shell_vector_dual,inner_add_right,spatial_shell_apply,inner_smul_right,temporalVector,inner_smul_right,Fin.sum_univ_three]
+  simp only [inner_add_right,inner_smul_right,dual_vector_eval,time_diff_apply,space_diff_apply]
+  change (-(‖k‖*(p.1.1-p.2.1)) + ∑ j : Fin 3, FHTNSpacetime.pc j k*(p.1.2 j-p.2.2 j))/(2*Real.pi) = _
+  rw [Fin.sum_univ_three]
+  ring
+
+theorem shell_zero (e : Pair ≃L[ℝ] Coord) : shellVector e (0 : Mom) = 0 := by
+  rw [shell_expansion]
+  simp
+
+theorem shell_injective (e : Pair ≃L[ℝ] Coord) : Function.Injective (shellVector e) := by
+  intro k h he
+  have hh := congrArg (momentumRead e) he
+  simpa only [momentum_read_shell] using hh
+
+theorem shell_nonzero_iff (e : Pair ≃L[ℝ] Coord) (k : Mom) : shellVector e k ≠ 0 ↔ k ≠ 0 := by
+  rw [← shell_zero e]
+  constructor
+  · intro h hk
+    exact h (congrArg (shellVector e) hk)
+  · intro h hk
+    exact h (shell_injective e hk)
+
+theorem shell_continuous (e : Pair ≃L[ℝ] Coord) : Continuous (shellVector e) := by
+  have h : (shellVector e) = fun k => ‖k‖ • temporalVector e + spatialShell e k := funext (shell_expansion e)
+  rw [h]
+  exact (continuous_norm.smul continuous_const).add (spatialShell e).continuous
+
+theorem shell_scale (e : Pair ≃L[ℝ] Coord) (k : Mom) (r : ℝ) (hr : 0 ≤ r) :
+    shellVector e (r • k) = r • shellVector e k := by
+  rw [shell_expansion,shell_expansion,norm_smul,Real.norm_eq_abs,abs_of_nonneg hr,map_smul,smul_add,smul_smul]
+
+def shellLip (e : Pair ≃L[ℝ] Coord) : ℝ := ‖temporalVector e‖+‖spatialShell e‖
+
+theorem shell_lip_nonneg (e : Pair ≃L[ℝ] Coord) : 0 ≤ shellLip e := by unfold shellLip; positivity
+
+theorem norm_difference_abs (k h : Mom) : |‖k‖-‖h‖| ≤ ‖k-h‖ := by
+  rw [abs_le]
+  constructor
+  · have hh := norm_sub_norm_le h k
+    rw [norm_sub_rev] at hh
+    linarith
+  · exact norm_sub_norm_le k h
+
+theorem shell_lipschitz_bound (e : Pair ≃L[ℝ] Coord) (k h : Mom) :
+    ‖shellVector e k-shellVector e h‖ ≤ shellLip e * ‖k-h‖ := by
+  have he : shellVector e k-shellVector e h = (‖k‖-‖h‖) • temporalVector e + spatialShell e (k-h) := by
+    rw [shell_expansion,shell_expansion,map_sub,sub_smul]
+    abel
+  rw [he]
+  calc
+    _ ≤ ‖(‖k‖-‖h‖) • temporalVector e‖+‖spatialShell e (k-h)‖ := norm_add_le _ _
+    _ = |‖k‖-‖h‖|*‖temporalVector e‖+‖spatialShell e (k-h)‖ := by rw [norm_smul,Real.norm_eq_abs]
+    _ ≤ ‖k-h‖*‖temporalVector e‖+‖spatialShell e‖*‖k-h‖ :=
+      add_le_add (mul_le_mul_of_nonneg_right (norm_difference_abs k h) (norm_nonneg _)) ((spatialShell e).le_opNorm (k-h))
+    _ = _ := by unfold shellLip; ring
+
+-- A globally Lipschitz homogeneous retraction onto the positive mass shell.
+def shellCone (e : Pair ≃L[ℝ] Coord) : Set Coord := Set.range (shellVector e)
+
+def shellGap (e : Pair ≃L[ℝ] Coord) (q : Coord) : ℝ := ‖q-shellVector e (momentumRead e q)‖
+
+theorem shell_gap_nonneg (e : Pair ≃L[ℝ] Coord) (q : Coord) : 0 ≤ shellGap e q := norm_nonneg _
+
+theorem shell_gap_zero_iff (e : Pair ≃L[ℝ] Coord) (q : Coord) : shellGap e q = 0 ↔ q ∈ shellCone e := by
+  constructor
+  · intro h
+    have he : q-shellVector e (momentumRead e q) = 0 := norm_eq_zero.mp h
+    exact ⟨momentumRead e q,(sub_eq_zero.mp he).symm⟩
+  · rintro ⟨k,rfl⟩
+    simp [shellGap,momentum_read_shell]
+
+theorem shell_gap_pos_iff (e : Pair ≃L[ℝ] Coord) (q : Coord) : 0 < shellGap e q ↔ q ∉ shellCone e := by
+  rw [← shell_gap_zero_iff]
+  constructor
+  · exact fun h => ne_of_gt h
+  · intro h
+    exact lt_of_le_of_ne (shell_gap_nonneg e q) (Ne.symm h)
+
+theorem shell_gap_continuous (e : Pair ≃L[ℝ] Coord) : Continuous (shellGap e) :=
+  (continuous_id.sub ((shell_continuous e).comp (momentumRead e).continuous)).norm
+
+theorem shell_gap_scale (e : Pair ≃L[ℝ] Coord) (q : Coord) (r : ℝ) (hr : 0 ≤ r) :
+    shellGap e (r • q) = r * shellGap e q := by
+  unfold shellGap
+  rw [map_smul,shell_scale e _ r hr,← smul_sub,norm_smul,Real.norm_eq_abs,abs_of_nonneg hr]
+
+theorem shell_cone_closed (e : Pair ≃L[ℝ] Coord) : IsClosed (shellCone e) := by
+  have he : shellCone e = {q | shellGap e q = 0} := Set.ext fun q => (shell_gap_zero_iff e q).symm
+  rw [he]
+  exact isClosed_eq (shell_gap_continuous e) continuous_const
+
+theorem shell_cone_scale (e : Pair ≃L[ℝ] Coord) (q : Coord) (r : ℝ) (hr : 0 ≤ r) (hq : q ∈ shellCone e) : r • q ∈ shellCone e := by
+  obtain ⟨k,rfl⟩ := hq
+  exact ⟨r • k,shell_scale e k r hr⟩
+
+def gapConstant (e : Pair ≃L[ℝ] Coord) : ℝ := 1+shellLip e*‖momentumRead e‖
+
+theorem gap_constant_pos (e : Pair ≃L[ℝ] Coord) : 0 < gapConstant e := by
+  unfold gapConstant
+  have h := mul_nonneg (shell_lip_nonneg e) (norm_nonneg (momentumRead e))
+  linarith
+
+theorem shell_gap_bound (e : Pair ≃L[ℝ] Coord) (q : Coord) (k : Mom) :
+    shellGap e q ≤ gapConstant e * ‖q-shellVector e k‖ := by
+  have hm : ‖momentumRead e q-k‖ ≤ ‖momentumRead e‖*‖q-shellVector e k‖ := by
+    have h := (momentumRead e).le_opNorm (q-shellVector e k)
+    rw [map_sub,momentum_read_shell] at h
+    exact h
+  have hs := shell_lipschitz_bound e (momentumRead e q) k
+  unfold shellGap
+  calc
+    ‖q-shellVector e (momentumRead e q)‖ = ‖(q-shellVector e k)-(shellVector e (momentumRead e q)-shellVector e k)‖ := by congr 1; abel
+    _ ≤ ‖q-shellVector e k‖+‖shellVector e (momentumRead e q)-shellVector e k‖ := norm_sub_le _ _
+    _ ≤ ‖q-shellVector e k‖+shellLip e * (‖momentumRead e‖*‖q-shellVector e k‖) :=
+      add_le_add_left (hs.trans (mul_le_mul_of_nonneg_left hm (shell_lip_nonneg e))) _
+    _ = _ := by unfold gapConstant; ring
+
+-- Every direction off the mass shell has an open cone with uniform separation
+-- simultaneously from all continuous momenta and hence from every lattice mode.
+def separatedCone (e : Pair ≃L[ℝ] Coord) (d : ℝ) : Set Coord := {q | d*‖q‖ < shellGap e q}
+
+theorem separated_cone_open (e : Pair ≃L[ℝ] Coord) (d : ℝ) : IsOpenCone (separatedCone e d) := by
+  refine ⟨isOpen_lt (continuous_const.mul continuous_norm) (shell_gap_continuous e),?_⟩
+  intro q hq r hr
+  change d*‖q‖ < shellGap e q at hq
+  change d*‖r • q‖ < shellGap e (r • q)
+  rw [shell_gap_scale e q r hr.le,norm_smul,Real.norm_eq_abs,abs_of_pos hr]
+  calc
+    d*(r*‖q‖) = r*(d*‖q‖) := by ring
+    _ < _ := mul_lt_mul_of_pos_left hq hr
+
+theorem separated_cone_contains (e : Pair ≃L[ℝ] Coord) (ξ : Coord) (hξ : ξ ≠ 0) (hgap : 0 < shellGap e ξ) :
+    ∃ d : ℝ, 0 < d ∧ ξ ∈ separatedCone e d := by
+  let d := shellGap e ξ/(2*‖ξ‖)
+  have hn : 0 < ‖ξ‖ := norm_pos_iff.mpr hξ
+  refine ⟨d,div_pos hgap (by positivity),?_⟩
+  change d*‖ξ‖ < shellGap e ξ
+  have he : d*‖ξ‖ = shellGap e ξ/2 := by dsimp [d]; field_simp [ne_of_gt hn]
+  rw [he]
+  linarith
+
+def energyConstant (e : Pair ≃L[ℝ] Coord) : ℝ := 2*Real.pi*‖e FHTN7Dirac.leftTime‖
+
+theorem energy_constant_nonneg (e : Pair ≃L[ℝ] Coord) : 0 ≤ energyConstant e := by unfold energyConstant; positivity
+
+def separationConstant (e : Pair ≃L[ℝ] Coord) (d : ℝ) : ℝ :=
+  max 1 (max (gapConstant e/d) (energyConstant e*(1+gapConstant e/d)))
+
+theorem separation_constant_one (e : Pair ≃L[ℝ] Coord) (d : ℝ) : 1 ≤ separationConstant e d := le_max_left _ _
+
+theorem separated_shell_quantitative (e : Pair ≃L[ℝ] Coord) (d : ℝ) (hd : 0 < d)
+    (q : Coord) (hq : q ∈ separatedCone e d) (k : Mom) :
+    ‖q‖ ≤ separationConstant e d*‖q-shellVector e k‖ ∧
+      ‖k‖ ≤ separationConstant e d*‖q-shellVector e k‖ := by
+  let C := gapConstant e/d
+  let u := ‖q-shellVector e k‖
+  change d*‖q‖ < shellGap e q at hq
+  have h : d*‖q‖ ≤ gapConstant e*u := hq.le.trans (shell_gap_bound e q k)
+  have hq' : ‖q‖ ≤ C*u := by
+    have hh : ‖q‖ ≤ (gapConstant e*u)/d := (le_div_iff₀ hd).2 (by simpa [mul_comm d ‖q‖] using h)
+    calc
+      ‖q‖ ≤ (gapConstant e*u)/d := hh
+      _ = C*u := by dsimp [C]; ring
+  have hs : ‖shellVector e k‖ ≤ u+‖q‖ := by
+    calc
+      ‖shellVector e k‖ = ‖(shellVector e k-q)+q‖ := by rw [sub_add_cancel]
+      _ ≤ ‖shellVector e k-q‖+‖q‖ := norm_add_le _ _
+      _ = _ := by rw [norm_sub_rev]
+  have hk : ‖k‖ ≤ energyConstant e*(1+C)*u := by
+    calc
+      ‖k‖ ≤ energyConstant e*‖shellVector e k‖ := shell_vector_energy_bound e k
+      _ ≤ energyConstant e*(u+‖q‖) := mul_le_mul_of_nonneg_left hs (energy_constant_nonneg e)
+      _ ≤ energyConstant e*(u+C*u) := mul_le_mul_of_nonneg_left (add_le_add_left hq' _) (energy_constant_nonneg e)
+      _ = _ := by ring
+  have hC : C ≤ separationConstant e d := (le_max_left _ _).trans (le_max_right _ _)
+  have hK : energyConstant e*(1+C) ≤ separationConstant e d := (le_max_right _ _).trans (le_max_right _ _)
+  exact ⟨hq'.trans (mul_le_mul_of_nonneg_right hC (norm_nonneg _)),hk.trans (mul_le_mul_of_nonneg_right hK (norm_nonneg _))⟩
+
+theorem lattice_cone_separation (θ : Shift) (l : ℝ) (hl : 0 < l) (e : Pair ≃L[ℝ] Coord)
+    (ξ : Coord) (hξ : ξ ≠ 0) (hoff : ξ ∉ shellCone e) :
+    ∃ Γ : Set Coord, IsOpenCone Γ ∧ ξ ∈ Γ ∧ ∃ A : ℝ, 1 ≤ A ∧
+      ∀ q ∈ Γ, ∀ m : Mode, ‖q‖ ≤ A*‖q-shellVector e (sampleVector θ l m)‖ ∧
+        sampleK θ l m ≤ A*‖q-shellVector e (sampleVector θ l m)‖ := by
+  obtain ⟨d,hd,hmem⟩ := separated_cone_contains e ξ hξ ((shell_gap_pos_iff e ξ).2 hoff)
+  refine ⟨separatedCone e d,separated_cone_open e d,hmem,separationConstant e d,separation_constant_one e d,?_⟩
+  intro q hq m
+  have h := separated_shell_quantitative e d hd q hq (sampleVector θ l m)
+  rw [sampleVector_norm θ l hl m] at h
+  exact h
+
+-- Construct an actual compactly supported cutoff equal to one on a neighbourhood.
+theorem cutoff_in_ball (x : Coord) (r : ℝ) (hr : 0 < r) :
+    ∃ χ : Cutoff Coord, (∀ᶠ y in 𝓝 x, χ.value y = 1) ∧ Function.support χ.value ⊆ Metric.ball x r := by
+  let b : ContDiffBump x := ⟨r/2,r,by linarith,by linarith⟩
+  have hsupport : Function.support (fun y => (b y : ℂ)) ⊆ Metric.ball x r := by
+    intro y hy
+    have hb : y ∈ Function.support (b : Coord → ℝ) := by
+      intro hz
+      exact hy (by change (b y : ℂ)=0; rw [hz]; norm_num)
+    rw [b.support_eq] at hb
+    exact hb
+  have hc : HasCompactSupport (fun y => (b y : ℂ)) :=
+    HasCompactSupport.of_support_subset_isCompact (K := Metric.closedBall x r) (isCompact_closedBall x r)
+      (hsupport.trans Metric.ball_subset_closedBall)
+  refine ⟨⟨fun y => (b y : ℂ),Complex.ofRealCLM.contDiff.comp b.contDiff,hc⟩,?_,hsupport⟩
+  filter_upwards [Metric.ball_mem_nhds x (show 0 < r/2 by linarith)] with y hy
+  change (b y : ℂ) = 1
+  have hh : y ∈ Metric.closedBall x (r/2) := Metric.ball_subset_closedBall hy
+  rw [b.one_of_mem_closedBall hh]
+  norm_num
+
+theorem cutoff_exists (x : Coord) : ∃ χ : Cutoff Coord, ∀ᶠ y in 𝓝 x, χ.value y = 1 := by
+  obtain ⟨χ,hχ,_⟩ := cutoff_in_ball x 1 (by norm_num)
+  exact ⟨χ,hχ⟩
+
+-- The old separation assumption is now derived from the concrete geometry.
+theorem free_regular_off_shell (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) (x ξ : Coord) (i j : FHTNKernel.S) (hξ : ξ ≠ 0) (hoff : ξ ∉ shellCone e) :
+    RegularAt (coordinateEntry e (freeDistribution θ hθ l hl) i j) x ξ := by
+  obtain ⟨χ,hχ⟩ := cutoff_exists x
+  obtain ⟨Γ,hΓ,hmem,A,hA,hsep⟩ := lattice_cone_separation θ l hl e ξ hξ hoff
+  exact free_regular_separated θ hθ l hl e χ x ξ i j hχ Γ hΓ hmem A hA hsep
+
+theorem free_entry_wavefront_upper (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) (i j : FHTNKernel.S) :
+    wavefront (coordinateEntry e (freeDistribution θ hθ l hl) i j) ⊆ {p | p.2 ≠ 0 ∧ p.2 ∈ shellCone e} := by
+  intro p hp
+  refine ⟨hp.1,?_⟩
+  by_contra hn
+  exact hp.2 (free_regular_off_shell θ hθ l hl e p.1 p.2 i j hp.1 hn)
+
+theorem free_matrix_wavefront_upper (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) : matrixWavefront e (freeDistribution θ hθ l hl) ⊆ {p | p.2 ≠ 0 ∧ p.2 ∈ shellCone e} := by
+  intro p hp
+  obtain ⟨i,j,hij⟩ := hp
+  exact free_entry_wavefront_upper θ hθ l hl e i j hij
+
+theorem shell_positive_energy (e : Pair ≃L[ℝ] Coord) (q : Coord) (hq : q ≠ 0) (hs : q ∈ shellCone e) :
+    0 < energyRead e q := by
+  obtain ⟨k,rfl⟩ := hs
+  rw [energy_read_shell]
+  exact norm_pos_iff.mpr ((shell_nonzero_iff e k).mp hq)
+
+theorem shell_energy_norm (e : Pair ≃L[ℝ] Coord) (q : Coord) (hs : q ∈ shellCone e) :
+    energyRead e q = ‖momentumRead e q‖ := by
+  obtain ⟨k,rfl⟩ := hs
+  rw [energy_read_shell,momentum_read_shell]
+
+theorem shell_null_covector (e : Pair ≃L[ℝ] Coord) (q : Coord) (hs : q ∈ shellCone e) :
+    FHTN12B.nullCovector (energyRead e q) (fun j => spatialRead e j q) := by
+  obtain ⟨k,rfl⟩ := hs
+  rw [energy_read_shell]
+  have he : (fun j => spatialRead e j (shellVector e k)) = fun j => FHTNSpacetime.pc j k := funext (spatial_read_shell e k)
+  rw [he]
+  unfold FHTN12B.nullCovector FHTN12B.spatialSquare
+  rw [EuclideanSpace.norm_eq,Real.sq_sqrt (Finset.sum_nonneg fun i _ => sq_nonneg (‖k.ofLp i‖))]
+  apply Finset.sum_congr rfl
+  intro j _
+  change ‖k.ofLp j‖^2 = (k.ofLp j)^2
+  rw [Real.norm_eq_abs,sq_abs]
+
+theorem free_matrix_wavefront_future_null (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) (p : Coord × Coord) (hp : p ∈ matrixWavefront e (freeDistribution θ hθ l hl)) :
+    FHTN12B.futureNull (energyRead e p.2) (fun j => spatialRead e j p.2) := by
+  have h := free_matrix_wavefront_upper θ hθ l hl e hp
+  exact ⟨shell_positive_energy e p.2 h.1 h.2,shell_null_covector e p.2 h.2⟩
+
+theorem free_matrix_wavefront_antidiagonal (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) (p : Coord × Coord) (hp : p ∈ matrixWavefront e (freeDistribution θ hθ l hl)) :
+    inner ℝ (e (FHTN7Dirac.leftTime+FHTN7Dirac.rightTime)) p.2 = 0 ∧
+      ∀ j : Fin 3, inner ℝ (e (FHTN4Position.direction j+FHTN7Dirac.rightSpace j)) p.2 = 0 := by
+  obtain ⟨k,hk⟩ := (free_matrix_wavefront_upper θ hθ l hl e hp).2
+  rw [← hk]
+  exact ⟨shell_vector_time_antidiagonal e k,shell_spatial_antidiagonal e k⟩
+
+end FHTN12D
+
+/-! N12E: Construct the actual auxiliary two-point distribution from the
+    certified auxiliary evolution. Identify both its free initial restriction
+    and its physical matching restriction on compactly supported tests.
+    No global propagation of wavefront singularities is assumed. -/
+namespace FHTN12E
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C
+open FHTN3JointMomentum FHTN3Wavefront FHTLCompletion
+open FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier FHTN7
+open scoped Matrix.Norms.L2Operator BigOperators FourierTransform
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+local instance : MeasurableSpace Mode := ⊤
+local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
+abbrev Mom := FHTN12B.V
+abbrev Pair := FHTN7.PSpace
+abbrev Coord := FHTN12A.E
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+-- The genuine four-spinor auxiliary evolution, with its original mass switch.
+def auxiliaryU (t s : ℝ) (k : Mom) : Matrix4 :=
+  FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+    (FHTNKernel.direction k).2.2 (G.auxiliary.U ‖k‖ t s)
+
+theorem auxiliary_U_initial (s : ℝ) (k : Mom) : auxiliaryU G s s k = 1 := by
+  unfold auxiliaryU
+  rw [G.auxiliary.initial,FHTNPhysical.physical_one _ _ _ (FHTNKernel.direction_norm k)]
+
+theorem auxiliary_U_compose (t r s : ℝ) (k : Mom) : auxiliaryU G t r k*auxiliaryU G r s k = auxiliaryU G t s k := by
+  unfold auxiliaryU
+  rw [← FHTNPhysical.physical_mul _ _ _ (FHTNKernel.direction_norm k),G.auxiliary.compose]
+
+theorem auxiliary_U_adjoint (t s : ℝ) (k : Mom) : star (auxiliaryU G t s k) = auxiliaryU G s t k := by
+  unfold auxiliaryU
+  rw [← FHTNPhysical.physical_star,G.auxiliary.adjoint]
+
+theorem auxiliary_U_unitary (t s : ℝ) (k : Mom) : star (auxiliaryU G t s k)*auxiliaryU G t s k = 1 ∧
+    auxiliaryU G t s k*star (auxiliaryU G t s k) = 1 := by
+  constructor
+  · rw [auxiliary_U_adjoint,auxiliary_U_compose,auxiliary_U_initial]
+  · rw [auxiliary_U_adjoint,auxiliary_U_compose,auxiliary_U_initial]
+
+theorem auxiliary_U_norm (t s : ℝ) (k : Mom) : ‖auxiliaryU G t s k‖ = 1 := by
+  have hh := CStarRing.norm_star_mul_self (x := auxiliaryU G t s k)
+  rw [(auxiliary_U_unitary G t s k).1,norm_one] at hh
+  nlinarith [norm_nonneg (auxiliaryU G t s k)]
+
+theorem auxiliary_U_time_continuous (s : ℝ) (k : Mom) : Continuous (fun t => auxiliaryU G t s k) := by
+  apply continuous_iff_continuousAt.mpr
+  intro t
+  exact ((FHTNPhysical.physicalCLM _ _ _).continuous.continuousAt.comp (G.auxiliary.ode ‖k‖ t s).continuousAt)
+
+theorem auxiliary_U_measurable (t s : ℝ) : Measurable (auxiliaryU G t s) := by
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  let : MeasurableSpace FHTN12B.Mat2 := borel FHTN12B.Mat2
+  let : BorelSpace FHTN12B.Mat2 := ⟨rfl⟩
+  exact FHTNMeasure.measurable_physical_entry _ ((G.auxiliary.momentum_continuous t s).measurable.comp measurable_norm) i j
+
+theorem auxiliary_physical_factor (t s : ℝ) (k : Mom) : auxiliaryPhysical G t s k =
+    auxiliaryU G t (-τ) k*seedProjection k*star (auxiliaryU G s (-τ) k) := by
+  unfold auxiliaryPhysical auxiliaryU seedProjection
+  rw [← FHTNPhysical.physical_star,← FHTNPhysical.physical_mul _ _ _ (FHTNKernel.direction_norm k),
+    ← FHTNPhysical.physical_mul _ _ _ (FHTNKernel.direction_norm k)]
+
+theorem auxiliary_physical_bound (t s : ℝ) (k : Mom) : ‖auxiliaryPhysical G t s k‖ ≤ 1 := by
+  rw [auxiliary_physical_factor]
+  have h := norm_mul_le (auxiliaryU G t (-τ) k*seedProjection k) (star (auxiliaryU G s (-τ) k))
+  rw [norm_star,auxiliary_U_norm,mul_one] at h
+  apply h.trans
+  have h' := norm_mul_le (auxiliaryU G t (-τ) k) (seedProjection k)
+  rw [auxiliary_U_norm,one_mul] at h'
+  exact h'.trans (seed_projection_bound k)
+
+theorem auxiliary_physical_adjoint (t s : ℝ) (k : Mom) : star (auxiliaryPhysical G t s k) = auxiliaryPhysical G s t k := by
+  rw [auxiliary_physical_factor,auxiliary_physical_factor,star_mul,star_mul,star_star,seed_projection_hermitian]
+  noncomm_ring
+
+theorem auxiliary_physical_projection (t : ℝ) (k : Mom) : auxiliaryPhysical G t t k*auxiliaryPhysical G t t k = auxiliaryPhysical G t t k := by
+  let U := auxiliaryU G t (-τ) k
+  let P := seedProjection k
+  have hu : star U*U = 1 := (auxiliary_U_unitary G t (-τ) k).1
+  have hp : P*P = P := seed_projection_idempotent k
+  rw [auxiliary_physical_factor]
+  change U*P*star U*(U*P*star U) = U*P*star U
+  calc
+    _ = U*P*(star U*U)*P*star U := by noncomm_ring
+    _ = _ := by rw [hu,mul_one,mul_assoc U P P,hp] 
+
+theorem auxiliary_physical_measurable (t s : ℝ) : Measurable (auxiliaryPhysical G t s) := by
+  have he : auxiliaryPhysical G t s = fun k => auxiliaryU G t (-τ) k*seedProjection k*star (auxiliaryU G s (-τ) k) :=
+    funext (auxiliary_physical_factor G t s)
+  rw [he]
+  exact (((auxiliary_U_measurable G t (-τ)).mul seed_projection_measurable).mul ((auxiliary_U_measurable G s (-τ)).star))
+
+theorem auxiliary_physical_time_continuous (k : Mom) : Continuous (fun ts : ℝ × ℝ => auxiliaryPhysical G ts.1 ts.2 k) := by
+  have he : (fun ts : ℝ × ℝ => auxiliaryPhysical G ts.1 ts.2 k) =
+      fun ts => auxiliaryU G ts.1 (-τ) k*seedProjection k*star (auxiliaryU G ts.2 (-τ) k) := by
+    funext ts
+    exact auxiliary_physical_factor G ts.1 ts.2 k
+  rw [he]
+  exact (((auxiliary_U_time_continuous G (-τ) k).comp continuous_fst).mul continuous_const).mul
+    (((auxiliary_U_time_continuous G (-τ) k).comp continuous_snd).star)
+
+def auxiliaryDensity (z : Domain) : Matrix4 := auxiliaryPhysical G z.1.1 z.1.2 z.2
+
+theorem auxiliary_density_measurable : Measurable (auxiliaryDensity G) := by
+  have hc : ∀ k : Mom, Continuous (fun ts : ℝ × ℝ => auxiliaryPhysical G ts.1 ts.2 k) := auxiliary_physical_time_continuous G
+  have hm : ∀ ts : ℝ × ℝ, Measurable (auxiliaryPhysical G ts.1 ts.2) := fun ts => auxiliary_physical_measurable G ts.1 ts.2
+  change Measurable (Function.uncurry (fun (ts : ℝ × ℝ) k => auxiliaryPhysical G ts.1 ts.2 k))
+  exact?
+
+theorem auxiliary_density_bound (z : Domain) : ‖auxiliaryDensity G z‖ ≤ 1 := auxiliary_physical_bound G _ _ _
+
+def auxiliaryDistribution (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) : TemperedDistribution Pair Matrix4 :=
+  FHTN11.distribution θ hθ l hl (auxiliaryDensity G) (auxiliary_density_measurable G) 1 (auxiliary_density_bound G)
+
+theorem auxiliary_distribution_series (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (f : TestSpace) :
+    auxiliaryDistribution G θ hθ l hl f = ((l⁻¹^3 : ℝ):ℂ) • ∑' m : Mode,
+      FHTN7Dirac.plainPair (auxiliaryDensity G) f (sampleVector θ l m) :=
+  FHTN11.distribution_series θ hθ l hl _ (auxiliary_density_measurable G) 1 (by norm_num) (auxiliary_density_bound G) f
+
+-- A test supported in a region of exact mode agreement sees identical
+-- distributions. This is a distribution identity, not pointwise convergence.
+theorem plain_pair_local_agreement (A B : Domain → Matrix4) (f : TestSpace) (k : Mom)
+    (h : ∀ p : Pair, f p ≠ 0 → A ((p.1.1,p.2.1),k) = B ((p.1.1,p.2.1),k)) :
+    FHTN7Dirac.plainPair A f k = FHTN7Dirac.plainPair B f k := by
+  unfold FHTN7Dirac.plainPair
+  apply integral_congr_ae
+  exact Eventually.of_forall fun p => by
+    by_cases hp : f p = 0
+    · simp [hp]
+    · rw [FHTN7Dirac.plainMode,FHTN7Dirac.plainMode,h p hp]
+
+theorem distribution_local_agreement (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (A B : Domain → Matrix4) (hA : Measurable A) (hB : Measurable B) (C D : ℝ)
+    (hC : 0 ≤ C) (hD : 0 ≤ D) (hbA : ∀ z, ‖A z‖ ≤ C) (hbB : ∀ z, ‖B z‖ ≤ D)
+    (f : TestSpace) (h : ∀ p : Pair, f p ≠ 0 → ∀ k : Mom, A ((p.1.1,p.2.1),k) = B ((p.1.1,p.2.1),k)) :
+    FHTN11.distribution θ hθ l hl A hA C hbA f = FHTN11.distribution θ hθ l hl B hB D hbB f := by
+  rw [FHTN11.distribution_series θ hθ l hl A hA C hC hbA,FHTN11.distribution_series θ hθ l hl B hB D hD hbB]
+  congr 1
+  apply tsum_congr
+  intro m
+  exact plain_pair_local_agreement A B f (sampleVector θ l m) (fun p hp => h p hp _)
+
+def InitialStrip (τ : ℝ) : Set Pair := {p | -τ < p.1.1 ∧ p.1.1 < -τ/2 ∧ -τ < p.2.1 ∧ p.2.1 < -τ/2}
+
+def MatchingStrip (τ : ℝ) : Set Pair := {p | -τ/4 < p.1.1 ∧ -τ/4 < p.2.1}
+
+theorem initial_strip_open (τ : ℝ) : IsOpen (InitialStrip τ) := by
+  have h1 := isOpen_lt (continuous_const : Continuous (fun _ : Pair => -τ)) continuous_fst.fst
+  have h2 := isOpen_lt (continuous_fst.fst : Continuous (fun p : Pair => p.1.1)) (continuous_const : Continuous (fun _ : Pair => -τ/2))
+  have h3 := isOpen_lt (continuous_const : Continuous (fun _ : Pair => -τ)) continuous_snd.fst
+  have h4 := isOpen_lt (continuous_snd.fst : Continuous (fun p : Pair => p.2.1)) (continuous_const : Continuous (fun _ : Pair => -τ/2))
+  exact h1.inter (h2.inter (h3.inter h4))
+
+theorem matching_strip_open (τ : ℝ) : IsOpen (MatchingStrip τ) := by
+  exact (isOpen_lt (continuous_const : Continuous (fun _ : Pair => -τ/4)) continuous_fst.fst).inter
+    (isOpen_lt (continuous_const : Continuous (fun _ : Pair => -τ/4)) continuous_snd.fst)
+
+theorem initial_strip_nonempty (τ : ℝ) (hτ : 0 < τ) : (InitialStrip τ).Nonempty := by
+  refine ⟨((-(3*τ)/4,0),(-(3*τ)/4,0)),?_⟩
+  change -τ < -(3*τ)/4 ∧ -(3*τ)/4 < -τ/2 ∧ -τ < -(3*τ)/4 ∧ -(3*τ)/4 < -τ/2
+  exact ⟨by linarith,by linarith,by linarith,by linarith⟩
+
+theorem matching_strip_contains_zero (τ : ℝ) (hτ : 0 < τ) : (0 : Pair) ∈ MatchingStrip τ := by
+  change -τ/4 < 0 ∧ -τ/4 < 0
+  exact ⟨by linarith,by linarith⟩
+
+theorem auxiliary_free_density_local (hτ : 0 < τ) (p : Pair) (hp : p ∈ InitialStrip τ) (k : Mom) :
+    auxiliaryDensity G ((p.1.1,p.2.1),k) = freeDensity ((p.1.1,p.2.1),k) := by
+  change -τ < p.1.1 ∧ p.1.1 < -τ/2 ∧ -τ < p.2.1 ∧ p.2.1 < -τ/2 at hp
+  exact auxiliary_physical_seed G hτ _ _ k hp.1.le hp.2.1.le hp.2.2.1.le hp.2.2.2.le
+
+theorem auxiliary_reference_density_local (p : Pair) (hp : p ∈ MatchingStrip τ) (k : Mom) :
+    auxiliaryDensity G ((p.1.1,p.2.1),k) = referenceDensity G ((p.1.1,p.2.1),k) := by
+  change -τ/4 < p.1.1 ∧ -τ/4 < p.2.1 at hp
+  exact (auxiliary_matches_physical G _ _ k hp.1.le hp.2.le).symm
+
+theorem auxiliary_free_distribution_local (hτ : 0 < τ) (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (f : TestSpace) (hf : Function.support (f : Pair → ℂ) ⊆ InitialStrip τ) :
+    auxiliaryDistribution G θ hθ l hl f = freeDistribution θ hθ l hl f := by
+  exact distribution_local_agreement θ hθ l hl _ _ (auxiliary_density_measurable G) free_density_measurable
+    1 1 (by norm_num) (by norm_num) (auxiliary_density_bound G) free_density_bound f
+    (fun p hp k => auxiliary_free_density_local G hτ p (hf hp) k)
+
+theorem auxiliary_reference_distribution_local (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (f : TestSpace) (hf : Function.support (f : Pair → ℂ) ⊆ MatchingStrip τ) :
+    auxiliaryDistribution G θ hθ l hl f = FHTN11.reference θ hθ l hl G f := by
+  exact distribution_local_agreement θ hθ l hl _ _ (auxiliary_density_measurable G) (reference_measurable_joint G)
+    1 1 (by norm_num) (by norm_num) (auxiliary_density_bound G) (reference_bound_joint G) f
+    (fun p hp k => auxiliary_reference_density_local G p (hf hp) k)
+
+-- Pull back the compact localization in a coordinate neighbourhood.
+theorem localized_support_pull (e : Pair ≃L[ℝ] Coord) (χ : Cutoff Coord) (ξ : Coord) (S : Set Pair)
+    (hχ : Function.support χ.value ⊆ e.symm ⁻¹' S) :
+    Function.support (pullTest e (localizedTest χ ξ) : Pair → ℂ) ⊆ S := by
+  intro p hp
+  have hh : χ.value (e p) ≠ 0 := by
+    intro hz
+    apply hp
+    rw [pull_test_apply,localized_test_apply,hz,zero_mul]
+  have he := hχ hh
+  change e.symm (e p) ∈ S at he
+  simpa using he
+
+theorem auxiliary_free_amplitude_local (hτ : 0 < τ) (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) (χ : Cutoff Coord) (hχ : Function.support χ.value ⊆ e.symm ⁻¹' InitialStrip τ)
+    (ξ : Coord) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j) χ ξ =
+      amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ ξ := by
+  rw [amplitude,amplitude,coordinate_entry_apply,coordinate_entry_apply]
+  rw [auxiliary_free_distribution_local G hτ θ hθ l hl _ (localized_support_pull e χ ξ _ hχ)]
+
+theorem auxiliary_reference_amplitude_local (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) (χ : Cutoff Coord) (hχ : Function.support χ.value ⊆ e.symm ⁻¹' MatchingStrip τ)
+    (ξ : Coord) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j) χ ξ =
+      amplitude (coordinateEntry e (FHTN11.reference θ hθ l hl G) i j) χ ξ := by
+  rw [amplitude,amplitude,coordinate_entry_apply,coordinate_entry_apply]
+  rw [auxiliary_reference_distribution_local G θ hθ l hl _ (localized_support_pull e χ ξ _ hχ)]
+
+-- Actual microlocal upper bound for the auxiliary state in its free strip.
+theorem auxiliary_regular_initial_off_shell (hτ : 0 < τ) (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) (x ξ : Coord) (hx : e.symm x ∈ InitialStrip τ) (hξ : ξ ≠ 0)
+    (hoff : ξ ∉ FHTN12D.shellCone e) (i j : FHTNKernel.S) :
+    RegularAt (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j) x ξ := by
+  have ho : IsOpen (e.symm ⁻¹' InitialStrip τ) := (initial_strip_open τ).preimage e.symm.continuous
+  obtain ⟨r,hr,hrsub⟩ := Metric.isOpen_iff.mp ho x hx
+  obtain ⟨χ,hχ,hsupp⟩ := FHTN12D.cutoff_in_ball x r hr
+  have hsupport := hsupp.trans hrsub
+  obtain ⟨Γ,hΓ,hmem,A,hA,hsep⟩ := FHTN12D.lattice_cone_separation θ l hl e ξ hξ hoff
+  -- Use the quantitative estimate for this particular cutoff, rather than
+  -- changing the support of the existential witness of regularity.
+  let φ : SchwartzMap Coord ℂ := χ.compact.toSchwartzMap χ.smooth
+  let f : SchwartzMap Coord ℂ := FourierTransform.fourier φ
+  let a : Mode → ℂ := fun m => ((chartFactor e : ℝ):ℂ)*seedProjection (sampleVector θ l m) i j
+  let B : ℝ := (chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖
+  have ha (m : Mode) : ‖a m‖ ≤ B := by
+    have h := (FHTN7Closure.entryCLM i j).le_opNorm (seedProjection (sampleVector θ l m))
+    change ‖seedProjection (sampleVector θ l m) i j‖ ≤ _ at h
+    have hb := seed_projection_bound (sampleVector θ l m)
+    calc
+      ‖a m‖ = (chartFactor e : ℝ)*‖seedProjection (sampleVector θ l m) i j‖ := by simp [a,Complex.norm_real,abs_of_nonneg (NNReal.coe_nonneg _)]
+      _ ≤ B := mul_le_mul_of_nonneg_left (h.trans (by simpa using mul_le_mul_of_nonneg_left hb (norm_nonneg (FHTN7Closure.entryCLM i j)))) (NNReal.coe_nonneg _)
+  have hrapid := separated_lattice_decay θ hθ l hl (fun m => shellVector e (sampleVector θ l m)) f a B (by dsimp [B]; positivity) ha Γ A hA hsep
+  have he (q : Coord) : amplitude (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j) χ q =
+      ((l⁻¹^3 : ℝ):ℂ)*(∑' m : Mode, f (q-shellVector e (sampleVector θ l m))*a m) := by
+    rw [auxiliary_free_amplitude_local G hτ θ hθ l hl e χ hsupport q i j,free_localized_series θ hθ l hl e χ q i j]
+    congr 1
+    apply tsum_congr
+    intro m
+    have hf : (φ : Coord → ℂ) = χ.value := rfl
+    simp only [a,f,SchwartzMap.fourier_coe,hf,Complex.real_smul]
+    ring
+  refine ⟨χ,hχ,Γ,hΓ,hmem,?_⟩
+  rw [show amplitude (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j) χ = _ from funext he]
+  exact FHTN4Microlocal.rapid_smul ((l⁻¹^3 : ℝ):ℂ) Γ _ hrapid
+
+theorem auxiliary_wavefront_initial_upper (hτ : 0 < τ) (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : Pair ≃L[ℝ] Coord) (p : Coord × Coord) (hx : e.symm p.1 ∈ InitialStrip τ)
+    (hp : p ∈ matrixWavefront e (auxiliaryDistribution G θ hθ l hl)) : p.2 ∈ FHTN12D.shellCone e := by
+  obtain ⟨i,j,hij⟩ := hp
+  by_contra hn
+  exact hij.2 (auxiliary_regular_initial_off_shell G hτ θ hθ l hl e p.1 p.2 hx hij.1 hn i j)
+
+end FHTN12E
+
+
+/-! N12F: nonperiodic bounded-mass distributional Dirac equations. The
+    previous integration-by-parts proof needed periodicity solely to obtain
+    a global bound on the mass. Retain the same physical operators and
+    exact unregularized distributions, but use the bound directly. This is
+    needed for the auxiliary switch, which is not a periodic mass. -/
+namespace FHTN12F
+open MeasureTheory Filter Topology FHTLCompletion FHTLSeries FHTNSpacetime
+open FHTN7 FHTN7Dirac FHTN8Dirac FHTN3JointMomentum
+open FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth FHTN11
+open scoped Matrix.Norms.L2Operator ENNReal BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+local instance : MeasurableSpace Mode := ⊤
+local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
+local instance : (volume : Measure PSpace).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := by
+    exact Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure Event) (volume : Measure Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure PSpace).HasTemperateGrowth :=
+  Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+def boundedGen (M : ℝ → ℝ) (t : ℝ) (k : Momentum) : Matrix4 := FHTNState.generator M (pc 0 k) (pc 1 k) (pc 2 k) t
+
+def boundedRightGen (M : ℝ → ℝ) (t : ℝ) (k : Momentum) : Matrix4 := star (boundedGen M t k)
+
+variable {M : ℝ → ℝ}
+theorem bounded_gen_continuous (hM : Continuous M) (k : Momentum) : Continuous (fun t => boundedGen M t k) := by
+  unfold boundedGen FHTNState.generator
+  have hc : Continuous (fun t : ℝ => (M t : ℂ)) := Complex.continuous_ofReal.comp hM
+  have hb : Continuous (fun t : ℝ => (M t : ℂ) • FHTNDirac.beta) := hc.smul continuous_const
+  exact (continuous_const : Continuous (fun _ : ℝ => -Complex.I)).smul (continuous_const.add hb)
+
+theorem bounded_generator_bound (B : ℝ) (hB : 0 ≤ B) (hb : ∀ t, |M t| ≤ B) (k : Momentum) (t : ℝ) :
+    ‖boundedGen M t k‖ ≤ ‖FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)‖ + B * ‖FHTNDirac.beta‖ := by
+  unfold boundedGen FHTNState.generator
+  rw [norm_smul, norm_neg, Complex.norm_I, one_mul]
+  apply (norm_add_le (FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)) ((M t : ℂ) • FHTNDirac.beta)).trans
+  rw [norm_smul, Complex.norm_real, Real.norm_eq_abs]
+  exact add_le_add_right (mul_le_mul_of_nonneg_right (hb t) (norm_nonneg (FHTNDirac.beta : Matrix4))) _
+
+theorem bounded_plain_left_time (A : FHTN3JointMomentum.Domain → Matrix4)
+    (hL : ∀ t s k, HasDerivAt (fun u => A ((u,s),k)) (boundedGen M t k * A ((t,s),k)) t)
+    (p : PSpace) (k : Momentum) :
+    HasLineDerivAt ℝ (fun q => plainMode A q k) (boundedGen M p.1.1 k * plainMode A p k) p leftTime := by
+  change HasDerivAt (fun u : ℝ => plainMode A (p+u • leftTime) k) _ 0
+  have he : (fun u : ℝ => plainMode A (p+u • leftTime) k) =
+      fun u => FHTN4Position.phase p k • A ((p.1.1+u,p.2.1),k) := by
+    funext u
+    rw [plainMode,phase_leftTime]
+    simp [leftTime]
+  rw [he]
+  rw [plainMode,mul_smul_comm]
+  exact translate_smul_derivative (fun u : ℝ => A ((u,p.2.1),k)) p.1.1 _ (FHTN4Position.phase p k)
+    (hL p.1.1 p.2.1 k)
+
+theorem bounded_plain_right_time (A : FHTN3JointMomentum.Domain → Matrix4)
+    (hR : ∀ t s k, HasDerivAt (fun u => A ((t,u),k)) (A ((t,s),k) * boundedRightGen M s k) s)
+    (p : PSpace) (k : Momentum) :
+    HasLineDerivAt ℝ (fun q => plainMode A q k) (plainMode A p k * boundedRightGen M p.2.1 k) p rightTime := by
+  change HasDerivAt (fun u : ℝ => plainMode A (p+u • rightTime) k) _ 0
+  have he : (fun u : ℝ => plainMode A (p+u • rightTime) k) =
+      fun u => FHTN4Position.phase p k • A ((p.1.1,p.2.1+u),k) := by
+    funext u
+    rw [plainMode,phase_rightTime]
+    simp [rightTime]
+  rw [he]
+  rw [plainMode,smul_mul_assoc]
+  exact translate_smul_derivative (fun u : ℝ => A ((p.1.1,u),k)) p.2.1 _ (FHTN4Position.phase p k)
+    (hR p.1.1 p.2.1 k)
+
+theorem bounded_temporal_pair_left (hM : Continuous M) (B : ℝ) (hB : 0 ≤ B) (hm : ∀ t, |M t| ≤ B)
+    (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (hL : ∀ t s k, HasDerivAt (fun u => A ((u,s),k)) (boundedGen M t k * A ((t,s),k)) t)
+    (k : Momentum) (f : TestSpace) :
+    plainPair A (testD leftTime f) k = -(∫ p, f p • (boundedGen M p.1.1 k * plainMode A p k)) := by
+  let K := ‖FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)‖ + B * ‖FHTNDirac.beta‖
+  have hK : 0 ≤ K := by dsimp [K]; positivity
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
+  have hg : Measurable (fun p : PSpace => boundedGen M p.1.1 k) :=
+    (bounded_gen_continuous (M:=M) hM k).measurable.comp measurable_fst.fst
+  refine pair_ibp A hA C hC hb k f leftTime (fun p : PSpace => boundedGen M p.1.1 k * plainMode A p k) (hg.mul ha) (K*C) (mul_nonneg hK hC) ?_ ?_
+  · intro p
+    change ‖boundedGen M p.1.1 k * plainMode A p k‖ ≤ K*C
+    exact (norm_mul_le _ _).trans (mul_le_mul (bounded_generator_bound (M:=M) B hB hm k p.1.1) (plainMode_bound A C hb p k) (norm_nonneg _) hK)
+  · intro p
+    exact bounded_plain_left_time (M:=M) A hL p k
+
+theorem bounded_temporal_pair_right (hM : Continuous M) (B : ℝ) (hB : 0 ≤ B) (hm : ∀ t, |M t| ≤ B)
+    (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (hR : ∀ t s k, HasDerivAt (fun u => A ((t,u),k)) (A ((t,s),k) * boundedRightGen M s k) s)
+    (k : Momentum) (f : TestSpace) :
+    plainPair A (testD rightTime f) k = -(∫ p, f p • (plainMode A p k * boundedRightGen M p.2.1 k)) := by
+  let K := ‖FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k)‖ + B * ‖FHTNDirac.beta‖
+  have hK : 0 ≤ K := by dsimp [K]; positivity
+  have ha : Measurable (fun p : PSpace => plainMode A p k) := plainMode_fixed_measurable A hA k
+  have hg : Measurable (fun p : PSpace => boundedRightGen M p.2.1 k) :=
+    ((bounded_gen_continuous (M:=M) hM k).star).measurable.comp measurable_snd.fst
+  refine pair_ibp A hA C hC hb k f rightTime (fun p : PSpace => plainMode A p k * boundedRightGen M p.2.1 k) (ha.mul hg) (C*K) (mul_nonneg hC hK) ?_ ?_
+  · intro p
+    change ‖plainMode A p k * boundedRightGen M p.2.1 k‖ ≤ C*K
+    have hgen : ‖boundedRightGen M p.2.1 k‖ ≤ K := by
+      simpa [boundedRightGen, K] using bounded_generator_bound (M:=M) B hB hm k p.2.1
+    exact (norm_mul_le _ _).trans (mul_le_mul (plainMode_bound A C hb p k) hgen (norm_nonneg _) hC)
+  · intro p
+    exact bounded_plain_right_time (M:=M) A hR p k
+
+theorem bounded_left_generator_split (p : PSpace) (k : Momentum) :
+    boundedGen M p.1.1 k = -(∑ j : Fin 3, phaseCoeff j k • ax j) -
+      Complex.I • (leftMass (M:=M) p • FHTNDirac.beta) := by
+  unfold boundedGen FHTNState.generator leftMass
+  rw [alpha_linear,Fin.sum_univ_three]
+  simp only [phaseCoeff,smul_add,neg_smul,smul_smul,neg_mul,sub_eq_add_neg,neg_add]
+
+theorem bounded_right_generator_split (p : PSpace) (k : Momentum) :
+    boundedRightGen M p.2.1 k = (∑ j : Fin 3, phaseCoeff j k • ax j) +
+      Complex.I • (rightMass (M:=M) p • FHTNDirac.beta) := by
+  have h := bounded_left_generator_split (M:=M) ((p.2,p.1) : PSpace) k
+  change star (boundedGen M p.2.1 k) = _
+  rw [show boundedGen M p.2.1 k = boundedGen M ((p.2,p.1) : PSpace).1.1 k by rfl, h, Fin.sum_univ_three]
+  simp [rightMass,leftMass,phaseCoeff,star_add,star_smul,alpha_axis_hermitian,FHTNDirac.beta_hermitian,sub_eq_add_neg] ; abel
+
+theorem bounded_left_residual_zero (hM : Smooth M) (B₀ : ℝ) (hB₀ : 0 ≤ B₀) (hbound : ∀ t, |M t| ≤ B₀)
+    (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (hL : ∀ t s k, HasDerivAt (fun u => A ((u,s),k)) (boundedGen M t k * A ((t,s),k)) t)
+    (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) (k : Momentum) :
+    leftResidual A hM f hf k = 0 := by
+  let g := massTest f hf (leftMass (M:=M)) (leftMass_smooth hM)
+  have hi := mode_test_integrable A hA C hC hb f k
+  have hg := mode_test_integrable A hA C hC hb g k
+  have h₁ : Integrable (fun p => -(∑ j : Fin 3, phaseCoeff j k • ax j) * (f p • plainMode A p k)) volume :=
+    (lmulCLM _).integrable_comp hi
+  have h₂ : Integrable (fun p => (-Complex.I) • (FHTNDirac.beta * (g p • plainMode A p k))) volume :=
+    ((-Complex.I) • lmulCLM FHTNDirac.beta).integrable_comp hg
+  have he : (fun p => f p • (boundedGen M p.1.1 k * plainMode A p k)) =
+      fun p => -(∑ j : Fin 3, phaseCoeff j k • ax j) * (f p • plainMode A p k) +
+        (-Complex.I) • (FHTNDirac.beta * (g p • plainMode A p k)) := by
+    funext p
+    rw [bounded_left_generator_split (M:=M) p k]
+    simp only [g,massTest_apply,sub_mul,smul_sub,mul_smul_comm,smul_mul_assoc,smul_smul]
+    module
+  unfold leftResidual
+  rw [bounded_temporal_pair_left hM.continuous B₀ hB₀ hbound A hA C hC hb hL, he, integral_add h₁ h₂,
+    lmul_integral volume _ _ hi, integral_smul, lmul_integral volume _ _ hg]
+  simp only [spatial_pair_left A hA C hC hb k,Fin.sum_univ_three,add_mul,neg_mul,mul_neg,mul_smul_comm,smul_mul_assoc,neg_smul]
+  simp only [plainPair, g]
+  module
+
+theorem bounded_right_residual_zero (hM : Smooth M) (B₀ : ℝ) (hB₀ : 0 ≤ B₀) (hbound : ∀ t, |M t| ≤ B₀)
+    (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (hR : ∀ t s k, HasDerivAt (fun u => A ((t,u),k)) (A ((t,s),k) * boundedRightGen M s k) s)
+    (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) (k : Momentum) :
+    rightResidual A hM f hf k = 0 := by
+  let g := massTest f hf (rightMass (M:=M)) (rightMass_smooth hM)
+  have hi := mode_test_integrable A hA C hC hb f k
+  have hg := mode_test_integrable A hA C hC hb g k
+  have h₁ : Integrable (fun p => (f p • plainMode A p k) * (∑ j : Fin 3, phaseCoeff j k • ax j)) volume :=
+    (rmulCLM _).integrable_comp hi
+  have h₂ : Integrable (fun p => Complex.I • ((g p • plainMode A p k) * FHTNDirac.beta)) volume :=
+    (Complex.I • rmulCLM FHTNDirac.beta).integrable_comp hg
+  have he : (fun p => f p • (plainMode A p k * boundedRightGen M p.2.1 k)) =
+      fun p => (f p • plainMode A p k) * (∑ j : Fin 3, phaseCoeff j k • ax j) +
+        Complex.I • ((g p • plainMode A p k) * FHTNDirac.beta) := by
+    funext p
+    rw [bounded_right_generator_split (M:=M) p k]
+    simp only [g,massTest_apply,mul_add,smul_add,mul_smul_comm,smul_mul_assoc,smul_smul]
+    congr 1
+    congr 1
+    ring
+  unfold rightResidual
+  rw [bounded_temporal_pair_right hM.continuous B₀ hB₀ hbound A hA C hC hb hR, he, integral_add h₁ h₂,
+    rmul_integral volume _ _ hi, integral_smul, rmul_integral volume _ _ hg]
+  simp only [spatial_pair_right A hA C hC hb k,Fin.sum_univ_three,mul_add,mul_smul_comm,smul_mul_assoc,neg_smul,neg_neg]
+  simp only [plainPair, g]
+  module
+
+theorem bounded_position_left_weak (hM : Smooth M) (B₀ : ℝ) (hB₀ : 0 ≤ B₀) (hbound : ∀ t, |M t| ≤ B₀)
+    (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (hL : ∀ t s k, HasDerivAt (fun u => A ((u,s),k)) (boundedGen M t k * A ((t,s),k)) t)
+    (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    leftWeak (FHTN4Position.position A hA C hb) hM f hf = 0 := by
+  let g := massTest f hf (leftMass (M:=M)) (leftMass_smooth hM)
+  have hi (u : TestSpace) := plainPair_integrable A hA C hC hb u
+  have hzero : (∫ k, leftResidual A hM f hf k) = 0 := by
+    simp [bounded_left_residual_zero hM B₀ hB₀ hbound A hA C hC hb hL f hf]
+  let t : Momentum → Matrix4 := plainPair A (testD leftTime f)
+  let d (j : Fin 3) : Momentum → Matrix4 := fun k => ax j * plainPair A (testD (FHTN4Position.direction j) f) k
+  let m : Momentum → Matrix4 := fun k => Complex.I • (FHTNDirac.beta * plainPair A g k)
+  have ht : Integrable t volume := hi _
+  have hd (j : Fin 3) : Integrable (d j) volume :=
+    (lmulCLM (ax j)).integrable_comp (hi _)
+  have hm : Integrable m volume :=
+    (Complex.I • lmulCLM FHTNDirac.beta).integrable_comp (hi g)
+  have he : (fun k => leftResidual A hM f hf k) =
+      (t + (d 0 + (d 1 + d 2))) - m := by
+    funext k
+    change leftResidual A hM f hf k = t k + (d 0 k + (d 1 k + d 2 k)) - m k
+    simp [leftResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
+  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) - m) k) =
+      (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) - (∫ k, m k) := by
+    calc
+      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k) - (∫ k, m k) :=
+        integral_sub (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm
+      _ = ((∫ k, t k) + (∫ k, (d 0 + (d 1 + d 2)) k)) - (∫ k, m k) := by
+        exact congrArg (fun z : Matrix4 => z - (∫ k, m k))
+          (integral_add ht ((hd 0).add ((hd 1).add (hd 2))))
+      _ = ((∫ k, t k) + ((∫ k, d 0 k) + (∫ k, (d 1 + d 2) k))) - (∫ k, m k) := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + z) - (∫ k, m k))
+          (integral_add (hd 0) ((hd 1).add (hd 2)))
+      _ = _ := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + ((∫ k, d 0 k) + z)) - (∫ k, m k))
+          (integral_add (hd 1) (hd 2))
+  have hz : (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) - (∫ k, m k) = 0 :=
+    hsplit.symm.trans ((congrArg (fun v : Momentum → Matrix4 => ∫ k, v k) he).symm.trans hzero)
+  have hdi (j : Fin 3) : (∫ k, d j k) = ax j * (∫ k, plainPair A (testD (FHTN4Position.direction j) f) k) :=
+    lmul_integral volume (ax j) (plainPair A (testD (FHTN4Position.direction j) f)) (hi _)
+  have hmi : (∫ k, m k) = Complex.I • (FHTNDirac.beta * (∫ k, plainPair A g k)) := by
+    calc
+      _ = Complex.I • (∫ k, FHTNDirac.beta * plainPair A g k) := integral_smul _ _
+      _ = _ := congrArg (fun z : Matrix4 => Complex.I • z)
+        (lmul_integral volume FHTNDirac.beta (plainPair A g) (hi g))
+  rw [hdi 0, hdi 1, hdi 2, hmi] at hz
+  change (∫ k, plainPair A (testD leftTime f) k) + _ - _ = 0 at hz
+  unfold leftWeak
+  have hh := congrArg (fun a : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • a) hz
+  simpa [position_plain A hA C hC hb, Fin.sum_univ_three, g, mul_smul_comm, smul_add, smul_sub, smul_smul, mul_comm, add_assoc] using hh
+
+theorem bounded_position_right_weak (hM : Smooth M) (B₀ : ℝ) (hB₀ : 0 ≤ B₀) (hbound : ∀ t, |M t| ≤ B₀)
+    (A : Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (hR : ∀ t s k, HasDerivAt (fun u => A ((t,u),k)) (A ((t,s),k) * boundedRightGen M s k) s)
+    (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    rightWeak (FHTN4Position.position A hA C hb) hM f hf = 0 := by
+  let g := massTest f hf (rightMass (M:=M)) (rightMass_smooth hM)
+  have hi (u : TestSpace) := plainPair_integrable A hA C hC hb u
+  have hzero : (∫ k, rightResidual A hM f hf k) = 0 := by
+    simp [bounded_right_residual_zero hM B₀ hB₀ hbound A hA C hC hb hR f hf]
+  let t : Momentum → Matrix4 := plainPair A (testD rightTime f)
+  let d (j : Fin 3) : Momentum → Matrix4 := fun k => plainPair A (testD (rightSpace j) f) k * ax j
+  let m : Momentum → Matrix4 := fun k => Complex.I • (plainPair A g k * FHTNDirac.beta)
+  have ht : Integrable t volume := hi _
+  have hd (j : Fin 3) : Integrable (d j) volume :=
+    (rmulCLM (ax j)).integrable_comp (hi _)
+  have hm : Integrable m volume :=
+    (Complex.I • rmulCLM FHTNDirac.beta).integrable_comp (hi g)
+  have he : (fun k => rightResidual A hM f hf k) =
+      (t + (d 0 + (d 1 + d 2))) + m := by
+    funext k
+    change rightResidual A hM f hf k = t k + (d 0 k + (d 1 k + d 2 k)) + m k
+    simp [rightResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
+  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) + m) k) =
+      (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) + (∫ k, m k) := by
+    calc
+      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k) + (∫ k, m k) :=
+        integral_add (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm
+      _ = ((∫ k, t k) + (∫ k, (d 0 + (d 1 + d 2)) k)) + (∫ k, m k) := by
+        exact congrArg (fun z : Matrix4 => z + (∫ k, m k))
+          (integral_add ht ((hd 0).add ((hd 1).add (hd 2))))
+      _ = ((∫ k, t k) + ((∫ k, d 0 k) + (∫ k, (d 1 + d 2) k))) + (∫ k, m k) := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + z) + (∫ k, m k))
+          (integral_add (hd 0) ((hd 1).add (hd 2)))
+      _ = _ := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k) + ((∫ k, d 0 k) + z)) + (∫ k, m k))
+          (integral_add (hd 1) (hd 2))
+  have hz : (∫ k, t k) + ((∫ k, d 0 k) + ((∫ k, d 1 k) + (∫ k, d 2 k))) + (∫ k, m k) = 0 :=
+    hsplit.symm.trans ((congrArg (fun v : Momentum → Matrix4 => ∫ k, v k) he).symm.trans hzero)
+  have hdi (j : Fin 3) : (∫ k, d j k) = (∫ k, plainPair A (testD (rightSpace j) f) k) * ax j :=
+    rmul_integral volume (ax j) (plainPair A (testD (rightSpace j) f)) (hi _)
+  have hmi : (∫ k, m k) = Complex.I • ((∫ k, plainPair A g k) * FHTNDirac.beta) := by
+    calc
+      _ = Complex.I • (∫ k, plainPair A g k * FHTNDirac.beta) := integral_smul _ _
+      _ = _ := congrArg (fun z : Matrix4 => Complex.I • z)
+        (rmul_integral volume FHTNDirac.beta (plainPair A g) (hi g))
+  rw [hdi 0, hdi 1, hdi 2, hmi] at hz
+  change (∫ k, plainPair A (testD rightTime f) k) + _ + _ = 0 at hz
+  unfold rightWeak
+  have hh := congrArg (fun a : Matrix4 => ((2*Real.pi : ℂ)⁻¹^3) • a) hz
+  simpa [position_plain A hA C hC hb, Fin.sum_univ_three, g, smul_mul_assoc, smul_add, smul_smul, mul_comm, add_assoc] using hh
+
+theorem bounded_discrete_left_weak (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hM : Smooth M) (B₀ : ℝ) (hB₀ : 0 ≤ B₀) (hbound : ∀ t, |M t| ≤ B₀)
+    (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (hL : ∀ t s k, HasDerivAt (fun u => A ((u,s),k)) (boundedGen M t k * A ((t,s),k)) t)
+    (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    leftWeak (distribution θ hθ l hl A hA C hb) hM f hf = 0 := by
+  let g := massTest f hf (leftMass (M:=M)) (leftMass_smooth hM)
+  have hi (u : TestSpace) := sampled_pair_integrable θ hθ l hl A hA C hC hb u
+  have hzero : (∫ k, leftResidual A hM f hf (sampleVector θ l k) ∂Measure.count) = 0 := by
+    simp [bounded_left_residual_zero hM B₀ hB₀ hbound A hA C hC hb hL f hf]
+  let t : Mode → Matrix4 := fun m => plainPair A (testD leftTime f) (sampleVector θ l m)
+  let d (j : Fin 3) : Mode → Matrix4 := fun k => ax j * plainPair A (testD (FHTN4Position.direction j) f) (sampleVector θ l k)
+  let m : Mode → Matrix4 := fun k => Complex.I • (FHTNDirac.beta * plainPair A g (sampleVector θ l k))
+  have ht : Integrable t Measure.count := hi _
+  have hd (j : Fin 3) : Integrable (d j) Measure.count :=
+    (lmulCLM (ax j)).integrable_comp (hi _)
+  have hm : Integrable m Measure.count :=
+    (Complex.I • lmulCLM FHTNDirac.beta).integrable_comp (hi g)
+  have he : (fun k => leftResidual A hM f hf (sampleVector θ l k)) =
+      (t + (d 0 + (d 1 + d 2))) - m := by
+    funext k
+    change leftResidual A hM f hf (sampleVector θ l k) = t k + (d 0 k + (d 1 k + d 2 k)) - m k
+    simp [leftResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
+  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) - m) k ∂Measure.count) =
+      (∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + ((∫ k, d 1 k ∂Measure.count) + (∫ k, d 2 k ∂Measure.count))) - (∫ k, m k ∂Measure.count) := by
+    calc
+      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k ∂Measure.count) - (∫ k, m k ∂Measure.count) :=
+        integral_sub (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm
+      _ = ((∫ k, t k ∂Measure.count) + (∫ k, (d 0 + (d 1 + d 2)) k ∂Measure.count)) - (∫ k, m k ∂Measure.count) := by
+        exact congrArg (fun z : Matrix4 => z - (∫ k, m k ∂Measure.count))
+          (integral_add ht ((hd 0).add ((hd 1).add (hd 2))))
+      _ = ((∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + (∫ k, (d 1 + d 2) k ∂Measure.count))) - (∫ k, m k ∂Measure.count) := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k ∂Measure.count) + z) - (∫ k, m k ∂Measure.count))
+          (integral_add (hd 0) ((hd 1).add (hd 2)))
+      _ = _ := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + z)) - (∫ k, m k ∂Measure.count))
+          (integral_add (hd 1) (hd 2))
+  have hz : (∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + ((∫ k, d 1 k ∂Measure.count) + (∫ k, d 2 k ∂Measure.count))) - (∫ k, m k ∂Measure.count) = 0 :=
+    hsplit.symm.trans ((congrArg (fun v : Mode → Matrix4 => ∫ k, v k ∂Measure.count) he).symm.trans hzero)
+  have hdi (j : Fin 3) : (∫ k, d j k ∂Measure.count) = ax j * (∫ k, plainPair A (testD (FHTN4Position.direction j) f) (sampleVector θ l k) ∂Measure.count) :=
+    lmul_integral Measure.count (ax j) (fun k : Mode => plainPair A (testD (FHTN4Position.direction j) f) (sampleVector θ l k)) (hi _)
+  have hmi : (∫ k, m k ∂Measure.count) = Complex.I • (FHTNDirac.beta * (∫ k, plainPair A g (sampleVector θ l k) ∂Measure.count)) := by
+    calc
+      _ = Complex.I • (∫ k, FHTNDirac.beta * plainPair A g (sampleVector θ l k) ∂Measure.count) := integral_smul _ _
+      _ = _ := congrArg (fun z : Matrix4 => Complex.I • z)
+        (lmul_integral Measure.count FHTNDirac.beta (fun k : Mode => plainPair A g (sampleVector θ l k)) (hi g))
+  rw [hdi 0, hdi 1, hdi 2, hmi] at hz
+  change (∫ k, plainPair A (testD leftTime f) (sampleVector θ l k) ∂Measure.count) + _ - _ = 0 at hz
+  unfold leftWeak
+  have hh := congrArg (fun a : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • a) hz
+  simpa [distribution_plain θ hθ l hl A hA C hC hb, Fin.sum_univ_three, g, mul_smul_comm, smul_add, smul_sub, smul_smul, mul_comm, add_assoc] using hh
+
+theorem bounded_discrete_right_weak (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (hM : Smooth M) (B₀ : ℝ) (hB₀ : 0 ≤ B₀) (hbound : ∀ t, |M t| ≤ B₀)
+    (A : FHTN3JointMomentum.Domain → Matrix4) (hA : Measurable A) (C : ℝ) (hC : 0 ≤ C) (hb : ∀ z, ‖A z‖ ≤ C)
+    (hR : ∀ t s k, HasDerivAt (fun u => A ((t,u),k)) (A ((t,s),k) * boundedRightGen M s k) s)
+    (f : TestSpace) (hf : HasCompactSupport (f : PSpace → ℂ)) :
+    rightWeak (distribution θ hθ l hl A hA C hb) hM f hf = 0 := by
+  let g := massTest f hf (rightMass (M:=M)) (rightMass_smooth hM)
+  have hi (u : TestSpace) := sampled_pair_integrable θ hθ l hl A hA C hC hb u
+  have hzero : (∫ k, rightResidual A hM f hf (sampleVector θ l k) ∂Measure.count) = 0 := by
+    simp [bounded_right_residual_zero hM B₀ hB₀ hbound A hA C hC hb hR f hf]
+  let t : Mode → Matrix4 := fun m => plainPair A (testD rightTime f) (sampleVector θ l m)
+  let d (j : Fin 3) : Mode → Matrix4 := fun k => plainPair A (testD (rightSpace j) f) (sampleVector θ l k) * ax j
+  let m : Mode → Matrix4 := fun k => Complex.I • (plainPair A g (sampleVector θ l k) * FHTNDirac.beta)
+  have ht : Integrable t Measure.count := hi _
+  have hd (j : Fin 3) : Integrable (d j) Measure.count :=
+    (rmulCLM (ax j)).integrable_comp (hi _)
+  have hm : Integrable m Measure.count :=
+    (Complex.I • rmulCLM FHTNDirac.beta).integrable_comp (hi g)
+  have he : (fun k => rightResidual A hM f hf (sampleVector θ l k)) =
+      (t + (d 0 + (d 1 + d 2))) + m := by
+    funext k
+    change rightResidual A hM f hf (sampleVector θ l k) = t k + (d 0 k + (d 1 k + d 2 k)) + m k
+    simp [rightResidual, t, d, m, g, Fin.sum_univ_three, add_assoc]
+  have hsplit : (∫ k, ((t + (d 0 + (d 1 + d 2))) + m) k ∂Measure.count) =
+      (∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + ((∫ k, d 1 k ∂Measure.count) + (∫ k, d 2 k ∂Measure.count))) + (∫ k, m k ∂Measure.count) := by
+    calc
+      _ = (∫ k, (t + (d 0 + (d 1 + d 2))) k ∂Measure.count) + (∫ k, m k ∂Measure.count) :=
+        integral_add (ht.add ((hd 0).add ((hd 1).add (hd 2)))) hm
+      _ = ((∫ k, t k ∂Measure.count) + (∫ k, (d 0 + (d 1 + d 2)) k ∂Measure.count)) + (∫ k, m k ∂Measure.count) := by
+        exact congrArg (fun z : Matrix4 => z + (∫ k, m k ∂Measure.count))
+          (integral_add ht ((hd 0).add ((hd 1).add (hd 2))))
+      _ = ((∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + (∫ k, (d 1 + d 2) k ∂Measure.count))) + (∫ k, m k ∂Measure.count) := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k ∂Measure.count) + z) + (∫ k, m k ∂Measure.count))
+          (integral_add (hd 0) ((hd 1).add (hd 2)))
+      _ = _ := by
+        exact congrArg (fun z : Matrix4 => ((∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + z)) + (∫ k, m k ∂Measure.count))
+          (integral_add (hd 1) (hd 2))
+  have hz : (∫ k, t k ∂Measure.count) + ((∫ k, d 0 k ∂Measure.count) + ((∫ k, d 1 k ∂Measure.count) + (∫ k, d 2 k ∂Measure.count))) + (∫ k, m k ∂Measure.count) = 0 :=
+    hsplit.symm.trans ((congrArg (fun v : Mode → Matrix4 => ∫ k, v k ∂Measure.count) he).symm.trans hzero)
+  have hdi (j : Fin 3) : (∫ k, d j k ∂Measure.count) = (∫ k, plainPair A (testD (rightSpace j) f) (sampleVector θ l k) ∂Measure.count) * ax j :=
+    rmul_integral Measure.count (ax j) (fun k : Mode => plainPair A (testD (rightSpace j) f) (sampleVector θ l k)) (hi _)
+  have hmi : (∫ k, m k ∂Measure.count) = Complex.I • ((∫ k, plainPair A g (sampleVector θ l k) ∂Measure.count) * FHTNDirac.beta) := by
+    calc
+      _ = Complex.I • (∫ k, plainPair A g (sampleVector θ l k) * FHTNDirac.beta ∂Measure.count) := integral_smul _ _
+      _ = _ := congrArg (fun z : Matrix4 => Complex.I • z)
+        (rmul_integral Measure.count FHTNDirac.beta (fun k : Mode => plainPair A g (sampleVector θ l k)) (hi g))
+  rw [hdi 0, hdi 1, hdi 2, hmi] at hz
+  change (∫ k, plainPair A (testD rightTime f) (sampleVector θ l k) ∂Measure.count) + _ + _ = 0 at hz
+  unfold rightWeak
+  have hh := congrArg (fun a : Matrix4 => ((l⁻¹^3 : ℝ) : ℂ) • a) hz
+  simpa [distribution_plain θ hθ l hl A hA C hC hb, Fin.sum_univ_three, g, smul_mul_assoc, smul_add, smul_smul, mul_comm, add_assoc] using hh
+
+end FHTN12F
+
+/-! N12G: apply the bounded-mass result to the actual auxiliary flow.
+    This establishes its bisolution property in both arguments on the
+    entire covering spacetime, not only in the free and matching strips. -/
+namespace FHTN12G
+open MeasureTheory Filter Topology FHTLCompletion FHTLSeries FHTN7 FHTN8Dirac FHTN3JointMomentum
+open FHTN12B FHTN12C FHTN12E FHTN12F FHTNTorusLattice FHTNTorusSmooth
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev Mom := FHTN12B.V
+abbrev Pair := FHTN7.PSpace
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+theorem auxiliary_U_ode (t s : ℝ) (k : Mom) :
+    HasDerivAt (fun u => auxiliaryU G u s k)
+      (boundedGen (FHTLReference.auxMass M τ) t k*auxiliaryU G t s k) t := by
+  have hn := FHTNKernel.direction_norm k
+  have h := (FHTNPhysical.physicalCLM (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+    (FHTNKernel.direction k).2.2).hasFDerivAt.comp_hasDerivAt t (G.auxiliary.ode ‖k‖ t s)
+  change HasDerivAt (fun u => auxiliaryU G u s k)
+    (FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+      (FHTNKernel.direction k).2.2 (FHTDiracFlow.generator ‖k‖ (FHTLReference.auxMass M τ t)*G.auxiliary.U ‖k‖ t s)) t at h
+  rw [FHTNPhysical.physical_mul _ _ _ hn,FHTNPhysical.physical_generator _ _ _ _ _ hn] at h
+  obtain ⟨hx,hy,hz⟩ := FHTNMomentum.radial_components (FHTNSpacetime.pc 0 k) (FHTNSpacetime.pc 1 k) (FHTNSpacetime.pc 2 k)
+  rw [FHTNState.radius_eq_norm] at hx hy hz
+  change ‖k‖*(FHTNKernel.direction k).1 = FHTNSpacetime.pc 0 k at hx
+  change ‖k‖*(FHTNKernel.direction k).2.1 = FHTNSpacetime.pc 1 k at hy
+  change ‖k‖*(FHTNKernel.direction k).2.2 = FHTNSpacetime.pc 2 k at hz
+  rw [FHTNMomentum.alpha_scaling,hx,hy,hz] at h
+  exact h
+
+theorem auxiliary_density_left_ode (t s : ℝ) (k : Mom) :
+    HasDerivAt (fun u => auxiliaryDensity G ((u,s),k))
+      (boundedGen (FHTLReference.auxMass M τ) t k*auxiliaryDensity G ((t,s),k)) t := by
+  have h := ((auxiliary_U_ode G t (-τ) k).mul (hasDerivAt_const t (seedProjection k))).mul
+    (hasDerivAt_const t (star (auxiliaryU G s (-τ) k)))
+  convert h using 1
+  · funext u
+    exact auxiliary_physical_factor G u s k
+  · simp only [auxiliaryDensity,auxiliary_physical_factor,mul_zero,add_zero,mul_assoc]
+
+theorem auxiliary_density_right_ode (t s : ℝ) (k : Mom) :
+    HasDerivAt (fun u => auxiliaryDensity G ((t,u),k))
+      (auxiliaryDensity G ((t,s),k)*boundedRightGen (FHTLReference.auxMass M τ) s k) s := by
+  have h := (hasDerivAt_const s (auxiliaryU G t (-τ) k*seedProjection k)).mul (auxiliary_U_ode G s (-τ) k).star
+  convert h using 1
+  · funext u
+    exact auxiliary_physical_factor G t u k
+  · simp only [auxiliaryDensity,auxiliary_physical_factor,boundedRightGen,star_mul,zero_mul,zero_add,mul_assoc]
+
+theorem auxiliary_mass_bounded (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ t, |FHTLReference.auxMass M τ t| ≤ B := by
+  obtain ⟨B,hB,hb⟩ := FHTLReference.periodic_mass_bound M T (ne_of_gt hT) hM.continuous hp
+  exact ⟨B,hB,FHTLReference.aux_bound M τ B hb⟩
+
+theorem auxiliary_discrete_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (f : TestSpace) (hf : HasCompactSupport (f : Pair → ℂ)) :
+    leftWeak (auxiliaryDistribution G θ hθ l hl) (FHTLReference.aux_smooth M τ hM) f hf = 0 ∧
+      rightWeak (auxiliaryDistribution G θ hθ l hl) (FHTLReference.aux_smooth M τ hM) f hf = 0 := by
+  obtain ⟨B,hB,hb⟩ := auxiliary_mass_bounded (τ:=τ) hM hT hp
+  constructor
+  · exact bounded_discrete_left_weak θ hθ l hl (FHTLReference.aux_smooth M τ hM) B hB hb
+      _ (auxiliary_density_measurable G) 1 (by norm_num) (auxiliary_density_bound G) (auxiliary_density_left_ode G) f hf
+  · exact bounded_discrete_right_weak θ hθ l hl (FHTLReference.aux_smooth M τ hM) B hB hb
+      _ (auxiliary_density_measurable G) 1 (by norm_num) (auxiliary_density_bound G) (auxiliary_density_right_ode G) f hf
+
+-- The continuum branch uses the exact same auxiliary covariance and the
+-- actual compensated continuum distribution, not the discrete distribution.
+def auxiliaryContinuum : TemperedDistribution Pair Matrix4 :=
+  FHTN4Position.position (auxiliaryDensity G) (auxiliary_density_measurable G) 1 (auxiliary_density_bound G)
+
+def freeContinuum : TemperedDistribution Pair Matrix4 :=
+  FHTN4Position.position freeDensity free_density_measurable 1 free_density_bound
+
+theorem auxiliary_continuum_plain (f : TestSpace) : auxiliaryContinuum G f =
+    ((2*Real.pi : ℂ)⁻¹^3) • ∫ k, FHTN7Dirac.plainPair (auxiliaryDensity G) f k :=
+  FHTN7Dirac.position_plain _ (auxiliary_density_measurable G) 1 (by norm_num) (auxiliary_density_bound G) f
+
+theorem free_continuum_plain (f : TestSpace) : freeContinuum f =
+    ((2*Real.pi : ℂ)⁻¹^3) • ∫ k, FHTN7Dirac.plainPair freeDensity f k :=
+  FHTN7Dirac.position_plain _ free_density_measurable 1 (by norm_num) free_density_bound f
+
+theorem auxiliary_continuum_bisolution (hM : Smooth M) (hT : 0 < T) (hp : Function.Periodic M T)
+    (f : TestSpace) (hf : HasCompactSupport (f : Pair → ℂ)) :
+    leftWeak (auxiliaryContinuum G) (FHTLReference.aux_smooth M τ hM) f hf = 0 ∧
+      rightWeak (auxiliaryContinuum G) (FHTLReference.aux_smooth M τ hM) f hf = 0 := by
+  obtain ⟨B,hB,hb⟩ := auxiliary_mass_bounded (τ:=τ) hM hT hp
+  constructor
+  · exact bounded_position_left_weak (FHTLReference.aux_smooth M τ hM) B hB hb
+      _ (auxiliary_density_measurable G) 1 (by norm_num) (auxiliary_density_bound G) (auxiliary_density_left_ode G) f hf
+  · exact bounded_position_right_weak (FHTLReference.aux_smooth M τ hM) B hB hb
+      _ (auxiliary_density_measurable G) 1 (by norm_num) (auxiliary_density_bound G) (auxiliary_density_right_ode G) f hf
+
+theorem continuum_local_agreement (A B : Domain → Matrix4) (hA : Measurable A) (hB : Measurable B) (C D : ℝ)
+    (hC : 0 ≤ C) (hD : 0 ≤ D) (hbA : ∀ z, ‖A z‖ ≤ C) (hbB : ∀ z, ‖B z‖ ≤ D)
+    (f : TestSpace) (h : ∀ p : Pair, f p ≠ 0 → ∀ k : Mom, A ((p.1.1,p.2.1),k) = B ((p.1.1,p.2.1),k)) :
+    FHTN4Position.position A hA C hbA f = FHTN4Position.position B hB D hbB f := by
+  rw [FHTN7Dirac.position_plain A hA C hC hbA,FHTN7Dirac.position_plain B hB D hD hbB]
+  congr 1
+  apply integral_congr_ae
+  exact Eventually.of_forall fun k => plain_pair_local_agreement A B f k (fun p hp => h p hp k)
+
+theorem auxiliary_free_continuum_local (hτ : 0 < τ) (f : TestSpace)
+    (hf : Function.support (f : Pair → ℂ) ⊆ InitialStrip τ) : auxiliaryContinuum G f = freeContinuum f := by
+  exact continuum_local_agreement _ _ (auxiliary_density_measurable G) free_density_measurable
+    1 1 (by norm_num) (by norm_num) (auxiliary_density_bound G) free_density_bound f
+    (fun p hp k => auxiliary_free_density_local G hτ p (hf hp) k)
+
+theorem auxiliary_reference_continuum_local (f : TestSpace)
+    (hf : Function.support (f : Pair → ℂ) ⊆ MatchingStrip τ) :
+    auxiliaryContinuum G f = FHTN4Position.referencePosition G f := by
+  exact continuum_local_agreement _ _ (auxiliary_density_measurable G) (reference_measurable_joint G)
+    1 1 (by norm_num) (by norm_num) (auxiliary_density_bound G) (reference_bound_joint G) f
+    (fun p hp k => auxiliary_reference_density_local G p (hf hp) k)
+
+end FHTN12G
+
+
+/-! N12H: the continuum massless upper spectral bound. In contrast to the
+    lattice proof, integrate the Schwartz decay with the actual Haar
+    integrable power; all continuum momenta are included. -/
+namespace FHTN12H
+open MeasureTheory Filter Set Topology FHTN12A FHTN12C FHTN12D FHTN3Wavefront FHTN2Microlocal FHTN12G
+open scoped Matrix.Norms.L2Operator BigOperators FourierTransform
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev Mom := FHTN12B.V
+abbrev Pair := FHTN7.PSpace
+abbrev Coord := FHTN12A.E
+
+theorem separated_schwartz_power_bound (f : SchwartzMap E ℂ) (n N : ℕ) (A : ℝ) (hA : 1 ≤ A)
+    (q u : E) (r : ℝ) (hr : 0 ≤ r) (hq : ‖q‖ ≤ A*‖u‖) (hs : r ≤ A*‖u‖) :
+    ‖q‖^n*‖f u‖ ≤
+      (A^n*(1+A)^N*(SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ (n+N) 0 f))*((1+r)⁻¹)^N := by
+  let d := max 1 ‖u‖
+  have hd : 1 ≤ d := le_max_left _ _
+  have hd' : 0 ≤ d := by linarith
+  have hA0 : 0 ≤ A := by linarith
+  have hq' : ‖q‖ ≤ A*d := hq.trans (mul_le_mul_of_nonneg_left (le_max_right _ _) hA0)
+  have hs' : 1+r ≤ (1+A)*d := by
+    have h : r ≤ A*d := hs.trans (mul_le_mul_of_nonneg_left (le_max_right 1 ‖u‖) hA0)
+    linarith [h, hd]
+  have hp : ‖q‖^n*(1+r)^N ≤ (A*d)^n*((1+A)*d)^N :=
+    mul_le_mul (pow_le_pow_left₀ (norm_nonneg _) hq' _) (pow_le_pow_left₀ (by linarith) hs' _) (by positivity) (by positivity)
+  have hh := mul_le_mul_of_nonneg_right hp (norm_nonneg (f u))
+  have hmax := schwartz_max_decay f (n+N) u
+  change d^(n+N)*‖f u‖ ≤ _ at hmax
+  have hfinal : (‖q‖^n*‖f u‖)*(1+r)^N ≤
+      A^n*(1+A)^N*(SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ (n+N) 0 f) := by
+    calc
+      _ = (‖q‖^n*(1+r)^N)*‖f u‖ := by ring
+      _ ≤ _ := hh
+      _ = A^n*(1+A)^N*(d^(n+N)*‖f u‖) := by rw [mul_pow, mul_pow, pow_add]; ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left hmax (by positivity)
+  rw [inv_pow, ← div_eq_mul_inv]
+  exact (le_div_iff₀ (pow_pos (by linarith : 0 < 1+r) N)).2 hfinal
+
+theorem continuum_inverse_power_integrable : Integrable (fun k : Mom => (1+‖k‖)⁻¹ ^ FHTN4Position.power) volume := by
+  have hi := Measure.integrable_pow_neg_integrablePower (volume : Measure Mom)
+  simpa [FHTN4Position.power,zpow_neg,zpow_natCast,inv_pow] using hi
+
+theorem continuum_amplitude_mode_integral (e : Pair ≃L[ℝ] Coord) (χ : Cutoff Coord) (ξ : Coord) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e freeContinuum i j) χ ξ = ((2*Real.pi : ℂ)⁻¹^3) *
+      ∫ k : Mom, FHTN7Closure.entryCLM i j (FHTN7Dirac.plainPair freeDensity (pullTest e (localizedTest χ ξ)) k) := by
+  let f := pullTest e (localizedTest χ ξ)
+  have hi := FHTN7Dirac.plainPair_integrable freeDensity free_density_measurable 1 (by norm_num) free_density_bound f
+  rw [amplitude,coordinate_entry_apply,free_continuum_plain]
+  change ((2*Real.pi : ℂ)⁻¹^3)*FHTN7Closure.entryCLM i j (∫ k : Mom, FHTN7Dirac.plainPair freeDensity f k) = _
+  rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi]
+
+theorem continuum_localized_fourier_integral (e : Pair ≃L[ℝ] Coord) (χ : Cutoff Coord) (ξ : Coord) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e freeContinuum i j) χ ξ = ((2*Real.pi : ℂ)⁻¹^3) *
+      ∫ k : Mom, ((chartFactor e : ℝ) • FourierTransform.fourier χ.value (ξ-shellVector e k))*FHTN12B.seedProjection k i j := by
+  rw [continuum_amplitude_mode_integral]
+  apply congrArg (fun z : ℂ => ((2*Real.pi : ℂ)⁻¹^3)*z)
+  apply integral_congr_ae
+  exact Eventually.of_forall fun k => (FHTN7Closure.entryCLM_apply i j _).trans (free_mode_localized e χ ξ k i j)
+
+theorem continuum_mode_coefficient_bound (e : Pair ≃L[ℝ] Coord) (i j : FHTNKernel.S) (k : Mom) :
+    ‖((chartFactor e : ℝ):ℂ)*FHTN12B.seedProjection k i j‖ ≤ (chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖ := by
+  have h := (FHTN7Closure.entryCLM i j).le_opNorm (FHTN12B.seedProjection k)
+  change ‖FHTN12B.seedProjection k i j‖ ≤ _ at h
+  rw [norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_of_nonneg (NNReal.coe_nonneg _)]
+  apply mul_le_mul_of_nonneg_left _ (NNReal.coe_nonneg _)
+  exact h.trans (by simpa using mul_le_mul_of_nonneg_left (seed_projection_bound k) (norm_nonneg (FHTN7Closure.entryCLM i j)))
+
+-- Every polynomial frequency order is controlled by an integrable momentum
+-- majorant whose constant is independent of the frequency in the cone.
+theorem free_continuum_rapid_separated (e : Pair ≃L[ℝ] Coord) (χ : Cutoff Coord) (i j : FHTNKernel.S)
+    (Γ : Set Coord) (A : ℝ) (hA : 1 ≤ A)
+    (hsep : ∀ q ∈ Γ, ∀ k : Mom, ‖q‖ ≤ A*‖q-shellVector e k‖ ∧ ‖k‖ ≤ A*‖q-shellVector e k‖) :
+    RapidOn Γ (amplitude (coordinateEntry e freeContinuum i j) χ) := by
+  intro n
+  let N := FHTN4Position.power
+  let φ : SchwartzMap Coord ℂ := χ.compact.toSchwartzMap χ.smooth
+  let f : SchwartzMap Coord ℂ := FourierTransform.fourier φ
+  let B := (chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖
+  let C := A^n*(1+A)^N*(SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ (n+N) 0 f)*B
+  let b : Mom → ℝ := fun k => C*((1+‖k‖)⁻¹)^N
+  have hB : 0 ≤ B := by dsimp [B]; positivity
+  have hb : Integrable b volume := continuum_inverse_power_integrable.const_mul C
+  let c : ℂ := (2*Real.pi : ℂ)⁻¹^3
+  refine ⟨‖c‖*(∫ k : Mom, b k),?_⟩
+  intro q hq
+  let g : Mom → ℂ := fun k => FHTN7Closure.entryCLM i j (FHTN7Dirac.plainPair freeDensity (pullTest e (localizedTest χ q)) k)
+  have hi := FHTN7Dirac.plainPair_integrable freeDensity free_density_measurable 1 (by norm_num) free_density_bound (pullTest e (localizedTest χ q))
+  have hg : Integrable g volume := (FHTN7Closure.entryCLM i j).integrable_comp hi
+  have he (k : Mom) : g k = f (q-shellVector e k)*(((chartFactor e : ℝ):ℂ)*FHTN12B.seedProjection k i j) := by
+    dsimp only [g]
+    rw [FHTN7Closure.entryCLM_apply,free_mode_localized]
+    have hf : (φ : Coord → ℂ) = χ.value := rfl
+    simp only [f,SchwartzMap.fourier_coe,hf,Complex.real_smul]
+    ring
+  have hpoint (k : Mom) : ‖q‖^n*‖g k‖ ≤ b k := by
+    have h := separated_schwartz_power_bound f n N A hA q (q-shellVector e k) ‖k‖ (norm_nonneg k)
+      (hsep q hq k).1 (hsep q hq k).2
+    calc
+      _ = (‖q‖^n*‖f (q-shellVector e k)‖)*‖((chartFactor e : ℝ):ℂ)*FHTN12B.seedProjection k i j‖ := by rw [he,norm_mul]; ring
+      _ ≤ (‖q‖^n*‖f (q-shellVector e k)‖)*B := mul_le_mul_of_nonneg_left (continuum_mode_coefficient_bound e i j k) (by positivity)
+      _ ≤ b k := by
+        dsimp [b,C]
+        calc
+          _ ≤ _ := mul_le_mul_of_nonneg_right h hB
+          _ = _ := by ring
+  have hnorm : ‖∫ k : Mom, g k‖ ≤ ∫ k : Mom, ‖g k‖ := norm_integral_le_integral_norm _
+  have hweighted : Integrable (fun k : Mom => ‖q‖^n*‖g k‖) volume := hg.norm.const_mul _
+  rw [continuum_amplitude_mode_integral]
+  change ‖q‖^n*‖c*(∫ k : Mom, g k)‖ ≤ _
+  rw [norm_mul]
+  calc
+    _ = ‖c‖*(‖q‖^n*‖∫ k : Mom, g k‖) := by ring
+    _ ≤ ‖c‖*(‖q‖^n*∫ k : Mom, ‖g k‖) := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hnorm (by positivity)) (norm_nonneg _)
+    _ = ‖c‖*(∫ k : Mom, ‖q‖^n*‖g k‖) := by rw [integral_const_mul]
+    _ ≤ _ := mul_le_mul_of_nonneg_left (integral_mono hweighted hb hpoint) (norm_nonneg _)
+
+theorem free_continuum_regular_off_shell (e : Pair ≃L[ℝ] Coord) (x ξ : Coord) (i j : FHTNKernel.S)
+    (hξ : ξ ≠ 0) (hoff : ξ ∉ shellCone e) : RegularAt (coordinateEntry e freeContinuum i j) x ξ := by
+  obtain ⟨χ,hχ⟩ := cutoff_exists x
+  obtain ⟨d,hd,hmem⟩ := separated_cone_contains e ξ hξ ((shell_gap_pos_iff e ξ).2 hoff)
+  exact ⟨χ,hχ,separatedCone e d,separated_cone_open e d,hmem,
+    free_continuum_rapid_separated e χ i j (separatedCone e d) (separationConstant e d) (separation_constant_one e d)
+      (fun q hq k => separated_shell_quantitative e d hd q hq k)⟩
+
+theorem free_continuum_matrix_upper (e : Pair ≃L[ℝ] Coord) : matrixWavefront e freeContinuum ⊆ {p | p.2 ≠ 0 ∧ p.2 ∈ shellCone e} := by
+  intro p hp
+  obtain ⟨i,j,hij⟩ := hp
+  refine ⟨hij.1,?_⟩
+  by_contra hn
+  exact hij.2 (free_continuum_regular_off_shell e p.1 p.2 i j hij.1 hn)
+
+theorem free_continuum_matrix_future_null (e : Pair ≃L[ℝ] Coord) (p : Coord × Coord) (hp : p ∈ matrixWavefront e freeContinuum) :
+    FHTN12B.futureNull (energyRead e p.2) (fun j => spatialRead e j p.2) := by
+  have h := free_continuum_matrix_upper e hp
+  exact ⟨shell_positive_energy e p.2 h.1 h.2,shell_null_covector e p.2 h.2⟩
+
+end FHTN12H
+
+#print axioms FHTN12D.covector_eval_apply
+#print axioms FHTN12D.energy_read_apply
+#print axioms FHTN12D.spatial_read_apply
+#print axioms FHTN12D.energy_read_shell
+#print axioms FHTN12D.phase_left_spatial
+#print axioms FHTN12D.phase_right_spatial
+#print axioms FHTN12D.shell_left_spatial
+#print axioms FHTN12D.shell_right_spatial
+#print axioms FHTN12D.shell_spatial_antidiagonal
+#print axioms FHTN12D.spatial_read_shell
+#print axioms FHTN12D.momentum_read_coord
+#print axioms FHTN12D.momentum_read_shell
+#print axioms FHTN12D.time_diff_apply
+#print axioms FHTN12D.space_diff_apply
+#print axioms FHTN12D.dual_vector_eval
+#print axioms FHTN12D.spatial_shell_apply
+#print axioms FHTN12D.shell_expansion
+#print axioms FHTN12D.shell_zero
+#print axioms FHTN12D.shell_injective
+#print axioms FHTN12D.shell_nonzero_iff
+#print axioms FHTN12D.shell_continuous
+#print axioms FHTN12D.shell_scale
+#print axioms FHTN12D.shell_lip_nonneg
+#print axioms FHTN12D.norm_difference_abs
+#print axioms FHTN12D.shell_lipschitz_bound
+#print axioms FHTN12D.shell_gap_nonneg
+#print axioms FHTN12D.shell_gap_zero_iff
+#print axioms FHTN12D.shell_gap_pos_iff
+#print axioms FHTN12D.shell_gap_continuous
+#print axioms FHTN12D.shell_gap_scale
+#print axioms FHTN12D.shell_cone_closed
+#print axioms FHTN12D.shell_cone_scale
+#print axioms FHTN12D.gap_constant_pos
+#print axioms FHTN12D.shell_gap_bound
+#print axioms FHTN12D.separated_cone_open
+#print axioms FHTN12D.separated_cone_contains
+#print axioms FHTN12D.energy_constant_nonneg
+#print axioms FHTN12D.separation_constant_one
+#print axioms FHTN12D.separated_shell_quantitative
+#print axioms FHTN12D.lattice_cone_separation
+#print axioms FHTN12D.cutoff_in_ball
+#print axioms FHTN12D.cutoff_exists
+#print axioms FHTN12D.free_regular_off_shell
+#print axioms FHTN12D.free_entry_wavefront_upper
+#print axioms FHTN12D.free_matrix_wavefront_upper
+#print axioms FHTN12D.shell_positive_energy
+#print axioms FHTN12D.shell_energy_norm
+#print axioms FHTN12D.shell_null_covector
+#print axioms FHTN12D.free_matrix_wavefront_future_null
+#print axioms FHTN12D.free_matrix_wavefront_antidiagonal
+#print axioms FHTN12E.auxiliary_U_initial
+#print axioms FHTN12E.auxiliary_U_compose
+#print axioms FHTN12E.auxiliary_U_adjoint
+#print axioms FHTN12E.auxiliary_U_unitary
+#print axioms FHTN12E.auxiliary_U_norm
+#print axioms FHTN12E.auxiliary_U_time_continuous
+#print axioms FHTN12E.auxiliary_U_measurable
+#print axioms FHTN12E.auxiliary_physical_factor
+#print axioms FHTN12E.auxiliary_physical_bound
+#print axioms FHTN12E.auxiliary_physical_adjoint
+#print axioms FHTN12E.auxiliary_physical_projection
+#print axioms FHTN12E.auxiliary_physical_measurable
+#print axioms FHTN12E.auxiliary_physical_time_continuous
+#print axioms FHTN12E.auxiliary_density_measurable
+#print axioms FHTN12E.auxiliary_density_bound
+#print axioms FHTN12E.auxiliary_distribution_series
+#print axioms FHTN12E.plain_pair_local_agreement
+#print axioms FHTN12E.distribution_local_agreement
+#print axioms FHTN12E.initial_strip_open
+#print axioms FHTN12E.matching_strip_open
+#print axioms FHTN12E.initial_strip_nonempty
+#print axioms FHTN12E.matching_strip_contains_zero
+#print axioms FHTN12E.auxiliary_free_density_local
+#print axioms FHTN12E.auxiliary_reference_density_local
+#print axioms FHTN12E.auxiliary_free_distribution_local
+#print axioms FHTN12E.auxiliary_reference_distribution_local
+#print axioms FHTN12E.localized_support_pull
+#print axioms FHTN12E.auxiliary_free_amplitude_local
+#print axioms FHTN12E.auxiliary_reference_amplitude_local
+#print axioms FHTN12E.auxiliary_regular_initial_off_shell
+#print axioms FHTN12E.auxiliary_wavefront_initial_upper
+#print axioms FHTN12F.bounded_gen_continuous
+#print axioms FHTN12F.bounded_generator_bound
+#print axioms FHTN12F.bounded_plain_left_time
+#print axioms FHTN12F.bounded_plain_right_time
+#print axioms FHTN12F.bounded_temporal_pair_left
+#print axioms FHTN12F.bounded_temporal_pair_right
+#print axioms FHTN12F.bounded_left_generator_split
+#print axioms FHTN12F.bounded_right_generator_split
+#print axioms FHTN12F.bounded_left_residual_zero
+#print axioms FHTN12F.bounded_right_residual_zero
+#print axioms FHTN12F.bounded_position_left_weak
+#print axioms FHTN12F.bounded_position_right_weak
+#print axioms FHTN12F.bounded_discrete_left_weak
+#print axioms FHTN12F.bounded_discrete_right_weak
+#print axioms FHTN12G.auxiliary_U_ode
+#print axioms FHTN12G.auxiliary_density_left_ode
+#print axioms FHTN12G.auxiliary_density_right_ode
+#print axioms FHTN12G.auxiliary_mass_bounded
+#print axioms FHTN12G.auxiliary_discrete_bisolution
+#print axioms FHTN12G.auxiliary_continuum_plain
+#print axioms FHTN12G.free_continuum_plain
+#print axioms FHTN12G.auxiliary_continuum_bisolution
+#print axioms FHTN12G.continuum_local_agreement
+#print axioms FHTN12G.auxiliary_free_continuum_local
+#print axioms FHTN12G.auxiliary_reference_continuum_local
+#print axioms FHTN12H.separated_schwartz_power_bound
+#print axioms FHTN12H.continuum_inverse_power_integrable
+#print axioms FHTN12H.continuum_amplitude_mode_integral
+#print axioms FHTN12H.continuum_localized_fourier_integral
+#print axioms FHTN12H.continuum_mode_coefficient_bound
+#print axioms FHTN12H.free_continuum_rapid_separated
+#print axioms FHTN12H.free_continuum_regular_off_shell
+#print axioms FHTN12H.free_continuum_matrix_upper
+#print axioms FHTN12H.free_continuum_matrix_future_null
