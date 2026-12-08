@@ -29597,9 +29597,7 @@ theorem generator_derivative (M : ℝ → ℝ) (t : ℝ) (k : Mom) (hM : Differe
   change HasDerivAt (fun u : ℝ => (-Complex.I) •
     ((alpha (pc 0 k) (pc 1 k) (pc 2 k) : Matrix4) + (M u : ℂ) • beta))
       ((-Complex.I) • (((deriv M t : ℝ) : ℂ) • (beta : Matrix4))) t
-  first
-  | exact hd
-  | convert hd using 1
+  exact hd
 
 -- Physical potential of the squared time evolution, without the spatial
 -- energy term. It depends on both M and its real time derivative.
@@ -30092,3 +30090,655 @@ end FHTN13F
 #print axioms FHTN13F.torus_relation_shell_iff
 #print axioms FHTN13F.cover_relation_into_torus
 #print axioms FHTN13F.torus_relation_nonzero
+
+/-! N14A. Nonstationary oscillatory integration. The integration-by-parts
+    identity is derived from a compactly supported primitive, following the
+    SAP Green identity. No rapid-decay hypothesis is made on the integral.
+    The uniform bounds on iterated amplitudes must be established separately
+    for the actual momentum partition of the vacuum. -/
+namespace FHTN14A
+open MeasureTheory Filter Set Topology
+open scoped BigOperators
+set_option maxHeartbeats 8000000
+abbrev SmoothC (a : ℝ → ℂ) := ContDiff ℝ ((⊤ : ENat) : WithTop ENat) a
+abbrev SmoothR (a : ℝ → ℝ) := ContDiff ℝ ((⊤ : ENat) : WithTop ENat) a
+
+def osc (φ : ℝ → ℝ) (λ : ℝ) (x : ℝ) : ℂ := Complex.exp (Complex.I * ↑(λ * φ x))
+
+theorem osc_norm (φ : ℝ → ℝ) (λ x : ℝ) : ‖osc φ λ x‖ = 1 := by
+  rw [osc, Complex.norm_exp]
+  simp [Complex.mul_re, Complex.mul_im]
+
+theorem osc_derivative (φ : ℝ → ℝ) (λ x : ℝ) (hφ : DifferentiableAt ℝ φ x) :
+    HasDerivAt (osc φ λ) (Complex.I * (λ:ℂ) * (deriv φ x:ℂ) * osc φ λ x) x := by
+  have h := Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt x (hφ.hasDerivAt.const_mul λ)
+  have h' := h.const_mul Complex.I
+  have hd := ((Complex.hasDerivAt_exp (Complex.I * ↑(λ*φ x))).hasFDerivAt.restrictScalars ℝ).comp_hasDerivAt x h'
+  apply hd.congr_deriv
+  simp only [osc, Complex.ofRealCLM_apply, Complex.ofReal_mul]
+  ring
+
+theorem osc_smooth (φ : ℝ → ℝ) (λ : ℝ) (hφ : SmoothR φ) : SmoothC (osc φ λ) := by
+  exact Complex.contDiff_exp.comp (contDiff_const.mul (Complex.ofRealCLM.contDiff.comp (contDiff_const.mul hφ)))
+
+def step (b a : ℝ → ℂ) : ℝ → ℂ := deriv (fun x => b x*a x)
+
+def iterate (b : ℝ → ℂ) : ℕ → (ℝ → ℂ) → (ℝ → ℂ)
+  | 0, a => a
+  | n+1, a => step b (iterate b n a)
+
+theorem step_smooth (b a : ℝ → ℂ) (hb : SmoothC b) (ha : SmoothC a) : SmoothC (step b a) := by
+  exact (contDiff_infty_iff_deriv.mp (hb.mul ha)).2
+
+theorem step_compact (b a : ℝ → ℂ) (ha : HasCompactSupport a) : HasCompactSupport (step b a) :=
+  (ha.mul_left (f:=b)).deriv
+
+theorem iterate_smooth (b a : ℝ → ℂ) (hb : SmoothC b) (ha : SmoothC a) (n : ℕ) : SmoothC (iterate b n a) := by
+  induction n with
+  | zero => exact ha
+  | succ n ih => exact step_smooth b _ hb ih
+
+theorem iterate_compact (b a : ℝ → ℂ) (ha : HasCompactSupport a) (n : ℕ) : HasCompactSupport (iterate b n a) := by
+  induction n with
+  | zero => exact ha
+  | succ n ih => exact step_compact b _ ih
+
+theorem step_apply (b a : ℝ → ℂ) (hb : Differentiable ℝ b) (ha : Differentiable ℝ a) (x : ℝ) :
+    step b a x = deriv b x*a x+b x*deriv a x :=
+  ((hb x).hasDerivAt.mul (ha x).hasDerivAt).deriv
+
+theorem step_add (b a c : ℝ → ℂ) (hb : Differentiable ℝ b) (ha : Differentiable ℝ a) (hc : Differentiable ℝ c) :
+    step b (a+c) = step b a + step b c := by
+  funext x
+  have h := (ha x).hasDerivAt.add (hc x).hasDerivAt
+  change step b (fun x => a x+c x) x = step b a x+step b c x
+  rw [step_apply b _ hb (ha.add hc),step_apply b a hb ha,step_apply b c hb hc,h.deriv]
+  ring
+
+theorem step_const_mul (b a : ℝ → ℂ) (hb : Differentiable ℝ b) (ha : Differentiable ℝ a) (c : ℂ) :
+    step b (fun x => c*a x) = fun x => c*step b a x := by
+  funext x
+  rw [step_apply b _ hb (differentiable_const.mul ha),step_apply b a hb ha,((ha x).hasDerivAt.const_mul c).deriv]
+  ring
+
+def oscillatoryIntegral (φ : ℝ → ℝ) (λ : ℝ) (a : ℝ → ℂ) : ℂ := ∫ x, a x*osc φ λ x
+
+theorem oscillatory_integrable (φ : ℝ → ℝ) (λ : ℝ) (a : ℝ → ℂ) (hφ : SmoothR φ) (ha : SmoothC a)
+    (hc : HasCompactSupport a) : Integrable (fun x => a x*osc φ λ x) volume :=
+  (ha.continuous.mul (osc_smooth φ λ hφ).continuous).integrable_of_hasCompactSupport hc.mul_right
+
+theorem oscillatory_bound (φ : ℝ → ℝ) (λ : ℝ) (a : ℝ → ℂ) :
+    ‖oscillatoryIntegral φ λ a‖ ≤ ∫ x, ‖a x‖ := by
+  unfold oscillatoryIntegral
+  calc
+    _ ≤ ∫ x, ‖a x*osc φ λ x‖ := norm_integral_le_integral_norm _
+    _ = _ := by
+      apply integral_congr_ae
+      filter_upwards with x
+      rw [norm_mul,osc_norm,mul_one]
+
+-- The reciprocal can be any smooth extension on the support, not a
+-- globally defined reciprocal across zeros of the phase gradient.
+theorem oscillatory_ibp (φ : ℝ → ℝ) (b a : ℝ → ℂ) (λ : ℝ)
+    (hφ : SmoothR φ) (hb : SmoothC b) (ha : SmoothC a) (hc : HasCompactSupport a)
+    (hinv : ∀ x, a x * (b x * (deriv φ x:ℂ)) = a x) :
+    (Complex.I*(λ:ℂ))*oscillatoryIntegral φ λ a = -oscillatoryIntegral φ λ (step b a) := by
+  let F : ℝ → ℂ := fun x => (b x*a x)*osc φ λ x
+  have hF (x : ℝ) : HasDerivAt F (step b a x*osc φ λ x + (Complex.I*(λ:ℂ))*(a x*osc φ λ x)) x := by
+    have hd := ((hb.mul ha).differentiable (by simp) x).hasDerivAt.mul
+      (osc_derivative φ λ x (hφ.differentiable (by simp) x))
+    apply hd.congr_deriv
+    change step b a x*osc φ λ x + (b x*a x)*(Complex.I*(λ:ℂ)*(deriv φ x:ℂ)*osc φ λ x) = _
+    have he := hinv x
+    calc
+      _ = step b a x*osc φ λ x + (Complex.I*(λ:ℂ))*((a x*(b x*(deriv φ x:ℂ)))*osc φ λ x) := by ring
+      _ = _ := by rw [he]
+  have hFc : HasCompactSupport F := (hc.mul_left (f:=b)).mul_right
+  have hi := oscillatory_integrable φ λ (step b a) hφ (step_smooth b a hb ha) (step_compact b a hc)
+  have hj := (oscillatory_integrable φ λ a hφ ha hc).const_mul (Complex.I*(λ:ℂ))
+  have hFint : Integrable F volume := ((hb.mul ha).continuous.mul (osc_smooth φ λ hφ).continuous).integrable_of_hasCompactSupport hFc
+  have hz := MeasureTheory.integral_eq_zero_of_hasDerivAt_of_integrable hF (hi.add hj) hFint
+  rw [integral_add hi hj,integral_const_mul] at hz
+  linear_combination hz
+
+-- Repeated integration by parts gives the exact nth-order identity.
+theorem oscillatory_iterate (φ : ℝ → ℝ) (b a : ℝ → ℂ) (λ : ℝ)
+    (hφ : SmoothR φ) (hb : SmoothC b) (ha : SmoothC a) (hc : HasCompactSupport a)
+    (hinv : ∀ n x, iterate b n a x * (b x * (deriv φ x:ℂ)) = iterate b n a x) (n : ℕ) :
+    (-(Complex.I*(λ:ℂ)))^n * oscillatoryIntegral φ λ a = oscillatoryIntegral φ λ (iterate b n a) := by
+  induction n with
+  | zero => simp [iterate]
+  | succ n ih =>
+    have h := oscillatory_ibp φ b (iterate b n a) λ hφ hb (iterate_smooth b a hb ha n) (iterate_compact b a hc n) (hinv n)
+    calc
+      _ = (-(Complex.I*(λ:ℂ))) * ((-(Complex.I*(λ:ℂ)))^n * oscillatoryIntegral φ λ a) := by rw [pow_succ]; ring
+      _ = (-(Complex.I*(λ:ℂ))) * oscillatoryIntegral φ λ (iterate b n a) := by rw [ih]
+      _ = oscillatoryIntegral φ λ (iterate b (n+1) a) := by rw [neg_mul,h,neg_neg]; rfl
+
+theorem oscillatory_all_order_bound (φ : ℝ → ℝ) (b a : ℝ → ℂ) (λ : ℝ)
+    (hφ : SmoothR φ) (hb : SmoothC b) (ha : SmoothC a) (hc : HasCompactSupport a)
+    (hinv : ∀ n x, iterate b n a x * (b x * (deriv φ x:ℂ)) = iterate b n a x) (n : ℕ) :
+    |λ|^n * ‖oscillatoryIntegral φ λ a‖ ≤ ∫ x, ‖iterate b n a x‖ := by
+  have h := congrArg norm (oscillatory_iterate φ b a λ hφ hb ha hc hinv n)
+  rw [norm_mul,norm_pow,norm_neg,norm_mul,Complex.norm_I,one_mul,Complex.norm_real,Real.norm_eq_abs] at h
+  rw [h]
+  exact oscillatory_bound φ λ _
+
+end FHTN14A
+
+/-! N14B. Right-hand squared Dirac equation, with the opposite mass-rate
+    sign. Both physical time arguments and the three actual covariance
+    families are covered. This is a mode equation, not yet propagation of WF. -/
+namespace FHTN14B
+open FHTN13D FHTN12F FHTN12G FHTN12E FHTN7 FHTLCompletion FHTLSeries FHTNSpacetime
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev Mom := FHTN12B.V
+
+def rightPotential (M : ℝ → ℝ) (t : ℝ) : Matrix4 := -massRate M t - (((M t)^2:ℝ):ℂ) • (1:Matrix4)
+
+theorem right_generator_neg (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
+    boundedRightGen M t k = -boundedGen M t k := generator_skew M t k
+
+theorem right_generator_derivative (M : ℝ → ℝ) (t : ℝ) (k : Mom) (hM : DifferentiableAt ℝ M t) :
+    HasDerivAt (fun u => boundedRightGen M u k) (-massRate M t) t := by
+  simpa only [right_generator_neg] using (generator_derivative M t k hM).neg
+
+theorem right_generator_square (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
+    boundedRightGen M t k * boundedRightGen M t k = (-((‖k‖^2+(M t)^2:ℝ):ℂ)) • (1:Matrix4) := by
+  rw [right_generator_neg,neg_mul_neg,generator_square]
+
+theorem right_second_coefficient (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
+    boundedRightGen M t k * boundedRightGen M t k - massRate M t =
+      rightPotential M t - ((‖k‖^2:ℝ):ℂ) • (1:Matrix4) := by
+  rw [right_generator_square]
+  unfold rightPotential
+  push_cast
+  simp only [neg_add,add_smul,neg_smul,sub_eq_add_neg]
+  abel
+
+theorem second_order_mode_right (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4)
+    (hM : Differentiable ℝ M) (ha : ∀ t, HasDerivAt a (a t*boundedRightGen M t k) t) (t : ℝ) :
+    HasDerivAt (fun u => deriv a u) (a t*(rightPotential M t - ((‖k‖^2:ℝ):ℂ) • (1:Matrix4))) t := by
+  have he : (fun u => deriv a u) = fun u => a u*boundedRightGen M u k := funext (fun u => (ha u).deriv)
+  rw [he]
+  have hd := (ha t).mul (right_generator_derivative M t k (hM t))
+  apply hd.congr_deriv
+  rw [← right_second_coefficient,mul_sub,← mul_assoc]
+  abel
+
+theorem second_order_mode_right_eq (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4)
+    (hM : Differentiable ℝ M) (ha : ∀ t, HasDerivAt a (a t*boundedRightGen M t k) t) (t : ℝ) :
+    deriv (deriv a) t + ((‖k‖^2:ℝ):ℂ) • a t = a t*rightPotential M t := by
+  rw [(second_order_mode_right M k a hM ha t).deriv,mul_sub,mul_smul_comm,mul_one]
+  abel
+
+theorem right_potential_constant (m t : ℝ) : rightPotential (fun _ => m) t = (-((m^2:ℝ):ℂ)) • (1:Matrix4) := by
+  simp [rightPotential,massRate,neg_smul]
+
+theorem right_potential_zero (t : ℝ) : rightPotential (fun _ => 0) t = 0 := by
+  rw [right_potential_constant]; simp
+
+theorem auxiliary_second_order_right {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Differentiable ℝ (FHTLReference.auxMass M τ)) (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => auxiliaryDensity G ((t,u),k))) s +
+      ((‖k‖^2:ℝ):ℂ) • auxiliaryDensity G ((t,s),k) =
+        auxiliaryDensity G ((t,s),k)*rightPotential (FHTLReference.auxMass M τ) s :=
+  second_order_mode_right_eq _ k _ hM (fun u => auxiliary_density_right_ode G t u k) s
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+theorem selected_second_order_left (hM : Differentiable ℝ M) (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => FHTN3PhysicalKernel.selected G u s k)) t +
+      ((‖k‖^2:ℝ):ℂ) • FHTN3PhysicalKernel.selected G t s k =
+        squaredPotential M t*FHTN3PhysicalKernel.selected G t s k :=
+  second_order_mode_left_eq M k _ hM (fun u => FHTN3JointMomentum.chosen_left_ode G u s k) t
+
+theorem selected_second_order_right (hM : Differentiable ℝ M) (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => FHTN3PhysicalKernel.selected G t u k)) s +
+      ((‖k‖^2:ℝ):ℂ) • FHTN3PhysicalKernel.selected G t s k =
+        FHTN3PhysicalKernel.selected G t s k*rightPotential M s :=
+  second_order_mode_right_eq M k _ hM (fun u => FHTN3JointMomentum.chosen_right_ode G t u k) s
+
+theorem reference_second_order_left (hM : Differentiable ℝ M) (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => FHTN3PhysicalKernel.reference G u s k)) t +
+      ((‖k‖^2:ℝ):ℂ) • FHTN3PhysicalKernel.reference G t s k =
+        squaredPotential M t*FHTN3PhysicalKernel.reference G t s k :=
+  second_order_mode_left_eq M k _ hM (fun u => FHTN4WeakTime.reference_left G u s k) t
+
+theorem reference_second_order_right (hM : Differentiable ℝ M) (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => FHTN3PhysicalKernel.reference G t u k)) s +
+      ((‖k‖^2:ℝ):ℂ) • FHTN3PhysicalKernel.reference G t s k =
+        FHTN3PhysicalKernel.reference G t s k*rightPotential M s :=
+  second_order_mode_right_eq M k _ hM (fun u => FHTN4WeakTime.reference_right G t u k) s
+
+theorem difference_second_order_left (hM : Differentiable ℝ M) (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => FHTN3PhysicalKernel.selected G u s k-FHTN3PhysicalKernel.reference G u s k)) t +
+      ((‖k‖^2:ℝ):ℂ) • (FHTN3PhysicalKernel.selected G t s k-FHTN3PhysicalKernel.reference G t s k) =
+        squaredPotential M t*(FHTN3PhysicalKernel.selected G t s k-FHTN3PhysicalKernel.reference G t s k) :=
+  second_order_mode_left_eq M k _ hM (fun u => FHTN4WeakTime.difference_left G u s k) t
+
+theorem difference_second_order_right (hM : Differentiable ℝ M) (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => FHTN3PhysicalKernel.selected G t u k-FHTN3PhysicalKernel.reference G t u k)) s +
+      ((‖k‖^2:ℝ):ℂ) • (FHTN3PhysicalKernel.selected G t s k-FHTN3PhysicalKernel.reference G t s k) =
+        (FHTN3PhysicalKernel.selected G t s k-FHTN3PhysicalKernel.reference G t s k)*rightPotential M s :=
+  second_order_mode_right_eq M k _ hM (fun u => FHTN4WeakTime.difference_right G t u k) s
+
+end FHTN14B
+
+/-! N14C. Support-controlled reciprocal construction for the all-orders
+    integration by parts. The denominator stays nonzero globally, including
+    the region where the original phase derivative can vanish. -/
+namespace FHTN14C
+open MeasureTheory Filter Set Topology FHTN14A
+set_option maxHeartbeats 8000000
+
+theorem step_tsupport (b a : ℝ → ℂ) : tsupport (step b a) ⊆ tsupport a := by
+  apply (tsupport_deriv_subset (f := fun x => b x*a x)).trans
+  apply closure_mono
+  intro x hx
+  intro hz
+  exact hx (by rw [hz,mul_zero])
+
+theorem iterate_tsupport (b a : ℝ → ℂ) (n : ℕ) : tsupport (iterate b n a) ⊆ tsupport a := by
+  induction n with
+  | zero => exact Subset.rfl
+  | succ n ih => exact (step_tsupport b (iterate b n a)).trans ih
+
+theorem iterate_inverse_on_support (φ : ℝ → ℝ) (b a : ℝ → ℂ)
+    (h : ∀ x ∈ tsupport a, b x*(deriv φ x:ℂ)=1) (n : ℕ) (x : ℝ) :
+    iterate b n a x*(b x*(deriv φ x:ℂ))=iterate b n a x := by
+  by_cases hx : x ∈ tsupport a
+  · rw [h x hx,mul_one]
+  · have hz : iterate b n a x=0 := by
+      by_contra hn
+      exact hx (iterate_tsupport b a n (subset_closure hn))
+    rw [hz,zero_mul]
+
+def safeDen (g χ : ℝ → ℝ) (x : ℝ) := (g x)^2+(1-χ x)^2
+
+def safeReciprocal (g χ : ℝ → ℝ) (x : ℝ) : ℂ := ((g x/safeDen g χ x:ℝ):ℂ)
+
+theorem safe_den_pos (g χ : ℝ → ℝ) (h : ∀ x, χ x=1 → g x≠0) (x : ℝ) : 0 < safeDen g χ x := by
+  unfold safeDen
+  by_cases hx : χ x=1
+  · have hg := sq_pos_of_pos (abs_pos.mpr (h x hx))
+    rw [sq_abs] at hg
+    nlinarith [sq_nonneg (1-χ x)]
+  · have hg : 1-χ x≠0 := sub_ne_zero.mpr (Ne.symm hx)
+    have hp := sq_pos_of_pos (abs_pos.mpr hg)
+    rw [sq_abs] at hp
+    nlinarith [sq_nonneg (g x)]
+
+theorem safe_den_smooth (g χ : ℝ → ℝ) (hg : SmoothR g) (hc : SmoothR χ) : SmoothR (safeDen g χ) := by
+  exact (hg.pow 2).add ((contDiff_const.sub hc).pow 2)
+
+theorem safe_reciprocal_smooth (g χ : ℝ → ℝ) (hg : SmoothR g) (hc : SmoothR χ)
+    (h : ∀ x, χ x=1 → g x≠0) : SmoothC (safeReciprocal g χ) := by
+  exact Complex.ofRealCLM.contDiff.comp (hg.div (safe_den_smooth g χ hg hc) (fun x => ne_of_gt (safe_den_pos g χ h x)))
+
+theorem safe_reciprocal_inverse (g χ : ℝ → ℝ) (h : ∀ x, χ x=1 → g x≠0) (x : ℝ) (hx : χ x=1) :
+    safeReciprocal g χ x*(g x:ℂ)=1 := by
+  have hg := h x hx
+  have he : g x/safeDen g χ x*g x=1 := by
+    unfold safeDen
+    simp only [hx,sub_self,zero_pow (by decide : (2:ℕ)≠0),add_zero]
+    field_simp [hg]
+  unfold safeReciprocal
+  exact_mod_cast he
+
+theorem all_order_on_support (φ : ℝ → ℝ) (χ : ℝ → ℝ) (a : ℝ → ℂ) (λ : ℝ)
+    (hφ : SmoothR φ) (hχ : SmoothR χ) (ha : SmoothC a) (hc : HasCompactSupport a)
+    (hχa : ∀ x ∈ tsupport a, χ x=1) (hχg : ∀ x, χ x=1 → deriv φ x≠0) (n : ℕ) :
+    |λ|^n*‖oscillatoryIntegral φ λ a‖ ≤ ∫ x, ‖iterate (safeReciprocal (deriv φ) χ) n a x‖ := by
+  let b := safeReciprocal (deriv φ) χ
+  have hb : SmoothC b := safe_reciprocal_smooth _ _ (contDiff_infty_iff_deriv.mp hφ).2 hχ hχg
+  have hi (x : ℝ) (hx : x ∈ tsupport a) : b x*(deriv φ x:ℂ)=1 :=
+    safe_reciprocal_inverse _ _ hχg x (hχa x hx)
+  exact oscillatory_all_order_bound φ b a λ hφ hb ha hc (iterate_inverse_on_support φ b a hi) n
+
+-- This is genuine uniform rapid decay for a fixed compact amplitude and
+-- a fixed nonstationary phase, with explicitly constructed constants.
+theorem rapid_nonstationary (φ : ℝ → ℝ) (χ : ℝ → ℝ) (a : ℝ → ℂ)
+    (hφ : SmoothR φ) (hχ : SmoothR χ) (ha : SmoothC a) (hc : HasCompactSupport a)
+    (hχa : ∀ x ∈ tsupport a, χ x=1) (hχg : ∀ x, χ x=1 → deriv φ x≠0) :
+    ∀ n : ℕ, ∃ C : ℝ, 0 ≤ C ∧ ∀ λ : ℝ, |λ|^n*‖oscillatoryIntegral φ λ a‖ ≤ C := by
+  intro n
+  refine ⟨∫ x, ‖iterate (safeReciprocal (deriv φ) χ) n a x‖, integral_nonneg (fun x => norm_nonneg _), ?_⟩
+  intro λ
+  exact all_order_on_support φ χ a λ hφ hχ ha hc hχa hχg n
+
+-- Uniform families: the remaining analytic obligation is the L1 bound
+-- on the iterated *amplitudes*, not an assumed bound on their oscillatory integrals.
+theorem rapid_family {Y : Type*} (φ χ : Y → ℝ → ℝ) (a : Y → ℝ → ℂ)
+    (hφ : ∀ y, SmoothR (φ y)) (hχ : ∀ y, SmoothR (χ y))
+    (ha : ∀ y, SmoothC (a y)) (hc : ∀ y, HasCompactSupport (a y))
+    (hχa : ∀ y x, x ∈ tsupport (a y) → χ y x=1)
+    (hχg : ∀ y x, χ y x=1 → deriv (φ y) x≠0)
+    (B : ℕ → ℝ) (hB : ∀ n y, (∫ x, ‖iterate (safeReciprocal (deriv (φ y)) (χ y)) n (a y) x‖) ≤ B n) :
+    ∀ n y λ, |λ|^n*‖oscillatoryIntegral (φ y) λ (a y)‖ ≤ B n := by
+  intro n y λ
+  exact (all_order_on_support (φ y) (χ y) (a y) λ (hφ y) (hχ y) (ha y) (hc y) (hχa y) (hχg y) n).trans (hB n y)
+
+end FHTN14C
+
+/-! N14D. Exact massless ray geometry and transport of the geometric relation.
+    The geometric invariance is unconditional; the analytic invariance of the
+    wavefront under this action is not claimed here. -/
+namespace FHTN14D
+open FHTN13E FHTN13F FHTN12A FHTN12B FHTN12C FHTN12D FHTNSpacetime FHTN11C FHTN11E
+open scoped BigOperators
+set_option maxHeartbeats 8000000
+abbrev Mom := FHTN12B.V
+abbrev P := FHTN7.PSpace
+abbrev Ev := FHTNSpacetime.Event
+abbrev C := FHTN12A.E
+
+theorem velocity_scale (k : Mom) (r : ℝ) (hr : 0 < r) (j : Fin 3) : velocity (r • k) j=velocity k j := by
+  unfold velocity
+  rw [map_smul,smul_eq_mul,norm_smul,Real.norm_eq_abs,abs_of_pos hr]
+  by_cases hk : ‖k‖=0
+  · simp [hk]
+  · field_simp [ne_of_gt hr,hk]
+
+theorem ray_scale (x : Ev) (k : Mom) (r : ℝ) (hr : 0 < r) (s : ℝ) : rayAt x (r • k) s=rayAt x k s := by
+  apply Prod.ext
+  · rfl
+  · funext j
+    simp only [rayAt,velocity_scale k r hr]
+
+def flowPair (p : P) (k : Mom) (r s : ℝ) : P := (rayAt p.1 k r, rayAt p.2 k s)
+
+theorem flow_pair_zero (p : P) (k : Mom) : flowPair p k 0 0=p := by
+  rcases p with ⟨x,y⟩
+  simp [flowPair,ray_at_zero]
+
+theorem flow_pair_compose (p : P) (k : Mom) (r s u v : ℝ) :
+    flowPair (flowPair p k r s) k u v=flowPair p k (r+u) (s+v) := by
+  simp [flowPair,ray_at_compose]
+
+theorem flow_pair_inverse (p : P) (k : Mom) (r s : ℝ) : flowPair (flowPair p k r s) k (-r) (-s)=p := by
+  rw [flow_pair_compose,add_neg_cancel,add_neg_cancel,flow_pair_zero]
+
+theorem flow_pair_gradient (p : P) (k : Mom) (r s : ℝ) (j : Fin 3) :
+    phaseGradient (flowPair p k r s) k j=phaseGradient p k j := by
+  simp only [phaseGradient,flowPair,rayAt]
+  ring
+
+theorem flow_pair_stationary_iff (p : P) (k : Mom) (r s : ℝ) :
+    (∀ j, phaseGradient (flowPair p k r s) k j=0) ↔ ∀ j, phaseGradient p k j=0 := by
+  simp only [flow_pair_gradient]
+
+theorem flow_pair_null_iff (p : P) (k : Mom) (hk : k≠0) (r s : ℝ) :
+    nullRay (flowPair p k r s).1 (flowPair p k r s).2 ‖k‖ (fun j => pc j k) ↔
+      nullRay p.1 p.2 ‖k‖ (fun j => pc j k) := by
+  rw [← phase_gradient_zero_iff _ k hk,← phase_gradient_zero_iff p k hk,flow_pair_stationary_iff]
+
+theorem flow_pair_relation_iff (e : P ≃L[ℝ] C) (p : P) (k : Mom) (hk : k≠0) (r s : ℝ) :
+    (e (flowPair p k r s),shellVector e k) ∈ geometricRelation e ↔ (e p,shellVector e k) ∈ geometricRelation e := by
+  rw [geometric_relation_shell_iff e _ k hk,geometric_relation_shell_iff e p k hk,flow_pair_stationary_iff]
+
+theorem flow_pair_reaches_times (p : P) (k : Mom) (t u : ℝ) :
+    (flowPair p k (t-p.1.1) (u-p.2.1)).1.1=t ∧ (flowPair p k (t-p.1.1) (u-p.2.1)).2.1=u := by
+  simp [flowPair,rayAt]
+
+theorem flow_pair_diagonal_if_null (p : P) (k : Mom) (hk : k≠0)
+    (h : nullRay p.1 p.2 ‖k‖ (fun j => pc j k)) (t : ℝ) :
+    (flowPair p k (t-p.1.1) (t-p.2.1)).1=(flowPair p k (t-p.1.1) (t-p.2.1)).2 := by
+  have he := (null_ray_parametrization p.1 p.2 k hk).mp h
+  change rayAt p.1 k (t-p.1.1)=rayAt p.2 k (t-p.2.1)
+  calc
+    _ = rayAt p.1 k ((p.2.1-p.1.1)+(t-p.2.1)) := by congr 1; ring
+    _ = _ := by rw [← ray_at_compose,← he]
+
+-- Torus shifts commute with the geometric ray action.
+theorem flow_pair_shift (l : ℝ) (p : P) (k : Mom) (r s : ℝ) (n : Deck) :
+    flowPair (p+shiftVector l n) k r s=flowPair p k r s+shiftVector l n := by
+  apply Prod.ext
+  · apply Prod.ext
+    · change (p+shiftVector l n).1.1+r=(p.1.1+r)+(shiftVector l n).1.1
+      change p.1.1+(shiftVector l n).1.1+r=_
+      ring
+    · funext j
+      change p.1.2 j+(shiftVector l n).1.2 j+r*velocity k j=(p.1.2 j+r*velocity k j)+(shiftVector l n).1.2 j
+      ring
+  · apply Prod.ext
+    · change p.2.1+(shiftVector l n).2.1+s=(p.2.1+s)+(shiftVector l n).2.1
+      ring
+    · funext j
+      change p.2.2 j+(shiftVector l n).2.2 j+s*velocity k j=(p.2.2 j+s*velocity k j)+(shiftVector l n).2.2 j
+      ring
+
+theorem flow_pair_winding_iff (l : ℝ) (p : P) (k : Mom) (hk : k≠0) (r s : ℝ) :
+    windingRay l (flowPair p k r s) k ↔ windingRay l p k := by
+  constructor
+  · rintro ⟨n,hn⟩
+    refine ⟨n,?_⟩
+    rw [← flow_pair_shift] at hn
+    exact (flow_pair_null_iff (p+shiftVector l n) k hk r s).mp hn
+  · rintro ⟨n,hn⟩
+    refine ⟨n,?_⟩
+    rw [← flow_pair_shift]
+    exact (flow_pair_null_iff (p+shiftVector l n) k hk r s).mpr hn
+
+theorem flow_pair_torus_relation_iff (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (k : Mom) (hk : k≠0) (r s : ℝ) :
+    (e (flowPair p k r s),shellVector e k) ∈ torusGeometricRelation l e ↔ (e p,shellVector e k) ∈ torusGeometricRelation l e := by
+  rw [torus_relation_shell_iff,torus_relation_shell_iff,flow_pair_winding_iff l p k hk r s]
+
+end FHTN14D
+
+/-! N14E. Exact free Dirac bisolution and its mode trace. The free continuum
+    and lattice distributions here are precisely those of N12C and N12G. -/
+namespace FHTN14E
+open MeasureTheory FHTN12B FHTN12C FHTN12F FHTN12G FHTN13D FHTN14B FHTN7 FHTN8Dirac
+open FHTLCompletion FHTLSeries FHTNTorusLattice FHTNTorusSmooth FHTNSpacetime
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev Mom := FHTN12B.V
+abbrev P := FHTN7.PSpace
+
+theorem free_generator_physical (t : ℝ) (k : Mom) : boundedGen (fun _ => 0) t k =
+    FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+      (FHTNKernel.direction k).2.2 (FHTDiracFlow.generator ‖k‖ 0) := by
+  rw [FHTNPhysical.physical_generator _ _ _ _ _ (FHTNKernel.direction_norm k)]
+  obtain ⟨hx,hy,hz⟩ := FHTNMomentum.radial_components (pc 0 k) (pc 1 k) (pc 2 k)
+  rw [FHTNState.radius_eq_norm] at hx hy hz
+  change ‖k‖*(FHTNKernel.direction k).1=pc 0 k at hx
+  change ‖k‖*(FHTNKernel.direction k).2.1=pc 1 k at hy
+  change ‖k‖*(FHTNKernel.direction k).2.2=pc 2 k at hz
+  rw [FHTNMomentum.alpha_scaling,hx,hy,hz]
+  rfl
+
+theorem free_generator_seed_left (t : ℝ) (k : Mom) :
+    boundedGen (fun _ => 0) t k*seedProjection k = frequency ‖k‖ • seedProjection k := by
+  rw [free_generator_physical]
+  unfold seedProjection
+  rw [← FHTNPhysical.physical_mul _ _ _ (FHTNKernel.direction_norm k),generator_vacuum,FHTNPhysical.physical_smul]
+
+theorem free_generator_seed_right (t : ℝ) (k : Mom) :
+    seedProjection k*boundedGen (fun _ => 0) t k = frequency ‖k‖ • seedProjection k := by
+  rw [free_generator_physical]
+  unfold seedProjection
+  rw [← FHTNPhysical.physical_mul _ _ _ (FHTNKernel.direction_norm k),vacuum_generator,FHTNPhysical.physical_smul]
+
+theorem free_right_generator_seed (t : ℝ) (k : Mom) :
+    seedProjection k*boundedRightGen (fun _ => 0) t k = (-frequency ‖k‖) • seedProjection k := by
+  rw [right_generator_neg,mul_neg,free_generator_seed_right,neg_smul]
+
+theorem free_density_left_ode (t s : ℝ) (k : Mom) :
+    HasDerivAt (fun u => freeDensity ((u,s),k))
+      (boundedGen (fun _ => 0) t k*freeDensity ((t,s),k)) t := by
+  have h := ((free_phase_derivative ‖k‖ (t-s)).scomp t ((hasDerivAt_id t).sub_const s)).smul_const (seedProjection k)
+  convert h using 1
+  · funext u; rfl
+  · rw [freeDensity,mul_smul_comm,free_generator_seed_left,smul_smul]
+    simp [mul_comm]
+
+theorem free_density_right_ode (t s : ℝ) (k : Mom) :
+    HasDerivAt (fun u => freeDensity ((t,u),k))
+      (freeDensity ((t,s),k)*boundedRightGen (fun _ => 0) s k) s := by
+  have h := ((free_phase_derivative ‖k‖ (t-s)).scomp s ((hasDerivAt_const s t).sub (hasDerivAt_id s))).smul_const (seedProjection k)
+  convert h using 1
+  · funext u; rfl
+  · rw [freeDensity,smul_mul_assoc,free_right_generator_seed,smul_smul]
+    simp [mul_comm,neg_smul]
+
+theorem free_density_trace (t s : ℝ) (k : Mom) : Matrix.trace (freeDensity ((t,s),k))=2*freePhase ‖k‖ (t-s) := by
+  rw [freeDensity,Matrix.trace_smul,seed_projection_trace,smul_eq_mul,mul_comm]
+
+theorem free_density_equal_time (t : ℝ) (k : Mom) : freeDensity ((t,t),k)=seedProjection k := by
+  simp [freeDensity,free_phase_zero]
+
+theorem free_continuum_bisolution (f : TestSpace) (hf : HasCompactSupport (f : P → ℂ)) :
+    leftWeak freeContinuum (contDiff_const : Smooth (fun _ : ℝ => (0:ℝ))) f hf=0 ∧
+      rightWeak freeContinuum (contDiff_const : Smooth (fun _ : ℝ => (0:ℝ))) f hf=0 := by
+  constructor
+  · exact bounded_position_left_weak (M:=fun _ => 0) contDiff_const 0 (by norm_num) (fun _ => by norm_num)
+      _ free_density_measurable 1 (by norm_num) free_density_bound free_density_left_ode f hf
+  · exact bounded_position_right_weak (M:=fun _ => 0) contDiff_const 0 (by norm_num) (fun _ => by norm_num)
+      _ free_density_measurable 1 (by norm_num) free_density_bound free_density_right_ode f hf
+
+theorem free_discrete_bisolution (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l)
+    (f : TestSpace) (hf : HasCompactSupport (f : P → ℂ)) :
+    leftWeak (freeDistribution θ hθ l hl) (contDiff_const : Smooth (fun _ : ℝ => (0:ℝ))) f hf=0 ∧
+      rightWeak (freeDistribution θ hθ l hl) (contDiff_const : Smooth (fun _ : ℝ => (0:ℝ))) f hf=0 := by
+  constructor
+  · exact bounded_discrete_left_weak (M:=fun _ => 0) θ hθ l hl contDiff_const 0 (by norm_num) (fun _ => by norm_num)
+      _ free_density_measurable 1 (by norm_num) free_density_bound free_density_left_ode f hf
+  · exact bounded_discrete_right_weak (M:=fun _ => 0) θ hθ l hl contDiff_const 0 (by norm_num) (fun _ => by norm_num)
+      _ free_density_measurable 1 (by norm_num) free_density_bound free_density_right_ode f hf
+
+theorem free_second_order_left (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => freeDensity ((u,s),k))) t + ((‖k‖^2:ℝ):ℂ) • freeDensity ((t,s),k)=0 := by
+  have h := second_order_mode_left_eq (fun _ => 0) k _ differentiable_const (fun u => free_density_left_ode u s k) t
+  rwa [potential_zero_mass,zero_mul] at h
+
+theorem free_second_order_right (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => freeDensity ((t,u),k))) s + ((‖k‖^2:ℝ):ℂ) • freeDensity ((t,s),k)=0 := by
+  have h := second_order_mode_right_eq (fun _ => 0) k _ differentiable_const (fun u => free_density_right_ode t u k) s
+  rwa [right_potential_zero,mul_zero] at h
+
+end FHTN14E
+
+/-! N14F. Application to the actual Cartesian restrictions of the massless
+    phase. Positive transverse momentum removes the square-root singularity.
+    The remaining global momentum partition and transverse integration are
+    separate obligations, not hypotheses on the desired wavefront set. -/
+namespace FHTN14F
+open MeasureTheory Filter Set Topology FHTN14A FHTN14C FHTN13E FHTNSpacetime
+set_option maxHeartbeats 8000000
+abbrev P := FHTN7.PSpace
+
+theorem radial_slice_pos (b c x : ℝ) (h : 0<b^2+c^2) : 0<x^2+b^2+c^2 := by nlinarith [sq_nonneg x]
+
+theorem radial_slice_smooth (b c : ℝ) (h : 0<b^2+c^2) : SmoothR (fun x => Real.sqrt (x^2+b^2+c^2)) := by
+  have hs : SmoothR (fun x : ℝ => x^2+b^2+c^2) := ((contDiff_id.pow 2).add contDiff_const).add contDiff_const
+  exact hs.sqrt (fun x => ne_of_gt (radial_slice_pos b c x h))
+
+theorem phase_slice_first_smooth (p : P) (b c : ℝ) (h : 0<b^2+c^2) : SmoothR (fun x => cartesianPhase p x b c) := by
+  unfold cartesianPhase
+  exact ((((radial_slice_smooth b c h).mul contDiff_const).neg.add (contDiff_id.mul contDiff_const)).add contDiff_const).add contDiff_const
+
+theorem phase_slice_first_derivative (p : P) (b c x : ℝ) (h : 0<b^2+c^2) :
+    deriv (fun u => cartesianPhase p u b c) x =
+      (p.1.2 0-p.2.2 0)-(p.1.1-p.2.1)*x/Real.sqrt (x^2+b^2+c^2) := by
+  rw [(phase_first_derivative p x b c (radial_slice_pos b c x h)).deriv]
+  ring
+
+theorem phase_slice_first_rapid (p : P) (b c : ℝ) (h : 0<b^2+c^2)
+    (χ : ℝ → ℝ) (a : ℝ → ℂ) (hχ : SmoothR χ) (ha : SmoothC a) (hc : HasCompactSupport a)
+    (hχa : ∀ x ∈ tsupport a, χ x=1)
+    (hχg : ∀ x, χ x=1 → (p.1.2 0-p.2.2 0)-(p.1.1-p.2.1)*x/Real.sqrt (x^2+b^2+c^2)≠0) :
+    ∀ n : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ λ : ℝ,
+      |λ|^n*‖oscillatoryIntegral (fun u => cartesianPhase p u b c) λ a‖≤C := by
+  apply rapid_nonstationary _ χ a (phase_slice_first_smooth p b c h) hχ ha hc hχa
+  intro x hx
+  rw [phase_slice_first_derivative p b c x h]
+  exact hχg x hx
+
+-- The exact radial identity is not affected by scaling positive momentum.
+theorem cartesian_phase_scale (p : P) (a b c r : ℝ) (hr : 0<r) :
+    cartesianPhase p (r*a) (r*b) (r*c)=r*cartesianPhase p a b c := by
+  unfold cartesianPhase
+  have hs : Real.sqrt ((r*a)^2+(r*b)^2+(r*c)^2)=r*Real.sqrt (a^2+b^2+c^2) := by
+    rw [show (r*a)^2+(r*b)^2+(r*c)^2=r^2*(a^2+b^2+c^2) by ring,
+      Real.sqrt_mul (sq_nonneg r),Real.sqrt_sq_eq_abs,abs_of_pos hr]
+  rw [hs]
+  ring
+
+end FHTN14F
+
+#print axioms FHTN14A.osc_norm
+#print axioms FHTN14A.osc_derivative
+#print axioms FHTN14A.osc_smooth
+#print axioms FHTN14A.step_smooth
+#print axioms FHTN14A.step_compact
+#print axioms FHTN14A.iterate_smooth
+#print axioms FHTN14A.iterate_compact
+#print axioms FHTN14A.step_apply
+#print axioms FHTN14A.step_add
+#print axioms FHTN14A.step_const_mul
+#print axioms FHTN14A.oscillatory_integrable
+#print axioms FHTN14A.oscillatory_bound
+#print axioms FHTN14A.oscillatory_ibp
+#print axioms FHTN14A.oscillatory_iterate
+#print axioms FHTN14A.oscillatory_all_order_bound
+#print axioms FHTN14B.right_generator_neg
+#print axioms FHTN14B.right_generator_derivative
+#print axioms FHTN14B.right_generator_square
+#print axioms FHTN14B.right_second_coefficient
+#print axioms FHTN14B.second_order_mode_right
+#print axioms FHTN14B.second_order_mode_right_eq
+#print axioms FHTN14B.right_potential_constant
+#print axioms FHTN14B.right_potential_zero
+#print axioms FHTN14B.auxiliary_second_order_right
+#print axioms FHTN14B.selected_second_order_left
+#print axioms FHTN14B.selected_second_order_right
+#print axioms FHTN14B.reference_second_order_left
+#print axioms FHTN14B.reference_second_order_right
+#print axioms FHTN14B.difference_second_order_left
+#print axioms FHTN14B.difference_second_order_right
+#print axioms FHTN14C.step_tsupport
+#print axioms FHTN14C.iterate_tsupport
+#print axioms FHTN14C.iterate_inverse_on_support
+#print axioms FHTN14C.safe_den_pos
+#print axioms FHTN14C.safe_den_smooth
+#print axioms FHTN14C.safe_reciprocal_smooth
+#print axioms FHTN14C.safe_reciprocal_inverse
+#print axioms FHTN14C.all_order_on_support
+#print axioms FHTN14C.rapid_nonstationary
+#print axioms FHTN14C.rapid_family
+#print axioms FHTN14D.velocity_scale
+#print axioms FHTN14D.ray_scale
+#print axioms FHTN14D.flow_pair_zero
+#print axioms FHTN14D.flow_pair_compose
+#print axioms FHTN14D.flow_pair_inverse
+#print axioms FHTN14D.flow_pair_gradient
+#print axioms FHTN14D.flow_pair_stationary_iff
+#print axioms FHTN14D.flow_pair_null_iff
+#print axioms FHTN14D.flow_pair_relation_iff
+#print axioms FHTN14D.flow_pair_reaches_times
+#print axioms FHTN14D.flow_pair_diagonal_if_null
+#print axioms FHTN14D.flow_pair_shift
+#print axioms FHTN14D.flow_pair_winding_iff
+#print axioms FHTN14D.flow_pair_torus_relation_iff
+#print axioms FHTN14E.free_generator_physical
+#print axioms FHTN14E.free_generator_seed_left
+#print axioms FHTN14E.free_generator_seed_right
+#print axioms FHTN14E.free_right_generator_seed
+#print axioms FHTN14E.free_density_left_ode
+#print axioms FHTN14E.free_density_right_ode
+#print axioms FHTN14E.free_density_trace
+#print axioms FHTN14E.free_density_equal_time
+#print axioms FHTN14E.free_continuum_bisolution
+#print axioms FHTN14E.free_discrete_bisolution
+#print axioms FHTN14E.free_second_order_left
+#print axioms FHTN14E.free_second_order_right
+#print axioms FHTN14F.radial_slice_pos
+#print axioms FHTN14F.radial_slice_smooth
+#print axioms FHTN14F.phase_slice_first_smooth
+#print axioms FHTN14F.phase_slice_first_derivative
+#print axioms FHTN14F.phase_slice_first_rapid
+#print axioms FHTN14F.cartesian_phase_scale
