@@ -29461,7 +29461,7 @@ theorem vector_integrating_factor (n : ℕ) (w : ℝ → E) (r : ℝ)
     simpa using (hasDerivAt_pow (n+1) r)
   apply (hp.smul hw.hasDerivAt).congr_deriv
   simp only [smul_add,smul_smul,pow_succ]
-  <;> module
+  module
 
 theorem vector_radial_unique (n : ℕ) (F u v : ℝ → E)
     (hu : Differentiable ℝ u) (hv : Differentiable ℝ v)
@@ -29509,11 +29509,11 @@ theorem monomial_solution_transport (n j : ℕ) (A : E) (r : ℝ) :
   congr 1
   have hden : ((n:ℝ)+(j:ℝ)+1) ≠ 0 := by positivity
   cases j with
-  | zero => simp <;> field_simp [hden]
+  | zero => simp; field_simp [hden]
   | succ j =>
     simp only [Nat.cast_succ,Nat.succ_sub_one]
     rw [pow_succ]
-    field_simp [hden] <;> ring
+    field_simp [hden]; ring
 
 theorem monomial_solution_differentiable (n j : ℕ) (A : E) : Differentiable ℝ (monomialSolution n j A) :=
   fun r => (monomial_solution_derivative n j A r).differentiableAt
@@ -29576,20 +29576,20 @@ theorem generator_square (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
 
 theorem hamiltonian_hermitian (k : Mom) (m : ℝ) : star (hamiltonian k m) = hamiltonian k m := by
   unfold hamiltonian
-  rw [star_add,star_smul,alpha_hermitian,beta_hermitian] <;> simp
+  rw [star_add,star_smul,alpha_hermitian,beta_hermitian]; simp
 
 theorem generator_skew (M : ℝ → ℝ) (t : ℝ) (k : Mom) : star (boundedGen M t k) = -boundedGen M t k := by
   rw [generator_is_hamiltonian,star_smul,hamiltonian_hermitian]
-  simp [Complex.star_def]
+  simp
 
 -- Use the real derivative of the complex-valued coefficient, not a
 -- holomorphic derivative of the real mass function.
 def massRate (M : ℝ → ℝ) (t : ℝ) : Matrix4 :=
-  (-Complex.I) • ((deriv M t:ℂ) • beta)
+  (-Complex.I) • (((deriv M t : ℝ) : ℂ) • beta)
 
 theorem generator_derivative (M : ℝ → ℝ) (t : ℝ) (k : Mom) (hM : DifferentiableAt ℝ M t) :
     HasDerivAt (fun u => boundedGen M u k) (massRate M t) t := by
-  have hc : HasDerivAt (fun u => (M u:ℂ)) (deriv M t:ℂ) t :=
+  have hc : HasDerivAt (fun u => (M u:ℂ)) ((deriv M t : ℝ) : ℂ) t :=
     Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt t hM.hasDerivAt
   have hb := hc.smul_const (beta : Matrix4)
   have ha := (hasDerivAt_const t (alpha (pc 0 k) (pc 1 k) (pc 2 k))).add hb
@@ -29608,7 +29608,7 @@ theorem second_order_coefficient (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
   unfold squaredPotential
   push_cast
   simp only [neg_add,add_smul,neg_smul,sub_eq_add_neg]
-  <;> abel
+  abel
 
 theorem second_order_mode_left (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4)
     (hM : Differentiable ℝ M) (ha : ∀ t, HasDerivAt a (boundedGen M t k*a t) t) (t : ℝ) :
@@ -29618,7 +29618,6 @@ theorem second_order_mode_left (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4)
   have hd := (generator_derivative M t k (hM t)).mul (ha t)
   apply hd.congr_deriv
   rw [← second_order_coefficient,add_mul,mul_assoc]
-  abel
 
 theorem second_order_mode_left_eq (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4)
     (hM : Differentiable ℝ M) (ha : ∀ t, HasDerivAt a (boundedGen M t k*a t) t) (t : ℝ) :
@@ -29635,7 +29634,7 @@ theorem auxiliary_second_order_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralC
 
 theorem potential_constant_mass (m : ℝ) (t : ℝ) :
     squaredPotential (fun _ => m) t = (-((m^2:ℝ):ℂ)) • (1:Matrix4) := by
-  simp [squaredPotential,massRate,deriv_const,neg_smul]
+  simp [squaredPotential,massRate,neg_smul]
 
 theorem potential_zero_mass (t : ℝ) : squaredPotential (fun _ => 0) t = 0 := by
   rw [potential_constant_mass]
@@ -29693,14 +29692,14 @@ theorem ray_at_null (x : Ev) (k : Mom) (hk : k ≠ 0) (r : ℝ) :
   · exact (radial_sq_eq k).symm
   · intro j
     simp only [rayAt,velocity]
-    field_simp [hn] <;> ring
+    field_simp [hn]; ring
 
 theorem null_ray_parametrization (x y : Ev) (k : Mom) (hk : k ≠ 0) :
     nullRay x y ‖k‖ (fun j => pc j k) ↔ y = rayAt x k (y.1-x.1) := by
   constructor
   · intro h
     apply Prod.ext
-    · simp [rayAt] <;> ring
+    · simp [rayAt]
     · funext j
       have he := h.2 j
       have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
@@ -29744,14 +29743,24 @@ theorem off_ray_nonstationary (p : P) (k : Mom) (hk : k ≠ 0)
   by_contra! he
   exact h ((phase_gradient_zero_iff p k hk).mp he)
 
+set_option maxHeartbeats 32000000 in
 theorem phase_gradient_continuousAt (p : P) (k : Mom) (hk : k ≠ 0) (j : Fin 3) :
     ContinuousAt (fun q : P × Mom => phaseGradient q.1 q.2 j) (p,k) := by
   have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
   have hnum : Continuous (fun q : P × Mom => pc j q.2) := (pc j).continuous.comp continuous_snd
   have hden : Continuous (fun q : P × Mom => ‖q.2‖) := continuous_snd.norm
-  have hv := hnum.continuousAt.div hden.continuousAt hn
-  have hs : Continuous (fun q : P × Mom => q.1.1.2 j-q.1.2.2 j) := by fun_prop
-  have ht : Continuous (fun q : P × Mom => q.1.1.1-q.1.2.1) := by fun_prop
+  have hv : ContinuousAt (fun q : P × Mom => pc j q.2 / ‖q.2‖) (p,k) :=
+    hnum.continuousAt.div hden.continuousAt hn
+  have hl : Continuous (fun q : P × Mom => q.1.1.2 j) :=
+    (continuous_apply j).comp (continuous_snd.comp (continuous_fst.comp continuous_fst))
+  have hr : Continuous (fun q : P × Mom => q.1.2.2 j) :=
+    (continuous_apply j).comp (continuous_snd.comp (continuous_snd.comp continuous_fst))
+  have hs : Continuous (fun q : P × Mom => q.1.1.2 j-q.1.2.2 j) := hl.sub hr
+  have ht₁ : Continuous (fun q : P × Mom => q.1.1.1) :=
+    continuous_fst.comp (continuous_fst.comp continuous_fst)
+  have ht₂ : Continuous (fun q : P × Mom => q.1.2.1) :=
+    continuous_fst.comp (continuous_snd.comp continuous_fst)
+  have ht : Continuous (fun q : P × Mom => q.1.1.1-q.1.2.1) := ht₁.sub ht₂
   exact hs.continuousAt.sub (ht.continuousAt.mul hv)
 
 -- Quantitative local lower bound on a nonzero derivative component.
@@ -29782,7 +29791,7 @@ theorem phase_linear_cartesian (p : P) (k : Mom) :
   rw [he]
   have hπ : Real.pi ≠ 0 := ne_of_gt Real.pi_pos
   field_simp [hπ]
-  <;> ring
+  ring
 
 theorem radial_first_derivative (a b c : ℝ) (h : 0 < a^2+b^2+c^2) :
     HasDerivAt (fun u : ℝ => Real.sqrt (u^2+b^2+c^2)) (a/Real.sqrt (a^2+b^2+c^2)) a := by
@@ -29792,7 +29801,6 @@ theorem radial_first_derivative (a b c : ℝ) (h : 0 < a^2+b^2+c^2) :
   apply hd.congr_deriv
   have hn : Real.sqrt (a^2+b^2+c^2) ≠ 0 := ne_of_gt (Real.sqrt_pos.2 h)
   field_simp [hn]
-  <;> ring
 
 theorem phase_first_derivative (p : P) (a b c : ℝ) (h : 0 < a^2+b^2+c^2) :
     HasDerivAt (fun u => cartesianPhase p u b c)
@@ -29840,9 +29848,9 @@ theorem physical_phase_derivatives (p : P) (k : Mom) (hk : k ≠ 0) :
   have he := FHTNState.radius_eq_norm k
   change Real.sqrt ((pc 0 k)^2+(pc 1 k)^2+(pc 2 k)^2)=‖k‖ at he
   refine ⟨?_,?_,?_⟩
-  · rw [(phase_first_derivative p _ _ _ hs).deriv,he] <;> rfl
-  · rw [(phase_second_derivative p _ _ _ hs).deriv,he] <;> rfl
-  · rw [(phase_third_derivative p _ _ _ hs).deriv,he] <;> rfl
+  · rw [(phase_first_derivative p _ _ _ hs).deriv,he]; rfl
+  · rw [(phase_second_derivative p _ _ _ hs).deriv,he]; rfl
+  · rw [(phase_third_derivative p _ _ _ hs).deriv,he]; rfl
 
 theorem actual_phase_stationary_iff (p : P) (k : Mom) (hk : k ≠ 0) :
     (deriv (fun u => cartesianPhase p u (pc 1 k) (pc 2 k)) (pc 0 k) = 0 ∧
