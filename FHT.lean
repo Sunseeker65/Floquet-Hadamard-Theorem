@@ -29587,20 +29587,19 @@ theorem generator_skew (M : ℝ → ℝ) (t : ℝ) (k : Mom) : star (boundedGen 
 def massRate (M : ℝ → ℝ) (t : ℝ) : Matrix4 :=
   (-Complex.I) • (((deriv M t : ℝ) : ℂ) • beta)
 
+set_option backward.isDefEq.respectTransparency false in
 theorem generator_derivative (M : ℝ → ℝ) (t : ℝ) (k : Mom) (hM : DifferentiableAt ℝ M t) :
     HasDerivAt (fun u => boundedGen M u k) (massRate M t) t := by
   have hc : HasDerivAt (fun u => (M u:ℂ)) ((deriv M t : ℝ) : ℂ) t :=
     Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt t hM.hasDerivAt
-  have hb : HasDerivAt (fun u : ℝ => (M u : ℂ) • (beta : Matrix4))
-      (((deriv M t : ℝ) : ℂ) • (beta : Matrix4)) t := hc.smul_const _
-  have ha : HasDerivAt (fun u : ℝ => (alpha (pc 0 k) (pc 1 k) (pc 2 k) : Matrix4) + (M u : ℂ) • beta)
-      (((deriv M t : ℝ) : ℂ) • (beta : Matrix4)) t := by
-    simpa only [zero_add] using
-      ((hasDerivAt_const t (alpha (pc 0 k) (pc 1 k) (pc 2 k) : Matrix4)).add hb)
+  have hb := hc.smul_const (beta : Matrix4)
+  have hd := (hb.const_add (alpha (pc 0 k) (pc 1 k) (pc 2 k) : Matrix4)).const_smul (-Complex.I)
   change HasDerivAt (fun u : ℝ => (-Complex.I) •
     ((alpha (pc 0 k) (pc 1 k) (pc 2 k) : Matrix4) + (M u : ℂ) • beta))
       ((-Complex.I) • (((deriv M t : ℝ) : ℂ) • (beta : Matrix4))) t
-  exact ha.const_smul (-Complex.I)
+  first
+  | exact hd
+  | convert hd using 1
 
 -- Physical potential of the squared time evolution, without the spatial
 -- energy term. It depends on both M and its real time derivative.
