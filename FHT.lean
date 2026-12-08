@@ -29591,10 +29591,16 @@ theorem generator_derivative (M : ℝ → ℝ) (t : ℝ) (k : Mom) (hM : Differe
     HasDerivAt (fun u => boundedGen M u k) (massRate M t) t := by
   have hc : HasDerivAt (fun u => (M u:ℂ)) ((deriv M t : ℝ) : ℂ) t :=
     Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt t hM.hasDerivAt
-  have hb := hc.smul_const (beta : Matrix4)
-  have ha := (hasDerivAt_const t (alpha (pc 0 k) (pc 1 k) (pc 2 k))).add hb
-  have h := ha.const_smul (-Complex.I)
-  simpa only [zero_add,massRate,boundedGen,FHTNState.generator] using h
+  have hb : HasDerivAt (fun u : ℝ => (M u : ℂ) • (beta : Matrix4))
+      (((deriv M t : ℝ) : ℂ) • (beta : Matrix4)) t := hc.smul_const _
+  have ha : HasDerivAt (fun u : ℝ => (alpha (pc 0 k) (pc 1 k) (pc 2 k) : Matrix4) + (M u : ℂ) • beta)
+      (((deriv M t : ℝ) : ℂ) • (beta : Matrix4)) t := by
+    simpa only [zero_add] using
+      ((hasDerivAt_const t (alpha (pc 0 k) (pc 1 k) (pc 2 k) : Matrix4)).add hb)
+  change HasDerivAt (fun u : ℝ => (-Complex.I) •
+    ((alpha (pc 0 k) (pc 1 k) (pc 2 k) : Matrix4) + (M u : ℂ) • beta))
+      ((-Complex.I) • (((deriv M t : ℝ) : ℂ) • (beta : Matrix4))) t
+  exact ha.const_smul (-Complex.I)
 
 -- Physical potential of the squared time evolution, without the spatial
 -- energy term. It depends on both M and its real time derivative.
@@ -29774,7 +29780,7 @@ theorem off_ray_uniform_gradient (p : P) (k : Mom) (hk : k ≠ 0)
   have hc := (phase_gradient_continuousAt p k hk j).abs
   refine ⟨j,δ,hd,?_⟩
   have hh : δ < |phaseGradient p k j| := by dsimp [δ]; linarith [abs_pos.mpr hj]
-  exact hc.eventually (gt_mem_nhds hh)
+  exact hc.eventually (lt_mem_nhds hh)
 
 -- The actual Cartesian one-coordinate restriction of the phase.
 def cartesianPhase (p : P) (a b c : ℝ) : ℝ :=
