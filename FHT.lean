@@ -29129,3 +29129,953 @@ end FHTN12H
 #print axioms FHTN12H.free_continuum_regular_off_shell
 #print axioms FHTN12H.free_continuum_matrix_upper
 #print axioms FHTN12H.free_continuum_matrix_future_null
+
+
+/-! N13A. Actual continuum wavefront transfer and local auxiliary upper
+    inclusion. The reference equality is NOT used as a hypothesis of the
+    transfer proof; the smooth difference is the actual unregularized kernel. -/
+namespace FHTN13A
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN12E FHTN12G FHTN12H FHTN3Wavefront FHTN2Microlocal FHTLCompletion FHTLSeries FHTN7
+open scoped Matrix.Norms.L2Operator FourierTransform BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+def continuumKernel (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) (q : C) : ℂ :=
+  (chartFactor e : ℝ) • FHTNKernel.physicalDifference G i j (e.symm q)
+
+theorem continuum_kernel_smooth (e : P ≃L[ℝ] C) (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (continuumKernel G e i j) := by
+  have hc : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun _ : C => (chartFactor e : ℝ)) := contDiff_const
+  have hk := (FHTNKernel.physicalDifference_smooth G hM hT hp i j).comp e.symm.toContinuousLinearMap.contDiff
+  exact hc.smul hk
+
+theorem continuum_coordinate_difference (e : P ≃L[ℝ] C) (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (i j : FHTNKernel.S) (f : SchwartzMap C ℂ) :
+    coordinateEntry e (FHTN4Position.chosenPosition G) i j f -
+      coordinateEntry e (FHTN4Position.referencePosition G) i j f = ∫ q, f q * continuumKernel G e i j q := by
+  change (coordinateEntry e (FHTN4Position.chosenPosition G) i j -
+    coordinateEntry e (FHTN4Position.referencePosition G) i j) f = _
+  rw [← FHTN12A.coordinate_entry_sub, ← FHTN4Position.position_difference G, coordinate_entry_apply,
+    FHTN7Closure.unregularized_entry G hM hT hp, FHTN3RegularDifference.physical_difference_distribution_apply]
+  let a : C → ℂ := fun q => f q * FHTNKernel.physicalDifference G i j (e.symm q)
+  have ha : Continuous a := f.continuous.mul ((FHTNKernel.physicalDifference_smooth G hM hT hp i j).continuous.comp e.symm.continuous)
+  calc
+    _ = ∫ p, a (e p) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall fun p => by simp [a,pull_test_apply]
+    _ = (chartFactor e : ℝ) • ∫ q, a q := chart_integral e a ha
+    _ = _ := by
+      rw [← integral_smul]
+      apply integral_congr_ae
+      exact Eventually.of_forall fun q => by simp only [a,continuumKernel,Complex.real_smul]; ring
+
+theorem continuum_smooth_difference (e : P ≃L[ℝ] C) (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
+    SmoothDifference (coordinateEntry e (FHTN4Position.chosenPosition G) i j)
+      (coordinateEntry e (FHTN4Position.referencePosition G) i j) (continuumKernel G e i j) := by
+  intro f _
+  exact continuum_coordinate_difference G e hM hT hp i j f
+
+theorem continuum_entry_wavefront_transfer (e : P ≃L[ℝ] C) (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (i j : FHTNKernel.S) :
+    wavefront (coordinateEntry e (FHTN4Position.chosenPosition G) i j) =
+      wavefront (coordinateEntry e (FHTN4Position.referencePosition G) i j) :=
+  wavefront_smooth_transfer _ _ _ (continuum_kernel_smooth G e hM hT hp i j)
+    (continuum_smooth_difference G e hM hT hp i j)
+
+theorem continuum_matrix_wavefront_transfer (e : P ≃L[ℝ] C) (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) :
+    matrixWavefront e (FHTN4Position.chosenPosition G) = matrixWavefront e (FHTN4Position.referencePosition G) := by
+  ext p
+  constructor
+  · rintro ⟨i,j,h⟩
+    exact ⟨i,j,by rw [← continuum_entry_wavefront_transfer G e hM hT hp i j]; exact h⟩
+  · rintro ⟨i,j,h⟩
+    exact ⟨i,j,by rw [continuum_entry_wavefront_transfer G e hM hT hp i j]; exact h⟩
+
+theorem continuum_regular_transfer (e : P ≃L[ℝ] C) (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (i j : FHTNKernel.S) (x ξ : C) :
+    RegularAt (coordinateEntry e (FHTN4Position.chosenPosition G) i j) x ξ ↔
+      RegularAt (coordinateEntry e (FHTN4Position.referencePosition G) i j) x ξ :=
+  regularAt_smooth_transfer _ _ _ (continuum_kernel_smooth G e hM hT hp i j)
+    (continuum_smooth_difference G e hM hT hp i j) x ξ
+
+theorem auxiliary_free_continuum_amplitude (hτ : 0 < τ) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (hχ : Function.support χ.value ⊆ e.symm ⁻¹' InitialStrip τ) (ξ : C) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e (auxiliaryContinuum G) i j) χ ξ =
+      amplitude (coordinateEntry e freeContinuum i j) χ ξ := by
+  rw [amplitude,amplitude,coordinate_entry_apply,coordinate_entry_apply,
+    auxiliary_free_continuum_local G hτ _ (localized_support_pull e χ ξ _ hχ)]
+
+theorem auxiliary_reference_continuum_amplitude (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (hχ : Function.support χ.value ⊆ e.symm ⁻¹' MatchingStrip τ) (ξ : C) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e (auxiliaryContinuum G) i j) χ ξ =
+      amplitude (coordinateEntry e (FHTN4Position.referencePosition G) i j) χ ξ := by
+  rw [amplitude,amplitude,coordinate_entry_apply,coordinate_entry_apply,
+    auxiliary_reference_continuum_local G _ (localized_support_pull e χ ξ _ hχ)]
+
+theorem auxiliary_continuum_rapid_initial (hτ : 0 < τ) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (hχ : Function.support χ.value ⊆ e.symm ⁻¹' InitialStrip τ) (i j : FHTNKernel.S)
+    (Γ : Set C) (A : ℝ) (hA : 1 ≤ A)
+    (hsep : ∀ q ∈ Γ, ∀ k : FHTN12B.V, ‖q‖ ≤ A*‖q-shellVector e k‖ ∧ ‖k‖ ≤ A*‖q-shellVector e k‖) :
+    RapidOn Γ (amplitude (coordinateEntry e (auxiliaryContinuum G) i j) χ) := by
+  rw [show amplitude (coordinateEntry e (auxiliaryContinuum G) i j) χ = amplitude (coordinateEntry e freeContinuum i j) χ from
+    funext (fun ξ => auxiliary_free_continuum_amplitude G hτ e χ hχ ξ i j)]
+  exact free_continuum_rapid_separated e χ i j Γ A hA hsep
+
+theorem auxiliary_continuum_regular_initial (hτ : 0 < τ) (e : P ≃L[ℝ] C) (x ξ : C)
+    (hx : e.symm x ∈ InitialStrip τ) (hξ : ξ ≠ 0) (hoff : ξ ∉ shellCone e) (i j : FHTNKernel.S) :
+    RegularAt (coordinateEntry e (auxiliaryContinuum G) i j) x ξ := by
+  have ho : IsOpen (e.symm ⁻¹' InitialStrip τ) := (initial_strip_open τ).preimage e.symm.continuous
+  obtain ⟨r,hr,hrsub⟩ := Metric.isOpen_iff.mp ho x hx
+  obtain ⟨χ,hχ,hsupp⟩ := cutoff_in_ball x r hr
+  obtain ⟨d,hd,hmem⟩ := separated_cone_contains e ξ hξ ((shell_gap_pos_iff e ξ).2 hoff)
+  exact ⟨χ,hχ,separatedCone e d,separated_cone_open e d,hmem,
+    auxiliary_continuum_rapid_initial G hτ e χ (hsupp.trans hrsub) i j _ _ (separation_constant_one e d)
+      (fun q hq k => separated_shell_quantitative e d hd q hq k)⟩
+
+theorem auxiliary_continuum_initial_upper (hτ : 0 < τ) (e : P ≃L[ℝ] C) (p : C × C)
+    (hx : e.symm p.1 ∈ InitialStrip τ) (hp : p ∈ matrixWavefront e (auxiliaryContinuum G)) :
+    p.2 ∈ shellCone e := by
+  obtain ⟨i,j,hij⟩ := hp
+  by_contra hn
+  exact hij.2 (auxiliary_continuum_regular_initial G hτ e p.1 p.2 hx hij.1 hn i j)
+
+theorem auxiliary_continuum_initial_future_null (hτ : 0 < τ) (e : P ≃L[ℝ] C) (p : C × C)
+    (hx : e.symm p.1 ∈ InitialStrip τ) (hp : p ∈ matrixWavefront e (auxiliaryContinuum G)) :
+    futureNull (energyRead e p.2) (fun j => spatialRead e j p.2) := by
+  have h := auxiliary_continuum_initial_upper G hτ e p hx hp
+  exact ⟨shell_positive_energy e p.2 (matrix_wavefront_nonzero e _ p hp) h,shell_null_covector e p.2 h⟩
+
+end FHTN13A
+
+/-! N13B. EBP AX49 transfer, with explicit distinction between nonvanishing
+    and normalized cutoffs. No equivalence of these two definitions is assumed.
+    Exact multiplication on the actual Schwartz dual is used. -/
+namespace FHTN13B
+open MeasureTheory Filter Set Topology FHTN3Wavefront FHTN2Microlocal FHTN12A
+open scoped FourierTransform
+set_option maxHeartbeats 8000000
+abbrev C := FHTN12A.E
+
+def multiplyDistribution (g : C → ℂ) (W : TemperedDistribution C ℂ) : TemperedDistribution C ℂ :=
+  TemperedDistribution.smulLeftCLM ℂ g W
+
+theorem multiply_distribution_eval (g : C → ℂ) (W : TemperedDistribution C ℂ) (f : SchwartzMap C ℂ) :
+    multiplyDistribution g W f = W (SchwartzMap.smulLeftCLM ℂ g f) :=
+  TemperedDistribution.smulLeftCLM_apply_apply _ _ _
+
+def multiplyCutoff (g : C → ℂ) (hg : Function.HasTemperateGrowth g) (χ : Cutoff C) : Cutoff C :=
+  ⟨fun x => g x * χ.value x, hg.1.mul χ.smooth, χ.compact.mul_left⟩
+
+theorem multiply_cutoff_apply (g : C → ℂ) (hg : Function.HasTemperateGrowth g) (χ : Cutoff C) (x : C) :
+    (multiplyCutoff g hg χ).value x = g x * χ.value x := rfl
+
+theorem multiply_localized_test (g : C → ℂ) (hg : Function.HasTemperateGrowth g) (χ : Cutoff C) (ξ : C) :
+    SchwartzMap.smulLeftCLM ℂ g (localizedTest χ ξ) = localizedTest (multiplyCutoff g hg χ) ξ := by
+  ext x
+  rw [SchwartzMap.smulLeftCLM_apply_apply hg,localized_test_apply,localized_test_apply,multiply_cutoff_apply,smul_eq_mul]
+  ring
+
+theorem multiply_amplitude (g : C → ℂ) (hg : Function.HasTemperateGrowth g) (W : TemperedDistribution C ℂ)
+    (χ : Cutoff C) (ξ : C) : amplitude (multiplyDistribution g W) χ ξ = amplitude W (multiplyCutoff g hg χ) ξ := by
+  unfold amplitude
+  rw [multiply_distribution_eval,multiply_localized_test g hg]
+
+theorem multiply_distribution_inverse (g h : C → ℂ) (hg : Function.HasTemperateGrowth g)
+    (hh : Function.HasTemperateGrowth h) (hinv : ∀ x, g x*h x=1) (W : TemperedDistribution C ℂ) :
+    multiplyDistribution h (multiplyDistribution g W)=W := by
+  unfold multiplyDistribution
+  rw [TemperedDistribution.smulLeftCLM_smulLeftCLM_apply hg hh]
+  have he : g*h=(fun _ : C => (1:ℂ)) := funext hinv
+  rw [he,TemperedDistribution.smulLeftCLM_const,one_smul]
+
+theorem multiply_distribution_injective (g h : C → ℂ) (hg : Function.HasTemperateGrowth g)
+    (hh : Function.HasTemperateGrowth h) (hinv : ∀ x, g x*h x=1) : Function.Injective (multiplyDistribution g) := by
+  intro W V he
+  have hc := congrArg (multiplyDistribution h) he
+  rwa [multiply_distribution_inverse g h hg hh hinv,multiply_distribution_inverse g h hg hh hinv] at hc
+
+-- EBP's nonzero-cutoff convention, with the FHT modulation and decay.
+def NonzeroRegular (W : TemperedDistribution C ℂ) (x ξ : C) : Prop :=
+  ∃ χ : Cutoff C, χ.value x ≠ 0 ∧ ∃ Γ : Set C, IsOpenCone Γ ∧ ξ ∈ Γ ∧ RapidOn Γ (amplitude W χ)
+
+def nonzeroWavefront (W : TemperedDistribution C ℂ) : Set (C × C) :=
+  {p | p.2 ≠ 0 ∧ ¬ NonzeroRegular W p.1 p.2}
+
+theorem normalized_implies_nonzero (W : TemperedDistribution C ℂ) (x ξ : C) (h : RegularAt W x ξ) :
+    NonzeroRegular W x ξ := by
+  obtain ⟨χ,hχ,Γ,hΓ,hξ,hR⟩ := h
+  have hx : χ.value x = 1 := mem_of_mem_nhds hχ
+  exact ⟨χ,by rw [hx]; exact one_ne_zero,Γ,hΓ,hξ,hR⟩
+
+theorem nonzero_wavefront_subset (W : TemperedDistribution C ℂ) : nonzeroWavefront W ⊆ wavefront W := by
+  intro p hp
+  exact ⟨hp.1,fun h => hp.2 (normalized_implies_nonzero W p.1 p.2 h)⟩
+
+theorem nonzero_regular_multiplier_forward (g : C → ℂ) (hg : Function.HasTemperateGrowth g)
+    (W : TemperedDistribution C ℂ) (x ξ : C) (hx : g x ≠ 0)
+    (h : NonzeroRegular (multiplyDistribution g W) x ξ) : NonzeroRegular W x ξ := by
+  obtain ⟨χ,hχ,Γ,hΓ,hξ,hR⟩ := h
+  refine ⟨multiplyCutoff g hg χ,mul_ne_zero hx hχ,Γ,hΓ,hξ,?_⟩
+  have he : amplitude (multiplyDistribution g W) χ = amplitude W (multiplyCutoff g hg χ) :=
+    funext (multiply_amplitude g hg W χ)
+  rwa [he] at hR
+
+theorem nonzero_regular_multiplier_iff (g h : C → ℂ) (hg : Function.HasTemperateGrowth g)
+    (hh : Function.HasTemperateGrowth h) (hinv : ∀ x, g x*h x=1)
+    (W : TemperedDistribution C ℂ) (x ξ : C) :
+    NonzeroRegular (multiplyDistribution g W) x ξ ↔ NonzeroRegular W x ξ := by
+  have hxg : g x ≠ 0 := by intro hz; have he := hinv x; rw [hz,zero_mul] at he; exact zero_ne_one he
+  have hxh : h x ≠ 0 := by intro hz; have he := hinv x; rw [hz,mul_zero] at he; exact zero_ne_one he
+  constructor
+  · exact nonzero_regular_multiplier_forward g hg W x ξ hxg
+  · intro hr
+    apply nonzero_regular_multiplier_forward h hh (multiplyDistribution g W) x ξ hxh
+    rw [multiply_distribution_inverse g h hg hh hinv]
+    exact hr
+
+theorem nonzero_wavefront_multiplier (g h : C → ℂ) (hg : Function.HasTemperateGrowth g)
+    (hh : Function.HasTemperateGrowth h) (hinv : ∀ x, g x*h x=1) (W : TemperedDistribution C ℂ) :
+    nonzeroWavefront (multiplyDistribution g W) = nonzeroWavefront W := by
+  ext p
+  change (p.2 ≠ 0 ∧ ¬ NonzeroRegular (multiplyDistribution g W) p.1 p.2) ↔
+    (p.2 ≠ 0 ∧ ¬ NonzeroRegular W p.1 p.2)
+  rw [nonzero_regular_multiplier_iff g h hg hh hinv W]
+
+-- Actual normalized-cutoff theorem for a multiplier equal to one locally.
+-- Removing that restriction requires the cutoff-change convolution estimate.
+theorem normalized_regular_multiplier_forward (g : C → ℂ) (hg : Function.HasTemperateGrowth g)
+    (W : TemperedDistribution C ℂ) (x ξ : C) (hx : ∀ᶠ y in 𝓝 x, g y = 1)
+    (h : RegularAt (multiplyDistribution g W) x ξ) : RegularAt W x ξ := by
+  obtain ⟨χ,hχ,Γ,hΓ,hξ,hR⟩ := h
+  refine ⟨multiplyCutoff g hg χ,?_,Γ,hΓ,hξ,?_⟩
+  · filter_upwards [hx,hχ] with y hy hz
+    rw [multiply_cutoff_apply,hy,hz,one_mul]
+  · have he : amplitude (multiplyDistribution g W) χ = amplitude W (multiplyCutoff g hg χ) :=
+      funext (multiply_amplitude g hg W χ)
+    rwa [he] at hR
+
+theorem normalized_regular_multiplier_iff (g h : C → ℂ) (hg : Function.HasTemperateGrowth g)
+    (hh : Function.HasTemperateGrowth h) (hinv : ∀ x, g x*h x=1)
+    (W : TemperedDistribution C ℂ) (x ξ : C) (hx : ∀ᶠ y in 𝓝 x, g y = 1) :
+    RegularAt (multiplyDistribution g W) x ξ ↔ RegularAt W x ξ := by
+  have hxh : ∀ᶠ y in 𝓝 x, h y = 1 := by
+    filter_upwards [hx] with y hy
+    have he := hinv y
+    rwa [hy,one_mul] at he
+  constructor
+  · exact normalized_regular_multiplier_forward g hg W x ξ hx
+  · intro hr
+    apply normalized_regular_multiplier_forward h hh (multiplyDistribution g W) x ξ hxh
+    rw [multiply_distribution_inverse g h hg hh hinv]
+    exact hr
+
+end FHTN13B
+
+/-! N13C. EBP AX49 radial transport, retained without a new axiom.
+    The following scalar proofs are direct transfers from the supplied EBP source. -/
+namespace FHTN13C
+open scoped BigOperators
+set_option maxHeartbeats 8000000
+theorem radial_integrating_factor (n : ℕ) (w : ℝ → ℝ) (r : ℝ)
+    (hw : DifferentiableAt ℝ w r) :
+    HasDerivAt (fun s => s^(n+1)*w s)
+      (r^n*(r*deriv w r+(n+1:ℕ)*w r)) r := by
+  have hp : HasDerivAt (fun s : ℝ => s^(n+1)) ((n+1:ℕ)*r^n) r := by
+    simpa using (hasDerivAt_pow (n+1) r)
+  apply (hp.mul hw.hasDerivAt).congr_deriv
+  rw [pow_succ]
+  ring
+
+theorem radial_transport_unique (n : ℕ) (F u v : ℝ → ℝ)
+    (hu : Differentiable ℝ u) (hv : Differentiable ℝ v)
+    (he : ∀ r, r*deriv u r+(n+1:ℕ)*u r=F r)
+    (hf : ∀ r, r*deriv v r+(n+1:ℕ)*v r=F r) : u=v := by
+  have hd (r : ℝ) : HasDerivAt (fun s => s^(n+1)*u s-s^(n+1)*v s) 0 r := by
+    have h := (radial_integrating_factor n u r (hu r)).sub
+      (radial_integrating_factor n v r (hv r))
+    rw [he r,hf r,sub_self] at h
+    exact h
+  funext r
+  have h := is_const_of_deriv_eq_zero (fun s => (hd s).differentiableAt) (fun s => (hd s).deriv) r 0
+  have hzero : (0:ℝ)^(n+1)=0 := by simp
+  rw [hzero,zero_mul,zero_mul,sub_self] at h
+  by_cases hr : r=0
+  · subst r
+    have h1 := he 0
+    have h2 := hf 0
+    have hn : (0:ℝ)<(n+1:ℕ) := by positivity
+    simp only [zero_mul,zero_add] at h1 h2
+    exact mul_left_cancel₀ (ne_of_gt hn) (h1.trans h2.symm)
+  · have hh : r^(n+1)*(u r-v r)=0 := by
+      rw [mul_sub]
+      exact h
+    exact sub_eq_zero.mp ((mul_eq_zero.mp hh).resolve_left (pow_ne_zero _ hr))
+
+/-- Normalization by the pole coefficient U removes the geometric
+expansion term from the radial Hadamard transport equation. -/
+theorem hadamard_transport_normalize (n : ℕ) (r U Up w wp B S : ℝ)
+    (hU : 2*r*Up+(B-4)*U=0)
+    (hV : 2*r*(Up*w+U*wp)+(B+2*(n:ℝ)-2)*(U*w)=S) :
+    2*U*(r*wp+(n+1:ℕ)*w)=S := by
+  push_cast
+  calc
+    _ = (2*r*(Up*w+U*wp)+(B+2*(n:ℝ)-2)*(U*w)) - w*(2*r*Up+(B-4)*U) := by ring
+    _ = S := by rw [hU,hV,mul_zero,sub_zero]
+
+theorem hadamard_transport_coincidence (n : ℕ) (V Vp S : ℝ)
+    (h : 2*0*Vp+(4+2*(n:ℝ)-2)*V=S) :
+    V=S/(2*((n:ℝ)+1)) := by
+  have hn : (2*((n:ℝ)+1))≠0 := by positivity
+  apply (eq_div_iff hn).2
+  nlinarith
+
+/-- First logarithmic transport coefficient at coincidence; the differential
+input P U must itself be calculated from the geometric pole coefficient. -/
+theorem v0_from_transport (V Vp PU : ℝ)
+    (h : 2*0*Vp+(4+2*(0:ℝ)-2)*V= -PU) : V= -PU/2 := by
+  linarith
+
+/-- Second logarithmic coefficient; this exposes rather than assumes the
+missing covariant derivative P v0. -/
+theorem v1_from_transport (V Vp PV0 : ℝ)
+    (h : 2*0*Vp+(4+2*(1:ℝ)-2)*V= -PV0) : V= -PV0/4 := by
+  linarith
+
+
+-- The same integrating factor works for a real normed vector space,
+-- including complex four-spinor matrices viewed as a real space.
+section VectorTransport
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+theorem vector_integrating_factor (n : ℕ) (w : ℝ → E) (r : ℝ)
+    (hw : DifferentiableAt ℝ w r) :
+    HasDerivAt (fun s => s^(n+1) • w s)
+      (r^n • (r • deriv w r + ((n:ℝ)+1) • w r)) r := by
+  have hp : HasDerivAt (fun s : ℝ => s^(n+1)) (((n:ℝ)+1)*r^n) r := by
+    simpa using (hasDerivAt_pow (n+1) r)
+  apply (hp.smul hw.hasDerivAt).congr_deriv
+  simp only [smul_add,smul_smul,pow_succ]
+  <;> module
+
+theorem vector_radial_unique (n : ℕ) (F u v : ℝ → E)
+    (hu : Differentiable ℝ u) (hv : Differentiable ℝ v)
+    (he : ∀ r, r • deriv u r + ((n:ℝ)+1) • u r = F r)
+    (hf : ∀ r, r • deriv v r + ((n:ℝ)+1) • v r = F r) : u = v := by
+  have hd (r : ℝ) : HasDerivAt (fun s => s^(n+1) • u s - s^(n+1) • v s) 0 r := by
+    have h := (vector_integrating_factor n u r (hu r)).sub (vector_integrating_factor n v r (hv r))
+    rw [he r,hf r,sub_self] at h
+    exact h
+  funext r
+  have h := is_const_of_deriv_eq_zero (fun s => (hd s).differentiableAt) (fun s => (hd s).deriv) r 0
+  have hz : (0:ℝ)^(n+1)=0 := by simp
+  rw [hz,zero_smul,zero_smul,sub_self] at h
+  by_cases hr : r=0
+  · subst r
+    have h₁ := he 0
+    have h₂ := hf 0
+    simp only [zero_smul,zero_add] at h₁ h₂
+    have hn : ((n:ℝ)+1) ≠ 0 := by positivity
+    have hh : ((n:ℝ)+1) • (u 0-v 0)=0 := by rw [smul_sub,h₁,h₂,sub_self]
+    exact sub_eq_zero.mp ((smul_eq_zero.mp hh).resolve_left hn)
+  · have hh : r^(n+1) • (u r-v r)=0 := by rw [smul_sub]; exact h
+    exact sub_eq_zero.mp ((smul_eq_zero.mp hh).resolve_left (pow_ne_zero _ hr))
+
+theorem vector_radial_coincidence (n : ℕ) (F u : ℝ → E)
+    (h : ∀ r, r • deriv u r + ((n:ℝ)+1) • u r = F r) :
+    u 0 = (((n:ℝ)+1)⁻¹) • F 0 := by
+  have hh := h 0
+  simp only [zero_smul,zero_add] at hh
+  rw [← hh,smul_smul,inv_mul_cancel₀ (by positivity : ((n:ℝ)+1) ≠ 0),one_smul]
+
+-- Construct and check the unique regular solution for a monomial source.
+def monomialSolution (n j : ℕ) (A : E) (r : ℝ) : E :=
+  (r^j / ((n:ℝ)+(j:ℝ)+1)) • A
+
+theorem monomial_solution_derivative (n j : ℕ) (A : E) (r : ℝ) :
+    HasDerivAt (monomialSolution n j A)
+      (((j:ℝ)*r^(j-1)/((n:ℝ)+(j:ℝ)+1)) • A) r := by
+  unfold monomialSolution
+  exact ((hasDerivAt_pow j r).div_const ((n:ℝ)+(j:ℝ)+1)).smul_const A
+
+theorem monomial_solution_transport (n j : ℕ) (A : E) (r : ℝ) :
+    r • deriv (monomialSolution n j A) r + ((n:ℝ)+1) • monomialSolution n j A r = r^j • A := by
+  rw [(monomial_solution_derivative n j A r).deriv,monomialSolution,smul_smul,smul_smul,← add_smul]
+  congr 1
+  have hden : ((n:ℝ)+(j:ℝ)+1) ≠ 0 := by positivity
+  cases j with
+  | zero => simp <;> field_simp [hden]
+  | succ j =>
+    simp only [Nat.cast_succ,Nat.succ_sub_one]
+    rw [pow_succ]
+    field_simp [hden] <;> ring
+
+theorem monomial_solution_differentiable (n j : ℕ) (A : E) : Differentiable ℝ (monomialSolution n j A) :=
+  fun r => (monomial_solution_derivative n j A r).differentiableAt
+
+theorem monomial_solution_unique (n j : ℕ) (A : E) (u : ℝ → E) (hu : Differentiable ℝ u)
+    (h : ∀ r, r • deriv u r + ((n:ℝ)+1) • u r = r^j • A) : u = monomialSolution n j A :=
+  vector_radial_unique n (fun r => r^j • A) u _ hu (monomial_solution_differentiable n j A) h (monomial_solution_transport n j A)
+
+end VectorTransport
+end FHTN13C
+
+/-! N13D. Square the actual Dirac generator, including the derivative of
+    the time-dependent mass. GLT's principal factorization and FHT's Clifford
+    identities are used; the resulting mode equation is not merely symbolic.
+    This supplies the differential potential for future Hadamard recursion. -/
+namespace FHTN13D
+open FHTNDirac FHTNSpacetime FHTN12F FHTN12G FHTLCompletion FHTLSeries FHTN7 FHTN12E
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev Mom := FHTN12B.V
+
+def spatialEnergySq (k : Mom) : ℝ := (pc 0 k)^2+(pc 1 k)^2+(pc 2 k)^2
+
+theorem spatial_energy_sq (k : Mom) : spatialEnergySq k = ‖k‖^2 := by
+  have h := FHTNState.radius_eq_norm k
+  change Real.sqrt (spatialEnergySq k) = ‖k‖ at h
+  have hh := congrArg (fun x : ℝ => x^2) h
+  rwa [Real.sq_sqrt (by unfold spatialEnergySq; positivity)] at hh
+
+def hamiltonian (k : Mom) (m : ℝ) : Matrix4 :=
+  alpha (pc 0 k) (pc 1 k) (pc 2 k) + (m:ℂ) • beta
+
+theorem hamiltonian_square (k : Mom) (m : ℝ) :
+    hamiltonian k m * hamiltonian k m = ((‖k‖^2+m^2:ℝ):ℂ) • (1:Matrix4) := by
+  let A : Matrix4 := alpha (pc 0 k) (pc 1 k) (pc 2 k)
+  have hA : A*A = ((‖k‖^2:ℝ):ℂ) • (1:Matrix4) := by
+    rw [← spatial_energy_sq k]
+    exact alpha_square _ _ _
+  have hcross : A*beta+beta*A=0 := alpha_beta _ _ _
+  change (A+(m:ℂ) • beta)*(A+(m:ℂ) • beta) = _
+  calc
+    _ = A*A + (m:ℂ) • (A*beta+beta*A) + ((m:ℂ)*(m:ℂ)) • (beta*beta) := by
+      simp only [add_mul,mul_add,smul_mul_assoc,mul_smul_comm,smul_smul,smul_add]
+      abel
+    _ = ((‖k‖^2+m^2:ℝ):ℂ) • (1:Matrix4) := by
+      rw [hA,hcross,smul_zero,add_zero,beta_square,← add_smul]
+      congr 1
+      push_cast
+      ring
+
+theorem generator_is_hamiltonian (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
+    boundedGen M t k = (-Complex.I) • hamiltonian k (M t) := rfl
+
+theorem generator_square (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
+    boundedGen M t k * boundedGen M t k = (-((‖k‖^2+(M t)^2:ℝ):ℂ)) • (1:Matrix4) := by
+  rw [generator_is_hamiltonian,smul_mul_assoc,mul_smul_comm,smul_smul,hamiltonian_square,smul_smul]
+  congr 1
+  rw [neg_mul_neg,Complex.I_mul_I,neg_one_mul]
+
+theorem hamiltonian_hermitian (k : Mom) (m : ℝ) : star (hamiltonian k m) = hamiltonian k m := by
+  unfold hamiltonian
+  rw [star_add,star_smul,alpha_hermitian,beta_hermitian] <;> simp
+
+theorem generator_skew (M : ℝ → ℝ) (t : ℝ) (k : Mom) : star (boundedGen M t k) = -boundedGen M t k := by
+  rw [generator_is_hamiltonian,star_smul,hamiltonian_hermitian]
+  simp [Complex.star_def]
+
+-- Use the real derivative of the complex-valued coefficient, not a
+-- holomorphic derivative of the real mass function.
+def massRate (M : ℝ → ℝ) (t : ℝ) : Matrix4 :=
+  (-Complex.I) • ((deriv M t:ℂ) • beta)
+
+theorem generator_derivative (M : ℝ → ℝ) (t : ℝ) (k : Mom) (hM : DifferentiableAt ℝ M t) :
+    HasDerivAt (fun u => boundedGen M u k) (massRate M t) t := by
+  have hc : HasDerivAt (fun u => (M u:ℂ)) (deriv M t:ℂ) t :=
+    Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt t hM.hasDerivAt
+  have hb := hc.smul_const (beta : Matrix4)
+  have ha := (hasDerivAt_const t (alpha (pc 0 k) (pc 1 k) (pc 2 k))).add hb
+  have h := ha.const_smul (-Complex.I)
+  simpa only [zero_add,massRate,boundedGen,FHTNState.generator] using h
+
+-- Physical potential of the squared time evolution, without the spatial
+-- energy term. It depends on both M and its real time derivative.
+def squaredPotential (M : ℝ → ℝ) (t : ℝ) : Matrix4 :=
+  massRate M t - (((M t)^2:ℝ):ℂ) • (1:Matrix4)
+
+theorem second_order_coefficient (M : ℝ → ℝ) (t : ℝ) (k : Mom) :
+    massRate M t + boundedGen M t k * boundedGen M t k =
+      squaredPotential M t - ((‖k‖^2:ℝ):ℂ) • (1:Matrix4) := by
+  rw [generator_square]
+  unfold squaredPotential
+  push_cast
+  simp only [neg_add,add_smul,neg_smul,sub_eq_add_neg]
+  <;> abel
+
+theorem second_order_mode_left (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4)
+    (hM : Differentiable ℝ M) (ha : ∀ t, HasDerivAt a (boundedGen M t k*a t) t) (t : ℝ) :
+    HasDerivAt (fun u => deriv a u) ((squaredPotential M t - ((‖k‖^2:ℝ):ℂ) • (1:Matrix4))*a t) t := by
+  have he : (fun u => deriv a u) = fun u => boundedGen M u k*a u := funext (fun u => (ha u).deriv)
+  rw [he]
+  have hd := (generator_derivative M t k (hM t)).mul (ha t)
+  apply hd.congr_deriv
+  rw [← second_order_coefficient,add_mul,mul_assoc]
+  abel
+
+theorem second_order_mode_left_eq (M : ℝ → ℝ) (k : Mom) (a : ℝ → Matrix4)
+    (hM : Differentiable ℝ M) (ha : ∀ t, HasDerivAt a (boundedGen M t k*a t) t) (t : ℝ) :
+    deriv (deriv a) t + ((‖k‖^2:ℝ):ℂ) • a t = squaredPotential M t*a t := by
+  rw [(second_order_mode_left M k a hM ha t).deriv,sub_mul,smul_mul_assoc,one_mul]
+  abel
+
+theorem auxiliary_second_order_left {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Differentiable ℝ (FHTLReference.auxMass M τ)) (t s : ℝ) (k : Mom) :
+    deriv (deriv (fun u => auxiliaryDensity G ((u,s),k))) t +
+      ((‖k‖^2:ℝ):ℂ) • auxiliaryDensity G ((t,s),k) =
+        squaredPotential (FHTLReference.auxMass M τ) t * auxiliaryDensity G ((t,s),k) :=
+  second_order_mode_left_eq _ k _ hM (fun u => auxiliary_density_left_ode G u s k) t
+
+theorem potential_constant_mass (m : ℝ) (t : ℝ) :
+    squaredPotential (fun _ => m) t = (-((m^2:ℝ):ℂ)) • (1:Matrix4) := by
+  simp [squaredPotential,massRate,deriv_const,neg_smul]
+
+theorem potential_zero_mass (t : ℝ) : squaredPotential (fun _ => 0) t = 0 := by
+  rw [potential_constant_mass]
+  simp
+
+end FHTN13D
+
+/-! N13E. The flat null-ray relation as the genuine stationary phase
+    equation of the continuum massless Fourier phase. The stationary
+    geometry is also the geometric input for a Poisson-summed torus kernel.
+    This block proves phase geometry, not the analytic nonstationary estimate. -/
+namespace FHTN13E
+open Filter Topology Set FHTN12A FHTN12B FHTN12C FHTN12D FHTNSpacetime
+open scoped BigOperators
+set_option maxHeartbeats 8000000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev Mom := FHTN12B.V
+abbrev Ev := FHTNSpacetime.Event
+
+def radialSq (k : Mom) : ℝ := (pc 0 k)^2+(pc 1 k)^2+(pc 2 k)^2
+
+theorem radial_sq_eq (k : Mom) : radialSq k = ‖k‖^2 := FHTN13D.spatial_energy_sq k
+
+def velocity (k : Mom) : Fin 3 → ℝ := fun j => pc j k / ‖k‖
+
+theorem velocity_unit (k : Mom) (hk : k ≠ 0) : spatialSquare (velocity k) = 1 := by
+  have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
+  have h := radial_sq_eq k
+  unfold spatialSquare velocity radialSq at *
+  field_simp [hn]
+  nlinarith
+
+def rayAt (x : Ev) (k : Mom) (r : ℝ) : Ev := (x.1+r,fun j => x.2 j+r*velocity k j)
+
+theorem ray_at_zero (x : Ev) (k : Mom) : rayAt x k 0 = x := by
+  rcases x with ⟨t,z⟩
+  simp [rayAt]
+
+theorem ray_at_compose (x : Ev) (k : Mom) (r s : ℝ) : rayAt (rayAt x k r) k s = rayAt x k (r+s) := by
+  apply Prod.ext
+  · simp only [rayAt]; ring
+  · funext j; simp only [rayAt]; ring
+
+theorem ray_at_inverse (x : Ev) (k : Mom) (r : ℝ) : rayAt (rayAt x k r) k (-r) = x := by
+  rw [ray_at_compose,add_neg_cancel,ray_at_zero]
+
+theorem ray_at_time (x : Ev) (k : Mom) (r : ℝ) : (rayAt x k r).1-x.1=r := by
+  simp [rayAt]
+
+theorem ray_at_null (x : Ev) (k : Mom) (hk : k ≠ 0) (r : ℝ) :
+    nullRay x (rayAt x k r) ‖k‖ (fun j => pc j k) := by
+  have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
+  refine ⟨⟨norm_pos_iff.mpr hk,?_⟩,?_⟩
+  · exact (radial_sq_eq k).symm
+  · intro j
+    simp only [rayAt,velocity]
+    field_simp [hn] <;> ring
+
+theorem null_ray_parametrization (x y : Ev) (k : Mom) (hk : k ≠ 0) :
+    nullRay x y ‖k‖ (fun j => pc j k) ↔ y = rayAt x k (y.1-x.1) := by
+  constructor
+  · intro h
+    apply Prod.ext
+    · simp [rayAt] <;> ring
+    · funext j
+      have he := h.2 j
+      have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
+      change y.2 j = x.2 j+(y.1-x.1)*(pc j k/‖k‖)
+      field_simp [hn]
+      linarith
+  · intro h
+    have he := ray_at_null x k hk (y.1-x.1)
+    rwa [← h] at he
+
+theorem ray_at_interval (x : Ev) (k : Mom) (hk : k ≠ 0) (r : ℝ) :
+    spatialSquare ((rayAt x k r).2-x.2)=r^2 := by
+  calc
+    _ = ((rayAt x k r).1-x.1)^2 := null_ray_interval _ _ _ _ (ray_at_null x k hk r)
+    _ = r^2 := by rw [ray_at_time]
+
+-- The phase derivative with respect to Cartesian momentum is proportional
+-- to the difference between the spatial displacement and the ray velocity.
+def phaseGradient (p : P) (k : Mom) (j : Fin 3) : ℝ :=
+  (p.1.2 j-p.2.2 j)-(p.1.1-p.2.1)*velocity k j
+
+theorem phase_gradient_zero_iff (p : P) (k : Mom) (hk : k ≠ 0) :
+    (∀ j, phaseGradient p k j = 0) ↔ nullRay p.1 p.2 ‖k‖ (fun j => pc j k) := by
+  have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
+  constructor
+  · intro h
+    refine ⟨⟨norm_pos_iff.mpr hk,(radial_sq_eq k).symm⟩,?_⟩
+    intro j
+    have he := h j
+    unfold phaseGradient velocity at he
+    field_simp [hn] at he
+    linarith
+  · intro h j
+    have he := h.2 j
+    unfold phaseGradient velocity
+    field_simp [hn]
+    linarith
+
+theorem off_ray_nonstationary (p : P) (k : Mom) (hk : k ≠ 0)
+    (h : ¬ nullRay p.1 p.2 ‖k‖ (fun j => pc j k)) : ∃ j, phaseGradient p k j ≠ 0 := by
+  by_contra! he
+  exact h ((phase_gradient_zero_iff p k hk).mp he)
+
+theorem phase_gradient_continuousAt (p : P) (k : Mom) (hk : k ≠ 0) (j : Fin 3) :
+    ContinuousAt (fun q : P × Mom => phaseGradient q.1 q.2 j) (p,k) := by
+  have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
+  have hnum : Continuous (fun q : P × Mom => pc j q.2) := (pc j).continuous.comp continuous_snd
+  have hden : Continuous (fun q : P × Mom => ‖q.2‖) := continuous_snd.norm
+  have hv := hnum.continuousAt.div hden.continuousAt hn
+  have hs : Continuous (fun q : P × Mom => q.1.1.2 j-q.1.2.2 j) := by fun_prop
+  have ht : Continuous (fun q : P × Mom => q.1.1.1-q.1.2.1) := by fun_prop
+  exact hs.continuousAt.sub (ht.continuousAt.mul hv)
+
+-- Quantitative local lower bound on a nonzero derivative component.
+-- This supplies the local uniform constant for integration by parts.
+theorem off_ray_uniform_gradient (p : P) (k : Mom) (hk : k ≠ 0)
+    (h : ¬ nullRay p.1 p.2 ‖k‖ (fun j => pc j k)) :
+    ∃ j : Fin 3, ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ q in 𝓝 (p,k), δ < |phaseGradient q.1 q.2 j| := by
+  obtain ⟨j,hj⟩ := off_ray_nonstationary p k hk h
+  let δ : ℝ := |phaseGradient p k j|/2
+  have hd : 0 < δ := by dsimp [δ]; exact div_pos (abs_pos.mpr hj) (by norm_num)
+  have hc := (phase_gradient_continuousAt p k hk j).abs
+  refine ⟨j,δ,hd,?_⟩
+  have hh : δ < |phaseGradient p k j| := by dsimp [δ]; linarith [abs_pos.mpr hj]
+  exact hc.eventually (gt_mem_nhds hh)
+
+-- The actual Cartesian one-coordinate restriction of the phase.
+def cartesianPhase (p : P) (a b c : ℝ) : ℝ :=
+  -(Real.sqrt (a^2+b^2+c^2)*(p.1.1-p.2.1)) +
+  a*(p.1.2 0-p.2.2 0)+b*(p.1.2 1-p.2.2 1)+c*(p.1.2 2-p.2.2 2)
+
+theorem phase_linear_cartesian (p : P) (k : Mom) :
+    2*Real.pi*phaseLinear k p = cartesianPhase p (pc 0 k) (pc 1 k) (pc 2 k) := by
+  change 2*Real.pi*((-(‖k‖*(p.1.1-p.2.1)) + ∑ j : Fin 3, pc j k*(p.1.2 j-p.2.2 j))/(2*Real.pi)) = _
+  rw [Fin.sum_univ_three]
+  have he := FHTNState.radius_eq_norm k
+  change Real.sqrt ((pc 0 k)^2+(pc 1 k)^2+(pc 2 k)^2)=‖k‖ at he
+  unfold cartesianPhase
+  rw [he]
+  have hπ : Real.pi ≠ 0 := ne_of_gt Real.pi_pos
+  field_simp [hπ]
+  <;> ring
+
+theorem radial_first_derivative (a b c : ℝ) (h : 0 < a^2+b^2+c^2) :
+    HasDerivAt (fun u : ℝ => Real.sqrt (u^2+b^2+c^2)) (a/Real.sqrt (a^2+b^2+c^2)) a := by
+  have hs : HasDerivAt (fun u : ℝ => u^2+b^2+c^2) (2*a) a := by
+    simpa using (((hasDerivAt_pow 2 a).add_const (b^2)).add_const (c^2))
+  have hd := (Real.hasDerivAt_sqrt (ne_of_gt h)).comp a hs
+  apply hd.congr_deriv
+  have hn : Real.sqrt (a^2+b^2+c^2) ≠ 0 := ne_of_gt (Real.sqrt_pos.2 h)
+  field_simp [hn]
+  <;> ring
+
+theorem phase_first_derivative (p : P) (a b c : ℝ) (h : 0 < a^2+b^2+c^2) :
+    HasDerivAt (fun u => cartesianPhase p u b c)
+      ((p.1.2 0-p.2.2 0)-(p.1.1-p.2.1)*(a/Real.sqrt (a^2+b^2+c^2))) a := by
+  have hd := ((radial_first_derivative a b c h).mul_const (p.1.1-p.2.1)).neg
+  have he := (hasDerivAt_id a).mul_const (p.1.2 0-p.2.2 0)
+  have hh := (((hd.add he).add_const (b*(p.1.2 1-p.2.2 1))).add_const (c*(p.1.2 2-p.2.2 2)))
+  apply hh.congr_deriv
+  ring
+
+theorem phase_second_derivative (p : P) (a b c : ℝ) (h : 0 < a^2+b^2+c^2) :
+    HasDerivAt (fun u => cartesianPhase p a u c)
+      ((p.1.2 1-p.2.2 1)-(p.1.1-p.2.1)*(b/Real.sqrt (a^2+b^2+c^2))) b := by
+  have h' : 0 < b^2+a^2+c^2 := by linarith
+  have hd := radial_first_derivative b a c h'
+  have he : (fun u : ℝ => Real.sqrt (u^2+a^2+c^2)) = fun u => Real.sqrt (a^2+u^2+c^2) := by
+    funext u; congr 1; ring
+  rw [he,show b^2+a^2+c^2=a^2+b^2+c^2 by ring] at hd
+  have hv := ((hd.mul_const (p.1.1-p.2.1)).neg.add_const (a*(p.1.2 0-p.2.2 0))).add ((hasDerivAt_id b).mul_const (p.1.2 1-p.2.2 1))
+  have hh := hv.add_const (c*(p.1.2 2-p.2.2 2))
+  apply hh.congr_deriv
+  ring
+
+theorem phase_third_derivative (p : P) (a b c : ℝ) (h : 0 < a^2+b^2+c^2) :
+    HasDerivAt (fun u => cartesianPhase p a b u)
+      ((p.1.2 2-p.2.2 2)-(p.1.1-p.2.1)*(c/Real.sqrt (a^2+b^2+c^2))) c := by
+  have h' : 0 < c^2+a^2+b^2 := by linarith
+  have hd := radial_first_derivative c a b h'
+  have he : (fun u : ℝ => Real.sqrt (u^2+a^2+b^2)) = fun u => Real.sqrt (a^2+b^2+u^2) := by
+    funext u; congr 1; ring
+  rw [he,show c^2+a^2+b^2=a^2+b^2+c^2 by ring] at hd
+  have hv := (((hd.mul_const (p.1.1-p.2.1)).neg.add_const (a*(p.1.2 0-p.2.2 0))).add_const (b*(p.1.2 1-p.2.2 1))).add ((hasDerivAt_id c).mul_const (p.1.2 2-p.2.2 2))
+  apply hv.congr_deriv
+  ring
+
+-- Connect all three actual Cartesian derivatives to the physical covector.
+theorem physical_phase_derivatives (p : P) (k : Mom) (hk : k ≠ 0) :
+    deriv (fun u => cartesianPhase p u (pc 1 k) (pc 2 k)) (pc 0 k) = phaseGradient p k 0 ∧
+    deriv (fun u => cartesianPhase p (pc 0 k) u (pc 2 k)) (pc 1 k) = phaseGradient p k 1 ∧
+    deriv (fun u => cartesianPhase p (pc 0 k) (pc 1 k) u) (pc 2 k) = phaseGradient p k 2 := by
+  have hs : 0 < (pc 0 k)^2+(pc 1 k)^2+(pc 2 k)^2 := by
+    change 0 < radialSq k
+    rw [radial_sq_eq]
+    exact sq_pos_of_pos (norm_pos_iff.mpr hk)
+  have he := FHTNState.radius_eq_norm k
+  change Real.sqrt ((pc 0 k)^2+(pc 1 k)^2+(pc 2 k)^2)=‖k‖ at he
+  refine ⟨?_,?_,?_⟩
+  · rw [(phase_first_derivative p _ _ _ hs).deriv,he] <;> rfl
+  · rw [(phase_second_derivative p _ _ _ hs).deriv,he] <;> rfl
+  · rw [(phase_third_derivative p _ _ _ hs).deriv,he] <;> rfl
+
+theorem actual_phase_stationary_iff (p : P) (k : Mom) (hk : k ≠ 0) :
+    (deriv (fun u => cartesianPhase p u (pc 1 k) (pc 2 k)) (pc 0 k) = 0 ∧
+     deriv (fun u => cartesianPhase p (pc 0 k) u (pc 2 k)) (pc 1 k) = 0 ∧
+     deriv (fun u => cartesianPhase p (pc 0 k) (pc 1 k) u) (pc 2 k) = 0) ↔
+    nullRay p.1 p.2 ‖k‖ (fun j => pc j k) := by
+  obtain ⟨h0,h1,h2⟩ := physical_phase_derivatives p k hk
+  rw [h0,h1,h2,← phase_gradient_zero_iff p k hk]
+  constructor
+  · rintro ⟨h0,h1,h2⟩ j
+    fin_cases j <;> assumption
+  · intro h
+    exact ⟨h 0,h 1,h 2⟩
+
+-- Geometric relation using exactly the covectors of N12D, not a separate
+-- formal surrogate for the physical positive-frequency shell.
+def geometricRelation (e : P ≃L[ℝ] C) : Set (C × C) :=
+  {q | q.2 ∈ shellCone e ∧ nullRay (e.symm q.1).1 (e.symm q.1).2
+      (energyRead e q.2) (fun j => spatialRead e j q.2)}
+
+theorem geometric_relation_shell_iff (e : P ≃L[ℝ] C) (p : P) (k : Mom) (hk : k ≠ 0) :
+    (e p,shellVector e k) ∈ geometricRelation e ↔ ∀ j, phaseGradient p k j = 0 := by
+  change ((shellVector e k ∈ shellCone e) ∧ nullRay (e.symm (e p)).1 (e.symm (e p)).2
+    (energyRead e (shellVector e k)) (fun j => spatialRead e j (shellVector e k))) ↔ _
+  rw [e.symm_apply_apply,energy_read_shell,show (fun j => spatialRead e j (shellVector e k)) = (fun j => pc j k) from funext (spatial_read_shell e k),← phase_gradient_zero_iff p k hk]
+  exact ⟨fun h => h.2,fun h => ⟨⟨k,rfl⟩,h⟩⟩
+
+theorem geometric_relation_null_interval (e : P ≃L[ℝ] C) (q : C × C) (hq : q ∈ geometricRelation e) :
+    spatialSquare ((e.symm q.1).2.2-(e.symm q.1).1.2) = ((e.symm q.1).2.1-(e.symm q.1).1.1)^2 :=
+  null_ray_interval _ _ _ _ hq.2
+
+theorem geometric_relation_covector_nonzero (e : P ≃L[ℝ] C) (q : C × C) (hq : q ∈ geometricRelation e) : q.2 ≠ 0 := by
+  intro hz
+  have he := hq.2.1.1
+  rw [hz,map_zero] at he
+  exact (lt_irrefl (0:ℝ)) he
+
+end FHTN13E
+
+/-! N13F. Geometric null relation on the torus from the actual deck action.
+    The lifted points can wind independently. This is a geometric statement,
+    not a Poisson summation formula or a wavefront inclusion. -/
+namespace FHTN13F
+open FHTN11B FHTN11C FHTN11E FHTN12A FHTN12B FHTN12C FHTN12D FHTN13E FHTNTorusCover FHTNTorusLattice
+open scoped BigOperators
+set_option maxHeartbeats 8000000
+abbrev P := FHTN7.PSpace
+abbrev Mom := FHTN12B.V
+abbrev C := FHTN12A.E
+
+def windingRay (l : ℝ) (p : P) (k : Mom) : Prop :=
+  ∃ n : Deck, nullRay (p+shiftVector l n).1 (p+shiftVector l n).2 ‖k‖ (fun j => FHTNSpacetime.pc j k)
+
+theorem winding_ray_of_cover (l : ℝ) (p : P) (k : Mom)
+    (h : nullRay p.1 p.2 ‖k‖ (fun j => FHTNSpacetime.pc j k)) : windingRay l p k := by
+  refine ⟨0,?_⟩
+  simpa only [shift_zero,add_zero] using h
+
+theorem winding_ray_nonzero (l : ℝ) (p : P) (k : Mom) (h : windingRay l p k) : k ≠ 0 := by
+  obtain ⟨n,hn⟩ := h
+  exact norm_pos_iff.mp hn.1.1
+
+theorem winding_ray_deck_forward (l : ℝ) (p : P) (k : Mom) (n : Deck)
+    (h : windingRay l (p+shiftVector l n) k) : windingRay l p k := by
+  obtain ⟨m,hm⟩ := h
+  refine ⟨n+m,?_⟩
+  simpa only [add_assoc,shift_add] using hm
+
+theorem winding_ray_deck_backward (l : ℝ) (p : P) (k : Mom) (n : Deck)
+    (h : windingRay l p k) : windingRay l (p+shiftVector l n) k := by
+  obtain ⟨m,hm⟩ := h
+  refine ⟨m-n,?_⟩
+  have he : (p+shiftVector l n)+shiftVector l (m-n)=p+shiftVector l m := by
+    rw [add_assoc,← shift_add]
+    congr 1
+    abel
+  rw [he]
+  exact hm
+
+theorem winding_ray_deck_iff (l : ℝ) (p : P) (k : Mom) (n : Deck) :
+    windingRay l (p+shiftVector l n) k ↔ windingRay l p k :=
+  ⟨winding_ray_deck_forward l p k n,winding_ray_deck_backward l p k n⟩
+
+theorem winding_ray_section_iff (l : ℝ) (hl : 0 < l) (p : P) (k : Mom) :
+    windingRay l p k ↔ windingRay l (sectionPoint l (base l p)) k := by
+  obtain ⟨n,hn⟩ := fiber_lattice l hl p
+  have h := winding_ray_deck_iff l (sectionPoint l (base l p)) k n
+  rw [← hn] at h
+  exact h
+
+theorem winding_ray_fiber_iff (l : ℝ) (hl : 0 < l) (p q : P) (k : Mom) (h : base l p=base l q) :
+    windingRay l p k ↔ windingRay l q k := by
+  rw [winding_ray_section_iff l hl p k,winding_ray_section_iff l hl q k,h]
+
+def quotientRay (l : ℝ) (x : QPair) (k : Mom) : Prop := windingRay l (sectionPoint l x) k
+
+theorem quotient_ray_lift (l : ℝ) (hl : 0 < l) (p : P) (k : Mom) :
+    quotientRay l (base l p) k ↔ windingRay l p k :=
+  (winding_ray_section_iff l hl p k).symm
+
+theorem winding_stationary_iff (l : ℝ) (p : P) (k : Mom) (hk : k ≠ 0) :
+    windingRay l p k ↔ ∃ n : Deck, ∀ j, phaseGradient (p+shiftVector l n) k j = 0 := by
+  constructor
+  · rintro ⟨n,hn⟩
+    exact ⟨n,(phase_gradient_zero_iff _ k hk).mpr hn⟩
+  · rintro ⟨n,hn⟩
+    exact ⟨n,(phase_gradient_zero_iff _ k hk).mp hn⟩
+
+theorem winding_null_interval (l : ℝ) (p : P) (k : Mom) (h : windingRay l p k) :
+    ∃ n : Deck, spatialSquare ((p+shiftVector l n).2.2-(p+shiftVector l n).1.2) = (p.2.1-p.1.1)^2 := by
+  obtain ⟨n,hn⟩ := h
+  refine ⟨n,?_⟩
+  have he := null_ray_interval _ _ _ _ hn
+  obtain ⟨hL,hR⟩ := shift_preserves_time l p n
+  rwa [hL,hR] at he
+
+def torusGeometricRelation (l : ℝ) (e : P ≃L[ℝ] C) : Set (C × C) :=
+  {q | q.2 ∈ shellCone e ∧ windingRay l (e.symm q.1) (momentumRead e q.2)}
+
+theorem torus_relation_deck_iff (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (ξ : C) (n : Deck) :
+    (e (p+shiftVector l n),ξ) ∈ torusGeometricRelation l e ↔ (e p,ξ) ∈ torusGeometricRelation l e := by
+  change (ξ ∈ shellCone e ∧ windingRay l (e.symm (e (p+shiftVector l n))) (momentumRead e ξ)) ↔
+    (ξ ∈ shellCone e ∧ windingRay l (e.symm (e p)) (momentumRead e ξ))
+  simp only [ContinuousLinearEquiv.symm_apply_apply, winding_ray_deck_iff]
+
+theorem torus_relation_shell_iff (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (k : Mom) :
+    (e p,shellVector e k) ∈ torusGeometricRelation l e ↔ windingRay l p k := by
+  change ((shellVector e k ∈ shellCone e) ∧ windingRay l (e.symm (e p)) (momentumRead e (shellVector e k))) ↔ _
+  rw [e.symm_apply_apply,momentum_read_shell]
+  exact ⟨fun h => h.2,fun h => ⟨⟨k,rfl⟩,h⟩⟩
+
+theorem cover_relation_into_torus (l : ℝ) (e : P ≃L[ℝ] C) : geometricRelation e ⊆ torusGeometricRelation l e := by
+  intro q hq
+  obtain ⟨k,hk⟩ := hq.1
+  have h := hq.2
+  rw [← hk,energy_read_shell,show (fun j => spatialRead e j (shellVector e k)) = (fun j => FHTNSpacetime.pc j k) from funext (spatial_read_shell e k)] at h
+  refine ⟨hq.1,?_⟩
+  rw [← hk,momentum_read_shell]
+  exact winding_ray_of_cover l _ k h
+
+theorem torus_relation_nonzero (l : ℝ) (e : P ≃L[ℝ] C) (q : C × C) (hq : q ∈ torusGeometricRelation l e) : q.2 ≠ 0 := by
+  intro hz
+  have h := winding_ray_nonzero l _ _ hq.2
+  rw [hz,map_zero] at h
+  exact h rfl
+
+end FHTN13F
+
+#print axioms FHTN13A.continuum_kernel_smooth
+#print axioms FHTN13A.continuum_coordinate_difference
+#print axioms FHTN13A.continuum_smooth_difference
+#print axioms FHTN13A.continuum_entry_wavefront_transfer
+#print axioms FHTN13A.continuum_matrix_wavefront_transfer
+#print axioms FHTN13A.continuum_regular_transfer
+#print axioms FHTN13A.auxiliary_free_continuum_amplitude
+#print axioms FHTN13A.auxiliary_reference_continuum_amplitude
+#print axioms FHTN13A.auxiliary_continuum_rapid_initial
+#print axioms FHTN13A.auxiliary_continuum_regular_initial
+#print axioms FHTN13A.auxiliary_continuum_initial_upper
+#print axioms FHTN13A.auxiliary_continuum_initial_future_null
+#print axioms FHTN13B.multiply_distribution_eval
+#print axioms FHTN13B.multiply_cutoff_apply
+#print axioms FHTN13B.multiply_localized_test
+#print axioms FHTN13B.multiply_amplitude
+#print axioms FHTN13B.multiply_distribution_inverse
+#print axioms FHTN13B.multiply_distribution_injective
+#print axioms FHTN13B.normalized_implies_nonzero
+#print axioms FHTN13B.nonzero_wavefront_subset
+#print axioms FHTN13B.nonzero_regular_multiplier_forward
+#print axioms FHTN13B.nonzero_regular_multiplier_iff
+#print axioms FHTN13B.nonzero_wavefront_multiplier
+#print axioms FHTN13B.normalized_regular_multiplier_forward
+#print axioms FHTN13B.normalized_regular_multiplier_iff
+#print axioms FHTN13C.radial_integrating_factor
+#print axioms FHTN13C.radial_transport_unique
+#print axioms FHTN13C.hadamard_transport_normalize
+#print axioms FHTN13C.hadamard_transport_coincidence
+#print axioms FHTN13C.v0_from_transport
+#print axioms FHTN13C.v1_from_transport
+#print axioms FHTN13C.vector_integrating_factor
+#print axioms FHTN13C.vector_radial_unique
+#print axioms FHTN13C.vector_radial_coincidence
+#print axioms FHTN13C.monomial_solution_derivative
+#print axioms FHTN13C.monomial_solution_transport
+#print axioms FHTN13C.monomial_solution_differentiable
+#print axioms FHTN13C.monomial_solution_unique
+#print axioms FHTN13D.spatial_energy_sq
+#print axioms FHTN13D.hamiltonian_square
+#print axioms FHTN13D.generator_is_hamiltonian
+#print axioms FHTN13D.generator_square
+#print axioms FHTN13D.hamiltonian_hermitian
+#print axioms FHTN13D.generator_skew
+#print axioms FHTN13D.generator_derivative
+#print axioms FHTN13D.second_order_coefficient
+#print axioms FHTN13D.second_order_mode_left
+#print axioms FHTN13D.second_order_mode_left_eq
+#print axioms FHTN13D.auxiliary_second_order_left
+#print axioms FHTN13D.potential_constant_mass
+#print axioms FHTN13D.potential_zero_mass
+#print axioms FHTN13E.radial_sq_eq
+#print axioms FHTN13E.velocity_unit
+#print axioms FHTN13E.ray_at_zero
+#print axioms FHTN13E.ray_at_compose
+#print axioms FHTN13E.ray_at_inverse
+#print axioms FHTN13E.ray_at_time
+#print axioms FHTN13E.ray_at_null
+#print axioms FHTN13E.null_ray_parametrization
+#print axioms FHTN13E.ray_at_interval
+#print axioms FHTN13E.phase_gradient_zero_iff
+#print axioms FHTN13E.off_ray_nonstationary
+#print axioms FHTN13E.phase_gradient_continuousAt
+#print axioms FHTN13E.off_ray_uniform_gradient
+#print axioms FHTN13E.phase_linear_cartesian
+#print axioms FHTN13E.radial_first_derivative
+#print axioms FHTN13E.phase_first_derivative
+#print axioms FHTN13E.phase_second_derivative
+#print axioms FHTN13E.phase_third_derivative
+#print axioms FHTN13E.physical_phase_derivatives
+#print axioms FHTN13E.actual_phase_stationary_iff
+#print axioms FHTN13E.geometric_relation_shell_iff
+#print axioms FHTN13E.geometric_relation_null_interval
+#print axioms FHTN13E.geometric_relation_covector_nonzero
+#print axioms FHTN13F.winding_ray_of_cover
+#print axioms FHTN13F.winding_ray_nonzero
+#print axioms FHTN13F.winding_ray_deck_forward
+#print axioms FHTN13F.winding_ray_deck_backward
+#print axioms FHTN13F.winding_ray_deck_iff
+#print axioms FHTN13F.winding_ray_section_iff
+#print axioms FHTN13F.winding_ray_fiber_iff
+#print axioms FHTN13F.quotient_ray_lift
+#print axioms FHTN13F.winding_stationary_iff
+#print axioms FHTN13F.winding_null_interval
+#print axioms FHTN13F.torus_relation_deck_iff
+#print axioms FHTN13F.torus_relation_shell_iff
+#print axioms FHTN13F.cover_relation_into_torus
+#print axioms FHTN13F.torus_relation_nonzero
