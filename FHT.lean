@@ -30753,3 +30753,868 @@ end FHTN14F
 #print axioms FHTN14F.phase_slice_first_derivative
 #print axioms FHTN14F.phase_slice_first_rapid
 #print axioms FHTN14F.cartesian_phase_scale
+
+/-! N15A. Tangent geometry of the actual positive-frequency mass shell.
+    The limit is quantitative; it is not introduced as an axiom or a
+    definition of the wavefront set. -/
+namespace FHTN15A
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTNSpacetime
+open FHTN13D FHTN13E
+open scoped BigOperators Matrix.Norms.L2Operator FourierTransform
+set_option maxHeartbeats 12000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+-- The exact scalar diagonal of the physical vacuum projector.
+theorem vacuum_pauli_expansion : FHTLReference.vacuum =
+    (1/2 : ℂ) • ((1 : FHTNDirac.Mat2) + FHTNPhysical.pauli 0 0 1) := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    norm_num [FHTLReference.vacuum,FHTProjector.proj,FHTNPhysical.pauli,Matrix.smul_apply,Matrix.add_apply,Matrix.one_apply,Complex.div_re,Complex.div_im,Complex.mul_re,Complex.mul_im]
+
+theorem seed_pauli_expansion (k : K) : seedProjection k =
+    (1/2 : ℂ) • ((1 : FHTN7.Matrix4) + FHTNPhysical.alpha (FHTNKernel.direction k).1
+      (FHTNKernel.direction k).2.1 (FHTNKernel.direction k).2.2) := by
+  unfold seedProjection
+  rw [vacuum_pauli_expansion,FHTNPhysical.physical_smul,FHTNPhysical.physical_add,
+    FHTNPhysical.physical_one _ _ _ (FHTNKernel.direction_norm k),FHTNPhysical.physical_z]
+
+theorem seed_diagonal_half (k : K) (i : FHTNKernel.S) : seedProjection k i i = (1/2 : ℂ) := by
+  rw [seed_pauli_expansion]
+  simp [FHTNPhysical.alpha,Matrix.smul_apply,Matrix.add_apply,Matrix.one_apply]
+
+theorem free_density_diagonal (t s : ℝ) (k : K) (i : FHTNKernel.S) :
+    FHTN12C.freeDensity ((t,s),k) i i = (1/2 : ℂ)*freePhase ‖k‖ (t-s) := by
+  rw [FHTN12C.freeDensity,Matrix.smul_apply,seed_diagonal_half,smul_eq_mul,mul_comm]
+
+-- A left inverse to the tangent parametrization is the physical momentum readout.
+theorem momentum_temporal_zero (e : P ≃L[ℝ] C) : momentumRead e (temporalVector e) = 0 := by
+  ext j
+  change spatialRead e j (temporalVector e) = 0
+  rw [spatial_read_apply,temporalVector,inner_smul_right,dual_vector_eval,time_diff_apply]
+  change (2*Real.pi)* (-(1/(2*Real.pi))*(0-0)) = 0
+  ring
+
+theorem momentum_spatial_identity (e : P ≃L[ℝ] C) (v : K) : momentumRead e (spatialShell e v) = v := by
+  have h := momentum_read_shell e v
+  rw [shell_expansion,map_add,map_smul,momentum_temporal_zero,smul_zero,zero_add] at h
+  exact h
+
+-- Differential of the norm at a nonzero momentum in Cartesian coordinates.
+def energyLinear (k : K) : K →L[ℝ] ℝ :=
+  ∑ j : Fin 3, (pc j k / ‖k‖) • pc j
+
+theorem energy_linear_apply (k v : K) : energyLinear k v = ∑ j : Fin 3, velocity k j * pc j v := by
+  unfold energyLinear
+  rw [sum_apply]
+  rfl
+
+theorem energy_linear_dot (k v : K) (hk : k ≠ 0) :
+    ‖k‖ * energyLinear k v = pc 0 k*pc 0 v+pc 1 k*pc 1 v+pc 2 k*pc 2 v := by
+  rw [energy_linear_apply,Fin.sum_univ_three]
+  unfold velocity
+  field_simp [ne_of_gt (norm_pos_iff.mpr hk)] <;> ring
+
+def shellTangent (e : P ≃L[ℝ] C) (k : K) : K →L[ℝ] C :=
+  (ContinuousLinearMap.toSpanSingleton ℝ (temporalVector e)).comp (energyLinear k) + spatialShell e
+
+theorem shell_tangent_apply (e : P ≃L[ℝ] C) (k v : K) :
+    shellTangent e k v = energyLinear k v • temporalVector e + spatialShell e v := rfl
+
+theorem tangent_momentum_identity (e : P ≃L[ℝ] C) (k v : K) : momentumRead e (shellTangent e k v) = v := by
+  rw [shell_tangent_apply,map_add,map_smul,momentum_temporal_zero,smul_zero,zero_add,momentum_spatial_identity]
+
+theorem tangent_injective (e : P ≃L[ℝ] C) (k : K) : Function.Injective (shellTangent e k) := by
+  intro v w h
+  have he := congrArg (momentumRead e) h
+  simpa only [tangent_momentum_identity] using he
+
+theorem tangent_pairing (e : P ≃L[ℝ] C) (p : P) (k v : K) :
+    inner ℝ (e p) (shellTangent e k v) = (∑ j : Fin 3, pc j v * phaseGradient p k j)/(2*Real.pi) := by
+  rw [shell_tangent_apply,inner_add_right,inner_smul_right,temporalVector,inner_smul_right,
+    dual_vector_eval,time_diff_apply,spatial_shell_apply,energy_linear_apply]
+  simp only [Fin.sum_univ_three,inner_add_right,inner_smul_right,dual_vector_eval,space_diff_apply,phaseGradient]
+  field_simp [ne_of_gt Real.pi_pos] <;> ring
+
+theorem geometric_tangent_annihilation (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0)
+    (h : (e p,shellVector e k) ∈ geometricRelation e) (v : K) :
+    inner ℝ (e p) (shellTangent e k v) = 0 := by
+  have hg := (geometric_relation_shell_iff e p k hk).mp h
+  rw [tangent_pairing]
+  simp [hg]
+
+-- Exact quadratic remainder for translating a momentum far out along a ray.
+def normIncrement (k : K) (r : ℝ) (v : K) : ℝ := ‖r • k+v‖-r*‖k‖
+
+theorem norm_increment_abs (k v : K) (r : ℝ) (hr : 0 ≤ r) : |normIncrement k r v| ≤ ‖v‖ := by
+  have h := norm_difference_abs (r • k+v) (r • k)
+  rw [norm_smul,Real.norm_eq_abs,abs_of_nonneg hr,add_sub_cancel_left] at h
+  exact h
+
+theorem norm_square_translate (k v : K) (r : ℝ) :
+    ‖r • k+v‖^2 = r^2*‖k‖^2+2*r*(pc 0 k*pc 0 v+pc 1 k*pc 1 v+pc 2 k*pc 2 v)+‖v‖^2 := by
+  rw [← spatial_energy_sq (r • k+v),← spatial_energy_sq k,← spatial_energy_sq v]
+  unfold spatialEnergySq
+  simp only [map_add,map_smul,smul_eq_mul]
+  ring
+
+theorem norm_increment_identity (k v : K) (hk : k ≠ 0) (r : ℝ) :
+    2*r*‖k‖*(normIncrement k r v-energyLinear k v) = ‖v‖^2-(normIncrement k r v)^2 := by
+  have h := norm_square_translate k v r
+  have he := energy_linear_dot k v hk
+  unfold normIncrement
+  calc
+    _ = 2*r*‖k‖*‖r • k+v‖-2*r^2*‖k‖^2-2*r*(‖k‖*energyLinear k v) := by ring
+    _ = _ := by rw [he]; nlinarith [h]
+
+theorem norm_increment_remainder_nonneg (k v : K) (hk : k ≠ 0) (r : ℝ) (hr : 0 < r) :
+    0 ≤ normIncrement k r v-energyLinear k v := by
+  have h := norm_increment_abs k v r hr.le
+  have hsq : (normIncrement k r v)^2 ≤ ‖v‖^2 := by
+    rw [← sq_abs (normIncrement k r v)]
+    exact pow_le_pow_left₀ (abs_nonneg _) h 2
+  have hkpos : 0 < ‖k‖ := norm_pos_iff.mpr hk
+  have hp : 0 < 2*r*‖k‖ := by positivity
+  by_contra! hn
+  have hneg := mul_neg_of_pos_of_neg hp hn
+  rw [norm_increment_identity k v hk r] at hneg
+  linarith
+
+theorem norm_increment_remainder_bound (k v : K) (hk : k ≠ 0) (r : ℝ) (hr : 0 < r) :
+    |normIncrement k r v-energyLinear k v| ≤ ‖v‖^2/(2*r*‖k‖) := by
+  rw [abs_of_nonneg (norm_increment_remainder_nonneg k v hk r hr)]
+  have hkpos : 0 < ‖k‖ := norm_pos_iff.mpr hk
+  have hp : 0 < 2*r*‖k‖ := by positivity
+  apply (le_div_iff₀ hp).2
+  rw [mul_comm, norm_increment_identity k v hk r]
+  nlinarith [sq_nonneg (normIncrement k r v)]
+
+def rayScale (n : ℕ) : ℝ := (n : ℝ)+1
+
+theorem ray_scale_positive (n : ℕ) : 0 < rayScale n := by unfold rayScale; positivity
+
+theorem ray_scale_atTop : Tendsto rayScale atTop atTop := by
+  apply tendsto_atTop.2
+  intro b
+  obtain ⟨N,hN⟩ := exists_nat_ge b
+  filter_upwards [eventually_ge_atTop N] with n hn
+  have hh : (N:ℝ) ≤ (n:ℝ) := by exact_mod_cast hn
+  unfold rayScale
+  linarith
+
+theorem norm_increment_limit (k v : K) (hk : k ≠ 0) :
+    Tendsto (fun n => normIncrement k (rayScale n) v) atTop (𝓝 (energyLinear k v)) := by
+  apply Metric.tendsto_atTop.2
+  intro ε hε
+  obtain ⟨N,hN⟩ := exists_nat_gt (‖v‖^2/(2*‖k‖*ε))
+  refine ⟨N,?_⟩
+  intro n hn
+  have hp : 0 < ‖k‖ := norm_pos_iff.mpr hk
+  have hprod : 0 < 2*‖k‖*ε := by positivity
+  have hcast : (N:ℝ) ≤ (n:ℝ) := by exact_mod_cast hn
+  have hR : ‖v‖^2/(2*‖k‖*ε) < rayScale n := by unfold rayScale; linarith
+  have hlt := (div_lt_iff₀ hprod).mp hR
+  have hden : 0 < 2*rayScale n*‖k‖ := mul_pos (mul_pos (by norm_num) (ray_scale_positive n)) hp
+  rw [Real.dist_eq]
+  exact (norm_increment_remainder_bound k v hk _ (ray_scale_positive n)).trans_lt
+    ((div_lt_iff₀ hden).2 (by nlinarith only [hlt]))
+
+-- Difference of mass-shell points with translated integration variable.
+def shellIncrement (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (v : K) : C :=
+  shellVector e (r • k+v)-shellVector e (r • k)
+
+theorem shell_increment_momentum (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (v : K) :
+    momentumRead e (shellIncrement e k r v) = v := by
+  rw [shellIncrement,map_sub,momentum_read_shell,momentum_read_shell,add_sub_cancel_left]
+
+theorem shell_increment_formula (e : P ≃L[ℝ] C) (k v : K) (r : ℝ) (hr : 0 ≤ r) :
+    shellIncrement e k r v = normIncrement k r v • temporalVector e + spatialShell e v := by
+  unfold shellIncrement normIncrement
+  rw [shell_expansion,shell_expansion,map_add,norm_smul,Real.norm_eq_abs,abs_of_nonneg hr,sub_smul]
+  abel
+
+theorem shell_increment_limit (e : P ≃L[ℝ] C) (k v : K) (hk : k ≠ 0) :
+    Tendsto (fun n => shellIncrement e k (rayScale n) v) atTop (𝓝 (shellTangent e k v)) := by
+  have h := ((norm_increment_limit k v hk).smul
+    (tendsto_const_nhds : Tendsto (fun _ : ℕ => temporalVector e) atTop (𝓝 (temporalVector e)))).add
+    (tendsto_const_nhds : Tendsto (fun _ : ℕ => spatialShell e v) atTop (𝓝 (spatialShell e v)))
+  have he : (fun n => shellIncrement e k (rayScale n) v) =
+      fun n => normIncrement k (rayScale n) v • temporalVector e + spatialShell e v :=
+    funext (fun n => shell_increment_formula e k v _ (ray_scale_positive n).le)
+  rw [he,shell_tangent_apply]
+  exact h
+
+end FHTN15A
+
+/-! N15B. The global integrable majorant and actual translated Fourier limit.
+    A single momentum readout controls the whole unbounded integration domain,
+    independently of the scaling parameter. This avoids any compact-momentum
+    truncation in the lower wavefront proof. -/
+namespace FHTN15B
+open MeasureTheory Filter Set Topology FHTN12A FHTN12C FHTN12D FHTN12H FHTN15A FHTN3Wavefront FHTN2Microlocal
+open scoped FourierTransform Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 12000000
+set_option synthInstance.maxHeartbeats 400000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+def decayFactor (R : C →L[ℝ] K) (η : C) : ℝ := 1+‖R‖+‖R η‖
+def majorantConstant (R : C →L[ℝ] K) (η : C) (f : SchwartzMap C ℂ) (N : ℕ) : ℝ :=
+  decayFactor R η ^ N * (SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ N 0 f)
+
+theorem decay_factor_one (R : C →L[ℝ] K) (η : C) : 1 ≤ decayFactor R η := by
+  unfold decayFactor; linarith [norm_nonneg R,norm_nonneg (R η)]
+
+theorem projected_frequency_control (R : C →L[ℝ] K) (η z : C) (v : K) (h : R z = R η-v) :
+    1+‖v‖ ≤ decayFactor R η * max 1 ‖z‖ := by
+  have he : v=R η-R z := by rw [h]; abel
+  have hle : ‖v‖ ≤ ‖R η‖+‖R‖*‖z‖ := by
+    rw [he]
+    exact (norm_sub_le _ _).trans (add_le_add_left (R.le_opNorm z) _)
+  have h1 : 1 ≤ max 1 ‖z‖ := le_max_left _ _
+  have h2 : ‖z‖ ≤ max 1 ‖z‖ := le_max_right _ _
+  have h3 := mul_le_mul_of_nonneg_left h2 (norm_nonneg R)
+  have h4 := mul_le_mul_of_nonneg_left h1 (norm_nonneg (R η))
+  unfold decayFactor
+  nlinarith only [hle,h1,h3,h4]
+
+theorem projected_schwartz_majorant (R : C →L[ℝ] K) (η z : C) (v : K) (h : R z = R η-v)
+    (f : SchwartzMap C ℂ) (N : ℕ) :
+    ‖f z‖ ≤ majorantConstant R η f N * ((1+‖v‖)⁻¹)^N := by
+  have h := projected_frequency_control R η z v h
+  have hD : 0 ≤ decayFactor R η := (by linarith [decay_factor_one R η])
+  have hpow := pow_le_pow_left₀ (by positivity : 0 ≤ 1+‖v‖) h N
+  have hp := mul_le_mul_of_nonneg_right hpow (norm_nonneg (f z))
+  have hs := schwartz_max_decay f N z
+  have hh : (1+‖v‖)^N*‖f z‖ ≤ majorantConstant R η f N := by
+    calc
+      _ ≤ (decayFactor R η * max 1 ‖z‖)^N*‖f z‖ := hp
+      _ = decayFactor R η ^ N * ((max 1 ‖z‖)^N*‖f z‖) := by rw [mul_pow]; ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left hs (pow_nonneg hD _)
+  rw [inv_pow,← div_eq_mul_inv]
+  apply (le_div_iff₀ (pow_pos (by positivity : 0 < 1+‖v‖) N)).2
+  rwa [mul_comm]
+
+def momentumMajorant (R : C →L[ℝ] K) (η : C) (f : SchwartzMap C ℂ) (v : K) : ℝ :=
+  majorantConstant R η f FHTN4Position.power * ((1+‖v‖)⁻¹)^FHTN4Position.power
+
+theorem momentum_majorant_integrable (R : C →L[ℝ] K) (η : C) (f : SchwartzMap C ℂ) :
+    Integrable (momentumMajorant R η f) volume :=
+  continuum_inverse_power_integrable.const_mul _
+
+theorem projected_integrable (R : C →L[ℝ] K) (η : C) (f : SchwartzMap C ℂ) (z : K → C)
+    (hz : Continuous z) (hR : ∀ v, R (z v) = R η-v) : Integrable (fun v => f (z v)) volume := by
+  exact (momentum_majorant_integrable R η f).mono' (f.continuous.comp hz).aestronglyMeasurable
+    (Eventually.of_forall (fun v => projected_schwartz_majorant R η (z v) v (hR v) f _))
+
+theorem tangent_fourier_integrable (e : P ≃L[ℝ] C) (k : K) (η : C) (f : SchwartzMap C ℂ) :
+    Integrable (fun v : K => f (η-shellTangent e k v)) volume := by
+  apply projected_integrable (momentumRead e) η f _ (continuous_const.sub (shellTangent e k).continuous)
+  intro v
+  rw [map_sub,tangent_momentum_identity]
+
+theorem translated_fourier_integrable (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (η : C) (f : SchwartzMap C ℂ) :
+    Integrable (fun v : K => f (η-shellIncrement e k r v)) volume := by
+  have hc : Continuous (shellIncrement e k r) := by
+    unfold shellIncrement
+    exact ((shell_continuous e).comp (continuous_const.add continuous_id)).sub continuous_const
+  apply projected_integrable (momentumRead e) η f _ (continuous_const.sub hc)
+  intro v
+  rw [map_sub,shell_increment_momentum]
+
+-- This is the actual global limit of the translated Fourier integrals.
+theorem translated_fourier_limit (e : P ≃L[ℝ] C) (k : K) (hk : k ≠ 0) (η : C) (f : SchwartzMap C ℂ) :
+    Tendsto (fun n => ∫ v : K, f (η-shellIncrement e k (rayScale n) v)) atTop
+      (𝓝 (∫ v : K, f (η-shellTangent e k v))) := by
+  apply tendsto_integral_of_dominated_convergence (momentumMajorant (momentumRead e) η f)
+  · intro n
+    exact (translated_fourier_integrable e k (rayScale n) η f).aestronglyMeasurable
+  · exact momentum_majorant_integrable _ _ _
+  · intro n
+    exact Eventually.of_forall (fun v => projected_schwartz_majorant (momentumRead e) η _ v
+      (by rw [map_sub,shell_increment_momentum]) f _)
+  · exact Eventually.of_forall (fun v => f.continuous.continuousAt.tendsto.comp
+      (tendsto_const_nhds.sub (shell_increment_limit e k v hk)))
+
+-- An exactly translated integral, not a formal surrogate for the distribution.
+theorem shell_fourier_translate (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (hr : 0 ≤ r) (η : C) (f : SchwartzMap C ℂ) :
+    (∫ w : K, f (r • shellVector e k+η-shellVector e w)) =
+      ∫ v : K, f (η-shellIncrement e k r v) := by
+  let a : K → ℂ := fun w => f (r • shellVector e k+η-shellVector e w)
+  calc
+    _ = ∫ v : K, a (r • k+v) := (integral_add_left_eq_self (μ:=volume) a (r • k)).symm
+    _ = _ := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun v => by
+        unfold a shellIncrement
+        rw [shell_scale e k r hr]
+        congr 1
+        abel)
+
+-- The actual diagonal matrix element reduces to the scalar integral with
+-- a strictly nonzero normalization (proved in N15D).
+def diagonalFactor (e : P ≃L[ℝ] C) : ℂ := ((2*Real.pi : ℂ)⁻¹^3) * (((chartFactor e : ℝ):ℂ)/2)
+
+def cutoffFourier (χ : Cutoff C) : SchwartzMap C ℂ := FourierTransform.fourier (χ.compact.toSchwartzMap χ.smooth)
+
+theorem cutoff_fourier_coe (χ : Cutoff C) : (cutoffFourier χ : C → ℂ) = FourierTransform.fourier χ.value := by
+  unfold cutoffFourier
+  rw [SchwartzMap.fourier_coe] <;> rfl
+
+theorem continuum_diagonal_amplitude (e : P ≃L[ℝ] C) (χ : Cutoff C) (ξ : C) (i : FHTNKernel.S) :
+    amplitude (coordinateEntry e FHTN12G.freeContinuum i i) χ ξ =
+      diagonalFactor e * ∫ k : K, cutoffFourier χ (ξ-shellVector e k) := by
+  rw [continuum_localized_fourier_integral]
+  have he : (fun k : K => ((chartFactor e : ℝ) • FourierTransform.fourier χ.value (ξ-shellVector e k))*FHTN12B.seedProjection k i i) =
+      fun k : K => (((chartFactor e : ℝ):ℂ)/2)*cutoffFourier χ (ξ-shellVector e k) := by
+    funext k
+    rw [seed_diagonal_half,Complex.real_smul,show cutoffFourier χ (ξ-shellVector e k) =
+      FourierTransform.fourier χ.value (ξ-shellVector e k) from congrFun (cutoff_fourier_coe χ) _]
+    ring
+  rw [he,integral_const_mul]
+  unfold diagonalFactor
+  ring
+
+theorem continuum_diagonal_ray_limit (e : P ≃L[ℝ] C) (k : K) (hk : k ≠ 0) (η : C) (χ : Cutoff C) (i : FHTNKernel.S) :
+    Tendsto (fun n => amplitude (coordinateEntry e FHTN12G.freeContinuum i i) χ (rayScale n • shellVector e k+η)) atTop
+      (𝓝 (diagonalFactor e * ∫ v : K, cutoffFourier χ (η-shellTangent e k v))) := by
+  have h := (tendsto_const_nhds : Tendsto (fun _ : ℕ => diagonalFactor e) atTop (𝓝 (diagonalFactor e))).mul
+    (translated_fourier_limit e k hk η (cutoffFourier χ))
+  apply h.congr'
+  exact Eventually.of_forall (fun n => by rw [continuum_diagonal_amplitude,shell_fourier_translate e k _ (ray_scale_positive n).le])
+
+end FHTN15B
+
+/-! N15C. A Fourier slice nonvanishing theorem proved by translation,
+    absolute integrability, Fubini and Fourier inversion. No assumption of
+    positivity or factorization of the user's localization cutoff is made.
+    The auxiliary momentum weight is only a tool for proving nonvanishing. -/
+namespace FHTN15C
+open MeasureTheory Filter Set Topology FHTN12A FHTN12H FHTN15A FHTN15B FHTN3Wavefront
+open scoped FourierTransform BigOperators
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+def inversePhase (x q : C) : ℂ := Complex.exp (↑(2*Real.pi*inner ℝ q x)*Complex.I)
+
+theorem inverse_phase_norm (x q : C) : ‖inversePhase x q‖=1 := by
+  unfold inversePhase
+  rw [Complex.norm_exp]
+  simp [Complex.mul_re]
+
+theorem inverse_phase_continuous (x : C) : Continuous (inversePhase x) := by
+  unfold inversePhase
+  have h : Continuous (fun q : C => 2*Real.pi*inner ℝ q x) :=
+    continuous_const.mul ((Function.hasTemperateGrowth_inner_left x).1.continuous)
+  exact Complex.continuous_exp.comp ((Complex.ofRealCLM.continuous.comp h).mul continuous_const)
+
+theorem inverse_phase_tangent_shift (x q : C) (L : K →L[ℝ] C) (h : ∀ v : K, inner ℝ x (L v)=0) (v : K) :
+    inversePhase x (q-L v)=inversePhase x q := by
+  unfold inversePhase
+  rw [inner_sub_left,real_inner_comm (L v) x,h v,sub_zero]
+
+def sliceIntegral (f : SchwartzMap C ℂ) (L : K →L[ℝ] C) (q : C) : ℂ := ∫ v : K, f (q-L v)
+
+theorem slice_integrable (f : SchwartzMap C ℂ) (R : C →L[ℝ] K) (L : K →L[ℝ] C)
+    (h : ∀ v, R (L v)=v) (q : C) : Integrable (fun v : K => f (q-L v)) volume := by
+  apply projected_integrable R q f _ (continuous_const.sub L.continuous)
+  intro v
+  rw [map_sub,h]
+
+theorem slice_translation_invariance (f : SchwartzMap C ℂ) (L : K →L[ℝ] C) (q : C) (w : K) :
+    sliceIntegral f L (q+L w)=sliceIntegral f L q := by
+  unfold sliceIntegral
+  let a : K → ℂ := fun v => f (q-L v)
+  calc
+    _ = ∫ v : K, a (v-w) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun v => by unfold a; rw [map_sub]; congr 1; abel)
+    _ = _ := by simpa [sub_eq_add_neg,a] using integral_add_right_eq_self (μ:=volume) a (-w)
+
+-- A concrete positive, integrable and everywhere nonzero auxiliary weight.
+def realSliceWeight (v : K) : ℝ := ((1+‖v‖)⁻¹)^FHTN4Position.power
+
+theorem real_slice_weight_positive (v : K) : 0 < realSliceWeight v := by
+  unfold realSliceWeight
+  positivity
+
+theorem real_slice_weight_continuous : Continuous realSliceWeight := by
+  unfold realSliceWeight
+  exact ((continuous_const.add continuous_norm).inv₀ (fun v => by positivity)).pow _
+
+theorem real_slice_weight_integrable : Integrable realSliceWeight volume := continuum_inverse_power_integrable
+
+theorem real_slice_weight_integral_pos : 0 < ∫ v : K, realSliceWeight v := by
+  apply (integral_pos_iff_support_of_nonneg (fun v => (real_slice_weight_positive v).le) real_slice_weight_integrable).2
+  have h : Function.support realSliceWeight = Set.univ := by
+    ext v
+    simp [Function.mem_support,ne_of_gt (real_slice_weight_positive v)]
+  rw [h]
+  exact measure_univ_pos
+
+def sliceWeight (v : K) : ℂ := (realSliceWeight v : ℂ)
+
+theorem slice_weight_continuous : Continuous sliceWeight := Complex.ofRealCLM.continuous.comp real_slice_weight_continuous
+
+theorem slice_weight_integrable : Integrable sliceWeight volume := Complex.ofRealCLM.integrable_comp real_slice_weight_integrable
+
+theorem slice_weight_integral_nonzero : (∫ v : K, sliceWeight v) ≠ 0 := by
+  change (∫ v : K, Complex.ofRealCLM (realSliceWeight v)) ≠ 0
+  rw [(Complex.ofRealCLM.integral_comp_comm real_slice_weight_integrable)]
+  change ((∫ v : K, realSliceWeight v : ℝ):ℂ) ≠ 0
+  exact_mod_cast (ne_of_gt real_slice_weight_integral_pos)
+
+-- Integrability of the product after the translation in the frequency variable.
+-- This proves a genuine global Fubini identity, including the absolute integral.
+theorem translated_product_integrable (R : C →L[ℝ] K) (G : C → ℂ) (g : K → ℂ)
+    (hG : Continuous G) (hiG : Integrable G volume) (hg : Continuous g) (hig : Integrable g volume) :
+    Integrable (fun z : C × K => G z.1*g (R z.1+z.2))
+      ((volume : Measure C).prod (volume : Measure K)) := by
+  have hcont : Continuous (fun z : C × K => G z.1*g (R z.1+z.2)) :=
+    (hG.comp continuous_fst).mul (hg.comp ((R.continuous.comp continuous_fst).add continuous_snd))
+  apply (integrable_prod_iff hcont.aestronglyMeasurable).2
+  constructor
+  · exact Eventually.of_forall (fun q => (hig.comp_add_left (R q)).const_mul (G q))
+  · have he : (fun q : C => ∫ v : K, ‖G q*g (R q+v)‖) =
+        fun q : C => ‖G q‖*(∫ v : K, ‖g v‖) := by
+      funext q
+      simp only [norm_mul,integral_const_mul]
+      rw [integral_add_left_eq_self (μ:=volume) (fun v : K => ‖g v‖) (R q)]
+    rw [he]
+    exact hiG.norm.mul_const _
+
+-- The change of variables q -> q-Lv is justified before switching integrals.
+theorem sheared_product_integrable (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
+    (G : C → ℂ) (g : K → ℂ) (hG : Continuous G) (hiG : Integrable G volume) (hg : Continuous g)
+    (hig : Integrable g volume) : Integrable (fun z : C × K => G (z.1-L z.2)*g (R z.1))
+      ((volume : Measure C).prod (volume : Measure K)) := by
+  let H : C × K → ℂ := fun z => G z.1*g (R z.1+z.2)
+  let F : C × K → ℂ := fun z => G (z.1-L z.2)*g (R z.1)
+  have hH : Integrable H ((volume : Measure C).prod (volume : Measure K)) :=
+    translated_product_integrable R G g hG hiG hg hig
+  have hcont : Continuous F :=
+    (hG.comp (continuous_fst.sub (L.continuous.comp continuous_snd))).mul (hg.comp (R.continuous.comp continuous_fst))
+  have he (q : C) (v : K) : F (q,v) = H (q-L v,v) := by
+    unfold F H
+    simp only [map_sub,h,sub_add_cancel]
+  change Integrable F _
+  apply (integrable_prod_iff' hcont.aestronglyMeasurable).2
+  constructor
+  · filter_upwards [hH.prod_left_ae] with v hv
+    have htrans := hv.comp_sub_right (L v)
+    have he' : (fun q : C => F (q,v)) = fun q : C => H (q-L v,v) := funext (fun q => he q v)
+    rw [he']
+    exact htrans
+  · have hnorm : (fun v : K => ∫ q : C, ‖F (q,v)‖) = fun v : K => ∫ q : C, ‖H (q,v)‖ := by
+      funext v
+      calc
+        _ = ∫ q : C, ‖H (q-L v,v)‖ := by
+          apply integral_congr_ae
+          exact Eventually.of_forall (fun q => congrArg norm (he q v))
+        _ = _ := by simpa only [sub_eq_add_neg] using
+          (integral_add_right_eq_self (μ:=volume) (fun q : C => ‖H (q,v)‖) (-L v))
+    rw [hnorm]
+    exact hH.integral_norm_prod_left
+
+-- A completely explicit double-integral form of the Fourier slice theorem.
+-- The exponential is invariant along the tangent because x annihilates it.
+theorem slice_test_identity (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
+    (f : SchwartzMap C ℂ) (x : C) (hx : ∀ v : K, inner ℝ x (L v)=0)
+    (g : K → ℂ) (hg : Continuous g) (hig : Integrable g volume) :
+    (∫ q : C, (inversePhase x q*g (R q))*sliceIntegral f L q) =
+      (∫ v : K, g v)*FourierTransformInv.fourierInv (f : C → ℂ) x := by
+  let G : C → ℂ := fun q => inversePhase x q*f q
+  have hG : Continuous G := (inverse_phase_continuous x).mul f.continuous
+  have hiG : Integrable G volume := by
+    apply f.integrable.norm.mono' hG.aestronglyMeasurable
+    exact Eventually.of_forall (fun q => by unfold G; rw [norm_mul,inverse_phase_norm,one_mul])
+  let H : C → K → ℂ := fun q v => G q*g (R q+v)
+  let F : C → K → ℂ := fun q v => G (q-L v)*g (R q)
+  have hH : Integrable (Function.uncurry H) ((volume : Measure C).prod (volume : Measure K)) :=
+    translated_product_integrable R G g hG hiG hg hig
+  have hF : Integrable (Function.uncurry F) ((volume : Measure C).prod (volume : Measure K)) :=
+    sheared_product_integrable R L h G g hG hiG hg hig
+  calc
+    _ = ∫ q : C, ∫ v : K, F q v := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun q => by
+        unfold sliceIntegral
+        rw [← integral_const_mul]
+        apply integral_congr_ae
+        exact Eventually.of_forall (fun v => by unfold F G; rw [inverse_phase_tangent_shift x q L hx v]; ring))
+    _ = ∫ v : K, ∫ q : C, F q v := integral_integral_swap hF
+    _ = ∫ v : K, ∫ q : C, H q v := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun v => by
+        calc
+          _ = ∫ q : C, H (q-L v) v := by
+            apply integral_congr_ae
+            exact Eventually.of_forall (fun q => by unfold F H; simp only [map_sub,h,sub_add_cancel])
+          _ = _ := by simpa only [sub_eq_add_neg] using
+            (integral_add_right_eq_self (μ:=volume) (fun q : C => H q v) (-L v)))
+    _ = ∫ q : C, ∫ v : K, H q v := (integral_integral_swap hH).symm
+    _ = (∫ v : K, g v)*∫ q : C, G q := by
+      have he : (fun q : C => ∫ v : K, H q v) = fun q : C => G q*(∫ v : K, g v) := by
+        funext q
+        unfold H
+        rw [integral_const_mul,integral_add_left_eq_self (μ:=volume) g (R q)]
+      rw [he,integral_mul_const,mul_comm]
+    _ = _ := by rw [Real.fourierInv_eq'] <;> rfl
+
+-- The slice cannot vanish for every frequency offset if inverse Fourier
+-- transformation is nonzero at a point annihilating the tangent subspace.
+theorem slice_nonzero_of_inverse (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
+    (f : SchwartzMap C ℂ) (x : C) (hx : ∀ v : K, inner ℝ x (L v)=0)
+    (hn : FourierTransformInv.fourierInv (f : C → ℂ) x ≠ 0) :
+    ∃ q : C, sliceIntegral f L q ≠ 0 := by
+  by_contra! hz
+  have hI := slice_test_identity R L h f x hx sliceWeight slice_weight_continuous slice_weight_integrable
+  have hzero : (∫ q : C, (inversePhase x q*sliceWeight (R q))*sliceIntegral f L q)=0 := by
+    simp [hz]
+  rw [hzero] at hI
+  exact (mul_ne_zero slice_weight_integral_nonzero hn) hI.symm
+
+theorem cutoff_fourier_inverse (χ : Cutoff C) (x : C) :
+    FourierTransformInv.fourierInv (cutoffFourier χ : C → ℂ) x = χ.value x := by
+  let φ : SchwartzMap C ℂ := χ.compact.toSchwartzMap χ.smooth
+  have hφ : (φ : C → ℂ)=χ.value := rfl
+  have hf : Integrable (FourierTransform.fourier χ.value) volume := by
+    rw [← cutoff_fourier_coe χ]
+    exact (cutoffFourier χ).integrable
+  have hχ : Integrable χ.value volume := by
+    rw [← hφ]
+    exact φ.integrable
+  rw [cutoff_fourier_coe]
+  exact hχ.fourierInv_fourier_eq hf χ.smooth.continuous.continuousAt
+
+theorem geometric_slice_nonzero (e : FHTN7.PSpace ≃L[ℝ] C) (p : FHTN7.PSpace) (k : K) (hk : k ≠ 0)
+    (h : (e p,shellVector e k) ∈ FHTN13E.geometricRelation e) (χ : Cutoff C) (hχ : χ.value (e p) ≠ 0) :
+    ∃ η : C, sliceIntegral (cutoffFourier χ) (shellTangent e k) η ≠ 0 := by
+  apply slice_nonzero_of_inverse (momentumRead e) (shellTangent e k) (tangent_momentum_identity e k) _ (e p)
+    (geometric_tangent_annihilation e p k hk h)
+  rwa [cutoff_fourier_inverse]
+
+end FHTN15C
+
+/-! N15D. The conic contradiction for every admissible cutoff and the actual
+    continuum vacuum. This gives the lower geometric wavefront inclusion,
+    independently of the missing global propagation theorem. -/
+namespace FHTN15D
+open MeasureTheory Filter Set Topology FHTN12A FHTN12C FHTN12D FHTN12G FHTN12H FHTN13E
+open FHTN15A FHTN15B FHTN15C FHTN3Wavefront FHTN2Microlocal
+open scoped FourierTransform Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+-- A pushforward of nonzero volume by an invertible linear chart cannot vanish.
+theorem chart_factor_nonzero (e : P ≃L[ℝ] C) : chartFactor e ≠ 0 := by
+  intro h
+  have he := chart_measure_eq e
+  rw [h,zero_smul] at he
+  have hu := congrArg (fun μ : Measure C => μ Set.univ) he
+  change (Measure.map e volume) Set.univ = (0 : Measure C) Set.univ at hu
+  rw [Measure.map_apply e.continuous.measurable MeasurableSet.univ] at hu
+  have hn : (volume : Measure P) Set.univ ≠ 0 := ne_of_gt measure_univ_pos
+  apply hn
+  simpa using hu
+
+theorem diagonal_factor_nonzero (e : P ≃L[ℝ] C) : diagonalFactor e ≠ 0 := by
+  have hchart : ((chartFactor e : ℝ):ℂ) ≠ 0 := by exact_mod_cast chart_factor_nonzero e
+  have hπ : (2*Real.pi:ℝ) ≠ 0 := by positivity
+  have hπc : (2*Real.pi:ℂ) ≠ 0 := by exact_mod_cast hπ
+  unfold diagonalFactor
+  exact mul_ne_zero (pow_ne_zero _ (inv_ne_zero hπc)) (div_ne_zero hchart (by norm_num))
+
+def rayFrequency (ξ η : C) (n : ℕ) : C := rayScale n • ξ+η
+
+theorem normalized_ray_frequency_limit (ξ η : C) :
+    Tendsto (fun n => ξ+(rayScale n)⁻¹ • η) atTop (𝓝 ξ) := by
+  have hi := (tendsto_inv_atTop_zero : Tendsto (fun r : ℝ => r⁻¹) atTop (𝓝 0)).comp ray_scale_atTop
+  have h := (tendsto_const_nhds : Tendsto (fun _ : ℕ => ξ) atTop (𝓝 ξ)).add
+    (hi.smul (tendsto_const_nhds : Tendsto (fun _ : ℕ => η) atTop (𝓝 η)))
+  simpa only [zero_smul,add_zero,Function.comp_def] using h
+
+theorem ray_frequency_in_cone (ξ η : C) (Γ : Set C) (hΓ : IsOpenCone Γ) (hξ : ξ ∈ Γ) :
+    ∀ᶠ n in atTop, rayFrequency ξ η n ∈ Γ := by
+  have hmem := (normalized_ray_frequency_limit ξ η).eventually (hΓ.1.mem_nhds hξ)
+  filter_upwards [hmem] with n hn
+  have ht := hΓ.2 _ hn (rayScale n) (ray_scale_positive n)
+  have he : rayScale n • (ξ+(rayScale n)⁻¹ • η)=rayFrequency ξ η n := by
+    unfold rayFrequency
+    rw [smul_add,smul_smul,mul_inv_cancel₀ (ne_of_gt (ray_scale_positive n)),one_smul]
+  rwa [he] at ht
+
+theorem ray_frequency_norm_lower (ξ η : C) (n : ℕ) :
+    rayScale n*‖ξ‖-‖η‖ ≤ ‖rayFrequency ξ η n‖ := by
+  have h := norm_sub_le (rayFrequency ξ η n) η
+  have he : rayFrequency ξ η n-η=rayScale n • ξ := by unfold rayFrequency; abel
+  rw [he,norm_smul,Real.norm_eq_abs,abs_of_pos (ray_scale_positive n)] at h
+  linarith
+
+theorem ray_frequency_norm_atTop (ξ η : C) (hξ : ξ ≠ 0) :
+    Tendsto (fun n => ‖rayFrequency ξ η n‖) atTop atTop := by
+  apply tendsto_atTop.2
+  intro b
+  have hpos : 0<‖ξ‖ := norm_pos_iff.mpr hξ
+  filter_upwards [(tendsto_atTop.1 ray_scale_atTop) ((b+‖η‖)/‖ξ‖)] with n hn
+  have h := (div_le_iff₀ hpos).mp hn
+  linarith [ray_frequency_norm_lower ξ η n]
+
+-- First-order rapid decay alone forces every offset-ray limit to be zero.
+theorem rapid_ray_limit_zero (a : C → ℂ) (ξ η : C) (hξ : ξ ≠ 0) (Γ : Set C)
+    (hΓ : IsOpenCone Γ) (hm : ξ ∈ Γ) (hr : RapidOn Γ a) :
+    Tendsto (fun n => a (rayFrequency ξ η n)) atTop (𝓝 0) := by
+  obtain ⟨B,hB⟩ := hr 1
+  apply Metric.tendsto_atTop.2
+  intro ε hε
+  have hmem := ray_frequency_in_cone ξ η Γ hΓ hm
+  have hlarge := (tendsto_atTop.1 (ray_frequency_norm_atTop ξ η hξ)) ((|B|+1)/ε)
+  have hev : ∀ᶠ n in atTop, dist (a (rayFrequency ξ η n)) 0 < ε := by
+    filter_upwards [hmem,hlarge] with n hn hN
+    have hN' := (div_le_iff₀ hε).mp hN
+    have hb := hB (rayFrequency ξ η n) hn
+    rw [pow_one] at hb
+    rw [dist_eq_norm,sub_zero]
+    by_contra! hbad
+    have hprod := mul_le_mul_of_nonneg_left hbad (norm_nonneg (rayFrequency ξ η n))
+    have hBabs := le_abs_self B
+    nlinarith only [hprod,hb,hN',hBabs]
+  exact eventually_atTop.1 hev
+
+-- No special cutoff is selected: each cutoff nonzero at the basepoint and
+-- every open conic neighborhood of the shell covector must fail rapid decay.
+theorem continuum_diagonal_not_rapid (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0)
+    (h : (e p,shellVector e k) ∈ geometricRelation e) (χ : Cutoff C) (hχ : χ.value (e p) ≠ 0)
+    (Γ : Set C) (hΓ : IsOpenCone Γ) (hmem : shellVector e k ∈ Γ) (i : FHTNKernel.S) :
+    ¬ RapidOn Γ (amplitude (coordinateEntry e freeContinuum i i) χ) := by
+  intro hr
+  obtain ⟨η,hη⟩ := geometric_slice_nonzero e p k hk h χ hχ
+  have hz := rapid_ray_limit_zero _ (shellVector e k) η ((shell_nonzero_iff e k).2 hk) Γ hΓ hmem hr
+  have hl := continuum_diagonal_ray_limit e k hk η χ i
+  have he : (diagonalFactor e * ∫ v : K, cutoffFourier χ (η-shellTangent e k v))=0 :=
+    tendsto_nhds_unique hl hz
+  exact (mul_ne_zero (diagonal_factor_nonzero e) hη) he
+
+theorem continuum_diagonal_wavefront_lower (e : P ≃L[ℝ] C) (i : FHTNKernel.S) :
+    geometricRelation e ⊆ wavefront (coordinateEntry e freeContinuum i i) := by
+  intro q hq
+  rcases q with ⟨x,ξ⟩
+  obtain ⟨p,rfl⟩ := e.surjective x
+  obtain ⟨k,rfl⟩ := hq.1
+  have hξ := geometric_relation_covector_nonzero e _ hq
+  have hk := (shell_nonzero_iff e k).1 hξ
+  refine ⟨hξ,?_⟩
+  rintro ⟨χ,hχ,Γ,hΓ,hmem,hr⟩
+  have hval : χ.value (e p)=1 := Filter.EventuallyEq.eq_of_nhds hχ
+  exact (continuum_diagonal_not_rapid e p k hk hq χ (by rw [hval]; norm_num) Γ hΓ hmem i) hr
+
+-- The actual physical matrix distribution, with no independent lower-bound
+-- hypothesis and no assumed Hadamard wavefront equality.
+theorem free_continuum_geometric_lower (e : P ≃L[ℝ] C) : geometricRelation e ⊆ matrixWavefront e freeContinuum := by
+  intro q hq
+  exact ⟨(0,0),(0,0),continuum_diagonal_wavefront_lower e (0,0) hq⟩
+
+-- Combined established upper spectral restriction and new geometric lower.
+-- The upper *basepoint* relation is not replaced by a spectral-only inclusion.
+theorem free_continuum_geometric_sandwich (e : P ≃L[ℝ] C) :
+    geometricRelation e ⊆ matrixWavefront e freeContinuum ∧
+      matrixWavefront e freeContinuum ⊆ {p | p.2 ≠ 0 ∧ p.2 ∈ shellCone e} :=
+  ⟨free_continuum_geometric_lower e,free_continuum_matrix_upper e⟩
+
+end FHTN15D
+
+/-! N15E. Quantitative consequences for the actual free distribution,
+    the local auxiliary vacuum, and the lattice version. The local auxiliary
+    statements require cutoffs supported in the initial strip; no unrestricted
+    wavefront locality or propagation is silently assumed here. -/
+namespace FHTN15E
+open MeasureTheory Filter Set Topology FHTN12A FHTN12C FHTN12D FHTN12E FHTN12G FHTN13A FHTN13E
+open FHTN15A FHTN15B FHTN15C FHTN15D FHTN3Wavefront FHTN2Microlocal
+open FHTLCompletion FHTNTorusLattice FHTNTorusSmooth
+open scoped FourierTransform Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+theorem continuum_diagonal_amplitudes_equal (e : P ≃L[ℝ] C) (χ : Cutoff C) (q : C) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e freeContinuum i i) χ q = amplitude (coordinateEntry e freeContinuum j j) χ q := by
+  rw [continuum_diagonal_amplitude,continuum_diagonal_amplitude]
+
+-- A positive lower bound for all sufficiently large members of one actual
+-- offset sequence, for every cutoff nonzero at a null-related basepoint.
+theorem continuum_diagonal_eventual_lower (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0)
+    (h : (e p,shellVector e k) ∈ geometricRelation e) (χ : Cutoff C) (hχ : χ.value (e p) ≠ 0) (i : FHTNKernel.S) :
+    ∃ η : C, ∃ b : ℝ, 0<b ∧ ∀ᶠ n in atTop,
+      b ≤ ‖amplitude (coordinateEntry e freeContinuum i i) χ (rayFrequency (shellVector e k) η n)‖ := by
+  obtain ⟨η,hη⟩ := geometric_slice_nonzero e p k hk h χ hχ
+  let z : ℂ := diagonalFactor e * sliceIntegral (cutoffFourier χ) (shellTangent e k) η
+  have hz : z ≠ 0 := mul_ne_zero (diagonal_factor_nonzero e) hη
+  let b : ℝ := ‖z‖/2
+  have hb : 0<b := by unfold b; exact div_pos (norm_pos_iff.mpr hz) (by norm_num)
+  have hl : Tendsto (fun n => amplitude (coordinateEntry e freeContinuum i i) χ (rayFrequency (shellVector e k) η n)) atTop (𝓝 z) :=
+    continuum_diagonal_ray_limit e k hk η χ i
+  obtain ⟨N,hN⟩ := Metric.tendsto_atTop.1 hl b hb
+  refine ⟨η,b,hb,?_⟩
+  filter_upwards [eventually_ge_atTop N] with n hn
+  have hd := hN n hn
+  rw [dist_eq_norm] at hd
+  have hnorm := norm_sub_norm_le z (amplitude (coordinateEntry e freeContinuum i i) χ (rayFrequency (shellVector e k) η n))
+  rw [norm_sub_rev] at hnorm
+  unfold b at *
+  linarith
+
+-- In fact the first weighted Fourier order diverges, not only a higher order.
+theorem continuum_diagonal_weighted_divergence (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0)
+    (h : (e p,shellVector e k) ∈ geometricRelation e) (χ : Cutoff C) (hχ : χ.value (e p) ≠ 0) (i : FHTNKernel.S) :
+    ∃ η : C, Tendsto (fun n => ‖rayFrequency (shellVector e k) η n‖ *
+      ‖amplitude (coordinateEntry e freeContinuum i i) χ (rayFrequency (shellVector e k) η n)‖) atTop atTop := by
+  obtain ⟨η,b,hb,hlo⟩ := continuum_diagonal_eventual_lower e p k hk h χ hχ i
+  refine ⟨η,tendsto_atTop.2 ?_⟩
+  intro A
+  have ht := ray_frequency_norm_atTop (shellVector e k) η ((shell_nonzero_iff e k).2 hk)
+  filter_upwards [hlo,(tendsto_atTop.1 ht) (A/b)] with n hn hN
+  have h1 := (div_le_iff₀ hb).mp hN
+  have h2 := mul_le_mul_of_nonneg_left hn (norm_nonneg (rayFrequency (shellVector e k) η n))
+  exact h1.trans h2
+
+-- Explicit local transfer with actual distributions, not a replacement for
+-- the missing theorem that arbitrary regular cutoffs can be shrunk.
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+theorem auxiliary_diagonal_ray_limit_initial (hτ : 0<τ) (e : P ≃L[ℝ] C) (k : K) (hk : k≠0)
+    (η : C) (χ : Cutoff C) (hs : Function.support χ.value ⊆ e.symm ⁻¹' InitialStrip τ) (i : FHTNKernel.S) :
+    Tendsto (fun n => amplitude (coordinateEntry e (auxiliaryContinuum G) i i) χ (rayFrequency (shellVector e k) η n)) atTop
+      (𝓝 (diagonalFactor e * sliceIntegral (cutoffFourier χ) (shellTangent e k) η)) := by
+  have he : (fun n => amplitude (coordinateEntry e (auxiliaryContinuum G) i i) χ (rayFrequency (shellVector e k) η n)) =
+      fun n => amplitude (coordinateEntry e freeContinuum i i) χ (rayFrequency (shellVector e k) η n) :=
+    funext (fun n => auxiliary_free_continuum_amplitude G hτ e χ hs _ i i)
+  rw [he]
+  exact continuum_diagonal_ray_limit e k hk η χ i
+
+theorem auxiliary_diagonal_not_rapid_initial (hτ : 0<τ) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0)
+    (h : (e p,shellVector e k) ∈ geometricRelation e) (χ : Cutoff C) (hχ : χ.value (e p)≠0)
+    (hs : Function.support χ.value ⊆ e.symm ⁻¹' InitialStrip τ) (Γ : Set C) (hΓ : IsOpenCone Γ)
+    (hm : shellVector e k ∈ Γ) (i : FHTNKernel.S) :
+    ¬ RapidOn Γ (amplitude (coordinateEntry e (auxiliaryContinuum G) i i) χ) := by
+  have he : amplitude (coordinateEntry e (auxiliaryContinuum G) i i) χ = amplitude (coordinateEntry e freeContinuum i i) χ :=
+    funext (fun q => auxiliary_free_continuum_amplitude G hτ e χ hs q i i)
+  rw [he]
+  exact continuum_diagonal_not_rapid e p k hk h χ hχ Γ hΓ hm i
+
+theorem initial_strip_cutoff (e : P ≃L[ℝ] C) (x : C) (hx : e.symm x ∈ InitialStrip τ) :
+    ∃ χ : Cutoff C, (∀ᶠ y in 𝓝 x, χ.value y=1) ∧ Function.support χ.value ⊆ e.symm ⁻¹' InitialStrip τ := by
+  have ho : IsOpen (e.symm ⁻¹' InitialStrip τ) := (initial_strip_open τ).preimage e.symm.continuous
+  obtain ⟨r,hr,hrsub⟩ := Metric.isOpen_iff.mp ho x hx
+  obtain ⟨χ,hχ,hs⟩ := cutoff_in_ball x r hr
+  exact ⟨χ,hχ,hs.trans hrsub⟩
+
+-- The same scalar diagonal reduction on the physical torus lattice. The
+-- lattice lower limit and the winding-space inversion are separate tasks.
+theorem lattice_diagonal_amplitude (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (q : C) (i : FHTNKernel.S) :
+    amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i i) χ q =
+      (((l⁻¹^3 : ℝ):ℂ)*(((chartFactor e : ℝ):ℂ)/2)) *
+        ∑' m : Mode, cutoffFourier χ (q-shellVector e (sampleVector θ l m)) := by
+  rw [free_localized_series]
+  have he : (fun m : Mode => ((chartFactor e : ℝ) • FourierTransform.fourier χ.value (q-shellVector e (sampleVector θ l m)))*
+      FHTN12B.seedProjection (sampleVector θ l m) i i) =
+      fun m : Mode => (((chartFactor e : ℝ):ℂ)/2)*cutoffFourier χ (q-shellVector e (sampleVector θ l m)) := by
+    funext m
+    rw [seed_diagonal_half,Complex.real_smul,show cutoffFourier χ (q-shellVector e (sampleVector θ l m)) =
+      FourierTransform.fourier χ.value (q-shellVector e (sampleVector θ l m)) from congrFun (cutoff_fourier_coe χ) _]
+    ring
+  rw [he,tsum_mul_left]
+  ring
+
+theorem lattice_diagonal_amplitudes_equal (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (q : C) (i j : FHTNKernel.S) :
+    amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i i) χ q =
+      amplitude (coordinateEntry e (freeDistribution θ hθ l hl) j j) χ q := by
+  rw [lattice_diagonal_amplitude,lattice_diagonal_amplitude]
+
+end FHTN15E
+
+-- Dynamic axiom audit: every new declaration is checked.
+#print axioms FHTN15A.vacuum_pauli_expansion
+#print axioms FHTN15A.seed_pauli_expansion
+#print axioms FHTN15A.seed_diagonal_half
+#print axioms FHTN15A.free_density_diagonal
+#print axioms FHTN15A.momentum_temporal_zero
+#print axioms FHTN15A.momentum_spatial_identity
+#print axioms FHTN15A.energy_linear_apply
+#print axioms FHTN15A.energy_linear_dot
+#print axioms FHTN15A.shell_tangent_apply
+#print axioms FHTN15A.tangent_momentum_identity
+#print axioms FHTN15A.tangent_injective
+#print axioms FHTN15A.tangent_pairing
+#print axioms FHTN15A.geometric_tangent_annihilation
+#print axioms FHTN15A.norm_increment_abs
+#print axioms FHTN15A.norm_square_translate
+#print axioms FHTN15A.norm_increment_identity
+#print axioms FHTN15A.norm_increment_remainder_nonneg
+#print axioms FHTN15A.norm_increment_remainder_bound
+#print axioms FHTN15A.ray_scale_positive
+#print axioms FHTN15A.ray_scale_atTop
+#print axioms FHTN15A.norm_increment_limit
+#print axioms FHTN15A.shell_increment_momentum
+#print axioms FHTN15A.shell_increment_formula
+#print axioms FHTN15A.shell_increment_limit
+#print axioms FHTN15B.decay_factor_one
+#print axioms FHTN15B.projected_frequency_control
+#print axioms FHTN15B.projected_schwartz_majorant
+#print axioms FHTN15B.momentum_majorant_integrable
+#print axioms FHTN15B.projected_integrable
+#print axioms FHTN15B.tangent_fourier_integrable
+#print axioms FHTN15B.translated_fourier_integrable
+#print axioms FHTN15B.translated_fourier_limit
+#print axioms FHTN15B.shell_fourier_translate
+#print axioms FHTN15B.cutoff_fourier_coe
+#print axioms FHTN15B.continuum_diagonal_amplitude
+#print axioms FHTN15B.continuum_diagonal_ray_limit
+#print axioms FHTN15C.inverse_phase_norm
+#print axioms FHTN15C.inverse_phase_continuous
+#print axioms FHTN15C.inverse_phase_tangent_shift
+#print axioms FHTN15C.slice_integrable
+#print axioms FHTN15C.slice_translation_invariance
+#print axioms FHTN15C.real_slice_weight_positive
+#print axioms FHTN15C.real_slice_weight_continuous
+#print axioms FHTN15C.real_slice_weight_integrable
+#print axioms FHTN15C.real_slice_weight_integral_pos
+#print axioms FHTN15C.slice_weight_continuous
+#print axioms FHTN15C.slice_weight_integrable
+#print axioms FHTN15C.slice_weight_integral_nonzero
+#print axioms FHTN15C.translated_product_integrable
+#print axioms FHTN15C.sheared_product_integrable
+#print axioms FHTN15C.slice_test_identity
+#print axioms FHTN15C.slice_nonzero_of_inverse
+#print axioms FHTN15C.cutoff_fourier_inverse
+#print axioms FHTN15C.geometric_slice_nonzero
+#print axioms FHTN15D.chart_factor_nonzero
+#print axioms FHTN15D.diagonal_factor_nonzero
+#print axioms FHTN15D.normalized_ray_frequency_limit
+#print axioms FHTN15D.ray_frequency_in_cone
+#print axioms FHTN15D.ray_frequency_norm_lower
+#print axioms FHTN15D.ray_frequency_norm_atTop
+#print axioms FHTN15D.rapid_ray_limit_zero
+#print axioms FHTN15D.continuum_diagonal_not_rapid
+#print axioms FHTN15D.continuum_diagonal_wavefront_lower
+#print axioms FHTN15D.free_continuum_geometric_lower
+#print axioms FHTN15D.free_continuum_geometric_sandwich
+#print axioms FHTN15E.continuum_diagonal_amplitudes_equal
+#print axioms FHTN15E.continuum_diagonal_eventual_lower
+#print axioms FHTN15E.continuum_diagonal_weighted_divergence
+#print axioms FHTN15E.auxiliary_diagonal_ray_limit_initial
+#print axioms FHTN15E.auxiliary_diagonal_not_rapid_initial
+#print axioms FHTN15E.initial_strip_cutoff
+#print axioms FHTN15E.lattice_diagonal_amplitude
+#print axioms FHTN15E.lattice_diagonal_amplitudes_equal
