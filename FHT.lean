@@ -32953,7 +32953,7 @@ theorem radial_line_derivative (k v : K) (hk : k≠0) : HasDerivAt (fun t : ℝ 
     have h₁ := ((hasDerivAt_id (0:ℝ)).const_mul 2).mul_const d
     have h₂ := (hasDerivAt_pow 2 (0:ℝ)).mul_const (‖v‖^2)
     convert (h₁.const_add (‖k‖^2)).add h₂ using 1
-    all_goals first | rfl | (simp <;> ring)
+    all_goals first | rfl | simp
   rw [← hp] at hh
   have h0 : ‖k+(0:ℝ) • v‖^2≠0 := by simp [hk]
   have hs := hh.sqrt h0
@@ -33201,7 +33201,10 @@ theorem near_joint_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → �
     apply integral_congr_ae
     exact Eventually.of_forall (joint_slice_identity e χ β ρ i j hρ0 hplateau q hq)
   change (∫ k, G k)=_
-  rw [he,Measure.integral_comp_smul_of_nonneg volume G ‖q‖ (norm_nonneg q),smul_smul,mul_inv_cancel₀ (pow_ne_zero _ (norm_ne_zero_iff.mpr hq)),one_smul]
+  have hs : (∫ u : K, G (‖q‖ • u)) =
+      (‖q‖ ^ Module.finrank ℝ K)⁻¹ • ∫ k : K, G k :=
+    Measure.integral_comp_smul_of_nonneg volume G ‖q‖
+  rw [he, hs, smul_smul, mul_inv_cancel₀ (pow_ne_zero _ (norm_ne_zero_iff.mpr hq)), one_smul]
 
 theorem ray_cone_nonzero (ξ q : C) (δ : ℝ) (hq : q ∈ rayCone ξ δ) : q≠0 := by
   intro hz
