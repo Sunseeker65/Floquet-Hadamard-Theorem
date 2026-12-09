@@ -32953,7 +32953,7 @@ theorem radial_line_derivative (k v : K) (hk : k≠0) : HasDerivAt (fun t : ℝ 
     have h₁ := ((hasDerivAt_id (0:ℝ)).const_mul 2).mul_const d
     have h₂ := (hasDerivAt_pow 2 (0:ℝ)).mul_const (‖v‖^2)
     convert (h₁.const_add (‖k‖^2)).add h₂ using 1
-    all_goals first | rfl | (funext t; rfl) | (simp <;> ring)
+    all_goals first | rfl | (simp <;> ring)
   rw [← hp] at hh
   have h0 : ‖k+(0:ℝ) • v‖^2≠0 := by simp [hk]
   have hs := hh.sqrt h0
@@ -33168,7 +33168,11 @@ theorem joint_slice_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → 
     unfold physicalCoefficient c
     rw [seed_scale u ‖q‖ (norm_pos_iff.mpr hq) hu, regular_entry_eq ρ hρ0 u hp i j]
   have hF : cutoffFourier χ w = ∫ x : C, FHTN3Wavefront.oscillation w x * χ.value x := by
-    rw [cutoff_fourier_coe, Real.fourier_eq'] <;> rfl
+    rw [cutoff_fourier_coe, Real.fourier_eq']
+    apply integral_congr_ae
+    filter_upwards with x
+    simp only [FHTN3Wavefront.oscillation, smul_eq_mul]
+    ring
   change _ = cutoffFourier χ w * physicalCoefficient e i j (‖q‖ • u) * (β u:ℂ)
   rw [hc,hF,← integral_mul_const,← integral_mul_const]
   apply integral_congr_ae
@@ -33197,7 +33201,7 @@ theorem near_joint_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → �
     apply integral_congr_ae
     exact Eventually.of_forall (joint_slice_identity e χ β ρ i j hρ0 hplateau q hq)
   change (∫ k, G k)=_
-  rw [he,Measure.integral_comp_smul_of_nonneg volume G (norm_nonneg q),smul_smul,mul_inv_cancel₀ (pow_ne_zero _ (norm_ne_zero_iff.mpr hq)),one_smul]
+  rw [he,Measure.integral_comp_smul_of_nonneg volume G ‖q‖ (norm_nonneg q),smul_smul,mul_inv_cancel₀ (pow_ne_zero _ (norm_ne_zero_iff.mpr hq)),one_smul]
 
 theorem ray_cone_nonzero (ξ q : C) (δ : ℝ) (hq : q ∈ rayCone ξ δ) : q≠0 := by
   intro hz
