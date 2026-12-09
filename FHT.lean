@@ -31348,7 +31348,6 @@ theorem chart_factor_nonzero (e : P ≃L[ℝ] C) : chartFactor e ≠ 0 := by
     exact (NeZero.ne (volume : Measure P)) (Measure.measure_univ_eq_zero.mp hz)
   apply hn
   simp at hu
-  exact hu
 
 theorem diagonal_factor_nonzero (e : P ≃L[ℝ] C) : diagonalFactor e ≠ 0 := by
   have hchart : ((chartFactor e : ℝ):ℂ) ≠ 0 := by exact_mod_cast chart_factor_nonzero e
@@ -31659,7 +31658,7 @@ abbrev K := FHTN12B.V
 
 def mesh (l : ℝ) : ℝ := 2*Real.pi*l⁻¹
 
-theorem mesh_pos (l : ℝ) (hl : 0<l) : 0<mesh l := by
+theorem mesh_pos (l : ℝ) (hl : 0<l) : 0 < mesh l := by
   unfold mesh; positivity
 
 def grid (l : ℝ) (m : Mode) : K := sampleVector 0 l m
@@ -31721,7 +31720,7 @@ theorem round_error_norm (θ : Shift) (l : ℝ) (hl : 0<l) (v : K) :
   let w := roundError θ l v
   have h (j : Fin 3) : (pc j w)^2 ≤ (mesh l)^2 := by
     have hh := round_error_coord θ l hl v j
-    have ha : |pc j w|≤mesh l := abs_le.mpr ⟨hh.1.le,hh.2.trans (mesh_pos l hl).le⟩
+    have ha : |pc j w| ≤ mesh l := abs_le.mpr ⟨hh.1.le,hh.2.trans (mesh_pos l hl).le⟩
     rw [← sq_abs (pc j w)]
     exact pow_le_pow_left₀ (abs_nonneg _) ha 2
   have hs := spatial_energy_sq w
@@ -31758,7 +31757,7 @@ theorem moving_increment_limit (k : K) (hk : k≠0) (v : ℕ → K) (B : ℝ) (h
   calc
     _ ≤ ‖v n‖^2/(2*rayScale n*‖k‖) := hh
     _ ≤ B^2/(2*rayScale n*‖k‖) := div_le_div_of_nonneg_right (pow_le_pow_left₀ (norm_nonneg _) (hv n) _) hp.le
-    _ = _ := by field_simp [ne_of_gt (ray_scale_positive n),norm_ne_zero_iff.mpr hk]; ring
+    _ = _ := by field_simp [ne_of_gt (ray_scale_positive n),norm_ne_zero_iff.mpr hk]
 
 theorem moving_shell_remainder (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (hr : 0≤r) (v : K) :
     shellIncrement e k r v-shellTangent e k v =
@@ -31784,7 +31783,7 @@ def latticeFrequency (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (k : K) (η : C)
 theorem lattice_offset_bound (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (η : C) (n : ℕ) :
     ‖shellTangent e k (centerError θ l k n)+η‖≤‖shellTangent e k‖*(2*mesh l)+‖η‖ := by
   apply (norm_add_le _ _).trans
-  exact add_le_add_right (((shellTangent e k).le_opNorm _).trans
+  exact add_le_add_left (((shellTangent e k).le_opNorm _).trans
     (mul_le_mul_of_nonneg_left (center_error_norm θ l hl k n) (norm_nonneg _))) _
 
 theorem lattice_normalized_limit (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (η : C) :
@@ -31867,7 +31866,7 @@ theorem lattice_argument_formula (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (k :
 theorem lattice_argument_limit (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (hk : k≠0) (η : C) (m : Mode) :
     Tendsto (fun n => latticeArgument θ l e k η n m) atTop (𝓝 (η-shellTangent e k (grid l m))) := by
   have h := moving_shell_limit e k hk (fun n => centerError θ l k n+grid l m) (2*mesh l+‖grid l m‖)
-    (by have := mesh_pos l hl; positivity) (fun n => (norm_add_le _ _).trans (add_le_add_right (center_error_norm θ l hl k n) _))
+    (by have := mesh_pos l hl; positivity) (fun n => (norm_add_le _ _).trans (add_le_add_left (center_error_norm θ l hl k n) _))
   have he : (fun n => latticeArgument θ l e k η n m)=fun n => η-shellTangent e k (grid l m)-
       (shellIncrement e k (rayScale n) (centerError θ l k n+grid l m)-shellTangent e k (centerError θ l k n+grid l m)) :=
     funext (fun n => lattice_argument_formula θ l e k η n m)
@@ -31959,7 +31958,6 @@ theorem lattice_diagonal_ray_limit (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : �
   have he : (fun n => latticeFactor l e*∑' m : Mode, cutoffFourier χ (latticeArgument θ l e k η n m))=
       fun n => amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i i) χ (latticeFrequency θ l e k η n) := by
     funext n
-    change latticeFactor l e*(∑' m : Mode, cutoffFourier χ (latticeArgument θ l e k η n m))= _
     rw [lattice_diagonal_amplitude,← lattice_series_reindex θ l e k η (cutoffFourier χ) n]
     rfl
   rwa [he] at h
@@ -31981,7 +31979,7 @@ abbrev K := FHTN12B.V
 local instance : MeasurableSpace Mode := ⊤
 local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
 
-def momentumCell (l : ℝ) : Set K := {v | ∀ j : Fin 3, 0≤pc j v ∧ pc j v<mesh l}
+def momentumCell (l : ℝ) : Set K := {v | ∀ j : Fin 3, 0≤pc j v ∧ pc j v < mesh l}
 
 theorem momentum_cell_measurable (l : ℝ) : MeasurableSet (momentumCell l) := by
   have he : momentumCell l = ⋂ j : Fin 3, (pc j) ⁻¹' Ico 0 (mesh l) := by
@@ -32021,7 +32019,9 @@ theorem cell_mode_unique (l : ℝ) (hl : 0<l) (v : K) (m : Mode) (hm : v+grid l 
   have h₄ : cellMode l v j-m j<1 := by exact_mod_cast hlt₂
   omega
 
-def cellWeight (l : ℝ) (v : K) : ℂ := if v ∈ momentumCell l then 1 else 0
+def cellWeight (l : ℝ) (v : K) : ℂ := by
+  classical
+  exact if v ∈ momentumCell l then 1 else 0
 
 theorem cell_weight_measurable (l : ℝ) : Measurable (cellWeight l) := by
   unfold cellWeight
@@ -32046,7 +32046,10 @@ theorem cell_weight_count_integrable (l : ℝ) (hl : 0<l) (v : K) :
     rw [cell_weight_translate l hl v m]
     split_ifs <;> simp
   rw [he]
-  exact summable_ite_eq _ _
+  apply summable_of_ne_finset_zero (s := {cellMode l v})
+  intro m hm
+  have hn : m ≠ cellMode l v := by simpa using hm
+  simp [hn]
 
 theorem cell_weight_count_one (l : ℝ) (hl : 0<l) (v : K) :
     (∫ m : Mode, cellWeight l (v+grid l m) ∂Measure.count)=1 := by
@@ -32060,7 +32063,7 @@ theorem cell_weight_norm_count_one (l : ℝ) (hl : 0<l) (v : K) :
   classical
   have hi := (cell_weight_count_integrable l hl v).norm
   rw [integral_countable hi]
-  simp only [measureReal_def,Measure.count_apply_singleton,ENNReal.toReal_one,one_smul]
+  simp only [measureReal_def,Measure.count_singleton,ENNReal.toReal_one,one_smul]
   simp_rw [cell_weight_translate l hl v]
   have he : (fun m : Mode => ‖if m=cellMode l v then (1:ℂ) else 0‖)=fun m => if m=cellMode l v then (1:ℝ) else 0 := by
     funext m; split_ifs <;> simp
@@ -32154,8 +32157,8 @@ theorem discrete_slice_test_identity (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (L
         rw [← count_integral_eq_series _ hi,← integral_const_mul]
         apply integral_congr_ae
         exact Eventually.of_forall (fun m => by unfold F G; rw [inverse_phase_grid_shift x q L l hx m]; ring))
-    _ = ∫ m : Mode, ∫ q : C, F q m := integral_integral_swap hF
-    _ = ∫ m : Mode, ∫ q : C, H q m := by
+    _ = ∫ m : Mode, (∫ q : C, F q m) ∂Measure.count := integral_integral_swap hF
+    _ = ∫ m : Mode, (∫ q : C, H q m) ∂Measure.count := by
       apply integral_congr_ae
       exact Eventually.of_forall (fun m => by
         calc
@@ -32167,7 +32170,9 @@ theorem discrete_slice_test_identity (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (L
     _ = ∫ q : C, ∫ m : Mode, H q m ∂Measure.count := (integral_integral_swap hH).symm
     _ = ∫ q : C, G q := by
       apply integral_congr_ae
-      exact Eventually.of_forall (fun q => by unfold H; rw [integral_const_mul,cell_weight_count_one l hl,mul_one])
+      exact Eventually.of_forall (fun q => by
+         change (∫ m : Mode, G q * cellWeight l (R q + grid l m) ∂Measure.count) = G q
+         rw [integral_const_mul,cell_weight_count_one l hl,mul_one])
     _ = _ := by rw [Real.fourierInv_eq']; rfl
 
 theorem discrete_slice_nonzero (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
@@ -32308,8 +32313,8 @@ end FHTN16D
 momentum region without imposing a global separation assumption on the
 whole physical mass shell. -/
 namespace FHTN16E
-open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN12H FHTN15B FHTN3Wavefront
-open scoped FourierTransform BigOperators
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN12H FHTN15B FHTN3Wavefront FHTN2Microlocal
+open scoped FourierTransform BigOperators Matrix.Norms.L2Operator
 set_option maxHeartbeats 12000000
 abbrev P := FHTN7.PSpace
 abbrev C := FHTN12A.E
@@ -32333,6 +32338,7 @@ theorem weighted_shell_integrable (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a
   apply hi.mono' (((f.continuous.comp (continuous_const.sub (shell_continuous e))).measurable.mul ha).mul hw).aestronglyMeasurable
   apply Eventually.of_forall
   intro k
+  change ‖f (q-shellVector e k)*a k*w q k‖ ≤ ‖f (q-shellVector e k)‖*B
   rw [norm_mul,norm_mul]
   calc
     _ ≤ (‖f (q-shellVector e k)‖*B)*1 := mul_le_mul (mul_le_mul_of_nonneg_left (hab k) (norm_nonneg _)) (hwb k) (norm_nonneg _) (by positivity)
@@ -32457,8 +32463,8 @@ theorem far_frequency_separation (e : P ≃L[ℝ] C) (k₀ k : K) (q : C) (a : �
 end FHTN16E
 
 namespace FHTN16F
-open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN12H FHTN15B FHTN16E FHTN3Wavefront
-open scoped FourierTransform BigOperators
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN12H FHTN15B FHTN16E FHTN3Wavefront FHTN2Microlocal
+open scoped FourierTransform BigOperators Matrix.Norms.L2Operator
 set_option maxHeartbeats 12000000
 abbrev P := FHTN7.PSpace
 abbrev C := FHTN12A.E
@@ -32491,7 +32497,10 @@ def nearWeight (β : K → ℝ) (q : C) (k : K) : ℂ := (β (‖q‖⁻¹ • k
 def farWeight (β : K → ℝ) (q : C) (k : K) : ℂ := 1-nearWeight β q k
 
 theorem near_weight_measurable (β : K → ℝ) (hβ : Continuous β) (q : C) : Measurable (nearWeight β q) :=
-  (Complex.continuous_ofReal.comp (hβ.comp (continuous_const.smul continuous_id))).measurable
+  by
+    unfold nearWeight
+    have h : Continuous (fun k : K => ‖q‖⁻¹ • k) := continuous_const.smul continuous_id
+    exact (Complex.continuous_ofReal.comp (hβ.comp h)).measurable
 
 theorem near_weight_bound (β : K → ℝ) (hβ : ∀ k, 0≤β k ∧ β k≤1) (q : C) (k : K) : ‖nearWeight β q k‖≤1 := by
   unfold nearWeight
@@ -32547,7 +32556,6 @@ theorem physical_shell_split (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKern
   rw [physical_shell_identity,weighted_shell_split e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β) q
     ((chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖) (by positivity) (physical_coefficient_measurable e i j)
     (near_weight_measurable β hβ q) (physical_coefficient_bound e i j) (near_weight_bound β hb q) (far_weight_bound β hb q)]
-  rfl
 
 theorem physical_far_rapid (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (k₀ : K) (a : ℝ) (ha : 0<a)
     (β : K → ℝ) (hβ : Continuous β) (hb : ∀ k, 0≤β k ∧ β k≤1)
