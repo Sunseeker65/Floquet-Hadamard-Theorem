@@ -32691,7 +32691,7 @@ theorem D_mul (v : X) (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (x :
   have h := (hf.differentiable (by simp) x).hasFDerivAt.mul (hg.differentiable (by simp) x).hasFDerivAt
   change (fderiv ℝ (f * g) x) v = _
   rw [h.fderiv]
-  simp [mul_comm,add_comm]
+  simp [D,mul_comm,add_comm]
 
 theorem D_eventually_congr (v : X) (f g : X → E) (x : X) (h : f =ᶠ[𝓝 x] g) : D v f x=D v g x := by
   unfold D
@@ -32811,6 +32811,7 @@ theorem oscillatory_integrable (φ : X → ℝ) (r : ℝ) (m a : X → ℂ) (hφ
     (ha : SmoothFn a) (hc : HasCompactSupport a) : Integrable (fun x => (a x*osc φ r x)*m x) μ :=
   ((ha.mul (osc_smooth φ r hφ)).mul hm).continuous.integrable_of_hasCompactSupport hc.mul_right.mul_right
 
+omit [FiniteDimensional ℝ X] in
 theorem oscillatory_bound (φ : X → ℝ) (r : ℝ) (m a : X → ℂ) (hm : ∀ x, ‖m x‖≤1)
     (hφ : SmoothFn φ) (hms : SmoothFn m) (ha : SmoothFn a) (hc : HasCompactSupport a) :
     ‖oscillatory μ φ r m a‖≤∫ x, ‖a x‖ ∂μ := by
@@ -32858,7 +32859,7 @@ theorem oscillatory_iterate (v : X) (φ : X → ℝ) (r : ℝ) (m b a : X → �
     calc
       _ = (-(Complex.I*(r:ℂ)))*((-(Complex.I*(r:ℂ)))^n*oscillatory μ φ r m a) := by rw [pow_succ]; ring
       _ = (-(Complex.I*(r:ℂ)))*oscillatory μ φ r m (iterate v b n a) := by rw [ih]
-      _ = oscillatory μ φ r m (iterate v b (n+1) a) := by rw [neg_mul,h,neg_neg] <;> rfl
+      _ = oscillatory μ φ r m (iterate v b (n+1) a) := by rw [neg_mul,h,neg_neg]; rfl
 
 theorem oscillatory_uniform_bound (v : X) (φ : X → ℝ) (b a : X → ℂ)
     (hφ : SmoothFn φ) (hb : SmoothFn b) (ha : SmoothFn a) (hc : HasCompactSupport a)
@@ -32951,7 +32952,8 @@ theorem radial_line_derivative (k v : K) (hk : k≠0) : HasDerivAt (fun t : ℝ 
   have hh : HasDerivAt (fun t : ℝ => ‖k‖^2+2*t*d+t^2*‖v‖^2) (2*d) 0 := by
     have h₁ := ((hasDerivAt_id (0:ℝ)).const_mul 2).mul_const d
     have h₂ := (hasDerivAt_pow 2 (0:ℝ)).mul_const (‖v‖^2)
-    convert (h₁.const_add (‖k‖^2)).add h₂ using 1 <;> simp [Pi.add_apply]
+    convert (h₁.const_add (‖k‖^2)).add h₂ using 1
+    all_goals first | rfl | (funext t; rfl) | (simp <;> ring)
   rw [← hp] at hh
   have h0 : ‖k+(0:ℝ) • v‖^2≠0 := by simp [hk]
   have hs := hh.sqrt h0
@@ -33149,6 +33151,8 @@ theorem near_rescaled_weight (β : K → ℝ) (q : C) (hq : q≠0) (u : K) : nea
   unfold nearWeight
   rw [smul_smul,inv_mul_cancel₀ (norm_ne_zero_iff.mpr hq),one_smul]
 
+set_option maxHeartbeats 100000000 in
+set_option synthInstance.maxHeartbeats 2000000 in
 theorem joint_slice_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
     (hρ0 : ρ 0≠1) (hplateau : ∀ u, β u≠0 → ρ u=1) (q : C) (hq : q≠0) (u : K) :
     (∫ x : C, (jointAmplitude e χ β ρ i j (x,u)*osc (regularPhase e ρ) ‖q‖ (x,u))*modulator q (x,u)) =
@@ -33158,17 +33162,24 @@ theorem joint_slice_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → 
   · simp [jointAmplitude,hb]
   have hp := hplateau u hb
   have hu : u≠0 := by intro hz; subst u; exact hρ0 hp
-  rw [cutoff_fourier_coe,Real.fourier_eq',← integral_mul_const,← integral_mul_const]
+  let w : C := q-shellVector e (‖q‖ • u)
+  let c : ℂ := ((chartFactor e : ℝ):ℂ)*regularEntry ρ i j u
+  have hc : physicalCoefficient e i j (‖q‖ • u)=c := by
+    unfold physicalCoefficient c
+    rw [seed_scale u ‖q‖ (norm_pos_iff.mpr hq) hu, regular_entry_eq ρ hρ0 u hp i j]
+  have hF : cutoffFourier χ w = ∫ x : C, FHTN3Wavefront.oscillation w x * χ.value x := by
+    rw [cutoff_fourier_coe, Real.fourier_eq'] <;> rfl
+  change _ = cutoffFourier χ w * physicalCoefficient e i j (‖q‖ • u) * (β u:ℂ)
+  rw [hc,hF,← integral_mul_const,← integral_mul_const]
   apply integral_congr_ae
   apply Eventually.of_forall
   intro x
-  rw [physicalCoefficient,seed_scale u ‖q‖ (norm_pos_iff.mpr hq) hu,← regular_entry_eq ρ hρ0 u hp i j]
-  change _ = (FHTN3Wavefront.oscillation (q-shellVector e (‖q‖ • u)) x*χ.value x)*_*(β u:ℂ)
-  unfold jointAmplitude
+  have hphase : osc (regularPhase e ρ) ‖q‖ (x,u)*modulator q (x,u)=FHTN3Wavefront.oscillation w x :=
+    joint_phase_product e ρ q x u ‖q‖ (norm_pos_iff.mpr hq) hp
+  change (χ.value x * c * (β u:ℂ) * osc (regularPhase e ρ) ‖q‖ (x,u)) * modulator q (x,u) = _
   calc
-    _ = χ.value x * (((chartFactor e : ℝ):ℂ)*regularEntry ρ i j u) * (β u:ℂ) *
-        (osc (regularPhase e ρ) ‖q‖ (x,u)*modulator q (x,u)) := by ring
-    _ = _ := by rw [joint_phase_product e ρ q x u ‖q‖ (norm_pos_iff.mpr hq) hp]; ring
+    _ = χ.value x * c * (β u:ℂ) * (osc (regularPhase e ρ) ‖q‖ (x,u)*modulator q (x,u)) := by ring
+    _ = _ := by rw [hphase]; ring
 
 theorem near_joint_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
     (hβ : SmoothFn β) (hρ : SmoothFn ρ) (hρ0 : ρ 0≠1) (hplateau : ∀ u, β u≠0 → ρ u=1)
@@ -33182,7 +33193,7 @@ theorem near_joint_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → �
     (regular_phase_smooth e ρ hρ hρ0) (modulator_smooth q) (joint_amplitude_smooth e χ β ρ i j hβ hρ hρ0) hc
   have he : oscillatory μ (regularPhase e ρ) ‖q‖ (modulator q) (jointAmplitude e χ β ρ i j) = ∫ u : K, G (‖q‖ • u) := by
     unfold oscillatory μ
-    rw [integral_prod hi,integral_integral_swap hi]
+    rw [integral_prod _ hi,integral_integral_swap hi]
     apply integral_congr_ae
     exact Eventually.of_forall (joint_slice_identity e χ β ρ i j hρ0 hplateau q hq)
   change (∫ k, G k)=_
@@ -33191,7 +33202,7 @@ theorem near_joint_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → �
 theorem ray_cone_nonzero (ξ q : C) (δ : ℝ) (hq : q ∈ rayCone ξ δ) : q≠0 := by
   intro hz
   subst q
-  simpa [rayCone] using hq
+  simp [rayCone] at hq
 
 theorem near_rapid (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
     (hβ : SmoothFn β) (hρ : SmoothFn ρ) (hρ0 : ρ 0≠1) (hplateau : ∀ u, β u≠0 → ρ u=1)
