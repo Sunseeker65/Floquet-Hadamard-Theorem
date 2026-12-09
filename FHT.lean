@@ -32039,8 +32039,8 @@ theorem cell_weight_translate (l : ℝ) (hl : 0<l) (v : K) (m : Mode) :
     · exact cell_mode_unique l hl v m
     · intro he; rw [he]; exact cell_mode_mem l hl v
   by_cases hm : m = cellMode l v
-  · simp only [if_pos hm, if_pos (h.mpr hm)]
-  · simp only [if_neg hm, if_neg (fun hv => hm (h.mp hv))]
+  · simp only [ite_eq_left hm, ite_eq_left (h.mpr hm)]
+  · simp only [ite_eq_right hm, ite_eq_right (fun hv => hm (h.mp hv))]
 
 theorem cell_weight_count_integrable (l : ℝ) (hl : 0<l) (v : K) :
     Integrable (fun m : Mode => cellWeight l (v+grid l m)) Measure.count := by
