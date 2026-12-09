@@ -31728,7 +31728,8 @@ theorem round_error_norm (θ : Shift) (l : ℝ) (hl : 0<l) (v : K) :
   have hd := mesh_pos l hl
   change ‖w‖≤2*mesh l
   by_contra! hn
-  have hsq := pow_lt_pow_left₀ (by positivity : 0≤2*mesh l) hn (by norm_num : 2≠0)
+  have hsq : (2*mesh l)^2 < ‖w‖^2 := by
+    nlinarith [mul_pos (sub_pos.mpr hn) (show 0 < ‖w‖ + 2*mesh l by linarith [norm_nonneg w])]
   nlinarith only [hs,h 0,h 1,h 2,hsq,sq_nonneg (mesh l)]
 
 def centerMode (θ : Shift) (l : ℝ) (k : K) (n : ℕ) : Mode := roundMode θ l (rayScale n • k)
@@ -31996,6 +31997,8 @@ theorem cell_mode_mem (l : ℝ) (hl : 0<l) (v : K) : v+grid l (cellMode l v) ∈
   have he : v+grid l (cellMode l v)= -roundError 0 l v := by
     unfold cellMode roundError
     rw [grid_neg,neg_sub]
+    change v + -grid l (roundMode 0 l v) = v - grid l (roundMode 0 l v)
+    exact (sub_eq_add_neg _ _).symm
   rw [he,map_neg]
   constructor <;> linarith [hh.1,hh.2]
 
@@ -32035,7 +32038,9 @@ theorem cell_weight_translate (l : ℝ) (hl : 0<l) (v : K) (m : Mode) :
     constructor
     · exact cell_mode_unique l hl v m
     · intro he; rw [he]; exact cell_mode_mem l hl v
-  rw [h]
+  by_cases hm : m = cellMode l v
+  · simp only [if_pos hm, if_pos (h.mpr hm)]
+  · simp only [if_neg hm, if_neg (fun hv => hm (h.mp hv))]
 
 theorem cell_weight_count_integrable (l : ℝ) (hl : 0<l) (v : K) :
     Integrable (fun m : Mode => cellWeight l (v+grid l m)) Measure.count := by
@@ -32499,7 +32504,8 @@ def farWeight (β : K → ℝ) (q : C) (k : K) : ℂ := 1-nearWeight β q k
 theorem near_weight_measurable (β : K → ℝ) (hβ : Continuous β) (q : C) : Measurable (nearWeight β q) :=
   by
     unfold nearWeight
-    have h : Continuous (fun k : K => ‖q‖⁻¹ • k) := continuous_const.smul continuous_id
+    have h : Continuous (fun k : K => ‖q‖⁻¹ • k) :=
+      (continuous_id : Continuous (fun k : K => k)).const_smul (‖q‖⁻¹ : ℝ)
     exact (Complex.continuous_ofReal.comp (hβ.comp h)).measurable
 
 theorem near_weight_bound (β : K → ℝ) (hβ : ∀ k, 0≤β k ∧ β k≤1) (q : C) (k : K) : ‖nearWeight β q k‖≤1 := by
@@ -32556,6 +32562,7 @@ theorem physical_shell_split (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKern
   rw [physical_shell_identity,weighted_shell_split e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β) q
     ((chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖) (by positivity) (physical_coefficient_measurable e i j)
     (near_weight_measurable β hβ q) (physical_coefficient_bound e i j) (near_weight_bound β hb q) (far_weight_bound β hb q)]
+  rfl
 
 theorem physical_far_rapid (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (k₀ : K) (a : ℝ) (ha : 0<a)
     (β : K → ℝ) (hβ : Continuous β) (hb : ∀ k, 0≤β k ∧ β k≤1)
