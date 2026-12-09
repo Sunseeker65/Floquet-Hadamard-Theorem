@@ -32652,3 +32652,711 @@ end FHTN16F
 #print axioms FHTN16F.physical_shell_identity
 #print axioms FHTN16F.physical_shell_split
 #print axioms FHTN16F.physical_far_rapid
+
+
+/-! N17A. All-order nonstationary phase on real finite-dimensional spaces.
+   The derivative is an actual directional Frechet derivative. The modulator
+   is constant along that direction, so its high frequency costs no derivative.
+   No bound on the oscillatory integral or on iterated amplitudes is assumed. -/
+namespace FHTN17A
+open MeasureTheory Filter Set Topology
+open scoped FourierTransform BigOperators
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+abbrev Order := ((⊤ : ENat) : WithTop ENat)
+variable {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+abbrev SmoothFn (f : X → E) := ContDiff ℝ Order f
+
+def D (v : X) (f : X → E) (x : X) : E := fderiv ℝ f x v
+
+theorem D_smooth (v : X) (f : X → E) (hf : SmoothFn f) : SmoothFn (D v f) :=
+  (contDiff_infty_iff_fderiv.mp hf).2.clm_apply contDiff_const
+
+theorem D_tsupport (v : X) (f : X → E) : tsupport (D v f) ⊆ tsupport f := by
+  apply Subset.trans _ (tsupport_fderiv_subset ℝ (f := f))
+  apply closure_mono
+  intro x hx hz
+  exact hx (by change fderiv ℝ f x v = 0; rw [hz]; simp)
+
+theorem D_compact (v : X) (f : X → E) (hf : HasCompactSupport f) : HasCompactSupport (D v f) :=
+  HasCompactSupport.of_support_subset_isCompact hf (subset_closure.trans (D_tsupport v f))
+
+theorem D_zero_outside (v : X) (f : X → E) (x : X) (hx : x ∉ tsupport f) : D v f x=0 := by
+  by_contra hn
+  exact hx (D_tsupport v f (subset_closure hn))
+
+theorem D_mul (v : X) (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (x : X) :
+    D v (fun y => f y*g y) x = D v f x*g x+f x*D v g x := by
+  have h := (hf.differentiable (by simp) x).hasFDerivAt.mul (hg.differentiable (by simp) x).hasFDerivAt
+  unfold D
+  rw [h.fderiv]
+  simp [mul_comm,add_comm]
+
+theorem D_eventually_congr (v : X) (f g : X → E) (x : X) (h : f =ᶠ[𝓝 x] g) : D v f x=D v g x := by
+  unfold D
+  rw [h.fderiv_eq]
+
+def step (v : X) (b a : X → ℂ) : X → ℂ := D v (fun x => b x*a x)
+def iterate (v : X) (b : X → ℂ) : ℕ → (X → ℂ) → (X → ℂ)
+  | 0,a => a
+  | n+1,a => step v b (iterate v b n a)
+
+theorem step_smooth (v : X) (b a : X → ℂ) (hb : SmoothFn b) (ha : SmoothFn a) : SmoothFn (step v b a) :=
+  D_smooth v _ (hb.mul ha)
+
+theorem step_tsupport (v : X) (b a : X → ℂ) : tsupport (step v b a) ⊆ tsupport a := by
+  apply (D_tsupport v (fun x => b x*a x)).trans
+  apply closure_mono
+  intro x hx hz
+  exact hx (by change b x*a x=0; rw [hz,mul_zero])
+
+theorem iterate_smooth (v : X) (b a : X → ℂ) (hb : SmoothFn b) (ha : SmoothFn a) (n : ℕ) : SmoothFn (iterate v b n a) := by
+  induction n with
+  | zero => exact ha
+  | succ n ih => exact step_smooth v b _ hb ih
+
+theorem iterate_tsupport (v : X) (b a : X → ℂ) (n : ℕ) : tsupport (iterate v b n a) ⊆ tsupport a := by
+  induction n with
+  | zero => exact Subset.rfl
+  | succ n ih => exact (step_tsupport v b (iterate v b n a)).trans ih
+
+theorem iterate_compact (v : X) (b a : X → ℂ) (ha : HasCompactSupport a) (n : ℕ) : HasCompactSupport (iterate v b n a) :=
+  HasCompactSupport.of_support_subset_isCompact ha (subset_closure.trans (iterate_tsupport v b a n))
+
+def safeDen (g h : X → ℝ) (x : X) : ℝ := (g x)^2+(1-h x)^2
+def reciprocal (g h : X → ℝ) (x : X) : ℂ := ((g x/safeDen g h x:ℝ):ℂ)
+
+theorem safe_den_pos (g h : X → ℝ) (hn : ∀ x, h x=1 → g x≠0) (x : X) : 0<safeDen g h x := by
+  unfold safeDen
+  by_cases hx : h x=1
+  · have hg := sq_pos_of_pos (abs_pos.mpr (hn x hx))
+    rw [sq_abs] at hg
+    nlinarith [sq_nonneg (1-h x)]
+  · have hg := sq_pos_of_pos (abs_pos.mpr (sub_ne_zero.mpr (Ne.symm hx)))
+    rw [sq_abs] at hg
+    nlinarith [sq_nonneg (g x)]
+
+theorem safe_den_smooth (g h : X → ℝ) (hg : SmoothFn g) (hh : SmoothFn h) : SmoothFn (safeDen g h) :=
+  (hg.pow 2).add ((contDiff_const.sub hh).pow 2)
+
+theorem reciprocal_smooth (g h : X → ℝ) (hg : SmoothFn g) (hh : SmoothFn h) (hn : ∀ x, h x=1 → g x≠0) :
+    SmoothFn (reciprocal g h) :=
+  Complex.ofRealCLM.contDiff.comp (hg.div (safe_den_smooth g h hg hh) (fun x => ne_of_gt (safe_den_pos g h hn x)))
+
+theorem reciprocal_inverse (g h : X → ℝ) (hn : ∀ x, h x=1 → g x≠0) (x : X) (hx : h x=1) :
+    reciprocal g h x*(g x:ℂ)=1 := by
+  have hg := hn x hx
+  have he : g x/safeDen g h x*g x=1 := by
+    unfold safeDen
+    simp only [hx,sub_self,zero_pow (by decide : (2:ℕ)≠0),add_zero]
+    field_simp [hg]
+  unfold reciprocal
+  exact_mod_cast he
+
+theorem iterate_inverse (v : X) (φ : X → ℝ) (b a : X → ℂ)
+    (h : ∀ x ∈ tsupport a, b x*(D v φ x:ℂ)=1) (n : ℕ) (x : X) :
+    iterate v b n a x*(b x*(D v φ x:ℂ))=iterate v b n a x := by
+  by_cases hx : x ∈ tsupport a
+  · rw [h x hx,mul_one]
+  · have hz : iterate v b n a x=0 := by
+      by_contra hn
+      exact hx (iterate_tsupport v b a n (subset_closure hn))
+    rw [hz,zero_mul]
+
+def osc (φ : X → ℝ) (r : ℝ) (x : X) : ℂ := Complex.exp (Complex.I * ↑(r*φ x))
+
+theorem osc_norm (φ : X → ℝ) (r : ℝ) (x : X) : ‖osc φ r x‖=1 := by
+  rw [osc,Complex.norm_exp]
+  simp [Complex.mul_re]
+
+theorem osc_smooth (φ : X → ℝ) (r : ℝ) (hφ : SmoothFn φ) : SmoothFn (osc φ r) :=
+  Complex.contDiff_exp.comp (contDiff_const.mul (Complex.ofRealCLM.contDiff.comp (contDiff_const.mul hφ)))
+
+theorem D_osc (v : X) (φ : X → ℝ) (r : ℝ) (hφ : SmoothFn φ) (x : X) :
+    D v (osc φ r) x = Complex.I*(r:ℂ)*(D v φ x:ℂ)*osc φ r x := by
+  have h := (hφ.differentiable (by simp) x).hasFDerivAt.const_mul r
+  have hc := Complex.ofRealCLM.hasFDerivAt.comp x h
+  have hd := (hc.const_mul Complex.I).cexp
+  unfold D
+  rw [show fderiv ℝ (osc φ r) x = _ from hd.fderiv]
+  simp only [ContinuousLinearMap.smul_apply,ContinuousLinearMap.comp_apply,Complex.ofRealCLM_apply,smul_eq_mul,osc]
+  push_cast
+  ring
+
+section Integration
+variable [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X]
+variable (μ : Measure X) [μ.IsAddHaarMeasure]
+
+theorem integral_D_zero (v : X) (f : X → ℂ) (hf : SmoothFn f) (hc : HasCompactSupport f) :
+    (∫ x, D v f x ∂μ)=0 := by
+  have hi := hf.continuous.integrable_of_hasCompactSupport (μ:=μ) hc
+  have hj := (D_smooth v f hf).continuous.integrable_of_hasCompactSupport (μ:=μ) (D_compact v f hc)
+  have h₁ : Integrable (fun x => (fderiv ℝ (fun _ : X => (1:ℂ)) x) v * f x) μ := by simp
+  have h₂ : Integrable (fun x => (1:ℂ)*(fderiv ℝ f x) v) μ := by simpa only [one_mul,D] using hj
+  have h₃ : Integrable (fun x => (1:ℂ)*f x) μ := by simpa only [one_mul] using hi
+  have he := integral_mul_fderiv_eq_neg_fderiv_mul_of_integrable h₁ h₂ h₃
+    (fun x _ => differentiableAt_const (c:=(1:ℂ))) (fun x _ => hf.differentiable (by simp) x)
+  simpa [D] using he
+
+def oscillatory (φ : X → ℝ) (r : ℝ) (m a : X → ℂ) : ℂ := ∫ x, (a x*osc φ r x)*m x ∂μ
+
+theorem oscillatory_integrable (φ : X → ℝ) (r : ℝ) (m a : X → ℂ) (hφ : SmoothFn φ) (hm : SmoothFn m)
+    (ha : SmoothFn a) (hc : HasCompactSupport a) : Integrable (fun x => (a x*osc φ r x)*m x) μ :=
+  ((ha.mul (osc_smooth φ r hφ)).mul hm).continuous.integrable_of_hasCompactSupport hc.mul_right.mul_right
+
+theorem oscillatory_bound (φ : X → ℝ) (r : ℝ) (m a : X → ℂ) (hm : ∀ x, ‖m x‖≤1)
+    (hφ : SmoothFn φ) (hms : SmoothFn m) (ha : SmoothFn a) (hc : HasCompactSupport a) :
+    ‖oscillatory μ φ r m a‖≤∫ x, ‖a x‖ ∂μ := by
+  apply (norm_integral_le_integral_norm _).trans
+  apply integral_mono (oscillatory_integrable μ φ r m a hφ hms ha hc).norm (ha.continuous.integrable_of_hasCompactSupport (μ:=μ) hc).norm
+  intro x
+  rw [norm_mul,norm_mul,osc_norm,mul_one]
+  exact mul_le_of_le_one_right (norm_nonneg _) (hm x)
+
+theorem oscillatory_ibp (v : X) (φ : X → ℝ) (r : ℝ) (m b a : X → ℂ)
+    (hφ : SmoothFn φ) (hm : SmoothFn m) (hb : SmoothFn b) (ha : SmoothFn a) (hc : HasCompactSupport a)
+    (hmod : ∀ x, D v m x=0) (hinv : ∀ x, a x*(b x*(D v φ x:ℂ))=a x) :
+    (Complex.I*(r:ℂ))*oscillatory μ φ r m a = -oscillatory μ φ r m (step v b a) := by
+  let F : X → ℂ := fun x => ((b x*a x)*osc φ r x)*m x
+  have hs : SmoothFn F := ((hb.mul ha).mul (osc_smooth φ r hφ)).mul hm
+  have hcs : HasCompactSupport F := (hc.mul_left (f:=b)).mul_right.mul_right
+  have he (x : X) : D v F x = (step v b a x*osc φ r x)*m x+(Complex.I*(r:ℂ))*((a x*osc φ r x)*m x) := by
+    unfold F
+    rw [D_mul v _ _ ((hb.mul ha).mul (osc_smooth φ r hφ)) hm,D_mul v _ _ (hb.mul ha) (osc_smooth φ r hφ),hmod,D_osc v φ r hφ]
+    change (D v (fun y => b y*a y) x*osc φ r x+(b x*a x)*(Complex.I*(r:ℂ)*(D v φ x:ℂ)*osc φ r x))*m x+_ = _
+    rw [mul_zero,add_zero]
+    change (step v b a x*osc φ r x+(b x*a x)*(Complex.I*(r:ℂ)*(D v φ x:ℂ)*osc φ r x))*m x = _
+    calc
+      _ = (step v b a x*osc φ r x)*m x+(Complex.I*(r:ℂ))*(((a x*(b x*(D v φ x:ℂ)))*osc φ r x)*m x) := by ring
+      _ = _ := by rw [hinv x]
+  have h := integral_D_zero μ v F hs hcs
+  rw [show D v F = _ from funext he] at h
+  have hstep : HasCompactSupport (step v b a) := HasCompactSupport.of_support_subset_isCompact hc (subset_closure.trans (step_tsupport v b a))
+  have h₁ := oscillatory_integrable μ φ r m (step v b a) hφ hm (step_smooth v b a hb ha) hstep
+  have h₂ := (oscillatory_integrable μ φ r m a hφ hm ha hc).const_mul (Complex.I*(r:ℂ))
+  rw [integral_add h₁ h₂,integral_const_mul] at h
+  unfold oscillatory
+  linear_combination h
+
+theorem oscillatory_iterate (v : X) (φ : X → ℝ) (r : ℝ) (m b a : X → ℂ)
+    (hφ : SmoothFn φ) (hm : SmoothFn m) (hb : SmoothFn b) (ha : SmoothFn a) (hc : HasCompactSupport a)
+    (hmod : ∀ x, D v m x=0) (hinv : ∀ x ∈ tsupport a, b x*(D v φ x:ℂ)=1) (n : ℕ) :
+    (-(Complex.I*(r:ℂ)))^n*oscillatory μ φ r m a=oscillatory μ φ r m (iterate v b n a) := by
+  induction n with
+  | zero => simp [iterate]
+  | succ n ih =>
+    have h := oscillatory_ibp μ v φ r m b (iterate v b n a) hφ hm hb (iterate_smooth v b a hb ha n)
+      (iterate_compact v b a hc n) hmod (iterate_inverse v φ b a hinv n)
+    calc
+      _ = (-(Complex.I*(r:ℂ)))*((-(Complex.I*(r:ℂ)))^n*oscillatory μ φ r m a) := by rw [pow_succ]; ring
+      _ = (-(Complex.I*(r:ℂ)))*oscillatory μ φ r m (iterate v b n a) := by rw [ih]
+      _ = oscillatory μ φ r m (iterate v b (n+1) a) := by rw [neg_mul,h,neg_neg] <;> rfl
+
+theorem oscillatory_uniform_bound (v : X) (φ : X → ℝ) (b a : X → ℂ)
+    (hφ : SmoothFn φ) (hb : SmoothFn b) (ha : SmoothFn a) (hc : HasCompactSupport a)
+    (hinv : ∀ x ∈ tsupport a, b x*(D v φ x:ℂ)=1) (n : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ (r : ℝ) (m : X → ℂ), SmoothFn m → (∀ x, D v m x=0) → (∀ x, ‖m x‖≤1) →
+      |r|^n*‖oscillatory μ φ r m a‖≤B := by
+  refine ⟨∫ x, ‖iterate v b n a x‖ ∂μ, integral_nonneg (fun x => norm_nonneg _),?_⟩
+  intro r m hm hd hmB
+  have h := congrArg norm (oscillatory_iterate μ v φ r m b a hφ hm hb ha hc hd hinv n)
+  rw [norm_mul,norm_pow,norm_neg,norm_mul,Complex.norm_I,one_mul,Complex.norm_real,Real.norm_eq_abs] at h
+  rw [h]
+  exact oscillatory_bound μ φ r m _ hmB hφ hm (iterate_smooth v b a hb ha n) (iterate_compact v b a hc n)
+
+theorem nonstationary_modulated (v : X) (φ ψ : X → ℝ) (a : X → ℂ)
+    (hφ : SmoothFn φ) (hψ : SmoothFn ψ) (ha : SmoothFn a) (hc : HasCompactSupport a)
+    (hψa : ∀ x ∈ tsupport a, ψ x=1) (hψg : ∀ x, ψ x=1 → D v φ x≠0) (n : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ (r : ℝ) (m : X → ℂ), SmoothFn m → (∀ x, D v m x=0) → (∀ x, ‖m x‖≤1) →
+      |r|^n*‖oscillatory μ φ r m a‖≤B := by
+  let b := reciprocal (D v φ) ψ
+  have hb : SmoothFn b := reciprocal_smooth _ _ (D_smooth v φ hφ) hψ hψg
+  exact oscillatory_uniform_bound μ v φ b a hφ hb ha hc (fun x hx => reciprocal_inverse _ _ hψg x (hψa x hx)) n
+
+end Integration
+end FHTN17A
+
+
+/-! N17B. Smooth extensions of the physical mass shell and vacuum projector.
+    All extensions agree exactly with the homogeneous physical symbols on
+    the chosen momentum neighborhood, which avoids the zero-momentum pole. -/
+namespace FHTN17B
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN13E FHTN14D FHTN15A FHTN16E FHTN16F FHTN17A FHTNSpacetime
+open scoped FourierTransform BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+abbrev X := C × K
+
+def regularRad (β : K → ℝ) (k : K) : ℝ := Real.sqrt (‖k‖^2+(1-β k)^2)
+
+theorem regular_rad_pos (β : K → ℝ) (hβ : β 0≠1) (k : K) : 0<regularRad β k := by
+  apply Real.sqrt_pos.2
+  by_cases hk : k=0
+  · subst k
+    have h := sq_pos_of_pos (abs_pos.mpr (sub_ne_zero.mpr (Ne.symm hβ)))
+    rw [sq_abs] at h
+    simpa using h
+  · have hn := norm_pos_iff.mpr hk
+    nlinarith [sq_nonneg (1-β k)]
+
+theorem regular_rad_smooth (β : K → ℝ) (hb : SmoothFn β) (hβ : β 0≠1) : SmoothFn (regularRad β) := by
+  apply ((contDiff_norm_sq ℝ).add ((contDiff_const.sub hb).pow 2)).sqrt
+  intro k hz
+  have h := regular_rad_pos β hβ k
+  unfold regularRad at h
+  rw [hz,Real.sqrt_zero] at h
+  exact (lt_irrefl _ h)
+
+theorem regular_rad_eq (β : K → ℝ) (k : K) (hk : β k=1) : regularRad β k=‖k‖ := by
+  simp [regularRad,hk,Real.sqrt_sq_eq_abs,abs_of_nonneg (norm_nonneg k)]
+
+def regularShell (e : P ≃L[ℝ] C) (β : K → ℝ) (k : K) : C := regularRad β k • temporalVector e+spatialShell e k
+
+theorem regular_shell_smooth (e : P ≃L[ℝ] C) (β : K → ℝ) (hb : SmoothFn β) (hβ : β 0≠1) : SmoothFn (regularShell e β) :=
+  ((regular_rad_smooth β hb hβ).smul contDiff_const).add (spatialShell e).contDiff
+
+theorem regular_shell_eq (e : P ≃L[ℝ] C) (β : K → ℝ) (k : K) (hk : β k=1) : regularShell e β k=shellVector e k := by
+  rw [regularShell,regular_rad_eq β k hk,shell_expansion]
+
+def physicalPhase (e : P ≃L[ℝ] C) (z : X) : ℝ := 2*Real.pi*inner ℝ z.1 (shellVector e z.2)
+def regularPhase (e : P ≃L[ℝ] C) (β : K → ℝ) (z : X) : ℝ := 2*Real.pi*inner ℝ z.1 (regularShell e β z.2)
+
+theorem regular_phase_smooth (e : P ≃L[ℝ] C) (β : K → ℝ) (hb : SmoothFn β) (hβ : β 0≠1) : SmoothFn (regularPhase e β) :=
+  contDiff_const.mul (contDiff_fst.inner ℝ ((regular_shell_smooth e β hb hβ).comp contDiff_snd))
+
+theorem regular_phase_eq (e : P ≃L[ℝ] C) (β : K → ℝ) (z : X) (hz : β z.2=1) : regularPhase e β z=physicalPhase e z := by
+  unfold regularPhase physicalPhase
+  rw [regular_shell_eq e β z.2 hz]
+
+-- Derivative of the actual radius on every Cartesian line, including lines
+-- that pass through zero away from the differentiation point.
+theorem radial_line_derivative (k v : K) (hk : k≠0) : HasDerivAt (fun t : ℝ => ‖k+t • v‖) (energyLinear k v) 0 := by
+  let d : ℝ := pc 0 k*pc 0 v+pc 1 k*pc 1 v+pc 2 k*pc 2 v
+  have hp : (fun t : ℝ => ‖k+t • v‖^2) = fun t => ‖k‖^2+2*t*d+t^2*‖v‖^2 := by
+    funext t
+    rw [add_comm k (t • v),norm_square_translate v k t]
+    unfold d
+    ring
+  have hh : HasDerivAt (fun t : ℝ => ‖k‖^2+2*t*d+t^2*‖v‖^2) (2*d) 0 := by
+    have h₁ := ((hasDerivAt_id (0:ℝ)).const_mul 2).mul_const d
+    have h₂ := (hasDerivAt_pow 2 (0:ℝ)).mul_const (‖v‖^2)
+    simpa using (h₁.const_add (‖k‖^2)).add h₂
+  rw [← hp] at hh
+  have h0 : ‖k+(0:ℝ) • v‖^2≠0 := by simp [hk]
+  have hs := hh.sqrt h0
+  have he : (fun t : ℝ => Real.sqrt (‖k+t • v‖^2)) = fun t => ‖k+t • v‖ := by
+    funext t
+    exact (Real.sqrt_sq_eq_abs _).trans (abs_of_nonneg (norm_nonneg _))
+  rw [he] at hs
+  apply hs.congr_deriv
+  simp only [zero_smul,add_zero,Real.sqrt_sq_eq_abs,abs_of_nonneg (norm_nonneg k)]
+  have hh' := energy_linear_dot k v hk
+  have hn : ‖k‖≠0 := norm_ne_zero_iff.mpr hk
+  unfold d
+  field_simp [hn]
+  nlinarith [hh']
+
+theorem physical_phase_line_derivative (e : P ≃L[ℝ] C) (x : C) (k v : K) (hk : k≠0) :
+    HasDerivAt (fun t : ℝ => physicalPhase e (x,k+t • v)) (2*Real.pi*inner ℝ x (shellTangent e k v)) 0 := by
+  let L : K →L[ℝ] ℝ := (innerSL ℝ x).comp (spatialShell e)
+  have ht : HasDerivAt (fun t : ℝ => k+t • v) v 0 := by
+    simpa using ((hasDerivAt_id (0:ℝ)).smul_const v).const_add k
+  have hl : HasDerivAt (fun t : ℝ => L (k+t • v)) (L v) 0 := L.hasFDerivAt.comp_hasDerivAt 0 ht
+  have h := (((radial_line_derivative k v hk).mul_const (inner ℝ x (temporalVector e))).add hl).const_mul (2*Real.pi)
+  have he : (fun t : ℝ => physicalPhase e (x,k+t • v)) = fun t => 2*Real.pi*(‖k+t • v‖*inner ℝ x (temporalVector e)+L (k+t • v)) := by
+    funext t
+    unfold physicalPhase
+    rw [shell_expansion,inner_add_right,inner_smul_right]
+    rfl
+  rw [he,shell_tangent_apply,inner_add_right,inner_smul_right]
+  exact h
+
+theorem regular_phase_D (e : P ≃L[ℝ] C) (β : K → ℝ) (hb : SmoothFn β) (hβ : β 0≠1)
+    (x : C) (k v : K) (hk : k≠0) (hlocal : ∀ᶠ u in 𝓝 k, β u=1) :
+    D ((0:C),v) (regularPhase e β) (x,k)=2*Real.pi*inner ℝ x (shellTangent e k v) := by
+  have h := ((regular_phase_smooth e β hb hβ).differentiable (by simp) (x,k)).hasFDerivAt.hasLineDerivAt ((0:C),v)
+  change HasDerivAt (fun t : ℝ => regularPhase e β ((x,k)+t • ((0:C),v))) (D ((0:C),v) (regularPhase e β) (x,k)) 0 at h
+  have hc : ContinuousAt (fun t : ℝ => k+t • v) 0 := (continuous_const.add (continuous_id.smul continuous_const)).continuousAt
+  have hl : ∀ᶠ t in 𝓝 (0:ℝ), β (k+t • v)=1 := by
+    apply hc.eventually
+    simpa using hlocal
+  have he : (fun t : ℝ => regularPhase e β ((x,k)+t • ((0:C),v))) =ᶠ[𝓝 (0:ℝ)] fun t => physicalPhase e (x,k+t • v) := by
+    filter_upwards [hl] with t ht
+    change regularPhase e β (x+t • (0:C),k+t • v)=_
+    rw [smul_zero,add_zero,regular_phase_eq e β (x,k+t • v) ht]
+  have hd := (physical_phase_line_derivative e x k v hk).congr_of_eventuallyEq he
+  exact h.deriv.symm.trans hd.deriv
+
+def axis (j : Fin 3) : K := WithLp.toLp 2 (fun i : Fin 3 => if i=j then (1:ℝ) else 0)
+
+theorem axis_coord (j i : Fin 3) : pc i (axis j) = if i=j then 1 else 0 := rfl
+
+theorem axis_tangent_pairing (e : P ≃L[ℝ] C) (p : P) (k : K) (j : Fin 3) :
+    2*Real.pi*inner ℝ (e p) (shellTangent e k (axis j))=phaseGradient p k j := by
+  rw [tangent_pairing,Fin.sum_univ_three]
+  have hp : (2*Real.pi:ℝ)≠0 := by positivity
+  fin_cases j <;> simp [axis_coord] <;> field_simp [hp]
+
+theorem ray_center_nonzero (e : P ≃L[ℝ] C) (k : K) (hk : k≠0) : rayCenter e k≠0 := by
+  unfold rayCenter
+  exact smul_ne_zero (inv_ne_zero (norm_ne_zero_iff.mpr ((shell_nonzero_iff e k).2 hk))) hk
+
+theorem ray_center_gradient (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (j : Fin 3) :
+    phaseGradient p (rayCenter e k) j=phaseGradient p k j := by
+  unfold rayCenter phaseGradient
+  rw [velocity_scale k _ (inv_pos.mpr (norm_pos_iff.mpr ((shell_nonzero_iff e k).2 hk))) j]
+
+-- Real bump functions, with explicit compact support and exact unit plateau.
+def wideBump (k : K) (hk : k≠0) : ContDiffBump k := ⟨‖k‖/4,‖k‖/2,by positivity,by linarith [norm_pos_iff.mpr hk]⟩
+
+theorem wide_bump_zero (k : K) (hk : k≠0) : wideBump k hk (0:K)=0 := by
+  apply (wideBump k hk).zero_of_le_dist
+  change ‖k‖/2 ≤ dist (0:K) k
+  rw [dist_comm,dist_zero_right]
+  linarith [norm_nonneg k]
+
+theorem wide_bump_eq_one (k : K) (hk : k≠0) (u : K) (hu : ‖u-k‖≤‖k‖/4) : wideBump k hk u=1 := by
+  apply (wideBump k hk).one_of_mem_closedBall
+  simpa [Metric.mem_closedBall,dist_eq_norm,wideBump] using hu
+
+theorem regular_phase_center_nonzero (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0)
+    (j : Fin 3) (hj : phaseGradient p k j≠0) :
+    D ((0:C),axis j) (regularPhase e (wideBump (rayCenter e k) (ray_center_nonzero e k hk))) (e p,rayCenter e k)≠0 := by
+  let u := rayCenter e k
+  have hu := ray_center_nonzero e k hk
+  let b := wideBump u hu
+  have hb0 : b 0≠1 := by dsimp [b]; rw [wide_bump_zero]; norm_num
+  have hb : ∀ᶠ v in 𝓝 u, b v=1 := by
+    filter_upwards [Metric.ball_mem_nhds u (show 0<‖u‖/4 by positivity)] with v hv
+    have hv' : dist v u < ‖u‖/4 := hv
+    exact wide_bump_eq_one u hu v (by simpa [dist_eq_norm] using hv'.le)
+  change D ((0:C),axis j) (regularPhase e b) (e p,u)≠0
+  rw [regular_phase_D e b b.contDiff hb0 _ _ _ hu hb,axis_tangent_pairing,ray_center_gradient e p k hk j]
+  exact hj
+
+-- Entrywise smooth extension of the physical spin projector, without
+-- a helicity basis or differentiation of a zero-mode branch.
+def regularEntry (b : K → ℝ) (i j : FHTNKernel.S) (k : K) : ℂ :=
+  (1/2:ℂ)*((1:FHTN7.Matrix4) i j+
+    ((pc 0 k/regularRad b k:ℝ):ℂ)*FHTN8Dirac.ax 0 i j+
+    ((pc 1 k/regularRad b k:ℝ):ℂ)*FHTN8Dirac.ax 1 i j+
+    ((pc 2 k/regularRad b k:ℝ):ℂ)*FHTN8Dirac.ax 2 i j)
+
+theorem regular_entry_smooth (b : K → ℝ) (hb : SmoothFn b) (hb0 : b 0≠1) (i j : FHTNKernel.S) : SmoothFn (regularEntry b i j) := by
+  have hr := regular_rad_smooth b hb hb0
+  have h (a : Fin 3) : SmoothFn (fun k : K => ((pc a k/regularRad b k:ℝ):ℂ)*FHTN8Dirac.ax a i j) :=
+    (Complex.ofRealCLM.contDiff.comp ((pc a).contDiff.div hr (fun k => ne_of_gt (regular_rad_pos b hb0 k)))).mul contDiff_const
+  exact contDiff_const.mul (((contDiff_const.add (h 0)).add (h 1)).add (h 2))
+
+theorem seed_direction_eq (k : K) (hk : k≠0) : FHTNKernel.direction k=(velocity k 0,velocity k 1,velocity k 2) := by
+  have hn : ‖k‖≠0 := norm_ne_zero_iff.mpr hk
+  unfold FHTNKernel.direction FHTNMomentum.dx FHTNMomentum.dy FHTNMomentum.dz velocity
+  simp [FHTNState.radius_eq_norm,hn]
+
+theorem regular_entry_eq (b : K → ℝ) (hb0 : b 0≠1) (k : K) (hk : b k=1) (i j : FHTNKernel.S) : regularEntry b i j k=seedProjection k i j := by
+  have hn : k≠0 := by intro hz; subst k; exact hb0 hk
+  rw [seed_pauli_expansion,seed_direction_eq k hn,FHTN8Dirac.alpha_linear]
+  simp only [regularEntry,regular_rad_eq b k hk,velocity,Matrix.smul_apply,Matrix.add_apply,smul_eq_mul]
+  ring
+
+theorem seed_scale (k : K) (r : ℝ) (hr : 0<r) (hk : k≠0) : seedProjection (r • k)=seedProjection k := by
+  have hn : r • k≠0 := smul_ne_zero (ne_of_gt hr) hk
+  rw [seed_pauli_expansion,seed_pauli_expansion,seed_direction_eq _ hn,seed_direction_eq _ hk]
+  simp only [velocity_scale k r hr]
+
+end FHTN17B
+
+
+/-! N17C. Joint compact amplitude and the actual continuum near integral. -/
+namespace FHTN17C
+open MeasureTheory Filter Set Topology FHTN17A FHTN17B FHTN12A FHTN12C FHTN12D FHTN12H FHTN15B FHTN16E FHTN16F FHTN3Wavefront FHTN2Microlocal FHTN4Microlocal
+open scoped FourierTransform BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+
+def jointAmplitude (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S) (z : X) : ℂ :=
+  χ.value z.1 * (((chartFactor e : ℝ):ℂ)*regularEntry ρ i j z.2) * (β z.2:ℂ)
+
+def modulator (q : C) (z : X) : ℂ := oscillation q z.1
+
+theorem modulator_smooth (q : C) : SmoothFn (modulator q) := (oscillation_smooth q).comp contDiff_fst
+
+theorem modulator_norm (q : C) (z : X) : ‖modulator q z‖=1 := by
+  unfold modulator oscillation
+  rw [Complex.norm_exp]
+  simp [Complex.mul_re]
+
+theorem modulator_D (q : C) (v : K) (z : X) : D ((0:C),v) (modulator q) z=0 := by
+  have h := ((modulator_smooth q).differentiable (by simp) z).hasFDerivAt.hasLineDerivAt ((0:C),v)
+  change HasDerivAt (fun t : ℝ => modulator q (z+t • ((0:C),v))) (D ((0:C),v) (modulator q) z) 0 at h
+  have he : (fun t : ℝ => modulator q (z+t • ((0:C),v)))=fun _ : ℝ => modulator q z := by
+    funext t
+    change oscillation q (z.1+t • (0:C))=oscillation q z.1
+    simp
+  rw [he] at h
+  rw [← h.deriv]
+  simp
+
+theorem joint_amplitude_smooth (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
+    (hβ : SmoothFn β) (hρ : SmoothFn ρ) (hρ0 : ρ 0≠1) : SmoothFn (jointAmplitude e χ β ρ i j) :=
+  ((χ.smooth.comp contDiff_fst).mul (contDiff_const.mul ((regular_entry_smooth ρ hρ hρ0 i j).comp contDiff_snd))).mul
+    (Complex.ofRealCLM.contDiff.comp (hβ.comp contDiff_snd))
+
+theorem joint_support (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
+    (B : Set C) (U : Set K) (hB : IsClosed B) (hU : IsClosed U)
+    (hχ : Function.support χ.value ⊆ B) (hβ : Function.support β ⊆ U) :
+    tsupport (jointAmplitude e χ β ρ i j) ⊆ B ×ˢ U := by
+  apply closure_minimal _ (hB.prod hU)
+  intro z hz
+  refine ⟨hχ ?_,hβ ?_⟩
+  · intro he
+    apply hz
+    simp [jointAmplitude,he]
+  · intro he
+    apply hz
+    simp [jointAmplitude,he]
+
+theorem joint_compact (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
+    (B : Set C) (U : Set K) (hB : IsCompact B) (hU : IsCompact U)
+    (hχ : Function.support χ.value ⊆ B) (hβ : Function.support β ⊆ U) : HasCompactSupport (jointAmplitude e χ β ρ i j) :=
+  HasCompactSupport.of_support_subset_isCompact (hB.prod hU)
+    (subset_closure.trans (joint_support e χ β ρ i j B U hB.isClosed hU.isClosed hχ hβ))
+
+theorem joint_phase_product (e : P ≃L[ℝ] C) (ρ : K → ℝ) (q x : C) (u : K) (r : ℝ) (hr : 0<r) (hu : ρ u=1) :
+    osc (regularPhase e ρ) r (x,u)*modulator q (x,u)=oscillation (q-shellVector e (r • u)) x := by
+  unfold osc modulator oscillation regularPhase
+  rw [regular_shell_eq e ρ u hu,shell_scale e u r hr.le,← Complex.exp_add,inner_sub_right,inner_smul_right]
+  congr 1
+  push_cast
+  ring
+
+theorem near_rescaled_weight (β : K → ℝ) (q : C) (hq : q≠0) (u : K) : nearWeight β q (‖q‖ • u)=(β u:ℂ) := by
+  unfold nearWeight
+  rw [smul_smul,inv_mul_cancel₀ (norm_ne_zero_iff.mpr hq),one_smul]
+
+theorem joint_slice_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
+    (hρ0 : ρ 0≠1) (hplateau : ∀ u, β u≠0 → ρ u=1) (q : C) (hq : q≠0) (u : K) :
+    (∫ x : C, (jointAmplitude e χ β ρ i j (x,u)*osc (regularPhase e ρ) ‖q‖ (x,u))*modulator q (x,u)) =
+      cutoffFourier χ (q-shellVector e (‖q‖ • u))*physicalCoefficient e i j (‖q‖ • u)*nearWeight β q (‖q‖ • u) := by
+  rw [near_rescaled_weight β q hq u]
+  by_cases hb : β u=0
+  · simp [jointAmplitude,hb]
+  have hp := hplateau u hb
+  have hu : u≠0 := by intro hz; subst u; exact hρ0 hp
+  rw [cutoff_fourier_coe,Real.fourier_eq',← integral_mul_const,← integral_mul_const]
+  apply integral_congr_ae
+  apply Eventually.of_forall
+  intro x
+  rw [physicalCoefficient,seed_scale u ‖q‖ (norm_pos_iff.mpr hq) hu,← regular_entry_eq ρ hρ0 u hp i j]
+  change _ = (oscillation (q-shellVector e (‖q‖ • u)) x*χ.value x)*_*(β u:ℂ)
+  unfold jointAmplitude
+  calc
+    _ = χ.value x * (((chartFactor e : ℝ):ℂ)*regularEntry ρ i j u) * (β u:ℂ) *
+        (osc (regularPhase e ρ) ‖q‖ (x,u)*modulator q (x,u)) := by ring
+    _ = _ := by rw [joint_phase_product e ρ q x u ‖q‖ (norm_pos_iff.mpr hq) hp]; ring
+
+theorem near_joint_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
+    (hβ : SmoothFn β) (hρ : SmoothFn ρ) (hρ0 : ρ 0≠1) (hplateau : ∀ u, β u≠0 → ρ u=1)
+    (hc : HasCompactSupport (jointAmplitude e χ β ρ i j)) (q : C) (hq : q≠0) :
+    weightedShell e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β) q =
+      ‖q‖^(Module.finrank ℝ K) • oscillatory ((volume : Measure C).prod (volume : Measure K))
+        (regularPhase e ρ) ‖q‖ (modulator q) (jointAmplitude e χ β ρ i j) := by
+  let G : K → ℂ := fun k => cutoffFourier χ (q-shellVector e k)*physicalCoefficient e i j k*nearWeight β q k
+  let μ := (volume : Measure C).prod (volume : Measure K)
+  have hi := oscillatory_integrable μ (regularPhase e ρ) ‖q‖ (modulator q) (jointAmplitude e χ β ρ i j)
+    (regular_phase_smooth e ρ hρ hρ0) (modulator_smooth q) (joint_amplitude_smooth e χ β ρ i j hβ hρ hρ0) hc
+  have he : oscillatory μ (regularPhase e ρ) ‖q‖ (modulator q) (jointAmplitude e χ β ρ i j) = ∫ u : K, G (‖q‖ • u) := by
+    unfold oscillatory μ
+    rw [integral_prod hi,integral_integral_swap hi]
+    apply integral_congr_ae
+    exact Eventually.of_forall (joint_slice_identity e χ β ρ i j hρ0 hplateau q hq)
+  change (∫ k, G k)=_
+  rw [he,Measure.integral_comp_smul_of_nonneg volume G (norm_nonneg q),smul_smul,mul_inv_cancel₀ (pow_ne_zero _ (norm_ne_zero_iff.mpr hq)),one_smul]
+
+theorem ray_cone_nonzero (ξ q : C) (δ : ℝ) (hq : q ∈ rayCone ξ δ) : q≠0 := by
+  intro hz
+  subst q
+  simpa [rayCone] using hq
+
+theorem near_rapid (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
+    (hβ : SmoothFn β) (hρ : SmoothFn ρ) (hρ0 : ρ 0≠1) (hplateau : ∀ u, β u≠0 → ρ u=1)
+    (hc : HasCompactSupport (jointAmplitude e χ β ρ i j)) (v : K) (ψ : X → ℝ) (hψ : SmoothFn ψ)
+    (hψa : ∀ z ∈ tsupport (jointAmplitude e χ β ρ i j), ψ z=1)
+    (hψg : ∀ z, ψ z=1 → D ((0:C),v) (regularPhase e ρ) z≠0) (ξ : C) (δ : ℝ) :
+    RapidOn (rayCone ξ δ) (weightedShell e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β)) := by
+  intro n
+  obtain ⟨B,hB,hbound⟩ := nonstationary_modulated ((volume : Measure C).prod (volume : Measure K)) ((0:C),v)
+    (regularPhase e ρ) ψ (jointAmplitude e χ β ρ i j) (regular_phase_smooth e ρ hρ hρ0) hψ
+    (joint_amplitude_smooth e χ β ρ i j hβ hρ hρ0) hc hψa hψg (n+Module.finrank ℝ K)
+  refine ⟨B,?_⟩
+  intro q hq
+  have hn := ray_cone_nonzero ξ q δ hq
+  rw [near_joint_identity e χ β ρ i j hβ hρ hρ0 hplateau hc q hn,norm_smul,Real.norm_eq_abs,abs_of_nonneg (pow_nonneg (norm_nonneg q) _),← mul_assoc,← pow_add]
+  simpa only [abs_of_nonneg (norm_nonneg q)] using hbound ‖q‖ (modulator q) (modulator_smooth q) (modulator_D q v) (fun z => (modulator_norm q z).le)
+
+end FHTN17C
+
+
+/-! N17D. Constructive joint cutoffs and the complete massless continuum
+    wavefront equality, using the actual distribution and both inclusions. -/
+namespace FHTN17D
+open MeasureTheory Filter Set Topology FHTN17A FHTN17B FHTN17C FHTN12A FHTN12C FHTN12D FHTN12H FHTN13E FHTN15B FHTN15D FHTN16E FHTN16F FHTN3Wavefront FHTN2Microlocal FHTN4Microlocal
+open scoped FourierTransform BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+
+theorem joint_nonstationary_neighborhood (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (j : Fin 3) (hj : phaseGradient p k j≠0) :
+    ∃ δ : ℝ, 0<δ ∧ δ≤‖rayCenter e k‖/8 ∧ ∀ z ∈ Metric.ball (e p,rayCenter e k) (4*δ),
+      D ((0:C),axis j) (regularPhase e (wideBump (rayCenter e k) (ray_center_nonzero e k hk))) z≠0 := by
+  let u := rayCenter e k
+  let b := wideBump u (ray_center_nonzero e k hk)
+  have hb0 : b 0≠1 := by dsimp [b]; rw [wide_bump_zero]; norm_num
+  let g := D ((0:C),axis j) (regularPhase e b)
+  have hg : Continuous g := (D_smooth _ _ (regular_phase_smooth e b b.contDiff hb0)).continuous
+  have hn : g (e p,u)≠0 := regular_phase_center_nonzero e p k hk j hj
+  have ho : IsOpen {z : X | g z≠0} := isClosed_singleton.isOpen_compl.preimage hg
+  obtain ⟨r,hr,hs⟩ := Metric.isOpen_iff.mp ho (e p,u) hn
+  let δ := min (r/8) (‖u‖/8)
+  have hd : 0<δ := lt_min (by positivity) (by have := norm_pos_iff.mpr (ray_center_nonzero e k hk); positivity)
+  refine ⟨δ,hd,min_le_right _ _,?_⟩
+  intro z hz
+  apply hs
+  apply Metric.ball_subset_ball (show 4*δ≤r by have := min_le_left (r/8) (‖u‖/8); dsimp [δ]; linarith) hz
+
+theorem free_continuum_regular_off_ray (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0)
+    (j₀ : Fin 3) (hg : phaseGradient p k j₀≠0) (i j : FHTNKernel.S) :
+    RegularAt (coordinateEntry e FHTN12G.freeContinuum i j) (e p) (shellVector e k) := by
+  let u := rayCenter e k
+  let ρ := wideBump u (ray_center_nonzero e k hk)
+  have hρ0 : ρ 0≠1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
+  obtain ⟨δ,hδ,hδu,hgδ⟩ := joint_nonstationary_neighborhood e p k hk j₀ hg
+  let β : ContDiffBump u := ⟨δ/2,δ,by linarith,by linarith⟩
+  let ψ : ContDiffBump (e p,u) := ⟨δ,2*δ,hδ,by linarith⟩
+  obtain ⟨χ,hχ,hχs⟩ := cutoff_in_ball (e p) δ hδ
+  have hβs : Function.support (β : K → ℝ) ⊆ Metric.closedBall u δ := by
+    rw [β.support_eq]
+    exact Metric.ball_subset_closedBall
+  have hχs' := hχs.trans Metric.ball_subset_closedBall
+  have hplateau : ∀ v : K, β v≠0 → ρ v=1 := by
+    intro v hv
+    have hmem : v ∈ Function.support (β : K → ℝ) := hv
+    have hd : ‖v-u‖≤δ := by simpa [Metric.mem_closedBall,dist_eq_norm] using hβs hmem
+    apply wide_bump_eq_one
+    linarith
+  have hc := joint_compact e χ β ρ i j _ _ (isCompact_closedBall (e p) δ) (isCompact_closedBall u δ) hχs' hβs
+  have hψa : ∀ z ∈ tsupport (jointAmplitude e χ β ρ i j), ψ z=1 := by
+    intro z hz
+    have hh := joint_support e χ β ρ i j _ _ Metric.isClosed_closedBall Metric.isClosed_closedBall hχs' hβs hz
+    apply ψ.one_of_mem_closedBall
+    change dist z (e p,u)≤δ
+    rw [Prod.dist_eq]
+    exact max_le (Metric.mem_closedBall.mp hh.1) (Metric.mem_closedBall.mp hh.2)
+  have hψg : ∀ z : X, ψ z=1 → D ((0:C),axis j₀) (regularPhase e ρ) z≠0 := by
+    intro z hz
+    apply hgδ
+    have hs : z ∈ Function.support (ψ : X → ℝ) := by intro he; rw [hz] at he; norm_num at he
+    rw [ψ.support_eq] at hs
+    exact Metric.ball_subset_ball (by linarith : 2*δ≤4*δ) hs
+  have hβb : ∀ v : K, 0≤β v ∧ β v≤1 := fun v => ⟨β.nonneg,β.le_one⟩
+  have hball : ∀ v : K, ‖v-rayCenter e k‖<δ/2 → β v=1 := by
+    intro v hv
+    apply β.one_of_mem_closedBall
+    simpa [Metric.mem_closedBall,dist_eq_norm] using hv.le
+  let Γ := rayCone (shellVector e k) (rayRadius e (δ/2))
+  have hn := near_rapid e χ β ρ i j β.contDiff ρ.contDiff hρ0 hplateau hc (axis j₀) ψ ψ.contDiff hψa hψg
+    (shellVector e k) (rayRadius e (δ/2))
+  have hf := physical_far_rapid e χ i j k (δ/2) (by positivity) β β.continuous hβb hball
+  refine ⟨χ,hχ,Γ,ray_cone_open _ _,ray_cone_contains _ ((shell_nonzero_iff e k).2 hk) _ (ray_radius_pos e _ (by positivity)),?_⟩
+  have h := rapid_smul ((2*Real.pi : ℂ)⁻¹^3) Γ _ (rapid_add hn hf)
+  intro n
+  obtain ⟨B,hB⟩ := h n
+  refine ⟨B,?_⟩
+  intro q hq
+  rw [physical_shell_split e χ i j q β β.continuous hβb]
+  exact hB q hq
+
+theorem free_continuum_geometric_upper (e : P ≃L[ℝ] C) : matrixWavefront e FHTN12G.freeContinuum ⊆ geometricRelation e := by
+  intro q hq
+  rcases q with ⟨x,ξ⟩
+  obtain ⟨p,rfl⟩ := e.surjective x
+  have hs := free_continuum_matrix_upper e hq
+  obtain ⟨k,rfl⟩ := hs.2
+  have hk := (shell_nonzero_iff e k).1 hs.1
+  obtain ⟨i,j,hw⟩ := hq
+  apply (geometric_relation_shell_iff e p k hk).2
+  intro a
+  by_contra ha
+  exact hw.2 (free_continuum_regular_off_ray e p k hk a ha i j)
+
+theorem free_continuum_hadamard (e : P ≃L[ℝ] C) : matrixWavefront e FHTN12G.freeContinuum=geometricRelation e :=
+  Subset.antisymm (free_continuum_geometric_upper e) (free_continuum_geometric_lower e)
+
+end FHTN17D
+
+#print axioms FHTN17A.D_smooth
+#print axioms FHTN17A.D_tsupport
+#print axioms FHTN17A.D_compact
+#print axioms FHTN17A.D_zero_outside
+#print axioms FHTN17A.D_mul
+#print axioms FHTN17A.D_eventually_congr
+#print axioms FHTN17A.step_smooth
+#print axioms FHTN17A.step_tsupport
+#print axioms FHTN17A.iterate_smooth
+#print axioms FHTN17A.iterate_tsupport
+#print axioms FHTN17A.iterate_compact
+#print axioms FHTN17A.safe_den_pos
+#print axioms FHTN17A.safe_den_smooth
+#print axioms FHTN17A.reciprocal_smooth
+#print axioms FHTN17A.reciprocal_inverse
+#print axioms FHTN17A.iterate_inverse
+#print axioms FHTN17A.osc_norm
+#print axioms FHTN17A.osc_smooth
+#print axioms FHTN17A.D_osc
+#print axioms FHTN17A.integral_D_zero
+#print axioms FHTN17A.oscillatory_integrable
+#print axioms FHTN17A.oscillatory_bound
+#print axioms FHTN17A.oscillatory_ibp
+#print axioms FHTN17A.oscillatory_iterate
+#print axioms FHTN17A.oscillatory_uniform_bound
+#print axioms FHTN17A.nonstationary_modulated
+#print axioms FHTN17B.regular_rad_pos
+#print axioms FHTN17B.regular_rad_smooth
+#print axioms FHTN17B.regular_rad_eq
+#print axioms FHTN17B.regular_shell_smooth
+#print axioms FHTN17B.regular_shell_eq
+#print axioms FHTN17B.regular_phase_smooth
+#print axioms FHTN17B.regular_phase_eq
+#print axioms FHTN17B.radial_line_derivative
+#print axioms FHTN17B.physical_phase_line_derivative
+#print axioms FHTN17B.regular_phase_D
+#print axioms FHTN17B.axis_coord
+#print axioms FHTN17B.axis_tangent_pairing
+#print axioms FHTN17B.ray_center_nonzero
+#print axioms FHTN17B.ray_center_gradient
+#print axioms FHTN17B.wide_bump_zero
+#print axioms FHTN17B.wide_bump_eq_one
+#print axioms FHTN17B.regular_phase_center_nonzero
+#print axioms FHTN17B.regular_entry_smooth
+#print axioms FHTN17B.seed_direction_eq
+#print axioms FHTN17B.regular_entry_eq
+#print axioms FHTN17B.seed_scale
+#print axioms FHTN17C.modulator_smooth
+#print axioms FHTN17C.modulator_norm
+#print axioms FHTN17C.modulator_D
+#print axioms FHTN17C.joint_amplitude_smooth
+#print axioms FHTN17C.joint_support
+#print axioms FHTN17C.joint_compact
+#print axioms FHTN17C.joint_phase_product
+#print axioms FHTN17C.near_rescaled_weight
+#print axioms FHTN17C.joint_slice_identity
+#print axioms FHTN17C.near_joint_identity
+#print axioms FHTN17C.ray_cone_nonzero
+#print axioms FHTN17C.near_rapid
+#print axioms FHTN17D.joint_nonstationary_neighborhood
+#print axioms FHTN17D.free_continuum_regular_off_ray
+#print axioms FHTN17D.free_continuum_geometric_upper
+#print axioms FHTN17D.free_continuum_hadamard
