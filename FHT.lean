@@ -33203,7 +33203,7 @@ theorem near_joint_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → �
   change (∫ k, G k)=_
   have hs : (∫ u : K, G (‖q‖ • u)) =
       (‖q‖ ^ Module.finrank ℝ K)⁻¹ • ∫ k : K, G k :=
-    Measure.integral_comp_smul_of_nonneg volume G ‖q‖
+    Measure.integral_comp_smul_of_nonneg volume G ‖q‖ (hR := norm_nonneg q)
   rw [he, hs, smul_smul, mul_inv_cancel₀ (pow_ne_zero _ (norm_ne_zero_iff.mpr hq)), one_smul]
 
 theorem ray_cone_nonzero (ξ q : C) (δ : ℝ) (hq : q ∈ rayCone ξ δ) : q≠0 := by
