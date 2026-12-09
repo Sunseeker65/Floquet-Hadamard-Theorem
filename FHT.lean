@@ -31347,7 +31347,8 @@ theorem chart_factor_nonzero (e : P ≃L[ℝ] C) : chartFactor e ≠ 0 := by
     intro hz
     exact (NeZero.ne (volume : Measure P)) (Measure.measure_univ_eq_zero.mp hz)
   apply hn
-  simpa using hu
+  simp at hu
+  exact hu
 
 theorem diagonal_factor_nonzero (e : P ≃L[ℝ] C) : diagonalFactor e ≠ 0 := by
   have hchart : ((chartFactor e : ℝ):ℂ) ≠ 0 := by exact_mod_cast chart_factor_nonzero e
@@ -31641,3 +31642,998 @@ end FHTN15E
 #print axioms FHTN15E.initial_strip_cutoff
 #print axioms FHTN15E.lattice_diagonal_amplitude
 #print axioms FHTN15E.lattice_diagonal_amplitudes_equal
+
+
+/-! N16A. The physical shifted cubic lattice and bounded-error rays.
+The centers are actual lattice momenta, and the translation error is uniformly
+bounded. No restriction to rational directions or to a zero spin shift. -/
+namespace FHTN16A
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN13D FHTN13E FHTN15A FHTN15D
+open FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth FHTNSpacetime
+open scoped BigOperators FourierTransform
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+def mesh (l : ℝ) : ℝ := 2*Real.pi*l⁻¹
+
+theorem mesh_pos (l : ℝ) (hl : 0<l) : 0<mesh l := by
+  unfold mesh; positivity
+
+def grid (l : ℝ) (m : Mode) : K := sampleVector 0 l m
+
+theorem grid_coord (l : ℝ) (m : Mode) (j : Fin 3) : pc j (grid l m) = mesh l*(m j:ℝ) := by
+  rw [grid,sampleVector_coord,waveVector]
+  simp [mesh]
+
+theorem sample_translate (θ : Shift) (l : ℝ) (a m : Mode) :
+    sampleVector θ l (a+m) = sampleVector θ l a + grid l m := by
+  ext j
+  change pc j (sampleVector θ l (a+m)) = pc j (sampleVector θ l a + grid l m)
+  rw [map_add,grid_coord,sampleVector_coord,sampleVector_coord]
+  simp only [waveVector,mesh,Pi.add_apply,Int.cast_add]
+  ring
+
+theorem grid_add (l : ℝ) (a b : Mode) : grid l (a+b)=grid l a+grid l b :=
+  sample_translate 0 l a b
+
+theorem grid_zero (l : ℝ) : grid l 0=0 := by
+  ext j
+  change pc j (grid l 0)=pc j (0:K)
+  rw [grid_coord,map_zero]
+  simp
+
+theorem grid_neg (l : ℝ) (a : Mode) : grid l (-a)= -grid l a := by
+  ext j
+  change pc j (grid l (-a))=pc j (-grid l a)
+  rw [grid_coord,map_neg,grid_coord]
+  simp [Pi.neg_apply]
+
+theorem grid_injective (l : ℝ) (hl : 0<l) : Function.Injective (grid l) := by
+  intro a b hab
+  funext j
+  have h := congrArg (pc j) hab
+  rw [grid_coord,grid_coord] at h
+  exact_mod_cast (mul_left_cancel₀ (ne_of_gt (mesh_pos l hl)) h)
+
+def roundMode (θ : Shift) (l : ℝ) (v : K) : Mode := fun j => ⌊pc j v/mesh l-θ j⌋
+
+def roundError (θ : Shift) (l : ℝ) (v : K) : K := sampleVector θ l (roundMode θ l v)-v
+
+theorem round_error_coord (θ : Shift) (l : ℝ) (hl : 0<l) (v : K) (j : Fin 3) :
+    -mesh l < pc j (roundError θ l v) ∧ pc j (roundError θ l v) ≤ 0 := by
+  let a := pc j v/mesh l-θ j
+  have h₁ : (⌊a⌋:ℝ) ≤ a := Int.floor_le a
+  have h₂ : a < (⌊a⌋:ℝ)+1 := Int.lt_floor_add_one a
+  have hd := mesh_pos l hl
+  have he : mesh l*(pc j v/mesh l)=pc j v := by field_simp [ne_of_gt hd]
+  have h₃ := mul_le_mul_of_nonneg_left h₁ hd.le
+  have h₄ := mul_lt_mul_of_pos_left h₂ hd
+  rw [roundError,map_sub,sampleVector_coord,waveVector]
+  change -mesh l < mesh l*((⌊a⌋:ℝ)+θ j)-pc j v ∧ mesh l*((⌊a⌋:ℝ)+θ j)-pc j v ≤ 0
+  dsimp [a] at h₃ h₄
+  constructor <;> nlinarith only [h₃,h₄,he]
+
+theorem round_error_norm (θ : Shift) (l : ℝ) (hl : 0<l) (v : K) :
+    ‖roundError θ l v‖ ≤ 2*mesh l := by
+  let w := roundError θ l v
+  have h (j : Fin 3) : (pc j w)^2 ≤ (mesh l)^2 := by
+    have hh := round_error_coord θ l hl v j
+    have ha : |pc j w|≤mesh l := abs_le.mpr ⟨hh.1.le,hh.2.trans (mesh_pos l hl).le⟩
+    rw [← sq_abs (pc j w)]
+    exact pow_le_pow_left₀ (abs_nonneg _) ha 2
+  have hs := spatial_energy_sq w
+  unfold spatialEnergySq at hs
+  have hd := mesh_pos l hl
+  change ‖w‖≤2*mesh l
+  by_contra! hn
+  have hsq := pow_lt_pow_left₀ (by positivity : 0≤2*mesh l) hn (by norm_num : 2≠0)
+  nlinarith only [hs,h 0,h 1,h 2,hsq,sq_nonneg (mesh l)]
+
+def centerMode (θ : Shift) (l : ℝ) (k : K) (n : ℕ) : Mode := roundMode θ l (rayScale n • k)
+
+def centerError (θ : Shift) (l : ℝ) (k : K) (n : ℕ) : K := roundError θ l (rayScale n • k)
+
+theorem center_sample (θ : Shift) (l : ℝ) (k : K) (n : ℕ) (m : Mode) :
+    sampleVector θ l (centerMode θ l k n+m)=rayScale n • k+(centerError θ l k n+grid l m) := by
+  rw [sample_translate]
+  unfold centerMode centerError roundError
+  abel
+
+theorem center_error_norm (θ : Shift) (l : ℝ) (hl : 0<l) (k : K) (n : ℕ) :
+    ‖centerError θ l k n‖≤2*mesh l := round_error_norm θ l hl _
+
+theorem moving_increment_limit (k : K) (hk : k≠0) (v : ℕ → K) (B : ℝ) (hB : 0≤B)
+    (hv : ∀ n, ‖v n‖≤B) :
+    Tendsto (fun n => normIncrement k (rayScale n) (v n)-energyLinear k (v n)) atTop (𝓝 0) := by
+  have hi := (tendsto_inv_atTop_zero : Tendsto (fun r : ℝ => r⁻¹) atTop (𝓝 0)).comp ray_scale_atTop
+  have ht : Tendsto (fun n => (B^2/(2*‖k‖))*(rayScale n)⁻¹) atTop (𝓝 0) := by
+    simpa only [mul_zero,Function.comp_def] using hi.const_mul (B^2/(2*‖k‖))
+  apply squeeze_zero_norm (fun n => ?_) ht
+  rw [Real.norm_eq_abs]
+  have hh := norm_increment_remainder_bound k (v n) hk _ (ray_scale_positive n)
+  have hp : 0<2*rayScale n*‖k‖ := mul_pos (mul_pos (by norm_num) (ray_scale_positive n)) (norm_pos_iff.mpr hk)
+  calc
+    _ ≤ ‖v n‖^2/(2*rayScale n*‖k‖) := hh
+    _ ≤ B^2/(2*rayScale n*‖k‖) := div_le_div_of_nonneg_right (pow_le_pow_left₀ (norm_nonneg _) (hv n) _) hp.le
+    _ = _ := by field_simp [ne_of_gt (ray_scale_positive n),norm_ne_zero_iff.mpr hk]; ring
+
+theorem moving_shell_remainder (e : P ≃L[ℝ] C) (k : K) (r : ℝ) (hr : 0≤r) (v : K) :
+    shellIncrement e k r v-shellTangent e k v =
+      (normIncrement k r v-energyLinear k v) • temporalVector e := by
+  rw [shell_increment_formula e k v r hr,shell_tangent_apply,sub_smul]
+  abel
+
+theorem moving_shell_limit (e : P ≃L[ℝ] C) (k : K) (hk : k≠0) (v : ℕ → K) (B : ℝ) (hB : 0≤B)
+    (hv : ∀ n, ‖v n‖≤B) :
+    Tendsto (fun n => shellIncrement e k (rayScale n) (v n)-shellTangent e k (v n)) atTop (𝓝 0) := by
+  have h := (moving_increment_limit k hk v B hB hv).smul
+    (tendsto_const_nhds : Tendsto (fun _ : ℕ => temporalVector e) atTop (𝓝 (temporalVector e)))
+  have he : (fun n => shellIncrement e k (rayScale n) (v n)-shellTangent e k (v n)) =
+      fun n => (normIncrement k (rayScale n) (v n)-energyLinear k (v n)) • temporalVector e :=
+    funext (fun n => moving_shell_remainder e k _ (ray_scale_positive n).le (v n))
+  rw [he]
+  simpa only [zero_smul] using h
+
+-- Offsets can vary with n. They are small relative to the diverging ray.
+def latticeFrequency (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (k : K) (η : C) (n : ℕ) : C :=
+  rayScale n • shellVector e k + shellTangent e k (centerError θ l k n)+η
+
+theorem lattice_offset_bound (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (η : C) (n : ℕ) :
+    ‖shellTangent e k (centerError θ l k n)+η‖≤‖shellTangent e k‖*(2*mesh l)+‖η‖ := by
+  apply (norm_add_le _ _).trans
+  exact add_le_add_right (((shellTangent e k).le_opNorm _).trans
+    (mul_le_mul_of_nonneg_left (center_error_norm θ l hl k n) (norm_nonneg _))) _
+
+theorem lattice_normalized_limit (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (η : C) :
+    Tendsto (fun n => (rayScale n)⁻¹ • latticeFrequency θ l e k η n) atTop (𝓝 (shellVector e k)) := by
+  let B := ‖shellTangent e k‖*(2*mesh l)+‖η‖
+  have hi := (tendsto_inv_atTop_zero : Tendsto (fun r : ℝ => r⁻¹) atTop (𝓝 0)).comp ray_scale_atTop
+  have hb : Tendsto (fun n => (rayScale n)⁻¹ * B) atTop (𝓝 0) := by
+    simpa only [zero_mul,Function.comp_def] using hi.mul_const B
+  have hz : Tendsto (fun n => (rayScale n)⁻¹ • (shellTangent e k (centerError θ l k n)+η)) atTop (𝓝 0) := by
+    apply squeeze_zero_norm (fun n => ?_) hb
+    rw [norm_smul,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr (ray_scale_positive n))]
+    exact mul_le_mul_of_nonneg_left (lattice_offset_bound θ l hl e k η n) (inv_nonneg.mpr (ray_scale_positive n).le)
+  have he : (fun n => (rayScale n)⁻¹ • latticeFrequency θ l e k η n)=
+      fun n => shellVector e k+(rayScale n)⁻¹ • (shellTangent e k (centerError θ l k n)+η) := by
+    funext n
+    unfold latticeFrequency
+    rw [add_assoc,smul_add,smul_smul,inv_mul_cancel₀ (ne_of_gt (ray_scale_positive n)),one_smul]
+  rw [he]
+  simpa only [add_zero] using (tendsto_const_nhds : Tendsto (fun _ : ℕ => shellVector e k) atTop (𝓝 (shellVector e k))).add hz
+
+theorem lattice_frequency_in_cone (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (η : C)
+    (Γ : Set C) (hΓ : FHTN3Wavefront.IsOpenCone Γ) (hm : shellVector e k ∈ Γ) :
+    ∀ᶠ n in atTop, latticeFrequency θ l e k η n ∈ Γ := by
+  filter_upwards [(lattice_normalized_limit θ l hl e k η).eventually (hΓ.1.mem_nhds hm)] with n hn
+  have h := hΓ.2 _ hn (rayScale n) (ray_scale_positive n)
+  rwa [smul_smul,mul_inv_cancel₀ (ne_of_gt (ray_scale_positive n)),one_smul] at h
+
+theorem lattice_frequency_norm_lower (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (η : C) (n : ℕ) :
+    rayScale n*‖shellVector e k‖-(‖shellTangent e k‖*(2*mesh l)+‖η‖)≤‖latticeFrequency θ l e k η n‖ := by
+  let b := shellTangent e k (centerError θ l k n)+η
+  have h := norm_sub_le (latticeFrequency θ l e k η n) b
+  have he : latticeFrequency θ l e k η n-b=rayScale n • shellVector e k := by unfold latticeFrequency b; abel
+  rw [he,norm_smul,Real.norm_eq_abs,abs_of_pos (ray_scale_positive n)] at h
+  have h' := lattice_offset_bound θ l hl e k η n
+  change ‖b‖≤_ at h'
+  linarith
+
+theorem lattice_frequency_norm_atTop (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (hk : k≠0) (η : C) :
+    Tendsto (fun n => ‖latticeFrequency θ l e k η n‖) atTop atTop := by
+  apply tendsto_atTop.2
+  intro b
+  have hpos : 0<‖shellVector e k‖ := norm_pos_iff.mpr ((shell_nonzero_iff e k).2 hk)
+  filter_upwards [(tendsto_atTop.1 ray_scale_atTop) ((b+(‖shellTangent e k‖*(2*mesh l)+‖η‖))/‖shellVector e k‖)] with n hn
+  have h := (div_le_iff₀ hpos).mp hn
+  linarith [lattice_frequency_norm_lower θ l hl e k η n]
+
+end FHTN16A
+
+/-! N16B. Actual translated discrete Fourier series, all momenta included.
+A summable majorant independent of the lattice center proves the tangent
+limit by dominated convergence on counting measure. -/
+namespace FHTN16B
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN15A FHTN15B FHTN15E FHTN16A
+open FHTN3Wavefront FHTN2Microlocal FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth FHTNSpacetime
+open scoped BigOperators FourierTransform
+set_option maxHeartbeats 20000000
+set_option synthInstance.maxHeartbeats 600000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+local instance : MeasurableSpace Mode := ⊤
+local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
+
+def latticeArgument (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (k : K) (η : C) (n : ℕ) (m : Mode) : C :=
+  latticeFrequency θ l e k η n-shellVector e (sampleVector θ l (centerMode θ l k n+m))
+
+theorem lattice_argument_momentum (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (k : K) (η : C) (n : ℕ) (m : Mode) :
+    momentumRead e (latticeArgument θ l e k η n m)=momentumRead e η-grid l m := by
+  unfold latticeArgument latticeFrequency
+  rw [center_sample,map_sub,map_add,map_add,map_smul,momentum_read_shell,tangent_momentum_identity,momentum_read_shell]
+  abel
+
+theorem lattice_argument_formula (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (k : K) (η : C) (n : ℕ) (m : Mode) :
+    latticeArgument θ l e k η n m = η-shellTangent e k (grid l m)-
+      (shellIncrement e k (rayScale n) (centerError θ l k n+grid l m)-shellTangent e k (centerError θ l k n+grid l m)) := by
+  unfold latticeArgument latticeFrequency shellIncrement
+  rw [center_sample,shell_scale e k _ (ray_scale_positive n).le,map_add]
+  abel
+
+theorem lattice_argument_limit (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (hk : k≠0) (η : C) (m : Mode) :
+    Tendsto (fun n => latticeArgument θ l e k η n m) atTop (𝓝 (η-shellTangent e k (grid l m))) := by
+  have h := moving_shell_limit e k hk (fun n => centerError θ l k n+grid l m) (2*mesh l+‖grid l m‖)
+    (by have := mesh_pos l hl; positivity) (fun n => (norm_add_le _ _).trans (add_le_add_right (center_error_norm θ l hl k n) _))
+  have he : (fun n => latticeArgument θ l e k η n m)=fun n => η-shellTangent e k (grid l m)-
+      (shellIncrement e k (rayScale n) (centerError θ l k n+grid l m)-shellTangent e k (centerError θ l k n+grid l m)) :=
+    funext (fun n => lattice_argument_formula θ l e k η n m)
+  rw [he]
+  simpa only [sub_zero] using (tendsto_const_nhds : Tendsto (fun _ : ℕ => η-shellTangent e k (grid l m)) atTop (𝓝 (η-shellTangent e k (grid l m)))).sub h
+
+def latticeMajorant (l : ℝ) (R : C →L[ℝ] K) (η : C) (f : SchwartzMap C ℂ) (m : Mode) : ℝ :=
+  majorantConstant R η f 5*((1+‖grid l m‖)⁻¹)^5
+
+theorem lattice_majorant_nonneg (l : ℝ) (R : C →L[ℝ] K) (η : C) (f : SchwartzMap C ℂ) (m : Mode) :
+    0≤latticeMajorant l R η f m := by
+  unfold latticeMajorant majorantConstant decayFactor
+  positivity
+
+theorem lattice_majorant_summable (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (η : C) (f : SchwartzMap C ℂ) :
+    Summable (latticeMajorant l R η f) := by
+  unfold latticeMajorant grid
+  simp_rw [sampleVector_norm 0 l hl]
+  exact (lattice_inverse_five 0 (by intro j; simp) l hl).mul_left _
+
+theorem lattice_majorant_integrable (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (η : C) (f : SchwartzMap C ℂ) :
+    Integrable (latticeMajorant l R η f) Measure.count := by
+  exact integrable_count_iff.mpr (lattice_majorant_summable l hl R η f).norm
+
+theorem lattice_argument_bound (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (k : K) (η : C) (f : SchwartzMap C ℂ) (n : ℕ) (m : Mode) :
+    ‖f (latticeArgument θ l e k η n m)‖≤latticeMajorant l (momentumRead e) η f m :=
+  projected_schwartz_majorant (momentumRead e) η _ _ (lattice_argument_momentum θ l e k η n m) f 5
+
+theorem lattice_slice_bound (l : ℝ) (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
+    (η : C) (f : SchwartzMap C ℂ) (m : Mode) :
+    ‖f (η-L (grid l m))‖≤latticeMajorant l R η f m := by
+  apply projected_schwartz_majorant R η _ _ _ f 5
+  rw [map_sub,h]
+
+theorem lattice_slice_summable (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
+    (η : C) (f : SchwartzMap C ℂ) : Summable (fun m : Mode => ‖f (η-L (grid l m))‖) :=
+  (lattice_majorant_summable l hl R η f).of_nonneg_of_le (fun _ => norm_nonneg _) (lattice_slice_bound l R L h η f)
+
+theorem lattice_argument_integrable (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (η : C) (f : SchwartzMap C ℂ) (n : ℕ) :
+    Integrable (fun m : Mode => f (latticeArgument θ l e k η n m)) Measure.count := by
+  exact integrable_count_iff.mpr ((lattice_majorant_summable l hl (momentumRead e) η f).of_nonneg_of_le
+    (fun _ => norm_nonneg _) (lattice_argument_bound θ l e k η f n))
+
+def discreteSlice (l : ℝ) (f : SchwartzMap C ℂ) (L : K →L[ℝ] C) (η : C) : ℂ := ∑' m : Mode, f (η-L (grid l m))
+
+theorem count_integral_eq_series (g : Mode → ℂ) (hg : Integrable g Measure.count) :
+    (∫ m : Mode, g m ∂Measure.count)=∑' m : Mode, g m := by
+  rw [integral_countable hg]
+  simp [measureReal_def]
+
+theorem lattice_fourier_limit (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (hk : k≠0)
+    (η : C) (f : SchwartzMap C ℂ) :
+    Tendsto (fun n => ∑' m : Mode, f (latticeArgument θ l e k η n m)) atTop
+      (𝓝 (discreteSlice l f (shellTangent e k) η)) := by
+  have h : Tendsto (fun n => ∫ m : Mode, f (latticeArgument θ l e k η n m) ∂Measure.count) atTop
+      (𝓝 (∫ m : Mode, f (η-shellTangent e k (grid l m)) ∂Measure.count)) := by
+    apply tendsto_integral_of_dominated_convergence (latticeMajorant l (momentumRead e) η f)
+    · intro n; exact (lattice_argument_integrable θ l hl e k η f n).aestronglyMeasurable
+    · exact lattice_majorant_integrable l hl _ _ _
+    · intro n; exact Eventually.of_forall (lattice_argument_bound θ l e k η f n)
+    · exact Eventually.of_forall (fun m => f.continuous.continuousAt.tendsto.comp (lattice_argument_limit θ l hl e k hk η m))
+  have hi : Integrable (fun m : Mode => f (η-shellTangent e k (grid l m))) Measure.count :=
+    integrable_count_iff.mpr (lattice_slice_summable l hl (momentumRead e) (shellTangent e k) (tangent_momentum_identity e k) η f)
+  have he : (fun n => ∫ m : Mode, f (latticeArgument θ l e k η n m) ∂Measure.count)=
+      fun n => ∑' m : Mode, f (latticeArgument θ l e k η n m) :=
+    funext (fun n => count_integral_eq_series _ (lattice_argument_integrable θ l hl e k η f n))
+  rw [he,count_integral_eq_series _ hi] at h
+  exact h
+
+def latticeFactor (l : ℝ) (e : P ≃L[ℝ] C) : ℂ := (((l⁻¹^3 : ℝ):ℂ)*(((chartFactor e : ℝ):ℂ)/2))
+
+theorem lattice_factor_nonzero (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) : latticeFactor l e≠0 := by
+  have h₁ : (l⁻¹^3:ℝ)≠0 := pow_ne_zero _ (inv_ne_zero (ne_of_gt hl))
+  have h₂ : ((chartFactor e : ℝ):ℂ)≠0 := by exact_mod_cast FHTN15D.chart_factor_nonzero e
+  unfold latticeFactor
+  exact mul_ne_zero (by exact_mod_cast h₁) (div_ne_zero h₂ (by norm_num))
+
+theorem lattice_series_reindex (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (k : K) (η : C) (f : SchwartzMap C ℂ) (n : ℕ) :
+    (∑' m : Mode, f (latticeFrequency θ l e k η n-shellVector e (sampleVector θ l m))) =
+      ∑' m : Mode, f (latticeArgument θ l e k η n m) := by
+  unfold latticeArgument
+  exact ((Equiv.addLeft (centerMode θ l k n)).tsum_eq (fun m : Mode => f (latticeFrequency θ l e k η n-shellVector e (sampleVector θ l m)))).symm
+
+theorem lattice_diagonal_ray_limit (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (k : K) (hk : k≠0) (η : C) (χ : Cutoff C) (i : FHTNKernel.S) :
+    Tendsto (fun n => amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i i) χ (latticeFrequency θ l e k η n)) atTop
+      (𝓝 (latticeFactor l e*discreteSlice l (cutoffFourier χ) (shellTangent e k) η)) := by
+  have h := (lattice_fourier_limit θ l hl e k hk η (cutoffFourier χ)).const_mul (latticeFactor l e)
+  have he : (fun n => latticeFactor l e*∑' m : Mode, cutoffFourier χ (latticeArgument θ l e k η n m))=
+      fun n => amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i i) χ (latticeFrequency θ l e k η n) := by
+    funext n
+    change latticeFactor l e*(∑' m : Mode, cutoffFourier χ (latticeArgument θ l e k η n m))= _
+    rw [lattice_diagonal_amplitude,← lattice_series_reindex θ l e k η (cutoffFourier χ) n]
+    rfl
+  rwa [he] at h
+
+end FHTN16B
+
+/-! N16C. Discrete Fourier-slice inversion. The fundamental momentum
+cell is half-open, so its translates partition all readout momenta exactly.
+Fubini is justified by absolute integrability, not a formal Poisson identity. -/
+namespace FHTN16C
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN15A FHTN15B FHTN15C FHTN16A FHTN16B
+open FHTNTorusLattice FHTNTorusSmooth FHTNSpacetime
+open scoped BigOperators FourierTransform
+set_option maxHeartbeats 24000000
+set_option synthInstance.maxHeartbeats 800000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+local instance : MeasurableSpace Mode := ⊤
+local instance : MeasurableSingletonClass Mode := ⟨fun _ => trivial⟩
+
+def momentumCell (l : ℝ) : Set K := {v | ∀ j : Fin 3, 0≤pc j v ∧ pc j v<mesh l}
+
+theorem momentum_cell_measurable (l : ℝ) : MeasurableSet (momentumCell l) := by
+  have he : momentumCell l = ⋂ j : Fin 3, (pc j) ⁻¹' Ico 0 (mesh l) := by
+    ext v
+    simp [momentumCell]
+  rw [he]
+  exact MeasurableSet.iInter (fun j => (pc j).continuous.measurable measurableSet_Ico)
+
+def cellMode (l : ℝ) (v : K) : Mode := -roundMode 0 l v
+
+theorem cell_mode_mem (l : ℝ) (hl : 0<l) (v : K) : v+grid l (cellMode l v) ∈ momentumCell l := by
+  intro j
+  have hh := round_error_coord 0 l hl v j
+  have he : v+grid l (cellMode l v)= -roundError 0 l v := by
+    unfold cellMode roundError
+    rw [grid_neg,neg_sub]
+  rw [he,map_neg]
+  constructor <;> linarith [hh.1,hh.2]
+
+theorem cell_mode_unique (l : ℝ) (hl : 0<l) (v : K) (m : Mode) (hm : v+grid l m ∈ momentumCell l) :
+    m=cellMode l v := by
+  have hn := cell_mode_mem l hl v
+  funext j
+  have h₁ := hm j
+  have h₂ := hn j
+  rw [map_add,grid_coord] at h₁ h₂
+  have hd := mesh_pos l hl
+  have hlt₁ : (m j:ℝ)-(cellMode l v j:ℝ)<1 := by
+    by_contra! h
+    have hh := mul_le_mul_of_nonneg_left h hd.le
+    nlinarith only [h₁.2,h₂.1,hh]
+  have hlt₂ : (cellMode l v j:ℝ)-(m j:ℝ)<1 := by
+    by_contra! h
+    have hh := mul_le_mul_of_nonneg_left h hd.le
+    nlinarith only [h₂.2,h₁.1,hh]
+  have h₃ : m j-cellMode l v j<1 := by exact_mod_cast hlt₁
+  have h₄ : cellMode l v j-m j<1 := by exact_mod_cast hlt₂
+  omega
+
+def cellWeight (l : ℝ) (v : K) : ℂ := if v ∈ momentumCell l then 1 else 0
+
+theorem cell_weight_measurable (l : ℝ) : Measurable (cellWeight l) := by
+  unfold cellWeight
+  exact measurable_const.ite (momentum_cell_measurable l) measurable_const
+
+theorem cell_weight_translate (l : ℝ) (hl : 0<l) (v : K) (m : Mode) :
+    cellWeight l (v+grid l m)=if m=cellMode l v then 1 else 0 := by
+  classical
+  unfold cellWeight
+  have h : v+grid l m ∈ momentumCell l ↔ m=cellMode l v := by
+    constructor
+    · exact cell_mode_unique l hl v m
+    · intro he; rw [he]; exact cell_mode_mem l hl v
+  rw [h]
+
+theorem cell_weight_count_integrable (l : ℝ) (hl : 0<l) (v : K) :
+    Integrable (fun m : Mode => cellWeight l (v+grid l m)) Measure.count := by
+  classical
+  apply integrable_count_iff.mpr
+  have he : (fun m : Mode => ‖cellWeight l (v+grid l m)‖)=fun m => if m=cellMode l v then (1:ℝ) else 0 := by
+    funext m
+    rw [cell_weight_translate l hl v m]
+    split_ifs <;> simp
+  rw [he]
+  exact summable_ite_eq _ _
+
+theorem cell_weight_count_one (l : ℝ) (hl : 0<l) (v : K) :
+    (∫ m : Mode, cellWeight l (v+grid l m) ∂Measure.count)=1 := by
+  classical
+  rw [count_integral_eq_series _ (cell_weight_count_integrable l hl v)]
+  simp_rw [cell_weight_translate l hl v]
+  simp
+
+theorem cell_weight_norm_count_one (l : ℝ) (hl : 0<l) (v : K) :
+    (∫ m : Mode, ‖cellWeight l (v+grid l m)‖ ∂Measure.count)=1 := by
+  classical
+  have hi := (cell_weight_count_integrable l hl v).norm
+  rw [integral_countable hi]
+  simp only [measureReal_def,Measure.count_apply_singleton,ENNReal.toReal_one,one_smul]
+  simp_rw [cell_weight_translate l hl v]
+  have he : (fun m : Mode => ‖if m=cellMode l v then (1:ℂ) else 0‖)=fun m => if m=cellMode l v then (1:ℝ) else 0 := by
+    funext m; split_ifs <;> simp
+  rw [he]
+  simp
+
+-- Countable product measure analogue of the established continuum shearing.
+theorem grid_product_integrable (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (G : C → ℂ)
+    (hG : Continuous G) (hiG : Integrable G volume) :
+    Integrable (fun z : C × Mode => G z.1*cellWeight l (R z.1+grid l z.2))
+      ((volume : Measure C).prod Measure.count) := by
+  have hm : Measurable (fun z : C × Mode => G z.1*cellWeight l (R z.1+grid l z.2)) :=
+    (hG.measurable.comp measurable_fst).mul ((cell_weight_measurable l).comp
+      ((R.continuous.measurable.comp measurable_fst).add ((measurable_of_countable (grid l)).comp measurable_snd)))
+  apply (integrable_prod_iff hm.aestronglyMeasurable).2
+  constructor
+  · exact Eventually.of_forall (fun q => (cell_weight_count_integrable l hl (R q)).const_mul (G q))
+  · have he : (fun q : C => ∫ m : Mode, ‖G q*cellWeight l (R q+grid l m)‖ ∂Measure.count)=fun q => ‖G q‖ := by
+      funext q
+      simp only [norm_mul,integral_const_mul,cell_weight_norm_count_one l hl,mul_one]
+    rw [he]
+    exact hiG.norm
+
+theorem grid_shear_integrable (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
+    (G : C → ℂ) (hG : Continuous G) (hiG : Integrable G volume) :
+    Integrable (fun z : C × Mode => G (z.1-L (grid l z.2))*cellWeight l (R z.1))
+      ((volume : Measure C).prod Measure.count) := by
+  let H : C × Mode → ℂ := fun z => G z.1*cellWeight l (R z.1+grid l z.2)
+  let F : C × Mode → ℂ := fun z => G (z.1-L (grid l z.2))*cellWeight l (R z.1)
+  have hH : Integrable H ((volume : Measure C).prod Measure.count) := grid_product_integrable l hl R G hG hiG
+  have hm : Measurable F :=
+    (hG.measurable.comp (measurable_fst.sub ((L.continuous.measurable.comp (measurable_of_countable (grid l))).comp measurable_snd))).mul
+      ((cell_weight_measurable l).comp (R.continuous.measurable.comp measurable_fst))
+  have he (q : C) (m : Mode) : F (q,m)=H (q-L (grid l m),m) := by
+    unfold F H
+    simp only [map_sub,h,sub_add_cancel]
+  change Integrable F _
+  apply (integrable_prod_iff' hm.aestronglyMeasurable).2
+  constructor
+  · filter_upwards [hH.prod_left_ae] with m hm
+    have ht := hm.comp_sub_right (L (grid l m))
+    have hfun : (fun q : C => F (q,m))=fun q => H (q-L (grid l m),m) := funext (fun q => he q m)
+    rw [hfun]
+    exact ht
+  · have hnorm : (fun m : Mode => ∫ q : C, ‖F (q,m)‖)=fun m => ∫ q : C, ‖H (q,m)‖ := by
+      funext m
+      calc
+        _ = ∫ q : C, ‖H (q-L (grid l m),m)‖ := integral_congr_ae (Eventually.of_forall (fun q => congrArg norm (he q m)))
+        _ = _ := by simpa only [sub_eq_add_neg] using
+          (integral_add_right_eq_self (μ:=volume) (fun q : C => ‖H (q,m)‖) (-L (grid l m)))
+    rw [hnorm]
+    exact hH.swap.integral_norm_prod_left
+
+theorem inverse_phase_add (x q r : C) : inversePhase x (q+r)=inversePhase x q*inversePhase x r := by
+  unfold inversePhase
+  rw [← Complex.exp_add,inner_add_left]
+  congr 1
+  push_cast
+  ring
+
+theorem inverse_phase_grid_shift (x q : C) (L : K →L[ℝ] C) (l : ℝ)
+    (h : ∀ m : Mode, inversePhase x (L (grid l m))=1) (m : Mode) :
+    inversePhase x (q-L (grid l m))=inversePhase x q := by
+  have he := inverse_phase_add x (q-L (grid l m)) (L (grid l m))
+  rw [sub_add_cancel,h m,mul_one] at he
+  exact he.symm
+
+-- Discrete slice inversion at a character-trivial point. This is not an
+-- assumed nonvanishing condition. The full countable shear is integrated.
+theorem discrete_slice_test_identity (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
+    (f : SchwartzMap C ℂ) (x : C) (hx : ∀ m : Mode, inversePhase x (L (grid l m))=1) :
+    (∫ q : C, (inversePhase x q*cellWeight l (R q))*discreteSlice l f L q)=
+      FourierTransformInv.fourierInv (f : C → ℂ) x := by
+  let G : C → ℂ := fun q => inversePhase x q*f q
+  have hG : Continuous G := (inverse_phase_continuous x).mul f.continuous
+  have hiG : Integrable G volume := by
+    apply f.integrable.norm.mono' hG.aestronglyMeasurable
+    exact Eventually.of_forall (fun q => by unfold G; rw [norm_mul,inverse_phase_norm,one_mul])
+  let H : C → Mode → ℂ := fun q m => G q*cellWeight l (R q+grid l m)
+  let F : C → Mode → ℂ := fun q m => G (q-L (grid l m))*cellWeight l (R q)
+  have hH : Integrable (Function.uncurry H) ((volume : Measure C).prod Measure.count) := grid_product_integrable l hl R G hG hiG
+  have hF : Integrable (Function.uncurry F) ((volume : Measure C).prod Measure.count) := grid_shear_integrable l hl R L h G hG hiG
+  calc
+    _ = ∫ q : C, ∫ m : Mode, F q m ∂Measure.count := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun q => by
+        have hi : Integrable (fun m : Mode => f (q-L (grid l m))) Measure.count :=
+          integrable_count_iff.mpr (lattice_slice_summable l hl R L h q f)
+        change (inversePhase x q*cellWeight l (R q))*discreteSlice l f L q = _
+        unfold discreteSlice
+        rw [← count_integral_eq_series _ hi,← integral_const_mul]
+        apply integral_congr_ae
+        exact Eventually.of_forall (fun m => by unfold F G; rw [inverse_phase_grid_shift x q L l hx m]; ring))
+    _ = ∫ m : Mode, ∫ q : C, F q m := integral_integral_swap hF
+    _ = ∫ m : Mode, ∫ q : C, H q m := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun m => by
+        calc
+          _ = ∫ q : C, H (q-L (grid l m)) m := by
+            apply integral_congr_ae
+            exact Eventually.of_forall (fun q => by unfold F H; simp only [map_sub,h,sub_add_cancel])
+          _ = _ := by simpa only [sub_eq_add_neg] using
+            (integral_add_right_eq_self (μ:=volume) (fun q : C => H q m) (-L (grid l m))))
+    _ = ∫ q : C, ∫ m : Mode, H q m ∂Measure.count := (integral_integral_swap hH).symm
+    _ = ∫ q : C, G q := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun q => by unfold H; rw [integral_const_mul,cell_weight_count_one l hl,mul_one])
+    _ = _ := by rw [Real.fourierInv_eq']; rfl
+
+theorem discrete_slice_nonzero (l : ℝ) (hl : 0<l) (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, R (L v)=v)
+    (f : SchwartzMap C ℂ) (x : C) (hx : ∀ m : Mode, inversePhase x (L (grid l m))=1)
+    (hn : FourierTransformInv.fourierInv (f : C → ℂ) x≠0) :
+    ∃ η : C, discreteSlice l f L η≠0 := by
+  by_contra! hz
+  have hI := discrete_slice_test_identity l hl R L h f x hx
+  have he : (∫ q : C, (inversePhase x q*cellWeight l (R q))*discreteSlice l f L q)=0 := by simp [hz]
+  rw [he] at hI
+  exact hn hI.symm
+
+end FHTN16C
+
+/-! N16D. The winding condition is precisely the triviality of the dual
+lattice character of the limiting tangent. This identifies the discrete
+singularity for every cutoff, direction, length, and admissible spin shift. -/
+namespace FHTN16D
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN13E FHTN13F FHTN15A FHTN15B FHTN15C FHTN16A FHTN16B FHTN16C
+open FHTNTorusLattice FHTNTorusSmooth FHTNTorusCover FHTN11B FHTN11C FHTN11E FHTNSpacetime FHTN3Wavefront FHTN2Microlocal
+open scoped BigOperators FourierTransform Matrix.Norms.L2Operator
+set_option maxHeartbeats 24000000
+set_option synthInstance.maxHeartbeats 800000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+theorem winding_gradient_integer (l : ℝ) (p : P) (k : K) (hk : k≠0) (n : Deck)
+    (hn : nullRay (p+shiftVector l n).1 (p+shiftVector l n).2 ‖k‖ (fun j => pc j k)) (j : Fin 3) :
+    phaseGradient p k j=l*((n.2 j:ℝ)-(n.1 j:ℝ)) := by
+  have h := (phase_gradient_zero_iff (p+shiftVector l n) k hk).mpr hn j
+  change phaseGradient (p+shiftVector l n) k j=0 at h
+  unfold phaseGradient at h ⊢
+  change (p.1.2 j+l*(n.1 j:ℝ)-(p.2.2 j+l*(n.2 j:ℝ)))-
+    (p.1.1+0-(p.2.1+0))*velocity k j=0 at h
+  linarith
+
+theorem winding_tangent_pairing (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0)
+    (n : Deck) (hn : nullRay (p+shiftVector l n).1 (p+shiftVector l n).2 ‖k‖ (fun j => pc j k)) (m : Mode) :
+    inner ℝ (e p) (shellTangent e k (grid l m))=∑ j : Fin 3, (m j:ℝ)*((n.2 j:ℝ)-(n.1 j:ℝ)) := by
+  rw [tangent_pairing]
+  simp_rw [grid_coord,winding_gradient_integer l p k hk n hn]
+  have hp : (2*Real.pi:ℝ)≠0 := by positivity
+  apply (div_eq_iff hp).2
+  rw [Finset.sum_mul]
+  apply Finset.sum_congr rfl
+  intro j _
+  unfold mesh
+  field_simp [ne_of_gt hl]
+
+theorem integer_character_one (m n : Mode) : twist (lattice m) (lattice n)=1 := by
+  have h := torusChar_lift m (lattice n)
+  rw [q_lattice] at h
+  have h₀ := torusChar_lift m (0:Z)
+  have hz : q (0:Z)=0 := by funext j; simp [q]
+  rw [hz,twist_zero] at h₀
+  rw [h₀] at h
+  exact h.symm
+
+theorem winding_inverse_phase_one (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0)
+    (h : windingRay l p k) (m : Mode) : inversePhase (e p) (shellTangent e k (grid l m))=1 := by
+  obtain ⟨n,hn⟩ := h
+  have hp := winding_tangent_pairing l hl e p k hk n hn m
+  have he : inversePhase (e p) (shellTangent e k (grid l m))=twist (lattice m) (lattice (n.2-n.1)) := by
+    unfold inversePhase twist lattice
+    rw [real_inner_comm, hp]
+    simp only [Pi.sub_apply,Int.cast_sub]
+    congr 1
+    ring
+  rw [he,integer_character_one]
+
+theorem geometric_discrete_slice_nonzero (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0)
+    (h : windingRay l p k) (χ : Cutoff C) (hχ : χ.value (e p)≠0) :
+    ∃ η : C, discreteSlice l (cutoffFourier χ) (shellTangent e k) η≠0 := by
+  apply discrete_slice_nonzero l hl (momentumRead e) (shellTangent e k) (tangent_momentum_identity e k) _ (e p)
+    (winding_inverse_phase_one l hl e p k hk h)
+  rwa [cutoff_fourier_inverse]
+
+-- Frequency offsets now vary with n, so use the bounded-error conic lemmas.
+theorem rapid_lattice_ray_limit_zero (θ : Shift) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (k : K) (hk : k≠0)
+    (η : C) (a : C → ℂ) (Γ : Set C) (hΓ : IsOpenCone Γ) (hm : shellVector e k ∈ Γ) (hr : RapidOn Γ a) :
+    Tendsto (fun n => a (latticeFrequency θ l e k η n)) atTop (𝓝 0) := by
+  obtain ⟨B,hB⟩ := hr 1
+  apply Metric.tendsto_atTop.2
+  intro ε hε
+  have hmem := lattice_frequency_in_cone θ l hl e k η Γ hΓ hm
+  have hlarge := (tendsto_atTop.1 (lattice_frequency_norm_atTop θ l hl e k hk η)) ((|B|+1)/ε)
+  have hev : ∀ᶠ n in atTop, dist (a (latticeFrequency θ l e k η n)) 0<ε := by
+    filter_upwards [hmem,hlarge] with n hn hN
+    have hN' := (div_le_iff₀ hε).mp hN
+    have hb := hB (latticeFrequency θ l e k η n) hn
+    rw [pow_one] at hb
+    rw [dist_eq_norm,sub_zero]
+    by_contra! hbad
+    have hprod := mul_le_mul_of_nonneg_left hbad (norm_nonneg (latticeFrequency θ l e k η n))
+    have hBabs := le_abs_self B
+    nlinarith only [hprod,hb,hN',hBabs]
+  exact eventually_atTop.1 hev
+
+theorem lattice_diagonal_not_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (h : windingRay l p k)
+    (χ : Cutoff C) (hχ : χ.value (e p)≠0) (Γ : Set C) (hΓ : IsOpenCone Γ) (hm : shellVector e k ∈ Γ)
+    (i : FHTNKernel.S) : ¬ RapidOn Γ (amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i i) χ) := by
+  intro hr
+  obtain ⟨η,hη⟩ := geometric_discrete_slice_nonzero l hl e p k hk h χ hχ
+  have hz := rapid_lattice_ray_limit_zero θ l hl e k hk η _ Γ hΓ hm hr
+  have hlim := lattice_diagonal_ray_limit θ hθ l hl e k hk η χ i
+  exact mul_ne_zero (lattice_factor_nonzero l hl e) hη (tendsto_nhds_unique hlim hz)
+
+theorem lattice_diagonal_wavefront_lower (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (i : FHTNKernel.S) :
+    torusGeometricRelation l e ⊆ wavefront (coordinateEntry e (freeDistribution θ hθ l hl) i i) := by
+  intro q hq
+  rcases q with ⟨x,ξ⟩
+  obtain ⟨p,rfl⟩ := e.surjective x
+  obtain ⟨k,rfl⟩ := hq.1
+  have hξ := torus_relation_nonzero l e _ hq
+  have hk := (shell_nonzero_iff e k).1 hξ
+  have hw := (torus_relation_shell_iff l e p k).1 hq
+  refine ⟨hξ,?_⟩
+  rintro ⟨χ,hχ,Γ,hΓ,hm,hr⟩
+  have hval : χ.value (e p)=1 := Filter.EventuallyEq.eq_of_nhds hχ
+  exact lattice_diagonal_not_rapid θ hθ l hl e p k hk hw χ (by rw [hval]; norm_num) Γ hΓ hm i hr
+
+theorem free_torus_geometric_lower (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) :
+    torusGeometricRelation l e ⊆ matrixWavefront e (freeDistribution θ hθ l hl) := by
+  intro q hq
+  exact ⟨(0,0),(0,0),lattice_diagonal_wavefront_lower θ hθ l hl e (0,0) hq⟩
+
+theorem free_torus_geometric_sandwich (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) :
+    torusGeometricRelation l e ⊆ matrixWavefront e (freeDistribution θ hθ l hl) ∧
+      matrixWavefront e (freeDistribution θ hθ l hl) ⊆ {p | p.2≠0 ∧ p.2 ∈ shellCone e} :=
+  ⟨free_torus_geometric_lower θ hθ l hl e,free_matrix_wavefront_upper θ hθ l hl e⟩
+
+end FHTN16D
+
+/-! N16E. Weighted continuum Fourier integrals. This isolates the remote
+momentum region without imposing a global separation assumption on the
+whole physical mass shell. -/
+namespace FHTN16E
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN12H FHTN15B FHTN3Wavefront
+open scoped FourierTransform BigOperators
+set_option maxHeartbeats 12000000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+def weightedShell (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a : K → ℂ)
+    (w : C → K → ℂ) (q : C) : ℂ := ∫ k : K, f (q-shellVector e k)*a k*w q k
+
+theorem shell_schwartz_integrable (e : P ≃L[ℝ] C) (q : C) (f : SchwartzMap C ℂ) :
+    Integrable (fun k : K => f (q-shellVector e k)) volume := by
+  apply projected_integrable (momentumRead e) q f _ (continuous_const.sub (shell_continuous e))
+  intro k
+  change momentumRead e (q-shellVector e k)=momentumRead e q-k
+  rw [map_sub,momentum_read_shell]
+
+theorem weighted_shell_integrable (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a : K → ℂ)
+    (w : C → K → ℂ) (q : C) (B : ℝ) (hB : 0≤B) (ha : Measurable a)
+    (hw : Measurable (w q)) (hab : ∀ k, ‖a k‖≤B) (hwb : ∀ k, ‖w q k‖≤1) :
+    Integrable (fun k : K => f (q-shellVector e k)*a k*w q k) volume := by
+  have hi := (shell_schwartz_integrable e q f).norm.mul_const B
+  apply hi.mono' (((f.continuous.comp (continuous_const.sub (shell_continuous e))).measurable.mul ha).mul hw).aestronglyMeasurable
+  apply Eventually.of_forall
+  intro k
+  rw [norm_mul,norm_mul]
+  calc
+    _ ≤ (‖f (q-shellVector e k)‖*B)*1 := mul_le_mul (mul_le_mul_of_nonneg_left (hab k) (norm_nonneg _)) (hwb k) (norm_nonneg _) (by positivity)
+    _ = _ := by ring
+
+theorem weighted_shell_split (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a : K → ℂ)
+    (w : C → K → ℂ) (q : C) (B : ℝ) (hB : 0≤B) (ha : Measurable a)
+    (hw : Measurable (w q)) (hab : ∀ k, ‖a k‖≤B)
+    (hwb : ∀ k, ‖w q k‖≤1) (hc : ∀ k, ‖1-w q k‖≤1) :
+    weightedShell e f a (fun _ _ => 1) q = weightedShell e f a w q + weightedShell e f a (fun q k => 1-w q k) q := by
+  unfold weightedShell
+  rw [← integral_add (weighted_shell_integrable e f a w q B hB ha hw hab hwb)
+    (weighted_shell_integrable e f a (fun q k => 1-w q k) q B hB ha (measurable_const.sub hw) hab hc)]
+  apply integral_congr_ae
+  exact Eventually.of_forall fun k => by ring
+
+theorem weighted_shell_rapid (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a : K → ℂ)
+    (w : C → K → ℂ) (B A : ℝ) (hB : 0≤B) (hA : 1≤A) (ha : Measurable a)
+    (hw : ∀ q, Measurable (w q)) (hab : ∀ k, ‖a k‖≤B) (hwb : ∀ q k, ‖w q k‖≤1)
+    (Γ : Set C) (hsep : ∀ q ∈ Γ, ∀ k, w q k≠0 → ‖q‖≤A*‖q-shellVector e k‖ ∧ ‖k‖≤A*‖q-shellVector e k‖) :
+    RapidOn Γ (weightedShell e f a w) := by
+  intro n
+  let N := FHTN4Position.power
+  let D := A^n*(1+A)^N*(SchwartzMap.seminorm ℂ 0 0 f + SchwartzMap.seminorm ℂ (n+N) 0 f)*B
+  let b : K → ℝ := fun k => D*((1+‖k‖)⁻¹)^N
+  have hD : 0≤D := by dsimp [D]; positivity
+  have hb : Integrable b volume := continuum_inverse_power_integrable.const_mul D
+  refine ⟨∫ k : K, b k,?_⟩
+  intro q hq
+  let g : K → ℂ := fun k => f (q-shellVector e k)*a k*w q k
+  have hg : Integrable g volume := weighted_shell_integrable e f a w q B hB ha (hw q) hab (hwb q)
+  have hp (k : K) : ‖q‖^n*‖g k‖≤b k := by
+    by_cases hz : w q k=0
+    · simp [g,hz,b]; positivity
+    · have h := separated_schwartz_power_bound f n N A hA q (q-shellVector e k) ‖k‖ (norm_nonneg k)
+        (hsep q hq k hz).1 (hsep q hq k hz).2
+      calc
+        _ = (‖q‖^n*‖f (q-shellVector e k)‖)*‖a k‖*‖w q k‖ := by dsimp [g]; rw [norm_mul,norm_mul]; ring
+        _ ≤ (‖q‖^n*‖f (q-shellVector e k)‖)*B*1 := mul_le_mul (mul_le_mul_of_nonneg_left (hab k) (by positivity)) (hwb q k) (norm_nonneg _) (by positivity)
+        _ ≤ b k := by dsimp [b,D]; calc
+          _ ≤ _ * B * 1 := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right h hB) (by norm_num)
+          _ = _ := by ring
+  change ‖q‖^n*‖∫ k : K, g k‖≤_
+  calc
+    _ ≤ ‖q‖^n*∫ k : K, ‖g k‖ := mul_le_mul_of_nonneg_left (norm_integral_le_integral_norm _) (by positivity)
+    _ = ∫ k : K, ‖q‖^n*‖g k‖ := by rw [integral_const_mul]
+    _ ≤ _ := integral_mono (hg.norm.const_mul _) hb hp
+
+-- A cone around a particular normalized shell direction, not around the whole shell.
+def rayCone (ξ : C) (δ : ℝ) : Set C := {q | ‖q-‖q‖ • (‖ξ‖⁻¹ • ξ)‖<δ*‖q‖}
+
+theorem ray_cone_contains (ξ : C) (hξ : ξ≠0) (δ : ℝ) (hd : 0<δ) : ξ ∈ rayCone ξ δ := by
+  have hn : ‖ξ‖≠0 := ne_of_gt (norm_pos_iff.mpr hξ)
+  change ‖ξ-‖ξ‖ • (‖ξ‖⁻¹ • ξ)‖<δ*‖ξ‖
+  rw [smul_smul,mul_inv_cancel₀ hn,one_smul,sub_self,norm_zero]
+  positivity
+
+theorem ray_cone_open (ξ : C) (δ : ℝ) : IsOpenCone (rayCone ξ δ) := by
+  refine ⟨?_,?_⟩
+  · exact isOpen_lt (continuous_id.sub (continuous_norm.smul continuous_const)).norm (continuous_const.mul continuous_norm)
+  · intro q hq r hr
+    change ‖q-‖q‖ • (‖ξ‖⁻¹ • ξ)‖<δ*‖q‖ at hq
+    change ‖r • q-‖r • q‖ • (‖ξ‖⁻¹ • ξ)‖<δ*‖r • q‖
+    rw [norm_smul,Real.norm_eq_abs,abs_of_pos hr,← smul_smul,← smul_sub,norm_smul,Real.norm_eq_abs,abs_of_pos hr]
+    nlinarith only [mul_lt_mul_of_pos_left hq hr]
+
+def rayCenter (e : P ≃L[ℝ] C) (k : K) : K := ‖shellVector e k‖⁻¹ • k
+
+def rayRadius (e : P ≃L[ℝ] C) (a : ℝ) : ℝ := a/(2*(1+‖momentumRead e‖))
+
+def rayBound (e : P ≃L[ℝ] C) (a : ℝ) : ℝ := 2*(1+‖momentumRead e‖)/a
+
+theorem ray_radius_pos (e : P ≃L[ℝ] C) (a : ℝ) (ha : 0<a) : 0<rayRadius e a := by unfold rayRadius; positivity
+
+theorem ray_center_read (e : P ≃L[ℝ] C) (k : K) :
+    momentumRead e (‖shellVector e k‖⁻¹ • shellVector e k)=rayCenter e k := by
+  rw [map_smul,momentum_read_shell]; rfl
+
+theorem far_frequency_separation (e : P ≃L[ℝ] C) (k₀ k : K) (q : C) (a : ℝ) (ha : 0<a)
+    (hq : q ∈ rayCone (shellVector e k₀) (rayRadius e a))
+    (hf : a≤‖‖q‖⁻¹ • k-rayCenter e k₀‖) : ‖q‖≤rayBound e a * ‖q-shellVector e k‖ := by
+  let R := momentumRead e
+  let r := ‖q‖
+  let u := ‖shellVector e k₀‖⁻¹ • shellVector e k₀
+  have hr : 0<r := by
+    by_contra! hh
+    have hz : r=0 := le_antisymm hh (norm_nonneg q)
+    change ‖q-r • u‖<rayRadius e a*r at hq
+    rw [hz,mul_zero] at hq
+    exact (not_lt_of_ge (norm_nonneg _)) hq
+  have he : r • (r⁻¹ • k-rayCenter e k₀)=k-r • rayCenter e k₀ := by
+    rw [smul_sub,smul_smul,mul_inv_cancel₀ (ne_of_gt hr),one_smul]
+  have hlow : r*a≤‖k-r • rayCenter e k₀‖ := by
+    rw [← he,norm_smul,Real.norm_eq_abs,abs_of_pos hr]
+    exact mul_le_mul_of_nonneg_left hf hr.le
+  have hread : R (shellVector e k-r • u)=k-r • rayCenter e k₀ := by
+    dsimp [R,u]; rw [map_sub,map_smul,momentum_read_shell,ray_center_read]
+  have hhigh : ‖k-r • rayCenter e k₀‖≤‖R‖*(‖q-shellVector e k‖+‖q-r • u‖) := by
+    rw [← hread]
+    apply (R.le_opNorm _).trans
+    apply mul_le_mul_of_nonneg_left _ (norm_nonneg R)
+    have hh : shellVector e k-r • u= -(q-shellVector e k)+(q-r • u) := by abel
+    rw [hh]
+    exact (norm_add_le _ _).trans (by rw [norm_neg])
+  change ‖q-r • u‖<rayRadius e a*r at hq
+  have hδ : (1+‖R‖)*rayRadius e a=a/2 := by
+    dsimp [R,rayRadius]; field_simp
+  have hδ0 := (ray_radius_pos e a ha).le
+  have h₁ := mul_le_mul_of_nonneg_left hq.le (norm_nonneg R)
+  have h₂ := mul_nonneg hδ0 (norm_nonneg q)
+  have h₃ := mul_nonneg (norm_nonneg R) (norm_nonneg (q-shellVector e k))
+  have h₄ := congrArg (fun x : ℝ => x*r) hδ
+  have hmain : r*a≤(1+‖R‖)*‖q-shellVector e k‖+a*r/2 := by
+    nlinarith only [hlow.trans hhigh,h₁,h₂,h₄,norm_nonneg (q-shellVector e k)]
+  change r≤rayBound e a*‖q-shellVector e k‖
+  unfold rayBound
+  dsimp [R] at hmain
+  rw [div_mul_eq_mul_div]
+  apply (le_div_iff₀ ha).2
+  nlinarith only [hmain]
+
+end FHTN16E
+
+namespace FHTN16F
+open MeasureTheory Filter Set Topology FHTN12A FHTN12B FHTN12C FHTN12D FHTN12H FHTN15B FHTN16E FHTN3Wavefront
+open scoped FourierTransform BigOperators
+set_option maxHeartbeats 12000000
+abbrev P := FHTN7.PSpace
+abbrev C := FHTN12A.E
+abbrev K := FHTN12B.V
+
+def farConstant (e : P ≃L[ℝ] C) (a : ℝ) : ℝ := max 1 (max (rayBound e a) (energyConstant e*(1+rayBound e a)))
+
+theorem far_constant_one (e : P ≃L[ℝ] C) (a : ℝ) : 1≤farConstant e a := le_max_left _ _
+
+theorem far_shell_separation (e : P ≃L[ℝ] C) (k₀ k : K) (q : C) (a : ℝ) (ha : 0<a)
+    (hq : q ∈ rayCone (shellVector e k₀) (rayRadius e a))
+    (hf : a≤‖‖q‖⁻¹ • k-rayCenter e k₀‖) :
+    ‖q‖≤farConstant e a*‖q-shellVector e k‖ ∧ ‖k‖≤farConstant e a*‖q-shellVector e k‖ := by
+  have h := far_frequency_separation e k₀ k q a ha hq hf
+  have hb : rayBound e a≤farConstant e a := (le_max_left _ _).trans (le_max_right _ _)
+  have hc : energyConstant e*(1+rayBound e a)≤farConstant e a := (le_max_right _ _).trans (le_max_right _ _)
+  refine ⟨h.trans (mul_le_mul_of_nonneg_right hb (norm_nonneg _)),?_⟩
+  have hs : ‖shellVector e k‖≤‖q-shellVector e k‖+‖q‖ := by
+    have he : shellVector e k= -(q-shellVector e k)+q := by abel
+    conv_lhs => rw [he]
+    simpa only [norm_neg] using norm_add_le (-(q-shellVector e k)) q
+  calc
+    ‖k‖ ≤ energyConstant e*‖shellVector e k‖ := shell_vector_energy_bound e k
+    _ ≤ energyConstant e*(‖q-shellVector e k‖+‖q‖) := mul_le_mul_of_nonneg_left hs (energy_constant_nonneg e)
+    _ ≤ energyConstant e*(‖q-shellVector e k‖+rayBound e a*‖q-shellVector e k‖) := mul_le_mul_of_nonneg_left (add_le_add_right h _) (energy_constant_nonneg e)
+    _ = (energyConstant e*(1+rayBound e a))*‖q-shellVector e k‖ := by ring
+    _ ≤ _ := mul_le_mul_of_nonneg_right hc (norm_nonneg _)
+
+def nearWeight (β : K → ℝ) (q : C) (k : K) : ℂ := (β (‖q‖⁻¹ • k):ℂ)
+def farWeight (β : K → ℝ) (q : C) (k : K) : ℂ := 1-nearWeight β q k
+
+theorem near_weight_measurable (β : K → ℝ) (hβ : Continuous β) (q : C) : Measurable (nearWeight β q) :=
+  (Complex.continuous_ofReal.comp (hβ.comp (continuous_const.smul continuous_id))).measurable
+
+theorem near_weight_bound (β : K → ℝ) (hβ : ∀ k, 0≤β k ∧ β k≤1) (q : C) (k : K) : ‖nearWeight β q k‖≤1 := by
+  unfold nearWeight
+  rw [Complex.norm_real,Real.norm_eq_abs,abs_of_nonneg (hβ _).1]
+  exact (hβ _).2
+
+theorem far_weight_bound (β : K → ℝ) (hβ : ∀ k, 0≤β k ∧ β k≤1) (q : C) (k : K) : ‖farWeight β q k‖≤1 := by
+  have h : farWeight β q k=((1-β (‖q‖⁻¹ • k):ℝ):ℂ) := by simp [farWeight,nearWeight]
+  rw [h,Complex.norm_real,Real.norm_eq_abs,abs_of_nonneg (sub_nonneg.mpr (hβ _).2)]
+  linarith [(hβ (‖q‖⁻¹ • k)).1]
+
+theorem far_weight_rapid (e : P ≃L[ℝ] C) (k₀ : K) (a : ℝ) (ha : 0<a)
+    (f : SchwartzMap C ℂ) (c : K → ℂ) (B : ℝ) (hB : 0≤B) (hc : Measurable c) (hcb : ∀ k, ‖c k‖≤B)
+    (β : K → ℝ) (hβ : Continuous β) (hb : ∀ k, 0≤β k ∧ β k≤1)
+    (hball : ∀ k, ‖k-rayCenter e k₀‖<a → β k=1) :
+    RapidOn (rayCone (shellVector e k₀) (rayRadius e a)) (weightedShell e f c (farWeight β)) := by
+  apply weighted_shell_rapid e f c (farWeight β) B (farConstant e a) hB (far_constant_one e a) hc
+    (fun q => measurable_const.sub (near_weight_measurable β hβ q)) hcb (far_weight_bound β hb)
+  intro q hq k hn
+  apply far_shell_separation e k₀ k q a ha hq
+  by_contra! hh
+  apply hn
+  simp [farWeight,nearWeight,hball _ hh]
+
+def physicalCoefficient (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) (k : K) : ℂ :=
+    ((chartFactor e : ℝ):ℂ)*seedProjection k i j
+
+theorem physical_coefficient_measurable (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) : Measurable (physicalCoefficient e i j) := by
+  have h := (FHTN7Closure.entryCLM i j).continuous.measurable.comp seed_projection_measurable
+  exact measurable_const.mul h
+
+theorem physical_coefficient_bound (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) (k : K) :
+    ‖physicalCoefficient e i j k‖≤(chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖ := continuum_mode_coefficient_bound e i j k
+
+theorem physical_shell_identity (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C) :
+    amplitude (coordinateEntry e FHTN12G.freeContinuum i j) χ q =
+      ((2*Real.pi : ℂ)⁻¹^3)*weightedShell e (cutoffFourier χ) (physicalCoefficient e i j) (fun _ _=>1) q := by
+  rw [continuum_localized_fourier_integral]
+  apply congrArg (fun z : ℂ => ((2*Real.pi : ℂ)⁻¹^3)*z)
+  unfold weightedShell
+  apply integral_congr_ae
+  apply Eventually.of_forall
+  intro k
+  rw [cutoff_fourier_coe]
+  simp only [physicalCoefficient,Complex.real_smul,mul_one]
+  ring
+
+theorem physical_shell_split (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C)
+    (β : K → ℝ) (hβ : Continuous β) (hb : ∀ k, 0≤β k ∧ β k≤1) :
+    amplitude (coordinateEntry e FHTN12G.freeContinuum i j) χ q = ((2*Real.pi : ℂ)⁻¹^3)*
+      (weightedShell e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β) q+
+       weightedShell e (cutoffFourier χ) (physicalCoefficient e i j) (farWeight β) q) := by
+  rw [physical_shell_identity,weighted_shell_split e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β) q
+    ((chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖) (by positivity) (physical_coefficient_measurable e i j)
+    (near_weight_measurable β hβ q) (physical_coefficient_bound e i j) (near_weight_bound β hb q) (far_weight_bound β hb q)]
+  rfl
+
+theorem physical_far_rapid (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (k₀ : K) (a : ℝ) (ha : 0<a)
+    (β : K → ℝ) (hβ : Continuous β) (hb : ∀ k, 0≤β k ∧ β k≤1)
+    (hball : ∀ k, ‖k-rayCenter e k₀‖<a → β k=1) :
+    RapidOn (rayCone (shellVector e k₀) (rayRadius e a))
+      (weightedShell e (cutoffFourier χ) (physicalCoefficient e i j) (farWeight β)) :=
+  far_weight_rapid e k₀ a ha (cutoffFourier χ) (physicalCoefficient e i j) _ (by positivity)
+    (physical_coefficient_measurable e i j) (physical_coefficient_bound e i j) β hβ hb hball
+
+end FHTN16F
+
+#print axioms FHTN16A.mesh_pos
+#print axioms FHTN16A.grid_coord
+#print axioms FHTN16A.sample_translate
+#print axioms FHTN16A.grid_add
+#print axioms FHTN16A.grid_zero
+#print axioms FHTN16A.grid_neg
+#print axioms FHTN16A.grid_injective
+#print axioms FHTN16A.round_error_coord
+#print axioms FHTN16A.round_error_norm
+#print axioms FHTN16A.center_sample
+#print axioms FHTN16A.center_error_norm
+#print axioms FHTN16A.moving_increment_limit
+#print axioms FHTN16A.moving_shell_remainder
+#print axioms FHTN16A.moving_shell_limit
+#print axioms FHTN16A.lattice_offset_bound
+#print axioms FHTN16A.lattice_normalized_limit
+#print axioms FHTN16A.lattice_frequency_in_cone
+#print axioms FHTN16A.lattice_frequency_norm_lower
+#print axioms FHTN16A.lattice_frequency_norm_atTop
+#print axioms FHTN16B.lattice_argument_momentum
+#print axioms FHTN16B.lattice_argument_formula
+#print axioms FHTN16B.lattice_argument_limit
+#print axioms FHTN16B.lattice_majorant_nonneg
+#print axioms FHTN16B.lattice_majorant_summable
+#print axioms FHTN16B.lattice_majorant_integrable
+#print axioms FHTN16B.lattice_argument_bound
+#print axioms FHTN16B.lattice_slice_bound
+#print axioms FHTN16B.lattice_slice_summable
+#print axioms FHTN16B.lattice_argument_integrable
+#print axioms FHTN16B.count_integral_eq_series
+#print axioms FHTN16B.lattice_fourier_limit
+#print axioms FHTN16B.lattice_factor_nonzero
+#print axioms FHTN16B.lattice_series_reindex
+#print axioms FHTN16B.lattice_diagonal_ray_limit
+#print axioms FHTN16C.momentum_cell_measurable
+#print axioms FHTN16C.cell_mode_mem
+#print axioms FHTN16C.cell_mode_unique
+#print axioms FHTN16C.cell_weight_measurable
+#print axioms FHTN16C.cell_weight_translate
+#print axioms FHTN16C.cell_weight_count_integrable
+#print axioms FHTN16C.cell_weight_count_one
+#print axioms FHTN16C.cell_weight_norm_count_one
+#print axioms FHTN16C.grid_product_integrable
+#print axioms FHTN16C.grid_shear_integrable
+#print axioms FHTN16C.inverse_phase_add
+#print axioms FHTN16C.inverse_phase_grid_shift
+#print axioms FHTN16C.discrete_slice_test_identity
+#print axioms FHTN16C.discrete_slice_nonzero
+#print axioms FHTN16D.winding_gradient_integer
+#print axioms FHTN16D.winding_tangent_pairing
+#print axioms FHTN16D.integer_character_one
+#print axioms FHTN16D.winding_inverse_phase_one
+#print axioms FHTN16D.geometric_discrete_slice_nonzero
+#print axioms FHTN16D.rapid_lattice_ray_limit_zero
+#print axioms FHTN16D.lattice_diagonal_not_rapid
+#print axioms FHTN16D.lattice_diagonal_wavefront_lower
+#print axioms FHTN16D.free_torus_geometric_lower
+#print axioms FHTN16D.free_torus_geometric_sandwich
+#print axioms FHTN16E.shell_schwartz_integrable
+#print axioms FHTN16E.weighted_shell_integrable
+#print axioms FHTN16E.weighted_shell_split
+#print axioms FHTN16E.weighted_shell_rapid
+#print axioms FHTN16E.ray_cone_contains
+#print axioms FHTN16E.ray_cone_open
+#print axioms FHTN16E.ray_radius_pos
+#print axioms FHTN16E.ray_center_read
+#print axioms FHTN16E.far_frequency_separation
+#print axioms FHTN16F.far_constant_one
+#print axioms FHTN16F.far_shell_separation
+#print axioms FHTN16F.near_weight_measurable
+#print axioms FHTN16F.near_weight_bound
+#print axioms FHTN16F.far_weight_bound
+#print axioms FHTN16F.far_weight_rapid
+#print axioms FHTN16F.physical_coefficient_measurable
+#print axioms FHTN16F.physical_coefficient_bound
+#print axioms FHTN16F.physical_shell_identity
+#print axioms FHTN16F.physical_shell_split
+#print axioms FHTN16F.physical_far_rapid
