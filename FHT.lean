@@ -30783,7 +30783,7 @@ theorem seed_pauli_expansion (k : K) : seedProjection k =
 
 theorem seed_diagonal_half (k : K) (i : FHTNKernel.S) : seedProjection k i i = (1/2 : ℂ) := by
   rw [seed_pauli_expansion]
-  simp [FHTNDirac.alpha,Matrix.smul_apply,Matrix.add_apply,Matrix.one_apply]
+  simp [FHTNDirac.alpha,Matrix.smul_apply,Matrix.add_apply]
 
 theorem free_density_diagonal (t s : ℝ) (k : K) (i : FHTNKernel.S) :
     FHTN12C.freeDensity ((t,s),k) i i = (1/2 : ℂ)*freePhase ‖k‖ (t-s) := by
@@ -31137,7 +31137,11 @@ theorem slice_translation_invariance (f : SchwartzMap C ℂ) (L : K →L[ℝ] C)
   calc
     _ = ∫ v : K, a (v-w) := by
       apply integral_congr_ae
-      exact Eventually.of_forall (fun v => by dsimp [a]; rw [map_sub]; congr 1; abel)
+      exact Eventually.of_forall (fun v => by
+        change f (q+L w-L v) = f (q-L (v-w))
+        apply congrArg (fun z : C => f z)
+        rw [map_sub]
+        abel)
     _ = _ := by simpa [sub_eq_add_neg,a] using integral_add_right_eq_self (μ:=volume) a (-w)
 
 -- A concrete positive, integrable and everywhere nonzero auxiliary weight.
@@ -31272,7 +31276,7 @@ theorem slice_test_identity (R : C →L[ℝ] K) (L : K →L[ℝ] C) (h : ∀ v, 
         unfold H
         rw [integral_const_mul,integral_add_left_eq_self (μ:=volume) g (R q)]
       rw [he,integral_mul_const,mul_comm]
-    _ = _ := by rw [Real.fourierInv_eq'] <;> rfl
+    _ = _ := by rw [Real.fourierInv_eq']; rfl
 
 -- The slice cannot vanish for every frequency offset if inverse Fourier
 -- transformation is nonzero at a point annihilating the tangent subspace.
@@ -31321,6 +31325,15 @@ set_option synthInstance.maxHeartbeats 600000
 abbrev P := FHTN7.PSpace
 abbrev C := FHTN12A.E
 abbrev K := FHTN12B.V
+
+local instance : (volume : Measure P).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := by
+    exact Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure FHTNSpacetime.Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure FHTNSpacetime.Event) (volume : Measure FHTNSpacetime.Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
 
 -- A pushforward of nonzero volume by an invertible linear chart cannot vanish.
 theorem chart_factor_nonzero (e : P ≃L[ℝ] C) : chartFactor e ≠ 0 := by
