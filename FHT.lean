@@ -33468,8 +33468,9 @@ theorem weighted_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<
     let k := sampleVector θ l m
     by_cases hz : w q k=0
     · have hz' : w q (sampleVector θ l m)=0 := hz
-      simp [g,hz',b]
-      positivity
+      simp only [g,hz',mul_zero,norm_zero]
+      change 0 ≤ D * ((1 + sampleK θ l m)⁻¹)^5
+      exact mul_nonneg hD (pow_nonneg (inv_nonneg.mpr (add_nonneg zero_le_one (sampleK_nonnegative θ l hl m))) 5)
     · have hs := hsep q hq k hz
       have h := separated_schwartz_bound f n A hA q (q-shellVector e k) (sampleK θ l m)
         (sampleK_nonnegative θ l hl m) hs.1 (by simpa [k,sampleVector_norm θ l hl m] using hs.2)
@@ -33655,7 +33656,7 @@ theorem winding_component_iff (l : ℝ) (p : P) (k : K) (hk : k≠0) :
 theorem off_winding_component (l : ℝ) (p : P) (k : K) (hk : k≠0) (h : ¬windingRay l p k) :
     ∃ j : Fin 3, ∀ n : ℤ, phaseGradient p k j≠l*(n:ℝ) := by
   rw [winding_component_iff l p k hk] at h
-  push_neg at h
+  push Not at h
   exact h
 
 theorem off_winding_gradient_nonzero (l : ℝ) (p : P) (k : K) (hk : k≠0) (h : ¬windingRay l p k) :
