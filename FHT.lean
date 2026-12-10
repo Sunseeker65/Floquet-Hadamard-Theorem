@@ -33393,3 +33393,305 @@ end FHTN17D
 #print axioms FHTN17D.free_continuum_regular_off_ray
 #print axioms FHTN17D.free_continuum_geometric_upper
 #print axioms FHTN17D.free_continuum_hadamard
+
+/-! N18A. Weighted sums on the actual shifted momentum lattice.
+The distant part has rapid decay of every order; the near part is isolated
+without replacing the physical coefficient or assuming convergence. -/
+namespace FHTN18A
+open MeasureTheory Filter Set Topology FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier
+open FHTN12A FHTN12B FHTN12C FHTN12D FHTN15B FHTN16E FHTN16F FHTN3Wavefront FHTN2Microlocal
+open scoped BigOperators FourierTransform Matrix.Norms.L2Operator
+set_option maxHeartbeats 24000000
+set_option synthInstance.maxHeartbeats 800000
+local notation "P" => FHTN7.PSpace
+local notation "C" => FHTN12A.E
+local notation "K" => FHTN12B.V
+
+def weightedLattice (θ : Shift) (l : ℝ) (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ)
+    (a : K → ℂ) (w : C → K → ℂ) (q : C) : ℂ :=
+  ∑' m : Mode, f (q-shellVector e (sampleVector θ l m))*a (sampleVector θ l m)*w q (sampleVector θ l m)
+
+theorem shell_norm_summable (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (q : C) :
+    Summable (fun m : Mode => ‖f (q-shellVector e (sampleVector θ l m))‖) := by
+  apply ((lattice_inverse_five θ hθ l hl).mul_left (majorantConstant (momentumRead e) q f 5)).of_nonneg_of_le
+    (fun _ => norm_nonneg _)
+  intro m
+  have h := projected_schwartz_majorant (momentumRead e) q (q-shellVector e (sampleVector θ l m))
+    (sampleVector θ l m) (by rw [map_sub,momentum_read_shell]) f 5
+  rwa [sampleVector_norm θ l hl m] at h
+
+theorem weighted_norm_summable (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a : K → ℂ) (w : C → K → ℂ) (q : C)
+    (B : ℝ) (hB : 0≤B) (ha : ∀ k, ‖a k‖≤B) (hw : ∀ k, ‖w q k‖≤1) :
+    Summable (fun m : Mode => ‖f (q-shellVector e (sampleVector θ l m))*a (sampleVector θ l m)*w q (sampleVector θ l m)‖) := by
+  apply ((shell_norm_summable θ hθ l hl e f q).mul_right B).of_nonneg_of_le (fun _ => norm_nonneg _)
+  intro m
+  rw [norm_mul,norm_mul]
+  calc
+    _ ≤ (‖f (q-shellVector e (sampleVector θ l m))‖*B)*1 :=
+      mul_le_mul (mul_le_mul_of_nonneg_left (ha _) (norm_nonneg _)) (hw _) (norm_nonneg _) (by positivity)
+    _ = _ := by ring
+
+theorem weighted_summable (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a : K → ℂ) (w : C → K → ℂ) (q : C)
+    (B : ℝ) (hB : 0≤B) (ha : ∀ k, ‖a k‖≤B) (hw : ∀ k, ‖w q k‖≤1) :
+    Summable (fun m : Mode => f (q-shellVector e (sampleVector θ l m))*a (sampleVector θ l m)*w q (sampleVector θ l m)) :=
+  (weighted_norm_summable θ hθ l hl e f a w q B hB ha hw).of_norm
+
+theorem weighted_split (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a : K → ℂ) (w : C → K → ℂ) (q : C)
+    (B : ℝ) (hB : 0≤B) (ha : ∀ k, ‖a k‖≤B) (hw : ∀ k, ‖w q k‖≤1) (hc : ∀ k, ‖1-w q k‖≤1) :
+    weightedLattice θ l e f a (fun _ _ => 1) q =
+      weightedLattice θ l e f a w q + weightedLattice θ l e f a (fun q k => 1-w q k) q := by
+  unfold weightedLattice
+  rw [← (weighted_summable θ hθ l hl e f a w q B hB ha hw).tsum_add
+    (weighted_summable θ hθ l hl e f a (fun q k => 1-w q k) q B hB ha hc)]
+  apply tsum_congr
+  intro m
+  ring
+
+theorem weighted_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (f : SchwartzMap C ℂ) (a : K → ℂ) (w : C → K → ℂ)
+    (B A : ℝ) (hB : 0≤B) (hA : 1≤A) (ha : ∀ k, ‖a k‖≤B) (hw : ∀ q k, ‖w q k‖≤1)
+    (Γ : Set C) (hsep : ∀ q ∈ Γ, ∀ k, w q k≠0 → ‖q‖≤A*‖q-shellVector e k‖ ∧ ‖k‖≤A*‖q-shellVector e k‖) :
+    RapidOn Γ (weightedLattice θ l e f a w) := by
+  intro n
+  let D := A^n*(1+A)^5*(SchwartzMap.seminorm ℂ 0 0 f+SchwartzMap.seminorm ℂ (n+5) 0 f)*B
+  let b : Mode → ℝ := fun m => D*((1+sampleK θ l m)⁻¹)^5
+  have hD : 0≤D := by dsimp [D]; positivity
+  have hb := (lattice_inverse_five θ hθ l hl).mul_left D
+  refine ⟨∑' m : Mode, b m,?_⟩
+  intro q hq
+  let g : Mode → ℂ := fun m => ((‖q‖^n:ℝ):ℂ)*(f (q-shellVector e (sampleVector θ l m))*a (sampleVector θ l m)*w q (sampleVector θ l m))
+  have hg (m : Mode) : ‖g m‖≤b m := by
+    let k := sampleVector θ l m
+    by_cases hz : w q k=0
+    · have hz' : w q (sampleVector θ l m)=0 := hz
+      simp [g,hz',b]
+      positivity
+    · have hs := hsep q hq k hz
+      have h := separated_schwartz_bound f n A hA q (q-shellVector e k) (sampleK θ l m)
+        (sampleK_nonnegative θ l hl m) hs.1 (by simpa [k,sampleVector_norm θ l hl m] using hs.2)
+      calc
+        ‖g m‖ = (‖q‖^n*‖f (q-shellVector e k)‖)*‖a k‖*‖w q k‖ := by
+          dsimp [g,k]; rw [norm_mul,norm_mul,norm_mul,Complex.norm_real,Real.norm_of_nonneg (pow_nonneg (norm_nonneg q) n)]; ring
+        _ ≤ (‖q‖^n*‖f (q-shellVector e k)‖)*B*1 :=
+          mul_le_mul (mul_le_mul_of_nonneg_left (ha k) (by positivity)) (hw q k) (norm_nonneg _) (by positivity)
+        _ ≤ b m := by dsimp [b,D]; calc
+          _ ≤ _*B*1 := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right h hB) (by norm_num)
+          _ = _ := by ring
+  have hs : Summable (fun m => ‖g m‖) := hb.of_nonneg_of_le (fun _ => norm_nonneg _) hg
+  have he : ‖q‖^n*‖weightedLattice θ l e f a w q‖ = ‖∑' m, g m‖ := by
+    rw [show (∑' m, g m) = ((‖q‖^n:ℝ):ℂ)*weightedLattice θ l e f a w q by simp [g,weightedLattice,tsum_mul_left],norm_mul,Complex.norm_real]
+    rw [Real.norm_of_nonneg (pow_nonneg (norm_nonneg q) n)]
+  rw [he]
+  exact (norm_tsum_le_tsum_norm hs).trans (Summable.tsum_le_tsum hg hs hb)
+
+theorem far_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (k₀ : K) (r : ℝ) (hr : 0<r) (f : SchwartzMap C ℂ) (a : K → ℂ)
+    (B : ℝ) (hB : 0≤B) (ha : ∀ k, ‖a k‖≤B) (β : K → ℝ) (hb : ∀ k, 0≤β k ∧ β k≤1)
+    (hball : ∀ k, ‖k-rayCenter e k₀‖<r → β k=1) :
+    RapidOn (rayCone (shellVector e k₀) (rayRadius e r)) (weightedLattice θ l e f a (farWeight β)) := by
+  apply weighted_rapid θ hθ l hl e f a (farWeight β) B (farConstant e r) hB (far_constant_one e r) ha (far_weight_bound β hb)
+  intro q hq k hn
+  apply far_shell_separation e k₀ k q r hr hq
+  by_contra! hh
+  apply hn
+  simp [farWeight,nearWeight,hball _ hh]
+
+theorem physical_identity (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C) :
+    amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ q =
+      ((l⁻¹^3:ℝ):ℂ)*weightedLattice θ l e (cutoffFourier χ) (physicalCoefficient e i j) (fun _ _ => 1) q := by
+  rw [free_localized_series]
+  apply congrArg (fun z : ℂ => ((l⁻¹^3:ℝ):ℂ)*z)
+  unfold weightedLattice
+  apply tsum_congr
+  intro m
+  rw [cutoff_fourier_coe]
+  simp only [physicalCoefficient,Complex.real_smul,mul_one]
+  ring
+
+theorem physical_split (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C) (β : K → ℝ)
+    (hb : ∀ k, 0≤β k ∧ β k≤1) :
+    amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ q = ((l⁻¹^3:ℝ):ℂ)*
+      (weightedLattice θ l e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β) q +
+       weightedLattice θ l e (cutoffFourier χ) (physicalCoefficient e i j) (farWeight β) q) := by
+  rw [physical_identity,weighted_split θ hθ l hl e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β) q
+    ((chartFactor e:ℝ)*‖FHTN7Closure.entryCLM i j‖) (by positivity) (physical_coefficient_bound e i j)
+    (near_weight_bound β hb q) (far_weight_bound β hb q)]
+  rfl
+
+theorem physical_far_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (k₀ : K) (r : ℝ) (hr : 0<r)
+    (β : K → ℝ) (hb : ∀ k, 0≤β k ∧ β k≤1) (hball : ∀ k, ‖k-rayCenter e k₀‖<r → β k=1) :
+    RapidOn (rayCone (shellVector e k₀) (rayRadius e r))
+      (weightedLattice θ l e (cutoffFourier χ) (physicalCoefficient e i j) (farWeight β)) :=
+  far_rapid θ hθ l hl e k₀ r hr (cutoffFourier χ) (physicalCoefficient e i j) _ (by positivity)
+    (physical_coefficient_bound e i j) β hb hball
+
+end FHTN18A
+
+/-! N18B. Exact finite-difference calculus. These identities are for genuine
+absolutely summable sequences on an additive group. No convergence of an
+oscillatory kernel is postulated. -/
+namespace FHTN18B
+open scoped BigOperators
+variable {G : Type*} [AddCommGroup G]
+
+def translate (a : G) (f : G → ℂ) : G → ℂ := fun m => f (m+a)
+def delta (a : G) (f : G → ℂ) : G → ℂ := fun m => translate a f m-f m
+def iterDelta (a : G) : ℕ → (G → ℂ) → (G → ℂ)
+  | 0, f => f
+  | n+1, f => delta a (iterDelta a n f)
+
+theorem translate_zero (f : G → ℂ) : translate 0 f=f := by funext m; simp [translate]
+theorem translate_add (a b : G) (f : G → ℂ) : translate a (translate b f)=translate (a+b) f := by
+  funext m; simp [translate,add_assoc]
+theorem translate_summable (a : G) (f : G → ℂ) (hf : Summable f) : Summable (translate a f) := by
+  exact (Equiv.addRight a).summable_iff.mpr hf
+
+theorem translate_tsum (a : G) (f : G → ℂ) : (∑' m, translate a f m) = ∑' m, f m :=
+  (Equiv.addRight a).tsum_eq f
+
+theorem delta_zero (f : G → ℂ) : delta 0 f=0 := by funext m; simp [delta,translate]
+theorem delta_add (a : G) (f g : G → ℂ) : delta a (f+g)=delta a f+delta a g := by
+  funext m; simp only [delta,translate,Pi.add_apply]; ring
+
+theorem delta_sub (a : G) (f g : G → ℂ) : delta a (f-g)=delta a f-delta a g := by
+  funext m; simp only [delta,translate,Pi.sub_apply]; ring
+
+theorem delta_mul (a : G) (f g : G → ℂ) (m : G) :
+    delta a (fun x => f x*g x) m = delta a f m*translate a g m+f m*delta a g m := by
+  simp only [delta,translate]; ring
+
+theorem delta_commute (a b : G) (f : G → ℂ) : delta a (delta b f)=delta b (delta a f) := by
+  funext m; simp only [delta,translate]; rw [show m+a+b=m+b+a by abel]; ring
+
+theorem delta_summable (a : G) (f : G → ℂ) (hf : Summable f) : Summable (delta a f) :=
+  (translate_summable a f hf).sub hf
+
+theorem delta_tsum_zero (a : G) (f : G → ℂ) (hf : Summable f) : (∑' m, delta a f m)=0 := by
+  unfold delta
+  rw [(translate_summable a f hf).tsum_sub hf,translate_tsum,sub_self]
+
+theorem iter_summable (a : G) (f : G → ℂ) (hf : Summable f) (n : ℕ) : Summable (iterDelta a n f) := by
+  induction n with
+  | zero => exact hf
+  | succ n ih => exact delta_summable a _ ih
+
+theorem iter_tsum_zero (a : G) (f : G → ℂ) (hf : Summable f) (n : ℕ) : (∑' m, iterDelta a (n+1) f m)=0 :=
+  delta_tsum_zero a _ (iter_summable a f hf n)
+
+theorem delta_const_mul (a : G) (c : ℂ) (f : G → ℂ) : delta a (fun m => c*f m)=fun m => c*delta a f m := by
+  funext m; simp only [delta,translate]; ring
+
+theorem iter_const_mul (a : G) (c : ℂ) (f : G → ℂ) (n : ℕ) :
+    iterDelta a n (fun m => c*f m)=fun m => c*iterDelta a n f m := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [iterDelta,ih,delta_const_mul,iterDelta]
+
+-- Exact summation by parts with a bounded multiplier, whenever the two
+-- product sequences involved are summable.
+theorem summation_by_parts (a : G) (f g : G → ℂ)
+    (h₁ : Summable (fun m => f (m+a)*g (m+a)))
+    (h₂ : Summable (fun m => f m*g (m+a)))
+    (h₃ : Summable (fun m => f m*g m)) :
+    (∑' m, delta a f m*translate a g m) = -(∑' m, f m*delta a g m) := by
+  have hL : (fun m => delta a f m*translate a g m) = fun m => f (m+a)*g (m+a)-f m*g (m+a) := by
+    funext m; simp only [delta,translate]; ring
+  have hR : (fun m => f m*delta a g m) = fun m => f m*g (m+a)-f m*g m := by
+    funext m; simp only [delta,translate]; ring
+  rw [hL,hR,h₁.tsum_sub h₂,h₂.tsum_sub h₃]
+  have he := translate_tsum a (fun m => f m*g m)
+  change (∑' m, f (m+a)*g (m+a)) = ∑' m, f m*g m at he
+  rw [he]
+  ring
+
+end FHTN18B
+
+/-! N18C. Exact geometric obstruction: failure of the winding condition
+forces at least one gradient component to be outside the integer dual lattice.
+This is the pointwise input, not yet a uniform discrete nonstationarity bound. -/
+namespace FHTN18C
+open FHTN13E FHTN13F FHTN11C FHTNTorusCover FHTNTorusLattice FHTN12B
+local notation "P" => FHTN7.PSpace
+local notation "K" => FHTN12B.V
+
+theorem gradient_shift (l : ℝ) (p : P) (k : K) (n : Deck) (j : Fin 3) :
+    phaseGradient (p+shiftVector l n) k j = phaseGradient p k j + l*((n.1 j:ℝ)-(n.2 j:ℝ)) := by
+  unfold phaseGradient
+  change (p.1.2 j+l*(n.1 j:ℝ)-(p.2.2 j+l*(n.2 j:ℝ)))-(p.1.1+0-(p.2.1+0))*velocity k j = _
+  ring
+
+theorem winding_integer_iff (l : ℝ) (p : P) (k : K) (hk : k≠0) :
+    windingRay l p k ↔ ∃ m : Mode, ∀ j, phaseGradient p k j=l*(m j:ℝ) := by
+  constructor
+  · rintro ⟨n,hn⟩
+    refine ⟨n.2-n.1,?_⟩
+    intro j
+    rw [Pi.sub_apply,Int.cast_sub]
+    exact FHTN16D.winding_gradient_integer l p k hk n hn j
+  · rintro ⟨m,hm⟩
+    apply (winding_stationary_iff l p k hk).2
+    refine ⟨(0,m),?_⟩
+    intro j
+    rw [gradient_shift,hm j]
+    simp
+
+theorem winding_component_iff (l : ℝ) (p : P) (k : K) (hk : k≠0) :
+    windingRay l p k ↔ ∀ j : Fin 3, ∃ n : ℤ, phaseGradient p k j=l*(n:ℝ) := by
+  rw [winding_integer_iff l p k hk]
+  constructor
+  · rintro ⟨m,hm⟩ j
+    exact ⟨m j,hm j⟩
+  · intro h
+    choose m hm using h
+    exact ⟨m,hm⟩
+
+theorem off_winding_component (l : ℝ) (p : P) (k : K) (hk : k≠0) (h : ¬windingRay l p k) :
+    ∃ j : Fin 3, ∀ n : ℤ, phaseGradient p k j≠l*(n:ℝ) := by
+  rw [winding_component_iff l p k hk] at h
+  push_neg at h
+  exact h
+
+theorem off_winding_gradient_nonzero (l : ℝ) (p : P) (k : K) (hk : k≠0) (h : ¬windingRay l p k) :
+    ∃ j : Fin 3, phaseGradient p k j≠0 := by
+  obtain ⟨j,hj⟩ := off_winding_component l p k hk h
+  exact ⟨j,by simpa using hj 0⟩
+
+end FHTN18C
+
+#print axioms FHTN18A.shell_norm_summable
+#print axioms FHTN18A.weighted_norm_summable
+#print axioms FHTN18A.weighted_summable
+#print axioms FHTN18A.weighted_split
+#print axioms FHTN18A.weighted_rapid
+#print axioms FHTN18A.far_rapid
+#print axioms FHTN18A.physical_identity
+#print axioms FHTN18A.physical_split
+#print axioms FHTN18A.physical_far_rapid
+#print axioms FHTN18B.translate_zero
+#print axioms FHTN18B.translate_add
+#print axioms FHTN18B.translate_summable
+#print axioms FHTN18B.translate_tsum
+#print axioms FHTN18B.delta_zero
+#print axioms FHTN18B.delta_add
+#print axioms FHTN18B.delta_sub
+#print axioms FHTN18B.delta_mul
+#print axioms FHTN18B.delta_commute
+#print axioms FHTN18B.delta_summable
+#print axioms FHTN18B.delta_tsum_zero
+#print axioms FHTN18B.iter_summable
+#print axioms FHTN18B.iter_tsum_zero
+#print axioms FHTN18B.delta_const_mul
+#print axioms FHTN18B.iter_const_mul
+#print axioms FHTN18B.summation_by_parts
+#print axioms FHTN18C.gradient_shift
+#print axioms FHTN18C.winding_integer_iff
+#print axioms FHTN18C.winding_component_iff
+#print axioms FHTN18C.off_winding_component
+#print axioms FHTN18C.off_winding_gradient_nonzero
