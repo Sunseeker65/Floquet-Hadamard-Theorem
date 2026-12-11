@@ -35602,3 +35602,148 @@ end FHTN19G
 #print axioms FHTN19G.narrow_scale
 #print axioms FHTN19G.narrow_subset
 #print axioms FHTN19G.narrow_separation
+
+/- N19H: quantitative Fourier convolution estimates, adapted from EBP AX89/90.
+   This package proves the analytic estimates independently of any distributional
+   convolution identity. The latter must be established separately for the state. -/
+namespace FHTN19H
+open MeasureTheory Filter FHTN2Microlocal
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 4000000
+
+noncomputable def decay (n : ℕ) (x : C) : ℝ := ((1+‖x‖)^n)⁻¹
+
+theorem decay_pos (n : ℕ) (x : C) : 0 < decay n x := by unfold decay; positivity
+
+theorem decay_cancel (n k : ℕ) (q : C) :
+    decay (n+k) q * (1+‖q‖)^n = decay k q := by
+  unfold decay
+  rw [pow_add]
+  have hn : (1+‖q‖)^n ≠ 0 := by positivity
+  have hk : (1+‖q‖)^k ≠ 0 := by positivity
+  field_simp
+
+theorem decay_integrable : Integrable (decay (volume : Measure C).integrablePower) volume := by
+  have he : decay (volume : Measure C).integrablePower =
+      (fun q : C => (1+‖q‖)^(-((volume : Measure C).integrablePower:ℝ))) := by
+    funext q
+    unfold decay
+    rw [Real.rpow_neg (by positivity : 0≤1+‖q‖),Real.rpow_natCast]
+  rw [he]
+  exact Measure.integrable_pow_neg_integrablePower (volume : Measure C)
+
+theorem translation_bound (q p : C) (n : ℕ) :
+    decay n (p-q) ≤ (1+‖q‖)^n * decay n p := by
+  have h : ‖p‖ ≤ ‖p-q‖+‖q‖ := by
+    calc
+      ‖p‖ = ‖(p-q)+q‖ := by rw [sub_add_cancel]
+      _ ≤ ‖p-q‖+‖q‖ := norm_add_le _ _
+  have hh : 1+‖p‖ ≤ (1+‖q‖)*(1+‖p-q‖) := by
+    nlinarith only [h,mul_nonneg (norm_nonneg q) (norm_nonneg (p-q))]
+  have hp := pow_le_pow_left₀ (by positivity : 0≤1+‖p‖) hh n
+  rw [mul_pow] at hp
+  unfold decay
+  rw [← div_eq_mul_inv, inv_eq_one_div, div_le_div_iff₀ (by positivity) (by positivity)]
+  simpa [one_mul] using hp
+
+theorem decay_product (N L : ℕ) (q v : C) :
+    decay (N+L) v * decay N (v-q) ≤ decay N q * decay L v := by
+  have h := translation_bound v q N
+  have he : decay N (q-v) = decay N (v-q) := by unfold decay; rw [norm_sub_rev]
+  rw [he] at h
+  calc
+    _ ≤ decay (N+L) v * ((1+‖v‖)^N * decay N q) :=
+      mul_le_mul_of_nonneg_left h (decay_pos _ _).le
+    _ = (decay (N+L) v * (1+‖v‖)^N)*decay N q := by ring
+    _ = _ := by rw [decay_cancel]; ring
+
+theorem schwartz_decay (f : SchwartzMap C ℂ) (n : ℕ) :
+    ∃ A : ℝ, 0 ≤ A ∧ ∀ x, ‖f x‖ ≤ A * decay n x := by
+  let A := (2:ℝ)^n * (Finset.Iic (n,0)).sup (fun m : ℕ × ℕ => SchwartzMap.seminorm ℂ m.1 m.2) f
+  refine ⟨A,by positivity,?_⟩
+  intro x
+  have h : (1+‖x‖)^n * ‖f x‖ ≤ A := by
+    simpa [A] using SchwartzMap.one_add_le_sup_seminorm_apply (𝕜 := ℂ)
+      (m := (n,0)) (k := n) (n := 0) le_rfl le_rfl f x
+  unfold decay
+  rw [← div_eq_mul_inv,le_div_iff₀ (by positivity : 0<(1+‖x‖)^n)]
+  simpa [mul_comm] using h
+
+def PolynomialBound (a : C → ℂ) : Prop :=
+  ∃ M : ℕ, ∃ B : ℝ, 0≤B ∧ ∀ v, ‖a v‖ ≤ B*(1+‖v‖)^M
+
+def WeightedRapid (S : Set C) (a : C → ℂ) : Prop :=
+  ∀ N : ℕ, ∃ B : ℝ, 0≤B ∧ ∀ v∈S, ‖a v‖ ≤ B*decay N v
+
+theorem convolution_integrable (a : C → ℂ) (ha : Measurable a) (hp : PolynomialBound a)
+    (g : SchwartzMap C ℂ) (q : C) :
+    Integrable (fun v => a v * g (v-q)) (volume : Measure C) := by
+  obtain ⟨M,B,hB,hgrowth⟩ := hp
+  let L := (volume : Measure C).integrablePower
+  obtain ⟨A,hA,hg⟩ := schwartz_decay g (M+L)
+  have hi : Integrable (decay L) volume := decay_integrable
+  apply (hi.const_mul (B*A*(1+‖q‖)^(M+L))).mono'
+  · exact (ha.mul (g.continuous.comp (continuous_id.sub continuous_const)).measurable).aestronglyMeasurable
+  · apply Eventually.of_forall
+    intro v
+    change ‖a v * g (v-q)‖ ≤ _
+    rw [norm_mul]
+    calc
+      _ ≤ (B*(1+‖v‖)^M)*(A*decay (M+L) (v-q)) :=
+        mul_le_mul (hgrowth v) (hg _) (norm_nonneg _) (by positivity)
+      _ ≤ (B*(1+‖v‖)^M)*(A*((1+‖q‖)^(M+L)*decay (M+L) v)) := by
+        exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (translation_bound q v (M+L)) hA) (by positivity)
+      _ = _ := by
+        calc
+          _ = (B*A*(1+‖q‖)^(M+L))*(decay (M+L) v*(1+‖v‖)^M) := by ring
+          _ = _ := by rw [decay_cancel]
+
+theorem weighted_to_rapid (S : Set C) (a : C → ℂ) (h : WeightedRapid S a) : RapidOn S a := by
+  intro n
+  obtain ⟨B,hB,h⟩ := h n
+  refine ⟨B,?_⟩
+  intro v hv
+  have hp : ‖v‖^n ≤ (1+‖v‖)^n := pow_le_pow_left₀ (norm_nonneg v) (by linarith) n
+  have hd : 0 < (1+‖v‖)^n := by positivity
+  have hh := h v hv
+  unfold decay at hh
+  rw [← div_eq_mul_inv,le_div_iff₀ hd] at hh
+  exact (mul_le_mul_of_nonneg_right hp (norm_nonneg _)).trans (by simpa [mul_comm] using hh)
+
+theorem rapid_to_weighted (S : Set C) (a : C → ℂ) (h : RapidOn S a) : WeightedRapid S a := by
+  intro n
+  obtain ⟨B,hB⟩ := h 0
+  obtain ⟨D,hD⟩ := h n
+  refine ⟨2^n*(max 0 B+max 0 D),by positivity,?_⟩
+  intro v hv
+  have h0 : ‖a v‖ ≤ max 0 B := (by simpa using hB v hv : ‖a v‖ ≤ B).trans (le_max_right _ _)
+  have hn := (hD v hv).trans (le_max_right 0 D)
+  have hm : (max 1 ‖v‖)^n*‖a v‖ ≤ max 0 B+max 0 D := by
+    by_cases hh : ‖v‖ ≤ 1
+    · rw [max_eq_left hh,one_pow,one_mul]
+      exact h0.trans (le_add_of_nonneg_right (le_max_left _ _))
+    · rw [max_eq_right (le_of_lt (lt_of_not_ge hh))]
+      exact hn.trans (le_add_of_nonneg_left (le_max_left _ _))
+  have hb : 1+‖v‖ ≤ 2*max 1 ‖v‖ := by linarith [le_max_left 1 ‖v‖,le_max_right 1 ‖v‖]
+  unfold decay
+  rw [← div_eq_mul_inv,le_div_iff₀ (by positivity : 0<(1+‖v‖)^n)]
+  calc
+    _ ≤ ‖a v‖*(2*max 1 ‖v‖)^n := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (by positivity) hb n) (norm_nonneg _)
+    _ = 2^n*((max 1 ‖v‖)^n*‖a v‖) := by rw [mul_pow]; ring
+    _ ≤ _ := mul_le_mul_of_nonneg_left hm (by positivity)
+
+theorem weighted_rapid_iff (S : Set C) (a : C → ℂ) : WeightedRapid S a ↔ RapidOn S a :=
+  ⟨weighted_to_rapid S a,rapid_to_weighted S a⟩
+
+end FHTN19H
+
+#print axioms FHTN19H.decay_pos
+#print axioms FHTN19H.decay_cancel
+#print axioms FHTN19H.decay_integrable
+#print axioms FHTN19H.translation_bound
+#print axioms FHTN19H.decay_product
+#print axioms FHTN19H.schwartz_decay
+#print axioms FHTN19H.convolution_integrable
+#print axioms FHTN19H.weighted_to_rapid
+#print axioms FHTN19H.rapid_to_weighted
+#print axioms FHTN19H.weighted_rapid_iff
