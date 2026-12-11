@@ -35343,8 +35343,10 @@ theorem interval_assembly (M : ℝ → ℝ) (T k C a b : ℝ) (N : ℕ) (hab : a
     (fun t _ => (FHTLPeriod.diagonal_unitary (θ t)).2) hv hinit (fun t ht => by simpa [B] using hb t ht)
   have hout := return_two_frames (F.U k b a) (V b) (U b) (W b) (W a)
     (hu b ⟨hab,le_rfl⟩) (hur b ⟨hab,le_rfl⟩) (hu a ⟨le_rfl,hab⟩) (hur a ⟨le_rfl,hab⟩) rfl
-  rw [hout]
-  simpa only [U,hθT] using hcmp
+  have hout' : ‖F.U k b a-W b*FHTLPeriod.diagonal (∫ t in a..b, ω t)*star (W a)‖ = ‖V b-U b‖ := by
+    simpa only [U,hθT] using hout
+  rw [hout']
+  exact hcmp
 
 def frameProp (M : ℝ → ℝ) (n : ℕ) (k t s : ℝ) : Mat :=
   frameTime M n k⁻¹ t * FHTLPeriod.diagonal (∫ u in s..t, omega M n k u) * star (frameTime M n k⁻¹ s)
@@ -35358,7 +35360,7 @@ theorem diagonal_neg_star (θ : ℝ) : FHTLPeriod.diagonal (-θ) = star (FHTLPer
 theorem frame_prop_adjoint (M : ℝ → ℝ) (n : ℕ) (k t s : ℝ) :
     star (frameProp M n k t s)=frameProp M n k s t := by
   unfold frameProp
-  rw [show (∫ u in t..s, omega M n k u) = -(∫ u in s..t, omega M n k u) from intervalIntegral.integral_symm,diagonal_neg_star]
+  rw [show (∫ u in t..s, omega M n k u) = -(∫ u in s..t, omega M n k u) from intervalIntegral.integral_symm s t,diagonal_neg_star]
   simp only [star_mul,star_star,mul_assoc]
 
 theorem frame_prop_unitary (M : ℝ → ℝ) (n : ℕ) (k t s : ℝ)
