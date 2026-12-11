@@ -35747,3 +35747,397 @@ end FHTN19H
 #print axioms FHTN19H.weighted_to_rapid
 #print axioms FHTN19H.rapid_to_weighted
 #print axioms FHTN19H.weighted_rapid_iff
+
+/-! N19I. Quantitative conic convolution transfer, adapted from EBP AX90.
+    The estimates apply to general polynomially bounded measurable amplitudes.
+    A distributional identification of this convolution is a separate obligation. -/
+namespace FHTN19I
+open MeasureTheory Filter Set Topology FHTN19H FHTN2Microlocal FHTN3Wavefront FHTN19A
+open scoped FourierTransform
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 8000000
+
+noncomputable def convolution (a : C → ℂ) (g : SchwartzMap C ℂ) (q : C) : ℂ :=
+  ∫ v, a v * g (v-q)
+
+theorem separated_decay (q v : C) (c : ℝ) (hc : 0<c) (hc1 : c≤1)
+    (h : c*(‖q‖+‖v‖)≤‖v-q‖) (n m : ℕ) :
+    decay (n+m) (v-q) ≤ (c^n)⁻¹*(c^m)⁻¹*decay n q*decay m v := by
+  have hq : c*(1+‖q‖) ≤ 1+‖v-q‖ := by nlinarith [mul_nonneg hc.le (norm_nonneg v)]
+  have hv : c*(1+‖v‖) ≤ 1+‖v-q‖ := by nlinarith [mul_nonneg hc.le (norm_nonneg q)]
+  have hqn := pow_le_pow_left₀ (by positivity : 0≤c*(1+‖q‖)) hq n
+  have hvm := pow_le_pow_left₀ (by positivity : 0≤c*(1+‖v‖)) hv m
+  have hp := mul_le_mul hqn hvm (by positivity) (by positivity)
+  rw [← pow_add, mul_pow, mul_pow] at hp
+  have hpos : 0 < c^n*c^m*((1+‖q‖)^n)*((1+‖v‖)^m) := by positivity
+  have hp' : c^n*c^m*((1+‖q‖)^n)*((1+‖v‖)^m) ≤ (1+‖v-q‖)^(n+m) := by
+    calc
+      _ = (c^n*(1+‖q‖)^n)*(c^m*(1+‖v‖)^m) := by ring
+      _ ≤ _ := hp
+  have hh : ((1+‖v-q‖)^(n+m))⁻¹ ≤ (c^n*c^m*((1+‖q‖)^n)*((1+‖v‖)^m))⁻¹ :=
+    (inv_le_inv₀ hpos (by positivity)).2 hp'
+  simpa only [decay,mul_inv_rev₀,mul_assoc,mul_left_comm,mul_comm] using hh
+
+theorem separated_profile (g : SchwartzMap C ℂ) (q v : C) (c D : ℝ)
+    (hc : 0<c) (hc1 : c≤1) (hD : 0≤D) (n m : ℕ)
+    (hsep : c*(‖q‖+‖v‖)≤‖v-q‖) (hg : ∀ x, ‖g x‖ ≤ D*decay (n+m) x) :
+    ‖g (v-q)‖ ≤ (D*(c^n)⁻¹*(c^m)⁻¹)*decay n q*decay m v := by
+  calc
+    _ ≤ D*decay (n+m) (v-q) := hg _
+    _ ≤ D*((c^n)⁻¹*(c^m)⁻¹*decay n q*decay m v) :=
+      mul_le_mul_of_nonneg_left (separated_decay q v c hc hc1 hsep n m) hD
+    _ = _ := by ring
+
+theorem convolution_weighted_rapid (a : C → ℂ) (ha : Measurable a) (hp : PolynomialBound a)
+    (g : SchwartzMap C ℂ) (S T : Set C) (c : ℝ) (hc : 0<c) (hc1 : c≤1)
+    (hsep : ∀ q∈T, ∀ v∉S, c*(‖q‖+‖v‖)≤‖v-q‖)
+    (hr : WeightedRapid S a) : WeightedRapid T (convolution a g) := by
+  intro N
+  let L := (volume : Measure C).integrablePower
+  obtain ⟨M,B,hB,hgrowth⟩ := hp
+  obtain ⟨A,hA,hrapid⟩ := hr (N+L)
+  obtain ⟨D,hD,hg⟩ := schwartz_decay g N
+  obtain ⟨J,hJ,hj⟩ := schwartz_decay g (N+(M+L))
+  let K := B*(J*(c^N)⁻¹*(c^(M+L))⁻¹)
+  have hK : 0≤K := by unfold K; positivity
+  let I := ∫ v : C, decay L v
+  have hI : 0≤I := integral_nonneg (fun v => (decay_pos L v).le)
+  have hi : Integrable (decay L) volume := decay_integrable
+  refine ⟨(A*D+K)*I,mul_nonneg (add_nonneg (mul_nonneg hA hD) hK) hI,?_⟩
+  intro q hq
+  unfold convolution
+  calc
+    _ ≤ ∫ v : C, ‖a v * g (v-q)‖ := norm_integral_le_integral_norm _
+    _ ≤ ∫ v : C, ((A*D+K)*decay N q)*decay L v := by
+      apply integral_mono_ae (convolution_integrable a ha ⟨M,B,hB,hgrowth⟩ g q).norm (hi.const_mul _)
+      apply Eventually.of_forall
+      intro v
+      change ‖a v * g (v-q)‖ ≤ ((A*D+K)*decay N q)*decay L v
+      rw [norm_mul]
+      by_cases hv : v∈S
+      · calc
+          _ ≤ (A*decay (N+L) v)*(D*decay N (v-q)) :=
+            mul_le_mul (hrapid v hv) (hg _) (norm_nonneg _) (mul_nonneg hA (decay_pos _ _).le)
+          _ = A*D*(decay (N+L) v*decay N (v-q)) := by ring
+          _ ≤ A*D*(decay N q*decay L v) :=
+            mul_le_mul_of_nonneg_left (decay_product N L q v) (mul_nonneg hA hD)
+          _ ≤ _ := by
+            nlinarith [mul_nonneg hK (mul_nonneg (decay_pos N q).le (decay_pos L v).le)]
+      · have hb := separated_profile g q v c J hc hc1 hJ N (M+L) (hsep q hq v hv) hj
+        calc
+          _ ≤ (B*(1+‖v‖)^M)*((J*(c^N)⁻¹*(c^(M+L))⁻¹)*decay N q*decay (M+L) v) :=
+            mul_le_mul (hgrowth v) hb (norm_nonneg _) (by positivity)
+          _ = K*decay N q*(decay (M+L) v*(1+‖v‖)^M) := by unfold K; ring
+          _ = K*decay N q*decay L v := by rw [decay_cancel]
+          _ ≤ _ := by
+            nlinarith [mul_nonneg (mul_nonneg hA hD) (mul_nonneg (decay_pos N q).le (decay_pos L v).le)]
+    _ = _ := by rw [integral_const_mul]; change ((A*D+K)*decay N q)*I = _; ring
+
+theorem convolution_rapid (a : C → ℂ) (ha : Measurable a) (hp : PolynomialBound a)
+    (g : SchwartzMap C ℂ) (S T : Set C) (c : ℝ) (hc : 0<c) (hc1 : c≤1)
+    (hsep : ∀ q∈T, ∀ v∉S, c*(‖q‖+‖v‖)≤‖v-q‖)
+    (hr : RapidOn S a) : RapidOn T (convolution a g) :=
+  weighted_to_rapid T _ (convolution_weighted_rapid a ha hp g S T c hc hc1 hsep (rapid_to_weighted S a hr))
+
+theorem convolution_narrow (a : C → ℂ) (ha : Measurable a) (hp : PolynomialBound a)
+    (S : Set C) (hS : IsOpenCone S) (k : C) (hk : k∈S) (hr : RapidOn S a) :
+    ∃ T : Set C, IsOpenCone T ∧ k∈T ∧ T⊆S ∧
+      ∀ g : SchwartzMap C ℂ, RapidOn T (convolution a g) := by
+  obtain ⟨r,hrp,hball⟩ := Metric.isOpen_iff.mp hS.1 k hk
+  obtain ⟨c,hc,hc1,hsep⟩ := FHTN19G.narrow_separation S k r hrp hball hS.2
+  let T := FHTN19G.narrowCone k (r/2)
+  refine ⟨T,⟨FHTN19G.narrow_open k _,?_⟩,FHTN19G.narrow_center k _ (by positivity),?_,?_⟩
+  · intro q hq t ht
+    exact FHTN19G.narrow_scale k q _ t ht hq
+  · apply FHTN19G.narrow_subset S k _ _ hS.2
+    intro q hq
+    apply hball
+    exact Metric.ball_subset_ball (by linarith : r/2≤r) hq
+  · intro g
+    exact convolution_rapid a ha hp g S T c hc hc1 hsep hr
+
+-- Exact product localization on the original Schwartz dual, without a
+-- Fourier convolution assumption.
+def cutoffProduct (χ ψ : Cutoff C) : Cutoff C :=
+  ⟨fun x => χ.value x * ψ.value x,χ.smooth.mul ψ.smooth,χ.compact.mul_right⟩
+
+theorem cutoff_product_apply (χ ψ : Cutoff C) (x : C) :
+    (cutoffProduct χ ψ).value x = χ.value x*ψ.value x := rfl
+
+theorem cutoff_product_support (χ ψ : Cutoff C) :
+    Function.support (cutoffProduct χ ψ).value ⊆ Function.support ψ.value := by
+  intro x hx hz
+  exact hx (by rw [cutoff_product_apply,hz,mul_zero])
+
+theorem cutoff_product_eq_right (χ ψ : Cutoff C)
+    (h : ∀ x∈Function.support ψ.value, χ.value x=1) (x : C) : (cutoffProduct χ ψ).value x = ψ.value x := by
+  rw [cutoff_product_apply]
+  by_cases hx : ψ.value x=0
+  · rw [hx,mul_zero]
+  · rw [h x hx,one_mul]
+
+theorem cutoff_product_amplitude (u : TemperedDistribution C ℂ) (χ ψ : Cutoff C) (q : C)
+    (h : ∀ x∈Function.support ψ.value, χ.value x=1) :
+    amplitude u (cutoffProduct χ ψ) q = amplitude u ψ q := by
+  unfold amplitude
+  congr 1
+  ext x
+  rw [localized_test_apply,localized_test_apply,cutoff_product_eq_right χ ψ h]
+
+-- The remaining analytic input is made explicit, not postulated as an axiom.
+-- It is enough to prove this for all compact smooth cutoffs of the state.
+def ConvolutionIdentity (u : TemperedDistribution C ℂ) : Prop :=
+  ∀ χ ψ : Cutoff C, ∀ q : C,
+    amplitude u (cutoffProduct χ ψ) q =
+      convolution (amplitude u χ) (FourierTransformInv.fourierInv (ψ.compact.toSchwartzMap ψ.smooth)) q
+      -- Inverse Fourier profile: convolution uses v-q, not q-v.
+
+end FHTN19I
+
+/-! N19J. Consequences of the convolution identification. These are conditional
+    on the explicit analytic hypotheses; they do not assert those hypotheses. -/
+namespace FHTN19J
+open MeasureTheory Filter Set Topology FHTN19H FHTN19I FHTN2Microlocal FHTN3Wavefront FHTN19A
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 4000000
+
+def AmplitudeControl (u : TemperedDistribution C ℂ) : Prop :=
+  ∀ χ : Cutoff C, Measurable (amplitude u χ) ∧ PolynomialBound (amplitude u χ)
+
+theorem rapid_relocalize (u : TemperedDistribution C ℂ) (hu : AmplitudeControl u)
+    (hi : ConvolutionIdentity u) (χ : Cutoff C) (S : Set C) (hS : IsOpenCone S)
+    (k : C) (hk : k∈S) (hr : RapidOn S (amplitude u χ)) :
+    ∃ T : Set C, IsOpenCone T ∧ k∈T ∧ T⊆S ∧
+      ∀ ψ : Cutoff C, RapidOn T (amplitude u (cutoffProduct χ ψ)) := by
+  obtain ⟨T,hT,hkT,hsub,hR⟩ := convolution_narrow (amplitude u χ) (hu χ).1 (hu χ).2 S hS k hk hr
+  refine ⟨T,hT,hkT,hsub,?_⟩
+  intro ψ
+  have he : amplitude u (cutoffProduct χ ψ) =
+      convolution (amplitude u χ) (FourierTransformInv.fourierInv (ψ.compact.toSchwartzMap ψ.smooth)) :=
+    funext (hi χ ψ)
+  rw [he]
+  exact hR _
+
+theorem cutoff_shrink (χ : Cutoff C) (U : Set C) (x : C)
+    (hU : IsOpen U) (hx : x∈U) (hχ : ∀ᶠ y in 𝓝 x, χ.value y=1) :
+    ∃ ψ : Cutoff C, (∀ᶠ y in 𝓝 x, ψ.value y=1) ∧ Function.support ψ.value⊆U ∧
+      ∀ y∈Function.support ψ.value, χ.value y=1 := by
+  have hh : {y : C | y∈U ∧ χ.value y=1} ∈ 𝓝 x :=
+    inter_mem (hU.mem_nhds hx) hχ
+  obtain ⟨r,hr,hb⟩ := Metric.mem_nhds_iff.mp hh
+  obtain ⟨ψ,hψ,hs⟩ := FHTN12D.cutoff_in_ball x r hr
+  refine ⟨ψ,hψ,?_,?_⟩
+  · intro y hy
+    exact (hb (hs hy)).1
+  · intro y hy
+    exact (hb (hs hy)).2
+
+theorem regular_shrink (u : TemperedDistribution C ℂ) (hu : AmplitudeControl u)
+    (hi : ConvolutionIdentity u) (U : Set C) (hU : IsOpen U) (x k : C) (hx : x∈U)
+    (hr : RegularAt u x k) : SupportedRegular U u x k := by
+  obtain ⟨χ,hχ,S,hS,hk,hR⟩ := hr
+  obtain ⟨ψ,hψ,hs,hprod⟩ := cutoff_shrink χ U x hU hx hχ
+  obtain ⟨T,hT,hkT,_,ht⟩ := rapid_relocalize u hu hi χ S hS k hk hR
+  refine ⟨ψ,hψ,hs,T,hT,hkT,?_⟩
+  have he : amplitude u (cutoffProduct χ ψ) = amplitude u ψ :=
+    funext (fun q => cutoff_product_amplitude u χ ψ q hprod)
+  simpa only [he] using ht ψ
+
+theorem regular_supported_iff (u : TemperedDistribution C ℂ) (hu : AmplitudeControl u)
+    (hi : ConvolutionIdentity u) (U : Set C) (hU : IsOpen U) (x k : C) (hx : x∈U) :
+    RegularAt u x k ↔ SupportedRegular U u x k :=
+  ⟨regular_shrink u hu hi U hU x k hx,supported_regular_forget⟩
+
+theorem local_regular_iff (u v : TemperedDistribution C ℂ) (hu : AmplitudeControl u)
+    (hv : AmplitudeControl v) (hi : ConvolutionIdentity u) (hj : ConvolutionIdentity v)
+    (U : Set C) (hU : IsOpen U) (h : LocalAgreement U u v) (x k : C) (hx : x∈U) :
+    RegularAt u x k ↔ RegularAt v x k := by
+  rw [regular_supported_iff u hu hi U hU x k hx,regular_supported_iff v hv hj U hU x k hx]
+  exact supported_regular_local_iff h x k
+
+theorem local_wavefront_iff (u v : TemperedDistribution C ℂ) (hu : AmplitudeControl u)
+    (hv : AmplitudeControl v) (hi : ConvolutionIdentity u) (hj : ConvolutionIdentity v)
+    (U : Set C) (hU : IsOpen U) (h : LocalAgreement U u v) (p : C×C) (hx : p.1∈U) :
+    p∈wavefront u ↔ p∈wavefront v := by
+  change (p.2≠0 ∧ ¬ RegularAt u p.1 p.2) ↔ (p.2≠0 ∧ ¬ RegularAt v p.1 p.2)
+  rw [local_regular_iff u v hu hv hi hj U hU h p.1 p.2 hx]
+
+end FHTN19J
+
+#print axioms FHTN19I.separated_decay
+#print axioms FHTN19I.separated_profile
+#print axioms FHTN19I.convolution_weighted_rapid
+#print axioms FHTN19I.convolution_rapid
+#print axioms FHTN19I.convolution_narrow
+#print axioms FHTN19I.cutoff_product_apply
+#print axioms FHTN19I.cutoff_product_support
+#print axioms FHTN19I.cutoff_product_eq_right
+#print axioms FHTN19I.cutoff_product_amplitude
+#print axioms FHTN19J.rapid_relocalize
+#print axioms FHTN19J.cutoff_shrink
+#print axioms FHTN19J.regular_shrink
+#print axioms FHTN19J.regular_supported_iff
+#print axioms FHTN19J.local_regular_iff
+#print axioms FHTN19J.local_wavefront_iff
+
+/-! N19K. Direct Fourier relocalization for regular bounded densities.
+    Fubini is justified by an integrable product majorant, not by a
+    formal interchange of a distribution and an integral. -/
+namespace FHTN19K
+open MeasureTheory Filter Set Topology FHTN3Wavefront FHTN19H FHTN19I FHTN19J
+open scoped FourierTransform ENNReal
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 12000000
+
+theorem phase_norm (q x : C) : ‖oscillation q x‖ = 1 := by
+  unfold oscillation
+  rw [Complex.norm_exp]
+  simp
+
+theorem phase_add (q v x : C) : oscillation (q+v) x = oscillation q x * oscillation v x := by
+  unfold oscillation
+  rw [← Complex.exp_add, inner_add_right]
+  congr 1
+  push_cast
+  ring
+
+theorem phase_continuous_joint : Continuous (fun z : C × C => oscillation z.1 z.2) := by
+  unfold oscillation
+  fun_prop
+
+def profile (ψ : Cutoff C) : SchwartzMap C ℂ :=
+  FourierTransformInv.fourierInv (ψ.compact.toSchwartzMap ψ.smooth)
+
+theorem profile_integrable (ψ : Cutoff C) : Integrable (profile ψ : C → ℂ) volume :=
+  (profile ψ).integrable
+
+theorem profile_fourier (ψ : Cutoff C) (x : C) :
+    FourierTransform.fourier (profile ψ : C → ℂ) x = ψ.value x := by
+  let f : SchwartzMap C ℂ := ψ.compact.toSchwartzMap ψ.smooth
+  change FourierTransform.fourier ((FourierTransformInv.fourierInv f : SchwartzMap C ℂ) : C → ℂ) x = f x
+  rw [← SchwartzMap.fourier_coe]
+  congr 1
+  first | exact FourierTransform.fourier_fourierInv f | exact FourierTransform.fourier_fourierInv_eq f | exact?
+
+theorem profile_modulated_integral (ψ : Cutoff C) (q x : C) :
+    (∫ v : C, oscillation v x * profile ψ (v-q)) = oscillation q x * ψ.value x := by
+  let H : C → ℂ := fun w => oscillation (w+q) x * profile ψ w
+  calc
+    _ = ∫ v : C, H (v-q) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun v => by simp [H,sub_add_cancel])
+    _ = ∫ w : C, H w := by
+      simpa only [sub_eq_add_neg] using integral_add_right_eq_self (μ:=volume) H (-q)
+    _ = oscillation q x * (∫ w : C, oscillation w x * profile ψ w) := by
+      rw [← integral_const_mul]
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun w => by dsimp [H]; rw [phase_add]; ring)
+    _ = _ := by
+      congr 1
+      rw [← profile_fourier ψ x,Real.fourier_eq']
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun w => by simp [oscillation,real_inner_comm,smul_eq_mul])
+
+theorem localized_density_integrable (a : C → ℂ) (ha : Measurable a) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ x, ‖a x‖≤B) (χ : Cutoff C) : Integrable (fun x => χ.value x*a x) volume := by
+  let f : SchwartzMap C ℂ := χ.compact.toSchwartzMap χ.smooth
+  simpa only [smul_eq_mul] using FHTN3Distribution.bounded_integrable volume a ha.aestronglyMeasurable B hB hb f
+
+theorem localized_density_amplitude (a : C → ℂ) (ha : MemLp a ⊤ (volume : Measure C))
+    (χ : Cutoff C) (q : C) :
+    amplitude (FHTN3Distribution.regular volume a ha) χ q =
+      ∫ x : C, (χ.value x*a x)*oscillation q x := by
+  rw [amplitude,FHTN3Distribution.regular_apply]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x => by rw [localized_test_apply,smul_eq_mul]; ring)
+
+theorem regular_amplitude_continuous (a : C → ℂ) (ha : Measurable a) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ x, ‖a x‖≤B) (hm : MemLp a ⊤ (volume : Measure C)) (χ : Cutoff C) :
+    Continuous (amplitude (FHTN3Distribution.regular volume a hm) χ) := by
+  simp only [localized_density_amplitude]
+  have hi := localized_density_integrable a ha B hB hb χ
+  apply continuous_of_dominated (bound := fun x : C => ‖χ.value x*a x‖)
+  · intro q
+    exact hi.aestronglyMeasurable.mul (oscillation_smooth q).continuous.aestronglyMeasurable
+  · intro q
+    exact Eventually.of_forall (fun x => by rw [norm_mul,phase_norm,mul_one])
+  · exact hi.norm
+  · exact Eventually.of_forall (fun x => continuous_const.mul (phase_continuous_joint.comp (continuous_id.prodMk continuous_const)))
+
+theorem regular_amplitude_bound (a : C → ℂ) (hm : MemLp a ⊤ (volume : Measure C)) (χ : Cutoff C) (q : C) :
+    ‖amplitude (FHTN3Distribution.regular volume a hm) χ q‖ ≤ ∫ x : C, ‖χ.value x*a x‖ := by
+  rw [localized_density_amplitude]
+  calc
+    _ ≤ ∫ x : C, ‖(χ.value x*a x)*oscillation q x‖ := norm_integral_le_integral_norm _
+    _ = _ := by simp only [norm_mul,phase_norm,mul_one]
+
+theorem regular_amplitude_control (a : C → ℂ) (ha : Measurable a) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ x, ‖a x‖≤B) (hm : MemLp a ⊤ (volume : Measure C)) :
+    AmplitudeControl (FHTN3Distribution.regular volume a hm) := by
+  intro χ
+  refine ⟨(regular_amplitude_continuous a ha B hB hb hm χ).measurable,?_⟩
+  refine ⟨0,∫ x : C, ‖χ.value x*a x‖,integral_nonneg (fun _ => norm_nonneg _),?_⟩
+  intro q
+  simpa only [pow_zero,mul_one] using regular_amplitude_bound a hm χ q
+
+theorem regular_joint_integrable (a : C → ℂ) (ha : Measurable a) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ x, ‖a x‖≤B) (χ ψ : Cutoff C) (q : C) :
+    Integrable (fun z : C × C => ((χ.value z.1*a z.1)*oscillation z.2 z.1)*profile ψ (z.2-q))
+      ((volume : Measure C).prod volume) := by
+  have h1 := localized_density_integrable a ha B hB hb χ
+  have h2 : Integrable (fun v : C => profile ψ (v-q)) volume := by
+    simpa only [sub_eq_add_neg] using (profile_integrable ψ).comp_add_right (-q)
+  apply (h1.norm.mul_prod h2.norm).mono'
+  · exact (((χ.smooth.continuous.measurable.mul ha).comp measurable_fst).mul
+      (phase_continuous_joint.comp (continuous_snd.prodMk continuous_fst)).measurable).aestronglyMeasurable.mul
+      ((profile ψ).continuous.comp (continuous_snd.sub continuous_const)).aestronglyMeasurable
+  · exact Eventually.of_forall (fun z => by simp only [norm_mul,phase_norm,mul_one]; exact le_rfl)
+
+theorem regular_convolution_identity (a : C → ℂ) (ha : Measurable a) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ x, ‖a x‖≤B) (hm : MemLp a ⊤ (volume : Measure C)) :
+    ConvolutionIdentity (FHTN3Distribution.regular volume a hm) := by
+  intro χ ψ q
+  symm
+  unfold convolution
+  change (∫ v : C, amplitude (FHTN3Distribution.regular volume a hm) χ v * profile ψ (v-q)) = _
+  calc
+    _ = ∫ v : C, ∫ x : C, ((χ.value x*a x)*oscillation v x)*profile ψ (v-q) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun v => by rw [localized_density_amplitude,integral_mul_const])
+    _ = ∫ x : C, ∫ v : C, ((χ.value x*a x)*oscillation v x)*profile ψ (v-q) :=
+      (integral_integral_swap (regular_joint_integrable a ha B hB hb χ ψ q)).symm
+    _ = ∫ x : C, (χ.value x*a x)*(oscillation q x*ψ.value x) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun x => by
+        rw [← profile_modulated_integral ψ q x,← integral_const_mul]
+        apply integral_congr_ae
+        exact Eventually.of_forall (fun v => by ring))
+    _ = _ := by
+      rw [localized_density_amplitude]
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun x => by rw [cutoff_product_apply]; ring)
+
+theorem regular_relocalization (a : C → ℂ) (ha : Measurable a) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ x, ‖a x‖≤B) (hm : MemLp a ⊤ (volume : Measure C))
+    (U : Set C) (hU : IsOpen U) (x k : C) (hx : x∈U) :
+    RegularAt (FHTN3Distribution.regular volume a hm) x k ↔
+      FHTN19A.SupportedRegular U (FHTN3Distribution.regular volume a hm) x k :=
+  regular_supported_iff _ (regular_amplitude_control a ha B hB hb hm)
+    (regular_convolution_identity a ha B hB hb hm) U hU x k hx
+
+end FHTN19K
+
+#print axioms FHTN19K.phase_norm
+#print axioms FHTN19K.phase_add
+#print axioms FHTN19K.phase_continuous_joint
+#print axioms FHTN19K.profile_integrable
+#print axioms FHTN19K.profile_fourier
+#print axioms FHTN19K.profile_modulated_integral
+#print axioms FHTN19K.localized_density_integrable
+#print axioms FHTN19K.localized_density_amplitude
+#print axioms FHTN19K.regular_amplitude_continuous
+#print axioms FHTN19K.regular_amplitude_bound
+#print axioms FHTN19K.regular_amplitude_control
+#print axioms FHTN19K.regular_joint_integrable
+#print axioms FHTN19K.regular_convolution_identity
+#print axioms FHTN19K.regular_relocalization
