@@ -33748,13 +33748,17 @@ theorem move_line_derivative (v : X) (z : ℝ × X) (t : ℝ) :
 theorem line_average_derivative (v : X) (F : ℝ × X → E) (hF : SmoothFn F) (z : ℝ × X) (t : ℝ) :
     HasDerivAt (fun s : ℝ => F (move v s z)) (z.1 • D ((0:ℝ),v) F (move v t z)) t := by
   have h := (hF.differentiable (by simp) (move v t z)).hasFDerivAt.comp_hasDerivAt t (move_line_derivative v z t)
+  have he : (F ∘ fun s : ℝ => move v s z) = (fun s : ℝ => F (move v s z)) := rfl
+  rw [he] at h
   simpa only [D,map_smul] using h
 
+omit [CompleteSpace E] in
 theorem average_integrable (v : X) (F : ℝ × X → E) (hF : SmoothFn F) (z : ℝ × X) :
     IntervalIntegrable (fun t : ℝ => D ((0:ℝ),v) F (move v t z)) volume 0 1 := by
   apply Continuous.intervalIntegrable
   exact (D_smooth _ _ hF).continuous.comp ((move_smooth v).continuous.comp (continuous_const.prodMk continuous_id))
 
+omit [CompleteSpace E] in
 theorem average_smooth (v : X) (F : ℝ × X → E) (hF : SmoothFn F) : SmoothFn (averageD v F) := by
   have h : SmoothFn (fun z : (ℝ × X) × ℝ => D ((0:ℝ),v) F (move v z.2 z.1)) :=
     (D_smooth _ _ hF).comp (move_smooth v)
@@ -33766,20 +33770,23 @@ theorem average_at_zero (v : X) (F : ℝ × X → E) (x : X) :
 
 theorem average_exact (v : X) (F : ℝ × X → E) (hF : SmoothFn F) (z : ℝ × X) :
     z.1 • averageD v F z = F (move v 1 z)-F z := by
-  have hi := average_integrable v F hF z
+  have hc : Continuous (fun t : ℝ => D ((0:ℝ),v) F (move v t z)) :=
+    (D_smooth _ _ hF).continuous.comp ((move_smooth v).continuous.comp (continuous_const.prodMk continuous_id))
+  have hi : IntervalIntegrable (fun t : ℝ => z.1 • D ((0:ℝ),v) F (move v t z)) volume 0 1 :=
+    (continuous_const.smul hc).intervalIntegrable _ _
   have hd : ∀ t ∈ Set.uIcc (0:ℝ) 1, HasDerivAt (fun s : ℝ => F (move v s z))
       (z.1 • D ((0:ℝ),v) F (move v t z)) t := fun t _ => line_average_derivative v F hF z t
-  have h := intervalIntegral.integral_eq_sub_of_hasDerivAt hd (hi.const_smul z.1)
+  have h := intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi
   rw [intervalIntegral.integral_smul,move_zero] at h
   exact h
 
-theorem average_eq_div (v : X) (F : ℝ × X → E) (hF : SmoothFn F) (h : ℝ) (hh : h≠0) (x : X) :
+theorem average_eq_div (v : X) (F : ℝ × X → E) (hF : SmoothFn F) (h : ℝ) (hh : h ≠ 0) (x : X) :
     averageD v F (h,x)=h⁻¹ • (F (move v 1 (h,x))-F (h,x)) := by
   rw [← average_exact v F hF (h,x)]
   change _ = h⁻¹ • (h • _)
   rw [smul_smul,inv_mul_cancel₀ hh,one_smul]
 
-theorem average_zero_of_endpoints (v : X) (F : ℝ × X → E) (hF : SmoothFn F) (h : ℝ) (hh : h≠0) (x : X)
+theorem average_zero_of_endpoints (v : X) (F : ℝ × X → E) (hF : SmoothFn F) (h : ℝ) (hh : h ≠ 0) (x : X)
     (h₁ : F (move v 1 (h,x))=0) (h₂ : F (h,x)=0) : averageD v F (h,x)=0 := by
   rw [average_eq_div v F hF h hh x,h₁,h₂,sub_self,smul_zero]
 
@@ -33792,28 +33799,34 @@ theorem phase_lift_D (φ : X → ℝ) (hφ : SmoothFn φ) (v : X) (z : ℝ × X)
   have hd := (hφ.differentiable (by simp) z.2).hasFDerivAt.comp z
     ((ContinuousLinearMap.snd ℝ ℝ X).hasFDerivAt)
   unfold D phaseLift
-  rw [show fderiv ℝ (fun z : ℝ × X => φ z.2) z = _ from hd.fderiv] <;> simp
+  rw [show fderiv ℝ (fun z : ℝ × X => φ z.2) z = _ from hd.fderiv]; simp
 
 /-- The actual forward phase difference, smoothly extended through h=0. -/
 def phaseGap (v : X) (φ : X → ℝ) (z : ℝ × X) : ℂ :=
-  Complex.exp (Complex.I * (averageD v (phaseLift φ) z:ℂ))-1
+  Complex.exp (Complex.I * (averageD (E := ℝ) v (phaseLift φ) z:ℂ))-1
 
-theorem gap_smooth (v : X) (φ : X → ℝ) (hφ : SmoothFn φ) : SmoothFn (phaseGap v φ) :=
-  (Complex.contDiff_exp.comp (contDiff_const.mul (Complex.ofRealCLM.contDiff.comp
-    (average_smooth v _ (phase_lift_smooth φ hφ))))).sub contDiff_const
+set_option maxHeartbeats 100000000 in
+theorem gap_smooth (v : X) (φ : X → ℝ) (hφ : SmoothFn φ) : SmoothFn (phaseGap v φ) := by
+  have ha : SmoothFn (averageD (E := ℝ) v (phaseLift φ)) :=
+    average_smooth v (phaseLift φ) (phase_lift_smooth φ hφ)
+  have hc : SmoothFn (fun z : ℝ × X => (averageD (E := ℝ) v (phaseLift φ) z : ℂ)) :=
+    Complex.ofRealCLM.contDiff.comp ha
+  have hm : SmoothFn (fun z : ℝ × X => Complex.I * (averageD (E := ℝ) v (phaseLift φ) z : ℂ)) :=
+    contDiff_const.mul hc
+  exact (Complex.contDiff_exp.comp hm).sub contDiff_const
 
 theorem gap_at_zero (v : X) (φ : X → ℝ) (hφ : SmoothFn φ) (x : X) :
     phaseGap v φ (0,x)=Complex.exp (Complex.I*(D (E := ℝ) v φ x:ℂ))-1 := by
   rw [phaseGap,average_at_zero,phase_lift_D φ hφ]
 
-theorem gap_phase_exact (v : X) (φ : X → ℝ) (hφ : SmoothFn φ) (h : ℝ) (hh : h≠0) (x : X) :
+theorem gap_phase_exact (v : X) (φ : X → ℝ) (hφ : SmoothFn φ) (h : ℝ) (hh : h ≠ 0) (x : X) :
     osc φ h⁻¹ (x+h • v) - osc φ h⁻¹ x = phaseGap v φ (h,x)*osc φ h⁻¹ x := by
   have ha := average_exact v (phaseLift φ) (phase_lift_smooth φ hφ) (h,x)
-  change h*averageD v (phaseLift φ) (h,x)=φ (x+(1*h) • v)-φ x at ha
+  change h*averageD (E := ℝ) v (phaseLift φ) (h,x)=φ (x+(1*h) • v)-φ x at ha
   rw [one_mul] at ha
-  have he : h⁻¹*φ (x+h • v)=averageD v (phaseLift φ) (h,x)+h⁻¹*φ x := by
+  have he : h⁻¹*φ (x+h • v)=averageD (E := ℝ) v (phaseLift φ) (h,x)+h⁻¹*φ x := by
     have hz := congrArg (fun y : ℝ => h⁻¹*y) ha
-    dsimp at hz
+    change h⁻¹*(h*averageD (E := ℝ) v (phaseLift φ) (h,x)) = h⁻¹*(φ (x+h • v)-φ x) at hz
     rw [← mul_assoc,inv_mul_cancel₀ hh,one_mul,mul_sub] at hz
     linarith
   -- The scalar identity follows by multiplying by the nonzero mesh.
@@ -33840,11 +33853,12 @@ def complexDen (g : Y → ℂ) (ψ : Y → ℝ) (z : Y) : ℝ := ‖g z‖^2+(1-
 def complexInverse (g : Y → ℂ) (ψ : Y → ℝ) (z : Y) : ℂ :=
   (starRingEnd ℂ) (g z)/(complexDen g ψ z:ℂ)
 
-theorem complex_den_pos (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z≠0) (z : Y) :
-    0<complexDen g ψ z := by
+omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
+theorem complex_den_pos (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z ≠ 0) (z : Y) :
+    0 < complexDen g ψ z := by
   unfold complexDen
   by_cases hz : ψ z=1
-  · have hp : 0<‖g z‖ := norm_pos_iff.mpr (h z hz)
+  · have hp : 0 < ‖g z‖ := norm_pos_iff.mpr (h z hz)
     exact add_pos_of_pos_of_nonneg (sq_pos_of_pos hp) (sq_nonneg _)
   · have hp := sq_pos_of_pos (abs_pos.mpr (sub_ne_zero.mpr (Ne.symm hz)))
     rw [sq_abs] at hp
@@ -33855,24 +33869,28 @@ theorem complex_den_smooth (g : Y → ℂ) (ψ : Y → ℝ) (hg : SmoothFn g) (h
   ((contDiff_norm_sq ℝ).comp hg).add ((contDiff_const.sub hψ).pow 2)
 
 theorem complex_inverse_smooth (g : Y → ℂ) (ψ : Y → ℝ) (hg : SmoothFn g) (hψ : SmoothFn ψ)
-    (h : ∀ z, ψ z=1 → g z≠0) : SmoothFn (complexInverse g ψ) := by
+    (h : ∀ z, ψ z=1 → g z ≠ 0) : SmoothFn (complexInverse g ψ) := by
   have hc : SmoothFn (fun z => (starRingEnd ℂ) (g z)) := Complex.conjCLE.contDiff.comp hg
   have hd : SmoothFn (fun z => (complexDen g ψ z:ℂ)) :=
     Complex.ofRealCLM.contDiff.comp (complex_den_smooth g ψ hg hψ)
-  exact hc.div hd (fun z => by exact_mod_cast (ne_of_gt (complex_den_pos g ψ h z)))
+  have hne : ∀ z : Y, (complexDen g ψ z : ℂ) ≠ 0 := fun z => by
+    exact_mod_cast (ne_of_gt (complex_den_pos g ψ h z))
+  change ContDiff ℝ Order (fun z : Y => (starRingEnd ℂ) (g z) / (complexDen g ψ z : ℂ))
+  exact ContDiff.div (f := fun z : Y => (starRingEnd ℂ) (g z))
+    (g := fun z : Y => (complexDen g ψ z : ℂ)) hc hd hne
 
-theorem complex_inverse_exact (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z≠0) (z : Y) (hz : ψ z=1) :
+theorem complex_inverse_exact (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z ≠ 0) (z : Y) (hz : ψ z=1) :
     complexInverse g ψ z*g z=1 := by
-  have hd : (complexDen g ψ z:ℂ)≠0 := by exact_mod_cast (ne_of_gt (complex_den_pos g ψ h z))
+  have hd : (complexDen g ψ z:ℂ) ≠ 0 := by exact_mod_cast (ne_of_gt (complex_den_pos g ψ h z))
   unfold complexInverse
   -- Clearing the scalar denominator leaves exactly z times its conjugate.
   rw [div_mul_eq_mul_div,mul_comm ((starRingEnd ℂ) (g z)) (g z),Complex.mul_conj,Complex.normSq_eq_norm_sq]
   have he : complexDen g ψ z=‖g z‖^2 := by simp [complexDen,hz]
   rw [← he,div_self hd]
 
-theorem complex_inverse_norm (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z≠0) (z : Y) (hz : ψ z=1) :
+theorem complex_inverse_norm (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z ≠ 0) (z : Y) (hz : ψ z=1) :
     ‖complexInverse g ψ z‖=‖g z‖⁻¹ := by
-  have hp : ‖g z‖≠0 := norm_ne_zero_iff.mpr (h z hz)
+  have hp : ‖g z‖ ≠ 0 := norm_ne_zero_iff.mpr (h z hz)
   have he := congrArg norm (complex_inverse_exact g ψ h z hz)
   rw [norm_mul,norm_one] at he
   apply (mul_right_cancel₀ hp)
@@ -33904,31 +33922,31 @@ theorem adjoint_step_exact (v : X) (b A : ℝ × X → ℂ) (hb : SmoothFn b) (h
   simpa only [adjointStep,Complex.real_smul,move,one_mul,smul_neg,sub_eq_add_neg] using he
 
 theorem adjoint_step_zero (v : X) (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A)
-    (h : ℝ) (hh : h≠0) (x : X) (h₁ : A (h,x-h • v)=0) (h₂ : A (h,x)=0) : adjointStep v b A (h,x)=0 := by
+    (h : ℝ) (hh : h ≠ 0) (x : X) (h₁ : A (h,x-h • v)=0) (h₂ : A (h,x)=0) : adjointStep v b A (h,x)=0 := by
   have he := adjoint_step_exact v b A hb hA h x
   rw [h₁,h₂,mul_zero,mul_zero,sub_self] at he
   exact (mul_eq_zero.mp he).resolve_left (by exact_mod_cast hh)
 
 theorem adjoint_step_support (v : X) (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A)
-    (h : ℝ) (hh : h≠0) (c : X) (R : ℝ)
-    (hs : ∀ x, A (h,x)≠0 → ‖x-c‖≤R) (x : X) (hx : adjointStep v b A (h,x)≠0) :
-    ‖x-c‖≤R+|h|*‖v‖ := by
+    (h : ℝ) (hh : h ≠ 0) (c : X) (R : ℝ)
+    (hs : ∀ x, A (h,x) ≠ 0 → ‖x-c‖ ≤ R) (x : X) (hx : adjointStep v b A (h,x) ≠ 0) :
+    ‖x-c‖ ≤ R+|h| * ‖v‖ := by
   by_cases hx₀ : A (h,x)=0
-  · have hx₁ : A (h,x-h • v)≠0 := fun hz => hx (adjoint_step_zero v b A hb hA h hh x hz hx₀)
+  · have hx₁ : A (h,x-h • v) ≠ 0 := fun hz => hx (adjoint_step_zero v b A hb hA h hh x hz hx₀)
     calc
       ‖x-c‖ = ‖(x-h • v-c)+h • v‖ := by congr 1; abel
       _ ≤ ‖x-h • v-c‖+‖h • v‖ := norm_add_le _ _
-      _ ≤ R+|h|*‖v‖ := by rw [norm_smul,Real.norm_eq_abs]; exact add_le_add_right (hs _ hx₁) _
+      _ ≤ R+|h| * ‖v‖ := by rw [norm_smul,Real.norm_eq_abs]; exact add_le_add (hs _ hx₁) le_rfl
   · exact (hs x hx₀).trans (le_add_of_nonneg_right (mul_nonneg (abs_nonneg _) (norm_nonneg _)))
 
 theorem adjoint_iter_support (v : X) (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A)
-    (h : ℝ) (hh : h≠0) (c : X) (R : ℝ) (hs : ∀ x, A (h,x)≠0 → ‖x-c‖≤R)
-    (n : ℕ) (x : X) (hx : adjointIter v b n A (h,x)≠0) : ‖x-c‖≤R+(n:ℝ)*|h|*‖v‖ := by
+    (h : ℝ) (hh : h ≠ 0) (c : X) (R : ℝ) (hs : ∀ x, A (h,x) ≠ 0 → ‖x-c‖ ≤ R)
+    (n : ℕ) (x : X) (hx : adjointIter v b n A (h,x) ≠ 0) : ‖x-c‖ ≤ R+(n:ℝ)*|h| * ‖v‖ := by
   induction n generalizing x with
   | zero => simpa using hs x hx
   | succ n ih =>
     have h₁ := adjoint_step_support v b (adjointIter v b n A) hb (adjoint_iter_smooth v b A hb hA n)
-      h hh c (R+(n:ℝ)*|h|*‖v‖) ih x hx
+      h hh c (R+(n:ℝ)*|h| * ‖v‖) ih x hx
     rw [Nat.cast_succ]
     nlinarith only [h₁]
 
@@ -33936,7 +33954,7 @@ theorem adjoint_iter_support (v : X) (b A : ℝ × X → ℂ) (hb : SmoothFn b) 
     including the limiting mesh h=0. -/
 theorem adjoint_iter_uniform [FiniteDimensional ℝ X] (v : X) (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A)
     (n : ℕ) (H R : ℝ) (c : X) :
-    ∃ B : ℝ, 0≤B ∧ ∀ h x, |h|≤H → ‖x-c‖≤R → ‖adjointIter v b n A (h,x)‖≤B := by
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ h x, |h| ≤ H → ‖x-c‖ ≤ R → ‖adjointIter v b n A (h,x)‖ ≤ B := by
   have hc : IsCompact (Metric.closedBall (0:ℝ) H ×ˢ Metric.closedBall c R) :=
     (isCompact_closedBall _ _).prod (isCompact_closedBall _ _)
   obtain ⟨B,hB⟩ := hc.exists_bound_of_continuousOn (adjoint_iter_smooth v b A hb hA n).continuous.continuousOn
@@ -33961,8 +33979,9 @@ variable {G : Type*} [AddCommGroup G]
 def gridSum (s : G → X) (φ : X → ℝ) (h : ℝ) (A : ℝ × X → ℂ) : ℂ :=
   ∑' m, A (h,s m)*osc φ h⁻¹ (s m)
 
+omit [AddCommGroup G] in
 theorem norm_summable_mul_bounded (f g : G → ℂ) (hf : Summable (fun m => ‖f m‖))
-    (B : ℝ) (hB : 0≤B) (hg : ∀ m, ‖g m‖≤B) : Summable (fun m => ‖f m*g m‖) := by
+    (B : ℝ) (hB : 0 ≤ B) (hg : ∀ m, ‖g m‖ ≤ B) : Summable (fun m => ‖f m*g m‖) := by
   apply (hf.mul_right B).of_nonneg_of_le (fun m => norm_nonneg _)
   intro m
   exact (norm_mul _ _).le.trans (mul_le_mul_of_nonneg_left (hg m) (norm_nonneg _))
@@ -33970,6 +33989,7 @@ theorem norm_summable_mul_bounded (f g : G → ℂ) (hf : Summable (fun m => ‖
 theorem norm_summable_translate (a : G) (f : G → ℂ) (hf : Summable (fun m => ‖f m‖)) :
     Summable (fun m => ‖f (m+a)‖) := (Equiv.addRight a).summable_iff.mpr hf
 
+omit [NormedAddCommGroup X] [NormedSpace ℝ X] [AddCommGroup G] in
 theorem grid_sum_norm_bound (s : G → X) (φ : X → ℝ) (h : ℝ) (A : ℝ × X → ℂ)
     (hA : Summable (fun m => ‖A (h,s m)‖)) : ‖gridSum s φ h A‖≤∑' m, ‖A (h,s m)‖ := by
   unfold gridSum
@@ -33987,9 +34007,9 @@ theorem sample_backward (s : G → X) (a : G) (v : X) (h : ℝ) (hs : ∀ m, s (
   abel
 
 theorem grid_sum_step (s : G → X) (a : G) (v : X) (φ : X → ℝ) (hφ : SmoothFn φ)
-    (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A) (h : ℝ) (hh : h≠0)
+    (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A) (h : ℝ) (hh : h ≠ 0)
     (hs : ∀ m, s (m+a)=s m+h • v)
-    (hinv : ∀ m, A (h,s m)≠0 → b (h,s m)*phaseGap v φ (h,s m)=1)
+    (hinv : ∀ m, A (h,s m) ≠ 0 → b (h,s m)*phaseGap v φ (h,s m)=1)
     (hS : Summable (fun m => ‖b (h,s m)*A (h,s m)‖)) :
     gridSum s φ h A=(h:ℂ)*gridSum s φ h (adjointStep v b A) := by
   let F : G → ℂ := fun m => b (h,s m)*A (h,s m)
@@ -34032,10 +34052,10 @@ theorem grid_sum_step (s : G → X) (a : G) (v : X) (φ : X → ℝ) (hφ : Smoo
     _ = (h:ℂ)*gridSum s φ h (adjointStep v b A) := tsum_mul_left
 
 theorem grid_sum_iterate (s : G → X) (a : G) (v : X) (φ : X → ℝ) (hφ : SmoothFn φ)
-    (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A) (h : ℝ) (hh : h≠0)
+    (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A) (h : ℝ) (hh : h ≠ 0)
     (hs : ∀ m, s (m+a)=s m+h • v) (n : ℕ)
-    (hinv : ∀ j<n, ∀ m, adjointIter v b j A (h,s m)≠0 → b (h,s m)*phaseGap v φ (h,s m)=1)
-    (hS : ∀ j<n, Summable (fun m => ‖b (h,s m)*adjointIter v b j A (h,s m)‖)) :
+    (hinv : ∀ j < n, ∀ m, adjointIter v b j A (h,s m) ≠ 0 → b (h,s m)*phaseGap v φ (h,s m)=1)
+    (hS : ∀ j < n, Summable (fun m => ‖b (h,s m)*adjointIter v b j A (h,s m)‖)) :
     gridSum s φ h A=(h:ℂ)^n*gridSum s φ h (adjointIter v b n A) := by
   induction n with
   | zero => simp [adjointIter]
@@ -34044,15 +34064,15 @@ theorem grid_sum_iterate (s : G → X) (a : G) (v : X) (φ : X → ℝ) (hφ : S
       (fun j hj => hS j (Nat.lt_trans hj (Nat.lt_succ_self n)))
     have hnext := grid_sum_step s a v φ hφ b (adjointIter v b n A) hb
       (adjoint_iter_smooth v b A hb hA n) h hh hs (hinv n (Nat.lt_succ_self n)) (hS n (Nat.lt_succ_self n))
-    rw [hprev,hnext,pow_succ] <;> simp only [adjointIter,mul_assoc]
+    rw [hprev,hnext,pow_succ]; simp only [adjointIter,mul_assoc]
 
 theorem grid_sum_iterate_bound (s : G → X) (a : G) (v : X) (φ : X → ℝ) (hφ : SmoothFn φ)
-    (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A) (h : ℝ) (hh : h≠0)
+    (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A) (h : ℝ) (hh : h ≠ 0)
     (hs : ∀ m, s (m+a)=s m+h • v) (n : ℕ)
-    (hinv : ∀ j<n, ∀ m, adjointIter v b j A (h,s m)≠0 → b (h,s m)*phaseGap v φ (h,s m)=1)
-    (hS : ∀ j<n, Summable (fun m => ‖b (h,s m)*adjointIter v b j A (h,s m)‖))
+    (hinv : ∀ j < n, ∀ m, adjointIter v b j A (h,s m) ≠ 0 → b (h,s m)*phaseGap v φ (h,s m)=1)
+    (hS : ∀ j < n, Summable (fun m => ‖b (h,s m)*adjointIter v b j A (h,s m)‖))
     (hN : Summable (fun m => ‖adjointIter v b n A (h,s m)‖)) :
-    ‖gridSum s φ h A‖≤|h|^n*(∑' m, ‖adjointIter v b n A (h,s m)‖) := by
+    ‖gridSum s φ h A‖ ≤ |h| ^ n*(∑' m, ‖adjointIter v b n A (h,s m)‖) := by
   rw [grid_sum_iterate s a v φ hφ b A hb hA h hh hs n hinv hS,norm_mul,norm_pow,Complex.norm_real,Real.norm_eq_abs]
   exact mul_le_mul_of_nonneg_left (grid_sum_norm_bound s φ h (adjointIter v b n A) hN) (pow_nonneg (abs_nonneg _) _)
 
@@ -34063,7 +34083,7 @@ end FHTN18F
     assuming a lattice counting asymptotic. -/
 namespace FHTN18G
 open MeasureTheory Filter Set Topology FHTN17A FHTN18D FHTN18E FHTN18F
-open FHTNTorusLattice FHTNTorusSmooth FHTN16A
+open FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier FHTN16A
 open scoped BigOperators Topology
 set_option maxHeartbeats 24000000
 set_option synthInstance.maxHeartbeats 800000
@@ -34079,49 +34099,49 @@ theorem sampled_shift (θ : Shift) (l h : ℝ) (x : C) (a m : Mode) :
     sampledPoint θ l h x (m+a)=sampledPoint θ l h x m+h • ((0:C),grid l a) := by
   simp [sampledPoint,sample_translate,smul_add]
 
-theorem sampled_weight_nonneg (θ : Shift) (l : ℝ) (hl : 0<l) (m : Mode) : 0≤sampledWeight θ l m :=
+theorem sampled_weight_nonneg (θ : Shift) (l : ℝ) (hl : 0 < l) (m : Mode) : 0 ≤ sampledWeight θ l m :=
   pow_nonneg (inv_nonneg.mpr (add_nonneg zero_le_one (sampleK_nonnegative θ l hl m))) _
 
-theorem sampled_weight_summable (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+theorem sampled_weight_summable (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l) :
     Summable (sampledWeight θ l) := lattice_inverse_five θ hθ l hl
 
-theorem sampled_weight_total_nonneg (θ : Shift) (l : ℝ) (hl : 0<l) : 0≤∑' m, sampledWeight θ l m :=
+theorem sampled_weight_total_nonneg (θ : Shift) (l : ℝ) (hl : 0 < l) : 0≤∑' m, sampledWeight θ l m :=
   tsum_nonneg (sampled_weight_nonneg θ l hl)
 
-theorem sample_momentum_bound (θ : Shift) (l : ℝ) (hl : 0<l) (r : ℝ) (hr : 0<r) (x : C) (m : Mode)
-    (c : X) (R : ℝ) (hs : ‖sampledPoint θ l r⁻¹ x m-c‖≤R) :
-    sampleK θ l m≤r*(R+‖c.2‖) := by
-  have hu : ‖r⁻¹ • sampleVector θ l m-c.2‖≤R := (norm_snd_le (sampledPoint θ l r⁻¹ x m-c)).trans hs
-  have hv : ‖r⁻¹ • sampleVector θ l m‖≤R+‖c.2‖ := by
+theorem sample_momentum_bound (θ : Shift) (l : ℝ) (hl : 0 < l) (r : ℝ) (hr : 0 < r) (x : C) (m : Mode)
+    (c : X) (R : ℝ) (hs : ‖sampledPoint θ l r⁻¹ x m-c‖ ≤ R) :
+    sampleK θ l m ≤ r*(R+‖c.2‖) := by
+  have hu : ‖r⁻¹ • sampleVector θ l m-c.2‖ ≤ R := (norm_snd_le (sampledPoint θ l r⁻¹ x m-c)).trans hs
+  have hv : ‖r⁻¹ • sampleVector θ l m‖ ≤ R+‖c.2‖ := by
     calc
       _ = ‖(r⁻¹ • sampleVector θ l m-c.2)+c.2‖ := by rw [sub_add_cancel]
-      _ ≤ _ := (norm_add_le _ _).trans (add_le_add_right hu _)
+      _ ≤ _ := (norm_add_le _ _).trans (add_le_add hu le_rfl)
   rw [norm_smul,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr hr),sampleVector_norm θ l hl m] at hv
   have hh := mul_le_mul_of_nonneg_left hv hr.le
   rwa [← mul_assoc,mul_inv_cancel₀ (ne_of_gt hr),one_mul] at hh
 
 theorem sample_space_bound (θ : Shift) (l h : ℝ) (x : C) (m : Mode) (c : X) (R : ℝ)
-    (hs : ‖sampledPoint θ l h x m-c‖≤R) : ‖x-c.1‖≤R :=
+    (hs : ‖sampledPoint θ l h x m-c‖ ≤ R) : ‖x-c.1‖ ≤ R :=
   (norm_fst_le (sampledPoint θ l h x m-c)).trans hs
 
 /-- A compact momentum region meets only finitely many shifted modes. -/
-theorem bounded_modes_finite (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (M : ℝ) :
-    ∃ S : Finset Mode, ∀ m : Mode, sampleK θ l m≤M → m∈S := by
+theorem bounded_modes_finite (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l) (M : ℝ) :
+    ∃ S : Finset Mode, ∀ m : Mode, sampleK θ l m ≤ M → m∈S := by
   classical
-  have hm : 0<mesh l := mesh_pos l hl
+  have hm : 0 < mesh l := mesh_pos l hl
   have hN : ∀ j : Fin 3, ∃ N : ℤ, ‖FHTNSpacetime.pc j‖*M/(mesh l)+1 < (N:ℝ) :=
     fun j => exists_int_gt _
   choose N hN using hN
   refine ⟨Finset.Icc (fun j => -N j) N,?_⟩
   intro m hM
   rw [Finset.mem_Icc]
-  have h : ∀ j : Fin 3, -N j≤m j ∧ m j≤N j := by
+  have h : ∀ j : Fin 3, -N j ≤ m j ∧ m j ≤ N j := by
     intro j
     have hc := (FHTNSpacetime.pc j).le_opNorm (sampleVector θ l m)
     rw [Real.norm_eq_abs,sampleVector_coord,sampleVector_norm θ l hl m] at hc
-    change |mesh l*((m j:ℝ)+θ j)|≤_ at hc
+    change |mesh l*((m j:ℝ)+θ j)| ≤ _ at hc
     rw [abs_mul,abs_of_pos hm] at hc
-    have hb : |(m j:ℝ)+θ j|≤‖FHTNSpacetime.pc j‖*M/(mesh l) := by
+    have hb : |(m j:ℝ)+θ j| ≤ ‖FHTNSpacetime.pc j‖*M/(mesh l) := by
       apply (le_div_iff₀ hm).2
       calc
         _ = mesh l*|(m j:ℝ)+θ j| := by ring
@@ -34129,9 +34149,9 @@ theorem bounded_modes_finite (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (h
     exact FHTN11E.int_coordinate_bound (θ j) (m j) (N j) _ 1 (hθ j) (by simpa [add_comm] using hb) (hN j)
   exact ⟨fun j => (h j).1,fun j => (h j).2⟩
 
-theorem sampled_finite_support (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
-    (r : ℝ) (hr : 0<r) (A : ℝ × X → ℂ) (c : X) (R : ℝ)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) :
+theorem sampled_finite_support (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (r : ℝ) (hr : 0 < r) (A : ℝ × X → ℂ) (c : X) (R : ℝ)
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) :
     ∃ S : Finset Mode, ∀ x m, m∉S → A (r⁻¹,sampledPoint θ l r⁻¹ x m)=0 := by
   obtain ⟨S,hS⟩ := bounded_modes_finite θ hθ l hl (r*(R+‖c.2‖))
   refine ⟨S,?_⟩
@@ -34139,35 +34159,35 @@ theorem sampled_finite_support (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) 
   by_contra hn
   exact hm (hS m (sample_momentum_bound θ l hl r hr x m c R (hs _ hn)))
 
-theorem sampled_norm_summable (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
-    (r : ℝ) (hr : 0<r) (A : ℝ × X → ℂ) (c : X) (R : ℝ)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) (x : C) :
+theorem sampled_norm_summable (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (r : ℝ) (hr : 0 < r) (A : ℝ × X → ℂ) (c : X) (R : ℝ)
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) (x : C) :
     Summable (fun m => ‖A (r⁻¹,sampledPoint θ l r⁻¹ x m)‖) := by
   obtain ⟨S,hS⟩ := sampled_finite_support θ hθ l hl r hr A c R hs
   apply summable_of_ne_finset_zero (s := S)
   intro m hm
   simp [hS x m hm]
 
-theorem sampled_product_summable (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
-    (r : ℝ) (hr : 0<r) (A b : ℝ × X → ℂ) (c : X) (R : ℝ)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) (x : C) :
+theorem sampled_product_summable (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (r : ℝ) (hr : 0 < r) (A b : ℝ × X → ℂ) (c : X) (R : ℝ)
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) (x : C) :
     Summable (fun m => ‖b (r⁻¹,sampledPoint θ l r⁻¹ x m)*A (r⁻¹,sampledPoint θ l r⁻¹ x m)‖) := by
   apply sampled_norm_summable θ hθ l hl r hr (fun z => b z*A z) c R _ x
   intro z hz
   exact hs z (fun hh => hz (by simp [hh]))
 
-theorem sampled_point_majorant (θ : Shift) (l : ℝ) (hl : 0<l) (r : ℝ) (hr : 0<r)
-    (A : ℝ × X → ℂ) (c : X) (R B : ℝ) (hR : 0≤R) (hB : 0≤B)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) (hb : ∀ z, ‖z-c‖≤R → ‖A (r⁻¹,z)‖≤B)
+theorem sampled_point_majorant (θ : Shift) (l : ℝ) (hl : 0 < l) (r : ℝ) (hr : 0 < r)
+    (A : ℝ × X → ℂ) (c : X) (R B : ℝ) (hR : 0 ≤ R) (hB : 0 ≤ B)
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) (hb : ∀ z, ‖z-c‖ ≤ R → ‖A (r⁻¹,z)‖ ≤ B)
     (x : C) (m : Mode) :
-    ‖A (r⁻¹,sampledPoint θ l r⁻¹ x m)‖≤B*(1+r*(R+‖c.2‖))^5*sampledWeight θ l m := by
+    ‖A (r⁻¹,sampledPoint θ l r⁻¹ x m)‖ ≤ B*(1+r*(R+‖c.2‖))^5*sampledWeight θ l m := by
   by_cases hz : A (r⁻¹,sampledPoint θ l r⁻¹ x m)=0
   · rw [hz,norm_zero]
     exact mul_nonneg (by positivity) (sampled_weight_nonneg θ l hl m)
   · have hm := sample_momentum_bound θ l hl r hr x m c R (hs _ hz)
     have hnon := sampleK_nonnegative θ l hl m
-    have hp : 0<1+sampleK θ l m := by linarith
-    have hpow : (1+sampleK θ l m)^5≤(1+r*(R+‖c.2‖))^5 :=
+    have hp : 0 < 1+sampleK θ l m := by linarith
+    have hpow : (1+sampleK θ l m)^5 ≤ (1+r*(R+‖c.2‖))^5 :=
       pow_le_pow_left₀ (by positivity) (by linarith) _
     calc
       _ ≤ B := hb _ (hs _ hz)
@@ -34176,9 +34196,9 @@ theorem sampled_point_majorant (θ : Shift) (l : ℝ) (hl : 0<l) (r : ℝ) (hr :
         rw [inv_pow,mul_assoc,mul_inv_cancel₀ (pow_ne_zero _ (ne_of_gt hp)),mul_one]
       _ ≤ _ := mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hpow hB) (sampled_weight_nonneg θ l hl m)
 
-theorem sampled_sum_bound (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (r : ℝ) (hr : 0<r)
-    (φ : X → ℝ) (A : ℝ × X → ℂ) (c : X) (R B : ℝ) (hR : 0≤R) (hB : 0≤B)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) (hb : ∀ z, ‖z-c‖≤R → ‖A (r⁻¹,z)‖≤B) (x : C) :
+theorem sampled_sum_bound (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l) (r : ℝ) (hr : 0 < r)
+    (φ : X → ℝ) (A : ℝ × X → ℂ) (c : X) (R B : ℝ) (hR : 0 ≤ R) (hB : 0 ≤ B)
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) (hb : ∀ z, ‖z-c‖ ≤ R → ‖A (r⁻¹,z)‖ ≤ B) (x : C) :
     ‖gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A‖≤
       B*(1+r*(R+‖c.2‖))^5*(∑' m, sampledWeight θ l m) := by
   have hS := sampled_norm_summable θ hθ l hl r hr A c R hs x
@@ -34188,7 +34208,7 @@ theorem sampled_sum_bound (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl :
   exact Summable.tsum_le_tsum (sampled_point_majorant θ l hl r hr A c R B hR hB hs hb x) hS hW
 
 theorem sampled_sum_zero (θ : Shift) (l r : ℝ) (φ : X → ℝ) (A : ℝ × X → ℂ) (c : X) (R : ℝ)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) (x : C) (hx : R<‖x-c.1‖) :
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) (x : C) (hx : R < ‖x-c.1‖) :
     gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A=0 := by
   unfold gridSum
   have hzero : ∀ m : Mode, A (r⁻¹,sampledPoint θ l r⁻¹ x m)=0 := by
@@ -34206,19 +34226,19 @@ theorem sampled_sum_finite (θ : Shift) (l r : ℝ) (φ : X → ℝ) (A : ℝ ×
   intro m hm
   rw [hs x m hm,zero_mul]
 
-theorem sampled_sum_continuous (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (r : ℝ) (hr : 0<r)
+theorem sampled_sum_continuous (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l) (r : ℝ) (hr : 0 < r)
     (φ : X → ℝ) (hφ : SmoothFn φ) (A : ℝ × X → ℂ) (hA : SmoothFn A) (c : X) (R : ℝ)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) :
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) :
     Continuous (fun x : C => gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A) := by
   obtain ⟨S,hS⟩ := sampled_finite_support θ hθ l hl r hr A c R hs
   simp_rw [sampled_sum_finite θ l r φ A S hS]
-  apply continuous_finset_sum
+  apply continuous_finsetSum
   intro m _
   have hc : Continuous (fun x : C => sampledPoint θ l r⁻¹ x m) := continuous_id.prodMk continuous_const
   exact (hA.continuous.comp (continuous_const.prodMk hc)).mul ((osc_smooth φ _ hφ).continuous.comp hc)
 
 theorem sampled_sum_compact (θ : Shift) (l r : ℝ) (φ : X → ℝ) (A : ℝ × X → ℂ) (c : X) (R : ℝ)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) :
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) :
     HasCompactSupport (fun x : C => gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A) := by
   apply HasCompactSupport.of_support_subset_isCompact (isCompact_closedBall c.1 R)
   intro x hx
@@ -34229,34 +34249,34 @@ theorem sampled_sum_compact (θ : Shift) (l r : ℝ) (φ : X → ℝ) (A : ℝ �
 def sampledIntegral (θ : Shift) (l r : ℝ) (φ : X → ℝ) (A : ℝ × X → ℂ) (w : C → ℂ) : ℂ :=
   ∫ x : C, gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A*w x
 
-theorem sampled_integrable (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (r : ℝ) (hr : 0<r)
+theorem sampled_integrable (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l) (r : ℝ) (hr : 0 < r)
     (φ : X → ℝ) (hφ : SmoothFn φ) (A : ℝ × X → ℂ) (hA : SmoothFn A) (w : C → ℂ) (hw : Continuous w)
-    (c : X) (R : ℝ) (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) :
+    (c : X) (R : ℝ) (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) :
     Integrable (fun x : C => gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A*w x) :=
   ((sampled_sum_continuous θ hθ l hl r hr φ hφ A hA c R hs).mul hw).integrable_of_hasCompactSupport
     (sampled_sum_compact θ l r φ A c R hs).mul_right
 
-theorem sampled_integral_bound (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (r : ℝ) (hr : 0<r)
+theorem sampled_integral_bound (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l) (r : ℝ) (hr : 0 < r)
     (φ : X → ℝ) (hφ : SmoothFn φ) (A : ℝ × X → ℂ) (hA : SmoothFn A) (w : C → ℂ) (hw : Continuous w)
-    (hwB : ∀ x, ‖w x‖≤1) (c : X) (R B : ℝ) (hR : 0≤R) (hB : 0≤B)
-    (hs : ∀ z, A (r⁻¹,z)≠0 → ‖z-c‖≤R) (hb : ∀ z, ‖z-c‖≤R → ‖A (r⁻¹,z)‖≤B) :
+    (hwB : ∀ x, ‖w x‖ ≤ 1) (c : X) (R B : ℝ) (hR : 0 ≤ R) (hB : 0 ≤ B)
+    (hs : ∀ z, A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R) (hb : ∀ z, ‖z-c‖ ≤ R → ‖A (r⁻¹,z)‖ ≤ B) :
     ‖sampledIntegral θ l r φ A w‖≤
       (volume : Measure C).real (Metric.closedBall c.1 R)*
       (B*(1+r*(R+‖c.2‖))^5*(∑' m, sampledWeight θ l m)) := by
   let D₀ := B*(1+r*(R+‖c.2‖))^5*(∑' m, sampledWeight θ l m)
   let S := Metric.closedBall c.1 R
-  have hD : 0≤D₀ := mul_nonneg (by positivity) (sampled_weight_total_nonneg θ l hl)
+  have hD : 0 ≤ D₀ := mul_nonneg (by positivity) (sampled_weight_total_nonneg θ l hl)
   have hS : IsCompact S := isCompact_closedBall _ _
   have hi : Integrable (S.indicator (fun _ : C => D₀)) volume :=
     (integrable_indicator_iff hS.measurableSet).mpr (integrableOn_const hS.measure_lt_top.ne)
-  have hpoint : ∀ x : C, ‖gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A*w x‖≤S.indicator (fun _ => D₀) x := by
+  have hpoint : ∀ x : C, ‖gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A*w x‖ ≤ S.indicator (fun _ => D₀) x := by
     intro x
     by_cases hx : x∈S
     · rw [Set.indicator_of_mem hx,norm_mul]
       exact (mul_le_of_le_one_right (norm_nonneg _) (hwB x)).trans
         (sampled_sum_bound θ hθ l hl r hr φ A c R B hR hB hs hb x)
     · rw [Set.indicator_of_notMem hx]
-      have hxx : R<‖x-c.1‖ := by simpa [S,Metric.mem_closedBall,dist_eq_norm,not_le] using hx
+      have hxx : R < ‖x-c.1‖ := by simpa [S,Metric.mem_closedBall,dist_eq_norm,not_le] using hx
       rw [sampled_sum_zero θ l r φ A c R hs x hxx,zero_mul,norm_zero]
   unfold sampledIntegral
   apply (norm_integral_le_integral_norm _).trans
@@ -34286,12 +34306,12 @@ def localOsc (θ : Shift) (l : ℝ) (φ : X → ℝ) (A : X → ℂ) (q : C) : �
 
 theorem lift_amplitude_smooth (A : X → ℂ) (hA : SmoothFn A) : SmoothFn (liftAmplitude A) := hA.comp contDiff_snd
 
-theorem sampled_integral_iterate (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
-    (a : Mode) (r : ℝ) (hr : 0<r) (φ : X → ℝ) (hφ : SmoothFn φ)
+theorem sampled_integral_iterate (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (a : Mode) (r : ℝ) (hr : 0 < r) (φ : X → ℝ) (hφ : SmoothFn φ)
     (b A : ℝ × X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A) (w : C → ℂ)
     (c : X) (R : ℝ) (n : ℕ)
-    (hs : ∀ j≤n, ∀ z, adjointIter ((0:C),grid l a) b j A (r⁻¹,z)≠0 → ‖z-c‖≤R)
-    (hi : ∀ j<n, ∀ z, adjointIter ((0:C),grid l a) b j A (r⁻¹,z)≠0 → b (r⁻¹,z)*phaseGap ((0:C),grid l a) φ (r⁻¹,z)=1) :
+    (hs : ∀ j ≤ n, ∀ z, adjointIter ((0:C),grid l a) b j A (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ R)
+    (hi : ∀ j < n, ∀ z, adjointIter ((0:C),grid l a) b j A (r⁻¹,z) ≠ 0 → b (r⁻¹,z)*phaseGap ((0:C),grid l a) φ (r⁻¹,z)=1) :
     sampledIntegral θ l r φ A w=((r⁻¹:ℝ):ℂ)^n*sampledIntegral θ l r φ (adjointIter ((0:C),grid l a) b n A) w := by
   unfold sampledIntegral
   rw [← integral_const_mul]
@@ -34302,35 +34322,37 @@ theorem sampled_integral_iterate (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ
     (inv_ne_zero (ne_of_gt hr)) (fun m => sampled_shift θ l r⁻¹ x a m) n
     (fun j hj m hm => hi j hj _ hm)
     (fun j hj => sampled_product_summable θ hθ l hl r hr _ b c R (hs j hj.le) x)
+  change gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ A * w x =
+    ((r⁻¹:ℝ):ℂ)^n * (gridSum (sampledPoint θ l r⁻¹ x) φ r⁻¹ (adjointIter ((0:C),grid l a) b n A) * w x)
   rw [he,mul_assoc]
 
-theorem power_growth_absorption (n : ℕ) (r M : ℝ) (hr : 1≤r) (hM : 0≤M) :
-    r^n*(r⁻¹)^(n+5)*(1+r*M)^5≤(1+M)^5 := by
-  have hp : 0<r := lt_of_lt_of_le zero_lt_one hr
-  have h₁ : 1+r*M≤r*(1+M) := by nlinarith only [hr]
-  have h₂ : (1+r*M)^5≤(r*(1+M))^5 := pow_le_pow_left₀ (by positivity) h₁ _
+theorem power_growth_absorption (n : ℕ) (r M : ℝ) (hr : 1 ≤ r) (hM : 0 ≤ M) :
+    r^n*(r⁻¹)^(n+5)*(1+r*M)^5 ≤ (1+M)^5 := by
+  have hp : 0 < r := lt_of_lt_of_le zero_lt_one hr
+  have h₁ : 1+r*M ≤ r*(1+M) := by nlinarith only [hr]
+  have h₂ : (1+r*M)^5 ≤ (r*(1+M))^5 := pow_le_pow_left₀ (by positivity) h₁ _
   calc
     _ ≤ r^n*(r⁻¹)^(n+5)*(r*(1+M))^5 := mul_le_mul_of_nonneg_left h₂ (by positivity)
     _ = _ := by
       rw [mul_pow,inv_pow,pow_add]
-      have hpn : r^n*r^5≠0 := mul_ne_zero (pow_ne_zero _ (ne_of_gt hp)) (pow_ne_zero _ (ne_of_gt hp))
+      have hpn : r^n*r^5 ≠ 0 := mul_ne_zero (pow_ne_zero _ (ne_of_gt hp)) (pow_ne_zero _ (ne_of_gt hp))
       calc
         _ = ((r^n*r^5)*(r^n*r^5)⁻¹)*(1+M)^5 := by ring
         _ = _ := by rw [mul_inv_cancel₀ hpn,one_mul]
 
-theorem local_sampled_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+theorem local_sampled_rapid (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
     (a : Mode) (φ : X → ℝ) (hφ : SmoothFn φ) (A : X → ℂ) (hA : SmoothFn A)
-    (c : X) (R : ℝ) (hR : 0<R) (hs : ∀ z, A z≠0 → ‖z-c‖≤R)
-    (hg : ∀ y ∈ Metric.ball ((0:ℝ),c) (4*R), phaseGap ((0:C),grid l a) φ y≠0) :
-    RapidOn {q : C | q≠0} (localOsc θ l φ A) := by
+    (c : X) (R : ℝ) (hR : 0 < R) (hs : ∀ z, A z ≠ 0 → ‖z-c‖ ≤ R)
+    (hg : ∀ y ∈ Metric.ball ((0:ℝ),c) (4*R), phaseGap ((0:C),grid l a) φ y ≠ 0) :
+    RapidOn {q : C | q ≠ 0} (localOsc θ l φ A) := by
   let v : X := ((0:C),grid l a)
   let ψ : ContDiffBump ((0:ℝ),c) := ⟨2*R,3*R,by positivity,by linarith⟩
-  have hψ : ∀ y, ψ y=1 → phaseGap v φ y≠0 := by
+  have hψ : ∀ y, ψ y=1 → phaseGap v φ y ≠ 0 := by
     intro y hy
     apply hg
     have hm : y∈Function.support (ψ : ℝ × X → ℝ) := by intro hz; rw [hy] at hz; norm_num at hz
     rw [ψ.support_eq] at hm
-    exact Metric.ball_subset_ball (by linarith : 3*R≤4*R) hm
+    exact Metric.ball_subset_ball (by linarith : 3*R ≤ 4*R) hm
   let b := complexInverse (phaseGap v φ) ψ
   have hb := complex_inverse_smooth (phaseGap v φ) ψ (gap_smooth v φ hφ) ψ.contDiff hψ
   let A₀ := liftAmplitude A
@@ -34338,67 +34360,67 @@ theorem local_sampled_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl
   intro n
   let N := n+5
   let T : ℝ := 1+R⁻¹+(N:ℝ)*‖v‖/R
-  have hT : 1≤T := by
+  have hT : 1 ≤ T := by
     dsimp [T]
-    have h₁ : 0≤R⁻¹ := inv_nonneg.mpr hR.le
-    have h₂ : 0≤(N:ℝ)*‖v‖/R := by positivity
+    have h₁ : 0 ≤ R⁻¹ := inv_nonneg.mpr hR.le
+    have h₂ : 0 ≤ (N:ℝ)*‖v‖/R := by positivity
     linarith
   let M := 2*R+‖c.2‖
   let V := (volume : Measure C).real (Metric.closedBall c.1 (2*R))
   let W := ∑' m, sampledWeight θ l m
-  have hM : 0≤M := by dsimp [M]; positivity
-  have hV : 0≤V := ENNReal.toReal_nonneg
-  have hW : 0≤W := sampled_weight_total_nonneg θ l hl
+  have hM : 0 ≤ M := by dsimp [M]; positivity
+  have hV : 0 ≤ V := ENNReal.toReal_nonneg
+  have hW : 0 ≤ W := sampled_weight_total_nonneg θ l hl
   obtain ⟨B,hB,hbound⟩ := adjoint_iter_uniform v b A₀ hb hA₀ N 1 (2*R) c
   obtain ⟨B₀,hB₀⟩ := (isCompact_closedBall c (2*R)).exists_bound_of_continuousOn hA.continuous.continuousOn
   let B' := max B₀ 0
-  have hB' : 0≤B' := le_max_right _ _
+  have hB' : 0 ≤ B' := le_max_right _ _
   refine ⟨V*B*W*(1+M)^5+T^n*(V*B'*W*(1+T*M)^5),?_⟩
   intro q hq
-  have hr : 0<‖q‖ := norm_pos_iff.mpr hq
+  have hr : 0 < ‖q‖ := norm_pos_iff.mpr hq
   let r := ‖q‖
   let w := FHTN3Wavefront.oscillation q
   have hw : Continuous w := (FHTN3Wavefront.oscillation_smooth q).continuous
-  have hwB : ∀ x, ‖w x‖≤1 := by
+  have hwB : ∀ x, ‖w x‖ ≤ 1 := by
     intro x
     unfold w FHTN3Wavefront.oscillation
     rw [Complex.norm_exp]
     simp [Complex.mul_re]
-  change r^n*‖sampledIntegral θ l r φ A₀ w‖≤_
-  by_cases hlarge : T≤r
-  · have hr1 : 1≤r := hT.trans hlarge
-    have hh1 : r⁻¹≤1 := by
-      have hh : (1:ℝ)/r≤1 := (div_le_iff₀ hr).mpr (by simpa using hr1)
+  change r^n*‖sampledIntegral θ l r φ A₀ w‖ ≤ _
+  by_cases hlarge : T ≤ r
+  · have hr1 : 1 ≤ r := hT.trans hlarge
+    have hh1 : r⁻¹ ≤ 1 := by
+      have hh : (1:ℝ)/r ≤ 1 := (div_le_iff₀ hr).mpr (by simpa using hr1)
       simpa [one_div] using hh
-    have hhR : r⁻¹≤R := by
-      have ht : R⁻¹≤r := by
-        have hnon : 0≤(N:ℝ)*‖v‖/R := by positivity
+    have hhR : r⁻¹ ≤ R := by
+      have ht : R⁻¹ ≤ r := by
+        have hnon : 0 ≤ (N:ℝ)*‖v‖/R := by positivity
         dsimp [T] at hlarge
         linarith
-      have hp : 1≤r*R := (div_le_iff₀ hR).mp (by simpa [one_div] using ht)
-      have hh : (1:ℝ)/r≤R := (div_le_iff₀ hr).mpr (by simpa [mul_comm] using hp)
+      have hp : 1 ≤ r*R := (div_le_iff₀ hR).mp (by simpa [one_div] using ht)
+      have hh : (1:ℝ)/r ≤ R := (div_le_iff₀ hr).mpr (by simpa [mul_comm] using hp)
       simpa [one_div] using hh
-    have hspread : (N:ℝ)*r⁻¹*‖v‖≤R := by
-      have ht : (N:ℝ)*‖v‖/R≤r := by
-        have hnon : 0≤R⁻¹ := inv_nonneg.mpr hR.le
+    have hspread : (N:ℝ)*r⁻¹*‖v‖ ≤ R := by
+      have ht : (N:ℝ)*‖v‖/R ≤ r := by
+        have hnon : 0 ≤ R⁻¹ := inv_nonneg.mpr hR.le
         dsimp [T] at hlarge
         linarith
       have hp := (div_le_iff₀ hR).mp ht
       rw [show (N:ℝ)*r⁻¹*‖v‖=((N:ℝ)*‖v‖)/r by rw [div_eq_mul_inv]; ring]
       exact (div_le_iff₀ hr).mpr (by simpa [mul_comm] using hp)
-    have hsN : ∀ j≤N, ∀ z, adjointIter v b j A₀ (r⁻¹,z)≠0 → ‖z-c‖≤2*R := by
+    have hsN : ∀ j ≤ N, ∀ z, adjointIter v b j A₀ (r⁻¹,z) ≠ 0 → ‖z-c‖ ≤ 2*R := by
       intro j hj z hz
       have he := adjoint_iter_support v b A₀ hb hA₀ r⁻¹ (inv_ne_zero (ne_of_gt hr)) c R (fun x hx => hs x hx) j z hz
       rw [abs_of_pos (inv_pos.mpr hr)] at he
-      have hcast : (j:ℝ)≤N := by exact_mod_cast hj
-      have hle : (j:ℝ)*r⁻¹*‖v‖≤(N:ℝ)*r⁻¹*‖v‖ :=
+      have hcast : (j:ℝ) ≤ N := by exact_mod_cast hj
+      have hle : (j:ℝ)*r⁻¹*‖v‖ ≤ (N:ℝ)*r⁻¹*‖v‖ :=
         mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_right hcast (inv_nonneg.mpr hr.le)) (norm_nonneg _)
       linarith
-    have hinv : ∀ j<N, ∀ z, adjointIter v b j A₀ (r⁻¹,z)≠0 → b (r⁻¹,z)*phaseGap v φ (r⁻¹,z)=1 := by
+    have hinv : ∀ j < N, ∀ z, adjointIter v b j A₀ (r⁻¹,z) ≠ 0 → b (r⁻¹,z)*phaseGap v φ (r⁻¹,z)=1 := by
       intro j hj z hz
       apply complex_inverse_exact _ _ hψ
       apply ψ.one_of_mem_closedBall
-      change dist (r⁻¹,z) ((0:ℝ),c)≤2*R
+      change dist (r⁻¹,z) ((0:ℝ),c) ≤ 2*R
       rw [Prod.dist_eq,Real.dist_eq,sub_zero,abs_of_pos (inv_pos.mpr hr),dist_eq_norm]
       exact max_le (hhR.trans (by linarith)) (hsN j hj.le z hz)
     have he := sampled_integral_iterate θ hθ l hl a r hr φ hφ b A₀ hb hA₀ w c (2*R) N hsN hinv
@@ -34406,7 +34428,7 @@ theorem local_sampled_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl
       (adjoint_iter_smooth v b A₀ hb hA₀ N) w hw hwB c (2*R) B (by positivity) hB
       (hsN N le_rfl) (fun z hz => hbound r⁻¹ z (by rw [abs_of_pos (inv_pos.mpr hr)]; exact hh1) hz)
     rw [he,norm_mul,norm_pow,Complex.norm_real,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr hr)]
-    have hJ : ‖sampledIntegral θ l r φ (adjointIter v b N A₀) w‖≤V*B*W*(1+r*M)^5 := by
+    have hJ : ‖sampledIntegral θ l r φ (adjointIter v b N A₀) w‖ ≤ V*B*W*(1+r*M)^5 := by
       calc
         _ ≤ _ := hI
         _ = _ := by dsimp [V,W,M]; ring
@@ -34416,16 +34438,16 @@ theorem local_sampled_rapid (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl
       _ = V*B*W*(r^n*(r⁻¹)^N*(1+r*M)^5) := by ring
       _ ≤ V*B*W*(1+M)^5 := mul_le_mul_of_nonneg_left (power_growth_absorption n r M hr1 hM) (by positivity)
       _ ≤ _ := le_add_of_nonneg_right (by positivity)
-  · have hsmall : r≤T := le_of_not_ge hlarge
+  · have hsmall : r ≤ T := le_of_not_ge hlarge
     have hI := sampled_integral_bound θ hθ l hl r hr φ hφ A₀ hA₀ w hw hwB c (2*R) B' (by positivity) hB'
       (fun z hz => (hs z hz).trans (by linarith))
       (fun z hz => (hB₀ z (by simpa [Metric.mem_closedBall,dist_eq_norm] using hz)).trans (le_max_left _ _))
-    have hJ : ‖sampledIntegral θ l r φ A₀ w‖≤V*B'*W*(1+r*M)^5 := by
+    have hJ : ‖sampledIntegral θ l r φ A₀ w‖ ≤ V*B'*W*(1+r*M)^5 := by
       calc
         _ ≤ _ := hI
         _ = _ := by dsimp [V,W,M]; ring
-    have hp : (1+r*M)^5≤(1+T*M)^5 := pow_le_pow_left₀ (by positivity)
-      (add_le_add_left (mul_le_mul_of_nonneg_right hsmall hM) 1) _
+    have hp : (1+r*M)^5 ≤ (1+T*M)^5 := pow_le_pow_left₀ (by positivity)
+      (add_le_add le_rfl (mul_le_mul_of_nonneg_right hsmall hM)) _
     calc
       _ ≤ T^n*(V*B'*W*(1+T*M)^5) :=
         mul_le_mul (pow_le_pow_left₀ hr.le hsmall _) (hJ.trans (mul_le_mul_of_nonneg_left hp (by positivity))) (norm_nonneg _) (by positivity)
@@ -34455,17 +34477,17 @@ theorem axis_mode_grid (l : ℝ) (j : Fin 3) : grid l (axisMode j)=mesh l • ax
   rw [grid_coord,map_smul,axis_coord]
   by_cases h : i=j <;> simp [axisMode,h,smul_eq_mul]
 
-theorem center_mesh_derivative (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (j : Fin 3) :
+theorem center_mesh_derivative (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (j : Fin 3) :
     D ((0:C),grid l (axisMode j))
       (regularPhase e (wideBump (rayCenter e k) (ray_center_nonzero e k hk))) (e p,rayCenter e k)=
       mesh l*phaseGradient p k j := by
   let u := rayCenter e k
   have hu := ray_center_nonzero e k hk
   let ρ := wideBump u hu
-  have hρ0 : ρ 0≠1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
+  have hρ0 : ρ 0 ≠ 1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
   have hρ : ∀ᶠ v in 𝓝 u, ρ v=1 := by
-    filter_upwards [Metric.ball_mem_nhds u (show 0<‖u‖/4 by positivity)] with v hv
-    have hv' : dist v u<‖u‖/4 := hv
+    filter_upwards [Metric.ball_mem_nhds u (show 0 < ‖u‖/4 by positivity)] with v hv
+    have hv' : dist v u < ‖u‖/4 := hv
     exact wide_bump_eq_one u hu v (by simpa [dist_eq_norm] using hv'.le)
   change D ((0:C),grid l (axisMode j)) (regularPhase e ρ) (e p,u)=_
   rw [regular_phase_D e ρ ρ.contDiff hρ0 _ _ _ hu hρ,axis_mode_grid,map_smul,inner_smul_right]
@@ -34473,7 +34495,7 @@ theorem center_mesh_derivative (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk
     _ = mesh l*(2*Real.pi*inner ℝ (e p) (FHTN15A.shellTangent e u (axis j))) := by ring
     _ = _ := by rw [axis_tangent_pairing,ray_center_gradient e p k hk j]
 
-theorem mesh_character_one_iff (l : ℝ) (hl : 0<l) (g : ℝ) :
+theorem mesh_character_one_iff (l : ℝ) (hl : 0 < l) (g : ℝ) :
     Complex.exp (Complex.I*((mesh l*g:ℝ):ℂ))=1 ↔ ∃ n : ℤ, g=l*(n:ℝ) := by
   constructor
   · intro h
@@ -34481,7 +34503,7 @@ theorem mesh_character_one_iff (l : ℝ) (hl : 0<l) (g : ℝ) :
     have he := congrArg Complex.im hn
     have hEq : mesh l*g=(n:ℝ)*(2*Real.pi) := by
       simpa [Complex.mul_im] using he
-    have hp : (2*Real.pi:ℝ)≠0 := by positivity
+    have hp : (2*Real.pi:ℝ) ≠ 0 := by positivity
     have hz : (2*Real.pi)*(l⁻¹*g)=(2*Real.pi)*(n:ℝ) := by
       unfold mesh at hEq
       nlinarith only [hEq]
@@ -34500,39 +34522,39 @@ theorem mesh_character_one_iff (l : ℝ) (hl : 0<l) (g : ℝ) :
     push_cast
     ring
 
-theorem center_gap_nonzero (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (j : Fin 3)
-    (hj : ∀ n : ℤ, phaseGradient p k j≠l*(n:ℝ)) :
+theorem center_gap_nonzero (l : ℝ) (hl : 0 < l) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (j : Fin 3)
+    (hj : ∀ n : ℤ, phaseGradient p k j ≠ l*(n:ℝ)) :
     phaseGap ((0:C),grid l (axisMode j))
-      (regularPhase e (wideBump (rayCenter e k) (ray_center_nonzero e k hk))) (0,(e p,rayCenter e k))≠0 := by
+      (regularPhase e (wideBump (rayCenter e k) (ray_center_nonzero e k hk))) (0,(e p,rayCenter e k)) ≠ 0 := by
   let u := rayCenter e k
   let ρ := wideBump u (ray_center_nonzero e k hk)
-  have hρ0 : ρ 0≠1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
+  have hρ0 : ρ 0 ≠ 1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
   rw [gap_at_zero _ _ (regular_phase_smooth e ρ ρ.contDiff hρ0),center_mesh_derivative l e p k hk j]
   intro h
   obtain ⟨n,hn⟩ := (mesh_character_one_iff l hl (phaseGradient p k j)).mp (sub_eq_zero.mp h)
   exact hj n hn
 
-theorem mesh_nonstationary_neighborhood (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (j : Fin 3)
-    (hj : ∀ n : ℤ, phaseGradient p k j≠l*(n:ℝ)) :
-    ∃ δ : ℝ, 0<δ ∧ δ≤‖rayCenter e k‖/8 ∧ ∀ z ∈ Metric.ball ((0:ℝ),(e p,rayCenter e k)) (4*δ),
-      phaseGap ((0:C),grid l (axisMode j)) (regularPhase e (wideBump (rayCenter e k) (ray_center_nonzero e k hk))) z≠0 := by
+theorem mesh_nonstationary_neighborhood (l : ℝ) (hl : 0 < l) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (j : Fin 3)
+    (hj : ∀ n : ℤ, phaseGradient p k j ≠ l*(n:ℝ)) :
+    ∃ δ : ℝ, 0 < δ ∧ δ ≤ ‖rayCenter e k‖/8 ∧ ∀ z ∈ Metric.ball ((0:ℝ),(e p,rayCenter e k)) (4*δ),
+      phaseGap ((0:C),grid l (axisMode j)) (regularPhase e (wideBump (rayCenter e k) (ray_center_nonzero e k hk))) z ≠ 0 := by
   let u := rayCenter e k
   let ρ := wideBump u (ray_center_nonzero e k hk)
-  have hρ0 : ρ 0≠1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
+  have hρ0 : ρ 0 ≠ 1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
   let g := phaseGap ((0:C),grid l (axisMode j)) (regularPhase e ρ)
   have hg : Continuous g := (gap_smooth _ _ (regular_phase_smooth e ρ ρ.contDiff hρ0)).continuous
-  have hn : g (0,(e p,u))≠0 := center_gap_nonzero l hl e p k hk j hj
-  have ho : IsOpen {z : ℝ × X | g z≠0} := isClosed_singleton.isOpen_compl.preimage hg
+  have hn : g (0,(e p,u)) ≠ 0 := center_gap_nonzero l hl e p k hk j hj
+  have ho : IsOpen {z : ℝ × X | g z ≠ 0} := isClosed_singleton.isOpen_compl.preimage hg
   obtain ⟨r,hr,hs⟩ := Metric.isOpen_iff.mp ho (0,(e p,u)) hn
   let δ := min (r/8) (‖u‖/8)
-  have hd : 0<δ := lt_min (by positivity) (by have := norm_pos_iff.mpr (ray_center_nonzero e k hk); positivity)
+  have hd : 0 < δ := lt_min (by positivity) (by have := norm_pos_iff.mpr (ray_center_nonzero e k hk); positivity)
   refine ⟨δ,hd,min_le_right _ _,?_⟩
   intro z hz
-  exact hs (Metric.ball_subset_ball (show 4*δ≤r by have := min_le_left (r/8) (‖u‖/8); dsimp [δ]; linarith) hz)
+  exact hs (Metric.ball_subset_ball (show 4*δ ≤ r by have := min_le_left (r/8) (‖u‖/8); dsimp [δ]; linarith) hz)
 
 theorem joint_sample_integrable (θ : Shift) (l r : ℝ) (φ : X → ℝ) (hφ : SmoothFn φ)
     (A : X → ℂ) (hA : SmoothFn A) (q : C) (c : X) (R : ℝ)
-    (hs : ∀ z, A z≠0 → ‖z-c‖≤R) (m : Mode) :
+    (hs : ∀ z, A z ≠ 0 → ‖z-c‖ ≤ R) (m : Mode) :
     Integrable (fun x : C => (A (sampledPoint θ l r⁻¹ x m)*osc φ (r⁻¹)⁻¹ (sampledPoint θ l r⁻¹ x m))*FHTN3Wavefront.oscillation q x) := by
   have hc : Continuous (fun x : C => sampledPoint θ l r⁻¹ x m) := continuous_id.prodMk continuous_const
   have hcomp : HasCompactSupport (fun x : C => A (sampledPoint θ l r⁻¹ x m)) := by
@@ -34544,14 +34566,14 @@ theorem joint_sample_integrable (θ : Shift) (l r : ℝ) (φ : X → ℝ) (hφ :
     (FHTN3Wavefront.oscillation_smooth q).continuous).integrable_of_hasCompactSupport hcomp.mul_right.mul_right
 
 set_option maxHeartbeats 100000000 in
-theorem near_series_identity (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+theorem near_series_identity (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
     (e : P ≃L[ℝ] C) (χ : Cutoff C) (β ρ : K → ℝ) (i j : FHTNKernel.S)
-    (hβ : SmoothFn β) (hρ : SmoothFn ρ) (hρ0 : ρ 0≠1) (hplateau : ∀ u, β u≠0 → ρ u=1)
-    (c : X) (R : ℝ) (hs : ∀ z, jointAmplitude e χ β ρ i j z≠0 → ‖z-c‖≤R) (q : C) (hq : q≠0) :
+    (hβ : SmoothFn β) (hρ : SmoothFn ρ) (hρ0 : ρ 0 ≠ 1) (hplateau : ∀ u, β u ≠ 0 → ρ u=1)
+    (c : X) (R : ℝ) (hs : ∀ z, jointAmplitude e χ β ρ i j z ≠ 0 → ‖z-c‖ ≤ R) (q : C) (hq : q ≠ 0) :
     FHTN18A.weightedLattice θ l e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β) q=
       localOsc θ l (regularPhase e ρ) (jointAmplitude e χ β ρ i j) q := by
   let r := ‖q‖
-  have hr : 0<r := norm_pos_iff.mpr hq
+  have hr : 0 < r := norm_pos_iff.mpr hq
   let A := jointAmplitude e χ β ρ i j
   let φ := regularPhase e ρ
   have hφ := regular_phase_smooth e ρ hρ hρ0
@@ -34584,18 +34606,18 @@ theorem near_series_identity (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (h
     funext x
     rw [sampled_sum_finite θ l r φ (liftAmplitude A) S hS x,Finset.sum_mul]
     rfl
-  rw [he,integral_finset_sum S (fun m _ => hI m)]
+  rw [he,integral_finsetSum S (fun m _ => hI m)]
   apply Finset.sum_congr rfl
   intro m _
   exact (hpoint m).symm
 
-theorem free_torus_regular_off_winding (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
-    (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (hw : ¬windingRay l p k) (i j : FHTNKernel.S) :
+theorem free_torus_regular_off_winding (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (hw : ¬windingRay l p k) (i j : FHTNKernel.S) :
     RegularAt (coordinateEntry e (freeDistribution θ hθ l hl) i j) (e p) (shellVector e k) := by
   obtain ⟨a,ha⟩ := FHTN18C.off_winding_component l p k hk hw
   let u := rayCenter e k
   let ρ := wideBump u (ray_center_nonzero e k hk)
-  have hρ0 : ρ 0≠1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
+  have hρ0 : ρ 0 ≠ 1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
   obtain ⟨δ,hδ,hδu,hg⟩ := mesh_nonstationary_neighborhood l hl e p k hk a ha
   let β : ContDiffBump u := ⟨δ/2,δ,by linarith,by linarith⟩
   obtain ⟨χ,hχ,hχs⟩ := cutoff_in_ball (e p) δ hδ
@@ -34603,19 +34625,19 @@ theorem free_torus_regular_off_winding (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l
     rw [β.support_eq]
     exact Metric.ball_subset_closedBall
   have hχs' := hχs.trans Metric.ball_subset_closedBall
-  have hplateau : ∀ v : K, β v≠0 → ρ v=1 := by
+  have hplateau : ∀ v : K, β v ≠ 0 → ρ v=1 := by
     intro v hv
     have hmem : v ∈ Function.support (β : K → ℝ) := hv
-    have hd : ‖v-u‖≤δ := by simpa [Metric.mem_closedBall,dist_eq_norm] using hβs hmem
+    have hd : ‖v-u‖ ≤ δ := by simpa [Metric.mem_closedBall,dist_eq_norm] using hβs hmem
     apply wide_bump_eq_one
     linarith
-  have hs : ∀ z, jointAmplitude e χ β ρ i j z≠0 → ‖z-(e p,u)‖≤δ := by
+  have hs : ∀ z, jointAmplitude e χ β ρ i j z ≠ 0 → ‖z-(e p,u)‖ ≤ δ := by
     intro z hz
     have hh := joint_support e χ β ρ i j _ _ Metric.isClosed_closedBall Metric.isClosed_closedBall hχs' hβs (subset_closure hz)
     rw [← dist_eq_norm,Prod.dist_eq]
     exact max_le (Metric.mem_closedBall.mp hh.1) (Metric.mem_closedBall.mp hh.2)
-  have hβb : ∀ v : K, 0≤β v ∧ β v≤1 := fun v => ⟨β.nonneg,β.le_one⟩
-  have hball : ∀ v : K, ‖v-rayCenter e k‖<δ/2 → β v=1 := by
+  have hβb : ∀ v : K, 0 ≤ β v ∧ β v ≤ 1 := fun v => ⟨β.nonneg,β.le_one⟩
+  have hball : ∀ v : K, ‖v-rayCenter e k‖ < δ/2 → β v=1 := by
     intro v hv
     apply β.one_of_mem_closedBall
     simpa [Metric.mem_closedBall,dist_eq_norm] using hv.le
@@ -34640,7 +34662,7 @@ theorem free_torus_regular_off_winding (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l
   rw [FHTN18A.physical_split θ hθ l hl e χ i j q β hβb]
   exact hB q hq
 
-theorem free_torus_geometric_upper (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) :
+theorem free_torus_geometric_upper (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l) (e : P ≃L[ℝ] C) :
     matrixWavefront e (freeDistribution θ hθ l hl) ⊆ torusGeometricRelation l e := by
   intro q hq
   rcases q with ⟨x,ξ⟩
@@ -34653,7 +34675,7 @@ theorem free_torus_geometric_upper (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : �
   by_contra h
   exact hw.2 (free_torus_regular_off_winding θ hθ l hl e p k hk h i j)
 
-theorem free_torus_hadamard (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) :
+theorem free_torus_hadamard (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l) (e : P ≃L[ℝ] C) :
     matrixWavefront e (freeDistribution θ hθ l hl)=torusGeometricRelation l e :=
   Subset.antisymm (free_torus_geometric_upper θ hθ l hl e) (FHTN16D.free_torus_geometric_lower θ hθ l hl e)
 
