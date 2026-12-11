@@ -33880,7 +33880,7 @@ theorem complex_inverse_smooth (g : Y → ℂ) (ψ : Y → ℝ) (hg : SmoothFn g
   have hm := hc.mul hdc
   convert hm using 1
   funext z
-  simp [complexInverse, Complex.ofReal_div, div_eq_mul_inv]
+  simp [complexInverse, div_eq_mul_inv]
 
 omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
 theorem complex_inverse_exact (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z ≠ 0) (z : Y) (hz : ψ z=1) :
@@ -33892,6 +33892,7 @@ theorem complex_inverse_exact (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=
   have he : complexDen g ψ z=‖g z‖^2 := by simp [complexDen,hz]
   rw [← he,div_self hd]
 
+omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
 theorem complex_inverse_norm (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z ≠ 0) (z : Y) (hz : ψ z=1) :
     ‖complexInverse g ψ z‖=‖g z‖⁻¹ := by
   have hp : ‖g z‖ ≠ 0 := norm_ne_zero_iff.mpr (h z hz)
@@ -34754,3 +34755,848 @@ end FHTN18I
 #print axioms FHTN18I.free_torus_regular_off_winding
 #print axioms FHTN18I.free_torus_geometric_upper
 #print axioms FHTN18I.free_torus_hadamard
+
+
+/-! N19A: support-sensitive microlocal analysis. No general cutoff-change
+    theorem or propagation-of-singularities theorem is presumed. -/
+namespace FHTN19A
+open MeasureTheory Filter Set Topology FHTN3Wavefront FHTN2Microlocal FHTN12A
+open scoped FourierTransform
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+
+def SupportedRegular (U : Set C) (u : TemperedDistribution C ℂ) (x ξ : C) : Prop :=
+  ∃ χ : Cutoff C, (∀ᶠ y in 𝓝 x, χ.value y = 1) ∧ Function.support χ.value ⊆ U ∧
+    ∃ Γ : Set C, IsOpenCone Γ ∧ ξ ∈ Γ ∧ RapidOn Γ (amplitude u χ)
+
+def SupportedWavefront (U : Set C) (u : TemperedDistribution C ℂ) : Set (C × C) :=
+  {p | p.2 ≠ 0 ∧ ¬ SupportedRegular U u p.1 p.2}
+
+def SupportedMatrixWavefront (U : Set C) (e : P ≃L[ℝ] C)
+    (W : TemperedDistribution P FHTN7.Matrix4) : Set (C × C) :=
+  {p | ∃ i j : FHTNKernel.S, p ∈ SupportedWavefront U (coordinateEntry e W i j)}
+
+def LocalAgreement (U : Set C) (u v : TemperedDistribution C ℂ) : Prop :=
+  ∀ f : SchwartzMap C ℂ, Function.support (f : C → ℂ) ⊆ U → u f = v f
+
+theorem local_agreement_refl (U : Set C) (u : TemperedDistribution C ℂ) : LocalAgreement U u u :=
+  fun _ _ => rfl
+
+theorem local_agreement_symm {U : Set C} {u v : TemperedDistribution C ℂ}
+    (h : LocalAgreement U u v) : LocalAgreement U v u := fun f hf => (h f hf).symm
+
+theorem local_agreement_trans {U : Set C} {u v w : TemperedDistribution C ℂ}
+    (h : LocalAgreement U u v) (h' : LocalAgreement U v w) : LocalAgreement U u w :=
+  fun f hf => (h f hf).trans (h' f hf)
+
+theorem local_agreement_restrict {U V : Set C} {u v : TemperedDistribution C ℂ}
+    (h : LocalAgreement U u v) (hUV : V ⊆ U) : LocalAgreement V u v := fun f hf => h f (hf.trans hUV)
+
+theorem localized_support (χ : Cutoff C) (ξ : C) :
+    Function.support (localizedTest χ ξ : C → ℂ) ⊆ Function.support χ.value := by
+  intro x hx hzero
+  apply hx
+  rw [localized_test_apply,hzero,zero_mul]
+
+theorem local_amplitude {U : Set C} {u v : TemperedDistribution C ℂ}
+    (h : LocalAgreement U u v) (χ : Cutoff C) (hχ : Function.support χ.value ⊆ U) :
+    amplitude u χ = amplitude v χ := by
+  funext ξ
+  exact h (localizedTest χ ξ) ((localized_support χ ξ).trans hχ)
+
+theorem supported_regular_forget {U : Set C} {u : TemperedDistribution C ℂ} {x ξ : C}
+    (h : SupportedRegular U u x ξ) : RegularAt u x ξ := by
+  obtain ⟨χ,hχ,_,Γ,hΓ,hξ,hR⟩ := h
+  exact ⟨χ,hχ,Γ,hΓ,hξ,hR⟩
+
+theorem supported_regular_mono {U V : Set C} {u : TemperedDistribution C ℂ} {x ξ : C}
+    (hUV : U ⊆ V) (h : SupportedRegular U u x ξ) : SupportedRegular V u x ξ := by
+  obtain ⟨χ,hχ,hs,Γ,hΓ,hξ,hR⟩ := h
+  exact ⟨χ,hχ,hs.trans hUV,Γ,hΓ,hξ,hR⟩
+
+theorem supported_regular_base {U : Set C} {u : TemperedDistribution C ℂ} {x ξ : C}
+    (h : SupportedRegular U u x ξ) : x ∈ U := by
+  obtain ⟨χ,hχ,hs,_,_,_,_⟩ := h
+  apply hs
+  change χ.value x ≠ 0
+  rw [mem_of_mem_nhds hχ]
+  exact one_ne_zero
+
+theorem supported_regular_univ (u : TemperedDistribution C ℂ) (x ξ : C) :
+    SupportedRegular Set.univ u x ξ ↔ RegularAt u x ξ := by
+  constructor
+  · exact supported_regular_forget
+  · rintro ⟨χ,hχ,Γ,hΓ,hξ,hR⟩
+    exact ⟨χ,hχ,Set.subset_univ _,Γ,hΓ,hξ,hR⟩
+
+theorem supported_regular_local_iff {U : Set C} {u v : TemperedDistribution C ℂ}
+    (h : LocalAgreement U u v) (x ξ : C) : SupportedRegular U u x ξ ↔ SupportedRegular U v x ξ := by
+  constructor
+  · rintro ⟨χ,hχ,hs,Γ,hΓ,hξ,hR⟩
+    exact ⟨χ,hχ,hs,Γ,hΓ,hξ,by rwa [← local_amplitude h χ hs]⟩
+  · rintro ⟨χ,hχ,hs,Γ,hΓ,hξ,hR⟩
+    exact ⟨χ,hχ,hs,Γ,hΓ,hξ,by rwa [local_amplitude h χ hs]⟩
+
+theorem supported_wavefront_local {U : Set C} {u v : TemperedDistribution C ℂ}
+    (h : LocalAgreement U u v) : SupportedWavefront U u = SupportedWavefront U v := by
+  ext p
+  change (p.2 ≠ 0 ∧ ¬ SupportedRegular U u p.1 p.2) ↔ (p.2 ≠ 0 ∧ ¬ SupportedRegular U v p.1 p.2)
+  rw [supported_regular_local_iff h]
+
+theorem wavefront_into_supported (U : Set C) (u : TemperedDistribution C ℂ) :
+    wavefront u ⊆ SupportedWavefront U u := by
+  intro p hp
+  exact ⟨hp.1,fun h => hp.2 (supported_regular_forget h)⟩
+
+theorem supported_wavefront_antitone {U V : Set C} (hUV : U ⊆ V) (u : TemperedDistribution C ℂ) :
+    SupportedWavefront V u ⊆ SupportedWavefront U u := by
+  intro p hp
+  exact ⟨hp.1,fun h => hp.2 (supported_regular_mono hUV h)⟩
+
+theorem supported_wavefront_univ (u : TemperedDistribution C ℂ) :
+    SupportedWavefront Set.univ u = wavefront u := by
+  ext p
+  change (p.2 ≠ 0 ∧ ¬ SupportedRegular Set.univ u p.1 p.2) ↔ (p.2 ≠ 0 ∧ ¬ RegularAt u p.1 p.2)
+  rw [supported_regular_univ]
+
+theorem supported_regular_smooth_transfer (U : Set C) (u v : TemperedDistribution C ℂ) (K : C → ℂ)
+    (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K) (h : SmoothDifference u v K) (x ξ : C) :
+    SupportedRegular U u x ξ ↔ SupportedRegular U v x ξ := by
+  constructor
+  · rintro ⟨χ,hχ,hs,Γ,hΓ,hξ,hR⟩
+    exact ⟨χ,hχ,hs,Γ,hΓ,hξ,(localized_transfer K χ.value (amplitude u χ) (amplitude v χ) hK χ.smooth χ.compact
+      (localized_difference u v K h χ) Γ).mp hR⟩
+  · rintro ⟨χ,hχ,hs,Γ,hΓ,hξ,hR⟩
+    exact ⟨χ,hχ,hs,Γ,hΓ,hξ,(localized_transfer K χ.value (amplitude u χ) (amplitude v χ) hK χ.smooth χ.compact
+      (localized_difference u v K h χ) Γ).mpr hR⟩
+
+theorem supported_wavefront_smooth_transfer (U : Set C) (u v : TemperedDistribution C ℂ) (K : C → ℂ)
+    (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K) (h : SmoothDifference u v K) :
+    SupportedWavefront U u = SupportedWavefront U v := by
+  ext p
+  change (p.2 ≠ 0 ∧ ¬ SupportedRegular U u p.1 p.2) ↔ (p.2 ≠ 0 ∧ ¬ SupportedRegular U v p.1 p.2)
+  rw [supported_regular_smooth_transfer U u v K hK h]
+
+theorem matrix_into_supported (U : Set C) (e : P ≃L[ℝ] C) (W : TemperedDistribution P FHTN7.Matrix4) :
+    matrixWavefront e W ⊆ SupportedMatrixWavefront U e W := by
+  rintro p ⟨i,j,h⟩
+  exact ⟨i,j,wavefront_into_supported U _ h⟩
+
+theorem supported_matrix_local (U : Set C) (e : P ≃L[ℝ] C) (W V : TemperedDistribution P FHTN7.Matrix4)
+    (h : ∀ i j, LocalAgreement U (coordinateEntry e W i j) (coordinateEntry e V i j)) :
+    SupportedMatrixWavefront U e W = SupportedMatrixWavefront U e V := by
+  ext p
+  constructor
+  · rintro ⟨i,j,hij⟩
+    exact ⟨i,j,by rwa [← supported_wavefront_local (h i j)]⟩
+  · rintro ⟨i,j,hij⟩
+    exact ⟨i,j,by rwa [supported_wavefront_local (h i j)]⟩
+
+theorem supported_matrix_univ (e : P ≃L[ℝ] C) (W : TemperedDistribution P FHTN7.Matrix4) :
+    SupportedMatrixWavefront Set.univ e W = matrixWavefront e W := by
+  ext p
+  constructor
+  · rintro ⟨i,j,h⟩
+    exact ⟨i,j,by rwa [← supported_wavefront_univ (coordinateEntry e W i j)]⟩
+  · rintro ⟨i,j,h⟩
+    exact ⟨i,j,by rwa [supported_wavefront_univ]⟩
+
+end FHTN19A
+
+namespace FHTN19B
+open MeasureTheory Filter Set Topology FHTN17A FHTN17B FHTN17C FHTN12A FHTN12C FHTN12D FHTN12H FHTN13E FHTN15B FHTN15D FHTN16E FHTN16F FHTN3Wavefront FHTN2Microlocal FHTN4Microlocal
+open scoped FourierTransform BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 600000
+local notation "P" => FHTN17B.P
+local notation "C" => FHTN17B.C
+local notation "K" => FHTN17B.K
+local notation "X" => FHTN17B.X
+
+open FHTN17D FHTN19A
+
+theorem free_continuum_supported_off_ray (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0)
+    (j₀ : Fin 3) (hg : phaseGradient p k j₀≠0) (i j : FHTNKernel.S) (U : Set C) (hU : IsOpen U) (hx : e p ∈ U) :
+    SupportedRegular U (coordinateEntry e FHTN12G.freeContinuum i j) (e p) (shellVector e k) := by
+  let u := rayCenter e k
+  let ρ := wideBump u (ray_center_nonzero e k hk)
+  have hρ0 : ρ 0≠1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
+  obtain ⟨δ,hδ,hδu,hgδ⟩ := joint_nonstationary_neighborhood e p k hk j₀ hg
+  let β : ContDiffBump u := ⟨δ/2,δ,by linarith,by linarith⟩
+  let ψ : ContDiffBump (e p,u) := ⟨δ,2*δ,hδ,by linarith⟩
+  obtain ⟨ε,hε,hεU⟩ := Metric.isOpen_iff.mp hU (e p) hx
+  obtain ⟨χ,hχ,hχsmall⟩ := cutoff_in_ball (e p) (min δ ε) (lt_min hδ hε)
+  have hχs : Function.support χ.value ⊆ Metric.ball (e p) δ :=
+    hχsmall.trans (Metric.ball_subset_ball (min_le_left _ _))
+  have hχU : Function.support χ.value ⊆ U :=
+    hχsmall.trans ((Metric.ball_subset_ball (min_le_right _ _)).trans hεU)
+  have hβs : Function.support (β : K → ℝ) ⊆ Metric.closedBall u δ := by
+    rw [β.support_eq]
+    exact Metric.ball_subset_closedBall
+  have hχs' := hχs.trans Metric.ball_subset_closedBall
+  have hplateau : ∀ v : K, β v≠0 → ρ v=1 := by
+    intro v hv
+    have hmem : v ∈ Function.support (β : K → ℝ) := hv
+    have hd : ‖v-u‖≤δ := by simpa [Metric.mem_closedBall,dist_eq_norm] using hβs hmem
+    apply wide_bump_eq_one
+    linarith
+  have hc := joint_compact e χ β ρ i j _ _ (isCompact_closedBall (e p) δ) (isCompact_closedBall u δ) hχs' hβs
+  have hψa : ∀ z ∈ tsupport (jointAmplitude e χ β ρ i j), ψ z=1 := by
+    intro z hz
+    have hh := joint_support e χ β ρ i j _ _ Metric.isClosed_closedBall Metric.isClosed_closedBall hχs' hβs hz
+    apply ψ.one_of_mem_closedBall
+    change dist z (e p,u)≤δ
+    rw [Prod.dist_eq]
+    exact max_le (Metric.mem_closedBall.mp hh.1) (Metric.mem_closedBall.mp hh.2)
+  have hψg : ∀ z : X, ψ z=1 → D ((0:C),axis j₀) (regularPhase e ρ) z≠0 := by
+    intro z hz
+    apply hgδ
+    have hs : z ∈ Function.support (ψ : X → ℝ) := by intro he; rw [hz] at he; norm_num at he
+    rw [ψ.support_eq] at hs
+    exact Metric.ball_subset_ball (by linarith : 2*δ≤4*δ) hs
+  have hβb : ∀ v : K, 0≤β v ∧ β v≤1 := fun v => ⟨β.nonneg,β.le_one⟩
+  have hball : ∀ v : K, ‖v-rayCenter e k‖<δ/2 → β v=1 := by
+    intro v hv
+    apply β.one_of_mem_closedBall
+    simpa [Metric.mem_closedBall,dist_eq_norm] using hv.le
+  let Γ := rayCone (shellVector e k) (rayRadius e (δ/2))
+  have hn := near_rapid e χ β ρ i j β.contDiff ρ.contDiff hρ0 hplateau hc (axis j₀) ψ ψ.contDiff hψa hψg
+    (shellVector e k) (rayRadius e (δ/2))
+  have hf := physical_far_rapid e χ i j k (δ/2) (by positivity) β β.continuous hβb hball
+  refine ⟨χ,hχ,hχU,Γ,ray_cone_open _ _,ray_cone_contains _ ((shell_nonzero_iff e k).2 hk) _ (ray_radius_pos e _ (by positivity)),?_⟩
+  have h := rapid_smul ((2*Real.pi : ℂ)⁻¹^3) Γ _ (rapid_add hn hf)
+  intro n
+  obtain ⟨B,hB⟩ := h n
+  refine ⟨B,?_⟩
+  intro q hq
+  rw [physical_shell_split e χ i j q β β.continuous hβb]
+  exact hB q hq
+
+end FHTN19B
+
+namespace FHTN19C
+open MeasureTheory Filter Set Topology FHTN17A FHTN17B FHTN17C FHTN18D FHTN18E FHTN18F FHTN18G FHTN18H
+open FHTNTorusLattice FHTNTorusSmooth FHTN12A FHTN12B FHTN12C FHTN12D FHTN13E FHTN13F FHTN15B FHTN16A FHTN16E FHTN16F FHTN3Wavefront FHTN2Microlocal FHTN4Microlocal
+open scoped BigOperators FourierTransform Matrix.Norms.L2Operator Topology
+set_option maxHeartbeats 50000000
+set_option synthInstance.maxHeartbeats 2000000
+local notation "P" => FHTN17B.P
+local notation "C" => FHTN17B.C
+local notation "K" => FHTN17B.K
+local notation "X" => FHTN17B.X
+
+open FHTN18I FHTN19A
+
+theorem free_torus_supported_off_winding (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (hw : ¬windingRay l p k) (i j : FHTNKernel.S) (U : Set C) (hU : IsOpen U) (hx : e p ∈ U) :
+    SupportedRegular U (coordinateEntry e (freeDistribution θ hθ l hl) i j) (e p) (shellVector e k) := by
+  obtain ⟨a,ha⟩ := FHTN18C.off_winding_component l p k hk hw
+  let u := rayCenter e k
+  let ρ := wideBump u (ray_center_nonzero e k hk)
+  have hρ0 : ρ 0 ≠ 1 := by dsimp [ρ]; rw [wide_bump_zero]; norm_num
+  obtain ⟨δ,hδ,hδu,hg⟩ := mesh_nonstationary_neighborhood l hl e p k hk a ha
+  let β : ContDiffBump u := ⟨δ/2,δ,by linarith,by linarith⟩
+  obtain ⟨ε,hε,hεU⟩ := Metric.isOpen_iff.mp hU (e p) hx
+  obtain ⟨χ,hχ,hχsmall⟩ := cutoff_in_ball (e p) (min δ ε) (lt_min hδ hε)
+  have hχs : Function.support χ.value ⊆ Metric.ball (e p) δ :=
+    hχsmall.trans (Metric.ball_subset_ball (min_le_left _ _))
+  have hχU : Function.support χ.value ⊆ U :=
+    hχsmall.trans ((Metric.ball_subset_ball (min_le_right _ _)).trans hεU)
+  have hβs : Function.support (β : K → ℝ) ⊆ Metric.closedBall u δ := by
+    rw [β.support_eq]
+    exact Metric.ball_subset_closedBall
+  have hχs' := hχs.trans Metric.ball_subset_closedBall
+  have hplateau : ∀ v : K, β v ≠ 0 → ρ v=1 := by
+    intro v hv
+    have hmem : v ∈ Function.support (β : K → ℝ) := hv
+    have hd : ‖v-u‖ ≤ δ := by simpa [Metric.mem_closedBall,dist_eq_norm] using hβs hmem
+    apply wide_bump_eq_one
+    linarith
+  have hs : ∀ z, jointAmplitude e χ β ρ i j z ≠ 0 → ‖z-(e p,u)‖ ≤ δ := by
+    intro z hz
+    have hh := joint_support e χ β ρ i j _ _ Metric.isClosed_closedBall Metric.isClosed_closedBall hχs' hβs (subset_closure hz)
+    rw [← dist_eq_norm,Prod.dist_eq]
+    exact max_le (Metric.mem_closedBall.mp hh.1) (Metric.mem_closedBall.mp hh.2)
+  have hβb : ∀ v : K, 0 ≤ β v ∧ β v ≤ 1 := fun v => ⟨β.nonneg,β.le_one⟩
+  have hball : ∀ v : K, ‖v-rayCenter e k‖ < δ/2 → β v=1 := by
+    intro v hv
+    apply β.one_of_mem_closedBall
+    simpa [Metric.mem_closedBall,dist_eq_norm] using hv.le
+  let Γ := rayCone (shellVector e k) (rayRadius e (δ/2))
+  have hN := local_sampled_rapid θ hθ l hl (axisMode a) (regularPhase e ρ) (regular_phase_smooth e ρ ρ.contDiff hρ0)
+    (jointAmplitude e χ β ρ i j) (joint_amplitude_smooth e χ β ρ i j β.contDiff ρ.contDiff hρ0) (e p,u) δ hδ hs hg
+  have hn : RapidOn Γ (FHTN18A.weightedLattice θ l e (cutoffFourier χ) (physicalCoefficient e i j) (nearWeight β)) := by
+    intro n
+    obtain ⟨B,hB⟩ := hN n
+    refine ⟨B,?_⟩
+    intro q hq
+    have hq' := ray_cone_nonzero (shellVector e k) q (rayRadius e (δ/2)) hq
+    rw [near_series_identity θ hθ l hl e χ β ρ i j β.contDiff ρ.contDiff hρ0 hplateau (e p,u) δ hs q hq']
+    exact hB q hq'
+  have hf := FHTN18A.physical_far_rapid θ hθ l hl e χ i j k (δ/2) (by positivity) β hβb hball
+  refine ⟨χ,hχ,hχU,Γ,ray_cone_open _ _,ray_cone_contains _ ((shell_nonzero_iff e k).2 hk) _ (ray_radius_pos e _ (by positivity)),?_⟩
+  have h := rapid_smul ((l⁻¹^3:ℝ):ℂ) Γ _ (rapid_add hn hf)
+  intro n
+  obtain ⟨B,hB⟩ := h n
+  refine ⟨B,?_⟩
+  intro q hq
+  rw [FHTN18A.physical_split θ hθ l hl e χ i j q β hβb]
+  exact hB q hq
+
+end FHTN19C
+
+
+/-! N19D: free reference wavefront on every prescribed open neighbourhood. -/
+namespace FHTN19D
+open MeasureTheory Filter Set Topology FHTN19A FHTN19B FHTN19C FHTN12A FHTN12B FHTN12C FHTN12D FHTN12H FHTN12G FHTN13E FHTN13F FHTN3Wavefront FHTN2Microlocal FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier
+open scoped FourierTransform Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "K" => FHTN12B.V
+
+theorem continuum_supported_off_shell (U : Set C) (hU : IsOpen U) (e : P ≃L[ℝ] C)
+    (x ξ : C) (hx : x ∈ U) (hξ : ξ ≠ 0) (hoff : ξ ∉ shellCone e) (i j : FHTNKernel.S) :
+    SupportedRegular U (coordinateEntry e freeContinuum i j) x ξ := by
+  obtain ⟨r,hr,hsub⟩ := Metric.isOpen_iff.mp hU x hx
+  obtain ⟨χ,hχ,hs⟩ := cutoff_in_ball x r hr
+  obtain ⟨d,hd,hmem⟩ := separated_cone_contains e ξ hξ ((shell_gap_pos_iff e ξ).2 hoff)
+  exact ⟨χ,hχ,hs.trans hsub,separatedCone e d,separated_cone_open e d,hmem,
+    free_continuum_rapid_separated e χ i j _ _ (separation_constant_one e d)
+      (fun q hq k => separated_shell_quantitative e d hd q hq k)⟩
+
+theorem torus_supported_separated (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : FHTN7.PSpace ≃L[ℝ] E) (χ : Cutoff E) (x ξ : E) (i j : FHTNKernel.S)
+    (hχ : ∀ᶠ y in 𝓝 x, χ.value y = 1) (Γ : Set E) (hΓ : IsOpenCone Γ) (hξ : ξ ∈ Γ)
+    (U : Set E) (hs : Function.support χ.value ⊆ U) (A : ℝ) (hA : 1 ≤ A)
+    (hsep : ∀ q ∈ Γ, ∀ m, ‖q‖ ≤ A*‖q-shellVector e (sampleVector θ l m)‖ ∧
+      sampleK θ l m ≤ A*‖q-shellVector e (sampleVector θ l m)‖) :
+    SupportedRegular U (coordinateEntry e (freeDistribution θ hθ l hl) i j) x ξ := by
+  let φ : SchwartzMap E ℂ := χ.compact.toSchwartzMap χ.smooth
+  let f : SchwartzMap E ℂ := FourierTransform.fourier φ
+  let a : Mode → ℂ := fun m => ((chartFactor e : ℝ):ℂ)*seedProjection (sampleVector θ l m) i j
+  let B : ℝ := (chartFactor e : ℝ)*‖FHTN7Closure.entryCLM i j‖
+  have ha (m : Mode) : ‖a m‖ ≤ B := by
+    have h := (FHTN7Closure.entryCLM i j).le_opNorm (seedProjection (sampleVector θ l m))
+    change ‖seedProjection (sampleVector θ l m) i j‖ ≤ _ at h
+    have hb := seed_projection_bound (sampleVector θ l m)
+    calc
+      ‖a m‖ = (chartFactor e : ℝ)*‖seedProjection (sampleVector θ l m) i j‖ := by simp [a, Complex.norm_real, abs_of_nonneg (NNReal.coe_nonneg _)]
+      _ ≤ B := mul_le_mul_of_nonneg_left (h.trans (by simpa using mul_le_mul_of_nonneg_left hb (norm_nonneg (FHTN7Closure.entryCLM i j)))) (NNReal.coe_nonneg _)
+  have hr := separated_lattice_decay θ hθ l hl (fun m => shellVector e (sampleVector θ l m)) f a B (by dsimp [B]; positivity) ha Γ A hA hsep
+  have he (q : E) : amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ q =
+      ((l⁻¹^3 : ℝ):ℂ)*(∑' m : Mode, f (q-shellVector e (sampleVector θ l m))*a m) := by
+    rw [free_localized_series θ hθ l hl e χ q i j]
+    congr 1
+    apply tsum_congr
+    intro m
+    have hf : (φ : E → ℂ) = χ.value := rfl
+    simp only [a, f, SchwartzMap.fourier_coe, hf, Complex.real_smul]
+    ring
+  refine ⟨χ,hχ,hs,Γ,hΓ,hξ,?_⟩
+  have h := FHTN4Microlocal.rapid_smul ((l⁻¹^3 : ℝ):ℂ) Γ _ hr
+  rw [show amplitude (coordinateEntry e (freeDistribution θ hθ l hl) i j) χ = _ from funext he]
+  exact h
+
+theorem torus_supported_off_shell (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (U : Set C) (hU : IsOpen U) (e : P ≃L[ℝ] C) (x ξ : C) (hx : x ∈ U)
+    (hξ : ξ ≠ 0) (hoff : ξ ∉ shellCone e) (i j : FHTNKernel.S) :
+    SupportedRegular U (coordinateEntry e (freeDistribution θ hθ l hl) i j) x ξ := by
+  obtain ⟨r,hr,hsub⟩ := Metric.isOpen_iff.mp hU x hx
+  obtain ⟨χ,hχ,hs⟩ := cutoff_in_ball x r hr
+  obtain ⟨Γ,hΓ,hmem,A,hA,hsep⟩ := lattice_cone_separation θ l hl e ξ hξ hoff
+  exact torus_supported_separated θ hθ l hl e χ x ξ i j hχ Γ hΓ hmem U (hs.trans hsub) A hA hsep
+
+theorem continuum_supported_off_relation (U : Set C) (hU : IsOpen U) (e : P ≃L[ℝ] C)
+    (x ξ : C) (hx : x ∈ U) (hξ : ξ ≠ 0) (h : (x,ξ) ∉ geometricRelation e) (i j : FHTNKernel.S) :
+    SupportedRegular U (coordinateEntry e freeContinuum i j) x ξ := by
+  by_cases hs : ξ ∈ shellCone e
+  · obtain ⟨p,rfl⟩ := e.surjective x
+    obtain ⟨k,rfl⟩ := hs
+    have hk := (shell_nonzero_iff e k).1 hξ
+    have hn : ¬ ∀ a, phaseGradient p k a = 0 := fun ha => h ((geometric_relation_shell_iff e p k hk).2 ha)
+    push Not at hn
+    obtain ⟨a,ha⟩ := hn
+    exact free_continuum_supported_off_ray e p k hk a ha i j U hU hx
+  · exact continuum_supported_off_shell U hU e x ξ hx hξ hs i j
+
+theorem torus_supported_off_relation (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (U : Set C) (hU : IsOpen U) (e : P ≃L[ℝ] C) (x ξ : C) (hx : x ∈ U)
+    (hξ : ξ ≠ 0) (h : (x,ξ) ∉ torusGeometricRelation l e) (i j : FHTNKernel.S) :
+    SupportedRegular U (coordinateEntry e (freeDistribution θ hθ l hl) i j) x ξ := by
+  by_cases hs : ξ ∈ shellCone e
+  · obtain ⟨p,rfl⟩ := e.surjective x
+    obtain ⟨k,rfl⟩ := hs
+    have hk := (shell_nonzero_iff e k).1 hξ
+    exact free_torus_supported_off_winding θ hθ l hl e p k hk
+      (fun hw => h ((torus_relation_shell_iff l e p k).2 hw)) i j U hU hx
+  · exact torus_supported_off_shell θ hθ l hl U hU e x ξ hx hξ hs i j
+
+theorem continuum_supported_hadamard (U : Set C) (hU : IsOpen U) (e : P ≃L[ℝ] C)
+    (p : C × C) (hx : p.1 ∈ U) :
+    p ∈ SupportedMatrixWavefront U e freeContinuum ↔ p ∈ geometricRelation e := by
+  constructor
+  · rintro ⟨i,j,hij⟩
+    by_contra h
+    exact hij.2 (continuum_supported_off_relation U hU e p.1 p.2 hx hij.1 h i j)
+  · intro h
+    apply matrix_into_supported U e freeContinuum
+    rw [FHTN17D.free_continuum_hadamard]
+    exact h
+
+theorem torus_supported_hadamard (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (U : Set C) (hU : IsOpen U) (e : P ≃L[ℝ] C) (p : C × C) (hx : p.1 ∈ U) :
+    p ∈ SupportedMatrixWavefront U e (freeDistribution θ hθ l hl) ↔ p ∈ torusGeometricRelation l e := by
+  constructor
+  · rintro ⟨i,j,hij⟩
+    by_contra h
+    exact hij.2 (torus_supported_off_relation θ hθ l hl U hU e p.1 p.2 hx hij.1 h i j)
+  · intro h
+    apply matrix_into_supported U e (freeDistribution θ hθ l hl)
+    rw [FHTN18I.free_torus_hadamard]
+    exact h
+
+end FHTN19D
+
+/-! N19E: exact initial and matching strip transfer for the genuine auxiliary
+    and Floquet distributions. The restricted initial equality is unconditional;
+    conversion to the ordinary wavefront needs cutoff localization. -/
+namespace FHTN19E
+open MeasureTheory Filter Set Topology FHTN19A FHTN19D FHTN12A FHTN12B FHTN12C FHTN12D FHTN12E FHTN12G FHTN13E FHTN13F FHTN3Wavefront FHTN2Microlocal FHTLCompletion FHTLSeries FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier
+open scoped FourierTransform Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+theorem pull_support (e : P ≃L[ℝ] C) (S : Set P) (f : SchwartzMap C ℂ)
+    (hf : Function.support (f : C → ℂ) ⊆ e.symm ⁻¹' S) :
+    Function.support (pullTest e f : P → ℂ) ⊆ S := by
+  intro p hp
+  have h : e p ∈ Function.support (f : C → ℂ) := by
+    intro hz
+    apply hp
+    rw [pull_test_apply,hz]
+  have he := hf h
+  change e.symm (e p) ∈ S at he
+  simpa using he
+
+theorem initial_chart_open (e : P ≃L[ℝ] C) (τ : ℝ) : IsOpen (e.symm ⁻¹' InitialStrip τ) :=
+  (initial_strip_open τ).preimage e.symm.continuous
+
+theorem matching_chart_open (e : P ≃L[ℝ] C) (τ : ℝ) : IsOpen (e.symm ⁻¹' MatchingStrip τ) :=
+  (matching_strip_open τ).preimage e.symm.continuous
+
+theorem continuum_initial_agreement (hτ : 0 < τ) (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) :
+    LocalAgreement (e.symm ⁻¹' InitialStrip τ) (coordinateEntry e (auxiliaryContinuum G) i j)
+      (coordinateEntry e freeContinuum i j) := by
+  intro f hf
+  rw [coordinate_entry_apply,coordinate_entry_apply,auxiliary_free_continuum_local G hτ _ (pull_support e _ f hf)]
+
+theorem torus_initial_agreement (hτ : 0 < τ) (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) :
+    LocalAgreement (e.symm ⁻¹' InitialStrip τ) (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j)
+      (coordinateEntry e (freeDistribution θ hθ l hl) i j) := by
+  intro f hf
+  rw [coordinate_entry_apply,coordinate_entry_apply,auxiliary_free_distribution_local G hτ θ hθ l hl _ (pull_support e _ f hf)]
+
+theorem continuum_matching_agreement (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) :
+    LocalAgreement (e.symm ⁻¹' MatchingStrip τ) (coordinateEntry e (auxiliaryContinuum G) i j)
+      (coordinateEntry e (FHTN4Position.referencePosition G) i j) := by
+  intro f hf
+  rw [coordinate_entry_apply,coordinate_entry_apply,auxiliary_reference_continuum_local G _ (pull_support e _ f hf)]
+
+theorem torus_matching_agreement (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) :
+    LocalAgreement (e.symm ⁻¹' MatchingStrip τ) (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j)
+      (coordinateEntry e (FHTN11.reference θ hθ l hl G) i j) := by
+  intro f hf
+  rw [coordinate_entry_apply,coordinate_entry_apply,auxiliary_reference_distribution_local G θ hθ l hl _ (pull_support e _ f hf)]
+
+theorem continuum_initial_supported (hτ : 0 < τ) (e : P ≃L[ℝ] C) (p : C × C)
+    (hx : e.symm p.1 ∈ InitialStrip τ) :
+    p ∈ SupportedMatrixWavefront (e.symm ⁻¹' InitialStrip τ) e (auxiliaryContinuum G) ↔ p ∈ geometricRelation e := by
+  rw [supported_matrix_local _ e _ _ (continuum_initial_agreement G hτ e)]
+  exact continuum_supported_hadamard _ (initial_chart_open e τ) e p hx
+
+theorem torus_initial_supported (hτ : 0 < τ) (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : P ≃L[ℝ] C) (p : C × C) (hx : e.symm p.1 ∈ InitialStrip τ) :
+    p ∈ SupportedMatrixWavefront (e.symm ⁻¹' InitialStrip τ) e (auxiliaryDistribution G θ hθ l hl) ↔ p ∈ torusGeometricRelation l e := by
+  rw [supported_matrix_local _ e _ _ (torus_initial_agreement G hτ θ hθ l hl e)]
+  exact torus_supported_hadamard θ hθ l hl _ (initial_chart_open e τ) e p hx
+
+theorem continuum_initial_geometric_upper (hτ : 0 < τ) (e : P ≃L[ℝ] C) (p : C × C)
+    (hx : e.symm p.1 ∈ InitialStrip τ) (h : p ∈ matrixWavefront e (auxiliaryContinuum G)) : p ∈ geometricRelation e :=
+  (continuum_initial_supported G hτ e p hx).1 (matrix_into_supported _ e _ h)
+
+theorem torus_initial_geometric_upper (hτ : 0 < τ) (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (e : P ≃L[ℝ] C) (p : C × C) (hx : e.symm p.1 ∈ InitialStrip τ)
+    (h : p ∈ matrixWavefront e (auxiliaryDistribution G θ hθ l hl)) : p ∈ torusGeometricRelation l e :=
+  (torus_initial_supported G hτ θ hθ l hl e p hx).1 (matrix_into_supported _ e _ h)
+
+theorem continuum_matching_supported (e : P ≃L[ℝ] C) :
+    SupportedMatrixWavefront (e.symm ⁻¹' MatchingStrip τ) e (auxiliaryContinuum G) =
+    SupportedMatrixWavefront (e.symm ⁻¹' MatchingStrip τ) e (FHTN4Position.referencePosition G) :=
+  supported_matrix_local _ e _ _ (continuum_matching_agreement G e)
+
+theorem torus_matching_supported (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l) (e : P ≃L[ℝ] C) :
+    SupportedMatrixWavefront (e.symm ⁻¹' MatchingStrip τ) e (auxiliaryDistribution G θ hθ l hl) =
+    SupportedMatrixWavefront (e.symm ⁻¹' MatchingStrip τ) e (FHTN11.reference θ hθ l hl G) :=
+  supported_matrix_local _ e _ _ (torus_matching_agreement G θ hθ l hl e)
+
+end FHTN19E
+
+
+/-! N19F: local adiabatic propagation on arbitrary compact time intervals.
+    The periodic endpoint hypothesis is removed by keeping distinct frames
+    at the two ends of the interval. No propagation axiom is used. -/
+namespace FHTN19F
+open MeasureTheory Filter Set Topology FHTLSeries FHTLFinite FHTLSymbol FHTLConcretePhase FHTLConcreteMonodromy
+open FHTLFrame (frame frameNumerator transformed)
+open FHTDiracFlow (generator generator_skew)
+open scoped Topology Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 24000000
+set_option synthInstance.maxHeartbeats 800000
+
+theorem interval_primitive (ω : ℝ → ℝ) (a b : ℝ) (hab : a ≤ b) (hω : ContinuousOn ω (Icc a b)) :
+    ∃ θ : ℝ → ℝ, θ a=0 ∧ θ b=(∫ t in a..b,ω t) ∧ ∀ t∈Icc a b, HasDerivAt θ (ω t) t := by
+  let clamp := fun t : ℝ => max a (min t b)
+  have hc : Continuous clamp := continuous_const.max (continuous_id.min continuous_const)
+  have hm : MapsTo clamp univ (Icc a b) := by
+    intro t _
+    exact ⟨le_max_left _ _,max_le hab (min_le_right _ _)⟩
+  have hfix (t : ℝ) (ht : t∈Icc a b) : clamp t=t := by dsimp [clamp]; rw [min_eq_left ht.2,max_eq_right ht.1]
+  let f := fun t => ω (clamp t)
+  have hf : Continuous f := continuousOn_univ.mp (hω.comp hc.continuousOn hm)
+  let θ := fun t : ℝ => ∫ u in a..t,f u
+  refine ⟨θ,by simp [θ],?_,?_⟩
+  · apply intervalIntegral.integral_congr
+    intro t ht
+    rw [uIcc_of_le hab] at ht
+    exact congrArg ω (hfix t ht)
+  · intro t ht
+    have h := intervalIntegral.integral_hasDerivAt_right (hf.intervalIntegrable a t)
+      hf.aestronglyMeasurable.stronglyMeasurableAtFilter hf.continuousAt
+    simpa only [f,hfix t ht] using h
+
+theorem left_unitary_norm (E W : Mat) (hu : star W*W=1) (hur : W*star W=1) : ‖W*E‖=‖E‖ := by
+  have h := FHTLFrame.right_unitary_norm (star E) (star W) (by simpa only [star_star] using hur) (by simpa only [star_star] using hu)
+  simpa only [← star_mul, norm_star] using h
+
+theorem endpoint_unitary_norm (E L R : Mat) (hL : star L*L=1) (hL' : L*star L=1)
+    (hR : star R*R=1) (hR' : R*star R=1) : ‖L*E*star R‖=‖E‖ := by
+  rw [FHTLFrame.right_unitary_norm _ _ (by simpa only [star_star] using hR') (by simpa only [star_star] using hR),left_unitary_norm E L hL hL']
+
+theorem return_two_frames (U V D L R : Mat) (hL : star L*L=1) (hL' : L*star L=1)
+    (hR : star R*R=1) (hR' : R*star R=1) (hV : V=star L*U*R) :
+    ‖U-L*D*star R‖=‖V-D‖ := by
+  have he : L*(V-D)*star R=U-L*D*star R := by
+    rw [hV]
+    calc
+      _=(L*star L)*U*(R*star R)-L*D*star R := by noncomm_ring
+      _=_ := by rw [hL',hR',one_mul,mul_one]
+  rw [← he,endpoint_unitary_norm _ _ _ hL hL' hR hR']
+
+theorem interval_assembly (M : ℝ → ℝ) (T k C a b : ℝ) (N : ℕ) (hab : a ≤ b)
+    (F : FHTKClosure.FlowCertificate M T) (W dW E : ℝ → Mat) (ω θ : ℝ → ℝ)
+    (hW : ∀ t∈Icc a b, HasDerivAt W (dW t) t)
+    (hu : ∀ t∈Icc a b, star (W t)*W t=1)
+    (hur : ∀ t∈Icc a b, W t*star (W t)=1)
+    (hd : ∀ t∈Icc a b, star (dW t)*W t+star (W t)*dW t=0)
+    (hω : ContinuousOn ω (Icc a b)) (hE : ContinuousOn E (Icc a b))
+    (hsplit : ∀ t∈Icc a b, FHTLFrame.transformed (W t) (dW t) (FHTDiracFlow.generator k (M t))=FHTDiracFlow.generator (ω t) 0+E t)
+    (hθ : ∀ t∈Icc a b, HasDerivAt θ (ω t) t) (hθ0 : θ a=0)
+    (hθT : θ b=∫ t in a..b, ω t)
+    (hb : ∀ t∈Icc a b, ‖E t‖≤ C*(k⁻¹)^N) :
+    ‖F.U k b a-W b*FHTLPeriod.diagonal (∫ t in a..b, ω t)*star (W a)‖≤ C*(k⁻¹)^N*(b-a) := by
+  let A : ℝ → Mat := fun t => FHTDiracFlow.generator (ω t) 0
+  let B : ℝ → Mat := fun t => A t+E t
+  let U : ℝ → Mat := fun t => FHTLPeriod.diagonal (θ t)
+  let V : ℝ → Mat := fun t => star (W t)*F.U k t a*W a
+  have hA : ContinuousOn A (Icc a b) := by
+    have hlin : ∀ x : ℝ, FHTDiracFlow.generator x 0=x • FHTDiracFlow.generator 1 0 := by
+      intro x
+      apply Matrix.ext
+      intro i j
+      fin_cases i <;> fin_cases j <;> apply Complex.ext <;> simp [FHTDiracFlow.generator,FHTProjector.mono,Matrix.smul_apply]
+    change ContinuousOn (fun t => FHTDiracFlow.generator (ω t) 0) _
+    rw [show (fun t => FHTDiracFlow.generator (ω t) 0) = (fun t => ω t • FHTDiracFlow.generator 1 0) from funext (fun t => hlin (ω t))]
+    exact hω.smul continuousOn_const
+  have hB : ContinuousOn B (Icc a b) := hA.add hE
+  have hU (t : ℝ) (ht : t∈Icc a b) : HasDerivAt U (A t*U t) t := FHTLPeriod.diagonal_derivative θ (ω t) t (hθ t ht)
+  have hV (t : ℝ) (ht : t∈Icc a b) : HasDerivAt V (B t*V t) t := by
+    have h := FHTLFrame.transformed_flow_derivative W (fun u => F.U k u a) (FHTDiracFlow.generator k (M t)) (dW t) (W a) t (hW t ht) (F.ode k t a) (hur t ht) (hd t ht)
+    rw [hsplit t ht] at h
+    exact h
+  have hv (t : ℝ) (ht : t∈Icc a b) : star (V t)*V t=1 := by
+    dsimp [V]
+    simp only [star_mul,star_star]
+    calc
+      _ = star (W a)*star (F.U k t a)*(W t*star (W t))*F.U k t a*W a := by noncomm_ring
+      _ = star (W a)*(star (F.U k t a)*F.U k t a)*W a := by rw [hur t ht,mul_one]; noncomm_ring
+      _ = 1 := by rw [F.unitary k t a,mul_one,hu a ⟨le_rfl,hab⟩]
+  have hinit : U a=V a := by
+    dsimp [U,V]
+    rw [hθ0,FHTLPeriod.diagonal_initial,F.initial,mul_one,hu a ⟨le_rfl,hab⟩]
+  have hcmp := FHTLFrame.local_unitary_comparison A B U V a b (C*(k⁻¹)^N) hab hA hB hU hV
+    (fun t _ => FHTDiracFlow.generator_skew _ _) (fun t _ => (FHTLPeriod.diagonal_unitary (θ t)).1)
+    (fun t _ => (FHTLPeriod.diagonal_unitary (θ t)).2) hv hinit (fun t ht => by simpa [B] using hb t ht)
+  have hout := return_two_frames (F.U k b a) (V b) (U b) (W b) (W a)
+    (hu b ⟨hab,le_rfl⟩) (hur b ⟨hab,le_rfl⟩) (hu a ⟨le_rfl,hab⟩) (hur a ⟨le_rfl,hab⟩) rfl
+  rw [hout]
+  simpa only [U,hθT] using hcmp
+
+def frameProp (M : ℝ → ℝ) (n : ℕ) (k t s : ℝ) : Mat :=
+  frameTime M n k⁻¹ t * FHTLPeriod.diagonal (∫ u in s..t, omega M n k u) * star (frameTime M n k⁻¹ s)
+
+theorem diagonal_neg_star (θ : ℝ) : FHTLPeriod.diagonal (-θ) = star (FHTLPeriod.diagonal θ) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [FHTLPeriod.diagonal,FHTProjector.mono,Matrix.star_apply,Real.cos_neg,Real.sin_neg]
+
+theorem frame_prop_adjoint (M : ℝ → ℝ) (n : ℕ) (k t s : ℝ) :
+    star (frameProp M n k t s)=frameProp M n k s t := by
+  unfold frameProp
+  rw [show (∫ u in t..s, omega M n k u) = -(∫ u in s..t, omega M n k u) from intervalIntegral.integral_symm,diagonal_neg_star]
+  simp only [star_mul,star_star,mul_assoc]
+
+theorem frame_prop_unitary (M : ℝ → ℝ) (n : ℕ) (k t s : ℝ)
+    (ht : star (frameTime M n k⁻¹ t)*frameTime M n k⁻¹ t=1)
+    (hs : frameTime M n k⁻¹ s*star (frameTime M n k⁻¹ s)=1) :
+    star (frameProp M n k t s)*frameProp M n k t s=1 := by
+  let W := frameTime M n k⁻¹
+  let D := FHTLPeriod.diagonal (∫ u in s..t, omega M n k u)
+  have hD : star D*D=1 := (FHTLPeriod.diagonal_unitary _).1
+  change star (W t*D*star (W s))*(W t*D*star (W s))=1
+  simp only [star_mul,star_star]
+  calc
+    _ = W s*star D*(star (W t)*W t)*D*star (W s) := by noncomm_ring
+    _ = W s*(star D*D)*star (W s) := by rw [ht,mul_one]; noncomm_ring
+    _ = 1 := by rw [hD,mul_one,hs]
+
+theorem concrete_interval_propagator (M : ℝ → ℝ) (hM : Smooth M) (T a b : ℝ) (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K, ∀ s ∈ Icc a b, ∀ t ∈ Icc a b, s ≤ t →
+      ‖F.U k t s-frameProp M n k t s‖≤ C*(k⁻¹)^(n+2)*(t-s) := by
+  obtain ⟨ε,hε,hε1,hchart⟩ := uniform_longitudinal M hM (n+2) a b
+  obtain ⟨δ,hδ,hδ1,_,hres⟩ := concrete_symbol_bound M hM (n+2) a b
+  obtain ⟨C,hC,hbound⟩ := hres 0 0
+  let K := max 1 (max ε⁻¹ δ⁻¹)
+  refine ⟨K,C,le_max_left _ _,hC,?_⟩
+  intro k hk s hs t ht hst
+  have hk1 : 1≤ k := (le_max_left (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le
+  have hk0 : 0<k := by linarith
+  have hke : ε⁻¹≤ k := (le_max_left ε⁻¹ δ⁻¹).trans ((le_max_right (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le)
+  have hkd : δ⁻¹≤ k := (le_max_right ε⁻¹ δ⁻¹).trans ((le_max_right (1:ℝ) (max ε⁻¹ δ⁻¹)).trans hk.le)
+  have hz : k⁻¹≤ ε := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hk0).2
+    have h := mul_le_mul_of_nonneg_left hke hε.le
+    rw [mul_inv_cancel₀ (ne_of_gt hε)] at h
+    nlinarith
+  have hdom (u : ℝ) (hu : u∈Icc s t) : (k⁻¹,u)∈phaseDomain M n := by
+    have h := hchart k⁻¹ ⟨(inv_pos.mpr hk0).le,hz⟩ u ⟨hs.1.trans hu.1,hu.2.trans ht.2⟩
+    change 0<sz M (n+2) k⁻¹ u
+    linarith
+  let W := frameTime M n k⁻¹
+  let dW := frameTimeRate M n k⁻¹
+  let ω := omega M n k
+  let E := offdiag M n k
+  have hωc : ContinuousOn ω (Icc s t) := continuousOn_const.add (continuousOn_const.mul
+    ((correction_smooth M hM n).continuousOn.comp (continuous_const.prodMk continuous_id).continuousOn hdom))
+  have hWc : ContinuousOn W (Icc s t) := (joint_frame_smooth M hM n).continuousOn.comp (continuous_const.prodMk continuous_id).continuousOn hdom
+  have hdWc : ContinuousOn dW (Icc s t) := (partial_smooth _ (0,1) _ (phaseDomain_open M hM n) (joint_frame_smooth M hM n)).continuousOn.comp (continuous_const.prodMk continuous_id).continuousOn hdom
+  have hlin (x : ℝ) : generator x 0=x • generator 1 0 := by
+    rw [FHTDiracFlow.generator_linear]; simp
+  have hA : ContinuousOn (fun t => generator (ω t) 0) (Icc s t) := by
+    rw [show (fun t => generator (ω t) 0) = (fun t => ω t • generator 1 0) from funext (fun t => hlin (ω t))]
+    exact hωc.smul continuousOn_const
+  have hEc : ContinuousOn E (Icc s t) := by
+    unfold E offdiag transformed
+    exact (((hWc.star.mul (FHTDiracFlow.generator_continuous k M hM.continuous).continuousOn).mul hWc).sub (hWc.star.mul hdWc)).sub hA
+  have hunit (u : ℝ) (hu : u∈Icc s t) := frame_local_unitary M hM n k⁻¹ u (hdom u hu)
+  obtain ⟨θ,hθs,hθt,hθ⟩ := interval_primitive ω s t hst hωc
+  have hcmp := interval_assembly M T k C s t (n+2) hst F W dW E ω θ
+    (fun u hu => frame_time_derivative M hM n k⁻¹ u (hdom u hu))
+    (fun u hu => (hunit u hu).1) (fun u hu => (hunit u hu).2.1) (fun u hu => (hunit u hu).2.2)
+    hωc hEc (fun u _ => by dsimp [E,offdiag]; abel) hθ hθs hθt
+    (fun u hu => by rw [show E u=offdiag M n k u from rfl,concrete_offdiag_bound M hM n k u (ne_of_gt hk0) (hdom u hu)]; simpa only [repeatDeriv,Nat.add_zero] using hbound k u hkd ⟨hs.1.trans hu.1,hu.2.trans ht.2⟩)
+  exact hcmp
+
+theorem concrete_interval_two_sided (M : ℝ → ℝ) (hM : Smooth M) (T a b : ℝ)
+    (F : FHTKClosure.FlowCertificate M T) (n : ℕ) :
+    ∃ K C : ℝ, 1 ≤ K ∧ 0 ≤ C ∧ ∀ k>K, ∀ s ∈ Icc a b, ∀ t ∈ Icc a b,
+      ‖F.U k t s-frameProp M n k t s‖≤ C*(k⁻¹)^(n+2)*|t-s| := by
+  obtain ⟨K,C,hK,hC,h⟩ := concrete_interval_propagator M hM T a b F n
+  refine ⟨K,C,hK,hC,?_⟩
+  intro k hk s hs t ht
+  by_cases hst : s ≤ t
+  · rw [abs_of_nonneg (sub_nonneg.mpr hst)]
+    exact h k hk s hs t ht hst
+  · have hts : t ≤ s := le_of_not_ge hst
+    have hh := h k hk t ht s hs hts
+    have he : ‖F.U k t s-frameProp M n k t s‖=‖F.U k s t-frameProp M n k s t‖ := by
+      rw [← norm_star (F.U k s t-frameProp M n k s t),star_sub,F.adjoint,frame_prop_adjoint]
+    rw [he,abs_of_nonpos (sub_nonpos.mpr hts),neg_sub]
+    exact hh
+
+end FHTN19F
+
+
+/-! N19G: quantitative cone refinement, adapted from EBP AX91.
+    Independent of the spectral measure and of the underlying equation. -/
+namespace FHTN19G
+open Set Topology
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 4000000
+
+def narrowCone (k : C) (r : ℝ) : Set C := {q | ∃ t : ℝ, 0 < t ∧ t⁻¹ • q ∈ Metric.ball k r}
+
+theorem narrow_open (k : C) (r : ℝ) : IsOpen (narrowCone k r) := by
+  have he : narrowCone k r = ⋃ t : {t : ℝ // 0 < t},
+      (fun q : C => (t : ℝ)⁻¹ • q) ⁻¹' Metric.ball k r := by
+    ext q
+    constructor
+    · rintro ⟨t,ht,hq⟩
+      exact Set.mem_iUnion.mpr ⟨⟨t,ht⟩,hq⟩
+    · intro hq
+      obtain ⟨t,ht⟩ := Set.mem_iUnion.mp hq
+      exact ⟨t,t.property,ht⟩
+  rw [he]
+  apply isOpen_iUnion
+  intro t
+  have hc : Continuous (fun q : C => (t : ℝ)⁻¹ • q) :=
+    (continuous_id : Continuous (fun q : C => q)).const_smul ((t : ℝ)⁻¹)
+  exact Metric.isOpen_ball.preimage hc
+
+theorem narrow_center (k : C) (r : ℝ) (hr : 0<r) : k∈narrowCone k r := by
+  refine ⟨1,by norm_num,?_⟩
+  simpa using (Metric.mem_ball_self hr : k ∈ Metric.ball k r)
+
+theorem narrow_scale (k q : C) (r s : ℝ) (hs : 0<s)
+    (hq : q∈narrowCone k r) : s • q∈narrowCone k r := by
+  obtain ⟨t,ht,h⟩ := hq
+  refine ⟨s*t,mul_pos hs ht,?_⟩
+  rw [smul_smul,show (s*t)⁻¹*s=t⁻¹ by field_simp]
+  exact h
+
+theorem narrow_subset (S : Set C) (k : C) (r : ℝ)
+    (hb : Metric.ball k r ⊆ S)
+    (hs : ∀ q∈S, ∀ t : ℝ, 0<t → t • q∈S) : narrowCone k r ⊆ S := by
+  rintro q ⟨t,ht,hq⟩
+  have h := hs _ (hb hq) t ht
+  rwa [smul_smul,mul_inv_cancel₀ (ne_of_gt ht),one_smul] at h
+
+theorem narrow_separation (S : Set C) (k : C) (r : ℝ)
+    (hr : 0<r) (hb : Metric.ball k r ⊆ S)
+    (hs : ∀ q∈S, ∀ t : ℝ, 0<t → t • q∈S) :
+    ∃ c : ℝ, 0<c ∧ c≤1 ∧ ∀ q∈narrowCone k (r/2), ∀ v∉S,
+      c*(‖q‖+‖v‖)≤‖v-q‖ := by
+  let K : ℝ := ‖k‖+r/2
+  let c : ℝ := r/(4*K+r)
+  have hK : 0<K := by unfold K; positivity
+  have hd : 0<4*K+r := by positivity
+  have hc : 0<c := div_pos hr hd
+  refine ⟨c,hc,?_,?_⟩
+  · dsimp [c]; apply (div_le_iff₀ hd).2; linarith
+  intro q hq v hv
+  obtain ⟨t,ht,hq⟩ := hq
+  have hnv : t⁻¹ • v ∉ Metric.ball k r := by
+    intro h
+    have h' := hs _ (hb h) t ht
+    rw [smul_smul,mul_inv_cancel₀ (ne_of_gt ht),one_smul] at h'
+    exact hv h'
+  have hq' : ‖t⁻¹ • q-k‖<r/2 := by simpa only [Metric.mem_ball,dist_eq_norm] using hq
+  have hv' : r≤‖t⁻¹ • v-k‖ := by
+    apply le_of_not_gt
+    intro h
+    exact hnv (by simpa only [Metric.mem_ball,dist_eq_norm] using h)
+  have htri := norm_add_le (t⁻¹ • (v-q)) (t⁻¹ • q-k)
+  rw [smul_sub,show (t⁻¹ • v-t⁻¹ • q)+(t⁻¹ • q-k)=t⁻¹ • v-k by abel] at htri
+  have htri' : ‖t⁻¹ • v-k‖ ≤ t⁻¹*‖v-q‖+‖t⁻¹ • q-k‖ := by
+    calc
+      _ ≤ ‖t⁻¹ • (v-q)‖+‖t⁻¹ • q-k‖ := by
+        rw [smul_sub]; exact htri
+      _ = _ := by rw [norm_smul,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr ht)]
+  have hdist : r/2 ≤ t⁻¹*‖v-q‖ := by linarith
+  have hqnorm := norm_add_le (t⁻¹ • q-k) k
+  rw [sub_add_cancel,norm_smul,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr ht)] at hqnorm
+  have hqK : t⁻¹*‖q‖≤K := by dsimp [K]; linarith
+  have htq : ‖q‖≤t*K := by
+    have h := mul_le_mul_of_nonneg_left hqK ht.le
+    rw [← mul_assoc,mul_inv_cancel₀ (ne_of_gt ht),one_mul] at h
+    exact h
+  have htd : t*(r/2)≤‖v-q‖ := by
+    have h := mul_le_mul_of_nonneg_left hdist ht.le
+    rw [← mul_assoc,mul_inv_cancel₀ (ne_of_gt ht),one_mul] at h
+    exact h
+  have hvnorm := norm_add_le (v-q) q
+  rw [sub_add_cancel] at hvnorm
+  have h1 := mul_le_mul_of_nonneg_left htq (show 0≤2*r by positivity)
+  have h2 := mul_le_mul_of_nonneg_left htd (show 0≤4*K by positivity)
+  have h3 := mul_le_mul_of_nonneg_left hvnorm hr.le
+  dsimp [c]
+  rw [div_mul_eq_mul_div]
+  apply (div_le_iff₀ hd).2
+  nlinarith
+
+end FHTN19G
+
+
+#print axioms FHTN19A.local_agreement_refl
+#print axioms FHTN19A.local_agreement_symm
+#print axioms FHTN19A.local_agreement_trans
+#print axioms FHTN19A.local_agreement_restrict
+#print axioms FHTN19A.localized_support
+#print axioms FHTN19A.local_amplitude
+#print axioms FHTN19A.supported_regular_forget
+#print axioms FHTN19A.supported_regular_mono
+#print axioms FHTN19A.supported_regular_base
+#print axioms FHTN19A.supported_regular_univ
+#print axioms FHTN19A.supported_regular_local_iff
+#print axioms FHTN19A.supported_wavefront_local
+#print axioms FHTN19A.wavefront_into_supported
+#print axioms FHTN19A.supported_wavefront_antitone
+#print axioms FHTN19A.supported_wavefront_univ
+#print axioms FHTN19A.supported_regular_smooth_transfer
+#print axioms FHTN19A.supported_wavefront_smooth_transfer
+#print axioms FHTN19A.matrix_into_supported
+#print axioms FHTN19A.supported_matrix_local
+#print axioms FHTN19A.supported_matrix_univ
+#print axioms FHTN19B.free_continuum_supported_off_ray
+#print axioms FHTN19C.free_torus_supported_off_winding
+#print axioms FHTN19D.continuum_supported_off_shell
+#print axioms FHTN19D.torus_supported_separated
+#print axioms FHTN19D.torus_supported_off_shell
+#print axioms FHTN19D.continuum_supported_off_relation
+#print axioms FHTN19D.torus_supported_off_relation
+#print axioms FHTN19D.continuum_supported_hadamard
+#print axioms FHTN19D.torus_supported_hadamard
+#print axioms FHTN19E.pull_support
+#print axioms FHTN19E.initial_chart_open
+#print axioms FHTN19E.matching_chart_open
+#print axioms FHTN19E.continuum_initial_agreement
+#print axioms FHTN19E.torus_initial_agreement
+#print axioms FHTN19E.continuum_matching_agreement
+#print axioms FHTN19E.torus_matching_agreement
+#print axioms FHTN19E.continuum_initial_supported
+#print axioms FHTN19E.torus_initial_supported
+#print axioms FHTN19E.continuum_initial_geometric_upper
+#print axioms FHTN19E.torus_initial_geometric_upper
+#print axioms FHTN19E.continuum_matching_supported
+#print axioms FHTN19E.torus_matching_supported
+#print axioms FHTN19F.interval_primitive
+#print axioms FHTN19F.left_unitary_norm
+#print axioms FHTN19F.endpoint_unitary_norm
+#print axioms FHTN19F.return_two_frames
+#print axioms FHTN19F.interval_assembly
+#print axioms FHTN19F.diagonal_neg_star
+#print axioms FHTN19F.frame_prop_adjoint
+#print axioms FHTN19F.frame_prop_unitary
+#print axioms FHTN19F.concrete_interval_propagator
+#print axioms FHTN19F.concrete_interval_two_sided
+#print axioms FHTN19G.narrow_open
+#print axioms FHTN19G.narrow_center
+#print axioms FHTN19G.narrow_scale
+#print axioms FHTN19G.narrow_subset
+#print axioms FHTN19G.narrow_separation
