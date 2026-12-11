@@ -33745,6 +33745,7 @@ theorem move_line_derivative (v : X) (z : ℝ × X) (t : ℝ) :
   rw [he]
   simpa using ((hasDerivAt_id t).smul_const (z.1 • ((0:ℝ),v))).const_add z
 
+omit [CompleteSpace E] in
 theorem line_average_derivative (v : X) (F : ℝ × X → E) (hF : SmoothFn F) (z : ℝ × X) (t : ℝ) :
     HasDerivAt (fun s : ℝ => F (move v s z)) (z.1 • D ((0:ℝ),v) F (move v t z)) t := by
   have h := (hF.differentiable (by simp) (move v t z)).hasFDerivAt.comp_hasDerivAt t (move_line_derivative v z t)
@@ -33871,14 +33872,17 @@ theorem complex_den_smooth (g : Y → ℂ) (ψ : Y → ℝ) (hg : SmoothFn g) (h
 theorem complex_inverse_smooth (g : Y → ℂ) (ψ : Y → ℝ) (hg : SmoothFn g) (hψ : SmoothFn ψ)
     (h : ∀ z, ψ z=1 → g z ≠ 0) : SmoothFn (complexInverse g ψ) := by
   have hc : SmoothFn (fun z => (starRingEnd ℂ) (g z)) := Complex.conjCLE.contDiff.comp hg
-  have hd : SmoothFn (fun z => (complexDen g ψ z:ℂ)) :=
-    Complex.ofRealCLM.contDiff.comp (complex_den_smooth g ψ hg hψ)
-  have hne : ∀ z : Y, (complexDen g ψ z : ℂ) ≠ 0 := fun z => by
-    exact_mod_cast (ne_of_gt (complex_den_pos g ψ h z))
-  change ContDiff ℝ Order (fun z : Y => (starRingEnd ℂ) (g z) / (complexDen g ψ z : ℂ))
-  exact ContDiff.div (f := fun z : Y => (starRingEnd ℂ) (g z))
-    (g := fun z : Y => (complexDen g ψ z : ℂ)) hc hd hne
+  have hd : SmoothFn (fun z : Y => (1 : ℝ) / complexDen g ψ z) :=
+    contDiff_const.div (complex_den_smooth g ψ hg hψ)
+      (fun z => ne_of_gt (complex_den_pos g ψ h z))
+  have hdc : SmoothFn (fun z : Y => ((1 / complexDen g ψ z : ℝ) : ℂ)) :=
+    Complex.ofRealCLM.contDiff.comp hd
+  have hm := hc.mul hdc
+  convert hm using 1
+  funext z
+  simp [complexInverse, Complex.ofReal_div, div_eq_mul_inv]
 
+omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
 theorem complex_inverse_exact (g : Y → ℂ) (ψ : Y → ℝ) (h : ∀ z, ψ z=1 → g z ≠ 0) (z : Y) (hz : ψ z=1) :
     complexInverse g ψ z*g z=1 := by
   have hd : (complexDen g ψ z:ℂ) ≠ 0 := by exact_mod_cast (ne_of_gt (complex_den_pos g ψ h z))
