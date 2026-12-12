@@ -37321,7 +37321,7 @@ theorem annihilation_rapid (m : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
       calc
         _ = (c^(n+m)*(‖q‖^n*‖q‖^m))*‖amplitude u χ q‖ := by ring
         _ ≤ B*(2^m*‖q‖^m) := hh''
-        _ = _ := by field_simp <;> ring
+        _ = _ := by field_simp
     have h4 : ‖q‖^n*‖amplitude u χ q‖ ≤ B*2^m/c^(n+m) := by
       by_contra! hn
       exact (not_lt_of_ge h3) (mul_lt_mul_of_pos_left hn hpos)
@@ -37482,3 +37482,704 @@ end FHTN20B
 #print axioms FHTN20B.torus_auxiliary_antidiagonal
 #print axioms FHTN20B.torus_reference_antidiagonal
 #print axioms FHTN20B.torus_chosen_antidiagonal
+
+/-! N20C. Conic elliptic regularity for the actual weak Dirac equations.
+The fixed distribution order of N20B is bootstrapped using the invertible
+first-order principal symbol. Both spacetime arguments are treated by the
+same left/right multiplication calculus. This proves characteristic support,
+not yet the energy sign or propagation along the characteristic set. -/
+namespace FHTN20C
+open MeasureTheory Filter Set Topology FHTN3Wavefront FHTN2Microlocal FHTN12A FHTN19L FHTN19N FHTN20B
+open FHTN7Dirac FHTN8Dirac FHTLCompletion FHTLSeries FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier FHTN12E FHTN12G
+open scoped Matrix.Norms.L2Operator BigOperators FourierTransform ENNReal
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "M4" => FHTN7.Matrix4
+local notation "WType" => TemperedDistribution P M4
+local notation "S" => FHTNKernel.S
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+
+local instance : (volume : Measure P).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure FHTNSpacetime.Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure FHTNSpacetime.Event) (volume : Measure FHTNSpacetime.Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure P).HasTemperateGrowth := Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+-- The Fourier amplitude of the matrix distribution before taking entries.
+def matAmp (e : P ≃L[ℝ] C) (W : WType) (χ : Cutoff C) (q : C) : M4 :=
+  W (pullTest e (localizedTest χ q))
+
+theorem mat_amp_entry (e : P ≃L[ℝ] C) (W : WType) (χ : Cutoff C) (q : C) (i j : S) :
+    matAmp e W χ q i j = amplitude (coordinateEntry e W i j) χ q := rfl
+
+theorem mat_amp_entry_bound (e : P ≃L[ℝ] C) (W : WType) (χ : Cutoff C) (q : C) (i j : S) :
+    ‖amplitude (coordinateEntry e W i j) χ q‖ ≤ ‖FHTN7Closure.entryCLM i j‖ * ‖matAmp e W χ q‖ :=
+  (FHTN7Closure.entryCLM i j).le_opNorm _
+
+theorem matrix_order (e : P ≃L[ℝ] C) (W : WType) (m : ℕ)
+    (h : ∀ i j, UniformOrder m (coordinateEntry e W i j)) (χ : Cutoff C) :
+    ∃ B : ℝ, 0≤B ∧ ∀ q : C, ‖matAmp e W χ q‖ ≤ B*(1+‖q‖)^m := by
+  classical
+  have hB0 : ∀ i j : S, ∃ B : ℝ, 0≤B ∧ ∀ q : C, ‖matAmp e W χ q i j‖ ≤ B*(1+‖q‖)^m := by
+    intro i j
+    simpa only [mat_amp_entry] using h i j χ
+  choose B hB hb using hB0
+  refine ⟨∑ i : S, ∑ j : S, B i j * ‖FHTNTorusCriterion.unit4 i j‖, ?_, ?_⟩
+  · exact Finset.sum_nonneg (fun i _ => Finset.sum_nonneg (fun j _ => mul_nonneg (hB i j) (norm_nonneg _)))
+  · intro q
+    calc
+      _ ≤ ∑ i : S, ∑ j : S, ‖matAmp e W χ q i j‖ * ‖FHTNTorusCriterion.unit4 i j‖ := FHTNTorusCriterion.mat4_bound _
+      _ ≤ ∑ i : S, ∑ j : S, (B i j*(1+‖q‖)^m)*‖FHTNTorusCriterion.unit4 i j‖ := by
+        exact Finset.sum_le_sum (fun i _ => Finset.sum_le_sum (fun j _ => mul_le_mul_of_nonneg_right (hb i j q) (norm_nonneg _)))
+      _ = _ := by simp only [Finset.sum_mul]; apply Finset.sum_congr rfl; intro i _; apply Finset.sum_congr rfl; intro j _; ring
+
+-- b=false is the left equation, b=true is the right equation.
+def timeDir (b : Bool) : P := if b then rightTime else leftTime
+def spaceDir (b : Bool) (j : Fin 3) : P := if b then rightSpace j else FHTN4Position.direction j
+def act (b : Bool) (A X : M4) : M4 := if b then X*A else A*X
+def massSign (b : Bool) : ℂ := if b then Complex.I else -Complex.I
+
+theorem act_one (b : Bool) (X : M4) : act b 1 X = X := by cases b <;> simp [act]
+theorem act_add (b : Bool) (A B X : M4) : act b (A+B) X = act b A X+act b B X := by cases b <;> simp [act,mul_add,add_mul]
+theorem act_add_arg (b : Bool) (A X Y : M4) : act b A (X+Y)=act b A X+act b A Y := by cases b <;> simp [act,mul_add,add_mul]
+theorem act_smul (b : Bool) (c : ℂ) (A X : M4) : act b (c • A) X=c • act b A X := by cases b <;> simp [act,smul_mul_assoc,mul_smul_comm]
+theorem act_smul_arg (b : Bool) (c : ℂ) (A X : M4) : act b A (c • X)=c • act b A X := by cases b <;> simp [act,smul_mul_assoc,mul_smul_comm]
+theorem act_norm (b : Bool) (A X : M4) : ‖act b A X‖≤‖A‖*‖X‖ := by
+  cases b
+  · exact norm_mul_le _ _
+  · change ‖X*A‖≤‖A‖*‖X‖
+    rw [mul_comm ‖A‖ ‖X‖]
+    exact norm_mul_le _ _
+theorem mass_sign_norm (b : Bool) : ‖massSign b‖=1 := by cases b <;> simp [massSign]
+
+def read (e : P ≃L[ℝ] C) (v : P) (q : C) : ℝ := -(2*Real.pi*inner ℝ (e v) q)
+
+theorem read_continuous (e : P ≃L[ℝ] C) (v : P) : Continuous (read e v) := by
+  unfold read
+  exact (continuous_const.mul (FHTN12D.covectorEval e v).continuous).neg
+
+theorem read_scale (e : P ≃L[ℝ] C) (v : P) (q : C) (r : ℝ) : read e v (r • q)=r*read e v q := by
+  simp only [read,inner_smul_right]; ring
+
+theorem read_bound (e : P ≃L[ℝ] C) (v : P) (q : C) : |read e v q|≤(2*Real.pi*‖e v‖)*‖q‖ := by
+  unfold read
+  rw [abs_neg,abs_mul,abs_of_nonneg (by positivity : 0≤2*Real.pi),mul_assoc]
+  exact mul_le_mul_of_nonneg_left (abs_real_inner_le_norm _ _) (by positivity)
+
+def symbol (e : P ≃L[ℝ] C) (b : Bool) (q : C) : M4 :=
+  Complex.I • FHTN9Symbol.companion (read e (timeDir b) q) (read e (spaceDir b 0) q) (read e (spaceDir b 1) q) (read e (spaceDir b 2) q)
+def inverseNumerator (e : P ≃L[ℝ] C) (b : Bool) (q : C) : M4 :=
+  (-Complex.I) • FHTN9Symbol.principal (read e (timeDir b) q) (read e (spaceDir b 0) q) (read e (spaceDir b 1) q) (read e (spaceDir b 2) q)
+def gap (e : P ≃L[ℝ] C) (b : Bool) (q : C) : ℝ :=
+  (read e (timeDir b) q)^2-((read e (spaceDir b 0) q)^2+(read e (spaceDir b 1) q)^2+(read e (spaceDir b 2) q)^2)
+
+theorem symbol_expand (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
+    symbol e b q = FHTN19L.coeff (e (timeDir b)) q • (1:M4) +
+      (FHTN19L.coeff (e (spaceDir b 0)) q • ax 0 + FHTN19L.coeff (e (spaceDir b 1)) q • ax 1 + FHTN19L.coeff (e (spaceDir b 2)) q • ax 2) := by
+  unfold symbol FHTN9Symbol.companion FHTN19L.coeff read
+  rw [alpha_linear]
+  simp only [smul_add,smul_smul]
+  abel
+
+theorem symbol_factor_left (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
+    inverseNumerator e b q * symbol e b q = (gap e b q : ℂ) • (1:M4) := by
+  unfold inverseNumerator symbol
+  rw [smul_mul_assoc,mul_smul_comm,smul_smul,FHTN9Symbol.principal_companion,smul_smul]
+  have hi : (-Complex.I)*Complex.I=1 := by rw [neg_mul,Complex.I_mul_I,neg_neg]
+  rw [hi,one_mul]
+  rfl
+
+theorem symbol_factor_right (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
+    symbol e b q * inverseNumerator e b q = (gap e b q : ℂ) • (1:M4) := by
+  unfold inverseNumerator symbol
+  rw [smul_mul_assoc,mul_smul_comm,smul_smul,FHTN9Symbol.companion_principal,smul_smul]
+  have hi : Complex.I*(-Complex.I)=1 := by rw [mul_neg,Complex.I_mul_I,neg_neg]
+  rw [hi,one_mul]
+  rfl
+
+theorem act_symbol_factor (e : P ≃L[ℝ] C) (b : Bool) (q : C) (X : M4) :
+    act b (inverseNumerator e b q) (act b (symbol e b q) X) = (gap e b q : ℂ) • X := by
+  cases b
+  · change inverseNumerator e false q*(symbol e false q*X)=_
+    rw [← mul_assoc,symbol_factor_left,smul_mul_assoc,one_mul]
+  · change (X*symbol e true q)*inverseNumerator e true q=_
+    rw [mul_assoc,symbol_factor_right,mul_smul_comm,mul_one]
+
+theorem gap_continuous (e : P ≃L[ℝ] C) (b : Bool) : Continuous (gap e b) := by
+  unfold gap
+  exact ((read_continuous e _).pow 2).sub ((((read_continuous e _).pow 2).add ((read_continuous e _).pow 2)).add ((read_continuous e _).pow 2))
+
+theorem gap_scale (e : P ≃L[ℝ] C) (b : Bool) (q : C) (r : ℝ) : gap e b (r • q)=r^2*gap e b q := by
+  unfold gap
+  simp only [read_scale]; ring
+
+def charCone (e : P ≃L[ℝ] C) (b : Bool) (c : ℝ) : Set C := {q | c*‖q‖^2 < |gap e b q|}
+
+theorem char_cone_open (e : P ≃L[ℝ] C) (b : Bool) (c : ℝ) : IsOpenCone (charCone e b c) := by
+  constructor
+  · exact isOpen_lt (continuous_const.mul (continuous_norm.pow 2)) (gap_continuous e b).abs
+  · intro q hq r hr
+    change c*‖q‖^2 < |gap e b q| at hq
+    change c*‖r • q‖^2 < |gap e b (r • q)|
+    rw [norm_smul,Real.norm_eq_abs,abs_of_pos hr,gap_scale,abs_mul,abs_of_nonneg (sq_nonneg r)]
+    calc
+      _ = r^2*(c*‖q‖^2) := by ring
+      _ < _ := mul_lt_mul_of_pos_left hq (by positivity)
+
+theorem char_cone_exists (e : P ≃L[ℝ] C) (b : Bool) (q : C) (hq : q≠0) (hg : gap e b q≠0) :
+    ∃ c : ℝ, 0<c ∧ q∈charCone e b c := by
+  have hn := norm_pos_iff.mpr hq
+  have ha := abs_pos.mpr hg
+  refine ⟨|gap e b q|/(2*‖q‖^2),by positivity,?_⟩
+  change |gap e b q|/(2*‖q‖^2)*‖q‖^2 < |gap e b q|
+  have he : |gap e b q|/(2*‖q‖^2)*‖q‖^2=|gap e b q|/2 := by field_simp [ne_of_gt hn]
+  rw [he]; linarith
+
+-- Quantitative degree-one bound for the inverse numerator.
+def numeratorBound (e : P ≃L[ℝ] C) (b : Bool) : ℝ :=
+  2*Real.pi*‖e (timeDir b)‖ + ((2*Real.pi*‖e (spaceDir b 0)‖)*‖ax 0‖ +
+    (2*Real.pi*‖e (spaceDir b 1)‖)*‖ax 1‖ + (2*Real.pi*‖e (spaceDir b 2)‖)*‖ax 2‖)
+
+theorem numerator_bound_nonneg (e : P ≃L[ℝ] C) (b : Bool) : 0≤numeratorBound e b := by unfold numeratorBound; positivity
+
+theorem numerator_bound (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
+    ‖inverseNumerator e b q‖≤numeratorBound e b*‖q‖ := by
+  unfold inverseNumerator FHTN9Symbol.principal
+  rw [norm_smul,norm_neg,Complex.norm_I,one_mul,alpha_linear]
+  calc
+    _ ≤ ‖(read e (timeDir b) q : ℂ) • (1:M4)‖ + ‖(read e (spaceDir b 0) q : ℂ) • ax 0 + (read e (spaceDir b 1) q : ℂ) • ax 1 + (read e (spaceDir b 2) q : ℂ) • ax 2‖ := norm_sub_le _ _
+    _ ≤ ‖(read e (timeDir b) q : ℂ) • (1:M4)‖ + (‖(read e (spaceDir b 0) q : ℂ) • ax 0‖+‖(read e (spaceDir b 1) q : ℂ) • ax 1‖+‖(read e (spaceDir b 2) q : ℂ) • ax 2‖) :=
+      add_le_add_left ((norm_add_le _ _).trans (add_le_add_right (norm_add_le _ _) _)) _
+    _ = |read e (timeDir b) q| + (|read e (spaceDir b 0) q|*‖ax 0‖+|read e (spaceDir b 1) q|*‖ax 1‖+|read e (spaceDir b 2) q|*‖ax 2‖) := by simp only [norm_smul,Complex.norm_real,Real.norm_eq_abs,norm_one,mul_one]
+    _ ≤ (2*Real.pi*‖e (timeDir b)‖)*‖q‖ + (((2*Real.pi*‖e (spaceDir b 0)‖)*‖q‖)*‖ax 0‖+((2*Real.pi*‖e (spaceDir b 1)‖)*‖q‖)*‖ax 1‖+((2*Real.pi*‖e (spaceDir b 2)‖)*‖q‖)*‖ax 2‖) := by
+      exact add_le_add (read_bound e _ q) (add_le_add (add_le_add (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _)) (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _))) (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _)))
+    _ = _ := by unfold numeratorBound; ring
+
+-- Multiplication by the time-dependent smooth mass does not raise the fixed order.
+def massFn (e : P ≃L[ℝ] C) (M : ℝ → ℝ) (b : Bool) (x : C) : ℂ :=
+  if b then rightMass (M:=M) (e.symm x) else leftMass (M:=M) (e.symm x)
+
+theorem mass_fn_smooth (e : P ≃L[ℝ] C) {M : ℝ → ℝ} (hM : Smooth M) (b : Bool) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (massFn e M b) := by
+  cases b
+  · exact (leftMass_smooth hM).comp e.symm.toContinuousLinearMap.contDiff
+  · exact (rightMass_smooth hM).comp e.symm.toContinuousLinearMap.contDiff
+
+def massCutoff (e : P ≃L[ℝ] C) {M : ℝ → ℝ} (hM : Smooth M) (b : Bool) (χ : Cutoff C) : Cutoff C :=
+  ⟨fun x => χ.value x*massFn e M b x,χ.smooth.mul (mass_fn_smooth e hM b),χ.compact.mul_right⟩
+
+theorem pull_localized_compact (e : P ≃L[ℝ] C) (χ : Cutoff C) (q : C) :
+    HasCompactSupport (pullTest e (localizedTest χ q) : P → ℂ) := by
+  have hc : IsCompact (e.symm '' tsupport χ.value) := χ.compact.image e.symm.continuous
+  apply hc.of_isClosed_subset isClosed_closure
+  apply closure_minimal _ hc.isClosed
+  intro p hp
+  have hn : χ.value (e p)≠0 := by
+    intro hz; apply hp; rw [pull_test_apply,localized_test_apply,hz,zero_mul]
+  exact ⟨e p,subset_closure hn,e.symm_apply_apply p⟩
+
+theorem source_mass_smooth {M : ℝ → ℝ} (hM : Smooth M) (b : Bool) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (if b then rightMass (M:=M) else leftMass (M:=M)) := by
+  cases b
+  · exact leftMass_smooth hM
+  · exact rightMass_smooth hM
+
+theorem pull_mass_test (e : P ≃L[ℝ] C) {M : ℝ → ℝ} (hM : Smooth M) (b : Bool) (χ : Cutoff C) (q : C) :
+    massTest (pullTest e (localizedTest χ q)) (pull_localized_compact e χ q)
+      (if b then rightMass (M:=M) else leftMass (M:=M)) (source_mass_smooth hM b) =
+      pullTest e (localizedTest (massCutoff e hM b χ) q) := by
+  ext p
+  rw [massTest_apply,pull_test_apply,pull_test_apply,localized_test_apply,localized_test_apply]
+  cases b <;> simp [massCutoff,massFn,mul_comm,mul_left_comm,mul_assoc]
+
+theorem mat_derivative (e : P ≃L[ℝ] C) (W : WType) (v : P) (χ : Cutoff C) (q : C) :
+    W (testD v (pullTest e (localizedTest χ q))) =
+      matAmp e W (diffCutoff (e v) χ) q + FHTN19L.coeff (e v) q • matAmp e W χ q := by
+  unfold testD
+  rw [pull_direction,localized_derivative,map_add,map_smul,map_add,map_smul]
+  rfl
+
+-- The exact localized equation, not an assumed rapid-decay estimate.
+def lowerTerm (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (b : Bool) (χ : Cutoff C) (q : C) : M4 :=
+  matAmp e W (diffCutoff (e (timeDir b)) χ) q +
+  (act b (ax 0) (matAmp e W (diffCutoff (e (spaceDir b 0)) χ) q) +
+   act b (ax 1) (matAmp e W (diffCutoff (e (spaceDir b 1)) χ) q) +
+   act b (ax 2) (matAmp e W (diffCutoff (e (spaceDir b 2)) χ) q)) +
+  massSign b • act b FHTNDirac.beta (matAmp e W (massCutoff e hM b χ) q)
+
+def WeakBoth (W : WType) {M : ℝ → ℝ} (hM : Smooth M) : Prop :=
+  ∀ (f : FHTN7.TestSpace) (hf : HasCompactSupport (f : P → ℂ)), leftWeak W hM f hf=0 ∧ rightWeak W hM f hf=0
+
+theorem localized_weak_equation (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
+    (b : Bool) (χ : Cutoff C) (q : C) : act b (symbol e b q) (matAmp e W χ q) + lowerTerm e W hM b χ q = 0 := by
+  let f := pullTest e (localizedTest χ q)
+  have hf : HasCompactSupport (f : P → ℂ) := pull_localized_compact e χ q
+  have he : W (testD (timeDir b) f) + (∑ j : Fin 3, act b (ax j) (W (testD (spaceDir b j) f))) +
+      massSign b • act b FHTNDirac.beta (W (massTest f hf (if b then rightMass (M:=M) else leftMass (M:=M))
+        (source_mass_smooth hM b))) = 0 := by
+    cases b
+    · simpa [timeDir,spaceDir,act,massSign,leftWeak,sub_eq_add_neg,neg_smul] using (hW f hf).1
+    · simpa [timeDir,spaceDir,act,massSign,rightWeak] using (hW f hf).2
+  dsimp only [f] at he
+  rw [pull_mass_test e hM b χ q,Fin.sum_univ_three] at he
+  simp only [mat_derivative,act_add_arg,act_smul_arg] at he
+  simp only [symbol_expand,act_add,act_smul,act_one]
+  unfold lowerTerm matAmp
+  unfold matAmp at he
+  convert he using 1 <;> abel
+
+theorem localized_symbol_solve (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
+    (b : Bool) (χ : Cutoff C) (q : C) :
+    |gap e b q|*‖matAmp e W χ q‖≤numeratorBound e b*‖q‖*‖lowerTerm e W hM b χ q‖ := by
+  have he : act b (symbol e b q) (matAmp e W χ q) = -lowerTerm e W hM b χ q := by
+    have hz := localized_weak_equation e W hM hW b χ q
+    calc
+      _ = (act b (symbol e b q) (matAmp e W χ q) + lowerTerm e W hM b χ q) - lowerTerm e W hM b χ q := by abel
+      _ = _ := by rw [hz,zero_sub]
+  have hn := act_symbol_factor e b q (matAmp e W χ q)
+  have hnorm := congrArg norm hn
+  rw [norm_smul,Complex.norm_real,Real.norm_eq_abs,he] at hnorm
+  calc
+    _ = ‖act b (inverseNumerator e b q) (-lowerTerm e W hM b χ q)‖ := hnorm.symm
+    _ ≤ ‖inverseNumerator e b q‖*‖-lowerTerm e W hM b χ q‖ := act_norm _ _ _
+    _ ≤ _ := by rw [norm_neg]; exact mul_le_mul_of_nonneg_right (numerator_bound e b q) (norm_nonneg _)
+
+theorem conic_gain (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
+    (b : Bool) (χ : Cutoff C) (q : C) (c : ℝ) (hc : 0<c) (hq : q∈charCone e b c) (hr : 0<‖q‖) :
+    ‖q‖*‖matAmp e W χ q‖ ≤ (numeratorBound e b/c)*‖lowerTerm e W hM b χ q‖ := by
+  have hgap : c*‖q‖^2≤|gap e b q| := le_of_lt hq
+  have hh := (mul_le_mul_of_nonneg_right hgap (norm_nonneg (matAmp e W χ q))).trans (localized_symbol_solve e W hM hW b χ q)
+  have hpos : 0<c*‖q‖ := mul_pos hc hr
+  have he : (c*‖q‖)*(‖q‖*‖matAmp e W χ q‖) ≤ (c*‖q‖)*((numeratorBound e b/c)*‖lowerTerm e W hM b χ q‖) := by
+    calc
+      _ = c*‖q‖^2*‖matAmp e W χ q‖ := by ring
+      _ ≤ _ := hh
+      _ = _ := by
+        have hh : c*(numeratorBound e b/c)=numeratorBound e b := by field_simp
+        calc
+          _ = numeratorBound e b*‖q‖*‖lowerTerm e W hM b χ q‖ := rfl
+          _ = (c*(numeratorBound e b/c))*‖q‖*‖lowerTerm e W hM b χ q‖ := by rw [hh]
+          _ = _ := by ring
+  by_contra! hn
+  exact (not_lt_of_ge he) (mul_lt_mul_of_pos_left hn hpos)
+
+-- A bound on each of the five lower-order amplitudes gives the bound on their sum.
+theorem lower_term_norm (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (b : Bool) (χ : Cutoff C) (q : C) :
+    ‖lowerTerm e W hM b χ q‖ ≤ ‖matAmp e W (diffCutoff (e (timeDir b)) χ) q‖ +
+      (‖ax 0‖*‖matAmp e W (diffCutoff (e (spaceDir b 0)) χ) q‖+
+       ‖ax 1‖*‖matAmp e W (diffCutoff (e (spaceDir b 1)) χ) q‖+
+       ‖ax 2‖*‖matAmp e W (diffCutoff (e (spaceDir b 2)) χ) q‖) +
+       ‖FHTNDirac.beta‖*‖matAmp e W (massCutoff e hM b χ) q‖ := by
+  unfold lowerTerm
+  have hA := act_norm b (ax 0) (matAmp e W (diffCutoff (e (spaceDir b 0)) χ) q)
+  have hB := act_norm b (ax 1) (matAmp e W (diffCutoff (e (spaceDir b 1)) χ) q)
+  have hC := act_norm b (ax 2) (matAmp e W (diffCutoff (e (spaceDir b 2)) χ) q)
+  have hM' := act_norm b FHTNDirac.beta (matAmp e W (massCutoff e hM b χ) q)
+  apply (norm_add_le _ _).trans
+  rw [norm_smul,mass_sign_norm,one_mul]
+  apply add_le_add _ hM'
+  apply (norm_add_le _ _).trans
+  apply add_le_add le_rfl
+  exact (norm_add_le _ _).trans (add_le_add ((norm_add_le _ _).trans (add_le_add hA hB)) hC)
+
+-- Iteration is at fixed polynomial order m, not m+n.
+theorem conic_iteration (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
+    (m : ℕ) (hO : ∀ i j, UniformOrder m (coordinateEntry e W i j)) (b : Bool) (c : ℝ) (hc : 0<c)
+    (n : ℕ) (χ : Cutoff C) : ∃ B : ℝ, 0≤B ∧ ∀ q ∈ charCone e b c, 1≤‖q‖ →
+      ‖q‖^n*‖matAmp e W χ q‖ ≤ B*‖q‖^m := by
+  induction n generalizing χ with
+  | zero =>
+    obtain ⟨B,hB,hb⟩ := matrix_order e W m hO χ
+    refine ⟨B*2^m,by positivity,fun q _ hr => ?_⟩
+    have hh : (1+‖q‖)^m≤(2*‖q‖)^m := pow_le_pow_left₀ (by positivity) (by linarith) _
+    calc
+      _ = ‖matAmp e W χ q‖ := by rw [pow_zero,one_mul]
+      _ ≤ B*(1+‖q‖)^m := hb q
+      _ ≤ B*(2*‖q‖)^m := mul_le_mul_of_nonneg_left hh hB
+      _ = _ := by rw [mul_pow,mul_assoc]
+  | succ n ih =>
+    obtain ⟨B₀,h₀,hb₀⟩ := ih (diffCutoff (e (timeDir b)) χ)
+    obtain ⟨B₁,h₁,hb₁⟩ := ih (diffCutoff (e (spaceDir b 0)) χ)
+    obtain ⟨B₂,h₂,hb₂⟩ := ih (diffCutoff (e (spaceDir b 1)) χ)
+    obtain ⟨B₃,h₃,hb₃⟩ := ih (diffCutoff (e (spaceDir b 2)) χ)
+    obtain ⟨B₄,h₄,hb₄⟩ := ih (massCutoff e hM b χ)
+    let K := B₀+(‖ax 0‖*B₁+‖ax 1‖*B₂+‖ax 2‖*B₃)+‖FHTNDirac.beta‖*B₄
+    have hK : 0≤K := by dsimp [K]; positivity
+    have hN : 0≤numeratorBound e b/c := div_nonneg (numerator_bound_nonneg e b) hc.le
+    refine ⟨(numeratorBound e b/c)*K,mul_nonneg hN hK,fun q hq hr => ?_⟩
+    have hweight : ‖q‖^n*‖lowerTerm e W hM b χ q‖≤K*‖q‖^m := by
+      calc
+        _ ≤ ‖q‖^n*(‖matAmp e W (diffCutoff (e (timeDir b)) χ) q‖ +
+          (‖ax 0‖*‖matAmp e W (diffCutoff (e (spaceDir b 0)) χ) q‖+
+           ‖ax 1‖*‖matAmp e W (diffCutoff (e (spaceDir b 1)) χ) q‖+
+           ‖ax 2‖*‖matAmp e W (diffCutoff (e (spaceDir b 2)) χ) q‖)+
+           ‖FHTNDirac.beta‖*‖matAmp e W (massCutoff e hM b χ) q‖) := mul_le_mul_of_nonneg_left (lower_term_norm e W hM b χ q) (by positivity)
+        _ = ‖q‖^n*‖matAmp e W (diffCutoff (e (timeDir b)) χ) q‖ +
+          (‖ax 0‖*(‖q‖^n*‖matAmp e W (diffCutoff (e (spaceDir b 0)) χ) q‖)+
+           ‖ax 1‖*(‖q‖^n*‖matAmp e W (diffCutoff (e (spaceDir b 1)) χ) q‖)+
+           ‖ax 2‖*(‖q‖^n*‖matAmp e W (diffCutoff (e (spaceDir b 2)) χ) q‖))+
+           ‖FHTNDirac.beta‖*(‖q‖^n*‖matAmp e W (massCutoff e hM b χ) q‖) := by ring
+        _ ≤ B₀*‖q‖^m+(‖ax 0‖*(B₁*‖q‖^m)+‖ax 1‖*(B₂*‖q‖^m)+‖ax 2‖*(B₃*‖q‖^m))+‖FHTNDirac.beta‖*(B₄*‖q‖^m) :=
+          add_le_add (add_le_add (hb₀ q hq hr) (add_le_add (add_le_add (mul_le_mul_of_nonneg_left (hb₁ q hq hr) (norm_nonneg _)) (mul_le_mul_of_nonneg_left (hb₂ q hq hr) (norm_nonneg _))) (mul_le_mul_of_nonneg_left (hb₃ q hq hr) (norm_nonneg _)))) (mul_le_mul_of_nonneg_left (hb₄ q hq hr) (norm_nonneg _))
+        _ = _ := by dsimp [K]; ring
+    calc
+      _ = ‖q‖^n*(‖q‖*‖matAmp e W χ q‖) := by rw [pow_succ,mul_assoc]
+      _ ≤ ‖q‖^n*((numeratorBound e b/c)*‖lowerTerm e W hM b χ q‖) := mul_le_mul_of_nonneg_left (conic_gain e W hM hW b χ q c hc hq (by linarith)) (by positivity)
+      _ = (numeratorBound e b/c)*(‖q‖^n*‖lowerTerm e W hM b χ q‖) := by ring
+      _ ≤ (numeratorBound e b/c)*(K*‖q‖^m) := mul_le_mul_of_nonneg_left hweight hN
+      _ = _ := by rw [mul_assoc]
+
+theorem conic_matrix_rapid (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
+    (m : ℕ) (hO : ∀ i j, UniformOrder m (coordinateEntry e W i j)) (b : Bool) (c : ℝ) (hc : 0<c)
+    (χ : Cutoff C) (n : ℕ) : ∃ B : ℝ, 0≤B ∧ ∀ q ∈ charCone e b c, ‖q‖^n*‖matAmp e W χ q‖≤B := by
+  obtain ⟨A,hA,ha⟩ := matrix_order e W m hO χ
+  obtain ⟨B,hB,hb⟩ := conic_iteration e W hM hW m hO b c hc (n+m) χ
+  refine ⟨A*2^m+B,by positivity,fun q hq => ?_⟩
+  by_cases hs : ‖q‖≤1
+  · have h1 : ‖q‖^n≤1 := by simpa using pow_le_pow_left₀ (norm_nonneg q) hs n
+    have h2 : (1+‖q‖)^m≤(2:ℝ)^m := pow_le_pow_left₀ (by positivity) (by linarith) m
+    calc
+      _ ≤ 1*(A*(1+‖q‖)^m) := mul_le_mul h1 (ha q) (norm_nonneg _) (by norm_num)
+      _ ≤ A*2^m := by rw [one_mul]; exact mul_le_mul_of_nonneg_left h2 hA
+      _ ≤ _ := le_add_of_nonneg_right hB
+  · have hr : 1<‖q‖ := lt_of_not_ge hs
+    have hh := hb q hq hr.le
+    rw [pow_add] at hh
+    have he : ‖q‖^m*(‖q‖^n*‖matAmp e W χ q‖) ≤ ‖q‖^m*B := by
+      calc
+        _ = (‖q‖^n*‖q‖^m)*‖matAmp e W χ q‖ := by ring
+        _ ≤ B*‖q‖^m := hh
+        _ = _ := mul_comm _ _
+    have hpos : 0<‖q‖^m := by positivity
+    have h' : ‖q‖^n*‖matAmp e W χ q‖≤B := by
+      by_contra! hn
+      exact (not_lt_of_ge he) (mul_lt_mul_of_pos_left hn hpos)
+    exact h'.trans (le_add_of_nonneg_left (by positivity))
+
+theorem conic_entry_rapid (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
+    (m : ℕ) (hO : ∀ i j, UniformOrder m (coordinateEntry e W i j)) (b : Bool) (c : ℝ) (hc : 0<c)
+    (χ : Cutoff C) (i j : S) : RapidOn (charCone e b c) (amplitude (coordinateEntry e W i j) χ) := by
+  intro n
+  obtain ⟨B,hB,hb⟩ := conic_matrix_rapid e W hM hW m hO b c hc χ n
+  refine ⟨‖FHTN7Closure.entryCLM i j‖*B,fun q hq => ?_⟩
+  calc
+    _ ≤ ‖q‖^n*(‖FHTN7Closure.entryCLM i j‖*‖matAmp e W χ q‖) := mul_le_mul_of_nonneg_left (mat_amp_entry_bound e W χ q i j) (by positivity)
+    _ = ‖FHTN7Closure.entryCLM i j‖*(‖q‖^n*‖matAmp e W χ q‖) := by ring
+    _ ≤ _ := mul_le_mul_of_nonneg_left (hb q hq) (norm_nonneg _)
+
+theorem characteristic_regular (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
+    (m : ℕ) (hO : ∀ i j, UniformOrder m (coordinateEntry e W i j)) (b : Bool) (x q : C) (hq : q≠0) (hg : gap e b q≠0) (i j : S) :
+    RegularAt (coordinateEntry e W i j) x q := by
+  obtain ⟨c,hc,hq'⟩ := char_cone_exists e b q hq hg
+  obtain ⟨χ,hχ⟩ := FHTN12D.cutoff_exists x
+  exact ⟨χ,hχ,charCone e b c,char_cone_open e b c,hq',conic_entry_rapid e W hM hW m hO b c hc χ i j⟩
+
+theorem characteristic_wavefront (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
+    (m : ℕ) (hO : ∀ i j, UniformOrder m (coordinateEntry e W i j)) (b : Bool) (p : C×C) (hp : p∈matrixWavefront e W) : gap e b p.2=0 := by
+  obtain ⟨i,j,h⟩ := hp
+  by_contra hg
+  exact h.2 (characteristic_regular e W hM hW m hO b p.1 p.2 h.1 hg i j)
+
+-- Apply to the actual auxiliary, reference and Floquet distributions.
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+theorem continuum_auxiliary_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (e : P ≃L[ℝ] C) (b : Bool) (p : C×C) (h : p∈matrixWavefront e (auxiliaryContinuum G)) : gap e b p.2=0 :=
+  characteristic_wavefront e _ (FHTLReference.aux_smooth M τ hM) (auxiliary_continuum_bisolution G hM hT hp) _ (continuum_auxiliary_order G e) b p h
+
+theorem continuum_reference_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (e : P ≃L[ℝ] C) (b : Bool) (p : C×C) (h : p∈matrixWavefront e (FHTN4Position.referencePosition G)) : gap e b p.2=0 :=
+  characteristic_wavefront e _ hM (FHTN8Dirac.reference_bisolution G hM hT hp) _ (continuum_reference_order G e) b p h
+
+theorem continuum_chosen_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (e : P ≃L[ℝ] C) (b : Bool) (p : C×C) (h : p∈matrixWavefront e (FHTN4Position.chosenPosition G)) : gap e b p.2=0 := by
+  rw [FHTN13A.continuum_matrix_wavefront_transfer G e hM hT hp] at h
+  exact continuum_reference_characteristic G hM hT hp e b p h
+
+theorem torus_auxiliary_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (b : Bool) (p : C×C)
+    (h : p∈matrixWavefront e (auxiliaryDistribution G θ hθ l hl)) : gap e b p.2=0 :=
+  characteristic_wavefront e _ (FHTLReference.aux_smooth M τ hM) (auxiliary_discrete_bisolution G hM hT hp θ hθ l hl) _ (torus_auxiliary_order G θ hθ l hl e) b p h
+
+theorem torus_reference_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (b : Bool) (p : C×C)
+    (h : p∈matrixWavefront e (FHTN11.reference θ hθ l hl G)) : gap e b p.2=0 :=
+  characteristic_wavefront e _ hM (FHTN11.discrete_reference_bisolution θ hθ l hl G hM hT hp) _ (torus_reference_order G θ hθ l hl e) b p h
+
+theorem torus_chosen_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (b : Bool) (p : C×C)
+    (h : p∈matrixWavefront e (FHTN11.chosen θ hθ l hl G)) : gap e b p.2=0 := by
+  exact characteristic_wavefront e _ hM (FHTN11.discrete_chosen_bisolution θ hθ l hl G hM hT hp) 6
+    (fun i j => torus_position_order θ hθ l hl e _ _ 1 (by norm_num) _ i j) b p h
+
+-- Geometric identification of all possible energy sheets.  No assumption
+-- of positive energy is made in the characteristic support theorem.
+theorem read_add_direction (e : P ≃L[ℝ] C) (v w : P) (q : C) :
+    read e (v+w) q=read e v q+read e w q := by
+  unfold read
+  rw [map_add,inner_add_left]
+  ring
+
+theorem read_smul_direction (e : P ≃L[ℝ] C) (r : ℝ) (v : P) (q : C) :
+    read e (r • v) q=r*read e v q := by
+  unfold read
+  rw [map_smul,real_inner_comm (r • e v) q,inner_smul_right,real_inner_comm q (e v)]
+  ring
+
+theorem pair_direction_expansion (p : P) :
+    p = p.1.1 • timeDir false + p.2.1 • timeDir true +
+      (p.1.2 0 • spaceDir false 0 + p.1.2 1 • spaceDir false 1 + p.1.2 2 • spaceDir false 2) +
+      (p.2.2 0 • spaceDir true 0 + p.2.2 1 • spaceDir true 1 + p.2.2 2 • spaceDir true 2) := by
+  rcases p with ⟨⟨t,x⟩,⟨s,y⟩⟩
+  apply Prod.ext
+  · apply Prod.ext
+    · simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+    · funext j
+      fin_cases j <;> simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+  · apply Prod.ext
+    · simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+    · funext j
+      fin_cases j <;> simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+
+theorem read_ext (e : P ≃L[ℝ] C) (q r : C)
+    (ht : ∀ b : Bool, read e (timeDir b) q=read e (timeDir b) r)
+    (hs : ∀ (b : Bool) (j : Fin 3), read e (spaceDir b j) q=read e (spaceDir b j) r) : q=r := by
+  apply ext_inner_left ℝ
+  intro y
+  obtain ⟨p,rfl⟩ := e.surjective y
+  have he : read e p q=read e p r := by
+    rw [pair_direction_expansion p]
+    simp only [read_add_direction,read_smul_direction,ht,hs]
+  unfold read at he
+  have he' := congrArg (fun z : ℝ => -z) he
+  simp only [neg_neg] at he'
+  exact mul_left_cancel₀ (by positivity : (2*Real.pi)≠0) he'
+
+theorem left_read_momentum (e : P ≃L[ℝ] C) (q : C) (j : Fin 3) :
+    read e (spaceDir false j) q = -FHTNSpacetime.pc j (FHTN12D.momentumRead e q) := by
+  simp [read,spaceDir,FHTN12D.momentum_read_coord,FHTN12D.spatial_read_apply]
+
+def SpatialAnti (e : P ≃L[ℝ] C) (q : C) : Prop :=
+  ∀ j : Fin 3, inner ℝ (e (diagonalDirection j)) q=0
+
+theorem read_antidiagonal (e : P ≃L[ℝ] C) (q : C) (h : SpatialAnti e q) (j : Fin 3) :
+    read e (spaceDir true j) q = -read e (spaceDir false j) q := by
+  have hz : read e (diagonalDirection j) q = 0 := by simp [read,h j]
+  rw [diagonalDirection,read_add_direction] at hz
+  change read e (spaceDir false j) q+read e (spaceDir true j) q=0 at hz
+  linarith
+
+theorem right_read_momentum (e : P ≃L[ℝ] C) (q : C) (h : SpatialAnti e q) (j : Fin 3) :
+    read e (spaceDir true j) q=FHTNSpacetime.pc j (FHTN12D.momentumRead e q) := by
+  rw [read_antidiagonal e q h j,left_read_momentum,neg_neg]
+
+theorem left_energy_square (e : P ≃L[ℝ] C) (q : C) (h : gap e false q=0) :
+    (read e (timeDir false) q)^2=‖FHTN12D.momentumRead e q‖^2 := by
+  unfold gap at h
+  rw [left_read_momentum,left_read_momentum,left_read_momentum] at h
+  have hs := FHTN13D.spatial_energy_sq (FHTN12D.momentumRead e q)
+  unfold FHTN13D.spatialEnergySq at hs
+  nlinarith
+
+theorem right_energy_square (e : P ≃L[ℝ] C) (q : C) (ha : SpatialAnti e q) (h : gap e true q=0) :
+    (read e (timeDir true) q)^2=‖FHTN12D.momentumRead e q‖^2 := by
+  unfold gap at h
+  rw [right_read_momentum e q ha,right_read_momentum e q ha,right_read_momentum e q ha] at h
+  have hs := FHTN13D.spatial_energy_sq (FHTN12D.momentumRead e q)
+  unfold FHTN13D.spatialEnergySq at hs
+  linarith
+
+theorem characteristic_momentum_nonzero (e : P ≃L[ℝ] C) (q : C) (hq : q≠0)
+    (ha : SpatialAnti e q) (hL : gap e false q=0) (hR : gap e true q=0) : FHTN12D.momentumRead e q≠0 := by
+  intro hk
+  have h₀ := left_energy_square e q hL
+  have h₁ := right_energy_square e q ha hR
+  rw [hk,norm_zero] at h₀ h₁
+  have hz₀ : read e (timeDir false) q=0 := by
+    have hz : read e (timeDir false) q*read e (timeDir false) q=0 := by simpa [pow_two] using h₀
+    exact (mul_eq_zero.mp hz).elim id id
+  have hz₁ : read e (timeDir true) q=0 := by
+    have hz : read e (timeDir true) q*read e (timeDir true) q=0 := by simpa [pow_two] using h₁
+    exact (mul_eq_zero.mp hz).elim id id
+  apply hq
+  apply read_ext e q 0
+  · intro b
+    cases b
+    · simpa [read] using hz₀
+    · simpa [read] using hz₁
+  · intro b j
+    cases b
+    · rw [left_read_momentum,hk,map_zero,neg_zero]; simp [read]
+    · rw [right_read_momentum e q ha,hk,map_zero]; simp [read]
+
+theorem square_sign_choice (a b : ℝ) (h : a^2=b^2) : a=b ∨ a= -b := by
+  have hz : (a-b)*(a+b)=0 := by nlinarith
+  rcases mul_eq_zero.mp hz with hz|hz
+  · exact Or.inl (sub_eq_zero.mp hz)
+  · exact Or.inr (by linarith)
+
+-- The only remaining characteristic possibilities are the four independent
+-- energy sign combinations at one nonzero spatial momentum.
+def SignedCharacteristic (e : P ≃L[ℝ] C) (q : C) : Prop :=
+  SpatialAnti e q ∧ FHTN12D.momentumRead e q≠0 ∧
+    (read e (timeDir false) q=‖FHTN12D.momentumRead e q‖ ∨ read e (timeDir false) q= -‖FHTN12D.momentumRead e q‖) ∧
+    (read e (timeDir true) q=‖FHTN12D.momentumRead e q‖ ∨ read e (timeDir true) q= -‖FHTN12D.momentumRead e q‖)
+
+theorem signed_characteristic (e : P ≃L[ℝ] C) (q : C) (hq : q≠0)
+    (ha : SpatialAnti e q) (hL : gap e false q=0) (hR : gap e true q=0) : SignedCharacteristic e q :=
+  ⟨ha,characteristic_momentum_nonzero e q hq ha hL hR,
+    square_sign_choice _ _ (left_energy_square e q hL),square_sign_choice _ _ (right_energy_square e q ha hR)⟩
+
+theorem shell_read_left_time (e : P ≃L[ℝ] C) (k : FHTN12B.V) :
+    read e (timeDir false) (FHTN12C.shellVector e k)=‖k‖ := by
+  change -(2*Real.pi*inner ℝ (e leftTime) (FHTN12C.shellVector e k))=‖k‖
+  rw [FHTN12C.shell_vector_time,mul_comm (2*Real.pi),div_mul_cancel₀ _ (by positivity : (2*Real.pi)≠0),neg_neg]
+
+theorem shell_read_right_time (e : P ≃L[ℝ] C) (k : FHTN12B.V) :
+    read e (timeDir true) (FHTN12C.shellVector e k)= -‖k‖ := by
+  change -(2*Real.pi*inner ℝ (e rightTime) (FHTN12C.shellVector e k))= -‖k‖
+  rw [FHTN12C.shell_vector_right_time,mul_comm (2*Real.pi),div_mul_cancel₀ _ (by positivity : (2*Real.pi)≠0)]
+
+theorem shell_spatial_anti (e : P ≃L[ℝ] C) (k : FHTN12B.V) : SpatialAnti e (FHTN12C.shellVector e k) := by
+  intro j
+  exact FHTN12D.shell_spatial_antidiagonal e k j
+
+-- Exact identification of the physical sheet, with both time signs explicit.
+theorem shell_iff_energy_signs (e : P ≃L[ℝ] C) (q : C) (ha : SpatialAnti e q) :
+    q∈FHTN12D.shellCone e ↔ read e (timeDir false) q=‖FHTN12D.momentumRead e q‖ ∧
+      read e (timeDir true) q= -‖FHTN12D.momentumRead e q‖ := by
+  constructor
+  · rintro ⟨k,rfl⟩
+    rw [FHTN12D.momentum_read_shell]
+    exact ⟨shell_read_left_time e k,shell_read_right_time e k⟩
+  · rintro ⟨hL,hR⟩
+    let k := FHTN12D.momentumRead e q
+    refine ⟨k,?_⟩
+    apply read_ext e (FHTN12C.shellVector e k) q
+    · intro b
+      cases b
+      · exact (shell_read_left_time e k).trans hL.symm
+      · exact (shell_read_right_time e k).trans hR.symm
+    · intro b j
+      cases b
+      · rw [left_read_momentum,left_read_momentum,FHTN12D.momentum_read_shell]
+      · rw [right_read_momentum e _ (shell_spatial_anti e k),right_read_momentum e q ha,FHTN12D.momentum_read_shell]
+
+-- The actual states, not merely abstract bisolutions, satisfy the signed
+-- characteristic condition at every wavefront point.
+theorem continuum_auxiliary_signed_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (e : P ≃L[ℝ] C) (p : C×C) (h : p∈matrixWavefront e (auxiliaryContinuum G)) : SignedCharacteristic e p.2 :=
+  signed_characteristic e p.2 (matrix_wavefront_nonzero e _ p h)
+    (continuum_auxiliary_antidiagonal G e p h)
+    (continuum_auxiliary_characteristic G hM hT hp e false p h)
+    (continuum_auxiliary_characteristic G hM hT hp e true p h)
+
+theorem continuum_reference_signed_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (e : P ≃L[ℝ] C) (p : C×C) (h : p∈matrixWavefront e (FHTN4Position.referencePosition G)) : SignedCharacteristic e p.2 :=
+  signed_characteristic e p.2 (matrix_wavefront_nonzero e _ p h)
+    (continuum_reference_antidiagonal G e p h)
+    (continuum_reference_characteristic G hM hT hp e false p h)
+    (continuum_reference_characteristic G hM hT hp e true p h)
+
+theorem continuum_chosen_signed_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (e : P ≃L[ℝ] C) (p : C×C) (h : p∈matrixWavefront e (FHTN4Position.chosenPosition G)) : SignedCharacteristic e p.2 :=
+  signed_characteristic e p.2 (matrix_wavefront_nonzero e _ p h)
+    (continuum_chosen_antidiagonal G e p h)
+    (continuum_chosen_characteristic G hM hT hp e false p h)
+    (continuum_chosen_characteristic G hM hT hp e true p h)
+
+theorem torus_auxiliary_signed_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : C×C)
+    (h : p∈matrixWavefront e (auxiliaryDistribution G θ hθ l hl)) : SignedCharacteristic e p.2 :=
+  signed_characteristic e p.2 (matrix_wavefront_nonzero e _ p h)
+    (torus_auxiliary_antidiagonal G θ hθ l hl e p h)
+    (torus_auxiliary_characteristic G hM hT hp θ hθ l hl e false p h)
+    (torus_auxiliary_characteristic G hM hT hp θ hθ l hl e true p h)
+
+theorem torus_reference_signed_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : C×C)
+    (h : p∈matrixWavefront e (FHTN11.reference θ hθ l hl G)) : SignedCharacteristic e p.2 :=
+  signed_characteristic e p.2 (matrix_wavefront_nonzero e _ p h)
+    (torus_reference_antidiagonal G θ hθ l hl e p h)
+    (torus_reference_characteristic G hM hT hp θ hθ l hl e false p h)
+    (torus_reference_characteristic G hM hT hp θ hθ l hl e true p h)
+
+theorem torus_chosen_signed_characteristic (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : C×C)
+    (h : p∈matrixWavefront e (FHTN11.chosen θ hθ l hl G)) : SignedCharacteristic e p.2 :=
+  signed_characteristic e p.2 (matrix_wavefront_nonzero e _ p h)
+    (torus_chosen_antidiagonal G θ hθ l hl e p h)
+    (torus_chosen_characteristic G hM hT hp θ hθ l hl e false p h)
+    (torus_chosen_characteristic G hM hT hp θ hθ l hl e true p h)
+
+end FHTN20C
+
+#print axioms FHTN20C.mat_amp_entry
+#print axioms FHTN20C.mat_amp_entry_bound
+#print axioms FHTN20C.matrix_order
+#print axioms FHTN20C.act_one
+#print axioms FHTN20C.act_add
+#print axioms FHTN20C.act_add_arg
+#print axioms FHTN20C.act_smul
+#print axioms FHTN20C.act_smul_arg
+#print axioms FHTN20C.act_norm
+#print axioms FHTN20C.mass_sign_norm
+#print axioms FHTN20C.read_continuous
+#print axioms FHTN20C.read_scale
+#print axioms FHTN20C.read_bound
+#print axioms FHTN20C.symbol_expand
+#print axioms FHTN20C.symbol_factor_left
+#print axioms FHTN20C.symbol_factor_right
+#print axioms FHTN20C.act_symbol_factor
+#print axioms FHTN20C.gap_continuous
+#print axioms FHTN20C.gap_scale
+#print axioms FHTN20C.char_cone_open
+#print axioms FHTN20C.char_cone_exists
+#print axioms FHTN20C.numerator_bound_nonneg
+#print axioms FHTN20C.numerator_bound
+#print axioms FHTN20C.mass_fn_smooth
+#print axioms FHTN20C.pull_localized_compact
+#print axioms FHTN20C.source_mass_smooth
+#print axioms FHTN20C.pull_mass_test
+#print axioms FHTN20C.mat_derivative
+#print axioms FHTN20C.localized_weak_equation
+#print axioms FHTN20C.localized_symbol_solve
+#print axioms FHTN20C.conic_gain
+#print axioms FHTN20C.lower_term_norm
+#print axioms FHTN20C.conic_iteration
+#print axioms FHTN20C.conic_matrix_rapid
+#print axioms FHTN20C.conic_entry_rapid
+#print axioms FHTN20C.characteristic_regular
+#print axioms FHTN20C.characteristic_wavefront
+#print axioms FHTN20C.continuum_auxiliary_characteristic
+#print axioms FHTN20C.continuum_reference_characteristic
+#print axioms FHTN20C.continuum_chosen_characteristic
+#print axioms FHTN20C.torus_auxiliary_characteristic
+#print axioms FHTN20C.torus_reference_characteristic
+#print axioms FHTN20C.torus_chosen_characteristic
+#print axioms FHTN20C.read_add_direction
+#print axioms FHTN20C.read_smul_direction
+#print axioms FHTN20C.pair_direction_expansion
+#print axioms FHTN20C.read_ext
+#print axioms FHTN20C.left_read_momentum
+#print axioms FHTN20C.read_antidiagonal
+#print axioms FHTN20C.right_read_momentum
+#print axioms FHTN20C.left_energy_square
+#print axioms FHTN20C.right_energy_square
+#print axioms FHTN20C.characteristic_momentum_nonzero
+#print axioms FHTN20C.square_sign_choice
+#print axioms FHTN20C.signed_characteristic
+#print axioms FHTN20C.shell_read_left_time
+#print axioms FHTN20C.shell_read_right_time
+#print axioms FHTN20C.shell_spatial_anti
+#print axioms FHTN20C.shell_iff_energy_signs
+#print axioms FHTN20C.continuum_auxiliary_signed_characteristic
+#print axioms FHTN20C.continuum_reference_signed_characteristic
+#print axioms FHTN20C.continuum_chosen_signed_characteristic
+#print axioms FHTN20C.torus_auxiliary_signed_characteristic
+#print axioms FHTN20C.torus_reference_signed_characteristic
+#print axioms FHTN20C.torus_chosen_signed_characteristic
