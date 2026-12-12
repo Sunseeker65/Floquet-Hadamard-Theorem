@@ -36022,14 +36022,15 @@ theorem profile_integrable (ψ : Cutoff C) : Integrable (profile ψ : C → ℂ)
 theorem profile_fourier (ψ : Cutoff C) (x : C) :
     FourierTransform.fourier (profile ψ : C → ℂ) x = ψ.value x := by
   let f : SchwartzMap C ℂ := ψ.compact.toSchwartzMap ψ.smooth
-  change FourierTransform.fourier ((FourierTransformInv.fourierInv f : SchwartzMap C ℂ) : C → ℂ) x = f x
-  have hi : Integrable (FourierTransformInv.fourierInv f : SchwartzMap C ℂ) volume :=
-    (FourierTransformInv.fourierInv f : SchwartzMap C ℂ).integrable
   have hf : Integrable (f : C → ℂ) volume := f.integrable
-  first
-  | exact hi.fourier_fourierInv_eq (by simpa only [← SchwartzMap.fourierInv_coe] using hi) (f.continuous.continuousAt)
-  | exact hf.fourier_fourierInv_eq (by simpa only [← SchwartzMap.fourierInv_coe] using hi) f.continuous.continuousAt
-  | rw [← SchwartzMap.fourier_coe]; congr 1; exact?
+  have hF : Integrable (FourierTransform.fourier (f : C → ℂ)) volume := by
+    rw [← SchwartzMap.fourier_coe]
+    exact (FourierTransform.fourier f : SchwartzMap C ℂ).integrable
+  have hp : (profile ψ : C → ℂ) = FourierTransformInv.fourierInv (f : C → ℂ) := by
+    unfold profile
+    exact SchwartzMap.fourierInv_coe f
+  rw [hp]
+  exact hf.fourier_fourierInv_eq hF f.continuous.continuousAt
 
 theorem profile_modulated_integral (ψ : Cutoff C) (q x : C) :
     (∫ v : C, FHTN3Wavefront.oscillation v x * profile ψ (v-q)) = FHTN3Wavefront.oscillation q x * ψ.value x := by
@@ -36073,22 +36074,21 @@ theorem localized_density_amplitude (a : C → ℂ) (ha : MemLp a ⊤ (volume : 
 theorem regular_amplitude_continuous (a : C → ℂ) (ha : Measurable a) (B : ℝ) (hB : 0≤B)
     (hb : ∀ x, ‖a x‖≤B) (hm : MemLp a ⊤ (volume : Measure C)) (χ : Cutoff C) :
     Continuous (amplitude (FHTN3Distribution.regular volume a hm) χ) := by
+  let d : C → ℂ := fun x => χ.value x * a x
+  have hi : Integrable d volume := localized_density_integrable a ha B hB hb χ
   have he : amplitude (FHTN3Distribution.regular volume a hm) χ =
-      (fun q : C => ∫ x : C, (χ.value x*a x)*FHTN3Wavefront.oscillation q x) :=
-    funext (localized_density_amplitude a hm χ)
+      FourierTransform.fourier d := by
+    funext q
+    rw [localized_density_amplitude, Real.fourier_eq']
+    apply integral_congr_ae
+    exact Eventually.of_forall (fun x => by
+      simp only [d, FHTN3Wavefront.oscillation, smul_eq_mul]
+      ring)
   rw [he]
-  have hi := localized_density_integrable a ha B hB hb χ
-  apply continuous_of_dominated (bound := fun x : C => ‖χ.value x*a x‖)
-  · intro q
-    exact hi.aestronglyMeasurable.mul (oscillation_smooth q).continuous.aestronglyMeasurable
-  · intro q
-    exact Eventually.of_forall (fun x => by rw [norm_mul,phase_norm,mul_one])
-  · exact hi.norm
-  · apply Eventually.of_forall
-    intro x
-    have hp : Continuous (fun q : C => FHTN3Wavefront.oscillation q x) :=
-      phase_continuous_joint.comp (continuous_id.prodMk (continuous_const : Continuous (fun _ : C => x)))
-    exact continuous_const.mul hp
+  apply VectorFourier.fourierIntegral_continuous
+  · exact Real.continuous_fourierChar
+  · exact continuous_inner
+  · exact hi
 
 theorem regular_amplitude_bound (a : C → ℂ) (hm : MemLp a ⊤ (volume : Measure C)) (χ : Cutoff C) (q : C) :
     ‖amplitude (FHTN3Distribution.regular volume a hm) χ q‖ ≤ ∫ x : C, ‖χ.value x*a x‖ := by
@@ -36131,7 +36131,9 @@ theorem regular_convolution_identity (a : C → ℂ) (ha : Measurable a) (B : �
       apply integral_congr_ae
       exact Eventually.of_forall (fun v => by
         change amplitude (FHTN3Distribution.regular volume a hm) χ v * profile ψ (v-q) = _
-        rw [localized_density_amplitude,integral_mul_const])
+        rw [localized_density_amplitude]
+        symm
+        exact integral_mul_const _ _)
     _ = ∫ x : C, ∫ v : C, ((χ.value x*a x)*FHTN3Wavefront.oscillation v x)*profile ψ (v-q) :=
       (integral_integral_swap (regular_joint_integrable a ha B hB hb χ ψ q)).symm
     _ = ∫ x : C, (χ.value x*a x)*(FHTN3Wavefront.oscillation q x*ψ.value x) := by
