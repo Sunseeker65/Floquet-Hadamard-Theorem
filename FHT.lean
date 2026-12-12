@@ -36226,10 +36226,14 @@ theorem diff_cutoff_product (v : C) (χ ψ : Cutoff C) (x : C) :
 theorem phase_derivative (v q x : C) :
     FHTN17A.D v (FHTN3Wavefront.oscillation q) x = coeff v q * FHTN3Wavefront.oscillation q x := by
   let L : C →L[ℝ] ℝ := innerSL ℝ q
-  have hL : ∀ y : C, L y = inner ℝ y q := fun y => real_inner_comm q y
+  have hL : ∀ y : C, L y = inner ℝ y q := fun y => by
+    change inner ℝ q y = inner ℝ y q
+    exact (real_inner_comm q y).symm
   have he : FHTN3Wavefront.oscillation q = FHTN17A.osc (fun y => L y) (-(2*Real.pi)) := by
     funext y
     unfold FHTN3Wavefront.oscillation FHTN17A.osc
+    change Complex.exp (Complex.I * ↑(-(2 * Real.pi * inner ℝ y q))) =
+      Complex.exp (Complex.I * ↑(-(2 * Real.pi) * L y))
     rw [hL]
     congr 2 <;> ring
   rw [he,FHTN17A.D_osc v _ _ L.contDiff]
@@ -36249,14 +36253,15 @@ theorem localized_derivative (v q : C) (χ : Cutoff C) :
   change FHTN17A.D v (localizedTest χ q : C → ℂ) x = _
   rw [show (localizedTest χ q : C → ℂ) = (fun y => χ.value y * FHTN3Wavefront.oscillation q y) from funext (localized_test_apply χ q)]
   rw [FHTN17A.D_mul v _ _ χ.smooth (oscillation_smooth q),phase_derivative]
-  simp only [SchwartzMap.add_apply,SchwartzMap.smul_apply,localized_test_apply,smul_eq_mul]
+  simp only [add_apply,smul_apply,localized_test_apply,smul_eq_mul]
   change _ = FHTN17A.D v χ.value x * _ + _
   ring
 
 theorem derivative_amplitude (v q : C) (χ : Cutoff C) (u : TemperedDistribution C ℂ) :
     amplitude (dualD v u) χ q = amplitude u (diffCutoff v χ) q + coeff v q * amplitude u χ q := by
-  unfold amplitude dualD
-  rw [ContinuousLinearMap.comp_apply,localized_derivative,map_add,map_smul]
+  change u (LineDeriv.lineDerivOpCLM ℂ S v (localizedTest χ q)) =
+    u (localizedTest (diffCutoff v χ) q) + coeff v q * u (localizedTest χ q)
+  rw [localized_derivative,map_add,map_smul]
   rfl
 
 theorem product_amplitude_derivative (v q : C) (χ ψ : Cutoff C) (u : TemperedDistribution C ℂ) :
@@ -36266,7 +36271,7 @@ theorem product_amplitude_derivative (v q : C) (χ ψ : Cutoff C) (u : TemperedD
   have he : localizedTest (diffCutoff v (cutoffProduct χ ψ)) q =
       localizedTest (cutoffProduct (diffCutoff v χ) ψ) q + localizedTest (cutoffProduct χ (diffCutoff v ψ)) q := by
     ext x
-    simp only [SchwartzMap.add_apply,localized_test_apply,diff_cutoff_product,cutoff_product_apply]
+    simp only [add_apply,localized_test_apply,diff_cutoff_product,cutoff_product_apply]
     ring
   unfold amplitude
   rw [he,map_add]
@@ -36311,3 +36316,486 @@ end FHTN19L
 #print axioms FHTN19L.derivative_amplitude
 #print axioms FHTN19L.product_amplitude_derivative
 #print axioms FHTN19L.derivative_control
+
+/-! N19M. Closure of the relocalization hypotheses under arbitrary differential
+    words and finite linear combinations, on the original Schwartz dual. -/
+namespace FHTN19M
+open MeasureTheory Filter Set Topology FHTN3Wavefront FHTN19H FHTN19I FHTN19J FHTN19L FHTN19K
+open scoped FourierTransform
+local notation "C" => FHTN12A.E
+local notation "S" => SchwartzMap C ℂ
+local notation "U" => TemperedDistribution C ℂ
+set_option maxHeartbeats 4000000
+
+def Good (u : U) : Prop := AmplitudeControl u ∧ ConvolutionIdentity u
+
+theorem profile_diff (v p : C) (ψ : Cutoff C) :
+    profile (diffCutoff v ψ) p = coeff v p * profile ψ p := by
+  let f : S := ψ.compact.toSchwartzMap ψ.smooth
+  have hf : (diffCutoff v ψ).compact.toSchwartzMap (diffCutoff v ψ).smooth = LineDeriv.lineDerivOp v f := by
+    ext x
+    rw [SchwartzMap.lineDerivOp_apply_eq_fderiv]
+    rfl
+  unfold profile
+  rw [hf,SchwartzMap.fourierInv_lineDerivOp_eq]
+  have hg : Function.HasTemperateGrowth (fun x : C => inner ℝ x v) := by
+    exact Function.hasTemperateGrowth_inner_left v
+  simp only [smul_apply,SchwartzMap.smulLeftCLM_apply_apply hg,smul_eq_mul]
+  unfold coeff
+  rw [real_inner_comm v p]
+  push_cast
+  ring
+
+theorem coeff_continuous (v : C) : Continuous (coeff v) := by
+  unfold coeff
+  fun_prop
+
+theorem coeff_polynomial (v : C) (a : C → ℂ) (ha : PolynomialBound a) :
+    PolynomialBound (fun p => coeff v p * a p) := by
+  obtain ⟨n,B,hB,h⟩ := ha
+  refine ⟨n+1, (2*Real.pi*‖v‖)*B, by positivity, ?_⟩
+  intro p
+  rw [norm_mul]
+  calc
+    _ ≤ ((2*Real.pi*‖v‖)*(1+‖p‖))*(B*(1+‖p‖)^n) :=
+      mul_le_mul (coeff_bound v p) (h p) (norm_nonneg _) (by positivity)
+    _ = _ := by rw [pow_succ]; ring
+
+theorem derivative_convolution (v : C) (u : U) (hu : AmplitudeControl u)
+    (hi : ConvolutionIdentity u) : ConvolutionIdentity (dualD v u) := by
+  intro χ ψ q
+  change amplitude (dualD v u) (cutoffProduct χ ψ) q = convolution (amplitude (dualD v u) χ) (profile ψ) q
+  rw [derivative_amplitude,product_amplitude_derivative,hi,hi,hi]
+  change convolution (amplitude u (diffCutoff v χ)) (profile ψ) q +
+    convolution (amplitude u χ) (profile (diffCutoff v ψ)) q +
+    coeff v q * convolution (amplitude u χ) (profile ψ) q = _
+  unfold convolution
+  let A := amplitude u (diffCutoff v χ)
+  let B := amplitude u χ
+  let g := profile ψ
+  let h := profile (diffCutoff v ψ)
+  have iA := convolution_integrable A (hu _).1 (hu _).2 g q
+  have iB := convolution_integrable B (hu χ).1 (hu χ).2 h q
+  have iC := convolution_integrable B (hu χ).1 (hu χ).2 g q
+  rw [← integral_const_mul,← integral_add iA iB,← integral_add (iA.add iB) (iC.const_mul _)]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun p => by
+    change A p*g (p-q)+B p*h (p-q)+coeff v q*(B p*g (p-q)) = amplitude (dualD v u) χ p*g (p-q)
+    rw [derivative_amplitude]
+    dsimp only [A,B,g,h]
+    rw [profile_diff,coeff_sub]
+    ring)
+
+theorem good_derivative (v : C) (u : U) (hu : Good u) : Good (dualD v u) :=
+  ⟨derivative_control v u hu.1,derivative_convolution v u hu.1 hu.2⟩
+
+theorem amplitude_add (u w : U) (χ : Cutoff C) (q : C) :
+    amplitude (u+w) χ q = amplitude u χ q + amplitude w χ q := rfl
+
+theorem amplitude_smul (c : ℂ) (u : U) (χ : Cutoff C) (q : C) :
+    amplitude (c • u) χ q = c * amplitude u χ q := rfl
+
+theorem polynomial_add (a b : C → ℂ) (ha : PolynomialBound a) (hb : PolynomialBound b) :
+    PolynomialBound (fun q => a q+b q) := by
+  obtain ⟨m,A,hA,ha⟩ := ha
+  obtain ⟨n,B,hB,hb⟩ := hb
+  refine ⟨max m n,A+B,by positivity,?_⟩
+  intro q
+  have hr : 1≤1+‖q‖ := by linarith [norm_nonneg q]
+  calc
+    _ ≤ ‖a q‖+‖b q‖ := norm_add_le _ _
+    _ ≤ A*(1+‖q‖)^m+B*(1+‖q‖)^n := add_le_add (ha q) (hb q)
+    _ ≤ A*(1+‖q‖)^(max m n)+B*(1+‖q‖)^(max m n) :=
+      add_le_add (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hr (le_max_left _ _)) hA)
+        (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ hr (le_max_right _ _)) hB)
+    _ = _ := by ring
+
+theorem polynomial_smul (c : ℂ) (a : C → ℂ) (ha : PolynomialBound a) :
+    PolynomialBound (fun q => c*a q) := by
+  obtain ⟨n,B,hB,h⟩ := ha
+  refine ⟨n,‖c‖*B,by positivity,?_⟩
+  intro q
+  rw [norm_mul,mul_assoc]
+  exact mul_le_mul_of_nonneg_left (h q) (norm_nonneg c)
+
+theorem good_add (u w : U) (hu : Good u) (hw : Good w) : Good (u+w) := by
+  constructor
+  · intro χ
+    have he : amplitude (u+w) χ = fun q => amplitude u χ q + amplitude w χ q := funext (amplitude_add u w χ)
+    rw [he]
+    exact ⟨(hu.1 χ).1.add (hw.1 χ).1,polynomial_add _ _ (hu.1 χ).2 (hw.1 χ).2⟩
+  · intro χ ψ q
+    rw [amplitude_add,hu.2 χ ψ q,hw.2 χ ψ q]
+    let g := profile ψ
+    change convolution (amplitude u χ) g q + convolution (amplitude w χ) g q = convolution (amplitude (u+w) χ) g q
+    unfold convolution
+    rw [← integral_add (convolution_integrable _ (hu.1 χ).1 (hu.1 χ).2 g q) (convolution_integrable _ (hw.1 χ).1 (hw.1 χ).2 g q)]
+    apply integral_congr_ae
+    exact Eventually.of_forall (fun p => by change _ = amplitude (u+w) χ p * g (p-q); rw [amplitude_add]; ring)
+
+theorem good_smul (c : ℂ) (u : U) (hu : Good u) : Good (c • u) := by
+  constructor
+  · intro χ
+    have he : amplitude (c • u) χ = fun q => c*amplitude u χ q := funext (amplitude_smul c u χ)
+    rw [he]
+    exact ⟨measurable_const.mul (hu.1 χ).1,polynomial_smul c _ (hu.1 χ).2⟩
+  · intro χ ψ q
+    rw [amplitude_smul,hu.2 χ ψ q]
+    unfold convolution
+    rw [← integral_const_mul]
+    apply integral_congr_ae
+    exact Eventually.of_forall (fun p => by change _ = amplitude (c • u) χ p * profile ψ (p-q); rw [amplitude_smul]; ring)
+
+theorem good_zero : Good (0 : U) := by
+  constructor
+  · intro χ
+    have he : amplitude (0 : U) χ = fun _ => (0 : ℂ) := rfl
+    rw [he]
+    exact ⟨measurable_const,⟨0,0,le_rfl,fun q => by simp⟩⟩
+  · intro χ ψ q
+    change (0 : ℂ) = ∫ p : C, 0 * profile ψ (p-q)
+    simp
+
+theorem good_neg (u : U) (hu : Good u) : Good (-u) := by
+  simpa only [neg_one_smul] using good_smul (-1) u hu
+
+theorem good_sub (u w : U) (hu : Good u) (hw : Good w) : Good (u-w) := by
+  simpa only [sub_eq_add_neg] using good_add u (-w) hu (good_neg w hw)
+
+theorem good_sum {ι : Type*} (s : Finset ι) (u : ι → U) (h : ∀ i∈s, Good (u i)) :
+    Good (∑ i∈s, u i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using good_zero
+  | @insert i s hi ih =>
+    rw [Finset.sum_insert hi]
+    exact good_add _ _ (h i (Finset.mem_insert_self _ _)) (ih (fun j hj => h j (Finset.mem_insert_of_mem hj)))
+
+def wordD : List C → U → U
+  | [], u => u
+  | v::vs, u => dualD v (wordD vs u)
+
+theorem good_word (vs : List C) (u : U) (hu : Good u) : Good (wordD vs u) := by
+  induction vs with
+  | nil => exact hu
+  | cons v vs ih => exact good_derivative v _ ih
+
+def spatialLaplace (d : Fin 3 → C) (u : U) : U := ∑ j : Fin 3, dualD (d j) (dualD (d j) u)
+
+theorem good_laplace (d : Fin 3 → C) (u : U) (hu : Good u) : Good (spatialLaplace d u) := by
+  unfold spatialLaplace
+  exact good_sum Finset.univ _ (fun j _ => good_derivative _ _ (good_derivative _ _ hu))
+
+def compensateDual (d : Fin 3 → C) : ℕ → U → U
+  | 0,u => u
+  | n+1,u => compensateDual d n (u-spatialLaplace d u)
+
+theorem good_compensation (d : Fin 3 → C) (n : ℕ) (u : U) (hu : Good u) : Good (compensateDual d n u) := by
+  induction n generalizing u with
+  | zero => exact hu
+  | succ n ih => exact ih _ (good_sub _ _ hu (good_laplace d u hu))
+
+theorem good_regular (a : C → ℂ) (ha : Measurable a) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ x, ‖a x‖≤B) (hm : MemLp a ⊤ (volume : Measure C)) : Good (FHTN3Distribution.regular volume a hm) :=
+  ⟨regular_amplitude_control a ha B hB hb hm,regular_convolution_identity a ha B hB hb hm⟩
+
+theorem compensated_regular_good (d : Fin 3 → C) (n : ℕ) (a : C → ℂ) (ha : Measurable a)
+    (B : ℝ) (hB : 0≤B) (hb : ∀ x, ‖a x‖≤B) (hm : MemLp a ⊤ (volume : Measure C)) :
+    Good (compensateDual d n (FHTN3Distribution.regular volume a hm)) :=
+  good_compensation d n _ (good_regular a ha B hB hb hm)
+
+theorem good_relocalization (u : U) (hu : Good u) (O : Set C) (hO : IsOpen O) (x k : C) (hx : x∈O) :
+    RegularAt u x k ↔ FHTN19A.SupportedRegular O u x k :=
+  regular_supported_iff u hu.1 hu.2 O hO x k hx
+
+theorem compensated_relocalization (d : Fin 3 → C) (n : ℕ) (a : C → ℂ) (ha : Measurable a)
+    (B : ℝ) (hB : 0≤B) (hb : ∀ x, ‖a x‖≤B) (hm : MemLp a ⊤ (volume : Measure C))
+    (O : Set C) (hO : IsOpen O) (x k : C) (hx : x∈O) :
+    RegularAt (compensateDual d n (FHTN3Distribution.regular volume a hm)) x k ↔
+    FHTN19A.SupportedRegular O (compensateDual d n (FHTN3Distribution.regular volume a hm)) x k :=
+  good_relocalization _ (compensated_regular_good d n a ha B hB hb hm) O hO x k hx
+
+theorem good_local_wavefront (u w : U) (hu : Good u) (hw : Good w) (O : Set C) (hO : IsOpen O)
+    (h : FHTN19A.LocalAgreement O u w) (p : C×C) (hp : p.1∈O) :
+    p∈wavefront u ↔ p∈wavefront w :=
+  local_wavefront_iff u w hu.1 hw.1 hu.2 hw.2 O hO h p hp
+
+end FHTN19M
+
+#print axioms FHTN19M.profile_diff
+#print axioms FHTN19M.coeff_continuous
+#print axioms FHTN19M.coeff_polynomial
+#print axioms FHTN19M.derivative_convolution
+#print axioms FHTN19M.good_derivative
+#print axioms FHTN19M.amplitude_add
+#print axioms FHTN19M.amplitude_smul
+#print axioms FHTN19M.polynomial_add
+#print axioms FHTN19M.polynomial_smul
+#print axioms FHTN19M.good_add
+#print axioms FHTN19M.good_smul
+#print axioms FHTN19M.good_zero
+#print axioms FHTN19M.good_neg
+#print axioms FHTN19M.good_sub
+#print axioms FHTN19M.good_sum
+#print axioms FHTN19M.good_word
+#print axioms FHTN19M.good_laplace
+#print axioms FHTN19M.good_compensation
+#print axioms FHTN19M.good_regular
+#print axioms FHTN19M.compensated_regular_good
+#print axioms FHTN19M.good_relocalization
+#print axioms FHTN19M.compensated_relocalization
+#print axioms FHTN19M.good_local_wavefront
+
+/-! N19N. Transport of the differential algebra to the actual coordinate entries. -/
+namespace FHTN19N
+open MeasureTheory Filter Set Topology FHTN19M FHTN19L FHTN12A FHTN3Wavefront FHTN19A
+open scoped Matrix.Norms.L2Operator ENNReal BigOperators FourierTransform
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "S" => SchwartzMap C ℂ
+local notation "M4" => FHTN7.Matrix4
+set_option maxHeartbeats 6000000
+set_option synthInstance.maxHeartbeats 400000
+
+local instance : (volume : Measure P).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure FHTNSpacetime.Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure FHTNSpacetime.Event) (volume : Measure FHTNSpacetime.Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure P).HasTemperateGrowth := Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+theorem chart_integral_measurable (e : P ≃L[ℝ] C) (a : C → ℂ) (ha : Measurable a) :
+    (∫ p : P, a (e p)) = (chartFactor e : ℝ) • ∫ q : C, a q := by
+  have h : (∫ q, a q ∂chartMeasure e) = ∫ p, a (e p) := by
+    unfold chartMeasure
+    exact integral_map e.continuous.aemeasurable ha.aestronglyMeasurable
+  rw [← h,chart_measure_eq,integral_smul_nnreal_measure]
+  rfl
+
+def entryDensity (e : P ≃L[ℝ] C) (a : P → M4) (i j : FHTNKernel.S) (q : C) : ℂ := a (e.symm q) i j
+
+theorem entry_density_measurable (e : P ≃L[ℝ] C) (a : P → M4) (ha : Measurable a) (i j : FHTNKernel.S) :
+    Measurable (entryDensity e a i j) :=
+  (FHTN7Closure.entryCLM i j).continuous.measurable.comp (ha.comp e.symm.continuous.measurable)
+
+theorem entry_density_bound (e : P ≃L[ℝ] C) (a : P → M4) (B : ℝ) (hb : ∀ p, ‖a p‖≤B) (i j : FHTNKernel.S) (q : C) :
+    ‖entryDensity e a i j q‖≤‖FHTN7Closure.entryCLM i j‖*B :=
+  ((FHTN7Closure.entryCLM i j).le_opNorm (a (e.symm q))).trans (mul_le_mul_of_nonneg_left (hb _) (norm_nonneg _))
+
+theorem coordinate_regular_good (e : P ≃L[ℝ] C) (a : P → M4) (ha : Measurable a) (B : ℝ)
+    (hB : 0≤B) (hb : ∀ p, ‖a p‖≤B) (hm : MemLp a ⊤ (volume : Measure P)) (i j : FHTNKernel.S) :
+    Good (coordinateEntry e (FHTN3Distribution.regular volume a hm) i j) := by
+  let b := entryDensity e a i j
+  have hbm : Measurable b := entry_density_measurable e a ha i j
+  have hbb := entry_density_bound e a B hb i j
+  have hmem : MemLp b ⊤ (volume : Measure C) := FHTN3Distribution.bounded_memLp volume b hbm.aestronglyMeasurable _ hbb
+  have he : coordinateEntry e (FHTN3Distribution.regular volume a hm) i j =
+      ((chartFactor e : ℝ):ℂ) • FHTN3Distribution.regular volume b hmem := by
+    ext f
+    rw [coordinate_entry_apply,FHTN3Distribution.regular_apply]
+    have hi := FHTN3Distribution.bounded_integrable volume a ha.aestronglyMeasurable B hB hb (pullTest e f)
+    change (FHTN7Closure.entryCLM i j) (∫ p : P, (pullTest e f) p • a p) = _
+    rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi]
+    change (∫ p : P, (FHTN7Closure.entryCLM i j) ((pullTest e f) p • a p)) =
+      ((chartFactor e : ℝ):ℂ) * FHTN3Distribution.regular volume b hmem f
+    rw [FHTN3Distribution.regular_apply]
+    calc
+      _ = ∫ p : P, (fun q : C => f q*b q) (e p) := by
+        apply integral_congr_ae
+        exact Eventually.of_forall (fun p => by rw [map_smul,pull_test_apply]; simp [b,entryDensity,smul_eq_mul,FHTN7Closure.entryCLM_apply])
+      _ = (chartFactor e : ℝ) • ∫ q : C, f q*b q := chart_integral_measurable e _ (f.continuous.measurable.mul hbm)
+      _ = _ := by simp only [Complex.real_smul,smul_eq_mul]
+  rw [he]
+  exact good_smul _ _ (good_regular b hbm _ (mul_nonneg (norm_nonneg _) hB) hbb hmem)
+
+theorem pull_direction (e : P ≃L[ℝ] C) (v : P) (f : S) :
+    LineDeriv.lineDerivOpCLM ℂ FHTN7.TestSpace v (pullTest e f) =
+      pullTest e (LineDeriv.lineDerivOpCLM ℂ S (e v) f) := by
+  ext p
+  rw [LineDeriv.lineDerivOpCLM_apply,SchwartzMap.lineDerivOp_apply_eq_fderiv,pull_test_apply,
+    LineDeriv.lineDerivOpCLM_apply,SchwartzMap.lineDerivOp_apply_eq_fderiv]
+  have he : (pullTest e f : P → ℂ) = fun x => f (e x) := funext (pull_test_apply e f)
+  rw [he]
+  have h := (f.smooth.differentiable (by simp) (e p)).hasFDerivAt.comp p e.toContinuousLinearMap.hasFDerivAt
+  rw [h.fderiv]
+  rfl
+
+def preD (v : P) (W : TemperedDistribution P M4) : TemperedDistribution P M4 :=
+  W.comp (LineDeriv.lineDerivOpCLM ℂ FHTN7.TestSpace v)
+
+theorem coordinate_derivative (e : P ≃L[ℝ] C) (v : P) (W : TemperedDistribution P M4) (i j : FHTNKernel.S) :
+    coordinateEntry e (preD v W) i j = dualD (e v) (coordinateEntry e W i j) := by
+  ext f
+  change W (LineDeriv.lineDerivOpCLM ℂ FHTN7.TestSpace v (pullTest e f)) i j =
+    W (pullTest e (LineDeriv.lineDerivOpCLM ℂ S (e v) f)) i j
+  rw [pull_direction]
+
+theorem coordinate_add (e : P ≃L[ℝ] C) (W V : TemperedDistribution P M4) (i j : FHTNKernel.S) :
+    coordinateEntry e (W+V) i j = coordinateEntry e W i j + coordinateEntry e V i j := by
+  ext f
+  simp only [coordinate_entry_apply,add_apply,Matrix.add_apply]
+
+theorem coordinate_smul (e : P ≃L[ℝ] C) (c : ℂ) (W : TemperedDistribution P M4) (i j : FHTNKernel.S) :
+    coordinateEntry e (c • W) i j = c • coordinateEntry e W i j := by
+  ext f
+  rfl
+
+theorem coordinate_sum {ι : Type*} (e : P ≃L[ℝ] C) (s : Finset ι) (W : ι → TemperedDistribution P M4) (i j : FHTNKernel.S) :
+    coordinateEntry e (∑ k∈s,W k) i j = ∑ k∈s,coordinateEntry e (W k) i j := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp only [Finset.sum_empty]; rfl
+  | @insert k s hk ih => rw [Finset.sum_insert hk,Finset.sum_insert hk,coordinate_add,ih]
+
+def preLaplace (W : TemperedDistribution P M4) : TemperedDistribution P M4 :=
+  ∑ j : Fin 3, preD (FHTN4Position.direction j) (preD (FHTN4Position.direction j) W)
+
+theorem coordinate_laplace (e : P ≃L[ℝ] C) (W : TemperedDistribution P M4) (i j : FHTNKernel.S) :
+    coordinateEntry e (preLaplace W) i j = spatialLaplace (fun k => e (FHTN4Position.direction k)) (coordinateEntry e W i j) := by
+  unfold preLaplace spatialLaplace
+  rw [coordinate_sum]
+  apply Finset.sum_congr rfl
+  intro k _
+  rw [coordinate_derivative,coordinate_derivative]
+
+theorem compensate_pre (n : ℕ) (W : TemperedDistribution P M4) (f : FHTN7.TestSpace) :
+    W (FHTN4Position.compensate (n+1) f) = (W-preLaplace W) (FHTN4Position.compensate n f) := by
+  rw [FHTN4Position.compensate_succ,map_sub]
+  congr 1
+  unfold preLaplace FHTN4Position.laplace
+  simp only [ContinuousLinearMap.sum_apply,map_sum]
+  rfl
+
+theorem coordinate_compensation_good (e : P ≃L[ℝ] C) (n : ℕ) (W : TemperedDistribution P M4) (i j : FHTNKernel.S)
+    (h : Good (coordinateEntry e W i j)) : Good (coordinateEntry e (W.comp (FHTN4Position.compensate n)) i j) := by
+  induction n generalizing W with
+  | zero =>
+    have he : coordinateEntry e (W.comp (FHTN4Position.compensate 0)) i j = coordinateEntry e W i j := by
+      ext f
+      change W (FHTN4Position.compensate 0 (pullTest e f)) i j = W (pullTest e f) i j
+      rw [FHTN4Position.compensate_zero]
+    rw [he]; exact h
+  | succ n ih =>
+    have he : coordinateEntry e (W.comp (FHTN4Position.compensate (n+1))) i j =
+        coordinateEntry e ((W-preLaplace W).comp (FHTN4Position.compensate n)) i j := by
+      ext f
+      change W (FHTN4Position.compensate (n+1) (pullTest e f)) i j = (W-preLaplace W) (FHTN4Position.compensate n (pullTest e f)) i j
+      rw [compensate_pre]
+    rw [he]
+    apply ih
+    rw [coordinate_entry_sub,coordinate_laplace]
+    exact good_sub _ _ h (good_laplace _ _ h)
+
+theorem continuum_position_good (e : P ≃L[ℝ] C) (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A)
+    (B : ℝ) (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (i j : FHTNKernel.S) :
+    Good (coordinateEntry e (FHTN4Position.position A hA B hb) i j) := by
+  unfold FHTN4Position.position FHTN4Position.regularized
+  rw [coordinate_smul]
+  apply good_smul
+  apply coordinate_compensation_good
+  exact coordinate_regular_good e _ (FHTN4Position.kernel_measurable A hA) _
+    (le_trans (norm_nonneg _) (FHTN4Position.kernel_bound A hA B hb (0 : P)))
+    (FHTN4Position.kernel_bound A hA B hb) _ i j
+
+open FHTLCompletion FHTLSeries FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier FHTN12B FHTN12C FHTN12E FHTN12G
+
+theorem torus_position_good (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A)
+    (B : ℝ) (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (i j : FHTNKernel.S) :
+    Good (coordinateEntry e (FHTN11.distribution θ hθ l hl A hA B hb) i j) := by
+  unfold FHTN11.distribution
+  rw [coordinate_smul]
+  apply good_smul
+  apply coordinate_compensation_good
+  exact coordinate_regular_good e _ (FHTN11.kernel_measurable θ l A hA) _
+    (le_trans (norm_nonneg _) (FHTN11.kernel_bound θ hθ l hl A B hb (0 : P)))
+    (FHTN11.kernel_bound θ hθ l hl A B hb) _ i j
+
+theorem continuum_auxiliary_good {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) : Good (coordinateEntry e (auxiliaryContinuum G) i j) := by
+  unfold auxiliaryContinuum
+  exact continuum_position_good e _ _ 1 (by norm_num) _ i j
+
+theorem torus_auxiliary_good {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) :
+    Good (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j) := by
+  unfold auxiliaryDistribution
+  exact torus_position_good θ hθ l hl e _ _ 1 (by norm_num) _ i j
+
+theorem continuum_reference_good {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) : Good (coordinateEntry e (FHTN4Position.referencePosition G) i j) := by
+  unfold FHTN4Position.referencePosition
+  exact continuum_position_good e _ _ 1 (by norm_num) _ i j
+
+theorem torus_reference_good {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) :
+    Good (coordinateEntry e (FHTN11.reference θ hθ l hl G) i j) := by
+  unfold FHTN11.reference
+  exact torus_position_good θ hθ l hl e _ _ 1 (by norm_num) _ i j
+
+theorem matrix_localization (O : Set C) (hO : IsOpen O) (e : P ≃L[ℝ] C) (W : TemperedDistribution P M4)
+    (h : ∀ i j, Good (coordinateEntry e W i j)) (p : C×C) (hp : p.1∈O) :
+    p∈matrixWavefront e W ↔ p∈SupportedMatrixWavefront O e W := by
+  change (∃ i j, p.2≠0 ∧ ¬ RegularAt (coordinateEntry e W i j) p.1 p.2) ↔
+    (∃ i j, p.2≠0 ∧ ¬ SupportedRegular O (coordinateEntry e W i j) p.1 p.2)
+  constructor
+  · rintro ⟨i,j,hk,hr⟩
+    exact ⟨i,j,hk,fun hs => hr ((good_relocalization _ (h i j) O hO p.1 p.2 hp).2 hs)⟩
+  · rintro ⟨i,j,hk,hr⟩
+    exact ⟨i,j,hk,fun hs => hr ((good_relocalization _ (h i j) O hO p.1 p.2 hp).1 hs)⟩
+
+theorem continuum_initial_hadamard {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hτ : 0<τ)
+    (e : P ≃L[ℝ] C) (p : C×C) (hp : e.symm p.1∈InitialStrip τ) :
+    p∈matrixWavefront e (auxiliaryContinuum G) ↔ p∈FHTN13E.geometricRelation e := by
+  exact (matrix_localization _ (FHTN19E.initial_chart_open e τ) e _ (continuum_auxiliary_good G e) p hp).trans
+    (FHTN19E.continuum_initial_supported G hτ e p hp)
+
+theorem torus_initial_hadamard {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hτ : 0<τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : C×C)
+    (hp : e.symm p.1∈InitialStrip τ) :
+    p∈matrixWavefront e (auxiliaryDistribution G θ hθ l hl) ↔ p∈FHTN13F.torusGeometricRelation l e := by
+  exact (matrix_localization _ (FHTN19E.initial_chart_open e τ) e _ (torus_auxiliary_good G θ hθ l hl e) p hp).trans
+    (FHTN19E.torus_initial_supported G hτ θ hθ l hl e p hp)
+
+theorem continuum_matching_wavefront {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (e : P ≃L[ℝ] C) (p : C×C) (hp : e.symm p.1∈MatchingStrip τ) :
+    p∈matrixWavefront e (auxiliaryContinuum G) ↔ p∈matrixWavefront e (FHTN4Position.referencePosition G) := by
+  rw [matrix_localization _ (FHTN19E.matching_chart_open e τ) e _ (continuum_auxiliary_good G e) p hp,
+    matrix_localization _ (FHTN19E.matching_chart_open e τ) e _ (continuum_reference_good G e) p hp,
+    FHTN19E.continuum_matching_supported G e]
+
+theorem torus_matching_wavefront {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : C×C)
+    (hp : e.symm p.1∈MatchingStrip τ) :
+    p∈matrixWavefront e (auxiliaryDistribution G θ hθ l hl) ↔ p∈matrixWavefront e (FHTN11.reference θ hθ l hl G) := by
+  rw [matrix_localization _ (FHTN19E.matching_chart_open e τ) e _ (torus_auxiliary_good G θ hθ l hl e) p hp,
+    matrix_localization _ (FHTN19E.matching_chart_open e τ) e _ (torus_reference_good G θ hθ l hl e) p hp,
+    FHTN19E.torus_matching_supported G θ hθ l hl e]
+
+end FHTN19N
+
+#print axioms FHTN19N.chart_integral_measurable
+#print axioms FHTN19N.entry_density_measurable
+#print axioms FHTN19N.entry_density_bound
+#print axioms FHTN19N.coordinate_regular_good
+#print axioms FHTN19N.pull_direction
+#print axioms FHTN19N.coordinate_derivative
+#print axioms FHTN19N.coordinate_add
+#print axioms FHTN19N.coordinate_smul
+#print axioms FHTN19N.coordinate_sum
+#print axioms FHTN19N.coordinate_laplace
+#print axioms FHTN19N.compensate_pre
+#print axioms FHTN19N.coordinate_compensation_good
+#print axioms FHTN19N.continuum_position_good
+#print axioms FHTN19N.torus_position_good
+#print axioms FHTN19N.continuum_auxiliary_good
+#print axioms FHTN19N.torus_auxiliary_good
+#print axioms FHTN19N.continuum_reference_good
+#print axioms FHTN19N.torus_reference_good
+#print axioms FHTN19N.matrix_localization
+#print axioms FHTN19N.continuum_initial_hadamard
+#print axioms FHTN19N.torus_initial_hadamard
+#print axioms FHTN19N.continuum_matching_wavefront
+#print axioms FHTN19N.torus_matching_wavefront
