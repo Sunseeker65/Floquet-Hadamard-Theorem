@@ -36378,14 +36378,21 @@ theorem derivative_convolution (v : C) (u : U) (hu : AmplitudeControl u)
   have iA := convolution_integrable A (hu _).1 (hu _).2 g q
   have iB := convolution_integrable B (hu χ).1 (hu χ).2 h q
   have iC := convolution_integrable B (hu χ).1 (hu χ).2 g q
-  rw [← integral_const_mul,← integral_add iA iB,← integral_add (iA.add iB) (iC.const_mul _)]
-  apply integral_congr_ae
-  exact Eventually.of_forall (fun p => by
-    change A p*g (p-q)+B p*h (p-q)+coeff v q*(B p*g (p-q)) = amplitude (dualD v u) χ p*g (p-q)
-    rw [derivative_amplitude]
-    dsimp only [A,B,g,h]
-    rw [profile_diff,coeff_sub]
-    ring)
+  change (∫ p : C, A p * g (p-q)) + (∫ p : C, B p * h (p-q)) +
+    coeff v q * (∫ p : C, B p * g (p-q)) =
+      ∫ p : C, amplitude (dualD v u) χ p * g (p-q)
+  rw [← integral_const_mul]
+  calc
+    _ = (∫ p : C, (A p*g (p-q)+B p*h (p-q))+coeff v q*(B p*g (p-q))) := by
+      rw [integral_add (iA.add iB) (iC.const_mul (coeff v q)), integral_add iA iB]
+    _ = _ := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun p => by
+        change A p*g (p-q)+B p*h (p-q)+coeff v q*(B p*g (p-q)) = amplitude (dualD v u) χ p*g (p-q)
+        rw [derivative_amplitude]
+        dsimp only [A,B,g,h]
+        rw [profile_diff,coeff_sub]
+        ring)
 
 theorem good_derivative (v : C) (u : U) (hu : Good u) : Good (dualD v u) :=
   ⟨derivative_control v u hu.1,derivative_convolution v u hu.1 hu.2⟩
@@ -36445,7 +36452,10 @@ theorem good_smul (c : ℂ) (u : U) (hu : Good u) : Good (c • u) := by
     unfold FHTN19I.convolution
     rw [← integral_const_mul]
     apply integral_congr_ae
-    exact Eventually.of_forall (fun p => by change _ = amplitude (c • u) χ p * profile ψ (p-q); rw [amplitude_smul]; ring)
+    exact Eventually.of_forall (fun p => by
+      change c * (amplitude u χ p * profile ψ (p-q)) = amplitude (c • u) χ p * profile ψ (p-q)
+      rw [amplitude_smul]
+      ring)
 
 theorem good_zero : Good (0 : U) := by
   constructor
@@ -36613,7 +36623,7 @@ theorem coordinate_regular_good (e : P ≃L[ℝ] C) (a : P → M4) (ha : Measura
         exact Eventually.of_forall (fun p => by
           change (FHTN7Closure.entryCLM i j) ((pullTest e f) p • a p) = f (e p) * b (e p)
           rw [map_smul,pull_test_apply]
-          simp [b,entryDensity,smul_eq_mul])
+          simp [b,entryDensity,smul_eq_mul,FHTN7Closure.entryCLM_apply])
       _ = (chartFactor e : ℝ) • ∫ q : C, f q*b q := chart_integral_measurable e _ (f.continuous.measurable.mul hbm)
       _ = _ := by simp only [Complex.real_smul,smul_eq_mul]
   rw [he]
@@ -36628,6 +36638,7 @@ theorem pull_direction (e : P ≃L[ℝ] C) (v : P) (f : S) :
   have he : (pullTest e f : P → ℂ) = fun x => f (e x) := funext (pull_test_apply e f)
   rw [he]
   have h := ((f.smooth 1).differentiable (by simp) (e p)).hasFDerivAt.comp p e.toContinuousLinearMap.hasFDerivAt
+  change (fderiv ℝ (⇑f ∘ ⇑e) p) v = (fderiv ℝ (⇑f) (e p)) (e v)
   rw [h.fderiv]
   rfl
 
@@ -36705,7 +36716,6 @@ theorem continuum_position_good (e : P ≃L[ℝ] C) (A : FHTN3JointMomentum.Doma
   change Good (coordinateEntry e (((2*Real.pi : ℂ)⁻¹ ^ 3) • V) i j)
   rw [coordinate_smul]
   apply good_smul
-  change Good (coordinateEntry e V i j)
   unfold V
   apply coordinate_compensation_good
   unfold W FHTN4Position.regularized
@@ -36724,7 +36734,6 @@ theorem torus_position_good (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl
   change Good (coordinateEntry e (((l⁻¹^3 : ℝ) : ℂ) • V) i j)
   rw [coordinate_smul]
   apply good_smul
-  change Good (coordinateEntry e V i j)
   unfold V
   apply coordinate_compensation_good
   unfold W
