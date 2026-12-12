@@ -36877,13 +36877,13 @@ theorem at_time_matching (p : P) (k : K) (τ : ℝ) (hτ : 0<τ) :
   exact ⟨by linarith,by linarith⟩
 
 theorem at_time_continuum (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (t : ℝ) :
-    (e (atTime p k t),shellVector e k) ∈ geometricRelation e ↔
-      (e p,shellVector e k) ∈ geometricRelation e :=
+    (e (atTime p k t),FHTN12C.shellVector e k) ∈ geometricRelation e ↔
+      (e p,FHTN12C.shellVector e k) ∈ geometricRelation e :=
   flow_pair_relation_iff e p k hk _ _
 
 theorem at_time_torus (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (t : ℝ) :
-    (e (atTime p k t),shellVector e k) ∈ torusGeometricRelation l e ↔
-      (e p,shellVector e k) ∈ torusGeometricRelation l e :=
+    (e (atTime p k t),FHTN12C.shellVector e k) ∈ torusGeometricRelation l e ↔
+      (e p,FHTN12C.shellVector e k) ∈ torusGeometricRelation l e :=
   flow_pair_torus_relation_iff l e p k hk _ _
 
 -- These two predicates record precisely what still requires analytic proof.
@@ -36892,8 +36892,8 @@ def ShellSupport (e : P ≃L[ℝ] C) (W : WType) : Prop :=
 
 def ShellTransport (e : P ≃L[ℝ] C) (W : WType) : Prop :=
   ∀ (p : P) (k : K), k≠0 → ∀ t : ℝ,
-    (e (atTime p k t),shellVector e k) ∈ matrixWavefront e W ↔
-      (e p,shellVector e k) ∈ matrixWavefront e W
+    (e (atTime p k t),FHTN12C.shellVector e k) ∈ matrixWavefront e W ↔
+      (e p,FHTN12C.shellVector e k) ∈ matrixWavefront e W
 
 -- Abstract orbit argument, equally applicable to the continuum and torus.
 theorem equality_from_slice (e : P ≃L[ℝ] C) (W : WType) (R : Set (C×C)) (t : ℝ)
@@ -36901,15 +36901,16 @@ theorem equality_from_slice (e : P ≃L[ℝ] C) (W : WType) (R : Set (C×C)) (t 
     (hr : ∀ q ∈ R, q.2 ∈ shellCone e)
     (hn : ∀ q ∈ R, q.2 ≠ 0)
     (hg : ∀ (p : P) (k : K), k≠0 →
-      ((e (atTime p k t),shellVector e k) ∈ R ↔ (e p,shellVector e k) ∈ R))
+      ((e (atTime p k t),FHTN12C.shellVector e k) ∈ R ↔ (e p,FHTN12C.shellVector e k) ∈ R))
     (hi : ∀ (p : P) (k : K), k≠0 →
-      ((e (atTime p k t),shellVector e k) ∈ matrixWavefront e W ↔
-        (e (atTime p k t),shellVector e k) ∈ R)) : matrixWavefront e W = R := by
+      ((e (atTime p k t),FHTN12C.shellVector e k) ∈ matrixWavefront e W ↔
+        (e (atTime p k t),FHTN12C.shellVector e k) ∈ R)) : matrixWavefront e W = R := by
   ext q
   rcases q with ⟨x,ξ⟩
   constructor
   · intro h
     obtain ⟨k,hk⟩ := hs (x,ξ) h
+    change FHTN12C.shellVector e k = ξ at hk
     have hkn : k≠0 := (shell_nonzero_iff e k).mp (by
       rw [hk]; exact matrix_wavefront_nonzero e W (x,ξ) h)
     subst ξ
@@ -36919,6 +36920,7 @@ theorem equality_from_slice (e : P ≃L[ℝ] C) (W : WType) (R : Set (C×C)) (t 
     exact (hg p k hkn).mp ((hi p k hkn).mp ((ht p k hkn t).mpr h))
   · intro h
     obtain ⟨k,hk⟩ := hr (x,ξ) h
+    change FHTN12C.shellVector e k = ξ at hk
     have hkn : k≠0 := (shell_nonzero_iff e k).mp (by rw [hk]; exact hn (x,ξ) h)
     subst ξ
     let p : P := e.symm x
@@ -36929,8 +36931,8 @@ theorem equality_from_slice (e : P ≃L[ℝ] C) (W : WType) (R : Set (C×C)) (t 
 theorem continuum_from_slice (e : P ≃L[ℝ] C) (W : WType) (t : ℝ)
     (hs : ShellSupport e W) (ht : ShellTransport e W)
     (hi : ∀ (p : P) (k : K), k≠0 →
-      ((e (atTime p k t),shellVector e k) ∈ matrixWavefront e W ↔
-        (e (atTime p k t),shellVector e k) ∈ geometricRelation e)) :
+      ((e (atTime p k t),FHTN12C.shellVector e k) ∈ matrixWavefront e W ↔
+        (e (atTime p k t),FHTN12C.shellVector e k) ∈ geometricRelation e)) :
     matrixWavefront e W = geometricRelation e := by
   exact equality_from_slice e W _ t hs ht (fun q h => h.1)
     (geometric_relation_covector_nonzero e) (fun p k hk => at_time_continuum e p k hk t) hi
@@ -36938,8 +36940,8 @@ theorem continuum_from_slice (e : P ≃L[ℝ] C) (W : WType) (t : ℝ)
 theorem torus_from_slice (l : ℝ) (e : P ≃L[ℝ] C) (W : WType) (t : ℝ)
     (hs : ShellSupport e W) (ht : ShellTransport e W)
     (hi : ∀ (p : P) (k : K), k≠0 →
-      ((e (atTime p k t),shellVector e k) ∈ matrixWavefront e W ↔
-        (e (atTime p k t),shellVector e k) ∈ torusGeometricRelation l e)) :
+      ((e (atTime p k t),FHTN12C.shellVector e k) ∈ matrixWavefront e W ↔
+        (e (atTime p k t),FHTN12C.shellVector e k) ∈ torusGeometricRelation l e)) :
     matrixWavefront e W = torusGeometricRelation l e := by
   exact equality_from_slice e W _ t hs ht (fun q h => h.1)
     (torus_relation_nonzero l e) (fun p k hk => at_time_torus l e p k hk t) hi
@@ -36951,6 +36953,7 @@ theorem continuum_auxiliary_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : Gen
   apply continuum_from_slice e _ (-(3*τ)/4) hs ht
   intro p k _
   apply continuum_initial_hadamard G hτ e
+  change e.symm (e (atTime p k (-(3*τ)/4))) ∈ InitialStrip τ
   rw [e.symm_apply_apply]
   exact at_time_initial p k τ hτ
 
@@ -36962,6 +36965,7 @@ theorem torus_auxiliary_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : General
   apply torus_from_slice l e _ (-(3*τ)/4) hs ht
   intro p k _
   apply torus_initial_hadamard G hτ θ hθ l hl e
+  change e.symm (e (atTime p k (-(3*τ)/4))) ∈ InitialStrip τ
   rw [e.symm_apply_apply]
   exact at_time_initial p k τ hτ
 
@@ -36973,7 +36977,7 @@ theorem continuum_reference_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : Gen
     matrixWavefront e (FHTN4Position.referencePosition G) = geometricRelation e := by
   apply continuum_from_slice e _ 0 hs ht
   intro p k _
-  have h := continuum_matching_wavefront G e (e (atTime p k 0),shellVector e k) (by
+  have h := continuum_matching_wavefront G e (e (atTime p k 0),FHTN12C.shellVector e k) (by
     change e.symm (e (atTime p k 0)) ∈ MatchingStrip τ
     rw [e.symm_apply_apply]; exact at_time_matching p k τ hτ)
   rw [ha] at h
@@ -36987,7 +36991,7 @@ theorem torus_reference_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : General
     matrixWavefront e (FHTN11.reference θ hθ l hl G) = torusGeometricRelation l e := by
   apply torus_from_slice l e _ 0 hs ht
   intro p k _
-  have h := torus_matching_wavefront G θ hθ l hl e (e (atTime p k 0),shellVector e k) (by
+  have h := torus_matching_wavefront G θ hθ l hl e (e (atTime p k 0),FHTN12C.shellVector e k) (by
     change e.symm (e (atTime p k 0)) ∈ MatchingStrip τ
     rw [e.symm_apply_apply]; exact at_time_matching p k τ hτ)
   rw [ha] at h
