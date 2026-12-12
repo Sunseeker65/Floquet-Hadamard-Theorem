@@ -36384,7 +36384,14 @@ theorem derivative_convolution (v : C) (u : U) (hu : AmplitudeControl u)
   rw [← integral_const_mul]
   calc
     _ = (∫ p : C, (A p*g (p-q)+B p*h (p-q))+coeff v q*(B p*g (p-q))) := by
-      rw [integral_add (iA.add iB) (iC.const_mul (coeff v q)), integral_add iA iB]
+      have hAB : (∫ p : C, A p*g (p-q)+B p*h (p-q)) =
+          (∫ p : C, A p*g (p-q)) + (∫ p : C, B p*h (p-q)) := by
+        simpa only [Pi.add_apply] using (integral_add iA iB)
+      have hABC : (∫ p : C, (A p*g (p-q)+B p*h (p-q))+coeff v q*(B p*g (p-q))) =
+          (∫ p : C, A p*g (p-q)+B p*h (p-q)) +
+            (∫ p : C, coeff v q*(B p*g (p-q))) := by
+        simpa only [Pi.add_apply] using (integral_add (iA.add iB) (iC.const_mul (coeff v q)))
+      exact (hABC.trans (congrArg (fun z : ℂ => z + (∫ p : C, coeff v q*(B p*g (p-q)))) hAB)).symm
     _ = _ := by
       apply integral_congr_ae
       exact Eventually.of_forall (fun p => by
