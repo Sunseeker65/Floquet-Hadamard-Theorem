@@ -36177,3 +36177,137 @@ end FHTN19K
 #print axioms FHTN19K.regular_joint_integrable
 #print axioms FHTN19K.regular_convolution_identity
 #print axioms FHTN19K.regular_relocalization
+
+/-! N19L. Differential localization on the original Schwartz dual. -/
+namespace FHTN19L
+open MeasureTheory Filter Set Topology FHTN3Wavefront FHTN19H FHTN19I FHTN19J
+open scoped FourierTransform
+local notation "C" => FHTN12A.E
+local notation "S" => SchwartzMap C ℂ
+set_option maxHeartbeats 4000000
+
+def diffCutoff (v : C) (χ : Cutoff C) : Cutoff C :=
+  ⟨FHTN17A.D v χ.value, FHTN17A.D_smooth v χ.value χ.smooth,
+    FHTN17A.D_compact v χ.value χ.compact⟩
+
+def coeff (v q : C) : ℂ := Complex.I * ↑(-(2 * Real.pi * inner ℝ v q))
+
+def dualD (v : C) (u : TemperedDistribution C ℂ) : TemperedDistribution C ℂ :=
+  u.comp (LineDeriv.lineDerivOpCLM ℂ S v)
+
+theorem coeff_add (v p q : C) : coeff v (p+q) = coeff v p + coeff v q := by
+  unfold coeff
+  rw [inner_add_right]
+  push_cast
+  ring
+
+theorem coeff_sub (v p q : C) : coeff v (p-q) = coeff v p - coeff v q := by
+  unfold coeff
+  rw [inner_sub_right]
+  push_cast
+  ring
+
+theorem coeff_bound (v q : C) : ‖coeff v q‖ ≤ (2*Real.pi*‖v‖)*(1+‖q‖) := by
+  unfold coeff
+  rw [norm_mul,Complex.norm_I,one_mul,Complex.norm_real,Real.norm_eq_abs,abs_neg,abs_mul,abs_mul,abs_of_nonneg (by norm_num : (0:ℝ)≤2),abs_of_pos Real.pi_pos]
+  have h := abs_real_inner_le_norm v q
+  have h' := mul_le_mul_of_nonneg_left h (by positivity : 0≤2*Real.pi)
+  nlinarith [norm_nonneg v,Real.pi_pos, mul_nonneg Real.pi_pos.le (norm_nonneg v)]
+
+theorem diff_cutoff_support (v : C) (χ : Cutoff C) :
+    tsupport (diffCutoff v χ).value ⊆ tsupport χ.value :=
+  FHTN17A.D_tsupport v χ.value
+
+theorem diff_cutoff_product (v : C) (χ ψ : Cutoff C) (x : C) :
+    (diffCutoff v (cutoffProduct χ ψ)).value x =
+      (diffCutoff v χ).value x * ψ.value x + χ.value x * (diffCutoff v ψ).value x :=
+  FHTN17A.D_mul v χ.value ψ.value χ.smooth ψ.smooth x
+
+theorem phase_derivative (v q x : C) :
+    FHTN17A.D v (FHTN3Wavefront.oscillation q) x = coeff v q * FHTN3Wavefront.oscillation q x := by
+  let L : C →L[ℝ] ℝ := innerSL ℝ q
+  have hL : ∀ y : C, L y = inner ℝ y q := fun y => real_inner_comm q y
+  have he : FHTN3Wavefront.oscillation q = FHTN17A.osc (fun y => L y) (-(2*Real.pi)) := by
+    funext y
+    unfold FHTN3Wavefront.oscillation FHTN17A.osc
+    rw [hL]
+    congr 2 <;> ring
+  rw [he,FHTN17A.D_osc v _ _ L.contDiff]
+  have hd : FHTN17A.D v (fun y => L y) x = L v := by
+    unfold FHTN17A.D
+    rw [L.hasFDerivAt.fderiv]
+  rw [hd,hL]
+  unfold coeff
+  push_cast
+  ring
+
+theorem localized_derivative (v q : C) (χ : Cutoff C) :
+    LineDeriv.lineDerivOpCLM ℂ S v (localizedTest χ q) =
+      localizedTest (diffCutoff v χ) q + coeff v q • localizedTest χ q := by
+  ext x
+  rw [LineDeriv.lineDerivOpCLM_apply,SchwartzMap.lineDerivOp_apply_eq_fderiv]
+  change FHTN17A.D v (localizedTest χ q : C → ℂ) x = _
+  rw [show (localizedTest χ q : C → ℂ) = (fun y => χ.value y * FHTN3Wavefront.oscillation q y) from funext (localized_test_apply χ q)]
+  rw [FHTN17A.D_mul v _ _ χ.smooth (oscillation_smooth q),phase_derivative]
+  simp only [SchwartzMap.add_apply,SchwartzMap.smul_apply,localized_test_apply,smul_eq_mul]
+  change _ = FHTN17A.D v χ.value x * _ + _
+  ring
+
+theorem derivative_amplitude (v q : C) (χ : Cutoff C) (u : TemperedDistribution C ℂ) :
+    amplitude (dualD v u) χ q = amplitude u (diffCutoff v χ) q + coeff v q * amplitude u χ q := by
+  unfold amplitude dualD
+  rw [ContinuousLinearMap.comp_apply,localized_derivative,map_add,map_smul]
+  rfl
+
+theorem product_amplitude_derivative (v q : C) (χ ψ : Cutoff C) (u : TemperedDistribution C ℂ) :
+    amplitude u (diffCutoff v (cutoffProduct χ ψ)) q =
+      amplitude u (cutoffProduct (diffCutoff v χ) ψ) q +
+      amplitude u (cutoffProduct χ (diffCutoff v ψ)) q := by
+  have he : localizedTest (diffCutoff v (cutoffProduct χ ψ)) q =
+      localizedTest (cutoffProduct (diffCutoff v χ) ψ) q + localizedTest (cutoffProduct χ (diffCutoff v ψ)) q := by
+    ext x
+    simp only [SchwartzMap.add_apply,localized_test_apply,diff_cutoff_product,cutoff_product_apply]
+    ring
+  unfold amplitude
+  rw [he,map_add]
+
+theorem derivative_control (v : C) (u : TemperedDistribution C ℂ) (hu : AmplitudeControl u) :
+    AmplitudeControl (dualD v u) := by
+  intro χ
+  have he : amplitude (dualD v u) χ = fun q => amplitude u (diffCutoff v χ) q + coeff v q * amplitude u χ q :=
+    funext (fun q => derivative_amplitude v q χ u)
+  rw [he]
+  have hc : Continuous (coeff v) := by unfold coeff; fun_prop
+  refine ⟨(hu (diffCutoff v χ)).1.add (hc.measurable.mul (hu χ).1), ?_⟩
+  obtain ⟨m,A,hA,ha⟩ := (hu (diffCutoff v χ)).2
+  obtain ⟨n,B,hB,hb⟩ := (hu χ).2
+  let D : ℝ := 2*Real.pi*‖v‖
+  have hD : 0≤D := by dsimp [D]; positivity
+  refine ⟨max m (n+1), A+D*B, by positivity, ?_⟩
+  intro q
+  let r : ℝ := 1+‖q‖
+  have hr : 1≤r := by dsimp [r]; linarith [norm_nonneg q]
+  have hp : r^m ≤ r^(max m (n+1)) := pow_le_pow_right₀ hr (le_max_left _ _)
+  have hq : r^(n+1) ≤ r^(max m (n+1)) := pow_le_pow_right₀ hr (le_max_right _ _)
+  calc
+    _ ≤ ‖amplitude u (diffCutoff v χ) q‖ + ‖coeff v q * amplitude u χ q‖ := norm_add_le _ _
+    _ ≤ A*r^m + (D*r)*(B*r^n) := by
+      rw [norm_mul]
+      exact add_le_add (ha q) (mul_le_mul (coeff_bound v q) (hb q) (norm_nonneg _) (mul_nonneg hD (by linarith)))
+    _ = A*r^m + (D*B)*r^(n+1) := by rw [pow_succ]; ring
+    _ ≤ A*r^(max m (n+1)) + (D*B)*r^(max m (n+1)) :=
+      add_le_add (mul_le_mul_of_nonneg_left hp hA) (mul_le_mul_of_nonneg_left hq (mul_nonneg hD hB))
+    _ = _ := by dsimp [r,D]; ring
+
+end FHTN19L
+
+#print axioms FHTN19L.coeff_add
+#print axioms FHTN19L.coeff_sub
+#print axioms FHTN19L.coeff_bound
+#print axioms FHTN19L.diff_cutoff_support
+#print axioms FHTN19L.diff_cutoff_product
+#print axioms FHTN19L.phase_derivative
+#print axioms FHTN19L.localized_derivative
+#print axioms FHTN19L.derivative_amplitude
+#print axioms FHTN19L.product_amplitude_derivative
+#print axioms FHTN19L.derivative_control
