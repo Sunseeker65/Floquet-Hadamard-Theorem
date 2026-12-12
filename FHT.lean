@@ -37117,7 +37117,7 @@ theorem order_derivative (n : ℕ) (v : C) (u : U) (hu : UniformOrder n u) : Uni
   have hp : r^n ≤ r^(n+1) := pow_le_pow_right₀ hr (by omega)
   rw [derivative_amplitude]
   calc
-    _ ≤ ‖amplitude u (diffCutoff v χ) q‖+‖coeff v q*amplitude u χ q‖ := norm_add_le _ _
+    _ ≤ ‖amplitude u (diffCutoff v χ) q‖+‖FHTN19L.coeff v q*amplitude u χ q‖ := norm_add_le _ _
     _ ≤ A*r^n+(D*r)*(B*r^n) := by
       rw [norm_mul]
       exact add_le_add (ha q) (mul_le_mul (coeff_bound v q) (hb q) (norm_nonneg _) (mul_nonneg hD (by linarith)))
@@ -37240,18 +37240,18 @@ theorem torus_reference_order {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertifi
   unfold FHTN11.reference
   exact torus_position_order θ hθ l hl e _ _ 1 (by norm_num) _ i j
 
-theorem coeff_norm_exact (v q : C) : ‖coeff v q‖=(2*Real.pi)*|inner ℝ v q| := by
-  unfold coeff
+theorem coeff_norm_exact (v q : C) : ‖FHTN19L.coeff v q‖=(2*Real.pi)*|inner ℝ v q| := by
+  unfold FHTN19L.coeff
   rw [norm_mul,Complex.norm_I,one_mul,Complex.norm_real,Real.norm_eq_abs,abs_neg,abs_mul,abs_of_nonneg (by positivity : 0≤2*Real.pi)]
 
-def ellipticCone (v : C) (c : ℝ) : Set C := {q | c*‖q‖ < ‖coeff v q‖}
+def ellipticCone (v : C) (c : ℝ) : Set C := {q | c*‖q‖ < ‖FHTN19L.coeff v q‖}
 
 theorem elliptic_cone_open (v : C) (c : ℝ) : IsOpenCone (ellipticCone v c) := by
   constructor
   · exact isOpen_lt (continuous_const.mul continuous_norm) (FHTN19M.coeff_continuous v).norm
   · intro q hq r hr
-    change c*‖q‖ < ‖coeff v q‖ at hq
-    change c*‖r • q‖ < ‖coeff v (r • q)‖
+    change c*‖q‖ < ‖FHTN19L.coeff v q‖ at hq
+    change c*‖r • q‖ < ‖FHTN19L.coeff v (r • q)‖
     simp only [coeff_norm_exact] at hq ⊢
     rw [norm_smul,Real.norm_eq_abs,abs_of_pos hr,inner_smul_right,abs_mul,abs_of_pos hr]
     calc
@@ -37262,24 +37262,24 @@ theorem elliptic_cone_open (v : C) (c : ℝ) : IsOpenCone (ellipticCone v c) := 
 theorem elliptic_cone_exists (v k : C) (hk : inner ℝ v k ≠ 0) :
     ∃ c : ℝ, 0<c ∧ k∈ellipticCone v c := by
   have hn : k≠0 := by intro h; apply hk; simp [h]
-  have hc : 0<‖coeff v k‖ := by rw [coeff_norm_exact]; exact mul_pos (by positivity) (abs_pos.mpr hk)
-  refine ⟨‖coeff v k‖/(2*‖k‖),by positivity,?_⟩
-  change ‖coeff v k‖/(2*‖k‖)*‖k‖ < ‖coeff v k‖
-  have he : ‖coeff v k‖/(2*‖k‖)*‖k‖ = ‖coeff v k‖/2 := by field_simp [norm_ne_zero_iff.mpr hn] <;> ring
+  have hc : 0<‖FHTN19L.coeff v k‖ := by rw [coeff_norm_exact]; exact mul_pos (by positivity) (abs_pos.mpr hk)
+  refine ⟨‖FHTN19L.coeff v k‖/(2*‖k‖),by positivity,?_⟩
+  change ‖FHTN19L.coeff v k‖/(2*‖k‖)*‖k‖ < ‖FHTN19L.coeff v k‖
+  have he : ‖FHTN19L.coeff v k‖/(2*‖k‖)*‖k‖ = ‖FHTN19L.coeff v k‖/2 := by field_simp [norm_ne_zero_iff.mpr hn]
   rw [he]; linarith
 
 theorem annihilation_recurrence (v : C) (u : U) (h : dualD v u=0) (χ : Cutoff C) (q : C) :
-    ‖coeff v q‖*‖amplitude u χ q‖=‖amplitude u (diffCutoff v χ) q‖ := by
+    ‖FHTN19L.coeff v q‖*‖amplitude u χ q‖=‖amplitude u (diffCutoff v χ) q‖ := by
   have he := derivative_amplitude v q χ u
   rw [h] at he
   change (0:ℂ)=_ at he
-  have he' : coeff v q*amplitude u χ q = -amplitude u (diffCutoff v χ) q := by linear_combination -he
+  have he' : FHTN19L.coeff v q*amplitude u χ q = -amplitude u (diffCutoff v χ) q := by linear_combination -he
   rw [← norm_mul,he',norm_neg]
 
 -- Iterate the exact equation while keeping the original fixed distribution order.
 theorem annihilation_power (m n : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
     (hd : dualD v u=0) (χ : Cutoff C) : ∃ B : ℝ, 0≤B ∧ ∀ q : C,
-      ‖coeff v q‖^n*‖amplitude u χ q‖ ≤ B*(1+‖q‖)^m := by
+      ‖FHTN19L.coeff v q‖^n*‖amplitude u χ q‖ ≤ B*(1+‖q‖)^m := by
   induction n generalizing χ with
   | zero =>
     obtain ⟨B,hB,h⟩ := hu χ
@@ -37297,7 +37297,7 @@ theorem annihilation_rapid (m : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
   obtain ⟨B,hB,h⟩ := annihilation_power m (n+m) v u hu hd χ
   obtain ⟨A,hA,ha⟩ := hu χ
   refine ⟨A*2^m+B*2^m/c^(n+m),fun q hq => ?_⟩
-  have hq' : c*‖q‖≤‖coeff v q‖ := le_of_lt hq
+  have hq' : c*‖q‖≤‖FHTN19L.coeff v q‖ := le_of_lt hq
   by_cases hs : ‖q‖≤1
   · have h1 : ‖q‖^n≤1 := by simpa using pow_le_pow_left₀ (norm_nonneg q) hs n
     have h2 : (1+‖q‖)^m≤(2:ℝ)^m := pow_le_pow_left₀ (by positivity) (by linarith) m
@@ -37322,7 +37322,10 @@ theorem annihilation_rapid (m : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
         _ = (c^(n+m)*(‖q‖^n*‖q‖^m))*‖amplitude u χ q‖ := by ring
         _ ≤ B*(2^m*‖q‖^m) := hh''
         _ = _ := by field_simp <;> ring
-    exact ((mul_le_mul_left hpos).mp h3).trans (le_add_of_nonneg_left (by positivity))
+    have h4 : ‖q‖^n*‖amplitude u χ q‖ ≤ B*2^m/c^(n+m) := by
+      by_contra! hn
+      exact (not_lt_of_ge h3) (mul_lt_mul_of_pos_left hn hpos)
+    exact h4.trans (le_add_of_nonneg_left (by positivity))
 
 theorem annihilation_regular (m : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
     (hd : dualD v u=0) (x k : C) (hk : inner ℝ v k≠0) : RegularAt u x k := by
