@@ -37546,8 +37546,8 @@ def massSign (b : Bool) : ℂ := if b then Complex.I else -Complex.I
 theorem act_one (b : Bool) (X : M4) : act b 1 X = X := by cases b <;> simp [act]
 theorem act_add (b : Bool) (A B X : M4) : act b (A+B) X = act b A X+act b B X := by cases b <;> simp [act,mul_add,add_mul]
 theorem act_add_arg (b : Bool) (A X Y : M4) : act b A (X+Y)=act b A X+act b A Y := by cases b <;> simp [act,mul_add,add_mul]
-theorem act_smul (b : Bool) (c : ℂ) (A X : M4) : act b (c • A) X=c • act b A X := by cases b <;> simp [act,smul_mul_assoc,mul_smul_comm]
-theorem act_smul_arg (b : Bool) (c : ℂ) (A X : M4) : act b A (c • X)=c • act b A X := by cases b <;> simp [act,smul_mul_assoc,mul_smul_comm]
+theorem act_smul (b : Bool) (c : ℂ) (A X : M4) : act b (c • A) X=c • act b A X := by cases b <;> simp [act]
+theorem act_smul_arg (b : Bool) (c : ℂ) (A X : M4) : act b A (c • X)=c • act b A X := by cases b <;> simp [act]
 theorem act_norm (b : Bool) (A X : M4) : ‖act b A X‖≤‖A‖*‖X‖ := by
   cases b
   · exact norm_mul_le _ _
@@ -37567,8 +37567,10 @@ theorem read_scale (e : P ≃L[ℝ] C) (v : P) (q : C) (r : ℝ) : read e v (r �
 
 theorem read_bound (e : P ≃L[ℝ] C) (v : P) (q : C) : |read e v q|≤(2*Real.pi*‖e v‖)*‖q‖ := by
   unfold read
-  rw [abs_neg,abs_mul,abs_of_nonneg (by positivity : 0≤2*Real.pi),mul_assoc]
-  exact mul_le_mul_of_nonneg_left (abs_real_inner_le_norm _ _) (by positivity)
+  rw [abs_neg,abs_mul,abs_mul,abs_of_nonneg (by norm_num : (0:ℝ)≤2),abs_of_pos Real.pi_pos]
+  calc
+    _ ≤ (2*Real.pi)*(‖e v‖*‖q‖) := mul_le_mul_of_nonneg_left (abs_real_inner_le_norm (e v) q) (by positivity : 0≤2*Real.pi)
+    _ = _ := by ring
 
 def symbol (e : P ≃L[ℝ] C) (b : Bool) (q : C) : M4 :=
   Complex.I • FHTN9Symbol.companion (read e (timeDir b) q) (read e (spaceDir b 0) q) (read e (spaceDir b 1) q) (read e (spaceDir b 2) q)
@@ -37583,7 +37585,6 @@ theorem symbol_expand (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
   unfold symbol FHTN9Symbol.companion FHTN19L.coeff read
   rw [alpha_linear]
   simp only [smul_add,smul_smul]
-  abel
 
 theorem symbol_factor_left (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
     inverseNumerator e b q * symbol e b q = (gap e b q : ℂ) • (1:M4) := by
@@ -37636,7 +37637,7 @@ theorem char_cone_exists (e : P ≃L[ℝ] C) (b : Bool) (q : C) (hq : q≠0) (hg
   have ha := abs_pos.mpr hg
   refine ⟨|gap e b q|/(2*‖q‖^2),by positivity,?_⟩
   change |gap e b q|/(2*‖q‖^2)*‖q‖^2 < |gap e b q|
-  have he : |gap e b q|/(2*‖q‖^2)*‖q‖^2=|gap e b q|/2 := by field_simp [ne_of_gt hn]
+  have he : |gap e b q|/(2*‖q‖^2)*‖q‖^2= |gap e b q|/2 := by field_simp [ne_of_gt hn]
   rw [he]; linarith
 
 -- Quantitative degree-one bound for the inverse numerator.
@@ -37654,7 +37655,7 @@ theorem numerator_bound (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
     _ ≤ ‖(read e (timeDir b) q : ℂ) • (1:M4)‖ + ‖(read e (spaceDir b 0) q : ℂ) • ax 0 + (read e (spaceDir b 1) q : ℂ) • ax 1 + (read e (spaceDir b 2) q : ℂ) • ax 2‖ := norm_sub_le _ _
     _ ≤ ‖(read e (timeDir b) q : ℂ) • (1:M4)‖ + (‖(read e (spaceDir b 0) q : ℂ) • ax 0‖+‖(read e (spaceDir b 1) q : ℂ) • ax 1‖+‖(read e (spaceDir b 2) q : ℂ) • ax 2‖) :=
       add_le_add_left ((norm_add_le _ _).trans (add_le_add_right (norm_add_le _ _) _)) _
-    _ = |read e (timeDir b) q| + (|read e (spaceDir b 0) q|*‖ax 0‖+|read e (spaceDir b 1) q|*‖ax 1‖+|read e (spaceDir b 2) q|*‖ax 2‖) := by simp only [norm_smul,Complex.norm_real,Real.norm_eq_abs,norm_one,mul_one]
+    _ = |read e (timeDir b) q| + (|read e (spaceDir b 0) q| *‖ax 0‖+ |read e (spaceDir b 1) q| *‖ax 1‖+ |read e (spaceDir b 2) q| *‖ax 2‖) := by simp only [norm_smul,Complex.norm_real,Real.norm_eq_abs,norm_one,mul_one]
     _ ≤ (2*Real.pi*‖e (timeDir b)‖)*‖q‖ + (((2*Real.pi*‖e (spaceDir b 0)‖)*‖q‖)*‖ax 0‖+((2*Real.pi*‖e (spaceDir b 1)‖)*‖q‖)*‖ax 1‖+((2*Real.pi*‖e (spaceDir b 2)‖)*‖q‖)*‖ax 2‖) := by
       exact add_le_add (read_bound e _ q) (add_le_add (add_le_add (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _)) (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _))) (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _)))
     _ = _ := by unfold numeratorBound; ring
@@ -37694,7 +37695,7 @@ theorem pull_mass_test (e : P ≃L[ℝ] C) {M : ℝ → ℝ} (hM : Smooth M) (b 
       pullTest e (localizedTest (massCutoff e hM b χ) q) := by
   ext p
   rw [massTest_apply,pull_test_apply,pull_test_apply,localized_test_apply,localized_test_apply]
-  cases b <;> simp [massCutoff,massFn,mul_comm,mul_left_comm,mul_assoc]
+  cases b <;> simp [massCutoff,massFn,mul_comm,mul_left_comm]
 
 theorem mat_derivative (e : P ≃L[ℝ] C) (W : WType) (v : P) (χ : Cutoff C) (q : C) :
     W (testD v (pullTest e (localizedTest χ q))) =
@@ -37730,11 +37731,11 @@ theorem localized_weak_equation (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ
   simp only [symbol_expand,act_add,act_smul,act_one]
   unfold lowerTerm matAmp
   unfold matAmp at he
-  convert he using 1 <;> abel
+  convert he using 1; abel
 
 theorem localized_symbol_solve (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
     (b : Bool) (χ : Cutoff C) (q : C) :
-    |gap e b q|*‖matAmp e W χ q‖≤numeratorBound e b*‖q‖*‖lowerTerm e W hM b χ q‖ := by
+    |gap e b q| *‖matAmp e W χ q‖≤numeratorBound e b*‖q‖*‖lowerTerm e W hM b χ q‖ := by
   have he : act b (symbol e b q) (matAmp e W χ q) = -lowerTerm e W hM b χ q := by
     have hz := localized_weak_equation e W hM hW b χ q
     calc
@@ -37751,7 +37752,7 @@ theorem localized_symbol_solve (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ}
 theorem conic_gain (e : P ≃L[ℝ] C) (W : WType) {M : ℝ → ℝ} (hM : Smooth M) (hW : WeakBoth W hM)
     (b : Bool) (χ : Cutoff C) (q : C) (c : ℝ) (hc : 0<c) (hq : q∈charCone e b c) (hr : 0<‖q‖) :
     ‖q‖*‖matAmp e W χ q‖ ≤ (numeratorBound e b/c)*‖lowerTerm e W hM b χ q‖ := by
-  have hgap : c*‖q‖^2≤|gap e b q| := le_of_lt hq
+  have hgap : c*‖q‖^2≤ |gap e b q| := le_of_lt hq
   have hh := (mul_le_mul_of_nonneg_right hgap (norm_nonneg (matAmp e W χ q))).trans (localized_symbol_solve e W hM hW b χ q)
   have hpos : 0<c*‖q‖ := mul_pos hc hr
   have he : (c*‖q‖)*(‖q‖*‖matAmp e W χ q‖) ≤ (c*‖q‖)*((numeratorBound e b/c)*‖lowerTerm e W hM b χ q‖) := by
@@ -37927,7 +37928,8 @@ theorem read_add_direction (e : P ≃L[ℝ] C) (v w : P) (q : C) :
 theorem read_smul_direction (e : P ≃L[ℝ] C) (r : ℝ) (v : P) (q : C) :
     read e (r • v) q=r*read e v q := by
   unfold read
-  rw [map_smul,real_inner_comm (r • e v) q,inner_smul_right,real_inner_comm q (e v)]
+  rw [map_smul,inner_smul_left]
+  change -(2*Real.pi*(r*inner ℝ (e v) q)) = r* -(2*Real.pi*inner ℝ (e v) q)
   ring
 
 theorem pair_direction_expansion (p : P) :
@@ -37937,11 +37939,11 @@ theorem pair_direction_expansion (p : P) :
   rcases p with ⟨⟨t,x⟩,⟨s,y⟩⟩
   apply Prod.ext
   · apply Prod.ext
-    · simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+    · simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,smul_eq_mul]
     · funext j
       fin_cases j <;> simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,Pi.add_apply,Pi.smul_apply,smul_eq_mul]
   · apply Prod.ext
-    · simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,Pi.add_apply,Pi.smul_apply,smul_eq_mul]
+    · simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,smul_eq_mul]
     · funext j
       fin_cases j <;> simp [timeDir,spaceDir,leftTime,rightTime,FHTN4Position.direction,rightSpace,Pi.add_apply,Pi.smul_apply,smul_eq_mul]
 
