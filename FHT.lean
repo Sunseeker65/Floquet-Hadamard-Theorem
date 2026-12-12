@@ -37654,7 +37654,7 @@ theorem numerator_bound (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
   calc
     _ ≤ ‖(read e (timeDir b) q : ℂ) • (1:M4)‖ + ‖(read e (spaceDir b 0) q : ℂ) • ax 0 + (read e (spaceDir b 1) q : ℂ) • ax 1 + (read e (spaceDir b 2) q : ℂ) • ax 2‖ := norm_sub_le _ _
     _ ≤ ‖(read e (timeDir b) q : ℂ) • (1:M4)‖ + (‖(read e (spaceDir b 0) q : ℂ) • ax 0‖+‖(read e (spaceDir b 1) q : ℂ) • ax 1‖+‖(read e (spaceDir b 2) q : ℂ) • ax 2‖) :=
-      add_le_add le_rfl ((norm_add_le _ _).trans (add_le_add_right (norm_add_le _ _) _))
+      add_le_add le_rfl ((norm_add_le _ _).trans (add_le_add (norm_add_le _ _) le_rfl))
     _ = |read e (timeDir b) q| + (|read e (spaceDir b 0) q| *‖ax 0‖+ |read e (spaceDir b 1) q| *‖ax 1‖+ |read e (spaceDir b 2) q| *‖ax 2‖) := by simp only [norm_smul,Complex.norm_real,Real.norm_eq_abs,norm_one,mul_one]
     _ ≤ (2*Real.pi*‖e (timeDir b)‖)*‖q‖ + (((2*Real.pi*‖e (spaceDir b 0)‖)*‖q‖)*‖ax 0‖+((2*Real.pi*‖e (spaceDir b 1)‖)*‖q‖)*‖ax 1‖+((2*Real.pi*‖e (spaceDir b 2)‖)*‖q‖)*‖ax 2‖) := by
       exact add_le_add (read_bound e _ q) (add_le_add (add_le_add (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _)) (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _))) (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _)))
@@ -38197,7 +38197,7 @@ local notation "Mat" => FHTDiracFlow.Mat
 local notation "V" => FHTLReference.vacuum
 local notation "F" => FHTLConcreteMonodromy.frameTime
 local notation "D" => FHTLPeriod.diagonal
-set_option maxHeartbeats 12000000
+set_option maxHeartbeats 60000000
 
 -- Norm control for an actual orthogonal projection in the radial spinor space.
 theorem projection_bound (Q : Mat) (hh : star Q=Q) (hi : Q*Q=Q) : ‖Q‖≤1 := by
@@ -38229,13 +38229,17 @@ theorem sandwich_error (U U' W W' Q Q' : Mat)
   have h1 := triple_norm (U-U') Q (star W)
   rw [norm_star,hW,mul_one] at h1
   have h1' : ‖(U-U')*Q*star W‖≤‖U-U'‖ :=
-    h1.trans (by simpa only [mul_one] using mul_le_mul_of_nonneg_left hQ (norm_nonneg (U-U')))
+    h1.trans (calc
+      ‖U-U'‖*‖Q‖ ≤ ‖U-U'‖*1 := mul_le_mul_of_nonneg_left hQ (norm_nonneg _)
+      _ = _ := mul_one _)
   have h2 := triple_norm U' (Q-Q') (star W)
   rw [hU',norm_star,hW,one_mul,mul_one] at h2
   have h3 := triple_norm U' Q' (star W-star W')
   rw [hU',one_mul,← star_sub,norm_star] at h3
   have h3' : ‖U'*Q'*(star W-star W')‖≤‖W-W'‖ :=
-    h3.trans (by simpa only [one_mul] using mul_le_mul_of_nonneg_right hQ' (norm_nonneg (W-W')))
+    h3.trans (calc
+      ‖Q'‖*‖W-W'‖ ≤ 1*‖W-W'‖ := mul_le_mul_of_nonneg_right hQ' (norm_nonneg _)
+      _ = _ := one_mul _)
   rw [sandwich_split]
   exact (norm_add_le _ _).trans (add_le_add ((norm_add_le _ _).trans (add_le_add h1' h2)) h3')
 
@@ -38296,7 +38300,10 @@ theorem frame_seed_exact (M : ℝ → ℝ) (n : ℕ) (k t s r : ℝ)
   simp only [star_mul,star_star]
   calc
     _ = A*D α*(star R*R)*V*(star R*R)*star (D β)*star B := by noncomm_ring
-    _ = A*(D α*V*star (D β))*star B := by simp only [h,mul_one]; noncomm_ring
+    _ = A*(D α*V*star (D β))*star B := by
+      have hR : star R * R = 1 := h
+      rw [hR]
+      simp only [mul_one,one_mul,mul_assoc]
     _ = _ := by
       change A*(D α*V*star (D β))*star B=positivePhase (α-β) • (A*V*star B)
       rw [diagonal_seed,mul_smul_comm,smul_mul_assoc]
@@ -38468,7 +38475,7 @@ open scoped Matrix.Norms.L2Operator Topology
 local notation "Mat" => FHTDiracFlow.Mat
 local notation "V" => FHTLReference.vacuum
 local notation "F" => FHTLConcreteMonodromy.frameTime
-set_option maxHeartbeats 12000000
+set_option maxHeartbeats 60000000
 
 -- Separating the actual homogeneous phase from the lower-order frequency
 -- correction is an exact identity, not an asymptotic substitution.
@@ -38478,8 +38485,11 @@ def phaseCorrection (M : ℝ → ℝ) (n : ℕ) (k t r : ℝ) : ℝ :=
 theorem interval_inside (a b r t : ℝ) (hr : r∈Icc a b) (ht : t∈Icc a b) :
     Set.uIcc r t ⊆ Icc a b := by
   intro x hx
-  change min r t≤x ∧ x≤max r t at hx
-  exact ⟨(le_min hr.1 ht.1).trans hx.1,hx.2.trans (max_le hr.2 ht.2)⟩
+  rcases le_total r t with h | h
+  · rw [Set.uIcc_of_le h] at hx
+    exact ⟨hr.1.trans hx.1,hx.2.trans ht.2⟩
+  · rw [Set.uIcc_comm,Set.uIcc_of_le h] at hx
+    exact ⟨ht.1.trans hx.1,hx.2.trans hr.2⟩
 
 theorem phase_integral_split (M : ℝ → ℝ) (n : ℕ) (k t r : ℝ)
     (hi : IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (k⁻¹,u)) volume r t) :
@@ -38551,7 +38561,7 @@ namespace FHTN20E
 open Set MeasureTheory Filter Topology FHTN17A FHTN3Wavefront
 open scoped FourierTransform Topology
 local notation "C" => FHTN12A.E
-set_option maxHeartbeats 12000000
+set_option maxHeartbeats 60000000
 variable {Z : Type*} [NormedAddCommGroup Z] [NormedSpace ℝ Z]
 
 def jointJet (v : C) (A : Z×C → ℂ) : ℕ → Z×C → ℂ
@@ -38570,19 +38580,14 @@ theorem slice_smooth (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) :
 
 theorem slice_derivative (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) (x : C) :
     D v (fun y : C => A (z,y)) x=D ((0:Z),v) A (z,x) := by
-  have hline : HasDerivAt (fun u : ℝ => x+u • v) v 0 := by
-    simpa only [one_smul] using ((hasDerivAt_id (0:ℝ)).smul_const v).const_add x
-  have hpair : HasDerivAt (fun u : ℝ => (z,x+u • v)) ((0:Z),v) 0 :=
-    (hasDerivAt_const (0:ℝ) z).prodMk hline
-  have hA' := (hA.differentiable (by simp) (z,x)).hasFDerivAt
-  have hslice := ((slice_smooth A hA z).differentiable (by simp) x).hasFDerivAt
-  have h1 := hslice.comp_hasDerivAt (0:ℝ) hline
-  have h2 := hA'.comp_hasDerivAt (0:ℝ) hpair
-  have h1' : HasDerivAt (fun u : ℝ => A (z,x+u • v)) (D v (fun y : C => A (z,y)) x) 0 := by
-    simpa only [zero_smul,add_zero,D,Function.comp_def] using h1
-  have h2' : HasDerivAt (fun u : ℝ => A (z,x+u • v)) (D ((0:Z),v) A (z,x)) 0 := by
-    simpa only [zero_smul,add_zero,D,Function.comp_def] using h2
-  exact h1'.unique h2'
+  let g : C → Z×C := fun y => (z,y)
+  have hg : HasFDerivAt g ((0 : C →L[ℝ] Z).prod (ContinuousLinearMap.id ℝ C)) x := by
+    exact (hasFDerivAt_const z x).prodMk (hasFDerivAt_id x)
+  have ha := (hA.differentiable (by simp) (z,x)).hasFDerivAt
+  have hh := ha.comp x hg
+  change (fderiv ℝ (A ∘ g) x) v = _
+  rw [hh.fderiv]
+  rfl
 
 theorem slice_jet_succ (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) (n : ℕ) :
     (fun x : C => jointJet v A (n+1) (z,x))=D v (fun x : C => jointJet v A n (z,x)) := by
