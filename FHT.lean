@@ -37654,7 +37654,7 @@ theorem numerator_bound (e : P ≃L[ℝ] C) (b : Bool) (q : C) :
   calc
     _ ≤ ‖(read e (timeDir b) q : ℂ) • (1:M4)‖ + ‖(read e (spaceDir b 0) q : ℂ) • ax 0 + (read e (spaceDir b 1) q : ℂ) • ax 1 + (read e (spaceDir b 2) q : ℂ) • ax 2‖ := norm_sub_le _ _
     _ ≤ ‖(read e (timeDir b) q : ℂ) • (1:M4)‖ + (‖(read e (spaceDir b 0) q : ℂ) • ax 0‖+‖(read e (spaceDir b 1) q : ℂ) • ax 1‖+‖(read e (spaceDir b 2) q : ℂ) • ax 2‖) :=
-      add_le_add_left ((norm_add_le _ _).trans (add_le_add_right (norm_add_le _ _) _)) _
+      add_le_add le_rfl ((norm_add_le _ _).trans (add_le_add_right (norm_add_le _ _) _))
     _ = |read e (timeDir b) q| + (|read e (spaceDir b 0) q| *‖ax 0‖+ |read e (spaceDir b 1) q| *‖ax 1‖+ |read e (spaceDir b 2) q| *‖ax 2‖) := by simp only [norm_smul,Complex.norm_real,Real.norm_eq_abs,norm_one,mul_one]
     _ ≤ (2*Real.pi*‖e (timeDir b)‖)*‖q‖ + (((2*Real.pi*‖e (spaceDir b 0)‖)*‖q‖)*‖ax 0‖+((2*Real.pi*‖e (spaceDir b 1)‖)*‖q‖)*‖ax 1‖+((2*Real.pi*‖e (spaceDir b 2)‖)*‖q‖)*‖ax 2‖) := by
       exact add_le_add (read_bound e _ q) (add_le_add (add_le_add (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _)) (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _))) (mul_le_mul_of_nonneg_right (read_bound e _ q) (norm_nonneg _)))
@@ -38185,3 +38185,576 @@ end FHTN20C
 #print axioms FHTN20C.torus_auxiliary_signed_characteristic
 #print axioms FHTN20C.torus_reference_signed_characteristic
 #print axioms FHTN20C.torus_chosen_signed_characteristic
+
+/-! N20D: constructive positive-sheet approximation for the actual two-time
+covariances. The reference-all-orders estimate and the two-sided adiabatic
+propagator are combined before any microlocal transport is assumed.
+The final wavefront propagation still requires a symbol-to-distribution proof. -/
+namespace FHTN20D
+open Set MeasureTheory Filter Topology FHTLSeries FHTLFinite FHTLCompletion
+open scoped Matrix.Norms.L2Operator BigOperators Topology
+local notation "Mat" => FHTDiracFlow.Mat
+local notation "V" => FHTLReference.vacuum
+local notation "F" => FHTLConcreteMonodromy.frameTime
+local notation "D" => FHTLPeriod.diagonal
+set_option maxHeartbeats 12000000
+
+-- Norm control for an actual orthogonal projection in the radial spinor space.
+theorem projection_bound (Q : Mat) (hh : star Q=Q) (hi : Q*Q=Q) : ‖Q‖≤1 := by
+  have h := CStarRing.norm_star_mul_self (x := Q)
+  rw [hh,hi] at h
+  by_contra! hn
+  have hp := mul_pos (sub_pos.mpr hn) (show 0<‖Q‖ by linarith)
+  nlinarith
+
+theorem vacuum_bound : ‖V‖≤1 :=
+  projection_bound V FHTN12B.vacuum_selfadjoint FHTN12B.vacuum_idempotent
+
+theorem reference_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : ℝ) :
+    ‖FHTLReference.reference G.auxiliary k‖≤1 :=
+  projection_bound _ (G.reference_projection k).2.1 (G.reference_projection k).1
+
+-- Explicit telescoping of a two-time covariance; no phase or symbol premise.
+theorem sandwich_split (U U' W W' Q Q' : Mat) :
+    U*Q*star W-U'*Q'*star W' =
+      (U-U')*Q*star W + U'*(Q-Q')*star W + U'*Q'*(star W-star W') := by
+  noncomm_ring
+
+theorem triple_norm (A B C : Mat) : ‖A*B*C‖≤‖A‖*‖B‖*‖C‖ :=
+  (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _))
+
+theorem sandwich_error (U U' W W' Q Q' : Mat)
+    (hU' : ‖U'‖=1) (hW : ‖W‖=1) (hQ : ‖Q‖≤1) (hQ' : ‖Q'‖≤1) :
+    ‖U*Q*star W-U'*Q'*star W'‖≤‖U-U'‖+‖Q-Q'‖+‖W-W'‖ := by
+  have h1 := triple_norm (U-U') Q (star W)
+  rw [norm_star,hW,mul_one] at h1
+  have h1' : ‖(U-U')*Q*star W‖≤‖U-U'‖ :=
+    h1.trans (by simpa only [mul_one] using mul_le_mul_of_nonneg_left hQ (norm_nonneg (U-U')))
+  have h2 := triple_norm U' (Q-Q') (star W)
+  rw [hU',norm_star,hW,one_mul,mul_one] at h2
+  have h3 := triple_norm U' Q' (star W-star W')
+  rw [hU',one_mul,← star_sub,norm_star] at h3
+  have h3' : ‖U'*Q'*(star W-star W')‖≤‖W-W'‖ :=
+    h3.trans (by simpa only [one_mul] using mul_le_mul_of_nonneg_right hQ' (norm_nonneg (W-W')))
+  rw [sandwich_split]
+  exact (norm_add_le _ _).trans (add_le_add ((norm_add_le _ _).trans (add_le_add h1' h2)) h3')
+
+-- The positive eigenline of the diagonal generator, in the exact convention
+-- of the original FHT Pauli matrices.
+def positivePhase (θ : ℝ) : ℂ := ⟨Real.cos θ,-Real.sin θ⟩
+
+theorem positive_phase_zero : positivePhase 0=1 := by
+  apply Complex.ext <;> simp [positivePhase]
+
+theorem positive_phase_add (a b : ℝ) : positivePhase (a+b)=positivePhase a*positivePhase b := by
+  apply Complex.ext <;> simp only [positivePhase,Real.cos_add,Real.sin_add,Complex.mul_re,Complex.mul_im] <;> ring
+
+theorem positive_phase_star (a : ℝ) : star (positivePhase a)=positivePhase (-a) := by
+  apply Complex.ext <;> simp [positivePhase,Real.cos_neg,Real.sin_neg]
+
+theorem positive_phase_norm (a : ℝ) : ‖positivePhase a‖=1 := by
+  have h : positivePhase a*star (positivePhase a)=1 := by
+    rw [positive_phase_star,← positive_phase_add,add_neg_cancel,positive_phase_zero]
+  have hh := congrArg norm h
+  rw [norm_mul,norm_star,norm_one] at hh
+  nlinarith [norm_nonneg (positivePhase a)]
+
+theorem positive_phase_sub (a b : ℝ) : positivePhase a*star (positivePhase b)=positivePhase (a-b) := by
+  rw [positive_phase_star,sub_eq_add_neg,positive_phase_add]
+
+theorem diagonal_vacuum (a : ℝ) : D a*V=positivePhase a • V := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    norm_num [FHTLPeriod.diagonal,FHTLReference.vacuum,FHTProjector.mono,FHTProjector.proj,positivePhase,Matrix.mul_apply,Fin.sum_univ_two,Matrix.smul_apply,smul_eq_mul,Complex.mul_re,Complex.mul_im]
+
+theorem vacuum_diagonal_star (a : ℝ) : V*star (D a)=star (positivePhase a) • V := by
+  have h := congrArg star (diagonal_vacuum a)
+  simpa only [star_mul,star_smul,FHTN12B.vacuum_selfadjoint] using h
+
+theorem diagonal_seed (a b : ℝ) : D a*V*star (D b)=positivePhase (a-b) • V := by
+  rw [diagonal_vacuum,smul_mul_assoc,vacuum_diagonal_star,smul_smul,positive_phase_sub]
+
+-- The approximant no longer has a pair of independent energy signs.
+def phaseIntegral (M : ℝ → ℝ) (n : ℕ) (k t r : ℝ) : ℝ :=
+  ∫ u in r..t, FHTLConcreteMonodromy.omega M n k u
+
+def positiveCovariance (M : ℝ → ℝ) (n : ℕ) (k t s r : ℝ) : Mat :=
+  positivePhase (phaseIntegral M n k t r-phaseIntegral M n k s r) •
+    (F M n k⁻¹ t*V*star (F M n k⁻¹ s))
+
+theorem frame_seed_exact (M : ℝ → ℝ) (n : ℕ) (k t s r : ℝ)
+    (h : star (F M n k⁻¹ r)*F M n k⁻¹ r=1) :
+    FHTN19F.frameProp M n k t r*(F M n k⁻¹ r*V*star (F M n k⁻¹ r))*star (FHTN19F.frameProp M n k s r)=
+      positiveCovariance M n k t s r := by
+  let A := F M n k⁻¹ t
+  let B := F M n k⁻¹ s
+  let R := F M n k⁻¹ r
+  let α := phaseIntegral M n k t r
+  let β := phaseIntegral M n k s r
+  change (A*D α*star R)*(R*V*star R)*star (B*D β*star R)=_
+  simp only [star_mul,star_star]
+  calc
+    _ = A*D α*(star R*R)*V*(star R*R)*star (D β)*star B := by noncomm_ring
+    _ = A*(D α*V*star (D β))*star B := by simp only [h,mul_one]; noncomm_ring
+    _ = _ := by
+      change A*(D α*V*star (D β))*star B=positivePhase (α-β) • (A*V*star B)
+      rw [diagonal_seed,mul_smul_comm,smul_mul_assoc]
+
+-- This generic theorem is applied with the *actual* auxiliary and reference
+-- initial projections below. The residual is an all-order value estimate,
+-- not yet an all-order derivative estimate of a single remainder.
+theorem seeded_two_time_approximation (M : ℝ → ℝ) (hM : Smooth M) (T a b r : ℝ)
+    (F0 : FHTKClosure.FlowCertificate M T) (Q : ℝ → Mat) (n : ℕ)
+    (hr : r∈Icc a b) (hQ : ∀ k, ‖Q k‖≤1)
+    (hseed : ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K,
+      ‖Q k-projector M (n+2) k r‖≤C*(k⁻¹)^(n+2)) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b, ∀ s∈Icc a b,
+      ‖F0.U k t r*Q k*star (F0.U k s r)-positiveCovariance M n k t s r‖≤ C*(k⁻¹)^(n+2) := by
+  obtain ⟨K1,C1,hK1,hC1,hprop⟩ := FHTN19F.concrete_interval_two_sided M hM T a b F0 n
+  obtain ⟨K2,C2,hK2,hC2,hseed⟩ := hseed
+  obtain ⟨ε,hε,_,hframe⟩ := frame_certificate M hM n a b
+  let K := max K1 (max K2 ε⁻¹)
+  have hab : a≤b := hr.1.trans hr.2
+  refine ⟨K,2*C1*(b-a)+C2,hK1.trans (le_max_left _ _),by positivity,?_⟩
+  intro k hk t ht s hs
+  have hk1 : K1<k := (le_max_left K1 (max K2 ε⁻¹)).trans_lt hk
+  have hk2 : K2<k := ((le_max_left K2 ε⁻¹).trans (le_max_right K1 (max K2 ε⁻¹))).trans_lt hk
+  have hkε : ε⁻¹≤k := ((le_max_right K2 ε⁻¹).trans (le_max_right K1 (max K2 ε⁻¹))).trans hk.le
+  have hk0 : 0<k := by linarith
+  have hpow : 0≤(k⁻¹)^(n+2) := by positivity
+  have hR := hframe k r hkε hr
+  have hT := hframe k t hkε ht
+  have hS := hframe k s hkε hs
+  let P := F M n k⁻¹ r*V*star (F M n k⁻¹ r)
+  have hP : ‖P‖≤1 := by
+    have h := triple_norm (F M n k⁻¹ r) V (star (F M n k⁻¹ r))
+    rw [norm_star,FHTDiracFlow.unitary_norm_one _ hR.1,one_mul,mul_one] at h
+    exact h.trans vacuum_bound
+  have hUn := FHTDiracFlow.unitary_norm_one _ (FHTN19F.frame_prop_unitary M n k t r hT.1 hR.2.1)
+  have hWn := FHTDiracFlow.unitary_norm_one _ (F0.unitary k s r)
+  have h := sandwich_error (F0.U k t r) (FHTN19F.frameProp M n k t r)
+    (F0.U k s r) (FHTN19F.frameProp M n k s r) (Q k) P hUn hWn (hQ k) hP
+  rw [show FHTN19F.frameProp M n k t r*P*star (FHTN19F.frameProp M n k s r)=positiveCovariance M n k t s r from
+    frame_seed_exact M n k t s r hR.1] at h
+  have hseed' : ‖Q k-P‖≤C2*(k⁻¹)^(n+2) := by
+    change ‖Q k-F M n k⁻¹ r*V*star (F M n k⁻¹ r)‖≤_
+    rw [hR.2.2.2]
+    exact hseed k hk2
+  have htlen : |t-r|≤b-a := abs_le.mpr ⟨by linarith [ht.1,hr.2],by linarith [ht.2,hr.1]⟩
+  have hslen : |s-r|≤b-a := abs_le.mpr ⟨by linarith [hs.1,hr.2],by linarith [hs.2,hr.1]⟩
+  have hc : 0≤C1*(k⁻¹)^(n+2) := mul_nonneg hC1 hpow
+  have ht' := (hprop k hk1 r hr t ht).trans (mul_le_mul_of_nonneg_left htlen hc)
+  have hs' := (hprop k hk1 r hr s hs).trans (mul_le_mul_of_nonneg_left hslen hc)
+  calc
+    _ ≤ ‖F0.U k t r-FHTN19F.frameProp M n k t r‖+‖Q k-P‖+‖F0.U k s r-FHTN19F.frameProp M n k s r‖ := h
+    _ ≤ C1*(k⁻¹)^(n+2)*(b-a)+C2*(k⁻¹)^(n+2)+C1*(k⁻¹)^(n+2)*(b-a) := add_le_add (add_le_add ht' hseed') hs'
+    _ = _ := by ring
+
+-- Actual auxiliary covariance, seeded in the massless germ.
+theorem auxiliary_positive_approximation {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hτ : 0<τ) (n : ℕ) (a b : ℝ) (hr : -τ∈Icc a b) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b, ∀ s∈Icc a b,
+      ‖G.auxiliary.U k t (-τ)*V*star (G.auxiliary.U k s (-τ))-
+        positiveCovariance (FHTLReference.auxMass M τ) n k t s (-τ)‖≤C*(k⁻¹)^(n+2) := by
+  apply seeded_two_time_approximation _ (FHTLReference.aux_smooth M τ hM) 0 a b (-τ) G.auxiliary (fun _=>V) n hr (fun _=>vacuum_bound)
+  refine ⟨1,0,le_rfl,le_rfl,?_⟩
+  intro k _
+  simp only [FHTLReference.aux_initial_projector M τ hτ,sub_self,norm_zero,zero_mul,le_refl]
+
+-- Actual physical reference, with its already constructed all-order seed;
+-- no assumed suppression of the negative branch is inserted.
+theorem reference_positive_approximation {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (n : ℕ) (a b : ℝ) (hr : 0∈Icc a b) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k>K, ∀ t∈Icc a b, ∀ s∈Icc a b,
+      ‖FHTNMeasure.radialReference G t s k-positiveCovariance M n k t s 0‖≤C*(k⁻¹)^(n+2) := by
+  unfold FHTNMeasure.radialReference FHTMResonance.reference
+  apply seeded_two_time_approximation M hM T a b 0 G.selection.flow (FHTLReference.reference G.auxiliary) n hr (reference_bound G)
+  obtain ⟨ε,C,hε,hC,h⟩ := G.reference_all_orders (n+2)
+  exact ⟨max 1 ε⁻¹,C,le_max_left _ _,hC,fun k hk => h k ((le_max_right (1:ℝ) ε⁻¹).trans hk.le)⟩
+
+-- Transfer all-order value estimates from the two-dimensional radial system
+-- to each actual four-spinor entry, uniformly in the momentum direction.
+theorem physical_entry_uniform (i j : FHTNKernel.S) :
+    ∃ B : ℝ, 0≤B ∧ ∀ (k : FHTN12B.V) (A : Mat),
+      ‖FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+        (FHTNKernel.direction k).2.2 A i j‖≤B*‖A‖ := by
+  classical
+  choose B hB hb using fun u v : Fin 2 => FHTNKernel.coeff_bound i j u v
+  refine ⟨∑ u : Fin 2, ∑ v : Fin 2, B u v*‖FHTDiracFlow.entryCLM u v‖,
+    Finset.sum_nonneg (fun u _=>Finset.sum_nonneg (fun v _=>mul_nonneg (hB u v) (norm_nonneg _))),?_⟩
+  intro k A
+  rw [FHTNKernel.physical_entry (FHTNKernel.direction k) A i j]
+  calc
+    _ ≤ ∑ u : Fin 2, ∑ v : Fin 2, ‖FHTNKernel.coeff i j u v (FHTNKernel.direction k)*A u v‖ :=
+      (norm_sum_le _ _).trans (Finset.sum_le_sum (fun u _=>norm_sum_le _ _))
+    _ ≤ ∑ u : Fin 2, ∑ v : Fin 2, (B u v*‖FHTDiracFlow.entryCLM u v‖)*‖A‖ := by
+      apply Finset.sum_le_sum
+      intro u _
+      apply Finset.sum_le_sum
+      intro v _
+      rw [norm_mul,mul_assoc]
+      exact mul_le_mul (hb u v k) ((FHTDiracFlow.entryCLM u v).le_opNorm A) (norm_nonneg _) (hB u v)
+    _ = _ := by simp only [Finset.sum_mul]
+
+def positivePhysical (M : ℝ → ℝ) (n : ℕ) (t s r : ℝ) (k : FHTN12B.V) : FHTN7.Matrix4 :=
+  FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+    (FHTNKernel.direction k).2.2 (positiveCovariance M n ‖k‖ t s r)
+
+theorem positive_physical_factor (M : ℝ → ℝ) (n : ℕ) (t s r : ℝ) (k : FHTN12B.V) :
+    positivePhysical M n t s r k =
+      positivePhase (phaseIntegral M n ‖k‖ t r-phaseIntegral M n ‖k‖ s r) •
+        FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+          (FHTNKernel.direction k).2.2 (F M n ‖k‖⁻¹ t*V*star (F M n ‖k‖⁻¹ s)) := by
+  unfold positivePhysical positiveCovariance
+  rw [FHTNPhysical.physical_smul]
+
+theorem auxiliary_physical_positive_approximation {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hτ : 0<τ) (n : ℕ) (a b : ℝ) (hr : -τ∈Icc a b) (i j : FHTNKernel.S) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k : FHTN12B.V, K<‖k‖ → ∀ t∈Icc a b, ∀ s∈Icc a b,
+      ‖(FHTN12B.auxiliaryPhysical G t s k-positivePhysical (FHTLReference.auxMass M τ) n t s (-τ) k) i j‖≤C*(‖k‖⁻¹)^(n+2) := by
+  obtain ⟨K,C,hK,hC,h⟩ := auxiliary_positive_approximation G hM hτ n a b hr
+  obtain ⟨B,hB,hb⟩ := physical_entry_uniform i j
+  refine ⟨K,B*C,hK,mul_nonneg hB hC,?_⟩
+  intro k hk t ht s hs
+  unfold FHTN12B.auxiliaryPhysical positivePhysical
+  rw [← FHTNKernel.physical_sub]
+  exact (hb k _).trans (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left (h ‖k‖ hk t ht s hs) hB)
+
+theorem reference_physical_positive_approximation {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (n : ℕ) (a b : ℝ) (hr : 0∈Icc a b) (i j : FHTNKernel.S) :
+    ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k : FHTN12B.V, K<‖k‖ → ∀ t∈Icc a b, ∀ s∈Icc a b,
+      ‖(FHTN3PhysicalKernel.reference G t s k-positivePhysical M n t s 0 k) i j‖≤C*(‖k‖⁻¹)^(n+2) := by
+  obtain ⟨K,C,hK,hC,h⟩ := reference_positive_approximation G hM n a b hr
+  obtain ⟨B,hB,hb⟩ := physical_entry_uniform i j
+  refine ⟨K,B*C,hK,mul_nonneg hB hC,?_⟩
+  intro k hk t ht s hs
+  rw [FHTN3PhysicalKernel.reference_eq,FHTNMeasure.reference_as_physical]
+  unfold positivePhysical
+  rw [← FHTNKernel.physical_sub]
+  exact (hb k _).trans (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left (h ‖k‖ hk t ht s hs) hB)
+
+-- Smoothness of the frame and frequency correction at the inverse-momentum
+-- boundary z=0, uniformly on a compact time rectangle. This is the basis
+-- for subsequent integration by parts on the positive sheet.
+theorem high_momentum_rectangle (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ Icc 0 ε ×ˢ Icc a b ⊆ FHTLConcretePhase.phaseDomain M n := by
+  obtain ⟨ε,hε,hε1,h⟩ := uniform_longitudinal M hM (n+2) a b
+  refine ⟨ε,hε,hε1,?_⟩
+  intro p hp
+  change 0<sz M (n+2) p.1 p.2
+  have hh := h p.1 hp.1 p.2 hp.2
+  linarith
+
+theorem rectangle_symbols (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧
+      ContDiffOn ℝ FHTLSymbol.Order (FHTLConcreteMonodromy.jointFrame M n) (Icc 0 ε ×ˢ Icc a b) ∧
+      ContDiffOn ℝ FHTLSymbol.Order (FHTLConcretePhase.correction M n) (Icc 0 ε ×ˢ Icc a b) := by
+  obtain ⟨ε,hε,hε1,h⟩ := high_momentum_rectangle M hM n a b
+  exact ⟨ε,hε,hε1,(FHTLConcreteMonodromy.joint_frame_smooth M hM n).mono h,(FHTLConcretePhase.correction_smooth M hM n).mono h⟩
+
+theorem rectangle_correction_bound (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε B : ℝ, 0<ε ∧ ε≤1 ∧ 0≤B ∧ ∀ z∈Icc 0 ε, ∀ t∈Icc a b,
+      ‖FHTLConcretePhase.correction M n (z,t)‖≤B := by
+  obtain ⟨ε,hε,hε1,_,hc⟩ := rectangle_symbols M hM n a b
+  obtain ⟨B,hB⟩ := (isCompact_Icc.prod isCompact_Icc : IsCompact (Icc 0 ε ×ˢ Icc a b)).exists_bound_of_continuousOn hc.continuousOn
+  exact ⟨ε,max B 0,hε,hε1,le_max_right _ _,fun z hz t ht => (hB (z,t) ⟨hz,ht⟩).trans (le_max_left _ _)⟩
+
+end FHTN20D
+
+namespace FHTN20D
+open Set MeasureTheory Filter Topology FHTLSeries FHTLFinite
+open scoped Matrix.Norms.L2Operator Topology
+local notation "Mat" => FHTDiracFlow.Mat
+local notation "V" => FHTLReference.vacuum
+local notation "F" => FHTLConcreteMonodromy.frameTime
+set_option maxHeartbeats 12000000
+
+-- Separating the actual homogeneous phase from the lower-order frequency
+-- correction is an exact identity, not an asymptotic substitution.
+def phaseCorrection (M : ℝ → ℝ) (n : ℕ) (k t r : ℝ) : ℝ :=
+  ∫ u in r..t, FHTLConcretePhase.correction M n (k⁻¹,u)
+
+theorem interval_inside (a b r t : ℝ) (hr : r∈Icc a b) (ht : t∈Icc a b) :
+    Set.uIcc r t ⊆ Icc a b := by
+  intro x hx
+  change min r t≤x ∧ x≤max r t at hx
+  exact ⟨(le_min hr.1 ht.1).trans hx.1,hx.2.trans (max_le hr.2 ht.2)⟩
+
+theorem phase_integral_split (M : ℝ → ℝ) (n : ℕ) (k t r : ℝ)
+    (hi : IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (k⁻¹,u)) volume r t) :
+    phaseIntegral M n k t r=k*(t-r)+k⁻¹*phaseCorrection M n k t r := by
+  unfold phaseIntegral phaseCorrection FHTLConcreteMonodromy.omega FHTPhaseSymbol.frequency
+  rw [intervalIntegral.integral_add intervalIntegrable_const (hi.const_mul k⁻¹),intervalIntegral.integral_const]
+  rw [show (∫ u in r..t, k⁻¹*FHTLConcretePhase.correction M n (k⁻¹,u)) =
+      k⁻¹*(∫ u in r..t, FHTLConcretePhase.correction M n (k⁻¹,u)) from by
+        change (∫ u in r..t, k⁻¹ • FHTLConcretePhase.correction M n (k⁻¹,u)) =
+          k⁻¹ • (∫ u in r..t, FHTLConcretePhase.correction M n (k⁻¹,u))
+        rw [intervalIntegral.integral_smul]]
+  simp only [smul_eq_mul]
+  ring
+
+theorem correction_interval_integrable (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ k : ℝ, ε⁻¹≤k → ∀ r∈Icc a b, ∀ t∈Icc a b,
+      IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (k⁻¹,u)) volume r t := by
+  obtain ⟨ε,hε,hε1,h⟩ := high_momentum_rectangle M hM n a b
+  refine ⟨ε,hε,hε1,?_⟩
+  intro k hk r hr t ht
+  have hk0 : 0<k := (inv_pos.mpr hε).trans_le hk
+  have hz : k⁻¹≤ε := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hk0).2
+    have hh := mul_le_mul_of_nonneg_left hk hε.le
+    rw [mul_inv_cancel₀ (ne_of_gt hε)] at hh
+    nlinarith
+  apply ContinuousOn.intervalIntegrable
+  exact ((FHTLConcretePhase.correction_smooth M hM n).continuousOn.comp
+    (continuous_const.prodMk continuous_id).continuousOn
+    (fun u hu => h ⟨⟨(inv_pos.mpr hk0).le,hz⟩,interval_inside a b r t hr ht hu⟩))
+
+theorem phase_difference_split (M : ℝ → ℝ) (n : ℕ) (k t s r : ℝ)
+    (ht : IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (k⁻¹,u)) volume r t)
+    (hs : IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (k⁻¹,u)) volume r s) :
+    phaseIntegral M n k t r-phaseIntegral M n k s r =
+      k*(t-s)+k⁻¹*(phaseCorrection M n k t r-phaseCorrection M n k s r) := by
+  rw [phase_integral_split M n k t r ht,phase_integral_split M n k s r hs]
+  ring
+
+def positiveSymbol (M : ℝ → ℝ) (n : ℕ) (k t s r : ℝ) : Mat :=
+  positivePhase (k⁻¹*(phaseCorrection M n k t r-phaseCorrection M n k s r)) •
+    (F M n k⁻¹ t*V*star (F M n k⁻¹ s))
+
+theorem positive_carrier_exact (M : ℝ → ℝ) (n : ℕ) (k t s r : ℝ)
+    (ht : IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (k⁻¹,u)) volume r t)
+    (hs : IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (k⁻¹,u)) volume r s) :
+    positiveCovariance M n k t s r=positivePhase (k*(t-s)) • positiveSymbol M n k t s r := by
+  unfold positiveCovariance positiveSymbol
+  rw [phase_difference_split M n k t s r ht hs,positive_phase_add,mul_smul]
+
+theorem physical_carrier_exact (M : ℝ → ℝ) (n : ℕ) (t s r : ℝ) (k : FHTN12B.V)
+    (ht : IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (‖k‖⁻¹,u)) volume r t)
+    (hs : IntervalIntegrable (fun u => FHTLConcretePhase.correction M n (‖k‖⁻¹,u)) volume r s) :
+    positivePhysical M n t s r k=positivePhase (‖k‖*(t-s)) •
+      FHTNPhysical.physical (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
+        (FHTNKernel.direction k).2.2 (positiveSymbol M n ‖k‖ t s r) := by
+  unfold positivePhysical
+  rw [positive_carrier_exact M n ‖k‖ t s r ht hs,FHTNPhysical.physical_smul]
+
+end FHTN20D
+
+/-! N20E: a uniform, parameter-dependent Fourier integration-by-parts engine.
+Unlike a separate Schwartz bound at each momentum, the constant below is
+uniform on the whole compact parameter set. This is the estimate needed
+for the near-frequency positive-energy symbol, and is independently useful
+for continuum integrals and discrete lattice samples. -/
+namespace FHTN20E
+open Set MeasureTheory Filter Topology FHTN17A FHTN3Wavefront
+open scoped FourierTransform Topology
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 12000000
+variable {Z : Type*} [NormedAddCommGroup Z] [NormedSpace ℝ Z]
+
+def jointJet (v : C) (A : Z×C → ℂ) : ℕ → Z×C → ℂ
+  | 0 => A
+  | n+1 => D ((0:Z),v) (jointJet v A n)
+
+theorem joint_jet_smooth (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (n : ℕ) :
+    SmoothFn (jointJet v A n) := by
+  induction n with
+  | zero => exact hA
+  | succ n ih => exact D_smooth _ _ ih
+
+theorem slice_smooth (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) :
+    SmoothFn (fun x : C => A (z,x)) :=
+  hA.comp (contDiff_const.prodMk contDiff_id)
+
+theorem slice_derivative (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) (x : C) :
+    D v (fun y : C => A (z,y)) x=D ((0:Z),v) A (z,x) := by
+  have hline : HasDerivAt (fun u : ℝ => x+u • v) v 0 := by
+    simpa only [one_smul] using ((hasDerivAt_id (0:ℝ)).smul_const v).const_add x
+  have hpair : HasDerivAt (fun u : ℝ => (z,x+u • v)) ((0:Z),v) 0 :=
+    (hasDerivAt_const (0:ℝ) z).prodMk hline
+  have hA' := (hA.differentiable (by simp) (z,x)).hasFDerivAt
+  have hslice := ((slice_smooth A hA z).differentiable (by simp) x).hasFDerivAt
+  have h1 := hslice.comp_hasDerivAt (0:ℝ) hline
+  have h2 := hA'.comp_hasDerivAt (0:ℝ) hpair
+  have h1' : HasDerivAt (fun u : ℝ => A (z,x+u • v)) (D v (fun y : C => A (z,y)) x) 0 := by
+    simpa only [zero_smul,add_zero,D,Function.comp_def] using h1
+  have h2' : HasDerivAt (fun u : ℝ => A (z,x+u • v)) (D ((0:Z),v) A (z,x)) 0 := by
+    simpa only [zero_smul,add_zero,D,Function.comp_def] using h2
+  exact h1'.unique h2'
+
+theorem slice_jet_succ (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) (n : ℕ) :
+    (fun x : C => jointJet v A (n+1) (z,x))=D v (fun x : C => jointJet v A n (z,x)) := by
+  funext x
+  exact (slice_derivative v (jointJet v A n) (joint_jet_smooth v A hA n) z x).symm
+
+theorem slice_jet_support (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) (n : ℕ) :
+    tsupport (fun x : C => jointJet v A n (z,x)) ⊆ tsupport (fun x : C => A (z,x)) := by
+  induction n with
+  | zero => exact Subset.rfl
+  | succ n ih =>
+    rw [slice_jet_succ v A hA z n]
+    exact (D_tsupport v _).trans ih
+
+theorem slice_jet_compact (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z)
+    (K : Set C) (hK : IsCompact K) (hS : tsupport (fun x : C => A (z,x)) ⊆ K) (n : ℕ) :
+    HasCompactSupport (fun x : C => jointJet v A n (z,x)) :=
+  HasCompactSupport.of_support_subset_isCompact hK (subset_closure.trans ((slice_jet_support v A hA z n).trans hS))
+
+def sliceFourier (A : Z×C → ℂ) (z : Z) (q : C) : ℂ :=
+  ∫ x : C, A (z,x)*FHTN3Wavefront.oscillation q x
+
+theorem slice_fourier_integrable (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) (q : C)
+    (hK : HasCompactSupport (fun x : C => A (z,x))) :
+    Integrable (fun x : C => A (z,x)*FHTN3Wavefront.oscillation q x) volume :=
+  ((slice_smooth A hA z).mul (oscillation_smooth q)).continuous.integrable_of_hasCompactSupport hK.mul_right
+
+theorem slice_fourier_step (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) (q : C)
+    (hK : HasCompactSupport (fun x : C => A (z,x))) :
+    FHTN19L.coeff v q*sliceFourier A z q = -sliceFourier (jointJet v A 1) z q := by
+  let a := fun x : C => A (z,x)
+  let m := FHTN3Wavefront.oscillation q
+  have ha : SmoothFn a := slice_smooth A hA z
+  have hm : SmoothFn m := oscillation_smooth q
+  have hc : HasCompactSupport (fun x => a x*m x) := hK.mul_right
+  have h := integral_D_zero volume v (fun x => a x*m x) (ha.mul hm) hc
+  have he (x : C) : D v (fun y => a y*m y) x = D v a x*m x+FHTN19L.coeff v q*(a x*m x) := by
+    rw [D_mul v a m ha hm,FHTN19L.phase_derivative]
+    ring
+  rw [show D v (fun x => a x*m x) = _ from funext he] at h
+  have h1 : Integrable (fun x => D v a x*m x) volume :=
+    ((D_smooth v a ha).mul hm).continuous.integrable_of_hasCompactSupport (D_compact v a hK).mul_right
+  have h2 := (slice_fourier_integrable A hA z q hK).const_mul (FHTN19L.coeff v q)
+  rw [integral_add h1 h2,integral_const_mul] at h
+  have hd := slice_derivative v A hA z
+  have he' : (fun x : C => D v a x*m x) = (fun x : C => jointJet v A 1 (z,x)*m x) := by
+    funext x
+    change D v a x*m x=D ((0:Z),v) A (z,x)*m x
+    rw [hd x]
+  rw [he'] at h
+  change sliceFourier (jointJet v A 1) z q+FHTN19L.coeff v q*sliceFourier A z q=0 at h
+  linear_combination h
+
+theorem joint_jet_one_more (v : C) (A : Z×C → ℂ) (n : ℕ) :
+    jointJet v (jointJet v A n) 1=jointJet v A (n+1) := rfl
+
+theorem slice_fourier_iterate (v : C) (A : Z×C → ℂ) (hA : SmoothFn A) (z : Z) (q : C)
+    (K : Set C) (hK : IsCompact K) (hS : tsupport (fun x : C => A (z,x)) ⊆ K) (n : ℕ) :
+    (-FHTN19L.coeff v q)^n*sliceFourier A z q=sliceFourier (jointJet v A n) z q := by
+  induction n with
+  | zero => simp only [pow_zero,one_mul,jointJet]
+  | succ n ih =>
+    have h := slice_fourier_step v (jointJet v A n) (joint_jet_smooth v A hA n) z q
+      (slice_jet_compact v A hA z K hK hS n)
+    rw [joint_jet_one_more] at h
+    calc
+      _ = (-FHTN19L.coeff v q)*((-FHTN19L.coeff v q)^n*sliceFourier A z q) := by rw [pow_succ]; ring
+      _ = _ := by rw [ih,neg_mul,h,neg_neg]
+
+-- Uniform control of the Fourier transform of each parameter slice by a
+-- single compact-set bound on its actual iterated derivative.
+theorem uniform_slice_jet_bound (v : C) (A : Z×C → ℂ) (hA : SmoothFn A)
+    (S : Set Z) (K : Set C) (hS : IsCompact S) (hK : IsCompact K)
+    (hsupp : ∀ z∈S, tsupport (fun x : C => A (z,x)) ⊆ K) (n : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ z∈S, ∀ q : C, ‖sliceFourier (jointJet v A n) z q‖≤B := by
+  obtain ⟨B,hB⟩ := (hS.prod hK).exists_bound_of_continuousOn (joint_jet_smooth v A hA n).continuous.continuousOn
+  let L := max B 0
+  have hL : 0≤L := le_max_right _ _
+  refine ⟨(volume : Measure C).real K*L,mul_nonneg ENNReal.toReal_nonneg hL,?_⟩
+  intro z hz q
+  let a := fun x : C => jointJet v A n (z,x)
+  have hc := slice_jet_compact v A hA z K hK (hsupp z hz) n
+  have hi := slice_fourier_integrable (jointJet v A n) (joint_jet_smooth v A hA n) z q hc
+  have hj : Integrable (K.indicator (fun _ : C => L)) volume :=
+    (integrable_indicator_iff hK.measurableSet).mpr (integrableOn_const hK.measure_lt_top.ne)
+  have hp (x : C) : ‖a x*FHTN3Wavefront.oscillation q x‖≤K.indicator (fun _=>L) x := by
+    rw [norm_mul,FHTN19K.phase_norm,mul_one]
+    by_cases hx : x∈K
+    · rw [Set.indicator_of_mem hx]
+      exact (hB (z,x) ⟨hz,hx⟩).trans (le_max_left _ _)
+    · rw [Set.indicator_of_notMem hx]
+      have ha : a x=0 := by
+        by_contra hn
+        exact hx (hsupp z hz (slice_jet_support v A hA z n (subset_closure hn)))
+      rw [ha,norm_zero]
+  unfold sliceFourier
+  apply (norm_integral_le_integral_norm _).trans
+  have hh := integral_mono hi.norm hj hp
+  rw [integral_indicator hK.measurableSet,setIntegral_const,smul_eq_mul] at hh
+  exact hh
+
+theorem uniform_directional_fourier (v : C) (A : Z×C → ℂ) (hA : SmoothFn A)
+    (S : Set Z) (K : Set C) (hS : IsCompact S) (hK : IsCompact K)
+    (hsupp : ∀ z∈S, tsupport (fun x : C => A (z,x)) ⊆ K) (n : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ z∈S, ∀ q : C,
+      ‖FHTN19L.coeff v q‖^n*‖sliceFourier A z q‖≤B := by
+  obtain ⟨B,hB,h⟩ := uniform_slice_jet_bound v A hA S K hS hK hsupp n
+  refine ⟨B,hB,?_⟩
+  intro z hz q
+  have hh := congrArg norm (slice_fourier_iterate v A hA z q K hK (hsupp z hz) n)
+  rw [norm_mul,norm_pow,norm_neg] at hh
+  exact hh.trans_le (h z hz q)
+
+theorem uniform_conic_fourier (v : C) (A : Z×C → ℂ) (hA : SmoothFn A)
+    (S : Set Z) (K : Set C) (hS : IsCompact S) (hK : IsCompact K)
+    (hsupp : ∀ z∈S, tsupport (fun x : C => A (z,x)) ⊆ K) (c : ℝ) (hc : 0<c) (n : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ z∈S, ∀ q : C, c*‖q‖≤‖FHTN19L.coeff v q‖ →
+      ‖q‖^n*‖sliceFourier A z q‖≤B := by
+  obtain ⟨B,hB,h⟩ := uniform_directional_fourier v A hA S K hS hK hsupp n
+  refine ⟨B/c^n,div_nonneg hB (by positivity),?_⟩
+  intro z hz q hq
+  have hh := (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (mul_nonneg hc.le (norm_nonneg q)) hq n)
+    (norm_nonneg (sliceFourier A z q))).trans (h z hz q)
+  rw [mul_pow,mul_assoc] at hh
+  apply (le_div_iff₀ (pow_pos hc n)).2
+  calc
+    _ = c^n*(‖q‖^n*‖sliceFourier A z q‖) := mul_comm _ _
+    _ ≤ B := hh
+
+end FHTN20E
+
+#print axioms FHTN20D.projection_bound
+#print axioms FHTN20D.vacuum_bound
+#print axioms FHTN20D.reference_bound
+#print axioms FHTN20D.sandwich_split
+#print axioms FHTN20D.triple_norm
+#print axioms FHTN20D.sandwich_error
+#print axioms FHTN20D.positive_phase_zero
+#print axioms FHTN20D.positive_phase_add
+#print axioms FHTN20D.positive_phase_star
+#print axioms FHTN20D.positive_phase_norm
+#print axioms FHTN20D.positive_phase_sub
+#print axioms FHTN20D.diagonal_vacuum
+#print axioms FHTN20D.vacuum_diagonal_star
+#print axioms FHTN20D.diagonal_seed
+#print axioms FHTN20D.frame_seed_exact
+#print axioms FHTN20D.seeded_two_time_approximation
+#print axioms FHTN20D.auxiliary_positive_approximation
+#print axioms FHTN20D.reference_positive_approximation
+#print axioms FHTN20D.physical_entry_uniform
+#print axioms FHTN20D.positive_physical_factor
+#print axioms FHTN20D.auxiliary_physical_positive_approximation
+#print axioms FHTN20D.reference_physical_positive_approximation
+#print axioms FHTN20D.high_momentum_rectangle
+#print axioms FHTN20D.rectangle_symbols
+#print axioms FHTN20D.rectangle_correction_bound
+#print axioms FHTN20D.interval_inside
+#print axioms FHTN20D.phase_integral_split
+#print axioms FHTN20D.correction_interval_integrable
+#print axioms FHTN20D.phase_difference_split
+#print axioms FHTN20D.positive_carrier_exact
+#print axioms FHTN20D.physical_carrier_exact
+#print axioms FHTN20E.joint_jet_smooth
+#print axioms FHTN20E.slice_smooth
+#print axioms FHTN20E.slice_derivative
+#print axioms FHTN20E.slice_jet_succ
+#print axioms FHTN20E.slice_jet_support
+#print axioms FHTN20E.slice_jet_compact
+#print axioms FHTN20E.slice_fourier_integrable
+#print axioms FHTN20E.slice_fourier_step
+#print axioms FHTN20E.joint_jet_one_more
+#print axioms FHTN20E.slice_fourier_iterate
+#print axioms FHTN20E.uniform_slice_jet_bound
+#print axioms FHTN20E.uniform_directional_fourier
+#print axioms FHTN20E.uniform_conic_fourier
