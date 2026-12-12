@@ -36834,3 +36834,198 @@ end FHTN19N
 #print axioms FHTN19N.torus_initial_hadamard
 #print axioms FHTN19N.continuum_matching_wavefront
 #print axioms FHTN19N.torus_matching_wavefront
+
+/-! N20A. Exact reduction of the global Hadamard equality to two analytical
+obligations: exclusion of off-shell covectors and invariance along shell rays.
+The obligations are explicit arguments, NOT axioms or proved propagation.
+In particular, neither a mode ODE nor a finite-order propagator estimate is
+identified with the propagation of singularities. The two Cauchy strips are
+used separately, since the auxiliary and reference operators differ outside
+ the matching strip. -/
+namespace FHTN20A
+open Set FHTN12A FHTN12D FHTN12E FHTN12G FHTN13E FHTN13F FHTN14D FHTN19N
+open FHTLCompletion FHTLSeries FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier
+local notation "P" => FHTN7.PSpace
+local notation "C" => FHTN12A.E
+local notation "K" => FHTN12B.V
+local notation "WType" => TemperedDistribution P FHTN7.Matrix4
+set_option maxHeartbeats 6000000
+
+-- Transport the two base events independently to a fixed time.
+def atTime (p : P) (k : K) (t : ℝ) : P :=
+  flowPair p k (t-p.1.1) (t-p.2.1)
+
+theorem at_time_coordinates (p : P) (k : K) (t : ℝ) :
+    (atTime p k t).1.1=t ∧ (atTime p k t).2.1=t :=
+  flow_pair_reaches_times p k t t
+
+theorem at_time_initial (p : P) (k : K) (τ : ℝ) (hτ : 0<τ) :
+    atTime p k (-(3*τ)/4) ∈ InitialStrip τ := by
+  obtain ⟨h1,h2⟩ := at_time_coordinates p k (-(3*τ)/4)
+  change -τ < (atTime p k (-(3*τ)/4)).1.1 ∧
+    (atTime p k (-(3*τ)/4)).1.1 < -τ/2 ∧
+    -τ < (atTime p k (-(3*τ)/4)).2.1 ∧
+    (atTime p k (-(3*τ)/4)).2.1 < -τ/2
+  rw [h1,h2]
+  exact ⟨by linarith,by linarith,by linarith,by linarith⟩
+
+theorem at_time_matching (p : P) (k : K) (τ : ℝ) (hτ : 0<τ) :
+    atTime p k 0 ∈ MatchingStrip τ := by
+  obtain ⟨h1,h2⟩ := at_time_coordinates p k 0
+  change -τ/4 < (atTime p k 0).1.1 ∧ -τ/4 < (atTime p k 0).2.1
+  rw [h1,h2]
+  exact ⟨by linarith,by linarith⟩
+
+theorem at_time_continuum (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (t : ℝ) :
+    (e (atTime p k t),shellVector e k) ∈ geometricRelation e ↔
+      (e p,shellVector e k) ∈ geometricRelation e :=
+  flow_pair_relation_iff e p k hk _ _
+
+theorem at_time_torus (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k≠0) (t : ℝ) :
+    (e (atTime p k t),shellVector e k) ∈ torusGeometricRelation l e ↔
+      (e p,shellVector e k) ∈ torusGeometricRelation l e :=
+  flow_pair_torus_relation_iff l e p k hk _ _
+
+-- These two predicates record precisely what still requires analytic proof.
+def ShellSupport (e : P ≃L[ℝ] C) (W : WType) : Prop :=
+  ∀ q ∈ matrixWavefront e W, q.2 ∈ shellCone e
+
+def ShellTransport (e : P ≃L[ℝ] C) (W : WType) : Prop :=
+  ∀ (p : P) (k : K), k≠0 → ∀ t : ℝ,
+    (e (atTime p k t),shellVector e k) ∈ matrixWavefront e W ↔
+      (e p,shellVector e k) ∈ matrixWavefront e W
+
+-- Abstract orbit argument, equally applicable to the continuum and torus.
+theorem equality_from_slice (e : P ≃L[ℝ] C) (W : WType) (R : Set (C×C)) (t : ℝ)
+    (hs : ShellSupport e W) (ht : ShellTransport e W)
+    (hr : ∀ q ∈ R, q.2 ∈ shellCone e)
+    (hn : ∀ q ∈ R, q.2 ≠ 0)
+    (hg : ∀ (p : P) (k : K), k≠0 →
+      ((e (atTime p k t),shellVector e k) ∈ R ↔ (e p,shellVector e k) ∈ R))
+    (hi : ∀ (p : P) (k : K), k≠0 →
+      ((e (atTime p k t),shellVector e k) ∈ matrixWavefront e W ↔
+        (e (atTime p k t),shellVector e k) ∈ R)) : matrixWavefront e W = R := by
+  ext q
+  rcases q with ⟨x,ξ⟩
+  constructor
+  · intro h
+    obtain ⟨k,hk⟩ := hs (x,ξ) h
+    have hkn : k≠0 := (shell_nonzero_iff e k).mp (by
+      rw [hk]; exact matrix_wavefront_nonzero e W (x,ξ) h)
+    subst ξ
+    let p : P := e.symm x
+    have hx : e p=x := e.apply_symm_apply x
+    rw [← hx] at h ⊢
+    exact (hg p k hkn).mp ((hi p k hkn).mp ((ht p k hkn t).mpr h))
+  · intro h
+    obtain ⟨k,hk⟩ := hr (x,ξ) h
+    have hkn : k≠0 := (shell_nonzero_iff e k).mp (by rw [hk]; exact hn (x,ξ) h)
+    subst ξ
+    let p : P := e.symm x
+    have hx : e p=x := e.apply_symm_apply x
+    rw [← hx] at h ⊢
+    exact (ht p k hkn t).mp ((hi p k hkn).mpr ((hg p k hkn).mpr h))
+
+theorem continuum_from_slice (e : P ≃L[ℝ] C) (W : WType) (t : ℝ)
+    (hs : ShellSupport e W) (ht : ShellTransport e W)
+    (hi : ∀ (p : P) (k : K), k≠0 →
+      ((e (atTime p k t),shellVector e k) ∈ matrixWavefront e W ↔
+        (e (atTime p k t),shellVector e k) ∈ geometricRelation e)) :
+    matrixWavefront e W = geometricRelation e := by
+  exact equality_from_slice e W _ t hs ht (fun q h => h.1)
+    (geometric_relation_covector_nonzero e) (fun p k hk => at_time_continuum e p k hk t) hi
+
+theorem torus_from_slice (l : ℝ) (e : P ≃L[ℝ] C) (W : WType) (t : ℝ)
+    (hs : ShellSupport e W) (ht : ShellTransport e W)
+    (hi : ∀ (p : P) (k : K), k≠0 →
+      ((e (atTime p k t),shellVector e k) ∈ matrixWavefront e W ↔
+        (e (atTime p k t),shellVector e k) ∈ torusGeometricRelation l e)) :
+    matrixWavefront e W = torusGeometricRelation l e := by
+  exact equality_from_slice e W _ t hs ht (fun q h => h.1)
+    (torus_relation_nonzero l e) (fun p k hk => at_time_torus l e p k hk t) hi
+
+theorem continuum_auxiliary_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (hs : ShellSupport e (auxiliaryContinuum G)) (ht : ShellTransport e (auxiliaryContinuum G)) :
+    matrixWavefront e (auxiliaryContinuum G) = geometricRelation e := by
+  apply continuum_from_slice e _ (-(3*τ)/4) hs ht
+  intro p k _
+  apply continuum_initial_hadamard G hτ e
+  rw [e.symm_apply_apply]
+  exact at_time_initial p k τ hτ
+
+theorem torus_auxiliary_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hτ : 0<τ) (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C)
+    (hs : ShellSupport e (auxiliaryDistribution G θ hθ l hl))
+    (ht : ShellTransport e (auxiliaryDistribution G θ hθ l hl)) :
+    matrixWavefront e (auxiliaryDistribution G θ hθ l hl) = torusGeometricRelation l e := by
+  apply torus_from_slice l e _ (-(3*τ)/4) hs ht
+  intro p k _
+  apply torus_initial_hadamard G hτ θ hθ l hl e
+  rw [e.symm_apply_apply]
+  exact at_time_initial p k τ hτ
+
+theorem continuum_reference_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (ha : matrixWavefront e (auxiliaryContinuum G) = geometricRelation e)
+    (hs : ShellSupport e (FHTN4Position.referencePosition G))
+    (ht : ShellTransport e (FHTN4Position.referencePosition G)) :
+    matrixWavefront e (FHTN4Position.referencePosition G) = geometricRelation e := by
+  apply continuum_from_slice e _ 0 hs ht
+  intro p k _
+  have h := continuum_matching_wavefront G e (e (atTime p k 0),shellVector e k) (by
+    change e.symm (e (atTime p k 0)) ∈ MatchingStrip τ
+    rw [e.symm_apply_apply]; exact at_time_matching p k τ hτ)
+  rw [ha] at h
+  exact h.symm
+
+theorem torus_reference_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hτ : 0<τ) (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C)
+    (ha : matrixWavefront e (auxiliaryDistribution G θ hθ l hl) = torusGeometricRelation l e)
+    (hs : ShellSupport e (FHTN11.reference θ hθ l hl G))
+    (ht : ShellTransport e (FHTN11.reference θ hθ l hl G)) :
+    matrixWavefront e (FHTN11.reference θ hθ l hl G) = torusGeometricRelation l e := by
+  apply torus_from_slice l e _ 0 hs ht
+  intro p k _
+  have h := torus_matching_wavefront G θ hθ l hl e (e (atTime p k 0),shellVector e k) (by
+    change e.symm (e (atTime p k 0)) ∈ MatchingStrip τ
+    rw [e.symm_apply_apply]; exact at_time_matching p k τ hτ)
+  rw [ha] at h
+  exact h.symm
+
+theorem continuum_floquet_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (hsa : ShellSupport e (auxiliaryContinuum G)) (hta : ShellTransport e (auxiliaryContinuum G))
+    (hsr : ShellSupport e (FHTN4Position.referencePosition G)) (htr : ShellTransport e (FHTN4Position.referencePosition G)) :
+    matrixWavefront e (FHTN4Position.chosenPosition G) = geometricRelation e := by
+  rw [FHTN13A.continuum_matrix_wavefront_transfer G e hM hT hp]
+  exact continuum_reference_of_transport G hτ e (continuum_auxiliary_of_transport G hτ e hsa hta) hsr htr
+
+theorem torus_floquet_of_transport {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (hR : RapidSample G θ l)
+    (hsa : ShellSupport e (auxiliaryDistribution G θ hθ l hl))
+    (hta : ShellTransport e (auxiliaryDistribution G θ hθ l hl))
+    (hsr : ShellSupport e (FHTN11.reference θ hθ l hl G))
+    (htr : ShellTransport e (FHTN11.reference θ hθ l hl G)) :
+    matrixWavefront e (FHTN11.chosen θ hθ l hl G) = torusGeometricRelation l e := by
+  rw [actual_matrix_wavefront_transfer G θ hθ l hl e hR hM hT hp]
+  exact torus_reference_of_transport G hτ θ hθ l hl e
+    (torus_auxiliary_of_transport G hτ θ hθ l hl e hsa hta) hsr htr
+
+end FHTN20A
+
+#print axioms FHTN20A.at_time_coordinates
+#print axioms FHTN20A.at_time_initial
+#print axioms FHTN20A.at_time_matching
+#print axioms FHTN20A.at_time_continuum
+#print axioms FHTN20A.at_time_torus
+#print axioms FHTN20A.equality_from_slice
+#print axioms FHTN20A.continuum_from_slice
+#print axioms FHTN20A.torus_from_slice
+#print axioms FHTN20A.continuum_auxiliary_of_transport
+#print axioms FHTN20A.torus_auxiliary_of_transport
+#print axioms FHTN20A.continuum_reference_of_transport
+#print axioms FHTN20A.torus_reference_of_transport
+#print axioms FHTN20A.continuum_floquet_of_transport
+#print axioms FHTN20A.torus_floquet_of_transport
