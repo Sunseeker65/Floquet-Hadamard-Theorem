@@ -37033,3 +37033,449 @@ end FHTN20A
 #print axioms FHTN20A.torus_reference_of_transport
 #print axioms FHTN20A.continuum_floquet_of_transport
 #print axioms FHTN20A.torus_floquet_of_transport
+
+/-! N20B. Spatial antidiagonality by exact distributional translation equations
+and conic Fourier estimates. No propagation premise is used here. -/
+namespace FHTN20B
+open MeasureTheory Filter Set Topology FHTN3Wavefront FHTN2Microlocal FHTN12A FHTN19L FHTN19M FHTN19N
+open scoped Matrix.Norms.L2Operator BigOperators FourierTransform ENNReal
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "U" => TemperedDistribution C ℂ
+local notation "S" => SchwartzMap C ℂ
+local notation "M4" => FHTN7.Matrix4
+local notation "WType" => TemperedDistribution P M4
+set_option maxHeartbeats 6000000
+set_option synthInstance.maxHeartbeats 400000
+
+local instance : (volume : Measure P).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure FHTNSpacetime.Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure FHTNSpacetime.Event) (volume : Measure FHTNSpacetime.Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure P).HasTemperateGrowth := Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+
+-- A fixed distribution order, independent of the cutoff and its derivatives.
+def UniformOrder (m : ℕ) (u : U) : Prop :=
+  ∀ χ : Cutoff C, ∃ B : ℝ, 0≤B ∧ ∀ q : C, ‖amplitude u χ q‖≤B*(1+‖q‖)^m
+
+theorem order_mono (m n : ℕ) (u : U) (hm : m≤n) (h : UniformOrder m u) : UniformOrder n u := by
+  intro χ
+  obtain ⟨B,hB,h⟩ := h χ
+  exact ⟨B,hB,fun q => (h q).trans (mul_le_mul_of_nonneg_left (pow_le_pow_right₀ (by linarith [norm_nonneg q] : 1≤1+‖q‖) hm) hB)⟩
+
+theorem order_add (n : ℕ) (u w : U) (hu : UniformOrder n u) (hw : UniformOrder n w) : UniformOrder n (u+w) := by
+  intro χ
+  obtain ⟨A,hA,ha⟩ := hu χ
+  obtain ⟨B,hB,hb⟩ := hw χ
+  refine ⟨A+B,by positivity,fun q => ?_⟩
+  rw [amplitude_add,add_mul]
+  exact (norm_add_le _ _).trans (add_le_add (ha q) (hb q))
+
+theorem order_smul (n : ℕ) (c : ℂ) (u : U) (h : UniformOrder n u) : UniformOrder n (c • u) := by
+  intro χ
+  obtain ⟨B,hB,hb⟩ := h χ
+  refine ⟨‖c‖*B,by positivity,fun q => ?_⟩
+  rw [amplitude_smul,norm_mul,mul_assoc]
+  exact mul_le_mul_of_nonneg_left (hb q) (norm_nonneg c)
+
+theorem order_zero (n : ℕ) : UniformOrder n (0 : U) := by
+  intro χ
+  refine ⟨0,le_rfl,fun q => ?_⟩
+  change ‖(0:ℂ)‖≤0*(1+‖q‖)^n
+  simp
+
+theorem order_sub (n : ℕ) (u w : U) (hu : UniformOrder n u) (hw : UniformOrder n w) : UniformOrder n (u-w) := by
+  have he : (-1 : ℂ) • w = -w := by
+    ext f
+    change (-1 : ℂ)*w f = -(w f)
+    ring
+  rw [sub_eq_add_neg,← he]
+  exact order_add n _ _ hu (order_smul n _ _ hw)
+
+theorem order_sum {ι : Type*} (n : ℕ) (s : Finset ι) (u : ι → U) (h : ∀ i∈s, UniformOrder n (u i)) : UniformOrder n (∑ i∈s,u i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa using order_zero n
+  | @insert i s hi ih =>
+    rw [Finset.sum_insert hi]
+    exact order_add n _ _ (h i (Finset.mem_insert_self _ _)) (ih (fun j hj => h j (Finset.mem_insert_of_mem hj)))
+
+theorem order_derivative (n : ℕ) (v : C) (u : U) (hu : UniformOrder n u) : UniformOrder (n+1) (dualD v u) := by
+  intro χ
+  obtain ⟨A,hA,ha⟩ := hu (diffCutoff v χ)
+  obtain ⟨B,hB,hb⟩ := hu χ
+  let D : ℝ := 2*Real.pi*‖v‖
+  have hD : 0≤D := by dsimp [D]; positivity
+  refine ⟨A+D*B,by positivity,?_⟩
+  intro q
+  let r : ℝ := 1+‖q‖
+  have hr : 1≤r := by dsimp [r]; linarith [norm_nonneg q]
+  have hp : r^n ≤ r^(n+1) := pow_le_pow_right₀ hr (by omega)
+  rw [derivative_amplitude]
+  calc
+    _ ≤ ‖amplitude u (diffCutoff v χ) q‖+‖coeff v q*amplitude u χ q‖ := norm_add_le _ _
+    _ ≤ A*r^n+(D*r)*(B*r^n) := by
+      rw [norm_mul]
+      exact add_le_add (ha q) (mul_le_mul (coeff_bound v q) (hb q) (norm_nonneg _) (mul_nonneg hD (by linarith)))
+    _ = A*r^n+(D*B)*r^(n+1) := by rw [pow_succ]; ring
+    _ ≤ A*r^(n+1)+(D*B)*r^(n+1) := add_le_add (mul_le_mul_of_nonneg_left hp hA) le_rfl
+    _ = _ := by dsimp [r]; ring
+
+theorem order_laplace (n : ℕ) (d : Fin 3 → C) (u : U) (h : UniformOrder n u) : UniformOrder (n+2) (spatialLaplace d u) := by
+  unfold spatialLaplace
+  apply order_sum
+  intro j _
+  exact order_derivative (n+1) (d j) _ (order_derivative n (d j) u h)
+
+theorem order_regular (a : C → ℂ) (hm : MemLp a ⊤ (volume : Measure C)) : UniformOrder 0 (FHTN3Distribution.regular volume a hm) := by
+  intro χ
+  refine ⟨∫ x : C, ‖χ.value x*a x‖,integral_nonneg (fun _ => norm_nonneg _),fun q => ?_⟩
+  simpa only [pow_zero,mul_one] using FHTN19K.regular_amplitude_bound a hm χ q
+
+theorem coordinate_regular_order (e : P ≃L[ℝ] C) (a : P → M4) (ha : Measurable a) (B : ℝ)
+    (hB : 0≤B) (hb : ∀ p, ‖a p‖≤B) (hm : MemLp a ⊤ (volume : Measure P)) (i j : FHTNKernel.S) :
+    UniformOrder 0 (coordinateEntry e (FHTN3Distribution.regular volume a hm) i j) := by
+  let b := entryDensity e a i j
+  have hbm : Measurable b := entry_density_measurable e a ha i j
+  have hbb := entry_density_bound e a B hb i j
+  have hmem : MemLp b ⊤ (volume : Measure C) := FHTN3Distribution.bounded_memLp volume b hbm.aestronglyMeasurable _ hbb
+  have he : coordinateEntry e (FHTN3Distribution.regular volume a hm) i j =
+      ((chartFactor e : ℝ):ℂ) • FHTN3Distribution.regular volume b hmem := by
+    ext f
+    rw [coordinate_entry_apply,FHTN3Distribution.regular_apply]
+    have hi := FHTN3Distribution.bounded_integrable volume a ha.aestronglyMeasurable B hB hb (pullTest e f)
+    change (FHTN7Closure.entryCLM i j) (∫ p : P, (pullTest e f) p • a p) = _
+    rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi]
+    change (∫ p : P, (FHTN7Closure.entryCLM i j) ((pullTest e f) p • a p)) =
+      ((chartFactor e : ℝ):ℂ) * FHTN3Distribution.regular volume b hmem f
+    rw [FHTN3Distribution.regular_apply]
+    calc
+      _ = ∫ p : P, (fun q : C => f q*b q) (e p) := by
+        apply integral_congr_ae
+        exact Eventually.of_forall (fun p => by
+          change (FHTN7Closure.entryCLM i j) ((pullTest e f) p • a p) = f (e p) * b (e p)
+          rw [map_smul,pull_test_apply]
+          simp [b,entryDensity,smul_eq_mul,FHTN7Closure.entryCLM_apply])
+      _ = (chartFactor e : ℝ) • ∫ q : C, f q*b q := chart_integral_measurable e _ (f.continuous.measurable.mul hbm)
+      _ = _ := by simp only [Complex.real_smul,smul_eq_mul]
+  rw [he]
+  exact order_smul 0 _ _ (order_regular b hmem)
+theorem coordinate_compensation_order (e : P ≃L[ℝ] C) (n m : ℕ) (W : TemperedDistribution P M4) (i j : FHTNKernel.S)
+    (h : UniformOrder m (coordinateEntry e W i j)) : UniformOrder (m+2*n) (coordinateEntry e (W.comp (FHTN4Position.compensate n)) i j) := by
+  induction n generalizing W m with
+  | zero =>
+    have he : coordinateEntry e (W.comp (FHTN4Position.compensate 0)) i j = coordinateEntry e W i j := by
+      ext f
+      change W (FHTN4Position.compensate 0 (pullTest e f)) i j = W (pullTest e f) i j
+      rw [FHTN4Position.compensate_zero]
+    rw [he]; simpa using h
+  | succ n ih =>
+    have he : coordinateEntry e (W.comp (FHTN4Position.compensate (n+1))) i j =
+        coordinateEntry e ((W-preLaplace W).comp (FHTN4Position.compensate n)) i j := by
+      ext f
+      change W (FHTN4Position.compensate (n+1) (pullTest e f)) i j = (W-preLaplace W) (FHTN4Position.compensate n (pullTest e f)) i j
+      rw [compensate_pre]
+    rw [he]
+    rw [show m+2*(n+1)=(m+2)+2*n by omega]
+    apply ih
+    rw [coordinate_entry_sub,coordinate_laplace]
+    exact order_sub _ _ _ (order_mono m (m+2) _ (by omega) h) (order_laplace m _ _ h)
+theorem continuum_position_order (e : P ≃L[ℝ] C) (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A)
+    (B : ℝ) (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (i j : FHTNKernel.S) :
+    UniformOrder (2*FHTN4Position.power) (coordinateEntry e (FHTN4Position.position A hA B hb) i j) := by
+  let W : TemperedDistribution P M4 := FHTN4Position.regularized A hA B hb
+  let V : TemperedDistribution P M4 := W.comp (FHTN4Position.compensate FHTN4Position.power)
+  change UniformOrder (2*FHTN4Position.power) (coordinateEntry e (((2*Real.pi : ℂ)⁻¹ ^ 3) • V) i j)
+  rw [coordinate_smul]
+  apply order_smul
+  unfold V
+  rw [← Nat.zero_add (2*FHTN4Position.power)]
+  apply coordinate_compensation_order (m := 0)
+  unfold W FHTN4Position.regularized
+  exact coordinate_regular_order e _ (FHTN4Position.kernel_measurable A hA) _
+    (le_trans (norm_nonneg _) (FHTN4Position.kernel_bound A hA B hb (0 : P)))
+    (FHTN4Position.kernel_bound A hA B hb) _ i j
+
+open FHTLCompletion FHTLSeries FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier FHTN12B FHTN12C FHTN12E FHTN12G
+
+theorem torus_position_order (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A)
+    (B : ℝ) (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (i j : FHTNKernel.S) :
+    UniformOrder 6 (coordinateEntry e (FHTN11.distribution θ hθ l hl A hA B hb) i j) := by
+  let W : TemperedDistribution P M4 := FHTN3Distribution.regular volume _ (FHTN11.kernel_mem θ hθ l hl A hA B hb)
+  let V : TemperedDistribution P M4 := W.comp (FHTN4Position.compensate 3)
+  change UniformOrder 6 (coordinateEntry e (((l⁻¹^3 : ℝ) : ℂ) • V) i j)
+  rw [coordinate_smul]
+  apply order_smul
+  unfold V
+  apply coordinate_compensation_order (m := 0)
+  unfold W
+  exact coordinate_regular_order e _ (FHTN11.kernel_measurable θ l A hA) _
+    (le_trans (norm_nonneg _) (FHTN11.kernel_bound θ hθ l hl A B hb (0 : P)))
+    (FHTN11.kernel_bound θ hθ l hl A B hb) _ i j
+
+theorem continuum_auxiliary_order {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) : UniformOrder (2*FHTN4Position.power) (coordinateEntry e (auxiliaryContinuum G) i j) := by
+  unfold auxiliaryContinuum
+  exact continuum_position_order e _ _ 1 (by norm_num) _ i j
+
+theorem torus_auxiliary_order {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) :
+    UniformOrder 6 (coordinateEntry e (auxiliaryDistribution G θ hθ l hl) i j) := by
+  unfold auxiliaryDistribution
+  exact torus_position_order θ hθ l hl e _ _ 1 (by norm_num) _ i j
+
+theorem continuum_reference_order {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) : UniformOrder (2*FHTN4Position.power) (coordinateEntry e (FHTN4Position.referencePosition G) i j) := by
+  unfold FHTN4Position.referencePosition
+  exact continuum_position_order e _ _ 1 (by norm_num) _ i j
+
+theorem torus_reference_order {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) :
+    UniformOrder 6 (coordinateEntry e (FHTN11.reference θ hθ l hl G) i j) := by
+  unfold FHTN11.reference
+  exact torus_position_order θ hθ l hl e _ _ 1 (by norm_num) _ i j
+
+theorem coeff_norm_exact (v q : C) : ‖coeff v q‖=(2*Real.pi)*|inner ℝ v q| := by
+  unfold coeff
+  rw [norm_mul,Complex.norm_I,one_mul,Complex.norm_real,Real.norm_eq_abs,abs_neg,abs_mul,abs_of_nonneg (by positivity : 0≤2*Real.pi)]
+
+def ellipticCone (v : C) (c : ℝ) : Set C := {q | c*‖q‖ < ‖coeff v q‖}
+
+theorem elliptic_cone_open (v : C) (c : ℝ) : IsOpenCone (ellipticCone v c) := by
+  constructor
+  · exact isOpen_lt (continuous_const.mul continuous_norm) (FHTN19M.coeff_continuous v).norm
+  · intro q hq r hr
+    change c*‖q‖ < ‖coeff v q‖ at hq
+    change c*‖r • q‖ < ‖coeff v (r • q)‖
+    simp only [coeff_norm_exact] at hq ⊢
+    rw [norm_smul,Real.norm_eq_abs,abs_of_pos hr,inner_smul_right,abs_mul,abs_of_pos hr]
+    calc
+      _ = r*(c*‖q‖) := by ring
+      _ < r*((2*Real.pi)*|inner ℝ v q|) := mul_lt_mul_of_pos_left hq hr
+      _ = _ := by ring
+
+theorem elliptic_cone_exists (v k : C) (hk : inner ℝ v k ≠ 0) :
+    ∃ c : ℝ, 0<c ∧ k∈ellipticCone v c := by
+  have hn : k≠0 := by intro h; apply hk; simp [h]
+  have hc : 0<‖coeff v k‖ := by rw [coeff_norm_exact]; exact mul_pos (by positivity) (abs_pos.mpr hk)
+  refine ⟨‖coeff v k‖/(2*‖k‖),by positivity,?_⟩
+  change ‖coeff v k‖/(2*‖k‖)*‖k‖ < ‖coeff v k‖
+  have he : ‖coeff v k‖/(2*‖k‖)*‖k‖ = ‖coeff v k‖/2 := by field_simp [norm_ne_zero_iff.mpr hn] <;> ring
+  rw [he]; linarith
+
+theorem annihilation_recurrence (v : C) (u : U) (h : dualD v u=0) (χ : Cutoff C) (q : C) :
+    ‖coeff v q‖*‖amplitude u χ q‖=‖amplitude u (diffCutoff v χ) q‖ := by
+  have he := derivative_amplitude v q χ u
+  rw [h] at he
+  change (0:ℂ)=_ at he
+  have he' : coeff v q*amplitude u χ q = -amplitude u (diffCutoff v χ) q := by linear_combination -he
+  rw [← norm_mul,he',norm_neg]
+
+-- Iterate the exact equation while keeping the original fixed distribution order.
+theorem annihilation_power (m n : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
+    (hd : dualD v u=0) (χ : Cutoff C) : ∃ B : ℝ, 0≤B ∧ ∀ q : C,
+      ‖coeff v q‖^n*‖amplitude u χ q‖ ≤ B*(1+‖q‖)^m := by
+  induction n generalizing χ with
+  | zero =>
+    obtain ⟨B,hB,h⟩ := hu χ
+    exact ⟨B,hB,fun q => by simpa using h q⟩
+  | succ n ih =>
+    obtain ⟨B,hB,h⟩ := ih (diffCutoff v χ)
+    refine ⟨B,hB,fun q => ?_⟩
+    rw [pow_succ,mul_assoc,annihilation_recurrence v u hd χ q]
+    exact h q
+
+theorem annihilation_rapid (m : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
+    (hd : dualD v u=0) (c : ℝ) (hc : 0<c) (χ : Cutoff C) :
+    RapidOn (ellipticCone v c) (amplitude u χ) := by
+  intro n
+  obtain ⟨B,hB,h⟩ := annihilation_power m (n+m) v u hu hd χ
+  obtain ⟨A,hA,ha⟩ := hu χ
+  refine ⟨A*2^m+B*2^m/c^(n+m),fun q hq => ?_⟩
+  have hq' : c*‖q‖≤‖coeff v q‖ := le_of_lt hq
+  by_cases hs : ‖q‖≤1
+  · have h1 : ‖q‖^n≤1 := by simpa using pow_le_pow_left₀ (norm_nonneg q) hs n
+    have h2 : (1+‖q‖)^m≤(2:ℝ)^m := pow_le_pow_left₀ (by positivity) (by linarith) m
+    calc
+      _ ≤ 1*(A*(1+‖q‖)^m) := mul_le_mul h1 (ha q) (norm_nonneg _) (by norm_num)
+      _ ≤ A*2^m := by rw [one_mul]; exact mul_le_mul_of_nonneg_left h2 hA
+      _ ≤ _ := le_add_of_nonneg_right (by positivity)
+  · have hr : 1<‖q‖ := lt_of_not_ge hs
+    have hp := pow_le_pow_left₀ (mul_nonneg hc.le (norm_nonneg q)) hq' (n+m)
+    have hh := (mul_le_mul_of_nonneg_right hp (norm_nonneg (amplitude u χ q))).trans (h q)
+    have h2 : (1+‖q‖)^m≤(2*‖q‖)^m := pow_le_pow_left₀ (by positivity) (by linarith) m
+    have hh' := hh.trans (mul_le_mul_of_nonneg_left h2 hB)
+    have hh'' : (c^(n+m)*(‖q‖^n*‖q‖^m))*‖amplitude u χ q‖ ≤ B*(2^m*‖q‖^m) := by
+      calc
+        _ = (c*‖q‖)^(n+m)*‖amplitude u χ q‖ := by rw [mul_pow,pow_add ‖q‖ n m]
+        _ ≤ B*(2*‖q‖)^m := hh'
+        _ = _ := by rw [mul_pow]
+    have hpos : 0<c^(n+m)*‖q‖^m := by positivity
+    have h3 : (c^(n+m)*‖q‖^m)*(‖q‖^n*‖amplitude u χ q‖) ≤
+        (c^(n+m)*‖q‖^m)*(B*2^m/c^(n+m)) := by
+      calc
+        _ = (c^(n+m)*(‖q‖^n*‖q‖^m))*‖amplitude u χ q‖ := by ring
+        _ ≤ B*(2^m*‖q‖^m) := hh''
+        _ = _ := by field_simp <;> ring
+    exact ((mul_le_mul_left hpos).mp h3).trans (le_add_of_nonneg_left (by positivity))
+
+theorem annihilation_regular (m : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
+    (hd : dualD v u=0) (x k : C) (hk : inner ℝ v k≠0) : RegularAt u x k := by
+  obtain ⟨c,hc,hk⟩ := elliptic_cone_exists v k hk
+  obtain ⟨χ,hχ⟩ := FHTN12D.cutoff_exists x
+  exact ⟨χ,hχ,ellipticCone v c,elliptic_cone_open v c,hk,annihilation_rapid m v u hu hd c hc χ⟩
+
+theorem annihilation_wavefront (m : ℕ) (v : C) (u : U) (hu : UniformOrder m u)
+    (hd : dualD v u=0) (p : C×C) (hp : p∈wavefront u) : inner ℝ v p.2=0 := by
+  by_contra h
+  exact hp.2 (annihilation_regular m v u hu hd p.1 p.2 h)
+
+-- Exact cancellation of left and right spatial test derivatives.
+open FHTN7Dirac FHTN8Dirac
+
+def diagonalDirection (j : Fin 3) : P := FHTN4Position.direction j+rightSpace j
+
+theorem diagonal_test (j : Fin 3) (f : FHTN7.TestSpace) :
+    testD (diagonalDirection j) f = testD (FHTN4Position.direction j) f+testD (rightSpace j) f := by
+  ext p
+  simp only [testD,LineDeriv.lineDerivOpCLM_apply,SchwartzMap.lineDerivOp_apply_eq_fderiv,add_apply,diagonalDirection,map_add]
+
+theorem plain_pair_add (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A) (B : ℝ)
+    (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (f g : FHTN7.TestSpace) (k : FHTN7.Momentum) :
+    plainPair A (f+g) k = plainPair A f k+plainPair A g k := by
+  have hm := plainMode_fixed_measurable A hA k
+  have hi (a : FHTN7.TestSpace) : Integrable (fun p : P => a p • plainMode A p k) volume :=
+    FHTN3Distribution.bounded_integrable volume _ hm.aestronglyMeasurable B hB (fun p => plainMode_bound A B hb p k) a
+  unfold plainPair
+  rw [← integral_add (hi f) (hi g)]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun p => by simp only [add_apply,add_smul])
+
+theorem plain_diagonal_zero (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A) (B : ℝ)
+    (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (j : Fin 3) (f : FHTN7.TestSpace) (k : FHTN7.Momentum) :
+    plainPair A (testD (diagonalDirection j) f) k = 0 := by
+  rw [diagonal_test,plain_pair_add A hA B hB hb,spatial_pair_left A hA B hB hb,spatial_pair_right A hA B hB hb]
+  simp
+
+theorem continuum_diagonal_zero (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A) (B : ℝ)
+    (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (j : Fin 3) :
+    preD (diagonalDirection j) (FHTN4Position.position A hA B hb)=0 := by
+  apply ContinuousLinearMap.ext
+  intro f
+  change FHTN4Position.position A hA B hb (testD (diagonalDirection j) f)=0
+  rw [position_plain A hA B hB hb]
+  simp only [plain_diagonal_zero A hA B hB hb,integral_zero,smul_zero]
+
+theorem torus_diagonal_zero (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l)
+    (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A) (B : ℝ)
+    (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (j : Fin 3) :
+    preD (diagonalDirection j) (FHTN11.distribution θ hθ l hl A hA B hb)=0 := by
+  apply ContinuousLinearMap.ext
+  intro f
+  change FHTN11.distribution θ hθ l hl A hA B hb (testD (diagonalDirection j) f)=0
+  rw [FHTN11.distribution_plain θ hθ l hl A hA B hB hb]
+  simp only [plain_diagonal_zero A hA B hB hb,integral_zero,smul_zero]
+
+theorem coordinate_annihilation (e : P ≃L[ℝ] C) (W : WType) (v : P) (h : preD v W=0) (i j : FHTNKernel.S) :
+    dualD (e v) (coordinateEntry e W i j)=0 := by
+  rw [← coordinate_derivative,h]
+  apply ContinuousLinearMap.ext
+  intro f
+  rfl
+
+theorem matrix_annihilation (e : P ≃L[ℝ] C) (W : WType) (v : P) (m : ℕ)
+    (hu : ∀ i j, UniformOrder m (coordinateEntry e W i j)) (hd : preD v W=0)
+    (p : C×C) (hp : p∈matrixWavefront e W) : inner ℝ (e v) p.2=0 := by
+  obtain ⟨i,j,h⟩ := hp
+  exact annihilation_wavefront m _ _ (hu i j) (coordinate_annihilation e W v hd i j) p h
+
+theorem continuum_spatial_antidiagonal (e : P ≃L[ℝ] C) (A : FHTN3JointMomentum.Domain → M4)
+    (hA : Measurable A) (B : ℝ) (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B)
+    (p : C×C) (hp : p∈matrixWavefront e (FHTN4Position.position A hA B hb)) (j : Fin 3) :
+    inner ℝ (e (diagonalDirection j)) p.2=0 :=
+  matrix_annihilation e _ _ _ (continuum_position_order e A hA B hB hb) (continuum_diagonal_zero A hA B hB hb j) p hp
+
+theorem torus_spatial_antidiagonal (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) (A : FHTN3JointMomentum.Domain → M4) (hA : Measurable A) (B : ℝ)
+    (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B) (p : C×C)
+    (hp : p∈matrixWavefront e (FHTN11.distribution θ hθ l hl A hA B hb)) (j : Fin 3) :
+    inner ℝ (e (diagonalDirection j)) p.2=0 :=
+  matrix_annihilation e _ _ _ (torus_position_order θ hθ l hl e A hA B hB hb) (torus_diagonal_zero θ hθ l hl A hA B hB hb j) p hp
+
+theorem continuum_auxiliary_antidiagonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (e : P ≃L[ℝ] C) (p : C×C)
+    (hp : p∈matrixWavefront e (auxiliaryContinuum G)) (j : Fin 3) : inner ℝ (e (diagonalDirection j)) p.2=0 := by
+  exact continuum_spatial_antidiagonal e _ _ 1 (by norm_num) _ p hp j
+
+theorem continuum_reference_antidiagonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (e : P ≃L[ℝ] C) (p : C×C)
+    (hp : p∈matrixWavefront e (FHTN4Position.referencePosition G)) (j : Fin 3) : inner ℝ (e (diagonalDirection j)) p.2=0 := by
+  exact continuum_spatial_antidiagonal e _ _ 1 (by norm_num) _ p hp j
+
+theorem continuum_chosen_antidiagonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (e : P ≃L[ℝ] C) (p : C×C)
+    (hp : p∈matrixWavefront e (FHTN4Position.chosenPosition G)) (j : Fin 3) : inner ℝ (e (diagonalDirection j)) p.2=0 := by
+  exact continuum_spatial_antidiagonal e _ _ 1 (by norm_num) _ p hp j
+
+theorem torus_auxiliary_antidiagonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : C×C)
+    (hp : p∈matrixWavefront e (auxiliaryDistribution G θ hθ l hl)) (j : Fin 3) : inner ℝ (e (diagonalDirection j)) p.2=0 := by
+  exact torus_spatial_antidiagonal θ hθ l hl e _ _ 1 (by norm_num) _ p hp j
+
+theorem torus_reference_antidiagonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : C×C)
+    (hp : p∈matrixWavefront e (FHTN11.reference θ hθ l hl G)) (j : Fin 3) : inner ℝ (e (diagonalDirection j)) p.2=0 := by
+  exact torus_spatial_antidiagonal θ hθ l hl e _ _ 1 (by norm_num) _ p hp j
+
+theorem torus_chosen_antidiagonal {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (θ : Shift) (hθ : ∀ i, |θ i|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) (p : C×C)
+    (hp : p∈matrixWavefront e (FHTN11.chosen θ hθ l hl G)) (j : Fin 3) : inner ℝ (e (diagonalDirection j)) p.2=0 := by
+  exact torus_spatial_antidiagonal θ hθ l hl e _ _ 1 (by norm_num) _ p hp j
+
+end FHTN20B
+
+#print axioms FHTN20B.order_mono
+#print axioms FHTN20B.order_add
+#print axioms FHTN20B.order_smul
+#print axioms FHTN20B.order_zero
+#print axioms FHTN20B.order_sub
+#print axioms FHTN20B.order_sum
+#print axioms FHTN20B.order_derivative
+#print axioms FHTN20B.order_laplace
+#print axioms FHTN20B.order_regular
+#print axioms FHTN20B.coordinate_regular_order
+#print axioms FHTN20B.coordinate_compensation_order
+#print axioms FHTN20B.continuum_position_order
+#print axioms FHTN20B.torus_position_order
+#print axioms FHTN20B.continuum_auxiliary_order
+#print axioms FHTN20B.torus_auxiliary_order
+#print axioms FHTN20B.continuum_reference_order
+#print axioms FHTN20B.torus_reference_order
+#print axioms FHTN20B.coeff_norm_exact
+#print axioms FHTN20B.elliptic_cone_open
+#print axioms FHTN20B.elliptic_cone_exists
+#print axioms FHTN20B.annihilation_recurrence
+#print axioms FHTN20B.annihilation_power
+#print axioms FHTN20B.annihilation_rapid
+#print axioms FHTN20B.annihilation_regular
+#print axioms FHTN20B.annihilation_wavefront
+#print axioms FHTN20B.diagonal_test
+#print axioms FHTN20B.plain_pair_add
+#print axioms FHTN20B.plain_diagonal_zero
+#print axioms FHTN20B.continuum_diagonal_zero
+#print axioms FHTN20B.torus_diagonal_zero
+#print axioms FHTN20B.coordinate_annihilation
+#print axioms FHTN20B.matrix_annihilation
+#print axioms FHTN20B.continuum_spatial_antidiagonal
+#print axioms FHTN20B.torus_spatial_antidiagonal
+#print axioms FHTN20B.continuum_auxiliary_antidiagonal
+#print axioms FHTN20B.continuum_reference_antidiagonal
+#print axioms FHTN20B.continuum_chosen_antidiagonal
+#print axioms FHTN20B.torus_auxiliary_antidiagonal
+#print axioms FHTN20B.torus_reference_antidiagonal
+#print axioms FHTN20B.torus_chosen_antidiagonal
