@@ -38237,9 +38237,11 @@ theorem sandwich_error (U U' W W' Q Q' : Mat)
   have h3 := triple_norm U' Q' (star W-star W')
   rw [hU',one_mul,← star_sub,norm_star] at h3
   have h3' : ‖U'*Q'*(star W-star W')‖≤‖W-W'‖ :=
-    h3.trans (calc
-      ‖Q'‖*‖W-W'‖ ≤ 1*‖W-W'‖ := mul_le_mul_of_nonneg_right hQ' (norm_nonneg _)
-      _ = _ := one_mul _)
+    (by
+      rw [← star_sub]
+      exact h3.trans (calc
+        ‖Q'‖*‖W-W'‖ ≤ 1*‖W-W'‖ := mul_le_mul_of_nonneg_right hQ' (norm_nonneg _)
+        _ = _ := one_mul _))
   rw [sandwich_split]
   exact (norm_add_le _ _).trans (add_le_add ((norm_add_le _ _).trans (add_le_add h1' h2)) h3')
 
@@ -38303,7 +38305,7 @@ theorem frame_seed_exact (M : ℝ → ℝ) (n : ℕ) (k t s r : ℝ)
     _ = A*(D α*V*star (D β))*star B := by
       have hR : star R * R = 1 := h
       rw [hR]
-      simp only [mul_one,one_mul,mul_assoc]
+      simp only [mul_one,mul_assoc]
     _ = _ := by
       change A*(D α*V*star (D β))*star B=positivePhase (α-β) • (A*V*star B)
       rw [diagonal_seed,mul_smul_comm,smul_mul_assoc]
@@ -38416,17 +38418,26 @@ theorem positive_physical_factor (M : ℝ → ℝ) (n : ℕ) (t s r : ℝ) (k : 
   unfold positivePhysical positiveCovariance
   rw [FHTNPhysical.physical_smul]
 
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 4096 in
 theorem auxiliary_physical_positive_approximation {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (hτ : 0<τ) (n : ℕ) (a b : ℝ) (hr : -τ∈Icc a b) (i j : FHTNKernel.S) :
     ∃ K C : ℝ, 1≤K ∧ 0≤C ∧ ∀ k : FHTN12B.V, K<‖k‖ → ∀ t∈Icc a b, ∀ s∈Icc a b,
       ‖(FHTN12B.auxiliaryPhysical G t s k-positivePhysical (FHTLReference.auxMass M τ) n t s (-τ) k) i j‖≤C*(‖k‖⁻¹)^(n+2) := by
-  obtain ⟨K,C,hK,hC,h⟩ := auxiliary_positive_approximation G hM hτ n a b hr
+  obtain ⟨K,C,hK,hC,h⟩ := @auxiliary_positive_approximation M T τ G hM hτ n a b hr
   obtain ⟨B,hB,hb⟩ := physical_entry_uniform i j
   refine ⟨K,B*C,hK,mul_nonneg hB hC,?_⟩
   intro k hk t ht s hs
-  unfold FHTN12B.auxiliaryPhysical positivePhysical
-  rw [← FHTNKernel.physical_sub]
-  exact (hb k _).trans (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left (h ‖k‖ hk t ht s hs) hB)
+  let A : Mat := G.auxiliary.U ‖k‖ t (-τ)*V*star (G.auxiliary.U ‖k‖ s (-τ))
+  let R : Mat := positiveCovariance (FHTLReference.auxMass M τ) n ‖k‖ t s (-τ)
+  let d := FHTNKernel.direction k
+  have hrad : ‖A-R‖≤C*(‖k‖⁻¹)^(n+2) := h ‖k‖ hk t ht s hs
+  have hp : ‖FHTNPhysical.physical d.1 d.2.1 d.2.2 (A-R) i j‖≤B*‖A-R‖ := hb k (A-R)
+  have he : FHTNPhysical.physical d.1 d.2.1 d.2.2 (A-R) =
+      FHTN12B.auxiliaryPhysical G t s k-positivePhysical (FHTLReference.auxMass M τ) n t s (-τ) k :=
+    FHTNKernel.physical_sub d.1 d.2.1 d.2.2 A R
+  rw [← he]
+  exact hp.trans (by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hrad hB)
 
 theorem reference_physical_positive_approximation {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (n : ℕ) (a b : ℝ) (hr : 0∈Icc a b) (i j : FHTNKernel.S) :
