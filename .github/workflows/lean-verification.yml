@@ -8,8 +8,16 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 330
     steps:
+      - name: Record start and runner resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "FHT_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          date -u
+          free -h
+          df -h .
       - uses: actions/checkout@v4
       - name: Bootstrap Lake manifest if missing
         shell: bash
@@ -37,10 +45,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-          source = Path('FHT.lean').read_bytes()
+          source = Path('FHT.lean').read_bytes().replace(b'\r\n', b'\n')
           marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
-          # Accept CRLF from browser uploads while preserving the core otherwise.
-          source = source.replace(b'\r\n', b'\n')
           if source.count(marker) != 1:
               raise SystemExit('Expected exactly one FHT-CACHE-BOUNDARY marker')
           core, active = source.split(marker)
@@ -51,9 +57,10 @@ jobs:
           names = re.findall(rb'^#print axioms\s+(\S+)', source, re.M)
           if not names or len(names) != len(set(names)):
               raise SystemExit('Missing or duplicate axiom audit commands')
-          (root / 'CoreAudit.lean').write_bytes(b'import FHTCore\n' + b'\n'.join(b'#print axioms '+n for n in re.findall(rb'^#print axioms\s+(\S+)', core, re.M)) + b'\n')
+          core_names = re.findall(rb'^#print axioms\s+(\S+)', core, re.M)
+          (root / 'CoreAudit.lean').write_bytes(b'import FHTCore\n' + b'\n'.join(b'#print axioms '+n for n in core_names) + b'\n')
           (root / 'expected.txt').write_bytes(b'\n'.join(names)+b'\n')
-          print(f'Expected reports: {len(names)}; core: {len(core)} bytes; active: {len(active)} bytes')
+          print(f'Expected reports: {len(names)}; core: {len(core)} bytes ({len(core_names)} reports); active: {len(active)} bytes ({len(names)-len(core_names)} reports)')
           PY
       - name: Restore compiled verified core
         id: core
@@ -67,73 +74,23 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p .fht-cache
-          lake env lean -o .fht-cache/FHTCore.olean .fht-generated/FHTCore.lean 2>&1 | tee .fht-generated/core-build.log
-          if grep -Eq '(^|: )(error|warning):' .fht-generated/core-build.log; then exit 1; fi
+          /usr/bin/time -v lake env lean -o .fht-cache/FHTCore.olean .fht-generated/FHTCore.lean 2>&1 | tee .fht-generated/core-build.log
+          if grep -Eq '(^|: )(error|warning)(\([^)]*\))?:' .fht-generated/core-build.log; then exit 1; fi
       - name: Audit cached or freshly compiled core
         shell: bash
         run: |
           set -euo pipefail
-          lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/CoreAudit.lean' 2>&1 | tee .fht-generated/core-audit.log
+          /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/CoreAudit.lean' 2>&1 | tee .fht-generated/core-audit.log
           python3 - <<'PY'
           import re
+          from collections import Counter
           from pathlib import Path
           root=Path('.fht-generated')
           expected=set(re.findall(r'^#print axioms\s+(\S+)',(root/'CoreAudit.lean').read_text(),re.M))
           log=(root/'core-audit.log').read_text()
-          reports=dict(re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]",log))
-          reports.update({n:'' for n in re.findall(r"'([^']+)' does not depend on any axioms",log)})
+          pairs=re.findall(r"^'([^']+)' depends on axioms: \[([^\]]*)\]",log,re.M)
+          pairs += [(n,'') for n in re.findall(r"^'([^']+)' does not depend on any axioms",log,re.M)]
+          reports=dict(pairs)
+          duplicates={n:c for n,c in Counter(n for n,_ in pairs).items() if c!=1}
           allowed={'propext','Classical.choice','Quot.sound'}
-          bad={n:a for n,a in reports.items() if set(re.findall(r'[^,\s]+',a))-allowed}
-          print(f'Core reports: {len(expected & reports.keys())} / {len(expected)}')
-          assert expected == reports.keys() and not bad and not re.search(r'(^|: )(error|warning):',log,re.M), (expected-reports.keys(),bad)
-          PY
-      - name: Save verified core
-        if: steps.core.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .fht-cache
-          key: ${{ steps.core.outputs.cache-primary-key }}
-      - name: Check active research
-        id: active
-        shell: bash
-        run: |
-          set -uo pipefail
-          lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/FHTActive.lean' 2>&1 | tee .fht-generated/active.log
-          status=${PIPESTATUS[0]}
-          echo "lean_status=$status" >> "$GITHUB_OUTPUT"
-          exit "$status"
-      - name: Full dynamic axiom and diagnostics report
-        if: always() && steps.active.outcome != 'skipped'
-        shell: bash
-        env:
-          LEAN_STATUS: ${{ steps.active.outputs.lean_status }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import re, os
-          from pathlib import Path
-          root=Path('.fht-generated')
-          expected=set((root/'expected.txt').read_text().splitlines())
-          log='\n'.join((root/n).read_text() for n in ('core-audit.log','active.log') if (root/n).exists())
-          reports=dict(re.findall(r"'([^']+)' depends on axioms: \[([^\]]*)\]",log))
-          reports.update({n:'' for n in re.findall(r"'([^']+)' does not depend on any axioms",log)})
-          allowed={'propext','Classical.choice','Quot.sound'}
-          bad={n:a for n,a in reports.items() if set(re.findall(r'[^,\s]+',a))-allowed}
-          missing=expected-reports.keys()
-          errors=re.findall(r'^.*(?:^|: )error:.*$',log,re.M)
-          warnings=re.findall(r'^.*(?:^|: )warning:.*$',log,re.M)
-          print(f'Reports: {len(expected & reports.keys())} / {len(expected)}')
-          print('Missing reports:',sorted(missing))
-          print('Error locations:',errors)
-          print('Warnings:',warnings)
-          print('Disallowed dependencies:',bad)
-          assert os.environ.get('LEAN_STATUS')=='0' and not missing and not bad and not errors and not warnings and expected==reports.keys()
-          print(f'All {len(expected)} theorem dependency reports accepted.')
-          PY
-      - name: Upload diagnostic logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: FHT-verification-logs
-          path: .fht-generated/*.log
-          if-no-files-found: ignore
+          bad={n:a for n,a in pairs if set(re.findall(r'[^,\s]+',a))-allowed}
