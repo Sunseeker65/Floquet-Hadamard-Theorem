@@ -38806,6 +38806,7 @@ def extend (g : X → ℝ) (f : X → E) (x : X) : E := gate (g x) • f x
 
 theorem extend_smooth (g : X → ℝ) (f : X → E) (hg : SmoothFn g)
     (hf : ContDiffOn ℝ Order f {x | 0<g x}) : SmoothFn (extend g f) := by
+  change ContDiff ℝ Order (extend g f)
   rw [contDiff_iff_contDiffAt]
   intro x
   by_cases hx : 0<g x
@@ -38818,6 +38819,7 @@ theorem extend_smooth (g : X → ℝ) (f : X → E) (hg : SmoothFn g)
       simp only [extend,gate_zero _ hy.le,zero_smul]
     exact (contDiff_const (c := (0:E))).contDiffAt.congr_of_eventuallyEq hz.symm
 
+omit [NormedAddCommGroup X] [NormedSpace ℝ X] in
 theorem extend_exact (g : X → ℝ) (f : X → E) (x : X) (hx : 1/2≤g x) :
     extend g f x=f x := by simp only [extend,gate_one _ hx,one_smul]
 
@@ -38867,13 +38869,14 @@ theorem primitive_exact (g : ℝ×ℝ → ℝ) (hg : SmoothFn g) (r z t : ℝ) :
   have hd (v : ℝ) : HasDerivAt (fun u : ℝ => F (r+(t-r)*u))
       ((t-r)*f (r+(t-r)*v)) v := by
     have h := (hF (r+(t-r)*v)).comp v (((hasDerivAt_id v).const_mul (t-r)).const_add r)
-    simpa only [Function.comp_def,mul_comm] using h
+    simpa only [Function.comp_def,id_eq,mul_one,mul_comm] using h
   have hi : IntervalIntegrable (fun u : ℝ => (t-r)*f (r+(t-r)*u)) volume 0 1 :=
     (continuous_const.mul (hf.comp (by fun_prop))).intervalIntegrable _ _
   have h := intervalIntegral.integral_eq_sub_of_hasDerivAt (fun v _ => hd v) hi
   rw [show (∫ u in (0:ℝ)..1, (t-r)*f (r+(t-r)*u)) =
       (t-r)*(∫ u in (0:ℝ)..1, f (r+(t-r)*u)) from by
-        change (∫ u in (0:ℝ)..1, (t-r) • f (r+(t-r)*u)) = _
+        change (∫ u in (0:ℝ)..1, (t-r) • f (r+(t-r)*u)) =
+          (t-r) • (∫ u in (0:ℝ)..1, f (r+(t-r)*u))
         rw [intervalIntegral.integral_smul]] at h
   have hend : r+(t-r)*1=t := by ring
   rw [hend, mul_zero, add_zero] at h
