@@ -1,4 +1,100 @@
-pairs += [(n,'') for n in re.findall(r"^'([^']+)' does not depend on any axioms",log,re.M)]
+name: Lean verification
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - name: Record start and runner resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "FHT_STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          date -u
+          free -h
+          df -h .
+      - uses: actions/checkout@v4
+      - name: Bootstrap Lake manifest if missing
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ ! -f lake-manifest.json ]; then
+            if ! command -v elan >/dev/null 2>&1; then
+              curl --proto '=https' --tlsv1.2 -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+              sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+            fi
+            export PATH="$HOME/.elan/bin:$PATH"
+            echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+            lake update
+            test -s lake-manifest.json
+          fi
+      - uses: leanprover/lean-action@v1
+        with:
+          build: false
+          test: false
+          lint: false
+      - name: Generate internal modules from single FHT.lean
+        shell: python
+        run: |
+          from pathlib import Path
+          import re
+          workflow = Path('.github/workflows/lean-verification.yml').read_text()
+          required_steps = ('Save verified core', 'Check active research',
+                            'Full dynamic axiom and diagnostics report', 'Upload diagnostic logs')
+          actual_steps = re.findall(r'^\s*- name: (.+)$', workflow, re.M)
+          if any(actual_steps.count(name) != 1 for name in required_steps) or not workflow.rstrip().endswith('# FHT-WORKFLOW-END-V3.4'):
+              raise SystemExit('Incomplete workflow upload: replace the entire YAML file, including the end marker.')
+          source = Path('FHT.lean').read_bytes().replace(b'\r\n', b'\n')
+          marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
+          if source.count(marker) != 1:
+              raise SystemExit('Expected exactly one FHT-CACHE-BOUNDARY marker')
+          core, active = source.split(marker)
+          root = Path('.fht-generated')
+          root.mkdir(exist_ok=True)
+          (root / 'FHTCore.lean').write_bytes(core)
+          (root / 'FHTActive.lean').write_bytes(b'import FHTCore\n' + active)
+          names = re.findall(rb'^#print axioms\s+(\S+)', source, re.M)
+          if not names or len(names) != len(set(names)):
+              raise SystemExit('Missing or duplicate axiom audit commands')
+          core_names = re.findall(rb'^#print axioms\s+(\S+)', core, re.M)
+          (root / 'CoreAudit.lean').write_bytes(b'import FHTCore\n' + b'\n'.join(b'#print axioms '+n for n in core_names) + b'\n')
+          (root / 'expected.txt').write_bytes(b'\n'.join(names)+b'\n')
+          print(f'Expected reports: {len(names)}; core: {len(core)} bytes ({len(core_names)} reports); active: {len(active)} bytes ({len(names)-len(core_names)} reports)')
+      - name: Restore compiled verified core
+        id: core
+        uses: actions/cache/restore@v4
+        with:
+          path: .fht-cache
+          key: fht-single-core-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'lakefile.toml', 'lake-manifest.json', '.fht-generated/FHTCore.lean') }}
+      - name: Compile verified core on cache miss
+        if: steps.core.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .fht-cache
+          /usr/bin/time -v lake env lean -o .fht-cache/FHTCore.olean .fht-generated/FHTCore.lean 2>&1 | tee .fht-generated/core-build.log
+          if grep -Eq '(^|: )(error|warning)(\([^)]*\))?:' .fht-generated/core-build.log; then exit 1; fi
+      - name: Audit cached or freshly compiled core
+        shell: bash
+        run: |
+          set -euo pipefail
+          /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/CoreAudit.lean' 2>&1 | tee .fht-generated/core-audit.log
+      - name: Validate core axiom reports
+        shell: python
+        run: |
+          import re
+          from collections import Counter
+          from pathlib import Path
+          root=Path('.fht-generated')
+          expected=set(re.findall(r'^#print axioms\s+(\S+)',(root/'CoreAudit.lean').read_text(),re.M))
+          log=(root/'core-audit.log').read_text()
+          pairs=re.findall(r"^'([^']+)' depends on axioms: \[([^\]]*)\]",log,re.M)
+          pairs += [(n,'') for n in re.findall(r"^'([^']+)' does not depend on any axioms",log,re.M)]
           reports=dict(pairs)
           duplicates={n:c for n,c in Counter(n for n,_ in pairs).items() if c!=1}
           allowed={'propext','Classical.choice','Quot.sound'}
