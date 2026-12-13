@@ -39423,22 +39423,34 @@ theorem wrong_characteristic_covered (e : P ≃L[ℝ] C) (q : C)
 
 -- Joint measurability of the actual reconstructed symbol follows from
 -- the verified smooth chart and the measurable angular coefficients.
-set_option maxHeartbeats 5000000 in
+-- Keep the symbol abstract during measurable integration, avoiding expensive
+-- definitional unfolding of the concrete spinor construction.
+theorem shifted_slice_fourier_measurable (A : ℝ × C → ℂ) (hA : Measurable A)
+    (z : K → ℝ) (hz : Measurable z) (p : K → C) (hp : Measurable p) :
+    Measurable (fun k : K => FHTN20E.sliceFourier (Z := ℝ) A (z k) (p k)) := by
+  have hAZ : Measurable (fun x : K × C => A (z x.1,x.2)) :=
+    hA.comp ((hz.comp measurable_fst).prodMk measurable_snd)
+  have hP : Measurable (fun x : K × C => FHTN3Wavefront.oscillation (p x.1) x.2) :=
+    FHTN19K.phase_continuous_joint.measurable.comp ((hp.comp measurable_fst).prodMk measurable_snd)
+  have hI : Measurable (fun x : K × C => A (z x.1,x.2) * FHTN3Wavefront.oscillation (p x.1) x.2) :=
+    hAZ.mul hP
+  change Measurable (fun k : K => ∫ x : C, A (z k,x) * FHTN3Wavefront.oscillation (p k) x)
+  exact hI.stronglyMeasurable.integral_prod_right'.measurable
+
+#print axioms FHTN20G.shifted_slice_fourier_measurable
+
+set_option maxHeartbeats 12000000 in
 theorem radial_shifted_fourier_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
     (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
     (i j : Fin 2) (q : C) : Measurable (fun k : K =>
-      FHTN20E.sliceFourier (FHTN20F.chartSymbol M n r e χ i j) ‖k‖⁻¹ (q-FHTN12C.shellVector e k)) := by
+      FHTN20E.sliceFourier (Z := ℝ) (FHTN20F.chartSymbol M n r e χ i j) ‖k‖⁻¹ (q-FHTN12C.shellVector e k)) := by
   let z : K → ℝ := fun k => ‖k‖⁻¹
   let p : K → C := fun k => q-FHTN12C.shellVector e k
   have hz : Measurable z := continuous_norm.measurable.inv
   have hp : Measurable p := (continuous_const.sub (FHTN12D.shell_continuous e)).measurable
-  have hA : Measurable (fun x : K×C => FHTN20F.chartSymbol M n r e χ i j (z x.1,x.2)) :=
-    (FHTN20F.chart_symbol_smooth M hM n r e χ i j).continuous.measurable.comp ((hz.comp measurable_fst).prodMk measurable_snd)
-  have hP : Measurable (fun x : K×C => FHTN3Wavefront.oscillation (p x.1) x.2) :=
-    FHTN19K.phase_continuous_joint.measurable.comp ((hp.comp measurable_fst).prodMk measurable_snd)
-  change Measurable (fun k : K => ∫ x : C, FHTN20F.chartSymbol M n r e χ i j (z k,x) * FHTN3Wavefront.oscillation (p k) x)
-  exact (hA.mul hP).stronglyMeasurable.integral_prod_right'.measurable
-
+  have hA : Measurable (FHTN20F.chartSymbol M n r e χ i j) :=
+    (FHTN20F.chart_symbol_smooth M hM n r e χ i j).continuous.measurable
+  exact shifted_slice_fourier_measurable (FHTN20F.chartSymbol M n r e χ i j) hA z hz p hp
 #print axioms FHTN20G.radial_shifted_fourier_measurable
 
 theorem physical_shifted_fourier_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
@@ -39582,7 +39594,6 @@ theorem mode_amp_integral (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0
   exact Eventually.of_forall fun p => by
     change FHTN7Closure.entryCLM i j (f p • plainMode A p k) = _
     rw [FHTN7Closure.entryCLM_apply, Matrix.smul_apply, smul_eq_mul]
-    change f p * (plainMode A p k) i j = _
     rw [pull_test_apply, localized_test_apply]
     rfl
 
@@ -39780,7 +39791,11 @@ theorem spatial_mismatch_split (e : P ≃L[ℝ] C) (a : Fin 3) (d : ℝ) (q : C)
     _ ≤ |x| := hq.le
     _ = |(x- -y)+(-y)| := by ring_nf
     _ ≤ |x- -y|+|-y| := abs_add_le _ _
-    _ ≤ _ := by rw [abs_neg]; exact add_le_add_left (pc_abs_le_norm k a) _
+    _ ≤ _ := by
+      have hy : |-y| ≤ ‖k‖ := by
+        rw [abs_neg]
+        exact pc_abs_le_norm k a
+      exact add_le_add (le_refl (|x- -y|)) hy
 
 #print axioms FHTN20H.spatial_mismatch_split
 
