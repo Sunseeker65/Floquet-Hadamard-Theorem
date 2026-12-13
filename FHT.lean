@@ -38774,3 +38774,321 @@ end FHTN20E
 #print axioms FHTN20E.uniform_slice_jet_bound
 #print axioms FHTN20E.uniform_directional_fourier
 #print axioms FHTN20E.uniform_conic_fourier
+
+/-! N20F. Smooth global extensions of the concrete adiabatic coefficients.
+The extension is exact on the high momentum rectangle, including its z=0
+boundary. Fixed interval integration gives a smooth phase primitive. -/
+namespace FHTN20F
+open Set Filter Topology MeasureTheory FHTN20D FHTN17A FHTLSeries FHTLFinite
+open scoped Topology Matrix.Norms.L2Operator
+set_option maxHeartbeats 60000000
+local notation "Mat" => FHTDiracFlow.Mat
+local notation "C" => FHTN12A.E
+
+def gate (x : ℝ) : ℝ := Real.smoothTransition (4*x-1)
+
+theorem gate_smooth : SmoothFn gate := by
+  unfold gate
+  exact Real.smoothTransition.contDiff.comp (by fun_prop)
+
+theorem gate_zero (x : ℝ) (hx : x≤1/4) : gate x=0 := by
+  unfold gate
+  exact Real.smoothTransition.zero_of_nonpos (by linarith)
+
+theorem gate_one (x : ℝ) (hx : 1/2≤x) : gate x=1 := by
+  unfold gate
+  exact Real.smoothTransition.one_of_one_le (by linarith)
+
+variable {X E : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+  [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+def extend (g : X → ℝ) (f : X → E) (x : X) : E := gate (g x) • f x
+
+theorem extend_smooth (g : X → ℝ) (f : X → E) (hg : SmoothFn g)
+    (hf : ContDiffOn ℝ Order f {x | 0<g x}) : SmoothFn (extend g f) := by
+  rw [contDiff_iff_contDiffAt]
+  intro x
+  by_cases hx : 0<g x
+  · have ho : IsOpen {x | 0<g x} := isOpen_lt continuous_const hg.continuous
+    exact ((gate_smooth.comp hg).contDiffAt.smul (hf.contDiffAt (ho.mem_nhds hx)))
+  · have hh : g x < 1/4 := by linarith
+    have he : ∀ᶠ y in 𝓝 x, g y < 1/4 := (hg.continuous.continuousAt.eventually_lt continuousAt_const hh)
+    have hz : (fun _ : X => (0:E)) =ᶠ[𝓝 x] extend g f := by
+      filter_upwards [he] with y hy
+      simp only [extend,gate_zero _ hy.le,zero_smul]
+    exact (contDiff_const (c := (0:E))).contDiffAt.congr_of_eventuallyEq hz.symm
+
+theorem extend_exact (g : X → ℝ) (f : X → E) (x : X) (hx : 1/2≤g x) :
+    extend g f x=f x := by simp only [extend,gate_one _ hx,one_smul]
+
+def longitudinal (M : ℝ → ℝ) (n : ℕ) (p : ℝ×ℝ) : ℝ := sz M (n+2) p.1 p.2
+
+theorem longitudinal_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) : SmoothFn (longitudinal M n) :=
+  FHTLSymbol.series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (n+3)
+
+def globalFrame (M : ℝ → ℝ) (n : ℕ) : ℝ×ℝ → Mat :=
+  extend (longitudinal M n) (FHTLConcreteMonodromy.jointFrame M n)
+
+def globalCorrection (M : ℝ → ℝ) (n : ℕ) : ℝ×ℝ → ℝ :=
+  extend (longitudinal M n) (FHTLConcretePhase.correction M n)
+
+theorem global_frame_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) : SmoothFn (globalFrame M n) :=
+  extend_smooth _ _ (longitudinal_smooth M hM n) (FHTLConcreteMonodromy.joint_frame_smooth M hM n)
+
+theorem global_correction_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) : SmoothFn (globalCorrection M n) :=
+  extend_smooth _ _ (longitudinal_smooth M hM n) (FHTLConcretePhase.correction_smooth M hM n)
+
+theorem rectangle_exact (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ z∈Icc 0 ε, ∀ t∈Icc a b,
+      globalFrame M n (z,t)=FHTLConcreteMonodromy.frameTime M n z t ∧
+      globalCorrection M n (z,t)=FHTLConcretePhase.correction M n (z,t) := by
+  obtain ⟨ε,hε,hε1,h⟩ := uniform_longitudinal M hM (n+2) a b
+  refine ⟨ε,hε,hε1,?_⟩
+  intro z hz t ht
+  exact ⟨extend_exact _ _ _ (h z hz t ht),extend_exact _ _ _ (h z hz t ht)⟩
+
+-- The primitive is evaluated on a fixed integration interval; smoothness
+-- in both inverse momentum and the moving time endpoint follows directly.
+def primitive (g : ℝ×ℝ → ℝ) (r : ℝ) (p : ℝ×ℝ) : ℝ :=
+  (p.2-r)*(∫ u in (0:ℝ)..1, g (p.1,r+(p.2-r)*u))
+
+theorem primitive_smooth (g : ℝ×ℝ → ℝ) (hg : SmoothFn g) (r : ℝ) : SmoothFn (primitive g r) := by
+  have h : SmoothFn (fun w : (ℝ×ℝ)×ℝ => g (w.1.1,r+(w.1.2-r)*w.2)) := hg.comp (by fun_prop)
+  exact (contDiff_snd.sub contDiff_const).mul (h.parametric_intervalIntegral (μ := volume) (a := 0) (b := 1))
+
+theorem primitive_exact (g : ℝ×ℝ → ℝ) (hg : SmoothFn g) (r z t : ℝ) :
+    primitive g r (z,t)=∫ u in r..t, g (z,u) := by
+  let f := fun u : ℝ => g (z,u)
+  have hf : Continuous f := hg.continuous.comp (continuous_const.prodMk continuous_id)
+  let F := fun x : ℝ => ∫ u in r..x, f u
+  have hF (x : ℝ) : HasDerivAt F (f x) x :=
+    intervalIntegral.integral_hasDerivAt_right (hf.intervalIntegrable r x)
+      hf.aestronglyMeasurable.stronglyMeasurableAtFilter hf.continuousAt
+  have hd (v : ℝ) : HasDerivAt (fun u : ℝ => F (r+(t-r)*u))
+      ((t-r)*f (r+(t-r)*v)) v := by
+    have h := (hF (r+(t-r)*v)).comp v (((hasDerivAt_id v).const_mul (t-r)).const_add r)
+    simpa only [Function.comp_def,mul_comm] using h
+  have hi : IntervalIntegrable (fun u : ℝ => (t-r)*f (r+(t-r)*u)) volume 0 1 :=
+    (continuous_const.mul (hf.comp (by fun_prop))).intervalIntegrable _ _
+  have h := intervalIntegral.integral_eq_sub_of_hasDerivAt (fun v _ => hd v) hi
+  rw [show (∫ u in (0:ℝ)..1, (t-r)*f (r+(t-r)*u)) =
+      (t-r)*(∫ u in (0:ℝ)..1, f (r+(t-r)*u)) from by
+        change (∫ u in (0:ℝ)..1, (t-r) • f (r+(t-r)*u)) = _
+        rw [intervalIntegral.integral_smul]] at h
+  have hend : r+(t-r)*1=t := by ring
+  rw [hend, mul_zero, add_zero] at h
+  simpa [primitive,F,f] using h
+
+-- Actual phase correction, not a free parameter.
+def globalPrimitive (M : ℝ → ℝ) (n : ℕ) (r : ℝ) := primitive (globalCorrection M n) r
+
+theorem global_primitive_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) :
+    SmoothFn (globalPrimitive M n r) := primitive_smooth _ (global_correction_smooth M hM n) r
+
+theorem rectangle_primitive_exact (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b r : ℝ) (hr : r∈Icc a b) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ z∈Icc 0 ε, ∀ t∈Icc a b,
+      globalFrame M n (z,t)=FHTLConcreteMonodromy.frameTime M n z t ∧
+      globalPrimitive M n r (z,t)=∫ u in r..t, FHTLConcretePhase.correction M n (z,u) := by
+  obtain ⟨ε,hε,hε1,h⟩ := rectangle_exact M hM n a b
+  refine ⟨ε,hε,hε1,?_⟩
+  intro z hz t ht
+  refine ⟨(h z hz t ht).1,?_⟩
+  unfold globalPrimitive
+  rw [primitive_exact _ (global_correction_smooth M hM n)]
+  exact intervalIntegral.integral_congr (fun u hu => (h z hz u (interval_inside a b r t hr ht hu)).2)
+
+def correctionAngle (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (p : ℝ×(ℝ×ℝ)) : ℝ :=
+  p.1*(globalPrimitive M n r (p.1,p.2.1)-globalPrimitive M n r (p.1,p.2.2))
+
+theorem correction_angle_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) :
+    SmoothFn (correctionAngle M n r) := by
+  unfold correctionAngle
+  have h := global_primitive_smooth M hM n r
+  exact contDiff_fst.mul ((h.comp (by fun_prop)).sub (h.comp (by fun_prop)))
+
+theorem positive_phase_smooth : SmoothFn positivePhase := by
+  have he : positivePhase = fun t : ℝ => Complex.exp (-Complex.I*(t:ℂ)) := by
+    funext t
+    apply Complex.ext <;> simp [positivePhase,Complex.exp_re,Complex.exp_im,Complex.mul_re,Complex.mul_im]
+  rw [he]
+  exact Complex.contDiff_exp.comp (contDiff_const.mul Complex.ofRealCLM.contDiff)
+
+def globalPhase (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (p : ℝ×(ℝ×ℝ)) : ℂ :=
+  positivePhase (correctionAngle M n r p)
+
+theorem global_phase_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) :
+    SmoothFn (globalPhase M n r) := positive_phase_smooth.comp (correction_angle_smooth M hM n r)
+
+theorem global_phase_norm (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (p : ℝ×(ℝ×ℝ)) :
+    ‖globalPhase M n r p‖=1 := positive_phase_norm _
+
+theorem rectangle_phase_exact (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b r : ℝ) (hr : r∈Icc a b) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ k : ℝ, ε⁻¹≤k → ∀ t∈Icc a b, ∀ s∈Icc a b,
+      globalPhase M n r (k⁻¹,(t,s)) =
+        positivePhase (k⁻¹*(phaseCorrection M n k t r-phaseCorrection M n k s r)) ∧
+      globalFrame M n (k⁻¹,t)=FHTLConcreteMonodromy.frameTime M n k⁻¹ t ∧
+      globalFrame M n (k⁻¹,s)=FHTLConcreteMonodromy.frameTime M n k⁻¹ s := by
+  obtain ⟨ε,hε,hε1,h⟩ := rectangle_primitive_exact M hM n a b r hr
+  refine ⟨ε,hε,hε1,?_⟩
+  intro k hk t ht s hs
+  have hk0 : 0<k := (inv_pos.mpr hε).trans_le hk
+  have hz : k⁻¹≤ε := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hk0).2
+    have hh := mul_le_mul_of_nonneg_left hk hε.le
+    rw [mul_inv_cancel₀ (ne_of_gt hε)] at hh
+    nlinarith
+  have hzt := h k⁻¹ ⟨(inv_pos.mpr hk0).le,hz⟩ t ht
+  have hzs := h k⁻¹ ⟨(inv_pos.mpr hk0).le,hz⟩ s hs
+  refine ⟨?_,hzt.1,hzs.1⟩
+  unfold globalPhase correctionAngle phaseCorrection
+  rw [hzt.2,hzs.2]
+
+end FHTN20F
+
+namespace FHTN20F
+open Set Filter Topology MeasureTheory FHTN20D FHTN17A FHTLSeries
+open scoped Topology Matrix.Norms.L2Operator
+local notation "Mat" => FHTDiracFlow.Mat
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 60000000
+
+def globalSymbol (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (p : ℝ×(ℝ×ℝ)) : Mat :=
+  globalPhase M n r p • (globalFrame M n (p.1,p.2.1)*FHTLReference.vacuum*star (globalFrame M n (p.1,p.2.2)))
+
+theorem global_symbol_entry_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) (i j : Fin 2) :
+    SmoothFn (fun p => globalSymbol M n r p i j) := by
+  have hf := global_frame_smooth M hM n
+  have ht (a b : Fin 2) : SmoothFn (fun p : ℝ×(ℝ×ℝ) => globalFrame M n (p.1,p.2.1) a b) :=
+    (FHTDiracFlow.entryCLM a b).contDiff.comp (hf.comp (by fun_prop))
+  have hs (a b : Fin 2) : SmoothFn (fun p : ℝ×(ℝ×ℝ) => star (globalFrame M n (p.1,p.2.2) a b)) :=
+    Complex.conjCLE.contDiff.comp ((FHTDiracFlow.entryCLM a b).contDiff.comp (hf.comp (by fun_prop)))
+  unfold globalSymbol
+  simp only [Matrix.smul_apply,smul_eq_mul,Matrix.mul_apply,Matrix.star_apply]
+  apply (global_phase_smooth M hM n r).mul
+  apply ContDiff.sum
+  intro b _
+  apply ContDiff.mul
+  · apply ContDiff.sum
+    intro a _
+    exact (ht i a).mul contDiff_const
+  · exact hs j b
+
+theorem global_symbol_exact (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (a b r : ℝ) (hr : r∈Icc a b) :
+    ∃ ε : ℝ, 0<ε ∧ ε≤1 ∧ ∀ k : ℝ, ε⁻¹≤k → ∀ t∈Icc a b, ∀ s∈Icc a b,
+      globalSymbol M n r (k⁻¹,(t,s))=positiveSymbol M n k t s r := by
+  obtain ⟨ε,hε,hε1,h⟩ := rectangle_phase_exact M hM n a b r hr
+  refine ⟨ε,hε,hε1,?_⟩
+  intro k hk t ht s hs
+  obtain ⟨hp,hf,hg⟩ := h k hk t ht s hs
+  unfold globalSymbol positiveSymbol
+  rw [hp,hf,hg]
+
+-- Actual radial symbol in the coordinate chart, with a fixed compact
+-- spacetime cutoff. The parameter z ranges all the way down to zero.
+def chartSymbol (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (e : FHTN7.PSpace ≃L[ℝ] C)
+    (χ : FHTN3Wavefront.Cutoff C) (i j : Fin 2) (p : ℝ×C) : ℂ :=
+  χ.value p.2 * globalSymbol M n r (p.1,((e.symm p.2).1.1,(e.symm p.2).2.1)) i j
+
+theorem chart_symbol_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (r : ℝ)
+    (e : FHTN7.PSpace ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C) (i j : Fin 2) :
+    SmoothFn (chartSymbol M n r e χ i j) := by
+  have h := global_symbol_entry_smooth M hM n r i j
+  have he : SmoothFn (fun x : C => e.symm x) := e.symm.toContinuousLinearMap.contDiff
+  have hq : SmoothFn (fun p : ℝ×C => (p.1,((e.symm p.2).1.1,(e.symm p.2).2.1))) :=
+    contDiff_fst.prodMk (((contDiff_fst.comp contDiff_fst).comp (he.comp contDiff_snd)).prodMk
+      ((contDiff_fst.comp contDiff_snd).comp (he.comp contDiff_snd)))
+  exact (χ.smooth.comp contDiff_snd).mul (h.comp hq)
+
+theorem chart_symbol_support (M : ℝ → ℝ) (n : ℕ) (r : ℝ)
+    (e : FHTN7.PSpace ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C) (i j : Fin 2) (z : ℝ) :
+    tsupport (fun x : C => chartSymbol M n r e χ i j (z,x)) ⊆ tsupport χ.value := by
+  apply closure_mono
+  intro x hx
+  change χ.value x≠0
+  intro hz
+  apply hx
+  simp only [chartSymbol,hz,zero_mul]
+
+theorem chart_symbol_uniform_fourier (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (r : ℝ)
+    (e : FHTN7.PSpace ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C) (i j : Fin 2)
+    (ε : ℝ) (v : C) (c : ℝ) (hc : 0<c) (m : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ z∈Icc 0 ε, ∀ q : C, c*‖q‖≤‖FHTN19L.coeff v q‖ →
+      ‖q‖^m*‖FHTN20E.sliceFourier (chartSymbol M n r e χ i j) z q‖≤B :=
+  FHTN20E.uniform_conic_fourier v _ (chart_symbol_smooth M hM n r e χ i j)
+    (Icc 0 ε) (tsupport χ.value) isCompact_Icc χ.compact
+    (fun z _ => chart_symbol_support M n r e χ i j z) c hc m
+
+end FHTN20F
+
+namespace FHTN20F
+open Set Filter Topology MeasureTheory FHTN20D FHTN17A FHTLSeries
+open scoped Topology Matrix.Norms.L2Operator BigOperators
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 60000000
+
+-- Physical spinor reconstruction is a finite linear combination of the
+-- actual radial amplitudes; its coefficients are bounded uniformly in k.
+def physicalChartFourier (M : ℝ → ℝ) (n : ℕ) (r : ℝ)
+    (e : FHTN7.PSpace ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (k : FHTN12B.V) (z : ℝ) (q : C) : ℂ :=
+  ∑ u : Fin 2, ∑ v : Fin 2, FHTNKernel.coeff i j u v (FHTNKernel.direction k) *
+    FHTN20E.sliceFourier (chartSymbol M n r e χ u v) z q
+
+theorem physical_chart_fourier_uniform (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ)
+    (e : FHTN7.PSpace ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C) (i j : FHTNKernel.S)
+    (ε : ℝ) (w : C) (c : ℝ) (hc : 0<c) (m : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ k : FHTN12B.V, ∀ z∈Icc 0 ε, ∀ q : C,
+      c*‖q‖≤‖FHTN19L.coeff w q‖ → ‖q‖^m*‖physicalChartFourier M n r e χ i j k z q‖≤B := by
+  classical
+  choose A hA ha using fun u v : Fin 2 => FHTNKernel.coeff_bound i j u v
+  choose B hB hb using fun u v : Fin 2 => chart_symbol_uniform_fourier M hM n r e χ u v ε w c hc m
+  refine ⟨∑ u : Fin 2, ∑ v : Fin 2, A u v*B u v,
+    Finset.sum_nonneg (fun u _ => Finset.sum_nonneg (fun v _ => mul_nonneg (hA u v) (hB u v))),?_⟩
+  intro k z hz q hq
+  unfold physicalChartFourier
+  calc
+    _ ≤ ‖q‖^m * (∑ u : Fin 2, ∑ v : Fin 2,
+        ‖FHTNKernel.coeff i j u v (FHTNKernel.direction k) * FHTN20E.sliceFourier (chartSymbol M n r e χ u v) z q‖) :=
+      mul_le_mul_of_nonneg_left ((norm_sum_le _ _).trans (Finset.sum_le_sum (fun u _ => norm_sum_le _ _))) (by positivity)
+    _ = ∑ u : Fin 2, ∑ v : Fin 2, ‖FHTNKernel.coeff i j u v (FHTNKernel.direction k)‖ *
+        (‖q‖^m * ‖FHTN20E.sliceFourier (chartSymbol M n r e χ u v) z q‖) := by
+      simp only [Finset.mul_sum,norm_mul]
+      apply Finset.sum_congr rfl
+      intro u _
+      apply Finset.sum_congr rfl
+      intro v _
+      ring
+    _ ≤ _ := by
+      apply Finset.sum_le_sum
+      intro u _
+      apply Finset.sum_le_sum
+      intro v _
+      exact mul_le_mul (ha u v k) (hb u v z hz q hq) (by positivity) (hA u v)
+
+end FHTN20F
+
+#print axioms FHTN20F.gate_smooth
+#print axioms FHTN20F.gate_zero
+#print axioms FHTN20F.gate_one
+#print axioms FHTN20F.extend_smooth
+#print axioms FHTN20F.extend_exact
+#print axioms FHTN20F.longitudinal_smooth
+#print axioms FHTN20F.global_frame_smooth
+#print axioms FHTN20F.global_correction_smooth
+#print axioms FHTN20F.rectangle_exact
+#print axioms FHTN20F.primitive_smooth
+#print axioms FHTN20F.primitive_exact
+#print axioms FHTN20F.global_primitive_smooth
+#print axioms FHTN20F.rectangle_primitive_exact
+#print axioms FHTN20F.correction_angle_smooth
+#print axioms FHTN20F.positive_phase_smooth
+#print axioms FHTN20F.global_phase_smooth
+#print axioms FHTN20F.global_phase_norm
+#print axioms FHTN20F.rectangle_phase_exact
+#print axioms FHTN20F.global_symbol_entry_smooth
+#print axioms FHTN20F.global_symbol_exact
+#print axioms FHTN20F.chart_symbol_smooth
+#print axioms FHTN20F.chart_symbol_support
+#print axioms FHTN20F.chart_symbol_uniform_fourier
+#print axioms FHTN20F.physical_chart_fourier_uniform
