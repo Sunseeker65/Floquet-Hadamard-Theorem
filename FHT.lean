@@ -39095,3 +39095,1480 @@ end FHTN20F
 #print axioms FHTN20F.chart_symbol_support
 #print axioms FHTN20F.chart_symbol_uniform_fourier
 #print axioms FHTN20F.physical_chart_fourier_uniform
+
+/-! N20G. Integrated directional estimates on the positive sheet.
+The approximating symbol is the concrete N20F symbol. The results below
+control the high momentum contribution on either wrong temporal branch.
+Integrability of the actual error and its identification with the state
+are separate obligations, not assumed to follow from these estimates. -/
+namespace FHTN20G
+open Set MeasureTheory Filter Topology FHTN2Microlocal
+open scoped BigOperators Topology
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "K" => FHTN12B.V
+set_option maxHeartbeats 60000000
+
+-- The signed readout is additive in the frequency.
+theorem read_sub (e : P ≃L[ℝ] C) (v : P) (q p : C) :
+    FHTN20C.read e v (q-p)=FHTN20C.read e v q-FHTN20C.read e v p := by
+  unfold FHTN20C.read
+  rw [inner_sub_right]
+  ring
+
+theorem directional_norm (e : P ≃L[ℝ] C) (v : P) (q : C) :
+    ‖FHTN19L.coeff (e v) q‖=|FHTN20C.read e v q| := by
+  rw [FHTN20B.coeff_norm_exact]
+  unfold FHTN20C.read
+  rw [abs_neg,abs_mul,abs_of_nonneg (by positivity : 0≤2*Real.pi)]
+
+-- Each wrong energy branch gives a sum, rather than a difference, of
+-- two nonnegative radial frequencies. No angular separation is needed.
+def wrongCone (e : P ≃L[ℝ] C) (b : Bool) (c : ℝ) : Set C :=
+  {q | if b then c*‖q‖ < FHTN20C.read e (FHTN20C.timeDir b) q
+    else FHTN20C.read e (FHTN20C.timeDir b) q < -(c*‖q‖)}
+
+theorem wrong_cone_open (e : P ≃L[ℝ] C) (b : Bool) (c : ℝ) :
+    IsOpen (wrongCone e b c) := by
+  cases b
+  · exact isOpen_lt (FHTN20C.read_continuous e _) ((continuous_const.mul continuous_norm).neg)
+  · exact isOpen_lt (continuous_const.mul continuous_norm) (FHTN20C.read_continuous e _)
+
+theorem wrong_cone_scale (e : P ≃L[ℝ] C) (b : Bool) (c : ℝ) (q : C)
+    (hq : q∈wrongCone e b c) (r : ℝ) (hr : 0<r) : r • q∈wrongCone e b c := by
+  cases b
+  · change FHTN20C.read e (FHTN20C.timeDir false) q < -(c*‖q‖) at hq
+    change FHTN20C.read e (FHTN20C.timeDir false) (r • q) < -(c*‖r • q‖)
+    rw [FHTN20C.read_scale,norm_smul,Real.norm_eq_abs,abs_of_pos hr]
+    calc
+      _ < r * (-(c*‖q‖)) := mul_lt_mul_of_pos_left hq hr
+      _ = _ := by ring
+  · change c*‖q‖ < FHTN20C.read e (FHTN20C.timeDir true) q at hq
+    change c*‖r • q‖ < FHTN20C.read e (FHTN20C.timeDir true) (r • q)
+    rw [FHTN20C.read_scale,norm_smul,Real.norm_eq_abs,abs_of_pos hr]
+    calc
+      _ = r*(c*‖q‖) := by ring
+      _ < _ := mul_lt_mul_of_pos_left hq hr
+
+theorem wrong_branch_separation (e : P ≃L[ℝ] C) (b : Bool) (c : ℝ) (hc : 0<c)
+    (q : C) (hq : q∈wrongCone e b c) (k : K) :
+    c*‖q‖+‖k‖ ≤ ‖FHTN19L.coeff (e (FHTN20C.timeDir b)) (q-FHTN12C.shellVector e k)‖ := by
+  rw [directional_norm,read_sub]
+  cases b
+  · change FHTN20C.read e (FHTN20C.timeDir false) q < -(c*‖q‖) at hq
+    rw [FHTN20C.shell_read_left_time]
+    have h : FHTN20C.read e (FHTN20C.timeDir false) q-‖k‖≤0 := by
+      nlinarith [mul_nonneg hc.le (norm_nonneg q),norm_nonneg k]
+    rw [abs_of_nonpos h]
+    linarith
+  · change c*‖q‖ < FHTN20C.read e (FHTN20C.timeDir true) q at hq
+    rw [FHTN20C.shell_read_right_time]
+    have h : 0≤FHTN20C.read e (FHTN20C.timeDir true) q- -‖k‖ := by
+      nlinarith [mul_nonneg hc.le (norm_nonneg q),norm_nonneg k]
+    rw [abs_of_nonneg h]
+    linarith
+
+-- The finite spinor reconstruction preserves the *directional* estimate.
+-- This is stronger for this application than a conic estimate in q-shell.
+theorem physical_directional_uniform (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (ε : ℝ) (w : C) (m : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ k : K, ∀ z∈Icc 0 ε, ∀ q : C,
+      ‖FHTN19L.coeff w q‖^m*‖FHTN20F.physicalChartFourier M n r e χ i j k z q‖≤B := by
+  classical
+  choose A hA ha using fun u v : Fin 2 => FHTNKernel.coeff_bound i j u v
+  choose B hB hb using fun u v : Fin 2 => FHTN20E.uniform_directional_fourier w _
+    (FHTN20F.chart_symbol_smooth M hM n r e χ u v) (Icc 0 ε) (tsupport χ.value)
+    isCompact_Icc χ.compact (fun z _ => FHTN20F.chart_symbol_support M n r e χ u v z) m
+  refine ⟨∑ u : Fin 2, ∑ v : Fin 2, A u v*B u v,
+    Finset.sum_nonneg (fun u _ => Finset.sum_nonneg (fun v _ => mul_nonneg (hA u v) (hB u v))),?_⟩
+  intro k z hz q
+  unfold FHTN20F.physicalChartFourier
+  calc
+    _ ≤ ‖FHTN19L.coeff w q‖^m * (∑ u : Fin 2, ∑ v : Fin 2,
+        ‖FHTNKernel.coeff i j u v (FHTNKernel.direction k) * FHTN20E.sliceFourier (FHTN20F.chartSymbol M n r e χ u v) z q‖) :=
+      mul_le_mul_of_nonneg_left ((norm_sum_le _ _).trans (Finset.sum_le_sum (fun u _ => norm_sum_le _ _))) (by positivity)
+    _ = ∑ u : Fin 2, ∑ v : Fin 2, ‖FHTNKernel.coeff i j u v (FHTNKernel.direction k)‖ *
+        (‖FHTN19L.coeff w q‖^m * ‖FHTN20E.sliceFourier (FHTN20F.chartSymbol M n r e χ u v) z q‖) := by
+      simp only [Finset.mul_sum,norm_mul]
+      apply Finset.sum_congr rfl
+      intro u _
+      apply Finset.sum_congr rfl
+      intro v _
+      ring
+    _ ≤ _ := by
+      apply Finset.sum_le_sum
+      intro u _
+      apply Finset.sum_le_sum
+      intro v _
+      exact mul_le_mul (ha u v k) (hb u v z hz q) (by positivity) (hA u v)
+
+-- The zero-order estimate handles bounded frequencies. Higher orders
+-- handle the large frequencies, including the full momentum weight.
+theorem mixed_decay (c x y a B D : ℝ) (hc : 0<c) (hx : 0≤x) (hy : 0≤y)
+    (ha : 0≤a) (hB : 0≤B) (hD : 0≤D) (h0 : a≤B)
+    (n N : ℕ) (h : (c*x+y)^(n+N)*a≤D) :
+    x^n*a ≤ ((max 1 c⁻¹)^n*2^N*(B+D))*((1+y)⁻¹)^N := by
+  let u := max 1 (c*x+y)
+  have hu : 0≤u := zero_le_one.trans (le_max_left _ _)
+  have hcxy : c*x≤u := (le_add_of_nonneg_right hy).trans (le_max_right _ _)
+  have hx' : x≤max 1 c⁻¹*u := by
+    have hh : x≤u/c := (le_div_iff₀ hc).2 (by simpa only [mul_comm] using hcxy)
+    calc
+      x ≤ u/c := hh
+      _ = c⁻¹*u := by rw [div_eq_mul_inv,mul_comm]
+      _ ≤ _ := mul_le_mul_of_nonneg_right (le_max_right _ _) hu
+  have hy' : 1+y≤2*u := by
+    have h1 : 1≤u := le_max_left _ _
+    have h2 : y≤u := (le_add_of_nonneg_left (mul_nonneg hc.le hx)).trans (le_max_right _ _)
+    linarith
+  have hU : u^(n+N)*a≤B+D := by
+    by_cases hsmall : c*x+y≤1
+    · dsimp [u]
+      rw [max_eq_left hsmall,one_pow,one_mul]
+      linarith
+    · dsimp [u]
+      rw [max_eq_right (le_of_lt (lt_of_not_ge hsmall))]
+      linarith
+  have hpow : x^n*(1+y)^N ≤ (max 1 c⁻¹*u)^n*(2*u)^N :=
+    mul_le_mul (pow_le_pow_left₀ hx hx' n) (pow_le_pow_left₀ (by positivity) hy' N) (by positivity) (by positivity)
+  have hh : (x^n*a)*(1+y)^N≤(max 1 c⁻¹)^n*2^N*(B+D) := by
+    calc
+      _ = (x^n*(1+y)^N)*a := by ring
+      _ ≤ ((max 1 c⁻¹*u)^n*(2*u)^N)*a := mul_le_mul_of_nonneg_right hpow ha
+      _ = ((max 1 c⁻¹)^n*2^N)*(u^(n+N)*a) := by rw [mul_pow,mul_pow,pow_add]; ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left hU (by positivity)
+  rw [inv_pow,← div_eq_mul_inv]
+  exact (le_div_iff₀ (pow_pos (by positivity : 0<1+y) N)).2 hh
+
+-- Uniform high momentum integrable envelope, for the actual symbol.
+theorem physical_wrong_branch_majorant (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (ε c : ℝ) (hc : 0<c) (b : Bool) (m N : ℕ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ q∈wrongCone e b c, ∀ k : K, ∀ z∈Icc 0 ε,
+      ‖q‖^m*‖FHTN20F.physicalChartFourier M n r e χ i j k z (q-FHTN12C.shellVector e k)‖
+      ≤ B*((1+‖k‖)⁻¹)^N := by
+  obtain ⟨A,hA,ha⟩ := physical_directional_uniform M hM n r e χ i j ε (e (FHTN20C.timeDir b)) 0
+  obtain ⟨D,hD,hd⟩ := physical_directional_uniform M hM n r e χ i j ε (e (FHTN20C.timeDir b)) (m+N)
+  refine ⟨(max 1 c⁻¹)^m*2^N*(A+D),by positivity,?_⟩
+  intro q hq k z hz
+  let p := q-FHTN12C.shellVector e k
+  let a := ‖FHTN20F.physicalChartFourier M n r e χ i j k z p‖
+  have h0 : a≤A := by simpa [a,p] using ha k z hz p
+  have h1 : (c*‖q‖+‖k‖)^(m+N)*a≤D :=
+    (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) (wrong_branch_separation e b c hc q hq k) _) (norm_nonneg _)).trans (hd k z hz p)
+  exact mixed_decay c ‖q‖ ‖k‖ a A D hc (norm_nonneg _) (norm_nonneg _) (norm_nonneg _) hA hD h0 m N h1
+
+-- Use a sharp high-frequency cutoff; no derivative of the cutoff is
+-- required for the wrong temporal sheet estimate.
+noncomputable def highMode (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C)
+    (χ : FHTN3Wavefront.Cutoff C) (i j : FHTNKernel.S) (L : ℝ) (q : C) (k : K) : ℂ :=
+  if L<‖k‖ then FHTN20F.physicalChartFourier M n r e χ i j k ‖k‖⁻¹ (q-FHTN12C.shellVector e k) else 0
+
+theorem high_mode_majorant (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (ε L c : ℝ) (hc : 0<c) (hε : 0<ε) (hL : ε⁻¹≤L)
+    (b : Bool) (m N : ℕ) : ∃ B : ℝ, 0≤B ∧ ∀ q∈wrongCone e b c, ∀ k : K,
+    ‖q‖^m*‖highMode M n r e χ i j L q k‖≤B*((1+‖k‖)⁻¹)^N := by
+  obtain ⟨B,hB,h⟩ := physical_wrong_branch_majorant M hM n r e χ i j ε c hc b m N
+  refine ⟨B,hB,?_⟩
+  intro q hq k
+  unfold highMode
+  split_ifs with hk
+  · have hp : 0<‖k‖ := (inv_pos.mpr hε).trans_le (hL.trans hk.le)
+    have hz : ‖k‖⁻¹∈Icc 0 ε := ⟨inv_nonneg.mpr hp.le,by
+      have hh := (inv_le_inv₀ hp (inv_pos.mpr hε)).2 (hL.trans hk.le)
+      simpa only [inv_inv] using hh⟩
+    exact h q hq k _ hz
+  · simp only [norm_zero,mul_zero]
+    positivity
+
+-- Integration lemma with explicit integrability (no silent appeal to
+-- the zero value of a nonintegrable Bochner integral).
+theorem integrated_majorant {X : Type*} [MeasurableSpace X] (μ : Measure X)
+    (Γ : Set C) (f : C → X → ℂ) (w : X → ℝ) (hw : Integrable w μ)
+    (hf : ∀ q∈Γ, Integrable (f q) μ)
+    (h : ∀ m : ℕ, ∃ B : ℝ, 0≤B ∧ ∀ q∈Γ, ∀ k : X, ‖q‖^m*‖f q k‖≤B*w k) :
+    RapidOn Γ (fun q => ∫ k, f q k ∂μ) := by
+  intro m
+  obtain ⟨B,hB,hb⟩ := h m
+  refine ⟨∫ k, B*w k ∂μ,?_⟩
+  intro q hq
+  calc
+    _ ≤ ‖q‖^m*∫ k, ‖f q k‖ ∂μ := mul_le_mul_of_nonneg_left (norm_integral_le_integral_norm _) (by positivity)
+    _ = ∫ k, ‖q‖^m*‖f q k‖ ∂μ := by rw [integral_const_mul]
+    _ ≤ _ := integral_mono ((hf q hq).norm.const_mul _) (hw.const_mul B) (hb q hq)
+
+-- Discrete counterpart, using absolute summability of the weighted modes.
+theorem summed_majorant {X : Type*} (Γ : Set C) (f : C → X → ℂ) (w : X → ℝ)
+    (hw : Summable w) (h : ∀ m : ℕ, ∃ B : ℝ, 0≤B ∧ ∀ q∈Γ, ∀ k : X, ‖q‖^m*‖f q k‖≤B*w k) :
+    RapidOn Γ (fun q => ∑' k, f q k) := by
+  intro m
+  obtain ⟨B,hB,hb⟩ := h m
+  refine ⟨∑' k, B*w k,?_⟩
+  intro q hq
+  let g : X → ℂ := fun k => ((‖q‖^m:ℝ):ℂ)*f q k
+  have hg (k : X) : ‖g k‖≤B*w k := by
+    dsimp [g]
+    rw [norm_mul,Complex.norm_real,Real.norm_of_nonneg (by positivity : 0≤‖q‖^m)]
+    exact hb q hq k
+  have hs : Summable (fun k => ‖g k‖) := (hw.mul_left B).of_nonneg_of_le (fun _ => norm_nonneg _) hg
+  have he : ‖q‖^m*‖∑' k, f q k‖=‖∑' k, g k‖ := by
+    rw [show (∑' k, g k)=((‖q‖^m:ℝ):ℂ)*(∑' k, f q k) by simp [g,tsum_mul_left],norm_mul,Complex.norm_real]
+    rw [Real.norm_of_nonneg (by positivity : 0≤‖q‖^m)]
+  rw [he]
+  exact (norm_tsum_le_tsum_norm hs).trans (Summable.tsum_le_tsum hg hs (hw.mul_left B))
+
+theorem continuum_high_wrong_rapid (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (ε L c : ℝ) (hc : 0<c) (hε : 0<ε) (hL : ε⁻¹≤L) (b : Bool)
+    (hi : ∀ q∈wrongCone e b c, Integrable (highMode M n r e χ i j L q) volume) :
+    RapidOn (wrongCone e b c) (fun q => ∫ k : K, highMode M n r e χ i j L q k) := by
+  apply integrated_majorant volume _ _ _ FHTN12H.continuum_inverse_power_integrable hi
+  intro m
+  exact high_mode_majorant M hM n r e χ i j ε L c hc hε hL b m FHTN4Position.power
+
+theorem torus_high_wrong_rapid (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (ε L c : ℝ) (hc : 0<c) (hε : 0<ε) (hL : ε⁻¹≤L) (b : Bool)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    RapidOn (wrongCone e b c) (fun q => ∑' k : FHTNTorusLattice.Mode,
+      highMode M n r e χ i j L q (FHTNTorusSmooth.sampleVector θ l k)) := by
+  apply summed_majorant _ _ _ (FHTNTorusLattice.lattice_inverse_five θ hθ l hl)
+  intro m
+  obtain ⟨B,hB,h⟩ := high_mode_majorant M hM n r e χ i j ε L c hc hε hL b m 5
+  refine ⟨B,hB,?_⟩
+  intro q hq k
+  simpa only [FHTNTorusSmooth.sampleVector_norm θ l hl k] using h q hq (FHTNTorusSmooth.sampleVector θ l k)
+
+end FHTN20G
+
+namespace FHTN20G
+open Set MeasureTheory Filter Topology FHTN2Microlocal
+open scoped BigOperators Topology
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "K" => FHTN12B.V
+set_option maxHeartbeats 60000000
+
+theorem wrong_cone_is_open_cone (e : P ≃L[ℝ] C) (b : Bool) (c : ℝ) :
+    FHTN3Wavefront.IsOpenCone (wrongCone e b c) :=
+  ⟨wrong_cone_open e b c,fun q hq r hr => wrong_cone_scale e b c q hq r hr⟩
+
+-- All nonphysical characteristic covectors lie in one of the two
+-- explicitly controlled wrong temporal cones.
+theorem wrong_characteristic_covered (e : P ≃L[ℝ] C) (q : C)
+    (h : FHTN20C.SignedCharacteristic e q) (hoff : q∉FHTN12D.shellCone e) :
+    ∃ b : Bool, ∃ c : ℝ, 0<c ∧ q∈wrongCone e b c := by
+  obtain ⟨ha,hk,hL,hR⟩ := h
+  let a := ‖FHTN12D.momentumRead e q‖
+  have ha' : 0<a := norm_pos_iff.mpr hk
+  let c := a/(2*(1+‖q‖))
+  have hc : 0<c := div_pos ha' (by positivity)
+  have hcq : c*‖q‖<a := by
+    dsimp [c]
+    rw [div_mul_eq_mul_div]
+    apply (div_lt_iff₀ (by positivity : 0<2*(1+‖q‖))).2
+    nlinarith [norm_nonneg q,mul_nonneg ha'.le (norm_nonneg q)]
+  rcases hL with hL|hL
+  · rcases hR with hR|hR
+    · refine ⟨true,c,hc,?_⟩
+      change c*‖q‖<FHTN20C.read e (FHTN20C.timeDir true) q
+      rw [hR]
+      exact hcq
+    · exact (hoff ((FHTN20C.shell_iff_energy_signs e q ha).2 ⟨hL,hR⟩)).elim
+  · refine ⟨false,c,hc,?_⟩
+    change FHTN20C.read e (FHTN20C.timeDir false) q< -(c*‖q‖)
+    rw [hL]
+    exact neg_lt_neg hcq
+
+-- Joint measurability of the actual reconstructed symbol follows from
+-- the verified smooth chart and the measurable angular coefficients.
+theorem radial_shifted_fourier_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : Fin 2) (q : C) : Measurable (fun k : K =>
+      FHTN20E.sliceFourier (FHTN20F.chartSymbol M n r e χ i j) ‖k‖⁻¹ (q-FHTN12C.shellVector e k)) := by
+  let z : K → ℝ := fun k => ‖k‖⁻¹
+  let p : K → C := fun k => q-FHTN12C.shellVector e k
+  have hz : Measurable z := continuous_norm.measurable.inv
+  have hp : Measurable p := (continuous_const.sub (FHTN12D.shell_continuous e)).measurable
+  have hA : Measurable (fun x : K×C => FHTN20F.chartSymbol M n r e χ i j (z x.1,x.2)) :=
+    (FHTN20F.chart_symbol_smooth M hM n r e χ i j).continuous.measurable.comp ((hz.comp measurable_fst).prodMk measurable_snd)
+  have hP : Measurable (fun x : K×C => FHTN3Wavefront.oscillation (p x.1) x.2) :=
+    FHTN19K.phase_continuous_joint.measurable.comp ((hp.comp measurable_fst).prodMk measurable_snd)
+  exact (hA.mul hP).stronglyMeasurable.integral_prod_right'.measurable
+
+theorem physical_shifted_fourier_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (q : C) : Measurable (fun k : K =>
+      FHTN20F.physicalChartFourier M n r e χ i j k ‖k‖⁻¹ (q-FHTN12C.shellVector e k)) := by
+  unfold FHTN20F.physicalChartFourier
+  apply Finset.measurable_sum
+  intro u _
+  apply Finset.measurable_sum
+  intro v _
+  exact ((FHTNKernel.coeff_continuous i j u v).measurable.comp FHTNKernel.direction_measurable).mul
+    (radial_shifted_fourier_measurable M hM n r e χ u v q)
+
+theorem high_mode_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (L : ℝ) (q : C) : Measurable (highMode M n r e χ i j L q) := by
+  unfold highMode
+  exact (measurableSet_lt measurable_const continuous_norm.measurable).ite
+    (physical_shifted_fourier_measurable M hM n r e χ i j q) measurable_const
+
+theorem continuum_high_wrong_integrable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (ε L c : ℝ) (hc : 0<c) (hε : 0<ε) (hL : ε⁻¹≤L) (b : Bool)
+    (q : C) (hq : q∈wrongCone e b c) : Integrable (highMode M n r e χ i j L q) volume := by
+  obtain ⟨B,hB,h⟩ := high_mode_majorant M hM n r e χ i j ε L c hc hε hL b 0 FHTN4Position.power
+  apply (FHTN12H.continuum_inverse_power_integrable.const_mul B).mono'
+    (high_mode_measurable M hM n r e χ i j L q).aestronglyMeasurable
+  exact Eventually.of_forall (fun k => by simpa only [pow_zero,one_mul] using h q hq k)
+
+theorem continuum_high_wrong_rapid_exact_symbol (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
+    (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
+    (i j : FHTNKernel.S) (ε L c : ℝ) (hc : 0<c) (hε : 0<ε) (hL : ε⁻¹≤L) (b : Bool) :
+    RapidOn (wrongCone e b c) (fun q => ∫ k : K, highMode M n r e χ i j L q k) :=
+  continuum_high_wrong_rapid M hM n r e χ i j ε L c hc hε hL b
+    (fun q hq => continuum_high_wrong_integrable M hM n r e χ i j ε L c hc hε hL b q hq)
+
+-- A useful residual estimate: frequency powers can be absorbed either
+-- by spatial integration by parts or by an arbitrarily high radial
+-- error estimate. The constant is independent of q and k.
+theorem remainder_power_split (x y z a B D : ℝ) (hx : 0≤x) (hy : 0≤y) (hz : 0≤z)
+    (ha : 0≤a) (hB : 0≤B) (hD : 0≤D) (hxyz : x≤y+z)
+    (m N : ℕ) (h1 : y^m*a≤B*((1+z)⁻¹)^N)
+    (h2 : z^m*a≤D*((1+z)⁻¹)^N) :
+    x^m*a≤2^m*(B+D)*((1+z)⁻¹)^N := by
+  have hh : x≤2*max y z := by
+    have hY : y≤max y z := le_max_left _ _
+    have hZ : z≤max y z := le_max_right _ _
+    linarith
+  have hmax : (max y z)^m*a≤(B+D)*((1+z)⁻¹)^N := by
+    by_cases h : y≤z
+    · rw [max_eq_right h]
+      exact h2.trans (mul_le_mul_of_nonneg_right (by linarith) (by positivity))
+    · rw [max_eq_left (le_of_lt (lt_of_not_ge h))]
+      exact h1.trans (mul_le_mul_of_nonneg_right (by linarith) (by positivity))
+  calc
+    _ ≤ (2*max y z)^m*a := mul_le_mul_of_nonneg_right (pow_le_pow_left₀ hx hh m) ha
+    _ = 2^m*((max y z)^m*a) := by rw [mul_pow]; ring
+    _ ≤ _ := by rw [mul_assoc]; exact mul_le_mul_of_nonneg_left hmax (by positivity)
+
+end FHTN20G
+
+#print axioms FHTN20G.read_sub
+#print axioms FHTN20G.directional_norm
+#print axioms FHTN20G.wrong_cone_open
+#print axioms FHTN20G.wrong_cone_scale
+#print axioms FHTN20G.wrong_branch_separation
+#print axioms FHTN20G.physical_directional_uniform
+#print axioms FHTN20G.mixed_decay
+#print axioms FHTN20G.physical_wrong_branch_majorant
+#print axioms FHTN20G.high_mode_majorant
+#print axioms FHTN20G.integrated_majorant
+#print axioms FHTN20G.summed_majorant
+#print axioms FHTN20G.continuum_high_wrong_rapid
+#print axioms FHTN20G.torus_high_wrong_rapid
+#print axioms FHTN20G.wrong_cone_is_open_cone
+#print axioms FHTN20G.wrong_characteristic_covered
+#print axioms FHTN20G.radial_shifted_fourier_measurable
+#print axioms FHTN20G.physical_shifted_fourier_measurable
+#print axioms FHTN20G.high_mode_measurable
+#print axioms FHTN20G.continuum_high_wrong_integrable
+#print axioms FHTN20G.continuum_high_wrong_rapid_exact_symbol
+#print axioms FHTN20G.remainder_power_split
+
+
+/-! N20H. Spatial integration by parts for the actual localized modes.
+The estimate uses only local bounds of the covariance entries; no time
+regularity of the error, and no wavefront propagation axiom, is assumed. -/
+namespace FHTN20H
+open Set MeasureTheory Filter Topology FHTN3Wavefront FHTN2Microlocal
+open FHTN7Dirac FHTN12A FHTN19L
+open scoped Matrix.Norms.L2Operator BigOperators ENNReal Topology
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "K" => FHTN12B.V
+local notation "M4" => FHTN7.Matrix4
+local notation "Dom" => FHTN3JointMomentum.Domain
+set_option maxHeartbeats 60000000
+set_option synthInstance.maxHeartbeats 400000
+
+local instance : (volume : Measure P).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure FHTNSpacetime.Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure FHTNSpacetime.Event) (volume : Measure FHTNSpacetime.Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure P).HasTemperateGrowth := Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+def modeAmp (A : Dom → M4) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (i j : FHTNKernel.S) (q : C) (k : K) : ℂ :=
+  FHTN7Closure.entryCLM i j (plainPair A (pullTest e (localizedTest χ q)) k)
+
+def cutoffL1 (e : P ≃L[ℝ] C) (χ : Cutoff C) : ℝ := ∫ p : P, ‖χ.value (e p)‖
+
+theorem cutoff_l1_integrable (e : P ≃L[ℝ] C) (χ : Cutoff C) :
+    Integrable (fun p : P => ‖χ.value (e p)‖) volume := by
+  let f := pullTest e (χ.compact.toSchwartzMap χ.smooth)
+  have h := (f.integrable (μ := (volume : Measure P))).norm
+  have he : (fun p : P => ‖f p‖) = fun p => ‖χ.value (e p)‖ := by
+    funext p
+    rw [pull_test_apply]
+    rfl
+  rwa [he] at h
+
+theorem cutoff_l1_nonneg (e : P ≃L[ℝ] C) (χ : Cutoff C) : 0≤cutoffL1 e χ :=
+  integral_nonneg (fun _ => norm_nonneg _)
+
+theorem plain_pair_smul_test (A : Dom → M4) (f : FHTN7.TestSpace) (c : ℂ) (k : K) :
+    plainPair A (c • f) k = c • plainPair A f k := by
+  unfold plainPair
+  rw [← integral_smul]
+  apply integral_congr_ae
+  exact Eventually.of_forall fun p => by simp only [SchwartzMap.smul_apply,smul_eq_mul,mul_smul]
+
+theorem mode_amp_integral (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (i j : FHTNKernel.S) (q : C) (k : K) :
+    modeAmp A e χ i j q k = ∫ p : P, (χ.value (e p)*oscillation q (e p))*
+      (FHTN4Position.phase p k * A ((p.1.1,p.2.1),k) i j) := by
+  let f := pullTest e (localizedTest χ q)
+  have hi := FHTN8Dirac.mode_test_integrable A hA B hB hb f k
+  unfold modeAmp plainPair
+  rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi]
+  apply integral_congr_ae
+  exact Eventually.of_forall fun p => by
+    rw [map_smul,smul_eq_mul,pull_test_apply,localized_test_apply,FHTN7Closure.entryCLM_apply]
+    rfl
+
+-- Local value bound: the covariance need not have small derivatives.
+theorem mode_amp_local_bound (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (i j : FHTNKernel.S) (q : C) (k : K) (w : ℝ) (hw : 0≤w)
+    (hlocal : ∀ p : P, e p ∈ tsupport χ.value → ‖A ((p.1.1,p.2.1),k) i j‖≤w) :
+    ‖modeAmp A e χ i j q k‖≤cutoffL1 e χ*w := by
+  let f := pullTest e (localizedTest χ q)
+  let g : P → ℂ := fun p => FHTN7Closure.entryCLM i j (f p • plainMode A p k)
+  have hi := (FHTN7Closure.entryCLM i j).integrable_comp (FHTN8Dirac.mode_test_integrable A hA B hB hb f k)
+  have he : modeAmp A e χ i j q k = ∫ p, g p := by
+    unfold modeAmp plainPair
+    rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm (FHTN8Dirac.mode_test_integrable A hA B hB hb f k)]
+  rw [he]
+  calc
+    _ ≤ ∫ p, ‖g p‖ := norm_integral_le_integral_norm _
+    _ ≤ ∫ p : P, w*‖χ.value (e p)‖ := by
+      apply integral_mono hi.norm ((cutoff_l1_integrable e χ).const_mul w)
+      intro p
+      have hg : ‖g p‖ = ‖χ.value (e p)‖*‖A ((p.1.1,p.2.1),k) i j‖ := by
+        dsimp only [g,f]
+        rw [map_smul,smul_eq_mul,pull_test_apply,localized_test_apply,FHTN7Closure.entryCLM_apply]
+        simp only [plainMode,Matrix.smul_apply,smul_eq_mul,norm_mul,FHTN19K.phase_norm,FHTN4Position.phase_unit,mul_one,one_mul]
+      rw [hg,mul_comm w]
+      by_cases h : e p∈tsupport χ.value
+      · exact mul_le_mul_of_nonneg_left (hlocal p h) (norm_nonneg _)
+      · have hz : χ.value (e p)=0 := by
+          by_contra hn
+          exact h (subset_closure hn)
+        simp [hz]
+    _ = _ := by rw [integral_const_mul,cutoffL1,mul_comm]
+
+-- The spatial Fourier mismatch, not the temporal derivative of A,
+-- is the exact eigenvalue of integration by parts on the cutoff.
+theorem shell_spatial_coeff (e : P ≃L[ℝ] C) (k : K) (j : Fin 3) :
+    coeff (e (FHTN4Position.direction j)) (FHTN12C.shellVector e k) = -FHTNSpacetime.phaseCoeff j k := by
+  unfold coeff FHTNSpacetime.phaseCoeff
+  rw [FHTN12D.shell_left_spatial]
+  have h : (2*Real.pi : ℝ)≠0 := by positivity
+  rw [mul_comm (2*Real.pi),div_mul_cancel₀ _ h]
+  push_cast
+  ring
+
+theorem mode_amp_spatial_step (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (i j : FHTNKernel.S) (a : Fin 3) (q : C) (k : K) :
+    modeAmp A e (diffCutoff (e (FHTN4Position.direction a)) χ) i j q k =
+      -(coeff (e (FHTN4Position.direction a)) (q-FHTN12C.shellVector e k))*modeAmp A e χ i j q k := by
+  let v := FHTN4Position.direction a
+  let f := pullTest e (localizedTest χ q)
+  have hd : testD v f = pullTest e (localizedTest (diffCutoff (e v) χ) q) + coeff (e v) q • f := by
+    change LineDeriv.lineDerivOpCLM ℂ FHTN7.TestSpace v (pullTest e (localizedTest χ q)) = _
+    rw [FHTN19N.pull_direction,localized_derivative,map_add,map_smul]
+  have hh := FHTN8Dirac.spatial_pair_left A hA B hB hb k a f
+  change plainPair A (testD v f) k = -(FHTNSpacetime.phaseCoeff a k • plainPair A f k) at hh
+  rw [hd,FHTN20B.plain_pair_add A hA B hB hb,plain_pair_smul_test] at hh
+  have he := congrArg (FHTN7Closure.entryCLM i j) hh
+  simp only [map_add,map_neg,map_smul,smul_eq_mul] at he
+  unfold modeAmp
+  change _ = -(coeff (e v) (q-FHTN12C.shellVector e k))*FHTN7Closure.entryCLM i j (plainPair A f k)
+  rw [coeff_sub,shell_spatial_coeff]
+  linear_combination he
+
+def cutoffIter (v : C) : ℕ → Cutoff C → Cutoff C
+  | 0, χ => χ
+  | n+1, χ => cutoffIter v n (diffCutoff v χ)
+
+theorem cutoff_iter_support (v : C) (m : ℕ) (χ : Cutoff C) :
+    tsupport (cutoffIter v m χ).value ⊆ tsupport χ.value := by
+  induction m generalizing χ with
+  | zero => exact Subset.rfl
+  | succ m ih => exact (ih (diffCutoff v χ)).trans (diff_cutoff_support v χ)
+
+theorem mode_amp_spatial_iterate (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (i j : FHTNKernel.S) (a : Fin 3) (q : C) (k : K) (m : ℕ) :
+    modeAmp A e (cutoffIter (e (FHTN4Position.direction a)) m χ) i j q k =
+      (-(coeff (e (FHTN4Position.direction a)) (q-FHTN12C.shellVector e k)))^m * modeAmp A e χ i j q k := by
+  induction m generalizing χ with
+  | zero => simp [cutoffIter]
+  | succ m ih =>
+    rw [cutoffIter,ih,mode_amp_spatial_step A hA B hB hb,pow_succ]
+    ring
+
+theorem mode_amp_spatial_weighted (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (i j : FHTNKernel.S) (a : Fin 3) (q : C) (k : K) (m : ℕ) (w : ℝ) (hw : 0≤w)
+    (hlocal : ∀ p : P, e p∈tsupport χ.value → ‖A ((p.1.1,p.2.1),k) i j‖≤w) :
+    ‖coeff (e (FHTN4Position.direction a)) (q-FHTN12C.shellVector e k)‖^m*‖modeAmp A e χ i j q k‖≤
+      cutoffL1 e (cutoffIter (e (FHTN4Position.direction a)) m χ)*w := by
+  have he := congrArg norm (mode_amp_spatial_iterate A hA B hB hb e χ i j a q k m)
+  rw [norm_mul,norm_pow,norm_neg] at he
+  rw [← he]
+  exact mode_amp_local_bound A hA B hB hb e _ i j q k w hw
+    (fun p hp => hlocal p (cutoff_iter_support _ m χ hp))
+
+def spatialCone (e : P ≃L[ℝ] C) (a : Fin 3) (d : ℝ) : Set C :=
+  {q | d*‖q‖ < |FHTN20C.read e (FHTN4Position.direction a) q|}
+
+theorem spatial_cone_open (e : P ≃L[ℝ] C) (a : Fin 3) (d : ℝ) : IsOpen (spatialCone e a d) :=
+  isOpen_lt (continuous_const.mul continuous_norm) (FHTN20C.read_continuous e _).abs
+
+theorem spatial_cone_scale (e : P ≃L[ℝ] C) (a : Fin 3) (d : ℝ) (q : C)
+    (hq : q∈spatialCone e a d) (r : ℝ) (hr : 0<r) : r • q ∈ spatialCone e a d := by
+  change d*‖r • q‖ < |FHTN20C.read e (FHTN4Position.direction a) (r • q)|
+  change d*‖q‖ < |FHTN20C.read e (FHTN4Position.direction a) q| at hq
+  rw [FHTN20C.read_scale,abs_mul,norm_smul,Real.norm_eq_abs,abs_of_pos hr]
+  calc
+    _ = r*(d*‖q‖) := by ring
+    _ < _ := mul_lt_mul_of_pos_left hq hr
+
+theorem spatial_cone_is_open_cone (e : P ≃L[ℝ] C) (a : Fin 3) (d : ℝ) : IsOpenCone (spatialCone e a d) :=
+  ⟨spatial_cone_open e a d,fun q hq r hr => spatial_cone_scale e a d q hq r hr⟩
+
+theorem characteristic_spatial_cone (e : P ≃L[ℝ] C) (q : C) (h : FHTN20C.SignedCharacteristic e q) :
+    ∃ a : Fin 3, ∃ d : ℝ, 0<d ∧ q∈spatialCone e a d := by
+  have hk := h.2.1
+  have he : ∃ a : Fin 3, FHTNSpacetime.pc a (FHTN12D.momentumRead e q)≠0 := by
+    by_contra hn
+    push_neg at hn
+    apply hk
+    ext a
+    exact hn a
+  obtain ⟨a,ha⟩ := he
+  let x := |FHTNSpacetime.pc a (FHTN12D.momentumRead e q)|
+  have hx : 0<x := abs_pos.mpr ha
+  let d := x/(1+‖q‖)
+  refine ⟨a,d,div_pos hx (by positivity),?_⟩
+  change d*‖q‖ < |FHTN20C.read e (FHTN4Position.direction a) q|
+  change d*‖q‖ < |FHTN20C.read e (FHTN20C.spaceDir false a) q|
+  rw [FHTN20C.left_read_momentum,abs_neg]
+  change d*‖q‖ < x
+  dsimp [d]
+  rw [div_mul_eq_mul_div]
+  apply (div_lt_iff₀ (by positivity : 0<1+‖q‖)).2
+  nlinarith
+
+theorem pc_abs_le_norm (k : K) (a : Fin 3) : |FHTNSpacetime.pc a k|≤‖k‖ := by
+  have h := FHTN13D.spatial_energy_sq k
+  unfold FHTN13D.spatialEnergySq at h
+  fin_cases a <;> nlinarith [sq_nonneg (FHTNSpacetime.pc 0 k),sq_nonneg (FHTNSpacetime.pc 1 k),sq_nonneg (FHTNSpacetime.pc 2 k),sq_abs (FHTNSpacetime.pc 0 k),sq_abs (FHTNSpacetime.pc 1 k),sq_abs (FHTNSpacetime.pc 2 k),abs_nonneg (FHTNSpacetime.pc 0 k),abs_nonneg (FHTNSpacetime.pc 1 k),abs_nonneg (FHTNSpacetime.pc 2 k),norm_nonneg k]
+
+theorem spatial_shell_read (e : P ≃L[ℝ] C) (a : Fin 3) (k : K) :
+    FHTN20C.read e (FHTN4Position.direction a) (FHTN12C.shellVector e k) = -FHTNSpacetime.pc a k := by
+  change FHTN20C.read e (FHTN20C.spaceDir false a) _ = _
+  rw [FHTN20C.left_read_momentum,FHTN12D.momentum_read_shell]
+
+theorem spatial_mismatch_split (e : P ≃L[ℝ] C) (a : Fin 3) (d : ℝ) (q : C) (k : K)
+    (hq : q∈spatialCone e a d) :
+    d*‖q‖≤‖coeff (e (FHTN4Position.direction a)) (q-FHTN12C.shellVector e k)‖+‖k‖ := by
+  rw [FHTN20G.directional_norm,FHTN20G.read_sub,spatial_shell_read]
+  change d*‖q‖<|FHTN20C.read e (FHTN4Position.direction a) q| at hq
+  let x := FHTN20C.read e (FHTN4Position.direction a) q
+  let y := FHTNSpacetime.pc a k
+  change d*‖q‖≤|x- -y|+‖k‖
+  calc
+    _ ≤ |x| := hq.le
+    _ = |(x- -y)+(-y)| := by ring_nf
+    _ ≤ |x- -y|+|-y| := abs_add_le _ _
+    _ ≤ _ := by rw [abs_neg]; exact add_le_add_left (pc_abs_le_norm k a) _
+
+-- Absorb the radial weight and the external Fourier power together.
+-- Finite order n suffices for each requested external order m.
+theorem radial_weight_absorb (r : ℝ) (hr : 0≤r) (m N : ℕ) :
+    r^m*((1+r)⁻¹)^(m+N)≤((1+r)⁻¹)^N := by
+  have hp : 0<1+r := by positivity
+  have h : r*(1+r)⁻¹≤1 := by
+    rw [← div_eq_mul_inv]
+    exact (div_le_one hp).2 (by linarith)
+  rw [pow_add,← mul_assoc,← mul_pow]
+  exact (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) h m) (by positivity)).trans_eq (by rw [one_pow,one_mul])
+
+theorem inverse_weight_mono (r : ℝ) (hr : 0≤r) (m N : ℕ) :
+    ((1+r)⁻¹)^(m+N)≤((1+r)⁻¹)^N := by
+  have h : (1+r)⁻¹≤1 := by
+    rw [inv_eq_one_div]
+    exact (div_le_one (by positivity : 0<1+r)).2 (by linarith)
+  rw [pow_add]
+  exact (mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (by positivity) h m) (by positivity)).trans_eq (by rw [one_pow,one_mul])
+
+-- A local covariance error with radial decay of order m+N is enough to
+-- control the entire localized Fourier remainder at order m on a spatial
+-- cone. In particular, the required decay order increases with m, so no
+-- fixed truncation of the adiabatic expansion is claimed to be smoothing.
+theorem mode_amp_remainder_majorant (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (i j : FHTNKernel.S) (a : Fin 3) (d : ℝ) (hd : 0<d) (m N : ℕ) (D : ℝ) (hD : 0≤D)
+    (hlocal : ∀ k : K, ∀ p : P, e p∈tsupport χ.value → ‖A ((p.1.1,p.2.1),k) i j‖≤D*((1+‖k‖)⁻¹)^(m+N)) :
+    ∃ E : ℝ, 0≤E ∧ ∀ q∈spatialCone e a d, ∀ k : K,
+      ‖q‖^m*‖modeAmp A e χ i j q k‖≤E*((1+‖k‖)⁻¹)^N := by
+  let J := cutoffL1 e (cutoffIter (e (FHTN4Position.direction a)) m χ)
+  let H := cutoffL1 e χ
+  have hJ : 0≤J := cutoff_l1_nonneg _ _
+  have hH : 0≤H := cutoff_l1_nonneg _ _
+  refine ⟨(2^m*(J*D+H*D))/d^m,by positivity,?_⟩
+  intro q hq k
+  let y := ‖coeff (e (FHTN4Position.direction a)) (q-FHTN12C.shellVector e k)‖
+  let z := ‖k‖
+  let b := ‖modeAmp A e χ i j q k‖
+  let w := D*((1+z)⁻¹)^(m+N)
+  have h0 : b≤H*w := mode_amp_local_bound A hA B hB hb e χ i j q k w (by positivity) (hlocal k)
+  have h1 : y^m*b≤J*w := mode_amp_spatial_weighted A hA B hB hb e χ i j a q k m w (by positivity) (hlocal k)
+  have h2 : y^m*b≤(J*D)*((1+z)⁻¹)^N := by
+    calc
+      _ ≤ J*w := h1
+      _ = (J*D)*((1+z)⁻¹)^(m+N) := by dsimp [w]; ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left (inverse_weight_mono z (norm_nonneg k) m N) (by positivity)
+  have h3 : z^m*b≤(H*D)*((1+z)⁻¹)^N := by
+    calc
+      _ ≤ z^m*(H*w) := mul_le_mul_of_nonneg_left h0 (by positivity)
+      _ = (H*D)*(z^m*((1+z)⁻¹)^(m+N)) := by dsimp [w]; ring
+      _ ≤ _ := mul_le_mul_of_nonneg_left (radial_weight_absorb z (norm_nonneg k) m N) (by positivity)
+  have h := FHTN20G.remainder_power_split (d*‖q‖) y z b (J*D) (H*D)
+    (by positivity) (norm_nonneg _) (norm_nonneg k) (norm_nonneg _) (by positivity) (by positivity)
+    (spatial_mismatch_split e a d q k hq) m N h2 h3
+  rw [mul_pow] at h
+  -- rearrange the positive factor explicitly, avoiding any division by q
+  have hh : (‖q‖^m*b)*d^m≤2^m*(J*D+H*D)*((1+z)⁻¹)^N := by
+    calc
+      _ = (d^m*‖q‖^m)*b := by ring
+      _ ≤ _ := by
+        exact h
+  -- The desired right side is a quotient times the momentum weight.
+  rw [div_mul_eq_mul_div]
+  exact (le_div_iff₀ (pow_pos hd m)).2 hh
+
+end FHTN20H
+
+/-! N20I. Actual adiabatic truncation on a compact time rectangle.
+The high-frequency symbol is a bounded measurable covariance, not merely
+an estimate for an unrelated Fourier integral. The cutoff in time is
+harmless because only spatial integration by parts is used on the error. -/
+namespace FHTN20I
+open Set MeasureTheory Filter Topology FHTN3Wavefront FHTN2Microlocal
+open FHTN12A FHTN20H FHTN20D FHTN20F FHTN7Dirac FHTLSeries
+open scoped Matrix.Norms.L2Operator BigOperators ENNReal Topology
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "K" => FHTN12B.V
+local notation "M4" => FHTN7.Matrix4
+local notation "Dom" => FHTN3JointMomentum.Domain
+set_option maxHeartbeats 60000000
+set_option synthInstance.maxHeartbeats 400000
+
+local instance : (volume : Measure P).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure FHTNSpacetime.Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure FHTNSpacetime.Event) (volume : Measure FHTNSpacetime.Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure P).HasTemperateGrowth := Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+def timeRectangle (e : P ≃L[ℝ] C) (χ : Cutoff C) (a b : ℝ) : Prop :=
+  ∀ p : P, e p∈tsupport χ.value → p.1.1∈Icc a b ∧ p.2.1∈Icc a b
+
+theorem time_rectangle_exists (e : P ≃L[ℝ] C) (χ : Cutoff C) (r : ℝ) :
+    ∃ a b : ℝ, r∈Icc a b ∧ timeRectangle e χ a b := by
+  obtain ⟨D,hD⟩ := χ.compact.exists_bound_of_continuousOn e.symm.continuous.continuousOn
+  let R := max D 0+|r|
+  have hR : 0≤R := by dsimp [R]; positivity
+  refine ⟨-R,R,abs_le.mp (by dsimp [R]; linarith [le_max_right D 0]),?_⟩
+  intro p hp
+  have hh := hD (e p) hp
+  rw [e.symm_apply_apply] at hh
+  have hP : ‖p‖≤R := hh.trans (by dsimp [R]; linarith [le_max_left D 0,abs_nonneg r])
+  have h₁ : |p.1.1|≤R := (le_of_eq (Real.norm_eq_abs _).symm).trans ((norm_fst_le p.1).trans ((norm_fst_le p).trans hP))
+  have h₂ : |p.2.1|≤R := (le_of_eq (Real.norm_eq_abs _).symm).trans ((norm_fst_le p.2).trans ((norm_snd_le p).trans hP))
+  exact ⟨abs_le.mp h₁,abs_le.mp h₂⟩
+
+theorem time_rectangle_derivative (e : P ≃L[ℝ] C) (χ : Cutoff C) (a b : ℝ)
+    (h : timeRectangle e χ a b) (v : C) (m : ℕ) : timeRectangle e (cutoffIter v m χ) a b :=
+  fun p hp => h p (cutoff_iter_support v m χ hp)
+
+theorem inverse_mem_interval (x ε L : ℝ) (hε : 0<ε) (hL : ε⁻¹≤L) (hx : L<x) : x⁻¹∈Icc 0 ε := by
+  have hx0 : 0<x := (inv_pos.mpr hε).trans (hL.trans_lt hx)
+  refine ⟨(inv_pos.mpr hx0).le,?_⟩
+  rw [inv_eq_one_div]
+  apply (div_le_iff₀ hx0).2
+  have h := mul_le_mul_of_nonneg_left (hL.trans hx.le) hε.le
+  rw [mul_inv_cancel₀ (ne_of_gt hε)] at h
+  exact h
+
+theorem global_symbol_continuous (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) :
+    Continuous (globalSymbol M n r) := by
+  have hf := (global_frame_smooth M hM n).continuous
+  have ht : Continuous (fun p : ℝ×(ℝ×ℝ) => globalFrame M n (p.1,p.2.1)) :=
+    hf.comp (continuous_fst.prodMk (continuous_fst.comp continuous_snd))
+  have hs : Continuous (fun p : ℝ×(ℝ×ℝ) => globalFrame M n (p.1,p.2.2)) :=
+    hf.comp (continuous_fst.prodMk (continuous_snd.comp continuous_snd))
+  exact (global_phase_smooth M hM n r).continuous.smul ((ht.mul continuous_const).mul hs.star)
+
+theorem global_symbol_rectangle_bound (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b : ℝ) :
+    ∃ B : ℝ, 0≤B ∧ ∀ z∈Icc (0:ℝ) 1, ∀ t∈Icc a b, ∀ s∈Icc a b,
+      ‖globalSymbol M n r (z,(t,s))‖≤B := by
+  obtain ⟨B,hB⟩ := (isCompact_Icc.prod (isCompact_Icc.prod isCompact_Icc) :
+    IsCompact (Icc (0:ℝ) 1 ×ˢ (Icc a b ×ˢ Icc a b))).exists_bound_of_continuousOn
+    (global_symbol_continuous M hM n r).continuousOn
+  exact ⟨max B 0,le_max_right _ _,fun z hz t ht s hs => (hB (z,(t,s)) ⟨hz,ht,hs⟩).trans (le_max_left _ _)⟩
+
+def rawApprox (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (z : Dom) : M4 :=
+  positivePhase (‖z.2‖*(z.1.1-z.1.2)) •
+    FHTNPhysical.physical (FHTNKernel.direction z.2).1 (FHTNKernel.direction z.2).2.1
+      (FHTNKernel.direction z.2).2.2 (globalSymbol M n r (‖z.2‖⁻¹,z.1))
+
+theorem raw_approx_entry (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (z : Dom) (i j : FHTNKernel.S) :
+    rawApprox M n r z i j = positivePhase (‖z.2‖*(z.1.1-z.1.2))*
+      ∑ u : Fin 2, ∑ v : Fin 2, FHTNKernel.coeff i j u v (FHTNKernel.direction z.2)*
+        globalSymbol M n r (‖z.2‖⁻¹,z.1) u v := by
+  unfold rawApprox
+  rw [Matrix.smul_apply,smul_eq_mul,FHTNKernel.physical_entry (FHTNKernel.direction z.2)]
+
+theorem raw_approx_entry_measurable (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ)
+    (i j : FHTNKernel.S) : Measurable (fun z : Dom => rawApprox M n r z i j) := by
+  have he : (fun z : Dom => rawApprox M n r z i j) = fun z =>
+      positivePhase (‖z.2‖*(z.1.1-z.1.2))*∑ u : Fin 2, ∑ v : Fin 2,
+        FHTNKernel.coeff i j u v (FHTNKernel.direction z.2)*globalSymbol M n r (‖z.2‖⁻¹,z.1) u v :=
+    funext (fun z => raw_approx_entry M n r z i j)
+  rw [he]
+  apply Measurable.mul
+  · exact positive_phase_smooth.continuous.measurable.comp ((measurable_norm.comp measurable_snd).mul (measurable_fst.fst.sub measurable_fst.snd))
+  · apply Finset.measurable_sum
+    intro u _
+    apply Finset.measurable_sum
+    intro v _
+    exact ((FHTNKernel.coeff_continuous i j u v).measurable.comp (FHTNKernel.direction_measurable.comp measurable_snd)).mul
+      ((global_symbol_entry_smooth M hM n r u v).continuous.measurable.comp (((measurable_norm.comp measurable_snd).inv).prodMk measurable_fst))
+
+theorem raw_approx_measurable (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) : Measurable (rawApprox M n r) := by
+  change Measurable (fun z : Dom => fun i : FHTNKernel.S => fun j : FHTNKernel.S => rawApprox M n r z i j)
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  exact raw_approx_entry_measurable M hM n r i j
+
+def highRectangle (a b L : ℝ) : Set Dom :=
+  {z | L<‖z.2‖ ∧ z.1.1∈Icc a b ∧ z.1.2∈Icc a b}
+
+theorem high_rectangle_measurable (a b L : ℝ) : MeasurableSet (highRectangle a b L) := by
+  exact (measurableSet_lt measurable_const (measurable_norm.comp measurable_snd)).inter
+    ((isClosed_Icc.measurableSet.preimage measurable_fst.fst).inter (isClosed_Icc.measurableSet.preimage measurable_fst.snd))
+
+def approxDensity (M : ℝ → ℝ) (n : ℕ) (r a b L : ℝ) : Dom → M4 :=
+  fun z => if z∈highRectangle a b L then rawApprox M n r z else 0
+
+theorem approx_density_measurable (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b L : ℝ) :
+    Measurable (approxDensity M n r a b L) :=
+  (high_rectangle_measurable a b L).ite (raw_approx_measurable M hM n r) measurable_const
+
+theorem approx_density_high (M : ℝ → ℝ) (n : ℕ) (r a b L t s : ℝ) (k : K)
+    (ht : t∈Icc a b) (hs : s∈Icc a b) (hk : L<‖k‖) :
+    approxDensity M n r a b L ((t,s),k)=rawApprox M n r ((t,s),k) := by
+  rw [approxDensity,if_pos (show ((t,s),k)∈highRectangle a b L from ⟨hk,ht,hs⟩)]
+
+theorem approx_density_low (M : ℝ → ℝ) (n : ℕ) (r a b L t s : ℝ) (k : K)
+    (hk : ‖k‖≤L) : approxDensity M n r a b L ((t,s),k)=0 := by
+  rw [approxDensity,if_neg (show ((t,s),k)∉highRectangle a b L from fun h => (not_lt_of_ge hk) h.1)]
+
+theorem approx_density_bounded (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b L : ℝ) (hL : 1≤L) :
+    ∃ B : ℝ, 0≤B ∧ ∀ z : Dom, ‖approxDensity M n r a b L z‖≤B := by
+  classical
+  obtain ⟨D,hD,hd⟩ := global_symbol_rectangle_bound M hM n r a b
+  choose H hH hh using fun i j : FHTNKernel.S => physical_entry_uniform i j
+  let B := ∑ i : FHTNKernel.S, ∑ j : FHTNKernel.S, (H i j*D)*‖FHTNTorusCriterion.unit4 i j‖
+  have hB : 0≤B := Finset.sum_nonneg (fun i _ => Finset.sum_nonneg (fun j _ => by positivity))
+  refine ⟨B,hB,?_⟩
+  intro z
+  unfold approxDensity
+  split_ifs with hz
+  · have hz' : ‖z.2‖⁻¹∈Icc (0:ℝ) 1 := inverse_mem_interval ‖z.2‖ 1 L (by norm_num) (by simpa using hL) hz.1
+    have hD' := hd _ hz' _ hz.2.1 _ hz.2.2
+    unfold rawApprox
+    rw [norm_smul,positive_phase_norm,one_mul]
+    apply (FHTNTorusCriterion.mat4_bound _).trans
+    apply Finset.sum_le_sum
+    intro i _
+    apply Finset.sum_le_sum
+    intro j _
+    exact mul_le_mul_of_nonneg_right ((hh i j z.2 _).trans (mul_le_mul_of_nonneg_left hD' (hH i j))) (norm_nonneg _)
+  · simpa using hB
+
+-- The exact high-frequency approximation uses only the already verified
+-- phase splitting and the global extension on the relevant rectangle.
+theorem approx_density_exact_high (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (a b r : ℝ) (hr : r∈Icc a b) :
+    ∃ L : ℝ, 1≤L ∧ ∀ L'≥L, ∀ k : K, L'<‖k‖ → ∀ t∈Icc a b, ∀ s∈Icc a b,
+      approxDensity M n r a b L' ((t,s),k)=positivePhysical M n t s r k := by
+  obtain ⟨ε,hε,hε1,he⟩ := global_symbol_exact M hM n a b r hr
+  obtain ⟨δ,hδ,hδ1,hd⟩ := correction_interval_integrable M hM n a b
+  let L := max 1 (max ε⁻¹ δ⁻¹)
+  refine ⟨L,le_max_left _ _,?_⟩
+  intro L' hL' k hk t ht s hs
+  have hE : ε⁻¹≤‖k‖ := ((le_max_left ε⁻¹ δ⁻¹).trans (le_max_right 1 _)).trans (hL'.trans hk.le)
+  have hD : δ⁻¹≤‖k‖ := ((le_max_right ε⁻¹ δ⁻¹).trans (le_max_right 1 _)).trans (hL'.trans hk.le)
+  rw [approx_density_high M n r a b L' t s k ht hs hk,rawApprox,
+    physical_carrier_exact M n t s r k (hd _ hD r hr t ht) (hd _ hD r hr s hs),he _ hE t ht s hs]
+
+-- Direct scalar identity for the homogeneous positive carrier, with the
+-- same sign convention as the distributional free kernel.
+theorem positive_phase_exp (t : ℝ) : positivePhase t=Complex.exp (-Complex.I*(t:ℂ)) := by
+  apply Complex.ext <;> simp [positivePhase,Complex.exp_re,Complex.exp_im,Complex.mul_re,Complex.mul_im]
+
+theorem positive_carrier_phase (e : P ≃L[ℝ] C) (p : P) (k : K) :
+    FHTN4Position.phase p k*positivePhase (‖k‖*(p.1.1-p.2.1)) =
+      Complex.exp (Complex.I*↑(2*Real.pi*inner ℝ (e p) (FHTN12C.shellVector e k))) := by
+  rw [FHTN4Position.phase,FHTNSpacetime.phase,FHTNSpacetime.phase_arg_formula,
+    positive_phase_exp,← Complex.exp_add,FHTN12C.shell_vector_dual]
+  congr 1
+  change Complex.I*↑(∑ j : Fin 3, FHTNSpacetime.pc j k*(p.1.2 j-p.2.2 j)) +
+    -Complex.I*↑(‖k‖*(p.1.1-p.2.1)) =
+      Complex.I*↑(2*Real.pi*((-(‖k‖*(p.1.1-p.2.1))+
+        ∑ j : Fin 3, FHTNSpacetime.pc j k*(p.1.2 j-p.2.2 j))/(2*Real.pi)))
+  rw [mul_div_cancel₀ _ (by positivity : (2*Real.pi)≠0)]
+  push_cast
+  ring
+
+theorem localized_carrier_shift (e : P ≃L[ℝ] C) (p : P) (k : K) (q : C) :
+    oscillation q (e p)*(FHTN4Position.phase p k*positivePhase (‖k‖*(p.1.1-p.2.1))) =
+      oscillation (q-FHTN12C.shellVector e k) (e p) := by
+  rw [positive_carrier_phase]
+  exact FHTN12C.localized_phase_shift e p k q
+
+-- A true localized mode of the truncated covariance equals the actual
+-- chart Fourier integral of N20F, including the Haar chart factor.
+def chartIntegrand (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : Cutoff C)
+    (i j : FHTNKernel.S) (k : K) (q x : C) : ℂ :=
+  ∑ u : Fin 2, ∑ v : Fin 2, FHTNKernel.coeff i j u v (FHTNKernel.direction k)*
+    (chartSymbol M n r e χ u v (‖k‖⁻¹,x)*oscillation (q-FHTN12C.shellVector e k) x)
+
+theorem chart_integrand_integrable (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C)
+    (χ : Cutoff C) (i j : FHTNKernel.S) (k : K) (q : C) :
+    Integrable (chartIntegrand M n r e χ i j k q) volume := by
+  unfold chartIntegrand
+  apply integrable_finsetSum
+  intro u _
+  apply integrable_finsetSum
+  intro v _
+  apply Integrable.const_mul
+  apply FHTN20E.slice_fourier_integrable _ (chart_symbol_smooth M hM n r e χ u v)
+  exact χ.compact.mul_right
+
+theorem chart_integrand_measurable (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C)
+    (χ : Cutoff C) (i j : FHTNKernel.S) (k : K) (q : C) :
+    Measurable (chartIntegrand M n r e χ i j k q) := by
+  unfold chartIntegrand
+  apply Finset.measurable_sum
+  intro u _
+  apply Finset.measurable_sum
+  intro v _
+  exact measurable_const.mul (((FHTN20E.slice_smooth _ (chart_symbol_smooth M hM n r e χ u v) ‖k‖⁻¹).continuous.measurable).mul
+    (oscillation_smooth _).continuous.measurable)
+
+theorem chart_integrand_fourier (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C)
+    (χ : Cutoff C) (i j : FHTNKernel.S) (k : K) (q : C) :
+    (∫ x : C, chartIntegrand M n r e χ i j k q x)=
+      physicalChartFourier M n r e χ i j k ‖k‖⁻¹ (q-FHTN12C.shellVector e k) := by
+  have hi (u v : Fin 2) : Integrable (fun x : C => chartSymbol M n r e χ u v (‖k‖⁻¹,x)*oscillation (q-FHTN12C.shellVector e k) x) volume :=
+    FHTN20E.slice_fourier_integrable _ (chart_symbol_smooth M hM n r e χ u v) _ _ χ.compact.mul_right
+  unfold chartIntegrand physicalChartFourier FHTN20E.sliceFourier
+  rw [integral_finsetSum _ (fun u _ => integrable_finsetSum _ (fun v _ => (hi u v).const_mul _))]
+  apply Finset.sum_congr rfl
+  intro u _
+  rw [integral_finsetSum _ (fun v _ => (hi u v).const_mul _)]
+  apply Finset.sum_congr rfl
+  intro v _
+  rw [integral_const_mul]
+
+theorem chart_integrand_pointwise (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C)
+    (χ : Cutoff C) (i j : FHTNKernel.S) (k : K) (q : C) (p : P) :
+    (χ.value (e p)*oscillation q (e p))*(FHTN4Position.phase p k*rawApprox M n r ((p.1.1,p.2.1),k) i j) =
+      chartIntegrand M n r e χ i j k q (e p) := by
+  rw [raw_approx_entry]
+  change (χ.value (e p)*oscillation q (e p))*(FHTN4Position.phase p k*
+    (positivePhase (‖k‖*(p.1.1-p.2.1))*_)) = _
+  rw [← mul_assoc (FHTN4Position.phase p k),mul_assoc (χ.value (e p)),
+    ← mul_assoc (oscillation q (e p)),localized_carrier_shift]
+  unfold chartIntegrand chartSymbol
+  simp only [e.symm_apply_apply,Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro u _
+  apply Finset.sum_congr rfl
+  intro v _
+  ring
+
+theorem approx_mode_high_exact (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b L : ℝ) (hL : 1≤L)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (htime : timeRectangle e χ a b)
+    (i j : FHTNKernel.S) (q : C) (k : K) (hk : L<‖k‖) :
+    modeAmp (approxDensity M n r a b L) e χ i j q k =
+      ((chartFactor e : ℝ):ℂ)*physicalChartFourier M n r e χ i j k ‖k‖⁻¹ (q-FHTN12C.shellVector e k) := by
+  obtain ⟨B,hB,hb⟩ := approx_density_bounded M hM n r a b L hL
+  rw [mode_amp_integral _ (approx_density_measurable M hM n r a b L) B hB hb]
+  calc
+    _ = ∫ p : P, chartIntegrand M n r e χ i j k q (e p) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall fun p => by
+        by_cases hp : e p∈tsupport χ.value
+        · rw [approx_density_high M n r a b L _ _ k (htime p hp).1 (htime p hp).2 hk]
+          exact chart_integrand_pointwise M n r e χ i j k q p
+        · have hz : χ.value (e p)=0 := by
+            by_contra hn
+            exact hp (subset_tsupport _ hn)
+          simp [hz,chartIntegrand,chartSymbol]
+    _ = _ := by
+      rw [FHTN19N.chart_integral_measurable e _ (chart_integrand_measurable M hM n r e χ i j k q),
+        chart_integrand_fourier M hM n r e χ i j k q]
+      rfl
+
+theorem approx_mode_low_zero (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b L : ℝ) (hL : 1≤L)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C) (k : K) (hk : ‖k‖≤L) :
+    modeAmp (approxDensity M n r a b L) e χ i j q k=0 := by
+  obtain ⟨B,hB,hb⟩ := approx_density_bounded M hM n r a b L hL
+  rw [mode_amp_integral _ (approx_density_measurable M hM n r a b L) B hB hb]
+  simp only [approx_density_low M n r a b L _ _ k hk,Matrix.zero_apply,mul_zero,integral_zero]
+
+theorem approx_mode_exact (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b L : ℝ) (hL : 1≤L)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (htime : timeRectangle e χ a b)
+    (i j : FHTNKernel.S) (q : C) (k : K) :
+    modeAmp (approxDensity M n r a b L) e χ i j q k =
+      ((chartFactor e : ℝ):ℂ)*FHTN20G.highMode M n r e χ i j L q k := by
+  by_cases hk : L<‖k‖
+  · rw [FHTN20G.highMode,if_pos hk]
+    exact approx_mode_high_exact M hM n r a b L hL e χ htime i j q k hk
+  · rw [FHTN20G.highMode,if_neg hk,mul_zero]
+    exact approx_mode_low_zero M hM n r a b L hL e χ i j q k (le_of_not_gt hk)
+
+end FHTN20I
+
+/-! N20J. Integration and summation of the full exact localized mode.
+AllOrderCovariance is discharged for the concrete auxiliary and reference
+states below. The order of truncation is chosen separately for every
+requested Fourier power. No regularity of the unknown remainder is used. -/
+namespace FHTN20J
+open Set MeasureTheory Filter Topology FHTN3Wavefront FHTN2Microlocal
+open FHTN12A FHTN20H FHTN20I FHTN20D FHTN20F FHTN7Dirac FHTLSeries FHTLCompletion
+open scoped Matrix.Norms.L2Operator BigOperators ENNReal Topology
+local notation "C" => FHTN12A.E
+local notation "P" => FHTN7.PSpace
+local notation "K" => FHTN12B.V
+local notation "M4" => FHTN7.Matrix4
+local notation "Dom" => FHTN3JointMomentum.Domain
+set_option maxHeartbeats 60000000
+set_option synthInstance.maxHeartbeats 400000
+
+-- A quantitative high-frequency property of the actual covariance.
+-- This is not a wavefront assumption.
+def AllOrderCovariance (A : Dom → M4) (M : ℝ → ℝ) (r : ℝ) : Prop :=
+  ∀ (n : ℕ) (a b : ℝ), r∈Icc a b → ∀ i j : FHTNKernel.S,
+    ∃ L B : ℝ, 1≤L ∧ 0≤B ∧ ∀ k : K, L<‖k‖ → ∀ t∈Icc a b, ∀ s∈Icc a b,
+      ‖(A ((t,s),k)-positivePhysical M n t s r k) i j‖≤B*(‖k‖⁻¹)^(n+2)
+
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 4096 in
+theorem auxiliary_all_order_covariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hτ : 0<τ) :
+    AllOrderCovariance (FHTN12E.auxiliaryDensity G) (FHTLReference.auxMass M τ) (-τ) := by
+  intro n a b hr i j
+  obtain ⟨L,B,hL,hB,h⟩ := @auxiliary_physical_positive_approximation M T τ G hM hτ n a b hr i j
+  exact ⟨L,B,hL,hB,fun k hk t ht s hs => h k hk t ht s hs⟩
+
+theorem reference_all_order_covariance {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) : AllOrderCovariance (FHTN3JointMomentum.referenceDensity G) M 0 := by
+  intro n a b hr i j
+  obtain ⟨L,B,hL,hB,h⟩ := reference_physical_positive_approximation G hM n a b hr i j
+  exact ⟨L,B,hL,hB,fun k hk t ht s hs => h k hk t ht s hs⟩
+
+theorem inv_le_one_of_one_le (x : ℝ) (hx : 1≤x) : x⁻¹≤1 := by
+  rw [inv_eq_one_div]
+  exact (div_le_one (by linarith : 0<x)).2 hx
+
+theorem inv_le_twice_weight (x : ℝ) (hx : 1≤x) : x⁻¹≤2*(1+x)⁻¹ := by
+  have hx0 : 0<x := by linarith
+  rw [← div_eq_mul_inv]
+  apply (le_div_iff₀ (by linarith : 0<1+x)).2
+  rw [mul_add,mul_one,inv_mul_cancel₀ hx0.ne']
+  linarith [inv_le_one_of_one_le x hx]
+
+theorem high_inverse_power_bound (x : ℝ) (hx : 1≤x) (n : ℕ) :
+    (x⁻¹)^(n+2)≤2^n*((1+x)⁻¹)^n := by
+  have hx0 : 0<x := by linarith
+  have h1 : (x⁻¹)^2≤1 := by simpa only [one_pow] using pow_le_pow_left₀ (inv_nonneg.mpr hx0.le) (inv_le_one_of_one_le x hx) 2
+  calc
+    _ = (x⁻¹)^n*(x⁻¹)^2 := by rw [pow_add]
+    _ ≤ (x⁻¹)^n*1 := mul_le_mul_of_nonneg_left h1 (by positivity)
+    _ = (x⁻¹)^n := mul_one _
+    _ ≤ (2*(1+x)⁻¹)^n := pow_le_pow_left₀ (by positivity) (inv_le_twice_weight x hx) n
+    _ = _ := mul_pow _ _ _
+
+theorem bounded_momentum_weight (x L : ℝ) (hx : 0≤x) (h : x≤L) (n : ℕ) :
+    1≤(1+L)^n*((1+x)⁻¹)^n := by
+  have hp : 0<1+x := by linarith
+  have h' : 1≤(1+L)*(1+x)⁻¹ := by
+    rw [← div_eq_mul_inv]
+    exact (le_div_iff₀ hp).2 (by linarith)
+  rw [← mul_pow]
+  simpa only [one_pow] using pow_le_pow_left₀ (by norm_num : (0:ℝ)≤1) h' n
+
+theorem mode_amp_sub (A D : Dom → M4) (hA : Measurable A) (hD : Measurable D) (B E : ℝ)
+    (hB : 0≤B) (hE : 0≤E) (hb : ∀ z, ‖A z‖≤B) (he : ∀ z, ‖D z‖≤E)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C) (k : K) :
+    modeAmp (A-D) e χ i j q k=modeAmp A e χ i j q k-modeAmp D e χ i j q k := by
+  unfold modeAmp
+  rw [FHTN11.plain_pair_sub A D hA hD B E hB hE hb he,map_sub]
+
+theorem mode_amp_decompose (A D : Dom → M4) (hA : Measurable A) (hD : Measurable D) (B E : ℝ)
+    (hB : 0≤B) (hE : 0≤E) (hb : ∀ z, ‖A z‖≤B) (he : ∀ z, ‖D z‖≤E)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C) (k : K) :
+    modeAmp A e χ i j q k=modeAmp D e χ i j q k+modeAmp (A-D) e χ i j q k := by
+  rw [mode_amp_sub A D hA hD B E hB hE hb he]
+  ring
+
+-- Extend the high-momentum remainder estimate across the bounded
+-- momentum region, where the approximant was set to zero.
+theorem full_remainder_rectangle (A : Dom → M4) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ)
+    (hA : AllOrderCovariance A M r) (n : ℕ) (a b : ℝ) (hr : r∈Icc a b)
+    (i j : FHTNKernel.S) (Lmin : ℝ) :
+    ∃ L D : ℝ, 1≤L ∧ Lmin≤L ∧ 0≤D ∧ ∀ k : K, ∀ t∈Icc a b, ∀ s∈Icc a b,
+      ‖(A-approxDensity M n r a b L) ((t,s),k) i j‖≤D*((1+‖k‖)⁻¹)^n := by
+  obtain ⟨K₀,D,hK,hD,h⟩ := hA n a b hr i j
+  obtain ⟨K₁,hK₁,he⟩ := approx_density_exact_high M hM n a b r hr
+  let L := max K₀ (max K₁ Lmin)
+  have hL : 1≤L := hK.trans (le_max_left _ _)
+  have hL₁ : K₁≤L := (le_max_left _ _).trans (le_max_right _ _)
+  have hL₂ : Lmin≤L := (le_max_right _ _).trans (le_max_right _ _)
+  let H := ‖FHTN7Closure.entryCLM i j‖*B
+  have hH : 0≤H := by positivity
+  let E := D*2^n+H*(1+L)^n
+  have hE : 0≤E := by dsimp [E]; positivity
+  refine ⟨L,E,hL,hL₂,hE,?_⟩
+  intro k t ht s hs
+  by_cases hk : L<‖k‖
+  · change ‖(A ((t,s),k)-approxDensity M n r a b L ((t,s),k)) i j‖≤_
+    rw [he L hL₁ k hk t ht s hs]
+    calc
+      _ ≤ D*(‖k‖⁻¹)^(n+2) := h k ((le_max_left _ _).trans_lt hk) t ht s hs
+      _ ≤ D*(2^n*((1+‖k‖)⁻¹)^n) := mul_le_mul_of_nonneg_left (high_inverse_power_bound ‖k‖ (hL.trans hk.le) n) hD
+      _ = (D*2^n)*((1+‖k‖)⁻¹)^n := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_right (le_add_of_nonneg_right (by positivity : 0≤H*(1+L)^n)) (by positivity)
+  · change ‖(A ((t,s),k)-approxDensity M n r a b L ((t,s),k)) i j‖≤_
+    rw [approx_density_low M n r a b L t s k (le_of_not_gt hk),sub_zero]
+    have hentry : ‖A ((t,s),k) i j‖≤H :=
+      ((FHTN7Closure.entryCLM i j).le_opNorm (A ((t,s),k))).trans (mul_le_mul_of_nonneg_left (hb _) (norm_nonneg _))
+    calc
+      _ ≤ H := hentry
+      _ ≤ H*((1+L)^n*((1+‖k‖)⁻¹)^n) := by
+        exact (le_of_eq (mul_one H).symm).trans (mul_le_mul_of_nonneg_left (bounded_momentum_weight ‖k‖ L (norm_nonneg _) (le_of_not_gt hk) n) hH)
+      _ = (H*(1+L)^n)*((1+‖k‖)⁻¹)^n := by ring
+      _ ≤ _ := mul_le_mul_of_nonneg_right (le_add_of_nonneg_left (by positivity : 0≤D*2^n)) (by positivity)
+
+-- The full exact amplitude, not just its leading term, admits an
+-- integrable majorant on the intersection of the wrong temporal cone
+-- and a nondegenerate spatial cone.
+theorem exact_mode_wrong_majorant (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S)
+    (v : Bool) (c : ℝ) (hc : 0<c) (a : Fin 3) (d : ℝ) (hd : 0<d) (m N : ℕ) :
+    ∃ F : ℝ, 0≤F ∧ ∀ q∈FHTN20G.wrongCone e v c ∩ spatialCone e a d, ∀ k : K,
+      ‖q‖^m*‖modeAmp A e χ i j q k‖≤F*((1+‖k‖)⁻¹)^N := by
+  obtain ⟨s,t,hr,htime⟩ := time_rectangle_exists e χ r
+  let n := m+N
+  obtain ⟨L,D,hL,hLmin,hD,hrest⟩ := full_remainder_rectangle A B hB hb M hM r hA n s t hr i j 1
+  let A₀ := approxDensity M n r s t L
+  have hA₀ : Measurable A₀ := approx_density_measurable M hM n r s t L
+  obtain ⟨E,hE,he⟩ := approx_density_bounded M hM n r s t L hL
+  have hdiff : ∀ z, ‖(A-A₀) z‖≤B+E := fun z => (norm_sub_le _ _).trans (add_le_add (hb z) (he z))
+  obtain ⟨R,hR,hr'⟩ := mode_amp_remainder_majorant (A-A₀) (hAm.sub hA₀) (B+E) (add_nonneg hB hE) hdiff
+    e χ i j a d hd m N D hD (fun k p hp => hrest k p.1.1 (htime p hp).1 p.2.1 (htime p hp).2)
+  obtain ⟨S,hS,hs⟩ := FHTN20G.high_mode_majorant M hM n r e χ i j 1 L c hc (by norm_num) (by simpa using hL) v m N
+  let H := ‖((chartFactor e : ℝ):ℂ)‖
+  refine ⟨H*S+R,by positivity,?_⟩
+  intro q hq k
+  have hs' : ‖q‖^m*‖modeAmp A₀ e χ i j q k‖≤(H*S)*((1+‖k‖)⁻¹)^N := by
+    dsimp only [A₀]
+    rw [approx_mode_exact M hM n r s t L hL e χ htime i j q k,norm_mul]
+    calc
+      _ = H*(‖q‖^m*‖FHTN20G.highMode M n r e χ i j L q k‖) := by dsimp [H]; ring
+      _ ≤ H*(S*((1+‖k‖)⁻¹)^N) := mul_le_mul_of_nonneg_left (hs q hq.1 k) (norm_nonneg _)
+      _ = _ := by ring
+  rw [mode_amp_decompose A A₀ hAm hA₀ B E hB hE hb he]
+  calc
+    _ ≤ ‖q‖^m*(‖modeAmp A₀ e χ i j q k‖+‖modeAmp (A-A₀) e χ i j q k‖) := mul_le_mul_of_nonneg_left (norm_add_le _ _) (by positivity)
+    _ = ‖q‖^m*‖modeAmp A₀ e χ i j q k‖+‖q‖^m*‖modeAmp (A-A₀) e χ i j q k‖ := by ring
+    _ ≤ (H*S)*((1+‖k‖)⁻¹)^N+R*((1+‖k‖)⁻¹)^N := add_le_add hs' (hr' q hq.2 k)
+    _ = _ := by ring
+
+theorem exact_mode_integrable (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C) :
+    Integrable (modeAmp A e χ i j q) volume :=
+  (FHTN7Closure.entryCLM i j).integrable_comp (plainPair_integrable A hA B hB hb (pullTest e (localizedTest χ q)))
+
+theorem continuum_exact_wrong_rapid (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S)
+    (v : Bool) (c : ℝ) (hc : 0<c) (a : Fin 3) (d : ℝ) (hd : 0<d) :
+    RapidOn (FHTN20G.wrongCone e v c ∩ spatialCone e a d) (fun q => ∫ k : K, modeAmp A e χ i j q k) := by
+  apply FHTN20G.integrated_majorant volume _ _ _ FHTN12H.continuum_inverse_power_integrable
+    (fun q _ => exact_mode_integrable A hAm B hB hb e χ i j q)
+  intro m
+  exact exact_mode_wrong_majorant A hAm B hB hb M hM r hA e χ i j v c hc a d hd m FHTN4Position.power
+
+theorem torus_exact_wrong_rapid (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S)
+    (v : Bool) (c : ℝ) (hc : 0<c) (a : Fin 3) (d : ℝ) (hd : 0<d)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    RapidOn (FHTN20G.wrongCone e v c ∩ spatialCone e a d) (fun q => ∑' k : FHTNTorusLattice.Mode,
+      modeAmp A e χ i j q (FHTNTorusSmooth.sampleVector θ l k)) := by
+  apply FHTN20G.summed_majorant _ _ _ (FHTNTorusLattice.lattice_inverse_five θ hθ l hl)
+  intro m
+  obtain ⟨F,hF,h⟩ := exact_mode_wrong_majorant A hAm B hB hb M hM r hA e χ i j v c hc a d hd m 5
+  refine ⟨F,hF,?_⟩
+  intro q hq k
+  simpa only [FHTNTorusSmooth.sampleVector_norm θ l hl k] using h q hq (FHTNTorusSmooth.sampleVector θ l k)
+
+-- Return from the mode integral to the exact tempered distribution.
+theorem continuum_amplitude_exact (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C) :
+    amplitude (coordinateEntry e (FHTN4Position.position A hA B hb) i j) χ q =
+      ((2*Real.pi : ℂ)⁻¹^3)*∫ k : K, modeAmp A e χ i j q k := by
+  let f := pullTest e (localizedTest χ q)
+  have hi := plainPair_integrable A hA B hB hb f
+  rw [amplitude,coordinate_entry_apply,position_plain A hA B hB hb]
+  change ((2*Real.pi : ℂ)⁻¹^3)*FHTN7Closure.entryCLM i j (∫ k : K, plainPair A f k) = _
+  rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi]
+  rfl
+
+local instance : MeasurableSpace FHTNTorusLattice.Mode := ⊤
+local instance : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
+
+theorem torus_amplitude_exact (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (q : C)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    amplitude (coordinateEntry e (FHTN11.distribution θ hθ l hl A hA B hb) i j) χ q =
+      ((l⁻¹^3 : ℝ):ℂ)*∑' k : FHTNTorusLattice.Mode, modeAmp A e χ i j q (FHTNTorusSmooth.sampleVector θ l k) := by
+  let f := pullTest e (localizedTest χ q)
+  have hi := FHTN11.sampled_pair_integrable θ hθ l hl A hA B hB hb f
+  rw [amplitude,coordinate_entry_apply,FHTN11.distribution_plain θ hθ l hl A hA B hB hb]
+  change ((l⁻¹^3 : ℝ):ℂ)*FHTN7Closure.entryCLM i j (∫ k : FHTNTorusLattice.Mode, plainPair A f (FHTNTorusSmooth.sampleVector θ l k) ∂Measure.count) = _
+  rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi,integral_countable ((FHTN7Closure.entryCLM i j).integrable_comp hi)]
+  apply congrArg (fun z : ℂ => ((l⁻¹^3 : ℝ):ℂ)*z)
+  apply tsum_congr
+  intro k
+  have hh : (Measure.count : Measure FHTNTorusLattice.Mode).real {k}=1 := by simp [measureReal_def]
+  rw [hh,one_smul]
+  rfl
+
+theorem continuum_distribution_wrong_rapid (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (v : Bool) (c : ℝ) (hc : 0<c)
+    (a : Fin 3) (d : ℝ) (hd : 0<d) :
+    RapidOn (FHTN20G.wrongCone e v c ∩ spatialCone e a d)
+      (amplitude (coordinateEntry e (FHTN4Position.position A hAm B hb) i j) χ) := by
+  have h := FHTN4Microlocal.rapid_smul ((2*Real.pi : ℂ)⁻¹^3) _ _
+    (continuum_exact_wrong_rapid A hAm B hB hb M hM r hA e χ i j v c hc a d hd)
+  have he : amplitude (coordinateEntry e (FHTN4Position.position A hAm B hb) i j) χ = _ :=
+    funext (continuum_amplitude_exact A hAm B hB hb e χ i j)
+  rw [he]
+  exact h
+
+theorem torus_distribution_wrong_rapid (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : FHTNKernel.S) (v : Bool) (c : ℝ) (hc : 0<c)
+    (a : Fin 3) (d : ℝ) (hd : 0<d) (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    RapidOn (FHTN20G.wrongCone e v c ∩ spatialCone e a d)
+      (amplitude (coordinateEntry e (FHTN11.distribution θ hθ l hl A hAm B hb) i j) χ) := by
+  have h := FHTN4Microlocal.rapid_smul ((l⁻¹^3 : ℝ):ℂ) _ _
+    (torus_exact_wrong_rapid A hAm B hB hb M hM r hA e χ i j v c hc a d hd θ hθ l hl)
+  have he : amplitude (coordinateEntry e (FHTN11.distribution θ hθ l hl A hAm B hb) i j) χ =
+      fun q => ((l⁻¹^3 : ℝ):ℂ)*∑' k : FHTNTorusLattice.Mode, modeAmp A e χ i j q (FHTNTorusSmooth.sampleVector θ l k) :=
+    funext (fun q => torus_amplitude_exact A hAm B hB hb e χ i j q θ hθ l hl)
+  rw [he]
+  exact h
+
+-- The simultaneous temporal/spatial cone is open and homogeneous.
+theorem wrong_spatial_open_cone (e : P ≃L[ℝ] C) (v : Bool) (c : ℝ) (a : Fin 3) (d : ℝ) :
+    IsOpenCone (FHTN20G.wrongCone e v c ∩ spatialCone e a d) := by
+  refine ⟨(FHTN20G.wrong_cone_open e v c).inter (spatial_cone_open e a d),?_⟩
+  intro q hq r hr
+  exact ⟨FHTN20G.wrong_cone_scale e v c q hq.1 r hr,spatial_cone_scale e a d q hq.2 r hr⟩
+
+theorem nonphysical_characteristic_cone (e : P ≃L[ℝ] C) (q : C)
+    (h : FHTN20C.SignedCharacteristic e q) (hn : q∉FHTN12D.shellCone e) :
+    ∃ (v : Bool) (c : ℝ) (a : Fin 3) (d : ℝ), 0<c ∧ 0<d ∧
+      q∈FHTN20G.wrongCone e v c ∩ spatialCone e a d := by
+  obtain ⟨v,c,hc,hv⟩ := FHTN20G.wrong_characteristic_covered e q h hn
+  obtain ⟨a,d,hd,ha⟩ := characteristic_spatial_cone e q h
+  exact ⟨v,c,a,d,hc,hd,hv,ha⟩
+
+theorem continuum_nonphysical_regular (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) (x q : C)
+    (h : FHTN20C.SignedCharacteristic e q) (hn : q∉FHTN12D.shellCone e) :
+    RegularAt (coordinateEntry e (FHTN4Position.position A hAm B hb) i j) x q := by
+  obtain ⟨v,c,a,d,hc,hd,hq⟩ := nonphysical_characteristic_cone e q h hn
+  obtain ⟨χ,hχ⟩ := FHTN12D.cutoff_exists x
+  exact ⟨χ,hχ,_,wrong_spatial_open_cone e v c a d,hq,
+    continuum_distribution_wrong_rapid A hAm B hB hb M hM r hA e χ i j v c hc a d hd⟩
+
+theorem torus_nonphysical_regular (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C) (i j : FHTNKernel.S) (x q : C)
+    (h : FHTN20C.SignedCharacteristic e q) (hn : q∉FHTN12D.shellCone e)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    RegularAt (coordinateEntry e (FHTN11.distribution θ hθ l hl A hAm B hb) i j) x q := by
+  obtain ⟨v,c,a,d,hc,hd,hq⟩ := nonphysical_characteristic_cone e q h hn
+  obtain ⟨χ,hχ⟩ := FHTN12D.cutoff_exists x
+  exact ⟨χ,hχ,_,wrong_spatial_open_cone e v c a d,hq,
+    torus_distribution_wrong_rapid A hAm B hB hb M hM r hA e χ i j v c hc a d hd θ hθ l hl⟩
+
+theorem continuum_shell_support (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C)
+    (hs : ∀ p∈matrixWavefront e (FHTN4Position.position A hAm B hb), FHTN20C.SignedCharacteristic e p.2) :
+    FHTN20A.ShellSupport e (FHTN4Position.position A hAm B hb) := by
+  intro p hp
+  by_contra hn
+  have hc := hs p hp
+  obtain ⟨i,j,hij⟩ := hp
+  exact hij.2 (continuum_nonphysical_regular A hAm B hB hb M hM r hA e i j p.1 p.2 hc hn)
+
+theorem torus_shell_support (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B)
+    (hb : ∀ z, ‖A z‖≤B) (M : ℝ → ℝ) (hM : Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
+    (e : P ≃L[ℝ] C) (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (hs : ∀ p∈matrixWavefront e (FHTN11.distribution θ hθ l hl A hAm B hb), FHTN20C.SignedCharacteristic e p.2) :
+    FHTN20A.ShellSupport e (FHTN11.distribution θ hθ l hl A hAm B hb) := by
+  intro p hp
+  by_contra hn
+  have hc := hs p hp
+  obtain ⟨i,j,hij⟩ := hp
+  exact hij.2 (torus_nonphysical_regular A hAm B hB hb M hM r hA e i j p.1 p.2 hc hn θ hθ l hl)
+
+-- All assumptions of the preceding analytical lemmas are now supplied
+-- by previously verified theorems about the actual auxiliary and reference
+-- distributions. No shell support hypothesis remains for these states.
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 4096 in
+theorem continuum_auxiliary_shell_support {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C) :
+    FHTN20A.ShellSupport e (FHTN12G.auxiliaryContinuum G) := by
+  exact continuum_shell_support (FHTN12E.auxiliaryDensity G) (FHTN12E.auxiliary_density_measurable G) 1 (by norm_num)
+    (FHTN12E.auxiliary_density_bound G) (FHTLReference.auxMass M τ) (FHTLReference.aux_smooth M τ hM) (-τ)
+    (auxiliary_all_order_covariance G hM hτ) e (FHTN20C.continuum_auxiliary_signed_characteristic G hM hT hp e)
+
+theorem continuum_reference_shell_support {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (e : P ≃L[ℝ] C) :
+    FHTN20A.ShellSupport e (FHTN4Position.referencePosition G) := by
+  exact continuum_shell_support (FHTN3JointMomentum.referenceDensity G) (FHTN3JointMomentum.reference_measurable_joint G) 1 (by norm_num)
+    (FHTN3JointMomentum.reference_bound_joint G) M hM 0 (reference_all_order_covariance G hM) e
+    (FHTN20C.continuum_reference_signed_characteristic G hM hT hp e)
+
+set_option maxHeartbeats 0 in
+set_option maxRecDepth 4096 in
+theorem torus_auxiliary_shell_support {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    FHTN20A.ShellSupport e (FHTN12E.auxiliaryDistribution G θ hθ l hl) := by
+  exact torus_shell_support (FHTN12E.auxiliaryDensity G) (FHTN12E.auxiliary_density_measurable G) 1 (by norm_num)
+    (FHTN12E.auxiliary_density_bound G) (FHTLReference.auxMass M τ) (FHTLReference.aux_smooth M τ hM) (-τ)
+    (auxiliary_all_order_covariance G hM hτ) e θ hθ l hl (FHTN20C.torus_auxiliary_signed_characteristic G hM hT hp θ hθ l hl e)
+
+theorem torus_reference_shell_support {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (e : P ≃L[ℝ] C)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    FHTN20A.ShellSupport e (FHTN11.reference θ hθ l hl G) := by
+  exact torus_shell_support (FHTN3JointMomentum.referenceDensity G) (FHTN3JointMomentum.reference_measurable_joint G) 1 (by norm_num)
+    (FHTN3JointMomentum.reference_bound_joint G) M hM 0 (reference_all_order_covariance G hM) e θ hθ l hl
+    (FHTN20C.torus_reference_signed_characteristic G hM hT hp θ hθ l hl e)
+
+theorem continuum_chosen_shell_support {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (e : P ≃L[ℝ] C) :
+    FHTN20A.ShellSupport e (FHTN4Position.chosenPosition G) := by
+  intro p hp'
+  apply continuum_reference_shell_support G hM hT hp e p
+  rw [FHTN13A.continuum_matrix_wavefront_transfer G e hM hT hp] at hp'
+  exact hp'
+
+theorem torus_chosen_shell_support {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (e : P ≃L[ℝ] C)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (hR : FHTNTorusCriterion.RapidSample G θ l) :
+    FHTN20A.ShellSupport e (FHTN11.chosen θ hθ l hl G) := by
+  intro p hp'
+  apply torus_reference_shell_support G hM hT hp e θ hθ l hl p
+  rw [FHTN12A.actual_matrix_wavefront_transfer G θ hθ l hl e hR hM hT hp] at hp'
+  exact hp'
+
+end FHTN20J
+
+/-! N20K. Reduction with the positive-energy support supplied by N20J.
+The transport hypotheses are deliberately retained: they are not consequences
+of the mode value estimates proved above. -/
+namespace FHTN20K
+open FHTLSeries FHTLCompletion FHTN12A FHTN13E FHTN13F FHTN20A FHTN20J
+local notation "P" => FHTN7.PSpace
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 60000000
+
+theorem continuum_auxiliary_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (ht : ShellTransport e (FHTN12G.auxiliaryContinuum G)) :
+    matrixWavefront e (FHTN12G.auxiliaryContinuum G) = geometricRelation e :=
+  continuum_auxiliary_of_transport G hτ e (continuum_auxiliary_shell_support G hM hT hp hτ e) ht
+
+theorem torus_auxiliary_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (ht : ShellTransport e (FHTN12E.auxiliaryDistribution G θ hθ l hl)) :
+    matrixWavefront e (FHTN12E.auxiliaryDistribution G θ hθ l hl) = torusGeometricRelation l e :=
+  torus_auxiliary_of_transport G hτ θ hθ l hl e (torus_auxiliary_shell_support G hM hT hp hτ e θ hθ l hl) ht
+
+theorem continuum_reference_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (ha : ShellTransport e (FHTN12G.auxiliaryContinuum G))
+    (hr : ShellTransport e (FHTN4Position.referencePosition G)) :
+    matrixWavefront e (FHTN4Position.referencePosition G) = geometricRelation e :=
+  continuum_reference_of_transport G hτ e (continuum_auxiliary_transport_only G hM hT hp hτ e ha)
+    (continuum_reference_shell_support G hM hT hp e) hr
+
+theorem torus_reference_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (ha : ShellTransport e (FHTN12E.auxiliaryDistribution G θ hθ l hl))
+    (hr : ShellTransport e (FHTN11.reference θ hθ l hl G)) :
+    matrixWavefront e (FHTN11.reference θ hθ l hl G) = torusGeometricRelation l e :=
+  torus_reference_of_transport G hτ θ hθ l hl e
+    (torus_auxiliary_transport_only G hM hT hp hτ e θ hθ l hl ha)
+    (torus_reference_shell_support G hM hT hp e θ hθ l hl) hr
+
+theorem continuum_floquet_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (ha : ShellTransport e (FHTN12G.auxiliaryContinuum G))
+    (hr : ShellTransport e (FHTN4Position.referencePosition G)) :
+    matrixWavefront e (FHTN4Position.chosenPosition G) = geometricRelation e :=
+  continuum_floquet_of_transport G hM hT hp hτ e (continuum_auxiliary_shell_support G hM hT hp hτ e) ha
+    (continuum_reference_shell_support G hM hT hp e) hr
+
+theorem torus_floquet_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
+    (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (hR : FHTNTorusCriterion.RapidSample G θ l)
+    (ha : ShellTransport e (FHTN12E.auxiliaryDistribution G θ hθ l hl))
+    (hr : ShellTransport e (FHTN11.reference θ hθ l hl G)) :
+    matrixWavefront e (FHTN11.chosen θ hθ l hl G) = torusGeometricRelation l e :=
+  torus_floquet_of_transport G hM hT hp hτ θ hθ l hl e hR
+    (torus_auxiliary_shell_support G hM hT hp hτ e θ hθ l hl) ha
+    (torus_reference_shell_support G hM hT hp e θ hθ l hl) hr
+
+end FHTN20K
+
+#print axioms FHTN20H.cutoff_l1_integrable
+#print axioms FHTN20H.cutoff_l1_nonneg
+#print axioms FHTN20H.plain_pair_smul_test
+#print axioms FHTN20H.mode_amp_integral
+#print axioms FHTN20H.mode_amp_local_bound
+#print axioms FHTN20H.shell_spatial_coeff
+#print axioms FHTN20H.mode_amp_spatial_step
+#print axioms FHTN20H.cutoff_iter_support
+#print axioms FHTN20H.mode_amp_spatial_iterate
+#print axioms FHTN20H.mode_amp_spatial_weighted
+#print axioms FHTN20H.spatial_cone_open
+#print axioms FHTN20H.spatial_cone_scale
+#print axioms FHTN20H.spatial_cone_is_open_cone
+#print axioms FHTN20H.characteristic_spatial_cone
+#print axioms FHTN20H.pc_abs_le_norm
+#print axioms FHTN20H.spatial_shell_read
+#print axioms FHTN20H.spatial_mismatch_split
+#print axioms FHTN20H.radial_weight_absorb
+#print axioms FHTN20H.inverse_weight_mono
+#print axioms FHTN20H.mode_amp_remainder_majorant
+#print axioms FHTN20I.time_rectangle_exists
+#print axioms FHTN20I.time_rectangle_derivative
+#print axioms FHTN20I.inverse_mem_interval
+#print axioms FHTN20I.global_symbol_continuous
+#print axioms FHTN20I.global_symbol_rectangle_bound
+#print axioms FHTN20I.raw_approx_entry
+#print axioms FHTN20I.raw_approx_entry_measurable
+#print axioms FHTN20I.raw_approx_measurable
+#print axioms FHTN20I.high_rectangle_measurable
+#print axioms FHTN20I.approx_density_measurable
+#print axioms FHTN20I.approx_density_high
+#print axioms FHTN20I.approx_density_low
+#print axioms FHTN20I.approx_density_bounded
+#print axioms FHTN20I.approx_density_exact_high
+#print axioms FHTN20I.positive_phase_exp
+#print axioms FHTN20I.positive_carrier_phase
+#print axioms FHTN20I.localized_carrier_shift
+#print axioms FHTN20I.chart_integrand_integrable
+#print axioms FHTN20I.chart_integrand_measurable
+#print axioms FHTN20I.chart_integrand_fourier
+#print axioms FHTN20I.chart_integrand_pointwise
+#print axioms FHTN20I.approx_mode_high_exact
+#print axioms FHTN20I.approx_mode_low_zero
+#print axioms FHTN20I.approx_mode_exact
+#print axioms FHTN20J.auxiliary_all_order_covariance
+#print axioms FHTN20J.reference_all_order_covariance
+#print axioms FHTN20J.inv_le_one_of_one_le
+#print axioms FHTN20J.inv_le_twice_weight
+#print axioms FHTN20J.high_inverse_power_bound
+#print axioms FHTN20J.bounded_momentum_weight
+#print axioms FHTN20J.mode_amp_sub
+#print axioms FHTN20J.mode_amp_decompose
+#print axioms FHTN20J.full_remainder_rectangle
+#print axioms FHTN20J.exact_mode_wrong_majorant
+#print axioms FHTN20J.exact_mode_integrable
+#print axioms FHTN20J.continuum_exact_wrong_rapid
+#print axioms FHTN20J.torus_exact_wrong_rapid
+#print axioms FHTN20J.continuum_amplitude_exact
+#print axioms FHTN20J.torus_amplitude_exact
+#print axioms FHTN20J.continuum_distribution_wrong_rapid
+#print axioms FHTN20J.torus_distribution_wrong_rapid
+#print axioms FHTN20J.wrong_spatial_open_cone
+#print axioms FHTN20J.nonphysical_characteristic_cone
+#print axioms FHTN20J.continuum_nonphysical_regular
+#print axioms FHTN20J.torus_nonphysical_regular
+#print axioms FHTN20J.continuum_shell_support
+#print axioms FHTN20J.torus_shell_support
+#print axioms FHTN20J.continuum_auxiliary_shell_support
+#print axioms FHTN20J.continuum_reference_shell_support
+#print axioms FHTN20J.torus_auxiliary_shell_support
+#print axioms FHTN20J.torus_reference_shell_support
+#print axioms FHTN20J.continuum_chosen_shell_support
+#print axioms FHTN20J.torus_chosen_shell_support
+#print axioms FHTN20K.continuum_auxiliary_transport_only
+#print axioms FHTN20K.torus_auxiliary_transport_only
+#print axioms FHTN20K.continuum_reference_transport_only
+#print axioms FHTN20K.torus_reference_transport_only
+#print axioms FHTN20K.continuum_floquet_transport_only
+#print axioms FHTN20K.torus_floquet_transport_only
