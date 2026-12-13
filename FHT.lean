@@ -39212,7 +39212,7 @@ theorem mixed_decay (c x y a B D : ℝ) (hc : 0<c) (hx : 0≤x) (hy : 0≤y)
   let u := max 1 (c*x+y)
   have hu : 0≤u := zero_le_one.trans (le_max_left _ _)
   have hcxy : c*x≤u := (le_add_of_nonneg_right hy).trans (le_max_right _ _)
-  have hx' : x≤max 1 c⁻¹*u := by
+  have hx' : x≤ max 1 c⁻¹*u := by
     have hh : x≤u/c := (le_div_iff₀ hc).2 (by simpa only [mul_comm] using hcxy)
     calc
       x ≤ u/c := hh
@@ -39334,7 +39334,7 @@ theorem torus_high_wrong_rapid (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
     (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
     RapidOn (wrongCone e b c) (fun q => ∑' k : FHTNTorusLattice.Mode,
       highMode M n r e χ i j L q (FHTNTorusSmooth.sampleVector θ l k)) := by
-  apply summed_majorant _ _ _ (FHTNTorusLattice.lattice_inverse_five θ hθ l hl)
+  apply summed_majorant _ _ _ (FHTNTorusFourier.lattice_inverse_five θ hθ l hl)
   intro m
   obtain ⟨B,hB,h⟩ := high_mode_majorant M hM n r e χ i j ε L c hc hε hL b m 5
   refine ⟨B,hB,?_⟩
@@ -39384,6 +39384,7 @@ theorem wrong_characteristic_covered (e : P ≃L[ℝ] C) (q : C)
 
 -- Joint measurability of the actual reconstructed symbol follows from
 -- the verified smooth chart and the measurable angular coefficients.
+set_option maxHeartbeats 0 in
 theorem radial_shifted_fourier_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
     (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
     (i j : Fin 2) (q : C) : Measurable (fun k : K =>
@@ -39396,6 +39397,7 @@ theorem radial_shifted_fourier_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smo
     (FHTN20F.chart_symbol_smooth M hM n r e χ i j).continuous.measurable.comp ((hz.comp measurable_fst).prodMk measurable_snd)
   have hP : Measurable (fun x : K×C => FHTN3Wavefront.oscillation (p x.1) x.2) :=
     FHTN19K.phase_continuous_joint.measurable.comp ((hp.comp measurable_fst).prodMk measurable_snd)
+  change Measurable (fun k : K => ∫ x : C, FHTN20F.chartSymbol M n r e χ i j (z k,x) * FHTN3Wavefront.oscillation (p k) x)
   exact (hA.mul hP).stronglyMeasurable.integral_prod_right'.measurable
 
 theorem physical_shifted_fourier_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
@@ -39414,7 +39416,7 @@ theorem high_mode_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
     (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : FHTN3Wavefront.Cutoff C)
     (i j : FHTNKernel.S) (L : ℝ) (q : C) : Measurable (highMode M n r e χ i j L q) := by
   unfold highMode
-  exact (measurableSet_lt measurable_const continuous_norm.measurable).ite
+  exact Measurable.ite (measurableSet_lt measurable_const continuous_norm.measurable)
     (physical_shifted_fourier_measurable M hM n r e χ i j q) measurable_const
 
 theorem continuum_high_wrong_integrable (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
@@ -39442,8 +39444,8 @@ theorem remainder_power_split (x y z a B D : ℝ) (hx : 0≤x) (hy : 0≤y) (hz 
     (h2 : z^m*a≤D*((1+z)⁻¹)^N) :
     x^m*a≤2^m*(B+D)*((1+z)⁻¹)^N := by
   have hh : x≤2*max y z := by
-    have hY : y≤max y z := le_max_left _ _
-    have hZ : z≤max y z := le_max_right _ _
+    have hY : y≤ max y z := le_max_left _ _
+    have hZ : z≤ max y z := le_max_right _ _
     linarith
   have hmax : (max y z)^m*a≤(B+D)*((1+z)⁻¹)^N := by
     by_cases h : y≤z
@@ -39529,7 +39531,7 @@ theorem plain_pair_smul_test (A : Dom → M4) (f : FHTN7.TestSpace) (c : ℂ) (k
   unfold plainPair
   rw [← integral_smul]
   apply integral_congr_ae
-  exact Eventually.of_forall fun p => by simp only [SchwartzMap.smul_apply,smul_eq_mul,mul_smul]
+  exact Eventually.of_forall fun p => by simp only [smul_apply,smul_eq_mul,mul_smul]
 
 theorem mode_amp_integral (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B)
     (hb : ∀ z, ‖A z‖≤B) (e : P ≃L[ℝ] C) (χ : Cutoff C)
@@ -39542,7 +39544,10 @@ theorem mode_amp_integral (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0
   rw [← (FHTN7Closure.entryCLM i j).integral_comp_comm hi]
   apply integral_congr_ae
   exact Eventually.of_forall fun p => by
-    rw [map_smul,smul_eq_mul,pull_test_apply,localized_test_apply,FHTN7Closure.entryCLM_apply]
+    change FHTN7Closure.entryCLM i j (f p • plainMode A p k) = _
+    rw [FHTN7Closure.entryCLM_apply, Matrix.smul_apply, smul_eq_mul]
+    change f p * (plainMode A p k) i j = _
+    rw [pull_test_apply, localized_test_apply]
     rfl
 
 -- Local value bound: the covariance need not have small derivatives.
@@ -39565,8 +39570,9 @@ theorem mode_amp_local_bound (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB 
       intro p
       have hg : ‖g p‖ = ‖χ.value (e p)‖*‖A ((p.1.1,p.2.1),k) i j‖ := by
         dsimp only [g,f]
-        rw [map_smul,smul_eq_mul,pull_test_apply,localized_test_apply,FHTN7Closure.entryCLM_apply]
+        rw [FHTN7Closure.entryCLM_apply, Matrix.smul_apply, smul_eq_mul, pull_test_apply, localized_test_apply]
         simp only [plainMode,Matrix.smul_apply,smul_eq_mul,norm_mul,FHTN19K.phase_norm,FHTN4Position.phase_unit,mul_one,one_mul]
+      change ‖g p‖ ≤ w * ‖χ.value (e p)‖
       rw [hg,mul_comm w]
       by_cases h : e p∈tsupport χ.value
       · exact mul_le_mul_of_nonneg_left (hlocal p h) (norm_nonneg _)
@@ -39663,7 +39669,7 @@ theorem characteristic_spatial_cone (e : P ≃L[ℝ] C) (q : C) (h : FHTN20C.Sig
   have hk := h.2.1
   have he : ∃ a : Fin 3, FHTNSpacetime.pc a (FHTN12D.momentumRead e q)≠0 := by
     by_contra hn
-    push_neg at hn
+    push Not at hn
     apply hk
     ext a
     exact hn a
@@ -39684,7 +39690,16 @@ theorem characteristic_spatial_cone (e : P ≃L[ℝ] C) (q : C) (h : FHTN20C.Sig
 theorem pc_abs_le_norm (k : K) (a : Fin 3) : |FHTNSpacetime.pc a k|≤‖k‖ := by
   have h := FHTN13D.spatial_energy_sq k
   unfold FHTN13D.spatialEnergySq at h
-  fin_cases a <;> nlinarith [sq_nonneg (FHTNSpacetime.pc 0 k),sq_nonneg (FHTNSpacetime.pc 1 k),sq_nonneg (FHTNSpacetime.pc 2 k),sq_abs (FHTNSpacetime.pc 0 k),sq_abs (FHTNSpacetime.pc 1 k),sq_abs (FHTNSpacetime.pc 2 k),abs_nonneg (FHTNSpacetime.pc 0 k),abs_nonneg (FHTNSpacetime.pc 1 k),abs_nonneg (FHTNSpacetime.pc 2 k),norm_nonneg k]
+  have h0 : |FHTNSpacetime.pc 0 k| ≤ ‖k‖ := by
+    nlinarith [sq_nonneg (FHTNSpacetime.pc 1 k), sq_nonneg (FHTNSpacetime.pc 2 k), sq_abs (FHTNSpacetime.pc 0 k), abs_nonneg (FHTNSpacetime.pc 0 k), norm_nonneg k]
+  have h1 : |FHTNSpacetime.pc 1 k| ≤ ‖k‖ := by
+    nlinarith [sq_nonneg (FHTNSpacetime.pc 0 k), sq_nonneg (FHTNSpacetime.pc 2 k), sq_abs (FHTNSpacetime.pc 1 k), abs_nonneg (FHTNSpacetime.pc 1 k), norm_nonneg k]
+  have h2 : |FHTNSpacetime.pc 2 k| ≤ ‖k‖ := by
+    nlinarith [sq_nonneg (FHTNSpacetime.pc 0 k), sq_nonneg (FHTNSpacetime.pc 1 k), sq_abs (FHTNSpacetime.pc 2 k), abs_nonneg (FHTNSpacetime.pc 2 k), norm_nonneg k]
+  fin_cases a
+  · exact h0
+  · exact h1
+  · exact h2
 
 theorem spatial_shell_read (e : P ≃L[ℝ] C) (a : Fin 3) (k : K) :
     FHTN20C.read e (FHTN4Position.direction a) (FHTN12C.shellVector e k) = -FHTNSpacetime.pc a k := by
@@ -39695,7 +39710,7 @@ theorem spatial_mismatch_split (e : P ≃L[ℝ] C) (a : Fin 3) (d : ℝ) (q : C)
     (hq : q∈spatialCone e a d) :
     d*‖q‖≤‖coeff (e (FHTN4Position.direction a)) (q-FHTN12C.shellVector e k)‖+‖k‖ := by
   rw [FHTN20G.directional_norm,FHTN20G.read_sub,spatial_shell_read]
-  change d*‖q‖<|FHTN20C.read e (FHTN4Position.direction a) q| at hq
+  change d*‖q‖< |FHTN20C.read e (FHTN4Position.direction a) q| at hq
   let x := FHTN20C.read e (FHTN4Position.direction a) q
   let y := FHTNSpacetime.pc a k
   change d*‖q‖≤|x- -y|+‖k‖
@@ -39888,20 +39903,25 @@ theorem high_rectangle_measurable (a b L : ℝ) : MeasurableSet (highRectangle a
     ((isClosed_Icc.measurableSet.preimage measurable_fst.fst).inter (isClosed_Icc.measurableSet.preimage measurable_fst.snd))
 
 def approxDensity (M : ℝ → ℝ) (n : ℕ) (r a b L : ℝ) : Dom → M4 :=
-  fun z => if z∈highRectangle a b L then rawApprox M n r z else 0
+  by
+    classical
+    exact fun z => if z∈highRectangle a b L then rawApprox M n r z else 0
 
 theorem approx_density_measurable (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b L : ℝ) :
-    Measurable (approxDensity M n r a b L) :=
-  (high_rectangle_measurable a b L).ite (raw_approx_measurable M hM n r) measurable_const
+    Measurable (approxDensity M n r a b L) := by
+  classical
+  exact Measurable.ite (high_rectangle_measurable a b L) (raw_approx_measurable M hM n r) measurable_const
 
 theorem approx_density_high (M : ℝ → ℝ) (n : ℕ) (r a b L t s : ℝ) (k : K)
     (ht : t∈Icc a b) (hs : s∈Icc a b) (hk : L<‖k‖) :
     approxDensity M n r a b L ((t,s),k)=rawApprox M n r ((t,s),k) := by
-  rw [approxDensity,if_pos (show ((t,s),k)∈highRectangle a b L from ⟨hk,ht,hs⟩)]
+  classical
+  rw [approxDensity,ite_eq_left (show ((t,s),k)∈highRectangle a b L from ⟨hk,ht,hs⟩)]
 
 theorem approx_density_low (M : ℝ → ℝ) (n : ℕ) (r a b L t s : ℝ) (k : K)
     (hk : ‖k‖≤L) : approxDensity M n r a b L ((t,s),k)=0 := by
-  rw [approxDensity,if_neg (show ((t,s),k)∉highRectangle a b L from fun h => (not_lt_of_ge hk) h.1)]
+  classical
+  rw [approxDensity,ite_eq_right (show ((t,s),k)∉highRectangle a b L from fun h => (not_lt_of_ge hk) h.1)]
 
 theorem approx_density_bounded (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b L : ℝ) (hL : 1≤L) :
     ∃ B : ℝ, 0≤B ∧ ∀ z : Dom, ‖approxDensity M n r a b L z‖≤B := by
@@ -39909,7 +39929,7 @@ theorem approx_density_bounded (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a 
   obtain ⟨D,hD,hd⟩ := global_symbol_rectangle_bound M hM n r a b
   choose H hH hh using fun i j : FHTNKernel.S => physical_entry_uniform i j
   let B := ∑ i : FHTNKernel.S, ∑ j : FHTNKernel.S, (H i j*D)*‖FHTNTorusCriterion.unit4 i j‖
-  have hB : 0≤B := Finset.sum_nonneg (fun i _ => Finset.sum_nonneg (fun j _ => by positivity))
+  have hB : 0≤B := Finset.sum_nonneg (fun i _ => Finset.sum_nonneg (fun j _ => mul_nonneg (mul_nonneg (hH i j) hD) (norm_nonneg _)))
   refine ⟨B,hB,?_⟩
   intro z
   unfold approxDensity
@@ -40039,6 +40059,7 @@ theorem approx_mode_high_exact (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a 
     _ = ∫ p : P, chartIntegrand M n r e χ i j k q (e p) := by
       apply integral_congr_ae
       exact Eventually.of_forall fun p => by
+        change (χ.value (e p)*oscillation q (e p))*(FHTN4Position.phase p k * approxDensity M n r a b L ((p.1.1,p.2.1),k) i j) = chartIntegrand M n r e χ i j k q (e p)
         by_cases hp : e p∈tsupport χ.value
         · rw [approx_density_high M n r a b L _ _ k (htime p hp).1 (htime p hp).2 hk]
           exact chart_integrand_pointwise M n r e χ i j k q p
@@ -40064,9 +40085,9 @@ theorem approx_mode_exact (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (r a b L :
     modeAmp (approxDensity M n r a b L) e χ i j q k =
       ((chartFactor e : ℝ):ℂ)*FHTN20G.highMode M n r e χ i j L q k := by
   by_cases hk : L<‖k‖
-  · rw [FHTN20G.highMode,if_pos hk]
+  · rw [FHTN20G.highMode,ite_eq_left hk]
     exact approx_mode_high_exact M hM n r a b L hL e χ htime i j q k hk
-  · rw [FHTN20G.highMode,if_neg hk,mul_zero]
+  · rw [FHTN20G.highMode,ite_eq_right hk,mul_zero]
     exact approx_mode_low_zero M hM n r a b L hL e χ i j q k (le_of_not_gt hk)
 
 end FHTN20I
@@ -40251,7 +40272,7 @@ theorem torus_exact_wrong_rapid (A : Dom → M4) (hAm : Measurable A) (B : ℝ) 
     (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
     RapidOn (FHTN20G.wrongCone e v c ∩ spatialCone e a d) (fun q => ∑' k : FHTNTorusLattice.Mode,
       modeAmp A e χ i j q (FHTNTorusSmooth.sampleVector θ l k)) := by
-  apply FHTN20G.summed_majorant _ _ _ (FHTNTorusLattice.lattice_inverse_five θ hθ l hl)
+  apply FHTN20G.summed_majorant _ _ _ (FHTNTorusFourier.lattice_inverse_five θ hθ l hl)
   intro m
   obtain ⟨F,hF,h⟩ := exact_mode_wrong_majorant A hAm B hB hb M hM r hA e χ i j v c hc a d hd m 5
   refine ⟨F,hF,?_⟩
@@ -40423,7 +40444,7 @@ theorem continuum_chosen_shell_support {M : ℝ → ℝ} {T τ : ℝ} (G : Gener
 theorem torus_chosen_shell_support {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (e : P ≃L[ℝ] C)
     (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
-    (hR : FHTNTorusCriterion.RapidSample G θ l) :
+    (hR : FHTNTorusFourier.RapidSample G θ l) :
     FHTN20A.ShellSupport e (FHTN11.chosen θ hθ l hl G) := by
   intro p hp'
   apply torus_reference_shell_support G hM hT hp e θ hθ l hl p
@@ -40483,7 +40504,7 @@ theorem continuum_floquet_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : Gen
 theorem torus_floquet_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
     (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C)
     (θ : FHTNTorusLattice.Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
-    (hR : FHTNTorusCriterion.RapidSample G θ l)
+    (hR : FHTNTorusFourier.RapidSample G θ l)
     (ha : ShellTransport e (FHTN12E.auxiliaryDistribution G θ hθ l hl))
     (hr : ShellTransport e (FHTN11.reference θ hθ l hl G)) :
     matrixWavefront e (FHTN11.chosen θ hθ l hl G) = torusGeometricRelation l e :=
