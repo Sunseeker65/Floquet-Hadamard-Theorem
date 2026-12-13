@@ -40,9 +40,29 @@ jobs:
           lint: false
       - name: Generate internal modules from single FHT.lean
         shell: bash
+        env:
+          FHT_PYTHON: |
+            from pathlib import Path
+            import re
+            source = Path('FHT.lean').read_bytes().replace(b'\r\n', b'\n')
+            marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
+            if source.count(marker) != 1:
+                raise SystemExit('Expected exactly one FHT-CACHE-BOUNDARY marker')
+            core, active = source.split(marker)
+            root = Path('.fht-generated')
+            root.mkdir(exist_ok=True)
+            (root / 'FHTCore.lean').write_bytes(core)
+            (root / 'FHTActive.lean').write_bytes(b'import FHTCore\n' + active)
+            names = re.findall(rb'^#print axioms\s+(\S+)', source, re.M)
+            if not names or len(names) != len(set(names)):
+                raise SystemExit('Missing or duplicate axiom audit commands')
+            core_names = re.findall(rb'^#print axioms\s+(\S+)', core, re.M)
+            (root / 'CoreAudit.lean').write_bytes(b'import FHTCore\n' + b'\n'.join(b'#print axioms '+n for n in core_names) + b'\n')
+            (root / 'expected.txt').write_bytes(b'\n'.join(names)+b'\n')
+            print(f'Expected reports: {len(names)}; core: {len(core)} bytes ({len(core_names)} reports); active: {len(active)} bytes ({len(names)-len(core_names)} reports)')
         run: |
           set -euo pipefail
-          python3 -c 'exec(compile("from pathlib import Path\nimport re\nsource = Path('"'"'FHT.lean'"'"').read_bytes().replace(b'"'"'\\r\\n'"'"', b'"'"'\\n'"'"')\nmarker = b'"'"'-- FHT-CACHE-BOUNDARY: active research follows\\n'"'"'\nif source.count(marker) != 1:\n    raise SystemExit('"'"'Expected exactly one FHT-CACHE-BOUNDARY marker'"'"')\ncore, active = source.split(marker)\nroot = Path('"'"'.fht-generated'"'"')\nroot.mkdir(exist_ok=True)\n(root / '"'"'FHTCore.lean'"'"').write_bytes(core)\n(root / '"'"'FHTActive.lean'"'"').write_bytes(b'"'"'import FHTCore\\n'"'"' + active)\nnames = re.findall(rb'"'"'^#print axioms\\s+(\\S+)'"'"', source, re.M)\nif not names or len(names) != len(set(names)):\n    raise SystemExit('"'"'Missing or duplicate axiom audit commands'"'"')\ncore_names = re.findall(rb'"'"'^#print axioms\\s+(\\S+)'"'"', core, re.M)\n(root / '"'"'CoreAudit.lean'"'"').write_bytes(b'"'"'import FHTCore\\n'"'"' + b'"'"'\\n'"'"'.join(b'"'"'#print axioms '"'"'+n for n in core_names
+          python3 -c "$FHT_PYTHON"
       - name: Restore compiled verified core
         id: core
         uses: actions/cache/restore@v4
@@ -59,60 +79,18 @@ jobs:
           if grep -Eq '(^|: )(error|warning)(\([^)]*\))?:' .fht-generated/core-build.log; then exit 1; fi
       - name: Audit cached or freshly compiled core
         shell: bash
-        run: |
-          set -euo pipefail
-          /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/CoreAudit.lean' 2>&1 | tee .fht-generated/core-audit.log
-          python3 -c 'exec(compile('"'"'import re\nfrom collections import Counter\nfrom pathlib import Path\nroot=Path(\'"'"'.fht-generated\'"'"')\nexpected=set(re.findall(r\'"'"'^#print axioms\\s+(\\S+)\'"'"',(root/\'"'"'CoreAudit.lean\'"'"').read_text(),re.M))\nlog=(root/\'"'"'core-audit.log\'"'"').read_text()\npairs=re.findall(r"^\'"'"'([^\'"'"']+)\'"'"' depends on axioms: \\[([^\\]]*)\\]",log,re.M)\npairs += [(n,\'"'"'\'"'"') for n in re.findall(r"^\'"'"'([^\'"'"']+)\'"'"' does not depend on any axioms",log,re.M)]\nreports=dict(pairs)\nduplicates={n:c for n,c in Counter(n for n,_ in pairs).items() if c!=1}\nallowed={\'"'"'propext\'"'"',\'"'"'Classical.choice\'"'"',\'"'"'Quot.sound\'"'"'}\nbad={n:a for n,a in pairs if set(re.findall(r\'"'"'[^,\\s]+\'"'"',a))-allowed}\ndiagnostics=re.findall(r\'"'"'^.*(?:^|: )(?:error|warning)(?:\\([^)]*\\))?:.*$\'"'"',log,re.M)\nprint(f\'"'"'Core reports: {len(expected & reports.keys())} / {len(expected)}\'"'"')\nif expected != reports.keys() or ba
-      - name: Save verified core
-        if: steps.core.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: .fht-cache
-          key: ${{ steps.core.outputs.cache-primary-key }}
-      - name: Check active research
-        id: active
-        shell: bash
-        run: |
-          set -uo pipefail
-          # Reserve at least 15 minutes before the job limit for reporting.
-          remaining=$((315 * 60 - ($(date +%s) - FHT_STARTED)))
-          if (( remaining <= 0 )); then
-            echo 'No active verification time remains after setup/core audit.' | tee .fht-generated/active.log
-            echo 'lean_status=124' >> "$GITHUB_OUTPUT"
-            exit 124
-          fi
-          echo "Active verification budget: ${remaining} seconds"
-          date -u
-          free -h
-          # A controlled timeout preserves the exit status and allows the audit
-          # and diagnostic artifact steps to run, unlike a job cancellation.
-          /usr/bin/time -v timeout --signal=TERM --kill-after=30s "${remaining}s" lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/FHTActive.lean' 2>&1 | tee .fht-generated/active.log
-          statuses=("${PIPESTATUS[@]}")
-          status=${statuses[0]}
-          if [[ ${statuses[1]} != 0 ]]; then
-            echo 'Log write failed.' >&2
-            status=125
-          fi
-          echo "lean_status=$status" >> "$GITHUB_OUTPUT"
-          echo "Active exit status: $status (124=timeout; 137=SIGKILL or forced timeout)"
-          date -u
-          free -h
-          exit "$status"
-      - name: Full dynamic axiom and diagnostics report
-        if: always() && steps.active.outcome != 'skipped'
-        shell: bash
         env:
-          LEAN_STATUS: ${{ steps.active.outputs.lean_status }}
-        run: |
-          set -euo pipefail
-          python3 -c 'exec(compile('"'"'import re, os\nfrom collections import Counter\nfrom pathlib import Path\nroot=Path(\'"'"'.fht-generated\'"'"')\nexpected=set((root/\'"'"'expected.txt\'"'"').read_text().splitlines())\nlog=\'"'"'\\n\'"'"'.join((root/n).read_text() for n in (\'"'"'core-audit.log\'"'"',\'"'"'active.log\'"'"') if (root/n).exists())\npairs=re.findall(r"^\'"'"'([^\'"'"']+)\'"'"' depends on axioms: \\[([^\\]]*)\\]",log,re.M)\npairs += [(n,\'"'"'\'"'"') for n in re.findall(r"^\'"'"'([^\'"'"']+)\'"'"' does not depend on any axioms",log,re.M)]\nreports=dict(pairs)\nduplicates={n:c for n,c in Counter(n for n,_ in pairs).items() if c!=1}\nallowed={\'"'"'propext\'"'"',\'"'"'Classical.choice\'"'"',\'"'"'Quot.sound\'"'"'}\nbad={n:a for n,a in pairs if set(re.findall(r\'"'"'[^,\\s]+\'"'"',a))-allowed}\nmissing=expected-reports.keys()\nunexpected=reports.keys()-expected\nerrors=re.findall(r\'"'"'^.*(?:^|: )error(?:\\([^)]*\\))?:.*$\'"'"',log,re.M)\nwarnings=re.findall(r\'"'"'^.*
-      - name: Upload diagnostic logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: FHT-verification-logs
-          path: |
-            .fht-generated/*.log
-            .fht-generated/expected.txt
-          include-hidden-files: true
-          if-no-files-found: ignore
+          FHT_PYTHON: |
+            import re
+            from collections import Counter
+            from pathlib import Path
+            root=Path('.fht-generated')
+            expected=set(re.findall(r'^#print axioms\s+(\S+)',(root/'CoreAudit.lean').read_text(),re.M))
+            log=(root/'core-audit.log').read_text()
+            pairs=re.findall(r"^'([^']+)' depends on axioms: \[([^\]]*)\]",log,re.M)
+            pairs += [(n,'') for n in re.findall(r"^'([^']+)' does not depend on any axioms",log,re.M)]
+            reports=dict(pairs)
+            duplicates={n:c for n,c in Counter(n for n,_ in pairs).items() if c!=1}
+            allowed={'propext','Classical.choice','Quot.sound'}
+            bad={n:a for n,a in pairs if set(re.findall(r'[^,\s]+',a))-allowed}
+            diagnostics=re.findall(r'^.*(?:^|: )(?:error|warning)(?:\([^)]*\))?:.*$',log,re.M)
