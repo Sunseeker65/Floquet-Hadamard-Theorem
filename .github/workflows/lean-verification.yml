@@ -39,30 +39,26 @@ jobs:
           test: false
           lint: false
       - name: Generate internal modules from single FHT.lean
-        shell: bash
-        env:
-          FHT_PYTHON: |
-            from pathlib import Path
-            import re
-            source = Path('FHT.lean').read_bytes().replace(b'\r\n', b'\n')
-            marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
-            if source.count(marker) != 1:
-                raise SystemExit('Expected exactly one FHT-CACHE-BOUNDARY marker')
-            core, active = source.split(marker)
-            root = Path('.fht-generated')
-            root.mkdir(exist_ok=True)
-            (root / 'FHTCore.lean').write_bytes(core)
-            (root / 'FHTActive.lean').write_bytes(b'import FHTCore\n' + active)
-            names = re.findall(rb'^#print axioms\s+(\S+)', source, re.M)
-            if not names or len(names) != len(set(names)):
-                raise SystemExit('Missing or duplicate axiom audit commands')
-            core_names = re.findall(rb'^#print axioms\s+(\S+)', core, re.M)
-            (root / 'CoreAudit.lean').write_bytes(b'import FHTCore\n' + b'\n'.join(b'#print axioms '+n for n in core_names) + b'\n')
-            (root / 'expected.txt').write_bytes(b'\n'.join(names)+b'\n')
-            print(f'Expected reports: {len(names)}; core: {len(core)} bytes ({len(core_names)} reports); active: {len(active)} bytes ({len(names)-len(core_names)} reports)')
+        shell: python
         run: |
-          set -euo pipefail
-          python3 -c "$FHT_PYTHON"
+          from pathlib import Path
+          import re
+          source = Path('FHT.lean').read_bytes().replace(b'\r\n', b'\n')
+          marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
+          if source.count(marker) != 1:
+              raise SystemExit('Expected exactly one FHT-CACHE-BOUNDARY marker')
+          core, active = source.split(marker)
+          root = Path('.fht-generated')
+          root.mkdir(exist_ok=True)
+          (root / 'FHTCore.lean').write_bytes(core)
+          (root / 'FHTActive.lean').write_bytes(b'import FHTCore\n' + active)
+          names = re.findall(rb'^#print axioms\s+(\S+)', source, re.M)
+          if not names or len(names) != len(set(names)):
+              raise SystemExit('Missing or duplicate axiom audit commands')
+          core_names = re.findall(rb'^#print axioms\s+(\S+)', core, re.M)
+          (root / 'CoreAudit.lean').write_bytes(b'import FHTCore\n' + b'\n'.join(b'#print axioms '+n for n in core_names) + b'\n')
+          (root / 'expected.txt').write_bytes(b'\n'.join(names)+b'\n')
+          print(f'Expected reports: {len(names)}; core: {len(core)} bytes ({len(core_names)} reports); active: {len(active)} bytes ({len(names)-len(core_names)} reports)')
       - name: Restore compiled verified core
         id: core
         uses: actions/cache/restore@v4
@@ -79,18 +75,22 @@ jobs:
           if grep -Eq '(^|: )(error|warning)(\([^)]*\))?:' .fht-generated/core-build.log; then exit 1; fi
       - name: Audit cached or freshly compiled core
         shell: bash
-        env:
-          FHT_PYTHON: |
-            import re
-            from collections import Counter
-            from pathlib import Path
-            root=Path('.fht-generated')
-            expected=set(re.findall(r'^#print axioms\s+(\S+)',(root/'CoreAudit.lean').read_text(),re.M))
-            log=(root/'core-audit.log').read_text()
-            pairs=re.findall(r"^'([^']+)' depends on axioms: \[([^\]]*)\]",log,re.M)
-            pairs += [(n,'') for n in re.findall(r"^'([^']+)' does not depend on any axioms",log,re.M)]
-            reports=dict(pairs)
-            duplicates={n:c for n,c in Counter(n for n,_ in pairs).items() if c!=1}
-            allowed={'propext','Classical.choice','Quot.sound'}
-            bad={n:a for n,a in pairs if set(re.findall(r'[^,\s]+',a))-allowed}
-            diagnostics=re.findall(r'^.*(?:^|: )(?:error|warning)(?:\([^)]*\))?:.*$',log,re.M)
+        run: |
+          set -euo pipefail
+          /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/CoreAudit.lean' 2>&1 | tee .fht-generated/core-audit.log
+      - name: Validate core axiom reports
+        shell: python
+        run: |
+          import re
+          from collections import Counter
+          from pathlib import Path
+          root=Path('.fht-generated')
+          expected=set(re.findall(r'^#print axioms\s+(\S+)',(root/'CoreAudit.lean').read_text(),re.M))
+          log=(root/'core-audit.log').read_text()
+          pairs=re.findall(r"^'([^']+)' depends on axioms: \[([^\]]*)\]",log,re.M)
+          pairs += [(n,'') for n in re.findall(r"^'([^']+)' does not depend on any axioms",log,re.M)]
+          reports=dict(pairs)
+          duplicates={n:c for n,c in Counter(n for n,_ in pairs).items() if c!=1}
+          allowed={'propext','Classical.choice','Quot.sound'}
+          bad={n:a for n,a in pairs if set(re.findall(r'[^,\s]+',a))-allowed}
+          diagnostics=re.findall(r'^.*(?:^|: )(?:error|warning)(?:\([^)]*\))?:.*$',log,re.M)
