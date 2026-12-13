@@ -22129,7 +22129,6 @@ end FHTN6
 #print axioms FHTN6.torus_distribution_series
 #print axioms FHTN6.torus_distribution_linear
 
--- FHT-CACHE-BOUNDARY: active research follows
 
 noncomputable section
 
@@ -39095,6 +39094,18 @@ end FHTN20F
 #print axioms FHTN20F.chart_symbol_support
 #print axioms FHTN20F.chart_symbol_uniform_fourier
 #print axioms FHTN20F.physical_chart_fourier_uniform
+-- FHT-CACHE-BOUNDARY: active research follows
+
+noncomputable section
+
+set_option maxHeartbeats 1000000
+set_option Elab.async false
+set_option maxErrors 10000
+set_option maxRecDepth 4096
+set_option synthInstance.maxHeartbeats 50000
+set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
+
 
 /-! N20G. Integrated directional estimates on the positive sheet.
 The approximating symbol is the concrete N20F symbol. The results below
