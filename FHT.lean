@@ -43974,3 +43974,978 @@ theorem general_geometric_completion (M : ℝ → ℝ) (hM : Smooth M) (T τ : �
   exact ⟨G,fun e => continuum_chosen_geometric_hadamard G hM hT hp e,all_spin_geometric_hadamard G hM hT hp⟩
 #print axioms FHTN23H.general_geometric_completion
 end FHTN23H
+
+
+/-! N24: geometric renormalization attack. Relative observables on the actual
+FHT kernels, flat geometric pole data, radial transport and the explicit
+absolute-subtraction interface. No claim that the interface is inhabited.
+The Hamiltonian covariance convention is used, not a covariant spinor kernel
+with an unannounced gamma-zero factor. The sign linking the covariance to
+ordered quantum bilinears and the local finite renormalization conditions
+are not certified by the spinor contraction definitions alone. -/
+
+
+namespace FHTN24A
+open FHTLSeries FHTLCompletion FHTN21D FHTN21C FHTN17A FHTNTorusLattice FHTNTorusFourier
+open MeasureTheory Set Filter Topology
+local notation "P" => FHTN7.PSpace
+local notation "Ev" => FHTNSpacetime.Event
+local notation "S" => FHTNKernel.S
+local notation "C" => FHTN12A.E
+set_option maxHeartbeats 8000000
+
+
+theorem continuum_geometric_relative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (e : P ≃L[ℝ] C) :
+    (FHTN12A.matrixWavefront e (FHTN4Position.chosenPosition G)=FHTN13E.geometricRelation e) ∧ ∀ (w : S × S → List P) (a : S × S → Ev → ℂ),
+      (∀ ij, SmoothFn (a ij)) → SmoothFn (continuumContraction G w a) :=
+  ⟨FHTN23H.continuum_chosen_geometric_hadamard G hM hT hp e, fun w a ha => continuum_contraction_smooth G hM hT hp w a ha⟩
+#print axioms FHTN24A.continuum_geometric_relative
+
+
+def continuumTraceJet {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (A : FHTN7.Matrix4) (w : List P) : Ev → ℂ :=
+  continuumContraction G (fun _ => w) (fun ij _ => A ij.2 ij.1)
+
+
+theorem continuum_trace_jet_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (A : FHTN7.Matrix4) (w : List P) : SmoothFn (continuumTraceJet G A w) :=
+  continuum_contraction_smooth G hM hT hp _ _ (fun _ => contDiff_const)
+#print axioms FHTN24A.continuum_trace_jet_smooth
+
+
+theorem continuum_trace_jet_add {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (A B : FHTN7.Matrix4) (w : List P) (x : Ev) :
+    continuumTraceJet G (A+B) w x=continuumTraceJet G A w x+continuumTraceJet G B w x :=
+  continuum_contraction_add_weights G _ _ _ x
+#print axioms FHTN24A.continuum_trace_jet_add
+
+
+theorem continuum_trace_jet_scale {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (A : FHTN7.Matrix4) (r : ℂ) (w : List P) (x : Ev) :
+    continuumTraceJet G (r • A) w x=r*continuumTraceJet G A w x :=
+  continuum_contraction_scale_weights G _ _ r x
+#print axioms FHTN24A.continuum_trace_jet_scale
+
+
+theorem continuum_trace_jet_zero {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (w : List P) (x : Ev) :
+    continuumTraceJet G 0 w x=0 := continuum_contraction_zero_weights G _ x
+#print axioms FHTN24A.continuum_trace_jet_zero
+
+
+def continuumCurrent {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (A : FHTN7.Matrix4) : Ev → ℝ :=
+  fun x => (continuumTraceJet G A [] x).re
+
+def continuumSplit {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (A : FHTN7.Matrix4) (v : Ev) : Ev → ℝ :=
+  fun x => (Complex.I * continuumTraceJet G A [splitDirection v] x).re / 2
+
+
+theorem continuum_current_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (A : FHTN7.Matrix4) : Continuous (continuumCurrent G A) :=
+  Complex.continuous_re.comp ((continuum_trace_jet_smooth G hM hT hp A []).continuous)
+#print axioms FHTN24A.continuum_current_continuous
+
+
+theorem continuum_split_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (A : FHTN7.Matrix4) (v : Ev) : Continuous (continuumSplit G A v) :=
+  (Complex.continuous_re.comp (continuous_const.mul ((continuum_trace_jet_smooth G hM hT hp A [splitDirection v]).continuous))).div_const 2
+#print axioms FHTN24A.continuum_split_continuous
+
+
+def continuumSymmetric {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (A B : FHTN7.Matrix4) (u v : Ev) : Ev → ℝ :=
+  fun x => (continuumSplit G A v x + continuumSplit G B u x)/2
+
+
+theorem continuum_symmetric_swap {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (A B : FHTN7.Matrix4) (u v x : Ev) :
+    continuumSymmetric G A B u v x=continuumSymmetric G B A v u x := by
+  unfold continuumSymmetric; ring
+#print axioms FHTN24A.continuum_symmetric_swap
+
+
+theorem continuum_symmetric_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (A B : FHTN7.Matrix4) (u v : Ev) : Continuous (continuumSymmetric G A B u v) :=
+  ((continuum_split_continuous G hM hT hp A v).add (continuum_split_continuous G hM hT hp B u)).div_const 2
+#print axioms FHTN24A.continuum_symmetric_continuous
+
+
+def continuumScalarDensity {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  : Ev → ℝ := continuumCurrent G FHTNDirac.beta
+
+def continuumEnergy {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  : Ev → ℝ := continuumSplit G 1 (1,0)
+
+def continuumCharge {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  : Ev → ℝ := continuumCurrent G 1
+
+def continuumStress {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (j k : Fin 3) : Ev → ℝ :=
+  continuumSymmetric G (FHTN8Dirac.ax j) (FHTN8Dirac.ax k)
+    (0,fun a => if a=j then -1 else 0) (0,fun a => if a=k then -1 else 0)
+
+
+theorem continuum_scalardensity_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  : Continuous (continuumScalarDensity G) := continuum_current_continuous G hM hT hp FHTNDirac.beta
+#print axioms FHTN24A.continuum_scalardensity_continuous
+
+
+theorem continuum_energy_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  : Continuous (continuumEnergy G) := continuum_split_continuous G hM hT hp 1 (1,0)
+#print axioms FHTN24A.continuum_energy_continuous
+
+
+theorem continuum_charge_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  : Continuous (continuumCharge G) := continuum_current_continuous G hM hT hp 1
+#print axioms FHTN24A.continuum_charge_continuous
+
+
+theorem continuum_stress_symmetric {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (j k : Fin 3) (x : Ev) :
+    continuumStress G j k x=continuumStress G k j x :=
+  continuum_symmetric_swap G _ _ _ _ x
+#print axioms FHTN24A.continuum_stress_symmetric
+
+
+theorem continuum_stress_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (j k : Fin 3) : Continuous (continuumStress G j k) :=
+  continuum_symmetric_continuous G hM hT hp _ _ _ _
+#print axioms FHTN24A.continuum_stress_continuous
+
+
+theorem continuum_coincidence_limit {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (i j : S) (w : List P) (x : Ev) :
+    Filter.Tendsto (jet (FHTNKernel.physicalDifference G i j) w) (nhds (diagonal x))
+      (nhds (continuumJet G i j w x)) :=
+  ((jet_smooth _ (continuum_physical_smooth G hM hT hp i j) w).continuous.continuousAt)
+#print axioms FHTN24A.continuum_coincidence_limit
+
+
+theorem torus_geometric_relative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (e : P ≃L[ℝ] C) :
+    (FHTN12A.matrixWavefront e (FHTN11.chosen θ hθ l hl G)=FHTN13F.torusGeometricRelation l e) ∧ ∀ (w : S × S → List P) (a : S × S → Ev → ℂ),
+      (∀ ij, SmoothFn (a ij)) → SmoothFn (torusContraction G θ l w a) :=
+  ⟨FHTN23H.torus_chosen_geometric_hadamard G hM hT hp θ hθ l hl hR e, fun w a ha => torus_contraction_smooth G hM hT hp θ hθ l hl hR w a ha⟩
+#print axioms FHTN24A.torus_geometric_relative
+
+
+def torusTraceJet {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (A : FHTN7.Matrix4) (w : List P) : Ev → ℂ :=
+  torusContraction G θ l (fun _ => w) (fun ij _ => A ij.2 ij.1)
+
+
+theorem torus_trace_jet_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (A : FHTN7.Matrix4) (w : List P) : SmoothFn (torusTraceJet G θ l A w) :=
+  torus_contraction_smooth G hM hT hp θ hθ l hl hR _ _ (fun _ => contDiff_const)
+#print axioms FHTN24A.torus_trace_jet_smooth
+
+
+theorem torus_trace_jet_add {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (A B : FHTN7.Matrix4) (w : List P) (x : Ev) :
+    torusTraceJet G θ l (A+B) w x=torusTraceJet G θ l A w x+torusTraceJet G θ l B w x :=
+  torus_contraction_add_weights G θ l _ _ _ x
+#print axioms FHTN24A.torus_trace_jet_add
+
+
+theorem torus_trace_jet_scale {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (A : FHTN7.Matrix4) (r : ℂ) (w : List P) (x : Ev) :
+    torusTraceJet G θ l (r • A) w x=r*torusTraceJet G θ l A w x :=
+  torus_contraction_scale_weights G θ l _ _ r x
+#print axioms FHTN24A.torus_trace_jet_scale
+
+
+theorem torus_trace_jet_zero {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (w : List P) (x : Ev) :
+    torusTraceJet G θ l 0 w x=0 := torus_contraction_zero_weights G θ l _ x
+#print axioms FHTN24A.torus_trace_jet_zero
+
+
+def torusCurrent {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (A : FHTN7.Matrix4) : Ev → ℝ :=
+  fun x => (torusTraceJet G θ l A [] x).re
+
+def torusSplit {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (A : FHTN7.Matrix4) (v : Ev) : Ev → ℝ :=
+  fun x => (Complex.I * torusTraceJet G θ l A [splitDirection v] x).re / 2
+
+
+theorem torus_current_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (A : FHTN7.Matrix4) : Continuous (torusCurrent G θ l A) :=
+  Complex.continuous_re.comp ((torus_trace_jet_smooth G hM hT hp θ hθ l hl hR A []).continuous)
+#print axioms FHTN24A.torus_current_continuous
+
+
+theorem torus_split_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (A : FHTN7.Matrix4) (v : Ev) : Continuous (torusSplit G θ l A v) :=
+  (Complex.continuous_re.comp (continuous_const.mul ((torus_trace_jet_smooth G hM hT hp θ hθ l hl hR A [splitDirection v]).continuous))).div_const 2
+#print axioms FHTN24A.torus_split_continuous
+
+
+def torusSymmetric {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (A B : FHTN7.Matrix4) (u v : Ev) : Ev → ℝ :=
+  fun x => (torusSplit G θ l A v x + torusSplit G θ l B u x)/2
+
+
+theorem torus_symmetric_swap {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (A B : FHTN7.Matrix4) (u v x : Ev) :
+    torusSymmetric G θ l A B u v x=torusSymmetric G θ l B A v u x := by
+  unfold torusSymmetric; ring
+#print axioms FHTN24A.torus_symmetric_swap
+
+
+theorem torus_symmetric_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (A B : FHTN7.Matrix4) (u v : Ev) : Continuous (torusSymmetric G θ l A B u v) :=
+  ((torus_split_continuous G hM hT hp θ hθ l hl hR A v).add (torus_split_continuous G hM hT hp θ hθ l hl hR B u)).div_const 2
+#print axioms FHTN24A.torus_symmetric_continuous
+
+
+def torusScalarDensity {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) : Ev → ℝ := torusCurrent G θ l FHTNDirac.beta
+
+def torusEnergy {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) : Ev → ℝ := torusSplit G θ l 1 (1,0)
+
+def torusCharge {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) : Ev → ℝ := torusCurrent G θ l 1
+
+def torusStress {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (j k : Fin 3) : Ev → ℝ :=
+  torusSymmetric G θ l (FHTN8Dirac.ax j) (FHTN8Dirac.ax k)
+    (0,fun a => if a=j then -1 else 0) (0,fun a => if a=k then -1 else 0)
+
+
+theorem torus_scalardensity_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) : Continuous (torusScalarDensity G θ l) := torus_current_continuous G hM hT hp θ hθ l hl hR FHTNDirac.beta
+#print axioms FHTN24A.torus_scalardensity_continuous
+
+
+theorem torus_energy_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) : Continuous (torusEnergy G θ l) := torus_split_continuous G hM hT hp θ hθ l hl hR 1 (1,0)
+#print axioms FHTN24A.torus_energy_continuous
+
+
+theorem torus_charge_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) : Continuous (torusCharge G θ l) := torus_current_continuous G hM hT hp θ hθ l hl hR 1
+#print axioms FHTN24A.torus_charge_continuous
+
+
+theorem torus_stress_symmetric {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (j k : Fin 3) (x : Ev) :
+    torusStress G θ l j k x=torusStress G θ l k j x :=
+  torus_symmetric_swap G θ l _ _ _ _ x
+#print axioms FHTN24A.torus_stress_symmetric
+
+
+theorem torus_stress_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (j k : Fin 3) : Continuous (torusStress G θ l j k) :=
+  torus_symmetric_continuous G hM hT hp θ hθ l hl hR _ _ _ _
+#print axioms FHTN24A.torus_stress_continuous
+
+
+theorem torus_coincidence_limit {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (w : List P) (x : Ev) :
+    Filter.Tendsto (jet (FHTNTorusCover.pairKernel G θ l i j) w) (nhds (diagonal x))
+      (nhds (torusJet G θ l i j w x)) :=
+  ((jet_smooth _ (torus_physical_smooth G hM hT hp θ hθ l hl hR i j) w).continuous.continuousAt)
+#print axioms FHTN24A.torus_coincidence_limit
+
+
+end FHTN24A
+
+
+namespace FHTN24B
+open scoped BigOperators
+local notation "Ev" => FHTNSpacetime.Event
+
+
+def metric (u v : Ev) : ℝ := u.1*v.1-∑ j : Fin 3, u.2 j*v.2 j
+
+def sigma (x y : Ev) : ℝ := metric (x-y) (x-y)/2
+
+def affine (x y : Ev) (r : ℝ) : Ev := y+r • (x-y)
+
+def vanVleck (_ _ : Ev) : ℝ := 1
+
+
+theorem metric_symm (u v : Ev) : metric u v=metric v u := by
+  simp only [metric,mul_comm]
+#print axioms FHTN24B.metric_symm
+
+
+theorem metric_add_left (u v w : Ev) : metric (u+v) w=metric u w+metric v w := by
+  change (u.1+v.1)*w.1-(∑ j : Fin 3, (u.2 j+v.2 j)*w.2 j)=_
+  simp only [metric,add_mul,Finset.sum_add_distrib]; ring
+#print axioms FHTN24B.metric_add_left
+
+
+theorem metric_add_right (u v w : Ev) : metric u (v+w)=metric u v+metric u w := by
+  rw [metric_symm u (v+w),metric_add_left,metric_symm v u,metric_symm w u]
+#print axioms FHTN24B.metric_add_right
+
+
+theorem metric_scale_left (a : ℝ) (u v : Ev) : metric (a • u) v=a*metric u v := by
+  change (a*u.1)*v.1-(∑ j : Fin 3, (a*u.2 j)*v.2 j)=_
+  simp only [metric,mul_sub,Finset.mul_sum,mul_assoc]
+#print axioms FHTN24B.metric_scale_left
+
+
+theorem metric_scale_right (a : ℝ) (u v : Ev) : metric u (a • v)=a*metric u v := by
+  rw [metric_symm u (a • v),metric_scale_left,metric_symm v u]
+#print axioms FHTN24B.metric_scale_right
+
+
+theorem metric_neg_both (u v : Ev) : metric (-u) (-v)=metric u v := by
+  simp [metric]
+#print axioms FHTN24B.metric_neg_both
+
+
+theorem sigma_reciprocal (x y : Ev) : sigma x y=sigma y x := by
+  unfold sigma; rw [show y-x= -(x-y) by abel,metric_neg_both]
+#print axioms FHTN24B.sigma_reciprocal
+
+
+theorem sigma_diagonal (x : Ev) : sigma x x=0 := by simp [sigma,metric]
+#print axioms FHTN24B.sigma_diagonal
+
+
+theorem sigma_translation (x y a : Ev) : sigma (x+a) (y+a)=sigma x y := by
+  unfold sigma; rw [show x+a-(y+a)=x-y by abel]
+#print axioms FHTN24B.sigma_translation
+
+
+theorem affine_zero (x y : Ev) : affine x y 0=y := by simp [affine]
+#print axioms FHTN24B.affine_zero
+
+
+theorem affine_one (x y : Ev) : affine x y 1=x := by simp [affine] <;> abel
+#print axioms FHTN24B.affine_one
+
+
+theorem affine_reverse (x y : Ev) (r : ℝ) : affine x y r=affine y x (1-r) := by
+  unfold affine; module
+#print axioms FHTN24B.affine_reverse
+
+
+theorem affine_displacement (x y : Ev) (r : ℝ) : affine x y r-y=r • (x-y) := by unfold affine; abel
+#print axioms FHTN24B.affine_displacement
+
+
+theorem sigma_radial (x y : Ev) (r : ℝ) : sigma (affine x y r) y=r^2*sigma x y := by
+  rw [sigma,affine_displacement,metric_scale_left,metric_scale_right,sigma]; ring
+#print axioms FHTN24B.sigma_radial
+
+
+theorem sigma_radial_derivative (x y : Ev) (r : ℝ) : HasDerivAt (fun s => sigma (affine x y s) y) (2*r*sigma x y) r := by
+  have h := (hasDerivAt_pow 2 r).mul_const (sigma x y)
+  convert h using 1 <;> simp [sigma_radial]
+#print axioms FHTN24B.sigma_radial_derivative
+
+
+theorem van_vleck_diagonal (x : Ev) : vanVleck x x=1 := rfl
+#print axioms FHTN24B.van_vleck_diagonal
+
+
+theorem van_vleck_positive (x y : Ev) : 0<vanVleck x y := by norm_num [vanVleck]
+#print axioms FHTN24B.van_vleck_positive
+
+
+theorem van_vleck_reciprocal (x y : Ev) : vanVleck x y=vanVleck y x := rfl
+#print axioms FHTN24B.van_vleck_reciprocal
+
+
+end FHTN24B
+
+
+namespace FHTN24C
+open FHTN21C FHTN21D FHTN17A
+open scoped BigOperators
+local notation "P" => FHTN7.PSpace
+local notation "Ev" => FHTNSpacetime.Event
+local notation "S" => FHTNKernel.S
+abbrev Kernel := S × S → P → ℂ
+
+
+def localObservable (R : Kernel) (w : S × S → List P) (a : S × S → Ev → ℂ) : Ev → ℂ :=
+  contraction R w a diagonal
+
+-- A relative-to-absolute bridge, NOT an existence certificate for the
+-- geometric parametrix. The reference remainder must be supplied separately.
+def calibrated (D R : Kernel) (w : S × S → List P) (a : S × S → Ev → ℂ) : Ev → ℂ :=
+  localObservable (fun ij p => D ij p+R ij p) w a
+
+
+theorem local_smooth (R : Kernel) (hR : ∀ ij, SmoothFn (R ij)) (w : S × S → List P) (a : S × S → Ev → ℂ) (ha : ∀ ij, SmoothFn (a ij)) : SmoothFn (localObservable R w a) :=
+  contraction_smooth R hR w a ha diagonal diagonal_smooth
+#print axioms FHTN24C.local_smooth
+
+
+theorem local_add (R Q : Kernel) (hR : ∀ ij, SmoothFn (R ij)) (hQ : ∀ ij, SmoothFn (Q ij)) (w : S × S → List P) (a : S × S → Ev → ℂ) (x : Ev) : localObservable (fun ij p => R ij p+Q ij p) w a x=localObservable R w a x+localObservable Q w a x :=
+  contraction_add R Q hR hQ w a diagonal x
+#print axioms FHTN24C.local_add
+
+
+theorem local_sub (R Q : Kernel) (hR : ∀ ij, SmoothFn (R ij)) (hQ : ∀ ij, SmoothFn (Q ij)) (w : S × S → List P) (a : S × S → Ev → ℂ) (x : Ev) : localObservable (fun ij p => R ij p-Q ij p) w a x=localObservable R w a x-localObservable Q w a x :=
+  contraction_sub R Q hR hQ w a diagonal x
+#print axioms FHTN24C.local_sub
+
+
+theorem calibrated_decomposition (D R : Kernel) (hD : ∀ ij, SmoothFn (D ij)) (hR : ∀ ij, SmoothFn (R ij)) (w : S × S → List P) (a : S × S → Ev → ℂ) (x : Ev) : calibrated D R w a x=localObservable D w a x+localObservable R w a x := local_add D R hD hR w a x
+#print axioms FHTN24C.calibrated_decomposition
+
+
+theorem calibrated_smooth (D R : Kernel) (hD : ∀ ij, SmoothFn (D ij)) (hR : ∀ ij, SmoothFn (R ij)) (w : S × S → List P) (a : S × S → Ev → ℂ) (ha : ∀ ij, SmoothFn (a ij)) : SmoothFn (calibrated D R w a) :=
+  local_smooth _ (fun ij => (hD ij).add (hR ij)) w a ha
+#print axioms FHTN24C.calibrated_smooth
+
+
+theorem calibrated_state_difference (D E R : Kernel) (hD : ∀ ij, SmoothFn (D ij)) (hE : ∀ ij, SmoothFn (E ij)) (hR : ∀ ij, SmoothFn (R ij)) (w : S × S → List P) (a : S × S → Ev → ℂ) (x : Ev) : calibrated D R w a x-calibrated E R w a x=localObservable (fun ij p => D ij p-E ij p) w a x := by
+  rw [calibrated_decomposition D R hD hR,calibrated_decomposition E R hE hR,local_sub D E hD hE]; ring
+#print axioms FHTN24C.calibrated_state_difference
+
+
+theorem calibrated_scheme_difference (D R Q : Kernel) (hD : ∀ ij, SmoothFn (D ij)) (hR : ∀ ij, SmoothFn (R ij)) (hQ : ∀ ij, SmoothFn (Q ij)) (w : S × S → List P) (a : S × S → Ev → ℂ) (x : Ev) : calibrated D R w a x-calibrated D Q w a x=localObservable (fun ij p => R ij p-Q ij p) w a x := by
+  rw [calibrated_decomposition D R hD hR,calibrated_decomposition D Q hD hQ,local_sub R Q hR hQ]; ring
+#print axioms FHTN24C.calibrated_scheme_difference
+
+
+end FHTN24C
+
+
+namespace FHTN24D
+open FHTN13C
+open scoped BigOperators
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+
+def polySource (N : ℕ) (A : ℕ → E) (r : ℝ) : E := ∑ j ∈ Finset.range N, r^j • A j
+
+def polySolution (n N : ℕ) (A : ℕ → E) (r : ℝ) : E := ∑ j ∈ Finset.range N, monomialSolution n j (A j) r
+
+def polyRate (n N : ℕ) (A : ℕ → E) (r : ℝ) : E :=
+  ∑ j ∈ Finset.range N, (((j:ℝ)*r^(j-1)/((n:ℝ)+(j:ℝ)+1)) • A j)
+
+
+theorem poly_solution_zero (n : ℕ) (A : ℕ → E) (r : ℝ) : polySolution n 0 A r=0 := by simp [polySolution]
+#print axioms FHTN24D.poly_solution_zero
+
+
+theorem poly_source_zero (A : ℕ → E) (r : ℝ) : polySource 0 A r=0 := by simp [polySource]
+#print axioms FHTN24D.poly_source_zero
+
+
+theorem poly_solution_succ (n N : ℕ) (A : ℕ → E) (r : ℝ) : polySolution n (N+1) A r=polySolution n N A r+monomialSolution n N (A N) r := by simp [polySolution,Finset.sum_range_succ]
+#print axioms FHTN24D.poly_solution_succ
+
+
+theorem poly_source_succ (N : ℕ) (A : ℕ → E) (r : ℝ) : polySource (N+1) A r=polySource N A r+r^N • A N := by simp [polySource,Finset.sum_range_succ]
+#print axioms FHTN24D.poly_source_succ
+
+
+theorem poly_rate_succ (n N : ℕ) (A : ℕ → E) (r : ℝ) : polyRate n (N+1) A r=polyRate n N A r+(((N:ℝ)*r^(N-1)/((n:ℝ)+(N:ℝ)+1)) • A N) := by simp [polyRate,Finset.sum_range_succ]
+#print axioms FHTN24D.poly_rate_succ
+
+
+theorem poly_derivative (n N : ℕ) (A : ℕ → E) (r : ℝ) : HasDerivAt (polySolution n N A) (polyRate n N A r) r := by
+  induction N with
+  | zero => simpa [polySolution,polyRate] using (hasDerivAt_const r (0:E))
+  | succ N ih =>
+    rw [poly_rate_succ,show polySolution n (N+1) A = fun s => polySolution n N A s+monomialSolution n N (A N) s from funext (poly_solution_succ n N A)]
+    exact ih.add (monomial_solution_derivative n N (A N) r)
+#print axioms FHTN24D.poly_derivative
+
+
+theorem poly_differentiable (n N : ℕ) (A : ℕ → E) : Differentiable ℝ (polySolution n N A) := fun r => (poly_derivative n N A r).differentiableAt
+#print axioms FHTN24D.poly_differentiable
+
+
+theorem poly_transport (n N : ℕ) (A : ℕ → E) (r : ℝ) : r • deriv (polySolution n N A) r+((n:ℝ)+1) • polySolution n N A r=polySource N A r := by
+  induction N with
+  | zero => simp [polySolution,polySource]
+  | succ N ih =>
+    rw [(poly_derivative n (N+1) A r).deriv,poly_rate_succ,poly_solution_succ,poly_source_succ,smul_add,smul_add]
+    rw [← (poly_derivative n N A r).deriv,← (monomial_solution_derivative n N (A N) r).deriv]
+    calc
+      _ = (r • deriv (polySolution n N A) r+((n:ℝ)+1) • polySolution n N A r)+(r • deriv (monomialSolution n N (A N)) r+((n:ℝ)+1) • monomialSolution n N (A N) r) := by abel
+      _ = _ := by rw [ih,monomial_solution_transport]
+#print axioms FHTN24D.poly_transport
+
+
+theorem poly_unique (n N : ℕ) (A : ℕ → E) (u : ℝ → E) (hu : Differentiable ℝ u) (h : ∀ r, r • deriv u r+((n:ℝ)+1) • u r=polySource N A r) : u=polySolution n N A :=
+  vector_radial_unique n _ u _ hu (poly_differentiable n N A) h (poly_transport n N A)
+#print axioms FHTN24D.poly_unique
+
+
+theorem poly_coincidence (n N : ℕ) (A : ℕ → E) : polySolution n N A 0=(((n:ℝ)+1)⁻¹) • polySource N A 0 := vector_radial_coincidence n _ _ (poly_transport n N A)
+#print axioms FHTN24D.poly_coincidence
+
+
+end FHTN24D
+
+
+namespace FHTN24E
+open FHTN13D
+local notation "Mat" => FHTN7.Matrix4
+
+
+-- P = wave operator - squaredPotential, so P(1)=-squaredPotential.
+-- In the convention 2(n+1)V_n=-P V_(n-1), the first diagonal value is Q/2.
+def firstLogDiagonal (M : ℝ → ℝ) (t : ℝ) : Mat := (1/2:ℂ) • squaredPotential M t
+
+def poleSource (M : ℝ → ℝ) (t : ℝ) : Mat := -squaredPotential M t
+
+
+theorem first_log_transport (M : ℝ → ℝ) (t : ℝ) : (2:ℂ) • firstLogDiagonal M t= -poleSource M t := by
+  norm_num [firstLogDiagonal,poleSource,smul_smul]
+#print axioms FHTN24E.first_log_transport
+
+
+theorem first_log_unique (M : ℝ → ℝ) (t : ℝ) (V : Mat) (h : (2:ℂ) • V= -poleSource M t) : V=firstLogDiagonal M t := by
+  calc
+    V = (1/2:ℂ) • ((2:ℂ) • V) := by rw [smul_smul] <;> norm_num
+    _ = _ := by rw [h] <;> simp [firstLogDiagonal,poleSource]
+#print axioms FHTN24E.first_log_unique
+
+
+theorem first_log_explicit (M : ℝ → ℝ) (t : ℝ) : firstLogDiagonal M t = (1/2:ℂ) • (massRate M t - (((M t)^2:ℝ):ℂ) • (1:Mat)) := rfl
+#print axioms FHTN24E.first_log_explicit
+
+
+end FHTN24E
+
+
+namespace FHTN24F
+
+
+-- Homogeneous Ward identity in the convention rho' = M' S.
+-- These are the finite local counterterm transformations, not a proof that
+-- the actual point-split energy and scalar density obey the identity.
+def Ward (M rho S : ℝ → ℝ) : Prop := ∀ t, deriv rho t=deriv M t*S t
+
+def potentialEnergy (a b c : ℝ) (M : ℝ → ℝ) (t : ℝ) : ℝ := a+b*(M t)^2+c*(M t)^4
+
+def potentialScalar (b c : ℝ) (M : ℝ → ℝ) (t : ℝ) : ℝ := 2*b*M t+4*c*(M t)^3
+
+
+theorem potential_derivative (a b c : ℝ) (M : ℝ → ℝ) (hM : Differentiable ℝ M) (t : ℝ) : HasDerivAt (potentialEnergy a b c M) (deriv M t*potentialScalar b c M t) t := by
+  have h := ((hasDerivAt_const t a).add (((hM t).hasDerivAt.pow 2).const_mul b)).add (((hM t).hasDerivAt.pow 4).const_mul c)
+  convert h using 1 <;> simp [potentialEnergy,potentialScalar] <;> ring
+#print axioms FHTN24F.potential_derivative
+
+
+theorem potential_ward (a b c : ℝ) (M : ℝ → ℝ) (hM : Differentiable ℝ M) : Ward M (potentialEnergy a b c M) (potentialScalar b c M) := fun t => (potential_derivative a b c M hM t).deriv
+#print axioms FHTN24F.potential_ward
+
+
+theorem ward_add (M rho S r s : ℝ → ℝ) (hrho : Differentiable ℝ rho) (hr : Differentiable ℝ r) (h : Ward M rho S) (h2 : Ward M r s) : Ward M (fun t => rho t+r t) (fun t => S t+s t) := by
+  intro t
+  rw [((hrho t).hasDerivAt.add (hr t).hasDerivAt).deriv,h t,h2 t]; ring
+#print axioms FHTN24F.ward_add
+
+
+theorem ward_sub (M rho S r s : ℝ → ℝ) (hrho : Differentiable ℝ rho) (hr : Differentiable ℝ r) (h : Ward M rho S) (h2 : Ward M r s) : Ward M (fun t => rho t-r t) (fun t => S t-s t) := by
+  intro t
+  rw [((hrho t).hasDerivAt.sub (hr t).hasDerivAt).deriv,h t,h2 t]; ring
+#print axioms FHTN24F.ward_sub
+
+
+theorem ward_potential_shift (M rho S : ℝ → ℝ) (hM : Differentiable ℝ M) (hrho : Differentiable ℝ rho) (h : Ward M rho S) (a b c : ℝ) : Ward M (fun t => rho t+potentialEnergy a b c M t) (fun t => S t+potentialScalar b c M t) :=
+  ward_add M rho S _ _ hrho (fun t => (potential_derivative a b c M hM t).differentiableAt) h (potential_ward a b c M hM)
+#print axioms FHTN24F.ward_potential_shift
+
+
+theorem ward_constant_mass (M rho S : ℝ → ℝ) (h : Ward M rho S) (hM : ∀ t, deriv M t=0) (hrho : Differentiable ℝ rho) (t s : ℝ) : rho t=rho s := by
+  apply is_const_of_deriv_eq_zero hrho _ t s
+  intro r; rw [h r,hM r,zero_mul]
+#print axioms FHTN24F.ward_constant_mass
+
+
+end FHTN24F
+
+
+namespace FHTN24G
+open FHTN24A FHTN21D FHTN21C FHTN17A FHTLSeries FHTLCompletion FHTNTorusLattice FHTNTorusFourier
+open MeasureTheory Set Filter Topology
+local notation "P" => FHTN7.PSpace
+local notation "Ev" => FHTNSpacetime.Event
+local notation "S" => FHTNKernel.S
+local notation "C" => FHTN12A.E
+
+
+theorem continuum_current_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (A : FHTN7.Matrix4) : SmoothFn (continuumCurrent G A) :=
+  Complex.reCLM.contDiff.comp (continuum_trace_jet_smooth G hM hT hp A [])
+#print axioms FHTN24G.continuum_current_smooth
+
+
+theorem continuum_split_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (A : FHTN7.Matrix4) (v : Ev) : SmoothFn (continuumSplit G A v) :=
+  (Complex.reCLM.contDiff.comp (contDiff_const.mul (continuum_trace_jet_smooth G hM hT hp A [splitDirection v]))).div_const 2
+#print axioms FHTN24G.continuum_split_smooth
+
+
+theorem continuum_symmetric_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (A B : FHTN7.Matrix4) (u v : Ev) : SmoothFn (continuumSymmetric G A B u v) :=
+  ((continuum_split_smooth G hM hT hp A v).add (continuum_split_smooth G hM hT hp B u)).div_const 2
+#print axioms FHTN24G.continuum_symmetric_smooth
+
+
+theorem continuum_scalardensity_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)   : SmoothFn (continuumScalarDensity G ) := continuum_current_smooth G hM hT hp FHTNDirac.beta
+#print axioms FHTN24G.continuum_scalardensity_smooth
+
+
+theorem continuum_energy_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)   : SmoothFn (continuumEnergy G ) := continuum_split_smooth G hM hT hp 1 (1,0)
+#print axioms FHTN24G.continuum_energy_smooth
+
+
+theorem continuum_charge_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)   : SmoothFn (continuumCharge G ) := continuum_current_smooth G hM hT hp 1
+#print axioms FHTN24G.continuum_charge_smooth
+
+
+theorem continuum_stress_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (j k : Fin 3) : SmoothFn (continuumStress G j k) := continuum_symmetric_smooth G hM hT hp _ _ _ _
+#print axioms FHTN24G.continuum_stress_smooth
+
+
+def continuumFlux {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)  (j : Fin 3) : Ev → ℝ :=
+  continuumSymmetric G 1 (FHTN8Dirac.ax j) (1,0) (0,fun a => if a=j then -1 else 0)
+
+
+theorem continuum_flux_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (j : Fin 3) : SmoothFn (continuumFlux G j) := continuum_symmetric_smooth G hM hT hp _ _ _ _
+#print axioms FHTN24G.continuum_flux_smooth
+
+
+theorem continuum_flux_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (j : Fin 3) : Continuous (continuumFlux G j) := (continuum_flux_smooth G hM hT hp j).continuous
+#print axioms FHTN24G.continuum_flux_continuous
+
+
+theorem continuum_local_observables {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (e : P ≃L[ℝ] C) :
+    FHTN12A.matrixWavefront e (FHTN4Position.chosenPosition G)=FHTN13E.geometricRelation e ∧
+    SmoothFn (continuumEnergy G) ∧ SmoothFn (continuumScalarDensity G) ∧
+    SmoothFn (continuumCharge G) ∧ (∀ j, SmoothFn (continuumFlux G j)) ∧
+    (∀ j k, SmoothFn (continuumStress G j k)) :=
+  ⟨FHTN23H.continuum_chosen_geometric_hadamard G hM hT hp e,continuum_energy_smooth G hM hT hp,
+    continuum_scalardensity_smooth G hM hT hp,continuum_charge_smooth G hM hT hp,fun j => continuum_flux_smooth G hM hT hp j,
+    fun j k => continuum_stress_smooth G hM hT hp j k⟩
+#print axioms FHTN24G.continuum_local_observables
+
+
+theorem torus_current_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (A : FHTN7.Matrix4) : SmoothFn (torusCurrent G θ l A) :=
+  Complex.reCLM.contDiff.comp (torus_trace_jet_smooth G hM hT hp θ hθ l hl hR A [])
+#print axioms FHTN24G.torus_current_smooth
+
+
+theorem torus_split_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (A : FHTN7.Matrix4) (v : Ev) : SmoothFn (torusSplit G θ l A v) :=
+  (Complex.reCLM.contDiff.comp (contDiff_const.mul (torus_trace_jet_smooth G hM hT hp θ hθ l hl hR A [splitDirection v]))).div_const 2
+#print axioms FHTN24G.torus_split_smooth
+
+
+theorem torus_symmetric_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (A B : FHTN7.Matrix4) (u v : Ev) : SmoothFn (torusSymmetric G θ l A B u v) :=
+  ((torus_split_smooth G hM hT hp θ hθ l hl hR A v).add (torus_split_smooth G hM hT hp θ hθ l hl hR B u)).div_const 2
+#print axioms FHTN24G.torus_symmetric_smooth
+
+
+theorem torus_scalardensity_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)  : SmoothFn (torusScalarDensity G θ l ) := torus_current_smooth G hM hT hp θ hθ l hl hR FHTNDirac.beta
+#print axioms FHTN24G.torus_scalardensity_smooth
+
+
+theorem torus_energy_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)  : SmoothFn (torusEnergy G θ l ) := torus_split_smooth G hM hT hp θ hθ l hl hR 1 (1,0)
+#print axioms FHTN24G.torus_energy_smooth
+
+
+theorem torus_charge_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)  : SmoothFn (torusCharge G θ l ) := torus_current_smooth G hM hT hp θ hθ l hl hR 1
+#print axioms FHTN24G.torus_charge_smooth
+
+
+theorem torus_stress_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (j k : Fin 3) : SmoothFn (torusStress G θ l j k) := torus_symmetric_smooth G hM hT hp θ hθ l hl hR _ _ _ _
+#print axioms FHTN24G.torus_stress_smooth
+
+
+def torusFlux {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (j : Fin 3) : Ev → ℝ :=
+  torusSymmetric G θ l 1 (FHTN8Dirac.ax j) (1,0) (0,fun a => if a=j then -1 else 0)
+
+
+theorem torus_flux_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (j : Fin 3) : SmoothFn (torusFlux G θ l j) := torus_symmetric_smooth G hM hT hp θ hθ l hl hR _ _ _ _
+#print axioms FHTN24G.torus_flux_smooth
+
+
+theorem torus_flux_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (j : Fin 3) : Continuous (torusFlux G θ l j) := (torus_flux_smooth G hM hT hp θ hθ l hl hR j).continuous
+#print axioms FHTN24G.torus_flux_continuous
+
+
+theorem torus_local_observables {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (e : P ≃L[ℝ] C) :
+    FHTN12A.matrixWavefront e (FHTN11.chosen θ hθ l hl G)=FHTN13F.torusGeometricRelation l e ∧
+    SmoothFn (torusEnergy G θ l) ∧ SmoothFn (torusScalarDensity G θ l) ∧
+    SmoothFn (torusCharge G θ l) ∧ (∀ j, SmoothFn (torusFlux G θ l j)) ∧
+    (∀ j k, SmoothFn (torusStress G θ l j k)) :=
+  ⟨FHTN23H.torus_chosen_geometric_hadamard G hM hT hp θ hθ l hl hR e,torus_energy_smooth G hM hT hp θ hθ l hl hR,
+    torus_scalardensity_smooth G hM hT hp θ hθ l hl hR,torus_charge_smooth G hM hT hp θ hθ l hl hR,fun j => torus_flux_smooth G hM hT hp θ hθ l hl hR j,
+    fun j k => torus_stress_smooth G hM hT hp θ hθ l hl hR j k⟩
+#print axioms FHTN24G.torus_local_observables
+
+
+theorem all_spin_local_observables {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
+    ∃ E : Set ℝ, (volume : Measure ℝ) E=0 ∧ ∀ (b : Fin 3 → Bool) (l : ℝ), 0<l → l∉E →
+      let θ := FHTNTorusCover.spinShift b
+      SmoothFn (torusEnergy G θ l) ∧ SmoothFn (torusScalarDensity G θ l) ∧
+      (∀ j, SmoothFn (torusFlux G θ l j)) ∧ (∀ j k, SmoothFn (torusStress G θ l j k)) := by
+  obtain ⟨E,hE,hR⟩ := FHTN21E.all_spin_rapid G hT
+  refine ⟨E,hE,?_⟩
+  intro b l hl he
+  dsimp only
+  exact ⟨torus_energy_smooth G hM hT hp _ (FHTNTorusCover.spinShift_bound b) l hl (hR b l hl he),
+    torus_scalardensity_smooth G hM hT hp _ (FHTNTorusCover.spinShift_bound b) l hl (hR b l hl he),
+    fun j => torus_flux_smooth G hM hT hp _ (FHTNTorusCover.spinShift_bound b) l hl (hR b l hl he) j,
+    fun j k => torus_stress_smooth G hM hT hp _ (FHTNTorusCover.spinShift_bound b) l hl (hR b l hl he) j k⟩
+#print axioms FHTN24G.all_spin_local_observables
+
+
+end FHTN24G
+
+
+namespace FHTN24H
+open FHTN24C FHTN21C FHTN21D FHTN17A FHTLSeries FHTLCompletion FHTNTorusLattice FHTNTorusFourier
+open MeasureTheory Set
+local notation "P" => FHTN7.PSpace
+local notation "Ev" => FHTNSpacetime.Event
+local notation "S" => FHTNKernel.S
+
+
+theorem continuum_actual_distribution_difference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (i j : S) (f : FHTN7.TestSpace) :
+    (FHTN4Position.chosenPosition G f) i j-(FHTN4Position.referencePosition G f) i j=∫ p : P, f p * FHTNKernel.physicalDifference G i j p := by
+  have h := FHTN21E.continuum_relative_distribution G hM hT hp i j f
+  rw [FHTN4Position.position_difference] at h
+  exact h
+#print axioms FHTN24H.continuum_actual_distribution_difference
+
+
+theorem continuum_reference_subtraction_transfer {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (i j : S) (f : FHTN7.TestSpace) (Hf : ℂ) (R : P → ℂ)
+    (hRemainder : (FHTN4Position.referencePosition G f) i j-Hf=∫ p : P, f p*R p) :
+    (FHTN4Position.chosenPosition G f) i j-Hf=(∫ p : P, f p*FHTNKernel.physicalDifference G i j p)+(∫ p : P, f p*R p) := by
+  rw [← continuum_actual_distribution_difference G hM hT hp i j f,← hRemainder]; ring
+#print axioms FHTN24H.continuum_reference_subtraction_transfer
+
+
+theorem continuum_calibrated_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (R : Kernel) (hRemainder : ∀ ij, SmoothFn (R ij)) (w : S × S → List P)
+    (a : S × S → Ev → ℂ) (ha : ∀ ij, SmoothFn (a ij)) :
+    SmoothFn (calibrated (fun ij => FHTNKernel.physicalDifference G ij.1 ij.2) R w a) :=
+  FHTN24C.calibrated_smooth _ R (fun ij => continuum_physical_smooth G hM hT hp ij.1 ij.2) hRemainder w a ha
+#print axioms FHTN24H.continuum_calibrated_smooth
+
+
+theorem continuum_calibrated_value {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T)  (R : Kernel) (hRemainder : ∀ ij, SmoothFn (R ij)) (w : S × S → List P)
+    (a : S × S → Ev → ℂ) (x : Ev) :
+    calibrated (fun ij => FHTNKernel.physicalDifference G ij.1 ij.2) R w a x=continuumContraction G w a x+localObservable R w a x :=
+  calibrated_decomposition _ R (fun ij => continuum_physical_smooth G hM hT hp ij.1 ij.2) hRemainder w a x
+#print axioms FHTN24H.continuum_calibrated_value
+
+
+theorem torus_actual_distribution_difference {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (f : FHTN7.TestSpace) :
+    (FHTN11.chosen θ hθ l hl G f) i j-(FHTN11.reference θ hθ l hl G f) i j=∫ p : P, f p * FHTNTorusCover.pairKernel G θ l i j p := by
+  have h := FHTN21E.torus_relative_distribution G hM hT hp θ hθ l hl hR i j f
+  change (FHTN11.chosen θ hθ l hl G f) i j-(FHTN11.reference θ hθ l hl G f) i j = _ at h
+  exact h
+#print axioms FHTN24H.torus_actual_distribution_difference
+
+
+theorem torus_reference_subtraction_transfer {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (f : FHTN7.TestSpace) (Hf : ℂ) (R : P → ℂ)
+    (hRemainder : (FHTN11.reference θ hθ l hl G f) i j-Hf=∫ p : P, f p*R p) :
+    (FHTN11.chosen θ hθ l hl G f) i j-Hf=(∫ p : P, f p*FHTNTorusCover.pairKernel G θ l i j p)+(∫ p : P, f p*R p) := by
+  rw [← torus_actual_distribution_difference G hM hT hp θ hθ l hl hR i j f,← hRemainder]; ring
+#print axioms FHTN24H.torus_reference_subtraction_transfer
+
+
+theorem torus_calibrated_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (R : Kernel) (hRemainder : ∀ ij, SmoothFn (R ij)) (w : S × S → List P)
+    (a : S × S → Ev → ℂ) (ha : ∀ ij, SmoothFn (a ij)) :
+    SmoothFn (calibrated (fun ij => FHTNTorusCover.pairKernel G θ l ij.1 ij.2) R w a) :=
+  FHTN24C.calibrated_smooth _ R (fun ij => torus_physical_smooth G hM hT hp θ hθ l hl hR ij.1 ij.2) hRemainder w a ha
+#print axioms FHTN24H.torus_calibrated_smooth
+
+
+theorem torus_calibrated_value {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (R : Kernel) (hRemainder : ∀ ij, SmoothFn (R ij)) (w : S × S → List P)
+    (a : S × S → Ev → ℂ) (x : Ev) :
+    calibrated (fun ij => FHTNTorusCover.pairKernel G θ l ij.1 ij.2) R w a x=torusContraction G θ l w a x+localObservable R w a x :=
+  calibrated_decomposition _ R (fun ij => torus_physical_smooth G hM hT hp θ hθ l hl hR ij.1 ij.2) hRemainder w a x
+#print axioms FHTN24H.torus_calibrated_value
+
+
+end FHTN24H
+
+
+namespace FHTN24I
+open FHTLCompletion FHTN2Hilbert FHTN2Dynamics FHTN3PhysicalKernel FHTN4WeakTime FHTN13D FHTN12F FHTNSpacetime
+open scoped Matrix.Norms.L2Operator BigOperators
+local notation "Mat" => FHTN7.Matrix4
+local notation "K" => FHTN12B.V
+set_option maxHeartbeats 8000000
+
+
+def modeDelta {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) : Mat :=
+  selected G t t k-reference G t t k
+
+def traceCLM : Mat →L[ℂ] ℂ := LinearMap.toContinuousLinearMap {
+  toFun := Matrix.trace
+  map_add' := by intro A B; exact Matrix.trace_add A B
+  map_smul' := by intro c A; exact Matrix.trace_smul c A }
+
+
+theorem trace_clm_apply (A : Mat) : traceCLM A=Matrix.trace A := rfl
+#print axioms FHTN24I.trace_clm_apply
+
+
+theorem mode_delta_factor {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) : modeDelta G k t=
+    evolutionMatrix G t 0 k*(physicalProjection G k-referenceMatrix G k)*star (evolutionMatrix G t 0 k) := by
+  unfold modeDelta selected reference
+  rw [mul_sub,sub_mul]
+#print axioms FHTN24I.mode_delta_factor
+
+
+theorem mode_delta_hermitian {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) : star (modeDelta G k t)=modeDelta G k t := by
+  unfold modeDelta; rw [star_sub,selected_adjoint,reference_adjoint]
+#print axioms FHTN24I.mode_delta_hermitian
+
+
+theorem evolution_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) :
+    HasDerivAt (fun u => evolutionMatrix G u 0 k) (boundedGen M t k*evolutionMatrix G t 0 k) t :=
+  FHTNMomentum.fullU_ode G (pc 0 k) (pc 1 k) (pc 2 k) t 0
+#print axioms FHTN24I.evolution_derivative
+
+
+theorem mode_delta_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) :
+    HasDerivAt (modeDelta G k) (boundedGen M t k*modeDelta G k t-modeDelta G k t*boundedGen M t k) t := by
+  have h := evolution_derivative G k t
+  have hh := (h.mul (hasDerivAt_const t (physicalProjection G k-referenceMatrix G k))).mul h.star
+  rw [show modeDelta G k = fun u => evolutionMatrix G u 0 k*(physicalProjection G k-referenceMatrix G k)*star (evolutionMatrix G u 0 k) from funext (mode_delta_factor G k)]
+  apply hh.congr_deriv
+  rw [star_mul,generator_skew]
+  noncomm_ring
+#print axioms FHTN24I.mode_delta_derivative
+
+
+theorem trace_commutator (A B : Mat) : Matrix.trace (A*B-B*A)=0 := by
+  rw [Matrix.trace_sub,Matrix.trace_mul_comm A B,sub_self]
+#print axioms FHTN24I.trace_commutator
+
+
+theorem mode_charge_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) : HasDerivAt (fun u => Matrix.trace (modeDelta G k u)) 0 t := by
+  have h := (traceCLM.restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt t (mode_delta_derivative G k t)
+  change HasDerivAt (fun u => Matrix.trace (modeDelta G k u))
+    (Matrix.trace (boundedGen M t k*modeDelta G k t-modeDelta G k t*boundedGen M t k)) t at h
+  rw [trace_commutator] at h
+  exact h
+#print axioms FHTN24I.mode_charge_derivative
+
+
+theorem mode_charge_constant {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t s : ℝ) : Matrix.trace (modeDelta G k t)=Matrix.trace (modeDelta G k s) :=
+  is_const_of_deriv_eq_zero (fun u => (mode_charge_derivative G k u).differentiableAt) (fun u => (mode_charge_derivative G k u).deriv) t s
+#print axioms FHTN24I.mode_charge_constant
+
+
+def modeEnergy {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) : ℂ :=
+  Matrix.trace (hamiltonian k (M t)*modeDelta G k t)
+
+def modeScalar {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) : ℂ :=
+  Matrix.trace (FHTNDirac.beta*modeDelta G k t)
+
+
+theorem hamiltonian_derivative (M : ℝ → ℝ) (k : K) (t : ℝ) (hM : DifferentiableAt ℝ M t) :
+    HasDerivAt (fun u => hamiltonian k (M u)) ((deriv M t : ℂ) • FHTNDirac.beta) t := by
+  have hc : HasDerivAt (fun u => (M u:ℂ)) ((deriv M t : ℝ):ℂ) t := Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt t hM.hasDerivAt
+  exact (hc.smul_const (FHTNDirac.beta : Mat)).const_add (FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k))
+#print axioms FHTN24I.hamiltonian_derivative
+
+
+theorem weighted_commutator_trace (A B : Mat) (z : ℂ) : Matrix.trace (A*((z • A)*B-B*(z • A)))=0 := by
+  rw [mul_sub,Matrix.trace_sub]
+  simp only [smul_mul_assoc,mul_smul_comm,Matrix.trace_smul]
+  rw [show A*(A*B)=A*A*B by noncomm_ring,show A*(B*A)=(A*B)*A by noncomm_ring]
+  rw [Matrix.trace_mul_comm (A*B) A,mul_assoc,sub_self]
+#print axioms FHTN24I.weighted_commutator_trace
+
+
+theorem mode_energy_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) (hM : DifferentiableAt ℝ M t) :
+    HasDerivAt (modeEnergy G k) ((deriv M t : ℂ)*modeScalar G k t) t := by
+  have h := (hamiltonian_derivative M k t hM).mul (mode_delta_derivative G k t)
+  have ht := (traceCLM.restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt t h
+  apply ht.congr_deriv
+  change Matrix.trace (_ + _) = _
+  rw [Matrix.trace_add,smul_mul_assoc,Matrix.trace_smul,generator_is_hamiltonian,weighted_commutator_trace,add_zero,smul_eq_mul]
+  rfl
+#print axioms FHTN24I.mode_energy_derivative
+
+
+theorem mode_real_energy_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) (hM : DifferentiableAt ℝ M t) :
+    HasDerivAt (fun u => (modeEnergy G k u).re) (deriv M t*(modeScalar G k t).re) t := by
+  have h := Complex.reCLM.hasFDerivAt.comp_hasDerivAt t (mode_energy_derivative G k t hM)
+  simpa [Complex.mul_re] using h
+#print axioms FHTN24I.mode_real_energy_derivative
+
+
+theorem mode_energy_ward {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (hM : Differentiable ℝ M) :
+    FHTN24F.Ward M (fun u => (modeEnergy G k u).re) (fun u => (modeScalar G k u).re) :=
+  fun t => (mode_real_energy_derivative G k t (hM t)).deriv
+#print axioms FHTN24I.mode_energy_ward
+
+
+end FHTN24I
+
+
+namespace FHTN24J
+open FHTN24B
+open scoped BigOperators
+local notation "Ev" => FHTNSpacetime.Event
+
+
+theorem sigma_shift_left (x y v : Ev) (r : ℝ) : sigma (x+r • v) y=sigma x y+r*metric (x-y) v+r^2*metric v v/2 := by
+  unfold sigma
+  rw [show x+r • v-y=(x-y)+r • v by abel]
+  simp only [metric_add_left,metric_add_right,metric_scale_left,metric_scale_right,metric_symm v (x-y)]
+  ring
+#print axioms FHTN24J.sigma_shift_left
+
+
+theorem sigma_shift_right (x y v : Ev) (r : ℝ) : sigma x (y+r • v)=sigma x y-r*metric (x-y) v+r^2*metric v v/2 := by
+  rw [sigma_reciprocal x (y+r • v),sigma_shift_left,sigma_reciprocal y x]
+  have h : metric (y-x) v= -metric (x-y) v := by
+    rw [show y-x=(-1:ℝ) • (x-y) by simp [neg_one_smul] <;> abel,metric_scale_left]; ring
+  rw [h]; ring
+#print axioms FHTN24J.sigma_shift_right
+
+
+theorem sigma_first_derivative (x y v : Ev) : HasDerivAt (fun r : ℝ => sigma (x+r • v) y) (metric (x-y) v) 0 := by
+  have h := ((hasDerivAt_const (0:ℝ) (sigma x y)).add ((hasDerivAt_id (0:ℝ)).mul_const (metric (x-y) v))).add (((hasDerivAt_pow 2 (0:ℝ)).mul_const (metric v v)).div_const 2)
+  convert h using 1 <;> simp [sigma_shift_left]
+#print axioms FHTN24J.sigma_first_derivative
+
+
+theorem sigma_second_argument_derivative (x y v : Ev) : HasDerivAt (fun r : ℝ => sigma x (y+r • v)) (-metric (x-y) v) 0 := by
+  have h := ((hasDerivAt_const (0:ℝ) (sigma x y)).sub ((hasDerivAt_id (0:ℝ)).mul_const (metric (x-y) v))).add (((hasDerivAt_pow 2 (0:ℝ)).mul_const (metric v v)).div_const 2)
+  convert h using 1 <;> simp [sigma_shift_right]
+#print axioms FHTN24J.sigma_second_argument_derivative
+
+
+theorem sigma_left_coincidence (x v : Ev) : HasDerivAt (fun r : ℝ => sigma (x+r • v) x) 0 0 := by
+  simpa [metric] using sigma_first_derivative x x v
+#print axioms FHTN24J.sigma_left_coincidence
+
+
+theorem sigma_right_coincidence (x v : Ev) : HasDerivAt (fun r : ℝ => sigma x (x+r • v)) 0 0 := by
+  simpa [metric] using sigma_second_argument_derivative x x v
+#print axioms FHTN24J.sigma_right_coincidence
+
+
+end FHTN24J
+
+
+
+/-! N24K. Geometric normalization and link with the already certified
+null-ray relation. This is the flat cover, not a curved-spacetime
+Van Vleck construction. -/
+namespace FHTN24K
+open FHTN24B FHTN24J
+open scoped BigOperators
+local notation "Ev" => FHTNSpacetime.Event
+
+def mixedMetric : Matrix (Fin 4) (Fin 4) ℝ := Matrix.diagonal (fun i => if i=0 then 1 else -1)
+
+-- The four coordinate frame vectors in the existing event space.
+def basisEvent (i : Fin 4) : Ev := (if i=0 then 1 else 0,fun j => if i=j.succ then 1 else 0)
+
+theorem metric_basis (i j : Fin 4) : metric (basisEvent i) (basisEvent j)=mixedMetric i j := by
+  fin_cases i <;> fin_cases j <;> norm_num [metric,basisEvent,mixedMetric,Matrix.diagonal,Fin.sum_univ_three]
+#print axioms FHTN24K.metric_basis
+
+theorem mixed_metric_det : Matrix.det mixedMetric= -1 := by
+  rw [mixedMetric,Matrix.det_diagonal]
+  norm_num [Fin.prod_univ_succ]
+#print axioms FHTN24K.mixed_metric_det
+
+theorem sigma_directional_mixed (x y u v : Ev) :
+    HasDerivAt (fun r : ℝ => deriv (fun s : ℝ => sigma (x+s • u) (y+r • v)) 0) (-metric v u) 0 := by
+  have hfun : (fun r : ℝ => deriv (fun s : ℝ => sigma (x+s • u) (y+r • v)) 0)=
+      fun r => metric (x-y) u-r*metric v u := by
+    funext r
+    rw [(sigma_first_derivative x (y+r • v) u).deriv]
+    rw [show x-(y+r • v)=(x-y)+(-r) • v by module,metric_add_left,metric_scale_left]
+    ring
+  rw [hfun]
+  convert (hasDerivAt_const (0:ℝ) (metric (x-y) u)).sub ((hasDerivAt_id (0:ℝ)).mul_const (metric v u)) using 1 <;> simp
+#print axioms FHTN24K.sigma_directional_mixed
+
+theorem negative_mixed_hessian_basis (x y : Ev) (i j : Fin 4) :
+    -deriv (fun r : ℝ => deriv (fun s : ℝ => sigma (x+s • basisEvent i) (y+r • basisEvent j)) 0) 0=mixedMetric i j := by
+  rw [(sigma_directional_mixed x y (basisEvent i) (basisEvent j)).deriv,neg_neg,metric_symm,metric_basis]
+#print axioms FHTN24K.negative_mixed_hessian_basis
+
+theorem actual_hessian_matrix (x y : Ev) :
+    (fun i j : Fin 4 => -deriv (fun r : ℝ => deriv (fun s : ℝ => sigma (x+s • basisEvent i) (y+r • basisEvent j)) 0) 0)
+      = mixedMetric := by
+  funext i j
+  exact negative_mixed_hessian_basis x y i j
+#print axioms FHTN24K.actual_hessian_matrix
+
+theorem actual_hessian_det (x y : Ev) :
+    Matrix.det (fun i j : Fin 4 => -deriv (fun r : ℝ => deriv (fun s : ℝ => sigma (x+s • basisEvent i) (y+r • basisEvent j)) 0) 0)= -1 := by
+  rw [actual_hessian_matrix,mixed_metric_det]
+#print axioms FHTN24K.actual_hessian_det
+
+theorem actual_flat_van_vleck (x y : Ev) : vanVleck x y =
+    Matrix.det (fun i j : Fin 4 => -deriv (fun r : ℝ => deriv (fun s : ℝ => sigma (x+s • basisEvent i) (y+r • basisEvent j)) 0) 0) /
+      Matrix.det mixedMetric := by
+  rw [actual_hessian_det,mixed_metric_det]
+  norm_num [vanVleck]
+#print axioms FHTN24K.actual_flat_van_vleck
+
+end FHTN24K
