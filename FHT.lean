@@ -44878,7 +44878,8 @@ theorem mode_energy_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertif
     have ht := (traceCLM.restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt t hp
     change HasDerivAt (fun u => Matrix.trace (H u * D u)) _ t at ht
     apply ht.congr_deriv
-    change Matrix.trace (_ + _) = _
+    change Matrix.trace ((a • B) * D t + H t *
+      ((z • H t) * D t - D t * (z • H t))) = a * Matrix.trace (B * D t)
     rw [Matrix.trace_add, weighted_commutator_trace]
     simp only [smul_mul_assoc, Matrix.trace_smul, smul_eq_mul, add_zero, zero_add]
   have hD := mode_delta_derivative G k t
@@ -44925,7 +44926,7 @@ theorem sigma_shift_left (x y v : Ev) (r : ℝ) : sigma (x+r • v) y=sigma x y+
 theorem sigma_shift_right (x y v : Ev) (r : ℝ) : sigma x (y+r • v)=sigma x y-r*metric (x-y) v+r^2*metric v v/2 := by
   rw [sigma_reciprocal x (y+r • v),sigma_shift_left,sigma_reciprocal y x]
   have h : metric (y-x) v= -metric (x-y) v := by
-    rw [show y-x=(-1:ℝ) • (x-y) by simp [neg_one_smul],metric_scale_left]; ring
+    rw [show y-x=(-1:ℝ) • (x-y) by simp,metric_scale_left]; ring
   rw [h]; ring
 #print axioms FHTN24J.sigma_shift_right
 
