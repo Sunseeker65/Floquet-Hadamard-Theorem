@@ -39435,20 +39435,42 @@ theorem parameter_integral_measurable {X Y : Type*} [MeasurableSpace X]
 
 #print axioms FHTN20G.parameter_integral_measurable
 
+-- First prove joint measurability on entirely abstract measured spaces.
+-- Specializing only the finished lemma prevents reduction of the concrete
+-- chart dimension in the construction of the product integrand.
+theorem product_slice_integral_measurable {Z Q Y : Type*}
+    [MeasurableSpace Z] [MeasurableSpace Q] [MeasurableSpace Y]
+    (ν : Measure Y) [SFinite ν] (A : Z × Y → ℂ) (B : Q × Y → ℂ)
+    (hA : Measurable A) (hB : Measurable B) :
+    Measurable (fun v : Z × Q => ∫ y : Y, A (v.1,y) * B (v.2,y) ∂ν) := by
+  have h1 : Measurable (fun v : (Z × Q) × Y => A (v.1.1,v.2)) :=
+    hA.comp ((measurable_fst.comp measurable_fst).prodMk measurable_snd)
+  have h2 : Measurable (fun v : (Z × Q) × Y => B (v.1.2,v.2)) :=
+    hB.comp ((measurable_snd.comp measurable_fst).prodMk measurable_snd)
+  exact parameter_integral_measurable ν _ (h1.mul h2)
+
+#print axioms FHTN20G.product_slice_integral_measurable
+
+-- A single concrete specialization, with explicit parameter types.
+set_option maxHeartbeats 24000000 in
+set_option synthInstance.maxHeartbeats 400000 in
+theorem joint_slice_fourier_measurable (A : ℝ × C → ℂ) (hA : Measurable A) :
+    Measurable (fun v : ℝ × C => FHTN20E.sliceFourier (Z := ℝ) A v.1 v.2) := by
+  have hB : Measurable (fun v : C × C => FHTN3Wavefront.oscillation v.1 v.2) :=
+    FHTN19K.phase_continuous_joint.measurable
+  unfold FHTN20E.sliceFourier
+  exact product_slice_integral_measurable (Z := ℝ) (Q := C) (Y := C)
+    (volume : Measure C) A (fun v : C × C => FHTN3Wavefront.oscillation v.1 v.2) hA hB
+
+#print axioms FHTN20G.joint_slice_fourier_measurable
+
 set_option maxHeartbeats 8000000 in
 set_option synthInstance.maxHeartbeats 400000 in
 theorem shifted_slice_fourier_measurable {X : Type*} [MeasurableSpace X]
     (A : ℝ × C → ℂ) (hA : Measurable A)
     (z : X → ℝ) (hz : Measurable z) (p : X → C) (hp : Measurable p) :
     Measurable (fun k : X => FHTN20E.sliceFourier A (z k) (p k)) := by
-  let F : X × C → ℂ := fun x => A (z x.1,x.2) * FHTN3Wavefront.oscillation (p x.1) x.2
-  have hAZ : Measurable (fun x : X × C => A (z x.1,x.2)) :=
-    hA.comp ((hz.comp measurable_fst).prodMk measurable_snd)
-  have hP : Measurable (fun x : X × C => FHTN3Wavefront.oscillation (p x.1) x.2) :=
-    FHTN19K.phase_continuous_joint.measurable.comp ((hp.comp measurable_fst).prodMk measurable_snd)
-  have hF : Measurable F := hAZ.mul hP
-  exact parameter_integral_measurable (volume : Measure C) F hF
-
+  exact (joint_slice_fourier_measurable A hA).comp (hz.prodMk hp)
 #print axioms FHTN20G.shifted_slice_fourier_measurable
 
 set_option maxHeartbeats 12000000 in
@@ -40794,7 +40816,7 @@ theorem quadratic_momentum_derivative (a : ℝ) (v w : Fin 3 → ℝ) :
     simpa using (((hasDerivAt_id (0:ℝ)).mul_const (w j)).const_add (v j))
   have hs (j : Fin 3) : HasDerivAt (fun t : ℝ => (v j+t*w j)^2) (2*v j*w j) 0 := by
     apply ((h j).pow 2).congr_deriv
-    first | ring | (simp; ring)
+    ring
   have hh := (hasDerivAt_const (0:ℝ) (a^2)).sub (((hs 0).add (hs 1)).add (hs 2))
   apply hh.congr_deriv
   ring
@@ -40903,7 +40925,7 @@ theorem hamilton_left_space (p : P) (k : K) (hk : k ≠ 0) (j : Fin 3) (u : ℝ)
   have he : (fun t : ℝ => (hamiltonPair p k t 0).1.2 j) = fun t => p.1.2 j+(2*pc j k)*t := by
     funext t
     change p.1.2 j+2*‖k‖*t*(pc j k/‖k‖)=_
-    field_simp [hn] <;> ring
+    field_simp [hn]
   rw [he]
   simpa using (((hasDerivAt_id u).const_mul (2*pc j k)).const_add (p.1.2 j))
 
@@ -40916,7 +40938,7 @@ theorem hamilton_right_space (p : P) (k : K) (hk : k ≠ 0) (j : Fin 3) (u : ℝ
   have he : (fun t : ℝ => (hamiltonPair p k 0 t).2.2 j) = fun t => p.2.2 j+(-2*pc j k)*t := by
     funext t
     change p.2.2 j+(-2*‖k‖)*t*(pc j k/‖k‖)=_
-    field_simp [hn] <;> ring
+    field_simp [hn]
   rw [he]
   simpa using (((hasDerivAt_id u).const_mul (-2*pc j k)).const_add (p.2.2 j))
 
@@ -41334,6 +41356,7 @@ theorem pull_jet_smooth (f : X → ℂ) (hf : SmoothFn f) (w : List X) (d : Y �
 
 #print axioms FHTN21C.pull_jet_smooth
 
+omit [NormedSpace ℝ Y] in
 theorem pull_jet_add (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : List X) (d : Y → X) :
     pullJet (fun x => f x+g x) w d = fun y => pullJet f w d y+pullJet g w d y := by
   funext y
@@ -41342,6 +41365,7 @@ theorem pull_jet_add (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : 
 
 #print axioms FHTN21C.pull_jet_add
 
+omit [NormedSpace ℝ Y] in
 theorem pull_jet_sub (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : List X) (d : Y → X) :
     pullJet (fun x => f x-g x) w d = fun y => pullJet f w d y-pullJet g w d y := by
   funext y
@@ -41350,6 +41374,7 @@ theorem pull_jet_sub (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : 
 
 #print axioms FHTN21C.pull_jet_sub
 
+omit [NormedSpace ℝ Y] in
 theorem pull_jet_const_mul (f : X → ℂ) (hf : SmoothFn f) (a : ℂ) (w : List X) (d : Y → X) :
     pullJet (fun x => a*f x) w d = fun y => a*pullJet f w d y := by
   funext y
