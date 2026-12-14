@@ -42055,12 +42055,12 @@ theorem covariance_free_limit (A : Dom → M4) (M : ℝ → ℝ) (hM : FHTLSerie
     exact (hb k _).trans (mul_le_mul_of_nonneg_left hv hB)
   have hdu : D*w≤ε/2 := by
     dsimp [w]
-    rw [mul_div_assoc]
+    rw [← mul_div_assoc]
     apply (div_le_iff₀ (by positivity : 0<2*(1+D))).2
     nlinarith only [hε]
   have hbu : B*u≤ε/2 := by
     dsimp [u]
-    rw [mul_div_assoc]
+    rw [← mul_div_assoc]
     apply (div_le_iff₀ (by positivity : 0<2*(1+B))).2
     nlinarith only [hε]
   change ‖A ((t,s),k) i j-FHTN12C.freeDensity ((t,s),k) i j‖≤ε
@@ -42198,7 +42198,7 @@ theorem free_difference_mode_small (A : Dom → M4) (hA : Measurable A) (B : ℝ
     (fun p hp => hR k hk _ (ht p hp).1 _ (ht p hp).2)
   refine h.trans_lt ?_
   dsimp [w]
-  rw [mul_div_assoc]
+  rw [← mul_div_assoc]
   apply (div_lt_iff₀ (by positivity : 0<1+cutoffL1 e χ)).2
   nlinarith only [hε]
 
@@ -42230,15 +42230,34 @@ theorem free_difference_mode_limit (A : Dom → M4) (hA : Measurable A) (B : ℝ
   rw [dist_eq_norm,sub_zero]
   exact hR (q n) (k n) (by linarith)
 
+-- Keep the parameter and integration spaces abstract throughout measurable
+-- product composition and Bochner integration, as in the verified N20G proof.
+set_option maxHeartbeats 24000000 in
+theorem weighted_matrix_entry_integral_measurable {X Y : Type*}
+    [MeasurableSpace X] [MeasurableSpace Y] (ν : Measure Y) [SFinite ν]
+    (f : Y → ℂ) (G : Y × X → M4) (hf : Measurable f) (hG : Measurable G)
+    (i j : FHTNKernel.S) :
+    Measurable (fun k : X => FHTN7Closure.entryCLM i j (∫ p : Y, f p • G (p,k) ∂ν)) := by
+  have hflip : Measurable (fun z : X × Y => (z.2,z.1)) := measurable_snd.prodMk measurable_fst
+  have h1 : Measurable (fun z : X × Y => f z.2) := hf.comp measurable_snd
+  have h2 : Measurable (fun z : X × Y => G (z.2,z.1)) := hG.comp hflip
+  have hg : Measurable (fun z : X × Y => f z.2 • G (z.2,z.1)) := h1.smul h2
+  have hi : Measurable (fun k : X => ∫ p : Y, f p • G (p,k) ∂ν) :=
+    (hg.stronglyMeasurable.integral_prod_right' (ν := ν)).measurable
+  exact (FHTN7Closure.entryCLM i j).continuous.measurable.comp hi
+
+#print axioms FHTN22B.weighted_matrix_entry_integral_measurable
+
 -- Measurability on the full momentum space, not only almost everywhere.
+set_option maxHeartbeats 24000000 in
 theorem mode_amp_measurable (A : Dom → M4) (hA : Measurable A) (e : P ≃L[ℝ] C) (χ : Cutoff C)
     (i j : FHTNKernel.S) (q : C) : Measurable (modeAmp A e χ i j q) := by
-  let f := FHTN12A.pullTest e (localizedTest χ q)
-  have hg : Measurable (fun z : K×P => f z.2 • FHTN7Dirac.plainMode A z.2 z.1) :=
-    (f.continuous.measurable.comp measurable_snd).smul ((FHTN7Dirac.plainMode_measurable A hA).comp (measurable_snd.prodMk measurable_fst))
-  have hi : Measurable (fun k : K => ∫ p : P, f p • FHTN7Dirac.plainMode A p k) :=
-    hg.stronglyMeasurable.integral_prod_right'.measurable
-  exact (FHTN7Closure.entryCLM i j).continuous.measurable.comp hi
+  let f : FHTN7.TestSpace := FHTN12A.pullTest e (localizedTest χ q)
+  have hf : Measurable (f : P → ℂ) := f.continuous.measurable
+  have hG : Measurable (fun z : P × K => FHTN7Dirac.plainMode A z.1 z.2) :=
+    FHTN7Dirac.plainMode_measurable A hA
+  exact weighted_matrix_entry_integral_measurable (X := K) (Y := P)
+    (volume : Measure P) (f : P → ℂ) (fun z : P × K => FHTN7Dirac.plainMode A z.1 z.2) hf hG i j
 
 theorem translated_mismatch (e : P ≃L[ℝ] C) (k v : K) (η : C) (n : ℕ) :
     momentumRead e (FHTN15D.rayFrequency (FHTN12C.shellVector e k) η n)-(rayScale n • k+v)=momentumRead e η-v := by
@@ -42323,7 +42342,10 @@ theorem centered_sample_atTop (θ : Shift) (l : ℝ) (hl : 0<l) (k : K) (hk : k�
     Tendsto (fun n => ‖sampleVector θ l (centerMode θ l k n+m)‖) atTop atTop := by
   simp_rw [center_sample]
   exact moving_momentum_atTop k hk (fun n => centerError θ l k n+grid l m) (2*mesh l+‖grid l m‖)
-    (fun n => (norm_add_le _ _).trans (add_le_add_right (center_error_norm θ l hl k n) _))
+    (fun n => by
+      calc
+        ‖centerError θ l k n+grid l m‖ ≤ ‖centerError θ l k n‖+‖grid l m‖ := norm_add_le _ _
+        _ ≤ 2*mesh l+‖grid l m‖ := add_le_add (center_error_norm θ l hl k n) (le_refl _))
 
 theorem lattice_difference_ray_limit (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B)
     (r : ℝ) (hL : LocalFreeLimit A r) (θ : Shift) (l : ℝ) (hl : 0<l)
@@ -42348,8 +42370,14 @@ theorem lattice_difference_ray_limit (A : Dom → M4) (hA : Measurable A) (B : �
   simp only [integral_zero] at ht
   apply ht.congr'
   exact Eventually.of_forall (fun n => by
-    rw [count_integral_eq_series _ (hf n)]
-    exact (Equiv.addLeft (centerMode θ l k n)).tsum_eq (fun m : Mode => modeAmp D e χ i j (latticeFrequency θ l e k η n) (sampleVector θ l m)))
+    change (∫ m : Mode, f n m ∂Measure.count) =
+      ∑' m : Mode, modeAmp D e χ i j (latticeFrequency θ l e k η n) (sampleVector θ l m)
+    calc
+      _ = ∑' m : Mode, f n m := by
+        rw [integral_countable (hf n)]
+        simp [measureReal_def]
+      _ = _ := (Equiv.addLeft (centerMode θ l k n)).tsum_eq
+        (fun m : Mode => modeAmp D e χ i j (latticeFrequency θ l e k η n) (sampleVector θ l m)))
 
 end FHTN22C
 
@@ -42621,6 +42649,7 @@ section Integral
 variable [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X]
 variable (μ : Measure X) [μ.IsAddHaarMeasure]
 
+omit [FiniteDimensional ℝ X] in
 theorem family_iterate_integral_bound (v : X) (b : X → ℂ) (A : Z×X → ℂ) (hb : SmoothFn b) (hA : SmoothFn A)
     (S : Set Z) (K : Set X) (hS : IsCompact S) (hK : IsCompact K)
     (hsupp : ∀ z∈S, tsupport (fun x : X => A (z,x)) ⊆ K) (n : ℕ) :
