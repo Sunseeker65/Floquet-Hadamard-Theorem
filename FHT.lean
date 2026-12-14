@@ -44274,7 +44274,7 @@ theorem affine_zero (x y : Ev) : affine x y 0=y := by simp [affine]
 #print axioms FHTN24B.affine_zero
 
 
-theorem affine_one (x y : Ev) : affine x y 1=x := by simp [affine] <;> abel
+theorem affine_one (x y : Ev) : affine x y 1=x := by simp [affine]
 #print axioms FHTN24B.affine_one
 
 
@@ -44404,9 +44404,16 @@ theorem poly_rate_succ (n N : ℕ) (A : ℕ → E) (r : ℝ) : polyRate n (N+1) 
 
 theorem poly_derivative (n N : ℕ) (A : ℕ → E) (r : ℝ) : HasDerivAt (polySolution n N A) (polyRate n N A r) r := by
   induction N with
-  | zero => simpa [polySolution,polyRate] using (hasDerivAt_const r (0:E))
+  | zero =>
+    have hf : polySolution n 0 A = (fun _ : ℝ => (0 : E)) :=
+      funext (poly_solution_zero n A)
+    rw [hf, show polyRate n 0 A r = 0 by simp [polyRate]]
+    exact hasDerivAt_const r (0 : E)
   | succ N ih =>
-    rw [poly_rate_succ,show polySolution n (N+1) A = fun s => polySolution n N A s+monomialSolution n N (A N) s from funext (poly_solution_succ n N A)]
+    have hf : polySolution n (N+1) A =
+        (fun u => polySolution n N A u + monomialSolution n N (A N) u) :=
+      funext (poly_solution_succ n N A)
+    rw [hf, poly_rate_succ]
     exact ih.add (monomial_solution_derivative n N (A N) r)
 #print axioms FHTN24D.poly_derivative
 
@@ -44417,13 +44424,22 @@ theorem poly_differentiable (n N : ℕ) (A : ℕ → E) : Differentiable ℝ (po
 
 theorem poly_transport (n N : ℕ) (A : ℕ → E) (r : ℝ) : r • deriv (polySolution n N A) r+((n:ℝ)+1) • polySolution n N A r=polySource N A r := by
   induction N with
-  | zero => simp [polySolution,polySource]
+  | zero =>
+    rw [(poly_derivative n 0 A r).deriv]
+    simp [polyRate,polySolution,polySource]
   | succ N ih =>
-    rw [(poly_derivative n (N+1) A r).deriv,poly_rate_succ,poly_solution_succ,poly_source_succ,smul_add,smul_add]
-    rw [← (poly_derivative n N A r).deriv,← (monomial_solution_derivative n N (A N) r).deriv]
     calc
-      _ = (r • deriv (polySolution n N A) r+((n:ℝ)+1) • polySolution n N A r)+(r • deriv (monomialSolution n N (A N)) r+((n:ℝ)+1) • monomialSolution n N (A N) r) := by abel
-      _ = _ := by rw [ih,monomial_solution_transport]
+      _ = r • (deriv (polySolution n N A) r +
+          deriv (monomialSolution n N (A N)) r) +
+          ((n:ℝ)+1) • (polySolution n N A r + monomialSolution n N (A N) r) := by
+        rw [(poly_derivative n (N+1) A r).deriv, poly_rate_succ,
+          poly_solution_succ, (poly_derivative n N A r).deriv,
+          (monomial_solution_derivative n N (A N) r).deriv]
+      _ = (r • deriv (polySolution n N A) r + ((n:ℝ)+1) • polySolution n N A r) +
+          (r • deriv (monomialSolution n N (A N)) r + ((n:ℝ)+1) • monomialSolution n N (A N) r) := by
+        simp only [smul_add]
+        abel
+      _ = _ := by rw [ih, monomial_solution_transport, poly_source_succ]
 #print axioms FHTN24D.poly_transport
 
 
@@ -44458,8 +44474,8 @@ theorem first_log_transport (M : ℝ → ℝ) (t : ℝ) : (2:ℂ) • firstLogDi
 
 theorem first_log_unique (M : ℝ → ℝ) (t : ℝ) (V : Mat) (h : (2:ℂ) • V= -poleSource M t) : V=firstLogDiagonal M t := by
   calc
-    V = (1/2:ℂ) • ((2:ℂ) • V) := by rw [smul_smul] <;> norm_num
-    _ = _ := by rw [h] <;> simp [firstLogDiagonal,poleSource]
+    V = (1/2:ℂ) • ((2:ℂ) • V) := by rw [smul_smul]; norm_num
+    _ = _ := by rw [h]; simp [firstLogDiagonal,poleSource]
 #print axioms FHTN24E.first_log_unique
 
 
@@ -44484,8 +44500,13 @@ def potentialScalar (b c : ℝ) (M : ℝ → ℝ) (t : ℝ) : ℝ := 2*b*M t+4*c
 
 
 theorem potential_derivative (a b c : ℝ) (M : ℝ → ℝ) (hM : Differentiable ℝ M) (t : ℝ) : HasDerivAt (potentialEnergy a b c M) (deriv M t*potentialScalar b c M t) t := by
-  have h := ((hasDerivAt_const t a).add (((hM t).hasDerivAt.pow 2).const_mul b)).add (((hM t).hasDerivAt.pow 4).const_mul c)
-  convert h using 1 <;> simp [potentialEnergy,potentialScalar] <;> ring
+  have hb := ((hM t).hasDerivAt.pow 2).const_mul b
+  have hc := ((hM t).hasDerivAt.pow 4).const_mul c
+  have hd := (hb.const_add a).add hc
+  change HasDerivAt (potentialEnergy a b c M) _ t at hd
+  apply hd.congr_deriv
+  unfold potentialScalar
+  ring
 #print axioms FHTN24F.potential_derivative
 
 
@@ -44495,13 +44516,19 @@ theorem potential_ward (a b c : ℝ) (M : ℝ → ℝ) (hM : Differentiable ℝ 
 
 theorem ward_add (M rho S r s : ℝ → ℝ) (hrho : Differentiable ℝ rho) (hr : Differentiable ℝ r) (h : Ward M rho S) (h2 : Ward M r s) : Ward M (fun t => rho t+r t) (fun t => S t+s t) := by
   intro t
-  rw [((hrho t).hasDerivAt.add (hr t).hasDerivAt).deriv,h t,h2 t]; ring
+  calc
+    deriv (fun u => rho u + r u) t = deriv rho t + deriv r t :=
+      ((hrho t).hasDerivAt.add (hr t).hasDerivAt).deriv
+    _ = deriv M t * (S t + s t) := by rw [h t,h2 t]; ring
 #print axioms FHTN24F.ward_add
 
 
 theorem ward_sub (M rho S r s : ℝ → ℝ) (hrho : Differentiable ℝ rho) (hr : Differentiable ℝ r) (h : Ward M rho S) (h2 : Ward M r s) : Ward M (fun t => rho t-r t) (fun t => S t-s t) := by
   intro t
-  rw [((hrho t).hasDerivAt.sub (hr t).hasDerivAt).deriv,h t,h2 t]; ring
+  calc
+    deriv (fun u => rho u - r u) t = deriv rho t - deriv r t :=
+      ((hrho t).hasDerivAt.sub (hr t).hasDerivAt).deriv
+    _ = deriv M t * (S t - s t) := by rw [h t,h2 t]; ring
 #print axioms FHTN24F.ward_sub
 
 
@@ -44729,7 +44756,8 @@ open FHTLCompletion FHTN2Hilbert FHTN2Dynamics FHTN3PhysicalKernel FHTN4WeakTime
 open scoped Matrix.Norms.L2Operator BigOperators
 local notation "Mat" => FHTN7.Matrix4
 local notation "K" => FHTN12B.V
-set_option maxHeartbeats 8000000
+set_option maxHeartbeats 40000000
+set_option synthInstance.maxHeartbeats 1000000
 
 
 def modeDelta {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) : Mat :=
@@ -44763,14 +44791,26 @@ theorem evolution_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertific
 #print axioms FHTN24I.evolution_derivative
 
 
+set_option backward.isDefEq.respectTransparency false in
 theorem mode_delta_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) :
     HasDerivAt (modeDelta G k) (boundedGen M t k*modeDelta G k t-modeDelta G k t*boundedGen M t k) t := by
-  have h := evolution_derivative G k t
-  have hh := (h.mul (hasDerivAt_const t (physicalProjection G k-referenceMatrix G k))).mul h.star
-  rw [show modeDelta G k = fun u => evolutionMatrix G u 0 k*(physicalProjection G k-referenceMatrix G k)*star (evolutionMatrix G u 0 k) from funext (mode_delta_factor G k)]
-  apply hh.congr_deriv
-  rw [star_mul,generator_skew]
-  noncomm_ring
+  have haux (U : ℝ → Mat) (B A : Mat)
+      (hU : HasDerivAt U (A * U t) t) (hA : star A = -A) :
+      HasDerivAt (fun u => U u * B * star (U u))
+        (A * (U t * B * star (U t)) - (U t * B * star (U t)) * A) t := by
+    have hs : HasDerivAt (fun u => star (U u)) (-(star (U t) * A)) t := by
+      simpa only [star_mul,hA,mul_neg] using hU.star
+    have hd := (hU.mul_const B).mul hs
+    change HasDerivAt (fun u => U u * B * star (U u)) _ t at hd
+    apply hd.congr_deriv
+    noncomm_ring
+  have hf : modeDelta G k = (fun u => evolutionMatrix G u 0 k *
+      (physicalProjection G k - referenceMatrix G k) * star (evolutionMatrix G u 0 k)) :=
+    funext (mode_delta_factor G k)
+  rw [hf]
+  exact haux (fun u => evolutionMatrix G u 0 k)
+    (physicalProjection G k - referenceMatrix G k) (boundedGen M t k)
+    (evolution_derivative G k t) (FHTN13D.generator_skew M t k)
 #print axioms FHTN24I.mode_delta_derivative
 
 
@@ -44779,10 +44819,13 @@ theorem trace_commutator (A B : Mat) : Matrix.trace (A*B-B*A)=0 := by
 #print axioms FHTN24I.trace_commutator
 
 
+set_option backward.isDefEq.respectTransparency false in
 theorem mode_charge_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) : HasDerivAt (fun u => Matrix.trace (modeDelta G k u)) 0 t := by
-  have h := (traceCLM.restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt t (mode_delta_derivative G k t)
-  change HasDerivAt (fun u => Matrix.trace (modeDelta G k u))
-    (Matrix.trace (boundedGen M t k*modeDelta G k t-modeDelta G k t*boundedGen M t k)) t at h
+  have htrace (f : ℝ → Mat) (v : Mat) (hf : HasDerivAt f v t) :
+      HasDerivAt (fun u => Matrix.trace (f u)) (Matrix.trace v) t := by
+    have hd := (traceCLM.restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt t hf
+    exact hd
+  have h := htrace (modeDelta G k) _ (mode_delta_derivative G k t)
   rw [trace_commutator] at h
   exact h
 #print axioms FHTN24I.mode_charge_derivative
@@ -44800,10 +44843,18 @@ def modeScalar {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k
   Matrix.trace (FHTNDirac.beta*modeDelta G k t)
 
 
+set_option backward.isDefEq.respectTransparency false in
 theorem hamiltonian_derivative (M : ℝ → ℝ) (k : K) (t : ℝ) (hM : DifferentiableAt ℝ M t) :
-    HasDerivAt (fun u => hamiltonian k (M u)) ((deriv M t : ℂ) • FHTNDirac.beta) t := by
-  have hc : HasDerivAt (fun u => (M u:ℂ)) ((deriv M t : ℝ):ℂ) t := Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt t hM.hasDerivAt
-  exact (hc.smul_const (FHTNDirac.beta : Mat)).const_add (FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k))
+    HasDerivAt (fun u => hamiltonian k (M u)) (((deriv M t : ℝ) : ℂ) • FHTNDirac.beta) t := by
+  have hc : HasDerivAt (fun u => (M u : ℂ)) ((deriv M t : ℝ) : ℂ) t :=
+    Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt t hM.hasDerivAt
+  have hb := hc.smul_const (FHTNDirac.beta : Mat)
+  have hd := hb.const_add (FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k) : Mat)
+  change HasDerivAt (fun u : ℝ =>
+    (FHTNDirac.alpha (pc 0 k) (pc 1 k) (pc 2 k) : Mat) +
+      (M u : ℂ) • (FHTNDirac.beta : Mat))
+    (((deriv M t : ℝ) : ℂ) • (FHTNDirac.beta : Mat)) t
+  exact hd
 #print axioms FHTN24I.hamiltonian_derivative
 
 
@@ -44815,21 +44866,36 @@ theorem weighted_commutator_trace (A B : Mat) (z : ℂ) : Matrix.trace (A*((z �
 #print axioms FHTN24I.weighted_commutator_trace
 
 
+set_option backward.isDefEq.respectTransparency false in
 theorem mode_energy_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) (hM : DifferentiableAt ℝ M t) :
-    HasDerivAt (modeEnergy G k) ((deriv M t : ℂ)*modeScalar G k t) t := by
-  have h := (hamiltonian_derivative M k t hM).mul (mode_delta_derivative G k t)
-  have ht := (traceCLM.restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt t h
-  apply ht.congr_deriv
-  change Matrix.trace (_ + _) = _
-  rw [Matrix.trace_add,smul_mul_assoc,Matrix.trace_smul,generator_is_hamiltonian,weighted_commutator_trace,add_zero,smul_eq_mul]
-  rfl
+    HasDerivAt (modeEnergy G k) (((deriv M t : ℝ) : ℂ)*modeScalar G k t) t := by
+  have haux (H D : ℝ → Mat) (a z : ℂ) (B : Mat)
+      (hH : HasDerivAt H (a • B) t)
+      (hD : HasDerivAt D ((z • H t) * D t - D t * (z • H t)) t) :
+      HasDerivAt (fun u => Matrix.trace (H u * D u))
+        (a * Matrix.trace (B * D t)) t := by
+    have hp := hH.mul hD
+    have ht := (traceCLM.restrictScalars ℝ).hasFDerivAt.comp_hasDerivAt t hp
+    change HasDerivAt (fun u => Matrix.trace (H u * D u)) _ t at ht
+    apply ht.congr_deriv
+    change Matrix.trace (_ + _) = _
+    rw [Matrix.trace_add, weighted_commutator_trace]
+    simp only [smul_mul_assoc, Matrix.trace_smul, smul_eq_mul, add_zero, zero_add]
+  have hD := mode_delta_derivative G k t
+  rw [generator_is_hamiltonian] at hD
+  exact haux (fun u => hamiltonian k (M u)) (modeDelta G k)
+    ((deriv M t : ℝ) : ℂ) (-Complex.I) FHTNDirac.beta
+    (hamiltonian_derivative M k t hM) hD
 #print axioms FHTN24I.mode_energy_derivative
 
 
+set_option backward.isDefEq.respectTransparency false in
 theorem mode_real_energy_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (k : K) (t : ℝ) (hM : DifferentiableAt ℝ M t) :
     HasDerivAt (fun u => (modeEnergy G k u).re) (deriv M t*(modeScalar G k t).re) t := by
   have h := Complex.reCLM.hasFDerivAt.comp_hasDerivAt t (mode_energy_derivative G k t hM)
-  simpa [Complex.mul_re] using h
+  change HasDerivAt (fun u => (modeEnergy G k u).re)
+    ((((deriv M t : ℝ) : ℂ) * modeScalar G k t).re) t at h
+  simpa only [Complex.mul_re,Complex.ofReal_re,Complex.ofReal_im,zero_mul,sub_zero] using h
 #print axioms FHTN24I.mode_real_energy_derivative
 
 
@@ -44859,20 +44925,34 @@ theorem sigma_shift_left (x y v : Ev) (r : ℝ) : sigma (x+r • v) y=sigma x y+
 theorem sigma_shift_right (x y v : Ev) (r : ℝ) : sigma x (y+r • v)=sigma x y-r*metric (x-y) v+r^2*metric v v/2 := by
   rw [sigma_reciprocal x (y+r • v),sigma_shift_left,sigma_reciprocal y x]
   have h : metric (y-x) v= -metric (x-y) v := by
-    rw [show y-x=(-1:ℝ) • (x-y) by simp [neg_one_smul] <;> abel,metric_scale_left]; ring
+    rw [show y-x=(-1:ℝ) • (x-y) by simp [neg_one_smul],metric_scale_left]; ring
   rw [h]; ring
 #print axioms FHTN24J.sigma_shift_right
 
 
 theorem sigma_first_derivative (x y v : Ev) : HasDerivAt (fun r : ℝ => sigma (x+r • v) y) (metric (x-y) v) 0 := by
-  have h := ((hasDerivAt_const (0:ℝ) (sigma x y)).add ((hasDerivAt_id (0:ℝ)).mul_const (metric (x-y) v))).add (((hasDerivAt_pow 2 (0:ℝ)).mul_const (metric v v)).div_const 2)
-  convert h using 1 <;> simp [sigma_shift_left]
+  have hf : (fun r : ℝ => sigma (x+r • v) y) =
+      (fun r => sigma x y + r * metric (x-y) v + r^2 * metric v v / 2) :=
+    funext (sigma_shift_left x y v)
+  have h := ((hasDerivAt_const (0:ℝ) (sigma x y)).add
+    ((hasDerivAt_id (0:ℝ)).mul_const (metric (x-y) v))).add
+    (((hasDerivAt_pow 2 (0:ℝ)).mul_const (metric v v)).div_const 2)
+  rw [hf]
+  apply h.congr_deriv
+  norm_num
 #print axioms FHTN24J.sigma_first_derivative
 
 
 theorem sigma_second_argument_derivative (x y v : Ev) : HasDerivAt (fun r : ℝ => sigma x (y+r • v)) (-metric (x-y) v) 0 := by
-  have h := ((hasDerivAt_const (0:ℝ) (sigma x y)).sub ((hasDerivAt_id (0:ℝ)).mul_const (metric (x-y) v))).add (((hasDerivAt_pow 2 (0:ℝ)).mul_const (metric v v)).div_const 2)
-  convert h using 1 <;> simp [sigma_shift_right]
+  have hf : (fun r : ℝ => sigma x (y+r • v)) =
+      (fun r => sigma x y - r * metric (x-y) v + r^2 * metric v v / 2) :=
+    funext (sigma_shift_right x y v)
+  have h := ((hasDerivAt_const (0:ℝ) (sigma x y)).sub
+    ((hasDerivAt_id (0:ℝ)).mul_const (metric (x-y) v))).add
+    (((hasDerivAt_pow 2 (0:ℝ)).mul_const (metric v v)).div_const 2)
+  rw [hf]
+  apply h.congr_deriv
+  norm_num
 #print axioms FHTN24J.sigma_second_argument_derivative
 
 
@@ -44921,7 +45001,10 @@ theorem sigma_directional_mixed (x y u v : Ev) :
     rw [show x-(y+r • v)=(x-y)+(-r) • v by module,metric_add_left,metric_scale_left]
     ring
   rw [hfun]
-  convert (hasDerivAt_const (0:ℝ) (metric (x-y) u)).sub ((hasDerivAt_id (0:ℝ)).mul_const (metric v u)) using 1 <;> simp
+  have h := (hasDerivAt_const (0:ℝ) (metric (x-y) u)).sub
+    ((hasDerivAt_id (0:ℝ)).mul_const (metric v u))
+  apply h.congr_deriv
+  norm_num
 #print axioms FHTN24K.sigma_directional_mixed
 
 theorem negative_mixed_hessian_basis (x y : Ev) (i j : Fin 4) :
