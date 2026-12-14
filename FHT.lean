@@ -43013,7 +43013,7 @@ theorem far_mode_majorant (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0
         exact mul_le_mul (pow_le_pow_left₀ (norm_nonneg _) hq₂ m) (hnorm.trans (he q k)) (norm_nonneg _) (by positivity)
       _ = _ := by
         rw [mul_pow,mul_pow,pow_add,inv_pow,inv_pow]
-        field_simp [show 1+y≠0 by positivity] <;> ring
+        field_simp [show 1+y≠0 by positivity]
   rw [inv_pow,← div_eq_mul_inv]
   exact (le_div_iff₀ (pow_pos (by positivity : 0<1+‖k‖) N)).2 hh
 #print axioms FHTN23A.far_mode_majorant
@@ -43308,7 +43308,6 @@ theorem massive_slice_identity (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n :
     funext (fun x => rescaled_integrand_exact M n r e χ β ρ hρ0 hplateau i j q x hq u)
   rw [he,integral_mul_const,chart_integrand_fourier M hM n r e χ i j (‖q‖ • u) q,nearMode,
     approx_mode_high_exact M hM n r a b L hL e χ htime i j q (‖q‖ • u) (hhigh u hb)]
-  all_goals ring
 #print axioms FHTN23C.massive_slice_identity
 
 -- The real scaling Jacobian is retained, including the chart factor.
@@ -43664,8 +43663,16 @@ theorem continuum_patch_rapid (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (h
   · have hI := near_integrable (A-A₀) (hAm.sub h0m) (B+E) (add_nonneg hB hE) hDb e χ i j β hβ.continuous hβb q
     have hR' := integral_order_bound volume _ w hI FHTN12H.continuum_inverse_power_integrable (‖q‖^m) R (by positivity)
       (fun k => (mul_le_mul_of_nonneg_left (near_remainder_bound (A-A₀) e χ i j β hβb q k) (by positivity)).trans (hrem q hq.2 k))
-    rw [continuum_three_split A A₀ hAm h0m B E hB hE hb he e χ i j β hβ.continuous hβb q]
-    exact (three_term_bound _ _ _ _ _ _ _ (by positivity) (hF q hq.1) (hn q hlarge) hR').trans (le_max_right _ _)
+    have hsplit := continuum_three_split A A₀ hAm h0m B E hB hE hb he e χ i j β hβ.continuous hβb q
+    have hweighted := congrArg (fun z : ℂ => ‖q‖^m * ‖z‖) hsplit
+    calc
+      ‖q‖^m * ‖∫ k : K, modeAmp A e χ i j q k‖ =
+          ‖q‖^m * ‖(∫ k : K, farMode A e χ i j β q k) +
+            ((∫ k : K, nearMode A₀ e χ i j β q k) +
+              (∫ k : K, nearMode (A-A₀) e χ i j β q k))‖ := hweighted
+      _ ≤ F+N+R*(∫ k : K, w k) :=
+        three_term_bound _ _ _ _ _ _ _ (by positivity) (hF q hq.1) (hn q hlarge) hR'
+      _ ≤ max S (F+N+R*(∫ k : K, w k)) := le_max_right _ _
   · exact (hS q (le_of_not_ge hlarge)).trans (le_max_left _ _)
 #print axioms FHTN23F.continuum_patch_rapid
 
@@ -43699,8 +43706,16 @@ theorem torus_patch_rapid (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 
       (fun k => by
         have hh := (mul_le_mul_of_nonneg_left (near_remainder_bound (A-A₀) e χ i j β hβb q (sampleVector θ l k)) (by positivity)).trans (hrem q hq.2 (sampleVector θ l k))
         simpa only [w,sampleVector_norm θ l hl k] using hh)
-    rw [torus_three_split A A₀ hAm h0m B E hB hE hb he e χ i j β hβb q θ hθ l hl]
-    exact (three_term_bound _ _ _ _ _ _ _ (by positivity) (hF q hq.1) (hn q hlarge) hR').trans (le_max_right _ _)
+    have hsplit := torus_three_split A A₀ hAm h0m B E hB hE hb he e χ i j β hβb q θ hθ l hl
+    have hweighted := congrArg (fun z : ℂ => ‖q‖^m * ‖z‖) hsplit
+    calc
+      ‖q‖^m * ‖∑' k : Mode, modeAmp A e χ i j q (sampleVector θ l k)‖ =
+          ‖q‖^m * ‖(∑' k : Mode, farMode A e χ i j β q (sampleVector θ l k)) +
+            ((∑' k : Mode, nearMode A₀ e χ i j β q (sampleVector θ l k)) +
+              (∑' k : Mode, nearMode (A-A₀) e χ i j β q (sampleVector θ l k)))‖ := hweighted
+      _ ≤ F+N+R*(∑' k : Mode, w k) :=
+        three_term_bound _ _ _ _ _ _ _ (by positivity) (hF q hq.1) (hn q hlarge) hR'
+      _ ≤ max S (F+N+R*(∑' k : Mode, w k)) := le_max_right _ _
   · exact (hS q (le_of_not_ge hlarge)).trans (le_max_left _ _)
 #print axioms FHTN23F.torus_patch_rapid
 end FHTN23F
