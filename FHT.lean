@@ -42904,32 +42904,54 @@ theorem mode_split (A : Dom → M4) (e : P ≃L[ℝ] C) (χ : Cutoff C) (i j : F
   ring
 #print axioms FHTN23A.mode_split
 
+-- Isolate normed-space elaboration from the concrete WithLp chart types.
+theorem projected_separation_abstract {U V : Type*}
+    [NormedAddCommGroup U] [NormedSpace ℝ U]
+    [NormedAddCommGroup V] [NormedSpace ℝ V]
+    (R : U →L[ℝ] V) (q u : U) (k v : V) (r a δ : ℝ)
+    (hr : 0 < r) (hδ0 : 0 ≤ δ) (hδ : (1 + ‖R‖) * δ = a / 2)
+    (hRv : R u = v) (hq : ‖q - r • u‖ ≤ δ * r)
+    (hf : a ≤ ‖r⁻¹ • k - v‖) : (a / 2) * r ≤ ‖R q - k‖ := by
+  have he : r • (r⁻¹ • k - v) = k - r • v := by
+    rw [smul_sub, smul_smul, mul_inv_cancel₀ hr.ne', one_smul]
+  have hlo : r * a ≤ ‖k - r • v‖ := by
+    rw [← he, norm_smul, Real.norm_eq_abs, abs_of_pos hr]
+    exact mul_le_mul_of_nonneg_left hf hr.le
+  have hread : R (q - r • u) = R q - r • v := by
+    rw [map_sub, map_smul, hRv]
+  have hh : k - r • v = -(R q - k) + R (q - r • u) := by
+    rw [hread]
+    abel
+  have hhi : ‖k - r • v‖ ≤ ‖R q - k‖ + ‖R‖ * ‖q - r • u‖ := by
+    calc
+      ‖k - r • v‖ = ‖-(R q - k) + R (q - r • u)‖ := congrArg norm hh
+      _ ≤ ‖-(R q - k)‖ + ‖R (q - r • u)‖ := norm_add_le _ _
+      _ = ‖R q - k‖ + ‖R (q - r • u)‖ := by rw [norm_neg]
+      _ ≤ _ := add_le_add (le_refl _) (R.le_opNorm (q - r • u))
+  have h₁ := mul_le_mul_of_nonneg_left hq (norm_nonneg R)
+  have h₂ := mul_nonneg hδ0 hr.le
+  have h₃ := congrArg (fun x : ℝ => x * r) hδ
+  nlinarith only [hlo.trans hhi, h₁, h₂, h₃]
+#print axioms FHTN23A.projected_separation_abstract
+
 theorem projected_far_separation (e : P ≃L[ℝ] C) (k₀ k : K) (q : C) (a : ℝ) (ha : 0<a)
     (hq : q∈rayCone (FHTN12C.shellVector e k₀) (rayRadius e a)) (hf : a≤‖‖q‖⁻¹ • k-rayCenter e k₀‖) :
     (a/2)*‖q‖≤‖momentumRead e q-k‖ := by
-  let R := momentumRead e
-  let r := ‖q‖
-  let u := ‖FHTN12C.shellVector e k₀‖⁻¹ • FHTN12C.shellVector e k₀
-  have hr : 0<r := norm_pos_iff.mpr (FHTN17C.ray_cone_nonzero _ _ _ hq)
-  have he : r • (r⁻¹ • k-rayCenter e k₀)=k-r • rayCenter e k₀ := by
-    rw [smul_sub,smul_smul,mul_inv_cancel₀ (ne_of_gt hr),one_smul]
-  have hlo : r*a≤‖k-r • rayCenter e k₀‖ := by
-    rw [← he,norm_smul,Real.norm_eq_abs,abs_of_pos hr]
-    exact mul_le_mul_of_nonneg_left hf hr.le
-  have hread : R (q-r • u)=R q-r • rayCenter e k₀ := by
-    rw [map_sub,map_smul]
-    exact congrArg (fun z : K => R q-r • z) (ray_center_read e k₀)
-  have hhi : ‖k-r • rayCenter e k₀‖≤‖R q-k‖+‖R‖*‖q-r • u‖ := by
-    have hh : k-r • rayCenter e k₀= -(R q-k)+R (q-r • u) := by rw [hread]; abel
-    rw [hh]
-    exact (norm_add_le _ _).trans (by rw [norm_neg]; exact add_le_add_left (R.le_opNorm _) _)
-  change ‖q-r • u‖<rayRadius e a*r at hq
-  have hδ : (1+‖R‖)*rayRadius e a=a/2 := by dsimp [R,rayRadius]; field_simp
-  have hδ0 := (ray_radius_pos e a ha).le
-  have h₁ := mul_le_mul_of_nonneg_left hq.le (norm_nonneg R)
-  have h₂ := mul_nonneg hδ0 hr.le
-  have h₃ := congrArg (fun x : ℝ => x*r) hδ
-  nlinarith only [hlo.trans hhi,h₁,h₂,h₃]
+  let R : C →L[ℝ] K := momentumRead e
+  let r : ℝ := ‖q‖
+  let u : C := ‖FHTN12C.shellVector e k₀‖⁻¹ • FHTN12C.shellVector e k₀
+  let v : K := rayCenter e k₀
+  let δ : ℝ := rayRadius e a
+  have hr : 0 < r := norm_pos_iff.mpr (FHTN17C.ray_cone_nonzero _ _ _ hq)
+  have hδ0 : 0 ≤ δ := (ray_radius_pos e a ha).le
+  have hδ : (1 + ‖R‖) * δ = a / 2 := by
+    dsimp [R, δ, rayRadius]
+    field_simp
+  have hRv : R u = v := ray_center_read e k₀
+  change ‖q - r • u‖ < δ * r at hq
+  change a ≤ ‖r⁻¹ • k - v‖ at hf
+  change (a / 2) * r ≤ ‖R q - k‖
+  exact projected_separation_abstract R q u k v r a δ hr hδ0 hδ hRv hq.le hf
 #print axioms FHTN23A.projected_far_separation
 
 theorem projected_far_momentum (e : P ≃L[ℝ] C) (q : C) (k : K) (a : ℝ) (ha : 0<a)
@@ -42942,11 +42964,11 @@ theorem projected_far_momentum (e : P ≃L[ℝ] C) (q : C) (k : K) (a : ℝ) (ha
   calc
     ‖k‖ = ‖momentumRead e q-(momentumRead e q-k)‖ := by rw [sub_sub_cancel]
     _ ≤ ‖momentumRead e q‖+‖momentumRead e q-k‖ := norm_sub_le _ _
-    _ ≤ ‖momentumRead e‖*‖q‖+‖momentumRead e q-k‖ := add_le_add_right ((momentumRead e).le_opNorm q) _
+    _ ≤ ‖momentumRead e‖*‖q‖+‖momentumRead e q-k‖ := add_le_add ((momentumRead e).le_opNorm q) (le_refl _)
     _ ≤ _ := by
       calc
         _ ≤ ‖momentumRead e‖*((2/a)*‖momentumRead e q-k‖)+‖momentumRead e q-k‖ :=
-          add_le_add_right (mul_le_mul_of_nonneg_left hq (norm_nonneg _)) _
+          add_le_add (mul_le_mul_of_nonneg_left hq (norm_nonneg (momentumRead e))) (le_refl _)
         _ = _ := by ring
 #print axioms FHTN23A.projected_far_momentum
 
@@ -42961,7 +42983,9 @@ theorem far_mode_majorant (A : Dom → M4) (hA : Measurable A) (B : ℝ) (hB : 0
   let c := max 1 (2/a)
   let d := 1+‖momentumRead e‖*(2/a)
   have hc : 1≤c := le_max_left _ _
-  have hd : 1≤d := by dsimp [d]; positivity
+  have hd : 1≤d := by
+    dsimp only [d]
+    exact le_add_of_nonneg_right (mul_nonneg (norm_nonneg (momentumRead e)) (div_nonneg (by norm_num) ha.le))
   refine ⟨E*c^m*d^N,by positivity,?_⟩
   intro q hq k
   by_cases hz : farWeight β q k=0
@@ -43094,7 +43118,6 @@ theorem pauli_entry_smooth (i j : Fin 2) : SmoothFn (fun p : FHTNKernel.D => FHT
     | exact complex_pair_smooth _ _ contDiff_fst (contDiff_fst.comp contDiff_snd)
     | exact Complex.ofRealCLM.contDiff.comp (contDiff_snd.comp contDiff_snd)
     | exact Complex.ofRealCLM.contDiff.comp (contDiff_snd.comp contDiff_snd).neg
-    | fun_prop
 #print axioms FHTN23B.pauli_entry_smooth
 
 theorem spin_entry_smooth (i j : FHTNKernel.S) : SmoothFn (fun p : FHTNKernel.D => FHTNPhysical.spinChange p.1 p.2.1 p.2.2 i j) := by
@@ -43129,7 +43152,9 @@ theorem regular_direction_scaled (ρ : K → ℝ) (hρ0 : ρ 0≠1) (u : K) (hu 
     regularDirection ρ u=FHTNKernel.direction (s • u) := by
   have hn : u≠0 := by intro h; subst u; exact hρ0 hu
   rw [seed_direction_eq _ (smul_ne_zero hs.ne' hn)]
-  simp only [regularDirection,regular_rad_eq ρ u hu,FHTN14D.velocity_scale u s hs,FHTN13E.velocity]
+  rw [FHTN14D.velocity_scale u s hs 0, FHTN14D.velocity_scale u s hs 1, FHTN14D.velocity_scale u s hs 2]
+  unfold regularDirection FHTN13E.velocity
+  rw [regular_rad_eq ρ u hu]
 #print axioms FHTN23B.regular_direction_scaled
 
 def rescaledSymbol (M : ℝ → ℝ) (n : ℕ) (r : ℝ) (e : P ≃L[ℝ] C) (χ : Cutoff C)
@@ -43237,7 +43262,7 @@ set_option maxRecDepth 4096
 
 -- A uniform positive lower bound for the scaled momentum on the angular patch.
 theorem near_patch_high (β : K → ℝ) (u₀ : K) (hu₀ : u₀≠0) (δ L : ℝ) (hδ : δ≤‖u₀‖/2) (hL : 1≤L)
-    (hs : Function.support β ⊆ Metric.closedBall u₀ δ) (s : ℝ) (hs' : 1+2*L/‖u₀‖≤s) (u : K) (hu : β u≠0) : L<‖s • u‖ := by
+    (hs : Function.support β ⊆ Metric.closedBall u₀ δ) (s : ℝ) (hs' : 1+2*L/‖u₀‖ ≤ s) (u : K) (hu : β u≠0) : L<‖s • u‖ := by
   have hnorm : 0<‖u₀‖ := norm_pos_iff.mpr hu₀
   have hsu : ‖u-u₀‖≤δ := by simpa [Metric.mem_closedBall,dist_eq_norm] using hs hu
   have ht : ‖u₀‖≤‖u‖+‖u-u₀‖ := by
@@ -43245,9 +43270,11 @@ theorem near_patch_high (β : K → ℝ) (u₀ : K) (hu₀ : u₀≠0) (δ L : �
     conv_lhs => rw [he]
     exact norm_sub_le _ _
   have hmin : ‖u₀‖/2≤‖u‖ := by linarith
-  have hpos : 0<s := by have : 0≤2*L/‖u₀‖ := by positivity; linarith
+  have hpos : 0 < s := by
+    have hnon : 0 ≤ 2*L/‖u₀‖ := div_nonneg (mul_nonneg (by norm_num) (zero_le_one.trans hL)) hnorm.le
+    linarith
   have hbig : 2*L<(s*‖u₀‖) := by
-    have h := (div_le_iff₀ hnorm).1 (show 2*L/‖u₀‖≤s-1 by linarith)
+    have h := (div_le_iff₀ hnorm).1 (show 2*L/‖u₀‖ ≤ s-1 by linarith)
     nlinarith only [h,hnorm]
   rw [norm_smul,Real.norm_eq_abs,abs_of_pos hpos]
   have hh := mul_le_mul_of_nonneg_left hmin hpos.le
@@ -43257,9 +43284,10 @@ theorem near_patch_high (β : K → ℝ) (u₀ : K) (hu₀ : u₀≠0) (δ L : �
 theorem near_patch_threshold (β : K → ℝ) (u₀ : K) (hu₀ : u₀≠0) (δ L : ℝ) (hδ : δ≤‖u₀‖/2) (hL : 1≤L)
     (hs : Function.support β ⊆ Metric.closedBall u₀ δ) :
     ∃ T : ℝ, 1≤T ∧ ∀ q : C, T≤‖q‖ → ∀ u : K, β u≠0 → L<‖‖q‖ • u‖ := by
-  refine ⟨1+2*L/‖u₀‖,by positivity,?_⟩
-  intro q hq u hu
-  exact near_patch_high β u₀ hu₀ δ L hδ hL hs ‖q‖ hq u hu
+  refine ⟨1+2*L/‖u₀‖, ?_, ?_⟩
+  · exact le_add_of_nonneg_right (div_nonneg (mul_nonneg (by norm_num) (zero_le_one.trans hL)) (norm_nonneg u₀))
+  · intro q hq u hu
+    exact near_patch_high β u₀ hu₀ δ L hδ hL hs ‖q‖ hq u hu
 #print axioms FHTN23C.near_patch_threshold
 
 theorem massive_slice_identity (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (r a b L : ℝ) (hL : 1≤L)
@@ -43269,8 +43297,12 @@ theorem massive_slice_identity (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n :
     ((chartFactor e : ℝ):ℂ)*(∫ x : C, (rescaledSymbol M n r e χ β ρ i j (‖q‖⁻¹,(x,u))*osc (regularPhase e ρ) ‖q‖ (x,u))*modulator q (x,u)) =
       nearMode (approxDensity M n r a b L) e χ i j β q (‖q‖ • u) := by
   by_cases hb : β u=0
-  · simp only [rescaled_symbol_zero_momentum M n r e χ β ρ i j _ _ u hb,zero_mul,integral_zero]
-    rw [nearMode,near_rescaled_weight β q hq u,hb,Complex.ofReal_zero,mul_zero]
+  · have hz (x : C) : rescaledSymbol M n r e χ β ρ i j (‖q‖⁻¹,(x,u)) = 0 :=
+      rescaled_symbol_zero_momentum M n r e χ β ρ i j _ x u hb
+    have hzero : (fun x : C => (rescaledSymbol M n r e χ β ρ i j (‖q‖⁻¹,(x,u))*osc (regularPhase e ρ) ‖q‖ (x,u))*modulator q (x,u)) = fun _ => 0 := by
+      funext x
+      rw [hz x, zero_mul, zero_mul]
+    rw [hzero, integral_zero, mul_zero, nearMode, near_rescaled_weight β q hq u, hb, Complex.ofReal_zero, mul_zero]
   have he : (fun x : C => (rescaledSymbol M n r e χ β ρ i j (‖q‖⁻¹,(x,u))*osc (regularPhase e ρ) ‖q‖ (x,u))*modulator q (x,u)) =
       fun x : C => chartIntegrand M n r e χ i j (‖q‖ • u) q x*nearWeight β q (‖q‖ • u) :=
     funext (fun x => rescaled_integrand_exact M n r e χ β ρ hρ0 hplateau i j q x hq u)
@@ -43345,14 +43377,17 @@ theorem torus_near_identity (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : �
     have he : f m=0 := by
       funext x
       simp [f,hS x m hm]
-    rw [he,integral_zero,mul_zero]
+    have hI0 : (∫ x : C, f m x) = 0 := by
+      calc
+        _ = ∫ x : C, (0 : ℂ) := integral_congr_ae (Eventually.of_forall (fun x => congrFun he x))
+        _ = 0 := by simp
+    rw [hI0, mul_zero]
   change (∑' m, G m)=((chartFactor e : ℝ):ℂ)*sampledIntegral θ l s φ A (FHTN3Wavefront.oscillation q)
   rw [tsum_eq_sum (s := S) hzero]
   unfold sampledIntegral
   have he : (fun x : C => gridSum (sampledPoint θ l s⁻¹ x) φ s⁻¹ A*FHTN3Wavefront.oscillation q x)=fun x : C => ∑ m ∈ S, f m x := by
     funext x
     rw [sampled_sum_finite θ l s φ A S hS x,Finset.sum_mul]
-    rfl
   rw [he,integral_finsetSum S (fun m _ => hI m),Finset.mul_sum]
   apply Finset.sum_congr rfl
   intro m _
@@ -43449,7 +43484,7 @@ set_option synthInstance.maxHeartbeats 1000000
 set_option maxRecDepth 4096
 
 theorem integral_order_bound {Y : Type*} [MeasurableSpace Y] (μ : Measure Y) (f : Y → ℂ) (w : Y → ℝ)
-    (hf : Integrable f μ) (hw : Integrable w μ) (s B : ℝ) (hs : 0≤s) (h : ∀ k, s*‖f k‖≤B*w k) :
+    (hf : Integrable f μ) (hw : Integrable w μ) (s B : ℝ) (hs : 0 ≤ s) (h : ∀ k, s*‖f k‖≤B*w k) :
     s*‖∫ k, f k ∂μ‖≤B*(∫ k, w k ∂μ) := by
   have hh := integral_mono (hf.norm.const_mul s) (hw.const_mul B) h
   rw [integral_const_mul,integral_const_mul] at hh
@@ -43457,9 +43492,9 @@ theorem integral_order_bound {Y : Type*} [MeasurableSpace Y] (μ : Measure Y) (f
 #print axioms FHTN23E.integral_order_bound
 
 theorem series_order_bound {Y : Type*} (f : Y → ℂ) (w : Y → ℝ)
-    (hf : Summable (fun k => ‖f k‖)) (hw : Summable w) (s B : ℝ) (hs : 0≤s) (h : ∀ k, s*‖f k‖≤B*w k) :
+    (hf : Summable (fun k => ‖f k‖)) (hw : Summable w) (s B : ℝ) (hs : 0 ≤ s) (h : ∀ k, s*‖f k‖≤B*w k) :
     s*‖∑' k, f k‖≤B*(∑' k, w k) := by
-  have hh := (hf.mul_left s).tsum_le_tsum h (hw.mul_left B)
+  have hh := Summable.tsum_le_tsum h (hf.mul_left s) (hw.mul_left B)
   rw [tsum_mul_left,tsum_mul_left] at hh
   exact (mul_le_mul_of_nonneg_left (norm_tsum_le_tsum_norm hf) hs).trans hh
 #print axioms FHTN23E.series_order_bound
@@ -43545,9 +43580,18 @@ theorem continuum_three_split (A D : Dom → M4) (hA : Measurable A) (hD : Measu
   have h2 := near_integrable D hD E hE he e χ i j β hβc hβ q
   have h3 := near_integrable (A-D) (hA.sub hD) (B+E) (add_nonneg hB hE)
     (fun z => (norm_sub_le _ _).trans (add_le_add (hb z) (he z))) e χ i j β hβc hβ q
-  rw [show modeAmp A e χ i j q = fun k => farMode A e χ i j β q k+(nearMode D e χ i j β q k+nearMode (A-D) e χ i j β q k)
-    from funext (mode_three_split A D hA hD B E hB hE hb he e χ i j β q)]
-  rw [integral_add h1 (h2.add h3),integral_add h2 h3]
+  let f₁ : K → ℂ := farMode A e χ i j β q
+  let f₂ : K → ℂ := nearMode D e χ i j β q
+  let f₃ : K → ℂ := nearMode (A-D) e χ i j β q
+  change Integrable f₁ volume at h1
+  change Integrable f₂ volume at h2
+  change Integrable f₃ volume at h3
+  calc
+    (∫ k : K, modeAmp A e χ i j q k) = ∫ k : K, (f₁ + (f₂ + f₃)) k := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (mode_three_split A D hA hD B E hB hE hb he e χ i j β q)
+    _ = (∫ k : K, f₁ k) + (∫ k : K, (f₂ + f₃) k) := integral_add h1 (h2.add h3)
+    _ = _ := congrArg (fun z : ℂ => (∫ k : K, f₁ k) + z) (integral_add h2 h3)
 #print axioms FHTN23E.continuum_three_split
 
 theorem torus_three_split (A D : Dom → M4) (hA : Measurable A) (hD : Measurable D) (B E : ℝ)
@@ -43566,10 +43610,12 @@ theorem torus_three_split (A D : Dom → M4) (hA : Measurable A) (hD : Measurabl
 
 -- A uniform bound for three terms suffices even when the decomposition
 -- depends on the requested order. No summation of the asymptotic series.
-theorem three_term_bound (x y z : ℂ) (s A B D : ℝ) (hs : 0≤s)
+theorem three_term_bound (x y z : ℂ) (s A B D : ℝ) (hs : 0 ≤ s)
     (hx : s*‖x‖≤A) (hy : s*‖y‖≤B) (hz : s*‖z‖≤D) : s*‖x+(y+z)‖≤A+B+D := by
   calc
-    _ ≤ s*(‖x‖+(‖y‖+‖z‖)) := mul_le_mul_of_nonneg_left ((norm_add_le _ _).trans (add_le_add_left (norm_add_le _ _) _)) hs
+    _ ≤ s*(‖x‖+(‖y‖+‖z‖)) := by
+      apply mul_le_mul_of_nonneg_left _ hs
+      exact (norm_add_le x (y+z)).trans (add_le_add (le_refl ‖x‖) (norm_add_le y z))
     _ = s*‖x‖+s*‖y‖+s*‖z‖ := by ring
     _ ≤ _ := add_le_add (add_le_add hx hy) hz
 #print axioms FHTN23E.three_term_bound
@@ -43757,7 +43803,7 @@ theorem continuum_regular_off_ray (A : Dom → M4) (hAm : Measurable A) (B : ℝ
 theorem torus_regular_off_winding (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (hB : 0≤B) (hb : ∀ z, ‖A z‖≤B)
     (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
     (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
-    (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (hw : ¬windingRay l p k) (i j : FHTNKernel.S) :
+    (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (hw : ¬ FHTN13F.windingRay l p k) (i j : FHTNKernel.S) :
     RegularAt (coordinateEntry e (FHTN11.distribution θ hθ l hl A hAm B hb) i j) (e p) (shellVector e k) := by
   obtain ⟨a,ha⟩ := FHTN18C.off_winding_component l p k hk hw
   let u := rayCenter e k
@@ -43816,14 +43862,14 @@ theorem torus_geometric_upper (A : Dom → M4) (hAm : Measurable A) (B : ℝ) (h
     (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (r : ℝ) (hA : AllOrderCovariance A M r)
     (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C)
     (hs : FHTN20A.ShellSupport e (FHTN11.distribution θ hθ l hl A hAm B hb)) :
-    matrixWavefront e (FHTN11.distribution θ hθ l hl A hAm B hb) ⊆ torusGeometricRelation l e := by
+    matrixWavefront e (FHTN11.distribution θ hθ l hl A hAm B hb) ⊆ FHTN13F.torusGeometricRelation l e := by
   intro q hq
   rcases q with ⟨x,ξ⟩
   obtain ⟨p,rfl⟩ := e.surjective x
   obtain ⟨k,rfl⟩ := hs (e p,ξ) hq
   obtain ⟨i,j,hw⟩ := hq
   have hk := (shell_nonzero_iff e k).1 hw.1
-  apply (torus_relation_shell_iff l e p k).2
+  apply (FHTN13F.torus_relation_shell_iff l e p k).2
   by_contra h
   exact hw.2 (torus_regular_off_winding A hAm B hB hb M hM r hA θ hθ l hl e p k hk h i j)
 #print axioms FHTN23G.torus_geometric_upper
