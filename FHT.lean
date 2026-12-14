@@ -39425,17 +39425,22 @@ theorem wrong_characteristic_covered (e : P ≃L[ℝ] C) (q : C)
 -- the verified smooth chart and the measurable angular coefficients.
 -- Keep the symbol abstract during measurable integration, avoiding expensive
 -- definitional unfolding of the concrete spinor construction.
-theorem shifted_slice_fourier_measurable (A : ℝ × C → ℂ) (hA : Measurable A)
-    (z : K → ℝ) (hz : Measurable z) (p : K → C) (hp : Measurable p) :
-    Measurable (fun k : K => FHTN20E.sliceFourier (Z := ℝ) A (z k) (p k)) := by
-  have hAZ : Measurable (fun x : K × C => A (z x.1,x.2)) :=
+-- Separate integration on a product from all concrete momentum instances.
+set_option maxHeartbeats 16000000 in
+set_option synthInstance.maxHeartbeats 400000 in
+theorem shifted_slice_fourier_measurable {X : Type*} [MeasurableSpace X]
+    (A : ℝ × C → ℂ) (hA : Measurable A)
+    (z : X → ℝ) (hz : Measurable z) (p : X → C) (hp : Measurable p) :
+    Measurable (fun k : X => ∫ x : C, A (z k,x) * FHTN3Wavefront.oscillation (p k) x ∂(volume : Measure C)) := by
+  let F : X × C → ℂ := fun x => A (z x.1,x.2) * FHTN3Wavefront.oscillation (p x.1) x.2
+  have hAZ : Measurable (fun x : X × C => A (z x.1,x.2)) :=
     hA.comp ((hz.comp measurable_fst).prodMk measurable_snd)
-  have hP : Measurable (fun x : K × C => FHTN3Wavefront.oscillation (p x.1) x.2) :=
+  have hP : Measurable (fun x : X × C => FHTN3Wavefront.oscillation (p x.1) x.2) :=
     FHTN19K.phase_continuous_joint.measurable.comp ((hp.comp measurable_fst).prodMk measurable_snd)
-  have hI : Measurable (fun x : K × C => A (z x.1,x.2) * FHTN3Wavefront.oscillation (p x.1) x.2) :=
-    hAZ.mul hP
-  change Measurable (fun k : K => ∫ x : C, A (z k,x) * FHTN3Wavefront.oscillation (p k) x)
-  exact hI.stronglyMeasurable.integral_prod_right'.measurable
+  have hF : StronglyMeasurable F := (hAZ.mul hP).stronglyMeasurable
+  have hInt : StronglyMeasurable (fun k : X => ∫ x : C, F (k,x) ∂(volume : Measure C)) :=
+    hF.integral_prod_right' (ν := (volume : Measure C))
+  exact hInt.measurable
 
 #print axioms FHTN20G.shifted_slice_fourier_measurable
 
@@ -39450,6 +39455,7 @@ theorem radial_shifted_fourier_measurable (M : ℝ → ℝ) (hM : FHTLSeries.Smo
   have hp : Measurable p := (continuous_const.sub (FHTN12D.shell_continuous e)).measurable
   have hA : Measurable (FHTN20F.chartSymbol M n r e χ i j) :=
     (FHTN20F.chart_symbol_smooth M hM n r e χ i j).continuous.measurable
+  unfold FHTN20E.sliceFourier
   exact shifted_slice_fourier_measurable (FHTN20F.chartSymbol M n r e χ i j) hA z hz p hp
 #print axioms FHTN20G.radial_shifted_fourier_measurable
 
@@ -40716,3 +40722,1122 @@ theorem torus_floquet_transport_only {M : ℝ → ℝ} {T τ : ℝ} (G : General
 
 end FHTN20K
 
+
+/-! N21A. Scalar principal-type flow in the physical null coordinates.
+The squared Dirac principal symbol is the scalar Minkowski quadratic form.
+The Hamiltonian flow is explicit; the external analytic propagation rule
+is isolated in N21B, not silently introduced as a Lean axiom. -/
+namespace FHTN21A
+open FHTN13E FHTN14D FHTN12A FHTN12C FHTN12D FHTN20C FHTNSpacetime
+local notation "P" => FHTN7.PSpace
+local notation "C" => FHTN12A.E
+local notation "K" => FHTN12B.V
+local notation "Ev" => FHTNSpacetime.Event
+set_option maxHeartbeats 5000000
+set_option synthInstance.maxHeartbeats 400000
+
+def energy (k : K) : ℝ := ‖k‖
+def quadratic (a : ℝ) (v : Fin 3 → ℝ) : ℝ := a^2-(v 0^2+v 1^2+v 2^2)
+def hamiltonStep (b : Bool) (k : K) (u : ℝ) : ℝ := if b then -2*energy k*u else 2*energy k*u
+def hamiltonPair (p : P) (k : K) (u v : ℝ) : P := flowPair p k (hamiltonStep false k u) (hamiltonStep true k v)
+
+theorem energy_positive (k : K) (hk : k ≠ 0) : 0 < energy k := norm_pos_iff.mpr hk
+
+
+#print axioms FHTN21A.energy_positive
+
+theorem quadratic_on_shell (k : K) : quadratic (energy k) (fun j => pc j k) = 0 := by
+  have h := radial_sq_eq k
+  unfold radialSq at h
+  unfold quadratic energy
+  linarith
+
+
+#print axioms FHTN21A.quadratic_on_shell
+
+theorem quadratic_neg_energy (a : ℝ) (v : Fin 3 → ℝ) : quadratic (-a) v = quadratic a v := by
+  unfold quadratic; ring
+
+
+#print axioms FHTN21A.quadratic_neg_energy
+
+theorem quadratic_neg_spatial (a : ℝ) (v : Fin 3 → ℝ) : quadratic a (fun j => -v j) = quadratic a v := by
+  unfold quadratic; ring
+
+
+#print axioms FHTN21A.quadratic_neg_spatial
+
+theorem quadratic_scale (a r : ℝ) (v : Fin 3 → ℝ) : quadratic (r*a) (fun j => r*v j) = r^2*quadratic a v := by
+  unfold quadratic; ring
+
+
+#print axioms FHTN21A.quadratic_scale
+
+theorem quadratic_energy_derivative (a : ℝ) (v : Fin 3 → ℝ) : HasDerivAt (fun t => quadratic t v) (2*a) a := by
+  unfold quadratic
+  convert ((hasDerivAt_id a).pow 2).sub_const (v 0^2+v 1^2+v 2^2) using 1 <;> ring
+
+
+#print axioms FHTN21A.quadratic_energy_derivative
+
+theorem quadratic_momentum_derivative (a : ℝ) (v w : Fin 3 → ℝ) :
+    HasDerivAt (fun t : ℝ => quadratic a (fun j => v j+t*w j))
+      (-2*(v 0*w 0+v 1*w 1+v 2*w 2)) 0 := by
+  have h (j : Fin 3) := ((hasDerivAt_id (0:ℝ)).mul_const (w j)).const_add (v j)
+  have hh := (hasDerivAt_const (0:ℝ) (a^2)).sub ((((h 0).pow 2).add ((h 1).pow 2)).add ((h 2).pow 2))
+  convert hh using 1 <;> simp [quadratic] <;> ring
+
+
+#print axioms FHTN21A.quadratic_momentum_derivative
+
+theorem shell_gap_left (e : P ≃L[ℝ] C) (k : K) : gap e false (shellVector e k)=0 := by
+  unfold gap
+  rw [shell_read_left_time,left_read_momentum,left_read_momentum,left_read_momentum,momentum_read_shell]
+  have h := radial_sq_eq k
+  unfold radialSq at h
+  nlinarith
+
+
+#print axioms FHTN21A.shell_gap_left
+
+theorem shell_gap_right (e : P ≃L[ℝ] C) (k : K) : gap e true (shellVector e k)=0 := by
+  unfold gap
+  rw [shell_read_right_time,right_read_momentum e _ (shell_spatial_anti e k),right_read_momentum e _ (shell_spatial_anti e k),right_read_momentum e _ (shell_spatial_anti e k),momentum_read_shell]
+  have h := radial_sq_eq k
+  unfold radialSq at h
+  nlinarith
+
+
+#print axioms FHTN21A.shell_gap_right
+
+theorem step_add (b : Bool) (k : K) (u v : ℝ) : hamiltonStep b k (u+v)=hamiltonStep b k u+hamiltonStep b k v := by
+  cases b <;> simp [hamiltonStep] <;> ring
+
+
+#print axioms FHTN21A.step_add
+
+theorem step_zero (b : Bool) (k : K) : hamiltonStep b k 0=0 := by cases b <;> simp [hamiltonStep]
+
+
+#print axioms FHTN21A.step_zero
+
+theorem step_neg (b : Bool) (k : K) (u : ℝ) : hamiltonStep b k (-u)= -hamiltonStep b k u := by
+  cases b <;> simp [hamiltonStep] <;> ring
+
+
+#print axioms FHTN21A.step_neg
+
+theorem step_surjective (b : Bool) (k : K) (hk : k ≠ 0) : Function.Surjective (hamiltonStep b k) := by
+  intro t
+  have hn : energy k ≠ 0 := ne_of_gt (energy_positive k hk)
+  cases b
+  · refine ⟨t/(2*energy k),?_⟩
+    change 2*energy k*(t/(2*energy k))=t
+    field_simp [hn] <;> ring
+  · refine ⟨t/(-2*energy k),?_⟩
+    change -2*energy k*(t/(-2*energy k))=t
+    field_simp [hn] <;> ring
+
+
+#print axioms FHTN21A.step_surjective
+
+theorem hamilton_zero (p : P) (k : K) : hamiltonPair p k 0 0=p := by
+  simp only [hamiltonPair,step_zero,flow_pair_zero]
+
+
+#print axioms FHTN21A.hamilton_zero
+
+theorem hamilton_compose (p : P) (k : K) (u v a b : ℝ) :
+    hamiltonPair (hamiltonPair p k u v) k a b = hamiltonPair p k (u+a) (v+b) := by
+  simp only [hamiltonPair,flow_pair_compose,step_add]
+
+
+#print axioms FHTN21A.hamilton_compose
+
+theorem hamilton_inverse (p : P) (k : K) (u v : ℝ) : hamiltonPair (hamiltonPair p k u v) k (-u) (-v)=p := by
+  rw [hamilton_compose,add_neg_cancel,add_neg_cancel,hamilton_zero]
+
+
+#print axioms FHTN21A.hamilton_inverse
+
+theorem hamilton_reparametrize (p : P) (k : K) (hk : k ≠ 0) (r s : ℝ) :
+    ∃ u v : ℝ, hamiltonPair p k u v=flowPair p k r s := by
+  obtain ⟨u,hu⟩ := step_surjective false k hk r
+  obtain ⟨v,hv⟩ := step_surjective true k hk s
+  exact ⟨u,v,by rw [hamiltonPair,hu,hv]⟩
+
+
+#print axioms FHTN21A.hamilton_reparametrize
+
+theorem hamilton_left_time (p : P) (k : K) (u : ℝ) :
+    HasDerivAt (fun t => (hamiltonPair p k t 0).1.1) (2*energy k) u := by
+  change HasDerivAt (fun t => p.1.1+2*energy k*t) _ u
+  simpa only [mul_one] using (((hasDerivAt_id u).const_mul (2*energy k)).const_add p.1.1)
+
+
+#print axioms FHTN21A.hamilton_left_time
+
+theorem hamilton_right_time (p : P) (k : K) (u : ℝ) :
+    HasDerivAt (fun t => (hamiltonPair p k 0 t).2.1) (-2*energy k) u := by
+  change HasDerivAt (fun t => p.2.1+(-2*energy k)*t) _ u
+  simpa only [mul_one] using (((hasDerivAt_id u).const_mul (-2*energy k)).const_add p.2.1)
+
+
+#print axioms FHTN21A.hamilton_right_time
+
+theorem hamilton_left_space (p : P) (k : K) (hk : k ≠ 0) (j : Fin 3) (u : ℝ) :
+    HasDerivAt (fun t => (hamiltonPair p k t 0).1.2 j) (2*pc j k) u := by
+  have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
+  have he : (fun t : ℝ => (hamiltonPair p k t 0).1.2 j) = fun t => p.1.2 j+(2*pc j k)*t := by
+    funext t
+    change p.1.2 j+2*‖k‖*t*(pc j k/‖k‖)=_
+    field_simp [hn] <;> ring
+  rw [he]
+  simpa only [mul_one] using (((hasDerivAt_id u).const_mul (2*pc j k)).const_add p.1.2 j)
+
+
+#print axioms FHTN21A.hamilton_left_space
+
+theorem hamilton_right_space (p : P) (k : K) (hk : k ≠ 0) (j : Fin 3) (u : ℝ) :
+    HasDerivAt (fun t => (hamiltonPair p k 0 t).2.2 j) (-2*pc j k) u := by
+  have hn : ‖k‖ ≠ 0 := ne_of_gt (norm_pos_iff.mpr hk)
+  have he : (fun t : ℝ => (hamiltonPair p k 0 t).2.2 j) = fun t => p.2.2 j+(-2*pc j k)*t := by
+    funext t
+    change p.2.2 j+(-2*‖k‖)*t*(pc j k/‖k‖)=_
+    field_simp [hn] <;> ring
+  rw [he]
+  simpa only [mul_one] using (((hasDerivAt_id u).const_mul (-2*pc j k)).const_add p.2.2 j)
+
+
+#print axioms FHTN21A.hamilton_right_space
+
+theorem hamilton_preserves_relation (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (u v : ℝ) :
+    (e (hamiltonPair p k u v),shellVector e k) ∈ geometricRelation e ↔ (e p,shellVector e k) ∈ geometricRelation e :=
+  flow_pair_relation_iff e p k hk _ _
+
+
+#print axioms FHTN21A.hamilton_preserves_relation
+
+theorem hamilton_preserves_winding (l : ℝ) (e : P ≃L[ℝ] C) (p : P) (k : K) (hk : k ≠ 0) (u v : ℝ) :
+    (e (hamiltonPair p k u v),shellVector e k) ∈ FHTN13F.torusGeometricRelation l e ↔
+      (e p,shellVector e k) ∈ FHTN13F.torusGeometricRelation l e := flow_pair_torus_relation_iff l e p k hk _ _
+
+
+#print axioms FHTN21A.hamilton_preserves_winding
+
+end FHTN21A
+
+/-! N21B. Literature-interface closure. The analytic premise below is the
+independent bicharacteristic propagation theorem for the two squared Dirac
+operators. It is an explicit theorem parameter, NOT an axiom, and is not
+proved by the elementary flow identities. The external result must be
+matched to the precise weak distribution and Fourier-coordinate convention.
+See S. Hollands, CMP 216 (2001), 635-661, arXiv:gr-qc/9901069. -/
+namespace FHTN21B
+open FHTN21A FHTN20A FHTN20C FHTN12A FHTN12C FHTN13E FHTN13F FHTN14D
+open FHTLSeries FHTLCompletion FHTNTorusLattice FHTNTorusFourier
+local notation "P" => FHTN7.PSpace
+local notation "C" => FHTN12A.E
+local notation "K" => FHTN12B.V
+local notation "WType" => TemperedDistribution P FHTN7.Matrix4
+set_option maxHeartbeats 5000000
+set_option synthInstance.maxHeartbeats 400000
+
+def LeftPropagation (e : P ≃L[ℝ] C) (W : WType) : Prop :=
+  ∀ (p : P) (k : K), k ≠ 0 → ∀ u : ℝ,
+    (e (hamiltonPair p k u 0),shellVector e k) ∈ matrixWavefront e W ↔ (e p,shellVector e k) ∈ matrixWavefront e W
+
+def RightPropagation (e : P ≃L[ℝ] C) (W : WType) : Prop :=
+  ∀ (p : P) (k : K), k ≠ 0 → ∀ v : ℝ,
+    (e (hamiltonPair p k 0 v),shellVector e k) ∈ matrixWavefront e W ↔ (e p,shellVector e k) ∈ matrixWavefront e W
+
+def ExternalPropagation : Prop :=
+  ∀ (M : ℝ → ℝ) (hM : Smooth M) (W : WType), WeakBoth W hM →
+    ∀ e : P ≃L[ℝ] C, LeftPropagation e W ∧ RightPropagation e W
+
+theorem two_argument_propagation (e : P ≃L[ℝ] C) (W : WType) (hL : LeftPropagation e W) (hR : RightPropagation e W)
+    (p : P) (k : K) (hk : k ≠ 0) (u v : ℝ) :
+    (e (hamiltonPair p k u v),shellVector e k) ∈ matrixWavefront e W ↔ (e p,shellVector e k) ∈ matrixWavefront e W := by
+  have h := hR (hamiltonPair p k u 0) k hk v
+  rw [hamilton_compose,add_zero,zero_add] at h
+  exact h.trans (hL p k hk u)
+
+
+#print axioms FHTN21B.two_argument_propagation
+
+theorem arbitrary_ray_propagation (e : P ≃L[ℝ] C) (W : WType) (hL : LeftPropagation e W) (hR : RightPropagation e W)
+    (p : P) (k : K) (hk : k ≠ 0) (r s : ℝ) :
+    (e (flowPair p k r s),shellVector e k) ∈ matrixWavefront e W ↔ (e p,shellVector e k) ∈ matrixWavefront e W := by
+  obtain ⟨u,v,he⟩ := hamilton_reparametrize p k hk r s
+  rw [← he]
+  exact two_argument_propagation e W hL hR p k hk u v
+
+
+#print axioms FHTN21B.arbitrary_ray_propagation
+
+theorem shell_transport_of_independent (e : P ≃L[ℝ] C) (W : WType) (hL : LeftPropagation e W) (hR : RightPropagation e W) :
+    ShellTransport e W := by
+  intro p k hk t
+  exact arbitrary_ray_propagation e W hL hR p k hk _ _
+
+
+#print axioms FHTN21B.shell_transport_of_independent
+
+theorem shell_transport_of_external (H : ExternalPropagation) {M : ℝ → ℝ} (hM : Smooth M) (W : WType)
+    (hW : WeakBoth W hM) (e : P ≃L[ℝ] C) : ShellTransport e W := by
+  obtain ⟨hL,hR⟩ := H M hM W hW e
+  exact shell_transport_of_independent e W hL hR
+
+
+#print axioms FHTN21B.shell_transport_of_external
+
+theorem transport_wavefront_congr (e : P ≃L[ℝ] C) (U W : WType) (h : matrixWavefront e U = matrixWavefront e W) :
+    ShellTransport e U ↔ ShellTransport e W := by
+  unfold ShellTransport
+  rw [h]
+
+
+#print axioms FHTN21B.transport_wavefront_congr
+
+theorem support_wavefront_congr (e : P ≃L[ℝ] C) (U W : WType) (h : matrixWavefront e U = matrixWavefront e W) :
+    ShellSupport e U ↔ ShellSupport e W := by
+  unfold ShellSupport
+  rw [h]
+
+
+#print axioms FHTN21B.support_wavefront_congr
+
+theorem continuum_auxiliary_weak_both {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
+    WeakBoth (FHTN12G.auxiliaryContinuum G) (FHTLReference.aux_smooth M τ hM) := FHTN12G.auxiliary_continuum_bisolution G hM hT hp
+
+
+#print axioms FHTN21B.continuum_auxiliary_weak_both
+
+theorem continuum_auxiliary_external_transport (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (e : P ≃L[ℝ] C) :
+    ShellTransport e (FHTN12G.auxiliaryContinuum G) :=
+  shell_transport_of_external H (FHTLReference.aux_smooth M τ hM) _ (continuum_auxiliary_weak_both G hM hT hp) e
+
+
+#print axioms FHTN21B.continuum_auxiliary_external_transport
+
+theorem continuum_auxiliary_geometric_hadamard (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ)
+    (e : P ≃L[ℝ] C) : matrixWavefront e (FHTN12G.auxiliaryContinuum G) = geometricRelation e :=
+  FHTN20K.continuum_auxiliary_transport_only G hM hT hp hτ e (continuum_auxiliary_external_transport H G hM hT hp e)
+
+
+#print axioms FHTN21B.continuum_auxiliary_geometric_hadamard
+
+theorem continuum_reference_weak_both {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
+    WeakBoth (FHTN4Position.referencePosition G) hM := FHTN8Dirac.reference_bisolution G hM hT hp
+
+
+#print axioms FHTN21B.continuum_reference_weak_both
+
+theorem continuum_reference_external_transport (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (e : P ≃L[ℝ] C) :
+    ShellTransport e (FHTN4Position.referencePosition G) :=
+  shell_transport_of_external H hM _ (continuum_reference_weak_both G hM hT hp) e
+
+
+#print axioms FHTN21B.continuum_reference_external_transport
+
+theorem continuum_reference_geometric_hadamard (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ)
+    (e : P ≃L[ℝ] C) : matrixWavefront e (FHTN4Position.referencePosition G) = geometricRelation e :=
+  FHTN20K.continuum_reference_transport_only G hM hT hp hτ e (continuum_auxiliary_external_transport H G hM hT hp e) (continuum_reference_external_transport H G hM hT hp e)
+
+
+#print axioms FHTN21B.continuum_reference_geometric_hadamard
+
+theorem continuum_chosen_weak_both {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
+    WeakBoth (FHTN4Position.chosenPosition G) hM := FHTN8Dirac.chosen_bisolution G hM hT hp
+
+
+#print axioms FHTN21B.continuum_chosen_weak_both
+
+theorem continuum_chosen_external_transport (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (e : P ≃L[ℝ] C) :
+    ShellTransport e (FHTN4Position.chosenPosition G) :=
+  shell_transport_of_external H hM _ (continuum_chosen_weak_both G hM hT hp) e
+
+
+#print axioms FHTN21B.continuum_chosen_external_transport
+
+theorem continuum_chosen_geometric_hadamard (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ)
+    (e : P ≃L[ℝ] C) : matrixWavefront e (FHTN4Position.chosenPosition G) = geometricRelation e :=
+  FHTN20K.continuum_floquet_transport_only G hM hT hp hτ e (continuum_auxiliary_external_transport H G hM hT hp e) (continuum_reference_external_transport H G hM hT hp e)
+
+
+#print axioms FHTN21B.continuum_chosen_geometric_hadamard
+
+theorem torus_auxiliary_weak_both {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    WeakBoth (FHTN12E.auxiliaryDistribution G θ hθ l hl) (FHTLReference.aux_smooth M τ hM) := FHTN12G.auxiliary_discrete_bisolution G hM hT hp θ hθ l hl
+
+
+#print axioms FHTN21B.torus_auxiliary_weak_both
+
+theorem torus_auxiliary_external_transport (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) :
+    ShellTransport e (FHTN12E.auxiliaryDistribution G θ hθ l hl) :=
+  shell_transport_of_external H (FHTLReference.aux_smooth M τ hM) _ (torus_auxiliary_weak_both G hM hT hp θ hθ l hl) e
+
+
+#print axioms FHTN21B.torus_auxiliary_external_transport
+
+theorem torus_auxiliary_geometric_hadamard (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) : matrixWavefront e (FHTN12E.auxiliaryDistribution G θ hθ l hl) = torusGeometricRelation l e :=
+  FHTN20K.torus_auxiliary_transport_only G hM hT hp hτ e θ hθ l hl (torus_auxiliary_external_transport H G hM hT hp θ hθ l hl e)
+
+
+#print axioms FHTN21B.torus_auxiliary_geometric_hadamard
+
+theorem torus_reference_weak_both {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    WeakBoth (FHTN11.reference θ hθ l hl G) hM := FHTN11.discrete_reference_bisolution θ hθ l hl G hM hT hp
+
+
+#print axioms FHTN21B.torus_reference_weak_both
+
+theorem torus_reference_external_transport (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) :
+    ShellTransport e (FHTN11.reference θ hθ l hl G) :=
+  shell_transport_of_external H hM _ (torus_reference_weak_both G hM hT hp θ hθ l hl) e
+
+
+#print axioms FHTN21B.torus_reference_external_transport
+
+theorem torus_reference_geometric_hadamard (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (e : P ≃L[ℝ] C) : matrixWavefront e (FHTN11.reference θ hθ l hl G) = torusGeometricRelation l e :=
+  FHTN20K.torus_reference_transport_only G hM hT hp hτ e θ hθ l hl (torus_auxiliary_external_transport H G hM hT hp θ hθ l hl e) (torus_reference_external_transport H G hM hT hp θ hθ l hl e)
+
+
+#print axioms FHTN21B.torus_reference_geometric_hadamard
+
+theorem torus_chosen_weak_both {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) :
+    WeakBoth (FHTN11.chosen θ hθ l hl G) hM := FHTN11.discrete_chosen_bisolution θ hθ l hl G hM hT hp
+
+
+#print axioms FHTN21B.torus_chosen_weak_both
+
+theorem torus_chosen_external_transport (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (e : P ≃L[ℝ] C) :
+    ShellTransport e (FHTN11.chosen θ hθ l hl G) :=
+  shell_transport_of_external H hM _ (torus_chosen_weak_both G hM hT hp θ hθ l hl) e
+
+
+#print axioms FHTN21B.torus_chosen_external_transport
+
+theorem torus_chosen_geometric_hadamard (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l)
+    (e : P ≃L[ℝ] C) : matrixWavefront e (FHTN11.chosen θ hθ l hl G) = torusGeometricRelation l e :=
+  FHTN20K.torus_floquet_transport_only G hM hT hp hτ e θ hθ l hl hR (torus_auxiliary_external_transport H G hM hT hp θ hθ l hl e) (torus_reference_external_transport H G hM hT hp θ hθ l hl e)
+
+
+#print axioms FHTN21B.torus_chosen_geometric_hadamard
+
+end FHTN21B
+
+/-! N21C. Relative point splitting: arbitrary finite words of directional
+Frechet derivatives, their coincidence pullback, and finite local contractions.
+No absolute stress tensor, subtraction parametrix or Ward identity is assumed. -/
+namespace FHTN21C
+open FHTN17A MeasureTheory Set
+open scoped BigOperators
+set_option maxHeartbeats 5000000
+set_option synthInstance.maxHeartbeats 400000
+variable {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+variable {Y : Type*} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+
+def jet (f : X → ℂ) : List X → X → ℂ
+  | [] => f
+  | v::vs => D v (jet f vs)
+
+theorem jet_smooth (f : X → ℂ) (hf : SmoothFn f) (w : List X) : SmoothFn (jet f w) := by
+  induction w with
+  | nil => exact hf
+  | cons v w ih => exact D_smooth v _ ih
+
+
+#print axioms FHTN21C.jet_smooth
+
+theorem jet_nil (f : X → ℂ) : jet f [] = f := rfl
+
+
+#print axioms FHTN21C.jet_nil
+
+theorem jet_cons (f : X → ℂ) (v : X) (w : List X) : jet f (v::w) = D v (jet f w) := rfl
+
+
+#print axioms FHTN21C.jet_cons
+
+theorem jet_append (f : X → ℂ) (u v : List X) : jet f (u++v) = jet (jet f v) u := by
+  induction u with
+  | nil => rfl
+  | cons a u ih => simp only [List.cons_append,jet_cons,ih]
+
+
+#print axioms FHTN21C.jet_append
+
+theorem jet_support (f : X → ℂ) (w : List X) : tsupport (jet f w) ⊆ tsupport f := by
+  induction w with
+  | nil => exact Subset.rfl
+  | cons v w ih => exact (D_tsupport v (jet f w)).trans ih
+
+
+#print axioms FHTN21C.jet_support
+
+theorem jet_compact (f : X → ℂ) (hf : HasCompactSupport f) (w : List X) : HasCompactSupport (jet f w) :=
+  HasCompactSupport.of_support_subset_isCompact hf (subset_closure.trans (jet_support f w))
+
+
+#print axioms FHTN21C.jet_compact
+
+theorem jet_zero_outside (f : X → ℂ) (w : List X) (x : X) (hx : x ∉ tsupport f) : jet f w x=0 := by
+  by_contra hn
+  exact hx (jet_support f w (subset_closure hn))
+
+
+#print axioms FHTN21C.jet_zero_outside
+
+theorem direction_add (f : X → ℂ) (u v x : X) : D (u+v) f x=D u f x+D v f x := by
+  unfold D
+  exact map_add _ _ _
+
+
+#print axioms FHTN21C.direction_add
+
+theorem direction_real_smul (f : X → ℂ) (r : ℝ) (v x : X) : D (r • v) f x=r • D v f x := by
+  unfold D
+  exact map_smul _ _ _
+
+
+#print axioms FHTN21C.direction_real_smul
+
+theorem direction_zero (f : X → ℂ) (x : X) : D (0:X) f x=0 := by unfold D; simp
+
+
+#print axioms FHTN21C.direction_zero
+
+theorem direction_neg (f : X → ℂ) (v x : X) : D (-v) f x= -D v f x := by unfold D; simp
+
+
+#print axioms FHTN21C.direction_neg
+
+theorem derivative_add (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (v x : X) :
+    D v (fun y => f y+g y) x=D v f x+D v g x := by
+  have h := (hf.differentiable (by simp) x).hasFDerivAt.add (hg.differentiable (by simp) x).hasFDerivAt
+  unfold D
+  rw [h.fderiv] <;> rfl
+
+
+#print axioms FHTN21C.derivative_add
+
+theorem derivative_sub (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (v x : X) :
+    D v (fun y => f y-g y) x=D v f x-D v g x := by
+  have h := (hf.differentiable (by simp) x).hasFDerivAt.sub (hg.differentiable (by simp) x).hasFDerivAt
+  unfold D
+  rw [h.fderiv] <;> rfl
+
+
+#print axioms FHTN21C.derivative_sub
+
+theorem derivative_const_mul (f : X → ℂ) (hf : SmoothFn f) (a : ℂ) (v x : X) :
+    D v (fun y => a*f y) x=a*D v f x := by
+  have h := D_mul v (fun _ : X => a) f contDiff_const hf x
+  have hz : D v (fun _ : X => a) x=0 := by unfold D; simp
+  rw [hz,zero_mul,zero_add] at h
+  exact h
+
+
+#print axioms FHTN21C.derivative_const_mul
+
+theorem jet_add (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : List X) :
+    jet (fun x => f x+g x) w = fun x => jet f w x+jet g w x := by
+  induction w with
+  | nil => rfl
+  | cons v w ih =>
+    simp only [jet_cons,ih]
+    funext x
+    exact derivative_add _ _ (jet_smooth f hf w) (jet_smooth g hg w) v x
+
+
+#print axioms FHTN21C.jet_add
+
+theorem jet_sub (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : List X) :
+    jet (fun x => f x-g x) w = fun x => jet f w x-jet g w x := by
+  induction w with
+  | nil => rfl
+  | cons v w ih =>
+    simp only [jet_cons,ih]
+    funext x
+    exact derivative_sub _ _ (jet_smooth f hf w) (jet_smooth g hg w) v x
+
+
+#print axioms FHTN21C.jet_sub
+
+theorem jet_const_mul (f : X → ℂ) (hf : SmoothFn f) (a : ℂ) (w : List X) :
+    jet (fun x => a*f x) w = fun x => a*jet f w x := by
+  induction w with
+  | nil => rfl
+  | cons v w ih =>
+    simp only [jet_cons,ih]
+    funext x
+    exact derivative_const_mul _ (jet_smooth f hf w) a v x
+
+
+#print axioms FHTN21C.jet_const_mul
+
+theorem jet_zero (w : List X) : jet (fun _ : X => (0:ℂ)) w = fun _ => 0 := by
+  induction w with
+  | nil => rfl
+  | cons v w ih => simp only [jet_cons,ih]; funext x; unfold D; simp
+
+
+#print axioms FHTN21C.jet_zero
+
+theorem jet_const_nonempty (a : ℂ) (v : X) (w : List X) : jet (fun _ : X => a) (v::w)=fun _ => 0 := by
+  induction w generalizing v with
+  | nil => funext x; simp [jet,D]
+  | cons b w ih =>
+    rw [jet_cons,ih b]
+    funext x; unfold D; simp
+
+#print axioms FHTN21C.jet_const_nonempty
+
+def pullJet (f : X → ℂ) (w : List X) (d : Y → X) : Y → ℂ := fun y => jet f w (d y)
+
+theorem pull_jet_smooth (f : X → ℂ) (hf : SmoothFn f) (w : List X) (d : Y → X) (hd : SmoothFn d) :
+    SmoothFn (pullJet f w d) := (jet_smooth f hf w).comp hd
+
+
+#print axioms FHTN21C.pull_jet_smooth
+
+theorem pull_jet_add (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : List X) (d : Y → X) :
+    pullJet (fun x => f x+g x) w d = fun y => pullJet f w d y+pullJet g w d y := by
+  simp only [pullJet,jet_add f g hf hg]
+
+
+#print axioms FHTN21C.pull_jet_add
+
+theorem pull_jet_sub (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : List X) (d : Y → X) :
+    pullJet (fun x => f x-g x) w d = fun y => pullJet f w d y-pullJet g w d y := by
+  simp only [pullJet,jet_sub f g hf hg]
+
+
+#print axioms FHTN21C.pull_jet_sub
+
+theorem pull_jet_const_mul (f : X → ℂ) (hf : SmoothFn f) (a : ℂ) (w : List X) (d : Y → X) :
+    pullJet (fun x => a*f x) w d = fun y => a*pullJet f w d y := by
+  simp only [pullJet,jet_const_mul f hf]
+
+
+#print axioms FHTN21C.pull_jet_const_mul
+
+theorem pull_jet_chain (f : X → ℂ) (w : List X) (d : Y →L[ℝ] X) (hf : SmoothFn f) (v y : Y) :
+    D v (pullJet f w d) y = pullJet f (d v::w) d y := by
+  have h := ((jet_smooth f hf w).differentiable (by simp) (d y)).hasFDerivAt.comp y d.hasFDerivAt
+  change fderiv ℝ (jet f w ∘ d) y v = _
+  rw [h.fderiv] <;> rfl
+
+
+#print axioms FHTN21C.pull_jet_chain
+
+theorem pull_jet_local_bound (f : X → ℂ) (hf : SmoothFn f) (w : List X) (d : Y → X) (hd : Continuous d)
+    (S : Set Y) (hS : IsCompact S) : ∃ B : ℝ, 0≤B ∧ ∀ y ∈ S, ‖pullJet f w d y‖≤B := by
+  have hc : Continuous (pullJet f w d) := (jet_smooth f hf w).continuous.comp hd
+  obtain ⟨B,hB⟩ := hS.exists_bound_of_continuousOn hc.continuousOn
+  exact ⟨max B 0,le_max_right _ _,fun y hy => (hB y hy).trans (le_max_left _ _)⟩
+
+
+#print axioms FHTN21C.pull_jet_local_bound
+
+def contraction {I : Type*} [Fintype I] (f : I → X → ℂ) (w : I → List X) (a : I → Y → ℂ) (d : Y → X) : Y → ℂ :=
+  fun y => ∑ i, a i y * pullJet (f i) (w i) d y
+
+theorem contraction_smooth {I : Type*} [Fintype I] (f : I → X → ℂ) (hf : ∀ i, SmoothFn (f i))
+    (w : I → List X) (a : I → Y → ℂ) (ha : ∀ i, SmoothFn (a i)) (d : Y → X) (hd : SmoothFn d) :
+    SmoothFn (contraction f w a d) := by
+  classical
+  unfold contraction
+  apply ContDiff.sum
+  intro i _
+  exact (ha i).mul (pull_jet_smooth _ (hf i) _ d hd)
+
+
+#print axioms FHTN21C.contraction_smooth
+
+theorem contraction_add {I : Type*} [Fintype I] (f g : I → X → ℂ) (hf : ∀ i, SmoothFn (f i))
+    (hg : ∀ i, SmoothFn (g i)) (w : I → List X) (a : I → Y → ℂ) (d : Y → X) (y : Y) :
+    contraction (fun i x => f i x+g i x) w a d y=contraction f w a d y+contraction g w a d y := by
+  unfold contraction
+  rw [← Finset.sum_add_distrib]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [show pullJet (fun x => f i x+g i x) (w i) d y = _ from congrFun (pull_jet_add (f i) (g i) (hf i) (hg i) (w i) d) y,mul_add]
+
+
+#print axioms FHTN21C.contraction_add
+
+theorem contraction_sub {I : Type*} [Fintype I] (f g : I → X → ℂ) (hf : ∀ i, SmoothFn (f i))
+    (hg : ∀ i, SmoothFn (g i)) (w : I → List X) (a : I → Y → ℂ) (d : Y → X) (y : Y) :
+    contraction (fun i x => f i x-g i x) w a d y=contraction f w a d y-contraction g w a d y := by
+  unfold contraction
+  rw [← Finset.sum_sub_distrib]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [show pullJet (fun x => f i x-g i x) (w i) d y = _ from congrFun (pull_jet_sub (f i) (g i) (hf i) (hg i) (w i) d) y,mul_sub]
+
+
+#print axioms FHTN21C.contraction_sub
+
+theorem contraction_weight_add {I : Type*} [Fintype I] (f : I → X → ℂ) (w : I → List X)
+    (a b : I → Y → ℂ) (d : Y → X) (y : Y) :
+    contraction f w (fun i x => a i x+b i x) d y=contraction f w a d y+contraction f w b d y := by
+  simp only [contraction,add_mul,Finset.sum_add_distrib]
+
+
+#print axioms FHTN21C.contraction_weight_add
+
+theorem contraction_weight_sub {I : Type*} [Fintype I] (f : I → X → ℂ) (w : I → List X)
+    (a b : I → Y → ℂ) (d : Y → X) (y : Y) :
+    contraction f w (fun i x => a i x-b i x) d y=contraction f w a d y-contraction f w b d y := by
+  simp only [contraction,sub_mul,Finset.sum_sub_distrib]
+
+
+#print axioms FHTN21C.contraction_weight_sub
+
+theorem contraction_weight_scale {I : Type*} [Fintype I] (f : I → X → ℂ) (w : I → List X)
+    (a : I → Y → ℂ) (d : Y → X) (c : ℂ) (y : Y) :
+    contraction f w (fun i x => c*a i x) d y=c*contraction f w a d y := by
+  simp only [contraction,mul_assoc,Finset.mul_sum]
+
+
+#print axioms FHTN21C.contraction_weight_scale
+
+theorem contraction_zero_weight {I : Type*} [Fintype I] (f : I → X → ℂ) (w : I → List X) (d : Y → X) (y : Y) :
+    contraction f w (fun _ _ => 0) d y=0 := by simp [contraction]
+
+
+#print axioms FHTN21C.contraction_zero_weight
+
+theorem contraction_zero_kernel {I : Type*} [Fintype I] (w : I → List X) (a : I → Y → ℂ) (d : Y → X) (y : Y) :
+    contraction (fun _ _ => 0) w a d y=0 := by simp [contraction,pullJet,jet_zero]
+
+
+#print axioms FHTN21C.contraction_zero_kernel
+
+theorem contraction_norm {I : Type*} [Fintype I] (f : I → X → ℂ) (w : I → List X) (a : I → Y → ℂ) (d : Y → X) (y : Y) :
+    ‖contraction f w a d y‖ ≤ ∑ i, ‖a i y‖*‖pullJet (f i) (w i) d y‖ := by
+  unfold contraction
+  simpa only [norm_mul] using (norm_sum_le (Finset.univ : Finset I) (fun i => a i y*pullJet (f i) (w i) d y))
+
+
+#print axioms FHTN21C.contraction_norm
+
+theorem contraction_bound {I : Type*} [Fintype I] (f : I → X → ℂ) (w : I → List X) (a : I → Y → ℂ) (d : Y → X)
+    (y : Y) (A B : I → ℝ) (ha : ∀ i, ‖a i y‖≤A i) (hb : ∀ i, ‖pullJet (f i) (w i) d y‖≤B i) :
+    ‖contraction f w a d y‖≤∑ i, A i*B i := by
+  apply (contraction_norm f w a d y).trans
+  exact Finset.sum_le_sum (fun i _ => mul_le_mul (ha i) (hb i) (norm_nonneg _) ((norm_nonneg _).trans (ha i)))
+
+
+#print axioms FHTN21C.contraction_bound
+
+end FHTN21C
+
+/-! N21D. Concrete continuum and torus relative point splitting. The kernels
+are the existing unregularized selected-minus-reference kernels. All jet
+orders and finite smooth coefficient contractions are allowed. -/
+namespace FHTN21D
+open FHTN21C FHTN17A FHTLSeries FHTLCompletion FHTNTorusLattice FHTNTorusFourier MeasureTheory Set
+open scoped BigOperators
+local notation "P" => FHTN7.PSpace
+local notation "Ev" => FHTNSpacetime.Event
+local notation "S" => FHTNKernel.S
+set_option maxHeartbeats 5000000
+set_option synthInstance.maxHeartbeats 400000
+
+def diagonal (x : Ev) : P := (x,x)
+
+theorem diagonal_smooth : SmoothFn diagonal := contDiff_id.prodMk contDiff_id
+
+
+#print axioms FHTN21D.diagonal_smooth
+
+def diagonalCLM : Ev →L[ℝ] P := (ContinuousLinearMap.id ℝ Ev).prod (ContinuousLinearMap.id ℝ Ev)
+
+theorem diagonal_clm_apply (x : Ev) : diagonalCLM x=diagonal x := rfl
+
+
+#print axioms FHTN21D.diagonal_clm_apply
+
+def splitDirection (v : Ev) : P := (v,-v)
+
+def totalDirection (v : Ev) : P := (v,v)
+
+theorem diagonal_derivative (f : P → ℂ) (hf : SmoothFn f) (w : List P) (x v : Ev) :
+    D v (pullJet f w diagonal) x=pullJet f (totalDirection v::w) diagonal x :=
+  pull_jet_chain f w diagonalCLM hf v x
+
+
+#print axioms FHTN21D.diagonal_derivative
+
+theorem total_split_left (v : Ev) : totalDirection v+splitDirection v=(2:ℝ) • (v,0) := by
+  apply Prod.ext <;> simp [totalDirection,splitDirection,two_smul]
+
+
+#print axioms FHTN21D.total_split_left
+
+theorem total_split_right (v : Ev) : totalDirection v-splitDirection v=(2:ℝ) • (0,v) := by
+  apply Prod.ext <;> simp [totalDirection,splitDirection,two_smul]
+
+
+#print axioms FHTN21D.total_split_right
+
+theorem coincidence_first_total (f : P → ℂ) (w : List P) (x v : Ev) :
+    pullJet f (totalDirection v::w) diagonal x =
+      pullJet f ((v,0)::w) diagonal x+pullJet f ((0,v)::w) diagonal x := by
+  have h : totalDirection v=(v,0)+(0,v) := by simp [totalDirection]
+  rw [h]
+  exact direction_add _ _ _ _
+
+
+#print axioms FHTN21D.coincidence_first_total
+
+theorem coincidence_first_split (f : P → ℂ) (w : List P) (x v : Ev) :
+    pullJet f (splitDirection v::w) diagonal x =
+      pullJet f ((v,0)::w) diagonal x-pullJet f ((0,v)::w) diagonal x := by
+  have h : splitDirection v=(v,0)+(-(0,v)) := by simp [splitDirection]
+  rw [h]
+  simp only [pullJet,jet_cons,direction_add,direction_neg,sub_eq_add_neg]
+
+
+#print axioms FHTN21D.coincidence_first_split
+
+def continuumJet {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (w : List P) : Ev → ℂ := pullJet (FHTNKernel.physicalDifference G i j) w diagonal
+
+theorem continuum_physical_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) : SmoothFn (FHTNKernel.physicalDifference G i j) := FHTNKernel.physicalDifference_smooth G hM hT hp i j
+
+
+#print axioms FHTN21D.continuum_physical_smooth
+
+theorem continuum_jet_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (w : List P) : SmoothFn (continuumJet G i j w) :=
+  pull_jet_smooth _ (continuum_physical_smooth G hM hT hp i j) w diagonal diagonal_smooth
+
+
+#print axioms FHTN21D.continuum_jet_smooth
+
+theorem continuum_jet_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (w : List P) : Continuous (continuumJet G i j w) :=
+  (continuum_jet_smooth G hM hT hp i j w).continuous
+
+
+#print axioms FHTN21D.continuum_jet_continuous
+
+theorem continuum_jet_differentiable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (w : List P) : Differentiable ℝ (continuumJet G i j w) :=
+  (continuum_jet_smooth G hM hT hp i j w).differentiable (by simp)
+
+
+#print axioms FHTN21D.continuum_jet_differentiable
+
+theorem continuum_jet_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (w : List P) : Measurable (continuumJet G i j w) :=
+  (continuum_jet_continuous G hM hT hp i j w).measurable
+
+
+#print axioms FHTN21D.continuum_jet_measurable
+
+theorem continuum_jet_total_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (w : List P) (x v : Ev) :
+    D v (continuumJet G i j w) x=continuumJet G i j (totalDirection v::w) x :=
+  diagonal_derivative _ (continuum_physical_smooth G hM hT hp i j) w x v
+
+
+#print axioms FHTN21D.continuum_jet_total_derivative
+
+theorem continuum_jet_total_split {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (w : List P) (x v : Ev) :
+    continuumJet G i j (totalDirection v::w) x=continuumJet G i j ((v,0)::w) x+continuumJet G i j ((0,v)::w) x :=
+  coincidence_first_total _ w x v
+
+
+#print axioms FHTN21D.continuum_jet_total_split
+
+theorem continuum_jet_relative_split {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (w : List P) (x v : Ev) :
+    continuumJet G i j (splitDirection v::w) x=continuumJet G i j ((v,0)::w) x-continuumJet G i j ((0,v)::w) x :=
+  coincidence_first_split _ w x v
+
+
+#print axioms FHTN21D.continuum_jet_relative_split
+
+theorem continuum_jet_local_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (w : List P) (Q : Set Ev) (hQ : IsCompact Q) :
+    ∃ B : ℝ, 0≤B ∧ ∀ x ∈ Q, ‖continuumJet G i j w x‖≤B :=
+  pull_jet_local_bound _ (continuum_physical_smooth G hM hT hp i j) w diagonal diagonal_smooth.continuous Q hQ
+
+
+#print axioms FHTN21D.continuum_jet_local_bound
+
+theorem continuum_jet_zero_direction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (w : List P) (x : Ev) : continuumJet G i j (0::w) x=0 := direction_zero _ _
+
+
+#print axioms FHTN21D.continuum_jet_zero_direction
+
+theorem continuum_jet_add_direction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (w : List P) (u v : P) (x : Ev) :
+    continuumJet G i j ((u+v)::w) x=continuumJet G i j (u::w) x+continuumJet G i j (v::w) x := direction_add _ _ _ _
+
+
+#print axioms FHTN21D.continuum_jet_add_direction
+
+theorem continuum_jet_scale_direction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (i j : S) (w : List P) (r : ℝ) (v : P) (x : Ev) :
+    continuumJet G i j ((r • v)::w) x=r • continuumJet G i j (v::w) x := direction_real_smul _ _ _ _
+
+
+#print axioms FHTN21D.continuum_jet_scale_direction
+
+def continuumContraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (w : S × S → List P) (a : S × S → Ev → ℂ) : Ev → ℂ :=
+  contraction (fun ij : S × S => FHTNKernel.physicalDifference G ij.1 ij.2) w a diagonal
+
+theorem continuum_contraction_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (w : S × S → List P) (a : S × S → Ev → ℂ) (ha : ∀ ij, SmoothFn (a ij)) :
+    SmoothFn (continuumContraction G w a) :=
+  contraction_smooth _ (fun ij => continuum_physical_smooth G hM hT hp ij.1 ij.2) w a ha diagonal diagonal_smooth
+
+
+#print axioms FHTN21D.continuum_contraction_smooth
+
+theorem continuum_contraction_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (w : S × S → List P) (a : S × S → Ev → ℂ) (ha : ∀ ij, SmoothFn (a ij)) :
+    Measurable (continuumContraction G w a) := (continuum_contraction_smooth G hM hT hp w a ha).continuous.measurable
+
+
+#print axioms FHTN21D.continuum_contraction_measurable
+
+theorem continuum_contraction_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (w : S × S → List P) (a : S × S → Ev → ℂ) (x : Ev) :
+    ‖continuumContraction G w a x‖≤∑ ij : S × S, ‖a ij x‖*‖continuumJet G ij.1 ij.2 (w ij) x‖ := contraction_norm _ w a diagonal x
+
+
+#print axioms FHTN21D.continuum_contraction_bound
+
+theorem continuum_contraction_add_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (w : S × S → List P) (a b : S × S → Ev → ℂ) (x : Ev) :
+    continuumContraction G w (fun ij y => a ij y+b ij y) x=continuumContraction G w a x+continuumContraction G w b x := contraction_weight_add _ w a b diagonal x
+
+
+#print axioms FHTN21D.continuum_contraction_add_weights
+
+theorem continuum_contraction_scale_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (w : S × S → List P) (a : S × S → Ev → ℂ) (r : ℂ) (x : Ev) :
+    continuumContraction G w (fun ij y => r*a ij y) x=r*continuumContraction G w a x := contraction_weight_scale _ w a diagonal r x
+
+
+#print axioms FHTN21D.continuum_contraction_scale_weights
+
+theorem continuum_contraction_zero_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (w : S × S → List P) (x : Ev) :
+    continuumContraction G w (fun _ _ => 0) x=0 := contraction_zero_weight _ w diagonal x
+
+
+#print axioms FHTN21D.continuum_contraction_zero_weights
+
+def torusJet {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (i j : S) (w : List P) : Ev → ℂ := pullJet (FHTNTorusSmooth.pairKernel G θ l i j) w diagonal
+
+theorem torus_physical_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) : SmoothFn (FHTNTorusSmooth.pairKernel G θ l i j) := FHTNTorusSmooth.pairKernel_smooth G θ hθ l hl hR hM hT hp i j
+
+
+#print axioms FHTN21D.torus_physical_smooth
+
+theorem torus_jet_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (w : List P) : SmoothFn (torusJet G θ l i j w) :=
+  pull_jet_smooth _ (torus_physical_smooth G hM hT hp θ hθ l hl hR i j) w diagonal diagonal_smooth
+
+
+#print axioms FHTN21D.torus_jet_smooth
+
+theorem torus_jet_continuous {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (w : List P) : Continuous (torusJet G θ l i j w) :=
+  (torus_jet_smooth G hM hT hp θ hθ l hl hR i j w).continuous
+
+
+#print axioms FHTN21D.torus_jet_continuous
+
+theorem torus_jet_differentiable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (w : List P) : Differentiable ℝ (torusJet G θ l i j w) :=
+  (torus_jet_smooth G hM hT hp θ hθ l hl hR i j w).differentiable (by simp)
+
+
+#print axioms FHTN21D.torus_jet_differentiable
+
+theorem torus_jet_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (w : List P) : Measurable (torusJet G θ l i j w) :=
+  (torus_jet_continuous G hM hT hp θ hθ l hl hR i j w).measurable
+
+
+#print axioms FHTN21D.torus_jet_measurable
+
+theorem torus_jet_total_derivative {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (w : List P) (x v : Ev) :
+    D v (torusJet G θ l i j w) x=torusJet G θ l i j (totalDirection v::w) x :=
+  diagonal_derivative _ (torus_physical_smooth G hM hT hp θ hθ l hl hR i j) w x v
+
+
+#print axioms FHTN21D.torus_jet_total_derivative
+
+theorem torus_jet_total_split {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (i j : S) (w : List P) (x v : Ev) :
+    torusJet G θ l i j (totalDirection v::w) x=torusJet G θ l i j ((v,0)::w) x+torusJet G θ l i j ((0,v)::w) x :=
+  coincidence_first_total _ w x v
+
+
+#print axioms FHTN21D.torus_jet_total_split
+
+theorem torus_jet_relative_split {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (i j : S) (w : List P) (x v : Ev) :
+    torusJet G θ l i j (splitDirection v::w) x=torusJet G θ l i j ((v,0)::w) x-torusJet G θ l i j ((0,v)::w) x :=
+  coincidence_first_split _ w x v
+
+
+#print axioms FHTN21D.torus_jet_relative_split
+
+theorem torus_jet_local_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (i j : S) (w : List P) (Q : Set Ev) (hQ : IsCompact Q) :
+    ∃ B : ℝ, 0≤B ∧ ∀ x ∈ Q, ‖torusJet G θ l i j w x‖≤B :=
+  pull_jet_local_bound _ (torus_physical_smooth G hM hT hp θ hθ l hl hR i j) w diagonal diagonal_smooth.continuous Q hQ
+
+
+#print axioms FHTN21D.torus_jet_local_bound
+
+theorem torus_jet_zero_direction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (i j : S) (w : List P) (x : Ev) : torusJet G θ l i j (0::w) x=0 := direction_zero _ _
+
+
+#print axioms FHTN21D.torus_jet_zero_direction
+
+theorem torus_jet_add_direction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (i j : S) (w : List P) (u v : P) (x : Ev) :
+    torusJet G θ l i j ((u+v)::w) x=torusJet G θ l i j (u::w) x+torusJet G θ l i j (v::w) x := direction_add _ _ _ _
+
+
+#print axioms FHTN21D.torus_jet_add_direction
+
+theorem torus_jet_scale_direction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (i j : S) (w : List P) (r : ℝ) (v : P) (x : Ev) :
+    torusJet G θ l i j ((r • v)::w) x=r • torusJet G θ l i j (v::w) x := direction_real_smul _ _ _ _
+
+
+#print axioms FHTN21D.torus_jet_scale_direction
+
+def torusContraction {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (w : S × S → List P) (a : S × S → Ev → ℂ) : Ev → ℂ :=
+  contraction (fun ij : S × S => FHTNTorusSmooth.pairKernel G θ l ij.1 ij.2) w a diagonal
+
+theorem torus_contraction_smooth {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (w : S × S → List P) (a : S × S → Ev → ℂ) (ha : ∀ ij, SmoothFn (a ij)) :
+    SmoothFn (torusContraction G θ l w a) :=
+  contraction_smooth _ (fun ij => torus_physical_smooth G hM hT hp θ hθ l hl hR ij.1 ij.2) w a ha diagonal diagonal_smooth
+
+
+#print axioms FHTN21D.torus_contraction_smooth
+
+theorem torus_contraction_measurable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l) (hR : RapidSample G θ l) (w : S × S → List P) (a : S × S → Ev → ℂ) (ha : ∀ ij, SmoothFn (a ij)) :
+    Measurable (torusContraction G θ l w a) := (torus_contraction_smooth G hM hT hp θ hθ l hl hR w a ha).continuous.measurable
+
+
+#print axioms FHTN21D.torus_contraction_measurable
+
+theorem torus_contraction_bound {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (w : S × S → List P) (a : S × S → Ev → ℂ) (x : Ev) :
+    ‖torusContraction G θ l w a x‖≤∑ ij : S × S, ‖a ij x‖*‖torusJet G θ l ij.1 ij.2 (w ij) x‖ := contraction_norm _ w a diagonal x
+
+
+#print axioms FHTN21D.torus_contraction_bound
+
+theorem torus_contraction_add_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (w : S × S → List P) (a b : S × S → Ev → ℂ) (x : Ev) :
+    torusContraction G θ l w (fun ij y => a ij y+b ij y) x=torusContraction G θ l w a x+torusContraction G θ l w b x := contraction_weight_add _ w a b diagonal x
+
+
+#print axioms FHTN21D.torus_contraction_add_weights
+
+theorem torus_contraction_scale_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (w : S × S → List P) (a : S × S → Ev → ℂ) (r : ℂ) (x : Ev) :
+    torusContraction G θ l w (fun ij y => r*a ij y) x=r*torusContraction G θ l w a x := contraction_weight_scale _ w a diagonal r x
+
+
+#print axioms FHTN21D.torus_contraction_scale_weights
+
+theorem torus_contraction_zero_weights {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (θ : Shift) (l : ℝ) (w : S × S → List P) (x : Ev) :
+    torusContraction G θ l w (fun _ _ => 0) x=0 := contraction_zero_weight _ w diagonal x
+
+
+#print axioms FHTN21D.torus_contraction_zero_weights
+
+end FHTN21D
+
+
+/-! N21E. The two global target statements, simultaneous all-spin sampling,
+and the distributional normalization of the relative point-splitting kernel.
+The analytic propagation interface is retained as an explicit hypothesis. -/
+namespace FHTN21E
+open FHTN21B FHTN21D FHTN21C FHTN12A FHTN13E FHTN13F FHTN17A
+open FHTLSeries FHTLCompletion FHTNTorusLattice FHTNTorusFourier FHTNTorusSmooth
+open MeasureTheory Set
+local notation "P" => FHTN7.PSpace
+local notation "C" => FHTN12A.E
+local notation "Ev" => FHTNSpacetime.Event
+local notation "S" => FHTNKernel.S
+set_option maxHeartbeats 8000000
+set_option synthInstance.maxHeartbeats 400000
+
+theorem all_spin_rapid {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ) (hT : 0<T) :
+    ∃ E : Set ℝ, (volume : Measure ℝ) E=0 ∧ ∀ (b : Fin 3 → Bool) (l : ℝ), 0<l → l∉E → RapidSample G (spinShift b) l := by
+  classical
+  have h : ∀ b : Fin 3 → Bool, ∃ E : Set ℝ, (volume : Measure ℝ) E=0 ∧ ∀ l : ℝ, 0<l → l∉E → RapidSample G (spinShift b) l :=
+    fun b => global_all_orders G hT (spinShift b) (spinShift_bound b)
+  choose E hE hR using h
+  refine ⟨⋃ b, E b,measure_iUnion_null hE,?_⟩
+  intro b l hl he
+  exact hR b l hl (fun hb => he (mem_iUnion.2 ⟨b,hb⟩))
+#print axioms FHTN21E.all_spin_rapid
+
+theorem all_spin_geometric_hadamard (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) :
+    ∃ E : Set ℝ, (volume : Measure ℝ) E=0 ∧ ∀ (b : Fin 3 → Bool) (l : ℝ) (hl : 0<l), l∉E →
+      ∀ e : P ≃L[ℝ] C, matrixWavefront e (FHTN11.chosen (spinShift b) (spinShift_bound b) l hl G)=torusGeometricRelation l e := by
+  obtain ⟨E,hE,hR⟩ := all_spin_rapid G hT
+  refine ⟨E,hE,?_⟩
+  intro b l hl he e
+  exact torus_chosen_geometric_hadamard H G hM hT hp hτ (spinShift b) (spinShift_bound b) l hl (hR b l hl he) e
+#print axioms FHTN21E.all_spin_geometric_hadamard
+
+theorem continuum_relative_distribution {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : S) (f : FHTN7.TestSpace) :
+    (FHTN4Position.differencePosition G f) i j = ∫ p : P, f p * FHTNKernel.physicalDifference G i j p := by
+  rw [FHTN7Closure.unregularized_entry G hM hT hp i j f,FHTN3RegularDifference.physical_difference_distribution_apply]
+#print axioms FHTN21E.continuum_relative_distribution
+
+theorem torus_relative_distribution {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (hR : RapidSample G θ l) (i j : S) (f : FHTN7.TestSpace) :
+    (FHTN11.difference θ hθ l hl G f) i j = ∫ p : P, f p * pairKernel G θ l i j p :=
+  FHTN11.difference_entry θ hθ l hl G hR hM hT hp i j f
+#print axioms FHTN21E.torus_relative_distribution
+
+theorem continuum_relative_observables (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (e : P ≃L[ℝ] C) :
+    matrixWavefront e (FHTN4Position.chosenPosition G)=geometricRelation e ∧
+    ∀ (w : S × S → List P) (a : S × S → Ev → ℂ), (∀ ij, SmoothFn (a ij)) → SmoothFn (continuumContraction G w a) :=
+  ⟨continuum_chosen_geometric_hadamard H G hM hT hp hτ e,fun w a ha => continuum_contraction_smooth G hM hT hp w a ha⟩
+#print axioms FHTN21E.continuum_relative_observables
+
+theorem torus_relative_observables (H : ExternalPropagation) {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (hτ : 0<τ) (θ : Shift) (hθ : ∀ j, |θ j|≤1) (l : ℝ) (hl : 0<l)
+    (hR : RapidSample G θ l) (e : P ≃L[ℝ] C) :
+    matrixWavefront e (FHTN11.chosen θ hθ l hl G)=torusGeometricRelation l e ∧
+    ∀ (w : S × S → List P) (a : S × S → Ev → ℂ), (∀ ij, SmoothFn (a ij)) → SmoothFn (torusContraction G θ l w a) :=
+  ⟨torus_chosen_geometric_hadamard H G hM hT hp hτ θ hθ l hl hR e,fun w a ha => torus_contraction_smooth G hM hT hp θ hθ l hl hR w a ha⟩
+#print axioms FHTN21E.torus_relative_observables
+
+end FHTN21E
