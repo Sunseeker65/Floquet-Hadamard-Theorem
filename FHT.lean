@@ -39464,13 +39464,28 @@ theorem joint_slice_fourier_measurable (A : ℝ × C → ℂ) (hA : Measurable A
 
 #print axioms FHTN20G.joint_slice_fourier_measurable
 
-set_option maxHeartbeats 8000000 in
+-- Abstract composition: the elaborator never sees the Fourier integral
+-- while it infers the measurable product map and composition.
+theorem measurable_curried_comp {X Z Q : Type*}
+    [MeasurableSpace X] [MeasurableSpace Z] [MeasurableSpace Q]
+    (F : Z → Q → ℂ) (hF : Measurable (fun v : Z × Q => F v.1 v.2))
+    (z : X → Z) (hz : Measurable z) (p : X → Q) (hp : Measurable p) :
+    Measurable (fun k : X => F (z k) (p k)) := by
+  have hpair : Measurable (fun k : X => (z k,p k)) := hz.prodMk hp
+  exact hF.comp hpair
+
+#print axioms FHTN20G.measurable_curried_comp
+
+set_option maxHeartbeats 24000000 in
 set_option synthInstance.maxHeartbeats 400000 in
 theorem shifted_slice_fourier_measurable {X : Type*} [MeasurableSpace X]
     (A : ℝ × C → ℂ) (hA : Measurable A)
     (z : X → ℝ) (hz : Measurable z) (p : X → C) (hp : Measurable p) :
-    Measurable (fun k : X => FHTN20E.sliceFourier A (z k) (p k)) := by
-  exact (joint_slice_fourier_measurable A hA).comp (hz.prodMk hp)
+    Measurable (fun k : X => FHTN20E.sliceFourier (Z := ℝ) A (z k) (p k)) := by
+  have hF : Measurable (fun v : ℝ × C => FHTN20E.sliceFourier (Z := ℝ) A v.1 v.2) :=
+    joint_slice_fourier_measurable A hA
+  exact @measurable_curried_comp X ℝ C _ _ _
+    (FHTN20E.sliceFourier (Z := ℝ) A) hF z hz p hp
 #print axioms FHTN20G.shifted_slice_fourier_measurable
 
 set_option maxHeartbeats 12000000 in
@@ -41356,7 +41371,7 @@ theorem pull_jet_smooth (f : X → ℂ) (hf : SmoothFn f) (w : List X) (d : Y �
 
 #print axioms FHTN21C.pull_jet_smooth
 
-omit [NormedSpace ℝ Y] in
+omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
 theorem pull_jet_add (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : List X) (d : Y → X) :
     pullJet (fun x => f x+g x) w d = fun y => pullJet f w d y+pullJet g w d y := by
   funext y
@@ -41365,7 +41380,7 @@ theorem pull_jet_add (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : 
 
 #print axioms FHTN21C.pull_jet_add
 
-omit [NormedSpace ℝ Y] in
+omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
 theorem pull_jet_sub (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : List X) (d : Y → X) :
     pullJet (fun x => f x-g x) w d = fun y => pullJet f w d y-pullJet g w d y := by
   funext y
@@ -41374,7 +41389,7 @@ theorem pull_jet_sub (f g : X → ℂ) (hf : SmoothFn f) (hg : SmoothFn g) (w : 
 
 #print axioms FHTN21C.pull_jet_sub
 
-omit [NormedSpace ℝ Y] in
+omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
 theorem pull_jet_const_mul (f : X → ℂ) (hf : SmoothFn f) (a : ℂ) (w : List X) (d : Y → X) :
     pullJet (fun x => a*f x) w d = fun y => a*pullJet f w d y := by
   funext y
@@ -41417,6 +41432,7 @@ theorem contraction_smooth {I : Type*} [Fintype I] (f : I → X → ℂ) (hf : �
 
 #print axioms FHTN21C.contraction_smooth
 
+omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
 theorem contraction_add {I : Type*} [Fintype I] (f g : I → X → ℂ) (hf : ∀ i, SmoothFn (f i))
     (hg : ∀ i, SmoothFn (g i)) (w : I → List X) (a : I → Y → ℂ) (d : Y → X) (y : Y) :
     contraction (fun i x => f i x+g i x) w a d y=contraction f w a d y+contraction g w a d y := by
@@ -41429,6 +41445,7 @@ theorem contraction_add {I : Type*} [Fintype I] (f g : I → X → ℂ) (hf : �
 
 #print axioms FHTN21C.contraction_add
 
+omit [NormedAddCommGroup Y] [NormedSpace ℝ Y] in
 theorem contraction_sub {I : Type*} [Fintype I] (f g : I → X → ℂ) (hf : ∀ i, SmoothFn (f i))
     (hg : ∀ i, SmoothFn (g i)) (w : I → List X) (a : I → Y → ℂ) (d : Y → X) (y : Y) :
     contraction (fun i x => f i x-g i x) w a d y=contraction f w a d y-contraction g w a d y := by
