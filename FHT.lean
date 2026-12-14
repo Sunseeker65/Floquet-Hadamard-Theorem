@@ -43308,6 +43308,7 @@ theorem massive_slice_identity (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n :
     funext (fun x => rescaled_integrand_exact M n r e χ β ρ hρ0 hplateau i j q x hq u)
   rw [he,integral_mul_const,chart_integrand_fourier M hM n r e χ i j (‖q‖ • u) q,nearMode,
     approx_mode_high_exact M hM n r a b L hL e χ htime i j q (‖q‖ • u) (hhigh u hb)]
+  ring
 #print axioms FHTN23C.massive_slice_identity
 
 -- The real scaling Jacobian is retained, including the chart factor.
