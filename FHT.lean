@@ -45367,10 +45367,15 @@ theorem hamiltonian_bound (k : K) (m B : ℝ) (hB : 0≤B) (hm : |m|≤B) :
   calc
     _ ≤ ‖(pc 0 k : ℂ) • FHTN8Dirac.ax 0‖ + ‖(pc 1 k : ℂ) • FHTN8Dirac.ax 1‖ +
       ‖(pc 2 k : ℂ) • FHTN8Dirac.ax 2‖ + ‖(m:ℂ) • (FHTNDirac.beta : Mat)‖ := by
-        apply (norm_add_le _ _).trans
-        apply add_le_add_right
-        apply (norm_add_le _ _).trans
-        exact add_le_add_right (norm_add_le _ _) _
+        let A : Mat := (pc 0 k : ℂ) • FHTN8Dirac.ax 0
+        let C : Mat := (pc 1 k : ℂ) • FHTN8Dirac.ax 1
+        let D : Mat := (pc 2 k : ℂ) • FHTN8Dirac.ax 2
+        let E : Mat := (m:ℂ) • FHTNDirac.beta
+        change ‖A+C+D+E‖ ≤ ‖A‖+‖C‖+‖D‖+‖E‖
+        have hAC := norm_add_le A C
+        have hACD := norm_add_le (A+C) D
+        have hACDE := norm_add_le (A+C+D) E
+        linarith only [hAC,hACD,hACDE]
     _ ≤ axisConstant*‖k‖+B*‖(FHTNDirac.beta : Mat)‖ := by unfold axisConstant; nlinarith
     _ ≤ _ := by nlinarith [mul_nonneg hb (norm_nonneg k)]
 #print axioms FHTN25C.hamiltonian_bound
@@ -45631,12 +45636,13 @@ theorem split_derivative (G : GeneralCertificate M T τ) (k : K) (t u : ℝ) :
   let R : Mat := boundedGen M (t-u) k
   have hu : HasDerivAt U (L*U u) u := by
     have hi : HasDerivAt (fun v : ℝ => t+v) 1 u := by
-      simpa only [id_eq,zero_add] using ((hasDerivAt_const u t).add (hasDerivAt_id u))
+      exact (hasDerivAt_id u).const_add t
     have h := (FHTN24I.evolution_derivative G k (t+u)).scomp u hi
     simpa only [U,L,Function.comp_def,one_smul] using h
   have hv : HasDerivAt V (-(R*V u)) u := by
     have hi : HasDerivAt (fun v : ℝ => t-v) (-1) u := by
-      simpa only [id_eq,zero_sub] using ((hasDerivAt_const u t).sub (hasDerivAt_id u))
+      have hh : HasDerivAt (fun v : ℝ => t + -v) (-1) u := (hasDerivAt_id u).neg.const_add t
+      simpa only [sub_eq_add_neg] using hh
     have h := (FHTN24I.evolution_derivative G k (t-u)).scomp u hi
     simpa only [V,R,Function.comp_def,neg_smul,one_smul] using h
   have hs : HasDerivAt (fun v => star (V v)) (star (V u)*R) u := by
@@ -45778,12 +45784,11 @@ def traceOn (R : FHTN24C.Kernel) (B : Mat) (p : P) : ℂ := ∑ ij : S×S, B ij.
 theorem trace_matrix_entries (B C : Mat) : Matrix.trace (B*C) = ∑ ij : S×S, B ij.2 ij.1*C ij.1 ij.2 := by
   rw [Matrix.trace_mul_comm B C]
   change (∑ i : S, ∑ j : S, C i j * B j i) = _
-  rw [Fintype.sum_prod_type]
-  apply Finset.sum_congr rfl
-  intro i _
-  apply Finset.sum_congr rfl
-  intro j _
-  exact mul_comm (C i j) (B j i)
+  calc
+    (∑ i : S, ∑ j : S, C i j * B j i) = ∑ i : S, ∑ j : S, B j i * C i j := by
+      exact Finset.sum_congr rfl (fun i _ => Finset.sum_congr rfl (fun j _ => mul_comm _ _))
+    _ = ∑ ij : S×S, B ij.2 ij.1*C ij.1 ij.2 :=
+      (Fintype.sum_prod_type (fun ij : S×S => B ij.2 ij.1*C ij.1 ij.2)).symm
 #print axioms FHTN25F.trace_matrix_entries
 
 def splitLine (x : Ev) (u : ℝ) : P := FHTN21D.diagonal x + u • splitDirection (1,0)
@@ -46008,10 +46013,12 @@ theorem radial_inverse_smooth (n : ℕ) (F : ℝ → E) (hF : SmoothFn F) : Smoo
   exact h.parametric_intervalIntegral (μ:=volume) (a:=0) (b:=1)
 #print axioms FHTN25G.radial_inverse_smooth
 
+omit [CompleteSpace E] in
 theorem radial_inverse_continuous (n : ℕ) (F : ℝ → E) (hF : SmoothFn F) : Continuous (radialInverse n F) :=
   (radial_inverse_smooth n F hF).continuous
 #print axioms FHTN25G.radial_inverse_continuous
 
+omit [CompleteSpace E] in
 theorem radial_inverse_differentiable (n : ℕ) (F : ℝ → E) (hF : SmoothFn F) : Differentiable ℝ (radialInverse n F) :=
   (radial_inverse_smooth n F hF).differentiable (by simp)
 #print axioms FHTN25G.radial_inverse_differentiable
@@ -46309,3 +46316,384 @@ theorem calibrated_ward (M rho S r s : ℝ → ℝ) (hrho : Differentiable ℝ r
 #print axioms FHTN25J.calibrated_ward
 
 end FHTN25J
+
+
+/-! N26. Matrix-valued Hadamard transport hierarchy in the flat principal
+geometry. Adapted from QAR A24's joint radial transport and finite logarithmic
+residual cancellation. The sign is fixed by FHTN13D.second_order_mode_left_eq:
+P = partial_t^2 - spatial Laplacian - squaredPotential. Matrix multiplication
+is always on the left. The residual coefficient calculation is not yet a
+distributional parametrix or a renormalized stress tensor. -/
+namespace FHTN26A
+open FHTN17A FHTN25G MeasureTheory
+open scoped BigOperators
+set_option maxHeartbeats 12000000
+abbrev Pair := ℝ × ℝ
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+def lastD (F : Pair → E) : Pair → E := D (0,1) F
+
+theorem last_smooth (F : Pair → E) (hF : SmoothFn F) : SmoothFn (lastD F) :=
+  D_smooth _ _ hF
+
+theorem slice_smooth (F : Pair → E) (hF : SmoothFn F) (s : ℝ) : SmoothFn (fun r : ℝ => F (s,r)) :=
+  hF.comp (contDiff_const.prodMk contDiff_id)
+
+theorem slice_derivative (F : Pair → E) (hF : SmoothFn F) (s r : ℝ) :
+    HasDerivAt (fun u : ℝ => F (s,u)) (lastD F (s,r)) r := by
+  have hi : HasDerivAt (fun u : ℝ => (s,u)) ((0,1):Pair) r := by
+    exact (hasDerivAt_const r s).prodMk (hasDerivAt_id r)
+  exact (hF.differentiable (by simp) (s,r)).hasFDerivAt.comp_hasDerivAt r hi
+
+theorem slice_deriv (F : Pair → E) (hF : SmoothFn F) (s r : ℝ) :
+    deriv (fun u : ℝ => F (s,u)) r = lastD F (s,r) := (slice_derivative F hF s r).deriv
+
+theorem slice_second (F : Pair → E) (hF : SmoothFn F) (s r : ℝ) :
+    deriv (deriv (fun u : ℝ => F (s,u))) r = lastD (lastD F) (s,r) := by
+  rw [show deriv (fun u : ℝ => F (s,u)) = (fun u => lastD F (s,u)) from funext (slice_deriv F hF s)]
+  exact slice_deriv _ (last_smooth F hF) s r
+
+def jointInverse (n : ℕ) (F : Pair → E) (z : Pair) : E :=
+  ∫ u in (0:ℝ)..1, u^n • F (z.1,z.2*u)
+
+theorem joint_slice (n : ℕ) (F : Pair → E) (s r : ℝ) :
+    jointInverse n F (s,r) = radialInverse n (fun u => F (s,u)) r := rfl
+
+theorem joint_smooth (n : ℕ) (F : Pair → E) (hF : SmoothFn F) : SmoothFn (jointInverse n F) := by
+  have harg : SmoothFn (fun z : Pair × ℝ => (z.1.1,z.1.2*z.2)) :=
+    (contDiff_fst.fst).prodMk (contDiff_fst.snd.mul contDiff_snd)
+  have h : SmoothFn (fun z : Pair × ℝ => z.2^n • F (z.1.1,z.1.2*z.2)) :=
+    (contDiff_snd.pow n).smul (hF.comp harg)
+  exact h.parametric_intervalIntegral (μ:=volume) (a:=0) (b:=1)
+
+variable [CompleteSpace E]
+
+theorem joint_transport (n : ℕ) (F : Pair → E) (hF : SmoothFn F) (s r : ℝ) :
+    r • lastD (jointInverse n F) (s,r) + ((n:ℝ)+1) • jointInverse n F (s,r) = F (s,r) := by
+  rw [← slice_deriv _ (joint_smooth n F hF)]
+  exact radial_inverse_transport n _ (slice_smooth F hF s) r
+
+theorem joint_coincidence (n : ℕ) (F : Pair → E) (hF : SmoothFn F) (s : ℝ) :
+    jointInverse n F (s,0) = (((n:ℝ)+1)⁻¹) • F (s,0) :=
+  radial_inverse_coincidence n _ (slice_smooth F hF s)
+
+theorem joint_unique (n : ℕ) (F U : Pair → E) (hF : SmoothFn F) (hU : SmoothFn U)
+    (h : ∀ s r, r • lastD U (s,r) + ((n:ℝ)+1) • U (s,r) = F (s,r)) : U = jointInverse n F := by
+  funext z
+  obtain ⟨s,r⟩ := z
+  have he := radial_inverse_unique n (fun u => F (s,u)) (fun u => U (s,u))
+    (slice_smooth F hF s) ((slice_smooth U hU s).differentiable (by simp)) (fun u => by
+      rw [slice_deriv U hU]; exact h s u)
+  exact congrFun he r
+
+theorem joint_exists_unique (n : ℕ) (F : Pair → E) (hF : SmoothFn F) :
+    ∃! U : Pair → E, SmoothFn U ∧ ∀ s r, r • lastD U (s,r)+((n:ℝ)+1) • U (s,r)=F (s,r) := by
+  refine ⟨jointInverse n F,⟨joint_smooth n F hF,joint_transport n F hF⟩,?_⟩
+  intro U hU
+  exact joint_unique n F U hF hU.1 hU.2
+#print axioms FHTN26A.last_smooth
+#print axioms FHTN26A.slice_smooth
+#print axioms FHTN26A.slice_derivative
+#print axioms FHTN26A.slice_deriv
+#print axioms FHTN26A.slice_second
+#print axioms FHTN26A.joint_slice
+#print axioms FHTN26A.joint_smooth
+#print axioms FHTN26A.joint_transport
+#print axioms FHTN26A.joint_coincidence
+#print axioms FHTN26A.joint_unique
+#print axioms FHTN26A.joint_exists_unique
+end FHTN26A
+
+namespace FHTN26B
+open FHTN17A FHTN26A FHTN13D FHTN25H FHTLSeries
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 12000000
+local notation "Mat" => FHTN7.Matrix4
+
+def time (z : Pair) : ℝ := z.1+z.2
+def potential (M : ℝ → ℝ) (z : Pair) : Mat := -squaredPotential M (time z)
+def reducedP (M : ℝ → ℝ) (F : Pair → Mat) (z : Pair) : Mat :=
+  lastD (lastD F) z + potential M z * F z
+
+theorem time_smooth : SmoothFn time := contDiff_fst.add contDiff_snd
+
+theorem potential_smooth (M : ℝ → ℝ) (hM : Smooth M) : SmoothFn (potential M) :=
+  ((FHTN25H.potential_smooth M hM).comp time_smooth).neg
+
+theorem reduced_smooth (M : ℝ → ℝ) (hM : Smooth M) (F : Pair → Mat) (hF : SmoothFn F) :
+    SmoothFn (reducedP M F) := (last_smooth _ (last_smooth _ hF)).add ((potential_smooth M hM).mul hF)
+
+theorem reduced_slice (M : ℝ → ℝ) (F : Pair → Mat) (hF : SmoothFn F) (s r : ℝ) :
+    reducedP M F (s,r) = deriv (deriv (fun u => F (s,u))) r - squaredPotential M (s+r)*F (s,r) := by
+  rw [slice_second F hF]
+  simp only [reducedP,potential,time,neg_mul,sub_eq_add_neg]
+
+def source0 (M : ℝ → ℝ) (z : Pair) : Mat := (-1/2:ℝ) • potential M z
+def sourceNext (M : ℝ → ℝ) (n : ℕ) (F : Pair → Mat) (z : Pair) : Mat :=
+  (-(2*((n:ℝ)+1))⁻¹) • reducedP M F z
+
+theorem source0_smooth (M : ℝ → ℝ) (hM : Smooth M) : SmoothFn (source0 M) :=
+  (potential_smooth M hM).const_smul _
+
+theorem source_next_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (F : Pair → Mat) (hF : SmoothFn F) :
+    SmoothFn (sourceNext M n F) := (reduced_smooth M hM F hF).const_smul _
+
+def coeff (M : ℝ → ℝ) : ℕ → Pair → Mat
+  | 0 => jointInverse 0 (source0 M)
+  | n+1 => jointInverse (n+1) (sourceNext M n (coeff M n))
+
+theorem coeff_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) : SmoothFn (coeff M n) := by
+  induction n with
+  | zero => exact joint_smooth 0 _ (source0_smooth M hM)
+  | succ n ih => exact joint_smooth (n+1) _ (source_next_smooth M hM n _ ih)
+
+theorem coeff_slice_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (s : ℝ) : SmoothFn (fun r => coeff M n (s,r)) :=
+  slice_smooth _ (coeff_smooth M hM n) s
+
+theorem coeff_last_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) : SmoothFn (lastD (coeff M n)) :=
+  last_smooth _ (coeff_smooth M hM n)
+
+theorem coeff_second_smooth (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) : SmoothFn (lastD (lastD (coeff M n))) :=
+  last_smooth _ (coeff_last_smooth M hM n)
+
+theorem coeff0_transport (M : ℝ → ℝ) (hM : Smooth M) (s r : ℝ) :
+    r • lastD (coeff M 0) (s,r) + (1:ℝ) • coeff M 0 (s,r) = source0 M (s,r) := by
+  simpa only [Nat.cast_zero,zero_add,coeff] using joint_transport 0 _ (source0_smooth M hM) s r
+
+theorem coeff_succ_transport (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (s r : ℝ) :
+    r • lastD (coeff M (n+1)) (s,r) + (((n+1:ℕ):ℝ)+1) • coeff M (n+1) (s,r) = sourceNext M n (coeff M n) (s,r) :=
+  joint_transport (n+1) _ (source_next_smooth M hM n _ (coeff_smooth M hM n)) s r
+
+theorem coeff0_coincidence (M : ℝ → ℝ) (hM : Smooth M) (s : ℝ) :
+    coeff M 0 (s,0) = source0 M (s,0) := by
+  simpa only [coeff,Nat.cast_zero,zero_add,inv_one,one_smul] using joint_coincidence 0 _ (source0_smooth M hM) s
+
+theorem coeff_succ_coincidence (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (s : ℝ) :
+    coeff M (n+1) (s,0) = ((((n+1:ℕ):ℝ)+1)⁻¹) • sourceNext M n (coeff M n) (s,0) :=
+  joint_coincidence (n+1) _ (source_next_smooth M hM n _ (coeff_smooth M hM n)) s
+
+theorem coeff0_unique (M : ℝ → ℝ) (hM : Smooth M) (V : Pair → Mat) (hV : SmoothFn V)
+    (h : ∀ s r, r • lastD V (s,r)+(1:ℝ) • V (s,r)=source0 M (s,r)) : V=coeff M 0 := by
+  apply joint_unique 0 _ V (source0_smooth M hM) hV
+  simpa only [Nat.cast_zero,zero_add] using h
+
+theorem coeff_succ_unique (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (V : Pair → Mat) (hV : SmoothFn V)
+    (h : ∀ s r, r • lastD V (s,r)+(((n+1:ℕ):ℝ)+1) • V (s,r)=sourceNext M n (coeff M n) (s,r)) : V=coeff M (n+1) :=
+  joint_unique (n+1) _ V (source_next_smooth M hM n _ (coeff_smooth M hM n)) hV h
+
+theorem hierarchy_unique (M : ℝ → ℝ) (hM : Smooth M) (V : ℕ → Pair → Mat) (hV : ∀ n, SmoothFn (V n))
+    (h0 : ∀ s r, r • lastD (V 0) (s,r)+(1:ℝ) • V 0 (s,r)=source0 M (s,r))
+    (hs : ∀ n s r, r • lastD (V (n+1)) (s,r)+(((n+1:ℕ):ℝ)+1) • V (n+1) (s,r)=sourceNext M n (V n) (s,r)) : V=coeff M := by
+  funext n
+  induction n with
+  | zero => exact coeff0_unique M hM _ (hV 0) h0
+  | succ n ih =>
+    apply coeff_succ_unique M hM n _ (hV (n+1))
+    rw [← ih]
+    exact hs n
+
+theorem hierarchy_exists_unique (M : ℝ → ℝ) (hM : Smooth M) :
+    ∃! V : ℕ → Pair → Mat, (∀ n, SmoothFn (V n)) ∧
+      (∀ s r, r • lastD (V 0) (s,r)+(1:ℝ) • V 0 (s,r)=source0 M (s,r)) ∧
+      (∀ n s r, r • lastD (V (n+1)) (s,r)+(((n+1:ℕ):ℝ)+1) • V (n+1) (s,r)=sourceNext M n (V n) (s,r)) := by
+  refine ⟨coeff M,⟨coeff_smooth M hM,coeff0_transport M hM,coeff_succ_transport M hM⟩,?_⟩
+  intro V h
+  exact hierarchy_unique M hM V h.1 h.2.1 h.2.2
+#print axioms FHTN26B.time_smooth
+#print axioms FHTN26B.potential_smooth
+#print axioms FHTN26B.reduced_smooth
+#print axioms FHTN26B.reduced_slice
+#print axioms FHTN26B.source0_smooth
+#print axioms FHTN26B.source_next_smooth
+#print axioms FHTN26B.coeff_smooth
+#print axioms FHTN26B.coeff_slice_smooth
+#print axioms FHTN26B.coeff_last_smooth
+#print axioms FHTN26B.coeff_second_smooth
+#print axioms FHTN26B.coeff0_transport
+#print axioms FHTN26B.coeff_succ_transport
+#print axioms FHTN26B.coeff0_coincidence
+#print axioms FHTN26B.coeff_succ_coincidence
+#print axioms FHTN26B.coeff0_unique
+#print axioms FHTN26B.coeff_succ_unique
+#print axioms FHTN26B.hierarchy_unique
+#print axioms FHTN26B.hierarchy_exists_unique
+end FHTN26B
+
+namespace FHTN26C
+open FHTN26A FHTN26B FHTN17A FHTLSeries
+open scoped Matrix.Norms.L2Operator BigOperators
+local notation "Mat" => FHTN7.Matrix4
+set_option maxHeartbeats 12000000
+
+def transport (M : ℝ → ℝ) (n : ℕ) (s r : ℝ) : Mat :=
+  (2*((n:ℝ)+1)) • (r • lastD (coeff M (n+1)) (s,r)+(((n+1:ℕ):ℝ)+1) • coeff M (n+1) (s,r))
+
+theorem transport_cancel (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) (s r : ℝ) :
+    reducedP M (coeff M n) (s,r) + transport M n s r = 0 := by
+  unfold transport
+  rw [coeff_succ_transport M hM]
+  unfold sourceNext
+  rw [smul_smul]
+  have h : (2*((n:ℝ)+1)) * (-(2*((n:ℝ)+1))⁻¹) = -1 := by
+    rw [mul_neg,mul_inv_cancel₀ (by positivity : 2*((n:ℝ)+1) ≠ 0)]
+  rw [h,neg_smul,one_smul,add_neg_cancel]
+
+theorem pole_cancel (M : ℝ → ℝ) (hM : Smooth M) (s r : ℝ) :
+    potential M (s,r) + (2:ℝ) • (r • lastD (coeff M 0) (s,r)+(1:ℝ) • coeff M 0 (s,r)) = 0 := by
+  rw [coeff0_transport M hM]
+  unfold source0
+  rw [smul_smul,show (2:ℝ)*(-1/2) = -1 by norm_num,neg_smul,one_smul,add_neg_cancel]
+
+def logResidual (M : ℝ → ℝ) (N : ℕ) (s r σ : ℝ) : Mat :=
+  (∑ j ∈ Finset.range (N+1), σ^j • reducedP M (coeff M j) (s,r)) +
+  ∑ j ∈ Finset.range N, σ^j • transport M j s r
+
+theorem log_residual_top (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) (s r σ : ℝ) :
+    logResidual M N s r σ = σ^N • reducedP M (coeff M N) (s,r) := by
+  unfold logResidual
+  rw [Finset.sum_range_succ,add_right_comm,← Finset.sum_add_distrib]
+  have h : (∑ j ∈ Finset.range N, (σ^j • reducedP M (coeff M j) (s,r)+σ^j • transport M j s r)) = 0 := by
+    apply Finset.sum_eq_zero
+    intro j _
+    rw [← smul_add,transport_cancel M hM j s r,smul_zero]
+  rw [h,zero_add]
+
+def nonLog (M : ℝ → ℝ) (N : ℕ) (s r σ : ℝ) : Mat :=
+  ∑ j ∈ Finset.range N, (2*σ^j:ℝ) • (r • lastD (coeff M (j+1)) (s,r)+
+    (2*((j:ℝ)+1)+1) • coeff M (j+1) (s,r))
+
+def poleResidual (M : ℝ → ℝ) (s r σ : ℝ) : Mat :=
+  σ⁻¹ • (potential M (s,r)+(2:ℝ) • (r • lastD (coeff M 0) (s,r)+(1:ℝ) • coeff M 0 (s,r)))
+
+theorem pole_residual_zero (M : ℝ → ℝ) (hM : Smooth M) (s r σ : ℝ) : poleResidual M s r σ=0 := by
+  unfold poleResidual
+  rw [pole_cancel M hM,smul_zero]
+
+def finiteResidual (M : ℝ → ℝ) (N : ℕ) (s r σ : ℝ) : Mat :=
+  poleResidual M s r σ + Real.log |σ| • logResidual M N s r σ + nonLog M N s r σ
+
+theorem finite_residual_normal (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) (s r σ : ℝ) :
+    finiteResidual M N s r σ = (Real.log |σ|*σ^N) • reducedP M (coeff M N) (s,r)+nonLog M N s r σ := by
+  rw [finiteResidual,pole_residual_zero M hM,zero_add,log_residual_top M hM,smul_smul]
+
+theorem log_residual_zero_order (M : ℝ → ℝ) (hM : Smooth M) (s r σ : ℝ) :
+    logResidual M 0 s r σ = reducedP M (coeff M 0) (s,r) := by
+  rw [log_residual_top M hM,pow_zero,one_smul]
+
+theorem log_residual_on_cone (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) (hN : N≠0) (s r : ℝ) :
+    logResidual M N s r 0=0 := by
+  rw [log_residual_top M hM,zero_pow hN,zero_smul]
+
+def finiteV (M : ℝ → ℝ) (N : ℕ) (z : Pair×ℝ) : Mat :=
+  ∑ j ∈ Finset.range (N+1), z.2^j • coeff M j z.1
+
+theorem finite_V_smooth (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) : SmoothFn (finiteV M N) := by
+  unfold finiteV
+  apply ContDiff.sum
+  intro j _
+  exact (contDiff_snd.pow j).smul ((coeff_smooth M hM j).comp contDiff_fst)
+
+theorem finite_V_zero (M : ℝ → ℝ) (z : Pair×ℝ) : finiteV M 0 z = coeff M 0 z.1 := by
+  simp [finiteV]
+
+theorem finite_V_succ (M : ℝ → ℝ) (N : ℕ) (z : Pair×ℝ) :
+    finiteV M (N+1) z = finiteV M N z + z.2^(N+1) • coeff M (N+1) z.1 := by
+  unfold finiteV
+  rw [Finset.sum_range_succ]
+
+theorem finite_V_on_cone (M : ℝ → ℝ) (N : ℕ) (z : Pair) : finiteV M N (z,0)=coeff M 0 z := by
+  induction N with
+  | zero => exact finite_V_zero M (z,0)
+  | succ n ih => rw [finite_V_succ,ih]; simp
+#print axioms FHTN26C.transport_cancel
+#print axioms FHTN26C.pole_cancel
+#print axioms FHTN26C.log_residual_top
+#print axioms FHTN26C.pole_residual_zero
+#print axioms FHTN26C.finite_residual_normal
+#print axioms FHTN26C.log_residual_zero_order
+#print axioms FHTN26C.log_residual_on_cone
+#print axioms FHTN26C.finite_V_smooth
+#print axioms FHTN26C.finite_V_zero
+#print axioms FHTN26C.finite_V_succ
+#print axioms FHTN26C.finite_V_on_cone
+end FHTN26C
+
+
+/-! N26D: local homogeneous renormalization freedom. This is a reduced
+Ward-compatible family, not a classification of all locally covariant
+Dirac counterterms. The stress reconstruction pattern follows EBP. -/
+namespace FHTN26D
+open FHTN24F FHTN25I FHTLSeries MeasureTheory
+
+def energyShift (a b c d : ℝ) (M : ℝ → ℝ) (t : ℝ) : ℝ :=
+  a+b*(M t)^2+c*(M t)^4+d*(deriv M t)^2
+
+def scalarShift (b c d : ℝ) (M : ℝ → ℝ) (t : ℝ) : ℝ :=
+  2*b*M t+4*c*(M t)^3+2*d*deriv (deriv M) t
+
+theorem shift_derivative (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) (t : ℝ) :
+    HasDerivAt (energyShift a b c d M) (deriv M t*scalarShift b c d M t) t := by
+  have hm := (hM.differentiable (by simp) t).hasDerivAt
+  have hd := ((smooth_deriv hM).differentiable (by simp) t).hasDerivAt
+  have hh := (((hasDerivAt_const t a).add ((hm.pow 2).const_mul b)).add ((hm.pow 4).const_mul c)).add ((hd.pow 2).const_mul d)
+  change HasDerivAt (energyShift a b c d M) _ t at hh
+  apply hh.congr_deriv
+  unfold scalarShift
+  ring
+
+theorem shift_ward (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) :
+    Ward M (energyShift a b c d M) (scalarShift b c d M) := fun t => (shift_derivative a b c d M hM t).deriv
+
+theorem shift_differentiable (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) :
+    Differentiable ℝ (energyShift a b c d M) := fun t => (shift_derivative a b c d M hM t).differentiableAt
+
+theorem shift_energy_smooth (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) : Smooth (energyShift a b c d M) :=
+  (((contDiff_const.add ((hM.pow 2).const_mul b)).add ((hM.pow 4).const_mul c)).add (((smooth_deriv hM).pow 2).const_mul d))
+
+theorem shift_scalar_smooth (b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) : Smooth (scalarShift b c d M) :=
+  ((hM.const_mul (2*b)).add ((hM.pow 3).const_mul (4*c))).add ((smooth_deriv (smooth_deriv hM)).const_mul (2*d))
+
+theorem shifted_ward (a b c d : ℝ) (M rho S : ℝ → ℝ) (hM : Smooth M) (hrho : Differentiable ℝ rho) (h : Ward M rho S) :
+    Ward M (fun t => rho t+energyShift a b c d M t) (fun t => S t+scalarShift b c d M t) :=
+  ward_add M rho S _ _ hrho (shift_differentiable a b c d M hM) h (shift_ward a b c d M hM)
+
+theorem shift_add_energy (a b c d e f g h : ℝ) (M : ℝ → ℝ) (t : ℝ) :
+    energyShift (a+e) (b+f) (c+g) (d+h) M t=energyShift a b c d M t+energyShift e f g h M t := by
+  unfold energyShift; ring
+
+theorem shift_add_scalar (b c d f g h : ℝ) (M : ℝ → ℝ) (t : ℝ) :
+    scalarShift (b+f) (c+g) (d+h) M t=scalarShift b c d M t+scalarShift f g h M t := by
+  unfold scalarShift; ring
+
+theorem shift_constant_mass_energy (a b c d m t : ℝ) :
+    energyShift a b c d (fun _ => m) t=a+b*m^2+c*m^4 := by simp [energyShift]
+
+theorem shift_constant_mass_scalar (b c d m t : ℝ) :
+    scalarShift b c d (fun _ => m) t=2*b*m+4*c*m^3 := by simp [scalarShift]
+
+theorem shift_balance (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) (x y : ℝ) :
+    (∫ t in x..y, deriv M t*scalarShift b c d M t) = energyShift a b c d M y-energyShift a b c d M x := by
+  have hc : Continuous (fun t => deriv M t*scalarShift b c d M t) :=
+    (smooth_deriv hM).continuous.mul (shift_scalar_smooth b c d M hM).continuous
+  exact intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => shift_derivative a b c d M hM t) (hc.intervalIntegrable x y)
+
+theorem same_source_constant_difference (M R Q S : ℝ → ℝ)
+    (hR : Differentiable ℝ R) (hQ : Differentiable ℝ Q) (h1 : Ward M R S) (h2 : Ward M Q S) (x y : ℝ) :
+    R x-Q x=R y-Q y := by
+  have hd (t : ℝ) : HasDerivAt (fun u => R u-Q u) 0 t := by
+    have hh := ((hR t).hasDerivAt.sub (hQ t).hasDerivAt)
+    exact hh.congr_deriv (by rw [h1 t,h2 t,sub_self])
+  exact is_const_of_deriv_eq_zero (fun t => (hd t).differentiableAt) (fun t => (hd t).deriv) x y
+#print axioms FHTN26D.shift_derivative
+#print axioms FHTN26D.shift_ward
+#print axioms FHTN26D.shift_differentiable
+#print axioms FHTN26D.shift_energy_smooth
+#print axioms FHTN26D.shift_scalar_smooth
+#print axioms FHTN26D.shifted_ward
+#print axioms FHTN26D.shift_add_energy
+#print axioms FHTN26D.shift_add_scalar
+#print axioms FHTN26D.shift_constant_mass_energy
+#print axioms FHTN26D.shift_constant_mass_scalar
+#print axioms FHTN26D.shift_balance
+#print axioms FHTN26D.same_source_constant_difference
+end FHTN26D
