@@ -46724,7 +46724,7 @@ theorem same_source_constant_difference (M R Q S : ℝ → ℝ)
 end FHTN26D
 
 
--- FHT-CACHE-BOUNDARY: active research follows
+-- Previous N26 cache boundary (retired after green N27).
 noncomputable section
 set_option maxHeartbeats 12000000
 set_option Elab.async false
@@ -48544,3 +48544,762 @@ end FHTN27H
 #print axioms FHTN27H.cart_parametrix_radial
 #print axioms FHTN27H.cart_residual_radial
 #print axioms FHTN27H.cart_residual_axis
+
+
+-- FHT-CACHE-BOUNDARY: active research follows
+noncomputable section
+set_option maxHeartbeats 12000000
+set_option Elab.async false
+set_option maxErrors 10000
+set_option maxRecDepth 4096
+set_option synthInstance.maxHeartbeats 600000
+set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
+
+/-! N28: transverse weak boundary calculus and finite parametrix tails. The full spacetime i0 matching, Borel realization, and absolute stress renormalization remain separate obligations. -/
+
+namespace FHTN28A
+
+open Filter Topology MeasureTheory Set
+open scoped Topology BigOperators
+-- The transverse Cauchy regulator. Both signs are kept explicitly.
+def den (e x : ℝ) : ℝ := x^2+e^2
+def evenKernel (e x : ℝ) : ℝ := e/den e x
+def oddKernel (e x : ℝ) : ℝ := x/den e x
+
+theorem den_pos (e x : ℝ) (he : e≠0) : 0<den e x := by
+  exact add_pos_of_nonneg_of_pos (sq_nonneg x) (sq_pos_of_ne_zero he)
+
+theorem den_nonzero (e x : ℝ) (he : e≠0) : den e x≠0 := (den_pos e x he).ne'
+
+theorem den_lower_x (e x : ℝ) : x^2≤den e x := by unfold den; linarith [sq_nonneg e]
+
+theorem den_lower_e (e x : ℝ) : e^2≤den e x := by unfold den; linarith [sq_nonneg x]
+
+theorem den_neg_x (e x : ℝ) : den e (-x)=den e x := by unfold den; ring
+
+theorem den_neg_e (e x : ℝ) : den (-e) x=den e x := by unfold den; ring
+
+theorem even_nonneg (e x : ℝ) (he : 0<e) : 0≤evenKernel e x := div_nonneg he.le (den_pos e x he.ne').le
+
+theorem even_neg_x (e x : ℝ) : evenKernel e (-x)=evenKernel e x := by simp only [evenKernel,den_neg_x]
+
+theorem even_neg_e (e x : ℝ) : evenKernel (-e) x= -evenKernel e x := by simp only [evenKernel,den_neg_e,neg_div]
+
+theorem odd_neg_x (e x : ℝ) : oddKernel e (-x)= -oddKernel e x := by simp only [oddKernel,den_neg_x,neg_div]
+
+theorem odd_neg_e (e x : ℝ) : oddKernel (-e) x=oddKernel e x := by simp only [oddKernel,den_neg_e]
+
+theorem even_at_zero (e : ℝ) (he : e≠0) : evenKernel e 0=e⁻¹ := by unfold evenKernel den; field_simp [he]
+
+theorem odd_at_zero (e : ℝ) : oddKernel e 0=0 := by simp [oddKernel]
+
+theorem even_bound (e x : ℝ) (he : 0<e) : evenKernel e x≤e⁻¹ := by
+  unfold evenKernel
+  apply (div_le_iff₀ (den_pos e x he.ne')).2
+  have h : e⁻¹*e^2=e := by field_simp [he.ne']
+  calc
+    e=e⁻¹*e^2 := h.symm
+    _≤e⁻¹*den e x := mul_le_mul_of_nonneg_left (den_lower_e e x) (by positivity)
+
+theorem odd_weight_bound (e x : ℝ) (he : e≠0) : 0≤x*oddKernel e x ∧ x*oddKernel e x≤1 := by
+  unfold oddKernel
+  rw [← mul_div_assoc,← pow_two]
+  exact ⟨div_nonneg (sq_nonneg x) (den_pos e x he).le,(div_le_iff₀ (den_pos e x he)).2 (by simpa using den_lower_x e x)⟩
+
+theorem even_weight_bound (e x : ℝ) (he : 0<e) : |x*evenKernel e x|≤1/2 := by
+  unfold evenKernel
+  rw [← mul_div_assoc,abs_div,abs_of_pos (den_pos e x he.ne'),abs_mul,abs_of_pos he]
+  apply (div_le_iff₀ (den_pos e x he.ne')).2
+  unfold den
+  nlinarith [sq_nonneg (|x|-e),sq_abs x]
+
+theorem partition (e x : ℝ) (he : e≠0) : x*oddKernel e x+e*evenKernel e x=1 := by
+  unfold oddKernel evenKernel
+  field_simp [den_nonzero e x he]
+  unfold den; ring
+
+theorem odd_weight_error (e x : ℝ) (he : e≠0) : x*oddKernel e x-1= -(e*evenKernel e x) := by
+  linarith [partition e x he]
+
+theorem cross_identity (e x : ℝ) : x*evenKernel e x=e*oddKernel e x := by unfold evenKernel oddKernel; ring
+
+theorem even_continuous (e : ℝ) (he : e≠0) : Continuous (evenKernel e) := by
+  exact continuous_const.div ((continuous_id.pow 2).add continuous_const) (fun x=>den_nonzero e x he)
+
+theorem odd_continuous (e : ℝ) (he : e≠0) : Continuous (oddKernel e) := by
+  exact continuous_id.div ((continuous_id.pow 2).add continuous_const) (fun x=>den_nonzero e x he)
+
+theorem even_parameter_continuous (x : ℝ) (hx : x≠0) : Continuous (fun e=>evenKernel e x) := by
+  exact continuous_id.div (continuous_const.add (continuous_id.pow 2)) (fun e=>by rw [den,add_comm]; exact den_nonzero x e hx)
+
+theorem odd_parameter_continuous (x : ℝ) (hx : x≠0) : Continuous (fun e=>oddKernel e x) := by
+  exact continuous_const.div (continuous_const.add (continuous_id.pow 2)) (fun e=>by rw [den,add_comm]; exact den_nonzero x e hx)
+
+theorem even_parameter_zero (x : ℝ) : evenKernel 0 x=0 := by simp [evenKernel]
+
+theorem odd_parameter_zero (x : ℝ) (hx : x≠0) : oddKernel 0 x=x⁻¹ := by unfold oddKernel den; field_simp [hx]
+
+theorem even_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>evenKernel e x) (𝓝 0) (𝓝 0) := by
+  simpa only [even_parameter_zero] using (even_parameter_continuous x hx).continuousAt.tendsto
+
+theorem odd_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>oddKernel e x) (𝓝 0) (𝓝 (x⁻¹)) := by
+  simpa only [odd_parameter_zero x hx] using (odd_parameter_continuous x hx).continuousAt.tendsto
+
+theorem even_weight_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>x*evenKernel e x) (𝓝 0) (𝓝 0) := by
+  simpa only [mul_zero] using (even_limit x hx).const_mul x
+
+theorem odd_weight_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>x*oddKernel e x) (𝓝 0) (𝓝 1) := by
+  simpa only [mul_inv_cancel₀ hx] using (odd_limit x hx).const_mul x
+
+theorem even_derivative (e x : ℝ) (he : e≠0) : HasDerivAt (evenKernel e) (-(2*e*x)/(den e x)^2) x := by
+  apply ((hasDerivAt_const x e).div (((hasDerivAt_id x).pow 2).add_const (e^2)) (den_nonzero e x he)).congr_deriv
+  simp only [id_eq, Nat.cast_ofNat, pow_one, mul_one, zero_mul, zero_sub,den]
+  ring
+
+theorem odd_derivative (e x : ℝ) (he : e≠0) : HasDerivAt (oddKernel e) ((e^2-x^2)/(den e x)^2) x := by
+  apply ((hasDerivAt_id x).div (((hasDerivAt_id x).pow 2).add_const (e^2)) (den_nonzero e x he)).congr_deriv
+  simp only [id_eq, Nat.cast_ofNat, pow_one, mul_one,one_mul,den]
+  ring
+
+theorem cauchy_primitive (e x : ℝ) (he : 0<e) : HasDerivAt (fun u : ℝ=>Real.arctan (u/e)) (evenKernel e x) x := by
+  have h := (Real.hasDerivAt_arctan (x/e)).scomp x ((hasDerivAt_id x).div_const e)
+  apply h.congr_deriv
+  simp only [id_eq,one_div,den,evenKernel]
+  have hh : 1+(x/e)^2≠0 := by positivity
+  field_simp [he.ne',hh,den_nonzero e x he.ne',show x^2+e^2≠0 by exact den_nonzero e x he.ne']
+  <;> ring
+
+theorem cauchy_mass (e a b : ℝ) (he : 0<e) :
+    (∫ x in a..b, evenKernel e x)=Real.arctan (b/e)-Real.arctan (a/e) :=
+  intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x _=>cauchy_primitive e x he) ((even_continuous e he.ne').intervalIntegrable a b)
+
+theorem symmetric_mass (e R : ℝ) (he : 0<e) :
+    (∫ x in -R..R, evenKernel e x)=2*Real.arctan (R/e) := by
+  rw [cauchy_mass e _ _ he,neg_div,Real.arctan_neg]; ring
+
+end FHTN28A
+
+#print axioms FHTN28A.den_pos
+#print axioms FHTN28A.den_nonzero
+#print axioms FHTN28A.den_lower_x
+#print axioms FHTN28A.den_lower_e
+#print axioms FHTN28A.den_neg_x
+#print axioms FHTN28A.den_neg_e
+#print axioms FHTN28A.even_nonneg
+#print axioms FHTN28A.even_neg_x
+#print axioms FHTN28A.even_neg_e
+#print axioms FHTN28A.odd_neg_x
+#print axioms FHTN28A.odd_neg_e
+#print axioms FHTN28A.even_at_zero
+#print axioms FHTN28A.odd_at_zero
+#print axioms FHTN28A.even_bound
+#print axioms FHTN28A.odd_weight_bound
+#print axioms FHTN28A.even_weight_bound
+#print axioms FHTN28A.partition
+#print axioms FHTN28A.odd_weight_error
+#print axioms FHTN28A.cross_identity
+#print axioms FHTN28A.even_continuous
+#print axioms FHTN28A.odd_continuous
+#print axioms FHTN28A.even_parameter_continuous
+#print axioms FHTN28A.odd_parameter_continuous
+#print axioms FHTN28A.even_parameter_zero
+#print axioms FHTN28A.odd_parameter_zero
+#print axioms FHTN28A.even_limit
+#print axioms FHTN28A.odd_limit
+#print axioms FHTN28A.even_weight_limit
+#print axioms FHTN28A.odd_weight_limit
+#print axioms FHTN28A.even_derivative
+#print axioms FHTN28A.odd_derivative
+#print axioms FHTN28A.cauchy_primitive
+#print axioms FHTN28A.cauchy_mass
+#print axioms FHTN28A.symmetric_mass
+
+namespace FHTN28B
+
+open Filter Topology FHTN28A
+open scoped Topology
+-- A genuine complex boundary prescription in one transverse variable.
+def z (e x : ℝ) : ℂ := (x:ℂ)+(e:ℂ)*Complex.I
+def pole (e x : ℝ) : ℂ := (z e x)⁻¹
+
+theorem z_re (e x : ℝ) : (z e x).re=x := by simp [z,Complex.mul_re]
+
+theorem z_im (e x : ℝ) : (z e x).im=e := by simp [z,Complex.mul_im]
+
+theorem z_nonzero (e x : ℝ) (he : e≠0) : z e x≠0 := by
+  intro h; apply he; rw [← z_im e x,h]; simp
+
+theorem z_normSq (e x : ℝ) : Complex.normSq (z e x)=den e x := by
+  rw [Complex.normSq_apply,z_re,z_im]; unfold den; ring
+
+theorem z_zero_parameter (x : ℝ) : z 0 x=(x:ℂ) := by simp [z]
+
+theorem z_zero_coordinate (e : ℝ) : z e 0=(e:ℂ)*Complex.I := by simp [z]
+
+theorem z_conj (e x : ℝ) : star (z e x)=z (-e) x := by
+  apply Complex.ext <;> simp [z,Complex.mul_re,Complex.mul_im]
+
+theorem z_product (e x : ℝ) : z e x*z (-e) x=(den e x:ℂ) := by
+  apply Complex.ext <;> simp [Complex.mul_re,Complex.mul_im,z_re,z_im,den] <;> ring
+
+theorem pole_decomposition (e x : ℝ) (he : e≠0) :
+    pole e x=(oddKernel e x:ℂ)-(evenKernel e x:ℂ)*Complex.I := by
+  unfold pole
+  apply mul_left_cancel₀ (z_nonzero e x he)
+  rw [mul_inv_cancel₀ (z_nonzero e x he)]
+  symm
+  apply Complex.ext
+  · simp [Complex.mul_re,Complex.mul_im,z_re,z_im,oddKernel,evenKernel]
+    field_simp [den_nonzero e x he] <;> simp [den] <;> ring
+  · simp [Complex.mul_re,Complex.mul_im,z_re,z_im,oddKernel,evenKernel]
+    ring
+
+
+theorem pole_re (e x : ℝ) (he : e≠0) : (pole e x).re=oddKernel e x := by rw [pole_decomposition e x he]; simp [Complex.mul_re]
+
+theorem pole_im (e x : ℝ) (he : e≠0) : (pole e x).im= -evenKernel e x := by rw [pole_decomposition e x he]; simp [Complex.mul_im]
+
+theorem pole_inverse_identity (e x : ℝ) (he : e≠0) : z e x*pole e x=1 := mul_inv_cancel₀ (z_nonzero e x he)
+
+theorem pole_conjugate (e x : ℝ) : star (pole e x)=pole (-e) x := by
+  by_cases he : e=0
+  · subst e; simp [pole,z]
+  · apply Complex.ext
+    · simp only [Complex.star_def,Complex.conj_re,pole_re e x he,pole_re (-e) x (neg_ne_zero.mpr he),odd_neg_e]
+    · simp only [Complex.star_def,Complex.conj_im,pole_im e x he,pole_im (-e) x (neg_ne_zero.mpr he),even_neg_e]
+
+theorem pole_jump (e x : ℝ) (he : e≠0) : pole e x-pole (-e) x= -(2:ℂ)*(evenKernel e x:ℂ)*Complex.I := by
+  rw [pole_decomposition e x he,pole_decomposition (-e) x (neg_ne_zero.mpr he),odd_neg_e,even_neg_e,Complex.ofReal_neg]; ring
+
+theorem pole_average (e x : ℝ) (he : e≠0) : (pole e x+pole (-e) x)/2=(oddKernel e x:ℂ) := by
+  rw [pole_decomposition e x he,pole_decomposition (-e) x (neg_ne_zero.mpr he),odd_neg_e,even_neg_e,Complex.ofReal_neg]; ring
+
+theorem z_parameter_continuous (x : ℝ) : Continuous (fun e=>z e x) := by unfold z; fun_prop
+
+theorem pole_parameter_continuousAt (x : ℝ) (hx : x≠0) : ContinuousAt (fun e=>pole e x) 0 := by
+  apply (z_parameter_continuous x).continuousAt.inv₀
+  rw [z_zero_parameter]; exact_mod_cast hx
+
+theorem pole_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>pole e x) (𝓝 0) (𝓝 ((x:ℂ)⁻¹)) := by
+  have h := (pole_parameter_continuousAt x hx).tendsto
+  simpa only [pole,z_zero_parameter] using h
+
+theorem pole_coordinate_identity (e x : ℝ) (he : e≠0) : (x:ℂ)*pole e x=1-(e:ℂ)*Complex.I*pole e x := by
+  have h := pole_inverse_identity e x he
+  unfold z at h
+  linear_combination h
+
+end FHTN28B
+
+#print axioms FHTN28B.z_re
+#print axioms FHTN28B.z_im
+#print axioms FHTN28B.z_nonzero
+#print axioms FHTN28B.z_normSq
+#print axioms FHTN28B.z_zero_parameter
+#print axioms FHTN28B.z_zero_coordinate
+#print axioms FHTN28B.z_conj
+#print axioms FHTN28B.z_product
+#print axioms FHTN28B.pole_decomposition
+#print axioms FHTN28B.pole_re
+#print axioms FHTN28B.pole_im
+#print axioms FHTN28B.pole_inverse_identity
+#print axioms FHTN28B.pole_conjugate
+#print axioms FHTN28B.pole_jump
+#print axioms FHTN28B.pole_average
+#print axioms FHTN28B.z_parameter_continuous
+#print axioms FHTN28B.pole_parameter_continuousAt
+#print axioms FHTN28B.pole_limit
+#print axioms FHTN28B.pole_coordinate_identity
+
+namespace FHTN28C
+
+open Filter Topology MeasureTheory Set FHTN28A FHTN27D FHTN27A
+open scoped Topology BigOperators
+-- Exact transverse test division and weak convergence with an explicit
+-- integrable majorant. No distributional limit on a spacetime cone is assumed.
+theorem test_division (f : ℝ→ℝ) (hf : SmoothR f) (x : ℝ) : f x=f 0+x*smoothQuotient f x := by
+  linarith [smooth_division f hf x]
+
+theorem even_test_split (e x : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    evenKernel e x*f x=f 0*evenKernel e x+(x*evenKernel e x)*smoothQuotient f x := by
+  have h := test_division f hf x
+  rw [h]; ring
+
+theorem odd_test_split (e x : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    oddKernel e x*f x=f 0*oddKernel e x+(x*oddKernel e x)*smoothQuotient f x := by
+  have h := test_division f hf x
+  rw [h]; ring
+
+theorem even_remainder_bound (e x : ℝ) (he : 0<e) (q : ℝ→ℝ) :
+    ‖(x*evenKernel e x)*q x‖≤(1/2)*‖q x‖ := by
+  rw [norm_mul,Real.norm_eq_abs (x*evenKernel e x)]
+  exact mul_le_mul_of_nonneg_right (even_weight_bound e x he) (norm_nonneg _)
+
+theorem odd_remainder_bound (e x : ℝ) (he : e≠0) (q : ℝ→ℝ) :
+    ‖(x*oddKernel e x)*q x‖≤‖q x‖ := by
+  rw [norm_mul,Real.norm_eq_abs (x*oddKernel e x),abs_of_nonneg (odd_weight_bound e x he).1]
+  exact mul_le_of_le_one_left (norm_nonneg _) (odd_weight_bound e x he).2
+
+theorem even_remainder_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (q : ℝ→ℝ) (x : ℝ) (hx : x≠0) :
+    Tendsto (fun n=>(x*evenKernel (e n) x)*q x) atTop (𝓝 0) := by
+  simpa only [zero_mul,Function.comp_def] using ((even_weight_limit x hx).comp he).mul_const (q x)
+
+theorem odd_remainder_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (q : ℝ→ℝ) (x : ℝ) (hx : x≠0) :
+    Tendsto (fun n=>(x*oddKernel (e n) x)*q x) atTop (𝓝 (q x)) := by
+  simpa only [one_mul,Function.comp_def] using ((odd_weight_limit x hx).comp he).mul_const (q x)
+
+theorem even_remainder_measurable (e : ℝ) (he : e≠0) (q : ℝ→ℝ) (hq : Measurable q) :
+    Measurable (fun x=>(x*evenKernel e x)*q x) := (measurable_id.mul (even_continuous e he).measurable).mul hq
+
+theorem odd_remainder_measurable (e : ℝ) (he : e≠0) (q : ℝ→ℝ) (hq : Measurable q) :
+    Measurable (fun x=>(x*oddKernel e x)*q x) := (measurable_id.mul (odd_continuous e he).measurable).mul hq
+
+theorem even_weak_remainder (μ : Measure ℝ) (hzero : ∀ᵐ x ∂μ,x≠0) (e : ℕ→ℝ) (hp : ∀ n,0<e n)
+    (he : Tendsto e atTop (𝓝 0)) (q : ℝ→ℝ) (hq : Measurable q) (hi : Integrable q μ) :
+    Tendsto (fun n=>∫ x,(x*evenKernel (e n) x)*q x ∂μ) atTop (𝓝 0) := by
+  have h : Tendsto (fun n=>∫ x,(x*evenKernel (e n) x)*q x ∂μ) atTop (𝓝 (∫ _ : ℝ,(0:ℝ) ∂μ)) := by
+    apply tendsto_integral_of_dominated_convergence (fun x=>(1/2)*‖q x‖)
+    · intro n; exact (even_remainder_measurable (e n) (hp n).ne' q hq).aestronglyMeasurable
+    · exact hi.norm.const_mul _
+    · intro n; exact Eventually.of_forall (fun x=>even_remainder_bound (e n) x (hp n) q)
+    · filter_upwards [hzero] with x hx; exact even_remainder_pointwise e he q x hx
+  simpa only [integral_zero] using h
+
+theorem odd_weak_remainder (μ : Measure ℝ) (hzero : ∀ᵐ x ∂μ,x≠0) (e : ℕ→ℝ) (hp : ∀ n,0<e n)
+    (he : Tendsto e atTop (𝓝 0)) (q : ℝ→ℝ) (hq : Measurable q) (hi : Integrable q μ) :
+    Tendsto (fun n=>∫ x,(x*oddKernel (e n) x)*q x ∂μ) atTop (𝓝 (∫ x,q x ∂μ)) := by
+  apply tendsto_integral_of_dominated_convergence (fun x=>‖q x‖)
+  · intro n; exact (odd_remainder_measurable (e n) (hp n).ne' q hq).aestronglyMeasurable
+  · exact hi.norm
+  · intro n; exact Eventually.of_forall (fun x=>odd_remainder_bound (e n) x (hp n).ne' q)
+  · filter_upwards [hzero] with x hx; exact odd_remainder_pointwise e he q x hx
+
+theorem even_remainder_integrable (μ : Measure ℝ) (e : ℝ) (he : 0<e) (q : ℝ→ℝ) (hq : Measurable q) (hi : Integrable q μ) :
+    Integrable (fun x=>(x*evenKernel e x)*q x) μ :=
+  (hi.norm.const_mul (1/2:ℝ)).mono' (even_remainder_measurable e he.ne' q hq).aestronglyMeasurable
+    (Eventually.of_forall (fun x=>even_remainder_bound e x he q))
+
+theorem odd_remainder_integrable (μ : Measure ℝ) (e : ℝ) (he : e≠0) (q : ℝ→ℝ) (hq : Measurable q) (hi : Integrable q μ) :
+    Integrable (fun x=>(x*oddKernel e x)*q x) μ :=
+  hi.norm.mono' (odd_remainder_measurable e he q hq).aestronglyMeasurable
+    (Eventually.of_forall (fun x=>odd_remainder_bound e x he q))
+
+theorem even_test_integral (μ : Measure ℝ) (e : ℝ) (he : 0<e) (f : ℝ→ℝ) (hf : SmoothR f)
+    (hk : Integrable (evenKernel e) μ) (hq : Integrable (smoothQuotient f) μ) :
+    (∫ x,evenKernel e x*f x ∂μ)=f 0*(∫ x,evenKernel e x ∂μ)+∫ x,(x*evenKernel e x)*smoothQuotient f x ∂μ := by
+  simp_rw [even_test_split e _ f hf]
+  rw [integral_add (hk.const_mul _) (even_remainder_integrable μ e he _ (smooth_quotient f hf).continuous.measurable hq),integral_const_mul]
+
+theorem odd_test_integral (μ : Measure ℝ) (e : ℝ) (he : 0<e) (f : ℝ→ℝ) (hf : SmoothR f)
+    (hk : Integrable (oddKernel e) μ) (hq : Integrable (smoothQuotient f) μ) :
+    (∫ x,oddKernel e x*f x ∂μ)=f 0*(∫ x,oddKernel e x ∂μ)+∫ x,(x*oddKernel e x)*smoothQuotient f x ∂μ := by
+  simp_rw [odd_test_split e _ f hf]
+  rw [integral_add (hk.const_mul _) (odd_remainder_integrable μ e he.ne' _ (smooth_quotient f hf).continuous.measurable hq),integral_const_mul]
+
+theorem even_test_weak (μ : Measure ℝ) (hzero : ∀ᵐ x ∂μ,x≠0) (e : ℕ→ℝ) (hp : ∀ n,0<e n)
+    (he : Tendsto e atTop (𝓝 0)) (f : ℝ→ℝ) (hf : SmoothR f) (hq : Integrable (smoothQuotient f) μ)
+    (hk : ∀ n,Integrable (evenKernel (e n)) μ) (c : ℝ)
+    (hm : Tendsto (fun n=>∫ x,evenKernel (e n) x ∂μ) atTop (𝓝 c)) :
+    Tendsto (fun n=>∫ x,evenKernel (e n) x*f x ∂μ) atTop (𝓝 (f 0*c)) := by
+  have h := (hm.const_mul (f 0)).add (even_weak_remainder μ hzero e hp he _ (smooth_quotient f hf).continuous.measurable hq)
+  simp only [add_zero] at h
+  apply h.congr'
+  exact Eventually.of_forall (fun n=>(even_test_integral μ (e n) (hp n) f hf (hk n) hq).symm)
+
+theorem odd_test_weak (μ : Measure ℝ) (hzero : ∀ᵐ x ∂μ,x≠0) (e : ℕ→ℝ) (hp : ∀ n,0<e n)
+    (he : Tendsto e atTop (𝓝 0)) (f : ℝ→ℝ) (hf : SmoothR f) (hq : Integrable (smoothQuotient f) μ)
+    (hk : ∀ n,Integrable (oddKernel (e n)) μ) (c : ℝ)
+    (hm : Tendsto (fun n=>∫ x,oddKernel (e n) x ∂μ) atTop (𝓝 c)) :
+    Tendsto (fun n=>∫ x,oddKernel (e n) x*f x ∂μ) atTop (𝓝 (f 0*c+∫ x,smoothQuotient f x ∂μ)) := by
+  have h := (hm.const_mul (f 0)).add (odd_weak_remainder μ hzero e hp he _ (smooth_quotient f hf).continuous.measurable hq)
+  apply h.congr'
+  exact Eventually.of_forall (fun n=>(odd_test_integral μ (e n) (hp n) f hf (hk n) hq).symm)
+
+end FHTN28C
+
+#print axioms FHTN28C.test_division
+#print axioms FHTN28C.even_test_split
+#print axioms FHTN28C.odd_test_split
+#print axioms FHTN28C.even_remainder_bound
+#print axioms FHTN28C.odd_remainder_bound
+#print axioms FHTN28C.even_remainder_pointwise
+#print axioms FHTN28C.odd_remainder_pointwise
+#print axioms FHTN28C.even_remainder_measurable
+#print axioms FHTN28C.odd_remainder_measurable
+#print axioms FHTN28C.even_weak_remainder
+#print axioms FHTN28C.odd_weak_remainder
+#print axioms FHTN28C.even_remainder_integrable
+#print axioms FHTN28C.odd_remainder_integrable
+#print axioms FHTN28C.even_test_integral
+#print axioms FHTN28C.odd_test_integral
+#print axioms FHTN28C.even_test_weak
+#print axioms FHTN28C.odd_test_weak
+
+namespace FHTN28D
+
+open Filter Topology FHTN27A FHTN27D
+open scoped Topology
+-- Finite differentiability across the singular normal coordinate.
+-- The value at zero is fixed by the continuous extension, not by a choice
+-- of distribution supported on the cone.
+theorem profile_abs (n : ℕ) (x : ℝ) : abs (LogProfile n x)=abs (LogProfile n (abs x)) := by
+  simp only [LogProfile,abs_mul,abs_pow,Real.log_abs,abs_abs]
+
+theorem profile_zero_value (n : ℕ) : LogProfile n 0=0 := by simp [LogProfile]
+
+theorem profile_continuous_off (n : ℕ) (x : ℝ) (hx : x≠0) : ContinuousAt (LogProfile n) x :=
+  (log_profile_derivative n x hx).continuousAt
+
+theorem profile_continuous_zero (n : ℕ) : ContinuousAt (LogProfile (n+1)) 0 := by
+  rw [Metric.continuousAt_iff]
+  intro ε hε
+  have h := (Metric.tendsto_nhds.mp (profile_limit_pos n)) ε hε
+  have h' : {x : ℝ | dist (LogProfile (n+1) x) 0<ε} ∈ 𝓝[>] (0:ℝ) := h
+  obtain ⟨U,hU,hsub⟩ := mem_nhdsWithin_iff_exists_mem_nhds_inter.mp h'
+  obtain ⟨δ,hδ,hball⟩ := Metric.mem_nhds_iff.mp hU
+  refine ⟨δ,hδ,?_⟩
+  intro x hx
+  by_cases hz : x=0
+  · subst x; simpa using hε
+  have hxa : |x|∈Metric.ball (0:ℝ) δ := by simpa [Metric.mem_ball,Real.dist_eq] using hx
+  have hpos : 0<|x| := abs_pos.mpr hz
+  have hh := hsub (show |x|∈U ∩ Set.Ioi (0:ℝ) from ⟨hball hxa,hpos⟩)
+  change dist (LogProfile (n+1) |x|) 0<ε at hh
+  simpa only [Real.dist_eq,sub_zero,profile_zero_value,profile_abs n.succ x] using hh
+
+theorem profile_continuous (n : ℕ) : Continuous (LogProfile (n+1)) := by
+  apply continuous_iff_continuousAt.mpr
+  intro x
+  by_cases hx : x=0
+  · subst x; exact profile_continuous_zero n
+  · exact profile_continuous_off _ x hx
+
+theorem profile_global_limit (n : ℕ) : Tendsto (LogProfile (n+1)) (𝓝 0) (𝓝 0) := by
+  simpa only [profile_zero_value] using (profile_continuous_zero n).tendsto
+
+theorem logD_rewrite (n : ℕ) (x : ℝ) : LogD (n+2) x=((n:ℝ)+2)*LogProfile (n+1) x+x^(n+1) := by
+  by_cases hx : x=0
+  · subst x; simp [LogD,LogProfile]
+  · rw [show n+2=(n+1)+1 by omega,log_D_succ (n+1) x hx]
+    simp only [LogProfile,Nat.cast_add,Nat.cast_one]; ring
+
+theorem logD_continuous (n : ℕ) : Continuous (LogD (n+2)) := by
+  rw [show LogD (n+2)=(fun x=>((n:ℝ)+2)*LogProfile (n+1) x+x^(n+1)) from funext (logD_rewrite n)]
+  exact (continuous_const.mul (profile_continuous n)).add (continuous_id.pow _)
+
+theorem logD_zero_value (n : ℕ) : LogD n 0=0 := by simp [LogD]
+
+theorem logD_global_limit (n : ℕ) : Tendsto (LogD (n+2)) (𝓝 0) (𝓝 0) := by
+  simpa only [logD_zero_value] using (logD_continuous n).continuousAt.tendsto
+
+theorem profile_succ (n : ℕ) (x : ℝ) : LogProfile (n+1) x=x*LogProfile n x := by unfold LogProfile; rw [pow_succ]; ring
+
+theorem profile_derivative_zero (n : ℕ) : HasDerivAt (LogProfile (n+2)) 0 0 := by
+  have h : HasDerivAt (fun x : ℝ=>x*LogProfile (n+1) x) 0 0 := by
+    apply hasDerivAt_iff_tendsto_slope.mpr
+    apply ((profile_global_limit n).mono_left nhdsWithin_le_nhds).congr'
+    filter_upwards [self_mem_nhdsWithin] with x hx
+    have hx' : x≠0 := hx
+    simp [slope, hx',profile_zero_value,smul_eq_mul] <;> field_simp [hx']
+  exact h.congr_of_eventuallyEq (Eventually.of_forall (fun x=>(profile_succ (n+1) x).symm))
+
+theorem profile_derivative_global (n : ℕ) (x : ℝ) : HasDerivAt (LogProfile (n+2)) (LogD (n+2) x) x := by
+  by_cases hx : x=0
+  · subst x; rw [logD_zero_value]; exact profile_derivative_zero n
+  · exact log_profile_derivative _ x hx
+
+theorem profile_deriv_global (n : ℕ) : deriv (LogProfile (n+2))=LogD (n+2) := funext (fun x=>(profile_derivative_global n x).deriv)
+
+theorem profile_differentiable (n : ℕ) : Differentiable ℝ (LogProfile (n+2)) := fun x=>(profile_derivative_global n x).differentiableAt
+
+theorem profile_vector_continuous {X E : Type*} [TopologicalSpace X] [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (n : ℕ) (σ : X→ℝ) (F : X→E) (hσ : Continuous σ) (hF : Continuous F) :
+    Continuous (fun x=>LogProfile (n+1) (σ x) • F x) := ((profile_continuous n).comp hσ).smul hF
+
+theorem profile_vector_limit {X E : Type*} [TopologicalSpace X] [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (n : ℕ) (σ : X→ℝ) (F : X→E) (p : X) (hσ : ContinuousAt σ p) (hF : ContinuousAt F p) (hz : σ p=0) :
+    Tendsto (fun x=>LogProfile (n+1) (σ x) • F x) (𝓝 p) (𝓝 0) := by
+  have hs : Tendsto σ (𝓝 p) (𝓝 0) := by simpa only [hz] using hσ.tendsto
+  simpa only [zero_smul,Function.comp_def] using ((profile_global_limit n).comp hs).smul hF.tendsto
+
+theorem logDD_rewrite (n : ℕ) (x : ℝ) : LogDD (n+3) x=
+    (((n:ℝ)+3)*((n:ℝ)+2))*LogProfile (n+1) x+(2*((n:ℝ)+3)-1)*x^(n+1) := by
+  by_cases hx : x=0
+  · subst x; simp [LogDD,LogProfile]
+  · unfold LogDD LogProfile
+    rw [show n+3=(n+1)+2 by omega,pow_add]
+    push_cast
+    field_simp [hx]; ring
+
+theorem logDD_continuous (n : ℕ) : Continuous (LogDD (n+3)) := by
+  rw [show LogDD (n+3)=(fun x=>(((n:ℝ)+3)*((n:ℝ)+2))*LogProfile (n+1) x+(2*((n:ℝ)+3)-1)*x^(n+1)) from funext (logDD_rewrite n)]
+  exact (continuous_const.mul (profile_continuous n)).add (continuous_const.mul (continuous_id.pow _))
+
+theorem logDD_zero_value (n : ℕ) : LogDD n 0=0 := by simp [LogDD]
+
+theorem logDD_global_limit (n : ℕ) : Tendsto (LogDD (n+3)) (𝓝 0) (𝓝 0) := by
+  simpa only [logDD_zero_value] using (logDD_continuous n).continuousAt.tendsto
+
+theorem logD_derivative_global (n : ℕ) (x : ℝ) : HasDerivAt (LogD (n+3)) (LogDD (n+3) x) x := by
+  by_cases hx : x=0
+  · subst x
+    rw [logDD_zero_value]
+    have h := ((profile_derivative_zero n).const_mul ((n:ℝ)+3)).add ((hasDerivAt_id (0:ℝ)).pow (n+2))
+    have h' : HasDerivAt (fun x=>((n:ℝ)+3)*LogProfile (n+2) x+x^(n+2)) 0 0 := by simpa [id_eq] using h
+    apply h'.congr_of_eventuallyEq
+    exact Eventually.of_forall (fun x=>by rw [show n+3=(n+1)+2 by omega,logD_rewrite]; push_cast; ring)
+  · exact log_D_derivative _ x hx
+
+theorem logD_deriv_global (n : ℕ) : deriv (LogD (n+3))=LogDD (n+3) := funext (fun x=>(logD_derivative_global n x).deriv)
+
+theorem profile_second_global (n : ℕ) (x : ℝ) : jet2 (LogProfile (n+3)) x=LogDD (n+3) x := by
+  unfold jet2
+  rw [show n+3=(n+1)+2 by omega,profile_deriv_global]
+  exact (logD_derivative_global n x).deriv
+
+end FHTN28D
+
+#print axioms FHTN28D.profile_abs
+#print axioms FHTN28D.profile_zero_value
+#print axioms FHTN28D.profile_continuous_off
+#print axioms FHTN28D.profile_continuous_zero
+#print axioms FHTN28D.profile_continuous
+#print axioms FHTN28D.profile_global_limit
+#print axioms FHTN28D.logD_rewrite
+#print axioms FHTN28D.logD_continuous
+#print axioms FHTN28D.logD_zero_value
+#print axioms FHTN28D.logD_global_limit
+#print axioms FHTN28D.profile_succ
+#print axioms FHTN28D.profile_derivative_zero
+#print axioms FHTN28D.profile_derivative_global
+#print axioms FHTN28D.profile_deriv_global
+#print axioms FHTN28D.profile_differentiable
+#print axioms FHTN28D.profile_vector_continuous
+#print axioms FHTN28D.profile_vector_limit
+#print axioms FHTN28D.logDD_rewrite
+#print axioms FHTN28D.logDD_continuous
+#print axioms FHTN28D.logDD_zero_value
+#print axioms FHTN28D.logDD_global_limit
+#print axioms FHTN28D.logD_derivative_global
+#print axioms FHTN28D.logD_deriv_global
+#print axioms FHTN28D.profile_second_global
+
+namespace FHTN28E
+
+open Filter Topology FHTN17A FHTN26A FHTN26B FHTN26C FHTN27A FHTN27G FHTN27H FHTN28D
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+local notation "Mat" => FHTN7.Matrix4
+abbrev Smooth := FHTLSeries.Smooth
+-- Finite smooth amplitudes and their exact transverse tails, with the
+-- actual matrix recurrence from N26. No infinite series is presumed.
+def amp (M : ℝ→ℝ) (N : ℕ) (z : Pair×ℝ) : Mat := finiteV M N z
+
+def tail (M : ℝ→ℝ) (N K : ℕ) (z : Pair×ℝ) : Mat :=
+  ∑ j ∈ Finset.range K,z.2^j • coeff M (N+1+j) z.1
+
+theorem tail_smooth (M : ℝ→ℝ) (hM : Smooth M) (N K : ℕ) : SmoothFn (tail M N K) := by
+  unfold tail
+  apply ContDiff.sum
+  intro j _
+  exact (contDiff_snd.pow j).smul ((coeff_smooth M hM (N+1+j)).comp contDiff_fst)
+
+theorem tail_zero (M : ℝ→ℝ) (N : ℕ) (z : Pair×ℝ) : tail M N 0 z=0 := by simp [tail]
+
+theorem tail_succ (M : ℝ→ℝ) (N K : ℕ) (z : Pair×ℝ) : tail M N (K+1) z=tail M N K z+z.2^K • coeff M (N+1+K) z.1 := by unfold tail; rw [Finset.sum_range_succ]
+
+theorem tail_one (M : ℝ→ℝ) (N : ℕ) (z : Pair×ℝ) : tail M N 1 z=coeff M (N+1) z.1 := by simp [tail]
+
+theorem tail_on_cone (M : ℝ→ℝ) (N K : ℕ) (z : Pair) : tail M N (K+1) (z,0)=coeff M (N+1) z := by
+  induction K with
+  | zero => exact tail_one M N (z,0)
+  | succ k ih => rw [tail_succ,ih]; simp
+
+theorem finite_tail (M : ℝ→ℝ) (N K : ℕ) (z : Pair×ℝ) :
+    finiteV M (N+K) z=finiteV M N z+z.2^(N+1) • tail M N K z := by
+  induction K with
+  | zero => simp [tail_zero]
+  | succ k ih =>
+    rw [Nat.add_succ,finite_V_succ,ih,tail_succ,smul_add,smul_smul,← pow_add]
+    have hn : N+k+1=N+1+k := by omega
+    rw [hn]
+    abel
+
+theorem finite_tail_difference (M : ℝ→ℝ) (N K : ℕ) (z : Pair×ℝ) :
+    finiteV M (N+K) z-finiteV M N z=z.2^(N+1) • tail M N K z := by rw [finite_tail]; abel
+
+theorem finite_tail_cone_zero (M : ℝ→ℝ) (N K : ℕ) (z : Pair) :
+    finiteV M (N+K) (z,0)-finiteV M N (z,0)=0 := by rw [finite_tail_difference]; simp
+
+theorem finite_tail_quotient (M : ℝ→ℝ) (N K : ℕ) (z : Pair×ℝ) (hz : z.2≠0) :
+    (z.2^(N+1))⁻¹ • (finiteV M (N+K) z-finiteV M N z)=tail M N K z := by
+  rw [finite_tail_difference,smul_smul,inv_mul_cancel₀ (pow_ne_zero _ hz),one_smul]
+
+theorem tail_quotient_limit (M : ℝ→ℝ) (hM : Smooth M) (N K : ℕ) (p : Pair) :
+    Tendsto (fun u : ℝ=> (u^(N+1))⁻¹ • (finiteV M (N+K+1) (p,u)-finiteV M N (p,u))) (𝓝[≠] (0:ℝ)) (𝓝 (coeff M (N+1) p)) := by
+  have h : Continuous (fun u : ℝ=>tail M N (K+1) (p,u)) := (tail_smooth M hM N (K+1)).continuous.comp (continuous_const.prodMk continuous_id)
+  have ht := h.continuousAt (x:=0).tendsto.mono_left (show 𝓝[≠] (0:ℝ)≤𝓝 0 from nhdsWithin_le_nhds)
+  rw [tail_on_cone] at ht
+  apply ht.congr'
+  filter_upwards [self_mem_nhdsWithin] with u hu
+  exact (finite_tail_quotient M N (K+1) (p,u) hu).symm
+
+theorem log_tail_identity (M : ℝ→ℝ) (N K : ℕ) (z : Pair×ℝ) :
+    Real.log z.2 • (finiteV M (N+K) z-finiteV M N z)=LogProfile (N+1) z.2 • tail M N K z := by
+  rw [finite_tail_difference,smul_smul]; unfold LogProfile; rw [mul_comm]
+
+theorem log_tail_continuous (M : ℝ→ℝ) (hM : Smooth M) (N K : ℕ) :
+    Continuous (fun z : Pair×ℝ=>Real.log z.2 • (finiteV M (N+K) z-finiteV M N z)) := by
+  simp_rw [log_tail_identity]
+  exact profile_vector_continuous N Prod.snd (tail M N K) continuous_snd (tail_smooth M hM N K).continuous
+
+theorem log_tail_cone_limit (M : ℝ→ℝ) (hM : Smooth M) (N K : ℕ) (p : Pair) :
+    Tendsto (fun z : Pair×ℝ=>Real.log z.2 • (finiteV M (N+K) z-finiteV M N z)) (𝓝 (p,0)) (𝓝 0) := by
+  have h := (log_tail_continuous M hM N K).continuousAt (x:=(p,0)).tendsto
+  simpa only [finite_tail_cone_zero,smul_zero] using h
+
+theorem residual_smooth_part (M : ℝ→ℝ) (hM : Smooth M) (N : ℕ) : SmoothFn (fun z : Pair×ℝ=>nonLog M N z.1.1 z.1.2 z.2) := by
+  unfold nonLog
+  apply ContDiff.sum
+  intro j _
+  exact (contDiff_const.mul (contDiff_snd.pow j)).smul
+    ((contDiff_snd.comp contDiff_fst).smul ((coeff_last_smooth M hM (j+1)).comp contDiff_fst) |>.add (((coeff_smooth M hM (j+1)).comp contDiff_fst).const_smul _))
+
+theorem residual_continuous (M : ℝ→ℝ) (hM : Smooth M) (N : ℕ) :
+    Continuous (fun z : Pair×ℝ=>finiteResidual M (N+1) z.1.1 z.1.2 z.2) := by
+  simp_rw [finite_residual_normal M hM,Real.log_abs,mul_comm (Real.log _)]
+  exact (profile_vector_continuous N Prod.snd (fun z=>reducedP M (coeff M (N+1)) z.1) continuous_snd
+    ((reduced_smooth M hM _ (coeff_smooth M hM _)).continuous.comp continuous_fst)).add (residual_smooth_part M hM (N+1)).continuous
+
+theorem residual_cone_value (M : ℝ→ℝ) (hM : Smooth M) (N : ℕ) (p : Pair) :
+    finiteResidual M (N+1) p.1 p.2 0=nonLog M (N+1) p.1 p.2 0 := by rw [finite_residual_normal M hM]; simp
+
+theorem residual_cone_limit (M : ℝ→ℝ) (hM : Smooth M) (N : ℕ) (p : Pair) :
+    Tendsto (fun z : Pair×ℝ=>finiteResidual M (N+1) z.1.1 z.1.2 z.2) (𝓝 (p,0)) (𝓝 (nonLog M (N+1) p.1 p.2 0)) := by
+  simpa only [residual_cone_value M hM N p] using (residual_continuous M hM N).continuousAt (x:=(p,0)).tendsto
+
+theorem cart_tail_difference (M : ℝ→ℝ) (s : ℝ) (N K : ℕ) (t x y z : ℝ) :
+    cartParametrix M s (N+K) t x y z-cartParametrix M s N t x y z=
+      LogProfile (N+1) (cartSigma t x y z) • tail M N K ((s,t),cartSigma t x y z) := by
+  rw [cart_parametrix_closed,cart_parametrix_closed]
+  calc
+    _ = Real.log (cartSigma t x y z) • (finiteV M (N+K) ((s,t),cartSigma t x y z)-finiteV M N ((s,t),cartSigma t x y z)) := by rw [smul_sub]; abel
+    _ = _ := log_tail_identity M N K ((s,t),cartSigma t x y z)
+
+theorem cart_residual_extension (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) (t x y z : ℝ) (hz : cartSigma t x y z≠0) :
+    cartP M s (cartParametrix M s (N+1)) t x y z=finiteResidual M (N+1) s t (cartSigma t x y z) :=
+  cart_residual_matches_N26 M hM s (N+1) t x y z hz
+
+end FHTN28E
+
+#print axioms FHTN28E.tail_smooth
+#print axioms FHTN28E.tail_zero
+#print axioms FHTN28E.tail_succ
+#print axioms FHTN28E.tail_one
+#print axioms FHTN28E.tail_on_cone
+#print axioms FHTN28E.finite_tail
+#print axioms FHTN28E.finite_tail_difference
+#print axioms FHTN28E.finite_tail_cone_zero
+#print axioms FHTN28E.finite_tail_quotient
+#print axioms FHTN28E.tail_quotient_limit
+#print axioms FHTN28E.log_tail_identity
+#print axioms FHTN28E.log_tail_continuous
+#print axioms FHTN28E.log_tail_cone_limit
+#print axioms FHTN28E.residual_smooth_part
+#print axioms FHTN28E.residual_continuous
+#print axioms FHTN28E.residual_cone_value
+#print axioms FHTN28E.residual_cone_limit
+#print axioms FHTN28E.cart_tail_difference
+#print axioms FHTN28E.cart_residual_extension
+
+namespace FHTN28F
+open Filter Topology MeasureTheory Set FHTN28A FHTN28C FHTN27D FHTN27A
+open scoped Topology BigOperators
+-- Explicit normal-coordinate distribution boundary on a symmetric interval.
+-- This does not require an assumed mass limit or an assumed PV limit.
+theorem ratio_atTop (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>R/e n) atTop atTop := by
+  apply tendsto_atTop.2
+  intro B
+  have hδ : 0<R/(|B|+1) := by positivity
+  filter_upwards [(tendsto_order.1 he).2 _ hδ] with n hn
+  apply (le_div_iff₀ (hp n)).2
+  have h1 := (lt_div_iff₀ (show 0<|B|+1 by positivity)).1 hn
+  have h2 : B*e n≤(|B|+1)*e n := mul_le_mul_of_nonneg_right (by linarith [le_abs_self B]) (hp n).le
+  linarith
+
+theorem symmetric_mass_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x) atTop (𝓝 Real.pi) := by
+  have h := (Real.tendsto_arctan_atTop.mono_right nhdsWithin_le_nhds).comp (ratio_atTop e hp he R hR)
+  have ht := h.const_mul (2:ℝ)
+  rw [show 2*(Real.pi/2)=Real.pi by ring] at ht
+  apply ht.congr'
+  exact Eventually.of_forall (fun n=>(symmetric_mass (e n) R (hp n)).symm)
+
+theorem odd_primitive (e x : ℝ) (he : e≠0) : HasDerivAt (fun u=>Real.log (den e u)/2) (oddKernel e x) x := by
+  have h := ((Real.hasDerivAt_log (den_nonzero e x he)).comp x (((hasDerivAt_id x).pow 2).add_const (e^2))).div_const 2
+  apply h.congr_deriv
+  simp only [Function.comp_def,id_eq,Nat.cast_ofNat,pow_one,mul_one,oddKernel,den]
+  field_simp [show x^2+e^2≠0 from den_nonzero e x he] <;> ring
+
+theorem odd_mass (e a b : ℝ) (he : e≠0) :
+    (∫ x in a..b,oddKernel e x)=Real.log (den e b)/2-Real.log (den e a)/2 :=
+  intervalIntegral.integral_eq_sub_of_hasDerivAt (fun x _=>odd_primitive e x he) ((odd_continuous e he).intervalIntegrable a b)
+
+theorem symmetric_odd_mass (e R : ℝ) (he : e≠0) : (∫ x in -R..R,oddKernel e x)=0 := by
+  rw [odd_mass e _ _ he,den_neg_x,sub_self]
+
+def localMeasure (R : ℝ) : Measure ℝ := volume.restrict (Ioc (-R) R)
+
+theorem local_ae_nonzero (R : ℝ) : ∀ᵐ x ∂localMeasure R,x≠0 := by
+  apply ae_restrict_of_ae
+  rw [ae_iff]
+  simp
+
+theorem local_continuous_integrable (R : ℝ) (hR : 0<R) (f : ℝ→ℝ) (hf : Continuous f) : Integrable f (localMeasure R) := by
+  exact (intervalIntegrable_iff_integrableOn_Ioc_of_le (by linarith : -R≤R)).mp (hf.intervalIntegrable (-R) R)
+
+theorem local_integral (R : ℝ) (hR : 0<R) (f : ℝ→ℝ) :
+    (∫ x,f x ∂localMeasure R)=∫ x in -R..R,f x := by
+  rw [intervalIntegral.integral_of_le (by linarith : -R≤R)]
+  rfl
+
+theorem local_even_mass_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x,evenKernel (e n) x ∂localMeasure R) atTop (𝓝 Real.pi) := by
+  simpa only [local_integral R hR] using symmetric_mass_limit e hp he R hR
+
+theorem local_odd_mass_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x,oddKernel (e n) x ∂localMeasure R) atTop (𝓝 0) := by
+  apply tendsto_const_nhds.congr'
+  exact Eventually.of_forall (fun n=>by rw [local_integral R hR,symmetric_odd_mass (e n) R (hp n).ne'])
+
+theorem transverse_delta (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R)
+    (f : ℝ→ℝ) (hf : SmoothR f) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*f x) atTop (𝓝 (f 0*Real.pi)) := by
+  have h := even_test_weak (localMeasure R) (local_ae_nonzero R) e hp he f hf
+    (local_continuous_integrable R hR _ (smooth_quotient f hf).continuous)
+    (fun n=>local_continuous_integrable R hR _ (even_continuous (e n) (hp n).ne')) _ (local_even_mass_limit e hp he R hR)
+  simpa only [local_integral R hR] using h
+
+theorem transverse_principal_value (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R)
+    (f : ℝ→ℝ) (hf : SmoothR f) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*f x) atTop (𝓝 (∫ x in -R..R,smoothQuotient f x)) := by
+  have h := odd_test_weak (localMeasure R) (local_ae_nonzero R) e hp he f hf
+    (local_continuous_integrable R hR _ (smooth_quotient f hf).continuous)
+    (fun n=>local_continuous_integrable R hR _ (odd_continuous (e n) (hp n).ne')) _ (local_odd_mass_limit e hp R hR)
+  simpa only [mul_zero,zero_add,local_integral R hR] using h
+
+end FHTN28F
+
+#print axioms FHTN28F.ratio_atTop
+#print axioms FHTN28F.symmetric_mass_limit
+#print axioms FHTN28F.odd_primitive
+#print axioms FHTN28F.odd_mass
+#print axioms FHTN28F.symmetric_odd_mass
+#print axioms FHTN28F.local_ae_nonzero
+#print axioms FHTN28F.local_continuous_integrable
+#print axioms FHTN28F.local_integral
+#print axioms FHTN28F.local_even_mass_limit
+#print axioms FHTN28F.local_odd_mass_limit
+#print axioms FHTN28F.transverse_delta
+#print axioms FHTN28F.transverse_principal_value
