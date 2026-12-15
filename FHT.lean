@@ -39094,7 +39094,6 @@ end FHTN20F
 #print axioms FHTN20F.chart_symbol_support
 #print axioms FHTN20F.chart_symbol_uniform_fourier
 #print axioms FHTN20F.physical_chart_fourier_uniform
--- FHT-CACHE-BOUNDARY: active research follows
 
 noncomputable section
 
@@ -46318,6 +46317,19 @@ theorem calibrated_ward (M rho S r s : ℝ → ℝ) (hrho : Differentiable ℝ r
 end FHTN25J
 
 
+-- FHT-CACHE-BOUNDARY: active research follows
+
+noncomputable section
+
+set_option maxHeartbeats 1000000
+set_option Elab.async false
+set_option maxErrors 10000
+set_option maxRecDepth 4096
+set_option synthInstance.maxHeartbeats 50000
+set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
+
+
 /-! N26. Matrix-valued Hadamard transport hierarchy in the flat principal
 geometry. Adapted from QAR A24's joint radial transport and finite logarithmic
 residual cancellation. The sign is fixed by FHTN13D.second_order_mode_left_eq:
@@ -46573,7 +46585,7 @@ def finiteResidual (M : ℝ → ℝ) (N : ℕ) (s r σ : ℝ) : Mat :=
   poleResidual M s r σ + Real.log |σ| • logResidual M N s r σ + nonLog M N s r σ
 
 theorem finite_residual_normal (M : ℝ → ℝ) (hM : Smooth M) (N : ℕ) (s r σ : ℝ) :
-    finiteResidual M N s r σ = (Real.log |σ|*σ^N) • reducedP M (coeff M N) (s,r)+nonLog M N s r σ := by
+    finiteResidual M N s r σ = (Real.log |σ| * σ^N) • reducedP M (coeff M N) (s,r)+nonLog M N s r σ := by
   rw [finiteResidual,pole_residual_zero M hM,zero_add,log_residual_top M hM,smul_smul]
 
 theorem log_residual_zero_order (M : ℝ → ℝ) (hM : Smooth M) (s r σ : ℝ) :
@@ -46647,11 +46659,24 @@ theorem shift_ward (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) :
 theorem shift_differentiable (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) :
     Differentiable ℝ (energyShift a b c d M) := fun t => (shift_derivative a b c d M hM t).differentiableAt
 
-theorem shift_energy_smooth (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) : Smooth (energyShift a b c d M) :=
-  (((contDiff_const.add ((hM.pow 2).const_mul b)).add ((hM.pow 4).const_mul c)).add (((smooth_deriv hM).pow 2).const_mul d))
+theorem shift_energy_smooth (a b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) : Smooth (energyShift a b c d M) := by
+  have ha : Smooth (fun _ : ℝ => a) := contDiff_const
+  have hb : Smooth (fun t => b*(M t)^2) :=
+    (contDiff_const : Smooth (fun _ : ℝ => b)).mul (hM.pow 2)
+  have hc : Smooth (fun t => c*(M t)^4) :=
+    (contDiff_const : Smooth (fun _ : ℝ => c)).mul (hM.pow 4)
+  have hd : Smooth (fun t => d*(deriv M t)^2) :=
+    (contDiff_const : Smooth (fun _ : ℝ => d)).mul ((smooth_deriv hM).pow 2)
+  exact ((ha.add hb).add hc).add hd
 
-theorem shift_scalar_smooth (b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) : Smooth (scalarShift b c d M) :=
-  ((hM.const_mul (2*b)).add ((hM.pow 3).const_mul (4*c))).add ((smooth_deriv (smooth_deriv hM)).const_mul (2*d))
+theorem shift_scalar_smooth (b c d : ℝ) (M : ℝ → ℝ) (hM : Smooth M) : Smooth (scalarShift b c d M) := by
+  have hb : Smooth (fun t => 2*b*M t) :=
+    (contDiff_const : Smooth (fun _ : ℝ => 2*b)).mul hM
+  have hc : Smooth (fun t => 4*c*(M t)^3) :=
+    (contDiff_const : Smooth (fun _ : ℝ => 4*c)).mul (hM.pow 3)
+  have hd : Smooth (fun t => 2*d*deriv (deriv M) t) :=
+    (contDiff_const : Smooth (fun _ : ℝ => 2*d)).mul (smooth_deriv (smooth_deriv hM))
+  exact (hb.add hc).add hd
 
 theorem shifted_ward (a b c d : ℝ) (M rho S : ℝ → ℝ) (hM : Smooth M) (hrho : Differentiable ℝ rho) (h : Ward M rho S) :
     Ward M (fun t => rho t+energyShift a b c d M t) (fun t => S t+scalarShift b c d M t) :=
