@@ -48590,7 +48590,7 @@ theorem odd_neg_x (e x : ℝ) : oddKernel e (-x)= -oddKernel e x := by simp only
 
 theorem odd_neg_e (e x : ℝ) : oddKernel (-e) x=oddKernel e x := by simp only [oddKernel,den_neg_e]
 
-theorem even_at_zero (e : ℝ) (he : e≠0) : evenKernel e 0=e⁻¹ := by unfold evenKernel den; field_simp [he]
+theorem even_at_zero (e : ℝ) (he : e≠0) : evenKernel e 0=e⁻¹ := by unfold evenKernel den; simp [he, pow_two, div_eq_mul_inv, mul_inv_rev₀, mul_assoc] <;> field_simp [he]
 
 theorem odd_at_zero (e : ℝ) : oddKernel e 0=0 := by simp [oddKernel]
 
@@ -48631,20 +48631,20 @@ theorem odd_continuous (e : ℝ) (he : e≠0) : Continuous (oddKernel e) := by
   exact continuous_id.div ((continuous_id.pow 2).add continuous_const) (fun x=>den_nonzero e x he)
 
 theorem even_parameter_continuous (x : ℝ) (hx : x≠0) : Continuous (fun e=>evenKernel e x) := by
-  exact continuous_id.div (continuous_const.add (continuous_id.pow 2)) (fun e=>by rw [den,add_comm]; exact den_nonzero x e hx)
+  exact continuous_id.div (continuous_const.add (continuous_id.pow 2)) (fun e=>by dsimp; exact (add_pos_of_pos_of_nonneg (sq_pos_of_ne_zero hx) (sq_nonneg e)).ne')
 
 theorem odd_parameter_continuous (x : ℝ) (hx : x≠0) : Continuous (fun e=>oddKernel e x) := by
-  exact continuous_const.div (continuous_const.add (continuous_id.pow 2)) (fun e=>by rw [den,add_comm]; exact den_nonzero x e hx)
+  exact continuous_const.div (continuous_const.add (continuous_id.pow 2)) (fun e=>by dsimp; exact (add_pos_of_pos_of_nonneg (sq_pos_of_ne_zero hx) (sq_nonneg e)).ne')
 
 theorem even_parameter_zero (x : ℝ) : evenKernel 0 x=0 := by simp [evenKernel]
 
-theorem odd_parameter_zero (x : ℝ) (hx : x≠0) : oddKernel 0 x=x⁻¹ := by unfold oddKernel den; field_simp [hx]
+theorem odd_parameter_zero (x : ℝ) (hx : x≠0) : oddKernel 0 x=x⁻¹ := by unfold oddKernel den; simp only [zero_pow (by decide : (2:ℕ)≠0),add_zero]; field_simp [hx] <;> ring
 
 theorem even_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>evenKernel e x) (𝓝 0) (𝓝 0) := by
-  simpa only [even_parameter_zero] using (even_parameter_continuous x hx).continuousAt.tendsto
+  simpa [even_parameter_zero] using ((even_parameter_continuous x hx).continuousAt (x:=(0:ℝ))).tendsto
 
 theorem odd_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>oddKernel e x) (𝓝 0) (𝓝 (x⁻¹)) := by
-  simpa only [odd_parameter_zero x hx] using (odd_parameter_continuous x hx).continuousAt.tendsto
+  simpa [odd_parameter_zero x hx] using ((odd_parameter_continuous x hx).continuousAt (x:=(0:ℝ))).tendsto
 
 theorem even_weight_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>x*evenKernel e x) (𝓝 0) (𝓝 0) := by
   simpa only [mul_zero] using (even_limit x hx).const_mul x
@@ -48653,22 +48653,22 @@ theorem odd_weight_limit (x : ℝ) (hx : x≠0) : Tendsto (fun e=>x*oddKernel e 
   simpa only [mul_inv_cancel₀ hx] using (odd_limit x hx).const_mul x
 
 theorem even_derivative (e x : ℝ) (he : e≠0) : HasDerivAt (evenKernel e) (-(2*e*x)/(den e x)^2) x := by
-  apply ((hasDerivAt_const x e).div (((hasDerivAt_id x).pow 2).add_const (e^2)) (den_nonzero e x he)).congr_deriv
-  simp only [id_eq, Nat.cast_ofNat, pow_one, mul_one, zero_mul, zero_sub,den]
-  ring
+  have hd : HasDerivAt (den e) (2*x) x := by
+    convert (((hasDerivAt_id x).pow 2).add_const (e^2)) using 1 <;> simp [den,id_eq]
+  have h := (hasDerivAt_const x e).div hd (den_nonzero e x he)
+  convert h using 1 <;> simp [evenKernel] <;> ring
 
 theorem odd_derivative (e x : ℝ) (he : e≠0) : HasDerivAt (oddKernel e) ((e^2-x^2)/(den e x)^2) x := by
-  apply ((hasDerivAt_id x).div (((hasDerivAt_id x).pow 2).add_const (e^2)) (den_nonzero e x he)).congr_deriv
-  simp only [id_eq, Nat.cast_ofNat, pow_one, mul_one,one_mul,den]
-  ring
+  have hd : HasDerivAt (den e) (2*x) x := by
+    convert (((hasDerivAt_id x).pow 2).add_const (e^2)) using 1 <;> simp [den,id_eq]
+  have h := (hasDerivAt_id x).div hd (den_nonzero e x he)
+  convert h using 1 <;> simp [oddKernel,den,id_eq] <;> ring
 
 theorem cauchy_primitive (e x : ℝ) (he : 0<e) : HasDerivAt (fun u : ℝ=>Real.arctan (u/e)) (evenKernel e x) x := by
-  have h := (Real.hasDerivAt_arctan (x/e)).scomp x ((hasDerivAt_id x).div_const e)
-  apply h.congr_deriv
-  simp only [id_eq,one_div,den,evenKernel]
+  have hd : HasDerivAt (fun u : ℝ=>u/e) (1/e) x := (hasDerivAt_id x).div_const e
+  have h := (Real.hasDerivAt_arctan (x/e)).scomp x hd
   have hh : 1+(x/e)^2≠0 := by positivity
-  field_simp [he.ne',hh,den_nonzero e x he.ne',show x^2+e^2≠0 by exact den_nonzero e x he.ne']
-  <;> ring
+  convert h using 1 <;> simp [Function.comp_def,evenKernel,den] <;> field_simp [he.ne',hh,show x^2+e^2≠0 by exact den_nonzero e x he.ne'] <;> ring
 
 theorem cauchy_mass (e a b : ℝ) (he : 0<e) :
     (∫ x in a..b, evenKernel e x)=Real.arctan (b/e)-Real.arctan (a/e) :=
@@ -48741,7 +48741,7 @@ theorem z_conj (e x : ℝ) : star (z e x)=z (-e) x := by
   apply Complex.ext <;> simp [z,Complex.mul_re,Complex.mul_im]
 
 theorem z_product (e x : ℝ) : z e x*z (-e) x=(den e x:ℂ) := by
-  apply Complex.ext <;> simp [Complex.mul_re,Complex.mul_im,z_re,z_im,den] <;> ring
+  apply Complex.ext <;> simp [Complex.mul_re,Complex.mul_im,z_re,z_im,den,Complex.ofReal_re,Complex.ofReal_im] <;> ring
 
 theorem pole_decomposition (e x : ℝ) (he : e≠0) :
     pole e x=(oddKernel e x:ℂ)-(evenKernel e x:ℂ)*Complex.I := by
@@ -48751,7 +48751,7 @@ theorem pole_decomposition (e x : ℝ) (he : e≠0) :
   symm
   apply Complex.ext
   · simp [Complex.mul_re,Complex.mul_im,z_re,z_im,oddKernel,evenKernel]
-    field_simp [den_nonzero e x he] <;> simp [den] <;> ring
+    field_simp [den_nonzero e x he] <;> simp [den]
   · simp [Complex.mul_re,Complex.mul_im,z_re,z_im,oddKernel,evenKernel]
     ring
 
@@ -48962,11 +48962,13 @@ theorem profile_continuous_zero (n : ℕ) : ContinuousAt (LogProfile (n+1)) 0 :=
   intro x hx
   by_cases hz : x=0
   · subst x; simpa using hε
-  have hxa : |x|∈Metric.ball (0:ℝ) δ := by simpa [Metric.mem_ball,Real.dist_eq] using hx
-  have hpos : 0<|x| := abs_pos.mpr hz
-  have hh := hsub (show |x|∈U ∩ Set.Ioi (0:ℝ) from ⟨hball hxa,hpos⟩)
-  change dist (LogProfile (n+1) |x|) 0<ε at hh
-  simpa only [Real.dist_eq,sub_zero,profile_zero_value,profile_abs n.succ x] using hh
+  have hxa : abs x ∈ Metric.ball (0:ℝ) δ := by simpa [Metric.mem_ball,Real.dist_eq] using hx
+  have hpos : 0 < abs x := abs_pos.mpr hz
+  have hh := hsub (show abs x ∈ U ∩ Set.Ioi (0:ℝ) from ⟨hball hxa,hpos⟩)
+  change dist (LogProfile (n+1) (abs x)) 0 < ε at hh
+  rw [Real.dist_eq, sub_zero] at hh
+  rw [profile_zero_value, Real.dist_eq, sub_zero, profile_abs (n+1) x]
+  exact hh
 
 theorem profile_continuous (n : ℕ) : Continuous (LogProfile (n+1)) := by
   apply continuous_iff_continuousAt.mpr
@@ -48976,7 +48978,7 @@ theorem profile_continuous (n : ℕ) : Continuous (LogProfile (n+1)) := by
   · exact profile_continuous_off _ x hx
 
 theorem profile_global_limit (n : ℕ) : Tendsto (LogProfile (n+1)) (𝓝 0) (𝓝 0) := by
-  simpa only [profile_zero_value] using (profile_continuous_zero n).tendsto
+  simpa [profile_zero_value] using (profile_continuous_zero n).tendsto
 
 theorem logD_rewrite (n : ℕ) (x : ℝ) : LogD (n+2) x=((n:ℝ)+2)*LogProfile (n+1) x+x^(n+1) := by
   by_cases hx : x=0
@@ -48991,7 +48993,7 @@ theorem logD_continuous (n : ℕ) : Continuous (LogD (n+2)) := by
 theorem logD_zero_value (n : ℕ) : LogD n 0=0 := by simp [LogD]
 
 theorem logD_global_limit (n : ℕ) : Tendsto (LogD (n+2)) (𝓝 0) (𝓝 0) := by
-  simpa only [logD_zero_value] using (logD_continuous n).continuousAt.tendsto
+  simpa [logD_zero_value] using ((logD_continuous n).continuousAt (x:=(0:ℝ))).tendsto
 
 theorem profile_succ (n : ℕ) (x : ℝ) : LogProfile (n+1) x=x*LogProfile n x := by unfold LogProfile; rw [pow_succ]; ring
 
@@ -49034,19 +49036,20 @@ theorem logDD_rewrite (n : ℕ) (x : ℝ) : LogDD (n+3) x=
 
 theorem logDD_continuous (n : ℕ) : Continuous (LogDD (n+3)) := by
   rw [show LogDD (n+3)=(fun x=>(((n:ℝ)+3)*((n:ℝ)+2))*LogProfile (n+1) x+(2*((n:ℝ)+3)-1)*x^(n+1)) from funext (logDD_rewrite n)]
-  exact (continuous_const.mul (profile_continuous n)).add (continuous_const.mul (continuous_id.pow _))
+  exact (continuous_const.mul (profile_continuous n)).add (continuous_const.mul (continuous_id.pow (n+1)))
 
 theorem logDD_zero_value (n : ℕ) : LogDD n 0=0 := by simp [LogDD]
 
 theorem logDD_global_limit (n : ℕ) : Tendsto (LogDD (n+3)) (𝓝 0) (𝓝 0) := by
-  simpa only [logDD_zero_value] using (logDD_continuous n).continuousAt.tendsto
+  simpa [logDD_zero_value] using ((logDD_continuous n).continuousAt (x:=(0:ℝ))).tendsto
 
 theorem logD_derivative_global (n : ℕ) (x : ℝ) : HasDerivAt (LogD (n+3)) (LogDD (n+3) x) x := by
   by_cases hx : x=0
   · subst x
     rw [logDD_zero_value]
     have h := ((profile_derivative_zero n).const_mul ((n:ℝ)+3)).add ((hasDerivAt_id (0:ℝ)).pow (n+2))
-    have h' : HasDerivAt (fun x=>((n:ℝ)+3)*LogProfile (n+2) x+x^(n+2)) 0 0 := by simpa [id_eq] using h
+    have h' : HasDerivAt (fun x=>((n:ℝ)+3)*LogProfile (n+2) x+x^(n+2)) 0 0 := by
+      convert h using 1 <;> simp [id_eq]
     apply h'.congr_of_eventuallyEq
     exact Eventually.of_forall (fun x=>by rw [show n+3=(n+1)+2 by omega,logD_rewrite]; push_cast; ring)
   · exact log_D_derivative _ x hx
@@ -49224,7 +49227,7 @@ theorem ratio_atTop (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (�
   have hδ : 0<R/(|B|+1) := by positivity
   filter_upwards [(tendsto_order.1 he).2 _ hδ] with n hn
   apply (le_div_iff₀ (hp n)).2
-  have h1 := (lt_div_iff₀ (show 0<|B|+1 by positivity)).1 hn
+  have h1 := (lt_div_iff₀ (show 0 < abs B + 1 by positivity)).1 hn
   have h2 : B*e n≤(|B|+1)*e n := mul_le_mul_of_nonneg_right (by linarith [le_abs_self B]) (hp n).le
   linarith
 
@@ -49239,7 +49242,7 @@ theorem symmetric_mass_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e 
 theorem odd_primitive (e x : ℝ) (he : e≠0) : HasDerivAt (fun u=>Real.log (den e u)/2) (oddKernel e x) x := by
   have h := ((Real.hasDerivAt_log (den_nonzero e x he)).comp x (((hasDerivAt_id x).pow 2).add_const (e^2))).div_const 2
   apply h.congr_deriv
-  simp only [Function.comp_def,id_eq,Nat.cast_ofNat,pow_one,mul_one,oddKernel,den]
+  simp only [id_eq,pow_one,mul_one,oddKernel,den]
   field_simp [show x^2+e^2≠0 from den_nonzero e x he] <;> ring
 
 theorem odd_mass (e a b : ℝ) (he : e≠0) :
@@ -49270,8 +49273,9 @@ theorem local_even_mass_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e
 
 theorem local_odd_mass_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (R : ℝ) (hR : 0<R) :
     Tendsto (fun n=>∫ x,oddKernel (e n) x ∂localMeasure R) atTop (𝓝 0) := by
-  apply tendsto_const_nhds.congr'
-  exact Eventually.of_forall (fun n=>by rw [local_integral R hR,symmetric_odd_mass (e n) R (hp n).ne'])
+  have h : Tendsto (fun _ : ℕ => (0:ℝ)) atTop (𝓝 0) := tendsto_const_nhds
+  apply h.congr'
+  exact Eventually.of_forall (fun n=>by symm; rw [local_integral R hR,symmetric_odd_mass (e n) R (hp n).ne'])
 
 theorem transverse_delta (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R)
     (f : ℝ→ℝ) (hf : SmoothR f) :
