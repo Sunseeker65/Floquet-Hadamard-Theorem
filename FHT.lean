@@ -47179,7 +47179,7 @@ theorem radial_box_profile (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hV : SmoothFn V)
       (2*worldSigma t r*G2 (worldSigma t r)+4*G1 (worldSigma t r)) • V t := by
   unfold radialBox
   rw [time_second V G G1 G2 hV hG t r hs,space_second V G G1 G2 hG t r hs,(space_first V G G1 G2 hG t r hs).deriv]
-  have he : (2/r:ℝ)*(G1 (worldSigma t r)*(-r))= -2*G1 (worldSigma t r) := by field_simp [hr] <;> ring
+  have he : (2/r:ℝ)*(G1 (worldSigma t r)*(-r))= -2*G1 (worldSigma t r) := by field_simp [hr]
   rw [smul_smul,he]
   unfold worldSigma
   module
@@ -47235,7 +47235,7 @@ theorem pole_field (M : ℝ→ℝ) (s t r : ℝ) (hs : worldSigma t r≠0) (hr :
     exact deriv_const t (0:Mat)
   have he : 2*worldSigma t r*(2/(worldSigma t r)^3)+4*(-((worldSigma t r)^2)⁻¹)=0 := by field_simp [hs]; ring
   rw [hzero,he]
-  simp [deriv_const,mul_smul_comm]
+  simp [deriv_const]
 
 theorem log_zero_field (M : ℝ→ℝ) (hM : Smooth M) (s t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
     radialP M s (logTerm M s 0) t r=
@@ -47836,7 +47836,10 @@ theorem coeff_zero_mass_all (n : ℕ) : coeff (fun _=>0) n=0 := by
     intro s r
     rw [ih]
     change r • lastD (fun _ : Pair => (0:Mat)) (s,r)+(((n+1:ℕ):ℝ)+1) • (0:Mat)=sourceNext (fun _=>0) n (fun _=>0) (s,r)
-    simp [sourceNext,reducedP,lastD,FHTN17A.D]
+    have hz : lastD (fun _ : Pair => (0:Mat)) = (fun _ => 0) := by
+      funext w
+      simp [lastD,FHTN17A.D]
+    simp only [sourceNext,reducedP,hz,smul_zero,mul_zero,add_zero]
 
 theorem finite_V_zero_mass (N : ℕ) (z : Pair×ℝ) : finiteV (fun _=>0) N z=0 := by
   unfold finiteV
@@ -47893,7 +47896,7 @@ theorem constant_coeff_all (m : ℝ) (n : ℕ) : coeff (fun _=>m) n=fun _=>const
     have h1 : 2*((n:ℝ)+1)≠0 := by positivity
     have h2 : (n:ℝ)+2≠0 := by positivity
     congr 1
-    field_simp [h1,h2] <;> ring
+    field_simp [h1,h2]; ring
 
 theorem constant_coeff_jet_zero (m : ℝ) (n j : ℕ) (s : ℝ) :
     iterD (j+1) (fun r=>coeff (fun _=>m) n (s,r))=0 := by
@@ -47993,14 +47996,14 @@ theorem quad_derivative (a b c u : ℝ) : HasDerivAt (quad a b c) (2*a*u+b) u :=
   have h := ((((hasDerivAt_id u).pow 2).const_mul a).add ((hasDerivAt_id u).const_mul b)).add_const c
   change HasDerivAt (quad a b c) _ u at h
   apply h.congr_deriv
-  norm_num <;> ring
+  norm_num; ring
 
 theorem quad_deriv (a b c : ℝ) : deriv (quad a b c)=fun u=>2*a*u+b := funext (fun u=>(quad_derivative a b c u).deriv)
 
 theorem quad_second (a b c u : ℝ) : jet2 (quad a b c) u=2*a := by
   unfold jet2
   rw [quad_deriv]
-  simpa using (((hasDerivAt_id u).const_mul (2*a)).add_const b).deriv
+  simp
 
 theorem quad_profile_first (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
     HasDerivAt (fun v=>G (quad a b c v)) (G1 (quad a b c u)*(2*a*u+b)) u :=
@@ -48009,7 +48012,7 @@ theorem quad_profile_first (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a 
 theorem quad_profile_second (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
     jet2 (fun v=>G (quad a b c v)) u=G2 (quad a b c u)*(2*a*u+b)^2+G1 (quad a b c u)*(2*a) := by
   rw [comp_second G G1 G2 _ hG (quad_smooth a b c) u h,quad_deriv]
-  rw [show deriv (fun v : ℝ=>2*a*v+b) u=2*a from by simpa using (((hasDerivAt_id u).const_mul (2*a)).add_const b).deriv]
+  rw [show deriv (fun v : ℝ=>2*a*v+b) u=2*a from by simp]
 
 theorem quad_profile_deriv_continuous (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
     DifferentiableAt ℝ (deriv (fun v=>G (quad a b c v))) u := by
@@ -48040,7 +48043,7 @@ theorem quad_vector_second_derivative (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 :
   have h10 : HasDerivAt (fun v=>G1 (quad a b c v)*(2*a*v+b))
       (G2 (quad a b c u)*(2*a*u+b)^2+G1 (quad a b c u)*(2*a)) u := by
     apply (((hG _ h).2.comp u (quad_derivative a b c u)).mul (((hasDerivAt_id u).const_mul (2*a)).add_const b)).congr_deriv
-    simp only [Function.comp_def,id_eq,mul_one,zero_add,add_zero]
+    simp only [Function.comp_def,id_eq,mul_one]
     ring
   have h1 := h10.smul ((hV.differentiable (by simp) u).hasDerivAt)
   have h2 := (quad_profile_first G G1 G2 hG a b c u h).smul (((FHTN27B.smooth_deriv_vector V hV).differentiable (by simp) u).hasDerivAt)
@@ -48098,7 +48101,7 @@ theorem cart_t_quad_apply (t x y z : ℝ) : cartSigma t x y z=quad (1/2:ℝ) 0 (
 
 theorem cart_t_derivative (t x y z : ℝ) : HasDerivAt (fun u=>cartSigma u x y z) (t) t := by
   rw [cart_time_quad x y z]
-  convert quad_derivative (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) t using 1 <;> ring
+  convert quad_derivative (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) t using 1; ring
 
 theorem cart_t_second (t x y z : ℝ) : jet2 (fun u=>cartSigma u x y z) t=1 := by
   rw [cart_time_quad x y z,quad_second]
@@ -48108,7 +48111,7 @@ theorem cart_x_quad_apply (t x y z : ℝ) : cartSigma t x y z=quad (-1/2:ℝ) 0 
 
 theorem cart_x_derivative (t x y z : ℝ) : HasDerivAt (fun u=>cartSigma t u y z) (-x) x := by
   rw [cart_x_quad t y z]
-  convert quad_derivative (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) x using 1 <;> ring
+  convert quad_derivative (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) x using 1; ring
 
 theorem cart_x_second (t x y z : ℝ) : jet2 (fun u=>cartSigma t u y z) x=-1 := by
   rw [cart_x_quad t y z,quad_second]
@@ -48118,7 +48121,7 @@ theorem cart_y_quad_apply (t x y z : ℝ) : cartSigma t x y z=quad (-1/2:ℝ) 0 
 
 theorem cart_y_derivative (t x y z : ℝ) : HasDerivAt (fun u=>cartSigma t x u z) (-y) y := by
   rw [cart_y_quad t x z]
-  convert quad_derivative (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) y using 1 <;> ring
+  convert quad_derivative (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) y using 1; ring
 
 theorem cart_y_second (t x y z : ℝ) : jet2 (fun u=>cartSigma t x u z) y=-1 := by
   rw [cart_y_quad t x z,quad_second]
@@ -48128,7 +48131,7 @@ theorem cart_z_quad_apply (t x y z : ℝ) : cartSigma t x y z=quad (-1/2:ℝ) 0 
 
 theorem cart_z_derivative (t x y z : ℝ) : HasDerivAt (fun u=>cartSigma t x y u) (-z) z := by
   rw [cart_z_quad t x y]
-  convert quad_derivative (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) z using 1 <;> ring
+  convert quad_derivative (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) z using 1; ring
 
 theorem cart_z_second (t x y z : ℝ) : jet2 (fun u=>cartSigma t x y u) z=-1 := by
   rw [cart_z_quad t x y,quad_second]
@@ -48388,7 +48391,7 @@ theorem cart_pole_field (M : ℝ→ℝ) (s t x y z : ℝ) (hs : cartSigma t x y 
     exact deriv_const t (0:Mat)
   have he : 2*cartSigma t x y z*(2/(cartSigma t x y z)^3)+4*(-((cartSigma t x y z)^2)⁻¹)=0 := by field_simp [hs]; ring
   rw [hzero,he]
-  simp [deriv_const,mul_smul_comm]
+  simp [deriv_const]
 
 theorem cart_log_zero_field (M : ℝ→ℝ) (hM : Smooth M) (s t x y z : ℝ) (hs : cartSigma t x y z≠0) :
     cartP M s (cartLog M s 0) t x y z=Real.log (cartSigma t x y z) • reducedP M (coeff M 0) (s,t)-(cartSigma t x y z)⁻¹ • potential M (s,t) := by
