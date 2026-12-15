@@ -48664,7 +48664,7 @@ theorem even_derivative (e x : ℝ) (he : e≠0) : HasDerivAt (evenKernel e) (-(
   have h := (hasDerivAt_const x e).div hd (den_nonzero e x he)
   change HasDerivAt (evenKernel e) _ x at h
   apply h.congr_deriv
-  simp [id_eq, den] <;> ring
+  simp [den]; ring
 
 theorem odd_derivative (e x : ℝ) (he : e≠0) : HasDerivAt (oddKernel e) ((e^2-x^2)/(den e x)^2) x := by
   have h₀ := ((hasDerivAt_id x).pow 2).add_const (e^2)
@@ -48675,13 +48675,13 @@ theorem odd_derivative (e x : ℝ) (he : e≠0) : HasDerivAt (oddKernel e) ((e^2
   have h := (hasDerivAt_id x).div hd (den_nonzero e x he)
   change HasDerivAt (oddKernel e) _ x at h
   apply h.congr_deriv
-  simp [id_eq, den] <;> ring
+  simp [id_eq, den]; ring
 
 theorem cauchy_primitive (e x : ℝ) (he : 0<e) : HasDerivAt (fun u : ℝ=>Real.arctan (u/e)) (evenKernel e x) x := by
   have hd : HasDerivAt (fun u : ℝ=>u/e) (1/e) x := (hasDerivAt_id x).div_const e
   have h := (Real.hasDerivAt_arctan (x/e)).scomp x hd
   have hh : 1+(x/e)^2≠0 := by positivity
-  convert h using 1 <;> simp [Function.comp_def,evenKernel,den] <;> field_simp [he.ne',hh,show x^2+e^2≠0 by exact den_nonzero e x he.ne'] <;> ring
+  convert h using 1 <;> (simp [Function.comp_def,evenKernel,den]; field_simp [he.ne',hh,show x^2+e^2≠0 by exact den_nonzero e x he.ne']; ring)
 
 theorem cauchy_mass (e a b : ℝ) (he : 0<e) :
     (∫ x in a..b, evenKernel e x)=Real.arctan (b/e)-Real.arctan (a/e) :=
@@ -49022,7 +49022,7 @@ theorem profile_derivative_zero (n : ℕ) : HasDerivAt (LogProfile (n+2)) 0 0 :=
     apply ((profile_global_limit n).mono_left nhdsWithin_le_nhds).congr'
     filter_upwards [self_mem_nhdsWithin] with x hx
     have hx' : x≠0 := hx
-    simp [slope, hx',profile_zero_value,smul_eq_mul] <;> field_simp [hx']
+    simp [slope, hx',profile_zero_value,smul_eq_mul]
   apply h.congr_of_eventuallyEq
   exact Eventually.of_forall (fun x => profile_succ (n+1) x)
 
@@ -49263,8 +49263,8 @@ theorem symmetric_mass_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e 
 theorem odd_primitive (e x : ℝ) (he : e≠0) : HasDerivAt (fun u=>Real.log (den e u)/2) (oddKernel e x) x := by
   have h := ((Real.hasDerivAt_log (den_nonzero e x he)).comp x (((hasDerivAt_id x).pow 2).add_const (e^2))).div_const 2
   apply h.congr_deriv
-  simp only [id_eq,pow_one,mul_one,oddKernel,den]
-  field_simp [show x^2+e^2≠0 from den_nonzero e x he] <;> ring
+  simp only [id_eq,mul_one,oddKernel,den]
+  field_simp [show x^2+e^2≠0 from den_nonzero e x he]; ring
 
 theorem odd_mass (e a b : ℝ) (he : e≠0) :
     (∫ x in a..b,oddKernel e x)=Real.log (den e b)/2-Real.log (den e a)/2 :=
