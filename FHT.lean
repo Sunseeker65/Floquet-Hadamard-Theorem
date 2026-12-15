@@ -48681,7 +48681,7 @@ theorem cauchy_primitive (e x : ℝ) (he : 0<e) : HasDerivAt (fun u : ℝ=>Real.
   have hd : HasDerivAt (fun u : ℝ=>u/e) (1/e) x := (hasDerivAt_id x).div_const e
   have h := (Real.hasDerivAt_arctan (x/e)).scomp x hd
   have hh : 1+(x/e)^2≠0 := by positivity
-  convert h using 1 <;> (simp [Function.comp_def,evenKernel,den]; field_simp [he.ne',hh,show x^2+e^2≠0 by exact den_nonzero e x he.ne']; ring)
+  convert h using 1 <;> simp [Function.comp_def,evenKernel,den] <;> (field_simp [he.ne',hh,show x^2+e^2≠0 by exact den_nonzero e x he.ne']; ring)
 
 theorem cauchy_mass (e a b : ℝ) (he : 0<e) :
     (∫ x in a..b, evenKernel e x)=Real.arctan (b/e)-Real.arctan (a/e) :=
