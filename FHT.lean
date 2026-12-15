@@ -46317,7 +46317,7 @@ theorem calibrated_ward (M rho S r s : ℝ → ℝ) (hrho : Differentiable ℝ r
 end FHTN25J
 
 
--- FHT-CACHE-BOUNDARY: active research follows
+-- Previous N25 cache boundary (retired after green N26).
 
 noncomputable section
 
@@ -46722,3 +46722,1765 @@ theorem same_source_constant_difference (M R Q S : ℝ → ℝ)
 #print axioms FHTN26D.shift_balance
 #print axioms FHTN26D.same_source_constant_difference
 end FHTN26D
+
+
+-- FHT-CACHE-BOUNDARY: active research follows
+noncomputable section
+set_option maxHeartbeats 12000000
+set_option Elab.async false
+set_option maxErrors 10000
+set_option maxRecDepth 4096
+set_option synthInstance.maxHeartbeats 600000
+set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
+
+/-! N27: off-cone analytic realization of the finite Hadamard hierarchy.
+Scalar profile calculus adapted from QAR A25. Matrix coefficients and
+left potential are the actual FHT N26 objects. A punctured function is not
+an i0 distribution; this package does not assert their identification. -/
+namespace FHTN27A
+open Filter Topology FHTLSeries
+open scoped Topology BigOperators
+abbrev SmoothR := FHTLSeries.Smooth
+def jet2 {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (f : ℝ → E) (t : ℝ) : E := deriv (deriv f) t
+
+
+def worldSigma (t r : ℝ) : ℝ := (t^2-r^2)/2
+
+theorem sigma_time (t r : ℝ) : HasDerivAt (fun u=>worldSigma u r) t t := by
+  apply ((((hasDerivAt_id t).pow 2).sub_const (r^2)).div_const 2).congr_deriv
+  norm_num
+
+theorem sigma_space (t r : ℝ) : HasDerivAt (worldSigma t) (-r) r := by
+  apply (((hasDerivAt_const r (t^2)).sub ((hasDerivAt_id r).pow 2)).div_const 2).congr_deriv
+  norm_num; ring
+
+theorem sigma_time_deriv (r : ℝ) : deriv (fun u=>worldSigma u r)=id :=
+  funext (fun t=>(sigma_time t r).deriv)
+
+theorem sigma_space_deriv (t : ℝ) : deriv (worldSigma t)=fun r=> -r :=
+  funext (fun r=>(sigma_space t r).deriv)
+
+theorem sigma_time_second (t r : ℝ) : jet2 (fun u=>worldSigma u r) t=1 := by
+  unfold jet2
+  rw [sigma_time_deriv]
+  exact (hasDerivAt_id t).deriv
+
+theorem sigma_space_second (t r : ℝ) : jet2 (worldSigma t) r= -1 := by
+  unfold jet2
+  rw [sigma_space_deriv]
+  exact (hasDerivAt_id r).neg.deriv
+
+theorem sigma_eikonal (t r : ℝ) : t^2-(-r)^2=2*worldSigma t r := by unfold worldSigma; ring
+
+def RadialKG (q : ℝ→ℝ) (s : ℝ) (F : ℝ→ℝ→ℝ) (t r : ℝ) : ℝ :=
+  jet2 (fun u=>F u r) t-jet2 (F t) r-2*deriv (F t) r/r+q (s+t)*F t r
+
+theorem sigma_box (t r : ℝ) (hr : r≠0) : RadialKG (fun _=>0) 0 worldSigma t r=4 := by
+  unfold RadialKG
+  rw [sigma_time_second,sigma_space_second,(sigma_space t r).deriv]
+  field_simp [hr]; ring
+
+theorem sigma_swap (t r : ℝ) : worldSigma (-t) r=worldSigma t r := by simp [worldSigma]
+
+theorem sigma_cone (t r : ℝ) : worldSigma t r=0↔t^2=r^2 := by unfold worldSigma; constructor <;> intro h <;> linarith
+
+-- A local calculus certificate for G and G' on the punctured real line.
+def PuncturedJet (G G1 G2 : ℝ→ℝ) : Prop :=
+  ∀ z : ℝ,z≠0→HasDerivAt G (G1 z) z ∧ HasDerivAt G1 (G2 z) z
+
+theorem local_jet_product (G G1 G2 H H1 H2 : ℝ→ℝ)
+    (hG : PuncturedJet G G1 G2) (hH : PuncturedJet H H1 H2) :
+    PuncturedJet (fun z=>G z*H z) (fun z=>G1 z*H z+G z*H1 z)
+      (fun z=>G2 z*H z+2*G1 z*H1 z+G z*H2 z) := by
+  intro z hz
+  obtain ⟨g,g'⟩ := hG z hz
+  obtain ⟨h,h'⟩ := hH z hz
+  refine ⟨g.mul h,?_⟩
+  apply ((g'.mul h).add (g.mul h')).congr_deriv
+  ring
+
+theorem local_jet_add (G G1 G2 H H1 H2 : ℝ→ℝ)
+    (hG : PuncturedJet G G1 G2) (hH : PuncturedJet H H1 H2) :
+    PuncturedJet (fun z=>G z+H z) (fun z=>G1 z+H1 z) (fun z=>G2 z+H2 z) := by
+  intro z hz
+  exact ⟨(hG z hz).1.add (hH z hz).1,(hG z hz).2.add (hH z hz).2⟩
+
+theorem local_jet_const (c : ℝ) : PuncturedJet (fun _=>c) (fun _=>0) (fun _=>0) := by
+  intro z _; exact ⟨hasDerivAt_const z c,hasDerivAt_const z 0⟩
+
+theorem local_jet_id : PuncturedJet id (fun _=>1) (fun _=>0) := by
+  intro z _; exact ⟨hasDerivAt_id z,hasDerivAt_const z 1⟩
+
+theorem local_jet_inv : PuncturedJet (fun z=>z⁻¹) (fun z=> -(z^2)⁻¹) (fun z=>2/(z^3)) := by
+  intro z hz
+  have hi := (hasDerivAt_id z).inv hz
+  constructor
+  · apply hi.congr_deriv
+    simp only [id_eq, div_eq_mul_inv, neg_mul, one_mul]
+  · have h := (((hasDerivAt_id z).pow 2).inv (pow_ne_zero 2 hz)).neg
+    apply h.congr_deriv
+    simp only [id_eq, Pi.pow_apply]
+    field_simp [hz]; ring
+
+theorem local_jet_log : PuncturedJet Real.log (fun z=>z⁻¹) (fun z=> -(z^2)⁻¹) := by
+  intro z hz
+  exact ⟨Real.hasDerivAt_log hz,(local_jet_inv z hz).1⟩
+
+theorem local_jet_power (n : ℕ) : PuncturedJet (fun z=>z^(n+2))
+    (fun z=>((n:ℝ)+2)*z^(n+1)) (fun z=>((n:ℝ)+2)*((n:ℝ)+1)*z^n) := by
+  intro z _
+  constructor
+  · have h := (hasDerivAt_id z).pow (n+2)
+    have he : n+2-1=n+1 := by omega
+    change HasDerivAt (fun u : ℝ => u^(n+2)) _ z at h
+    apply h.congr_deriv
+    simp only [Nat.cast_add,Nat.cast_ofNat,he,mul_one,id_eq]
+  · have h := ((hasDerivAt_id z).pow (n+1)).const_mul ((n:ℝ)+2)
+    change HasDerivAt (fun u : ℝ => ((n:ℝ)+2)*u^(n+1)) _ z at h
+    apply h.congr_deriv
+    simp only [Nat.cast_add,Nat.cast_one,Nat.add_sub_cancel,mul_one,id_eq,mul_assoc]
+
+-- Local composition: the derivative identity is used on an open
+-- neighbourhood of a point off the cone, not at its singular boundary.
+theorem comp_second (G G1 G2 f : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (hf : SmoothR f) (x : ℝ) (hx : f x≠0) :
+    jet2 (fun t=>G (f t)) x=G2 (f x)*(deriv f x)^2+G1 (f x)*deriv (deriv f) x := by
+  have hne : ∀ᶠ t in 𝓝 x,f t≠0 := (isOpen_ne_fun hf.continuous continuous_const).mem_nhds hx
+  have h' : deriv (fun t=>G (f t)) =ᶠ[𝓝 x] (fun t=>G1 (f t)*deriv f t) := by
+    filter_upwards [hne] with t ht
+    exact ((hG (f t) ht).1.comp t (hf.differentiable (by simp) t).hasDerivAt).deriv
+  have h1 := (hG (f x) hx).2.comp x (hf.differentiable (by simp) x).hasDerivAt
+  have h2 := ((FHTLSeries.smooth_deriv hf).differentiable (by simp) x).hasDerivAt
+  have h := (h1.mul h2).congr_of_eventuallyEq h'
+  unfold jet2
+  rw [h.deriv]
+  simp only [Function.comp_apply]
+  ring
+
+theorem sigma_time_smooth (r : ℝ) : SmoothR (fun t=>worldSigma t r) := by
+  unfold worldSigma
+  exact ((contDiff_id.pow 2).sub contDiff_const).div_const 2
+
+theorem sigma_space_smooth (t : ℝ) : SmoothR (worldSigma t) := by
+  unfold worldSigma
+  exact (contDiff_const.sub (contDiff_id.pow 2)).div_const 2
+
+theorem composite_time (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    HasDerivAt (fun u=>G (worldSigma u r)) (G1 (worldSigma t r)*t) t :=
+  (hG _ hs).1.comp t (sigma_time t r)
+
+theorem composite_space (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    HasDerivAt (fun u=>G (worldSigma t u)) (G1 (worldSigma t r)*(-r)) r :=
+  (hG _ hs).1.comp r (sigma_space t r)
+
+theorem composite_time_second (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    jet2 (fun u=>G (worldSigma u r)) t=G2 (worldSigma t r)*t^2+G1 (worldSigma t r) := by
+  rw [comp_second G G1 G2 _ hG (sigma_time_smooth r) t hs,
+    (sigma_time t r).deriv,sigma_time_deriv,(hasDerivAt_id t).deriv,mul_one]
+
+theorem composite_space_second (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    jet2 (fun u=>G (worldSigma t u)) r=G2 (worldSigma t r)*r^2-G1 (worldSigma t r) := by
+  rw [comp_second G G1 G2 _ hG (sigma_space_smooth t) r hs,
+    (sigma_space t r).deriv,sigma_space_deriv,(show deriv (fun u : ℝ=> -u) r = -1 from (hasDerivAt_id r).neg.deriv)]
+  ring
+
+theorem composite_box (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    RadialKG (fun _=>0) 0 (fun t r=>G (worldSigma t r)) t r=
+      2*worldSigma t r*G2 (worldSigma t r)+4*G1 (worldSigma t r) := by
+  unfold RadialKG
+  rw [composite_time_second G G1 G2 hG t r hs,composite_space_second G G1 G2 hG t r hs,
+    (composite_space G G1 G2 hG t r hs).deriv]
+  unfold worldSigma
+  field_simp [hr]; ring
+
+theorem pole_box (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    RadialKG (fun _=>0) 0 (fun t r=>(worldSigma t r)⁻¹) t r=0 := by
+  rw [composite_box _ _ _ local_jet_inv t r hs hr]
+  field_simp [hs]; ring
+
+theorem log_box (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    RadialKG (fun _=>0) 0 (fun t r=>Real.log (worldSigma t r)) t r=2/(worldSigma t r) := by
+  rw [composite_box _ _ _ local_jet_log t r hs hr]
+  field_simp [hs]; ring
+
+
+def LogProfile (m : ℕ) (z : ℝ) : ℝ := z^m*Real.log z
+
+def LogD (m : ℕ) (z : ℝ) : ℝ := z^m*((m:ℝ)*Real.log z+1)/z
+
+def LogDD (m : ℕ) (z : ℝ) : ℝ := z^m*((m:ℝ)*((m:ℝ)-1)*Real.log z+2*(m:ℝ)-1)/z^2
+
+theorem pow_div_derivative (m : ℕ) (z : ℝ) (hz : z≠0) :
+    HasDerivAt (fun u=>u^m) ((m:ℝ)*z^m/z) z := by
+  apply ((hasDerivAt_id z).pow m).congr_deriv
+  cases m with
+  | zero => simp
+  | succ m =>
+    simp only [Nat.cast_succ,Nat.add_sub_cancel,mul_one,pow_succ,id_eq]
+    field_simp [hz]
+
+theorem log_profile_derivative (m : ℕ) (z : ℝ) (hz : z≠0) :
+    HasDerivAt (LogProfile m) (LogD m z) z := by
+  apply ((pow_div_derivative m z hz).mul (Real.hasDerivAt_log hz)).congr_deriv
+  unfold LogD
+  field_simp [hz]
+
+theorem log_D_derivative (m : ℕ) (z : ℝ) (hz : z≠0) :
+    HasDerivAt (LogD m) (LogDD m z) z := by
+  have h1 := ((Real.hasDerivAt_log hz).const_mul (m:ℝ)).add_const 1
+  apply (((pow_div_derivative m z hz).mul h1).div (hasDerivAt_id z) hz).congr_deriv
+  unfold LogDD
+  simp only [Pi.mul_apply,id_eq]
+  field_simp [hz]; ring
+
+theorem log_profile_jet (m : ℕ) : PuncturedJet (LogProfile m) (LogD m) (LogDD m) :=
+  fun z hz=>⟨log_profile_derivative m z hz,log_D_derivative m z hz⟩
+
+theorem log_profile_zero (z : ℝ) : LogProfile 0 z=Real.log z := by simp [LogProfile]
+
+theorem log_D_zero (z : ℝ) : LogD 0 z=z⁻¹ := by simp [LogD,one_div]
+
+theorem log_DD_zero (z : ℝ) : LogDD 0 z= -(z^2)⁻¹ := by simp [LogDD,one_div,neg_div]
+
+theorem log_D_succ (n : ℕ) (z : ℝ) (hz : z≠0) :
+    LogD (n+1) z=z^n*(((n:ℝ)+1)*Real.log z+1) := by
+  unfold LogD
+  rw [Nat.cast_add,Nat.cast_one,pow_succ]
+  field_simp [hz]
+
+theorem log_box_succ (n : ℕ) (z : ℝ) (hz : z≠0) :
+    2*z*LogDD (n+1) z+4*LogD (n+1) z=
+      2*((n:ℝ)+1)*((n:ℝ)+2)*z^n*Real.log z+2*(2*((n:ℝ)+1)+1)*z^n := by
+  rw [log_D_succ n z hz]
+  unfold LogDD
+  rw [pow_succ,Nat.cast_add,Nat.cast_one]
+  field_simp [hz]; ring
+
+
+theorem log_profile_abs (m : ℕ) (z : ℝ) : LogProfile m z=z^m*Real.log |z| := by
+  rw [Real.log_abs]; rfl
+
+theorem sigma_space_reflect (t r : ℝ) : worldSigma t (-r)=worldSigma t r := by simp [worldSigma]
+
+theorem sigma_scaling (a t r : ℝ) : worldSigma (a*t) (a*r)=a^2*worldSigma t r := by unfold worldSigma; ring
+
+theorem sigma_nonzero_scale (a t r : ℝ) (ha : a≠0) (hs : worldSigma t r≠0) : worldSigma (a*t) (a*r)≠0 := by
+  rw [sigma_scaling]; exact mul_ne_zero (pow_ne_zero 2 ha) hs
+
+theorem sigma_timelike (t r : ℝ) : 0<worldSigma t r ↔ r^2<t^2 := by unfold worldSigma; constructor <;> intro h <;> linarith
+
+theorem sigma_spacelike (t r : ℝ) : worldSigma t r<0 ↔ t^2<r^2 := by unfold worldSigma; constructor <;> intro h <;> linarith
+
+-- Finite-order logarithmic profiles are differentiated as functions, not as formal symbols.
+theorem log_profile_deriv_eq (m : ℕ) (z : ℝ) (hz : z≠0) : deriv (LogProfile m) z=LogD m z :=
+  (log_profile_derivative m z hz).deriv
+
+theorem log_profile_second_eq (m : ℕ) (z : ℝ) (hz : z≠0) : jet2 (LogProfile m) z=LogDD m z := by
+  have he : deriv (LogProfile m) =ᶠ[𝓝 z] LogD m := by
+    filter_upwards [isOpen_ne.mem_nhds hz] with u hu
+    exact log_profile_deriv_eq m u hu
+  exact ((log_D_derivative m z hz).congr_of_eventuallyEq he).deriv
+
+theorem log_profile_continuous_at (m : ℕ) (z : ℝ) (hz : z≠0) : ContinuousAt (LogProfile m) z :=
+  (log_profile_derivative m z hz).continuousAt
+
+theorem log_D_continuous_at (m : ℕ) (z : ℝ) (hz : z≠0) : ContinuousAt (LogD m) z :=
+  (log_D_derivative m z hz).continuousAt
+
+theorem log_profile_differentiable_at (m : ℕ) (z : ℝ) (hz : z≠0) : DifferentiableAt ℝ (LogProfile m) z :=
+  (log_profile_derivative m z hz).differentiableAt
+
+theorem log_D_differentiable_at (m : ℕ) (z : ℝ) (hz : z≠0) : DifferentiableAt ℝ (LogD m) z :=
+  (log_D_derivative m z hz).differentiableAt
+
+
+theorem time_product_second (V G G1 G2 : ℝ→ℝ) (hV : SmoothR V) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    jet2 (fun u=>V u*G (worldSigma u r)) t=
+      deriv (deriv V) t*G (worldSigma t r)+2*deriv V t*G1 (worldSigma t r)*t+
+        V t*(G2 (worldSigma t r)*t^2+G1 (worldSigma t r)) := by
+  have hsmooth := sigma_time_smooth r
+  have hne : ∀ᶠ u in 𝓝 t,worldSigma u r≠0 := by
+    exact (isOpen_ne_fun hsmooth.continuous continuous_const).mem_nhds hs
+  have h' : deriv (fun u=>V u*G (worldSigma u r)) =ᶠ[𝓝 t]
+      (fun u=>deriv V u*G (worldSigma u r)+V u*(G1 (worldSigma u r)*u)) := by
+    filter_upwards [hne] with u hu
+    exact (((hV.differentiable (by simp) u).hasDerivAt).mul (composite_time G G1 G2 hG u r hu)).deriv
+  have h1 := ((FHTLSeries.smooth_deriv hV).differentiable (by simp) t).hasDerivAt.mul (composite_time G G1 G2 hG t r hs)
+  have h2 := (hV.differentiable (by simp) t).hasDerivAt.mul
+    (((hG _ hs).2.comp t (sigma_time t r)).mul (hasDerivAt_id t))
+  have h := (h1.add h2).congr_of_eventuallyEq h'
+  unfold jet2
+  rw [h.deriv]
+  simp only [Function.comp_apply, id_eq, Pi.mul_apply]
+  ring
+
+theorem space_product_first (V G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    deriv (fun u=>V t*G (worldSigma t u)) r=V t*(G1 (worldSigma t r)*(-r)) :=
+  ((composite_space G G1 G2 hG t r hs).const_mul (V t)).deriv
+
+theorem space_product_second (V G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    jet2 (fun u=>V t*G (worldSigma t u)) r=V t*(G2 (worldSigma t r)*r^2-G1 (worldSigma t r)) := by
+  have hne : ∀ᶠ u in 𝓝 r,worldSigma t u≠0 := (isOpen_ne_fun (sigma_space_smooth t).continuous continuous_const).mem_nhds hs
+  have h' : deriv (fun u=>V t*G (worldSigma t u)) =ᶠ[𝓝 r]
+      (fun u=>V t*(G1 (worldSigma t u)*(-u))) := by
+    filter_upwards [hne] with u hu
+    exact space_product_first V G G1 G2 hG t u hu
+  have h := ((((hG _ hs).2.comp r (sigma_space t r)).mul (hasDerivAt_id r).neg).const_mul (V t)).congr_of_eventuallyEq h'
+  unfold jet2
+  rw [h.deriv]
+  simp only [Function.comp_apply, id_eq, Pi.neg_apply]
+  ring
+
+
+end FHTN27A
+
+
+namespace FHTN27B
+open Filter Topology FHTN17A FHTN27A FHTN26A
+open scoped Topology BigOperators
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+-- A scalar jet multiplied into an arbitrary real normed vector space.
+theorem smooth_deriv_vector (V : ℝ → E) (hV : SmoothFn V) : SmoothFn (deriv V) :=
+  (contDiff_infty_iff_deriv.mp hV).2
+
+theorem time_first (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hV : SmoothFn V) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    HasDerivAt (fun u => G (worldSigma u r) • V u)
+      ((G1 (worldSigma t r)*t) • V t+G (worldSigma t r) • deriv V t) t :=
+  (composite_time G G1 G2 hG t r hs).smul ((hV.differentiable (by simp) t).hasDerivAt)
+
+theorem time_second (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hV : SmoothFn V) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    jet2 (fun u => G (worldSigma u r) • V u) t=
+      G (worldSigma t r) • jet2 V t+(2*G1 (worldSigma t r)*t) • deriv V t+
+      (G2 (worldSigma t r)*t^2+G1 (worldSigma t r)) • V t := by
+  have hne : ∀ᶠ u in 𝓝 t, worldSigma u r≠0 :=
+    (isOpen_ne_fun (sigma_time_smooth r).continuous continuous_const).mem_nhds hs
+  have he : deriv (fun u=>G (worldSigma u r) • V u) =ᶠ[𝓝 t]
+      (fun u=>(G1 (worldSigma u r)*u) • V u+G (worldSigma u r) • deriv V u) := by
+    filter_upwards [hne] with u hu
+    exact (time_first V G G1 G2 hV hG u r hu).deriv
+  have ha := (((hG _ hs).2.comp t (sigma_time t r)).mul (hasDerivAt_id t)).smul ((hV.differentiable (by simp) t).hasDerivAt)
+  have hb := (composite_time G G1 G2 hG t r hs).smul (((smooth_deriv_vector V hV).differentiable (by simp) t).hasDerivAt)
+  have h := (ha.add hb).congr_of_eventuallyEq he
+  unfold jet2
+  rw [h.deriv]
+  simp only [Function.comp_apply,id_eq, mul_one]
+  module
+
+theorem space_first (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    HasDerivAt (fun u => G (worldSigma t u) • V t) ((G1 (worldSigma t r)*(-r)) • V t) r :=
+  (composite_space G G1 G2 hG t r hs).smul_const (V t)
+
+theorem space_second (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) :
+    jet2 (fun u => G (worldSigma t u) • V t) r=(G2 (worldSigma t r)*r^2-G1 (worldSigma t r)) • V t := by
+  have hne : ∀ᶠ u in 𝓝 r, worldSigma t u≠0 :=
+    (isOpen_ne_fun (sigma_space_smooth t).continuous continuous_const).mem_nhds hs
+  have he : deriv (fun u=>G (worldSigma t u) • V t) =ᶠ[𝓝 r]
+      (fun u=>(G1 (worldSigma t u)*(-u)) • V t) := by
+    filter_upwards [hne] with u hu
+    exact (space_first V G G1 G2 hG t u hu).deriv
+  have h := ((((hG _ hs).2.comp r (sigma_space t r)).mul (hasDerivAt_id r).neg).smul_const (V t)).congr_of_eventuallyEq he
+  unfold jet2
+  rw [h.deriv]
+  simp only [Function.comp_apply,id_eq, Pi.neg_apply]
+  congr 1
+  ring
+
+def OffConeC2 (F : ℝ→ℝ→E) : Prop :=
+  ∀ t r : ℝ, worldSigma t r≠0→
+    DifferentiableAt ℝ (fun u=>F u r) t ∧ DifferentiableAt ℝ (deriv (fun u=>F u r)) t ∧
+    DifferentiableAt ℝ (F t) r ∧ DifferentiableAt ℝ (deriv (F t)) r
+
+theorem profile_C2 (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hV : SmoothFn V) (hG : PuncturedJet G G1 G2) :
+    OffConeC2 (fun t r=>G (worldSigma t r) • V t) := by
+  intro t r hs
+  have ht : ∀ᶠ u in 𝓝 t, worldSigma u r≠0 := (isOpen_ne_fun (sigma_time_smooth r).continuous continuous_const).mem_nhds hs
+  have hr : ∀ᶠ u in 𝓝 r, worldSigma t u≠0 := (isOpen_ne_fun (sigma_space_smooth t).continuous continuous_const).mem_nhds hs
+  refine ⟨(time_first V G G1 G2 hV hG t r hs).differentiableAt,?_,(space_first V G G1 G2 hG t r hs).differentiableAt,?_⟩
+  · have he : deriv (fun u=>G (worldSigma u r) • V u) =ᶠ[𝓝 t]
+        (fun u=>(G1 (worldSigma u r)*u) • V u+G (worldSigma u r) • deriv V u) := by
+      filter_upwards [ht] with u hu
+      exact (time_first V G G1 G2 hV hG u r hu).deriv
+    have ha := (((hG _ hs).2.comp t (sigma_time t r)).mul (hasDerivAt_id t)).smul ((hV.differentiable (by simp) t).hasDerivAt)
+    have hb := (composite_time G G1 G2 hG t r hs).smul (((smooth_deriv_vector V hV).differentiable (by simp) t).hasDerivAt)
+    exact ((ha.add hb).congr_of_eventuallyEq he).differentiableAt
+  · have he : deriv (fun u=>G (worldSigma t u) • V t) =ᶠ[𝓝 r]
+        (fun u=>(G1 (worldSigma t u)*(-u)) • V t) := by
+      filter_upwards [hr] with u hu
+      exact (space_first V G G1 G2 hG t u hu).deriv
+    exact (((((hG _ hs).2.comp r (sigma_space t r)).mul (hasDerivAt_id r).neg).smul_const (V t)).congr_of_eventuallyEq he).differentiableAt
+
+theorem offcone_add_C2 (F G : ℝ→ℝ→E) (hF : OffConeC2 F) (hG : OffConeC2 G) :
+    OffConeC2 (fun t r=>F t r+G t r) := by
+  intro t r hs
+  obtain ⟨hFt,hFtt,hFr,hFrr⟩ := hF t r hs
+  obtain ⟨hGt,hGtt,hGr,hGrr⟩ := hG t r hs
+  have ht : ∀ᶠ u in 𝓝 t,worldSigma u r≠0 := (isOpen_ne_fun (sigma_time_smooth r).continuous continuous_const).mem_nhds hs
+  have hr : ∀ᶠ u in 𝓝 r,worldSigma t u≠0 := (isOpen_ne_fun (sigma_space_smooth t).continuous continuous_const).mem_nhds hs
+  refine ⟨hFt.add hGt,?_,hFr.add hGr,?_⟩
+  · have he : deriv (fun u=>F u r+G u r) =ᶠ[𝓝 t] (fun u=>deriv (fun v=>F v r) u+deriv (fun v=>G v r) u) := by
+      filter_upwards [ht] with u hu
+      exact deriv_add (hF u r hu).1 (hG u r hu).1
+    exact ((hFtt.hasDerivAt.add hGtt.hasDerivAt).congr_of_eventuallyEq he).differentiableAt
+  · have he : deriv (fun u=>F t u+G t u) =ᶠ[𝓝 r] (fun u=>deriv (F t) u+deriv (G t) u) := by
+      filter_upwards [hr] with u hu
+      exact deriv_add (hF t u hu).2.2.1 (hG t u hu).2.2.1
+    exact ((hFrr.hasDerivAt.add hGrr.hasDerivAt).congr_of_eventuallyEq he).differentiableAt
+
+theorem time_second_add (F G : ℝ→ℝ→E) (hF : OffConeC2 F) (hG : OffConeC2 G)
+    (t r : ℝ) (hs : worldSigma t r≠0) : jet2 (fun u=>F u r+G u r) t=jet2 (fun u=>F u r) t+jet2 (fun u=>G u r) t := by
+  have ht : ∀ᶠ u in 𝓝 t,worldSigma u r≠0 := (isOpen_ne_fun (sigma_time_smooth r).continuous continuous_const).mem_nhds hs
+  have he : deriv (fun u=>F u r+G u r) =ᶠ[𝓝 t] (fun u=>deriv (fun v=>F v r) u+deriv (fun v=>G v r) u) := by
+    filter_upwards [ht] with u hu
+    exact deriv_add (hF u r hu).1 (hG u r hu).1
+  exact (((hF t r hs).2.1.hasDerivAt.add (hG t r hs).2.1.hasDerivAt).congr_of_eventuallyEq he).deriv
+
+theorem space_second_add (F G : ℝ→ℝ→E) (hF : OffConeC2 F) (hG : OffConeC2 G)
+    (t r : ℝ) (hs : worldSigma t r≠0) : jet2 (fun u=>F t u+G t u) r=jet2 (F t) r+jet2 (G t) r := by
+  have hr : ∀ᶠ u in 𝓝 r,worldSigma t u≠0 := (isOpen_ne_fun (sigma_space_smooth t).continuous continuous_const).mem_nhds hs
+  have he : deriv (fun u=>F t u+G t u) =ᶠ[𝓝 r] (fun u=>deriv (F t) u+deriv (G t) u) := by
+    filter_upwards [hr] with u hu
+    exact deriv_add (hF t u hu).2.2.1 (hG t u hu).2.2.1
+  exact (((hF t r hs).2.2.2.hasDerivAt.add (hG t r hs).2.2.2.hasDerivAt).congr_of_eventuallyEq he).deriv
+
+def radialBox (F : ℝ→ℝ→E) (t r : ℝ) : E :=
+  jet2 (fun u=>F u r) t-jet2 (F t) r-(2/r:ℝ) • deriv (F t) r
+
+theorem radial_box_add (F G : ℝ→ℝ→E) (hF : OffConeC2 F) (hG : OffConeC2 G) (t r : ℝ) (hs : worldSigma t r≠0) :
+    radialBox (fun t r=>F t r+G t r) t r=radialBox F t r+radialBox G t r := by
+  unfold radialBox
+  rw [time_second_add F G hF hG t r hs,space_second_add F G hF hG t r hs,
+    deriv_add (hF t r hs).2.2.1 (hG t r hs).2.2.1,smul_add]
+  abel
+
+theorem radial_box_profile (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hV : SmoothFn V) (hG : PuncturedJet G G1 G2)
+    (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialBox (fun t r=>G (worldSigma t r) • V t) t r=
+      G (worldSigma t r) • jet2 V t+(2*G1 (worldSigma t r)*t) • deriv V t+
+      (2*worldSigma t r*G2 (worldSigma t r)+4*G1 (worldSigma t r)) • V t := by
+  unfold radialBox
+  rw [time_second V G G1 G2 hV hG t r hs,space_second V G G1 G2 hG t r hs,(space_first V G G1 G2 hG t r hs).deriv]
+  have he : (2/r:ℝ)*(G1 (worldSigma t r)*(-r))= -2*G1 (worldSigma t r) := by field_simp [hr]; ring
+  rw [smul_smul,he]
+  unfold worldSigma
+  module
+end FHTN27B
+
+
+namespace FHTN27C
+open FHTN17A FHTN26A FHTN26B FHTN26C FHTN27A FHTN27B
+abbrev Smooth := FHTLSeries.Smooth
+open scoped Matrix.Norms.L2Operator BigOperators
+local notation "Mat" => FHTN7.Matrix4
+
+def radialP (M : ℝ→ℝ) (s : ℝ) (F : ℝ→ℝ→Mat) (t r : ℝ) : Mat :=
+  radialBox F t r+potential M (s,t)*F t r
+
+theorem field_add (M : ℝ→ℝ) (s : ℝ) (F G : ℝ→ℝ→Mat) (hF : OffConeC2 F) (hG : OffConeC2 G) (t r : ℝ) (hs : worldSigma t r≠0) :
+    radialP M s (fun t r=>F t r+G t r) t r=radialP M s F t r+radialP M s G t r := by
+  unfold radialP
+  rw [radial_box_add F G hF hG t r hs,mul_add]
+  abel
+
+theorem coeff_field (M : ℝ→ℝ) (hM : Smooth M) (n : ℕ) (s t : ℝ) :
+    jet2 (fun u=>coeff M n (s,u)) t+potential M (s,t)*coeff M n (s,t)=reducedP M (coeff M n) (s,t) := by
+  unfold jet2 reducedP
+  rw [slice_second _ (coeff_smooth M hM n)]
+
+theorem field_profile (M : ℝ→ℝ) (hM : Smooth M) (n : ℕ) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (s t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialP M s (fun t r=>G (worldSigma t r) • coeff M n (s,t)) t r=
+      G (worldSigma t r) • reducedP M (coeff M n) (s,t)+(2*G1 (worldSigma t r)*t) • lastD (coeff M n) (s,t)+
+      (2*worldSigma t r*G2 (worldSigma t r)+4*G1 (worldSigma t r)) • coeff M n (s,t) := by
+  unfold radialP
+  rw [radial_box_profile _ G G1 G2 (coeff_slice_smooth M hM n s) hG t r hs hr,
+    slice_deriv _ (coeff_smooth M hM n),mul_smul_comm,← coeff_field M hM n s t,smul_add]
+  abel
+
+def pole (t r : ℝ) : Mat := (worldSigma t r)⁻¹ • (1:Mat)
+def logTerm (M : ℝ→ℝ) (s : ℝ) (n : ℕ) (t r : ℝ) : Mat := LogProfile n (worldSigma t r) • coeff M n (s,t)
+
+theorem pole_C2 : OffConeC2 pole :=
+  profile_C2 (fun _=> (1:Mat)) _ _ _ contDiff_const local_jet_inv
+
+theorem log_term_C2 (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (n : ℕ) : OffConeC2 (logTerm M s n) :=
+  profile_C2 _ _ _ _ (coeff_slice_smooth M hM n s) (log_profile_jet n)
+
+theorem pole_field (M : ℝ→ℝ) (s t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialP M s pole t r=(worldSigma t r)⁻¹ • potential M (s,t) := by
+  unfold radialP pole
+  rw [radial_box_profile (fun _ : ℝ => (1:Mat)) _ _ _ contDiff_const local_jet_inv t r hs hr]
+  simp only [jet2,deriv_const,smul_zero,zero_add,mul_smul_comm,mul_one]
+  have he : 2*worldSigma t r*(2/(worldSigma t r)^3)+4*(-((worldSigma t r)^2)⁻¹)=0 := by field_simp [hs]; ring
+  rw [he,zero_smul,zero_add]
+
+theorem log_zero_field (M : ℝ→ℝ) (hM : Smooth M) (s t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialP M s (logTerm M s 0) t r=
+      Real.log (worldSigma t r) • reducedP M (coeff M 0) (s,t)-(worldSigma t r)⁻¹ • potential M (s,t) := by
+  unfold logTerm
+  rw [field_profile M hM 0 _ _ _ (log_profile_jet 0) s t r hs hr,log_profile_zero,log_D_zero,log_DD_zero]
+  have he : 2*worldSigma t r*(-((worldSigma t r)^2)⁻¹)+4*(worldSigma t r)⁻¹=2*(worldSigma t r)⁻¹ := by field_simp [hs]; ring
+  rw [he]
+  have hc := pole_cancel M hM s t
+  have hneg : (2:ℝ) • (t • lastD (coeff M 0) (s,t)+(1:ℝ) • coeff M 0 (s,t))= -potential M (s,t) := by
+    calc
+      _ = (potential M (s,t)+(2:ℝ) • (t • lastD (coeff M 0) (s,t)+(1:ℝ) • coeff M 0 (s,t)))-potential M (s,t) := by abel
+      _ = _ := by rw [hc]; simp
+  rw [show potential M (s,t)= -((2:ℝ) • (t • lastD (coeff M 0) (s,t)+(1:ℝ) • coeff M 0 (s,t))) by rw [hneg,neg_neg]]
+  module
+
+theorem log_succ_field (M : ℝ→ℝ) (hM : Smooth M) (s t r : ℝ) (n : ℕ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialP M s (logTerm M s (n+1)) t r=
+      (Real.log (worldSigma t r)*(worldSigma t r)^(n+1)) • reducedP M (coeff M (n+1)) (s,t)-
+      (Real.log (worldSigma t r)*(worldSigma t r)^n) • reducedP M (coeff M n) (s,t)+
+      (2*(worldSigma t r)^n:ℝ) • (t • lastD (coeff M (n+1)) (s,t)+(2*((n:ℝ)+1)+1) • coeff M (n+1) (s,t)) := by
+  unfold logTerm
+  rw [field_profile M hM (n+1) _ _ _ (log_profile_jet (n+1)) s t r hs hr,log_box_succ n _ hs,log_D_succ n _ hs]
+  have hc := transport_cancel M hM n s t
+  have he : transport M n s t= -reducedP M (coeff M n) (s,t) := by
+    calc
+      _ = (reducedP M (coeff M n) (s,t)+transport M n s t)-reducedP M (coeff M n) (s,t) := by abel
+      _ = _ := by rw [hc]; simp
+  have he' : reducedP M (coeff M n) (s,t)= -transport M n s t := by rw [he,neg_neg]
+  rw [he']
+  unfold transport LogProfile
+  push_cast
+  module
+
+def parametrix (M : ℝ→ℝ) (s : ℝ) : ℕ→ℝ→ℝ→Mat
+  | 0 => fun t r=>pole t r+logTerm M s 0 t r
+  | n+1 => fun t r=>parametrix M s n t r+logTerm M s (n+1) t r
+
+theorem parametrix_C2 (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) : OffConeC2 (parametrix M s N) := by
+  induction N with
+  | zero => exact offcone_add_C2 _ _ pole_C2 (log_term_C2 M hM s 0)
+  | succ n ih => exact offcone_add_C2 _ _ ih (log_term_C2 M hM s (n+1))
+
+theorem parametrix_closed (M : ℝ→ℝ) (s : ℝ) (N : ℕ) (t r : ℝ) :
+    parametrix M s N t r=pole t r+Real.log (worldSigma t r) • finiteV M N ((s,t),worldSigma t r) := by
+  induction N with
+  | zero => simp only [parametrix,logTerm,log_profile_zero,finite_V_zero]
+  | succ n ih =>
+    rw [parametrix,ih,finite_V_succ,smul_add,smul_smul]
+    unfold logTerm LogProfile
+    rw [mul_comm (Real.log (worldSigma t r))]
+    abel
+
+theorem actual_residual (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialP M s (parametrix M s N) t r=
+      (Real.log (worldSigma t r)*(worldSigma t r)^N) • reducedP M (coeff M N) (s,t)+nonLog M N s t (worldSigma t r) := by
+  induction N with
+  | zero =>
+    change radialP M s (fun t r=>pole t r+logTerm M s 0 t r) t r=_
+    rw [field_add M s _ _ pole_C2 (log_term_C2 M hM s 0) t r hs,pole_field M s t r hs hr,log_zero_field M hM s t r hs hr]
+    simp only [pow_zero,mul_one,nonLog,Finset.range_zero,Finset.sum_empty,add_zero]
+    abel
+  | succ n ih =>
+    change radialP M s (fun t r=>parametrix M s n t r+logTerm M s (n+1) t r) t r=_
+    rw [field_add M s _ _ (parametrix_C2 M hM s n) (log_term_C2 M hM s (n+1)) t r hs,ih,log_succ_field M hM s t r n hs hr]
+    unfold nonLog
+    rw [Finset.sum_range_succ]
+    abel
+
+theorem actual_residual_matches_N26 (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialP M s (parametrix M s N) t r=finiteResidual M N s t (worldSigma t r) := by
+  rw [actual_residual M hM s N t r hs hr,finite_residual_normal M hM,Real.log_abs]
+
+theorem actual_zero_residual (M : ℝ→ℝ) (hM : Smooth M) (s t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialP M s (parametrix M s 0) t r=Real.log (worldSigma t r) • reducedP M (coeff M 0) (s,t) := by
+  rw [actual_residual M hM s 0 t r hs hr]
+  simp [nonLog]
+end FHTN27C
+
+
+#print axioms FHTN27A.sigma_time
+#print axioms FHTN27A.sigma_space
+#print axioms FHTN27A.sigma_time_deriv
+#print axioms FHTN27A.sigma_space_deriv
+#print axioms FHTN27A.sigma_time_second
+#print axioms FHTN27A.sigma_space_second
+#print axioms FHTN27A.sigma_eikonal
+#print axioms FHTN27A.sigma_box
+#print axioms FHTN27A.sigma_swap
+#print axioms FHTN27A.sigma_cone
+#print axioms FHTN27A.local_jet_product
+#print axioms FHTN27A.local_jet_add
+#print axioms FHTN27A.local_jet_const
+#print axioms FHTN27A.local_jet_id
+#print axioms FHTN27A.local_jet_inv
+#print axioms FHTN27A.local_jet_log
+#print axioms FHTN27A.local_jet_power
+#print axioms FHTN27A.comp_second
+#print axioms FHTN27A.sigma_time_smooth
+#print axioms FHTN27A.sigma_space_smooth
+#print axioms FHTN27A.composite_time
+#print axioms FHTN27A.composite_space
+#print axioms FHTN27A.composite_time_second
+#print axioms FHTN27A.composite_space_second
+#print axioms FHTN27A.composite_box
+#print axioms FHTN27A.pole_box
+#print axioms FHTN27A.log_box
+#print axioms FHTN27A.pow_div_derivative
+#print axioms FHTN27A.log_profile_derivative
+#print axioms FHTN27A.log_D_derivative
+#print axioms FHTN27A.log_profile_jet
+#print axioms FHTN27A.log_profile_zero
+#print axioms FHTN27A.log_D_zero
+#print axioms FHTN27A.log_DD_zero
+#print axioms FHTN27A.log_D_succ
+#print axioms FHTN27A.log_box_succ
+#print axioms FHTN27A.log_profile_abs
+#print axioms FHTN27A.sigma_space_reflect
+#print axioms FHTN27A.sigma_scaling
+#print axioms FHTN27A.sigma_nonzero_scale
+#print axioms FHTN27A.sigma_timelike
+#print axioms FHTN27A.sigma_spacelike
+#print axioms FHTN27A.log_profile_deriv_eq
+#print axioms FHTN27A.log_profile_second_eq
+#print axioms FHTN27A.log_profile_continuous_at
+#print axioms FHTN27A.log_D_continuous_at
+#print axioms FHTN27A.log_profile_differentiable_at
+#print axioms FHTN27A.log_D_differentiable_at
+#print axioms FHTN27A.time_product_second
+#print axioms FHTN27A.space_product_first
+#print axioms FHTN27A.space_product_second
+#print axioms FHTN27B.smooth_deriv_vector
+#print axioms FHTN27B.time_first
+#print axioms FHTN27B.time_second
+#print axioms FHTN27B.space_first
+#print axioms FHTN27B.space_second
+#print axioms FHTN27B.profile_C2
+#print axioms FHTN27B.offcone_add_C2
+#print axioms FHTN27B.time_second_add
+#print axioms FHTN27B.space_second_add
+#print axioms FHTN27B.radial_box_add
+#print axioms FHTN27B.radial_box_profile
+#print axioms FHTN27C.field_add
+#print axioms FHTN27C.coeff_field
+#print axioms FHTN27C.field_profile
+#print axioms FHTN27C.pole_C2
+#print axioms FHTN27C.log_term_C2
+#print axioms FHTN27C.pole_field
+#print axioms FHTN27C.log_zero_field
+#print axioms FHTN27C.log_succ_field
+#print axioms FHTN27C.parametrix_C2
+#print axioms FHTN27C.parametrix_closed
+#print axioms FHTN27C.actual_residual
+#print axioms FHTN27C.actual_residual_matches_N26
+#print axioms FHTN27C.actual_zero_residual
+
+
+/-! N27D. Exact smooth division and logarithmic uniqueness.
+The one-sided singularity separation is adapted from EBP AX121. The
+quotient is constructed from the already verified FHT radial inverse. -/
+namespace FHTN27D
+open Filter Topology Set MeasureTheory FHTN17A FHTN25G FHTN27A
+open scoped Topology BigOperators
+
+def smoothQuotient (f : ℝ → ℝ) : ℝ → ℝ := radialInverse 0 (deriv f)
+
+theorem smooth_quotient (f : ℝ → ℝ) (hf : SmoothR f) : SmoothR (smoothQuotient f) :=
+  radial_inverse_smooth 0 _ (FHTLSeries.smooth_deriv hf)
+
+theorem smooth_division (f : ℝ → ℝ) (hf : SmoothR f) (t : ℝ) :
+    f t-f 0=t*smoothQuotient f t := by
+  have hc := (FHTLSeries.smooth_deriv hf).continuous
+  have h := radial_inverse_exact 0 (deriv f) hc t
+  have hi : (∫ u in (0:ℝ)..t, deriv f u)=f t-f 0 :=
+    intervalIntegral.integral_eq_sub_of_hasDerivAt (fun u _ => (hf.differentiable (by simp) u).hasDerivAt) (hc.intervalIntegrable 0 t)
+  simpa [smoothQuotient,smul_eq_mul,hi] using h.symm
+
+theorem smooth_quotient_zero (f : ℝ → ℝ) (hf : SmoothR f) : smoothQuotient f 0=deriv f 0 := by
+  simpa [smoothQuotient] using radial_inverse_coincidence 0 (deriv f) (FHTLSeries.smooth_deriv hf)
+
+theorem smooth_quotient_off_zero (f : ℝ → ℝ) (hf : SmoothR f) (t : ℝ) (ht : t≠0) :
+    smoothQuotient f t=(f t-f 0)/t := by
+  apply (eq_div_iff ht).2
+  rw [mul_comm,← smooth_division f hf]
+
+theorem smooth_division_zero_value (f : ℝ → ℝ) (hf : SmoothR f) (h0 : f 0=0) (t : ℝ) :
+    f t=t*smoothQuotient f t := by simpa only [h0,sub_zero] using smooth_division f hf t
+
+theorem smooth_quotient_add (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) :
+    smoothQuotient (fun t=>f t+g t)=fun t=>smoothQuotient f t+smoothQuotient g t := by
+  funext t
+  by_cases ht : t=0
+  · subst t
+    rw [smooth_quotient_zero _ (hf.add hg),smooth_quotient_zero f hf,smooth_quotient_zero g hg]
+    exact deriv_add (hf.differentiable (by simp) 0) (hg.differentiable (by simp) 0)
+  · rw [smooth_quotient_off_zero _ (hf.add hg) t ht,smooth_quotient_off_zero f hf t ht,smooth_quotient_off_zero g hg t ht]
+    ring
+
+theorem smooth_quotient_sub (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) :
+    smoothQuotient (fun t=>f t-g t)=fun t=>smoothQuotient f t-smoothQuotient g t := by
+  funext t
+  by_cases ht : t=0
+  · subst t
+    rw [smooth_quotient_zero _ (hf.sub hg),smooth_quotient_zero f hf,smooth_quotient_zero g hg]
+    exact deriv_sub (hf.differentiable (by simp) 0) (hg.differentiable (by simp) 0)
+  · rw [smooth_quotient_off_zero _ (hf.sub hg) t ht,smooth_quotient_off_zero f hf t ht,smooth_quotient_off_zero g hg t ht]
+    ring
+
+theorem smooth_quotient_scale (a : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    smoothQuotient (fun t=>a*f t)=fun t=>a*smoothQuotient f t := by
+  have h : SmoothR (fun t=>a*f t) := contDiff_const.mul hf
+  funext t
+  by_cases ht : t=0
+  · subst t
+    rw [smooth_quotient_zero _ h,smooth_quotient_zero f hf]
+    exact ((hf.differentiable (by simp) 0).hasDerivAt.const_mul a).deriv
+  · rw [smooth_quotient_off_zero _ h t ht,smooth_quotient_off_zero f hf t ht]
+    ring
+
+theorem smooth_quotient_const (a : ℝ) : smoothQuotient (fun _=>a)=0 := by
+  funext t
+  by_cases ht : t=0
+  · subst t; simp [smooth_quotient_zero _ contDiff_const]
+  · simp [smooth_quotient_off_zero _ contDiff_const t ht]
+
+
+theorem log_unit_impossible (R u : ℝ → ℝ) (hR : ContinuousAt R 0)
+    (hu : ContinuousAt u 0) (hn : u 0≠0)
+    (he : ∀ᶠ t in 𝓝[>] (0:ℝ), R t=u t*Real.log t) : False := by
+  have ht : Tendsto (fun t => R t/u t) (𝓝[>] (0:ℝ)) (𝓝 (R 0/u 0)) :=
+    (hR.div hu hn).mono_left nhdsWithin_le_nhds
+  have hl : Tendsto Real.log (𝓝[>] (0:ℝ)) (𝓝 (R 0/u 0)) := by
+    apply ht.congr'
+    filter_upwards [he,(hu.eventually_ne hn).filter_mono nhdsWithin_le_nhds] with t h ht'
+    rw [h]
+    field_simp [ht']
+  have hlow : ∀ᶠ t in 𝓝[>] (0:ℝ), R 0/u 0-1<Real.log t :=
+    hl (Ioi_mem_nhds (show R 0/u 0-1<R 0/u 0 by linarith))
+  have hhigh : ∀ᶠ t in 𝓝[>] (0:ℝ), Real.log t≤R 0/u 0-1 :=
+    tendsto_atBot.1 Real.tendsto_log_nhdsGT_zero (R 0/u 0-1)
+  obtain ⟨t,h1,h2⟩ := (hlow.and hhigh).exists
+  exact (not_lt_of_ge h2) h1
+
+-- A positive power times the logarithm tends to zero; the unit is only
+-- assumed continuous. This is the analytic input in the induction below.
+theorem power_log_limit (u : ℝ → ℝ) (hu : ContinuousAt u 0) (n : ℕ) :
+    Tendsto (fun t : ℝ => t^(n+1)*u t*Real.log t) (𝓝[>] (0:ℝ)) (𝓝 0) := by
+  have h : Tendsto (fun t : ℝ => Real.log t*t^(n+1)) (𝓝[>] (0:ℝ)) (𝓝 0) := by
+    simpa only [Real.rpow_natCast] using
+      (tendsto_log_mul_rpow_nhdsGT_zero (show (0:ℝ)<((n+1:ℕ):ℝ) by positivity))
+  have H := h.mul (hu.mono_left nhdsWithin_le_nhds : Tendsto u (𝓝[>] (0:ℝ)) (𝓝 (u 0)))
+  rw [zero_mul] at H
+  apply H.congr'
+  exact Eventually.of_forall (fun t => by ring)
+
+-- No finite-order nonzero logarithmic amplitude can be hidden in a smooth
+-- remainder. Repeated exact smooth division is valid for EVERY order.
+theorem log_finite_order_impossible (n : ℕ) (R u : ℝ → ℝ)
+    (hR : SmoothR R) (hu : ContinuousAt u 0) (hn : u 0≠0)
+    (he : ∀ᶠ t in 𝓝[>] (0:ℝ), R t=t^n*u t*Real.log t) : False := by
+  induction n generalizing R with
+  | zero =>
+    exact log_unit_impossible R u hR.continuous.continuousAt hu hn
+      (he.mono (fun t ht => by simpa only [pow_zero,one_mul] using ht))
+  | succ n ih =>
+    have hlim : Tendsto R (𝓝[>] (0:ℝ)) (𝓝 0) :=
+      (power_log_limit u hu n).congr' (he.mono (fun t ht => ht.symm))
+    have h0 : R 0=0 := tendsto_nhds_unique
+      (hR.continuous.continuousAt.mono_left nhdsWithin_le_nhds) hlim
+    apply ih (smoothQuotient R) (smooth_quotient R hR)
+    filter_upwards [he,self_mem_nhdsWithin] with t ht hp
+    have htp : 0<t := hp
+    have hd := smooth_division R hR t
+    rw [h0,sub_zero,ht,pow_succ] at hd
+    apply (mul_left_cancel₀ htp.ne')
+    calc
+      t*smoothQuotient R t=(t^n*t)*u t*Real.log t := hd.symm
+      _=t*(t^n*u t*Real.log t) := by ring
+
+-- Local smooth germs can be replaced by globally smooth functions with
+-- a genuine cutoff; no additional differentiability at the boundary.
+theorem real_smooth_cutoff (f : ℝ → ℝ) (O : Set ℝ) (hO : IsOpen O)
+    (h0 : (0:ℝ)∈O) (hf : ∀ t∈O, ContDiffAt ℝ FHTN17A.Order f t) :
+    ∃ J : ℝ → ℝ, SmoothR J ∧ J=ᶠ[𝓝 (0:ℝ)] f := by
+  obtain ⟨R,hR,hRO⟩ := Metric.isOpen_iff.mp hO 0 h0
+  let b : ContDiffBump (0:ℝ) := ⟨R/4,R/2,by positivity,by linarith⟩
+  let J := fun t : ℝ => b t*f t
+  have hs : tsupport (b : ℝ → ℝ)⊆Metric.closedBall 0 (R/2) := by
+    apply closure_minimal _ Metric.isClosed_closedBall
+    rw [b.support_eq]
+    exact Metric.ball_subset_closedBall
+  have hJ : SmoothR J := by
+    rw [contDiff_iff_contDiffAt]
+    intro t
+    by_cases ht : t∈tsupport (b : ℝ → ℝ)
+    · have hc := hs ht
+      rw [Metric.mem_closedBall] at hc
+      have hb : t∈Metric.ball (0:ℝ) R := by rw [Metric.mem_ball]; linarith
+      exact b.contDiff.contDiffAt.mul (hf t (hRO hb))
+    · apply (contDiff_const (c := (0:ℝ))).contDiffAt.congr_of_eventuallyEq
+      filter_upwards [isClosed_closure.isOpen_compl.mem_nhds ht] with t' ht'
+      have hz : b t'=0 := image_eq_zero_of_notMem_tsupport ht'
+      simp [J,hz]
+  refine ⟨J,hJ,?_⟩
+  filter_upwards [Metric.ball_mem_nhds (0:ℝ) (show 0<R/4 by positivity)] with t ht
+  change b t*f t=f t
+  rw [b.one_of_mem_closedBall (Metric.ball_subset_closedBall ht),one_mul]
+
+-- For an actual analytic logarithmic amplitude, smooth absorbability implies
+-- a zero analytic germ. This uses local analytic order, as in QAR A2.
+theorem analytic_log_unique (V R : ℝ → ℝ) (hV : AnalyticAt ℝ V 0)
+    (hR : SmoothR R)
+    (he : ∀ᶠ t in 𝓝[>] (0:ℝ), R t=V t*Real.log t) : V=ᶠ[𝓝 (0:ℝ)] 0 := by
+  by_cases htop : analyticOrderAt V 0=⊤
+  · exact analyticOrderAt_eq_top.mp htop
+  · let n := analyticOrderNatAt V 0
+    have ho : analyticOrderAt V 0=(n:ENat) := (Nat.cast_analyticOrderNatAt htop).symm
+    obtain ⟨u,hu,hn,huV⟩ := (hV.analyticOrderAt_eq_natCast).1 ho
+    exfalso
+    apply log_finite_order_impossible n R u hR hu.continuousAt hn
+    filter_upwards [he,huV.filter_mono nhdsWithin_le_nhds] with t ht h
+    rw [ht]
+    have h' : V t=t^n*u t := by simpa only [sub_zero,smul_eq_mul] using h
+    rw [h']
+
+-- Local version of the same uniqueness theorem for a canonical smooth
+-- remainder on an open interval.
+theorem local_analytic_log_unique (V R : ℝ → ℝ) (O : Set ℝ) (hO : IsOpen O)
+    (h0 : (0:ℝ)∈O) (hV : AnalyticAt ℝ V 0)
+    (hR : ∀ t∈O, ContDiffAt ℝ FHTN17A.Order R t)
+    (he : ∀ᶠ t in 𝓝[>] (0:ℝ), R t=V t*Real.log t) : V=ᶠ[𝓝 (0:ℝ)] 0 := by
+  obtain ⟨J,hJ,hEq⟩ := real_smooth_cutoff R O hO h0 hR
+  apply analytic_log_unique V J hV hJ
+  filter_upwards [he,hEq.filter_mono nhdsWithin_le_nhds] with t ht hj
+  exact hj.trans ht
+
+
+theorem analytic_log_value (V R : ℝ→ℝ) (hV : AnalyticAt ℝ V 0) (hR : SmoothR R)
+    (he : ∀ᶠ t in 𝓝[>] (0:ℝ), R t=V t*Real.log t) : V 0=0 :=
+  (analytic_log_unique V R hV hR he).self_of_nhds
+
+theorem log_difference_unique (V W R S : ℝ→ℝ) (hV : AnalyticAt ℝ V 0) (hW : AnalyticAt ℝ W 0)
+    (hR : SmoothR R) (hS : SmoothR S)
+    (he : ∀ᶠ t in 𝓝[>] (0:ℝ), R t+V t*Real.log t=S t+W t*Real.log t) : V=ᶠ[𝓝 (0:ℝ)] W := by
+  have h := analytic_log_unique (fun t=>V t-W t) (fun t=>S t-R t) (hV.sub hW) (hS.sub hR) (by
+    filter_upwards [he] with t ht
+    linear_combination -ht)
+  filter_upwards [h] with t ht
+  exact sub_eq_zero.mp ht
+
+theorem log_difference_value (V W R S : ℝ→ℝ) (hV : AnalyticAt ℝ V 0) (hW : AnalyticAt ℝ W 0)
+    (hR : SmoothR R) (hS : SmoothR S)
+    (he : ∀ᶠ t in 𝓝[>] (0:ℝ), R t+V t*Real.log t=S t+W t*Real.log t) : V 0=W 0 :=
+  (log_difference_unique V W R S hV hW hR hS he).self_of_nhds
+
+-- A finite power-log tail is small in a transverse positive coordinate.
+theorem profile_limit_pos (n : ℕ) : Tendsto (LogProfile (n+1)) (𝓝[>] (0:ℝ)) (𝓝 0) := by
+  simpa only [LogProfile,mul_one] using power_log_limit (fun _=>1) continuousAt_const n
+
+theorem profile_limit_pos_vector {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (n : ℕ) (F : ℝ→E) (hF : ContinuousAt F 0) :
+    Tendsto (fun t=>LogProfile (n+1) t • F t) (𝓝[>] (0:ℝ)) (𝓝 0) := by
+  simpa only [zero_smul] using (profile_limit_pos n).smul (hF.tendsto.mono_left nhdsWithin_le_nhds)
+
+theorem log_D_limit_pos (n : ℕ) : Tendsto (LogD (n+2)) (𝓝[>] (0:ℝ)) (𝓝 0) := by
+  have h1 := (tendsto_const_nhds (x:=((n:ℝ)+2))).mul (profile_limit_pos n)
+  have h2 : Tendsto (fun t:ℝ=>t^(n+1)) (𝓝[>] (0:ℝ)) (𝓝 0) := by
+    simpa using ((continuous_id.pow (n+1)).continuousAt (x:=0)).tendsto.mono_left nhdsWithin_le_nhds
+  have h := h1.add h2
+  simp only [mul_zero,zero_add] at h
+  apply h.congr'
+  filter_upwards [self_mem_nhdsWithin] with t ht
+  have hp : 0<t := ht
+  rw [log_D_succ (n+1) t hp.ne']
+  simp only [LogProfile,Nat.cast_add,Nat.cast_one]
+  ring
+
+end FHTN27D
+
+
+namespace FHTN27E
+open Filter Topology FHTN17A FHTN25G FHTN26A
+open scoped Topology BigOperators
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+def iterD : ℕ → (ℝ→E) → (ℝ→E)
+  | 0,F => F
+  | n+1,F => deriv (iterD n F)
+
+theorem iter_smooth (F : ℝ→E) (hF : SmoothFn F) (n : ℕ) : SmoothFn (iterD n F) := by
+  induction n with
+  | zero => exact hF
+  | succ n ih => exact (contDiff_infty_iff_deriv.mp ih).2
+
+theorem iter_succ (F : ℝ→E) (n : ℕ) : iterD (n+1) F=deriv (iterD n F) := rfl
+
+theorem iter_derivative (F : ℝ→E) (hF : SmoothFn F) (n : ℕ) (t : ℝ) :
+    HasDerivAt (iterD n F) (iterD (n+1) F t) t :=
+  ((iter_smooth F hF n).differentiable (by simp) t).hasDerivAt
+
+theorem iter_add (F G : ℝ→E) (hF : SmoothFn F) (hG : SmoothFn G) (n : ℕ) :
+    iterD n (fun t=>F t+G t)=fun t=>iterD n F t+iterD n G t := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [iter_succ,ih]
+    funext t
+    exact deriv_add ((iter_smooth F hF n).differentiable (by simp) t) ((iter_smooth G hG n).differentiable (by simp) t)
+
+theorem iter_sub (F G : ℝ→E) (hF : SmoothFn F) (hG : SmoothFn G) (n : ℕ) :
+    iterD n (fun t=>F t-G t)=fun t=>iterD n F t-iterD n G t := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [iter_succ,ih]
+    funext t
+    exact deriv_sub ((iter_smooth F hF n).differentiable (by simp) t) ((iter_smooth G hG n).differentiable (by simp) t)
+
+theorem iter_scale (a : ℝ) (F : ℝ→E) (hF : SmoothFn F) (n : ℕ) :
+    iterD n (fun t=>a • F t)=fun t=>a • iterD n F t := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [iter_succ,ih]
+    funext t
+    exact ((iter_derivative F hF n t).const_smul a).deriv
+
+theorem iter_const_succ (v : E) (n : ℕ) : iterD (n+1) (fun _=>v)=0 := by
+  induction n with
+  | zero => funext t; simp [iterD]
+  | succ n ih => rw [iter_succ,ih]; funext t; exact deriv_const t 0
+
+theorem iter_mul_id (F : ℝ→E) (hF : SmoothFn F) (n : ℕ) :
+    iterD n (fun t=>t • F t)=fun t=>t • iterD n F t+(n:ℝ) • iterD (n-1) F t := by
+  induction n with
+  | zero => funext t; simp [iterD]
+  | succ n ih =>
+    rw [iter_succ,ih]
+    funext t
+    have h := (((hasDerivAt_id t).smul (iter_derivative F hF n t)).add ((iter_derivative F hF (n-1) t).const_smul (n:ℝ))).deriv
+    change deriv (fun t=>t • iterD n F t+(n:ℝ) • iterD (n-1) F t) t=_ at h
+    rw [h]
+    cases n with
+    | zero => simp [iterD,id_eq]
+    | succ k => simp only [Nat.cast_succ,Nat.add_sub_cancel,id_eq,one_smul]; module
+
+theorem iter_transport (n j : ℕ) (F U : ℝ→E) (hF : SmoothFn F) (hU : SmoothFn U)
+    (h : ∀ r,r • deriv U r+((n:ℝ)+1) • U r=F r) (r : ℝ) :
+    r • iterD (j+1) U r+((n:ℝ)+(j:ℝ)+1) • iterD j U r=iterD j F r := by
+  induction j generalizing r with
+  | zero => simpa [iterD] using h r
+  | succ j ih =>
+    have h1 := (((hasDerivAt_id r).smul (iter_derivative U hU (j+1) r)).add ((iter_derivative U hU j r).const_smul ((n:ℝ)+(j:ℝ)+1)))
+    have he : (fun t=>t • iterD (j+1) U t+((n:ℝ)+(j:ℝ)+1) • iterD j U t)=iterD j F := funext ih
+    change HasDerivAt (fun t=>t • iterD (j+1) U t+((n:ℝ)+(j:ℝ)+1) • iterD j U t) _ r at h1
+    rw [he] at h1
+    have hz := h1.unique (iter_derivative F hF j r)
+    rw [← hz]
+    simp only [Nat.cast_succ,id_eq,one_smul]
+    module
+
+theorem transport_jet_coincidence (n j : ℕ) (F U : ℝ→E) (hF : SmoothFn F) (hU : SmoothFn U)
+    (h : ∀ r,r • deriv U r+((n:ℝ)+1) • U r=F r) :
+    iterD j U 0=(((n:ℝ)+(j:ℝ)+1)⁻¹) • iterD j F 0 := by
+  have h0 := iter_transport n j F U hF hU h 0
+  rw [zero_smul,zero_add] at h0
+  rw [← h0,smul_smul,inv_mul_cancel₀ (by positivity),one_smul]
+
+variable [CompleteSpace E]
+
+theorem radial_iter_transport (n j : ℕ) (F : ℝ→E) (hF : SmoothFn F) (r : ℝ) :
+    r • iterD (j+1) (radialInverse n F) r+((n:ℝ)+(j:ℝ)+1) • iterD j (radialInverse n F) r=iterD j F r :=
+  iter_transport n j F _ hF (radial_inverse_smooth n F hF) (radial_inverse_transport n F hF) r
+
+theorem radial_iter_coincidence (n j : ℕ) (F : ℝ→E) (hF : SmoothFn F) :
+    iterD j (radialInverse n F) 0=(((n:ℝ)+(j:ℝ)+1)⁻¹) • iterD j F 0 :=
+  transport_jet_coincidence n j F _ hF (radial_inverse_smooth n F hF) (radial_inverse_transport n F hF)
+
+theorem radial_iter_commutes (n j : ℕ) (F : ℝ→E) (hF : SmoothFn F) :
+    iterD j (radialInverse n F)=radialInverse (n+j) (iterD j F) := by
+  apply radial_inverse_unique (n+j) _ _ (iter_smooth F hF j) ((iter_smooth _ (radial_inverse_smooth n F hF) j).differentiable (by simp))
+  intro r
+  simpa only [Nat.cast_add,iter_succ] using radial_iter_transport n j F hF r
+
+theorem radial_constant (n : ℕ) (v : E) : radialInverse n (fun _=>v)=fun _=>(((n:ℝ)+1)⁻¹) • v := by
+  symm
+  apply radial_inverse_unique n _ _ contDiff_const differentiable_const
+  intro r
+  simp only [deriv_const,smul_zero,zero_add,smul_smul]
+  rw [mul_inv_cancel₀ (by positivity),one_smul]
+
+theorem radial_add (n : ℕ) (F G : ℝ→E) (hF : SmoothFn F) (hG : SmoothFn G) :
+    radialInverse n (fun t=>F t+G t)=fun t=>radialInverse n F t+radialInverse n G t := by
+  symm
+  apply radial_inverse_unique n _ _ (hF.add hG) (((radial_inverse_smooth n F hF).add (radial_inverse_smooth n G hG)).differentiable (by simp))
+  intro r
+  rw [deriv_add (radial_inverse_differentiable n F hF r) (radial_inverse_differentiable n G hG r)]
+  rw [smul_add,smul_add,add_add_add_comm,radial_inverse_transport n F hF,radial_inverse_transport n G hG]
+
+theorem radial_scale (n : ℕ) (a : ℝ) (F : ℝ→E) (hF : SmoothFn F) :
+    radialInverse n (fun t=>a • F t)=fun t=>a • radialInverse n F t := by
+  symm
+  apply radial_inverse_unique n _ _ (hF.const_smul a) (((radial_inverse_smooth n F hF).const_smul a).differentiable (by simp))
+  intro r
+  rw [((radial_inverse_differentiable n F hF r).hasDerivAt.const_smul a).deriv]
+  rw [smul_comm r a,smul_comm ((n:ℝ)+1) a,← smul_add,radial_inverse_transport n F hF]
+
+theorem radial_zero (n : ℕ) : radialInverse n (fun _=> (0:E))=0 := by rw [radial_constant]; simp
+
+theorem joint_iter_coincidence (n j : ℕ) (F : Pair→E) (hF : SmoothFn F) (s : ℝ) :
+    iterD j (fun r=>jointInverse n F (s,r)) 0=(((n:ℝ)+(j:ℝ)+1)⁻¹) • iterD j (fun r=>F (s,r)) 0 :=
+  radial_iter_coincidence n j _ (slice_smooth F hF s)
+
+theorem joint_iter_commutes (n j : ℕ) (F : Pair→E) (hF : SmoothFn F) (s : ℝ) :
+    iterD j (fun r=>jointInverse n F (s,r))=radialInverse (n+j) (iterD j (fun r=>F (s,r))) :=
+  radial_iter_commutes n j _ (slice_smooth F hF s)
+end FHTN27E
+
+
+namespace FHTN27F
+open FHTN17A FHTN26A FHTN26B FHTN26C FHTN27A FHTN27C FHTN27E
+open scoped Matrix.Norms.L2Operator BigOperators
+local notation "Mat" => FHTN7.Matrix4
+abbrev Smooth := FHTLSeries.Smooth
+
+-- All coincidence time jets of the actual matrix-valued transport coefficient.
+theorem coeff0_all_jets (M : ℝ→ℝ) (hM : Smooth M) (j : ℕ) (s : ℝ) :
+    iterD j (fun r=>coeff M 0 (s,r)) 0=(((j:ℝ)+1)⁻¹) • iterD j (fun r=>source0 M (s,r)) 0 := by
+  simpa only [coeff,Nat.cast_zero,zero_add] using joint_iter_coincidence 0 j (source0 M) (source0_smooth M hM) s
+
+theorem coeff_succ_all_jets (M : ℝ→ℝ) (hM : Smooth M) (n j : ℕ) (s : ℝ) :
+    iterD j (fun r=>coeff M (n+1) (s,r)) 0=((((n+1:ℕ):ℝ)+(j:ℝ)+1)⁻¹) • iterD j (fun r=>sourceNext M n (coeff M n) (s,r)) 0 :=
+  joint_iter_coincidence (n+1) j _ (source_next_smooth M hM n _ (coeff_smooth M hM n)) s
+
+theorem coeff0_jet_function (M : ℝ→ℝ) (hM : Smooth M) (j : ℕ) (s : ℝ) :
+    iterD j (fun r=>coeff M 0 (s,r))=FHTN25G.radialInverse j (iterD j (fun r=>source0 M (s,r))) := by
+  simpa only [coeff,zero_add] using joint_iter_commutes 0 j (source0 M) (source0_smooth M hM) s
+
+theorem coeff_succ_jet_function (M : ℝ→ℝ) (hM : Smooth M) (n j : ℕ) (s : ℝ) :
+    iterD j (fun r=>coeff M (n+1) (s,r))=FHTN25G.radialInverse (n+1+j) (iterD j (fun r=>sourceNext M n (coeff M n) (s,r))) :=
+  joint_iter_commutes (n+1) j _ (source_next_smooth M hM n _ (coeff_smooth M hM n)) s
+
+theorem coeff0_first_jet (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) :
+    lastD (coeff M 0) (s,0)=(1/2:ℝ) • lastD (source0 M) (s,0) := by
+  have h := coeff0_all_jets M hM 1 s
+  change deriv (fun r=>coeff M 0 (s,r)) 0= _ at h
+  rw [slice_deriv _ (coeff_smooth M hM 0)] at h
+  simpa [iterD,slice_deriv _ (source0_smooth M hM),one_div] using h
+
+theorem coeff0_second_jet (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) :
+    lastD (lastD (coeff M 0)) (s,0)=(1/3:ℝ) • lastD (lastD (source0 M)) (s,0) := by
+  have h := coeff0_all_jets M hM 2 s
+  change deriv (deriv (fun r=>coeff M 0 (s,r))) 0= _ at h
+  rw [slice_second _ (coeff_smooth M hM 0)] at h
+  simpa [iterD,slice_second _ (source0_smooth M hM),one_div] using h
+
+theorem coeff_zero_mass_potential (z : Pair) : potential (fun _=>0) z=0 := by
+  simp [potential,FHTN13D.squaredPotential,FHTN13D.massRate]
+
+theorem coeff_zero_mass_source (z : Pair) : source0 (fun _=>0) z=0 := by
+  rw [source0,coeff_zero_mass_potential,smul_zero]
+
+theorem coeff_zero_mass_all (n : ℕ) : coeff (fun _=>0) n=0 := by
+  have hM : Smooth (fun _=>0) := contDiff_const
+  induction n with
+  | zero =>
+    symm
+    apply coeff0_unique _ hM _ contDiff_const
+    intro s r
+    simp [lastD,D,coeff_zero_mass_source]
+  | succ n ih =>
+    symm
+    apply coeff_succ_unique _ hM n _ contDiff_const
+    intro s r
+    rw [ih]
+    simp [sourceNext,reducedP,lastD,D]
+
+theorem finite_V_zero_mass (N : ℕ) (z : Pair×ℝ) : finiteV (fun _=>0) N z=0 := by
+  unfold finiteV
+  simp [coeff_zero_mass_all]
+
+theorem parametrix_zero_mass (s : ℝ) (N : ℕ) (t r : ℝ) : parametrix (fun _=>0) s N t r=pole t r := by
+  rw [parametrix_closed,finite_V_zero_mass,smul_zero,add_zero]
+
+theorem zero_mass_field (s : ℝ) (N : ℕ) (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    radialP (fun _=>0) s (parametrix (fun _=>0) s N) t r=0 := by
+  have h : parametrix (fun _=>0) s N=pole := funext (fun t=>funext (parametrix_zero_mass s N t))
+  rw [h,pole_field _ s t r hs hr,coeff_zero_mass_potential,smul_zero]
+
+-- Constant-mass normalization checks the noncommuting transport construction
+-- against an independent exact coefficient recurrence.
+def constantCoefficient (m : ℝ) : ℕ→Mat
+  | 0 => (-1/2:ℝ) • ((m^2:ℝ) • (1:Mat))
+  | n+1 => (-(2*((n:ℝ)+1)*((n:ℝ)+2))⁻¹) • ((m^2:ℝ) • constantCoefficient m n)
+
+theorem constant_potential (m : ℝ) (z : Pair) : potential (fun _=>m) z=(m^2:ℝ) • (1:Mat) := by
+  simp [potential,FHTN13D.squaredPotential,FHTN13D.massRate]
+
+theorem constant_source (m : ℝ) (z : Pair) : source0 (fun _=>m) z=constantCoefficient m 0 := by
+  rw [source0,constant_potential]; rfl
+
+theorem reduced_constant (m : ℝ) (A : Mat) (z : Pair) : reducedP (fun _=>m) (fun _=>A) z=(m^2:ℝ) • A := by
+  simp [reducedP,lastD,D,constant_potential,smul_mul_assoc]
+
+theorem constant_coeff0 (m : ℝ) : coeff (fun _=>m) 0=fun _=>constantCoefficient m 0 := by
+  symm
+  apply coeff0_unique _ contDiff_const _ contDiff_const
+  intro s r
+  simp [lastD,D,constant_source]
+
+theorem constant_coeff_all (m : ℝ) (n : ℕ) : coeff (fun _=>m) n=fun _=>constantCoefficient m n := by
+  induction n with
+  | zero => exact constant_coeff0 m
+  | succ n ih =>
+    symm
+    apply coeff_succ_unique _ contDiff_const n _ contDiff_const
+    intro s r
+    rw [ih,sourceNext,reduced_constant]
+    simp only [lastD,D,fderiv_const,ContinuousLinearMap.zero_apply,smul_zero,zero_add,constantCoefficient,smul_smul,Nat.cast_add,Nat.cast_one]
+    have h1 : 2*((n:ℝ)+1)≠0 := by positivity
+    have h2 : (n:ℝ)+2≠0 := by positivity
+    congr 1
+    field_simp [h1,h2]
+    ring
+
+theorem constant_coeff_jet_zero (m : ℝ) (n j : ℕ) (s : ℝ) :
+    iterD (j+1) (fun r=>coeff (fun _=>m) n (s,r))=0 := by
+  rw [constant_coeff_all]
+  exact iter_const_succ _ j
+
+theorem constant_coeff_first (m : ℝ) : constantCoefficient m 1=(m^4/8:ℝ) • (1:Mat) := by
+  simp only [constantCoefficient,Nat.cast_zero,zero_add,smul_smul]
+  congr 1
+  ring
+
+theorem constant_coeff_second (m : ℝ) : constantCoefficient m 2=(-m^6/96:ℝ) • (1:Mat) := by
+  change (-(2*(((1:ℕ):ℝ)+1)*(((1:ℕ):ℝ)+2))⁻¹) • ((m^2:ℝ) • constantCoefficient m 1)=_
+  rw [constant_coeff_first,smul_smul,smul_smul]
+  congr 1
+  norm_num
+  ring
+end FHTN27F
+
+
+#print axioms FHTN27D.smooth_quotient
+#print axioms FHTN27D.smooth_division
+#print axioms FHTN27D.smooth_quotient_zero
+#print axioms FHTN27D.smooth_quotient_off_zero
+#print axioms FHTN27D.smooth_division_zero_value
+#print axioms FHTN27D.smooth_quotient_add
+#print axioms FHTN27D.smooth_quotient_sub
+#print axioms FHTN27D.smooth_quotient_scale
+#print axioms FHTN27D.smooth_quotient_const
+#print axioms FHTN27D.log_unit_impossible
+#print axioms FHTN27D.power_log_limit
+#print axioms FHTN27D.log_finite_order_impossible
+#print axioms FHTN27D.real_smooth_cutoff
+#print axioms FHTN27D.analytic_log_unique
+#print axioms FHTN27D.local_analytic_log_unique
+#print axioms FHTN27D.analytic_log_value
+#print axioms FHTN27D.log_difference_unique
+#print axioms FHTN27D.log_difference_value
+#print axioms FHTN27D.profile_limit_pos
+#print axioms FHTN27D.profile_limit_pos_vector
+#print axioms FHTN27D.log_D_limit_pos
+#print axioms FHTN27E.iter_smooth
+#print axioms FHTN27E.iter_succ
+#print axioms FHTN27E.iter_derivative
+#print axioms FHTN27E.iter_add
+#print axioms FHTN27E.iter_sub
+#print axioms FHTN27E.iter_scale
+#print axioms FHTN27E.iter_const_succ
+#print axioms FHTN27E.iter_mul_id
+#print axioms FHTN27E.iter_transport
+#print axioms FHTN27E.transport_jet_coincidence
+#print axioms FHTN27E.radial_iter_transport
+#print axioms FHTN27E.radial_iter_coincidence
+#print axioms FHTN27E.radial_iter_commutes
+#print axioms FHTN27E.radial_constant
+#print axioms FHTN27E.radial_add
+#print axioms FHTN27E.radial_scale
+#print axioms FHTN27E.radial_zero
+#print axioms FHTN27E.joint_iter_coincidence
+#print axioms FHTN27E.joint_iter_commutes
+#print axioms FHTN27F.coeff0_all_jets
+#print axioms FHTN27F.coeff_succ_all_jets
+#print axioms FHTN27F.coeff0_jet_function
+#print axioms FHTN27F.coeff_succ_jet_function
+#print axioms FHTN27F.coeff0_first_jet
+#print axioms FHTN27F.coeff0_second_jet
+#print axioms FHTN27F.coeff_zero_mass_potential
+#print axioms FHTN27F.coeff_zero_mass_source
+#print axioms FHTN27F.coeff_zero_mass_all
+#print axioms FHTN27F.finite_V_zero_mass
+#print axioms FHTN27F.parametrix_zero_mass
+#print axioms FHTN27F.zero_mass_field
+#print axioms FHTN27F.constant_potential
+#print axioms FHTN27F.constant_source
+#print axioms FHTN27F.reduced_constant
+#print axioms FHTN27F.constant_coeff0
+#print axioms FHTN27F.constant_coeff_all
+#print axioms FHTN27F.constant_coeff_jet_zero
+#print axioms FHTN27F.constant_coeff_first
+#print axioms FHTN27F.constant_coeff_second
+
+
+/-! N27G. Cartesian realization: no division by spatial radius. Each of the
+four slice derivatives is the actual real derivative. The spatial origin is
+included whenever the world function is nonzero. -/
+namespace FHTN27G
+open Filter Topology FHTN17A FHTN27A
+open scoped Topology BigOperators
+
+def quad (a b c u : ℝ) : ℝ := a*u^2+b*u+c
+
+theorem quad_smooth (a b c : ℝ) : SmoothR (quad a b c) := by
+  unfold quad
+  fun_prop
+
+theorem quad_derivative (a b c u : ℝ) : HasDerivAt (quad a b c) (2*a*u+b) u := by
+  have h := ((((hasDerivAt_id u).pow 2).const_mul a).add ((hasDerivAt_id u).const_mul b)).add_const c
+  change HasDerivAt (quad a b c) _ u at h
+  apply h.congr_deriv
+  norm_num
+  ring
+
+theorem quad_deriv (a b c : ℝ) : deriv (quad a b c)=fun u=>2*a*u+b := funext (fun u=>(quad_derivative a b c u).deriv)
+
+theorem quad_second (a b c u : ℝ) : jet2 (quad a b c) u=2*a := by
+  unfold jet2
+  rw [quad_deriv]
+  simpa using (((hasDerivAt_id u).const_mul (2*a)).add_const b).deriv
+
+theorem quad_profile_first (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
+    HasDerivAt (fun v=>G (quad a b c v)) (G1 (quad a b c u)*(2*a*u+b)) u :=
+  (hG _ h).1.comp u (quad_derivative a b c u)
+
+theorem quad_profile_second (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
+    jet2 (fun v=>G (quad a b c v)) u=G2 (quad a b c u)*(2*a*u+b)^2+G1 (quad a b c u)*(2*a) := by
+  rw [comp_second G G1 G2 _ hG (quad_smooth a b c) u h,quad_deriv]
+  rw [show deriv (fun v : ℝ=>2*a*v+b) u=2*a from by simpa using (((hasDerivAt_id u).const_mul (2*a)).add_const b).deriv]
+
+theorem quad_profile_deriv_continuous (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
+    DifferentiableAt ℝ (deriv (fun v=>G (quad a b c v))) u := by
+  have hn : ∀ᶠ v in 𝓝 u,quad a b c v≠0 :=
+    (isOpen_ne_fun (quad_smooth a b c).continuous continuous_const).mem_nhds h
+  have he : deriv (fun v=>G (quad a b c v)) =ᶠ[𝓝 u] (fun v=>G1 (quad a b c v)*(2*a*v+b)) := by
+    filter_upwards [hn] with v hv
+    exact (quad_profile_first G G1 G2 hG a b c v hv).deriv
+  exact ((((hG _ h).2.comp u (quad_derivative a b c u)).mul (((hasDerivAt_id u).const_mul (2*a)).add_const b)).congr_of_eventuallyEq he).differentiableAt
+
+section Vector
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+theorem quad_vector_first (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
+    HasDerivAt (fun v=>G (quad a b c v) • V v) ((G1 (quad a b c u)*(2*a*u+b)) • V u+G (quad a b c u) • deriv V u) u :=
+  (quad_profile_first G G1 G2 hG a b c u h).smul ((hV.differentiable (by simp) u).hasDerivAt)
+
+theorem quad_vector_second_derivative (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
+    HasDerivAt (deriv (fun v=>G (quad a b c v) • V v))
+      (G (quad a b c u) • jet2 V u+(2*G1 (quad a b c u)*(2*a*u+b)) • deriv V u+
+      (G2 (quad a b c u)*(2*a*u+b)^2+G1 (quad a b c u)*(2*a)) • V u) u := by
+  have hn : ∀ᶠ v in 𝓝 u,quad a b c v≠0 := (isOpen_ne_fun (quad_smooth a b c).continuous continuous_const).mem_nhds h
+  have he : deriv (fun v=>G (quad a b c v) • V v) =ᶠ[𝓝 u]
+      (fun v=>(G1 (quad a b c v)*(2*a*v+b)) • V v+G (quad a b c v) • deriv V v) := by
+    filter_upwards [hn] with v hv
+    exact (quad_vector_first V hV G G1 G2 hG a b c v hv).deriv
+  have h1 := (((hG _ h).2.comp u (quad_derivative a b c u)).mul (((hasDerivAt_id u).const_mul (2*a)).add_const b)).smul ((hV.differentiable (by simp) u).hasDerivAt)
+  have h2 := (quad_profile_first G G1 G2 hG a b c u h).smul (((FHTN27B.smooth_deriv_vector V hV).differentiable (by simp) u).hasDerivAt)
+  apply ((h1.add h2).congr_of_eventuallyEq he).congr_deriv
+  simp only [jet2,Function.comp_apply,id_eq,mul_one,zero_add,add_zero]
+  module
+
+theorem quad_vector_second (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
+    jet2 (fun v=>G (quad a b c v) • V v) u=
+      G (quad a b c u) • jet2 V u+(2*G1 (quad a b c u)*(2*a*u+b)) • deriv V u+
+      (G2 (quad a b c u)*(2*a*u+b)^2+G1 (quad a b c u)*(2*a)) • V u :=
+  (quad_vector_second_derivative V hV G G1 G2 hG a b c u h).deriv
+
+theorem quad_const_vector_first (A : E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
+    HasDerivAt (fun v=>G (quad a b c v) • A) ((G1 (quad a b c u)*(2*a*u+b)) • A) u :=
+  (quad_profile_first G G1 G2 hG a b c u h).smul_const A
+
+theorem quad_const_vector_second (A : E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c u : ℝ) (h : quad a b c u≠0) :
+    jet2 (fun v=>G (quad a b c v) • A) u=(G2 (quad a b c u)*(2*a*u+b)^2+G1 (quad a b c u)*(2*a)) • A := by
+  simpa only [jet2,deriv_const,smul_zero,zero_add] using quad_vector_second (fun _=>A) contDiff_const G G1 G2 hG a b c u h
+end Vector
+
+def cartSigma (t x y z : ℝ) : ℝ := (t^2-x^2-y^2-z^2)/2
+
+theorem cart_time_quad (x y z : ℝ) : (fun t=>cartSigma t x y z)=quad (1/2) 0 (-(x^2+y^2+z^2)/2) := by funext t; unfold cartSigma quad; ring
+
+theorem cart_x_quad (t y z : ℝ) : (fun x=>cartSigma t x y z)=quad (-1/2) 0 ((t^2-y^2-z^2)/2) := by funext x; unfold cartSigma quad; ring
+
+theorem cart_y_quad (t x z : ℝ) : (fun y=>cartSigma t x y z)=quad (-1/2) 0 ((t^2-x^2-z^2)/2) := by funext y; unfold cartSigma quad; ring
+
+theorem cart_z_quad (t x y : ℝ) : (fun z=>cartSigma t x y z)=quad (-1/2) 0 ((t^2-x^2-y^2)/2) := by funext z; unfold cartSigma quad; ring
+
+theorem cart_world (x y : FHTNSpacetime.Event) : FHTN24B.sigma x y=
+    cartSigma (x.1-y.1) (x.2 0-y.2 0) (x.2 1-y.2 1) (x.2 2-y.2 2) := by
+  unfold FHTN24B.sigma FHTN24B.metric cartSigma
+  change ((x.1-y.1)*(x.1-y.1)-∑ j : Fin 3,(x.2 j-y.2 j)*(x.2 j-y.2 j))/2=_
+  rw [Fin.sum_univ_three]
+  ring
+
+theorem cart_radial (t r : ℝ) : cartSigma t r 0 0=worldSigma t r := by simp [cartSigma,worldSigma]
+
+theorem cart_eikonal (t x y z : ℝ) : t^2-x^2-y^2-z^2=2*cartSigma t x y z := by unfold cartSigma; ring
+
+theorem cart_origin (t : ℝ) : cartSigma t 0 0 0=t^2/2 := by simp [cartSigma]
+
+theorem cart_origin_nonzero (t : ℝ) (ht : t≠0) : cartSigma t 0 0 0≠0 := by rw [cart_origin]; exact div_ne_zero (pow_ne_zero 2 ht) (by norm_num)
+
+theorem cart_scaling (a t x y z : ℝ) : cartSigma (a*t) (a*x) (a*y) (a*z)=a^2*cartSigma t x y z := by unfold cartSigma; ring
+
+theorem cart_t_quad_apply (t x y z : ℝ) : cartSigma t x y z=quad (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) t := congrFun (cart_time_quad x y z) t
+
+theorem cart_t_derivative (t x y z : ℝ) : HasDerivAt (fun u=>cartSigma u x y z) (t) t := by
+  rw [cart_time_quad x y z]
+  convert quad_derivative (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) t using 1 <;> ring
+
+theorem cart_t_second (t x y z : ℝ) : jet2 (fun u=>cartSigma u x y z) t=1 := by
+  rw [cart_time_quad x y z,quad_second]
+  norm_num
+
+theorem cart_x_quad_apply (t x y z : ℝ) : cartSigma t x y z=quad (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) x := congrFun (cart_x_quad t y z) x
+
+theorem cart_x_derivative (t x y z : ℝ) : HasDerivAt (fun u=>cartSigma t u y z) (-x) x := by
+  rw [cart_x_quad t y z]
+  convert quad_derivative (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) x using 1 <;> ring
+
+theorem cart_x_second (t x y z : ℝ) : jet2 (fun u=>cartSigma t u y z) x=-1 := by
+  rw [cart_x_quad t y z,quad_second]
+  norm_num
+
+theorem cart_y_quad_apply (t x y z : ℝ) : cartSigma t x y z=quad (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) y := congrFun (cart_y_quad t x z) y
+
+theorem cart_y_derivative (t x y z : ℝ) : HasDerivAt (fun u=>cartSigma t x u z) (-y) y := by
+  rw [cart_y_quad t x z]
+  convert quad_derivative (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) y using 1 <;> ring
+
+theorem cart_y_second (t x y z : ℝ) : jet2 (fun u=>cartSigma t x u z) y=-1 := by
+  rw [cart_y_quad t x z,quad_second]
+  norm_num
+
+theorem cart_z_quad_apply (t x y z : ℝ) : cartSigma t x y z=quad (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) z := congrFun (cart_z_quad t x y) z
+
+theorem cart_z_derivative (t x y z : ℝ) : HasDerivAt (fun u=>cartSigma t x y u) (-z) z := by
+  rw [cart_z_quad t x y]
+  convert quad_derivative (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) z using 1 <;> ring
+
+theorem cart_z_second (t x y z : ℝ) : jet2 (fun u=>cartSigma t x y u) z=-1 := by
+  rw [cart_z_quad t x y,quad_second]
+  norm_num
+
+section CartVector
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+def cartProfile (V : ℝ→E) (G : ℝ→ℝ) (t x y z : ℝ) : E := G (cartSigma t x y z) • V t
+
+theorem cart_profile_t_first (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    HasDerivAt (fun u=>cartProfile V G u x y z) ((G1 (cartSigma t x y z)*t) • V t+G (cartSigma t x y z) • deriv V t) t := by
+  have hf := cart_time_quad x y z
+  have he := congrFun hf t
+  have hq : quad (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) t≠0 := by rw [← he]; exact hs
+  have h := quad_vector_first V hV G G1 G2 hG (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) t hq
+  rw [← he] at h
+  have hfun : (fun u=>cartProfile V G u x y z) = (fun u=>G (quad (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) u) • V u) := by
+    funext u
+    unfold cartProfile
+    rw [congrFun hf u]
+  rw [hfun]
+  apply h.congr_deriv
+  module
+
+theorem cart_profile_t_second (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    jet2 (fun u=>cartProfile V G u x y z) t=G (cartSigma t x y z) • jet2 V t+(2*G1 (cartSigma t x y z)*t) • deriv V t+(G2 (cartSigma t x y z)*t^2+G1 (cartSigma t x y z)) • V t := by
+  have hf := cart_time_quad x y z
+  have he := congrFun hf t
+  have hq : quad (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) t≠0 := by rw [← he]; exact hs
+  have h := quad_vector_second V hV G G1 G2 hG (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) t hq
+  have hfun : (fun u=>cartProfile V G u x y z) = (fun u=>G (quad (1/2:ℝ) 0 (-(x^2+y^2+z^2)/2) u) • V u) := by
+    funext u
+    unfold cartProfile
+    rw [congrFun hf u]
+  rw [hfun,h,← he]
+  module
+
+theorem cart_profile_x_first (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    HasDerivAt (fun u=>cartProfile V G t u y z) ((G1 (cartSigma t x y z)*(-x)) • V t) x := by
+  have hf := cart_x_quad t y z
+  have he := congrFun hf x
+  have hq : quad (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) x≠0 := by rw [← he]; exact hs
+  have h := quad_const_vector_first (V t) G G1 G2 hG (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) x hq
+  rw [← he] at h
+  have hfun : (fun u=>cartProfile V G t u y z) = (fun u=>G (quad (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) u) • V t) := by
+    funext u
+    unfold cartProfile
+    rw [congrFun hf u]
+  rw [hfun]
+  apply h.congr_deriv
+  module
+
+theorem cart_profile_x_second (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    jet2 (fun u=>cartProfile V G t u y z) x=(G2 (cartSigma t x y z)*x^2-G1 (cartSigma t x y z)) • V t := by
+  have hf := cart_x_quad t y z
+  have he := congrFun hf x
+  have hq : quad (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) x≠0 := by rw [← he]; exact hs
+  have h := quad_const_vector_second (V t) G G1 G2 hG (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) x hq
+  have hfun : (fun u=>cartProfile V G t u y z) = (fun u=>G (quad (-1/2:ℝ) 0 ((t^2-y^2-z^2)/2) u) • V t) := by
+    funext u
+    unfold cartProfile
+    rw [congrFun hf u]
+  rw [hfun,h,← he]
+  module
+
+theorem cart_profile_y_first (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    HasDerivAt (fun u=>cartProfile V G t x u z) ((G1 (cartSigma t x y z)*(-y)) • V t) y := by
+  have hf := cart_y_quad t x z
+  have he := congrFun hf y
+  have hq : quad (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) y≠0 := by rw [← he]; exact hs
+  have h := quad_const_vector_first (V t) G G1 G2 hG (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) y hq
+  rw [← he] at h
+  have hfun : (fun u=>cartProfile V G t x u z) = (fun u=>G (quad (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) u) • V t) := by
+    funext u
+    unfold cartProfile
+    rw [congrFun hf u]
+  rw [hfun]
+  apply h.congr_deriv
+  module
+
+theorem cart_profile_y_second (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    jet2 (fun u=>cartProfile V G t x u z) y=(G2 (cartSigma t x y z)*y^2-G1 (cartSigma t x y z)) • V t := by
+  have hf := cart_y_quad t x z
+  have he := congrFun hf y
+  have hq : quad (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) y≠0 := by rw [← he]; exact hs
+  have h := quad_const_vector_second (V t) G G1 G2 hG (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) y hq
+  have hfun : (fun u=>cartProfile V G t x u z) = (fun u=>G (quad (-1/2:ℝ) 0 ((t^2-x^2-z^2)/2) u) • V t) := by
+    funext u
+    unfold cartProfile
+    rw [congrFun hf u]
+  rw [hfun,h,← he]
+  module
+
+theorem cart_profile_z_first (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    HasDerivAt (fun u=>cartProfile V G t x y u) ((G1 (cartSigma t x y z)*(-z)) • V t) z := by
+  have hf := cart_z_quad t x y
+  have he := congrFun hf z
+  have hq : quad (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) z≠0 := by rw [← he]; exact hs
+  have h := quad_const_vector_first (V t) G G1 G2 hG (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) z hq
+  rw [← he] at h
+  have hfun : (fun u=>cartProfile V G t x y u) = (fun u=>G (quad (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) u) • V t) := by
+    funext u
+    unfold cartProfile
+    rw [congrFun hf u]
+  rw [hfun]
+  apply h.congr_deriv
+  module
+
+theorem cart_profile_z_second (V : ℝ→E) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    jet2 (fun u=>cartProfile V G t x y u) z=(G2 (cartSigma t x y z)*z^2-G1 (cartSigma t x y z)) • V t := by
+  have hf := cart_z_quad t x y
+  have he := congrFun hf z
+  have hq : quad (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) z≠0 := by rw [← he]; exact hs
+  have h := quad_const_vector_second (V t) G G1 G2 hG (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) z hq
+  have hfun : (fun u=>cartProfile V G t x y u) = (fun u=>G (quad (-1/2:ℝ) 0 ((t^2-x^2-y^2)/2) u) • V t) := by
+    funext u
+    unfold cartProfile
+    rw [congrFun hf u]
+  rw [hfun,h,← he]
+  module
+
+def cartBox (F : ℝ→ℝ→ℝ→ℝ→E) (t x y z : ℝ) : E :=
+  jet2 (fun u=>F u x y z) t-jet2 (fun u=>F t u y z) x-jet2 (fun u=>F t x u z) y-jet2 (fun u=>F t x y u) z
+
+theorem cart_box_profile (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    cartBox (cartProfile V G) t x y z=G (cartSigma t x y z) • jet2 V t+
+      (2*G1 (cartSigma t x y z)*t) • deriv V t+
+      (2*cartSigma t x y z*G2 (cartSigma t x y z)+4*G1 (cartSigma t x y z)) • V t := by
+  unfold cartBox
+  rw [cart_profile_t_second V hV G G1 G2 hG t x y z hs,cart_profile_x_second V G G1 G2 hG t x y z hs,
+    cart_profile_y_second V G G1 G2 hG t x y z hs,cart_profile_z_second V G G1 G2 hG t x y z hs]
+  unfold cartSigma
+  module
+
+theorem cart_box_radial_profile (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    cartBox (cartProfile V G) t r 0 0=FHTN27B.radialBox (fun t r=>G (worldSigma t r) • V t) t r := by
+  rw [cart_box_profile V hV G G1 G2 hG t r 0 0 (by rwa [cart_radial]),FHTN27B.radial_box_profile V G G1 G2 hV hG t r hs hr,cart_radial]
+
+-- Local second derivative addition holds on arbitrary open subsets of a line.
+def LocalC2 (F : ℝ→E) (U : Set ℝ) : Prop := ∀ x∈U,DifferentiableAt ℝ F x ∧ DifferentiableAt ℝ (deriv F) x
+
+theorem local_add_C2 (F G : ℝ→E) (U : Set ℝ) (hU : IsOpen U) (hF : LocalC2 F U) (hG : LocalC2 G U) :
+    LocalC2 (fun x=>F x+G x) U := by
+  intro x hx
+  have he : deriv (fun t=>F t+G t) =ᶠ[𝓝 x] (fun t=>deriv F t+deriv G t) := by
+    filter_upwards [hU.mem_nhds hx] with t ht
+    exact deriv_add (hF t ht).1 (hG t ht).1
+  exact ⟨(hF x hx).1.add (hG x hx).1,(((hF x hx).2.hasDerivAt.add (hG x hx).2.hasDerivAt).congr_of_eventuallyEq he).differentiableAt⟩
+
+theorem local_second_add (F G : ℝ→E) (U : Set ℝ) (hU : IsOpen U) (hF : LocalC2 F U) (hG : LocalC2 G U) (x : ℝ) (hx : x∈U) :
+    jet2 (fun t=>F t+G t) x=jet2 F x+jet2 G x := by
+  have he : deriv (fun t=>F t+G t) =ᶠ[𝓝 x] (fun t=>deriv F t+deriv G t) := by
+    filter_upwards [hU.mem_nhds hx] with t ht
+    exact deriv_add (hF t ht).1 (hG t ht).1
+  exact (((hF x hx).2.hasDerivAt.add (hG x hx).2.hasDerivAt).congr_of_eventuallyEq he).deriv
+
+theorem quad_vector_local_C2 (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) (a b c : ℝ) :
+    LocalC2 (fun u=>G (quad a b c u) • V u) {u | quad a b c u≠0} := by
+  intro u hu
+  exact ⟨(quad_vector_first V hV G G1 G2 hG a b c u hu).differentiableAt,
+    (quad_vector_second_derivative V hV G G1 G2 hG a b c u hu).differentiableAt⟩
+
+def CartC2 (F : ℝ→ℝ→ℝ→ℝ→E) : Prop :=
+  (∀ x y z, LocalC2 (fun t=>F t x y z) {t | cartSigma t x y z≠0}) ∧
+  (∀ t y z, LocalC2 (fun x=>F t x y z) {x | cartSigma t x y z≠0}) ∧
+  (∀ t x z, LocalC2 (fun y=>F t x y z) {y | cartSigma t x y z≠0}) ∧
+  (∀ t x y, LocalC2 (fun z=>F t x y z) {z | cartSigma t x y z≠0})
+
+theorem cart_profile_C2 (V : ℝ→E) (hV : SmoothFn V) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2) : CartC2 (cartProfile V G) := by
+  refine ⟨?_,?_,?_,?_⟩
+  · intro x y z
+    simpa only [cartProfile,cart_t_quad_apply] using quad_vector_local_C2 V hV G G1 G2 hG (1/2) 0 (-(x^2+y^2+z^2)/2)
+  · intro t y z
+    simpa only [cartProfile,cart_x_quad_apply] using quad_vector_local_C2 (fun _=>V t) contDiff_const G G1 G2 hG (-1/2) 0 ((t^2-y^2-z^2)/2)
+  · intro t x z
+    simpa only [cartProfile,cart_y_quad_apply] using quad_vector_local_C2 (fun _=>V t) contDiff_const G G1 G2 hG (-1/2) 0 ((t^2-x^2-z^2)/2)
+  · intro t x y
+    simpa only [cartProfile,cart_z_quad_apply] using quad_vector_local_C2 (fun _=>V t) contDiff_const G G1 G2 hG (-1/2) 0 ((t^2-x^2-y^2)/2)
+
+theorem cart_open_t (x y z : ℝ) : IsOpen {u : ℝ | cartSigma u x y z≠0} := by
+  have h : Continuous (fun u=>cartSigma u x y z) := by rw [cart_time_quad x y z]; exact (quad_smooth _ _ _).continuous
+  exact isOpen_ne_fun h continuous_const
+
+theorem cart_open_x (t y z : ℝ) : IsOpen {u : ℝ | cartSigma t u y z≠0} := by
+  have h : Continuous (fun u=>cartSigma t u y z) := by rw [cart_x_quad t y z]; exact (quad_smooth _ _ _).continuous
+  exact isOpen_ne_fun h continuous_const
+
+theorem cart_open_y (t x z : ℝ) : IsOpen {u : ℝ | cartSigma t x u z≠0} := by
+  have h : Continuous (fun u=>cartSigma t x u z) := by rw [cart_y_quad t x z]; exact (quad_smooth _ _ _).continuous
+  exact isOpen_ne_fun h continuous_const
+
+theorem cart_open_z (t x y : ℝ) : IsOpen {u : ℝ | cartSigma t x y u≠0} := by
+  have h : Continuous (fun u=>cartSigma t x y u) := by rw [cart_z_quad t x y]; exact (quad_smooth _ _ _).continuous
+  exact isOpen_ne_fun h continuous_const
+
+theorem cart_add_C2 (F G : ℝ→ℝ→ℝ→ℝ→E) (hF : CartC2 F) (hG : CartC2 G) : CartC2 (fun t x y z=>F t x y z+G t x y z) := by
+  exact ⟨fun x y z=>local_add_C2 _ _ _ (cart_open_t x y z) (hF.1 x y z) (hG.1 x y z),
+    fun t y z=>local_add_C2 _ _ _ (cart_open_x t y z) (hF.2.1 t y z) (hG.2.1 t y z),
+    fun t x z=>local_add_C2 _ _ _ (cart_open_y t x z) (hF.2.2.1 t x z) (hG.2.2.1 t x z),
+    fun t x y=>local_add_C2 _ _ _ (cart_open_z t x y) (hF.2.2.2 t x y) (hG.2.2.2 t x y)⟩
+
+theorem cart_box_add (F G : ℝ→ℝ→ℝ→ℝ→E) (hF : CartC2 F) (hG : CartC2 G) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    cartBox (fun t x y z=>F t x y z+G t x y z) t x y z=cartBox F t x y z+cartBox G t x y z := by
+  unfold cartBox
+  rw [local_second_add _ _ _ (cart_open_t x y z) (hF.1 x y z) (hG.1 x y z) t hs,
+    local_second_add _ _ _ (cart_open_x t y z) (hF.2.1 t y z) (hG.2.1 t y z) x hs,
+    local_second_add _ _ _ (cart_open_y t x z) (hF.2.2.1 t x z) (hG.2.2.1 t x z) y hs,
+    local_second_add _ _ _ (cart_open_z t x y) (hF.2.2.2 t x y) (hG.2.2.2 t x y) z hs]
+  abel
+end CartVector
+end FHTN27G
+
+namespace FHTN27H
+open FHTN17A FHTN26A FHTN26B FHTN26C FHTN27A FHTN27C FHTN27G
+open scoped Matrix.Norms.L2Operator BigOperators
+local notation "Mat" => FHTN7.Matrix4
+abbrev Smooth := FHTLSeries.Smooth
+
+def cartP (M : ℝ→ℝ) (s : ℝ) (F : ℝ→ℝ→ℝ→ℝ→Mat) (t x y z : ℝ) : Mat :=
+  cartBox F t x y z+potential M (s,t)*F t x y z
+
+theorem cart_field_add (M : ℝ→ℝ) (s : ℝ) (F G : ℝ→ℝ→ℝ→ℝ→Mat) (hF : CartC2 F) (hG : CartC2 G) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    cartP M s (fun t x y z=>F t x y z+G t x y z) t x y z=cartP M s F t x y z+cartP M s G t x y z := by
+  unfold cartP
+  rw [cart_box_add F G hF hG t x y z hs,mul_add]
+  abel
+
+theorem cart_field_profile (M : ℝ→ℝ) (hM : Smooth M) (n : ℕ) (G G1 G2 : ℝ→ℝ) (hG : PuncturedJet G G1 G2)
+    (s t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    cartP M s (cartProfile (fun t=>coeff M n (s,t)) G) t x y z=
+      G (cartSigma t x y z) • reducedP M (coeff M n) (s,t)+(2*G1 (cartSigma t x y z)*t) • lastD (coeff M n) (s,t)+
+      (2*cartSigma t x y z*G2 (cartSigma t x y z)+4*G1 (cartSigma t x y z)) • coeff M n (s,t) := by
+  unfold cartP
+  rw [cart_box_profile _ (coeff_slice_smooth M hM n s) G G1 G2 hG t x y z hs,
+    slice_deriv _ (coeff_smooth M hM n)]
+  unfold cartProfile
+  rw [mul_smul_comm,← coeff_field M hM n s t,smul_add]
+  abel
+
+def cartPole : ℝ→ℝ→ℝ→ℝ→Mat := cartProfile (fun _=>1) (fun u=>u⁻¹)
+def cartLog (M : ℝ→ℝ) (s : ℝ) (n : ℕ) : ℝ→ℝ→ℝ→ℝ→Mat := cartProfile (fun t=>coeff M n (s,t)) (LogProfile n)
+
+theorem cart_pole_C2 : CartC2 cartPole := cart_profile_C2 (fun _=>1) contDiff_const _ _ _ local_jet_inv
+
+theorem cart_log_C2 (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (n : ℕ) : CartC2 (cartLog M s n) :=
+  cart_profile_C2 _ (coeff_slice_smooth M hM n s) _ _ _ (log_profile_jet n)
+
+theorem cart_pole_field (M : ℝ→ℝ) (s t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    cartP M s cartPole t x y z=(cartSigma t x y z)⁻¹ • potential M (s,t) := by
+  unfold cartP cartPole
+  rw [cart_box_profile (fun _ : ℝ=>(1:Mat)) contDiff_const _ _ _ local_jet_inv t x y z hs]
+  unfold cartProfile
+  simp only [jet2,deriv_const,smul_zero,zero_add,mul_smul_comm,mul_one]
+  have he : 2*cartSigma t x y z*(2/(cartSigma t x y z)^3)+4*(-((cartSigma t x y z)^2)⁻¹)=0 := by field_simp [hs]; ring
+  rw [he,zero_smul,zero_add]
+
+theorem cart_log_zero_field (M : ℝ→ℝ) (hM : Smooth M) (s t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    cartP M s (cartLog M s 0) t x y z=Real.log (cartSigma t x y z) • reducedP M (coeff M 0) (s,t)-(cartSigma t x y z)⁻¹ • potential M (s,t) := by
+  unfold cartLog
+  rw [cart_field_profile M hM 0 _ _ _ (log_profile_jet 0) s t x y z hs,log_profile_zero,log_D_zero,log_DD_zero]
+  have he : 2*cartSigma t x y z*(-((cartSigma t x y z)^2)⁻¹)+4*(cartSigma t x y z)⁻¹=2*(cartSigma t x y z)⁻¹ := by field_simp [hs]; ring
+  rw [he]
+  have hc := pole_cancel M hM s t
+  have hneg : potential M (s,t)= -((2:ℝ) • (t • lastD (coeff M 0) (s,t)+(1:ℝ) • coeff M 0 (s,t))) := by
+    calc
+      _ = (potential M (s,t)+(2:ℝ) • (t • lastD (coeff M 0) (s,t)+(1:ℝ) • coeff M 0 (s,t)))-(2:ℝ) • (t • lastD (coeff M 0) (s,t)+(1:ℝ) • coeff M 0 (s,t)) := by abel
+      _ = _ := by rw [hc]; simp
+  rw [hneg]
+  module
+
+theorem cart_log_succ_field (M : ℝ→ℝ) (hM : Smooth M) (s t x y z : ℝ) (n : ℕ) (hs : cartSigma t x y z≠0) :
+    cartP M s (cartLog M s (n+1)) t x y z=
+      (Real.log (cartSigma t x y z)*(cartSigma t x y z)^(n+1)) • reducedP M (coeff M (n+1)) (s,t)-
+      (Real.log (cartSigma t x y z)*(cartSigma t x y z)^n) • reducedP M (coeff M n) (s,t)+
+      (2*(cartSigma t x y z)^n:ℝ) • (t • lastD (coeff M (n+1)) (s,t)+(2*((n:ℝ)+1)+1) • coeff M (n+1) (s,t)) := by
+  unfold cartLog
+  rw [cart_field_profile M hM (n+1) _ _ _ (log_profile_jet (n+1)) s t x y z hs,log_box_succ n _ hs,log_D_succ n _ hs]
+  have hc := transport_cancel M hM n s t
+  have he : reducedP M (coeff M n) (s,t)= -transport M n s t := by
+    calc
+      _ = (reducedP M (coeff M n) (s,t)+transport M n s t)-transport M n s t := by abel
+      _ = _ := by rw [hc]; simp
+  rw [he]
+  unfold transport LogProfile
+  push_cast
+  module
+
+def cartParametrix (M : ℝ→ℝ) (s : ℝ) : ℕ→ℝ→ℝ→ℝ→ℝ→Mat
+  | 0 => fun t x y z=>cartPole t x y z+cartLog M s 0 t x y z
+  | n+1 => fun t x y z=>cartParametrix M s n t x y z+cartLog M s (n+1) t x y z
+
+theorem cart_parametrix_C2 (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) : CartC2 (cartParametrix M s N) := by
+  induction N with
+  | zero => exact cart_add_C2 _ _ cart_pole_C2 (cart_log_C2 M hM s 0)
+  | succ n ih => exact cart_add_C2 _ _ ih (cart_log_C2 M hM s (n+1))
+
+theorem cart_parametrix_closed (M : ℝ→ℝ) (s : ℝ) (N : ℕ) (t x y z : ℝ) :
+    cartParametrix M s N t x y z=cartPole t x y z+Real.log (cartSigma t x y z) • finiteV M N ((s,t),cartSigma t x y z) := by
+  induction N with
+  | zero => simp only [cartParametrix,cartLog,cartProfile,log_profile_zero,finite_V_zero]
+  | succ n ih =>
+    rw [cartParametrix,ih,finite_V_succ,smul_add,smul_smul]
+    unfold cartLog cartProfile LogProfile
+    rw [mul_comm (Real.log (cartSigma t x y z))]
+    abel
+
+theorem cart_actual_residual (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    cartP M s (cartParametrix M s N) t x y z=
+      (Real.log (cartSigma t x y z)*(cartSigma t x y z)^N) • reducedP M (coeff M N) (s,t)+nonLog M N s t (cartSigma t x y z) := by
+  induction N with
+  | zero =>
+    change cartP M s (fun t x y z=>cartPole t x y z+cartLog M s 0 t x y z) t x y z=_
+    rw [cart_field_add M s _ _ cart_pole_C2 (cart_log_C2 M hM s 0) t x y z hs,cart_pole_field M s t x y z hs,cart_log_zero_field M hM s t x y z hs]
+    simp only [pow_zero,mul_one,nonLog,Finset.range_zero,Finset.sum_empty,add_zero]
+    abel
+  | succ n ih =>
+    change cartP M s (fun t x y z=>cartParametrix M s n t x y z+cartLog M s (n+1) t x y z) t x y z=_
+    rw [cart_field_add M s _ _ (cart_parametrix_C2 M hM s n) (cart_log_C2 M hM s (n+1)) t x y z hs,ih,cart_log_succ_field M hM s t x y z n hs]
+    unfold nonLog
+    rw [Finset.sum_range_succ]
+    abel
+
+theorem cart_residual_matches_N26 (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) (t x y z : ℝ) (hs : cartSigma t x y z≠0) :
+    cartP M s (cartParametrix M s N) t x y z=finiteResidual M N s t (cartSigma t x y z) := by
+  rw [cart_actual_residual M hM s N t x y z hs,finite_residual_normal M hM,Real.log_abs]
+
+theorem cart_parametrix_radial (M : ℝ→ℝ) (s : ℝ) (N : ℕ) (t r : ℝ) : cartParametrix M s N t r 0 0=parametrix M s N t r := by
+  rw [cart_parametrix_closed,parametrix_closed,cart_radial]
+  rfl
+
+theorem cart_residual_radial (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) (t r : ℝ) (hs : worldSigma t r≠0) (hr : r≠0) :
+    cartP M s (cartParametrix M s N) t r 0 0=radialP M s (parametrix M s N) t r := by
+  rw [cart_residual_matches_N26 M hM s N t r 0 0 (by rwa [cart_radial]),actual_residual_matches_N26 M hM s N t r hs hr,cart_radial]
+
+theorem cart_residual_axis (M : ℝ→ℝ) (hM : Smooth M) (s : ℝ) (N : ℕ) (t : ℝ) (ht : t≠0) :
+    cartP M s (cartParametrix M s N) t 0 0 0=finiteResidual M N s t (t^2/2) := by
+  rw [cart_residual_matches_N26 M hM s N t 0 0 0 (cart_origin_nonzero t ht),cart_origin]
+end FHTN27H
+
+#print axioms FHTN27G.quad_smooth
+#print axioms FHTN27G.quad_derivative
+#print axioms FHTN27G.quad_deriv
+#print axioms FHTN27G.quad_second
+#print axioms FHTN27G.quad_profile_first
+#print axioms FHTN27G.quad_profile_second
+#print axioms FHTN27G.quad_profile_deriv_continuous
+#print axioms FHTN27G.quad_vector_first
+#print axioms FHTN27G.quad_vector_second_derivative
+#print axioms FHTN27G.quad_vector_second
+#print axioms FHTN27G.quad_const_vector_first
+#print axioms FHTN27G.quad_const_vector_second
+#print axioms FHTN27G.cart_time_quad
+#print axioms FHTN27G.cart_x_quad
+#print axioms FHTN27G.cart_y_quad
+#print axioms FHTN27G.cart_z_quad
+#print axioms FHTN27G.cart_world
+#print axioms FHTN27G.cart_radial
+#print axioms FHTN27G.cart_eikonal
+#print axioms FHTN27G.cart_origin
+#print axioms FHTN27G.cart_origin_nonzero
+#print axioms FHTN27G.cart_scaling
+#print axioms FHTN27G.cart_t_quad_apply
+#print axioms FHTN27G.cart_t_derivative
+#print axioms FHTN27G.cart_t_second
+#print axioms FHTN27G.cart_x_quad_apply
+#print axioms FHTN27G.cart_x_derivative
+#print axioms FHTN27G.cart_x_second
+#print axioms FHTN27G.cart_y_quad_apply
+#print axioms FHTN27G.cart_y_derivative
+#print axioms FHTN27G.cart_y_second
+#print axioms FHTN27G.cart_z_quad_apply
+#print axioms FHTN27G.cart_z_derivative
+#print axioms FHTN27G.cart_z_second
+#print axioms FHTN27G.cart_profile_t_first
+#print axioms FHTN27G.cart_profile_t_second
+#print axioms FHTN27G.cart_profile_x_first
+#print axioms FHTN27G.cart_profile_x_second
+#print axioms FHTN27G.cart_profile_y_first
+#print axioms FHTN27G.cart_profile_y_second
+#print axioms FHTN27G.cart_profile_z_first
+#print axioms FHTN27G.cart_profile_z_second
+#print axioms FHTN27G.cart_box_profile
+#print axioms FHTN27G.cart_box_radial_profile
+#print axioms FHTN27G.local_add_C2
+#print axioms FHTN27G.local_second_add
+#print axioms FHTN27G.quad_vector_local_C2
+#print axioms FHTN27G.cart_profile_C2
+#print axioms FHTN27G.cart_open_t
+#print axioms FHTN27G.cart_open_x
+#print axioms FHTN27G.cart_open_y
+#print axioms FHTN27G.cart_open_z
+#print axioms FHTN27G.cart_add_C2
+#print axioms FHTN27G.cart_box_add
+#print axioms FHTN27H.cart_field_add
+#print axioms FHTN27H.cart_field_profile
+#print axioms FHTN27H.cart_pole_C2
+#print axioms FHTN27H.cart_log_C2
+#print axioms FHTN27H.cart_pole_field
+#print axioms FHTN27H.cart_log_zero_field
+#print axioms FHTN27H.cart_log_succ_field
+#print axioms FHTN27H.cart_parametrix_C2
+#print axioms FHTN27H.cart_parametrix_closed
+#print axioms FHTN27H.cart_actual_residual
+#print axioms FHTN27H.cart_residual_matches_N26
+#print axioms FHTN27H.cart_parametrix_radial
+#print axioms FHTN27H.cart_residual_radial
+#print axioms FHTN27H.cart_residual_axis
