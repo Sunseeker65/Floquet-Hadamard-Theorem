@@ -54579,8 +54579,8 @@ theorem aw_contact_jet_causal (n : ℕ) : awCausal (awContactJet n) := by
   | succ n ih => exact aw_causal_derivative _ ih
 theorem aw_log_plus_product_integrable (f : SchwartzMap ℝ ℂ) :
     IntegrableOn (fun r => (Real.log r:ℂ)*f r) (Set.Ioi (1:ℝ)) volume := by
-  letI := aw_log_plus_temperate
-  have hi : Integrable f awLogPlusMeasure := f.integrable
+  haveI : awLogPlusMeasure.HasTemperateGrowth := aw_log_plus_temperate
+  have hi : Integrable f awLogPlusMeasure := f.integrable (μ := awLogPlusMeasure)
   change Integrable (f : ℝ → ℂ) ((volume.restrict (Set.Ioi (1:ℝ))).withDensity (fun r : ℝ => ENNReal.ofReal (Real.log r))) at hi
   rw [integrable_withDensity_iff_integrable_smul' Real.measurable_log.ennreal_ofReal
     (Filter.Eventually.of_forall (fun _ => ENNReal.ofReal_lt_top))] at hi
@@ -54591,8 +54591,8 @@ theorem aw_log_plus_product_integrable (f : SchwartzMap ℝ ℂ) :
 
 theorem aw_log_minus_product_integrable (f : SchwartzMap ℝ ℂ) :
     IntegrableOn (fun r => (Real.log r:ℂ)*f r) (Set.Ioc (0:ℝ) 1) volume := by
-  letI := aw_log_minus_temperate
-  have hi : Integrable f awLogMinusMeasure := f.integrable
+  haveI : awLogMinusMeasure.HasTemperateGrowth := aw_log_minus_temperate
+  have hi : Integrable f awLogMinusMeasure := f.integrable (μ := awLogMinusMeasure)
   change Integrable (f : ℝ → ℂ) ((volume.restrict (Set.Ioc (0:ℝ) 1)).withDensity (fun r : ℝ => ENNReal.ofReal (-Real.log r))) at hi
   rw [integrable_withDensity_iff_integrable_smul' (show Measurable (fun r : ℝ => -Real.log r) from Real.measurable_log.neg).ennreal_ofReal
     (Filter.Eventually.of_forall (fun _ => ENNReal.ofReal_lt_top))] at hi
@@ -55723,7 +55723,14 @@ theorem signed_density_eval (g : avPairSpace→ℝ) (hg : Measurable g) (n : ℕ
     _ = ∫ x, (g x : ℂ)*f x := by
       apply integral_congr_ae
       exact Eventually.of_forall (fun x => by
-        rw [← sub_mul, ← Complex.ofReal_sub, positive_part_difference])
+        change (positivePart g x : ℂ)*f x - (positivePart (fun y => -g y) x : ℂ)*f x = (g x : ℂ)*f x
+        have hc : (positivePart g x : ℂ) - (positivePart (fun y => -g y) x : ℂ) = (g x : ℂ) := by
+          simpa only [Complex.ofReal_sub] using
+            congrArg (fun r : ℝ => (r : ℂ)) (positive_part_difference g x)
+        calc
+          _ = ((positivePart g x : ℂ) - (positivePart (fun y => -g y) x : ℂ))*f x :=
+            (sub_mul _ _ _).symm
+          _ = _ := congrArg (fun z : ℂ => z*f x) hc)
 
 theorem sigma_log_measurable : Measurable (fun x : avPairSpace=>Real.log (sigmaPair x)) :=
   Real.measurable_log.comp sigma_continuous.measurable
