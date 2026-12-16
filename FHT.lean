@@ -53152,9 +53152,16 @@ theorem ax86_height_bound (p u : UnitSphere) : |sphereHeight (p:avSpatial) u| �
 theorem ax86_cap_measurable (p : avSpatial) (c : ℝ) : MeasurableSet (positiveCap p c) :=
   (isOpen_lt continuous_const (ax86_height_continuous p)).measurableSet
 
-theorem ax86_solid_measurable (p : avSpatial) (c : ℝ) : MeasurableSet (solidCap p c) :=
-  ((isOpen_lt continuous_norm continuous_const).inter
-    (isOpen_lt (continuous_const.mul continuous_norm) (continuous_const.inner continuous_id))).measurableSet
+theorem ax86_solid_measurable (p : avSpatial) (c : ℝ) : MeasurableSet (solidCap p c) := by
+  have hnorm : Continuous (fun x : avSpatial => ‖x‖) := continuous_norm
+  have hheight : Continuous (fun x : avSpatial => inner ℝ p x) :=
+    continuous_const.inner continuous_id
+  have hweight : Continuous (fun x : avSpatial => c * ‖x‖) := continuous_const.mul hnorm
+  have hball : IsOpen {x : avSpatial | ‖x‖ < (1 : ℝ)} := isOpen_lt hnorm continuous_const
+  have hcap : IsOpen {x : avSpatial | c * ‖x‖ < inner ℝ p x} := isOpen_lt hweight hheight
+  change MeasurableSet ({x : avSpatial | ‖x‖ < (1 : ℝ)} ∩
+    {x : avSpatial | c * ‖x‖ < inner ℝ p x})
+  exact (hball.inter hcap).measurableSet
 
 noncomputable def unitDirection (x : avSpatial) (hx : x ≠ 0) : UnitSphere :=
   ⟨‖x‖⁻¹ • x, by
@@ -53973,7 +53980,9 @@ theorem sigma_geometry (x : avPairSpace) : sigmaPair x=FHTN24B.sigma (pairOf x).
 
 theorem poleScale_ne : poleScale≠0 := by
   unfold poleScale
-  exact_mod_cast (show -(8*Real.pi^2)≠0 by positivity)
+  intro h
+  have hreal : -(8*Real.pi^2) = 0 := Complex.ofReal_eq_zero.mp h
+  exact (neg_ne_zero.mpr (mul_ne_zero (by norm_num) (pow_ne_zero 2 Real.pi_pos.ne'))) hreal
 
 theorem denominator_sigma (x : avPairSpace) : pairDenominator x=poleScale*(sigmaPair x:ℂ) := by
   unfold pairDenominator geometricDenominator poleScale sigmaPair
@@ -54056,7 +54065,12 @@ theorem sigma_offcone_distribution (f : SchwartzMap avPairSpace ℂ) (δ : ℝ) 
         have hh := hf x hx
         rw [h,norm_zero] at hh
         exact (not_le_of_gt hδ) hh
-      rw [← mul_assoc,sigma_offcone_kernel x (fun hz=>hden ((denominator_zero_iff x).2 hz))])
+      have hkernel := sigma_offcone_kernel x (fun hz=>hden ((denominator_zero_iff x).2 hz))
+      change poleScale * (offConeKernel x * f x) = (sigmaPair x : ℂ)⁻¹ * f x
+      calc
+        poleScale * (offConeKernel x * f x) = (poleScale * offConeKernel x) * f x :=
+          (mul_assoc _ _ _).symm
+        _ = _ := congrArg (fun z : ℂ => z * f x) hkernel)
 
 -- Smooth multipliers on the whole pair space. The pole times its world
 -- function is the regular unit distribution, including at the vertex.
@@ -54192,6 +54206,7 @@ theorem shell_weight_inverse (k : avSpatial) (hk : k≠0) : (8*(Real.pi:ℂ)*(�
   have hp : (Real.pi:ℂ)≠0 := by exact_mod_cast Real.pi_pos.ne'
   have hn : (‖k‖:ℂ)≠0 := by exact_mod_cast norm_ne_zero_iff.mpr hk
   field_simp [hp,hn]
+  all_goals ring
 
 theorem physical_weighted_trace (e : ℝ) (x : avPairSpace) (k : avSpatial) (hk : k≠0) :
     (Real.exp (-e*‖k‖):ℂ)*Matrix.trace (FHTN7Dirac.plainMode FHTN12C.freeDensity (physicalPair x) k)=
@@ -54252,7 +54267,9 @@ theorem damping_zero (k : avSpatial) : damping 0 k=1 := by simp [damping]
 theorem damping_limit (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (k : avSpatial) :
     Tendsto (fun n=>damping (e n) k) atTop (𝓝 1) := by
   have h : Continuous (fun a : ℝ=>damping a k) := Real.continuous_exp.comp (continuous_id.neg.mul continuous_const)
-  simpa only [Function.comp_apply,damping_zero] using h.continuousAt (x:=0).tendsto.comp he
+  have ht : Tendsto (fun a : ℝ => damping a k) (𝓝 0) (𝓝 (damping 0 k)) := h.continuousAt
+  rw [damping_zero] at ht
+  exact ht.comp he
 
 section Damping
 variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
@@ -54350,7 +54367,9 @@ theorem identity_pole_cartesian (x : avPairSpace) :
     (sigmaPair x:ℂ)⁻¹ • (1:Mat)=FHTN27H.cartPole (separation x).ofLp.1 ((separation x).ofLp.2 0) ((separation x).ofLp.2 1) ((separation x).ofLp.2 2) := by
   unfold FHTN27H.cartPole FHTN27G.cartProfile
   rw [← sigma_cart]
-  simp only [Complex.ofReal_inv,Complex.real_smul]
+  ext i j
+  simp only [Matrix.smul_apply, Complex.real_smul, smul_eq_mul]
+  rw [← Complex.ofReal_inv]
 
 theorem identity_pole_offcone (x : avPairSpace) (hx : sigmaPair x≠0) :
     Tendsto (fun e : ℝ=>sigmaPole e x • (1:Mat)) (𝓝 0)
