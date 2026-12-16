@@ -54206,6 +54206,7 @@ theorem shell_weight_inverse (k : avSpatial) (hk : k≠0) : (8*(Real.pi:ℂ)*(�
   have hp : (Real.pi:ℂ)≠0 := by exact_mod_cast Real.pi_pos.ne'
   have hn : (‖k‖:ℂ)≠0 := by exact_mod_cast norm_ne_zero_iff.mpr hk
   field_simp [hp,hn]
+  ring
 
 theorem physical_weighted_trace (e : ℝ) (x : avPairSpace) (k : avSpatial) (hk : k≠0) :
     (Real.exp (-e*‖k‖):ℂ)*Matrix.trace (FHTN7Dirac.plainMode FHTN12C.freeDensity (physicalPair x) k)=
