@@ -54579,8 +54579,8 @@ theorem aw_contact_jet_causal (n : ℕ) : awCausal (awContactJet n) := by
   | succ n ih => exact aw_causal_derivative _ ih
 theorem aw_log_plus_product_integrable (f : SchwartzMap ℝ ℂ) :
     IntegrableOn (fun r => (Real.log r:ℂ)*f r) (Set.Ioi (1:ℝ)) volume := by
-  haveI : awLogPlusMeasure.HasTemperateGrowth := aw_log_plus_temperate
-  have hi : Integrable f awLogPlusMeasure := f.integrable (μ := awLogPlusMeasure)
+  have hi : Integrable f awLogPlusMeasure :=
+    SchwartzMap.integrable (μ := awLogPlusMeasure) (hμ := aw_log_plus_temperate) f
   change Integrable (f : ℝ → ℂ) ((volume.restrict (Set.Ioi (1:ℝ))).withDensity (fun r : ℝ => ENNReal.ofReal (Real.log r))) at hi
   rw [integrable_withDensity_iff_integrable_smul' Real.measurable_log.ennreal_ofReal
     (Filter.Eventually.of_forall (fun _ => ENNReal.ofReal_lt_top))] at hi
@@ -54591,8 +54591,8 @@ theorem aw_log_plus_product_integrable (f : SchwartzMap ℝ ℂ) :
 
 theorem aw_log_minus_product_integrable (f : SchwartzMap ℝ ℂ) :
     IntegrableOn (fun r => (Real.log r:ℂ)*f r) (Set.Ioc (0:ℝ) 1) volume := by
-  haveI : awLogMinusMeasure.HasTemperateGrowth := aw_log_minus_temperate
-  have hi : Integrable f awLogMinusMeasure := f.integrable (μ := awLogMinusMeasure)
+  have hi : Integrable f awLogMinusMeasure :=
+    SchwartzMap.integrable (μ := awLogMinusMeasure) (hμ := aw_log_minus_temperate) f
   change Integrable (f : ℝ → ℂ) ((volume.restrict (Set.Ioc (0:ℝ) 1)).withDensity (fun r : ℝ => ENNReal.ofReal (-Real.log r))) at hi
   rw [integrable_withDensity_iff_integrable_smul' (show Measurable (fun r : ℝ => -Real.log r) from Real.measurable_log.neg).ennreal_ofReal
     (Filter.Eventually.of_forall (fun _ => ENNReal.ofReal_lt_top))] at hi
@@ -56367,3 +56367,1369 @@ end FHTN31H
 #print axioms FHTN31H.global_log_jet_boundary
 #print axioms FHTN31H.global_log_jet_integrable
 #print axioms FHTN31H.global_matrix_log_jet_boundary
+
+/-! N32A: distributional multipliers, true weak derivatives, and local
+regular distributions. All operators act on the actual Schwartz dual. -/
+namespace FHTN32A
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31H
+open scoped Topology SchwartzMap BigOperators
+set_option maxHeartbeats 20000000
+abbrev X := avPairSpace
+abbrev Test := SchwartzMap X ℂ
+abbrev Dist := TemperedDistribution X ℂ
+noncomputable def mulTest (g : X → ℂ) (f : Test) : Test := multiplierTest g f
+noncomputable def mulDist (g : X → ℂ) (W : Dist) : Dist := TemperedDistribution.smulLeftCLM ℂ g W
+noncomputable def dd (v : X) (g : X → ℂ) (x : X) : ℂ := fderiv ℝ g x v
+noncomputable def dt (v : X) (f : Test) : Test := -logTestD v f
+noncomputable def dD (v : X) (W : Dist) : Dist := logDistD v W
+noncomputable def unitDist : Dist := SchwartzMap.integralCLM ℂ (volume : Measure X)
+noncomputable def regDist (g : X → ℂ) : Dist := mulDist g unitDist
+
+theorem mul_test_eval (g : X→ℂ) (hg : Function.HasTemperateGrowth g) (f : Test) (x : X) :
+    mulTest g f x=g x*f x := multiplier_test_eval g hg f x
+
+theorem mul_dist_eval (g : X→ℂ) (W : Dist) (f : Test) : mulDist g W f=W (mulTest g f) := rfl
+
+theorem unit_eval (f : Test) : unitDist f=∫ x : X,f x := by
+  exact SchwartzMap.integralCLM_apply ℂ f
+
+theorem regular_eval (g : X→ℂ) (hg : Function.HasTemperateGrowth g) (f : Test) :
+    regDist g f=∫ x : X,g x*f x := by
+  rw [regDist,mul_dist_eval,unit_eval]
+  exact integral_congr_ae (Eventually.of_forall (mul_test_eval g hg f))
+
+theorem multiplier_integrable (g : X→ℂ) (hg : Function.HasTemperateGrowth g) (f : Test) :
+    Integrable (fun x=>g x*f x) := by
+  exact ((mulTest g f).integrable (μ:=volume)).congr (Eventually.of_forall (mul_test_eval g hg f))
+
+theorem mul_test_one (f : Test) : mulTest (fun _=>1) f=f := by
+  ext x
+  rw [mul_test_eval _ (Function.HasTemperateGrowth.const 1),one_mul]
+
+theorem mul_test_zero (f : Test) : mulTest (fun _=>0) f=0 := by
+  ext x
+  rw [mul_test_eval _ (Function.HasTemperateGrowth.const 0),zero_mul]
+
+theorem mul_test_const (c : ℂ) (f : Test) : mulTest (fun _=>c) f=c • f := by
+  ext x
+  rw [mul_test_eval _ (Function.HasTemperateGrowth.const c)]
+
+theorem mul_test_add (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) (f : Test) :
+    mulTest (fun x=>g x+h x) f=mulTest g f+mulTest h f := by
+  ext x
+  simp only [mul_test_eval _ (hg.fun_add hh),add_apply,mul_test_eval g hg,mul_test_eval h hh,add_mul]
+
+theorem mul_test_sub (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) (f : Test) :
+    mulTest (fun x=>g x-h x) f=mulTest g f-mulTest h f := by
+  ext x
+  simp only [mul_test_eval _ (hg.fun_sub hh),sub_apply,mul_test_eval g hg,mul_test_eval h hh,sub_mul]
+
+theorem mul_test_mul (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) (f : Test) :
+    mulTest (fun x=>g x*h x) f=mulTest g (mulTest h f) := by
+  ext x
+  simp only [mul_test_eval _ (hg.fun_mul hh),mul_test_eval g hg,mul_test_eval h hh,mul_assoc]
+
+theorem mul_test_comm (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) (f : Test) :
+    mulTest g (mulTest h f)=mulTest h (mulTest g f) := by
+  ext x
+  simp only [mul_test_eval g hg,mul_test_eval h hh]
+  ring
+
+theorem mul_dist_one (W : Dist) : mulDist (fun _=>1) W=W := by
+  ext f
+  rw [mul_dist_eval,mul_test_one]
+
+theorem mul_dist_zero (W : Dist) : mulDist (fun _=>0) W=0 := by
+  ext f
+  rw [mul_dist_eval,mul_test_zero,map_zero]
+
+theorem mul_dist_const (c : ℂ) (W : Dist) : mulDist (fun _=>c) W=c • W := by
+  ext f
+  rw [mul_dist_eval,mul_test_const,map_smul]
+
+theorem mul_dist_add (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) (W : Dist) :
+    mulDist (fun x=>g x+h x) W=mulDist g W+mulDist h W := by
+  ext f
+  simp only [mul_dist_eval,mul_test_add g h hg hh,map_add,add_apply]
+
+theorem mul_dist_sub (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) (W : Dist) :
+    mulDist (fun x=>g x-h x) W=mulDist g W-mulDist h W := by
+  ext f
+  simp only [mul_dist_eval,mul_test_sub g h hg hh,map_sub,sub_apply]
+
+theorem mul_dist_mul (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) (W : Dist) :
+    mulDist (fun x=>g x*h x) W=mulDist g (mulDist h W) := by
+  ext f
+  simp only [mul_dist_eval,mul_test_mul g h hg hh,mul_test_comm g h hg hh]
+
+theorem mul_dist_comm (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) (W : Dist) :
+    mulDist g (mulDist h W)=mulDist h (mulDist g W) := by
+  ext f
+  simp only [mul_dist_eval,mul_test_comm h g hh hg]
+
+theorem mul_dist_linear_add (g : X→ℂ) (W Z : Dist) : mulDist g (W+Z)=mulDist g W+mulDist g Z := by
+  ext f
+  simp only [mul_dist_eval,add_apply]
+
+theorem mul_dist_linear_sub (g : X→ℂ) (W Z : Dist) : mulDist g (W-Z)=mulDist g W-mulDist g Z := by
+  ext f
+  simp only [mul_dist_eval,sub_apply]
+
+theorem mul_dist_linear_smul (g : X→ℂ) (c : ℂ) (W : Dist) : mulDist g (c • W)=c • mulDist g W := by
+  ext f
+  simp only [mul_dist_eval,smul_apply]
+
+theorem mul_dist_linear_zero (g : X→ℂ) : mulDist g (0:Dist)=0 := by
+  ext f
+  simp [mul_dist_eval]
+
+theorem regular_add (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) :
+    regDist (fun x=>g x+h x)=regDist g+regDist h := mul_dist_add g h hg hh unitDist
+
+theorem regular_sub (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) :
+    regDist (fun x=>g x-h x)=regDist g-regDist h := mul_dist_sub g h hg hh unitDist
+
+theorem regular_mul (g h : X→ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h) :
+    mulDist g (regDist h)=regDist (fun x=>g x*h x) := (mul_dist_mul g h hg hh unitDist).symm
+
+theorem regular_const (c : ℂ) : regDist (fun _=>c)=c • unitDist := mul_dist_const c unitDist
+
+theorem regular_one : regDist (fun _=>1)=unitDist := mul_dist_one unitDist
+
+theorem regular_zero : regDist (fun _=>0)=0 := mul_dist_zero unitDist
+
+theorem dt_eval (v : X) (f : Test) (x : X) : dt v f x=dd v (f : X→ℂ) x := by
+  simp only [dt,neg_apply,log_test_D_eval,neg_neg,dd]
+
+theorem dD_eval (v : X) (W : Dist) (f : Test) : dD v W f= -W (dt v f) := by
+  rw [dD,log_dist_D_eval,dt,map_neg,neg_neg]
+
+theorem dd_mul (v : X) (g h : X→ℂ) (hg : Differentiable ℝ g) (hh : Differentiable ℝ h) (x : X) :
+    dd v (fun y=>g y*h y) x=dd v g x*h x+g x*dd v h x := by
+  have H := (hg x).hasFDerivAt.mul (hh x).hasFDerivAt
+  unfold dd
+  rw [H.fderiv]
+  simp only [add_apply,smul_apply,smul_eq_mul]
+  ring
+
+theorem dd_add (v : X) (g h : X→ℂ) (hg : Differentiable ℝ g) (hh : Differentiable ℝ h) (x : X) :
+    dd v (fun y=>g y+h y) x=dd v g x+dd v h x := by
+  unfold dd
+  rw [((hg x).hasFDerivAt.add (hh x).hasFDerivAt).fderiv]
+
+theorem dd_sub (v : X) (g h : X→ℂ) (hg : Differentiable ℝ g) (hh : Differentiable ℝ h) (x : X) :
+    dd v (fun y=>g y-h y) x=dd v g x-dd v h x := by
+  unfold dd
+  rw [((hg x).hasFDerivAt.sub (hh x).hasFDerivAt).fderiv]
+
+theorem dd_const (v : X) (c : ℂ) (x : X) : dd v (fun _=>c) x=0 := by simp [dd]
+
+theorem dd_direction_add (u v : X) (g : X→ℂ) (x : X) : dd (u+v) g x=dd u g x+dd v g x := by simp [dd,map_add]
+
+theorem dd_direction_smul (r : ℝ) (v : X) (g : X→ℂ) (x : X) : dd (r • v) g x=r • dd v g x := by simp [dd,map_smul]
+
+theorem dd_direction_zero (g : X→ℂ) (x : X) : dd 0 g x=0 := by simp [dd]
+
+theorem dt_product (v : X) (g : X→ℂ) (hg : Function.HasTemperateGrowth g)
+    (hd : Function.HasTemperateGrowth (dd v g)) (f : Test) :
+    dt v (mulTest g f)=mulTest (dd v g) f+mulTest g (dt v f) := by
+  ext x
+  have he : (mulTest g f : X→ℂ) = fun y=>g y*f y := funext (mul_test_eval g hg f)
+  rw [dt_eval,he,dd_mul v g (f : X→ℂ) (hg.1.differentiable (by simp)) f.differentiable]
+  simp only [add_apply,mul_test_eval _ hd,mul_test_eval g hg,dt_eval]
+
+theorem dD_product (v : X) (g : X→ℂ) (hg : Function.HasTemperateGrowth g)
+    (hd : Function.HasTemperateGrowth (dd v g)) (W : Dist) :
+    dD v (mulDist g W)=mulDist (dd v g) W+mulDist g (dD v W) := by
+  ext f
+  simp only [dD_eval,mul_dist_eval,add_apply]
+  have h := congrArg (fun z : Test=>W z) (dt_product v g hg hd f)
+  rw [map_add] at h
+  rw [h]
+  ring
+
+theorem dD_add (v : X) (W Z : Dist) : dD v (W+Z)=dD v W+dD v Z := log_dist_D_add v W Z
+
+theorem dD_smul (v : X) (W : Dist) (c : ℂ) : dD v (c • W)=c • dD v W := log_dist_D_smul v W c
+
+theorem dD_neg (v : X) (W : Dist) : dD v (-W)= -dD v W := by
+  ext f
+  simp only [dD_eval,neg_apply,neg_neg]
+
+theorem dD_sub (v : X) (W Z : Dist) : dD v (W-Z)=dD v W-dD v Z := by
+  ext f
+  simp only [dD_eval,sub_apply]
+  ring
+
+theorem dD_zero (v : X) : dD v (0:Dist)=0 := by
+  ext f
+  simp [dD_eval]
+
+theorem dD_direction_add (u v : X) (W : Dist) : dD (u+v) W=dD u W+dD v W := by
+  ext f
+  have h : dt (u+v) f=dt u f+dt v f := by
+    ext x
+    simp only [dt_eval,dd_direction_add,add_apply]
+  simp only [dD_eval,h,map_add,add_apply]
+  ring
+
+theorem dD_direction_zero (W : Dist) : dD 0 W=0 := by
+  ext f
+  have h : dt 0 f=0 := by
+    ext x
+    simp [dt_eval,dd_direction_zero]
+  simp [dD_eval,h]
+
+theorem dD_unit (v : X) : dD v unitDist=0 := by
+  ext f
+  rw [dD_eval,unit_eval]
+  have hf : Integrable (fun x : X=>dd v (f : X→ℂ) x) :=
+    ((dt v f).integrable (μ:=volume)).congr (Eventually.of_forall (dt_eval v f))
+  have h₁ : Integrable (fun x : X=>(fderiv ℝ (fun _ : X=>(1:ℂ)) x) v*f x) := by simp
+  have h₂ : Integrable (fun x : X=>(1:ℂ)*(fderiv ℝ (f : X→ℂ) x) v) := by simpa [dd] using hf
+  have h₃ : Integrable (fun x : X=>(1:ℂ)*f x) := by simpa using (f.integrable (μ:=volume))
+  have H := integral_mul_fderiv_eq_neg_fderiv_mul_of_integrable h₁ h₂ h₃
+    (fun x _=>differentiableAt_const (c:=(1:ℂ))) (fun x _=>f.differentiableAt)
+  have hz : (∫ x : X,dd v (f : X→ℂ) x)=0 := by simpa [dd] using H
+  rw [integral_congr_ae (Eventually.of_forall (dt_eval v f)),hz,neg_zero]
+
+theorem dD_regular (v : X) (g : X→ℂ) (hg : Function.HasTemperateGrowth g)
+    (hd : Function.HasTemperateGrowth (dd v g)) : dD v (regDist g)=regDist (dd v g) := by
+  unfold regDist
+  rw [dD_product v g hg hd,dD_unit,mul_dist_linear_zero,add_zero]
+
+-- Compactly supported smooth multipliers automatically satisfy the growth
+-- obligation, independently of any growth of the underlying mass profile.
+theorem cutoff_growth (χ g : X→ℂ) (hχ : HasCompactSupport χ)
+    (hs : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) χ)
+    (hg : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) g) :
+    Function.HasTemperateGrowth (fun x=>χ x*g x) := hχ.mul_right.hasTemperateGrowth (hs.mul hg)
+
+theorem cutoff_test_compact (g : X→ℂ) (hg : Function.HasTemperateGrowth g) (h : HasCompactSupport g) (f : Test) :
+    HasCompactSupport (mulTest g f : X→ℂ) := by
+  rw [show (mulTest g f : X→ℂ)=fun x=>g x*f x from funext (mul_test_eval g hg f)]
+  exact h.mul_right
+
+theorem cutoff_test_zero (g : X→ℂ) (hg : Function.HasTemperateGrowth g) (f : Test) (x : X) (hx : g x=0) : mulTest g f x=0 := by
+  rw [mul_test_eval g hg,hx,zero_mul]
+
+theorem cutoff_test_support (g : X→ℂ) (hg : Function.HasTemperateGrowth g) (f : Test) :
+    Function.support (mulTest g f : X→ℂ) ⊆ Function.support g := by
+  intro x hx
+  change mulTest g f x≠0 at hx
+  exact fun h=>hx (cutoff_test_zero g hg f x h)
+
+end FHTN32A
+
+#print axioms FHTN32A.mul_test_eval
+#print axioms FHTN32A.mul_dist_eval
+#print axioms FHTN32A.unit_eval
+#print axioms FHTN32A.regular_eval
+#print axioms FHTN32A.multiplier_integrable
+#print axioms FHTN32A.mul_test_one
+#print axioms FHTN32A.mul_test_zero
+#print axioms FHTN32A.mul_test_const
+#print axioms FHTN32A.mul_test_add
+#print axioms FHTN32A.mul_test_sub
+#print axioms FHTN32A.mul_test_mul
+#print axioms FHTN32A.mul_test_comm
+#print axioms FHTN32A.mul_dist_one
+#print axioms FHTN32A.mul_dist_zero
+#print axioms FHTN32A.mul_dist_const
+#print axioms FHTN32A.mul_dist_add
+#print axioms FHTN32A.mul_dist_sub
+#print axioms FHTN32A.mul_dist_mul
+#print axioms FHTN32A.mul_dist_comm
+#print axioms FHTN32A.mul_dist_linear_add
+#print axioms FHTN32A.mul_dist_linear_sub
+#print axioms FHTN32A.mul_dist_linear_smul
+#print axioms FHTN32A.mul_dist_linear_zero
+#print axioms FHTN32A.regular_add
+#print axioms FHTN32A.regular_sub
+#print axioms FHTN32A.regular_mul
+#print axioms FHTN32A.regular_const
+#print axioms FHTN32A.regular_one
+#print axioms FHTN32A.regular_zero
+#print axioms FHTN32A.dt_eval
+#print axioms FHTN32A.dD_eval
+#print axioms FHTN32A.dd_mul
+#print axioms FHTN32A.dd_add
+#print axioms FHTN32A.dd_sub
+#print axioms FHTN32A.dd_const
+#print axioms FHTN32A.dd_direction_add
+#print axioms FHTN32A.dd_direction_smul
+#print axioms FHTN32A.dd_direction_zero
+#print axioms FHTN32A.dt_product
+#print axioms FHTN32A.dD_product
+#print axioms FHTN32A.dD_add
+#print axioms FHTN32A.dD_smul
+#print axioms FHTN32A.dD_neg
+#print axioms FHTN32A.dD_sub
+#print axioms FHTN32A.dD_zero
+#print axioms FHTN32A.dD_direction_add
+#print axioms FHTN32A.dD_direction_zero
+#print axioms FHTN32A.dD_unit
+#print axioms FHTN32A.dD_regular
+#print axioms FHTN32A.cutoff_growth
+#print axioms FHTN32A.cutoff_test_compact
+#print axioms FHTN32A.cutoff_test_zero
+#print axioms FHTN32A.cutoff_test_support
+
+/-! N32B: polarization of the actual world function and a nonsingular
+complex quadratic regulator. No radial differentiability at r=0 is used. -/
+namespace FHTN32B
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31C FHTN31E FHTN32A
+open scoped Topology SchwartzMap BigOperators InnerProductSpace
+set_option maxHeartbeats 20000000
+noncomputable def sepCLM : X →L[ℝ] avSpaceTime := avPairFirst-avPairSecond
+noncomputable def timeCLM : X →L[ℝ] ℝ := timeProjection.comp sepCLM
+noncomputable def spaceCLM : X →L[ℝ] avSpatial := spaceProjection.comp sepCLM
+noncomputable def bil (x v : X) : ℝ := timeCLM x*timeCLM v-inner ℝ (spaceCLM x) (spaceCLM v)
+noncomputable def cSigma (x : X) : ℂ := (sigmaPair x:ℂ)
+noncomputable def cBil (v : X) (x : X) : ℂ := (bil x v:ℂ)
+noncomputable def cTime (x : X) : ℂ := (timeCLM x:ℂ)
+
+theorem sep_eval (x : X) : sepCLM x=separation x := rfl
+theorem time_eval (x : X) : timeCLM x=(separation x).ofLp.1 := rfl
+theorem space_eval (x : X) : spaceCLM x=(separation x).ofLp.2 := rfl
+
+theorem sigma_quad (x : X) : sigmaPair x=((timeCLM x)^2-‖spaceCLM x‖^2)/2 := by
+  unfold sigmaPair minkowskiSquare
+  rw [time_eval,space_eval]
+  ring
+
+theorem bil_self (x : X) : bil x x=2*sigmaPair x := by
+  rw [sigma_quad]
+  unfold bil
+  rw [real_inner_self_eq_norm_sq]
+  ring
+
+theorem bil_symm (x v : X) : bil x v=bil v x := by
+  unfold bil
+  rw [real_inner_comm (spaceCLM x) (spaceCLM v),mul_comm (timeCLM x) (timeCLM v)]
+
+theorem bil_add_left (x y v : X) : bil (x+y) v=bil x v+bil y v := by
+  unfold bil
+  simp only [map_add,inner_add_left]
+  ring
+
+theorem bil_add_right (x v w : X) : bil x (v+w)=bil x v+bil x w := by
+  rw [bil_symm x (v+w),bil_add_left,bil_symm v x,bil_symm w x]
+
+theorem bil_smul_left (r : ℝ) (x v : X) : bil (r • x) v=r*bil x v := by
+  unfold bil
+  simp only [map_smul,smul_eq_mul,real_inner_smul_left]
+  ring
+
+theorem bil_smul_right (r : ℝ) (x v : X) : bil x (r • v)=r*bil x v := by
+  rw [bil_symm x (r • v),bil_smul_left,bil_symm v x]
+
+theorem bil_zero_left (v : X) : bil 0 v=0 := by simp [bil]
+theorem bil_zero_right (v : X) : bil v 0=0 := by rw [bil_symm,bil_zero_left]
+
+theorem bil_neg_left (x v : X) : bil (-x) v= -bil x v := by
+  simpa only [neg_one_smul,neg_one_mul] using bil_smul_left (-1) x v
+
+theorem bil_neg_right (x v : X) : bil x (-v)= -bil x v := by rw [bil_symm x (-v),bil_neg_left,bil_symm v x]
+
+theorem bil_sub_left (x y v : X) : bil (x-y) v=bil x v-bil y v := by simp only [sub_eq_add_neg,bil_add_left,bil_neg_left]
+
+theorem bil_sub_right (x v w : X) : bil x (v-w)=bil x v-bil x w := by rw [bil_symm x (v-w),bil_sub_left,bil_symm v x,bil_symm w x]
+
+theorem sigma_zero : sigmaPair 0=0 := by have h:=bil_self (0:X); rw [bil_zero_left] at h; linarith
+
+theorem sigma_add (x v : X) : sigmaPair (x+v)=sigmaPair x+bil x v+sigmaPair v := by
+  have h:=bil_self (x+v)
+  rw [bil_add_left,bil_add_right,bil_add_right,bil_self,bil_self,bil_symm v x] at h
+  linarith
+
+theorem sigma_smul (r : ℝ) (x : X) : sigmaPair (r • x)=r^2*sigmaPair x := by
+  have h:=bil_self (r • x)
+  rw [bil_smul_left,bil_smul_right,bil_self] at h
+  nlinarith only [h]
+
+theorem sigma_neg (x : X) : sigmaPair (-x)=sigmaPair x := by simpa using sigma_smul (-1) x
+
+theorem sigma_sub (x v : X) : sigmaPair (x-v)=sigmaPair x-bil x v+sigmaPair v := by
+  simp only [sub_eq_add_neg,sigma_add,bil_neg_right,sigma_neg]
+
+theorem sigma_line (x v : X) (s : ℝ) : sigmaPair (x+s • v)=sigmaPair x+s*bil x v+s^2*sigmaPair v := by
+  rw [sigma_add,bil_smul_right,sigma_smul]
+
+theorem bil_line (x u v : X) (s : ℝ) : bil (x+s • u) v=bil x v+s*bil u v := by rw [bil_add_left,bil_smul_left]
+
+theorem sigma_line_derivative (x v : X) : HasDerivAt (fun s : ℝ=>sigmaPair (x+s • v)) (bil x v) 0 := by
+  have h := ((hasDerivAt_const (0:ℝ) (sigmaPair x)).add ((hasDerivAt_id (0:ℝ)).mul_const (bil x v))).add
+    (((hasDerivAt_id (0:ℝ)).pow 2).mul_const (sigmaPair v))
+  rw [show (fun s : ℝ=>sigmaPair (x+s • v))=(fun s=>sigmaPair x+s*bil x v+s^2*sigmaPair v) from funext (sigma_line x v)]
+  simpa using h
+
+theorem bil_line_derivative (x u v : X) : HasDerivAt (fun s : ℝ=>bil (x+s • u) v) (bil u v) 0 := by
+  rw [show (fun s : ℝ=>bil (x+s • u) v)=(fun s=>bil x v+s*bil u v) from funext (bil_line x u v)]
+  simpa using (hasDerivAt_const (0:ℝ) (bil x v)).add ((hasDerivAt_id (0:ℝ)).mul_const (bil u v))
+
+theorem time_line (x v : X) (s : ℝ) : timeCLM (x+s • v)=timeCLM x+s*timeCLM v := by simp [map_add,map_smul,smul_eq_mul]
+
+theorem time_line_derivative (x v : X) : HasDerivAt (fun s : ℝ=>timeCLM (x+s • v)) (timeCLM v) 0 := by
+  rw [show (fun s : ℝ=>timeCLM (x+s • v))=(fun s=>timeCLM x+s*timeCLM v) from funext (time_line x v)]
+  simpa using (hasDerivAt_const (0:ℝ) (timeCLM x)).add ((hasDerivAt_id (0:ℝ)).mul_const (timeCLM v))
+
+theorem c_sigma_growth : Function.HasTemperateGrowth cSigma := by
+  have h := ((timeCLM.hasTemperateGrowth.fun_pow 2).fun_sub ((Function.hasTemperateGrowth_norm_sq avSpatial).comp spaceCLM.hasTemperateGrowth)).fun_mul (Function.HasTemperateGrowth.const (1/2:ℝ))
+  have he : cSigma=(fun x : X=> (((timeCLM x)^2-‖spaceCLM x‖^2)*(1/2:ℝ):ℝ):ℂ) := by
+    funext x; unfold cSigma; rw [sigma_quad]; push_cast; ring
+  rw [he]
+  exact Complex.hasTemperateGrowth_ofReal.comp h
+
+theorem c_bil_growth (v : X) : Function.HasTemperateGrowth (cBil v) := by
+  have h := (timeCLM.hasTemperateGrowth.fun_mul (Function.HasTemperateGrowth.const (timeCLM v))).fun_sub
+    ((Function.hasTemperateGrowth_inner_left (spaceCLM v)).comp spaceCLM.hasTemperateGrowth)
+  exact Complex.hasTemperateGrowth_ofReal.comp h
+
+theorem c_time_growth : Function.HasTemperateGrowth cTime := Complex.hasTemperateGrowth_ofReal.comp timeCLM.hasTemperateGrowth
+
+theorem c_sigma_smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) cSigma := c_sigma_growth.1
+theorem c_bil_smooth (v : X) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (cBil v) := (c_bil_growth v).1
+theorem c_time_smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) cTime := c_time_growth.1
+
+theorem c_sigma_line (x v : X) : HasLineDerivAt ℝ cSigma (cBil v x) x v := by
+  change HasDerivAt (fun s : ℝ=>(sigmaPair (x+s • v):ℂ)) (cBil v x) 0
+  exact (sigma_line_derivative x v).ofReal_comp
+
+theorem c_bil_line (x u v : X) : HasLineDerivAt ℝ (cBil v) (bil u v:ℂ) x u := by
+  change HasDerivAt (fun s : ℝ=>(bil (x+s • u) v:ℂ)) (bil u v:ℂ) 0
+  exact (bil_line_derivative x u v).ofReal_comp
+
+theorem c_time_line (x v : X) : HasLineDerivAt ℝ cTime (timeCLM v:ℂ) x v := by
+  change HasDerivAt (fun s : ℝ=>(timeCLM (x+s • v):ℂ)) (timeCLM v:ℂ) 0
+  exact (time_line_derivative x v).ofReal_comp
+
+theorem dd_sigma (v : X) : dd v cSigma=cBil v := by
+  funext x
+  exact ((c_sigma_smooth.differentiable (by simp) x).hasFDerivAt.hasLineDerivAt v).unique (c_sigma_line x v)
+
+theorem dd_bil (u v : X) : dd u (cBil v)=fun _=>(bil u v:ℂ) := by
+  funext x
+  exact (((c_bil_smooth v).differentiable (by simp) x).hasFDerivAt.hasLineDerivAt u).unique (c_bil_line x u v)
+
+theorem dd_time (v : X) : dd v cTime=fun _=>(timeCLM v:ℂ) := by
+  funext x
+  exact ((c_time_smooth.differentiable (by simp) x).hasFDerivAt.hasLineDerivAt v).unique (c_time_line x v)
+
+theorem dd_sigma_growth (v : X) : Function.HasTemperateGrowth (dd v cSigma) := by rw [dd_sigma]; exact c_bil_growth v
+
+theorem dd_bil_growth (u v : X) : Function.HasTemperateGrowth (dd u (cBil v)) := by rw [dd_bil]; exact Function.HasTemperateGrowth.const _
+
+theorem dd_time_growth (v : X) : Function.HasTemperateGrowth (dd v cTime) := by rw [dd_time]; exact Function.HasTemperateGrowth.const _
+
+theorem c_sigma_test (f : Test) : mulTest cSigma f=sigmaTest f := by
+  ext x
+  rw [mul_test_eval cSigma c_sigma_growth,sigma_test_eval]
+
+theorem sigma_times_pole : mulDist cSigma sigmaVacuum=unitDist := by
+  ext f
+  rw [mul_dist_eval,c_sigma_test,sigma_global_inverse,unit_eval]
+
+theorem sigma_times_pole_derivative (v : X) : mulDist cSigma (dD v sigmaVacuum)= -mulDist (cBil v) sigmaVacuum := by
+  have h:=congrArg (dD v) sigma_times_pole
+  rw [dD_product v cSigma c_sigma_growth (dd_sigma_growth v),dd_sigma,dD_unit] at h
+  calc
+    _ = (mulDist (cBil v) sigmaVacuum + mulDist cSigma (dD v sigmaVacuum))-mulDist (cBil v) sigmaVacuum := by abel
+    _ = _ := by rw [h,zero_sub]
+
+-- Regulated complex quadratic polynomial: the actual log is on the slit
+-- plane even at the spatial origin and at the light-cone vertex.
+noncomputable def factor (e t : ℝ) : ℂ := (e:ℂ)+Complex.I*(t:ℂ)
+noncomputable def quad (e : ℝ) (x : X) : ℂ := -cSigma x+((e^2/2:ℝ):ℂ)+Complex.I*(e:ℂ)*cTime x
+noncomputable def shiftedBil (e : ℝ) (v : X) (x : X) : ℂ := cBil v x-Complex.I*(e:ℂ)*(timeCLM v:ℂ)
+
+theorem factor_re (e t : ℝ) : (factor e t).re=e := by simp [factor,Complex.add_re,Complex.mul_re]
+theorem factor_im (e t : ℝ) : (factor e t).im=t := by simp [factor,Complex.add_im,Complex.mul_im]
+
+theorem factor_ne (e t : ℝ) (he : 0<e) : factor e t≠0 := by
+  intro h; have H:=factor_re e t; rw [h,Complex.zero_re] at H; linarith
+
+theorem factor_norm_lower (e t : ℝ) (he : 0<e) : e≤‖factor e t‖ := by
+  have h:=Complex.abs_re_le_norm (factor e t)
+  rwa [factor_re,abs_of_pos he] at h
+
+theorem factor_norm_sq (e t : ℝ) : ‖factor e t‖^2=e^2+t^2 := by
+  rw [← Complex.normSq_eq_norm_sq,Complex.normSq_apply,factor_re,factor_im]
+  ring
+
+theorem quad_factor (e : ℝ) (x : X) : quad e x=factor e (nullCoord 1 x)*factor e (nullCoord (-1) x)/2 := by
+  unfold quad cSigma cTime factor nullCoord
+  rw [sigma_quad,time_eval,space_eval]
+  push_cast
+  linear_combination (-(((separation x).ofLp.1:ℂ)^2 -
+    (‖(separation x).ofLp.2‖:ℂ)^2)/2)*Complex.I_sq
+
+theorem quad_ne (e : ℝ) (he : 0<e) (x : X) : quad e x≠0 := by
+  rw [quad_factor]
+  exact div_ne_zero (mul_ne_zero (factor_ne _ _ he) (factor_ne _ _ he)) (by norm_num)
+
+theorem quad_re (e : ℝ) (x : X) : (quad e x).re= -sigmaPair x+e^2/2 := by
+  simp [quad,cSigma,cTime,Complex.add_re,Complex.neg_re,Complex.mul_re,Complex.mul_im]
+
+theorem quad_im (e : ℝ) (x : X) : (quad e x).im=e*timeCLM x := by
+  simp [quad,cSigma,cTime,Complex.add_im,Complex.neg_im,Complex.mul_re,Complex.mul_im]
+
+theorem quad_slit (e : ℝ) (he : 0<e) (x : X) : quad e x∈Complex.slitPlane := by
+  change 0<(quad e x).re ∨ (quad e x).im≠0
+  rw [quad_re,quad_im]
+  by_cases h : timeCLM x=0
+  · left; rw [sigma_quad,h]; positivity
+  · exact Or.inr (mul_ne_zero he.ne' h)
+
+theorem quad_growth (e : ℝ) : Function.HasTemperateGrowth (quad e) :=
+  (c_sigma_growth.fun_neg.fun_add (Function.HasTemperateGrowth.const _)).fun_add
+    ((Function.HasTemperateGrowth.const (Complex.I*(e:ℂ))).fun_mul c_time_growth)
+
+theorem shifted_bil_growth (e : ℝ) (v : X) : Function.HasTemperateGrowth (shiftedBil e v) :=
+  (c_bil_growth v).fun_sub (Function.HasTemperateGrowth.const _)
+
+theorem quad_line (e : ℝ) (x v : X) : HasLineDerivAt ℝ (quad e) (-shiftedBil e v x) x v := by
+  change HasDerivAt (fun s : ℝ=>quad e (x+s • v)) _ 0
+  have h₁ : HasDerivAt (fun s : ℝ=>cSigma (x+s • v)) (cBil v x) 0 := c_sigma_line x v
+  have h₂ : HasDerivAt (fun s : ℝ=>cTime (x+s • v)) (timeCLM v:ℂ) 0 := c_time_line x v
+  apply ((h₁.neg.add_const ((e^2/2:ℝ):ℂ)).add (h₂.const_mul (Complex.I*(e:ℂ)))).congr_deriv
+  unfold shiftedBil; ring
+
+theorem shifted_bil_line (e : ℝ) (x u v : X) : HasLineDerivAt ℝ (shiftedBil e v) (bil u v:ℂ) x u := by
+  change HasDerivAt (fun s : ℝ=>shiftedBil e v (x+s • u)) _ 0
+  exact (show HasDerivAt (fun s : ℝ=>cBil v (x+s • u)) (bil u v:ℂ) 0 from c_bil_line x u v).sub_const _
+
+theorem dd_quad (e : ℝ) (v : X) : dd v (quad e)=fun x=> -shiftedBil e v x := by
+  funext x
+  exact (((quad_growth e).1.differentiable (by simp) x).hasFDerivAt.hasLineDerivAt v).unique (quad_line e x v)
+
+theorem dd_shifted_bil (e : ℝ) (u v : X) : dd u (shiftedBil e v)=fun _=>(bil u v:ℂ) := by
+  funext x
+  exact (((shifted_bil_growth e v).1.differentiable (by simp) x).hasFDerivAt.hasLineDerivAt u).unique (shifted_bil_line e x u v)
+
+end FHTN32B
+
+#print axioms FHTN32B.sep_eval
+#print axioms FHTN32B.time_eval
+#print axioms FHTN32B.space_eval
+#print axioms FHTN32B.sigma_quad
+#print axioms FHTN32B.bil_self
+#print axioms FHTN32B.bil_symm
+#print axioms FHTN32B.bil_add_left
+#print axioms FHTN32B.bil_add_right
+#print axioms FHTN32B.bil_smul_left
+#print axioms FHTN32B.bil_smul_right
+#print axioms FHTN32B.bil_zero_left
+#print axioms FHTN32B.bil_zero_right
+#print axioms FHTN32B.bil_neg_left
+#print axioms FHTN32B.bil_neg_right
+#print axioms FHTN32B.bil_sub_left
+#print axioms FHTN32B.bil_sub_right
+#print axioms FHTN32B.sigma_zero
+#print axioms FHTN32B.sigma_add
+#print axioms FHTN32B.sigma_smul
+#print axioms FHTN32B.sigma_neg
+#print axioms FHTN32B.sigma_sub
+#print axioms FHTN32B.sigma_line
+#print axioms FHTN32B.bil_line
+#print axioms FHTN32B.sigma_line_derivative
+#print axioms FHTN32B.bil_line_derivative
+#print axioms FHTN32B.time_line
+#print axioms FHTN32B.time_line_derivative
+#print axioms FHTN32B.c_sigma_growth
+#print axioms FHTN32B.c_bil_growth
+#print axioms FHTN32B.c_time_growth
+#print axioms FHTN32B.c_sigma_smooth
+#print axioms FHTN32B.c_bil_smooth
+#print axioms FHTN32B.c_time_smooth
+#print axioms FHTN32B.c_sigma_line
+#print axioms FHTN32B.c_bil_line
+#print axioms FHTN32B.c_time_line
+#print axioms FHTN32B.dd_sigma
+#print axioms FHTN32B.dd_bil
+#print axioms FHTN32B.dd_time
+#print axioms FHTN32B.dd_sigma_growth
+#print axioms FHTN32B.dd_bil_growth
+#print axioms FHTN32B.dd_time_growth
+#print axioms FHTN32B.c_sigma_test
+#print axioms FHTN32B.sigma_times_pole
+#print axioms FHTN32B.sigma_times_pole_derivative
+#print axioms FHTN32B.factor_re
+#print axioms FHTN32B.factor_im
+#print axioms FHTN32B.factor_ne
+#print axioms FHTN32B.factor_norm_lower
+#print axioms FHTN32B.factor_norm_sq
+#print axioms FHTN32B.quad_factor
+#print axioms FHTN32B.quad_ne
+#print axioms FHTN32B.quad_re
+#print axioms FHTN32B.quad_im
+#print axioms FHTN32B.quad_slit
+#print axioms FHTN32B.quad_growth
+#print axioms FHTN32B.shifted_bil_growth
+#print axioms FHTN32B.quad_line
+#print axioms FHTN32B.shifted_bil_line
+#print axioms FHTN32B.dd_quad
+#print axioms FHTN32B.dd_shifted_bil
+
+/-! N32C: exact principal branch and distributional gradient of the
+actual N31 logarithmic boundary. The regulator is matched to N30. -/
+namespace FHTN32C
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31C FHTN31D FHTN31E FHTN32A FHTN32B
+open scoped Topology SchwartzMap BigOperators InnerProductSpace
+set_option maxHeartbeats 20000000
+noncomputable def pReg (e : ℝ) (x : X) : ℂ := -(quad e x)⁻¹
+noncomputable def lReg (e : ℝ) (x : X) : ℂ := Complex.log (quad e x)
+noncomputable def gReg (e : ℝ) (v : X) (x : X) : ℂ := pReg e x*shiftedBil e v x
+
+theorem factor_arg_lower (e t : ℝ) (he : 0<e) : -(Real.pi/2)<(factor e t).arg :=
+  Complex.neg_pi_div_two_lt_arg_iff.mpr (Or.inl (by rwa [factor_re]))
+
+theorem factor_arg_upper (e t : ℝ) (he : 0<e) : (factor e t).arg<Real.pi/2 :=
+  Complex.arg_lt_pi_div_two_iff.mpr (Or.inl (by rwa [factor_re]))
+
+theorem factor_arg (e t : ℝ) (he : 0<e) : (factor e t).arg=angleReg e t := by
+  have h := Real.arctan_tan (factor_arg_lower e t he) (factor_arg_upper e t he)
+  rw [Complex.tan_arg,factor_re,factor_im] at h
+  exact h.symm
+
+theorem factor_log_real (e t : ℝ) (he : 0<e) : (Complex.log (factor e t)).re=logReg e t := by
+  rw [Complex.log_re,logReg,show t^2+e^2=‖factor e t‖^2 by rw [factor_norm_sq]; ring,Real.log_pow]
+  ring
+
+theorem factor_log_imag (e t : ℝ) (he : 0<e) : (Complex.log (factor e t)).im=angleReg e t := by
+  rw [Complex.log_im,factor_arg e t he]
+
+theorem factor_log (e t : ℝ) (he : 0<e) : Complex.log (factor e t)=(logReg e t:ℂ)+Complex.I*(angleReg e t:ℂ) := by
+  apply Complex.ext
+  · rw [factor_log_real e t he]; simp [Complex.add_re,Complex.mul_re]
+  · rw [factor_log_imag e t he]; simp [Complex.add_im,Complex.mul_im]
+
+theorem factor_log_product (e a b : ℝ) (he : 0<e) : Complex.log (factor e a*factor e b)=Complex.log (factor e a)+Complex.log (factor e b) := by
+  apply Complex.log_mul (factor_ne _ _ he) (factor_ne _ _ he)
+  exact ⟨by linarith [factor_arg_lower e a he,factor_arg_lower e b he],by linarith [factor_arg_upper e a he,factor_arg_upper e b he]⟩
+
+theorem log_reg_exact (e : ℝ) (he : 0<e) (x : X) : lReg e x=complexLogReg e x := by
+  unfold lReg
+  rw [quad_factor,div_eq_mul_inv]
+  have h : (2:ℂ)⁻¹=((1/2:ℝ):ℂ) := by norm_num
+  rw [h,Complex.log_mul_ofReal _ (by norm_num : 0<(1/2:ℝ)) _ (mul_ne_zero (factor_ne _ _ he) (factor_ne _ _ he)),
+    factor_log_product _ _ _ he,factor_log _ _ he,factor_log _ _ he]
+  have hl : Real.log (1/2:ℝ)= -Real.log 2 := by rw [Real.log_div (by norm_num) (by norm_num),Real.log_one,zero_sub]
+  rw [hl]
+  unfold complexLogReg logRealReg logPhaseReg
+  push_cast
+  ring
+
+theorem laplace_scaled (e t : ℝ) : laplaceParameter (2*Real.pi*e) t=(2*(Real.pi:ℂ))*factor e t := by
+  unfold laplaceParameter factor
+  push_cast
+  ring
+
+theorem pole_reg_exact (e : ℝ) (he : 0<e) (x : X) : pReg e x=sigmaPole (2*Real.pi*e) x := by
+  have hs : 0<2*Real.pi*e := by positivity
+  unfold pReg sigmaPole pairPole
+  rw [ax81_radial_pole_factor _ _ _ hs,quad_factor]
+  have hn₁ : nullCoord 1 x=(separation x).ofLp.1-‖(separation x).ofLp.2‖ := by simp [nullCoord]
+  have hn₂ : nullCoord (-1) x=(separation x).ofLp.1+‖(separation x).ofLp.2‖ := by unfold nullCoord; ring
+  rw [← hn₁,← hn₂,laplace_scaled,laplace_scaled]
+  unfold poleScale
+  push_cast
+  field_simp [factor_ne e (nullCoord 1 x) he,factor_ne e (nullCoord (-1) x) he,show (Real.pi:ℂ)≠0 by exact_mod_cast Real.pi_ne_zero] <;> ring
+
+theorem pole_reg_inverse (e : ℝ) (he : 0<e) (x : X) : quad e x*pReg e x= -1 := by
+  unfold pReg
+  rw [mul_neg,mul_inv_cancel₀ (quad_ne e he x)]
+
+theorem pole_reg_inverse_right (e : ℝ) (he : 0<e) (x : X) : pReg e x*quad e x= -1 := by rw [mul_comm,pole_reg_inverse e he]
+
+theorem quad_norm_lower (e : ℝ) (he : 0<e) (x : X) : e^2/2≤‖quad e x‖ := by
+  rw [quad_factor,norm_div,norm_mul,show ‖(2:ℂ)‖=2 by norm_num]
+  have H:=mul_le_mul (factor_norm_lower e (nullCoord 1 x) he) (factor_norm_lower e (nullCoord (-1) x) he) he.le (norm_nonneg _)
+  nlinarith only [H]
+
+theorem pole_reg_bound (e : ℝ) (he : 0<e) (x : X) : ‖pReg e x‖≤2/e^2 := by
+  rw [pReg,norm_neg,norm_inv]
+  have h:=inv_le_inv₀ (show 0<e^2/2 by positivity) (quad_norm_lower e he x)
+  have heq : (e^2/2)⁻¹=2/e^2 := by field_simp [he.ne']
+  rw [heq] at h
+  exact h
+
+theorem pole_reg_continuous (e : ℝ) (he : 0<e) : Continuous (pReg e) := by
+  exact (((quad_growth e).1.continuous).inv₀ (quad_ne e he)).neg
+
+theorem log_reg_full_continuous (e : ℝ) (he : 0<e) : Continuous (lReg e) := by
+  rw [show lReg e=complexLogReg e from funext (log_reg_exact e he)]
+  exact complex_log_reg_continuous e he.ne'
+
+theorem gradient_reg_continuous (e : ℝ) (he : 0<e) (v : X) : Continuous (gReg e v) :=
+  (pole_reg_continuous e he).mul (shifted_bil_growth e v).1.continuous
+
+theorem log_reg_line (e : ℝ) (he : 0<e) (x v : X) : HasLineDerivAt ℝ (lReg e) (gReg e v x) x v := by
+  change HasDerivAt (fun s : ℝ=>Complex.log (quad e (x+s • v))) _ 0
+  have h : HasDerivAt (fun s : ℝ=>quad e (x+s • v)) (-shiftedBil e v x) 0 := quad_line e x v
+  have H:=h.clog_real (by simpa using quad_slit e he x)
+  convert H using 1
+  simp only [zero_smul,add_zero,gReg,pReg,div_eq_mul_inv]
+  ring
+
+theorem pole_reg_line (e : ℝ) (he : 0<e) (x v : X) : HasLineDerivAt ℝ (pReg e) (-(pReg e x)^2*shiftedBil e v x) x v := by
+  change HasDerivAt (fun s : ℝ=> -(quad e (x+s • v))⁻¹) _ 0
+  have h : HasDerivAt (fun s : ℝ=>quad e (x+s • v)) (-shiftedBil e v x) 0 := quad_line e x v
+  have H := (h.inv (by simpa using quad_ne e he x)).neg
+  convert H using 1
+  simp only [zero_smul,add_zero,pReg]
+  field_simp [quad_ne e he x] <;> ring
+
+theorem gradient_reg_line (e : ℝ) (he : 0<e) (x u v : X) : HasLineDerivAt ℝ (gReg e v)
+    (pReg e x*(bil u v:ℂ)-(pReg e x)^2*shiftedBil e u x*shiftedBil e v x) x u := by
+  change HasDerivAt (fun s : ℝ=>gReg e v (x+s • u)) _ 0
+  have h₁ : HasDerivAt (fun s : ℝ=>pReg e (x+s • u)) (-(pReg e x)^2*shiftedBil e u x) 0 := pole_reg_line e he x u
+  have h₂ : HasDerivAt (fun s : ℝ=>shiftedBil e v (x+s • u)) (bil u v:ℂ) 0 := shifted_bil_line e x u v
+  convert h₁.mul h₂ using 1
+  simp only [zero_smul,add_zero]
+  ring
+
+theorem bounded_product_integrable (g : X→ℂ) (hg : Continuous g) (C : ℝ) (hC : ∀ x,‖g x‖≤C) (f : Test) :
+    Integrable (fun x=>g x*f x) := by
+  apply ((f.integrable (μ:=volume)).norm.const_mul C).mono'
+  · exact (hg.mul f.continuous).aestronglyMeasurable
+  · exact Eventually.of_forall (fun x=>by
+      rw [norm_mul]
+      exact (mul_le_mul_of_nonneg_right (hC x) (norm_nonneg _)).trans (le_abs_self _))
+
+theorem pole_reg_integrable (e : ℝ) (he : 0<e) (f : Test) : Integrable (fun x=>pReg e x*f x) :=
+  bounded_product_integrable _ (pole_reg_continuous e he) _ (pole_reg_bound e he) f
+
+theorem pole_reg_power_integrable (e : ℝ) (he : 0<e) (n : ℕ) (f : Test) : Integrable (fun x=>pReg e x^n*f x) := by
+  refine bounded_product_integrable _ ((pole_reg_continuous e he).pow n) ((2/e^2)^n) ?_ f
+  intro x
+  rw [norm_pow]
+  exact pow_le_pow_left₀ (norm_nonneg _) (pole_reg_bound e he x) n
+
+theorem pole_reg_multiplier_integrable (e : ℝ) (he : 0<e) (n : ℕ) (K : X→ℂ) (hK : Function.HasTemperateGrowth K) (f : Test) :
+    Integrable (fun x=>pReg e x^n*(K x*f x)) := by
+  apply (pole_reg_power_integrable e he n (mulTest K f)).congr
+  exact Eventually.of_forall (fun x=>by rw [mul_test_eval K hK])
+
+theorem gradient_reg_integrable (e : ℝ) (he : 0<e) (v : X) (f : Test) : Integrable (fun x=>gReg e v x*f x) := by
+  apply (pole_reg_multiplier_integrable e he 1 _ (shifted_bil_growth e v) f).congr
+  exact Eventually.of_forall (fun x=>by simp only [pow_one,gReg,mul_assoc])
+
+theorem log_reg_integrable (e : ℝ) (he : 0<e) (hs : e≤1) (f : Test) : Integrable (fun x=>lReg e x*f x) := by
+  apply (log_majorant_product_integrable f).mono'
+  · exact ((log_reg_full_continuous e he).mul f.continuous).aestronglyMeasurable
+  · filter_upwards [sigma_zero_ae] with x hx
+    rw [norm_mul,log_reg_exact e he]
+    exact (mul_le_mul_of_nonneg_right (complex_log_reg_bound e he hs x hx) (norm_nonneg _)).trans (le_abs_self _)
+
+theorem log_reg_ibp (e : ℝ) (he : 0<e) (hs : e≤1) (v : X) (f : Test) :
+    (∫ x : X,gReg e v x*f x)= -(∫ x : X,lReg e x*dt v f x) := by
+  have h₁ : Integrable (fun x : X=>dt v f x • lReg e x) := by
+    simpa only [smul_eq_mul,mul_comm] using log_reg_integrable e he hs (dt v f)
+  have h₂ : Integrable (fun x : X=>f x • gReg e v x) := by
+    simpa only [smul_eq_mul,mul_comm] using gradient_reg_integrable e he v f
+  have h₃ : Integrable (fun x : X=>f x • lReg e x) := by
+    simpa only [smul_eq_mul,mul_comm] using log_reg_integrable e he hs f
+  have hf (x : X) : HasLineDerivAt ℝ (fun y=>f y) (dt v f x) x v := by
+    rw [dt_eval]
+    exact (f.hasFDerivAt x).hasLineDerivAt v
+  have H:=integral_bilinear_hasLineDerivAt_right_eq_neg_left_of_integrable
+    (B:=ContinuousLinearMap.lsmul ℝ ℂ) h₁ h₂ h₃ (fun x _=>hf x) (fun x _=>log_reg_line e he x v)
+  change (∫ x : X,f x*gReg e v x) = -(∫ x : X,dt v f x*lReg e x) at H
+  simpa only [mul_comm] using H
+
+theorem log_reg_boundary (f : Test) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (hs : ∀ n,e n≤1) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : X,lReg (e n) x*f x) atTop (𝓝 (causalLogDistribution f)) := by
+  apply (global_complex_log_boundary f e hp hs he).congr'
+  exact Eventually.of_forall (fun n=>integral_congr_ae (Eventually.of_forall (fun x=>by rw [log_reg_exact _ (hp n)])))
+
+theorem scaled_regulator_limit (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) : Tendsto (fun n=>2*Real.pi*e n) atTop (𝓝 0) := by
+  simpa only [mul_zero] using he.const_mul (2*Real.pi)
+
+theorem pole_reg_boundary (f : Test) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : X,pReg (e n) x*f x) atTop (𝓝 (sigmaVacuum f)) := by
+  apply (sigma_global_boundary f (fun n=>2*Real.pi*e n) (fun n=>by positivity) (scaled_regulator_limit e he)).congr'
+  exact Eventually.of_forall (fun n=>integral_congr_ae (Eventually.of_forall (fun x=>by rw [pole_reg_exact _ (hp n)])))
+
+theorem pole_reg_multiplier_boundary (K : X→ℂ) (hK : Function.HasTemperateGrowth K) (f : Test)
+    (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : X,pReg (e n) x*(K x*f x)) atTop (𝓝 (mulDist K sigmaVacuum f)) := by
+  apply (pole_reg_boundary (mulTest K f) e hp he).congr'
+  exact Eventually.of_forall (fun n=>integral_congr_ae (Eventually.of_forall (fun x=>by rw [mul_test_eval K hK])))
+
+theorem gradient_reg_split (e : ℝ) (he : 0<e) (v : X) (f : Test) :
+    (∫ x : X,gReg e v x*f x)=(∫ x : X,pReg e x*(cBil v x*f x))-
+      (Complex.I*(e:ℂ)*(timeCLM v:ℂ))*(∫ x : X,pReg e x*f x) := by
+  rw [← integral_const_mul,← integral_sub]
+  · apply integral_congr_ae
+    exact Eventually.of_forall (fun x=>by unfold gReg shiftedBil; ring)
+  · simpa only [pow_one] using pole_reg_multiplier_integrable e he 1 _ (c_bil_growth v) f
+  · exact (pole_reg_integrable e he f).const_mul _
+
+theorem gradient_reg_boundary (v : X) (f : Test) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : X,gReg (e n) v x*f x) atTop (𝓝 (mulDist (cBil v) sigmaVacuum f)) := by
+  have h₁:=pole_reg_multiplier_boundary _ (c_bil_growth v) f e hp he
+  have h₂:=pole_reg_boundary f e hp he
+  have h₃ : Tendsto (fun n=>Complex.I*(e n:ℂ)*(timeCLM v:ℂ)) atTop (𝓝 0) := by
+    simpa only [Complex.ofReal_zero,mul_zero,zero_mul] using ((Complex.continuous_ofReal.continuousAt.tendsto.comp he).const_mul Complex.I).mul_const (timeCLM v:ℂ)
+  have H:=h₁.sub (h₃.mul h₂)
+  rw [zero_mul,sub_zero] at H
+  apply H.congr'
+  exact Eventually.of_forall (fun n=>(gradient_reg_split _ (hp n) v f).symm)
+
+-- Actual distributional derivative, with no extra cone-supported term.
+theorem global_log_gradient (v : X) : dD v causalLogDistribution=mulDist (cBil v) sigmaVacuum := by
+  ext f
+  let e : ℕ→ℝ := fun n=>((n:ℝ)+1)⁻¹
+  have hp : ∀ n,0<e n := fun n=>by dsimp [e]; positivity
+  have hs : ∀ n,e n≤1 := fun n=>by dsimp [e]; exact inv_le_one_of_one_le₀ (by positivity)
+  have he : Tendsto e atTop (𝓝 0) := ax85c_regulator_sequence
+  have H:= (log_reg_boundary (dt v f) e hp hs he).neg
+  rw [← dD_eval] at H
+  have H' : Tendsto (fun n=>∫ x : X,gReg (e n) v x*f x) atTop (𝓝 (dD v causalLogDistribution f)) :=
+    H.congr' (Eventually.of_forall (fun n=>(log_reg_ibp _ (hp n) (hs n) v f).symm))
+  exact tendsto_nhds_unique H' (gradient_reg_boundary v f e hp he)
+
+theorem global_log_hessian (u v : X) : dD u (dD v causalLogDistribution)=
+    (bil u v:ℂ) • sigmaVacuum+mulDist (cBil v) (dD u sigmaVacuum) := by
+  rw [global_log_gradient v,dD_product u _ (c_bil_growth v) (dd_bil_growth u v),dd_bil,mul_dist_const]
+
+theorem sigma_times_log_gradient (v : X) : mulDist cSigma (dD v causalLogDistribution)=regDist (cBil v) := by
+  rw [global_log_gradient,mul_dist_comm cSigma _ c_sigma_growth (c_bil_growth v),sigma_times_pole]
+
+theorem sigma_times_log_hessian (u v : X) : mulDist cSigma (dD u (dD v causalLogDistribution))=
+    (bil u v:ℂ) • unitDist-mulDist (fun x=>cBil v x*cBil u x) sigmaVacuum := by
+  rw [global_log_hessian,mul_dist_linear_add,mul_dist_linear_smul,sigma_times_pole,
+    mul_dist_comm cSigma _ c_sigma_growth (c_bil_growth v),sigma_times_pole_derivative]
+  have h := mul_dist_linear_smul (cBil v) (-1:ℂ) (mulDist (cBil u) sigmaVacuum)
+  -- Move the negative sign through the multiplier.
+  have hn : mulDist (cBil v) (-mulDist (cBil u) sigmaVacuum)= -mulDist (cBil v) (mulDist (cBil u) sigmaVacuum) := by
+    simpa only [neg_one_smul] using h
+  rw [hn,← mul_dist_mul _ _ (c_bil_growth v) (c_bil_growth u),sub_eq_add_neg]
+
+end FHTN32C
+
+#print axioms FHTN32C.factor_arg_lower
+#print axioms FHTN32C.factor_arg_upper
+#print axioms FHTN32C.factor_arg
+#print axioms FHTN32C.factor_log_real
+#print axioms FHTN32C.factor_log_imag
+#print axioms FHTN32C.factor_log
+#print axioms FHTN32C.factor_log_product
+#print axioms FHTN32C.log_reg_exact
+#print axioms FHTN32C.laplace_scaled
+#print axioms FHTN32C.pole_reg_exact
+#print axioms FHTN32C.pole_reg_inverse
+#print axioms FHTN32C.pole_reg_inverse_right
+#print axioms FHTN32C.quad_norm_lower
+#print axioms FHTN32C.pole_reg_bound
+#print axioms FHTN32C.pole_reg_continuous
+#print axioms FHTN32C.log_reg_full_continuous
+#print axioms FHTN32C.gradient_reg_continuous
+#print axioms FHTN32C.log_reg_line
+#print axioms FHTN32C.pole_reg_line
+#print axioms FHTN32C.gradient_reg_line
+#print axioms FHTN32C.bounded_product_integrable
+#print axioms FHTN32C.pole_reg_integrable
+#print axioms FHTN32C.pole_reg_power_integrable
+#print axioms FHTN32C.pole_reg_multiplier_integrable
+#print axioms FHTN32C.gradient_reg_integrable
+#print axioms FHTN32C.log_reg_integrable
+#print axioms FHTN32C.log_reg_ibp
+#print axioms FHTN32C.log_reg_boundary
+#print axioms FHTN32C.scaled_regulator_limit
+#print axioms FHTN32C.pole_reg_boundary
+#print axioms FHTN32C.pole_reg_multiplier_boundary
+#print axioms FHTN32C.gradient_reg_split
+#print axioms FHTN32C.gradient_reg_boundary
+#print axioms FHTN32C.global_log_gradient
+#print axioms FHTN32C.global_log_hessian
+#print axioms FHTN32C.sigma_times_log_gradient
+#print axioms FHTN32C.sigma_times_log_hessian
+
+/-! N32D: contract the regulator identities BEFORE taking weak limits.
+This avoids taking an unjustified limit of the squared singular pole. -/
+namespace FHTN32D
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN32A FHTN32B FHTN32C
+open scoped Topology SchwartzMap BigOperators InnerProductSpace
+set_option maxHeartbeats 20000000
+noncomputable def hReg (e : ℝ) (u v : X) (x : X) : ℂ :=
+  pReg e x*(bil u v:ℂ)-(pReg e x)^2*(shiftedBil e u x*shiftedBil e v x)
+noncomputable def pDReg (e : ℝ) (v : X) (x : X) : ℂ := -(pReg e x)^2*shiftedBil e v x
+noncomputable def pDDReg (e : ℝ) (u v : X) (x : X) : ℂ :=
+  2*(pReg e x)^3*(shiftedBil e u x*shiftedBil e v x)-(pReg e x)^2*(bil u v:ℂ)
+
+theorem h_reg_line (e : ℝ) (he : 0<e) (u v x : X) : HasLineDerivAt ℝ (gReg e v) (hReg e u v x) x u := by
+  convert gradient_reg_line e he x u v using 1
+  unfold hReg; ring
+
+theorem h_reg_symm (e : ℝ) (u v x : X) : hReg e u v x=hReg e v u x := by
+  unfold hReg; rw [bil_symm u v]; ring
+
+theorem h_reg_integrable (e : ℝ) (he : 0<e) (u v : X) (f : Test) : Integrable (fun x=>hReg e u v x*f x) := by
+  have h₁:=pole_reg_multiplier_integrable e he 1 (fun _=>(bil u v:ℂ)) (Function.HasTemperateGrowth.const _) f
+  have h₂:=pole_reg_multiplier_integrable e he 2 _ ((shifted_bil_growth e u).fun_mul (shifted_bil_growth e v)) f
+  apply (h₁.sub h₂).congr
+  exact Eventually.of_forall (fun x=>by simp only [Pi.sub_apply,pow_one,hReg]; ring)
+
+theorem pD_reg_integrable (e : ℝ) (he : 0<e) (v : X) (f : Test) : Integrable (fun x=>pDReg e v x*f x) := by
+  apply (pole_reg_multiplier_integrable e he 2 _ (shifted_bil_growth e v) f).neg.congr
+  exact Eventually.of_forall (fun x=>by unfold pDReg; ring)
+
+theorem pDD_reg_integrable (e : ℝ) (he : 0<e) (u v : X) (f : Test) : Integrable (fun x=>pDDReg e u v x*f x) := by
+  have h₁:=pole_reg_multiplier_integrable e he 3 _ ((shifted_bil_growth e u).fun_mul (shifted_bil_growth e v)) f
+  have h₂:=pole_reg_multiplier_integrable e he 2 (fun _=>(bil u v:ℂ)) (Function.HasTemperateGrowth.const _) f
+  apply ((h₁.const_mul (2:ℂ)).sub h₂).congr
+  exact Eventually.of_forall (fun x=>by simp only [Pi.sub_apply,pDDReg]; ring)
+
+theorem pD_reg_line (e : ℝ) (he : 0<e) (v x : X) : HasLineDerivAt ℝ (pReg e) (pDReg e v x) x v := pole_reg_line e he x v
+
+theorem pDD_reg_line (e : ℝ) (he : 0<e) (u v x : X) : HasLineDerivAt ℝ (pDReg e v) (pDDReg e u v x) x u := by
+  change HasDerivAt (fun s : ℝ=> -(pReg e (x+s • u))^2*shiftedBil e v (x+s • u)) _ 0
+  have h₁ : HasDerivAt (fun s : ℝ=>pReg e (x+s • u)) (pDReg e u x) 0 := pD_reg_line e he u x
+  have h₂ : HasDerivAt (fun s : ℝ=>shiftedBil e v (x+s • u)) (bil u v:ℂ) 0 := shifted_bil_line e x u v
+  convert ((h₁.pow 2).neg).mul h₂ using 1
+  norm_num [pDReg,pDDReg] <;> ring
+
+-- Generic integration by parts on the actual test-function space.
+theorem ibp (v : X) (g h : X→ℂ) (f : Test)
+    (hg : Integrable (fun x=>g x*f x)) (hd : Integrable (fun x=>g x*dt v f x))
+    (hh : Integrable (fun x=>h x*f x)) (hline : ∀ x,HasLineDerivAt ℝ g (h x) x v) :
+    (∫ x : X,h x*f x)= -(∫ x : X,g x*dt v f x) := by
+  have h₁ : Integrable (fun x : X=>dt v f x • g x) := by simpa only [smul_eq_mul,mul_comm] using hd
+  have h₂ : Integrable (fun x : X=>f x • h x) := by simpa only [smul_eq_mul,mul_comm] using hh
+  have h₃ : Integrable (fun x : X=>f x • g x) := by simpa only [smul_eq_mul,mul_comm] using hg
+  have hf (x : X) : HasLineDerivAt ℝ (fun y=>f y) (dt v f x) x v := by
+    rw [dt_eval]; exact (f.hasFDerivAt x).hasLineDerivAt v
+  have H:=integral_bilinear_hasLineDerivAt_right_eq_neg_left_of_integrable
+    (B:=ContinuousLinearMap.lsmul ℝ ℂ) h₁ h₂ h₃ (fun x _=>hf x) (fun x _=>hline x)
+  change (∫ x : X,f x*h x) = -(∫ x : X,dt v f x*g x) at H
+  simpa only [mul_comm] using H
+
+theorem h_reg_ibp (e : ℝ) (he : 0<e) (u v : X) (f : Test) :
+    (∫ x : X,hReg e u v x*f x)= -(∫ x : X,gReg e v x*dt u f x) :=
+  ibp u _ _ f (gradient_reg_integrable e he v f) (gradient_reg_integrable e he v (dt u f))
+    (h_reg_integrable e he u v f) (h_reg_line e he u v)
+
+theorem pD_reg_ibp (e : ℝ) (he : 0<e) (v : X) (f : Test) :
+    (∫ x : X,pDReg e v x*f x)= -(∫ x : X,pReg e x*dt v f x) :=
+  ibp v _ _ f (pole_reg_integrable e he f) (pole_reg_integrable e he (dt v f))
+    (pD_reg_integrable e he v f) (pD_reg_line e he v)
+
+theorem pDD_reg_ibp (e : ℝ) (he : 0<e) (u v : X) (f : Test) :
+    (∫ x : X,pDDReg e u v x*f x)= -(∫ x : X,pDReg e v x*dt u f x) :=
+  ibp u _ _ f (pD_reg_integrable e he v f) (pD_reg_integrable e he v (dt u f))
+    (pDD_reg_integrable e he u v f) (pDD_reg_line e he u v)
+
+theorem h_reg_boundary (u v : X) (f : Test) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : X,hReg (e n) u v x*f x) atTop (𝓝 (dD u (dD v causalLogDistribution) f)) := by
+  have H:=(gradient_reg_boundary v (dt u f) e hp he).neg
+  rw [← global_log_gradient v,← dD_eval] at H
+  exact H.congr' (Eventually.of_forall (fun n=>(h_reg_ibp _ (hp n) u v f).symm))
+
+theorem pD_reg_boundary (v : X) (f : Test) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : X,pDReg (e n) v x*f x) atTop (𝓝 (dD v sigmaVacuum f)) := by
+  have H:=(pole_reg_boundary (dt v f) e hp he).neg
+  rw [← dD_eval] at H
+  exact H.congr' (Eventually.of_forall (fun n=>(pD_reg_ibp _ (hp n) v f).symm))
+
+theorem pDD_reg_boundary (u v : X) (f : Test) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : X,pDDReg (e n) u v x*f x) atTop (𝓝 (dD u (dD v sigmaVacuum) f)) := by
+  have H:=(pD_reg_boundary v (dt u f) e hp he).neg
+  rw [← dD_eval] at H
+  exact H.congr' (Eventually.of_forall (fun n=>(pDD_reg_ibp _ (hp n) u v f).symm))
+
+-- A concrete Minkowski frame in the first event, not an assumed wave symbol.
+noncomputable def timeDir : X := WithLp.toLp 2 (WithLp.toLp 2 ((1:ℝ),(0:avSpatial)),(0:avSpaceTime))
+noncomputable def spaceDir (i : Fin 3) : X := WithLp.toLp 2 (WithLp.toLp 2 ((0:ℝ),EuclideanSpace.single i (1:ℝ)),(0:avSpaceTime))
+
+theorem time_dir_time : timeCLM timeDir=1 := by
+  change ((separation timeDir).ofLp.1)=1
+  simp [separation,avPairFirst,avPairSecond,timeDir]
+
+theorem time_dir_space : spaceCLM timeDir=0 := by
+  change ((separation timeDir).ofLp.2)=0
+  simp [separation,avPairFirst,avPairSecond,timeDir]
+
+theorem space_dir_time (i : Fin 3) : timeCLM (spaceDir i)=0 := by
+  change ((separation (spaceDir i)).ofLp.1)=0
+  simp [separation,avPairFirst,avPairSecond,spaceDir]
+
+theorem space_dir_space (i : Fin 3) : spaceCLM (spaceDir i)=EuclideanSpace.single i (1:ℝ) := by
+  change ((separation (spaceDir i)).ofLp.2)=EuclideanSpace.single i (1:ℝ)
+  simp [separation,avPairFirst,avPairSecond,spaceDir]
+
+theorem bil_time (x : X) : bil x timeDir=timeCLM x := by simp [bil,time_dir_time,time_dir_space]
+
+theorem bil_space (x : X) (i : Fin 3) : bil x (spaceDir i)= -(spaceCLM x i) := by
+  simp [bil,space_dir_time,space_dir_space,EuclideanSpace.inner_single_right]
+
+theorem bil_time_time : bil timeDir timeDir=1 := by rw [bil_time,time_dir_time]
+
+theorem bil_time_space (i : Fin 3) : bil timeDir (spaceDir i)=0 := by rw [bil_symm,bil_time,space_dir_time]
+
+theorem bil_space_space (i : Fin 3) : bil (spaceDir i) (spaceDir i)= -1 := by
+  rw [bil_space,space_dir_space]; simp
+
+theorem shifted_time (e : ℝ) (x : X) : shiftedBil e timeDir x=(timeCLM x:ℂ)-Complex.I*(e:ℂ) := by
+  simp [shiftedBil,cBil,bil_time,time_dir_time]
+
+theorem shifted_space (e : ℝ) (x : X) (i : Fin 3) : shiftedBil e (spaceDir i) x= -(spaceCLM x i:ℂ) := by
+  simp [shiftedBil,cBil,bil_space,space_dir_time]
+
+theorem shifted_trace (e : ℝ) (x : X) :
+    shiftedBil e timeDir x^2-shiftedBil e (spaceDir 0) x^2-shiftedBil e (spaceDir 1) x^2-shiftedBil e (spaceDir 2) x^2= -2*quad e x := by
+  rw [shifted_time,shifted_space,shifted_space,shifted_space]
+  unfold quad cSigma cTime
+  rw [sigma_quad,spatial_norm_square]
+  push_cast
+  linear_combination (e:ℂ)^2*Complex.I_sq
+
+theorem contracted_h_reg (e : ℝ) (he : 0<e) (x : X) :
+    hReg e timeDir timeDir x-hReg e (spaceDir 0) (spaceDir 0) x-
+      hReg e (spaceDir 1) (spaceDir 1) x-hReg e (spaceDir 2) (spaceDir 2) x=2*pReg e x := by
+  unfold hReg
+  simp only [bil_time_time,bil_space_space,Complex.ofReal_one,Complex.ofReal_neg]
+  have H:=shifted_trace e x
+  have K:=pole_reg_inverse e he x
+  linear_combination -(pReg e x)^2*H+2*pReg e x*K
+
+theorem contracted_pDD_reg (e : ℝ) (he : 0<e) (x : X) :
+    pDDReg e timeDir timeDir x-pDDReg e (spaceDir 0) (spaceDir 0) x-
+      pDDReg e (spaceDir 1) (spaceDir 1) x-pDDReg e (spaceDir 2) (spaceDir 2) x=0 := by
+  unfold pDDReg
+  simp only [bil_time_time,bil_space_space,Complex.ofReal_one,Complex.ofReal_neg]
+  have H:=shifted_trace e x
+  have K:=pole_reg_inverse e he x
+  linear_combination 2*(pReg e x)^3*H-4*(pReg e x)^2*K
+
+noncomputable def wave (W : Dist) : Dist := dD timeDir (dD timeDir W)-dD (spaceDir 0) (dD (spaceDir 0) W)-
+    dD (spaceDir 1) (dD (spaceDir 1) W)-dD (spaceDir 2) (dD (spaceDir 2) W)
+
+theorem wave_eval (W : Dist) (f : Test) : wave W f=dD timeDir (dD timeDir W) f-
+    dD (spaceDir 0) (dD (spaceDir 0) W) f-dD (spaceDir 1) (dD (spaceDir 1) W) f-dD (spaceDir 2) (dD (spaceDir 2) W) f := rfl
+
+theorem wave_add (W Z : Dist) : wave (W+Z)=wave W+wave Z := by
+  simp only [wave,dD_add]; abel
+
+theorem wave_sub (W Z : Dist) : wave (W-Z)=wave W-wave Z := by
+  simp only [wave,dD_sub]; abel
+
+theorem wave_smul (c : ℂ) (W : Dist) : wave (c • W)=c • wave W := by
+  simp only [wave,dD_smul,smul_sub]
+
+theorem wave_zero : wave (0:Dist)=0 := by simp [wave,dD_zero]
+
+theorem wave_unit : wave unitDist=0 := by simp [wave,dD_unit,dD_zero]
+
+theorem wave_log_reg_integral (e : ℝ) (he : 0<e) (f : Test) :
+    (∫ x : X,hReg e timeDir timeDir x*f x)-(∫ x : X,hReg e (spaceDir 0) (spaceDir 0) x*f x)-
+      (∫ x : X,hReg e (spaceDir 1) (spaceDir 1) x*f x)-(∫ x : X,hReg e (spaceDir 2) (spaceDir 2) x*f x)=2*(∫ x : X,pReg e x*f x) := by
+  have a:=h_reg_integrable e he timeDir timeDir f
+  have b:=h_reg_integrable e he (spaceDir 0) (spaceDir 0) f
+  have c:=h_reg_integrable e he (spaceDir 1) (spaceDir 1) f
+  have d:=h_reg_integrable e he (spaceDir 2) (spaceDir 2) f
+  rw [← integral_sub a b,← integral_sub (a.sub b) c,← integral_sub ((a.sub b).sub c) d,← integral_const_mul]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x=>by
+    simp only [Pi.sub_apply]
+    linear_combination (f x)*contracted_h_reg e he x)
+
+theorem wave_pole_reg_integral (e : ℝ) (he : 0<e) (f : Test) :
+    (∫ x : X,pDDReg e timeDir timeDir x*f x)-(∫ x : X,pDDReg e (spaceDir 0) (spaceDir 0) x*f x)-
+      (∫ x : X,pDDReg e (spaceDir 1) (spaceDir 1) x*f x)-(∫ x : X,pDDReg e (spaceDir 2) (spaceDir 2) x*f x)=0 := by
+  have a:=pDD_reg_integrable e he timeDir timeDir f
+  have b:=pDD_reg_integrable e he (spaceDir 0) (spaceDir 0) f
+  have c:=pDD_reg_integrable e he (spaceDir 1) (spaceDir 1) f
+  have d:=pDD_reg_integrable e he (spaceDir 2) (spaceDir 2) f
+  rw [← integral_sub a b,← integral_sub (a.sub b) c,← integral_sub ((a.sub b).sub c) d]
+  calc
+    _ = ∫ _x : X,(0:ℂ) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun x=>by simp only [Pi.sub_apply]; linear_combination (f x)*contracted_pDD_reg e he x)
+    _ = 0 := by simp
+
+-- These are distributional identities on ALL Schwartz tests, including
+-- tests whose support meets the diagonal or the entire light cone.
+theorem wave_log_global : wave causalLogDistribution=(2:ℂ) • sigmaVacuum := by
+  ext f
+  let e : ℕ→ℝ:=fun n=>((n:ℝ)+1)⁻¹
+  have hp : ∀ n,0<e n := fun n=>by dsimp [e]; positivity
+  have he : Tendsto e atTop (𝓝 0) := ax85c_regulator_sequence
+  have H:=(((h_reg_boundary timeDir timeDir f e hp he).sub (h_reg_boundary (spaceDir 0) (spaceDir 0) f e hp he)).sub
+    (h_reg_boundary (spaceDir 1) (spaceDir 1) f e hp he)).sub (h_reg_boundary (spaceDir 2) (spaceDir 2) f e hp he)
+  rw [← wave_eval] at H
+  have K:=(pole_reg_boundary f e hp he).const_mul (2:ℂ)
+  have H':=H.congr' (Eventually.of_forall (fun n=>wave_log_reg_integral _ (hp n) f))
+  exact tendsto_nhds_unique H' K
+
+theorem wave_pole_global : wave sigmaVacuum=0 := by
+  ext f
+  let e : ℕ→ℝ:=fun n=>((n:ℝ)+1)⁻¹
+  have hp : ∀ n,0<e n := fun n=>by dsimp [e]; positivity
+  have he : Tendsto e atTop (𝓝 0) := ax85c_regulator_sequence
+  have H:=(((pDD_reg_boundary timeDir timeDir f e hp he).sub (pDD_reg_boundary (spaceDir 0) (spaceDir 0) f e hp he)).sub
+    (pDD_reg_boundary (spaceDir 1) (spaceDir 1) f e hp he)).sub (pDD_reg_boundary (spaceDir 2) (spaceDir 2) f e hp he)
+  rw [← wave_eval] at H
+  have H':=H.congr' (Eventually.of_forall (fun n=>wave_pole_reg_integral _ (hp n) f))
+  exact tendsto_nhds_unique H' tendsto_const_nhds
+
+theorem wave_log_times_sigma : mulDist cSigma (wave causalLogDistribution)=(2:ℂ) • unitDist := by
+  rw [wave_log_global,mul_dist_linear_smul,sigma_times_pole]
+
+theorem wave_log_shift (c : ℂ) : wave (causalLogDistribution+c • unitDist)=(2:ℂ) • sigmaVacuum := by
+  rw [wave_add,wave_smul,wave_unit,smul_zero,add_zero,wave_log_global]
+
+theorem wave_pole_shift (c : ℂ) : wave (sigmaVacuum+c • unitDist)=0 := by
+  rw [wave_add,wave_smul,wave_unit,smul_zero,add_zero,wave_pole_global]
+
+end FHTN32D
+
+#print axioms FHTN32D.h_reg_line
+#print axioms FHTN32D.h_reg_symm
+#print axioms FHTN32D.h_reg_integrable
+#print axioms FHTN32D.pD_reg_integrable
+#print axioms FHTN32D.pDD_reg_integrable
+#print axioms FHTN32D.pD_reg_line
+#print axioms FHTN32D.pDD_reg_line
+#print axioms FHTN32D.ibp
+#print axioms FHTN32D.h_reg_ibp
+#print axioms FHTN32D.pD_reg_ibp
+#print axioms FHTN32D.pDD_reg_ibp
+#print axioms FHTN32D.h_reg_boundary
+#print axioms FHTN32D.pD_reg_boundary
+#print axioms FHTN32D.pDD_reg_boundary
+#print axioms FHTN32D.time_dir_time
+#print axioms FHTN32D.time_dir_space
+#print axioms FHTN32D.space_dir_time
+#print axioms FHTN32D.space_dir_space
+#print axioms FHTN32D.bil_time
+#print axioms FHTN32D.bil_space
+#print axioms FHTN32D.bil_time_time
+#print axioms FHTN32D.bil_time_space
+#print axioms FHTN32D.bil_space_space
+#print axioms FHTN32D.shifted_time
+#print axioms FHTN32D.shifted_space
+#print axioms FHTN32D.shifted_trace
+#print axioms FHTN32D.contracted_h_reg
+#print axioms FHTN32D.contracted_pDD_reg
+#print axioms FHTN32D.wave_eval
+#print axioms FHTN32D.wave_add
+#print axioms FHTN32D.wave_sub
+#print axioms FHTN32D.wave_smul
+#print axioms FHTN32D.wave_zero
+#print axioms FHTN32D.wave_unit
+#print axioms FHTN32D.wave_log_reg_integral
+#print axioms FHTN32D.wave_pole_reg_integral
+#print axioms FHTN32D.wave_log_global
+#print axioms FHTN32D.wave_pole_global
+#print axioms FHTN32D.wave_log_times_sigma
+#print axioms FHTN32D.wave_log_shift
+#print axioms FHTN32D.wave_pole_shift
+
+/-! N32E: the product wave operator and genuine localized finite parametrices.
+The smooth cutoff, not a global growth assumption on the mass, supplies
+all multiplier regularity. Scale changes are exact distribution identities. -/
+namespace FHTN32E
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32C FHTN32D
+open scoped Topology SchwartzMap BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 20000000
+abbrev Smooth (g : X → ℂ) := FHTN17A.SmoothFn g
+
+theorem dd_smooth (v : X) (g : X→ℂ) (hg : Smooth g) : Smooth (dd v g) := FHTN17A.D_smooth v g hg
+
+theorem dd_compact (v : X) (g : X→ℂ) (hg : HasCompactSupport g) : HasCompactSupport (dd v g) := FHTN17A.D_compact v g hg
+
+theorem compact_growth (g : X→ℂ) (hg : Smooth g) (hc : HasCompactSupport g) : Function.HasTemperateGrowth g := hc.hasTemperateGrowth hg
+
+theorem compact_dd_growth (v : X) (g : X→ℂ) (hg : Smooth g) (hc : HasCompactSupport g) :
+    Function.HasTemperateGrowth (dd v g) := compact_growth _ (dd_smooth v g hg) (dd_compact v g hc)
+
+theorem compact_dd2_growth (u v : X) (g : X→ℂ) (hg : Smooth g) (hc : HasCompactSupport g) :
+    Function.HasTemperateGrowth (dd u (dd v g)) := compact_dd_growth u _ (dd_smooth v g hg) (dd_compact v g hc)
+
+theorem second_product (v : X) (g : X→ℂ) (W : Dist) (hg : Function.HasTemperateGrowth g)
+    (h1 : Function.HasTemperateGrowth (dd v g)) (h2 : Function.HasTemperateGrowth (dd v (dd v g))) :
+    dD v (dD v (mulDist g W))=mulDist (dd v (dd v g)) W+
+      mulDist (dd v g) (dD v W)+mulDist (dd v g) (dD v W)+mulDist g (dD v (dD v W)) := by
+  rw [dD_product v g hg h1,dD_add,dD_product v (dd v g) h1 h2,dD_product v g hg h1]
+  abel
+
+noncomputable def waveCoeff (g : X→ℂ) (W : Dist) : Dist :=
+  mulDist (dd timeDir (dd timeDir g)) W-mulDist (dd (spaceDir 0) (dd (spaceDir 0) g)) W-
+    mulDist (dd (spaceDir 1) (dd (spaceDir 1) g)) W-mulDist (dd (spaceDir 2) (dd (spaceDir 2) g)) W
+noncomputable def crossCoeff (g : X→ℂ) (W : Dist) : Dist :=
+  mulDist (dd timeDir g) (dD timeDir W)-mulDist (dd (spaceDir 0) g) (dD (spaceDir 0) W)-
+    mulDist (dd (spaceDir 1) g) (dD (spaceDir 1) W)-mulDist (dd (spaceDir 2) g) (dD (spaceDir 2) W)
+
+theorem wave_product (g : X→ℂ) (W : Dist) (hg : Function.HasTemperateGrowth g)
+    (h1 : ∀ v,Function.HasTemperateGrowth (dd v g)) (h2 : ∀ v,Function.HasTemperateGrowth (dd v (dd v g))) :
+    wave (mulDist g W)=waveCoeff g W+crossCoeff g W+crossCoeff g W+mulDist g (wave W) := by
+  simp only [wave,waveCoeff,crossCoeff,second_product _ g W hg (h1 _) (h2 _),mul_dist_linear_sub]
+  abel
+
+theorem wave_product_compact (g : X→ℂ) (W : Dist) (hg : Smooth g) (hc : HasCompactSupport g) :
+    wave (mulDist g W)=waveCoeff g W+crossCoeff g W+crossCoeff g W+mulDist g (wave W) :=
+  wave_product g W (compact_growth g hg hc) (fun v=>compact_dd_growth v g hg hc) (fun v=>compact_dd2_growth v v g hg hc)
+
+theorem sigma_wave_coeff (W : Dist) : waveCoeff cSigma W=(4:ℂ) • W := by
+  simp only [waveCoeff,dd_sigma,dd_bil,mul_dist_const,bil_time_time,bil_space_space,Complex.ofReal_one,Complex.ofReal_neg]
+  module
+
+theorem sigma_wave_product (W : Dist) : wave (mulDist cSigma W)=(4:ℂ) • W+crossCoeff cSigma W+crossCoeff cSigma W+mulDist cSigma (wave W) := by
+  have h2 (v : X) : Function.HasTemperateGrowth (dd v (dd v cSigma)) := by
+    rw [dd_sigma,dd_bil]
+    exact Function.HasTemperateGrowth.const _
+  rw [wave_product cSigma W c_sigma_growth dd_sigma_growth h2,sigma_wave_coeff]
+
+theorem cross_sigma_pole : crossCoeff cSigma sigmaVacuum= -(2:ℂ) • sigmaVacuum := by
+  have h:=sigma_wave_product sigmaVacuum
+  rw [sigma_times_pole,wave_unit,wave_pole_global,mul_dist_linear_zero,add_zero] at h
+  have h2 : (2:ℂ) • crossCoeff cSigma sigmaVacuum = -((4:ℂ) • sigmaVacuum) := by
+    calc
+      _ = ((4:ℂ) • sigmaVacuum+crossCoeff cSigma sigmaVacuum+crossCoeff cSigma sigmaVacuum)-(4:ℂ) • sigmaVacuum := by rw [two_smul]; abel
+      _ = _ := by rw [← h,zero_sub]
+  calc
+    _ = (1/2:ℂ) • ((2:ℂ) • crossCoeff cSigma sigmaVacuum) := by rw [smul_smul]; norm_num
+    _ = _ := by rw [h2]; module
+
+theorem c_bil_trace (x : X) : cBil timeDir x*cBil timeDir x-cBil (spaceDir 0) x*cBil (spaceDir 0) x-
+    cBil (spaceDir 1) x*cBil (spaceDir 1) x-cBil (spaceDir 2) x*cBil (spaceDir 2) x=2*cSigma x := by
+  unfold cBil cSigma
+  rw [bil_time,bil_space,bil_space,bil_space,sigma_quad,spatial_norm_square]
+  push_cast
+  ring
+
+theorem cross_sigma_log : crossCoeff cSigma causalLogDistribution=(2:ℂ) • unitDist := by
+  unfold crossCoeff
+  simp only [dd_sigma,global_log_gradient]
+  rw [← mul_dist_mul (cBil timeDir) (cBil timeDir) (c_bil_growth _) (c_bil_growth _),
+    ← mul_dist_mul (cBil (spaceDir 0)) (cBil (spaceDir 0)) (c_bil_growth _) (c_bil_growth _),
+    ← mul_dist_mul (cBil (spaceDir 1)) (cBil (spaceDir 1)) (c_bil_growth _) (c_bil_growth _),
+    ← mul_dist_mul (cBil (spaceDir 2)) (cBil (spaceDir 2)) (c_bil_growth _) (c_bil_growth _)]
+  let a : X→ℂ := fun x=>cBil timeDir x*cBil timeDir x
+  let b : X→ℂ := fun x=>cBil (spaceDir 0) x*cBil (spaceDir 0) x
+  let c : X→ℂ := fun x=>cBil (spaceDir 1) x*cBil (spaceDir 1) x
+  let d : X→ℂ := fun x=>cBil (spaceDir 2) x*cBil (spaceDir 2) x
+  have ha : Function.HasTemperateGrowth a := (c_bil_growth _).fun_mul (c_bil_growth _)
+  have hb : Function.HasTemperateGrowth b := (c_bil_growth _).fun_mul (c_bil_growth _)
+  have hc : Function.HasTemperateGrowth c := (c_bil_growth _).fun_mul (c_bil_growth _)
+  have hd : Function.HasTemperateGrowth d := (c_bil_growth _).fun_mul (c_bil_growth _)
+  change mulDist a sigmaVacuum-mulDist b sigmaVacuum-mulDist c sigmaVacuum-mulDist d sigmaVacuum=_
+  rw [← mul_dist_sub a b ha hb,← mul_dist_sub _ c (ha.fun_sub hb) hc,← mul_dist_sub _ d ((ha.fun_sub hb).fun_sub hc) hd]
+  rw [show (fun x=>a x-b x-c x-d x)=(fun x=>2*cSigma x) from funext c_bil_trace,
+    mul_dist_mul _ _ (Function.HasTemperateGrowth.const 2) c_sigma_growth,sigma_times_pole,mul_dist_const]
+
+theorem wave_sigma_log : wave (mulDist cSigma causalLogDistribution)=(4:ℂ) • causalLogDistribution+(6:ℂ) • unitDist := by
+  rw [sigma_wave_product,cross_sigma_log,wave_log_global,mul_dist_linear_smul,sigma_times_pole]
+  module
+
+theorem wave_cutoff_pole (g : X→ℂ) (hg : Smooth g) (hc : HasCompactSupport g) :
+    wave (mulDist g sigmaVacuum)=waveCoeff g sigmaVacuum+crossCoeff g sigmaVacuum+crossCoeff g sigmaVacuum := by
+  rw [wave_product_compact g sigmaVacuum hg hc,wave_pole_global,mul_dist_linear_zero,add_zero]
+
+theorem wave_cutoff_log (g : X→ℂ) (hg : Smooth g) (hc : HasCompactSupport g) :
+    wave (mulDist g causalLogDistribution)=waveCoeff g causalLogDistribution+crossCoeff g causalLogDistribution+
+      crossCoeff g causalLogDistribution+(2:ℂ) • mulDist g sigmaVacuum := by
+  rw [wave_product_compact g causalLogDistribution hg hc,wave_log_global,mul_dist_linear_smul]
+
+-- Actual finite Hadamard matrix entries, with the N31 growth assumption
+-- discharged by a compact smooth cutoff rather than added as an axiom.
+theorem pair_entry_smooth (M : ℝ→ℝ) (hM : SmoothMass M) (N : ℕ) (i j : FHTNKernel.S) :
+    Smooth (fun x : X=>FHTN26C.finiteV M N (pairCoordinates x) i j) :=
+  ((FHTN7Closure.entryCLM i j).restrictScalars ℝ).contDiff.comp (pair_amplitude_smooth M hM N)
+
+theorem pair_log_entry_smooth (M : ℝ→ℝ) (hM : SmoothMass M) (N : ℕ) (χ : X→ℂ) (hχ : Smooth χ) (i j : FHTNKernel.S) :
+    Smooth (pairLogEntry M N χ i j) := hχ.mul (pair_entry_smooth M hM N i j)
+
+theorem pair_log_entry_compact (M : ℝ→ℝ) (N : ℕ) (χ : X→ℂ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) :
+    HasCompactSupport (pairLogEntry M N χ i j) := hc.mul_right
+
+theorem pair_log_entry_growth (M : ℝ→ℝ) (hM : SmoothMass M) (N : ℕ) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) :
+    Function.HasTemperateGrowth (pairLogEntry M N χ i j) :=
+  compact_growth _ (pair_log_entry_smooth M hM N χ hχ i j) (pair_log_entry_compact M N χ hc i j)
+
+theorem pair_log_cutoff_eval (M : ℝ→ℝ) (hM : SmoothMass M) (N : ℕ) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (f : Test) :
+    pairLogEntryDistribution M N χ i j f=∫ x : X,causalLog x*(pairLogEntry M N χ i j x*f x) :=
+  pair_log_entry_eval M N χ i j (pair_log_entry_growth M hM N χ hχ hc i j) f
+
+theorem pair_log_cutoff_wave (M : ℝ→ℝ) (hM : SmoothMass M) (N : ℕ) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) :
+    wave (pairLogEntryDistribution M N χ i j)=waveCoeff (pairLogEntry M N χ i j) causalLogDistribution+
+      crossCoeff (pairLogEntry M N χ i j) causalLogDistribution+crossCoeff (pairLogEntry M N χ i j) causalLogDistribution+
+      (2:ℂ) • mulDist (pairLogEntry M N χ i j) sigmaVacuum :=
+  wave_cutoff_log _ (pair_log_entry_smooth M hM N χ hχ i j) (pair_log_entry_compact M N χ hc i j)
+
+theorem pair_log_cutoff_boundary (M : ℝ→ℝ) (hM : SmoothMass M) (N : ℕ) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (f : Test)
+    (e : ℕ→ℝ) (hp : ∀ n,0<e n) (hs : ∀ n,e n≤1) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : X,FHTN31E.complexLogReg (e n) x*(pairLogEntry M N χ i j x*f x)) atTop
+      (𝓝 (pairLogEntryDistribution M N χ i j f)) :=
+  pair_log_entry_boundary M N χ i j (pair_log_entry_growth M hM N χ hχ hc i j) f e hp hs he
+
+noncomputable def scaleLog (a : ℝ) : Dist := causalLogDistribution+(Real.log a:ℂ) • unitDist
+noncomputable def localParametrix (U V : X→ℂ) (a : ℝ) : Dist := mulDist U sigmaVacuum+mulDist V (scaleLog a)
+
+theorem scale_log_one : scaleLog 1=causalLogDistribution := by simp [scaleLog]
+theorem scale_log_shift (a : ℝ) : scaleLog a-causalLogDistribution=(Real.log a:ℂ) • unitDist := by unfold scaleLog; abel
+theorem scale_log_composition (a b : ℝ) (ha : a≠0) (hb : b≠0) : scaleLog (a*b)=scaleLog a+(Real.log b:ℂ) • unitDist := by
+  unfold scaleLog
+  rw [Real.log_mul ha hb,Complex.ofReal_add,add_smul]
+  abel
+
+theorem scale_log_gradient (a : ℝ) (v : X) : dD v (scaleLog a)=mulDist (cBil v) sigmaVacuum := by
+  rw [scaleLog,dD_add,dD_smul,dD_unit,smul_zero,add_zero,global_log_gradient]
+
+theorem scale_log_wave (a : ℝ) : wave (scaleLog a)=(2:ℂ) • sigmaVacuum := wave_log_shift _
+
+theorem parametrix_scale_difference (U V : X→ℂ) (a b : ℝ) : localParametrix U V a-localParametrix U V b=
+    ((Real.log a:ℂ)-(Real.log b:ℂ)) • regDist V := by
+  simp only [localParametrix,scaleLog,mul_dist_linear_add,mul_dist_linear_smul,regDist]
+  module
+
+theorem parametrix_scale_difference_eval (U V : X→ℂ) (a b : ℝ) (hV : Function.HasTemperateGrowth V) (f : Test) :
+    (localParametrix U V a-localParametrix U V b) f=((Real.log a:ℂ)-(Real.log b:ℂ))*(∫ x : X,V x*f x) := by
+  rw [parametrix_scale_difference,smul_apply,regular_eval V hV,smul_eq_mul]
+
+theorem parametrix_scale_difference_derivative (U V : X→ℂ) (a b : ℝ) (v : X) (hV : Function.HasTemperateGrowth V)
+    (hd : Function.HasTemperateGrowth (dd v V)) : dD v (localParametrix U V a-localParametrix U V b)=
+    ((Real.log a:ℂ)-(Real.log b:ℂ)) • regDist (dd v V) := by
+  rw [parametrix_scale_difference,dD_smul,dD_regular v V hV hd]
+
+theorem parametrix_scale_difference_hessian (U V : X→ℂ) (a b : ℝ) (u v : X) (hV : Smooth V) (hc : HasCompactSupport V) :
+    dD u (dD v (localParametrix U V a-localParametrix U V b))=((Real.log a:ℂ)-(Real.log b:ℂ)) • regDist (dd u (dd v V)) := by
+  rw [parametrix_scale_difference_derivative U V a b v (compact_growth V hV hc) (compact_dd_growth v V hV hc),dD_smul,
+    dD_regular u _ (compact_dd_growth v V hV hc) (compact_dd2_growth u v V hV hc)]
+
+end FHTN32E
+
+#print axioms FHTN32E.dd_smooth
+#print axioms FHTN32E.dd_compact
+#print axioms FHTN32E.compact_growth
+#print axioms FHTN32E.compact_dd_growth
+#print axioms FHTN32E.compact_dd2_growth
+#print axioms FHTN32E.second_product
+#print axioms FHTN32E.wave_product
+#print axioms FHTN32E.wave_product_compact
+#print axioms FHTN32E.sigma_wave_coeff
+#print axioms FHTN32E.sigma_wave_product
+#print axioms FHTN32E.cross_sigma_pole
+#print axioms FHTN32E.c_bil_trace
+#print axioms FHTN32E.cross_sigma_log
+#print axioms FHTN32E.wave_sigma_log
+#print axioms FHTN32E.wave_cutoff_pole
+#print axioms FHTN32E.wave_cutoff_log
+#print axioms FHTN32E.pair_entry_smooth
+#print axioms FHTN32E.pair_log_entry_smooth
+#print axioms FHTN32E.pair_log_entry_compact
+#print axioms FHTN32E.pair_log_entry_growth
+#print axioms FHTN32E.pair_log_cutoff_eval
+#print axioms FHTN32E.pair_log_cutoff_wave
+#print axioms FHTN32E.pair_log_cutoff_boundary
+#print axioms FHTN32E.scale_log_one
+#print axioms FHTN32E.scale_log_shift
+#print axioms FHTN32E.scale_log_composition
+#print axioms FHTN32E.scale_log_gradient
+#print axioms FHTN32E.scale_log_wave
+#print axioms FHTN32E.parametrix_scale_difference
+#print axioms FHTN32E.parametrix_scale_difference_eval
+#print axioms FHTN32E.parametrix_scale_difference_derivative
+#print axioms FHTN32E.parametrix_scale_difference_hessian
