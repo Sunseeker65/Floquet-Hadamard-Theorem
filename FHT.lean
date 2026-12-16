@@ -57545,11 +57545,11 @@ theorem wave_log_times_sigma : mulDist cSigma (wave causalLogDistribution)=(2:�
 
 theorem wave_log_shift (c : ℂ) : wave (causalLogDistribution+c • unitDist)=(2:ℂ) • sigmaVacuum := by
   rw [wave_add,wave_smul,wave_unit,wave_log_global]
-  simp
+  module
 
 theorem wave_pole_shift (c : ℂ) : wave (sigmaVacuum+c • unitDist)=0 := by
   rw [wave_add,wave_smul,wave_unit,wave_pole_global]
-  simp
+  module
 
 end FHTN32D
 
@@ -57749,7 +57749,7 @@ theorem scale_log_composition (a b : ℝ) (ha : a≠0) (hb : b≠0) : scaleLog (
 theorem scale_log_gradient (a : ℝ) (v : X) : dD v (scaleLog a)=mulDist (cBil v) sigmaVacuum := by
   unfold scaleLog
   rw [dD_add,dD_smul,dD_unit,global_log_gradient]
-  simp
+  module
 
 theorem scale_log_wave (a : ℝ) : wave (scaleLog a)=(2:ℂ) • sigmaVacuum := wave_log_shift _
 
