@@ -49387,19 +49387,28 @@ theorem Q_add (n : ℕ) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) :
     Q n (fun x=>f x+g x)=fun x=>Q n f x+Q n g x := by
   induction n with
   | zero => rfl
-  | succ n ih => rw [Q_succ,ih,smooth_quotient_add _ _ (Q_smooth n f hf) (Q_smooth n g hg)]
+  | succ n ih =>
+    change smoothQuotient (Q n (fun x=>f x+g x))=fun x=>smoothQuotient (Q n f) x+smoothQuotient (Q n g) x
+    rw [ih]
+    exact smooth_quotient_add (Q n f) (Q n g) (Q_smooth n f hf) (Q_smooth n g hg)
 
 theorem Q_sub (n : ℕ) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) :
     Q n (fun x=>f x-g x)=fun x=>Q n f x-Q n g x := by
   induction n with
   | zero => rfl
-  | succ n ih => rw [Q_succ,ih,smooth_quotient_sub _ _ (Q_smooth n f hf) (Q_smooth n g hg)]
+  | succ n ih =>
+    change smoothQuotient (Q n (fun x=>f x-g x))=fun x=>smoothQuotient (Q n f) x-smoothQuotient (Q n g) x
+    rw [ih]
+    exact smooth_quotient_sub (Q n f) (Q n g) (Q_smooth n f hf) (Q_smooth n g hg)
 
 theorem Q_scale (n : ℕ) (a : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) :
     Q n (fun x=>a*f x)=fun x=>a*Q n f x := by
   induction n with
   | zero => rfl
-  | succ n ih => rw [Q_succ,ih,smooth_quotient_scale _ _ (Q_smooth n f hf)]
+  | succ n ih =>
+    change smoothQuotient (Q n (fun x=>a*f x))=fun x=>a*smoothQuotient (Q n f) x
+    rw [ih]
+    exact smooth_quotient_scale a (Q n f) (Q_smooth n f hf)
 
 theorem Q_const_succ (n : ℕ) (a : ℝ) : Q (n+1) (fun _=>a)=0 := by
   induction n with
@@ -49412,8 +49421,10 @@ theorem quotient_x_mul (f : ℝ→ℝ) (hf : SmoothR f) : smoothQuotient (fun x=
   by_cases hx : x=0
   · subst x
     rw [smooth_quotient_zero _ h]
-    have hd := (hasDerivAt_id (0:ℝ)).mul (hf.differentiable (by simp) 0).hasDerivAt
-    simpa using hd.deriv
+    have hd : HasDerivAt (fun t : ℝ=>t*f t) (f 0) 0 := by
+      apply ((hasDerivAt_id (0:ℝ)).mul (hf.differentiable (by simp) 0).hasDerivAt).congr_deriv
+      simp [id_eq]
+    exact hd.deriv
   · rw [smooth_quotient_off_zero _ h x hx]
     simp only [zero_mul,sub_zero]
     field_simp [hx]
@@ -49641,14 +49652,24 @@ theorem pairing_split (e R : ℝ) (he : e≠0) (hR : 0<R) (f : ℝ→ℝ) (hf : 
     pairing e R f=((∫ x in -R..R,oddKernel e x*f x:ℝ):ℂ)-((∫ x in -R..R,evenKernel e x*f x:ℝ):ℂ)*Complex.I := by
   have ho := local_continuous_integrable R hR _ ((odd_continuous e he).mul hf.continuous)
   have hi := local_continuous_integrable R hR _ ((even_continuous e he).mul hf.continuous)
-  have hoc := Complex.ofRealCLM.integrable_comp ho
-  have hic := Complex.ofRealCLM.integrable_comp hi
+  let O : ℝ→ℂ := fun x=>((oddKernel e x*f x:ℝ):ℂ)
+  let I : ℝ→ℂ := fun x=>((evenKernel e x*f x:ℝ):ℂ)
+  have hoc : Integrable O (localMeasure R) := Complex.ofRealCLM.integrable_comp ho
+  have hic : Integrable I (localMeasure R) := Complex.ofRealCLM.integrable_comp hi
+  have hsplit : (fun x=>pole e x*(f x:ℂ))=(fun x=>O x-I x*Complex.I) :=
+    funext (fun x=>pole_test_decomposition e x he f)
   unfold pairing
-  simp_rw [pole_test_decomposition e _ he f]
-  rw [integral_sub hoc (hic.mul_const _),integral_mul_const]
-  change (∫ x,Complex.ofRealCLM (oddKernel e x*f x) ∂localMeasure R) - (∫ x,Complex.ofRealCLM (evenKernel e x*f x) ∂localMeasure R)*Complex.I = _
-  rw [Complex.ofRealCLM.integral_comp_comm ho,Complex.ofRealCLM.integral_comp_comm hi]
-  simp only [Complex.ofRealCLM_apply,local_integral R hR]
+  rw [hsplit]
+  calc
+    (∫ x,O x-I x*Complex.I ∂localMeasure R) =
+        (∫ x,O x ∂localMeasure R)-(∫ x,I x*Complex.I ∂localMeasure R) :=
+      integral_sub hoc (hic.mul_const Complex.I)
+    _ = (∫ x,O x ∂localMeasure R)-(∫ x,I x ∂localMeasure R)*Complex.I := by
+      rw [integral_mul_const]
+    _ = _ := by
+      change (∫ x,Complex.ofRealCLM (oddKernel e x*f x) ∂localMeasure R) - (∫ x,Complex.ofRealCLM (evenKernel e x*f x) ∂localMeasure R)*Complex.I = _
+      rw [Complex.ofRealCLM.integral_comp_comm ho,Complex.ofRealCLM.integral_comp_comm hi]
+      simp only [Complex.ofRealCLM_apply,local_integral R hR]
 
 
 theorem complex_boundary_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0))
@@ -49668,8 +49689,10 @@ theorem complex_boundaryNeg_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tends
   change Tendsto _ atTop (𝓝 (boundaryNeg R f)) at h
   apply h.congr'
   exact Eventually.of_forall (fun n=>by
+    change ((∫ x in -R..R,oddKernel (e n) x*f x:ℝ):ℂ)+
+      ((∫ x in -R..R,evenKernel (e n) x*f x:ℝ):ℂ)*Complex.I=pairing (-e n) R f
     rw [pairing_split (-e n) R (neg_ne_zero.mpr (hp n).ne') hR f hf]
-    simp only [odd_neg_e,even_neg_e,neg_mul,intervalIntegral.integral_neg,Complex.ofReal_neg,neg_mul,sub_neg_eq_add,Function.comp_apply])
+    simp only [odd_neg_e,even_neg_e,neg_mul,intervalIntegral.integral_neg,Complex.ofReal_neg,sub_neg_eq_add])
 
 end FHTN29B
 
@@ -49714,14 +49737,19 @@ variable (σ : X→ℝ)
 def evenWeight (e : ℝ) (p : X) : ℝ := σ p*evenKernel e (σ p)
 def oddWeight (e : ℝ) (p : X) : ℝ := σ p*oddKernel e (σ p)
 
+omit [MeasurableSpace X] in
 theorem even_weight_bound (e : ℝ) (he : 0<e) (p : X) : |evenWeight σ e p|≤1/2 := FHTN28A.even_weight_bound e (σ p) he
 
+omit [MeasurableSpace X] in
 theorem odd_weight_nonneg (e : ℝ) (he : e≠0) (p : X) : 0≤oddWeight σ e p := (FHTN28A.odd_weight_bound e (σ p) he).1
 
+omit [MeasurableSpace X] in
 theorem odd_weight_le_one (e : ℝ) (he : e≠0) (p : X) : oddWeight σ e p≤1 := (FHTN28A.odd_weight_bound e (σ p) he).2
 
+omit [MeasurableSpace X] in
 theorem even_weight_zero (e : ℝ) (p : X) (h : σ p=0) : evenWeight σ e p=0 := by simp [evenWeight,h]
 
+omit [MeasurableSpace X] in
 theorem odd_weight_zero (e : ℝ) (p : X) (h : σ p=0) : oddWeight σ e p=0 := by simp [oddWeight,h]
 
 theorem even_weight_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) : Measurable (evenWeight σ e) :=
@@ -49730,9 +49758,11 @@ theorem even_weight_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) : Me
 theorem odd_weight_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) : Measurable (oddWeight σ e) :=
   hσ.mul ((odd_continuous e he).measurable.comp hσ)
 
+omit [MeasurableSpace X] in
 theorem even_weight_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (p : X) (hp : σ p≠0) :
     Tendsto (fun n=>evenWeight σ (e n) p) atTop (𝓝 0) := (even_weight_limit (σ p) hp).comp he
 
+omit [MeasurableSpace X] in
 theorem odd_weight_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (p : X) (hp : σ p≠0) :
     Tendsto (fun n=>oddWeight σ (e n) p) atTop (𝓝 1) := (odd_weight_limit (σ p) hp).comp he
 
@@ -49752,13 +49782,15 @@ theorem odd_vector_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (q 
     Tendsto (fun n=>oddWeight σ (e n) p • q p) atTop (𝓝 (q p)) := by
   simpa only [one_smul] using (odd_weight_pointwise σ e he p hp).smul_const (q p)
 
-variable [MeasurableSpace E] [BorelSpace E] [SecondCountableTopology E] [CompleteSpace E]
+variable [MeasurableSpace E] [BorelSpace E] [SecondCountableTopology E]
 
 theorem even_vector_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) :
     Measurable (fun p=>evenWeight σ e p • q p) := (even_weight_measurable σ e he hσ).smul hq
 
 theorem odd_vector_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) :
     Measurable (fun p=>oddWeight σ e p • q p) := (odd_weight_measurable σ e he hσ).smul hq
+
+variable [CompleteSpace E]
 
 theorem even_vector_integrable (μ : Measure X) (e : ℝ) (he : 0<e) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
     Integrable (fun p=>evenWeight σ e p • q p) μ :=
@@ -49987,7 +50019,11 @@ theorem combo_limit (n : ℕ) (a b : ℝ) : Tendsto (logCombo (n+1) a b) (𝓝 0
 theorem combo_derivative (n : ℕ) (a b x : ℝ) :
     HasDerivAt (logCombo (n+2) a b) (logCombo (n+1) (((n:ℝ)+2)*a) (a+((n:ℝ)+2)*b) x) x := by
   have hp : HasDerivAt (fun t : ℝ=>t^(n+2)) (((n:ℝ)+2)*x^(n+1)) x := by
-    simpa only [Nat.cast_add,Nat.cast_ofNat,show n+2-1=n+1 by omega,id_eq,mul_one] using (hasDerivAt_id x).pow (n+2)
+    have h := (hasDerivAt_id x).pow (n+2)
+    have he : n+2-1=n+1 := by omega
+    change HasDerivAt (fun u : ℝ=>u^(n+2)) _ x at h
+    apply h.congr_deriv
+    simp only [Nat.cast_add,Nat.cast_ofNat,he,mul_one,id_eq]
   have h := ((profile_derivative_global n x).const_mul a).add (hp.const_mul b)
   apply h.congr_deriv
   rw [logD_rewrite n x]
@@ -50049,10 +50085,17 @@ theorem jet_formula (N k : ℕ) (hk : k<N) : djet k (LogProfile N)=logCombo (N-k
   induction k with
   | zero => funext x; simp [djet,jetA,jetB,logCombo]
   | succ k ih =>
-    have h1 : N-k=(N-(k+1)-1)+2 := by omega
-    have h2 : N-(k+1)=(N-(k+1)-1)+1 := by omega
-    rw [djet_succ,ih (by omega),jetA_succ,jetB_succ,h1,h2,combo_deriv]
-    simp only [Nat.cast_add, Nat.cast_ofNat]
+    let m : ℕ := N-(k+1)-1
+    have h1 : N-k=m+2 := by dsimp [m]; omega
+    have h2 : N-(k+1)=m+1 := by dsimp [m]; omega
+    calc
+      djet (k+1) (LogProfile N) = deriv (logCombo (m+2) (jetA N k) (jetB N k)) := by
+        rw [djet_succ,ih (by omega),h1]
+      _ = logCombo (m+1) (((m:ℝ)+2)*jetA N k) (jetA N k+((m:ℝ)+2)*jetB N k) :=
+        combo_deriv m (jetA N k) (jetB N k)
+      _ = logCombo (N-(k+1)) (jetA N (k+1)) (jetB N (k+1)) := by
+        rw [jetA_succ,jetB_succ,h1,h2]
+        simp only [Nat.cast_add,Nat.cast_ofNat]
 
 theorem jet_continuous (N k : ℕ) (hk : k<N) : Continuous (djet k (LogProfile N)) := by
   rw [jet_formula N k hk,show N-k=(N-k-1)+1 by omega]
@@ -50119,7 +50162,9 @@ variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
 theorem log_product_first (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) :
     HasDerivAt (fun u=>LogProfile (n+2) (σ u) • V u)
       ((LogD (n+2) (σ x)*deriv σ x) • V x+LogProfile (n+2) (σ x) • deriv V x) x := by
-  apply (((profile_derivative_global n (σ x)).comp x ((hσ.differentiable (by simp) x).hasDerivAt)).smul ((hV.differentiable (by simp) x).hasDerivAt)).congr_deriv
+  have hP : HasDerivAt (fun u=>LogProfile (n+2) (σ u)) (LogD (n+2) (σ x)*deriv σ x) x :=
+    (profile_derivative_global n (σ x)).comp x ((hσ.differentiable (by simp) x).hasDerivAt)
+  apply (hP.smul ((hV.differentiable (by simp) x).hasDerivAt)).congr_deriv
   module
 
 theorem log_product_deriv (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) :
@@ -50150,8 +50195,17 @@ theorem log_product_second_derivative (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR 
   have hσ2 := ((FHTLSeries.smooth_deriv hσ).differentiable (by simp) x).hasDerivAt
   have hV1 := (hV.differentiable (by simp) x).hasDerivAt
   have hV2 := ((FHTN27B.smooth_deriv_vector V hV).differentiable (by simp) x).hasDerivAt
-  have h1 := (((logD_derivative_global n (σ x)).comp x hσ1).mul hσ2).smul hV1
-  have h2 := ((profile_derivative_global (n+1) (σ x)).comp x hσ1).smul hV2
+  have hD : HasDerivAt (fun u=>LogD (n+3) (σ u)) (LogDD (n+3) (σ x)*deriv σ x) x :=
+    (logD_derivative_global n (σ x)).comp x hσ1
+  have hP : HasDerivAt (fun u=>LogProfile (n+3) (σ u)) (LogD (n+3) (σ x)*deriv σ x) x :=
+    (profile_derivative_global (n+1) (σ x)).comp x hσ1
+  have h10 : HasDerivAt (fun u=>LogD (n+3) (σ u)*deriv σ u)
+      (LogDD (n+3) (σ x)*(deriv σ x)^2+LogD (n+3) (σ x)*jet2 σ x) x := by
+    apply (hD.mul hσ2).congr_deriv
+    unfold jet2
+    ring
+  have h1 := h10.smul hV1
+  have h2 := hP.smul hV2
   apply (h1.add h2).congr_deriv
   unfold jet2
   module
