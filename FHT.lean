@@ -54514,8 +54514,9 @@ theorem aw_D_eval (W : TemperedDistribution ℝ ℂ) (f : SchwartzMap ℝ ℂ) :
 theorem aw_derivative_positive_zero (f : SchwartzMap ℝ ℂ) (hf : ∀ r : ℝ, 0<r → f r=0)
     (t : ℝ) (ht : 0<t) : deriv (f : ℝ → ℂ) t=0 := by
   have he : (f : ℝ → ℂ)=ᶠ[𝓝 t] (fun _ : ℝ => (0:ℂ)) := by
-    filter_upwards [isOpen_Ioi.mem_nhds ht] with r hr
-    exact hf r hr
+    have hmem : t ∈ Set.Ioi (0 : ℝ) := ht
+    filter_upwards [isOpen_Ioi.mem_nhds hmem] with r hr
+    exact hf r (show 0 < r from hr)
   rw [he.deriv_eq]
   simp
 
@@ -54578,7 +54579,7 @@ theorem aw_contact_jet_causal (n : ℕ) : awCausal (awContactJet n) := by
   | succ n ih => exact aw_causal_derivative _ ih
 theorem aw_log_plus_product_integrable (f : SchwartzMap ℝ ℂ) :
     IntegrableOn (fun r => (Real.log r:ℂ)*f r) (Set.Ioi (1:ℝ)) volume := by
-  letI := aw_log_plus_temperate
+  letI : awLogPlusMeasure.HasTemperateGrowth := aw_log_plus_temperate
   have hi : Integrable f awLogPlusMeasure := f.integrable
   change Integrable (f : ℝ → ℂ) ((volume.restrict (Set.Ioi (1:ℝ))).withDensity (fun r : ℝ => ENNReal.ofReal (Real.log r))) at hi
   rw [integrable_withDensity_iff_integrable_smul' Real.measurable_log.ennreal_ofReal
@@ -54590,7 +54591,7 @@ theorem aw_log_plus_product_integrable (f : SchwartzMap ℝ ℂ) :
 
 theorem aw_log_minus_product_integrable (f : SchwartzMap ℝ ℂ) :
     IntegrableOn (fun r => (Real.log r:ℂ)*f r) (Set.Ioc (0:ℝ) 1) volume := by
-  letI := aw_log_minus_temperate
+  letI : awLogMinusMeasure.HasTemperateGrowth := aw_log_minus_temperate
   have hi : Integrable f awLogMinusMeasure := f.integrable
   change Integrable (f : ℝ → ℂ) ((volume.restrict (Set.Ioc (0:ℝ) 1)).withDensity (fun r : ℝ => ENNReal.ofReal (-Real.log r))) at hi
   rw [integrable_withDensity_iff_integrable_smul' (show Measurable (fun r : ℝ => -Real.log r) from Real.measurable_log.neg).ennreal_ofReal
@@ -54730,7 +54731,7 @@ theorem aw_represents_add (W V : TemperedDistribution ℝ ℂ) (g h : ℝ → �
   apply intervalIntegral.integral_congr
   intro r _
   ring
-def logRetardedFunction : ℝ → ℂ := (Ioi (0:ℝ)).indicator (fun r => (Real.log r:ℂ))
+noncomputable def logRetardedFunction : ℝ → ℂ := (Ioi (0:ℝ)).indicator (fun r => (Real.log r:ℂ))
 theorem real_log_locally_integrable : LocallyIntegrable Real.log (volume : Measure ℝ) := by
   intro x
   refine ⟨Ioc (x-1) (x+1),mem_of_superset (Ioo_mem_nhds (show x-1<x by linarith) (show x<x+1 by linarith)) (fun y hy => ⟨hy.1,hy.2.le⟩),?_⟩
@@ -54754,7 +54755,7 @@ theorem log_primitive_global_eval (f : SchwartzMap ℝ ℂ) : awLogPrimitive f=�
   by_cases hr : r∈Ioi (0:ℝ)
   · simp only [Set.indicator_of_mem hr]
   · simp only [Set.indicator_of_notMem hr,zero_mul]
-def complexConvolution (f g : ℝ → ℂ) : ℝ → ℂ := MeasureTheory.convolution f g (ContinuousLinearMap.mul ℝ ℂ) volume
+noncomputable def complexConvolution (f g : ℝ → ℂ) : ℝ → ℂ := MeasureTheory.convolution f g (ContinuousLinearMap.mul ℝ ℂ) volume
 
 theorem complex_convolution_eval (f g : ℝ → ℂ) (t : ℝ) : complexConvolution f g t=∫ r,f r*g (t-r) := by
   rfl
@@ -54802,11 +54803,11 @@ open Filter Topology MeasureTheory Set
 open scoped Topology SchwartzMap BigOperators NNReal ENNReal
 set_option maxHeartbeats 20000000
 
-def coneDensity (q : ℝ → ℝ) (z : ℝ) : ℝ := Real.sqrt z * q (Real.sqrt z) / 2
+noncomputable def coneDensity (q : ℝ → ℝ) (z : ℝ) : ℝ := Real.sqrt z * q (Real.sqrt z) / 2
 
-def coneSimple (q : ℝ → ℝ) (r : ℝ) : ℝ := r*q r/2
+noncomputable def coneSimple (q : ℝ → ℝ) (r : ℝ) : ℝ := r*q r/2
 
-def coneDouble (q dq : ℝ → ℝ) (r : ℝ) : ℝ := (q r+r*dq r)/(4*r)
+noncomputable def coneDouble (q dq : ℝ → ℝ) (r : ℝ) : ℝ := (q r+r*dq r)/(4*r)
 
 theorem cone_density_square (q : ℝ → ℝ) (r : ℝ) (hr : 0 ≤ r) :
     coneDensity q (r^2)=coneSimple q r := by
@@ -54826,7 +54827,7 @@ theorem cone_density_derivative (q dq : ℝ → ℝ) (r : ℝ) (hr : 0 < r)
   have H' : HasDerivAt (coneDensity q) _ (r^2) := H
   apply H'.congr_deriv
   simp only [Function.comp_apply, hroot, coneDouble]
-  field_simp [hr.ne'] <;> ring
+  field_simp [hr.ne'] ; ring
 
 theorem cone_density_deriv_value (q dq : ℝ → ℝ) (r : ℝ) (hr : 0 < r)
     (hq : HasDerivAt q (dq r) r) : deriv (coneDensity q) (r^2)=coneDouble q dq r :=
@@ -54846,7 +54847,7 @@ theorem cone_double_constant (c r : ℝ) : coneDouble (fun _ => c) (fun _ => 0) 
 
 theorem cone_double_add (q p dq dp : ℝ → ℝ) (r : ℝ) :
     coneDouble (fun s => q s+p s) (fun s => dq s+dp s) r=coneDouble q dq r+coneDouble p dp r := by
-  simp only [coneDouble,add_mul,mul_add,add_div] <;> ring
+  simp only [coneDouble,add_mul,add_div]; ring
 
 theorem cone_double_sub (q p dq dp : ℝ → ℝ) (r : ℝ) :
     coneDouble (fun s => q s-p s) (fun s => dq s-dp s) r=coneDouble q dq r-coneDouble p dp r := by
@@ -54950,7 +54951,7 @@ theorem regulated_common_state_jump (P Q L M H S Z : ℂ) :
 
 theorem regulated_pole_factor (U z w : ℂ) (hz : z ≠ 0) (hw : w ≠ 0) :
     (U/z)^2-(U/w)^2=U^2*(w-z)*(w+z)/(z^2*w^2) := by
-  field_simp [hz,hw] <;> ring
+  field_simp [hz,hw] ; ring
 
 theorem regulated_simple_factor (U z w : ℂ) (hz : z ≠ 0) (hw : w ≠ 0) :
     U/z-U/w=U*(w-z)/(z*w) := by
@@ -54958,13 +54959,13 @@ theorem regulated_simple_factor (U z w : ℂ) (hz : z ≠ 0) (hw : w ≠ 0) :
 
 theorem regulated_state_pole_order (U z H S : ℂ) (hz : z ≠ 0) :
     z*((U/z+H+S)^2-(U/z+H)^2)=2*U*S+z*(2*H*S+S^2) := by
-  field_simp [hz] <;> ring
+  field_simp [hz] ; ring
 
 theorem regulated_leading_coefficient (U z H : ℂ) (hz : z ≠ 0) :
     z^2*(U/z+H)^2=U^2+2*U*H*z+H^2*z^2 := by
-  field_simp [hz] <;> ring
+  field_simp [hz] ; ring
 
-def projectedError (b c : ℝ → ℝ) (r : ℝ) : ℝ := b r*Real.log r+c r
+noncomputable def projectedError (b c : ℝ → ℝ) (r : ℝ) : ℝ := b r*Real.log r+c r
 
 theorem projected_error_continuous (b c : ℝ → ℝ) (u v : ℝ) (hu : 0 < u)
     (hb : ContinuousOn b (Icc u v)) (hc : ContinuousOn c (Icc u v)) :
@@ -55003,7 +55004,7 @@ theorem projected_error_scaled_limit (b c : ℝ → ℝ) (hb : ContinuousAt b 0)
   ring
 
 -- Uniform scalar majorant for the radial and log contributions.
-def projectionBudget (L M B C r : ℝ) : ℝ := L*r+M*r^2+B*|r*Real.log r|+C*r
+noncomputable def projectionBudget (L M B C r : ℝ) : ℝ := L*r+M*r^2+B*|r*Real.log r|+C*r
 
 theorem projection_budget_limit (L M B C : ℝ) :
     Tendsto (projectionBudget L M B C) (𝓝[Ioi (0:ℝ)] 0) (𝓝 0) := by
@@ -55012,7 +55013,7 @@ theorem projection_budget_limit (L M B C : ℝ) :
       (𝓝 (L*0+M*(0:ℝ)^2+B*0+C*0)) :=
     (((hid.const_mul L).add ((hid.pow 2).const_mul M)).add
       (lag_log_abs_limit.const_mul B)).add (hid.const_mul C)
-  convert H using 1 <;> norm_num
+  convert H using 1 ; norm_num
 
 theorem projection_budget_nonnegative (L M B C r : ℝ) (hL : 0 ≤ L) (hM : 0 ≤ M)
     (hB : 0 ≤ B) (hC : 0 ≤ C) (hr : 0 ≤ r) : 0 ≤ projectionBudget L M B C r := by
@@ -55062,8 +55063,8 @@ theorem scaled_square_principal (g A B : ℝ) (hg : g ≠ 0) :
 theorem scaled_square_state_difference (g A B S : ℝ) (hg : g ≠ 0) :
     g*((A/g-B+S)^2-(A/g-B)^2) = 2*A*S+g*(S^2-2*B*S) := by
   field_simp [hg]; ring
-def normalDelta (e x : ℝ) : ℝ := e/(x^2+e^2)
-def normalDeltaPrime (e x : ℝ) : ℝ := -2*e*x/(x^2+e^2)^2
+noncomputable def normalDelta (e x : ℝ) : ℝ := e/(x^2+e^2)
+noncomputable def normalDeltaPrime (e x : ℝ) : ℝ := -2*e*x/(x^2+e^2)^2
 
 theorem normal_denominator_positive (e x : ℝ) (he : 0 < e) : 0 < x^2+e^2 := by positivity
 
@@ -55139,8 +55140,8 @@ theorem normal_delta_derivative (e x : ℝ) (he : 0 < e) :
   ring
 
 -- Exact complex boundary values with real regulator; algebra precedes limits.
-def normalPlus (e x : ℝ) : ℂ := (x:ℂ)+Complex.I*(e:ℂ)
-def normalMinus (e x : ℝ) : ℂ := (x:ℂ)-Complex.I*(e:ℂ)
+noncomputable def normalPlus (e x : ℝ) : ℂ := (x:ℂ)+Complex.I*(e:ℂ)
+noncomputable def normalMinus (e x : ℝ) : ℂ := (x:ℂ)-Complex.I*(e:ℂ)
 
 theorem normal_plus_ne (e x : ℝ) (he : e ≠ 0) : normalPlus e x ≠ 0 := by
   intro h
@@ -55205,8 +55206,8 @@ theorem normal_state_jump (e x : ℝ) (A B S : ℂ) (he : 0 < e) :
 
 -- The actual radial pushforward of delta-prime, if supplied, pairs with
 -- minus the derivative of the radial density. This computes its value.
-def radialDeltaAction (q : ℝ → ℝ) (r : ℝ) : ℝ := coneDensity q (r^2)
-def radialDeltaPrimeAction (q : ℝ → ℝ) (r : ℝ) : ℝ := -deriv (coneDensity q) (r^2)
+noncomputable def radialDeltaAction (q : ℝ → ℝ) (r : ℝ) : ℝ := coneDensity q (r^2)
+noncomputable def radialDeltaPrimeAction (q : ℝ → ℝ) (r : ℝ) : ℝ := -deriv (coneDensity q) (r^2)
 
 theorem radial_delta_value (q : ℝ → ℝ) (r : ℝ) (hr : 0 ≤ r) :
     radialDeltaAction q r=coneSimple q r := cone_density_square q r hr
@@ -55309,14 +55310,16 @@ open FHTN30A FHTN30B FHTN31A FHTN31B
 /-! Global logarithmic control: translated time roots are integrated with
 uniform L1 bounds, not by pulling a distribution through a critical map.
 The estimates hold also at the cone vertex, modulo a volume-null set. -/
-def nearLog (t : ℝ) : ℝ := (Ioc (-1:ℝ) 1).indicator (fun s => |Real.log s|) t
+noncomputable def nearLog (t : ℝ) : ℝ := (Ioc (-1:ℝ) 1).indicator (fun s => |Real.log s|) t
 
 theorem near_log_measurable : Measurable nearLog :=
   Real.measurable_log.abs.indicator measurableSet_Ioc
 
 theorem near_log_nonnegative (t : ℝ) : 0 ≤ nearLog t := by
-  unfold nearLog
-  split_ifs <;> positivity
+  by_cases ht : t ∈ Set.Ioc (-1 : ℝ) 1
+  · rw [nearLog, Set.indicator_of_mem ht]
+    exact abs_nonneg _
+  · simp [nearLog, Set.indicator_of_notMem ht]
 
 theorem near_log_integrable : Integrable nearLog := by
   unfold nearLog
@@ -55332,7 +55335,8 @@ theorem log_bound_near (t : ℝ) : |Real.log t| ≤ nearLog t+|t| := by
       by_contra! hn
       exact h ⟨(abs_lt.mp hn).1,(abs_lt.mp hn).2.le⟩
     rw [← Real.log_abs t,abs_of_nonneg (Real.log_nonneg ht)]
-    linarith [Real.log_le_sub_one_of_pos (show 0<|t| by linarith)]
+    have hp : 0 < |t| := lt_of_lt_of_le zero_lt_one ht
+    linarith [Real.log_le_sub_one_of_pos hp]
 
 theorem decay_add {X : Type*} [NormedAddCommGroup X] (n m : ℕ) (x : X) :
     avDecay (n+m) x=avDecay n x*avDecay m x := by
@@ -55373,11 +55377,11 @@ theorem shifted_near_integrable {Y : Type*} [MeasurableSpace Y]
     rw [H]
     exact hi.norm.const_mul _
 
-def spatialPower : ℕ := (volume : Measure avSpatial).integrablePower
-def eventPower : ℕ := (volume : Measure avSpaceTime).integrablePower
-def pairPower : ℕ := (volume : Measure avPairSpace).integrablePower
+noncomputable def spatialPower : ℕ := (volume : Measure avSpatial).integrablePower
+noncomputable def eventPower : ℕ := (volume : Measure avSpaceTime).integrablePower
+noncomputable def pairPower : ℕ := (volume : Measure avPairSpace).integrablePower
 
-def nullCoord (sign : ℝ) (x : avPairSpace) : ℝ :=
+noncomputable def nullCoord (sign : ℝ) (x : avPairSpace) : ℝ :=
   (separation x).ofLp.1-sign*‖(separation x).ofLp.2‖
 
 theorem null_coord_continuous (sign : ℝ) : Continuous (nullCoord sign) := by
@@ -55415,10 +55419,14 @@ theorem null_coord_norm_bound (sign : ℝ) (hs : |sign|≤1) (x : avPairSpace) :
   rw [← Real.norm_eq_abs]
   calc
     _ ≤ ‖(separation x).ofLp.1‖+‖sign*‖(separation x).ofLp.2‖‖ := norm_sub_le _ _
-    _ ≤ 4*‖x‖ := by simp only [norm_mul,Real.norm_eq_abs,abs_of_nonneg (norm_nonneg _)]; linarith
+    _ ≤ 4*‖x‖ := by
+      rw [norm_mul, Real.norm_eq_abs sign, Real.norm_eq_abs ‖(separation x).ofLp.2‖, abs_of_nonneg (norm_nonneg _)]
+      change |(separation x).ofLp.1| + |sign| * ‖(separation x).ofLp.2‖ ≤ 4*‖x‖
+      rw [Real.norm_eq_abs] at h₄
+      linarith [h₃,h₄,h₅,h₆]
 
 -- Fubini on the time roots with a spatial weight, uniformly in the second event.
-def spatialNear (sign : ℝ) (b a : avSpaceTime) : ℝ :=
+noncomputable def spatialNear (sign : ℝ) (b a : avSpaceTime) : ℝ :=
   nearLog (a.ofLp.1-b.ofLp.1-sign*‖a.ofLp.2-b.ofLp.2‖)*avDecay spatialPower a.ofLp.2
 
 theorem spatial_near_measurable (sign : ℝ) : Measurable (fun z : avSpaceTime×avSpaceTime=>spatialNear sign z.2 z.1) := by
@@ -55458,7 +55466,11 @@ theorem spatial_near_norm_integral (sign : ℝ) (b : avSpaceTime) :
   rw [he]
   have hm := (WithLp.volume_preserving_ofLp ℝ avSpatial).integral_comp H.toHomeomorph.measurableEmbedding (fun z => ‖G z‖)
   change (∫ a : avSpaceTime, ‖G (H a)‖)=(∫ z : ℝ×avSpatial, ‖G z‖) at hm
-  rw [hm,integral_prod_symm _ (spatial_near_chart sign b).norm]
+  rw [hm]
+  have hp : Integrable (fun z : ℝ×avSpatial => ‖G z‖) := (spatial_near_chart sign b).norm
+  have hF : (∫ z : ℝ×avSpatial, ‖G z‖) = ∫ y : avSpatial, ∫ t : ℝ, ‖G (t,y)‖ :=
+    integral_prod_symm _ hp
+  rw [hF]
   have hh : (fun y : avSpatial => ∫ t : ℝ, ‖G (t,y)‖)=
       fun y => (∫ t : ℝ, ‖nearLog t‖)*avDecay spatialPower y := by
     funext y
@@ -55481,10 +55493,11 @@ theorem pair_near_chart_integrable (sign : ℝ) :
           (∫ a : avSpaceTime, ‖spatialNear sign b a‖)*avDecay eventPower b by
         simp only [norm_mul,Real.norm_eq_abs,abs_of_pos (av_decay_positive eventPower b),integral_mul_const]]
       rw [spatial_near_norm_integral]
+    change Integrable (fun b : avSpaceTime => ∫ a : avSpaceTime, ‖spatialNear sign b a*avDecay eventPower b‖)
     rw [he]
     exact (decay_volume_integrable (volume : Measure avSpaceTime)).const_mul _
 
-def nearMajorant (sign : ℝ) (x : avPairSpace) : ℝ :=
+noncomputable def nearMajorant (sign : ℝ) (x : avPairSpace) : ℝ :=
   spatialNear sign (avPairSecond x) (avPairFirst x)*avDecay eventPower (avPairSecond x)
 
 theorem near_majorant_integrable (sign : ℝ) : Integrable (nearMajorant sign) := by
@@ -55519,7 +55532,7 @@ theorem near_weight_integrable (sign : ℝ) :
       exact near_weight_bound sign x)
 
 -- Single exponent works for both null factors, including the origin.
-def logPower : ℕ := spatialPower+eventPower+(pairPower+1)
+noncomputable def logPower : ℕ := spatialPower+eventPower+(pairPower+1)
 
 theorem near_full_weight_integrable (sign : ℝ) :
     Integrable (fun x : avPairSpace=>nearLog (nullCoord sign x)*avDecay logPower x) := by
@@ -55533,7 +55546,7 @@ theorem near_full_weight_integrable (sign : ℝ) :
     exact mul_le_of_le_one_right (mul_nonneg (near_log_nonnegative _) (av_decay_positive _ _).le) (av_decay_le_one _ _)
 
 theorem linear_full_weight_bound (sign : ℝ) (hs : |sign|≤1) (x : avPairSpace) :
-    |nullCoord sign x|*avDecay logPower x≤4*avDecay pairPower x := by
+    |nullCoord sign x| *avDecay logPower x≤4*avDecay pairPower x := by
   have h : |nullCoord sign x|≤4*(1+‖x‖) := by linarith [null_coord_norm_bound sign hs x]
   calc
     _ ≤ 4*(1+‖x‖)*avDecay logPower x := mul_le_mul_of_nonneg_right h (av_decay_positive _ _).le
@@ -55541,7 +55554,7 @@ theorem linear_full_weight_bound (sign : ℝ) (hs : |sign|≤1) (x : avPairSpace
     _ ≤ _ := by rw [decay_times_linear]; exact mul_le_mul_of_nonneg_left (mul_le_of_le_one_left (av_decay_positive _ _).le (av_decay_le_one _ _)) (by norm_num)
 
 theorem linear_full_weight_integrable (sign : ℝ) (hs : |sign|≤1) :
-    Integrable (fun x : avPairSpace=>|nullCoord sign x|*avDecay logPower x) := by
+    Integrable (fun x : avPairSpace=> |nullCoord sign x| *avDecay logPower x) := by
   apply ((decay_volume_integrable (volume : Measure avPairSpace)).const_mul 4).mono'
   · exact (((null_coord_continuous sign).abs).mul (av_decay_continuous _)).measurable.aestronglyMeasurable
   · exact Eventually.of_forall (fun x=>by
@@ -55553,6 +55566,7 @@ theorem null_log_weight_integrable (sign : ℝ) (hs : |sign|≤1) :
   apply ((near_full_weight_integrable sign).add (linear_full_weight_integrable sign hs)).mono'
   · exact ((Real.measurable_log.comp (null_coord_continuous sign).measurable).mul (av_decay_continuous _).measurable).aestronglyMeasurable
   · exact Eventually.of_forall (fun x=>by
+      change ‖Real.log (nullCoord sign x)*avDecay logPower x‖ ≤ nearLog (nullCoord sign x)*avDecay logPower x + |nullCoord sign x| * avDecay logPower x
       rw [Real.norm_eq_abs,abs_mul,abs_of_pos (av_decay_positive _ _),← add_mul]
       exact mul_le_mul_of_nonneg_right (log_bound_near _) (av_decay_positive _ _).le)
 
@@ -55613,7 +55627,7 @@ set_option maxHeartbeats 20000000
 open FHTN30A FHTN30B FHTN31A FHTN31B
 open FHTN31C
 /-! Actual signed density distributions on the full two-event space. -/
-def positivePart (g : avPairSpace→ℝ) (x : avPairSpace) : ℝ := max (g x) 0
+noncomputable def positivePart (g : avPairSpace→ℝ) (x : avPairSpace) : ℝ := max (g x) 0
 
 theorem positive_part_measurable (g : avPairSpace→ℝ) (hg : Measurable g) : Measurable (positivePart g) := hg.max measurable_const
 
@@ -55640,7 +55654,7 @@ theorem positive_part_weight_integrable (g : avPairSpace→ℝ) (hg : Measurable
       simp only [Real.norm_eq_abs,abs_mul,abs_of_nonneg (positive_part_nonnegative g x),abs_of_pos (av_decay_positive _ _)]
       exact mul_le_mul_of_nonneg_right (positive_part_bound g x) (av_decay_positive _ _).le)
 
-def densityMeasure (g : avPairSpace→ℝ) : Measure avPairSpace := volume.withDensity (fun x=>ENNReal.ofReal (g x))
+noncomputable def densityMeasure (g : avPairSpace→ℝ) : Measure avPairSpace := volume.withDensity (fun x=>ENNReal.ofReal (g x))
 
 theorem density_temperate (g : avPairSpace→ℝ) (hg : Measurable g) (hn : ∀ x,0≤g x) (n : ℕ)
     (hi : Integrable (fun x=>g x*avDecay n x)) : (densityMeasure g).HasTemperateGrowth := by
@@ -55648,12 +55662,9 @@ theorem density_temperate (g : avPairSpace→ℝ) (hg : Measurable g) (hn : ∀ 
   refine ⟨n,?_⟩
   rw [← show avDecay (E:=avPairSpace) n=(fun x : avPairSpace=>(1+‖x‖)^(-(n:ℝ))) from funext (av_decay_eq_rpow n),densityMeasure,
     integrable_withDensity_iff hg.ennreal_ofReal (Eventually.of_forall (fun _=>ENNReal.ofReal_lt_top))]
-  apply hi.congr
-  exact Eventually.of_forall (fun x=>by
-    rw [ENNReal.toReal_ofReal (hn x)]
-    ring)
+  convert hi using 1 ; (funext x; simp [ENNReal.toReal_ofReal (hn x), mul_comm])
 
-def densityDistribution (g : avPairSpace→ℝ) (hg : Measurable g) (hn : ∀ x,0≤g x) (n : ℕ)
+noncomputable def densityDistribution (g : avPairSpace→ℝ) (hg : Measurable g) (hn : ∀ x,0≤g x) (n : ℕ)
     (hi : Integrable (fun x=>g x*avDecay n x)) : TemperedDistribution avPairSpace ℂ := by
   letI := density_temperate g hg hn n hi
   exact (densityMeasure g).toTemperedDistribution
@@ -55664,7 +55675,10 @@ theorem density_distribution_eval (g : avPairSpace→ℝ) (hg : Measurable g) (h
   change (∫ x,f x ∂densityMeasure g)=_
   rw [densityMeasure,integral_withDensity_eq_integral_toReal_smul hg.ennreal_ofReal (Eventually.of_forall (fun _=>ENNReal.ofReal_lt_top))]
   apply integral_congr_ae
-  exact Eventually.of_forall (fun x=>by rw [ENNReal.toReal_ofReal (hn x)]; rfl)
+  exact Eventually.of_forall (fun x=>by
+    change (ENNReal.ofReal (g x)).toReal • f x = (g x : ℂ)*f x
+    rw [ENNReal.toReal_ofReal (hn x)]
+    rfl)
 
 theorem weighted_schwartz_product (g : avPairSpace→ℝ) (hg : Measurable g) (n : ℕ)
     (hi : Integrable (fun x=>g x*avDecay n x)) (f : SchwartzMap avPairSpace ℂ) :
@@ -55675,31 +55689,32 @@ theorem weighted_schwartz_product (g : avPairSpace→ℝ) (hg : Measurable g) (n
   · exact Eventually.of_forall (fun x=>by
       simp only [norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_mul,abs_of_pos (av_decay_positive _ _)]
       calc
-        _ ≤ |g x|*(A*avDecay n x) := mul_le_mul_of_nonneg_left (hf x) (abs_nonneg _)
+        _ ≤ |g x| *(A*avDecay n x) := mul_le_mul_of_nonneg_left (hf x) (abs_nonneg _)
         _ = _ := by ring)
 
-def signedDensity (g : avPairSpace→ℝ) (hg : Measurable g) (n : ℕ)
+noncomputable def signedDensity (g : avPairSpace→ℝ) (hg : Measurable g) (n : ℕ)
     (hi : Integrable (fun x=>g x*avDecay n x)) : TemperedDistribution avPairSpace ℂ :=
   densityDistribution (positivePart g) (positive_part_measurable g hg) (positive_part_nonnegative g) n
     (positive_part_weight_integrable g hg n hi)-
   densityDistribution (positivePart (fun x=> -g x)) (positive_part_measurable _ hg.neg) (positive_part_nonnegative _) n
-    (positive_part_weight_integrable _ hg.neg n (by simpa only [neg_mul] using hi.neg))
+    (positive_part_weight_integrable _ hg.neg n (show Integrable (fun x : avPairSpace => (-g x)*avDecay n x) from hi.neg.congr (Eventually.of_forall (fun x => (neg_mul (g x) (avDecay n x)).symm))))
 
 theorem signed_density_eval (g : avPairSpace→ℝ) (hg : Measurable g) (n : ℕ)
     (hi : Integrable (fun x=>g x*avDecay n x)) (f : SchwartzMap avPairSpace ℂ) :
     signedDensity g hg n hi f=∫ x,(g x:ℂ)*f x := by
   unfold signedDensity
   change densityDistribution _ _ _ _ _ f-densityDistribution _ _ _ _ _ f=_
-  rw [density_distribution_eval,density_distribution_eval,← integral_sub
+  simp only [density_distribution_eval]
+  rw [← integral_sub
     (weighted_schwartz_product _ (positive_part_measurable g hg) n (positive_part_weight_integrable g hg n hi) f)
-    (weighted_schwartz_product _ (positive_part_measurable _ hg.neg) n (positive_part_weight_integrable _ hg.neg n (by simpa only [neg_mul] using hi.neg)) f)]
+    (weighted_schwartz_product _ (positive_part_measurable _ hg.neg) n (positive_part_weight_integrable _ hg.neg n (show Integrable (fun x : avPairSpace => (-g x)*avDecay n x) from hi.neg.congr (Eventually.of_forall (fun x => (neg_mul (g x) (avDecay n x)).symm)))) f)]
   apply integral_congr_ae
   exact Eventually.of_forall (fun x=>by rw [← sub_mul,← Complex.ofReal_sub,positive_part_difference])
 
 theorem sigma_log_measurable : Measurable (fun x : avPairSpace=>Real.log (sigmaPair x)) :=
   Real.measurable_log.comp sigma_continuous.measurable
 
-def realLogDistribution : TemperedDistribution avPairSpace ℂ :=
+noncomputable def realLogDistribution : TemperedDistribution avPairSpace ℂ :=
   signedDensity (fun x=>Real.log (sigmaPair x)) sigma_log_measurable logPower sigma_log_weight_integrable
 
 theorem real_log_eval (f : SchwartzMap avPairSpace ℂ) :
@@ -55715,11 +55730,11 @@ theorem null_log_product_integrable (s : ℝ) (hs : |s|≤1) (f : SchwartzMap av
   weighted_schwartz_product _ (Real.measurable_log.comp (null_coord_continuous s).measurable) logPower (null_log_weight_integrable s hs) f
 
 theorem linear_product_integrable (s : ℝ) (hs : |s|≤1) (f : SchwartzMap avPairSpace ℂ) :
-    Integrable (fun x=>(|nullCoord s x|:ℂ)*f x) :=
+    Integrable (fun x=>((|nullCoord s x| : ℝ):ℂ)*f x) :=
   weighted_schwartz_product _ (null_coord_continuous s).abs.measurable logPower (linear_full_weight_integrable s hs) f
 
 -- Phase of log(-sigma+i0*time) in the sign convention of N30.
-def halfPhase (t : ℝ) : ℝ := if 0<t then Real.pi/2 else if t<0 then -(Real.pi/2) else 0
+noncomputable def halfPhase (t : ℝ) : ℝ := if 0<t then Real.pi/2 else if t<0 then -(Real.pi/2) else 0
 
 theorem half_phase_measurable : Measurable halfPhase := by
   unfold halfPhase
@@ -55733,10 +55748,13 @@ theorem half_phase_neg (t : ℝ) (ht : t<0) : halfPhase t= -(Real.pi/2) := by si
 theorem half_phase_zero : halfPhase 0=0 := by simp [halfPhase]
 
 theorem half_phase_bound (t : ℝ) : |halfPhase t|≤Real.pi/2 := by
-  unfold halfPhase
-  split_ifs <;> simp [abs_of_nonneg (by positivity : 0≤Real.pi/2),Real.pi_pos.le]
+  rcases lt_trichotomy t 0 with ht | ht | ht
+  · rw [half_phase_neg t ht, abs_neg, abs_of_nonneg (by positivity : 0 ≤ Real.pi/2)]
+  · rw [ht, half_phase_zero, abs_zero]
+    positivity
+  · rw [half_phase_pos t ht, abs_of_nonneg (by positivity : 0 ≤ Real.pi/2)]
 
-def causalPhase (x : avPairSpace) : ℝ := halfPhase (nullCoord 1 x)+halfPhase (nullCoord (-1) x)
+noncomputable def causalPhase (x : avPairSpace) : ℝ := halfPhase (nullCoord 1 x)+halfPhase (nullCoord (-1) x)
 
 theorem causal_phase_measurable : Measurable causalPhase :=
   (half_phase_measurable.comp (null_coord_continuous 1).measurable).add
@@ -55775,14 +55793,14 @@ theorem causal_phase_weight_integrable : Integrable (fun x : avPairSpace=>causal
       rw [Real.norm_eq_abs,abs_mul,abs_of_pos (av_decay_positive _ _)]
       exact mul_le_mul_of_nonneg_right (causal_phase_bound x) (av_decay_positive _ _).le)
 
-def phaseDistribution : TemperedDistribution avPairSpace ℂ :=
+noncomputable def phaseDistribution : TemperedDistribution avPairSpace ℂ :=
   signedDensity causalPhase causal_phase_measurable logPower causal_phase_weight_integrable
 
 theorem phase_eval (f : SchwartzMap avPairSpace ℂ) : phaseDistribution f=∫ x,(causalPhase x:ℂ)*f x :=
   signed_density_eval _ _ _ _ f
 
-def causalLog (x : avPairSpace) : ℂ := (Real.log (sigmaPair x):ℂ)+Complex.I*(causalPhase x:ℂ)
-def causalLogDistribution : TemperedDistribution avPairSpace ℂ := realLogDistribution+Complex.I • phaseDistribution
+noncomputable def causalLog (x : avPairSpace) : ℂ := (Real.log (sigmaPair x):ℂ)+Complex.I*(causalPhase x:ℂ)
+noncomputable def causalLogDistribution : TemperedDistribution avPairSpace ℂ := realLogDistribution+Complex.I • phaseDistribution
 
 theorem causal_log_measurable : Measurable causalLog :=
   (Complex.continuous_ofReal.measurable.comp sigma_log_measurable).add
@@ -55793,7 +55811,10 @@ theorem phase_product_integrable (f : SchwartzMap avPairSpace ℂ) : Integrable 
 
 theorem causal_log_product_integrable (f : SchwartzMap avPairSpace ℂ) : Integrable (fun x=>causalLog x*f x) := by
   apply ((real_log_product_integrable f).add ((phase_product_integrable f).const_mul Complex.I)).congr
-  exact Eventually.of_forall (fun x=>by unfold causalLog; ring)
+  exact Eventually.of_forall (fun x=>by
+    change (Real.log (sigmaPair x):ℂ)*f x + Complex.I*((causalPhase x:ℂ)*f x) = causalLog x*f x
+    unfold causalLog
+    ring)
 
 theorem causal_log_eval (f : SchwartzMap avPairSpace ℂ) : causalLogDistribution f=∫ x,causalLog x*f x := by
   change realLogDistribution f+Complex.I*phaseDistribution f=_
@@ -55804,12 +55825,12 @@ theorem causal_log_eval (f : SchwartzMap avPairSpace ℂ) : causalLogDistributio
 theorem causal_log_multiplier (K : avPairSpace→ℂ) (hK : Function.HasTemperateGrowth K) (f : SchwartzMap avPairSpace ℂ) :
     causalLogDistribution (multiplierTest K f)=∫ x,causalLog x*(K x*f x) := by
   rw [causal_log_eval]
-  exact integral_congr_ae (Eventually.of_forall (fun x=>by rw [multiplier_test_eval K hK]))
+  exact integral_congr_ae (Eventually.of_forall (fun x=>by simp only [multiplier_test_eval K hK]))
 
 theorem causal_log_multiplier_integrable (K : avPairSpace→ℂ) (hK : Function.HasTemperateGrowth K) (f : SchwartzMap avPairSpace ℂ) :
     Integrable (fun x=>causalLog x*(K x*f x)) := by
   apply (causal_log_product_integrable (multiplierTest K f)).congr
-  exact Eventually.of_forall (fun x=>by rw [multiplier_test_eval K hK])
+  exact Eventually.of_forall (fun x=>by simp only [multiplier_test_eval K hK])
 
 end FHTN31D
 
@@ -55855,9 +55876,9 @@ open FHTN31C FHTN31D
 /-! Explicit Abel logarithm obtained from the two linear factors of the
 N30 pole. Its phase is fixed by the positive real regulator, rather than
 by an arbitrary choice of distribution supported on the null cone. -/
-def logReg (e t : ℝ) : ℝ := Real.log (t^2+e^2)/2
+noncomputable def logReg (e t : ℝ) : ℝ := Real.log (t^2+e^2)/2
 
-def angleReg (e t : ℝ) : ℝ := Real.arctan (t/e)
+noncomputable def angleReg (e t : ℝ) : ℝ := Real.arctan (t/e)
 
 theorem log_reg_continuous (e : ℝ) (he : e≠0) : Continuous (logReg e) := by
   unfold logReg
@@ -55866,7 +55887,7 @@ theorem log_reg_continuous (e : ℝ) (he : e≠0) : Continuous (logReg e) := by
 theorem angle_reg_continuous (e : ℝ) : Continuous (angleReg e) :=
   Real.continuous_arctan.comp (continuous_id.div_const e)
 
-theorem log_reg_even (e t : ℝ) : logReg e (-t)=logReg e t := by simp [logReg,neg_sq]
+theorem log_reg_even (e t : ℝ) : logReg e (-t)=logReg e t := by simp [logReg]
 
 theorem angle_reg_odd (e t : ℝ) : angleReg e (-t)= -angleReg e t := by simp [angleReg,neg_div,Real.arctan_neg]
 
@@ -55895,7 +55916,7 @@ theorem log_reg_upper (e t : ℝ) (he : 0<e) (he1 : e≤1) : logReg e t≤|t| :=
     nlinarith [sq_abs t,abs_nonneg t,mul_nonneg he.le (sub_nonneg.mpr he1),sq_nonneg (1-e)]
   have H := Real.log_le_log (show 0<t^2+e^2 by positivity) hh
   rw [Real.log_pow] at H
-  have H' := Real.log_le_sub_one_of_pos (show 0<|t|+1 by positivity)
+  have H' := Real.log_le_sub_one_of_pos (show 0 < |t| + 1 by positivity)
   unfold logReg
   norm_num at H
   linarith
@@ -55919,20 +55940,22 @@ theorem angle_reg_neg_limit (t : ℝ) (ht : t<0) (e : ℕ→ℝ) (hp : ∀ n,0<e
     Tendsto (fun n=>angleReg (e n) t) atTop (𝓝 (-(Real.pi/2))) := by
   have H := (angle_reg_pos_limit (-t) (by linarith) e hp he).neg
   apply H.congr'
-  exact Eventually.of_forall (fun n=>by rw [angle_reg_odd,neg_neg])
+  exact Eventually.of_forall (fun n=>by
+    change -angleReg (e n) (-t) = angleReg (e n) t
+    rw [angle_reg_odd,neg_neg])
 
 theorem angle_reg_limit (t : ℝ) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
     Tendsto (fun n=>angleReg (e n) t) atTop (𝓝 (halfPhase t)) := by
   rcases lt_trichotomy t 0 with ht|ht|ht
   · rw [half_phase_neg _ ht]; exact angle_reg_neg_limit t ht e hp he
-  · subst t; rw [half_phase_zero]; simpa [angleReg] using (tendsto_const_nhds : Tendsto (fun _ : ℕ=>(0:ℝ)) atTop (𝓝 0))
+  · subst t; simp [half_phase_zero, angleReg]
   · rw [half_phase_pos _ ht]; exact angle_reg_pos_limit t ht e hp he
 
-def logRealReg (e : ℝ) (x : avPairSpace) : ℝ := logReg e (nullCoord 1 x)+logReg e (nullCoord (-1) x)-Real.log 2
+noncomputable def logRealReg (e : ℝ) (x : avPairSpace) : ℝ := logReg e (nullCoord 1 x)+logReg e (nullCoord (-1) x)-Real.log 2
 
-def logPhaseReg (e : ℝ) (x : avPairSpace) : ℝ := angleReg e (nullCoord 1 x)+angleReg e (nullCoord (-1) x)
+noncomputable def logPhaseReg (e : ℝ) (x : avPairSpace) : ℝ := angleReg e (nullCoord 1 x)+angleReg e (nullCoord (-1) x)
 
-def complexLogReg (e : ℝ) (x : avPairSpace) : ℂ := (logRealReg e x:ℂ)+Complex.I*(logPhaseReg e x:ℂ)
+noncomputable def complexLogReg (e : ℝ) (x : avPairSpace) : ℂ := (logRealReg e x:ℂ)+Complex.I*(logPhaseReg e x:ℂ)
 
 theorem log_real_reg_continuous (e : ℝ) (he : e≠0) : Continuous (logRealReg e) :=
   (((log_reg_continuous e he).comp (null_coord_continuous 1)).add ((log_reg_continuous e he).comp (null_coord_continuous (-1)))).sub continuous_const
@@ -55958,7 +55981,7 @@ theorem complex_log_reg_limit (x : avPairSpace) (hx : sigmaPair x≠0) (e : ℕ�
   (Complex.continuous_ofReal.continuousAt.tendsto.comp (log_real_reg_limit x hx e he)).add
     ((Complex.continuous_ofReal.continuousAt.tendsto.comp (log_phase_reg_limit x e hp he)).const_mul Complex.I)
 
-def logMajorant (x : avPairSpace) : ℝ :=
+noncomputable def logMajorant (x : avPairSpace) : ℝ :=
   |Real.log (nullCoord 1 x)|+|nullCoord 1 x|+|Real.log (nullCoord (-1) x)|+|nullCoord (-1) x|+|Real.log 2|+Real.pi
 
 theorem log_majorant_nonnegative (x : avPairSpace) : 0≤logMajorant x := by unfold logMajorant; positivity
@@ -55971,7 +55994,7 @@ theorem log_majorant_product_integrable (f : SchwartzMap avPairSpace ℂ) : Inte
   have h₅ := (f.integrable (μ:=volume)).norm.const_mul (|Real.log 2|+Real.pi)
   apply ((((h₁.add h₂).add h₃).add h₄).add h₅).congr
   exact Eventually.of_forall (fun x=>by
-    simp only [norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_abs,logMajorant]
+    simp only [Pi.add_apply, norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_abs,logMajorant]
     ring)
 
 theorem complex_log_reg_bound (e : ℝ) (he : 0<e) (he1 : e≤1) (x : avPairSpace) (hx : sigmaPair x≠0) :
@@ -55983,7 +56006,8 @@ theorem complex_log_reg_bound (e : ℝ) (he : 0<e) (he1 : e≤1) (x : avPairSpac
     _ = |logRealReg e x|+|logPhaseReg e x| := by simp only [norm_mul,Complex.norm_I,Complex.norm_real,one_mul,Real.norm_eq_abs]
     _ ≤ _ := by
       unfold logMajorant logRealReg logPhaseReg
-      have H := abs_sub_le (logReg e (nullCoord 1 x)+logReg e (nullCoord (-1) x)) (Real.log 2)
+      have H := abs_add_le (logReg e (nullCoord 1 x)+logReg e (nullCoord (-1) x)) (-Real.log 2)
+      rw [← sub_eq_add_neg, abs_neg] at H
       have H' := abs_add_le (logReg e (nullCoord 1 x)) (logReg e (nullCoord (-1) x))
       have H'' := abs_add_le (angleReg e (nullCoord 1 x)) (angleReg e (nullCoord (-1) x))
       linarith [log_reg_bound e _ he he1 h₁,log_reg_bound e _ he he1 h₂,angle_reg_bound e (nullCoord 1 x),angle_reg_bound e (nullCoord (-1) x)]
@@ -56013,7 +56037,6 @@ theorem scaled_laplace_factor (e t : ℝ) : laplaceParameter e t = (2*(Real.pi:�
   unfold laplaceParameter
   push_cast
   field_simp [Real.pi_ne_zero,show (Real.pi:ℂ)≠0 by exact_mod_cast Real.pi_ne_zero]
-  ring
 
 end FHTN31E
 
@@ -56069,7 +56092,11 @@ theorem combo_contDiff (k n : ℕ) (a b : ℝ) (hk : k<n) :
     exact ih (m+1) _ _ (by omega)
 
 theorem profile_contDiff (k n : ℕ) (hk : k<n) : ContDiff ℝ k (LogProfile n) := by
-  simpa only [logCombo,one_mul,zero_mul,add_zero] using combo_contDiff k n 1 0 hk
+  have he : logCombo n 1 0 = LogProfile n := by
+    funext x
+    simp [logCombo]
+  rw [← he]
+  exact combo_contDiff k n 1 0 hk
 
 theorem residual_joint_Ck (M : ℝ→ℝ) (hM : SmoothMass M) (k N : ℕ) (hk : k<N) :
     ContDiff ℝ k (fun z : Pair×ℝ=>finiteResidual M N z.1.1 z.1.2 z.2) := by
@@ -56085,7 +56112,7 @@ theorem tail_joint_Ck (M : ℝ→ℝ) (hM : SmoothMass M) (k N K : ℕ) (hk : k�
   exact ((profile_contDiff k (N+1) (by omega)).comp contDiff_snd).smul
     (contDiff_infty.mp (tail_smooth M hM N K) k)
 
-def pairCoordinates (x : avPairSpace) : Pair×ℝ :=
+noncomputable def pairCoordinates (x : avPairSpace) : Pair×ℝ :=
   (((avPairSecond x).ofLp.1,(separation x).ofLp.1),sigmaPair x)
 
 theorem pair_coordinates_smooth : SmoothFn pairCoordinates :=
@@ -56127,10 +56154,10 @@ theorem pair_residual_cone_value (M : ℝ→ℝ) (hM : SmoothMass M) (N : ℕ) (
 -- Entrywise distribution of the actual finite logarithmic amplitude. The
 -- multiplier growth requirement is explicit; no global growth of arbitrary
 -- mass profiles or unrestricted cutoffs is asserted.
-def pairLogEntry (M : ℝ→ℝ) (N : ℕ) (χ : avPairSpace→ℂ) (i j : FHTNKernel.S) (x : avPairSpace) : ℂ :=
+noncomputable def pairLogEntry (M : ℝ→ℝ) (N : ℕ) (χ : avPairSpace→ℂ) (i j : FHTNKernel.S) (x : avPairSpace) : ℂ :=
   χ x * finiteV M N (pairCoordinates x) i j
 
-def pairLogEntryDistribution (M : ℝ→ℝ) (N : ℕ) (χ : avPairSpace→ℂ) (i j : FHTNKernel.S) : TemperedDistribution avPairSpace ℂ :=
+noncomputable def pairLogEntryDistribution (M : ℝ→ℝ) (N : ℕ) (χ : avPairSpace→ℂ) (i j : FHTNKernel.S) : TemperedDistribution avPairSpace ℂ :=
   TemperedDistribution.smulLeftCLM ℂ (pairLogEntry M N χ i j) FHTN31D.causalLogDistribution
 
 theorem pair_log_entry_eval (M : ℝ→ℝ) (N : ℕ) (χ : avPairSpace→ℂ) (i j : FHTNKernel.S)
@@ -56180,8 +56207,11 @@ theorem normal_delta_continuous (e : ℝ) (he : 0<e) : Continuous (normalDelta e
 
 theorem normal_prime_continuous (e : ℝ) (he : 0<e) : Continuous (normalDeltaPrime e) := by
   unfold normalDeltaPrime
-  exact ((continuous_const.mul continuous_id).div
-    (((continuous_id.pow 2).add continuous_const).pow 2) (fun x=>pow_ne_zero _ (normal_denominator_positive e x he).ne'))
+  apply Continuous.div
+  · fun_prop
+  · fun_prop
+  · intro x
+    exact pow_ne_zero 2 (normal_denominator_positive e x he).ne'
 
 theorem normal_delta_weak (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0))
     (R : ℝ) (hR : 0<R) (f : ℝ→ℝ) (hf : FHTLSeries.Smooth f) :
@@ -56198,7 +56228,10 @@ theorem normal_prime_integral_parts (e R : ℝ) (he : 0<e) (f : ℝ→ℝ) (hf :
     (fun x _=>(normal_delta_derivative e x he).mul (hf.differentiable (by simp) x).hasDerivAt)
     ((h₁.add h₂).intervalIntegrable (-R) R)
   change (∫ x in -R..R,normalDeltaPrime e x*f x+normalDelta e x*deriv f x)=_ at H
-  rw [intervalIntegral.integral_add (h₁.intervalIntegrable _ _) (h₂.intervalIntegrable _ _)] at H
+  have hadd : (∫ x in -R..R,normalDeltaPrime e x*f x+normalDelta e x*deriv f x) =
+      (∫ x in -R..R,normalDeltaPrime e x*f x)+(∫ x in -R..R,normalDelta e x*deriv f x) :=
+    intervalIntegral.integral_add (h₁.intervalIntegrable _ _) (h₂.intervalIntegrable _ _)
+  rw [hadd] at H
   linarith
 
 theorem normal_prime_test_parts (e R : ℝ) (he : 0<e) (f : ℝ→ℝ) (hf : FHTLSeries.Smooth f)
@@ -56213,7 +56246,7 @@ theorem normal_prime_weak (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atT
   exact Eventually.of_forall (fun n=>(normal_prime_test_parts (e n) R (hp n) f hf hl hr).symm)
 
 -- The normalized jump has precisely the delta-prime sign.
-def doubleJumpPair (e R : ℝ) (f : ℝ→ℝ) : ℂ :=
+noncomputable def doubleJumpPair (e R : ℝ) (f : ℝ→ℝ) : ℂ :=
   2*Complex.I*((∫ x in -R..R,normalDeltaPrime e x*f x:ℝ):ℂ)
 
 theorem double_jump_weak (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0))
@@ -56241,36 +56274,36 @@ open FHTN31D FHTN31E FHTN31F
 /-! Distributional differentiation of the global boundary by test-function
 transposition. This establishes weak derivatives of the constructed log,
 not a geometric Hadamard transport identity across the cone. -/
-def logTestD (v : avPairSpace) (f : SchwartzMap avPairSpace ℂ) : SchwartzMap avPairSpace ℂ :=
-  -(LineDeriv.lineDerivOpCLM ℂ avPairSpace v f)
+noncomputable def logTestD (v : avPairSpace) (f : SchwartzMap avPairSpace ℂ) : SchwartzMap avPairSpace ℂ :=
+  -(LineDeriv.lineDerivOpCLM ℂ (SchwartzMap avPairSpace ℂ) v f)
 
-def logDistD (v : avPairSpace) (W : TemperedDistribution avPairSpace ℂ) : TemperedDistribution avPairSpace ℂ :=
-  -W.comp (LineDeriv.lineDerivOpCLM ℂ avPairSpace v)
+noncomputable def logDistD (v : avPairSpace) (W : TemperedDistribution avPairSpace ℂ) : TemperedDistribution avPairSpace ℂ :=
+  -W.comp (LineDeriv.lineDerivOpCLM ℂ (SchwartzMap avPairSpace ℂ) v)
 
 theorem log_dist_D_eval (v : avPairSpace) (W : TemperedDistribution avPairSpace ℂ) (f : SchwartzMap avPairSpace ℂ) :
     logDistD v W f=W (logTestD v f) := by
-  change -W (LineDeriv.lineDerivOpCLM ℂ avPairSpace v f)=W (-(LineDeriv.lineDerivOpCLM ℂ avPairSpace v f))
+  change -W (LineDeriv.lineDerivOpCLM ℂ (SchwartzMap avPairSpace ℂ) v f)=W (-(LineDeriv.lineDerivOpCLM ℂ (SchwartzMap avPairSpace ℂ) v f))
   rw [map_neg]
 
 theorem log_test_D_eval (v : avPairSpace) (f : SchwartzMap avPairSpace ℂ) (x : avPairSpace) :
     logTestD v f x= -(fderiv ℝ (f : avPairSpace→ℂ) x v) := by
-  simp only [logTestD,SchwartzMap.neg_apply,LineDeriv.lineDerivOpCLM_apply,SchwartzMap.lineDerivOp_apply_eq_fderiv]
+  simp only [logTestD,neg_apply,LineDeriv.lineDerivOpCLM_apply,SchwartzMap.lineDerivOp_apply_eq_fderiv]
 
 theorem log_dist_D_add (v : avPairSpace) (W Z : TemperedDistribution avPairSpace ℂ) :
     logDistD v (W+Z)=logDistD v W+logDistD v Z := by
   ext f
-  simp only [log_dist_D_eval,ContinuousLinearMap.add_apply]
+  simp only [log_dist_D_eval,add_apply]
 
 theorem log_dist_D_smul (v : avPairSpace) (W : TemperedDistribution avPairSpace ℂ) (c : ℂ) :
     logDistD v (c • W)=c • logDistD v W := by
   ext f
-  simp only [log_dist_D_eval,ContinuousLinearMap.smul_apply]
+  simp only [log_dist_D_eval,smul_apply]
 
-def logTestJet : List avPairSpace → SchwartzMap avPairSpace ℂ → SchwartzMap avPairSpace ℂ
+noncomputable def logTestJet : List avPairSpace → SchwartzMap avPairSpace ℂ → SchwartzMap avPairSpace ℂ
   | [], f => f
   | v::vs, f => logTestJet vs (logTestD v f)
 
-def logDistJet : List avPairSpace → TemperedDistribution avPairSpace ℂ → TemperedDistribution avPairSpace ℂ
+noncomputable def logDistJet : List avPairSpace → TemperedDistribution avPairSpace ℂ → TemperedDistribution avPairSpace ℂ
   | [], W => W
   | v::vs, W => logDistD v (logDistJet vs W)
 
