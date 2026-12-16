@@ -48546,7 +48546,7 @@ end FHTN27H
 #print axioms FHTN27H.cart_residual_axis
 
 
--- FHT-CACHE-BOUNDARY: active research follows
+-- Previous N27 cache boundary (retired for N29; N28.4 dependency audit green).
 noncomputable section
 set_option maxHeartbeats 12000000
 set_option Elab.async false
@@ -48681,7 +48681,7 @@ theorem cauchy_primitive (e x : ℝ) (he : 0<e) : HasDerivAt (fun u : ℝ=>Real.
   have hd : HasDerivAt (fun u : ℝ=>u/e) (1/e) x := (hasDerivAt_id x).div_const e
   have h := (Real.hasDerivAt_arctan (x/e)).scomp x hd
   have hh : 1+(x/e)^2≠0 := by positivity
-  convert h using 1 <;> simp [Function.comp_def,evenKernel,den] <;> (field_simp [he.ne',hh,show x^2+e^2≠0 by exact den_nonzero e x he.ne']; ring)
+  convert h using 1 <;> simp [Function.comp_def,evenKernel,den]; (field_simp [he.ne',hh,show x^2+e^2≠0 by exact den_nonzero e x he.ne']; ring)
 
 theorem cauchy_mass (e a b : ℝ) (he : 0<e) :
     (∫ x in a..b, evenKernel e x)=Real.arctan (b/e)-Real.arctan (a/e) :=
@@ -49330,3 +49330,1172 @@ end FHTN28F
 #print axioms FHTN28F.local_odd_mass_limit
 #print axioms FHTN28F.transverse_delta
 #print axioms FHTN28F.transverse_principal_value
+
+
+-- FHT-CACHE-BOUNDARY: active research follows
+noncomputable section
+set_option maxHeartbeats 12000000
+set_option Elab.async false
+set_option maxErrors 10000
+set_option maxRecDepth 4096
+set_option synthInstance.maxHeartbeats 600000
+set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
+
+/-! N29: higher normal jets, complex weak boundary pairing, weighted measurable pullback, null-coordinate geometry, and finite subtraction stability. Full cone distribution and exact Floquet-reference matching are not asserted. -/
+
+namespace FHTN29A
+open Filter Topology FHTN27A FHTN27D FHTN28C
+open scoped Topology BigOperators
+-- Actual repeated smooth division. Finite normal Taylor expansions with an
+-- exact smooth remainder, independently of convergence of infinite series.
+def Q : ℕ → (ℝ→ℝ) → ℝ→ℝ
+  | 0,f => f
+  | n+1,f => smoothQuotient (Q n f)
+
+theorem Q_zero (f : ℝ→ℝ) : Q 0 f=f := rfl
+
+theorem Q_succ (n : ℕ) (f : ℝ→ℝ) : Q (n+1) f=smoothQuotient (Q n f) := rfl
+
+theorem Q_smooth (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) : SmoothR (Q n f) := by
+  induction n with
+  | zero => exact hf
+  | succ n ih => exact smooth_quotient _ ih
+
+theorem Q_commute (n : ℕ) (f : ℝ→ℝ) : Q n (smoothQuotient f)=Q (n+1) f := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [Q_succ,ih]
+
+theorem Q_add_order (n m : ℕ) (f : ℝ→ℝ) : Q n (Q m f)=Q (m+n) f := by
+  induction n with
+  | zero => simp only [Q_zero,Nat.add_zero]
+  | succ n ih => simp only [Q_succ,ih,Nat.add_succ]
+
+theorem Q_continuous (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) : Continuous (Q n f) := (Q_smooth n f hf).continuous
+
+theorem Q_derivative_at_zero (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) : Q (n+1) f 0=deriv (Q n f) 0 :=
+  smooth_quotient_zero _ (Q_smooth n f hf)
+
+theorem Q_division (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) (x : ℝ) :
+    Q n f x=Q n f 0+x*Q (n+1) f x := test_division _ (Q_smooth n f hf) x
+
+theorem Q_quotient (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) (x : ℝ) (hx : x≠0) :
+    Q (n+1) f x=(Q n f x-Q n f 0)/x := smooth_quotient_off_zero _ (Q_smooth n f hf) x hx
+
+theorem Q_add (n : ℕ) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) :
+    Q n (fun x=>f x+g x)=fun x=>Q n f x+Q n g x := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [Q_succ,ih,smooth_quotient_add _ _ (Q_smooth n f hf) (Q_smooth n g hg)]
+
+theorem Q_sub (n : ℕ) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) :
+    Q n (fun x=>f x-g x)=fun x=>Q n f x-Q n g x := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [Q_succ,ih,smooth_quotient_sub _ _ (Q_smooth n f hf) (Q_smooth n g hg)]
+
+theorem Q_scale (n : ℕ) (a : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    Q n (fun x=>a*f x)=fun x=>a*Q n f x := by
+  induction n with
+  | zero => rfl
+  | succ n ih => rw [Q_succ,ih,smooth_quotient_scale _ _ (Q_smooth n f hf)]
+
+theorem Q_const_succ (n : ℕ) (a : ℝ) : Q (n+1) (fun _=>a)=0 := by
+  induction n with
+  | zero => exact smooth_quotient_const a
+  | succ n ih => rw [Q_succ,ih]; exact smooth_quotient_const 0
+
+theorem quotient_x_mul (f : ℝ→ℝ) (hf : SmoothR f) : smoothQuotient (fun x=>x*f x)=f := by
+  have h : SmoothR (fun x=>x*f x) := contDiff_id.mul hf
+  funext x
+  by_cases hx : x=0
+  · subst x
+    rw [smooth_quotient_zero _ h]
+    have hd := (hasDerivAt_id (0:ℝ)).mul (hf.differentiable (by simp) 0).hasDerivAt
+    simpa using hd.deriv
+  · rw [smooth_quotient_off_zero _ h x hx]
+    simp only [zero_mul,sub_zero]
+    field_simp [hx]
+
+theorem quotient_pow_mul (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    smoothQuotient (fun x=>x^(n+1)*f x)=fun x=>x^n*f x := by
+  have h : (fun x=>x^(n+1)*f x)=(fun x=>x*(x^n*f x)) := by funext x; rw [pow_succ]; ring
+  rw [h]
+  exact quotient_x_mul _ ((contDiff_id.pow n).mul hf)
+
+theorem Q_power_cancel (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) : Q n (fun x=>x^n*f x)=f := by
+  induction n with
+  | zero => funext x; simp [Q_zero]
+  | succ n ih => rw [← Q_commute,quotient_pow_mul n f hf,ih]
+
+theorem Q_power_shift (j n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    Q j (fun x=>x^(j+n)*f x)=fun x=>x^n*f x := by
+  have h : (fun x=>x^(j+n)*f x)=(fun x=>x^j*(x^n*f x)) := by funext x; rw [pow_add]; ring
+  rw [h]
+  exact Q_power_cancel j _ ((contDiff_id.pow n).mul hf)
+
+theorem Q_power_below (j n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) (hj : j<n) :
+    Q j (fun x=>x^n*f x) 0=0 := by
+  have h : n=j+(n-j) := by omega
+  conv_lhs => rw [h]
+  rw [Q_power_shift j (n-j) f hf]
+  simp [show n-j≠0 by omega]
+
+theorem Q_power_at_order (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) : Q n (fun x=>x^n*f x) 0=f 0 := by
+  rw [Q_power_cancel n f hf]
+
+def polynomial (n : ℕ) (f : ℝ→ℝ) (x : ℝ) : ℝ := ∑ j ∈ Finset.range n,x^j*Q j f 0
+
+theorem polynomial_zero (f : ℝ→ℝ) (x : ℝ) : polynomial 0 f x=0 := by simp [polynomial]
+
+theorem polynomial_succ (n : ℕ) (f : ℝ→ℝ) (x : ℝ) :
+    polynomial (n+1) f x=polynomial n f x+x^n*Q n f 0 := by unfold polynomial; rw [Finset.sum_range_succ]
+
+theorem polynomial_smooth (n : ℕ) (f : ℝ→ℝ) : SmoothR (polynomial n f) := by
+  unfold polynomial
+  apply ContDiff.sum
+  intro j _
+  exact (contDiff_id.pow j).mul contDiff_const
+
+theorem finite_taylor (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) (x : ℝ) :
+    f x=polynomial n f x+x^n*Q n f x := by
+  induction n with
+  | zero => simp [Q_zero,polynomial_zero]
+  | succ n ih =>
+    calc
+      f x=polynomial n f x+x^n*Q n f x := ih
+      _=polynomial n f x+x^n*(Q n f 0+x*Q (n+1) f x) := by rw [← Q_division n f hf x]
+      _=polynomial (n+1) f x+x^(n+1)*Q (n+1) f x := by rw [polynomial_succ,pow_succ]; ring
+
+theorem finite_taylor_remainder (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) (x : ℝ) :
+    f x-polynomial n f x=x^n*Q n f x := by linarith [finite_taylor n f hf x]
+
+theorem finite_taylor_quotient (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) (x : ℝ) (hx : x≠0) :
+    (f x-polynomial n f x)/x^n=Q n f x := by
+  rw [finite_taylor_remainder n f hf x]
+  field_simp [pow_ne_zero n hx]
+
+theorem finite_taylor_limit (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    Tendsto (fun x=>(f x-polynomial n f x)/x^n) (𝓝[≠] (0:ℝ)) (𝓝 (Q n f 0)) := by
+  apply ((Q_continuous n f hf).continuousAt (x:=0).tendsto.mono_left nhdsWithin_le_nhds).congr'
+  filter_upwards [self_mem_nhdsWithin] with x hx
+  exact (finite_taylor_quotient n f hf x hx).symm
+
+theorem finite_taylor_flat (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) (h : ∀ j<n,Q j f 0=0) (x : ℝ) :
+    f x=x^n*Q n f x := by
+  rw [finite_taylor n f hf x]
+  have hz : polynomial n f x=0 := by
+    unfold polynomial
+    apply Finset.sum_eq_zero
+    intro j hj
+    rw [h j (Finset.mem_range.mp hj),mul_zero]
+  rw [hz,zero_add]
+
+theorem finite_taylor_unique_remainder (n : ℕ) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g)
+    (h : ∀ x,f x-polynomial n f x=x^n*g x) : g=Q n f := by
+  have hh : (fun x=>x^n*g x)=(fun x=>x^n*Q n f x) := by
+    funext x
+    exact (h x).symm.trans (finite_taylor_remainder n f hf x)
+  have hc := congrArg (Q n) hh
+  rw [Q_power_cancel n g hg,Q_power_cancel n _ (Q_smooth n f hf)] at hc
+  exact hc
+
+end FHTN29A
+
+#print axioms FHTN29A.Q_zero
+#print axioms FHTN29A.Q_succ
+#print axioms FHTN29A.Q_smooth
+#print axioms FHTN29A.Q_commute
+#print axioms FHTN29A.Q_add_order
+#print axioms FHTN29A.Q_continuous
+#print axioms FHTN29A.Q_derivative_at_zero
+#print axioms FHTN29A.Q_division
+#print axioms FHTN29A.Q_quotient
+#print axioms FHTN29A.Q_add
+#print axioms FHTN29A.Q_sub
+#print axioms FHTN29A.Q_scale
+#print axioms FHTN29A.Q_const_succ
+#print axioms FHTN29A.quotient_x_mul
+#print axioms FHTN29A.quotient_pow_mul
+#print axioms FHTN29A.Q_power_cancel
+#print axioms FHTN29A.Q_power_shift
+#print axioms FHTN29A.Q_power_below
+#print axioms FHTN29A.Q_power_at_order
+#print axioms FHTN29A.polynomial_zero
+#print axioms FHTN29A.polynomial_succ
+#print axioms FHTN29A.polynomial_smooth
+#print axioms FHTN29A.finite_taylor
+#print axioms FHTN29A.finite_taylor_remainder
+#print axioms FHTN29A.finite_taylor_quotient
+#print axioms FHTN29A.finite_taylor_limit
+#print axioms FHTN29A.finite_taylor_flat
+#print axioms FHTN29A.finite_taylor_unique_remainder
+
+namespace FHTN29B
+open Filter Topology MeasureTheory Set FHTN27A FHTN27D FHTN28A FHTN28B FHTN28C FHTN28F FHTN29A
+open scoped Topology BigOperators
+-- Complex weak boundary values on a bounded transverse chart, with actual
+-- complex integration rather than only a pointwise rational identity.
+def pv (R : ℝ) (f : ℝ→ℝ) : ℝ := ∫ x in -R..R,smoothQuotient f x
+
+def delta (f : ℝ→ℝ) : ℝ := f 0
+
+def boundary (R : ℝ) (f : ℝ→ℝ) : ℂ := (pv R f:ℂ)-((delta f*Real.pi:ℝ):ℂ)*Complex.I
+
+def boundaryNeg (R : ℝ) (f : ℝ→ℝ) : ℂ := (pv R f:ℂ)+((delta f*Real.pi:ℝ):ℂ)*Complex.I
+
+def pairing (e R : ℝ) (f : ℝ→ℝ) : ℂ := ∫ x, pole e x*(f x:ℂ) ∂localMeasure R
+
+theorem pv_add (R : ℝ) (hR : 0<R) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) : pv R (fun x=>f x+g x)=pv R f+pv R g := by
+  unfold pv
+  rw [smooth_quotient_add f g hf hg]
+  exact intervalIntegral.integral_add ((smooth_quotient f hf).continuous.intervalIntegrable _ _) ((smooth_quotient g hg).continuous.intervalIntegrable _ _)
+
+theorem pv_sub (R : ℝ) (hR : 0<R) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) : pv R (fun x=>f x-g x)=pv R f-pv R g := by
+  unfold pv
+  rw [smooth_quotient_sub f g hf hg]
+  exact intervalIntegral.integral_sub ((smooth_quotient f hf).continuous.intervalIntegrable _ _) ((smooth_quotient g hg).continuous.intervalIntegrable _ _)
+
+theorem pv_scale (R a : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) : pv R (fun x=>a*f x)=a*pv R f := by
+  unfold pv
+  rw [smooth_quotient_scale a f hf]
+  exact intervalIntegral.integral_const_mul _ _
+
+theorem pv_const (R a : ℝ) : pv R (fun _=>a)=0 := by simp [pv,smooth_quotient_const]
+
+theorem pv_x_mul (R : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) : pv R (fun x=>x*f x)=∫ x in -R..R,f x := by
+  unfold pv
+  rw [quotient_x_mul f hf]
+
+theorem pv_pow_mul (R : ℝ) (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    pv R (fun x=>x^(n+1)*f x)=∫ x in -R..R,x^n*f x := by unfold pv; rw [quotient_pow_mul n f hf]
+
+theorem delta_add (f g : ℝ→ℝ) : delta (fun x=>f x+g x)=delta f+delta g := rfl
+
+theorem delta_sub (f g : ℝ→ℝ) : delta (fun x=>f x-g x)=delta f-delta g := rfl
+
+theorem delta_scale (a : ℝ) (f : ℝ→ℝ) : delta (fun x=>a*f x)=a*delta f := rfl
+
+theorem delta_x_mul (f : ℝ→ℝ) : delta (fun x=>x*f x)=0 := by simp [delta]
+
+theorem delta_pow_mul (n : ℕ) (f : ℝ→ℝ) : delta (fun x=>x^(n+1)*f x)=0 := by simp [delta]
+
+theorem boundary_re (R : ℝ) (f : ℝ→ℝ) : (boundary R f).re=pv R f := by simp [boundary,Complex.mul_re]
+
+theorem boundary_im (R : ℝ) (f : ℝ→ℝ) : (boundary R f).im= -(delta f*Real.pi) := by simp [boundary,Complex.mul_im]
+
+theorem boundaryNeg_re (R : ℝ) (f : ℝ→ℝ) : (boundaryNeg R f).re=pv R f := by simp [boundaryNeg,Complex.mul_re]
+
+theorem boundaryNeg_im (R : ℝ) (f : ℝ→ℝ) : (boundaryNeg R f).im=delta f*Real.pi := by simp [boundaryNeg,Complex.mul_im]
+
+theorem boundary_add (R : ℝ) (hR : 0<R) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) :
+    boundary R (fun x=>f x+g x)=boundary R f+boundary R g := by
+  unfold boundary
+  rw [pv_add R hR f g hf hg,delta_add]
+  push_cast
+  ring
+
+theorem boundary_sub (R : ℝ) (hR : 0<R) (f g : ℝ→ℝ) (hf : SmoothR f) (hg : SmoothR g) :
+    boundary R (fun x=>f x-g x)=boundary R f-boundary R g := by
+  unfold boundary
+  rw [pv_sub R hR f g hf hg,delta_sub]
+  push_cast
+  ring
+
+theorem boundary_scale (R a : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) : boundary R (fun x=>a*f x)=(a:ℂ)*boundary R f := by
+  unfold boundary
+  rw [pv_scale R a f hf,delta_scale]
+  push_cast
+  ring
+
+theorem boundary_const (R a : ℝ) : boundary R (fun _=>a)= -((a*Real.pi:ℝ):ℂ)*Complex.I := by simp [boundary,pv_const,delta]
+
+theorem boundary_x_mul (R : ℝ) (f : ℝ→ℝ) (hf : SmoothR f) : boundary R (fun x=>x*f x)=((∫ x in -R..R,f x:ℝ):ℂ) := by
+  unfold boundary
+  rw [pv_x_mul R f hf,delta_x_mul]
+  simp
+
+theorem boundary_pow_mul (R : ℝ) (n : ℕ) (f : ℝ→ℝ) (hf : SmoothR f) :
+    boundary R (fun x=>x^(n+1)*f x)=((∫ x in -R..R,x^n*f x:ℝ):ℂ) := by
+  unfold boundary
+  rw [pv_pow_mul R n f hf,delta_pow_mul]
+  simp
+
+theorem boundary_jump (R : ℝ) (f : ℝ→ℝ) : boundary R f-boundaryNeg R f= -(2:ℂ)*((delta f*Real.pi:ℝ):ℂ)*Complex.I := by unfold boundary boundaryNeg; ring
+
+theorem boundary_average (R : ℝ) (f : ℝ→ℝ) : (boundary R f+boundaryNeg R f)/2=(pv R f:ℂ) := by unfold boundary boundaryNeg; ring
+
+theorem boundary_conjugate (R : ℝ) (f : ℝ→ℝ) : star (boundary R f)=boundaryNeg R f := by
+  apply Complex.ext
+  · simp only [Complex.star_def,Complex.conj_re,boundary_re,boundaryNeg_re]
+  · simp only [Complex.star_def,Complex.conj_im,boundary_im,boundaryNeg_im,neg_neg]
+
+theorem pole_test_decomposition (e x : ℝ) (he : e≠0) (f : ℝ→ℝ) :
+    pole e x*(f x:ℂ)=((oddKernel e x*f x:ℝ):ℂ)-((evenKernel e x*f x:ℝ):ℂ)*Complex.I := by
+  rw [pole_decomposition e x he]
+  push_cast
+  ring
+
+theorem pairing_split (e R : ℝ) (he : e≠0) (hR : 0<R) (f : ℝ→ℝ) (hf : SmoothR f) :
+    pairing e R f=((∫ x in -R..R,oddKernel e x*f x:ℝ):ℂ)-((∫ x in -R..R,evenKernel e x*f x:ℝ):ℂ)*Complex.I := by
+  have ho := local_continuous_integrable R hR _ ((odd_continuous e he).mul hf.continuous)
+  have hi := local_continuous_integrable R hR _ ((even_continuous e he).mul hf.continuous)
+  have hoc := Complex.ofRealCLM.integrable_comp ho
+  have hic := Complex.ofRealCLM.integrable_comp hi
+  unfold pairing
+  simp_rw [pole_test_decomposition e _ he f]
+  rw [integral_sub hoc (hic.mul_const _),integral_mul_const]
+  change (∫ x,Complex.ofRealCLM (oddKernel e x*f x) ∂localMeasure R) - (∫ x,Complex.ofRealCLM (evenKernel e x*f x) ∂localMeasure R)*Complex.I = _
+  rw [Complex.ofRealCLM.integral_comp_comm ho,Complex.ofRealCLM.integral_comp_comm hi]
+  simp only [Complex.ofRealCLM_apply,local_integral R hR]
+
+
+theorem complex_boundary_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0))
+    (R : ℝ) (hR : 0<R) (f : ℝ→ℝ) (hf : SmoothR f) : Tendsto (fun n=>pairing (e n) R f) atTop (𝓝 (boundary R f)) := by
+  have ho := Complex.continuous_ofReal.continuousAt.tendsto.comp (transverse_principal_value e hp he R hR f hf)
+  have hi := Complex.continuous_ofReal.continuousAt.tendsto.comp (transverse_delta e hp he R hR f hf)
+  have h := ho.sub (hi.mul_const Complex.I)
+  change Tendsto _ atTop (𝓝 (boundary R f)) at h
+  apply h.congr'
+  exact Eventually.of_forall (fun n=>(pairing_split (e n) R (hp n).ne' hR f hf).symm)
+
+theorem complex_boundaryNeg_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0))
+    (R : ℝ) (hR : 0<R) (f : ℝ→ℝ) (hf : SmoothR f) : Tendsto (fun n=>pairing (-e n) R f) atTop (𝓝 (boundaryNeg R f)) := by
+  have ho := Complex.continuous_ofReal.continuousAt.tendsto.comp (transverse_principal_value e hp he R hR f hf)
+  have hi := Complex.continuous_ofReal.continuousAt.tendsto.comp (transverse_delta e hp he R hR f hf)
+  have h := ho.add (hi.mul_const Complex.I)
+  change Tendsto _ atTop (𝓝 (boundaryNeg R f)) at h
+  apply h.congr'
+  exact Eventually.of_forall (fun n=>by
+    rw [pairing_split (-e n) R (neg_ne_zero.mpr (hp n).ne') hR f hf]
+    simp only [odd_neg_e,even_neg_e,neg_mul,intervalIntegral.integral_neg,Complex.ofReal_neg,neg_mul,sub_neg_eq_add,Function.comp_apply])
+
+end FHTN29B
+
+#print axioms FHTN29B.pv_add
+#print axioms FHTN29B.pv_sub
+#print axioms FHTN29B.pv_scale
+#print axioms FHTN29B.pv_const
+#print axioms FHTN29B.pv_x_mul
+#print axioms FHTN29B.pv_pow_mul
+#print axioms FHTN29B.delta_add
+#print axioms FHTN29B.delta_sub
+#print axioms FHTN29B.delta_scale
+#print axioms FHTN29B.delta_x_mul
+#print axioms FHTN29B.delta_pow_mul
+#print axioms FHTN29B.boundary_re
+#print axioms FHTN29B.boundary_im
+#print axioms FHTN29B.boundaryNeg_re
+#print axioms FHTN29B.boundaryNeg_im
+#print axioms FHTN29B.boundary_add
+#print axioms FHTN29B.boundary_sub
+#print axioms FHTN29B.boundary_scale
+#print axioms FHTN29B.boundary_const
+#print axioms FHTN29B.boundary_x_mul
+#print axioms FHTN29B.boundary_pow_mul
+#print axioms FHTN29B.boundary_jump
+#print axioms FHTN29B.boundary_average
+#print axioms FHTN29B.boundary_conjugate
+#print axioms FHTN29B.pole_test_decomposition
+#print axioms FHTN29B.pairing_split
+#print axioms FHTN29B.complex_boundary_limit
+#print axioms FHTN29B.complex_boundaryNeg_limit
+
+namespace FHTN29C
+open Filter Topology MeasureTheory Set FHTN28A FHTN28C
+open scoped Topology BigOperators
+-- Coordinate-independent weighted remainder estimates. The singular mass
+-- on the zero set is NOT assumed to have the same normalization on X.
+section Weighted
+variable {X E : Type*} [MeasurableSpace X] [NormedAddCommGroup E] [NormedSpace ℝ E]
+variable (σ : X→ℝ)
+
+def evenWeight (e : ℝ) (p : X) : ℝ := σ p*evenKernel e (σ p)
+def oddWeight (e : ℝ) (p : X) : ℝ := σ p*oddKernel e (σ p)
+
+theorem even_weight_bound (e : ℝ) (he : 0<e) (p : X) : |evenWeight σ e p|≤1/2 := FHTN28A.even_weight_bound e (σ p) he
+
+theorem odd_weight_nonneg (e : ℝ) (he : e≠0) (p : X) : 0≤oddWeight σ e p := (FHTN28A.odd_weight_bound e (σ p) he).1
+
+theorem odd_weight_le_one (e : ℝ) (he : e≠0) (p : X) : oddWeight σ e p≤1 := (FHTN28A.odd_weight_bound e (σ p) he).2
+
+theorem even_weight_zero (e : ℝ) (p : X) (h : σ p=0) : evenWeight σ e p=0 := by simp [evenWeight,h]
+
+theorem odd_weight_zero (e : ℝ) (p : X) (h : σ p=0) : oddWeight σ e p=0 := by simp [oddWeight,h]
+
+theorem even_weight_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) : Measurable (evenWeight σ e) :=
+  hσ.mul ((even_continuous e he).measurable.comp hσ)
+
+theorem odd_weight_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) : Measurable (oddWeight σ e) :=
+  hσ.mul ((odd_continuous e he).measurable.comp hσ)
+
+theorem even_weight_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (p : X) (hp : σ p≠0) :
+    Tendsto (fun n=>evenWeight σ (e n) p) atTop (𝓝 0) := (even_weight_limit (σ p) hp).comp he
+
+theorem odd_weight_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (p : X) (hp : σ p≠0) :
+    Tendsto (fun n=>oddWeight σ (e n) p) atTop (𝓝 1) := (odd_weight_limit (σ p) hp).comp he
+
+theorem even_vector_bound (e : ℝ) (he : 0<e) (q : X→E) (p : X) : ‖evenWeight σ e p • q p‖≤(1/2)*‖q p‖ := by
+  rw [norm_smul,Real.norm_eq_abs]
+  exact mul_le_mul_of_nonneg_right (even_weight_bound σ e he p) (norm_nonneg _)
+
+theorem odd_vector_bound (e : ℝ) (he : e≠0) (q : X→E) (p : X) : ‖oddWeight σ e p • q p‖≤‖q p‖ := by
+  rw [norm_smul,Real.norm_eq_abs,abs_of_nonneg (odd_weight_nonneg σ e he p)]
+  exact mul_le_of_le_one_left (norm_nonneg _) (odd_weight_le_one σ e he p)
+
+theorem even_vector_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (q : X→E) (p : X) (hp : σ p≠0) :
+    Tendsto (fun n=>evenWeight σ (e n) p • q p) atTop (𝓝 0) := by
+  simpa only [zero_smul] using (even_weight_pointwise σ e he p hp).smul_const (q p)
+
+theorem odd_vector_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (q : X→E) (p : X) (hp : σ p≠0) :
+    Tendsto (fun n=>oddWeight σ (e n) p • q p) atTop (𝓝 (q p)) := by
+  simpa only [one_smul] using (odd_weight_pointwise σ e he p hp).smul_const (q p)
+
+variable [MeasurableSpace E] [BorelSpace E] [SecondCountableTopology E] [CompleteSpace E]
+
+theorem even_vector_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) :
+    Measurable (fun p=>evenWeight σ e p • q p) := (even_weight_measurable σ e he hσ).smul hq
+
+theorem odd_vector_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) :
+    Measurable (fun p=>oddWeight σ e p • q p) := (odd_weight_measurable σ e he hσ).smul hq
+
+theorem even_vector_integrable (μ : Measure X) (e : ℝ) (he : 0<e) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
+    Integrable (fun p=>evenWeight σ e p • q p) μ :=
+  (hi.norm.const_mul (1/2:ℝ)).mono' (even_vector_measurable σ e he.ne' hσ q hq).aestronglyMeasurable
+    (Eventually.of_forall (even_vector_bound σ e he q))
+
+theorem odd_vector_integrable (μ : Measure X) (e : ℝ) (he : e≠0) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
+    Integrable (fun p=>oddWeight σ e p • q p) μ :=
+  hi.norm.mono' (odd_vector_measurable σ e he hσ q hq).aestronglyMeasurable
+    (Eventually.of_forall (odd_vector_bound σ e he q))
+
+theorem even_vector_weak (μ : Measure X) (hσ : Measurable σ) (hz : ∀ᵐ p ∂μ,σ p≠0)
+    (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
+    Tendsto (fun n=>∫ p,evenWeight σ (e n) p • q p ∂μ) atTop (𝓝 0) := by
+  have h : Tendsto (fun n=>∫ p,evenWeight σ (e n) p • q p ∂μ) atTop (𝓝 (∫ _ : X,(0:E) ∂μ)) := by
+    apply tendsto_integral_of_dominated_convergence (fun p=>(1/2)*‖q p‖)
+    · intro n; exact (even_vector_measurable σ (e n) (hp n).ne' hσ q hq).aestronglyMeasurable
+    · exact hi.norm.const_mul _
+    · intro n; exact Eventually.of_forall (even_vector_bound σ (e n) (hp n) q)
+    · filter_upwards [hz] with p h; exact even_vector_pointwise σ e he q p h
+  simpa only [integral_zero] using h
+
+theorem odd_vector_weak (μ : Measure X) (hσ : Measurable σ) (hz : ∀ᵐ p ∂μ,σ p≠0)
+    (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
+    Tendsto (fun n=>∫ p,oddWeight σ (e n) p • q p ∂μ) atTop (𝓝 (∫ p,q p ∂μ)) := by
+  apply tendsto_integral_of_dominated_convergence (fun p=>‖q p‖)
+  · intro n; exact (odd_vector_measurable σ (e n) (hp n).ne' hσ q hq).aestronglyMeasurable
+  · exact hi.norm
+  · intro n; exact Eventually.of_forall (odd_vector_bound σ (e n) (hp n).ne' q)
+  · filter_upwards [hz] with p h; exact odd_vector_pointwise σ e he q p h
+
+end Weighted
+
+end FHTN29C
+
+#print axioms FHTN29C.even_weight_bound
+#print axioms FHTN29C.odd_weight_nonneg
+#print axioms FHTN29C.odd_weight_le_one
+#print axioms FHTN29C.even_weight_zero
+#print axioms FHTN29C.odd_weight_zero
+#print axioms FHTN29C.even_weight_measurable
+#print axioms FHTN29C.odd_weight_measurable
+#print axioms FHTN29C.even_weight_pointwise
+#print axioms FHTN29C.odd_weight_pointwise
+#print axioms FHTN29C.even_vector_bound
+#print axioms FHTN29C.odd_vector_bound
+#print axioms FHTN29C.even_vector_pointwise
+#print axioms FHTN29C.odd_vector_pointwise
+#print axioms FHTN29C.even_vector_measurable
+#print axioms FHTN29C.odd_vector_measurable
+#print axioms FHTN29C.even_vector_integrable
+#print axioms FHTN29C.odd_vector_integrable
+#print axioms FHTN29C.even_vector_weak
+#print axioms FHTN29C.odd_vector_weak
+
+namespace FHTN29D
+open Filter Topology FHTN28A FHTN28B FHTN27A FHTN27G
+open scoped Topology
+-- Null coordinates and exact regulator covariance. Nonzero transverse
+-- scaling is isolated explicitly; no change-of-variables at the vertex.
+def nullT (u v : ℝ) : ℝ := (u+v)/2
+def nullR (u v : ℝ) : ℝ := (v-u)/2
+
+theorem null_minus (u v : ℝ) : nullT u v-nullR u v=u := by unfold nullT nullR; ring
+
+theorem null_plus (u v : ℝ) : nullT u v+nullR u v=v := by unfold nullT nullR; ring
+
+theorem null_inverse_t (t r : ℝ) : nullT (t-r) (t+r)=t := by unfold nullT; ring
+
+theorem null_inverse_r (t r : ℝ) : nullR (t-r) (t+r)=r := by unfold nullR; ring
+
+theorem null_sigma (u v : ℝ) : worldSigma (nullT u v) (nullR u v)=u*v/2 := by unfold worldSigma nullT nullR; ring
+
+theorem null_sigma_cart (u v : ℝ) : cartSigma (nullT u v) (nullR u v) 0 0=u*v/2 := by rw [cart_radial,null_sigma]
+
+theorem null_cone (u v : ℝ) : worldSigma (nullT u v) (nullR u v)=0 ↔ u=0 ∨ v=0 := by
+  rw [null_sigma,div_eq_zero_iff]
+  norm_num [mul_eq_zero]
+
+theorem null_nonzero (u v : ℝ) (hu : u≠0) (hv : v≠0) : worldSigma (nullT u v) (nullR u v)≠0 := by rw [null_sigma]; exact div_ne_zero (mul_ne_zero hu hv) (by norm_num)
+
+theorem null_t_u (u v : ℝ) : HasDerivAt (fun a=>nullT a v) (1/2) u := by
+  exact ((hasDerivAt_id u).add_const v).div_const 2
+
+theorem null_t_v (u v : ℝ) : HasDerivAt (fun a=>nullT u a) (1/2) v := by
+  exact ((hasDerivAt_id v).const_add u).div_const 2
+
+theorem null_r_u (u v : ℝ) : HasDerivAt (fun a=>nullR a v) (-1/2) u := by
+  exact (((hasDerivAt_id u).neg).const_add v).div_const 2
+
+theorem null_r_v (u v : ℝ) : HasDerivAt (fun a=>nullR u a) (1/2) v := by
+  exact ((hasDerivAt_id v).sub_const u).div_const 2
+
+theorem null_jacobian : (1/2:ℝ)*(1/2)-(1/2)*(-1/2)=1/2 := by norm_num
+
+theorem null_sigma_u (u v : ℝ) : HasDerivAt (fun a=>worldSigma (nullT a v) (nullR a v)) (v/2) u := by
+  have h : (fun a=>worldSigma (nullT a v) (nullR a v))=(fun a=>a*v/2) := funext (fun a=>null_sigma a v)
+  rw [h]
+  simpa only [id_eq,one_mul] using ((hasDerivAt_id u).mul_const v).div_const 2
+
+theorem null_sigma_v (u v : ℝ) : HasDerivAt (fun a=>worldSigma (nullT u a) (nullR u a)) (u/2) v := by
+  have h : (fun a=>worldSigma (nullT u a) (nullR u a))=(fun a=>u*a/2) := funext (fun a=>null_sigma u a)
+  rw [h]
+  simpa only [id_eq,mul_one] using ((hasDerivAt_id v).const_mul u).div_const 2
+
+theorem null_sigma_vertex (u v : ℝ) : v/2=0 ∧ u/2=0 ↔ u=0 ∧ v=0 := by constructor <;> intro h <;> constructor <;> linarith [h.1,h.2]
+
+theorem radial_volume_factor (u v : ℝ) : (nullR u v)^2/2=(v-u)^2/8 := by unfold nullR; ring
+
+theorem radial_volume_vertex : (nullR 0 0)^2/2=0 := by norm_num [nullR]
+
+theorem radial_volume_diagonal (u : ℝ) : (nullR u u)^2/2=0 := by simp [nullR]
+
+theorem radial_volume_plus (v : ℝ) : (nullR 0 v)^2/2=v^2/8 := by rw [radial_volume_factor,sub_zero]
+
+theorem radial_volume_minus (u : ℝ) : (nullR u 0)^2/2=u^2/8 := by unfold nullR; ring
+
+theorem den_scale (a e x : ℝ) : den (a*e) (a*x)=a^2*den e x := by unfold den; ring
+
+theorem even_scale (a e x : ℝ) (ha : a≠0) (he : e≠0) : evenKernel (a*e) (a*x)=a⁻¹*evenKernel e x := by
+  unfold evenKernel
+  rw [den_scale]
+  field_simp [ha,den_nonzero e x he]
+
+theorem odd_scale (a e x : ℝ) (ha : a≠0) (he : e≠0) : oddKernel (a*e) (a*x)=a⁻¹*oddKernel e x := by
+  unfold oddKernel
+  rw [den_scale]
+  field_simp [ha,den_nonzero e x he]
+
+theorem complex_scale (a e x : ℝ) : FHTN28B.z (a*e) (a*x)=(a:ℂ)*FHTN28B.z e x := by unfold FHTN28B.z; push_cast; ring
+
+theorem pole_scale (a e x : ℝ) (ha : a≠0) (he : e≠0) : pole (a*e) (a*x)=((a:ℂ)⁻¹)*pole e x := by
+  unfold pole
+  rw [complex_scale]
+  have hc : (a:ℂ)≠0 := by exact_mod_cast ha
+  field_simp [hc,z_nonzero e x he]
+
+theorem even_weight_scale (a e x : ℝ) (ha : a≠0) (he : e≠0) : (a*x)*evenKernel (a*e) (a*x)=x*evenKernel e x := by
+  rw [even_scale a e x ha he]
+  field_simp [ha]
+
+theorem odd_weight_scale (a e x : ℝ) (ha : a≠0) (he : e≠0) : (a*x)*oddKernel (a*e) (a*x)=x*oddKernel e x := by
+  rw [odd_scale a e x ha he]
+  field_simp [ha]
+
+theorem null_pole_scale (e u v : ℝ) (hv : v≠0) (he : e≠0) :
+    pole ((v/2)*e) (worldSigma (nullT u v) (nullR u v))=(((v/2:ℝ):ℂ)⁻¹)*pole e u := by
+  rw [null_sigma,show u*v/2=(v/2)*u by ring]
+  exact pole_scale _ _ _ (div_ne_zero hv (by norm_num)) he
+
+theorem null_even_scale (e u v : ℝ) (hv : v≠0) (he : e≠0) :
+    evenKernel ((v/2)*e) (worldSigma (nullT u v) (nullR u v))=(v/2)⁻¹*evenKernel e u := by
+  rw [null_sigma,show u*v/2=(v/2)*u by ring]
+  exact even_scale _ _ _ (div_ne_zero hv (by norm_num)) he
+
+theorem null_odd_scale (e u v : ℝ) (hv : v≠0) (he : e≠0) :
+    oddKernel ((v/2)*e) (worldSigma (nullT u v) (nullR u v))=(v/2)⁻¹*oddKernel e u := by
+  rw [null_sigma,show u*v/2=(v/2)*u by ring]
+  exact odd_scale _ _ _ (div_ne_zero hv (by norm_num)) he
+
+theorem radial_vertex_bound (u v δ : ℝ) (hδ : 0≤δ) (hu : |u|≤δ) (hv : |v|≤δ) :
+    (nullR u v)^2/2≤δ^2/2 := by
+  have h1 := abs_le.mp hu
+  have h2 := abs_le.mp hv
+  have hl : -δ≤nullR u v := by unfold nullR; linarith [h1.2,h2.1]
+  have hr : nullR u v≤δ := by unfold nullR; linarith [h1.1,h2.2]
+  nlinarith [mul_nonneg (sub_nonneg.mpr hr) (show 0≤δ+nullR u v by linarith)]
+
+theorem null_sigma_bound (u v δ : ℝ) (hδ : 0≤δ) (hu : |u|≤δ) (hv : |v|≤δ) :
+    |worldSigma (nullT u v) (nullR u v)|≤δ^2/2 := by
+  rw [null_sigma,abs_div,abs_mul,abs_of_nonneg (by norm_num : (0:ℝ)≤2)]
+  have h := mul_le_mul hu hv (abs_nonneg v) hδ
+  nlinarith
+
+end FHTN29D
+
+#print axioms FHTN29D.null_minus
+#print axioms FHTN29D.null_plus
+#print axioms FHTN29D.null_inverse_t
+#print axioms FHTN29D.null_inverse_r
+#print axioms FHTN29D.null_sigma
+#print axioms FHTN29D.null_sigma_cart
+#print axioms FHTN29D.null_cone
+#print axioms FHTN29D.null_nonzero
+#print axioms FHTN29D.null_t_u
+#print axioms FHTN29D.null_t_v
+#print axioms FHTN29D.null_r_u
+#print axioms FHTN29D.null_r_v
+#print axioms FHTN29D.null_jacobian
+#print axioms FHTN29D.null_sigma_u
+#print axioms FHTN29D.null_sigma_v
+#print axioms FHTN29D.null_sigma_vertex
+#print axioms FHTN29D.radial_volume_factor
+#print axioms FHTN29D.radial_volume_vertex
+#print axioms FHTN29D.radial_volume_diagonal
+#print axioms FHTN29D.radial_volume_plus
+#print axioms FHTN29D.radial_volume_minus
+#print axioms FHTN29D.den_scale
+#print axioms FHTN29D.even_scale
+#print axioms FHTN29D.odd_scale
+#print axioms FHTN29D.complex_scale
+#print axioms FHTN29D.pole_scale
+#print axioms FHTN29D.even_weight_scale
+#print axioms FHTN29D.odd_weight_scale
+#print axioms FHTN29D.null_pole_scale
+#print axioms FHTN29D.null_even_scale
+#print axioms FHTN29D.null_odd_scale
+#print axioms FHTN29D.radial_vertex_bound
+#print axioms FHTN29D.null_sigma_bound
+
+namespace FHTN29E
+open Filter Topology FHTN27A FHTN28D
+open scoped Topology
+-- Explicit all-order ordinary derivatives before the first singular jet.
+-- No analyticity or convergence of an infinite Hadamard series is required.
+def logCombo (n : ℕ) (a b : ℝ) (x : ℝ) : ℝ := a*LogProfile n x+b*x^n
+
+theorem combo_continuous (n : ℕ) (a b : ℝ) : Continuous (logCombo (n+1) a b) :=
+  (continuous_const.mul (profile_continuous n)).add (continuous_const.mul (continuous_id.pow (n+1)))
+
+theorem combo_zero (n : ℕ) (a b : ℝ) : logCombo (n+1) a b 0=0 := by simp [logCombo,profile_zero_value]
+
+theorem combo_limit (n : ℕ) (a b : ℝ) : Tendsto (logCombo (n+1) a b) (𝓝 0) (𝓝 0) := by
+  simpa only [combo_zero] using (combo_continuous n a b).continuousAt (x:=(0:ℝ)).tendsto
+
+theorem combo_derivative (n : ℕ) (a b x : ℝ) :
+    HasDerivAt (logCombo (n+2) a b) (logCombo (n+1) (((n:ℝ)+2)*a) (a+((n:ℝ)+2)*b) x) x := by
+  have hp : HasDerivAt (fun t : ℝ=>t^(n+2)) (((n:ℝ)+2)*x^(n+1)) x := by
+    simpa only [Nat.cast_add,Nat.cast_ofNat,show n+2-1=n+1 by omega,id_eq,mul_one] using (hasDerivAt_id x).pow (n+2)
+  have h := ((profile_derivative_global n x).const_mul a).add (hp.const_mul b)
+  apply h.congr_deriv
+  rw [logD_rewrite n x]
+  unfold logCombo
+  ring
+
+theorem combo_deriv (n : ℕ) (a b : ℝ) : deriv (logCombo (n+2) a b)=logCombo (n+1) (((n:ℝ)+2)*a) (a+((n:ℝ)+2)*b) :=
+  funext (fun x=>(combo_derivative n a b x).deriv)
+
+theorem combo_differentiable (n : ℕ) (a b : ℝ) : Differentiable ℝ (logCombo (n+2) a b) := fun x=>(combo_derivative n a b x).differentiableAt
+
+def djet : ℕ→(ℝ→ℝ)→ℝ→ℝ
+  | 0,f => f
+  | k+1,f => deriv (djet k f)
+
+def jetA (N : ℕ) : ℕ→ℝ
+  | 0 => 1
+  | k+1 => ((N-k:ℕ):ℝ)*jetA N k
+
+def jetB (N : ℕ) : ℕ→ℝ
+  | 0 => 0
+  | k+1 => jetA N k+((N-k:ℕ):ℝ)*jetB N k
+
+theorem djet_zero (f : ℝ→ℝ) : djet 0 f=f := rfl
+
+theorem djet_succ (k : ℕ) (f : ℝ→ℝ) : djet (k+1) f=deriv (djet k f) := rfl
+
+theorem djet_add_order (j k : ℕ) (f : ℝ→ℝ) : djet j (djet k f)=djet (k+j) f := by
+  induction j with
+  | zero => simp only [djet_zero,Nat.add_zero]
+  | succ j ih => simp only [djet_succ,ih,Nat.add_succ]
+
+theorem jetA_zero (N : ℕ) : jetA N 0=1 := rfl
+
+theorem jetB_zero (N : ℕ) : jetB N 0=0 := rfl
+
+theorem jetA_succ (N k : ℕ) : jetA N (k+1)=((N-k:ℕ):ℝ)*jetA N k := rfl
+
+theorem jetB_succ (N k : ℕ) : jetB N (k+1)=jetA N k+((N-k:ℕ):ℝ)*jetB N k := rfl
+
+theorem jetA_positive (N k : ℕ) (hk : k≤N) : 0<jetA N k := by
+  induction k with
+  | zero => norm_num [jetA]
+  | succ k ih => rw [jetA_succ]; exact mul_pos (by exact_mod_cast (show 0<N-k by omega)) (ih (by omega))
+
+theorem jetA_nonnegative (N k : ℕ) : 0≤jetA N k := by
+  induction k with
+  | zero => norm_num [jetA]
+  | succ k ih => rw [jetA_succ]; exact mul_nonneg (by positivity) ih
+
+theorem jetB_nonnegative (N k : ℕ) : 0≤jetB N k := by
+  induction k with
+  | zero => norm_num [jetB]
+  | succ k ih =>
+    rw [jetB_succ]
+    exact add_nonneg (jetA_nonnegative N k) (mul_nonneg (by positivity) ih)
+
+theorem jet_formula (N k : ℕ) (hk : k<N) : djet k (LogProfile N)=logCombo (N-k) (jetA N k) (jetB N k) := by
+  induction k with
+  | zero => funext x; simp [djet,jetA,jetB,logCombo]
+  | succ k ih =>
+    have h1 : N-k=(N-(k+1)-1)+2 := by omega
+    have h2 : N-(k+1)=(N-(k+1)-1)+1 := by omega
+    rw [djet_succ,ih (by omega),jetA_succ,jetB_succ,h1,h2,combo_deriv]
+    simp only [Nat.cast_add, Nat.cast_ofNat]
+
+theorem jet_continuous (N k : ℕ) (hk : k<N) : Continuous (djet k (LogProfile N)) := by
+  rw [jet_formula N k hk,show N-k=(N-k-1)+1 by omega]
+  exact combo_continuous _ _ _
+
+theorem jet_zero_at_cone (N k : ℕ) (hk : k<N) : djet k (LogProfile N) 0=0 := by
+  rw [jet_formula N k hk,show N-k=(N-k-1)+1 by omega,combo_zero]
+
+theorem jet_limit (N k : ℕ) (hk : k<N) : Tendsto (djet k (LogProfile N)) (𝓝 0) (𝓝 0) := by
+  simpa only [jet_zero_at_cone N k hk] using (jet_continuous N k hk).continuousAt (x:=(0:ℝ)).tendsto
+
+theorem jet_differentiable (N k : ℕ) (hk : k+1<N) : Differentiable ℝ (djet k (LogProfile N)) := by
+  rw [jet_formula N k (by omega),show N-k=(N-k-2)+2 by omega]
+  exact combo_differentiable _ _ _
+
+theorem jet_next (N k : ℕ) (hk : k+1<N) (x : ℝ) : HasDerivAt (djet k (LogProfile N)) (djet (k+1) (LogProfile N) x) x :=
+  (jet_differentiable N k hk x).hasDerivAt
+
+theorem jet_first (N : ℕ) (hN : 1<N) : djet 1 (LogProfile N)=LogD N := by
+  have h : N=(N-2)+2 := by omega
+  rw [h,djet_succ,djet_zero,profile_deriv_global]
+
+theorem jet_second (N : ℕ) (hN : 2<N) : djet 2 (LogProfile N)=LogDD N := by
+  have h : N=(N-3)+3 := by omega
+  rw [h]
+  funext x
+  exact profile_second_global (N-3) x
+
+end FHTN29E
+
+#print axioms FHTN29E.combo_continuous
+#print axioms FHTN29E.combo_zero
+#print axioms FHTN29E.combo_limit
+#print axioms FHTN29E.combo_derivative
+#print axioms FHTN29E.combo_deriv
+#print axioms FHTN29E.combo_differentiable
+#print axioms FHTN29E.djet_zero
+#print axioms FHTN29E.djet_succ
+#print axioms FHTN29E.djet_add_order
+#print axioms FHTN29E.jetA_zero
+#print axioms FHTN29E.jetB_zero
+#print axioms FHTN29E.jetA_succ
+#print axioms FHTN29E.jetB_succ
+#print axioms FHTN29E.jetA_positive
+#print axioms FHTN29E.jetA_nonnegative
+#print axioms FHTN29E.jetB_nonnegative
+#print axioms FHTN29E.jet_formula
+#print axioms FHTN29E.jet_continuous
+#print axioms FHTN29E.jet_zero_at_cone
+#print axioms FHTN29E.jet_limit
+#print axioms FHTN29E.jet_differentiable
+#print axioms FHTN29E.jet_next
+#print axioms FHTN29E.jet_first
+#print axioms FHTN29E.jet_second
+
+namespace FHTN29F
+open Filter Topology FHTN17A FHTN27A FHTN28D FHTN29E
+open scoped Topology
+-- Actual matrix/vector normal derivatives through the cone, not just
+-- punctured derivatives. Applicable to arbitrary smooth normal slices.
+section Vector
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+theorem log_product_first (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) :
+    HasDerivAt (fun u=>LogProfile (n+2) (σ u) • V u)
+      ((LogD (n+2) (σ x)*deriv σ x) • V x+LogProfile (n+2) (σ x) • deriv V x) x := by
+  apply (((profile_derivative_global n (σ x)).comp x ((hσ.differentiable (by simp) x).hasDerivAt)).smul ((hV.differentiable (by simp) x).hasDerivAt)).congr_deriv
+  module
+
+theorem log_product_deriv (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) :
+    deriv (fun u=>LogProfile (n+2) (σ u) • V u)=
+      fun x=>(LogD (n+2) (σ x)*deriv σ x) • V x+LogProfile (n+2) (σ x) • deriv V x :=
+  funext (fun x=>(log_product_first n σ hσ V hV x).deriv)
+
+theorem log_product_first_cone (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) (hx : σ x=0) :
+    HasDerivAt (fun u=>LogProfile (n+2) (σ u) • V u) 0 x := by
+  simpa only [hx,logD_zero_value,profile_zero_value,zero_mul,zero_smul,add_zero] using log_product_first n σ hσ V hV x
+
+theorem log_product_first_cone_value (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) (hx : σ x=0) :
+    deriv (fun u=>LogProfile (n+2) (σ u) • V u) x=0 := (log_product_first_cone n σ hσ V hV x hx).deriv
+
+theorem log_product_first_continuous (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) :
+    Continuous (deriv (fun u=>LogProfile (n+2) (σ u) • V u)) := by
+  rw [log_product_deriv n σ hσ V hV]
+  exact (((logD_continuous n).comp hσ.continuous).mul (FHTLSeries.smooth_deriv hσ).continuous |>.smul hV.continuous).add
+    (((profile_continuous (n+1)).comp hσ.continuous).smul (FHTN27B.smooth_deriv_vector V hV).continuous)
+
+theorem log_product_second_derivative (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) :
+    HasDerivAt (deriv (fun u=>LogProfile (n+3) (σ u) • V u))
+      (LogProfile (n+3) (σ x) • jet2 V x+(2*LogD (n+3) (σ x)*deriv σ x) • deriv V x+
+        (LogDD (n+3) (σ x)*(deriv σ x)^2+LogD (n+3) (σ x)*jet2 σ x) • V x) x := by
+  rw [show deriv (fun u=>LogProfile (n+3) (σ u) • V u)=
+    (fun x=>(LogD (n+3) (σ x)*deriv σ x) • V x+LogProfile (n+3) (σ x) • deriv V x) from log_product_deriv (n+1) σ hσ V hV]
+  have hσ1 := (hσ.differentiable (by simp) x).hasDerivAt
+  have hσ2 := ((FHTLSeries.smooth_deriv hσ).differentiable (by simp) x).hasDerivAt
+  have hV1 := (hV.differentiable (by simp) x).hasDerivAt
+  have hV2 := ((FHTN27B.smooth_deriv_vector V hV).differentiable (by simp) x).hasDerivAt
+  have h1 := (((logD_derivative_global n (σ x)).comp x hσ1).mul hσ2).smul hV1
+  have h2 := ((profile_derivative_global (n+1) (σ x)).comp x hσ1).smul hV2
+  apply (h1.add h2).congr_deriv
+  unfold jet2
+  module
+
+theorem log_product_second (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) :
+    jet2 (fun u=>LogProfile (n+3) (σ u) • V u) x=
+      LogProfile (n+3) (σ x) • jet2 V x+(2*LogD (n+3) (σ x)*deriv σ x) • deriv V x+
+        (LogDD (n+3) (σ x)*(deriv σ x)^2+LogD (n+3) (σ x)*jet2 σ x) • V x :=
+  (log_product_second_derivative n σ hσ V hV x).deriv
+
+theorem log_product_second_cone (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) (hx : σ x=0) :
+    jet2 (fun u=>LogProfile (n+3) (σ u) • V u) x=0 := by
+  rw [log_product_second n σ hσ V hV x,hx]
+  simp only [profile_zero_value,logD_zero_value,logDD_zero_value,zero_mul,mul_zero,zero_smul,add_zero]
+
+theorem log_product_value_cone (n : ℕ) (σ : ℝ→ℝ) (V : ℝ→E) (x : ℝ) (hx : σ x=0) :
+    LogProfile n (σ x) • V x=0 := by rw [hx,profile_zero_value,zero_smul]
+
+theorem log_product_second_continuous (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) :
+    Continuous (fun x=>jet2 (fun u=>LogProfile (n+3) (σ u) • V u) x) := by
+  simp_rw [log_product_second n σ hσ V hV]
+  have hs1 := (FHTLSeries.smooth_deriv hσ).continuous
+  have hs2 : Continuous (fun x=>jet2 σ x) := (FHTLSeries.smooth_deriv (FHTLSeries.smooth_deriv hσ)).continuous
+  have hv1 := (FHTN27B.smooth_deriv_vector V hV).continuous
+  have hv2 : Continuous (fun x=>jet2 V x) := (FHTN27B.smooth_deriv_vector _ (FHTN27B.smooth_deriv_vector V hV)).continuous
+  have h0 := (profile_continuous (n+2)).comp hσ.continuous
+  have h1 := (logD_continuous (n+1)).comp hσ.continuous
+  have h2 := (logDD_continuous n).comp hσ.continuous
+  exact ((h0.smul hv2).add (((continuous_const.mul h1).mul hs1).smul hv1)).add
+    (((h2.mul (hs1.pow 2)).add (h1.mul hs2)).smul hV.continuous)
+
+theorem log_product_first_limit (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) (hx : σ x=0) :
+    Tendsto (deriv (fun u=>LogProfile (n+2) (σ u) • V u)) (𝓝 x) (𝓝 0) := by
+  simpa only [log_product_first_cone_value n σ hσ V hV x hx] using (log_product_first_continuous n σ hσ V hV).continuousAt (x:=x).tendsto
+
+theorem log_product_second_limit (n : ℕ) (σ : ℝ→ℝ) (hσ : SmoothR σ) (V : ℝ→E) (hV : SmoothFn V) (x : ℝ) (hx : σ x=0) :
+    Tendsto (fun u=>jet2 (fun w=>LogProfile (n+3) (σ w) • V w) u) (𝓝 x) (𝓝 0) := by
+  simpa only [log_product_second_cone n σ hσ V hV x hx] using (log_product_second_continuous n σ hσ V hV).continuousAt (x:=x).tendsto
+
+end Vector
+
+end FHTN29F
+
+#print axioms FHTN29F.log_product_first
+#print axioms FHTN29F.log_product_deriv
+#print axioms FHTN29F.log_product_first_cone
+#print axioms FHTN29F.log_product_first_cone_value
+#print axioms FHTN29F.log_product_first_continuous
+#print axioms FHTN29F.log_product_second_derivative
+#print axioms FHTN29F.log_product_second
+#print axioms FHTN29F.log_product_second_cone
+#print axioms FHTN29F.log_product_value_cone
+#print axioms FHTN29F.log_product_second_continuous
+#print axioms FHTN29F.log_product_first_limit
+#print axioms FHTN29F.log_product_second_limit
+
+namespace FHTN29G
+open Filter Topology FHTN17A FHTN26A FHTN26B FHTN26C FHTN27A FHTN27G FHTN27H FHTN28D FHTN28E FHTN29F
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+local notation "Mat" => FHTN7.Matrix4
+-- Finite-order subtraction stability: actual derivatives of the difference
+-- of two finite parametrices along arbitrary smooth normal slices.
+theorem tail_slice_smooth (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N K : ℕ) (p : Pair) :
+    SmoothFn (fun x : ℝ=>tail M N K (p,x)) := (tail_smooth M hM N K).comp (contDiff_const.prodMk contDiff_id)
+
+theorem normal_log_tail (M : ℝ→ℝ) (N K : ℕ) (p : Pair) (x : ℝ) :
+    Real.log x • (finiteV M (N+K) (p,x)-finiteV M N (p,x))=LogProfile (N+1) x • tail M N K (p,x) := log_tail_identity M N K (p,x)
+
+theorem normal_log_tail_first (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N K : ℕ) (p : Pair) :
+    deriv (fun x : ℝ=>Real.log x • (finiteV M (N+1+K) (p,x)-finiteV M (N+1) (p,x))) 0=0 := by
+  simp_rw [normal_log_tail M (N+1) K p]
+  exact log_product_first_cone_value N id contDiff_id (fun x=>tail M (N+1) K (p,x)) (tail_slice_smooth M hM (N+1) K p) 0 rfl
+
+theorem normal_log_tail_second (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N K : ℕ) (p : Pair) :
+    jet2 (fun x : ℝ=>Real.log x • (finiteV M (N+2+K) (p,x)-finiteV M (N+2) (p,x))) 0=0 := by
+  simp_rw [normal_log_tail M (N+2) K p]
+  exact log_product_second_cone N id contDiff_id (fun x=>tail M (N+2) K (p,x)) (tail_slice_smooth M hM (N+2) K p) 0 rfl
+
+theorem normal_log_tail_first_continuous (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N K : ℕ) (p : Pair) :
+    Continuous (deriv (fun x : ℝ=>Real.log x • (finiteV M (N+1+K) (p,x)-finiteV M (N+1) (p,x)))) := by
+  simp_rw [normal_log_tail M (N+1) K p]
+  exact log_product_first_continuous N id contDiff_id _ (tail_slice_smooth M hM (N+1) K p)
+
+theorem normal_log_tail_second_continuous (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N K : ℕ) (p : Pair) :
+    Continuous (fun x=>jet2 (fun u : ℝ=>Real.log u • (finiteV M (N+2+K) (p,u)-finiteV M (N+2) (p,u))) x) := by
+  simp_rw [normal_log_tail M (N+2) K p]
+  exact log_product_second_continuous N id contDiff_id _ (tail_slice_smooth M hM (N+2) K p)
+
+theorem normal_log_tail_first_limit (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N K : ℕ) (p : Pair) :
+    Tendsto (deriv (fun x : ℝ=>Real.log x • (finiteV M (N+1+K) (p,x)-finiteV M (N+1) (p,x)))) (𝓝 0) (𝓝 0) := by
+  simpa only [normal_log_tail_first M hM N K p] using (normal_log_tail_first_continuous M hM N K p).continuousAt (x:=0).tendsto
+
+theorem normal_log_tail_second_limit (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N K : ℕ) (p : Pair) :
+    Tendsto (fun x=>jet2 (fun u : ℝ=>Real.log u • (finiteV M (N+2+K) (p,u)-finiteV M (N+2) (p,u))) x) (𝓝 0) (𝓝 0) := by
+  simpa only [normal_log_tail_second M hM N K p] using (normal_log_tail_second_continuous M hM N K p).continuousAt (x:=0).tendsto
+
+-- Scale dependence of the finite logarithmic subtraction is smooth.
+def scaleDifference (M : ℝ→ℝ) (N : ℕ) (a : ℝ) (p : Pair×ℝ) : Mat := Real.log a • finiteV M N p
+
+theorem scaleDifference_smooth (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N : ℕ) (a : ℝ) : SmoothFn (scaleDifference M N a) :=
+  (finite_V_smooth M hM N).const_smul _
+
+theorem scaleDifference_identity (M : ℝ→ℝ) (N : ℕ) (a : ℝ) (ha : a≠0) (p : Pair×ℝ) (hp : p.2≠0) :
+    Real.log (a*p.2) • finiteV M N p-Real.log p.2 • finiteV M N p=scaleDifference M N a p := by
+  rw [Real.log_mul ha hp,add_smul]
+  unfold scaleDifference
+  abel
+
+theorem scaleDifference_one (M : ℝ→ℝ) (N : ℕ) (p : Pair×ℝ) : scaleDifference M N 1 p=0 := by simp [scaleDifference]
+
+theorem scaleDifference_mul (M : ℝ→ℝ) (N : ℕ) (a b : ℝ) (ha : a≠0) (hb : b≠0) (p : Pair×ℝ) :
+    scaleDifference M N (a*b) p=scaleDifference M N a p+scaleDifference M N b p := by unfold scaleDifference; rw [Real.log_mul ha hb,add_smul]
+
+theorem scaleDifference_inv (M : ℝ→ℝ) (N : ℕ) (a : ℝ) (p : Pair×ℝ) :
+    scaleDifference M N a⁻¹ p= -scaleDifference M N a p := by unfold scaleDifference; rw [Real.log_inv,neg_smul]
+
+theorem scaleDifference_coincidence (M : ℝ→ℝ) (N : ℕ) (a : ℝ) (p : Pair) :
+    scaleDifference M N a (p,0)=Real.log a • coeff M 0 p := by unfold scaleDifference; rw [finite_V_on_cone]
+
+theorem scaleDifference_limit (M : ℝ→ℝ) (hM : FHTLSeries.Smooth M) (N : ℕ) (a : ℝ) (p : Pair) :
+    Tendsto (scaleDifference M N a) (𝓝 (p,0)) (𝓝 (Real.log a • coeff M 0 p)) := by
+  simpa only [scaleDifference_coincidence] using (scaleDifference_smooth M hM N a).continuous.continuousAt (x:=(p,0)).tendsto
+
+end FHTN29G
+
+#print axioms FHTN29G.tail_slice_smooth
+#print axioms FHTN29G.normal_log_tail
+#print axioms FHTN29G.normal_log_tail_first
+#print axioms FHTN29G.normal_log_tail_second
+#print axioms FHTN29G.normal_log_tail_first_continuous
+#print axioms FHTN29G.normal_log_tail_second_continuous
+#print axioms FHTN29G.normal_log_tail_first_limit
+#print axioms FHTN29G.normal_log_tail_second_limit
+#print axioms FHTN29G.scaleDifference_smooth
+#print axioms FHTN29G.scaleDifference_identity
+#print axioms FHTN29G.scaleDifference_one
+#print axioms FHTN29G.scaleDifference_mul
+#print axioms FHTN29G.scaleDifference_inv
+#print axioms FHTN29G.scaleDifference_coincidence
+#print axioms FHTN29G.scaleDifference_limit
+
+namespace FHTN29H
+open Filter Topology MeasureTheory FHTN27A FHTN27D FHTN28A FHTN28F FHTN29A FHTN29B FHTN29E
+open scoped Topology BigOperators
+
+theorem monomial_smooth (n : ℕ) : SmoothR (fun x : ℝ=>x^n) := contDiff_id.pow n
+
+theorem monomial_quotient (n : ℕ) : smoothQuotient (fun x : ℝ=>x^(n+1))=(fun x=>x^n) := by
+  simpa only [mul_one] using quotient_pow_mul n (fun _=> (1:ℝ)) contDiff_const
+
+theorem monomial_pv (R : ℝ) (n : ℕ) : pv R (fun x=>x^(n+1))=∫ x in -R..R,x^n := by
+  unfold pv
+  rw [monomial_quotient n]
+
+theorem monomial_delta (n : ℕ) : delta (fun x=>x^(n+1))=0 := by simp [delta]
+
+theorem monomial_boundary (R : ℝ) (n : ℕ) : boundary R (fun x=>x^(n+1))=((∫ x in -R..R,x^n:ℝ):ℂ) := by
+  unfold boundary
+  rw [monomial_pv R n,monomial_delta n]
+  simp
+
+theorem monomial_pv_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) (j : ℕ) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^(j+1)) atTop (𝓝 (∫ x in -R..R,x^j)) := by
+  simpa only [monomial_quotient j] using transverse_principal_value e hp he R hR (fun x=>x^(j+1)) (monomial_smooth (j+1))
+
+theorem monomial_delta_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) (j : ℕ) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^(j+1)) atTop (𝓝 0) := by
+  simpa using transverse_delta e hp he R hR (fun x=>x^(j+1)) (monomial_smooth (j+1))
+
+theorem monomial_complex_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) (j : ℕ) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^(j+1))) atTop (𝓝 (((∫ x in -R..R,x^j):ℝ):ℂ)) := by
+  simpa only [monomial_boundary R j] using complex_boundary_limit e hp he R hR _ (monomial_smooth (j+1))
+
+theorem monomial_Q_shift (j k : ℕ) : Q j (fun x : ℝ=>x^(j+k))=(fun x=>x^k) := by
+  simpa only [mul_one] using Q_power_shift j k (fun _=> (1:ℝ)) contDiff_const
+
+theorem monomial_Q_diag (j : ℕ) : Q j (fun x : ℝ=>x^j)=(fun _=>1) := by simpa only [Nat.add_zero,pow_zero] using monomial_Q_shift j 0
+
+theorem monomial_Q_lower (j k : ℕ) (h : j<k) : Q j (fun x : ℝ=>x^k) 0=0 := by
+  simpa only [mul_one] using Q_power_below j k (fun _=> (1:ℝ)) contDiff_const h
+
+theorem monomial_Q_upper (j k : ℕ) (h : k<j) : Q j (fun x : ℝ=>x^k)=0 := by
+  have hh : j=k+((j-k-1)+1) := by omega
+  rw [hh,← Q_add_order,monomial_Q_diag]
+  exact Q_const_succ _ _
+
+theorem delta_moment_1 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^1) atTop (𝓝 0) := monomial_delta_limit e hp he R hR 0
+
+theorem pv_moment_1 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^1) atTop (𝓝 (∫ x in -R..R,x^0)) := monomial_pv_limit e hp he R hR 0
+
+theorem complex_moment_1 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^1)) atTop (𝓝 (((∫ x in -R..R,x^0):ℝ):ℂ)) := monomial_complex_limit e hp he R hR 0
+
+theorem delta_moment_2 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^2) atTop (𝓝 0) := monomial_delta_limit e hp he R hR 1
+
+theorem pv_moment_2 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^2) atTop (𝓝 (∫ x in -R..R,x^1)) := monomial_pv_limit e hp he R hR 1
+
+theorem complex_moment_2 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^2)) atTop (𝓝 (((∫ x in -R..R,x^1):ℝ):ℂ)) := monomial_complex_limit e hp he R hR 1
+
+theorem delta_moment_3 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^3) atTop (𝓝 0) := monomial_delta_limit e hp he R hR 2
+
+theorem pv_moment_3 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^3) atTop (𝓝 (∫ x in -R..R,x^2)) := monomial_pv_limit e hp he R hR 2
+
+theorem complex_moment_3 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^3)) atTop (𝓝 (((∫ x in -R..R,x^2):ℝ):ℂ)) := monomial_complex_limit e hp he R hR 2
+
+theorem delta_moment_4 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^4) atTop (𝓝 0) := monomial_delta_limit e hp he R hR 3
+
+theorem pv_moment_4 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^4) atTop (𝓝 (∫ x in -R..R,x^3)) := monomial_pv_limit e hp he R hR 3
+
+theorem complex_moment_4 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^4)) atTop (𝓝 (((∫ x in -R..R,x^3):ℝ):ℂ)) := monomial_complex_limit e hp he R hR 3
+
+theorem delta_moment_5 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^5) atTop (𝓝 0) := monomial_delta_limit e hp he R hR 4
+
+theorem pv_moment_5 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^5) atTop (𝓝 (∫ x in -R..R,x^4)) := monomial_pv_limit e hp he R hR 4
+
+theorem complex_moment_5 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^5)) atTop (𝓝 (((∫ x in -R..R,x^4):ℝ):ℂ)) := monomial_complex_limit e hp he R hR 4
+
+theorem delta_moment_6 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^6) atTop (𝓝 0) := monomial_delta_limit e hp he R hR 5
+
+theorem pv_moment_6 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^6) atTop (𝓝 (∫ x in -R..R,x^5)) := monomial_pv_limit e hp he R hR 5
+
+theorem complex_moment_6 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^6)) atTop (𝓝 (((∫ x in -R..R,x^5):ℝ):ℂ)) := monomial_complex_limit e hp he R hR 5
+
+theorem delta_moment_7 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^7) atTop (𝓝 0) := monomial_delta_limit e hp he R hR 6
+
+theorem pv_moment_7 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^7) atTop (𝓝 (∫ x in -R..R,x^6)) := monomial_pv_limit e hp he R hR 6
+
+theorem complex_moment_7 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^7)) atTop (𝓝 (((∫ x in -R..R,x^6):ℝ):ℂ)) := monomial_complex_limit e hp he R hR 6
+
+theorem delta_moment_8 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,evenKernel (e n) x*x^8) atTop (𝓝 0) := monomial_delta_limit e hp he R hR 7
+
+theorem pv_moment_8 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>∫ x in -R..R,oddKernel (e n) x*x^8) atTop (𝓝 (∫ x in -R..R,x^7)) := monomial_pv_limit e hp he R hR 7
+
+theorem complex_moment_8 (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (R : ℝ) (hR : 0<R) :
+    Tendsto (fun n=>pairing (e n) R (fun x=>x^8)) atTop (𝓝 (((∫ x in -R..R,x^7):ℝ):ℂ)) := monomial_complex_limit e hp he R hR 7
+
+theorem log_jet_3_1_cone : djet 1 (LogProfile 3) 0=0 := jet_zero_at_cone 3 1 (by decide)
+
+theorem log_jet_3_2_cone : djet 2 (LogProfile 3) 0=0 := jet_zero_at_cone 3 2 (by decide)
+
+theorem log_jet_4_1_cone : djet 1 (LogProfile 4) 0=0 := jet_zero_at_cone 4 1 (by decide)
+
+theorem log_jet_4_2_cone : djet 2 (LogProfile 4) 0=0 := jet_zero_at_cone 4 2 (by decide)
+
+theorem log_jet_4_3_cone : djet 3 (LogProfile 4) 0=0 := jet_zero_at_cone 4 3 (by decide)
+
+theorem log_jet_5_1_cone : djet 1 (LogProfile 5) 0=0 := jet_zero_at_cone 5 1 (by decide)
+
+theorem log_jet_5_2_cone : djet 2 (LogProfile 5) 0=0 := jet_zero_at_cone 5 2 (by decide)
+
+theorem log_jet_5_3_cone : djet 3 (LogProfile 5) 0=0 := jet_zero_at_cone 5 3 (by decide)
+
+theorem log_jet_6_1_cone : djet 1 (LogProfile 6) 0=0 := jet_zero_at_cone 6 1 (by decide)
+
+theorem log_jet_6_2_cone : djet 2 (LogProfile 6) 0=0 := jet_zero_at_cone 6 2 (by decide)
+
+theorem log_jet_6_3_cone : djet 3 (LogProfile 6) 0=0 := jet_zero_at_cone 6 3 (by decide)
+
+theorem log_jet_7_1_cone : djet 1 (LogProfile 7) 0=0 := jet_zero_at_cone 7 1 (by decide)
+
+theorem log_jet_7_2_cone : djet 2 (LogProfile 7) 0=0 := jet_zero_at_cone 7 2 (by decide)
+
+theorem log_jet_7_3_cone : djet 3 (LogProfile 7) 0=0 := jet_zero_at_cone 7 3 (by decide)
+
+theorem log_jet_8_1_cone : djet 1 (LogProfile 8) 0=0 := jet_zero_at_cone 8 1 (by decide)
+
+theorem log_jet_8_2_cone : djet 2 (LogProfile 8) 0=0 := jet_zero_at_cone 8 2 (by decide)
+
+theorem log_jet_8_3_cone : djet 3 (LogProfile 8) 0=0 := jet_zero_at_cone 8 3 (by decide)
+
+end FHTN29H
+
+#print axioms FHTN29H.monomial_smooth
+#print axioms FHTN29H.monomial_quotient
+#print axioms FHTN29H.monomial_pv
+#print axioms FHTN29H.monomial_delta
+#print axioms FHTN29H.monomial_boundary
+#print axioms FHTN29H.monomial_pv_limit
+#print axioms FHTN29H.monomial_delta_limit
+#print axioms FHTN29H.monomial_complex_limit
+#print axioms FHTN29H.monomial_Q_shift
+#print axioms FHTN29H.monomial_Q_diag
+#print axioms FHTN29H.monomial_Q_lower
+#print axioms FHTN29H.monomial_Q_upper
+#print axioms FHTN29H.delta_moment_1
+#print axioms FHTN29H.pv_moment_1
+#print axioms FHTN29H.complex_moment_1
+#print axioms FHTN29H.delta_moment_2
+#print axioms FHTN29H.pv_moment_2
+#print axioms FHTN29H.complex_moment_2
+#print axioms FHTN29H.delta_moment_3
+#print axioms FHTN29H.pv_moment_3
+#print axioms FHTN29H.complex_moment_3
+#print axioms FHTN29H.delta_moment_4
+#print axioms FHTN29H.pv_moment_4
+#print axioms FHTN29H.complex_moment_4
+#print axioms FHTN29H.delta_moment_5
+#print axioms FHTN29H.pv_moment_5
+#print axioms FHTN29H.complex_moment_5
+#print axioms FHTN29H.delta_moment_6
+#print axioms FHTN29H.pv_moment_6
+#print axioms FHTN29H.complex_moment_6
+#print axioms FHTN29H.delta_moment_7
+#print axioms FHTN29H.pv_moment_7
+#print axioms FHTN29H.complex_moment_7
+#print axioms FHTN29H.delta_moment_8
+#print axioms FHTN29H.pv_moment_8
+#print axioms FHTN29H.complex_moment_8
+#print axioms FHTN29H.log_jet_3_1_cone
+#print axioms FHTN29H.log_jet_3_2_cone
+#print axioms FHTN29H.log_jet_4_1_cone
+#print axioms FHTN29H.log_jet_4_2_cone
+#print axioms FHTN29H.log_jet_4_3_cone
+#print axioms FHTN29H.log_jet_5_1_cone
+#print axioms FHTN29H.log_jet_5_2_cone
+#print axioms FHTN29H.log_jet_5_3_cone
+#print axioms FHTN29H.log_jet_6_1_cone
+#print axioms FHTN29H.log_jet_6_2_cone
+#print axioms FHTN29H.log_jet_6_3_cone
+#print axioms FHTN29H.log_jet_7_1_cone
+#print axioms FHTN29H.log_jet_7_2_cone
+#print axioms FHTN29H.log_jet_7_3_cone
+#print axioms FHTN29H.log_jet_8_1_cone
+#print axioms FHTN29H.log_jet_8_2_cone
+#print axioms FHTN29H.log_jet_8_3_cone
