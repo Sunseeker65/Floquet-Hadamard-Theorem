@@ -56510,24 +56510,36 @@ theorem dD_eval (v : X) (W : Dist) (f : Test) : dD v W f= -W (dt v f) := by
 
 theorem dd_mul (v : X) (g h : X→ℂ) (hg : Differentiable ℝ g) (hh : Differentiable ℝ h) (x : X) :
     dd v (fun y=>g y*h y) x=dd v g x*h x+g x*dd v h x := by
-  have H := (hg x).hasFDerivAt.mul (hh x).hasFDerivAt
-  change (fderiv ℝ (g*h) x) v = _
-  rw [H.fderiv]
-  simp [dd,mul_comm,add_comm]
+  have hg' : HasDerivAt (fun t : ℝ => g (x+t • v)) (dd v g x) 0 :=
+    (hg x).hasFDerivAt.hasLineDerivAt v
+  have hh' : HasDerivAt (fun t : ℝ => h (x+t • v)) (dd v h x) 0 :=
+    (hh x).hasFDerivAt.hasLineDerivAt v
+  have H : HasLineDerivAt ℝ (fun y : X => g y*h y) (dd v (fun y=>g y*h y) x) x v :=
+    ((hg x).mul (hh x)).hasFDerivAt.hasLineDerivAt v
+  apply H.unique
+  change HasDerivAt (fun t : ℝ => g (x+t • v)*h (x+t • v)) _ 0
+  apply (hg'.mul hh').congr_deriv
+  simp only [zero_smul,add_zero]
 
 theorem dd_add (v : X) (g h : X→ℂ) (hg : Differentiable ℝ g) (hh : Differentiable ℝ h) (x : X) :
     dd v (fun y=>g y+h y) x=dd v g x+dd v h x := by
-  have H := (hg x).hasFDerivAt.add (hh x).hasFDerivAt
-  change (fderiv ℝ (g + h) x) v = _
-  rw [H.fderiv]
-  all_goals rfl
+  have hg' : HasDerivAt (fun t : ℝ => g (x+t • v)) (dd v g x) 0 :=
+    (hg x).hasFDerivAt.hasLineDerivAt v
+  have hh' : HasDerivAt (fun t : ℝ => h (x+t • v)) (dd v h x) 0 :=
+    (hh x).hasFDerivAt.hasLineDerivAt v
+  have H : HasLineDerivAt ℝ (fun y : X => g y+h y) (dd v (fun y=>g y+h y) x) x v :=
+    ((hg x).add (hh x)).hasFDerivAt.hasLineDerivAt v
+  exact H.unique (hg'.add hh')
 
 theorem dd_sub (v : X) (g h : X→ℂ) (hg : Differentiable ℝ g) (hh : Differentiable ℝ h) (x : X) :
     dd v (fun y=>g y-h y) x=dd v g x-dd v h x := by
-  have H := (hg x).hasFDerivAt.sub (hh x).hasFDerivAt
-  change (fderiv ℝ (g - h) x) v = _
-  rw [H.fderiv]
-  all_goals rfl
+  have hg' : HasDerivAt (fun t : ℝ => g (x+t • v)) (dd v g x) 0 :=
+    (hg x).hasFDerivAt.hasLineDerivAt v
+  have hh' : HasDerivAt (fun t : ℝ => h (x+t • v)) (dd v h x) 0 :=
+    (hh x).hasFDerivAt.hasLineDerivAt v
+  have H : HasLineDerivAt ℝ (fun y : X => g y-h y) (dd v (fun y=>g y-h y) x) x v :=
+    ((hg x).sub (hh x)).hasFDerivAt.hasLineDerivAt v
+  exact H.unique (hg'.sub hh')
 
 theorem dd_const (v : X) (c : ℂ) (x : X) : dd v (fun _=>c) x=0 := by simp [dd]
 
@@ -56767,22 +56779,25 @@ theorem sigma_line (x v : X) (s : ℝ) : sigmaPair (x+s • v)=sigmaPair x+s*bil
 theorem bil_line (x u v : X) (s : ℝ) : bil (x+s • u) v=bil x v+s*bil u v := by rw [bil_add_left,bil_smul_left]
 
 theorem sigma_line_derivative (x v : X) : HasDerivAt (fun s : ℝ=>sigmaPair (x+s • v)) (bil x v) 0 := by
-  have h := ((hasDerivAt_const (0:ℝ) (sigmaPair x)).add ((hasDerivAt_id (0:ℝ)).mul_const (bil x v))).add
-    (((hasDerivAt_id (0:ℝ)).pow 2).mul_const (sigmaPair v))
   rw [show (fun s : ℝ=>sigmaPair (x+s • v))=(fun s=>sigmaPair x+s*bil x v+s^2*sigmaPair v) from funext (sigma_line x v)]
-  convert h using 1 <;> norm_num [Pi.add_apply,Pi.mul_apply,Pi.pow_apply]
+  have h := ((hasDerivAt_const (0:ℝ) (sigmaPair x)).add ((hasDerivAt_id (0:ℝ)).mul_const (bil x v))).add
+    ((hasDerivAt_pow 2 (0:ℝ)).mul_const (sigmaPair v))
+  apply h.congr_deriv
+  norm_num
 
 theorem bil_line_derivative (x u v : X) : HasDerivAt (fun s : ℝ=>bil (x+s • u) v) (bil u v) 0 := by
   rw [show (fun s : ℝ=>bil (x+s • u) v)=(fun s=>bil x v+s*bil u v) from funext (bil_line x u v)]
-  have h := (hasDerivAt_const (0:ℝ) (bil x v)).add ((hasDerivAt_id (0:ℝ)).mul_const (bil u v))
-  convert h using 1 <;> simp [Pi.add_apply,Pi.mul_apply]
+  have h := ((hasDerivAt_id (0:ℝ)).mul_const (bil u v)).const_add (bil x v)
+  apply h.congr_deriv
+  norm_num
 
 theorem time_line (x v : X) (s : ℝ) : timeCLM (x+s • v)=timeCLM x+s*timeCLM v := by simp [map_add,map_smul,smul_eq_mul]
 
 theorem time_line_derivative (x v : X) : HasDerivAt (fun s : ℝ=>timeCLM (x+s • v)) (timeCLM v) 0 := by
   rw [show (fun s : ℝ=>timeCLM (x+s • v))=(fun s=>timeCLM x+s*timeCLM v) from funext (time_line x v)]
-  have h := (hasDerivAt_const (0:ℝ) (timeCLM x)).add ((hasDerivAt_id (0:ℝ)).mul_const (timeCLM v))
-  convert h using 1 <;> simp [Pi.add_apply,Pi.mul_apply]
+  have h := ((hasDerivAt_id (0:ℝ)).mul_const (timeCLM v)).const_add (timeCLM x)
+  apply h.congr_deriv
+  norm_num
 
 theorem c_sigma_growth : Function.HasTemperateGrowth cSigma := by
   have ht := timeCLM.hasTemperateGrowth.fun_pow 2
@@ -56841,8 +56856,7 @@ theorem dd_time_growth (v : X) : Function.HasTemperateGrowth (dd v cTime) := by 
 theorem c_sigma_test (f : Test) : mulTest cSigma f=sigmaTest f := by
   ext x
   change mulTest cSigma f x=sigmaTest f x
-  rw [mul_test_eval cSigma c_sigma_growth,sigma_test_eval]
-  all_goals rfl
+  exact (mul_test_eval cSigma c_sigma_growth f x).trans (sigma_test_eval f x).symm
 
 theorem sigma_times_pole : mulDist cSigma sigmaVacuum=unitDist := by
   ext f
@@ -56888,12 +56902,12 @@ theorem quad_ne (e : ℝ) (he : 0<e) (x : X) : quad e x≠0 := by
 
 theorem quad_re (e : ℝ) (x : X) : (quad e x).re= -sigmaPair x+e^2/2 := by
   unfold quad cSigma cTime
-  simp only [Complex.add_re,Complex.add_im,Complex.neg_re,Complex.neg_im,Complex.mul_re,Complex.mul_im,Complex.ofReal_re,Complex.ofReal_im,Complex.I_re,Complex.I_im]
+  simp only [Complex.add_re,Complex.neg_re,Complex.mul_re,Complex.mul_im,Complex.ofReal_re,Complex.ofReal_im,Complex.I_re,Complex.I_im]
   ring
 
 theorem quad_im (e : ℝ) (x : X) : (quad e x).im=e*timeCLM x := by
   unfold quad cSigma cTime
-  simp only [Complex.add_re,Complex.add_im,Complex.neg_re,Complex.neg_im,Complex.mul_re,Complex.mul_im,Complex.ofReal_re,Complex.ofReal_im,Complex.I_re,Complex.I_im]
+  simp only [Complex.add_im,Complex.neg_im,Complex.mul_re,Complex.mul_im,Complex.ofReal_re,Complex.ofReal_im,Complex.I_re,Complex.I_im]
   ring
 
 theorem quad_slit (e : ℝ) (he : 0<e) (x : X) : quad e x∈Complex.slitPlane := by
@@ -57111,17 +57125,18 @@ theorem gradient_reg_line (e : ℝ) (he : 0<e) (x u v : X) : HasLineDerivAt ℝ 
   change HasDerivAt (fun s : ℝ=>gReg e v (x+s • u)) _ 0
   have h₁ : HasDerivAt (fun s : ℝ=>pReg e (x+s • u)) (-(pReg e x)^2*shiftedBil e u x) 0 := pole_reg_line e he x u
   have h₂ : HasDerivAt (fun s : ℝ=>shiftedBil e v (x+s • u)) (bil u v:ℂ) 0 := shifted_bil_line e x u v
-  convert h₁.mul h₂ using 1
-  all_goals try simp only [zero_smul,add_zero,gReg]
-  all_goals ring
+  apply (h₁.mul h₂).congr_deriv
+  simp only [zero_smul,add_zero]
+  ring
 
 theorem bounded_product_integrable (g : X→ℂ) (hg : Continuous g) (C : ℝ) (hC : ∀ x,‖g x‖≤C) (f : Test) :
     Integrable (fun x=>g x*f x) := by
   apply ((f.integrable (μ:=volume)).norm.const_mul C).mono'
   · exact (hg.mul f.continuous).aestronglyMeasurable
   · exact Eventually.of_forall (fun x=>by
+      change ‖g x*f x‖ ≤ C*‖f x‖
       rw [norm_mul]
-      exact (mul_le_mul_of_nonneg_right (hC x) (norm_nonneg _)).trans (show C*‖f x‖≤norm (C*‖f x‖) by rw [Real.norm_eq_abs]; exact le_abs_self _))
+      exact mul_le_mul_of_nonneg_right (hC x) (norm_nonneg _))
 
 theorem pole_reg_integrable (e : ℝ) (he : 0<e) (f : Test) : Integrable (fun x=>pReg e x*f x) :=
   bounded_product_integrable _ (pole_reg_continuous e he) _ (pole_reg_bound e he) f
@@ -57145,8 +57160,9 @@ theorem log_reg_integrable (e : ℝ) (he : 0<e) (hs : e≤1) (f : Test) : Integr
   apply (log_majorant_product_integrable f).mono'
   · exact ((log_reg_full_continuous e he).mul f.continuous).aestronglyMeasurable
   · filter_upwards [sigma_zero_ae] with x hx
+    change ‖lReg e x*f x‖ ≤ logMajorant x*‖f x‖
     rw [norm_mul,log_reg_exact e he]
-    exact (mul_le_mul_of_nonneg_right (complex_log_reg_bound e he hs x hx) (norm_nonneg _)).trans (show logMajorant x*‖f x‖≤norm (logMajorant x*‖f x‖) by rw [Real.norm_eq_abs]; exact le_abs_self _)
+    exact mul_le_mul_of_nonneg_right (complex_log_reg_bound e he hs x hx) (norm_nonneg _)
 
 theorem log_reg_ibp (e : ℝ) (he : 0<e) (hs : e≤1) (v : X) (f : Test) :
     (∫ x : X,gReg e v x*f x)= -(∫ x : X,lReg e x*dt v f x) := by
@@ -57186,11 +57202,17 @@ theorem pole_reg_multiplier_boundary (K : X→ℂ) (hK : Function.HasTemperateGr
 theorem gradient_reg_split (e : ℝ) (he : 0<e) (v : X) (f : Test) :
     (∫ x : X,gReg e v x*f x)=(∫ x : X,pReg e x*(cBil v x*f x))-
       (Complex.I*(e:ℂ)*(timeCLM v:ℂ))*(∫ x : X,pReg e x*f x) := by
-  rw [← integral_const_mul,← integral_sub]
-  · apply integral_congr_ae
-    exact Eventually.of_forall (fun x=>by unfold gReg shiftedBil; ring)
-  · simpa only [pow_one] using pole_reg_multiplier_integrable e he 1 _ (c_bil_growth v) f
-  · exact (pole_reg_integrable e he f).const_mul _
+  let c : ℂ := Complex.I*(e:ℂ)*(timeCLM v:ℂ)
+  have h₁ : Integrable (fun x : X=>pReg e x*(cBil v x*f x)) := by
+    simpa only [pow_one] using pole_reg_multiplier_integrable e he 1 _ (c_bil_growth v) f
+  have h₂ : Integrable (fun x : X=>c*(pReg e x*f x)) := (pole_reg_integrable e he f).const_mul c
+  change (∫ x : X,gReg e v x*f x)=(∫ x : X,pReg e x*(cBil v x*f x))-c*(∫ x : X,pReg e x*f x)
+  calc
+    _ = ∫ x : X,pReg e x*(cBil v x*f x)-c*(pReg e x*f x) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun x=>by unfold gReg shiftedBil c; ring)
+    _ = (∫ x : X,pReg e x*(cBil v x*f x))-(∫ x : X,c*(pReg e x*f x)) := integral_sub h₁ h₂
+    _ = _ := by rw [integral_const_mul]
 
 theorem gradient_reg_boundary (v : X) (f : Test) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
     Tendsto (fun n=>∫ x : X,gReg (e n) v x*f x) atTop (𝓝 (mulDist (cBil v) sigmaVacuum f)) := by
@@ -57199,7 +57221,7 @@ theorem gradient_reg_boundary (v : X) (f : Test) (e : ℕ→ℝ) (hp : ∀ n,0<e
   have h₃ : Tendsto (fun n=>Complex.I*(e n:ℂ)*(timeCLM v:ℂ)) atTop (𝓝 0) := by
     have hc : Tendsto (fun n=>(e n:ℂ)) atTop (𝓝 (0:ℂ)) := by
       have h0 : ContinuousAt (fun t : ℝ=>(t:ℂ)) 0 := Complex.continuous_ofReal.continuousAt
-      simpa using h0.tendsto.comp he
+      simpa only [Function.comp_def,Complex.ofReal_zero] using h0.tendsto.comp he
     simpa only [mul_zero,zero_mul] using (hc.const_mul Complex.I).mul_const (timeCLM v:ℂ)
   have H:=h₁.sub (h₃.mul h₂)
   rw [zero_mul,sub_zero] at H
@@ -57211,7 +57233,7 @@ theorem global_log_gradient (v : X) : dD v causalLogDistribution=mulDist (cBil v
   ext f
   let e : ℕ→ℝ := fun n=>((n:ℝ)+1)⁻¹
   have hp : ∀ n,0<e n := fun n=>by dsimp [e]; positivity
-  have hs : ∀ n,e n≤1 := fun n=>by dsimp [e]; exact inv_le_one_of_one_le₀ (by linarith [Nat.cast_nonneg (R:=ℝ) n])
+  have hs : ∀ n,e n≤1 := fun n=>by dsimp [e]; exact inv_le_one_of_one_le₀ (by linarith [(show (0:ℝ) ≤ (n:ℝ) by positivity)])
   have he : Tendsto e atTop (𝓝 0) := ax85c_regulator_sequence
   have H:= (log_reg_boundary (dt v f) e hp hs he).neg
   rw [← dD_eval] at H
@@ -57224,21 +57246,19 @@ theorem global_log_hessian (u v : X) : dD u (dD v causalLogDistribution)=
   rw [global_log_gradient v,dD_product u _ (c_bil_growth v) (dd_bil_growth u v),dd_bil,mul_dist_const]
 
 theorem sigma_times_log_gradient (v : X) : mulDist cSigma (dD v causalLogDistribution)=regDist (cBil v) := by
+  unfold regDist
   rw [global_log_gradient,mul_dist_comm cSigma _ c_sigma_growth (c_bil_growth v),sigma_times_pole]
-  all_goals rfl
 
 theorem sigma_times_log_hessian (u v : X) : mulDist cSigma (dD u (dD v causalLogDistribution))=
     (bil u v:ℂ) • unitDist-mulDist (fun x=>cBil v x*cBil u x) sigmaVacuum := by
   rw [global_log_hessian,mul_dist_linear_add,mul_dist_linear_smul,sigma_times_pole,
     mul_dist_comm cSigma _ c_sigma_growth (c_bil_growth v),sigma_times_pole_derivative]
-  have h := mul_dist_linear_smul (cBil v) (-1:ℂ) (mulDist (cBil u) sigmaVacuum)
-  -- Move the negative sign through the multiplier.
   have hn : mulDist (cBil v) (-mulDist (cBil u) sigmaVacuum)= -mulDist (cBil v) (mulDist (cBil u) sigmaVacuum) := by
-    calc
-      _ = mulDist (cBil v) ((-1:ℂ) • mulDist (cBil u) sigmaVacuum) := by rw [neg_one_smul]
-      _ = (-1:ℂ) • mulDist (cBil v) (mulDist (cBil u) sigmaVacuum) := h
-      _ = _ := by rw [neg_one_smul]
-  rw [hn,← mul_dist_mul _ _ (c_bil_growth v) (c_bil_growth u),sub_eq_add_neg]
+    simpa only [zero_sub,mul_dist_linear_zero] using
+      mul_dist_linear_sub (cBil v) (0:Dist) (mulDist (cBil u) sigmaVacuum)
+  calc
+    _ = (bil u v:ℂ) • unitDist + -mulDist (cBil v) (mulDist (cBil u) sigmaVacuum) := by rw [hn]
+    _ = _ := by rw [← mul_dist_mul _ _ (c_bil_growth v) (c_bil_growth u),sub_eq_add_neg]
 
 end FHTN32C
 
@@ -57465,7 +57485,11 @@ theorem wave_log_reg_integral (e : ℝ) (he : 0<e) (f : Test) :
   calc
     _ = ∫ x : X,(((hReg e timeDir timeDir x*f x-hReg e (spaceDir 0) (spaceDir 0) x*f x)-hReg e (spaceDir 1) (spaceDir 1) x*f x)-hReg e (spaceDir 2) (spaceDir 2) x*f x) := by
       symm
-      exact (integral_sub ((a.sub b).sub c) d).trans (by rw [integral_sub (a.sub b) c,integral_sub a b])
+      have hab := integral_sub a b
+      have habc := integral_sub (a.sub b) c
+      have habcd := integral_sub ((a.sub b).sub c) d
+      exact habcd.trans (congrArg (fun z : ℂ => z - (∫ x : X,hReg e (spaceDir 2) (spaceDir 2) x*f x))
+        (habc.trans (congrArg (fun z : ℂ => z - (∫ x : X,hReg e (spaceDir 1) (spaceDir 1) x*f x)) hab)))
     _ = ∫ x : X,(2:ℂ)*(pReg e x*f x) := by
       apply integral_congr_ae
       exact Eventually.of_forall (fun x=>by linear_combination (f x)*contracted_h_reg e he x)
@@ -57481,7 +57505,11 @@ theorem wave_pole_reg_integral (e : ℝ) (he : 0<e) (f : Test) :
   calc
     _ = ∫ x : X,(((pDDReg e timeDir timeDir x*f x-pDDReg e (spaceDir 0) (spaceDir 0) x*f x)-pDDReg e (spaceDir 1) (spaceDir 1) x*f x)-pDDReg e (spaceDir 2) (spaceDir 2) x*f x) := by
       symm
-      exact (integral_sub ((a.sub b).sub c) d).trans (by rw [integral_sub (a.sub b) c,integral_sub a b])
+      have hab := integral_sub a b
+      have habc := integral_sub (a.sub b) c
+      have habcd := integral_sub ((a.sub b).sub c) d
+      exact habcd.trans (congrArg (fun z : ℂ => z - (∫ x : X,pDDReg e (spaceDir 2) (spaceDir 2) x*f x))
+        (habc.trans (congrArg (fun z : ℂ => z - (∫ x : X,pDDReg e (spaceDir 1) (spaceDir 1) x*f x)) hab)))
     _ = ∫ _x : X,(0:ℂ) := by
       apply integral_congr_ae
       exact Eventually.of_forall (fun x=>by linear_combination (f x)*contracted_pDD_reg e he x)
@@ -57516,10 +57544,12 @@ theorem wave_log_times_sigma : mulDist cSigma (wave causalLogDistribution)=(2:�
   rw [wave_log_global,mul_dist_linear_smul,sigma_times_pole]
 
 theorem wave_log_shift (c : ℂ) : wave (causalLogDistribution+c • unitDist)=(2:ℂ) • sigmaVacuum := by
-  simp only [wave_add,wave_smul,wave_unit,smul_zero,add_zero,wave_log_global]
+  rw [wave_add,wave_smul,wave_unit,wave_log_global]
+  simp
 
 theorem wave_pole_shift (c : ℂ) : wave (sigmaVacuum+c • unitDist)=0 := by
-  simp only [wave_add,wave_smul,wave_unit,smul_zero,add_zero,wave_pole_global]
+  rw [wave_add,wave_smul,wave_unit,wave_pole_global]
+  simp
 
 end FHTN32D
 
@@ -57717,7 +57747,9 @@ theorem scale_log_composition (a b : ℝ) (ha : a≠0) (hb : b≠0) : scaleLog (
   module
 
 theorem scale_log_gradient (a : ℝ) (v : X) : dD v (scaleLog a)=mulDist (cBil v) sigmaVacuum := by
-  simp only [scaleLog,dD_add,dD_smul,dD_unit,smul_zero,add_zero,global_log_gradient]
+  unfold scaleLog
+  rw [dD_add,dD_smul,dD_unit,global_log_gradient]
+  simp
 
 theorem scale_log_wave (a : ℝ) : wave (scaleLog a)=(2:ℂ) • sigmaVacuum := wave_log_shift _
 
