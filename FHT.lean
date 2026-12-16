@@ -49332,7 +49332,7 @@ end FHTN28F
 #print axioms FHTN28F.transverse_principal_value
 
 
--- FHT-CACHE-BOUNDARY: active research follows
+-- Previous N28 cache boundary (retired after green N29.2).
 noncomputable section
 set_option maxHeartbeats 12000000
 set_option Elab.async false
@@ -50563,3 +50563,3809 @@ end FHTN29H
 #print axioms FHTN29H.log_jet_8_1_cone
 #print axioms FHTN29H.log_jet_8_2_cone
 #print axioms FHTN29H.log_jet_8_3_cone
+
+
+-- FHT-CACHE-BOUNDARY: active research follows
+noncomputable section
+set_option maxHeartbeats 12000000
+set_option Elab.async false
+set_option maxErrors 10000
+set_option maxRecDepth 4096
+set_option synthInstance.maxHeartbeats 600000
+set_option linter.unusedVariables false
+set_option linter.unnecessarySeqFocus false
+
+/-! N30: global scalar distributional pole, normalized FHT matrix pole,
+    Fourier shell matching and regulated free weak limits. N30A transfers
+    the self-contained QAR EBPDistributionA7 block through AX87's
+    denominator identity (from the supplied QAR source). No SAP import.
+    N30B-E construct the FHT-specific connections. The variable-mass
+    logarithmic distribution and exact full reference matching remain open. -/
+
+namespace FHTN30A
+open Filter Topology MeasureTheory Set Metric
+open scoped BigOperators SchwartzMap InnerProductSpace ENNReal Pointwise FourierTransform Topology NNReal MeasureTheory Polynomial LinearPMap Asymptotics
+set_option maxHeartbeats 16000000
+set_option synthInstance.maxHeartbeats 4000000
+set_option maxRecDepth 32768
+
+abbrev avSpatial := EuclideanSpace ℝ (Fin 3)
+
+abbrev avSpaceTime := WithLp 2 (ℝ × avSpatial)
+
+noncomputable def avEnergy (m : ℝ) (p : avSpatial) : ℝ := Real.sqrt (‖p‖^2+m^2)
+
+noncomputable def avShellPoint (m : ℝ) (p : avSpatial) : avSpaceTime :=
+  WithLp.toLp 2 (avEnergy m p,p)
+
+noncomputable def avMassSymbol (m : ℝ) (q : avSpaceTime) : ℝ :=
+  q.ofLp.1^2-‖q.ofLp.2‖^2-m^2
+
+noncomputable def avShellWeight (m : ℝ) (p : avSpatial) : ℝ :=
+  1/(4*Real.pi*avEnergy m p)
+
+noncomputable def avPhysicalShell (m : ℝ) : Measure avSpaceTime :=
+  Measure.map (avShellPoint m) (volume.withDensity (fun p => ENNReal.ofReal (avShellWeight m p)))
+
+noncomputable def avShellMeasure (m : ℝ) (ν : Measure avSpatial) : Measure avSpaceTime :=
+  Measure.map (avShellPoint m) ν
+
+theorem av_energy_square (m : ℝ) (p : avSpatial) : avEnergy m p^2=‖p‖^2+m^2 :=
+  Real.sq_sqrt (by positivity)
+
+theorem av_energy_nonnegative (m : ℝ) (p : avSpatial) : 0≤avEnergy m p := Real.sqrt_nonneg _
+
+theorem av_massless_energy (p : avSpatial) : avEnergy 0 p=‖p‖ := by
+  simp [avEnergy]
+
+theorem av_shell_weight_nonnegative (m : ℝ) (p : avSpatial) : 0≤avShellWeight m p := by
+  unfold avShellWeight
+  exact div_nonneg zero_le_one (mul_nonneg (mul_nonneg (by norm_num) Real.pi_pos.le) (av_energy_nonnegative m p))
+
+theorem av_shell_point_mass (m : ℝ) (p : avSpatial) : avMassSymbol m (avShellPoint m p)=0 := by
+  change avEnergy m p^2-‖p‖^2-m^2=0
+  rw [av_energy_square]
+  ring
+
+theorem av_shell_point_future (m : ℝ) (p : avSpatial) : 0≤(avShellPoint m p).ofLp.1 :=
+  av_energy_nonnegative m p
+
+theorem av_energy_continuous (m : ℝ) : Continuous (avEnergy m) :=
+  Real.continuous_sqrt.comp ((continuous_norm.pow 2).add continuous_const)
+
+theorem av_shell_point_continuous (m : ℝ) : Continuous (avShellPoint m) := by
+  change Continuous (fun p : avSpatial => (WithLp.prodContinuousLinearEquiv 2 ℝ ℝ avSpatial).symm (avEnergy m p,p))
+  exact (WithLp.prodContinuousLinearEquiv 2 ℝ ℝ avSpatial).symm.continuous.comp
+    ((av_energy_continuous m).prodMk continuous_id)
+
+theorem av_mass_symbol_continuous (m : ℝ) : Continuous (avMassSymbol m) := by
+  let e := WithLp.prodContinuousLinearEquiv 2 ℝ ℝ avSpatial
+  change Continuous (fun q : avSpaceTime => (e q).1^2-‖(e q).2‖^2-m^2)
+  exact (((continuous_fst.comp e.continuous).pow 2).sub
+    (((continuous_snd.comp e.continuous).norm).pow 2)).sub continuous_const
+
+theorem av_shell_ae_mass (m : ℝ) (ν : Measure avSpatial) :
+    ∀ᵐ q ∂(avShellMeasure m ν), avMassSymbol m q=0 := by
+  unfold avShellMeasure
+  rw [ae_map_iff (av_shell_point_continuous m).measurable.aemeasurable
+    (isClosed_eq (av_mass_symbol_continuous m) continuous_const).measurableSet]
+  exact Filter.Eventually.of_forall (av_shell_point_mass m)
+
+theorem av_shell_ae_future (m : ℝ) (ν : Measure avSpatial) :
+    ∀ᵐ q ∂(avShellMeasure m ν), 0≤q.ofLp.1 := by
+  unfold avShellMeasure
+  have hc : Continuous (fun q : avSpaceTime => q.ofLp.1) :=
+    continuous_fst.comp (WithLp.prodContinuousLinearEquiv 2 ℝ ℝ avSpatial).continuous
+  rw [ae_map_iff (av_shell_point_continuous m).measurable.aemeasurable
+    (isClosed_le continuous_const hc).measurableSet]
+  exact Filter.Eventually.of_forall (av_shell_point_future m)
+
+theorem av_physical_shell_mass (m : ℝ) : ∀ᵐ q ∂(avPhysicalShell m), avMassSymbol m q=0 :=
+  av_shell_ae_mass m _
+
+theorem av_physical_shell_future (m : ℝ) : ∀ᵐ q ∂(avPhysicalShell m), 0≤q.ofLp.1 :=
+  av_shell_ae_future m _
+
+theorem av_measure_multiplier_zero {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [MeasurableSpace E] [BorelSpace E] [SecondCountableTopology E]
+    (μ : Measure E) [μ.HasTemperateGrowth] (g : E → ℂ)
+    (hg : Function.HasTemperateGrowth g) (hz : ∀ᵐ x ∂μ, g x=0) :
+    TemperedDistribution.smulLeftCLM ℂ g (μ.toTemperedDistribution)=0 := by
+  ext f
+  rw [TemperedDistribution.smulLeftCLM_apply_apply]
+  have he := Measure.toTemperedDistribution_apply μ (SchwartzMap.smulLeftCLM ℂ g f)
+  change μ.toTemperedDistribution (SchwartzMap.smulLeftCLM ℂ g f) = 0
+  rw [he]
+  have h : (fun x => (SchwartzMap.smulLeftCLM ℂ g f) x) =ᵐ[μ] (fun _ => (0:ℂ)) := by
+    filter_upwards [hz] with x hx
+    rw [SchwartzMap.smulLeftCLM_apply_apply hg,hx,zero_smul]
+  rw [integral_congr_ae h,MeasureTheory.integral_zero]
+
+theorem av_distribution_multiplier_inverse {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (g h : E → ℂ) (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h)
+    (hinv : ∀ x, g x*h x=1) (W : TemperedDistribution E ℂ) :
+    TemperedDistribution.smulLeftCLM ℂ h (TemperedDistribution.smulLeftCLM ℂ g W)=W := by
+  rw [TemperedDistribution.smulLeftCLM_smulLeftCLM_apply hg hh]
+  have he : g*h=(fun _ : E => (1:ℂ)) := funext hinv
+  rw [he,TemperedDistribution.smulLeftCLM_const,one_smul]
+
+noncomputable def avDecay {E : Type*} [NormedAddCommGroup E] (n : ℕ) (x : E) : ℝ :=
+  ((1+‖x‖)^n)⁻¹
+
+theorem av_decay_eq_rpow {E : Type*} [NormedAddCommGroup E] (n : ℕ) (x : E) :
+    avDecay n x=(1+‖x‖)^(-(n:ℝ)) := by
+  rw [Real.rpow_neg (by positivity : 0≤1+‖x‖),Real.rpow_natCast]
+  rfl
+
+theorem av_decay_positive {E : Type*} [NormedAddCommGroup E] (n : ℕ) (x : E) :
+    0<avDecay n x := by unfold avDecay; positivity
+
+theorem av_decay_le_one {E : Type*} [NormedAddCommGroup E] (n : ℕ) (x : E) :
+    avDecay n x≤1 := by
+  unfold avDecay
+  have h : 1≤(1+‖x‖)^n := one_le_pow₀ (by linarith [norm_nonneg x] : 1≤1+‖x‖)
+  exact inv_le_one_of_one_le₀ h
+
+theorem av_decay_continuous {E : Type*} [NormedAddCommGroup E] (n : ℕ) :
+    Continuous (avDecay (E:=E) n) := by
+  unfold avDecay
+  exact ((continuous_const.add continuous_norm).pow n).inv₀ (fun x =>
+    ne_of_gt (pow_pos (by linarith [norm_nonneg x] : 0 < 1+‖x‖) n))
+
+theorem av_decay_norm_comparison {E F : Type*} [NormedAddCommGroup E] [NormedAddCommGroup F]
+    (n : ℕ) (x : E) (y : F) (h : ‖x‖≤‖y‖) : avDecay n y≤avDecay n x := by
+  unfold avDecay
+  have h' : (1+‖x‖)^n≤(1+‖y‖)^n := pow_le_pow_left₀ (by positivity) (by linarith) _
+  exact inv_le_inv₀ (by positivity) (by positivity) |>.2 h'
+
+theorem av_energy_ge_abs_mass (m : ℝ) (p : avSpatial) : |m|≤avEnergy m p := by
+  have h := av_energy_square m p
+  have h₁ := av_energy_nonnegative m p
+  have h₂ : |m|^2=m^2 := sq_abs m
+  by_contra! hlt
+  have hp := mul_pos (sub_pos.mpr hlt) (add_pos_of_pos_of_nonneg (lt_of_le_of_lt h₁ hlt) h₁)
+  nlinarith only [h,h₂,hp,sq_nonneg ‖p‖]
+
+theorem av_shell_norm_ge_spatial (m : ℝ) (p : avSpatial) : ‖p‖≤‖avShellPoint m p‖ :=
+  WithLp.norm_snd_le ℝ (avShellPoint m p)
+
+theorem av_shell_weight_measurable (m : ℝ) : Measurable (avShellWeight m) := by
+  unfold avShellWeight
+  exact measurable_const.div (measurable_const.mul (av_energy_continuous m).measurable)
+
+theorem av_massless_weight_eq (p : avSpatial) :
+    avShellWeight 0 p=(4*Real.pi)⁻¹*‖p‖⁻¹ := by
+  rw [avShellWeight,av_massless_energy,one_div,mul_inv_rev]
+  ring
+
+theorem av_massive_weight_bound (m : ℝ) (hm : m≠0) (p : avSpatial) :
+    avShellWeight m p≤(4*Real.pi*|m|)⁻¹ := by
+  have hp : 0<4*Real.pi*|m| := by positivity
+  have hq : 4*Real.pi*|m|≤4*Real.pi*avEnergy m p :=
+    mul_le_mul_of_nonneg_left (av_energy_ge_abs_mass m p) (by positivity)
+  unfold avShellWeight
+  rw [one_div]
+  exact (inv_le_inv₀ (by linarith : 0<4*Real.pi*avEnergy m p) hp).2 hq
+
+theorem av_massless_weight_ball (R : ℝ) :
+    IntegrableOn (avShellWeight 0) (Metric.ball (0:avSpatial) R) volume := by
+  have hd : 1≤Module.finrank ℝ avSpatial := by simp [avSpatial]
+  have hdim : (1:ℝ)<(Module.finrank ℝ avSpatial:ℝ) := by norm_num [avSpatial]
+  apply integrableOn_ball_of_norm_le_rpow (μ:=volume) (C:=(4*Real.pi)⁻¹) hd hdim
+  · apply Filter.Eventually.of_forall
+    intro p
+    rw [Real.norm_eq_abs,abs_of_nonneg (av_shell_weight_nonnegative 0 p),av_massless_weight_eq,Real.rpow_neg_one]
+  · exact (av_shell_weight_measurable 0).aestronglyMeasurable
+
+theorem av_volume_decay_integrable :
+    ∃ n : ℕ, Integrable (avDecay (E:=avSpatial) n) volume := by
+  let μ : Measure avSpatial := volume
+  refine ⟨μ.integrablePower,?_⟩
+  have h := μ.integrable_pow_neg_integrablePower
+  have he : avDecay (E:=avSpatial) μ.integrablePower =
+      (fun p : avSpatial => (1+‖p‖)^(-(μ.integrablePower:ℝ))) :=
+    funext (av_decay_eq_rpow _)
+  rw [he]
+  exact h
+
+noncomputable def avWeightedShell (n : ℕ) (m : ℝ) (p : avSpatial) : ℝ :=
+  avDecay n (avShellPoint m p)*avShellWeight m p
+
+theorem av_weighted_shell_measurable (n : ℕ) (m : ℝ) : Measurable (avWeightedShell n m) :=
+  ((av_decay_continuous n).measurable.comp (av_shell_point_continuous m).measurable).mul
+    (av_shell_weight_measurable m)
+
+theorem av_weighted_shell_nonnegative (n : ℕ) (m : ℝ) (p : avSpatial) :
+    0≤avWeightedShell n m p := mul_nonneg (av_decay_positive n _).le (av_shell_weight_nonnegative m p)
+
+theorem av_massless_weighted_integrable (n : ℕ)
+    (hn : Integrable (avDecay (E:=avSpatial) n) volume) :
+    Integrable (avWeightedShell n 0) volume := by
+  let s : Set avSpatial := Metric.ball 0 1
+  have hs : MeasurableSet s := Metric.isOpen_ball.measurableSet
+  have hi : IntegrableOn (avWeightedShell n 0) s volume := by
+    apply (av_massless_weight_ball 1).mono'
+    · exact (av_weighted_shell_measurable n 0).aestronglyMeasurable
+    · apply Filter.Eventually.of_forall
+      intro p
+      rw [Real.norm_eq_abs,abs_of_nonneg (av_weighted_shell_nonnegative n 0 p)]
+      unfold avWeightedShell
+      calc
+        avDecay n (avShellPoint 0 p)*avShellWeight 0 p≤1*avShellWeight 0 p :=
+          mul_le_mul_of_nonneg_right (av_decay_le_one n _) (av_shell_weight_nonnegative 0 p)
+        _=avShellWeight 0 p := one_mul _
+  have ho : IntegrableOn (avWeightedShell n 0) sᶜ volume := by
+    have hbound : IntegrableOn (fun p : avSpatial => (4*Real.pi)⁻¹*avDecay n p) sᶜ volume :=
+      (hn.const_mul _).integrableOn
+    apply hbound.mono'
+    · exact (av_weighted_shell_measurable n 0).aestronglyMeasurable
+    · filter_upwards [ae_restrict_mem hs.compl] with p hp
+      have hp' : 1≤‖p‖ := by
+        change p∉Metric.ball (0:avSpatial) 1 at hp
+        simpa only [Metric.mem_ball,dist_zero_right,not_lt] using hp
+      have hInv : ‖p‖⁻¹≤1 := inv_le_one_of_one_le₀ hp'
+      have hw : avShellWeight 0 p≤(4*Real.pi)⁻¹ := by
+        rw [av_massless_weight_eq]
+        calc
+          _ ≤ (4*Real.pi)⁻¹*1 := mul_le_mul_of_nonneg_left hInv (by positivity)
+          _ = _ := mul_one _
+      rw [Real.norm_eq_abs,abs_of_nonneg (av_weighted_shell_nonnegative n 0 p)]
+      unfold avWeightedShell
+      calc
+        avDecay n (avShellPoint 0 p)*avShellWeight 0 p≤avDecay n p*((4*Real.pi)⁻¹) :=
+          mul_le_mul (av_decay_norm_comparison n p _ (av_shell_norm_ge_spatial 0 p)) hw
+            (av_shell_weight_nonnegative 0 p) (av_decay_positive n p).le
+        _=(4*Real.pi)⁻¹*avDecay n p := mul_comm _ _
+  have h := hi.union ho
+  rw [Set.union_compl_self,integrableOn_univ] at h
+  exact h
+
+theorem av_massive_weighted_integrable (n : ℕ) (m : ℝ) (hm : m≠0)
+    (hn : Integrable (avDecay (E:=avSpatial) n) volume) : Integrable (avWeightedShell n m) volume := by
+  apply (hn.const_mul ((4*Real.pi*|m|)⁻¹)).mono'
+  · exact (av_weighted_shell_measurable n m).aestronglyMeasurable
+  · apply Filter.Eventually.of_forall
+    intro p
+    rw [Real.norm_eq_abs,abs_of_nonneg (av_weighted_shell_nonnegative n m p)]
+    unfold avWeightedShell
+    calc
+      avDecay n (avShellPoint m p)*avShellWeight m p≤avDecay n p*((4*Real.pi*|m|)⁻¹) :=
+        mul_le_mul (av_decay_norm_comparison n p _ (av_shell_norm_ge_spatial m p))
+          (av_massive_weight_bound m hm p) (av_shell_weight_nonnegative m p) (av_decay_positive n p).le
+      _=(4*Real.pi*|m|)⁻¹*avDecay n p := mul_comm _ _
+
+theorem av_physical_shell_temperate (m : ℝ) : (avPhysicalShell m).HasTemperateGrowth := by
+  obtain ⟨n,hn⟩ := av_volume_decay_integrable
+  have hw : Integrable (avWeightedShell n m) volume := by
+    by_cases hm : m=0
+    · subst m
+      exact av_massless_weighted_integrable n hn
+    · exact av_massive_weighted_integrable n m hm hn
+  constructor
+  refine ⟨n,?_⟩
+  have hdecay : Integrable (avDecay (E:=avSpaceTime) n) (avPhysicalShell m) := by
+    unfold avPhysicalShell
+    rw [integrable_map_measure (av_decay_continuous n).aestronglyMeasurable
+      (av_shell_point_continuous m).measurable.aemeasurable]
+    rw [integrable_withDensity_iff ((av_shell_weight_measurable m).ennreal_ofReal)
+      (Filter.Eventually.of_forall (fun _ => ENNReal.ofReal_lt_top))]
+    convert hw using 1 ; (funext p; simp [avWeightedShell, ENNReal.toReal_ofReal (av_shell_weight_nonnegative m p), mul_comm])
+  have he : avDecay (E:=avSpaceTime) n =
+      (fun q : avSpaceTime => (1+‖q‖)^(-(n:ℝ))) := funext (av_decay_eq_rpow n)
+  rw [he] at hdecay
+  exact hdecay
+
+theorem av_mass_symbol_temperate (m : ℝ) : Function.HasTemperateGrowth (fun q : avSpaceTime => (avMassSymbol m q:ℂ)) := by
+  let e := WithLp.prodContinuousLinearEquiv 2 ℝ ℝ avSpatial
+  let f : avSpaceTime →L[ℝ] ℝ := (ContinuousLinearMap.fst ℝ ℝ avSpatial).comp e.toContinuousLinearMap
+  let g : avSpaceTime →L[ℝ] avSpatial := (ContinuousLinearMap.snd ℝ ℝ avSpatial).comp e.toContinuousLinearMap
+  have hf : Function.HasTemperateGrowth (fun q : avSpaceTime => (f q)^2) := f.hasTemperateGrowth.fun_pow 2
+  have hg : Function.HasTemperateGrowth (fun q : avSpaceTime => ‖g q‖^2) :=
+    (Function.hasTemperateGrowth_norm_sq avSpatial).comp g.hasTemperateGrowth
+  have h := (hf.fun_sub hg).fun_sub (Function.HasTemperateGrowth.const (m^2))
+  exact Complex.hasTemperateGrowth_ofReal.comp h
+
+abbrev avPairSpace := WithLp 2 (avSpaceTime × avSpaceTime)
+
+noncomputable def avPairFirst : avPairSpace →L[ℝ] avSpaceTime :=
+  (ContinuousLinearMap.fst ℝ avSpaceTime avSpaceTime).comp
+    (WithLp.prodContinuousLinearEquiv 2 ℝ avSpaceTime avSpaceTime).toContinuousLinearMap
+
+noncomputable def avPairSecond : avPairSpace →L[ℝ] avSpaceTime :=
+  (ContinuousLinearMap.snd ℝ avSpaceTime avSpaceTime).comp
+    (WithLp.prodContinuousLinearEquiv 2 ℝ avSpaceTime avSpaceTime).toContinuousLinearMap
+
+noncomputable def avPairEmbed (q : avSpaceTime) : avPairSpace := WithLp.toLp 2 (q,-q)
+
+theorem av_pair_first (q : avSpaceTime) : avPairFirst (avPairEmbed q)=q := rfl
+
+theorem av_pair_second (q : avSpaceTime) : avPairSecond (avPairEmbed q)=-q := rfl
+
+theorem av_pair_embed_continuous : Continuous avPairEmbed := by
+  change Continuous (fun q : avSpaceTime =>
+    (WithLp.prodContinuousLinearEquiv 2 ℝ avSpaceTime avSpaceTime).symm (q,-q))
+  exact (WithLp.prodContinuousLinearEquiv 2 ℝ avSpaceTime avSpaceTime).symm.continuous.comp
+    (continuous_id.prodMk continuous_id.neg)
+
+theorem av_pair_norm_ge (q : avSpaceTime) : ‖q‖≤‖avPairEmbed q‖ := by
+  exact WithLp.norm_fst_le avSpaceTime (avPairEmbed q)
+
+noncomputable def avPairShell (m : ℝ) : Measure avPairSpace :=
+  Measure.map avPairEmbed (avPhysicalShell m)
+
+theorem av_pair_shell_temperate (m : ℝ) : (avPairShell m).HasTemperateGrowth := by
+  let μ := avPhysicalShell m
+  let : μ.HasTemperateGrowth := av_physical_shell_temperate m
+  let n := μ.integrablePower
+  have hd : Integrable (avDecay (E:=avSpaceTime) n) μ := by
+    have he : avDecay (E:=avSpaceTime) n =
+        (fun q : avSpaceTime => (1+‖q‖)^(-(n:ℝ))) := funext (av_decay_eq_rpow n)
+    rw [he]
+    exact μ.integrable_pow_neg_integrablePower
+  have hi : Integrable (fun q => avDecay n (avPairEmbed q)) μ := by
+    apply hd.mono'
+    · exact ((av_decay_continuous n).comp av_pair_embed_continuous).aestronglyMeasurable
+    · apply Filter.Eventually.of_forall
+      intro q
+      rw [Real.norm_eq_abs, abs_of_pos (av_decay_positive n _)]
+      exact av_decay_norm_comparison n q (avPairEmbed q) (av_pair_norm_ge q)
+  have hj : Integrable (avDecay (E:=avPairSpace) n) (avPairShell m) := by
+    unfold avPairShell
+    rw [integrable_map_measure (av_decay_continuous n).aestronglyMeasurable
+      av_pair_embed_continuous.measurable.aemeasurable]
+    exact hi
+  constructor
+  refine ⟨n, ?_⟩
+  have he : avDecay (E:=avPairSpace) n =
+      (fun q : avPairSpace => (1+‖q‖)^(-(n:ℝ))) := funext (av_decay_eq_rpow n)
+  rw [he] at hj
+  exact hj
+
+noncomputable def avPairSpectrum (m : ℝ) : TemperedDistribution avPairSpace ℂ := by
+  letI := av_pair_shell_temperate m
+  exact (avPairShell m).toTemperedDistribution
+
+noncomputable def avPairVacuum (m : ℝ) : TemperedDistribution avPairSpace ℂ :=
+  FourierTransform.fourier (avPairSpectrum m)
+
+theorem av_pair_spectrum_eval (m : ℝ) (f : SchwartzMap avPairSpace ℂ) :
+    avPairSpectrum m f=∫ q, f q ∂(avPairShell m) := by
+  let := av_pair_shell_temperate m
+  exact Measure.toTemperedDistribution_apply _ f
+
+theorem av_pair_vacuum_eval (m : ℝ) (f : SchwartzMap avPairSpace ℂ) :
+    avPairVacuum m f=∫ q, FourierTransform.fourier f q ∂(avPairShell m) := by
+  unfold avPairVacuum
+  rw [TemperedDistribution.fourier_apply,av_pair_spectrum_eval]
+
+theorem av_mass_symbol_even (m : ℝ) (q : avSpaceTime) : avMassSymbol m (-q)=avMassSymbol m q := by
+  change (-q.ofLp.1)^2-‖-q.ofLp.2‖^2-m^2=q.ofLp.1^2-‖q.ofLp.2‖^2-m^2
+  rw [norm_neg,neg_sq]
+
+theorem av_pair_first_mass (m : ℝ) :
+    ∀ᵐ q ∂(avPairShell m), avMassSymbol m (avPairFirst q)=0 := by
+  unfold avPairShell
+  have hs : MeasurableSet {q : avPairSpace | avMassSymbol m (avPairFirst q)=0} :=
+    (isClosed_eq ((av_mass_symbol_continuous m).comp avPairFirst.continuous) continuous_const).measurableSet
+  apply (ae_map_iff av_pair_embed_continuous.measurable.aemeasurable hs).2
+  filter_upwards [av_physical_shell_mass m] with q hq
+  exact hq
+
+theorem av_pair_second_mass (m : ℝ) :
+    ∀ᵐ q ∂(avPairShell m), avMassSymbol m (avPairSecond q)=0 := by
+  unfold avPairShell
+  have hs : MeasurableSet {q : avPairSpace | avMassSymbol m (avPairSecond q)=0} :=
+    (isClosed_eq ((av_mass_symbol_continuous m).comp avPairSecond.continuous) continuous_const).measurableSet
+  apply (ae_map_iff av_pair_embed_continuous.measurable.aemeasurable hs).2
+  filter_upwards [av_physical_shell_mass m] with q hq
+  rw [av_pair_second,av_mass_symbol_even]
+  exact hq
+
+theorem av_pair_total_momentum (m : ℝ) :
+    ∀ᵐ q ∂(avPairShell m), avPairFirst q+avPairSecond q=0 := by
+  unfold avPairShell
+  have hs : MeasurableSet {q : avPairSpace | avPairFirst q+avPairSecond q=0} :=
+    (isClosed_eq (avPairFirst.continuous.add avPairSecond.continuous) continuous_const).measurableSet
+  apply (ae_map_iff av_pair_embed_continuous.measurable.aemeasurable hs).2
+  exact Filter.Eventually.of_forall (fun q => by rw [av_pair_first,av_pair_second,add_neg_cancel])
+
+theorem av_pair_first_multiplier (m : ℝ) :
+    TemperedDistribution.smulLeftCLM ℂ (fun q : avPairSpace => (avMassSymbol m (avPairFirst q):ℂ))
+      (avPairSpectrum m)=0 := by
+  let := av_pair_shell_temperate m
+  apply av_measure_multiplier_zero (avPairShell m) _
+    ((av_mass_symbol_temperate m).comp avPairFirst.hasTemperateGrowth)
+  filter_upwards [av_pair_first_mass m] with q hq
+  simp [hq]
+
+theorem av_pair_second_multiplier (m : ℝ) :
+    TemperedDistribution.smulLeftCLM ℂ (fun q : avPairSpace => (avMassSymbol m (avPairSecond q):ℂ))
+      (avPairSpectrum m)=0 := by
+  let := av_pair_shell_temperate m
+  apply av_measure_multiplier_zero (avPairShell m) _
+    ((av_mass_symbol_temperate m).comp avPairSecond.hasTemperateGrowth)
+  filter_upwards [av_pair_second_mass m] with q hq
+  simp [hq]
+
+noncomputable def avPairFieldOp (m : ℝ) (P : avPairSpace →L[ℝ] avSpaceTime)
+    (W : TemperedDistribution avPairSpace ℂ) : TemperedDistribution avPairSpace ℂ :=
+  FourierTransform.fourier (TemperedDistribution.smulLeftCLM ℂ
+    (fun q : avPairSpace => (avMassSymbol m (P q):ℂ)) (FourierTransformInv.fourierInv W))
+
+theorem av_pair_first_field_equation (m : ℝ) :
+    avPairFieldOp m avPairFirst (avPairVacuum m)=0 := by
+  unfold avPairFieldOp avPairVacuum
+  rw [show FourierTransformInv.fourierInv (FourierTransform.fourier (avPairSpectrum m))=avPairSpectrum m by simp,
+    av_pair_first_multiplier]
+  simp
+
+theorem av_pair_second_field_equation (m : ℝ) :
+    avPairFieldOp m avPairSecond (avPairVacuum m)=0 := by
+  unfold avPairFieldOp avPairVacuum
+  rw [show FourierTransformInv.fourierInv (FourierTransform.fourier (avPairSpectrum m))=avPairSpectrum m by simp,
+    av_pair_second_multiplier]
+  simp
+
+noncomputable def avPairWeight (g : avSpaceTime → ℂ) (q : avPairSpace) : ℂ :=
+  g (avPairFirst q)*g (avPairSecond q)
+
+theorem av_pair_weight_temperate (g : avSpaceTime → ℂ) (hg : Function.HasTemperateGrowth g) :
+    Function.HasTemperateGrowth (avPairWeight g) :=
+  (hg.comp avPairFirst.hasTemperateGrowth).fun_mul (hg.comp avPairSecond.hasTemperateGrowth)
+
+theorem av_pair_weight_inverse (g h : avSpaceTime → ℂ) (hi : ∀ q, g q*h q=1)
+    (q : avPairSpace) : avPairWeight g q*avPairWeight h q=1 := by
+  unfold avPairWeight
+  calc
+    g (avPairFirst q)*g (avPairSecond q)*(h (avPairFirst q)*h (avPairSecond q)) =
+      (g (avPairFirst q)*h (avPairFirst q))*(g (avPairSecond q)*h (avPairSecond q)) := by ring
+    _ = 1 := by simp only [hi,one_mul]
+
+noncomputable def avPairConformal (g : avSpaceTime → ℂ) (W : TemperedDistribution avPairSpace ℂ) :
+    TemperedDistribution avPairSpace ℂ := TemperedDistribution.smulLeftCLM ℂ (avPairWeight g) W
+
+theorem av_pair_conformal_eval (g : avSpaceTime → ℂ) (W : TemperedDistribution avPairSpace ℂ)
+    (f : SchwartzMap avPairSpace ℂ) :
+    avPairConformal g W f = W (SchwartzMap.smulLeftCLM ℂ (avPairWeight g) f) := by
+  exact TemperedDistribution.smulLeftCLM_apply_apply _ _ _
+
+theorem av_pair_conformal_reversible (g h : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h)
+    (hi : ∀ q, g q*h q=1) (W : TemperedDistribution avPairSpace ℂ) :
+    avPairConformal h (avPairConformal g W)=W :=
+  av_distribution_multiplier_inverse _ _ (av_pair_weight_temperate g hg)
+    (av_pair_weight_temperate h hh) (av_pair_weight_inverse g h hi) W
+
+theorem av_pair_conformal_injective (g h : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h)
+    (hi : ∀ q, g q*h q=1) : Function.Injective (avPairConformal g) := by
+  intro W V he
+  have h' := congrArg (avPairConformal h) he
+  rw [av_pair_conformal_reversible g h hg hh hi, av_pair_conformal_reversible g h hg hh hi] at h'
+  exact h'
+
+theorem av_decay_split_bound (N M : ℕ) (x y r : ℝ)
+    (hx : 0≤x) (hy : 0≤y) (h : x+y≤r) :
+    ((1+r)^(N+M))⁻¹ ≤ ((1+x)^N)⁻¹ * ((1+y)^M)⁻¹ := by
+  have hr : 0≤r := by linarith
+  have h₁ : (1+x)^N ≤ (1+r)^N := pow_le_pow_left₀ (by linarith) (by linarith) _
+  have h₂ : (1+y)^M ≤ (1+r)^M := pow_le_pow_left₀ (by linarith) (by linarith) _
+  have hh := mul_le_mul h₁ h₂ (by positivity) (by positivity)
+  rw [← pow_add] at hh
+  rw [← mul_inv]
+  exact (inv_le_inv₀ (by positivity) (by positivity)).2 hh
+
+theorem av_scaled_decay (c x : ℝ) (n : ℕ) (hc : 0<c) (hc1 : c≤1) (hx : 0≤x) :
+    ((1+c*x)^n)⁻¹ ≤ (c^n)⁻¹*((1+x)^n)⁻¹ := by
+  have h : c*(1+x) ≤ 1+c*x := by linarith
+  have hp := pow_le_pow_left₀ (mul_nonneg hc.le (by linarith : 0≤1+x)) h n
+  rw [mul_pow] at hp
+  rw [← mul_inv]
+  exact (inv_le_inv₀ (by positivity) (by positivity)).2 hp
+
+theorem av_schwartz_decay_uniform {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f : SchwartzMap E ℂ) (n : ℕ) :
+    ∃ A : ℝ, 0 ≤ A ∧ ∀ x, ‖f x‖ ≤ A * avDecay n x := by
+  let A := (2:ℝ)^n * (Finset.Iic (n,0)).sup (fun m : ℕ × ℕ => SchwartzMap.seminorm ℂ m.1 m.2) f
+  refine ⟨A,by positivity,?_⟩
+  intro x
+  have h : (1+‖x‖)^n * ‖f x‖ ≤ A := by
+    simpa [A] using SchwartzMap.one_add_le_sup_seminorm_apply (𝕜 := ℂ)
+      (m := (n,0)) (k := n) (n := 0) le_rfl le_rfl f x
+  unfold avDecay
+  rw [← div_eq_mul_inv,le_div_iff₀ (by positivity : 0<(1+‖x‖)^n)]
+  simpa [mul_comm] using h
+
+theorem av_translation_decay_bound {E : Type*} [NormedAddCommGroup E] (q p : E) (n : ℕ) :
+    avDecay n (p-q) ≤ (1+‖q‖)^n * avDecay n p := by
+  have h : ‖p‖ ≤ ‖p-q‖+‖q‖ := by
+    calc
+      ‖p‖ = ‖(p-q)+q‖ := by rw [sub_add_cancel]
+      _ ≤ ‖p-q‖+‖q‖ := norm_add_le _ _
+  have hh : 1+‖p‖ ≤ (1+‖q‖)*(1+‖p-q‖) := by
+    nlinarith only [h,mul_nonneg (norm_nonneg q) (norm_nonneg (p-q))]
+  have hp := pow_le_pow_left₀ (by positivity : 0≤1+‖p‖) hh n
+  rw [mul_pow] at hp
+  unfold avDecay
+  rw [← div_eq_mul_inv, inv_eq_one_div, div_le_div_iff₀ (by positivity) (by positivity)]
+  simpa [one_mul] using hp
+
+theorem av_shell_translation_integrable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [MeasurableSpace E] [BorelSpace E] (μ : Measure E) [μ.HasTemperateGrowth]
+    (f : SchwartzMap E ℂ) (q : E) : Integrable (fun p => f (p-q)) μ := by
+  let n := μ.integrablePower
+  have hM : Integrable (avDecay (E:=E) n) μ := by
+    have he : avDecay (E:=E) n = (fun p : E => (1+‖p‖)^(-(n:ℝ))) := funext (av_decay_eq_rpow n)
+    rw [he]
+    exact μ.integrable_pow_neg_integrablePower
+  obtain ⟨A,hA,hf⟩ := av_schwartz_decay_uniform f n
+  apply (hM.const_mul (A*(1+‖q‖)^n)).mono'
+  · exact (f.continuous.comp (continuous_id.sub continuous_const)).aestronglyMeasurable
+  · apply Filter.Eventually.of_forall
+    intro p
+    calc
+      ‖f (p-q)‖ ≤ A*avDecay n (p-q) := hf _
+      _ ≤ A*((1+‖q‖)^n*avDecay n p) := mul_le_mul_of_nonneg_left (av_translation_decay_bound q p n) hA
+      _ = _ := by ring
+
+theorem av_separated_profile_bound {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (q p : E) (c A : ℝ) (N M : ℕ) (hc : 0<c) (hc1 : c≤1) (hA : 0≤A)
+    (hsep : c*(‖q‖+‖p‖)≤‖p-q‖)
+    (f : SchwartzMap E ℂ) (hf : ∀ x, ‖f x‖≤A*avDecay (N+M) x) :
+    ‖f (p-q)‖ ≤ (A*(c^N)⁻¹*(c^M)⁻¹)*avDecay N q*avDecay M p := by
+  have hs := av_decay_split_bound N M (c*‖q‖) (c*‖p‖) ‖p-q‖
+    (mul_nonneg hc.le (norm_nonneg _)) (mul_nonneg hc.le (norm_nonneg _)) (by linarith)
+  have hq := av_scaled_decay c ‖q‖ N hc hc1 (norm_nonneg q)
+  have hp := av_scaled_decay c ‖p‖ M hc hc1 (norm_nonneg p)
+  calc
+    ‖f (p-q)‖ ≤ A*avDecay (N+M) (p-q) := hf _
+    _ ≤ A*(((1+c*‖q‖)^N)⁻¹*((1+c*‖p‖)^M)⁻¹) := mul_le_mul_of_nonneg_left hs hA
+    _ ≤ A*(((c^N)⁻¹*avDecay N q)*((c^M)⁻¹*avDecay M p)) := by
+      exact mul_le_mul_of_nonneg_left (mul_le_mul hq hp (by positivity)
+        (mul_nonneg (by positivity) (av_decay_positive N q).le)) hA
+    _ = _ := by ring
+
+theorem av_separated_convolution_rapid {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    [MeasurableSpace E] [BorelSpace E] (μ : Measure E) [μ.HasTemperateGrowth]
+    (f : SchwartzMap E ℂ) (S : Set E) (c : ℝ) (hc : 0<c) (hc1 : c≤1)
+    (hsep : ∀ q∈S, ∀ᵐ p ∂μ, c*(‖q‖+‖p‖)≤‖p-q‖) (N : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ q∈S, ‖∫ p, f (p-q) ∂μ‖≤C*avDecay N q := by
+  let M := μ.integrablePower
+  have hM : Integrable (avDecay (E:=E) M) μ := by
+    have he : avDecay (E:=E) M = (fun p : E => (1+‖p‖)^(-(M:ℝ))) := funext (av_decay_eq_rpow M)
+    rw [he]
+    exact μ.integrable_pow_neg_integrablePower
+  obtain ⟨A,hA,hf⟩ := av_schwartz_decay_uniform f (N+M)
+  let B := A*(c^N)⁻¹*(c^M)⁻¹
+  have hB : 0≤B := by unfold B; positivity
+  let I := ∫ p, avDecay M p ∂μ
+  have hI : 0≤I := integral_nonneg (fun p => (av_decay_positive M p).le)
+  refine ⟨B*I,mul_nonneg hB hI,?_⟩
+  intro q hq
+  have hi := av_shell_translation_integrable μ f q
+  calc
+    _ ≤ ∫ p, ‖f (p-q)‖ ∂μ := norm_integral_le_integral_norm _
+    _ ≤ ∫ p, (B*avDecay N q)*avDecay M p ∂μ := by
+      apply integral_mono_ae hi.norm (hM.const_mul _)
+      filter_upwards [hsep q hq] with p hp
+      exact av_separated_profile_bound q p c A N M hc hc1 hA hp f hf
+    _ = _ := by rw [integral_const_mul]; change (B*avDecay N q)*I=B*I*avDecay N q; ring
+
+noncomputable def avLocalPhase {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (q x : E) : ℂ := Complex.exp ((↑(2*Real.pi*inner ℝ x q):ℂ)*Complex.I)
+
+theorem av25_cos_growth : Function.HasTemperateGrowth Real.cos := by
+  refine ⟨Real.contDiff_cos, fun n => ⟨0, 1, fun x => ?_⟩⟩
+  simpa [norm_iteratedFDeriv_eq_norm_iteratedDeriv] using Real.abs_iteratedDeriv_cos_le_one n x
+
+theorem av25_sin_growth : Function.HasTemperateGrowth Real.sin := by
+  refine ⟨Real.contDiff_sin, fun n => ⟨0, 1, fun x => ?_⟩⟩
+  simpa [norm_iteratedFDeriv_eq_norm_iteratedDeriv] using Real.abs_iteratedDeriv_sin_le_one n x
+
+theorem av_local_phase_temperate {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (q : E) : Function.HasTemperateGrowth (avLocalPhase q) := by
+  have h : Function.HasTemperateGrowth (fun x : E => 2*Real.pi*inner ℝ x q) := by
+    have he : (fun x : E => inner ℝ x q) = (fun x => (innerSL ℝ q) x) := by
+      funext x
+      rw [innerSL_apply_apply,real_inner_comm x q]
+    have hinner : Function.HasTemperateGrowth (fun x : E => inner ℝ x q) := by
+      rw [he]
+      exact (innerSL ℝ q).hasTemperateGrowth
+    exact (Function.HasTemperateGrowth.const (2*Real.pi)).fun_mul hinner
+  have hc := Complex.hasTemperateGrowth_ofReal.comp (av25_cos_growth.comp h)
+  have hs := Complex.hasTemperateGrowth_ofReal.comp (av25_sin_growth.comp h)
+  have he : avLocalPhase q = (fun x => (Real.cos (2*Real.pi*inner ℝ x q):ℂ)+
+      (Real.sin (2*Real.pi*inner ℝ x q):ℂ)*Complex.I) := by
+    funext x
+    unfold avLocalPhase
+    exact Complex.exp_ofReal_mul_I _
+  rw [he]
+  exact hc.fun_add (hs.fun_mul (Function.HasTemperateGrowth.const Complex.I))
+
+noncomputable def avLocalizedTest {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (q : E) (f : SchwartzMap E ℂ) : SchwartzMap E ℂ :=
+  SchwartzMap.smulLeftCLM ℂ (avLocalPhase q) f
+
+theorem av_localized_test_eval {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    (q x : E) (f : SchwartzMap E ℂ) : avLocalizedTest q f x=avLocalPhase q x*f x := by
+  unfold avLocalizedTest
+  simp [SchwartzMap.smulLeftCLM_apply_apply (av_local_phase_temperate q),smul_eq_mul]
+
+theorem av_localized_fourier_shift {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    [FiniteDimensional ℝ E] [MeasurableSpace E] [BorelSpace E]
+    (q p : E) (f : SchwartzMap E ℂ) :
+    FourierTransform.fourier (avLocalizedTest q f) p = FourierTransform.fourier f (p-q) := by
+  change (FourierTransform.fourier (avLocalizedTest q f : E → ℂ)) p =
+    (FourierTransform.fourier (f : E → ℂ)) (p-q)
+  rw [Real.fourier_eq',Real.fourier_eq']
+  apply integral_congr_ae
+  apply Filter.Eventually.of_forall
+  intro x
+  dsimp only
+  rw [av_localized_test_eval,avLocalPhase,inner_sub_right]
+  simp only [smul_eq_mul,← mul_assoc,← Complex.exp_add]
+  have he : (↑(-2*Real.pi*inner ℝ x p):ℂ)*Complex.I +
+      (↑(2*Real.pi*inner ℝ x q):ℂ)*Complex.I =
+      (↑(-2*Real.pi*(inner ℝ x p-inner ℝ x q)):ℂ)*Complex.I := by
+    push_cast
+    ring
+  rw [he]
+
+theorem av_pair_localized_eval (m : ℝ) (q : avPairSpace) (f : SchwartzMap avPairSpace ℂ) :
+    avPairVacuum m (avLocalizedTest q f)=∫ p, FourierTransform.fourier f (p-q) ∂(avPairShell m) := by
+  rw [av_pair_vacuum_eval]
+  apply integral_congr_ae
+  exact Filter.Eventually.of_forall (fun p => av_localized_fourier_shift q p f)
+
+theorem av_pair_sum_separation (q p : avPairSpace) (d : ℝ)
+    (hq : d*‖q‖≤‖avPairFirst q+avPairSecond q‖)
+    (hp : avPairFirst p+avPairSecond p=0) : (d/2)*‖q‖≤‖p-q‖ := by
+  have h₁ := WithLp.norm_fst_le avSpaceTime (p-q)
+  have h₂ := WithLp.norm_snd_le avSpaceTime (p-q)
+  change ‖avPairFirst (p-q)‖≤‖p-q‖ at h₁
+  change ‖avPairSecond (p-q)‖≤‖p-q‖ at h₂
+  have he : avPairFirst (p-q)+avPairSecond (p-q)=-(avPairFirst q+avPairSecond q) := by
+    rw [map_sub,map_sub]
+    calc
+      avPairFirst p-avPairFirst q+(avPairSecond p-avPairSecond q) =
+          (avPairFirst p+avPairSecond p)-(avPairFirst q+avPairSecond q) := by abel
+      _ = _ := by rw [hp,zero_sub]
+  have h := norm_add_le (avPairFirst (p-q)) (avPairSecond (p-q))
+  rw [he,norm_neg] at h
+  linarith
+
+theorem av_pair_sum_full_separation (q p : avPairSpace) (d : ℝ)
+    (hd : 0<d) (hd1 : d≤1) (hq : d*‖q‖≤‖avPairFirst q+avPairSecond q‖)
+    (hp : avPairFirst p+avPairSecond p=0) : (d/8)*(‖q‖+‖p‖)≤‖p-q‖ := by
+  have h := av_pair_sum_separation q p d hq hp
+  have ht : ‖p‖≤‖p-q‖+‖q‖ := by
+    calc
+      ‖p‖ = ‖(p-q)+q‖ := by rw [sub_add_cancel]
+      _ ≤ _ := norm_add_le _ _
+  have hmul := mul_le_mul_of_nonneg_left ht hd.le
+  have hr := mul_le_mul_of_nonneg_right hd1 (norm_nonneg (p-q))
+  nlinarith only [h,hmul,hr,norm_nonneg (p-q)]
+
+theorem av_pair_localized_rapid (m : ℝ) (f : SchwartzMap avPairSpace ℂ)
+    (d : ℝ) (hd : 0<d) (hd1 : d≤1) (N : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ q : avPairSpace, d*‖q‖≤‖avPairFirst q+avPairSecond q‖ →
+      ‖avPairVacuum m (avLocalizedTest q f)‖≤C*avDecay N q := by
+  let := av_pair_shell_temperate m
+  obtain ⟨C,hC,h⟩ := av_separated_convolution_rapid (avPairShell m) (FourierTransform.fourier f)
+    {q | d*‖q‖≤‖avPairFirst q+avPairSecond q‖} (d/8) (by linarith) (by linarith)
+    (fun q hq => by
+      filter_upwards [av_pair_total_momentum m] with p hp
+      exact av_pair_sum_full_separation q p d hd hd1 hq hp) N
+  exact ⟨C,hC,fun q hq => by rw [av_pair_localized_eval]; exact h q hq⟩
+
+theorem ax29_massless_null (p : avSpaceTime) (hp : avMassSymbol 0 p=0) (ht : 0≤p.ofLp.1) :
+    p.ofLp.1=‖p.ofLp.2‖ := by
+  unfold avMassSymbol at hp
+  have hsq : p.ofLp.1^2=‖p.ofLp.2‖^2 := by linarith
+  have he : (p.ofLp.1-‖p.ofLp.2‖)*(p.ofLp.1+‖p.ofLp.2‖)=0 := by nlinarith only [hsq]
+  rcases mul_eq_zero.mp he with h | h
+  · linarith
+  · linarith [norm_nonneg p.ofLp.2]
+
+theorem ax29_massless_ae_null : ∀ᵐ p ∂(avPhysicalShell 0), p.ofLp.1=‖p.ofLp.2‖ := by
+  filter_upwards [av_physical_shell_mass 0,av_physical_shell_future 0] with p hp ht
+  exact ax29_massless_null p hp ht
+
+theorem ax29_null_gap (q p : avSpaceTime) (hp : p.ofLp.1=‖p.ofLp.2‖) :
+    |q.ofLp.1-‖q.ofLp.2‖|≤2*‖p-q‖ := by
+  have ht := WithLp.norm_fst_le ℝ (p-q)
+  have hs := WithLp.norm_snd_le ℝ (p-q)
+  change ‖p.ofLp.1-q.ofLp.1‖≤‖p-q‖ at ht
+  change ‖p.ofLp.2-q.ofLp.2‖≤‖p-q‖ at hs
+  rw [Real.norm_eq_abs] at ht
+  have hsp : |‖p.ofLp.2‖-‖q.ofLp.2‖|≤‖p.ofLp.2-q.ofLp.2‖ := by
+    rw [abs_le]
+    constructor
+    · have h := norm_sub_norm_le q.ofLp.2 p.ofLp.2
+      rw [norm_sub_rev] at h
+      linarith
+    · exact norm_sub_norm_le _ _
+  have he : q.ofLp.1-‖q.ofLp.2‖ = -(p.ofLp.1-q.ofLp.1)+(‖p.ofLp.2‖-‖q.ofLp.2‖) := by rw [← hp]; ring
+  rw [he]
+  calc
+    _ ≤ |-(p.ofLp.1-q.ofLp.1)|+|‖p.ofLp.2‖-‖q.ofLp.2‖| := abs_add_le _ _
+    _ ≤ 2*‖p-q‖ := by rw [abs_neg]; linarith
+
+theorem ax29_pair_first_null : ∀ᵐ p ∂(avPairShell 0),
+    (avPairFirst p).ofLp.1=‖(avPairFirst p).ofLp.2‖ := by
+  unfold avPairShell
+  have hs : MeasurableSet {p : avPairSpace | (avPairFirst p).ofLp.1=‖(avPairFirst p).ofLp.2‖} := by
+    apply IsClosed.measurableSet
+    apply isClosed_eq <;> fun_prop
+  apply (ae_map_iff av_pair_embed_continuous.measurable.aemeasurable hs).2
+  filter_upwards [ax29_massless_ae_null] with p hp
+  simpa only [Set.mem_ofPred_eq,av_pair_first] using hp
+
+theorem ax29_pair_null_full_separation (q p : avPairSpace) (d : ℝ) (hd : 0<d) (hd1 : d≤1)
+    (hq : d*‖q‖≤|(avPairFirst q).ofLp.1-‖(avPairFirst q).ofLp.2‖|)
+    (hp : (avPairFirst p).ofLp.1=‖(avPairFirst p).ofLp.2‖) :
+    (d/8)*(‖q‖+‖p‖)≤‖p-q‖ := by
+  have h := ax29_null_gap (avPairFirst q) (avPairFirst p) hp
+  have h₁ := WithLp.norm_fst_le avSpaceTime (p-q)
+  change ‖avPairFirst (p-q)‖≤‖p-q‖ at h₁
+  rw [map_sub] at h₁
+  have ht : ‖p‖≤‖p-q‖+‖q‖ := by
+    calc
+      ‖p‖=‖(p-q)+q‖ := by rw [sub_add_cancel]
+      _ ≤ _ := norm_add_le _ _
+  have hmul := mul_le_mul_of_nonneg_left ht hd.le
+  have hr := mul_le_mul_of_nonneg_right hd1 (norm_nonneg (p-q))
+  nlinarith only [h,hq,h₁,hmul,hr,norm_nonneg (p-q)]
+
+theorem ax29_pair_null_rapid (f : SchwartzMap avPairSpace ℂ) (d : ℝ)
+    (hd : 0<d) (hd1 : d≤1) (N : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ q : avPairSpace, d*‖q‖≤|(avPairFirst q).ofLp.1-‖(avPairFirst q).ofLp.2‖| →
+      ‖avPairVacuum 0 (avLocalizedTest q f)‖≤C*avDecay N q := by
+  let := av_pair_shell_temperate 0
+  obtain ⟨C,hC,h⟩ := av_separated_convolution_rapid (avPairShell 0) (FourierTransform.fourier f)
+    {q | d*‖q‖≤|(avPairFirst q).ofLp.1-‖(avPairFirst q).ofLp.2‖|} (d/8) (by linarith) (by linarith)
+    (fun q hq => by
+      filter_upwards [ax29_pair_first_null] with p hp
+      exact ax29_pair_null_full_separation q p d hd hd1 hq hp) N
+  exact ⟨C,hC,fun q hq => by rw [av_pair_localized_eval]; exact h q hq⟩
+
+theorem ax29_conformal_localized_commute (g : avSpaceTime → ℂ) (hg : Function.HasTemperateGrowth g)
+    (q : avPairSpace) (f : SchwartzMap avPairSpace ℂ) :
+    SchwartzMap.smulLeftCLM ℂ (avPairWeight g) (avLocalizedTest q f) =
+      avLocalizedTest q (SchwartzMap.smulLeftCLM ℂ (avPairWeight g) f) := by
+  ext x
+  unfold avLocalizedTest
+  simp only [SchwartzMap.smulLeftCLM_apply_apply (av_pair_weight_temperate g hg),
+    SchwartzMap.smulLeftCLM_apply_apply (av_local_phase_temperate q),smul_eq_mul]
+  ring
+
+theorem ax29_conformal_null_rapid (g : avSpaceTime → ℂ) (hg : Function.HasTemperateGrowth g)
+    (f : SchwartzMap avPairSpace ℂ) (d : ℝ) (hd : 0<d) (hd1 : d≤1) (N : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ q : avPairSpace, d*‖q‖≤|(avPairFirst q).ofLp.1-‖(avPairFirst q).ofLp.2‖| →
+      ‖avPairConformal g (avPairVacuum 0) (avLocalizedTest q f)‖≤C*avDecay N q := by
+  obtain ⟨C,hC,h⟩ := ax29_pair_null_rapid (SchwartzMap.smulLeftCLM ℂ (avPairWeight g) f) d hd hd1 N
+  exact ⟨C,hC,fun q hq => by rw [av_pair_conformal_eval,ax29_conformal_localized_commute g hg]; exact h q hq⟩
+
+theorem ax29_conformal_antidiagonal_rapid (m : ℝ) (g : avSpaceTime → ℂ) (hg : Function.HasTemperateGrowth g)
+    (f : SchwartzMap avPairSpace ℂ) (d : ℝ) (hd : 0<d) (hd1 : d≤1) (N : ℕ) :
+    ∃ C : ℝ, 0≤C ∧ ∀ q : avPairSpace, d*‖q‖≤‖avPairFirst q+avPairSecond q‖ →
+      ‖avPairConformal g (avPairVacuum m) (avLocalizedTest q f)‖≤C*avDecay N q := by
+  obtain ⟨C,hC,h⟩ := av_pair_localized_rapid m (SchwartzMap.smulLeftCLM ℂ (avPairWeight g) f) d hd hd1 N
+  exact ⟨C,hC,fun q hq => by rw [av_pair_conformal_eval,ax29_conformal_localized_commute g hg]; exact h q hq⟩
+
+noncomputable def ax46Regular (R : SchwartzMap avPairSpace ℂ) :
+    TemperedDistribution avPairSpace ℂ :=
+  SchwartzMap.toTemperedDistributionCLM avPairSpace ℂ volume R
+
+theorem ax46_regular_eval (R f : SchwartzMap avPairSpace ℂ) :
+    ax46Regular R f = ∫ x, f x * R x := by
+  simp only [ax46Regular, SchwartzMap.toTemperedDistributionCLM_apply_apply, smul_eq_mul]
+
+def ax46Rapid (W : TemperedDistribution avPairSpace ℂ)
+    (f : SchwartzMap avPairSpace ℂ) (S : Set avPairSpace) : Prop :=
+  ∀ N : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ q∈S,
+    ‖W (avLocalizedTest q f)‖≤C*avDecay N q
+
+theorem ax46_rapid_mono (W : TemperedDistribution avPairSpace ℂ)
+    (f : SchwartzMap avPairSpace ℂ) {S T : Set avPairSpace}
+    (h : ax46Rapid W f S) (hST : T⊆S) : ax46Rapid W f T := by
+  intro N
+  obtain ⟨C,hC,hb⟩ := h N
+  exact ⟨C,hC,fun q hq => hb q (hST hq)⟩
+
+theorem ax46_rapid_add (W V : TemperedDistribution avPairSpace ℂ)
+    (f : SchwartzMap avPairSpace ℂ) (S : Set avPairSpace)
+    (hW : ax46Rapid W f S) (hV : ax46Rapid V f S) : ax46Rapid (W+V) f S := by
+  intro N
+  obtain ⟨A,hA,ha⟩ := hW N
+  obtain ⟨B,hB,hb⟩ := hV N
+  refine ⟨A+B,add_nonneg hA hB,fun q hq => ?_⟩
+  change ‖W (avLocalizedTest q f)+V (avLocalizedTest q f)‖≤(A+B)*avDecay N q
+  calc
+    _ ≤ ‖W (avLocalizedTest q f)‖+‖V (avLocalizedTest q f)‖ := norm_add_le _ _
+    _ ≤ A*avDecay N q+B*avDecay N q := add_le_add (ha q hq) (hb q hq)
+    _ = _ := by ring
+
+theorem ax46_rapid_neg (W : TemperedDistribution avPairSpace ℂ)
+    (f : SchwartzMap avPairSpace ℂ) (S : Set avPairSpace)
+    (hW : ax46Rapid W f S) : ax46Rapid (-W) f S := by
+  intro N
+  obtain ⟨C,hC,h⟩ := hW N
+  refine ⟨C,hC,fun q hq => ?_⟩
+  change ‖-W (avLocalizedTest q f)‖≤C*avDecay N q
+  simpa only [norm_neg] using h q hq
+
+theorem ax46_rapid_sub (W V : TemperedDistribution avPairSpace ℂ)
+    (f : SchwartzMap avPairSpace ℂ) (S : Set avPairSpace)
+    (hW : ax46Rapid W f S) (hV : ax46Rapid V f S) : ax46Rapid (W-V) f S := by
+  rw [sub_eq_add_neg]
+  exact ax46_rapid_add W (-V) f S hW (ax46_rapid_neg V f S hV)
+
+noncomputable def ax46RelativeState (H : TemperedDistribution avPairSpace ℂ)
+    (R : SchwartzMap avPairSpace ℂ) : TemperedDistribution avPairSpace ℂ := H+ax46Regular R
+
+theorem ax46_subtraction (H : TemperedDistribution avPairSpace ℂ)
+    (R : SchwartzMap avPairSpace ℂ) : ax46RelativeState H R-H=ax46Regular R := by
+  unfold ax46RelativeState
+  abel
+
+noncomputable def ax46Diagonal (x : avSpaceTime) : avPairSpace := WithLp.toLp 2 (x,x)
+
+noncomputable def ax47RegularDirection (W : TemperedDistribution avPairSpace ℂ)
+    (x k : avPairSpace) : Prop :=
+  ∃ f : SchwartzMap avPairSpace ℂ, HasCompactSupport (f : avPairSpace → ℂ) ∧
+    f x ≠ 0 ∧ ∃ S : Set avPairSpace, IsOpen S ∧ k ∈ S ∧
+      (0 : avPairSpace) ∉ S ∧
+      (∀ q ∈ S, ∀ t : ℝ, 0 < t → t • q ∈ S) ∧ ax46Rapid W f S
+
+def ax47Wavefront (W : TemperedDistribution avPairSpace ℂ) : Set (avPairSpace × avPairSpace) :=
+  {p | p.2 ≠ 0 ∧ ¬ ax47RegularDirection W p.1 p.2}
+
+theorem ax47_regular_direction_scale (W : TemperedDistribution avPairSpace ℂ)
+    (x k : avPairSpace) (t : ℝ) (ht : 0<t) :
+    ax47RegularDirection W x (t • k) ↔ ax47RegularDirection W x k := by
+  constructor
+  · rintro ⟨f,hf,hx,S,ho,hk,hz,hs,hr⟩
+    have h := hs (t • k) hk t⁻¹ (inv_pos.mpr ht)
+    rw [smul_smul, inv_mul_cancel₀ (ne_of_gt ht), one_smul] at h
+    exact ⟨f,hf,hx,S,ho,h,hz,hs,hr⟩
+  · rintro ⟨f,hf,hx,S,ho,hk,hz,hs,hr⟩
+    exact ⟨f,hf,hx,S,ho,hs k hk t ht,hz,hs,hr⟩
+
+theorem ax47_regular_direction_open (W : TemperedDistribution avPairSpace ℂ) :
+    IsOpen {p : avPairSpace × avPairSpace | ax47RegularDirection W p.1 p.2} := by
+  rw [isOpen_iff_mem_nhds]
+  intro p hp
+  change ax47RegularDirection W p.1 p.2 at hp
+  obtain ⟨f,hf,hx,S,ho,hk,hz,hs,hr⟩ := hp
+  have hU : IsOpen {x : avPairSpace | f x ≠ 0} :=
+    isOpen_ne_fun f.continuous continuous_const
+  apply Filter.mem_of_superset ((hU.prod ho).mem_nhds ⟨hx,hk⟩)
+  intro q hq
+  exact ⟨f,hf,hq.1,S,ho,hq.2,hz,hs,hr⟩
+
+theorem ax49_cutoff_exists (x : avPairSpace) (r : ℝ) (hr : 0<r) :
+    ∃ f : SchwartzMap avPairSpace ℂ, HasCompactSupport (f : avPairSpace → ℂ) ∧
+      f x=1 ∧ Function.support (f : avPairSpace → ℂ) ⊆ Metric.ball x r := by
+  let b : ContDiffBump x := ⟨r/2,r,by linarith,by linarith⟩
+  have hc : HasCompactSupport (fun y => (b y : ℂ)) := by
+    apply HasCompactSupport.of_support_subset_isCompact (K := Metric.closedBall x r) (isCompact_closedBall x r)
+    intro y hy
+    have hb : y ∈ Function.support (b : avPairSpace → ℝ) := by
+      intro hz
+      exact hy (by change (b y : ℂ)=0; rw [hz]; norm_num)
+    rw [b.support_eq] at hb
+    exact Metric.ball_subset_closedBall hb
+  let f := hc.toSchwartzMap (Complex.ofRealCLM.contDiff.comp b.contDiff)
+  refine ⟨f,hc,?_,?_⟩
+  · change (b x : ℂ)=1
+    rw [b.one_of_mem_closedBall (by change dist x x≤r/2; rw [dist_self]; linarith)]
+    norm_num
+  · intro y hy
+    have hb : y ∈ Function.support (b : avPairSpace → ℝ) := by
+      intro hz
+      exact hy (by change (b y : ℂ)=0; rw [hz]; norm_num)
+    rw [b.support_eq] at hb
+    exact hb
+
+theorem ax49_conformal_regular_forward (g : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (W : TemperedDistribution avPairSpace ℂ)
+    (x k : avPairSpace) (hx : avPairWeight g x≠0)
+    (h : ax47RegularDirection (avPairConformal g W) x k) :
+    ax47RegularDirection W x k := by
+  obtain ⟨f,hf,hfx,S,ho,hk,hz,hs,hr⟩ := h
+  let F := SchwartzMap.smulLeftCLM ℂ (avPairWeight g) f
+  have he : (F : avPairSpace → ℂ) = avPairWeight g * (f : avPairSpace → ℂ) := by
+    funext y
+    exact SchwartzMap.smulLeftCLM_apply_apply (av_pair_weight_temperate g hg) f y
+  have hF : HasCompactSupport (F : avPairSpace → ℂ) := by
+    rw [he]
+    exact hf.mul_left
+  refine ⟨F,hF,?_,S,ho,hk,hz,hs,?_⟩
+  · rw [he]
+    exact mul_ne_zero hx hfx
+  · intro N
+    obtain ⟨C,hC,hb⟩ := hr N
+    refine ⟨C,hC,fun q hq => ?_⟩
+    have heq := hb q hq
+    rw [av_pair_conformal_eval,ax29_conformal_localized_commute g hg] at heq
+    exact heq
+
+theorem ax49_conformal_regular_iff (g h : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h)
+    (hi : ∀ q, g q*h q=1) (W : TemperedDistribution avPairSpace ℂ)
+    (x k : avPairSpace) :
+    ax47RegularDirection (avPairConformal g W) x k ↔ ax47RegularDirection W x k := by
+  have hw := av_pair_weight_inverse g h hi x
+  have hgx : avPairWeight g x≠0 := by
+    intro hz
+    rw [hz,zero_mul] at hw
+    exact zero_ne_one hw
+  have hhx : avPairWeight h x≠0 := by
+    intro hz
+    rw [hz,mul_zero] at hw
+    exact zero_ne_one hw
+  constructor
+  · exact ax49_conformal_regular_forward g hg W x k hgx
+  · intro hr
+    apply ax49_conformal_regular_forward h hh (avPairConformal g W) x k hhx
+    rw [av_pair_conformal_reversible g h hg hh hi]
+    exact hr
+
+theorem ax49_conformal_wavefront (g h : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h)
+    (hi : ∀ q, g q*h q=1) (W : TemperedDistribution avPairSpace ℂ) :
+    ax47Wavefront (avPairConformal g W) = ax47Wavefront W := by
+  ext p
+  change (p.2≠0 ∧ ¬ ax47RegularDirection (avPairConformal g W) p.1 p.2) ↔
+    (p.2≠0 ∧ ¬ ax47RegularDirection W p.1 p.2)
+  rw [ax49_conformal_regular_iff g h hg hh hi W]
+
+theorem ax49_conic_exclusion (W : TemperedDistribution avPairSpace ℂ)
+    (G : avPairSpace → ℝ) (hG : Continuous G) (h0 : G 0=0)
+    (hhom : ∀ q (t : ℝ), 0<t → G (t • q)=t*G q)
+    (hdec : ∀ (f : SchwartzMap avPairSpace ℂ) (d : ℝ), 0<d → d≤1 → ∀ N : ℕ,
+      ∃ C : ℝ, 0≤C ∧ ∀ q : avPairSpace, d*‖q‖≤G q →
+      ‖W (avLocalizedTest q f)‖≤C*avDecay N q)
+    (x k : avPairSpace) (hk : k≠0) (hgap : 0<G k) : ax47RegularDirection W x k := by
+  obtain ⟨f,hf,hfx,_⟩ := ax49_cutoff_exists x 1 (by norm_num)
+  let d : ℝ := min 1 (G k/(2*‖k‖))
+  have hkn : 0<‖k‖ := norm_pos_iff.mpr hk
+  have hd : 0<d := lt_min (by norm_num) (div_pos hgap (by positivity))
+  have hd1 : d≤1 := min_le_left _ _
+  have hdk : d*‖k‖<G k := by
+    have hh := mul_le_mul_of_nonneg_right (min_le_right 1 (G k/(2*‖k‖))) hkn.le
+    have he : G k/(2*‖k‖)*‖k‖=G k/2 := by field_simp [ne_of_gt hkn]
+    change d*‖k‖≤G k/(2*‖k‖)*‖k‖ at hh
+    rw [he] at hh
+    linarith
+  let S : Set avPairSpace := {q | d*‖q‖<G q}
+  have ho : IsOpen S := isOpen_lt (continuous_const.mul continuous_norm) hG
+  have hz : (0 : avPairSpace)∉S := by
+    change ¬ d*‖(0 : avPairSpace)‖<G 0
+    simp [h0]
+  have hs : ∀ q∈S, ∀ t : ℝ, 0<t → t • q∈S := by
+    intro q hq t ht
+    change d*‖q‖<G q at hq
+    change d*‖t • q‖<G (t • q)
+    rw [hhom q t ht,norm_smul,Real.norm_eq_abs,abs_of_pos ht]
+    calc
+      d*(t*‖q‖)=t*(d*‖q‖) := by ring
+      _ < t*G q := mul_lt_mul_of_pos_left hq ht
+  refine ⟨f,hf,by rw [hfx]; exact one_ne_zero,S,ho,hdk,hz,hs,?_⟩
+  intro N
+  obtain ⟨C,hC,hb⟩ := hdec f d hd hd1 N
+  exact ⟨C,hC,fun q hq => hb q (show d*‖q‖≤G q from le_of_lt hq)⟩
+
+noncomputable def ax49AntiGap (q : avPairSpace) : ℝ := ‖avPairFirst q+avPairSecond q‖
+
+theorem ax49_antidiagonal_exclusion (m : ℝ) (g : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (x k : avPairSpace) (hk : k≠0)
+    (hgap : avPairFirst k+avPairSecond k≠0) :
+    ax47RegularDirection (avPairConformal g (avPairVacuum m)) x k := by
+  apply ax49_conic_exclusion _ ax49AntiGap
+  · exact (avPairFirst.continuous.add avPairSecond.continuous).norm
+  · simp [ax49AntiGap]
+  · intro q t ht
+    unfold ax49AntiGap
+    rw [map_smul,map_smul,← smul_add,norm_smul,Real.norm_eq_abs,abs_of_pos ht]
+  · exact ax29_conformal_antidiagonal_rapid m g hg
+  · exact hk
+  · exact norm_pos_iff.mpr hgap
+
+theorem ax49_wavefront_antidiagonal (m : ℝ) (g : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (p : avPairSpace × avPairSpace)
+    (hp : p∈ax47Wavefront (avPairConformal g (avPairVacuum m))) :
+    avPairFirst p.2+avPairSecond p.2=0 := by
+  change p.2≠0 ∧ ¬ ax47RegularDirection (avPairConformal g (avPairVacuum m)) p.1 p.2 at hp
+  by_contra hn
+  exact hp.2 (ax49_antidiagonal_exclusion m g hg p.1 p.2 hp.1 hn)
+
+noncomputable def ax49NullGap (q : avPairSpace) : ℝ :=
+  |(avPairFirst q).ofLp.1-‖(avPairFirst q).ofLp.2‖|
+
+theorem ax49_null_exclusion (g : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (x k : avPairSpace) (hk : k≠0)
+    (hgap : (avPairFirst k).ofLp.1≠‖(avPairFirst k).ofLp.2‖) :
+    ax47RegularDirection (avPairConformal g (avPairVacuum 0)) x k := by
+  apply ax49_conic_exclusion _ ax49NullGap
+  · unfold ax49NullGap
+    fun_prop
+  · simp [ax49NullGap]
+  · intro q t ht
+    unfold ax49NullGap
+    rw [map_smul]
+    change |t*(avPairFirst q).ofLp.1-‖t • (avPairFirst q).ofLp.2‖| =
+      t*|(avPairFirst q).ofLp.1-‖(avPairFirst q).ofLp.2‖|
+    rw [norm_smul,Real.norm_eq_abs,abs_of_pos ht,← mul_sub,abs_mul,abs_of_pos ht]
+  · exact ax29_conformal_null_rapid g hg
+  · exact hk
+  · exact abs_pos.mpr (sub_ne_zero.mpr hgap)
+
+theorem ax49_wavefront_future_null (g : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (p : avPairSpace × avPairSpace)
+    (hp : p∈ax47Wavefront (avPairConformal g (avPairVacuum 0))) :
+    avPairFirst p.2+avPairSecond p.2=0 ∧
+      (avPairFirst p.2).ofLp.1=‖(avPairFirst p.2).ofLp.2‖ := by
+  refine ⟨ax49_wavefront_antidiagonal 0 g hg p hp,?_⟩
+  change p.2≠0 ∧ ¬ ax47RegularDirection (avPairConformal g (avPairVacuum 0)) p.1 p.2 at hp
+  by_contra hn
+  exact hp.2 (ax49_null_exclusion g hg p.1 p.2 hp.1 hn)
+
+def SmoothDifference (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) : Prop :=
+  ∀ f : SchwartzMap avPairSpace ℂ, HasCompactSupport (f : avPairSpace → ℂ) →
+    W f - V f = ∫ x, f x * K x
+
+theorem ax79_localized_compact (q : avPairSpace) (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) :
+    HasCompactSupport (avLocalizedTest q f : avPairSpace → ℂ) := by
+  have he : (avLocalizedTest q f : avPairSpace → ℂ) = avLocalPhase q * (f : avPairSpace → ℂ) := by
+    funext x
+    exact av_localized_test_eval q x f
+  rw [he]
+  exact hf.mul_left
+
+noncomputable def ax79CutProduct (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) (K : avPairSpace → ℂ)
+    (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K) : SchwartzMap avPairSpace ℂ :=
+  (hf.mul_right (f' := K)).toSchwartzMap (f.smooth'.mul hK)
+
+theorem ax79_cut_product_eval (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) (K : avPairSpace → ℂ)
+    (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K) (x : avPairSpace) :
+    ax79CutProduct f hf K hK x = f x * K x := rfl
+
+theorem ax79_localized_difference_fourier (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K)
+    (h : SmoothDifference W V K) (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) (q : avPairSpace) :
+    W (avLocalizedTest q f) - V (avLocalizedTest q f) =
+      FourierTransform.fourier (ax79CutProduct f hf K hK) (-q) := by
+  rw [h _ (ax79_localized_compact q f hf)]
+  change (∫ x, avLocalizedTest q f x * K x) =
+    FourierTransform.fourier (ax79CutProduct f hf K hK : avPairSpace → ℂ) (-q)
+  rw [Real.fourier_eq']
+  apply integral_congr_ae
+  apply Filter.Eventually.of_forall
+  intro x
+  dsimp only
+  rw [av_localized_test_eval, ax79_cut_product_eval]
+  have hphase : -2 * Real.pi * inner ℝ x (-q) = 2 * Real.pi * inner ℝ x q := by
+    rw [inner_neg_right]
+    ring
+  rw [hphase]
+  simp only [avLocalPhase, smul_eq_mul]
+  ring
+
+theorem ax79_localized_difference_bound (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K)
+    (h : SmoothDifference W V K) (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) (N : ℕ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ q : avPairSpace,
+      ‖W (avLocalizedTest q f) - V (avLocalizedTest q f)‖ ≤ C * avDecay N q := by
+  obtain ⟨C,hC,hb⟩ := av_schwartz_decay_uniform
+    (FourierTransform.fourier (ax79CutProduct f hf K hK)) N
+  refine ⟨C,hC,fun q => ?_⟩
+  rw [ax79_localized_difference_fourier W V K hK h f hf q]
+  simpa [avDecay] using hb (-q)
+
+theorem ax79_smooth_difference_rapid (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K)
+    (h : SmoothDifference W V K) (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) (S : Set avPairSpace) :
+    ax46Rapid (W-V) f S := by
+  intro N
+  obtain ⟨C,hC,hb⟩ := ax79_localized_difference_bound W V K hK h f hf N
+  exact ⟨C,hC,fun q _ => hb q⟩
+
+theorem ax79_local_rapid_transfer (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K)
+    (h : SmoothDifference W V K) (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) (S : Set avPairSpace) :
+    ax46Rapid W f S ↔ ax46Rapid V f S := by
+  have hd := ax79_smooth_difference_rapid W V K hK h f hf S
+  constructor
+  · intro hw
+    have he : W - (W-V) = V := by abel
+    rw [← he]
+    exact ax46_rapid_sub W (W-V) f S hw hd
+  · intro hv
+    have he : V + (W-V) = W := by abel
+    rw [← he]
+    exact ax46_rapid_add V (W-V) f S hv hd
+
+theorem ax79_regular_direction_transfer (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K)
+    (h : SmoothDifference W V K) (x k : avPairSpace) :
+    ax47RegularDirection W x k ↔ ax47RegularDirection V x k := by
+  constructor
+  · rintro ⟨f,hf,hx,S,ho,hk,hz,hs,hr⟩
+    exact ⟨f,hf,hx,S,ho,hk,hz,hs,(ax79_local_rapid_transfer W V K hK h f hf S).mp hr⟩
+  · rintro ⟨f,hf,hx,S,ho,hk,hz,hs,hr⟩
+    exact ⟨f,hf,hx,S,ho,hk,hz,hs,(ax79_local_rapid_transfer W V K hK h f hf S).mpr hr⟩
+
+theorem ax79_wavefront_local_smooth_transfer (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K)
+    (h : SmoothDifference W V K) : ax47Wavefront W = ax47Wavefront V := by
+  ext p
+  change (p.2 ≠ 0 ∧ ¬ ax47RegularDirection W p.1 p.2) ↔
+    (p.2 ≠ 0 ∧ ¬ ax47RegularDirection V p.1 p.2)
+  rw [ax79_regular_direction_transfer W V K hK h]
+
+theorem ax79_schwartz_difference (H : TemperedDistribution avPairSpace ℂ)
+    (R : SchwartzMap avPairSpace ℂ) : SmoothDifference (ax46RelativeState H R) H R := by
+  intro f _
+  change (ax46RelativeState H R - H) f = _
+  rw [ax46_subtraction, ax46_regular_eval]
+
+theorem ax79_relative_wavefront (H : TemperedDistribution avPairSpace ℂ)
+    (R : SchwartzMap avPairSpace ℂ) : ax47Wavefront (ax46RelativeState H R) = ax47Wavefront H :=
+  ax79_wavefront_local_smooth_transfer _ _ R R.smooth' (ax79_schwartz_difference H R)
+
+theorem ax79_conformal_smooth_difference (g : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (h : SmoothDifference W V K) :
+    SmoothDifference (avPairConformal g W) (avPairConformal g V)
+      (fun x => avPairWeight g x * K x) := by
+  intro f hf
+  let F := SchwartzMap.smulLeftCLM ℂ (avPairWeight g) f
+  have he : (F : avPairSpace → ℂ) = avPairWeight g * (f : avPairSpace → ℂ) := by
+    funext x
+    exact SchwartzMap.smulLeftCLM_apply_apply (av_pair_weight_temperate g hg) f x
+  have hF : HasCompactSupport (F : avPairSpace → ℂ) := by
+    rw [he]
+    exact hf.mul_left
+  rw [av_pair_conformal_eval,av_pair_conformal_eval]
+  change W F - V F = _
+  rw [h F hF]
+  apply integral_congr_ae
+  apply Filter.Eventually.of_forall
+  intro x
+  change (F : avPairSpace → ℂ) x * K x = _
+  rw [he]
+  change (avPairWeight g x * f x) * K x = f x * (avPairWeight g x * K x)
+  ring
+
+theorem ax79_conformal_relative_wavefront (g : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (W V : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K)
+    (h : SmoothDifference W V K) :
+    ax47Wavefront (avPairConformal g W) = ax47Wavefront (avPairConformal g V) :=
+  ax79_wavefront_local_smooth_transfer _ _ _ ((av_pair_weight_temperate g hg).1.mul hK)
+    (ax79_conformal_smooth_difference g hg W V K h)
+
+noncomputable def ax79ConjugateField (g h : avSpaceTime → ℂ)
+    (P : avPairSpace →L[ℝ] avSpaceTime) (W : TemperedDistribution avPairSpace ℂ) :=
+  avPairConformal g (avPairFieldOp 0 P (avPairConformal h W))
+
+theorem ax79_conformal_zero (g : avSpaceTime → ℂ) :
+    avPairConformal g (0 : TemperedDistribution avPairSpace ℂ) = 0 := by
+  unfold avPairConformal
+  exact map_zero _
+
+theorem ax79_conjugate_field_transport (g h : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h)
+    (hi : ∀ x, g x * h x = 1) (P : avPairSpace →L[ℝ] avSpaceTime)
+    (W : TemperedDistribution avPairSpace ℂ) :
+    ax79ConjugateField g h P (avPairConformal g W) = avPairConformal g (avPairFieldOp 0 P W) := by
+  unfold ax79ConjugateField
+  rw [av_pair_conformal_reversible g h hg hh hi]
+
+theorem ax79_conjugate_field_iff (g h : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h)
+    (hi : ∀ x, g x * h x = 1) (P : avPairSpace →L[ℝ] avSpaceTime)
+    (W : TemperedDistribution avPairSpace ℂ) :
+    ax79ConjugateField g h P (avPairConformal g W) = 0 ↔ avPairFieldOp 0 P W = 0 := by
+  rw [ax79_conjugate_field_transport g h hg hh hi P W]
+  constructor
+  · intro he
+    apply av_pair_conformal_injective g h hg hh hi
+    rw [he,ax79_conformal_zero]
+  · intro he
+    rw [he,ax79_conformal_zero]
+
+theorem ax79_conformal_vacuum_bisolution (g h : avSpaceTime → ℂ)
+    (hg : Function.HasTemperateGrowth g) (hh : Function.HasTemperateGrowth h)
+    (hi : ∀ x, g x * h x = 1) :
+    ax79ConjugateField g h avPairFirst (avPairConformal g (avPairVacuum 0)) = 0 ∧
+    ax79ConjugateField g h avPairSecond (avPairConformal g (avPairVacuum 0)) = 0 :=
+  ⟨(ax79_conjugate_field_iff g h hg hh hi avPairFirst _).mpr (av_pair_first_field_equation 0),
+   (ax79_conjugate_field_iff g h hg hh hi avPairSecond _).mpr (av_pair_second_field_equation 0)⟩
+
+noncomputable def ax79SmoothJet : List avPairSpace → (avPairSpace → ℂ) → (avPairSpace → ℂ)
+  | [], K => K
+  | v::vs, K => fun x => fderiv ℝ (ax79SmoothJet vs K) x v
+
+theorem ax79_smooth_jet (vs : List avPairSpace) (K : avPairSpace → ℂ)
+    (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (ax79SmoothJet vs K) := by
+  induction vs with
+  | nil => exact hK
+  | cons v vs ih =>
+    change ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x => fderiv ℝ (ax79SmoothJet vs K) x v)
+    have hd : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fderiv ℝ (ax79SmoothJet vs K)) :=
+      by
+        apply contDiff_iff_forall_nat_le.mpr
+        intro n _
+        have hn : ContDiff ℝ ((n + 1 : ℕ) : WithTop ENat) (ax79SmoothJet vs K) :=
+          contDiff_iff_forall_nat_le.mp ih (n + 1) (by simp)
+        rw [Nat.cast_succ, contDiff_succ_iff_hasFDerivAt] at hn
+        obtain ⟨G,hG,hder⟩ := hn
+        have he : fderiv ℝ (ax79SmoothJet vs K) = G := by
+          funext x
+          exact (hder x).fderiv
+        rw [he]
+        exact hG
+    have hv : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun _ : avPairSpace => v) := contDiff_const
+    exact hd.clm_apply hv
+
+noncomputable def ax79LocalSplit (N : ℕ) (c : ℕ → avSpaceTime → ℂ)
+    (vs : ℕ → List avPairSpace) (K : avPairSpace → ℂ) (x : avSpaceTime) : ℂ :=
+  ∑ i ∈ Finset.range N, c i x * ax79SmoothJet (vs i) K (ax46Diagonal x)
+
+theorem ax79_local_split_limit (N : ℕ) (c : ℕ → avSpaceTime → ℂ)
+    (vs : ℕ → List avPairSpace) (K : avPairSpace → ℂ)
+    (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K) (x : avSpaceTime) :
+    Tendsto (fun q : avPairSpace => ∑ i ∈ Finset.range N, c i x * ax79SmoothJet (vs i) K q)
+      (𝓝 (ax46Diagonal x)) (𝓝 (ax79LocalSplit N c vs K x)) := by
+  have hc : Continuous (fun q : avPairSpace => ∑ i ∈ Finset.range N, c i x * ax79SmoothJet (vs i) K q) :=
+    continuous_finsetSum _ (fun i _ => continuous_const.mul (ax79_smooth_jet (vs i) K hK).continuous)
+  exact hc.continuousAt
+
+theorem ax79_relative_renormalization (W H : TemperedDistribution avPairSpace ℂ)
+    (K : avPairSpace → ℂ) (hK : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) K)
+    (h : SmoothDifference W H K) (N : ℕ) (c : ℕ → avSpaceTime → ℂ)
+    (vs : ℕ → List avPairSpace) (x : avSpaceTime) :
+    ax47Wavefront W = ax47Wavefront H ∧
+    Tendsto (fun q : avPairSpace => ∑ i ∈ Finset.range N, c i x * ax79SmoothJet (vs i) K q)
+      (𝓝 (ax46Diagonal x)) (𝓝 (ax79LocalSplit N c vs K x)) :=
+  ⟨ax79_wavefront_local_smooth_transfer W H K hK h, ax79_local_split_limit N c vs K hK x⟩
+
+theorem ax79_pair_schwartz_integrable (m : ℝ) (f : SchwartzMap avPairSpace ℂ) :
+    Integrable (f : avPairSpace → ℂ) (avPairShell m) := by
+  let μ := avPairShell m
+  let : μ.HasTemperateGrowth := av_pair_shell_temperate m
+  let n := μ.integrablePower
+  obtain ⟨C,hC,hb⟩ := av_schwartz_decay_uniform f n
+  have hd : Integrable (avDecay (E:=avPairSpace) n) μ := by
+    have he : avDecay (E:=avPairSpace) n = (fun x : avPairSpace => (1+‖x‖)^(-(n:ℝ))) :=
+      funext (av_decay_eq_rpow n)
+    rw [he]
+    exact μ.integrable_pow_neg_integrablePower
+  apply (hd.const_mul C).mono'
+  · exact f.continuous.aestronglyMeasurable
+  · exact Filter.Eventually.of_forall hb
+
+theorem ax80_wavefront_scale (W : TemperedDistribution avPairSpace ℂ)
+    (x k : avPairSpace) (r : ℝ) (hr : 0 < r) :
+    (x,k) ∈ ax47Wavefront W ↔ (x,r • k) ∈ ax47Wavefront W := by
+  change (k ≠ 0 ∧ ¬ ax47RegularDirection W x k) ↔
+    (r • k ≠ 0 ∧ ¬ ax47RegularDirection W x (r • k))
+  rw [ax47_regular_direction_scale W x k r hr]
+  simp [ne_of_gt hr]
+
+theorem ax80_singular_direction_closed (W : TemperedDistribution avPairSpace ℂ) :
+    IsClosed {p : avPairSpace × avPairSpace | ¬ ax47RegularDirection W p.1 p.2} :=
+  (ax47_regular_direction_open W).isClosed_compl
+
+noncomputable def laplaceParameter (e t : ℝ) : ℂ := (e:ℂ)+2*(Real.pi:ℂ)*Complex.I*(t:ℂ)
+
+noncomputable def radialPole (e t r : ℝ) : ℂ :=
+  (laplaceParameter e t ^ 2+(2*(Real.pi:ℂ)*(r:ℂ))^2)⁻¹
+
+theorem ax81_laplace_real (e t : ℝ) : (laplaceParameter e t).re=e := by
+  simp [laplaceParameter,Complex.add_re,Complex.mul_re,Complex.mul_im]
+
+theorem ax81_laplace_imag (e t : ℝ) : (laplaceParameter e t).im=2*Real.pi*t := by
+  simp [laplaceParameter,Complex.add_im,Complex.mul_re,Complex.mul_im]
+
+theorem ax81_laplace_ne (e t : ℝ) (he : 0<e) : laplaceParameter e t ≠ 0 := by
+  intro hz
+  have h := ax81_laplace_real e t
+  rw [hz,Complex.zero_re] at h
+  linarith
+
+theorem ax81_radial_pole_factor (e t r : ℝ) (_he : 0<e) :
+    radialPole e t r = ((laplaceParameter e (t-r))*(laplaceParameter e (t+r)))⁻¹ := by
+  unfold radialPole laplaceParameter
+  congr 1
+  push_cast
+  linear_combination ((2*(Real.pi:ℂ)*(r:ℂ))^2)*Complex.I_sq
+
+theorem ax81_radial_exp_primitive (z : ℂ) (hz : z≠0) (p : ℝ) :
+    HasDerivAt (fun s : ℝ => -Complex.exp (-z*(s:ℂ))/z)
+      (Complex.exp (-z*(p:ℂ))) p := by
+  have h := (((hasDerivAt_id p).ofReal_comp).const_mul (-z)).cexp.neg.div_const z
+  apply h.congr_deriv
+  simp only [id_eq,Complex.ofReal_one,mul_one]
+  field_simp [hz]
+
+theorem ax81_radial_exp_integral (z : ℂ) (hz : z≠0) (R : ℝ) :
+    (∫ p in (0:ℝ)..R, Complex.exp (-z*(p:ℂ))) =
+      (1-Complex.exp (-z*(R:ℂ)))/z := by
+  have hc : Continuous (fun p : ℝ => Complex.exp (-z*(p:ℂ))) := by fun_prop
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun p _ => ax81_radial_exp_primitive z hz p)
+    hc.continuousOn.intervalIntegrable]
+  simp only [Complex.ofReal_zero,mul_zero,Complex.exp_zero]
+  ring
+
+theorem ax81_radial_moment_primitive (z : ℂ) (hz : z≠0) (p : ℝ) :
+    HasDerivAt (fun s : ℝ => -(z*(s:ℂ)+1)*Complex.exp (-z*(s:ℂ))/z^2)
+      ((p:ℂ)*Complex.exp (-z*(p:ℂ))) p := by
+  have h1 := (((hasDerivAt_id p).ofReal_comp).const_mul z).add_const 1
+  have h2 := (((hasDerivAt_id p).ofReal_comp).const_mul (-z)).cexp
+  have h := (h1.neg.mul h2).div_const (z^2)
+  apply h.congr_deriv
+  simp only [id_eq,Complex.ofReal_one,mul_one,Pi.neg_apply]
+  field_simp [hz]
+  ring
+
+theorem ax81_radial_exp_decay (z : ℂ) (hz : 0<z.re) :
+    Tendsto (fun p : ℝ => Complex.exp (-z*(p:ℂ))) atTop (𝓝 0) := by
+  have ht : Tendsto (fun p : ℝ => z.re*p) atTop atTop :=
+    (tendsto_const_mul_atTop_of_pos hz).2 tendsto_id
+  have hx : Tendsto (fun p : ℝ => Real.exp (-z.re*p)) atTop (𝓝 0) := by
+    simpa only [Function.comp_def,neg_mul] using Real.tendsto_exp_neg_atTop_nhds_zero.comp ht
+  apply squeeze_zero_norm (fun p => ?_) hx
+  rw [Complex.norm_exp]
+  simp only [Complex.mul_re,Complex.neg_re,Complex.neg_im,Complex.ofReal_re,Complex.ofReal_im]
+  simp
+
+theorem ax81_radial_exp_limit (z : ℂ) (hz : 0<z.re) :
+    Tendsto (fun R : ℝ => ∫ p in (0:ℝ)..R, Complex.exp (-z*(p:ℂ))) atTop (𝓝 (1/z)) := by
+  have hn : z≠0 := by
+    intro h
+    rw [h,Complex.zero_re] at hz
+    exact (lt_irrefl 0) hz
+  have hc : Tendsto (fun _ : ℝ => (1:ℂ)) atTop (𝓝 1) := tendsto_const_nhds
+  have h := (hc.sub (ax81_radial_exp_decay z hz)).div_const z
+  simpa only [ax81_radial_exp_integral z hn,sub_zero] using h
+
+theorem ax81_radial_sine_limit (e t r : ℝ) (he : 0<e) (hr : r≠0) :
+    Tendsto (fun R : ℝ =>
+      ((∫ p in (0:ℝ)..R, Complex.exp (-laplaceParameter e (t-r)*(p:ℂ))) -
+       (∫ p in (0:ℝ)..R, Complex.exp (-laplaceParameter e (t+r)*(p:ℂ)))) /
+        (4*(Real.pi:ℂ)*Complex.I*(r:ℂ))) atTop (𝓝 (radialPole e t r)) := by
+  have h1 := ax81_radial_exp_limit (laplaceParameter e (t-r)) (by rw [ax81_laplace_real]; exact he)
+  have h2 := ax81_radial_exp_limit (laplaceParameter e (t+r)) (by rw [ax81_laplace_real]; exact he)
+  have hn1 := ax81_laplace_ne e (t-r) he
+  have hn2 := ax81_laplace_ne e (t+r) he
+  have hp : (Real.pi:ℂ)≠0 := by exact_mod_cast (ne_of_gt Real.pi_pos)
+  have hr' : (r:ℂ)≠0 := by exact_mod_cast hr
+  have h := (h1.sub h2).div_const (4*(Real.pi:ℂ)*Complex.I*(r:ℂ))
+  have heq : (1/laplaceParameter e (t-r)-1/laplaceParameter e (t+r))/(4*(Real.pi:ℂ)*Complex.I*(r:ℂ)) = radialPole e t r := by
+    rw [ax81_radial_pole_factor e t r he]
+    field_simp [hn1,hn2,hp,hr',Complex.I_ne_zero]
+    unfold laplaceParameter
+    push_cast
+    ring
+  rw [heq] at h
+  exact h
+
+noncomputable def ax81ExpWeight (e : ℝ) (p : avPairSpace) : ℝ :=
+  Real.exp (-e * ‖p‖)
+
+theorem ax81_exp_weight_continuous (e : ℝ) : Continuous (ax81ExpWeight e) := by
+  unfold ax81ExpWeight
+  fun_prop
+
+theorem ax81_exp_weight_le_one (e : ℝ) (he : 0 ≤ e) (p : avPairSpace) :
+    0 < ax81ExpWeight e p ∧ ax81ExpWeight e p ≤ 1 := by
+  unfold ax81ExpWeight
+  exact ⟨Real.exp_pos _, Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr he) (norm_nonneg _))⟩
+
+theorem ax81_exp_weight_tendsto (e : ℕ → ℝ) (he : Tendsto e atTop (𝓝 0))
+    (p : avPairSpace) : Tendsto (fun n => ax81ExpWeight (e n) p) atTop (𝓝 1) := by
+  have h : Continuous (fun r : ℝ => Real.exp (-r * ‖p‖)) := by fun_prop
+  have ht := (h.continuousAt (x:= (0:ℝ))).tendsto.comp he
+  simpa [ax81ExpWeight,Function.comp_def] using ht
+
+noncomputable def ax81ExpPairing (m e : ℝ) (f : SchwartzMap avPairSpace ℂ) : ℂ :=
+  ∫ p, (ax81ExpWeight e p : ℂ) * FourierTransform.fourier f p ∂(avPairShell m)
+
+theorem ax81_exp_pairing_integrable (m e : ℝ) (he : 0 ≤ e) (f : SchwartzMap avPairSpace ℂ) :
+    Integrable (fun p => (ax81ExpWeight e p : ℂ) * FourierTransform.fourier f p) (avPairShell m) := by
+  apply (ax79_pair_schwartz_integrable m (FourierTransform.fourier f)).norm.mono'
+  · exact ((Complex.continuous_ofReal.comp (ax81_exp_weight_continuous e)).mul
+      (FourierTransform.fourier f).continuous).aestronglyMeasurable
+  · apply Filter.Eventually.of_forall
+    intro p
+    obtain ⟨hp,hb⟩ := ax81_exp_weight_le_one e he p
+    rw [norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_of_pos hp]
+    simpa only [one_mul] using mul_le_mul_of_nonneg_right hb (norm_nonneg (FourierTransform.fourier f p))
+
+theorem ax81_exp_pairing_tendsto (m : ℝ) (f : SchwartzMap avPairSpace ℂ)
+    (e : ℕ → ℝ) (hn : ∀ n, 0 ≤ e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n => ax81ExpPairing m (e n) f) atTop (𝓝 (avPairVacuum m f)) := by
+  rw [av_pair_vacuum_eval]
+  unfold ax81ExpPairing
+  let F := FourierTransform.fourier f
+  change Tendsto (fun n => ∫ p, (ax81ExpWeight (e n) p : ℂ) * F p ∂(avPairShell m))
+    atTop (𝓝 (∫ p, F p ∂(avPairShell m)))
+  apply tendsto_integral_of_dominated_convergence (fun p => ‖F p‖)
+  · intro n
+    exact (ax81_exp_pairing_integrable m (e n) (hn n) f).aestronglyMeasurable
+  · exact (ax79_pair_schwartz_integrable m F).norm
+  · intro n
+    apply Filter.Eventually.of_forall
+    intro p
+    obtain ⟨hp,hb⟩ := ax81_exp_weight_le_one (e n) (hn n) p
+    rw [norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_of_pos hp]
+    simpa only [one_mul] using mul_le_mul_of_nonneg_right hb (norm_nonneg (F p))
+  · apply Filter.Eventually.of_forall
+    intro p
+    have h := (Complex.continuous_ofReal.continuousAt.tendsto.comp (ax81_exp_weight_tendsto e he p)).mul_const (F p)
+    simpa [Function.comp_def] using h
+
+theorem ax82_shell_pullback (m : ℝ) (F : avPairSpace → ℂ) (hF : Continuous F) :
+    (∫ q, F q ∂(avPairShell m)) =
+      ∫ p : avSpatial, (avShellWeight m p : ℂ) * F (avPairEmbed (avShellPoint m p)) := by
+  unfold avPairShell avPhysicalShell
+  rw [integral_map av_pair_embed_continuous.measurable.aemeasurable hF.aestronglyMeasurable]
+  change (∫ x, (F ∘ avPairEmbed) x ∂(Measure.map (avShellPoint m)
+    (volume.withDensity fun p => ENNReal.ofReal (avShellWeight m p)))) = _
+  rw [integral_map (av_shell_point_continuous m).measurable.aemeasurable
+    (hF.comp av_pair_embed_continuous).aestronglyMeasurable]
+  simp only [Function.comp_apply]
+  rw [integral_withDensity_eq_integral_toReal_smul (av_shell_weight_measurable m).ennreal_ofReal
+    (Filter.Eventually.of_forall (fun _ => ENNReal.ofReal_lt_top))]
+  apply integral_congr_ae
+  exact Filter.Eventually.of_forall (fun p => by
+    dsimp only
+    rw [ENNReal.toReal_ofReal (av_shell_weight_nonnegative m p)]
+    rfl)
+
+theorem ax82_regulated_spatial_eval (m e : ℝ) (f : SchwartzMap avPairSpace ℂ) :
+    ax81ExpPairing m e f = ∫ p : avSpatial, (avShellWeight m p : ℂ) *
+      ((ax81ExpWeight e (avPairEmbed (avShellPoint m p)) : ℂ) *
+        FourierTransform.fourier f (avPairEmbed (avShellPoint m p))) := by
+  unfold ax81ExpPairing
+  exact ax82_shell_pullback m _ ((Complex.continuous_ofReal.comp
+    (ax81_exp_weight_continuous e)).mul (FourierTransform.fourier f).continuous)
+
+theorem ax82_angular_integral (z : ℂ) (hz : z ≠ 0) :
+    (∫ u in (-1:ℝ)..1, Complex.exp (-z*(u:ℂ))) =
+      (Complex.exp z - Complex.exp (-z))/z := by
+  have hc : Continuous (fun u : ℝ => Complex.exp (-z*(u:ℂ))) := by fun_prop
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt
+    (fun p _ => ax81_radial_exp_primitive z hz p) hc.continuousOn.intervalIntegrable]
+  simp only [Complex.ofReal_one,Complex.ofReal_neg,mul_one,mul_neg,neg_neg]
+  ring
+
+noncomputable def angularFrequency (p r : ℝ) : ℂ :=
+  2*(Real.pi:ℂ)*Complex.I*(p:ℂ)*(r:ℂ)
+
+theorem ax82_angular_frequency_ne (p r : ℝ) (hp : p ≠ 0) (hr : r ≠ 0) :
+    angularFrequency p r ≠ 0 := by
+  have hp' : (p:ℂ) ≠ 0 := by exact_mod_cast hp
+  have hr' : (r:ℂ) ≠ 0 := by exact_mod_cast hr
+  have hpi : (Real.pi:ℂ) ≠ 0 := by exact_mod_cast (ne_of_gt Real.pi_pos)
+  unfold angularFrequency
+  exact mul_ne_zero (mul_ne_zero (mul_ne_zero (mul_ne_zero (by norm_num) hpi)
+    Complex.I_ne_zero) hp') hr'
+
+theorem ax82_angular_radial_integrand (e t p r : ℝ) (hp : p ≠ 0) (hr : r ≠ 0) :
+    (p:ℂ) * Complex.exp (-laplaceParameter e t*(p:ℂ)) *
+      ((1:ℂ)/2 * (∫ u in (-1:ℝ)..1, Complex.exp (-angularFrequency p r*(u:ℂ)))) =
+    (Complex.exp (-laplaceParameter e (t-r)*(p:ℂ)) -
+      Complex.exp (-laplaceParameter e (t+r)*(p:ℂ))) / (4*(Real.pi:ℂ)*Complex.I*(r:ℂ)) := by
+  rw [ax82_angular_integral _ (ax82_angular_frequency_ne p r hp hr)]
+  have h1 : -laplaceParameter e t*(p:ℂ)+angularFrequency p r =
+      -laplaceParameter e (t-r)*(p:ℂ) := by
+    unfold laplaceParameter angularFrequency
+    push_cast
+    ring
+  have h2 : -laplaceParameter e t*(p:ℂ)+ -angularFrequency p r =
+      -laplaceParameter e (t+r)*(p:ℂ) := by
+    unfold laplaceParameter angularFrequency
+    push_cast
+    ring
+  rw [← h1,← h2,Complex.exp_add,Complex.exp_add]
+  have hp' : (p:ℂ) ≠ 0 := by exact_mod_cast hp
+  have hr' : (r:ℂ) ≠ 0 := by exact_mod_cast hr
+  have hpi : (Real.pi:ℂ) ≠ 0 := by exact_mod_cast (ne_of_gt Real.pi_pos)
+  unfold angularFrequency
+  field_simp [hp',hr',hpi,Complex.I_ne_zero]
+  ring
+
+-- Pole geometry independent of the regulator. The sign convention is the
+-- existing Fourier convention. No wavefront equality is asserted here.
+
+noncomputable def nullDenominator (t r : ℝ) : ℂ :=
+  laplaceParameter 0 t ^ 2 + (2*(Real.pi:ℂ)*(r:ℂ))^2
+
+theorem ax82_null_denominator (t r : ℝ) :
+    nullDenominator t r = (4*Real.pi^2*(r^2-t^2) : ℝ) := by
+  unfold nullDenominator laplaceParameter
+  push_cast
+  linear_combination ((2*(Real.pi:ℂ)*(t:ℂ))^2)*Complex.I_sq
+
+theorem ax82_null_denominator_zero (t r : ℝ) :
+    nullDenominator t r = 0 ↔ r^2=t^2 := by
+  rw [ax82_null_denominator]
+  constructor
+  · intro h
+    have h' : (4*Real.pi^2*(r^2-t^2) : ℝ)=0 := by exact_mod_cast h
+    have hp : 4*Real.pi^2 ≠ 0 := ne_of_gt (by positivity)
+    exact sub_eq_zero.mp ((mul_eq_zero.mp h').resolve_left hp)
+  · intro h
+    simp [h]
+
+theorem ax82_offcone_pole_limit (t r : ℝ) (h : r^2 ≠ t^2) :
+    Tendsto (fun e : ℝ => radialPole e t r) (𝓝 0)
+      (𝓝 ((nullDenominator t r)⁻¹)) := by
+  have hn : nullDenominator t r ≠ 0 := fun hz => h ((ax82_null_denominator_zero t r).mp hz)
+  have hc : Continuous (fun e : ℝ => laplaceParameter e t ^ 2+(2*(Real.pi:ℂ)*(r:ℂ))^2) := by
+    unfold laplaceParameter
+    fun_prop
+  have ht : Tendsto (fun e : ℝ => laplaceParameter e t ^ 2+(2*(Real.pi:ℂ)*(r:ℂ))^2)
+      (𝓝 0) (𝓝 (nullDenominator t r)) := hc.continuousAt
+  exact ht.inv₀ hn
+
+-- Full radiation classification for *arbitrary* differentiable isotropic
+-- conserved stresses with equal trace, not merely the constructed family.
+
+noncomputable def reducedAngular (e t r p : ℝ) : ℂ :=
+  (p:ℂ) * Complex.exp (-laplaceParameter e t*(p:ℂ)) *
+    ((1:ℂ)/2 * (∫ u in (-1:ℝ)..1, Complex.exp (-angularFrequency p r*(u:ℂ))))
+
+theorem ax82b_reduced_integrand (e t r p : ℝ) (hr : r≠0) :
+    reducedAngular e t r p =
+      (Complex.exp (-laplaceParameter e (t-r)*(p:ℂ)) -
+       Complex.exp (-laplaceParameter e (t+r)*(p:ℂ))) /
+        (4*(Real.pi:ℂ)*Complex.I*(r:ℂ)) := by
+  by_cases hp : p=0
+  · subst p
+    simp [reducedAngular]
+  · exact ax82_angular_radial_integrand e t p r hp hr
+
+theorem ax82b_reduced_integral (e t r R : ℝ) (hr : r≠0) :
+    (∫ p in (0:ℝ)..R, reducedAngular e t r p) =
+      ((∫ p in (0:ℝ)..R, Complex.exp (-laplaceParameter e (t-r)*(p:ℂ))) -
+       (∫ p in (0:ℝ)..R, Complex.exp (-laplaceParameter e (t+r)*(p:ℂ)))) /
+        (4*(Real.pi:ℂ)*Complex.I*(r:ℂ)) := by
+  have h : reducedAngular e t r = fun p : ℝ =>
+      (Complex.exp (-laplaceParameter e (t-r)*(p:ℂ)) -
+       Complex.exp (-laplaceParameter e (t+r)*(p:ℂ))) /
+        (4*(Real.pi:ℂ)*Complex.I*(r:ℂ)) :=
+    funext (fun p => ax82b_reduced_integrand e t r p hr)
+  rw [h]
+  have h1 : Continuous (fun p : ℝ => Complex.exp (-laplaceParameter e (t-r)*(p:ℂ))) := by fun_prop
+  have h2 : Continuous (fun p : ℝ => Complex.exp (-laplaceParameter e (t+r)*(p:ℂ))) := by fun_prop
+  simp only [div_eq_mul_inv]
+  rw [intervalIntegral.integral_mul_const,
+    intervalIntegral.integral_sub h1.continuousOn.intervalIntegrable h2.continuousOn.intervalIntegrable]
+
+theorem ax82b_reduced_radial_limit (e t r : ℝ) (he : 0<e) (hr : r≠0) :
+    Tendsto (fun R : ℝ => ∫ p in (0:ℝ)..R, reducedAngular e t r p)
+      atTop (𝓝 (radialPole e t r)) := by
+  simpa only [ax82b_reduced_integral e t r _ hr] using ax81_radial_sine_limit e t r he hr
+
+-- At zero separation the angular integral has a removable singularity.
+
+theorem ax82b_reduced_axis (e t p : ℝ) :
+    reducedAngular e t 0 p = (p:ℂ)*Complex.exp (-laplaceParameter e t*(p:ℂ)) := by
+  norm_num [reducedAngular,angularFrequency]
+
+theorem ax83_dim : Module.finrank ℝ avSpatial = 3 := by
+  simp [avSpatial]
+
+theorem ax83_polar_measure :
+    MeasurePreserving (homeomorphUnitSphereProd avSpatial)
+      (Measure.comap Subtype.val (volume : Measure avSpatial))
+      ((volume : Measure avSpatial).toSphere.prod (Measure.volumeIoiPow 2)) := by
+  simpa only [ax83_dim, Nat.reduceSub] using
+    (Measure.measurePreserving_homeomorphUnitSphereProd (volume : Measure avSpatial))
+
+theorem ax83_unit_ball : (volume : Measure avSpatial) (Metric.ball 0 1) =
+    ENNReal.ofReal (Real.pi*4/3) := by
+  simp
+
+
+
+theorem ax83_unit_ball_real : (volume : Measure avSpatial).real (Metric.ball 0 1) =
+    Real.pi*4/3 := by
+  unfold Measure.real
+  rw [ax83_unit_ball, ENNReal.toReal_ofReal (by positivity)]
+
+theorem ax83_sphere_area : (volume : Measure avSpatial).toSphere.real Set.univ = 4*Real.pi := by
+  rw [Measure.toSphere_real_apply_univ, ax83_dim, ax83_unit_ball_real]
+  norm_num [nsmul_eq_mul]
+  ring
+
+theorem ax83_radial_integrable (f : ℝ → ℂ) :
+    Integrable (fun p : avSpatial => f ‖p‖) ↔
+      IntegrableOn (fun r : ℝ => r^2 • f r) (Set.Ioi 0) := by
+  simpa only [ax83_dim, Nat.reduceSub] using
+    (integrable_fun_norm_addHaar (volume : Measure avSpatial) (f := f))
+
+theorem ax83_shell_norm_sq (m : ℝ) (p : avSpatial) :
+    ‖avShellPoint m p‖^2 = 2*‖p‖^2+m^2 := by
+  rw [WithLp.prod_norm_sq_eq_of_L2]
+  change ‖avEnergy m p‖^2+‖p‖^2 = _
+  rw [Real.norm_eq_abs, abs_of_nonneg (av_energy_nonnegative m p), av_energy_square]
+  ring
+
+theorem ax83_pair_norm_sq (q : avSpaceTime) : ‖avPairEmbed q‖^2 = 2*‖q‖^2 := by
+  rw [WithLp.prod_norm_sq_eq_of_L2]
+  change ‖q‖^2+‖-q‖^2 = _
+  rw [norm_neg]
+  ring
+
+theorem ax83_pair_shell_norm_sq (m : ℝ) (p : avSpatial) :
+    ‖avPairEmbed (avShellPoint m p)‖^2 = 4*‖p‖^2+2*m^2 := by
+  rw [ax83_pair_norm_sq, ax83_shell_norm_sq]
+  ring
+
+theorem ax83_massless_pair_norm (p : avSpatial) :
+    ‖avPairEmbed (avShellPoint 0 p)‖ = 2*‖p‖ := by
+  have h := ax83_pair_shell_norm_sq 0 p
+  have h1 := norm_nonneg (avPairEmbed (avShellPoint 0 p))
+  have h2 := norm_nonneg p
+  have hs : (‖avPairEmbed (avShellPoint 0 p)‖ - 2*‖p‖) *
+      (‖avPairEmbed (avShellPoint 0 p)‖ + 2*‖p‖) = 0 := by nlinarith
+  rcases mul_eq_zero.mp hs with hs | hs <;> linarith
+
+theorem ax83_regulator_massless (e : ℝ) (p : avSpatial) :
+    ax81ExpWeight e (avPairEmbed (avShellPoint 0 p)) = Real.exp (-(2*e)*‖p‖) := by
+  unfold ax81ExpWeight
+  rw [ax83_massless_pair_norm]
+  congr 1
+  ring
+
+theorem ax83_regulator_half (e : ℝ) (p : avSpatial) :
+    ax81ExpWeight (e/2) (avPairEmbed (avShellPoint 0 p)) = Real.exp (-e*‖p‖) := by
+  rw [ax83_regulator_massless]
+  ring_nf
+
+theorem ax83_massless_weight (p : avSpatial) :
+    avShellWeight 0 p = 1/(4*Real.pi*‖p‖) := by
+  unfold avShellWeight
+  rw [av_massless_energy]
+
+theorem ax83_massless_pairing (e : ℝ) (f : SchwartzMap avPairSpace ℂ) :
+    ax81ExpPairing 0 (e/2) f = ∫ p : avSpatial, (avShellWeight 0 p : ℂ) *
+      ((Real.exp (-e*‖p‖) : ℂ) * FourierTransform.fourier f (avPairEmbed (avShellPoint 0 p))) := by
+  simp only [ax82_regulated_spatial_eval, ax83_regulator_half]
+
+theorem ax83_massless_pairing_limit (f : SchwartzMap avPairSpace ℂ)
+    (e : ℕ → ℝ) (hn : ∀ n, 0 ≤ e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n => ∫ p : avSpatial, (avShellWeight 0 p : ℂ) *
+      ((Real.exp (-e n*‖p‖) : ℂ) * FourierTransform.fourier f (avPairEmbed (avShellPoint 0 p))))
+      atTop (𝓝 (avPairVacuum 0 f)) := by
+  have hh : Tendsto (fun n => e n/2) atTop (𝓝 0) := by
+    simpa using he.div_const 2
+  simpa only [ax83_massless_pairing] using
+    ax81_exp_pairing_tendsto 0 f (fun n => e n/2) (fun n => div_nonneg (hn n) (by norm_num)) hh
+
+-- Actual spatial volume reduction for every radial mass-shell amplitude.
+
+noncomputable def dampedWeight (e : ℝ) (p : avSpatial) : ℂ :=
+  (avShellWeight 0 p : ℂ) * (Real.exp (-e*‖p‖) : ℂ)
+
+noncomputable def radialWeight (e r : ℝ) : ℂ :=
+  ((1/(4*Real.pi*r) : ℝ) : ℂ) * (Real.exp (-e*r) : ℂ)
+
+theorem ax84_damped_radial (e : ℝ) (p : avSpatial) :
+    dampedWeight e p = radialWeight e ‖p‖ := by
+  simp only [dampedWeight, radialWeight, ax83_massless_weight]
+
+theorem ax84_damped_norm (e : ℝ) (p : avSpatial) :
+    ‖dampedWeight e p‖ = avShellWeight 0 p * Real.exp (-e*‖p‖) := by
+  unfold dampedWeight
+  simp only [norm_mul, Complex.norm_real, Real.norm_eq_abs,
+    abs_of_nonneg (av_shell_weight_nonnegative 0 p), abs_of_pos (Real.exp_pos _)]
+
+theorem ax84_damped_measurable (e : ℝ) : Measurable (dampedWeight e) := by
+  unfold dampedWeight
+  exact (Complex.continuous_ofReal.measurable.comp (av_shell_weight_measurable 0)).mul
+    (Complex.continuous_ofReal.measurable.comp
+      (show Continuous (fun p : avSpatial => Real.exp (-e*‖p‖)) by fun_prop).measurable)
+
+theorem ax84_exp_domination (e r : ℝ) (he : 0<e) (_hr : 0≤r) :
+    r * Real.exp (-e*r) ≤ (2/e)*Real.exp (-(e/2)*r) := by
+  have h := Real.add_one_le_exp (e*r/2)
+  have h1 : r ≤ (2/e)*Real.exp (e*r/2) := by
+    rw [show (2/e)*Real.exp (e*r/2) = (2*Real.exp (e*r/2))/e by ring]
+    apply (le_div_iff₀ he).2
+    linarith
+  calc
+    r*Real.exp (-e*r) ≤ ((2/e)*Real.exp (e*r/2))*Real.exp (-e*r) :=
+      mul_le_mul_of_nonneg_right h1 (Real.exp_pos _).le
+    _ = (2/e)*Real.exp (-(e/2)*r) := by
+      rw [mul_assoc, ← Real.exp_add]
+      congr 1
+      ring
+
+theorem ax84_radial_moment_integrable (e : ℝ) (he : 0<e) :
+    IntegrableOn (fun r : ℝ => r*Real.exp (-e*r)) (Set.Ioi 0) := by
+  have h : IntegrableOn (fun r : ℝ => (2/e)*Real.exp (-(e/2)*r)) (Set.Ioi 0) :=
+    (integrableOn_exp_mul_Ioi (a := -(e/2)) (by linarith) 0).const_mul _
+  apply h.mono'
+  · exact (show Continuous (fun r : ℝ => r*Real.exp (-e*r)) by fun_prop).aestronglyMeasurable
+  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with r hr
+    rw [Real.norm_eq_abs, abs_of_nonneg (mul_nonneg (le_of_lt hr) (Real.exp_pos _).le)]
+    exact ax84_exp_domination e r he (le_of_lt hr)
+
+theorem ax84_radial_complex_integrable (e : ℝ) (he : 0<e) :
+    IntegrableOn (fun r : ℝ => (r:ℂ)*(Real.exp (-e*r):ℂ)) (Set.Ioi 0) := by
+  apply (ax84_radial_moment_integrable e he).mono'
+  · exact (show Continuous (fun r : ℝ => (r:ℂ)*(Real.exp (-e*r):ℂ)) by fun_prop).aestronglyMeasurable
+  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with r hr
+    simp only [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos (show 0 < r from hr), abs_of_pos (Real.exp_pos _)]
+    exact le_rfl
+
+theorem ax84_damped_integrable (e : ℝ) (he : 0<e) : Integrable (dampedWeight e) := by
+  have h : IntegrableOn (fun r : ℝ => r^2 • radialWeight e r) (Set.Ioi 0) := by
+    have h0 := (ax84_radial_complex_integrable e he).const_mul ((4*(Real.pi:ℂ))⁻¹)
+    apply h0.congr
+    filter_upwards [ae_restrict_mem measurableSet_Ioi] with r hr
+    have hr' : (r:ℂ) ≠ 0 := by exact_mod_cast ne_of_gt hr
+    have hp : (Real.pi:ℂ) ≠ 0 := by exact_mod_cast ne_of_gt Real.pi_pos
+    simp only [radialWeight, Complex.real_smul]
+    push_cast
+    field_simp [hr',hp]
+  have hv := (ax83_radial_integrable (radialWeight e)).2 h
+  simpa only [← ax84_damped_radial] using hv
+
+theorem ax84_phase_norm (x q : avPairSpace) :
+    ‖avLocalPhase (-q) x‖ = 1 := by
+  unfold avLocalPhase
+  rw [Complex.norm_exp]
+  simp
+
+theorem ax84_phase_continuous (q : avPairSpace) : Continuous (avLocalPhase (-q)) := by
+  unfold avLocalPhase
+  fun_prop
+
+theorem ax84_phase_joint : Continuous (fun z : avPairSpace × avPairSpace =>
+    avLocalPhase (-z.2) z.1) := by
+  unfold avLocalPhase
+  fun_prop
+
+noncomputable def shellFrequency (p : avSpatial) : avPairSpace :=
+  avPairEmbed (avShellPoint 0 p)
+
+noncomputable def regulatedIntegrand (e : ℝ) (x : avPairSpace) (p : avSpatial) : ℂ :=
+  dampedWeight e p * avLocalPhase (-shellFrequency p) x
+
+noncomputable def regulatedKernel (e : ℝ) (x : avPairSpace) : ℂ :=
+  ∫ p : avSpatial, regulatedIntegrand e x p
+
+theorem ax84_frequency_continuous : Continuous shellFrequency :=
+  av_pair_embed_continuous.comp (av_shell_point_continuous 0)
+
+theorem ax84_regulated_norm (e : ℝ) (x : avPairSpace) (p : avSpatial) :
+    ‖regulatedIntegrand e x p‖ = ‖dampedWeight e p‖ := by
+  rw [regulatedIntegrand, norm_mul, ax84_phase_norm, mul_one]
+
+theorem ax84_regulated_measurable (e : ℝ) (x : avPairSpace) :
+    Measurable (regulatedIntegrand e x) := by
+  unfold regulatedIntegrand
+  apply (ax84_damped_measurable e).mul
+  exact (ax84_phase_joint.comp (continuous_const.prodMk ax84_frequency_continuous)).measurable
+
+noncomputable def jointTest (e : ℝ) (f : SchwartzMap avPairSpace ℂ)
+    (z : avSpatial × avPairSpace) : ℂ := regulatedIntegrand e z.2 z.1 * f z.2
+
+theorem ax84_joint_measurable (e : ℝ) (f : SchwartzMap avPairSpace ℂ) :
+    Measurable (jointTest e f) := by
+  unfold jointTest regulatedIntegrand
+  exact (((ax84_damped_measurable e).comp measurable_fst).mul
+    (ax84_phase_joint.comp (continuous_snd.prodMk
+      (ax84_frequency_continuous.comp continuous_fst))).measurable).mul
+      (f.continuous.measurable.comp measurable_snd)
+
+theorem ax84_joint_norm (e : ℝ) (f : SchwartzMap avPairSpace ℂ)
+    (z : avSpatial × avPairSpace) : ‖jointTest e f z‖ = ‖dampedWeight e z.1‖*‖f z.2‖ := by
+  rw [jointTest, norm_mul, ax84_regulated_norm]
+
+theorem ax84_joint_integrable (e : ℝ) (he : 0<e) (f : SchwartzMap avPairSpace ℂ) :
+    Integrable (jointTest e f) ((volume : Measure avSpatial).prod (volume : Measure avPairSpace)) := by
+  have hf : Integrable (f : avPairSpace → ℂ) (volume : Measure avPairSpace) := f.integrable
+  have h := (ax84_damped_integrable e he).norm.mul_prod hf.norm
+  apply h.mono'
+  · exact (ax84_joint_measurable e f).aestronglyMeasurable
+  · exact Eventually.of_forall (fun z => (ax84_joint_norm e f z).le)
+
+theorem ax84_fourier_phase (f : SchwartzMap avPairSpace ℂ) (q : avPairSpace) :
+    FourierTransform.fourier f q = ∫ x : avPairSpace, avLocalPhase (-q) x * f x := by
+  change FourierTransform.fourier (f : avPairSpace → ℂ) q = _
+  rw [Real.fourier_eq']
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x => by
+    have hphase : -2*Real.pi*inner ℝ x q = 2*Real.pi*inner ℝ x (-q) := by
+      rw [inner_neg_right]
+      ring
+    dsimp only
+    rw [hphase]
+    simp only [avLocalPhase, smul_eq_mul])
+
+theorem ax84_inner_test (e : ℝ) (f : SchwartzMap avPairSpace ℂ) (p : avSpatial) :
+    (∫ x : avPairSpace, jointTest e f (p,x)) =
+      dampedWeight e p * FourierTransform.fourier f (shellFrequency p) := by
+  rw [ax84_fourier_phase]
+  unfold jointTest regulatedIntegrand
+  simp only [mul_assoc, integral_const_mul]
+
+theorem ax84_pairing_configuration (e : ℝ) (he : 0<e) (f : SchwartzMap avPairSpace ℂ) :
+    ax81ExpPairing 0 (e/2) f = ∫ x : avPairSpace, regulatedKernel e x * f x := by
+  rw [ax83_massless_pairing]
+  calc
+    (∫ p : avSpatial, (avShellWeight 0 p : ℂ) *
+        ((Real.exp (-e*‖p‖) : ℂ) * FourierTransform.fourier f (avPairEmbed (avShellPoint 0 p)))) =
+        ∫ p : avSpatial, ∫ x : avPairSpace, jointTest e f (p,x) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun p => by
+        dsimp only
+        rw [ax84_inner_test]
+        simp only [dampedWeight, shellFrequency, mul_assoc])
+    _ = ∫ x : avPairSpace, ∫ p : avSpatial, jointTest e f (p,x) :=
+      integral_integral_swap (ax84_joint_integrable e he f)
+    _ = ∫ x : avPairSpace, regulatedKernel e x * f x := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun x => by
+        simp only [jointTest, regulatedKernel, integral_mul_const])
+
+theorem ax84_configuration_boundary (f : SchwartzMap avPairSpace ℂ)
+    (e : ℕ → ℝ) (hp : ∀ n, 0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n => ∫ x : avPairSpace, regulatedKernel (e n) x * f x)
+      atTop (𝓝 (avPairVacuum 0 f)) := by
+  have h := ax83_massless_pairing_limit f e (fun n => (hp n).le) he
+  have h' : (fun n => ∫ x : avPairSpace, regulatedKernel (e n) x * f x) =
+      fun n => ∫ p : avSpatial, (avShellWeight 0 p : ℂ) *
+        ((Real.exp (-e n*‖p‖) : ℂ) * FourierTransform.fourier f (avPairEmbed (avShellPoint 0 p))) := by
+    funext n
+    rw [← ax84_pairing_configuration (e n) (hp n) f, ax83_massless_pairing]
+  rw [h']
+  exact h
+
+-- Actual improper Bochner integral of the already reduced angular amplitude.
+
+theorem ax84_laplace_integrable (e t : ℝ) (he : 0<e) :
+    IntegrableOn (fun p : ℝ => Complex.exp (-laplaceParameter e t*(p:ℂ))) (Set.Ioi 0) := by
+  apply integrableOn_exp_mul_complex_Ioi
+  simp only [Complex.neg_re, ax81_laplace_real]
+  linarith
+
+theorem ax84_reduced_integrable (e t r : ℝ) (he : 0<e) (hr : r≠0) :
+    IntegrableOn (reducedAngular e t r) (Set.Ioi 0) := by
+  have h := ((ax84_laplace_integrable e (t-r) he).sub
+    (ax84_laplace_integrable e (t+r) he)).mul_const
+      ((4*(Real.pi:ℂ)*Complex.I*(r:ℂ))⁻¹)
+  apply h.congr
+  exact Eventually.of_forall (fun p => by
+    change (Complex.exp (-laplaceParameter e (t-r)*(p:ℂ)) -
+      Complex.exp (-laplaceParameter e (t+r)*(p:ℂ))) *
+      (4*(Real.pi:ℂ)*Complex.I*(r:ℂ))⁻¹ = reducedAngular e t r p
+    rw [ax82b_reduced_integrand e t r p hr, div_eq_mul_inv])
+
+theorem ax84_reduced_improper (e t r : ℝ) (he : 0<e) (hr : r≠0) :
+    (∫ p in Set.Ioi (0:ℝ), reducedAngular e t r p) = radialPole e t r := by
+  exact tendsto_nhds_unique
+    (intervalIntegral_tendsto_integral_Ioi 0 (ax84_reduced_integrable e t r he hr) tendsto_id)
+    (ax82b_reduced_radial_limit e t r he hr)
+
+-- The two-particle frequency condition has no zero first component.
+
+theorem ax84_kernel_continuous (e : ℝ) (he : 0<e) : Continuous (regulatedKernel e) := by
+  unfold regulatedKernel
+  apply continuous_of_dominated (bound := fun p : avSpatial => ‖dampedWeight e p‖)
+  · intro x
+    exact (ax84_regulated_measurable e x).aestronglyMeasurable
+  · intro x
+    exact Eventually.of_forall (fun p => (ax84_regulated_norm e x p).le)
+  · exact (ax84_damped_integrable e he).norm
+  · exact Eventually.of_forall (fun p => by
+      unfold regulatedIntegrand
+      exact continuous_const.mul (ax84_phase_continuous (shellFrequency p)))
+
+noncomputable def separation (x : avPairSpace) : avSpaceTime := avPairFirst x-avPairSecond x
+
+theorem ax84_pair_inner_difference (x : avPairSpace) (q : avSpaceTime) :
+    inner ℝ x (avPairEmbed q) = inner ℝ (separation x) q := by
+  rw [WithLp.prod_inner_apply]
+  change inner ℝ (avPairFirst x) q + inner ℝ (avPairSecond x) (-q) =
+    inner ℝ (avPairFirst x-avPairSecond x) q
+  rw [inner_sub_left, inner_neg_right]
+  ring
+
+theorem ax84_pair_phase_difference (x : avPairSpace) (q : avSpaceTime) :
+    avLocalPhase (-(avPairEmbed q)) x = avLocalPhase (-q) (separation x) := by
+  unfold avLocalPhase
+  rw [inner_neg_right, inner_neg_right, ax84_pair_inner_difference]
+
+noncomputable def differenceKernel (e : ℝ) (z : avSpaceTime) : ℂ :=
+  ∫ p : avSpatial, dampedWeight e p * avLocalPhase (-(avShellPoint 0 p)) z
+
+theorem ax84_kernel_difference (e : ℝ) (x : avPairSpace) :
+    regulatedKernel e x = differenceKernel e (separation x) := by
+  unfold regulatedKernel regulatedIntegrand shellFrequency differenceKernel
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun p => by
+    dsimp only
+    rw [ax84_pair_phase_difference])
+
+theorem ax84_complex_moment_norm (e t r : ℝ) (hr : 0≤r) :
+    ‖(r:ℂ)*Complex.exp (-laplaceParameter e t*(r:ℂ))‖ = r*Real.exp (-e*r) := by
+  rw [norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hr, Complex.norm_exp]
+  congr 1
+  simp [Complex.mul_re, ax81_laplace_real]
+
+theorem ax84_complex_moment_integrable (e t : ℝ) (he : 0<e) :
+    IntegrableOn (fun r : ℝ => (r:ℂ)*Complex.exp (-laplaceParameter e t*(r:ℂ))) (Set.Ioi 0) := by
+  apply (ax84_radial_moment_integrable e he).mono'
+  · exact (show Continuous (fun r : ℝ => (r:ℂ)*Complex.exp (-laplaceParameter e t*(r:ℂ))) by fun_prop).aestronglyMeasurable
+  · filter_upwards [ae_restrict_mem measurableSet_Ioi] with r hr
+    exact (ax84_complex_moment_norm e t r (le_of_lt hr)).le
+
+noncomputable def momentPrimitive (e t r : ℝ) : ℂ :=
+  -(laplaceParameter e t*(r:ℂ)+1)*Complex.exp (-laplaceParameter e t*(r:ℂ))/laplaceParameter e t^2
+
+theorem ax84_moment_primitive_integrable (e t : ℝ) (he : 0<e) :
+    IntegrableOn (momentPrimitive e t) (Set.Ioi 0) := by
+  have h := (((ax84_complex_moment_integrable e t he).const_mul (laplaceParameter e t)).add
+    (ax84_laplace_integrable e t he)).neg.mul_const ((laplaceParameter e t)^2)⁻¹
+  apply h.congr
+  exact Eventually.of_forall (fun r => by
+    dsimp only
+    unfold momentPrimitive
+    simp only [div_eq_mul_inv, Pi.neg_apply, Pi.add_apply]
+    ring)
+
+theorem ax84_moment_primitive_decay (e t : ℝ) (he : 0<e) :
+    Tendsto (momentPrimitive e t) atTop (𝓝 0) := by
+  apply tendsto_zero_of_hasDerivAt_of_integrableOn_Ioi
+    (f' := fun r : ℝ => (r:ℂ)*Complex.exp (-laplaceParameter e t*(r:ℂ))) (a := 0)
+  · intro r _
+    exact ax81_radial_moment_primitive _ (ax81_laplace_ne e t he) r
+  · exact ax84_complex_moment_integrable e t he
+  · exact ax84_moment_primitive_integrable e t he
+
+theorem ax84_moment_improper (e t : ℝ) (he : 0<e) :
+    (∫ r in Set.Ioi (0:ℝ), (r:ℂ)*Complex.exp (-laplaceParameter e t*(r:ℂ))) =
+      (laplaceParameter e t^2)⁻¹ := by
+  have h := integral_Ioi_of_hasDerivAt_of_tendsto'
+    (a := (0:ℝ)) (f := momentPrimitive e t)
+    (fun r _ => ax81_radial_moment_primitive _ (ax81_laplace_ne e t he) r)
+    (ax84_complex_moment_integrable e t he) (ax84_moment_primitive_decay e t he)
+  simpa [momentPrimitive, div_eq_mul_inv] using h
+
+theorem ax84_reduced_improper_all (e t r : ℝ) (he : 0<e) :
+    (∫ p in Set.Ioi (0:ℝ), reducedAngular e t r p) = radialPole e t r := by
+  by_cases hr : r=0
+  · subst r
+    simp only [ax82b_reduced_axis, ax84_moment_improper e t he]
+    simp [radialPole]
+  · exact ax84_reduced_improper e t r he hr
+
+noncomputable abbrev UnitSphere := Metric.sphere (0:avSpatial) 1
+
+abbrev PositiveRadius := Set.Ioi (0:ℝ)
+
+noncomputable def sphereMeasure : Measure UnitSphere := (volume : Measure avSpatial).toSphere
+
+noncomputable def radiusMeasure : Measure PositiveRadius := Measure.volumeIoiPow 2
+
+theorem ax84_punctured_volume : (volume : Measure avSpatial).restrict ({0}ᶜ : Set avSpatial) = volume := by
+  apply Measure.restrict_eq_self_of_ae_mem
+  rw [ae_iff]
+  simp
+
+theorem ax84_polar_full_integral (F : avSpatial → ℂ) :
+    (∫ p : avSpatial, F p) =
+      ∫ z : UnitSphere × PositiveRadius, F ((z.2:ℝ) • (z.1:avSpatial))
+        ∂(sphereMeasure.prod radiusMeasure) := by
+  let H := homeomorphUnitSphereProd avSpatial
+  let G : UnitSphere × PositiveRadius → ℂ := fun z => F ((H.symm z : ({0}ᶜ : Set avSpatial)):avSpatial)
+  have h := (ax83_polar_measure).integral_comp H.measurableEmbedding G
+  have h1 : (fun p : ({0}ᶜ : Set avSpatial) => G (H p)) = fun p : ({0}ᶜ : Set avSpatial) => F (p:avSpatial) := by
+    funext p
+    simp [G]
+  change (∫ p : ({0}ᶜ : Set avSpatial), G (H p) ∂(Measure.comap Subtype.val volume)) =
+    ∫ z, G z ∂(sphereMeasure.prod radiusMeasure) at h
+  rw [h1, integral_subtype_comap (measurableSet_singleton (0:avSpatial)).compl F,
+    ax84_punctured_volume] at h
+  simpa only [G, H, homeomorphUnitSphereProd_symm_apply_coe] using h
+
+theorem ax84_polar_full_integrable (F : avSpatial → ℂ) (hF : Integrable F) :
+    Integrable (fun z : UnitSphere × PositiveRadius => F ((z.2:ℝ) • (z.1:avSpatial)))
+      (sphereMeasure.prod radiusMeasure) := by
+  let H := homeomorphUnitSphereProd avSpatial
+  let G : UnitSphere × PositiveRadius → ℂ := fun z => F ((H.symm z : ({0}ᶜ : Set avSpatial)):avSpatial)
+  have h1 : (fun p : ({0}ᶜ : Set avSpatial) => G (H p)) = fun p : ({0}ᶜ : Set avSpatial) => F (p:avSpatial) := by
+    funext p
+    simp [G]
+  have h2 : IntegrableOn F ({0}ᶜ : Set avSpatial) := hF.integrableOn
+  rw [integrableOn_iff_comap_subtypeVal (measurableSet_singleton (0:avSpatial)).compl] at h2
+  change Integrable (fun p : ({0}ᶜ : Set avSpatial) => F (p:avSpatial))
+    (Measure.comap Subtype.val volume) at h2
+  rw [← h1] at h2
+  have h2' : Integrable (G ∘ H) (Measure.comap Subtype.val (volume : Measure avSpatial)) := h2
+  have h3 : Integrable G (sphereMeasure.prod radiusMeasure) :=
+    (show Integrable (G ∘ H) (Measure.comap Subtype.val (volume : Measure avSpatial)) ↔
+        Integrable G (sphereMeasure.prod radiusMeasure) from
+      ax83_polar_measure.integrable_comp_emb H.measurableEmbedding).mp h2'
+  simpa only [G, H, homeomorphUnitSphereProd_symm_apply_coe] using h3
+
+theorem ax84_polar_iterated (F : avSpatial → ℂ) (hF : Integrable F) :
+    (∫ p : avSpatial, F p) = ∫ r : PositiveRadius,
+      (∫ u : UnitSphere, F ((r:ℝ) • (u:avSpatial)) ∂sphereMeasure) ∂radiusMeasure := by
+  let : IsFiniteMeasure sphereMeasure := by unfold sphereMeasure; infer_instance
+  let : SigmaFinite radiusMeasure := by unfold radiusMeasure; infer_instance
+  rw [ax84_polar_full_integral F]
+  exact integral_prod_symm _ (ax84_polar_full_integrable F hF)
+
+noncomputable def spatialPhase (p y : avSpatial) : ℂ :=
+  Complex.exp (-(↑(2*Real.pi*inner ℝ y p):ℂ)*Complex.I)
+
+theorem ax85_phase_factor (t : ℝ) (y p : avSpatial) :
+    avLocalPhase (-(avShellPoint 0 p)) (WithLp.toLp 2 (t,y)) =
+      Complex.exp (-(angularFrequency ‖p‖ t)) * spatialPhase p y := by
+  unfold avLocalPhase spatialPhase
+  rw [inner_neg_right, WithLp.prod_inner_apply]
+  change Complex.exp ((↑(2*Real.pi * -(inner ℝ t (avEnergy 0 p) + inner ℝ y p)):ℂ)*Complex.I) = _
+  rw [Real.inner_apply, av_massless_energy, ← Complex.exp_add]
+  congr 1
+  unfold angularFrequency
+  push_cast
+  ring
+
+theorem ax85_spatial_phase_norm (p y : avSpatial) : ‖spatialPhase p y‖ = 1 := by
+  unfold spatialPhase
+  rw [Complex.norm_exp]
+  simp [Complex.mul_re]
+
+theorem ax85_spatial_phase_zero (p : avSpatial) : spatialPhase p 0 = 1 := by
+  simp [spatialPhase]
+
+theorem ax85_spatial_phase_continuous (y : avSpatial) : Continuous (fun p => spatialPhase p y) := by
+  unfold spatialPhase
+  fun_prop
+
+theorem ax85_spatial_phase_smul (r : ℝ) (p y : avSpatial) :
+    spatialPhase (r • p) y = Complex.exp (-angularFrequency r (inner ℝ y p)) := by
+  unfold spatialPhase angularFrequency
+  rw [inner_smul_right]
+  congr 1
+  push_cast
+  ring
+
+theorem ax85_difference_integrand (e t : ℝ) (y p : avSpatial) :
+    dampedWeight e p * avLocalPhase (-(avShellPoint 0 p)) (WithLp.toLp 2 (t,y)) =
+    ((avShellWeight 0 p:ℂ)*Complex.exp (-laplaceParameter e t*(‖p‖:ℂ))) * spatialPhase p y := by
+  rw [ax85_phase_factor, dampedWeight, ← mul_assoc]
+  congr 1
+  rw [mul_assoc, Complex.ofReal_exp, ← Complex.exp_add]
+  congr 1
+  unfold laplaceParameter angularFrequency
+  push_cast
+  ring
+
+theorem ax85_difference_integral (e t : ℝ) (y : avSpatial) :
+    differenceKernel e (WithLp.toLp 2 (t,y)) =
+      ∫ p : avSpatial, ((avShellWeight 0 p:ℂ)*Complex.exp (-laplaceParameter e t*(‖p‖:ℂ))) * spatialPhase p y := by
+  unfold differenceKernel
+  apply integral_congr_ae
+  exact Eventually.of_forall (ax85_difference_integrand e t y)
+
+theorem ax85_difference_integrable (e t : ℝ) (he : 0<e) (y : avSpatial) :
+    Integrable (fun p : avSpatial => ((avShellWeight 0 p:ℂ)*Complex.exp (-laplaceParameter e t*(‖p‖:ℂ))) * spatialPhase p y) := by
+  apply (ax84_damped_integrable e he).norm.mono'
+  · exact (((Complex.continuous_ofReal.measurable.comp (av_shell_weight_measurable 0)).mul
+      (show Continuous (fun p : avSpatial => Complex.exp (-laplaceParameter e t*(‖p‖:ℂ))) by fun_prop).measurable).mul
+      (ax85_spatial_phase_continuous y).measurable).aestronglyMeasurable
+  · exact Eventually.of_forall (fun p => by
+      rw [norm_mul, ax85_spatial_phase_norm, mul_one, norm_mul, Complex.norm_exp,
+        ax84_damped_norm, Complex.norm_real, Real.norm_eq_abs,
+        abs_of_nonneg (av_shell_weight_nonnegative 0 p)]
+      simp [Complex.mul_re, ax81_laplace_real])
+
+theorem ax85_unit_norm (u : UnitSphere) : ‖(u:avSpatial)‖ = 1 := by
+  have h := u.property
+  change dist (u : avSpatial) 0 = 1 at h
+  rw [dist_zero_right] at h
+  exact h
+
+theorem ax85_sphere_radial_norm (r : PositiveRadius) (u : UnitSphere) :
+    ‖(r:ℝ) • (u:avSpatial)‖ = (r:ℝ) := by
+  have hr : 0 < (r:ℝ) := r.property
+  rw [norm_smul, Real.norm_eq_abs, abs_of_pos hr, ax85_unit_norm, mul_one]
+
+noncomputable def angularAverage (r : ℝ) (y : avSpatial) : ℂ :=
+  (4*(Real.pi:ℂ))⁻¹ * ∫ u : UnitSphere, spatialPhase (r • (u:avSpatial)) y ∂sphereMeasure
+
+theorem ax85_polar_phase (e t : ℝ) (he : 0<e) (y : avSpatial) :
+    differenceKernel e (WithLp.toLp 2 (t,y)) =
+      ∫ r : PositiveRadius, (((1/(4*Real.pi*(r:ℝ)):ℝ):ℂ)*Complex.exp (-laplaceParameter e t*(r:ℂ))) *
+        (∫ u : UnitSphere, spatialPhase ((r:ℝ) • (u:avSpatial)) y ∂sphereMeasure) ∂radiusMeasure := by
+  rw [ax85_difference_integral e t y, ax84_polar_iterated _ (ax85_difference_integrable e t he y)]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun r => by
+    dsimp only
+    rw [← integral_const_mul]
+    apply integral_congr_ae
+    exact Eventually.of_forall (fun u => by
+      dsimp only
+      rw [ax83_massless_weight, ax85_sphere_radial_norm]))
+
+-- Algebraic and analytic closure downstream of the explicit scalar angular
+-- marginal. This hypothesis is NOT asserted to have been proved in 
+
+def ScalarAngularMarginal : Prop :=
+  ∀ (r : ℝ) (y : avSpatial), angularAverage r y =
+    (1:ℂ)/2 * ∫ u in (-1:ℝ)..1, Complex.exp (-angularFrequency r ‖y‖*(u:ℂ))
+
+theorem ax85_polar_angle_reduced (h : ScalarAngularMarginal) (e t : ℝ)
+    (he : 0<e) (y : avSpatial) :
+    differenceKernel e (WithLp.toLp 2 (t,y)) =
+      ∫ r : PositiveRadius, ((r:ℂ)⁻¹ * Complex.exp (-laplaceParameter e t*(r:ℂ))) *
+        ((1:ℂ)/2 * ∫ u in (-1:ℝ)..1, Complex.exp (-angularFrequency (r:ℝ) ‖y‖*(u:ℂ))) ∂radiusMeasure := by
+  rw [ax85_polar_phase e t he y]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun r => by
+    dsimp only
+    have hh := h (r:ℝ) y
+    unfold angularAverage at hh
+    rw [← hh]
+    push_cast
+    ring)
+
+-- The actual off-cone denominator is a smooth quadratic expression, even
+-- at zero spatial separation; no differentiability of the norm is assumed.
+
+noncomputable def minkowskiSquare (z : avSpaceTime) : ℝ := ‖z.ofLp.2‖^2-z.ofLp.1^2
+
+noncomputable def geometricDenominator (z : avSpaceTime) : ℂ :=
+  ((4*Real.pi^2*minkowskiSquare z : ℝ):ℂ)
+
+theorem ax85_geometric_denominator (z : avSpaceTime) :
+    geometricDenominator z = nullDenominator z.ofLp.1 ‖z.ofLp.2‖ := by
+  rw [ax82_null_denominator]
+  rfl
+
+theorem ax85_geometric_denominator_zero (z : avSpaceTime) :
+    geometricDenominator z = 0 ↔ minkowskiSquare z = 0 := by
+  unfold geometricDenominator
+  rw [Complex.ofReal_eq_zero]
+  have hp : 4*Real.pi^2 ≠ 0 := by positivity
+  constructor
+  · intro h
+    exact (mul_eq_zero.mp h).resolve_left hp
+  · intro h
+    rw [h, mul_zero]
+
+theorem ax85_minkowski_square_smul (c : ℝ) (z : avSpaceTime) :
+    minkowskiSquare (c • z) = c^2*minkowskiSquare z := by
+  unfold minkowskiSquare
+  change ‖c • z.ofLp.2‖^2-(c*z.ofLp.1)^2 = _
+  rw [norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
+  ring
+
+theorem ax85_geometric_pole_limit (z : avSpaceTime) (h : minkowskiSquare z ≠ 0) :
+    Tendsto (fun e : ℝ => radialPole e z.ofLp.1 ‖z.ofLp.2‖) (𝓝 0)
+      (𝓝 (geometricDenominator z)⁻¹) := by
+  rw [ax85_geometric_denominator]
+  exact ax82_offcone_pole_limit _ _ (fun he => h (sub_eq_zero.mpr he))
+
+theorem ax85b_sphere_mass_real : sphereMeasure.real Set.univ = 4*Real.pi :=
+  ax83_sphere_area
+
+theorem ax85b_sphere_mass_complex : (∫ _u : UnitSphere, (1:ℂ) ∂sphereMeasure) = 4*(Real.pi:ℂ) := by
+  rw [integral_const]
+  change (sphereMeasure.real Set.univ : ℝ) • (1:ℂ) = _
+  rw [ax85b_sphere_mass_real, Complex.real_smul]
+  push_cast
+  ring
+
+theorem ax85b_angular_zero_space (r : ℝ) : angularAverage r (0:avSpatial) = 1 := by
+  unfold angularAverage
+  simp only [ax85_spatial_phase_zero, ax85b_sphere_mass_complex]
+  have hp : 4*(Real.pi:ℂ) ≠ 0 := by exact_mod_cast (ne_of_gt (show 0<4*Real.pi by positivity))
+  exact inv_mul_cancel₀ hp
+
+theorem ax85b_angular_scalar_zero_space (r : ℝ) :
+    angularAverage r (0:avSpatial) =
+      (1:ℂ)/2 * ∫ u in (-1:ℝ)..1, Complex.exp (-angularFrequency r ‖(0:avSpatial)‖*(u:ℂ)) := by
+  rw [ax85b_angular_zero_space]
+  simp [angularFrequency]
+  norm_num
+
+theorem ax85b_radius_density (F : ℝ → ℂ) :
+    (∫ r : PositiveRadius, F (r:ℝ) ∂radiusMeasure) =
+      ∫ r in Set.Ioi (0:ℝ), r^2 • F r := by
+  unfold radiusMeasure Measure.volumeIoiPow
+  rw [integral_withDensity_eq_integral_toReal_smul
+    ((measurable_subtype_coe.pow_const 2).ennreal_ofReal)
+    (Eventually.of_forall (fun _ => ENNReal.ofReal_lt_top))]
+  have hh : (fun r : PositiveRadius => (ENNReal.ofReal ((r:ℝ)^2)).toReal • F (r:ℝ)) =
+      fun r : PositiveRadius => (r:ℝ)^2 • F (r:ℝ) := by
+    funext r
+    rw [ENNReal.toReal_ofReal (sq_nonneg (r:ℝ))]
+  rw [hh]
+  exact integral_subtype_comap measurableSet_Ioi (fun r : ℝ => r^2 • F r)
+
+noncomputable def scalarRadialDensity (e t R r : ℝ) : ℂ :=
+  (r:ℂ)⁻¹ * Complex.exp (-laplaceParameter e t*(r:ℂ)) *
+    ((1:ℂ)/2 * ∫ u in (-1:ℝ)..1, Complex.exp (-angularFrequency r R*(u:ℂ)))
+
+theorem ax85b_radial_density_cancel (e t R r : ℝ) (hr : r ≠ 0) :
+    r^2 • scalarRadialDensity e t R r = reducedAngular e t R r := by
+  unfold scalarRadialDensity reducedAngular
+  rw [Complex.real_smul]
+  push_cast
+  have hc : (r:ℂ) ≠ 0 := by exact_mod_cast hr
+  field_simp [hc]
+
+theorem ax85b_radial_density_integral (e t R : ℝ) :
+    (∫ r : PositiveRadius, scalarRadialDensity e t R (r:ℝ) ∂radiusMeasure) =
+      ∫ r in Set.Ioi (0:ℝ), reducedAngular e t R r := by
+  rw [ax85b_radius_density]
+  apply setIntegral_congr_fun measurableSet_Ioi
+  intro r hr
+  exact ax85b_radial_density_cancel e t R r (ne_of_gt (show 0<r from hr))
+
+-- The following intermediate formula assumes the angular marginal,
+-- which is constructed below by ax86_scalar_angular_marginal.
+
+theorem ax85b_exact_difference (h : ScalarAngularMarginal) (e t : ℝ) (he : 0<e) (y : avSpatial) :
+    differenceKernel e (WithLp.toLp 2 (t,y)) = radialPole e t ‖y‖ := by
+  rw [ax85_polar_angle_reduced h e t he y]
+  change (∫ r : PositiveRadius, scalarRadialDensity e t ‖y‖ (r:ℝ) ∂radiusMeasure) = _
+  rw [ax85b_radial_density_integral, ax84_reduced_improper_all e t ‖y‖ he]
+
+noncomputable def pairPole (e : ℝ) (x : avPairSpace) : ℂ :=
+  radialPole e (separation x).ofLp.1 ‖(separation x).ofLp.2‖
+
+theorem ax85b_exact_pair_kernel (h : ScalarAngularMarginal) (e : ℝ) (he : 0<e) (x : avPairSpace) :
+    regulatedKernel e x = pairPole e x := by
+  rw [ax84_kernel_difference]
+  unfold pairPole
+  have hh := ax85b_exact_difference h e (separation x).ofLp.1 he (separation x).ofLp.2
+  exact hh
+
+theorem ax85b_exact_pairing (h : ScalarAngularMarginal) (e : ℝ) (he : 0<e)
+    (f : SchwartzMap avPairSpace ℂ) :
+    ax81ExpPairing 0 (e/2) f = ∫ x : avPairSpace, pairPole e x * f x := by
+  rw [ax84_pairing_configuration e he]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x => by dsimp only; rw [ax85b_exact_pair_kernel h e he x])
+
+theorem ax85b_pole_distribution_boundary (h : ScalarAngularMarginal) (f : SchwartzMap avPairSpace ℂ)
+    (e : ℕ → ℝ) (hp : ∀ n, 0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n => ∫ x : avPairSpace, pairPole (e n) x * f x) atTop
+      (𝓝 (avPairVacuum 0 f)) := by
+  have hh := ax84_configuration_boundary f e hp he
+  have hfun : (fun n => ∫ x : avPairSpace, regulatedKernel (e n) x * f x) =
+      fun n => ∫ x : avPairSpace, pairPole (e n) x * f x := by
+    funext n
+    apply integral_congr_ae
+    exact Eventually.of_forall (fun x => by dsimp only; rw [ax85b_exact_pair_kernel h (e n) (hp n) x])
+  rwa [hfun] at hh
+
+theorem ax85b_laplace_norm_lower (e t : ℝ) :
+    |2*Real.pi*t| ≤ ‖laplaceParameter e t‖ := by
+  simpa only [ax81_laplace_imag] using Complex.abs_im_le_norm (laplaceParameter e t)
+
+theorem ax85b_pole_factor_lower (e t r : ℝ) :
+    |4*Real.pi^2*(r^2-t^2)| ≤ ‖laplaceParameter e (t-r)*laplaceParameter e (t+r)‖ := by
+  have h1 := ax85b_laplace_norm_lower e (t-r)
+  have h2 := ax85b_laplace_norm_lower e (t+r)
+  have hh := mul_le_mul h1 h2 (abs_nonneg _) (norm_nonneg _)
+  rw [← abs_mul, ← norm_mul] at hh
+  have heq : (2*Real.pi*(t-r))*(2*Real.pi*(t+r)) = -(4*Real.pi^2*(r^2-t^2)) := by ring
+  rw [heq, abs_neg] at hh
+  exact hh
+
+theorem ax85b_pole_uniform_bound (e t r δ : ℝ) (he : 0<e) (hδ : 0<δ)
+    (hgap : δ ≤ |4*Real.pi^2*(r^2-t^2)|) : ‖radialPole e t r‖ ≤ δ⁻¹ := by
+  rw [ax81_radial_pole_factor e t r he, norm_inv]
+  have hh := hgap.trans (ax85b_pole_factor_lower e t r)
+  exact (inv_le_inv₀ (lt_of_lt_of_le hδ hh) hδ).2 hh
+
+noncomputable def pairDenominator (x : avPairSpace) : ℂ := geometricDenominator (separation x)
+
+noncomputable def offConeKernel (x : avPairSpace) : ℂ := (pairDenominator x)⁻¹
+
+theorem ax85b_pair_pole_limit (x : avPairSpace) (hx : pairDenominator x ≠ 0) :
+    Tendsto (fun e : ℝ => pairPole e x) (𝓝 0) (𝓝 (offConeKernel x)) := by
+  apply ax85_geometric_pole_limit
+  intro hh
+  apply hx
+  exact (ax85_geometric_denominator_zero (separation x)).2 hh
+
+theorem ax85b_pair_pole_bound (x : avPairSpace) (e δ : ℝ) (he : 0<e) (hδ : 0<δ)
+    (hx : δ ≤ ‖pairDenominator x‖) : ‖pairPole e x‖ ≤ δ⁻¹ := by
+  apply ax85b_pole_uniform_bound _ _ _ _ he hδ
+  unfold pairDenominator geometricDenominator minkowskiSquare at hx
+  rwa [Complex.norm_real, Real.norm_eq_abs] at hx
+
+-- Equality of the off-cone vacuum restriction with its rational density.
+-- The explicit positive gap is a property of the support of the test;
+-- it is not an extra hypothesis on the vacuum distribution. The remaining
+-- angular marginal is still an explicit hypothesis here.
+
+theorem ax85b_offcone_distribution (h : ScalarAngularMarginal) (f : SchwartzMap avPairSpace ℂ)
+    (δ : ℝ) (hδ : 0<δ) (hf : ∀ x, f x ≠ 0 → δ ≤ ‖pairDenominator x‖)
+    (e : ℕ → ℝ) (hp : ∀ n, 0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    avPairVacuum 0 f = ∫ x : avPairSpace, offConeKernel x * f x := by
+  have hlim := ax85b_pole_distribution_boundary h f e hp he
+  have hlim2 : Tendsto (fun n => ∫ x : avPairSpace, pairPole (e n) x * f x) atTop
+      (𝓝 (∫ x : avPairSpace, offConeKernel x * f x)) := by
+    apply tendsto_integral_of_dominated_convergence (fun x : avPairSpace => δ⁻¹ * ‖f x‖)
+    · intro n
+      have hc : Continuous (regulatedKernel (e n)) := ax84_kernel_continuous (e n) (hp n)
+      have hfun : (fun x : avPairSpace => pairPole (e n) x * f x) =
+          fun x : avPairSpace => regulatedKernel (e n) x * f x := by
+        funext x
+        rw [ax85b_exact_pair_kernel h (e n) (hp n) x]
+      rw [hfun]
+      exact (hc.mul f.continuous).aestronglyMeasurable
+    · exact ((f.integrable (μ:=volume)).norm).const_mul δ⁻¹
+    · intro n
+      apply Eventually.of_forall
+      intro x
+      by_cases hx : f x = 0
+      · simp [hx]
+      · rw [norm_mul]
+        exact mul_le_mul_of_nonneg_right (ax85b_pair_pole_bound x (e n) δ (hp n) hδ (hf x hx)) (norm_nonneg _)
+    · apply Eventually.of_forall
+      intro x
+      by_cases hx : f x = 0
+      · simp [hx]
+      · have hn : pairDenominator x ≠ 0 := by
+          intro hz
+          have hh := hf x hx
+          rw [hz, norm_zero] at hh
+          exact (not_le_of_gt hδ) hh
+        exact ((ax85b_pair_pole_limit x hn).comp he).mul_const (f x)
+  exact tendsto_nhds_unique hlim hlim2
+
+noncomputable def timeProjection : avSpaceTime →L[ℝ] ℝ :=
+  (ContinuousLinearMap.fst ℝ ℝ avSpatial).comp
+    (WithLp.prodContinuousLinearEquiv 2 ℝ ℝ avSpatial).toContinuousLinearMap
+
+noncomputable def spaceProjection : avSpaceTime →L[ℝ] avSpatial :=
+  (ContinuousLinearMap.snd ℝ ℝ avSpatial).comp
+    (WithLp.prodContinuousLinearEquiv 2 ℝ ℝ avSpatial).toContinuousLinearMap
+
+theorem ax85c_separation_smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) separation :=
+  avPairFirst.contDiff.sub avPairSecond.contDiff
+
+theorem ax85c_minkowski_smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) minkowskiSquare := by
+  change ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+    (fun z : avSpaceTime => ‖spaceProjection z‖^2-(timeProjection z)^2)
+  exact (spaceProjection.contDiff.norm_sq ℝ).sub (timeProjection.contDiff.pow 2)
+
+theorem ax85c_pair_denominator_smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) pairDenominator := by
+  have h : ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+      (fun x : avPairSpace => 4*Real.pi^2*minkowskiSquare (separation x)) :=
+    contDiff_const.mul (ax85c_minkowski_smooth.comp ax85c_separation_smooth)
+  exact Complex.ofRealCLM.contDiff.comp h
+
+theorem ax85c_pair_denominator_continuous : Continuous pairDenominator :=
+  ax85c_pair_denominator_smooth.continuous
+
+theorem ax85c_offcone_smooth_at (x : avPairSpace) (hx : pairDenominator x ≠ 0) :
+    ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) offConeKernel x :=
+  ax85c_pair_denominator_smooth.contDiffAt.inv hx
+
+-- A genuine compactly supported Schwartz cutoff, with a strictly positive
+-- lower bound on the denominator throughout its topological support.
+
+theorem ax85c_cutoff_gap (x : avPairSpace) (hx : pairDenominator x ≠ 0) :
+    ∃ (f : SchwartzMap avPairSpace ℂ) (δ : ℝ),
+      HasCompactSupport (f : avPairSpace → ℂ) ∧ f x = 1 ∧ 0<δ ∧
+      ∀ y ∈ tsupport (f : avPairSpace → ℂ), δ ≤ ‖pairDenominator y‖ := by
+  let δ := ‖pairDenominator x‖/2
+  have hn : 0 < ‖pairDenominator x‖ := norm_pos_iff.mpr hx
+  have hδ : 0 < δ := by dsimp [δ]; positivity
+  have hU : IsOpen {y : avPairSpace | δ < ‖pairDenominator y‖} :=
+    isOpen_lt continuous_const ax85c_pair_denominator_continuous.norm
+  have hxU : x ∈ {y : avPairSpace | δ < ‖pairDenominator y‖} := by
+    change δ < ‖pairDenominator x‖
+    dsimp [δ]
+    linarith
+  obtain ⟨R,hR,hRU⟩ := Metric.isOpen_iff.mp hU x hxU
+  obtain ⟨f,hf,hfx,hfs⟩ := ax49_cutoff_exists x (R/2) (by positivity)
+  refine ⟨f,δ,hf,hfx,hδ,?_⟩
+  have hts : tsupport (f : avPairSpace → ℂ) ⊆ Metric.closedBall x (R/2) :=
+    closure_minimal (hfs.trans Metric.ball_subset_closedBall) Metric.isClosed_closedBall
+  intro y hy
+  have hyR : y ∈ Metric.ball x R := by
+    have hb := hts hy
+    rw [Metric.mem_closedBall] at hb
+    rw [Metric.mem_ball]
+    linarith
+  exact le_of_lt (hRU hyR)
+
+-- Smoothness of the cutoff times the pole is global, including at all
+-- points of the cone: there the cutoff is identically zero locally.
+
+theorem ax85c_cut_product_smooth (f : SchwartzMap avPairSpace ℂ) (δ : ℝ) (hδ : 0<δ)
+    (hg : ∀ y ∈ tsupport (f : avPairSpace → ℂ), δ ≤ ‖pairDenominator y‖) :
+    ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun y : avPairSpace => f y * offConeKernel y) := by
+  rw [contDiff_iff_contDiffAt]
+  intro y
+  by_cases hy : y ∈ tsupport (f : avPairSpace → ℂ)
+  · have hn : pairDenominator y ≠ 0 := by
+      intro hz
+      have hh := hg y hy
+      rw [hz,norm_zero] at hh
+      exact (not_le_of_gt hδ) hh
+    exact f.smooth'.contDiffAt.mul (ax85c_offcone_smooth_at y hn)
+  · have hU : (tsupport (f : avPairSpace → ℂ))ᶜ ∈ 𝓝 y :=
+      isClosed_closure.isOpen_compl.mem_nhds hy
+    have hc : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun _ : avPairSpace => (0:ℂ)) y :=
+      contDiff_const.contDiffAt
+    apply hc.congr_of_eventuallyEq
+    filter_upwards [hU] with z hz
+    have hfz : f z = 0 := image_eq_zero_of_notMem_tsupport hz
+    simp [hfz]
+
+noncomputable def cutOffCone (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) (δ : ℝ) (hδ : 0<δ)
+    (hg : ∀ y ∈ tsupport (f : avPairSpace → ℂ), δ ≤ ‖pairDenominator y‖) :
+    SchwartzMap avPairSpace ℂ :=
+  (hf.mul_right (f' := offConeKernel)).toSchwartzMap (ax85c_cut_product_smooth f δ hδ hg)
+
+theorem ax85c_cut_product_eval (f : SchwartzMap avPairSpace ℂ)
+    (hf : HasCompactSupport (f : avPairSpace → ℂ)) (δ : ℝ) (hδ : 0<δ)
+    (hg : ∀ y ∈ tsupport (f : avPairSpace → ℂ), δ ≤ ‖pairDenominator y‖) (x : avPairSpace) :
+    cutOffCone f hf δ hδ hg x = f x * offConeKernel x := rfl
+
+-- A concrete positive regulator sequence, rather than an extra existence
+-- assumption in the microlocal statement.
+
+theorem ax85c_regulator_sequence : Tendsto (fun n : ℕ => ((n:ℝ)+1)⁻¹) atTop (𝓝 0) := by
+  have hn : Tendsto (fun n : ℕ => (n:ℝ)) atTop atTop := tendsto_natCast_atTop_atTop
+  have ha : Tendsto (fun n : ℕ => (n:ℝ)+1) atTop atTop :=
+    tendsto_atTop_add_const_right _ _ hn
+  exact tendsto_inv_atTop_zero.comp ha
+
+theorem ax85c_offcone_localized_fourier (h : ScalarAngularMarginal)
+    (f : SchwartzMap avPairSpace ℂ) (hf : HasCompactSupport (f : avPairSpace → ℂ))
+    (δ : ℝ) (hδ : 0<δ)
+    (hg : ∀ y ∈ tsupport (f : avPairSpace → ℂ), δ ≤ ‖pairDenominator y‖) (q : avPairSpace) :
+    avPairVacuum 0 (avLocalizedTest q f) = FourierTransform.fourier (cutOffCone f hf δ hδ hg) (-q) := by
+  have hgap : ∀ x, avLocalizedTest q f x ≠ 0 → δ ≤ ‖pairDenominator x‖ := by
+    intro x hx
+    apply hg x
+    apply subset_closure
+    change f x ≠ 0
+    intro hz
+    apply hx
+    rw [av_localized_test_eval, hz, mul_zero]
+  rw [ax85b_offcone_distribution h (avLocalizedTest q f) δ hδ hgap
+    (fun n : ℕ => ((n:ℝ)+1)⁻¹) (fun n => by positivity) ax85c_regulator_sequence]
+  rw [ax84_fourier_phase]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x => by
+    dsimp only
+    rw [av_localized_test_eval, ax85c_cut_product_eval, neg_neg]
+    ring)
+
+theorem ax85c_offcone_rapid (h : ScalarAngularMarginal)
+    (f : SchwartzMap avPairSpace ℂ) (hf : HasCompactSupport (f : avPairSpace → ℂ))
+    (δ : ℝ) (hδ : 0<δ)
+    (hg : ∀ y ∈ tsupport (f : avPairSpace → ℂ), δ ≤ ‖pairDenominator y‖)
+    (S : Set avPairSpace) : ax46Rapid (avPairVacuum 0) f S := by
+  intro N
+  obtain ⟨C,hC,hb⟩ := av_schwartz_decay_uniform
+    (FourierTransform.fourier (cutOffCone f hf δ hδ hg)) N
+  refine ⟨C,hC,fun q _ => ?_⟩
+  rw [ax85c_offcone_localized_fourier h f hf δ hδ hg q]
+  simpa [avDecay] using hb (-q)
+
+theorem ax85c_offcone_regular (h : ScalarAngularMarginal) (x k : avPairSpace)
+    (hx : pairDenominator x ≠ 0) (hk : k ≠ 0) :
+    ax47RegularDirection (avPairVacuum 0) x k := by
+  obtain ⟨f,δ,hf,hfx,hδ,hg⟩ := ax85c_cutoff_gap x hx
+  refine ⟨f,hf,by rw [hfx]; exact one_ne_zero,{0}ᶜ,?_,?_,?_,?_,?_⟩
+  · exact (isClosed_singleton : IsClosed ({0}:Set avPairSpace)).isOpen_compl
+  · exact hk
+  · simp
+  · intro q hq t ht
+    change t • q ≠ 0
+    exact smul_ne_zero (ne_of_gt ht) (show q ≠ 0 from hq)
+  · exact ax85c_offcone_rapid h f hf δ hδ hg _
+
+theorem ax85c_wavefront_base_null (h : ScalarAngularMarginal) (x k : avPairSpace)
+    (hk : (x,k) ∈ ax47Wavefront (avPairVacuum 0)) : minkowskiSquare (separation x) = 0 := by
+  change k ≠ 0 ∧ ¬ ax47RegularDirection (avPairVacuum 0) x k at hk
+  by_contra hx
+  have hd : pairDenominator x ≠ 0 := fun hz => hx ((ax85_geometric_denominator_zero _).mp hz)
+  exact hk.2 (ax85c_offcone_regular h x k hd hk.1)
+
+abbrev Transverse := EuclideanSpace ℝ (Fin 2)
+
+noncomputable def transversePart (x : avSpatial) : Transverse :=
+  (WithLp.equiv 2 _).symm (fun j : Fin 2 => x j.succ)
+
+noncomputable def axialSplit : avSpatial ≃ᵐ ℝ × Transverse :=
+  (((MeasurableEquiv.toLp 2 (Fin 3 → ℝ)).symm).trans
+    (MeasurableEquiv.piFinSuccAbove (fun _ : Fin 3 => ℝ) 0)).trans
+    ((MeasurableEquiv.refl ℝ).prodCongr (MeasurableEquiv.toLp 2 (Fin 2 → ℝ)))
+
+theorem ax86_axial_split_apply (x : avSpatial) : axialSplit x = (x 0,transversePart x) := rfl
+
+theorem ax86_axial_split_preserving : MeasurePreserving axialSplit := by
+  have h₁ := (volume_preserving_piFinSuccAbove (fun _ : Fin 3 => ℝ) 0).comp
+      (PiLp.volume_preserving_ofLp (Fin 3))
+  have h₂ := (MeasurePreserving.id (μ := (volume : Measure ℝ))).prod
+      (PiLp.volume_preserving_toLp (Fin 2))
+  exact h₂.comp h₁
+
+theorem ax86_axial_inner (x y : avSpatial) :
+    inner ℝ x y = x 0 * y 0 + inner ℝ (transversePart x) (transversePart y) := by
+  rw [PiLp.inner_apply,Fin.sum_univ_succ,PiLp.inner_apply]
+  simp [transversePart,mul_comm]
+
+theorem ax86_axial_norm (x : avSpatial) : ‖x‖^2 = (x 0)^2+‖transversePart x‖^2 := by
+  have h := ax86_axial_inner x x
+  rw [real_inner_self_eq_norm_sq,real_inner_self_eq_norm_sq] at h
+  simpa only [pow_two] using h
+
+theorem ax86_align_unit (p : UnitSphere) :
+    ∃ R : avSpatial ≃ₗᵢ[ℝ] avSpatial, R (p:avSpatial) = EuclideanSpace.single 0 (1:ℝ) := by
+  let v : avSpatial := EuclideanSpace.single 0 (1:ℝ)
+  have hv : ‖(p:avSpatial)‖ = ‖v‖ := by rw [ax85_unit_norm]; simp [v]
+  refine ⟨(ℝ ∙ ((p:avSpatial)-v))ᗮ.reflection,?_⟩
+  exact Submodule.reflection_sub hv
+
+noncomputable def sphereHeight (p : avSpatial) (u : UnitSphere) : ℝ := inner ℝ p (u:avSpatial)
+
+def positiveCap (p : avSpatial) (c : ℝ) : Set UnitSphere := {u | c < sphereHeight p u}
+
+def solidCap (p : avSpatial) (c : ℝ) : Set avSpatial :=
+  {x | ‖x‖ < 1 ∧ c*‖x‖ < inner ℝ p x}
+
+theorem ax86_height_continuous (p : avSpatial) : Continuous (sphereHeight p) :=
+  continuous_const.inner continuous_subtype_val
+
+theorem ax86_height_bound (p u : UnitSphere) : |sphereHeight (p:avSpatial) u| ≤ 1 := by
+  have h := abs_real_inner_le_norm (p:avSpatial) (u:avSpatial)
+  rw [ax85_unit_norm p,ax85_unit_norm u,mul_one] at h
+  exact h
+
+theorem ax86_cap_measurable (p : avSpatial) (c : ℝ) : MeasurableSet (positiveCap p c) :=
+  (isOpen_lt continuous_const (ax86_height_continuous p)).measurableSet
+
+theorem ax86_solid_measurable (p : avSpatial) (c : ℝ) : MeasurableSet (solidCap p c) :=
+  ((isOpen_lt continuous_norm continuous_const).inter
+    (isOpen_lt (continuous_const.mul continuous_norm) (continuous_const.inner continuous_id))).measurableSet
+
+noncomputable def unitDirection (x : avSpatial) (hx : x ≠ 0) : UnitSphere :=
+  ⟨‖x‖⁻¹ • x, by
+    rw [mem_sphere_zero_iff_norm,norm_smul,Real.norm_eq_abs,abs_of_pos (inv_pos.mpr (norm_pos_iff.mpr hx))]
+    exact inv_mul_cancel₀ (norm_ne_zero_iff.mpr hx)⟩
+
+theorem ax86_direction_restore (x : avSpatial) (hx : x ≠ 0) :
+    ‖x‖ • (unitDirection x hx : avSpatial) = x := by
+  change ‖x‖ • (‖x‖⁻¹ • x) = x
+  rw [smul_smul,mul_inv_cancel₀ (norm_ne_zero_iff.mpr hx),one_smul]
+
+theorem ax86_height_factor (y : avSpatial) (hy : y ≠ 0) (u : UnitSphere) :
+    inner ℝ y (u:avSpatial) = ‖y‖ * sphereHeight (unitDirection y hy : avSpatial) u := by
+  change inner ℝ y (u:avSpatial) = ‖y‖ * inner ℝ (‖y‖⁻¹ • y) (u:avSpatial)
+  rw [real_inner_smul_left,← mul_assoc,mul_inv_cancel₀ (norm_ne_zero_iff.mpr hy),one_mul]
+
+-- This equality uses the actual open radial cone in the definition of toSphere.
+
+theorem ax86_cap_cone (p : avSpatial) (c : ℝ) :
+    Ioo (0:ℝ) 1 • (Subtype.val '' positiveCap p c : Set avSpatial) = solidCap p c := by
+  ext x
+  constructor
+  · rintro ⟨a,ha,_,⟨u,hu,rfl⟩,rfl⟩
+    change c < inner ℝ p (u:avSpatial) at hu
+    change ‖a • (u:avSpatial)‖ < 1 ∧ c*‖a • (u:avSpatial)‖ < inner ℝ p (a • (u:avSpatial))
+    rw [norm_smul,Real.norm_eq_abs,abs_of_pos ha.1,ax85_unit_norm u,mul_one,real_inner_smul_right]
+    exact ⟨ha.2,by nlinarith [mul_pos ha.1 (sub_pos.mpr hu)]⟩
+  · intro hx
+    change ‖x‖<1 ∧ c*‖x‖ < inner ℝ p x at hx
+    have hn : x ≠ 0 := by
+      intro h
+      rw [h] at hx
+      simp at hx
+    let u := unitDirection x hn
+    refine ⟨‖x‖,⟨norm_pos_iff.mpr hn,hx.1⟩,(u:avSpatial),⟨u,?_,rfl⟩,ax86_direction_restore x hn⟩
+    change c < sphereHeight p u
+    change c < inner ℝ p (‖x‖⁻¹ • x)
+    rw [real_inner_smul_right,← div_eq_inv_mul,lt_div_iff₀ (norm_pos_iff.mpr hn)]
+    exact hx.2
+
+noncomputable def axialSection (c z : ℝ) : ℝ := min (1-z^2) ((z/c)^2-z^2)
+
+theorem ax86_axial_section_nonnegative (c z : ℝ) (hc : 0 < c) (hc1 : c≤1)
+    (hz : 0 ≤ z) (hz1 : z≤1) : 0 ≤ axialSection c z := by
+  have hdiv : z ≤ z/c := (le_div_iff₀ hc).mpr (by nlinarith [mul_nonneg hz (sub_nonneg.mpr hc1)])
+  have hsq : z^2≤(z/c)^2 := (sq_le_sq₀ hz (div_nonneg hz hc.le)).mpr hdiv
+  have hsq1 : z^2≤(1:ℝ)^2 := (sq_le_sq₀ hz zero_le_one).mpr hz1
+  unfold axialSection
+  exact le_min (by nlinarith) (sub_nonneg.mpr hsq)
+
+theorem ax86_axial_slice_ball (c z : ℝ) (hc : 0 < c) (hz : 0 < z) :
+    {v : Transverse | z^2+‖v‖^2<1 ∧ c*Real.sqrt (z^2+‖v‖^2) < z} =
+      ball 0 (Real.sqrt (axialSection c z)) := by
+  ext v
+  rw [mem_ball_zero_iff]
+  have hs : 0 ≤ z^2+‖v‖^2 := by positivity
+  have hzdiv : 0 < z/c := div_pos hz hc
+  have he : c*Real.sqrt (z^2+‖v‖^2) < z ↔ z^2+‖v‖^2<(z/c)^2 := by
+    rw [mul_comm c,← lt_div_iff₀ hc,← sq_lt_sq₀ (Real.sqrt_nonneg _) hzdiv.le,Real.sq_sqrt hs]
+  simp only [mem_ofPred_eq,he,Real.lt_sqrt (norm_nonneg v),axialSection,lt_min_iff]
+  constructor
+  · rintro ⟨h1,h2⟩
+    exact ⟨by linarith,by linarith⟩
+  · rintro ⟨h1,h2⟩
+    exact ⟨by linarith,by linarith⟩
+
+theorem ax86_axial_slice_volume (c z : ℝ) (hc : 0 < c) (hc1 : c≤1) (hz : z∈Ioo (0:ℝ) 1) :
+    (volume : Measure Transverse) {v | z^2+‖v‖^2<1 ∧ c*Real.sqrt (z^2+‖v‖^2) < z} =
+      ENNReal.ofReal (Real.pi * axialSection c z) := by
+  rw [ax86_axial_slice_ball c z hc hz.1,EuclideanSpace.volume_ball_fin_two]
+  have h := ax86_axial_section_nonnegative c z hc hc1 hz.1.le hz.2.le
+  rw [← ENNReal.ofReal_pow (Real.sqrt_nonneg _),Real.sq_sqrt h,mul_comm Real.pi,ENNReal.ofReal_mul h]
+
+theorem ax86_axial_slice_empty (c z : ℝ) (hc : 0 < c) (hz : z∉Ioo (0:ℝ) 1) :
+    {v : Transverse | z^2+‖v‖^2<1 ∧ c*Real.sqrt (z^2+‖v‖^2) < z} = ∅ := by
+  ext v
+  simp only [Set.mem_empty_iff_false, iff_false]
+  intro hv
+  change z^2+‖v‖^2<1 ∧ c*Real.sqrt (z^2+‖v‖^2) < z at hv
+  have hz0 : 0 < z := lt_of_le_of_lt (by positivity) hv.2
+  have hz1 : z<1 := by nlinarith [sq_nonneg ‖v‖,sq_nonneg (z-1)]
+  exact hz ⟨hz0,hz1⟩
+
+-- Haar-preserving rotation followed by a genuine product decomposition.
+
+theorem ax86_solid_slices (p : UnitSphere) (c : ℝ) (hc : 0 < c) (hc1 : c≤1) :
+    (volume : Measure avSpatial) (solidCap (p:avSpatial) c) =
+      ∫⁻ z in Ioo (0:ℝ) 1, ENNReal.ofReal (Real.pi*axialSection c z) := by
+  obtain ⟨R,hR⟩ := ax86_align_unit p
+  let G := axialSplit.symm
+  have hpres := R.symm.measurePreserving.comp ax86_axial_split_preserving.symm
+  have hm := ax86_solid_measurable (p:avSpatial) c
+  rw [← hpres.measure_preimage hm.nullMeasurableSet,Measure.volume_eq_prod,
+    Measure.prod_apply (hpres.measurable hm),← lintegral_indicator measurableSet_Ioo]
+  apply lintegral_congr
+  intro z
+  have hs (v : Transverse) : (z,v) ∈ (R.symm ∘ G) ⁻¹' solidCap (p:avSpatial) c ↔
+      z^2+‖v‖^2<1 ∧ c*Real.sqrt (z^2+‖v‖^2) < z := by
+    have hg : axialSplit (G (z,v)) = (z,v) := axialSplit.apply_symm_apply _
+    rw [ax86_axial_split_apply] at hg
+    have h0 : G (z,v) 0 = z := congrArg Prod.fst hg
+    have h1 : transversePart (G (z,v)) = v := congrArg Prod.snd hg
+    have hn := ax86_axial_norm (G (z,v))
+    rw [h0,h1] at hn
+    have hroot : Real.sqrt (z^2+‖v‖^2) = ‖G (z,v)‖ := by
+      rw [← hn,Real.sqrt_sq (norm_nonneg _)]
+    have hi : inner ℝ (p:avSpatial) (R.symm (G (z,v))) = z := by
+      rw [← R.inner_map_map,R.apply_symm_apply,hR,EuclideanSpace.inner_single_left,h0]
+      simp
+    change (‖R.symm (G (z,v))‖<1 ∧ c*‖R.symm (G (z,v))‖ < inner ℝ (p:avSpatial) (R.symm (G (z,v)))) ↔ _
+    rw [R.symm.norm_map,hi,hroot,← hn]
+    simp [sq_lt_one_iff_abs_lt_one,abs_of_nonneg (norm_nonneg (G (z,v)))]
+  change (volume : Measure Transverse) {v | (z,v) ∈ (R.symm ∘ G) ⁻¹' solidCap (p:avSpatial) c} = _
+  simp_rw [hs]
+  by_cases hz : z∈Ioo (0:ℝ) 1
+  · rw [Set.indicator_of_mem hz,ax86_axial_slice_volume c z hc hc1 hz]
+  · rw [Set.indicator_of_notMem hz,ax86_axial_slice_empty c z hc hz,measure_empty]
+
+theorem ax86_axial_section_low (c z : ℝ) (hc : 0 < c) (hz : 0 ≤ z) (hzc : z ≤ c) :
+    axialSection c z = (c⁻¹^2-1)*z^2 := by
+  have hdiv : z/c≤1 := (div_le_one hc).mpr hzc
+  have hs : (z/c)^2≤(1:ℝ)^2 := (sq_le_sq₀ (div_nonneg hz hc.le) zero_le_one).mpr hdiv
+  rw [axialSection,min_eq_right (by linarith),div_eq_mul_inv]
+  ring
+
+theorem ax86_axial_section_high (c z : ℝ) (hc : 0 < c) (hcz : c ≤ z) :
+    axialSection c z = 1-z^2 := by
+  have hdiv : 1 ≤ z/c := (one_le_div hc).mpr hcz
+  have hs : (1:ℝ)^2≤(z/c)^2 := (sq_le_sq₀ zero_le_one (zero_le_one.trans hdiv)).mpr hdiv
+  exact min_eq_left (by linarith)
+
+theorem ax86_axial_section_integral (c : ℝ) (hc : 0 < c) (hc1 : c≤1) :
+    (∫ z in (0:ℝ)..1, axialSection c z) = (2/3)*(1-c) := by
+  have H : Continuous (axialSection c) := by unfold axialSection; fun_prop
+  have ha : (∫ z in (0:ℝ)..c, axialSection c z) = (c⁻¹^2-1)*(c^3/3) := by
+    calc
+      _ = ∫ z in (0:ℝ)..c, (c⁻¹^2-1)*z^2 := by
+        apply intervalIntegral.integral_congr
+        intro z hz
+        rw [uIcc_of_le hc.le] at hz
+        exact ax86_axial_section_low c z hc hz.1 hz.2
+      _ = _ := by rw [intervalIntegral.integral_const_mul,integral_pow]; norm_num
+  have hb : (∫ z in c..1, axialSection c z) = (1-c)-(1-c^3)/3 := by
+    calc
+      _ = ∫ z in c..1, 1-z^2 := by
+        apply intervalIntegral.integral_congr
+        intro z hz
+        rw [uIcc_of_le hc1] at hz
+        exact ax86_axial_section_high c z hc hz.1
+      _ = _ := by
+        rw [intervalIntegral.integral_sub (f := fun _ : ℝ => (1:ℝ)) (g := fun z : ℝ => z^2)
+          (continuous_const.intervalIntegrable _ _) ((continuous_id.pow 2).intervalIntegrable _ _),integral_pow,intervalIntegral.integral_const]
+        norm_num
+  rw [← intervalIntegral.integral_add_adjacent_intervals (H.intervalIntegrable 0 c) (H.intervalIntegrable c 1),ha,hb]
+  field_simp [hc.ne']
+  ring
+
+-- The cap area is computed rather than introduced as a hypothesis.
+
+theorem ax86_positive_cap_area (p : UnitSphere) (c : ℝ) (hc : 0 < c) (hc1 : c≤1) :
+    sphereMeasure (positiveCap (p:avSpatial) c) = ENNReal.ofReal (2*Real.pi*(1-c)) := by
+  unfold sphereMeasure
+  rw [Measure.toSphere_apply' _ (ax86_cap_measurable _ _),ax86_cap_cone,ax86_solid_slices p c hc hc1]
+  have hcont : Continuous (fun z : ℝ => Real.pi*axialSection c z) := by unfold axialSection; fun_prop
+  rw [Measure.restrict_congr_set Ioo_ae_eq_Ioc,← ofReal_integral_eq_lintegral_ofReal (hcont.intervalIntegrable 0 1).1,
+    ← intervalIntegral.integral_of_le zero_le_one,intervalIntegral.integral_const_mul,ax86_axial_section_integral c hc hc1]
+  · rw [ax83_dim]
+    norm_num only [Nat.cast_ofNat]
+    rw [← ENNReal.ofReal_ofNat (n:=3),← ENNReal.ofReal_mul (by norm_num : (0:ℝ)≤3)]
+    congr 1
+    ring
+  · filter_upwards [ae_restrict_mem measurableSet_Ioc] with z hz
+    exact mul_nonneg Real.pi_pos.le (ax86_axial_section_nonnegative c z hc hc1 hz.1.le hz.2)
+
+theorem ax86_positive_cap_real (p : UnitSphere) (c : ℝ) (hc : 0 < c) (hc1 : c≤1) :
+    sphereMeasure.real {u : UnitSphere | c < sphereHeight (p:avSpatial) u} = 2*Real.pi*(1-c) := by
+  change (sphereMeasure (positiveCap (p:avSpatial) c)).toReal = _
+  rw [ax86_positive_cap_area p c hc hc1,ENNReal.toReal_ofReal (mul_nonneg (by positivity) (sub_nonneg.mpr hc1))]
+
+noncomputable def antipode (p : UnitSphere) : UnitSphere :=
+  ⟨-(p:avSpatial),by rw [mem_sphere_zero_iff_norm,norm_neg,ax85_unit_norm p]⟩
+
+theorem ax86_height_antipode (p u : UnitSphere) :
+    sphereHeight (antipode p:avSpatial) u = -sphereHeight (p:avSpatial) u := by
+  change inner ℝ (-(p:avSpatial)) (u:avSpatial) = -inner ℝ (p:avSpatial) (u:avSpatial)
+  rw [inner_neg_left]
+
+-- The equator is not discarded by assumption; its area is controlled by
+-- one-sided limits of genuine positive-height caps.
+
+theorem ax86_hemisphere_lower (p : UnitSphere) :
+    2*Real.pi ≤ sphereMeasure.real {u : UnitSphere | 0 < sphereHeight (p:avSpatial) u} := by
+  let : IsFiniteMeasure sphereMeasure := by unfold sphereMeasure; infer_instance
+  have hc : Continuous (fun s : ℝ => 2*Real.pi*(1-s)) := by fun_prop
+  have hl : Tendsto (fun s : ℝ => 2*Real.pi*(1-s)) (𝓝[>] (0:ℝ)) (𝓝 (2*Real.pi)) := by
+    have ht := hc.continuousAt (x:=0)
+    simpa using ht.tendsto.mono_left (nhdsWithin_le_nhds : 𝓝[>] (0:ℝ)≤𝓝 0)
+  apply le_of_tendsto hl
+  filter_upwards [self_mem_nhdsWithin,mem_nhdsWithin_of_mem_nhds (gt_mem_nhds (zero_lt_one : (0:ℝ)<1))] with s hs h1
+  rw [← ax86_positive_cap_real p s (show 0 < s from hs) h1.le]
+  exact measureReal_mono (fun u hu => lt_trans (show 0 < s from hs) hu)
+
+theorem ax86_positive_closed_cap (p : UnitSphere) (c : ℝ) (hc : 0 < c) (hc1 : c≤1) :
+    sphereMeasure.real {u : UnitSphere | c ≤ sphereHeight (p:avSpatial) u} = 2*Real.pi*(1-c) := by
+  let : IsFiniteMeasure sphereMeasure := by unfold sphereMeasure; infer_instance
+  apply le_antisymm
+  · have hcont : Continuous (fun s : ℝ => 2*Real.pi*(1-s)) := by fun_prop
+    have hlim : Tendsto (fun s : ℝ => 2*Real.pi*(1-s)) (𝓝[<] c) (𝓝 (2*Real.pi*(1-c))) :=
+      (hcont.continuousAt (x:=c)).tendsto.mono_left nhdsWithin_le_nhds
+    apply ge_of_tendsto hlim
+    filter_upwards [self_mem_nhdsWithin,mem_nhdsWithin_of_mem_nhds (lt_mem_nhds hc)] with s hs hs0
+    rw [← ax86_positive_cap_real p s hs0 ((show s < c from hs).le.trans hc1)]
+    exact measureReal_mono (fun u hu => lt_of_lt_of_le (show s < c from hs) hu)
+  · rw [← ax86_positive_cap_real p c hc hc1]
+    exact measureReal_mono (fun u hu => by
+      exact le_of_lt (show c < sphereHeight (p : avSpatial) u from hu))
+
+theorem ax86_cap_complement (p : UnitSphere) (c : ℝ) :
+    sphereMeasure.real {u : UnitSphere | c ≤ sphereHeight (p:avSpatial) u} +
+      sphereMeasure.real {u : UnitSphere | -c < sphereHeight (antipode p:avSpatial) u} = 4*Real.pi := by
+  let : IsFiniteMeasure sphereMeasure := by unfold sphereMeasure; infer_instance
+  have he : {u : UnitSphere | -c < sphereHeight (antipode p:avSpatial) u} =
+      {u : UnitSphere | c ≤ sphereHeight (p:avSpatial) u}ᶜ := by
+    ext u
+    simp [ax86_height_antipode]
+  rw [he,measureReal_add_measureReal_compl (measurableSet_le measurable_const (ax86_height_continuous _).measurable),ax85b_sphere_mass_real]
+
+theorem ax86_closed_cap (p : UnitSphere) (c : ℝ) (hc : -1 ≤ c) (hc1 : c≤1) :
+    sphereMeasure.real {u : UnitSphere | c ≤ sphereHeight (p:avSpatial) u} = 2*Real.pi*(1-c) := by
+  let : IsFiniteMeasure sphereMeasure := by unfold sphereMeasure; infer_instance
+  rcases lt_trichotomy c 0 with h|h|h
+  · have he := ax86_cap_complement p c
+    rw [ax86_positive_cap_real (antipode p) (-c) (neg_pos.mpr h) (by linarith)] at he
+    linarith
+  · subst c
+    have he := ax86_cap_complement p 0
+    have h1 := ax86_hemisphere_lower p
+    have h2 := ax86_hemisphere_lower (antipode p)
+    have h3 : sphereMeasure.real {u : UnitSphere | 0 < sphereHeight (p:avSpatial) u}≤
+        sphereMeasure.real {u : UnitSphere | 0 ≤ sphereHeight (p:avSpatial) u} :=
+      measureReal_mono (fun u hu => by
+        exact le_of_lt (show 0 < sphereHeight (p : avSpatial) u from hu))
+    simp only [neg_zero,sub_zero,mul_one] at he ⊢
+    linarith
+  · exact ax86_positive_closed_cap p c h hc1
+
+-- Exact push-forward of the surface measure to the height interval.
+
+theorem ax86_height_law (p : UnitSphere) :
+    sphereMeasure.map (sphereHeight (p:avSpatial)) =
+      ENNReal.ofReal (2*Real.pi) • (volume : Measure ℝ).restrict (Icc (-1:ℝ) 1) := by
+  let : IsFiniteMeasure sphereMeasure := by unfold sphereMeasure; infer_instance
+  apply Measure.ext_of_Ici
+  intro c
+  rw [Measure.map_apply (ax86_height_continuous _).measurable measurableSet_Ici,
+    smul_apply,Measure.restrict_apply measurableSet_Ici]
+  change sphereMeasure {u : UnitSphere | c ≤ sphereHeight (p:avSpatial) u} =
+    ENNReal.ofReal (2*Real.pi) * volume (Ici c ∩ Icc (-1:ℝ) 1)
+  have hI : Ici c ∩ Icc (-1:ℝ) 1 = Icc (max c (-1)) 1 := by
+    ext z
+    simp [and_left_comm,and_comm]
+  rw [hI,Real.volume_Icc,← ENNReal.ofReal_mul (by positivity : 0≤2*Real.pi),
+    ← ENNReal.ofReal_toReal (measure_ne_top sphereMeasure {u : UnitSphere | c ≤ sphereHeight (p:avSpatial) u})]
+  by_cases hlow : c < -1
+  · have hU : {u : UnitSphere | c ≤ sphereHeight (p:avSpatial) u} = univ :=
+      eq_univ_of_forall (fun u => hlow.le.trans (abs_le.mp (ax86_height_bound p u)).1)
+    rw [hU,← measureReal_def,ax85b_sphere_mass_real,max_eq_right hlow.le]
+    congr 1
+    ring
+  · have hc : -1 ≤ c := le_of_not_gt hlow
+    rw [max_eq_left hc]
+    by_cases hhi : c≤1
+    · rw [← measureReal_def,ax86_closed_cap p c hc hhi]
+    · have hE : {u : UnitSphere | c ≤ sphereHeight (p:avSpatial) u} = ∅ := by
+        ext u
+        simp only [Set.mem_empty_iff_false, iff_false]
+        intro hu
+        exact hhi (hu.trans (abs_le.mp (ax86_height_bound p u)).2)
+      have hnon : 2*Real.pi*(1-c)≤0 := mul_nonpos_of_nonneg_of_nonpos (by positivity) (by linarith)
+      simp [hE,ENNReal.ofReal_eq_zero.mpr hnon]
+
+theorem ax86_height_integral (p : UnitSphere) (F : ℝ → ℂ) (hF : Continuous F) :
+    (∫ u : UnitSphere, F (sphereHeight (p:avSpatial) u) ∂sphereMeasure) =
+      (2*(Real.pi:ℂ)) * ∫ s in (-1:ℝ)..1, F s := by
+  calc
+    _ = ∫ s : ℝ, F s ∂(sphereMeasure.map (sphereHeight (p:avSpatial))) :=
+      (integral_map (ax86_height_continuous _).measurable.aemeasurable hF.aestronglyMeasurable).symm
+    _ = _ := by
+      rw [ax86_height_law,integral_smul_measure,ENNReal.toReal_ofReal (by positivity : 0≤2*Real.pi),
+        integral_Icc_eq_integral_Ioc,← intervalIntegral.integral_of_le (by norm_num : (-1:ℝ)≤1)]
+      simp [Complex.real_smul]
+
+-- The angular hypothesis of AX85 is now the conclusion of an independent
+-- measure-theoretic proof, not an axiom, argument or renamed assumption.
+
+theorem ax86_scalar_angular_marginal : ScalarAngularMarginal := by
+  intro r y
+  by_cases hy : y=0
+  · subst y
+    exact ax85b_angular_scalar_zero_space r
+  let p := unitDirection y hy
+  let F : ℝ → ℂ := fun s => Complex.exp (-angularFrequency r ‖y‖*(s:ℂ))
+  have hF : Continuous F := by unfold F; fun_prop
+  have hf : (fun u : UnitSphere => spatialPhase (r • (u:avSpatial)) y) =
+      fun u : UnitSphere => F (sphereHeight (p:avSpatial) u) := by
+    funext u
+    rw [ax85_spatial_phase_smul,ax86_height_factor y hy u]
+    dsimp [F,p]
+    congr 1
+    unfold angularFrequency
+    push_cast
+    ring
+  unfold angularAverage
+  rw [hf,ax86_height_integral p F hF]
+  change (4*(Real.pi:ℂ))⁻¹ * ((2*(Real.pi:ℂ)) * ∫ s in (-1:ℝ)..1, F s) = _
+  have hpi : (Real.pi:ℂ)≠0 := by exact_mod_cast Real.pi_pos.ne'
+  have hcoef : (4*(Real.pi:ℂ))⁻¹ * (2*(Real.pi:ℂ)) = (1:ℂ)/2 := by
+    field_simp [hpi]
+    ring
+  rw [← mul_assoc,hcoef]
+
+-- All of the previously conditional physical endpoints now use the
+-- constructed angular theorem, with no angular premise in their signatures.
+
+theorem ax86_exact_pair_kernel (e : ℝ) (he : 0 < e) (x : avPairSpace) :
+    regulatedKernel e x = pairPole e x :=
+  ax85b_exact_pair_kernel ax86_scalar_angular_marginal e he x
+
+theorem ax86_exact_pairing (e : ℝ) (he : 0 < e) (f : SchwartzMap avPairSpace ℂ) :
+    ax81ExpPairing 0 (e/2) f = ∫ x : avPairSpace, pairPole e x * f x :=
+  ax85b_exact_pairing ax86_scalar_angular_marginal e he f
+
+theorem ax86_pole_boundary (f : SchwartzMap avPairSpace ℂ) (e : ℕ → ℝ)
+    (hp : ∀ n, 0 < e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n => ∫ x : avPairSpace, pairPole (e n) x * f x) atTop
+      (𝓝 (avPairVacuum 0 f)) :=
+  ax85b_pole_distribution_boundary ax86_scalar_angular_marginal f e hp he
+
+theorem ax86_wavefront_base_null (x k : avPairSpace) (hk : (x,k)∈ax47Wavefront (avPairVacuum 0)) :
+    minkowskiSquare (separation x)=0 :=
+  ax85c_wavefront_base_null ax86_scalar_angular_marginal x k hk
+
+theorem ax87_time_roots_null (a r : ℝ) :
+    (volume : Measure ℝ) {t | r^2-(t-a)^2=0} = 0 := by
+  have hs : {t : ℝ | r^2-(t-a)^2=0} ⊆ {a+r,a-r} := by
+    intro t ht
+    change r^2-(t-a)^2=0 at ht
+    have hh : (t-a-r)*(t-a+r)=0 := by nlinarith
+    rcases mul_eq_zero.mp hh with h|h
+    · have : t=a+r := by linarith
+      simp [this]
+    · have : t=a-r := by linarith
+      simp [this]
+  apply measure_mono_null hs
+  rw [show ({a+r,a-r} : Set ℝ) = {a+r} ∪ {a-r} by
+    ext t
+    simp [or_comm]]
+  exact measure_union_null (measure_singleton _) (measure_singleton _)
+
+theorem ax87_flat_cone_null (b : avSpaceTime) :
+    (volume : Measure (ℝ × avSpatial))
+      {v | ‖v.2-b.ofLp.2‖^2-(v.1-b.ofLp.1)^2=0} = 0 := by
+  let S : Set (ℝ × avSpatial) := {v | ‖v.2-b.ofLp.2‖^2-(v.1-b.ofLp.1)^2=0}
+  have hc : Continuous (fun v : ℝ × avSpatial => ‖v.2-b.ofLp.2‖^2-(v.1-b.ofLp.1)^2) := by fun_prop
+  have hm : MeasurableSet S := (isClosed_eq hc continuous_const).measurableSet
+  change ((volume : Measure ℝ).prod (volume : Measure avSpatial)) S=0
+  rw [Measure.prod_apply_symm hm]
+  have h : (fun y : avSpatial => (volume : Measure ℝ) ((fun t : ℝ => (t,y)) ⁻¹' S)) = fun _ => 0 := by
+    funext y
+    exact ax87_time_roots_null b.ofLp.1 ‖y-b.ofLp.2‖
+  rw [h,lintegral_zero]
+
+theorem ax87_translated_cone_null (b : avSpaceTime) :
+    (volume : Measure avSpaceTime) {a | minkowskiSquare (a-b)=0} = 0 := by
+  let S : Set (ℝ × avSpatial) := {v | ‖v.2-b.ofLp.2‖^2-(v.1-b.ofLp.1)^2=0}
+  have hc : Continuous (fun v : ℝ × avSpatial => ‖v.2-b.ofLp.2‖^2-(v.1-b.ofLp.1)^2) := by fun_prop
+  have hm : MeasurableSet S := (isClosed_eq hc continuous_const).measurableSet
+  have hp := WithLp.volume_preserving_ofLp ℝ avSpatial
+  have h := ax87_flat_cone_null b
+  change (volume : Measure (ℝ × avSpatial)) S=0 at h
+  rw [← hp.map_eq,Measure.map_apply hp.measurable hm] at h
+  exact h
+
+theorem ax87_flat_pair_cone_null :
+    (volume : Measure (avSpaceTime × avSpaceTime)) {v | minkowskiSquare (v.2-v.1)=0} = 0 := by
+  let S : Set (avSpaceTime × avSpaceTime) := {v | minkowskiSquare (v.2-v.1)=0}
+  have hc : Continuous (fun v : avSpaceTime × avSpaceTime => minkowskiSquare (v.2-v.1)) :=
+    ax85c_minkowski_smooth.continuous.comp (continuous_snd.sub continuous_fst)
+  have hm : MeasurableSet S := (isClosed_eq hc continuous_const).measurableSet
+  change ((volume : Measure avSpaceTime).prod (volume : Measure avSpaceTime)) S=0
+  apply Measure.measure_prod_null_of_ae_null hm
+  exact Eventually.of_forall (fun a => ax87_translated_cone_null a)
+
+theorem ax87_minkowski_neg (z : avSpaceTime) : minkowskiSquare (-z)=minkowskiSquare z := by
+  unfold minkowskiSquare
+  change ‖-z.ofLp.2‖^2-(-z.ofLp.1)^2= _
+  rw [norm_neg,neg_sq]
+
+theorem ax87_pair_cone_null :
+    (volume : Measure avPairSpace) {x | minkowskiSquare (separation x)=0} = 0 := by
+  let S : Set (avSpaceTime × avSpaceTime) := {v | minkowskiSquare (v.2-v.1)=0}
+  have hc : Continuous (fun v : avSpaceTime × avSpaceTime => minkowskiSquare (v.2-v.1)) :=
+    ax85c_minkowski_smooth.continuous.comp (continuous_snd.sub continuous_fst)
+  have hm : MeasurableSet S := (isClosed_eq hc continuous_const).measurableSet
+  have hp := WithLp.volume_preserving_ofLp avSpaceTime avSpaceTime
+  have h := ax87_flat_pair_cone_null
+  change (volume : Measure (avSpaceTime × avSpaceTime)) S=0 at h
+  rw [← hp.map_eq,Measure.map_apply hp.measurable hm] at h
+  have he : WithLp.ofLp ⁻¹' S = {x : avPairSpace | minkowskiSquare (separation x)=0} := by
+    ext x
+    change minkowskiSquare (avPairSecond x-avPairFirst x)=0 ↔ minkowskiSquare (avPairFirst x-avPairSecond x)=0
+    rw [← neg_sub,ax87_minkowski_neg]
+  rw [he] at h
+  exact h
+
+theorem ax87_denominator_ae_nonzero : ∀ᵐ x : avPairSpace ∂volume, pairDenominator x≠0 := by
+  have h := ax87_pair_cone_null
+  rw [ae_iff]
+  simpa only [not_not, pairDenominator, ax85_geometric_denominator_zero] using h
+
+-- The regulator multiplied by the actual geometric denominator is bounded
+-- by one, including on the null cone itself.
+
+theorem ax87_denominator_pole_bound (e : ℝ) (he : 0<e) (x : avPairSpace) :
+    ‖pairDenominator x * pairPole e x‖ ≤ 1 := by
+  let z := separation x
+  let t := z.ofLp.1
+  let r := ‖z.ofLp.2‖
+  change ‖geometricDenominator z * radialPole e t r‖≤1
+  rw [norm_mul,ax81_radial_pole_factor e t r he,norm_inv]
+  have hh : ‖geometricDenominator z‖≤‖laplaceParameter e (t-r)*laplaceParameter e (t+r)‖ := by
+    unfold geometricDenominator minkowskiSquare
+    rw [Complex.norm_real,Real.norm_eq_abs]
+    exact ax85b_pole_factor_lower e t r
+  have hn : 0<‖laplaceParameter e (t-r)*laplaceParameter e (t+r)‖ :=
+    norm_pos_iff.mpr (mul_ne_zero (ax81_laplace_ne _ _ he) (ax81_laplace_ne _ _ he))
+  rw [← div_eq_mul_inv]
+  exact (div_le_iff₀ hn).2 (by simpa using hh)
+
+theorem ax87_denominator_growth : Function.HasTemperateGrowth pairDenominator := by
+  let s : avPairSpace →L[ℝ] avSpaceTime := avPairFirst-avPairSecond
+  have ht := (timeProjection.comp s).hasTemperateGrowth.fun_pow 2
+  have hs := (Function.hasTemperateGrowth_norm_sq avSpatial).comp (spaceProjection.comp s).hasTemperateGrowth
+  have h := (Function.HasTemperateGrowth.const (4*Real.pi^2)).fun_mul (hs.fun_sub ht)
+  exact Complex.hasTemperateGrowth_ofReal.comp h
+
+noncomputable def denominatorTest (f : SchwartzMap avPairSpace ℂ) : SchwartzMap avPairSpace ℂ :=
+  SchwartzMap.smulLeftCLM ℂ pairDenominator f
+
+theorem ax87_denominator_test_eval (f : SchwartzMap avPairSpace ℂ) (x : avPairSpace) :
+    denominatorTest f x=pairDenominator x*f x := by
+  unfold denominatorTest
+  simp [SchwartzMap.smulLeftCLM_apply_apply ax87_denominator_growth,smul_eq_mul]
+
+theorem ax87_denominator_boundary (f : SchwartzMap avPairSpace ℂ) (e : ℕ → ℝ)
+    (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n => ∫ x : avPairSpace, pairPole (e n) x*denominatorTest f x) atTop
+      (𝓝 (∫ x : avPairSpace, f x)) := by
+  apply tendsto_integral_of_dominated_convergence (fun x : avPairSpace => ‖f x‖)
+  · intro n
+    have hc : Continuous (pairPole (e n)) := by
+      have hh : pairPole (e n)=regulatedKernel (e n) := by
+        funext x
+        exact (ax86_exact_pair_kernel (e n) (hp n) x).symm
+      rw [hh]
+      exact ax84_kernel_continuous (e n) (hp n)
+    exact (hc.mul (denominatorTest f).continuous).aestronglyMeasurable
+  · exact (f.integrable (μ:=volume)).norm
+  · intro n
+    apply Eventually.of_forall
+    intro x
+    rw [ax87_denominator_test_eval,← mul_assoc,mul_comm (pairPole (e n) x) (pairDenominator x),norm_mul]
+    exact mul_le_of_le_one_left (norm_nonneg _) (ax87_denominator_pole_bound (e n) (hp n) x)
+  · filter_upwards [ax87_denominator_ae_nonzero] with x hx
+    have hh := ((ax85b_pair_pole_limit x hx).comp he).mul_const (denominatorTest f x)
+    rw [ax87_denominator_test_eval,offConeKernel,← mul_assoc,inv_mul_cancel₀ hx,one_mul] at hh
+    simpa only [Function.comp_apply, ax87_denominator_test_eval] using hh
+
+-- Global distributional identity D W = 1, not merely the off-cone formula.
+
+theorem ax87_denominator_distribution (f : SchwartzMap avPairSpace ℂ) :
+    avPairVacuum 0 (denominatorTest f)=∫ x : avPairSpace, f x := by
+  let e : ℕ → ℝ := fun n => ((n:ℝ)+1)⁻¹
+  have hp : ∀ n,0<e n := fun n => by dsimp [e]; positivity
+  exact tendsto_nhds_unique
+    (ax86_pole_boundary (denominatorTest f) e hp ax85c_regulator_sequence)
+    (ax87_denominator_boundary f e hp ax85c_regulator_sequence)
+
+end FHTN30A
+
+#print axioms FHTN30A.av_energy_square
+#print axioms FHTN30A.av_energy_nonnegative
+#print axioms FHTN30A.av_massless_energy
+#print axioms FHTN30A.av_shell_weight_nonnegative
+#print axioms FHTN30A.av_shell_point_mass
+#print axioms FHTN30A.av_shell_point_future
+#print axioms FHTN30A.av_energy_continuous
+#print axioms FHTN30A.av_shell_point_continuous
+#print axioms FHTN30A.av_mass_symbol_continuous
+#print axioms FHTN30A.av_shell_ae_mass
+#print axioms FHTN30A.av_shell_ae_future
+#print axioms FHTN30A.av_physical_shell_mass
+#print axioms FHTN30A.av_physical_shell_future
+#print axioms FHTN30A.av_measure_multiplier_zero
+#print axioms FHTN30A.av_distribution_multiplier_inverse
+#print axioms FHTN30A.av_decay_eq_rpow
+#print axioms FHTN30A.av_decay_positive
+#print axioms FHTN30A.av_decay_le_one
+#print axioms FHTN30A.av_decay_continuous
+#print axioms FHTN30A.av_decay_norm_comparison
+#print axioms FHTN30A.av_energy_ge_abs_mass
+#print axioms FHTN30A.av_shell_norm_ge_spatial
+#print axioms FHTN30A.av_shell_weight_measurable
+#print axioms FHTN30A.av_massless_weight_eq
+#print axioms FHTN30A.av_massive_weight_bound
+#print axioms FHTN30A.av_massless_weight_ball
+#print axioms FHTN30A.av_volume_decay_integrable
+#print axioms FHTN30A.av_weighted_shell_measurable
+#print axioms FHTN30A.av_weighted_shell_nonnegative
+#print axioms FHTN30A.av_massless_weighted_integrable
+#print axioms FHTN30A.av_massive_weighted_integrable
+#print axioms FHTN30A.av_physical_shell_temperate
+#print axioms FHTN30A.av_mass_symbol_temperate
+#print axioms FHTN30A.av_pair_first
+#print axioms FHTN30A.av_pair_second
+#print axioms FHTN30A.av_pair_embed_continuous
+#print axioms FHTN30A.av_pair_norm_ge
+#print axioms FHTN30A.av_pair_shell_temperate
+#print axioms FHTN30A.av_pair_spectrum_eval
+#print axioms FHTN30A.av_pair_vacuum_eval
+#print axioms FHTN30A.av_mass_symbol_even
+#print axioms FHTN30A.av_pair_first_mass
+#print axioms FHTN30A.av_pair_second_mass
+#print axioms FHTN30A.av_pair_total_momentum
+#print axioms FHTN30A.av_pair_first_multiplier
+#print axioms FHTN30A.av_pair_second_multiplier
+#print axioms FHTN30A.av_pair_first_field_equation
+#print axioms FHTN30A.av_pair_second_field_equation
+#print axioms FHTN30A.av_pair_weight_temperate
+#print axioms FHTN30A.av_pair_weight_inverse
+#print axioms FHTN30A.av_pair_conformal_eval
+#print axioms FHTN30A.av_pair_conformal_reversible
+#print axioms FHTN30A.av_pair_conformal_injective
+#print axioms FHTN30A.av_decay_split_bound
+#print axioms FHTN30A.av_scaled_decay
+#print axioms FHTN30A.av_schwartz_decay_uniform
+#print axioms FHTN30A.av_translation_decay_bound
+#print axioms FHTN30A.av_shell_translation_integrable
+#print axioms FHTN30A.av_separated_profile_bound
+#print axioms FHTN30A.av_separated_convolution_rapid
+#print axioms FHTN30A.av25_cos_growth
+#print axioms FHTN30A.av25_sin_growth
+#print axioms FHTN30A.av_local_phase_temperate
+#print axioms FHTN30A.av_localized_test_eval
+#print axioms FHTN30A.av_localized_fourier_shift
+#print axioms FHTN30A.av_pair_localized_eval
+#print axioms FHTN30A.av_pair_sum_separation
+#print axioms FHTN30A.av_pair_sum_full_separation
+#print axioms FHTN30A.av_pair_localized_rapid
+#print axioms FHTN30A.ax29_massless_null
+#print axioms FHTN30A.ax29_massless_ae_null
+#print axioms FHTN30A.ax29_null_gap
+#print axioms FHTN30A.ax29_pair_first_null
+#print axioms FHTN30A.ax29_pair_null_full_separation
+#print axioms FHTN30A.ax29_pair_null_rapid
+#print axioms FHTN30A.ax29_conformal_localized_commute
+#print axioms FHTN30A.ax29_conformal_null_rapid
+#print axioms FHTN30A.ax29_conformal_antidiagonal_rapid
+#print axioms FHTN30A.ax46_regular_eval
+#print axioms FHTN30A.ax46_rapid_mono
+#print axioms FHTN30A.ax46_rapid_add
+#print axioms FHTN30A.ax46_rapid_neg
+#print axioms FHTN30A.ax46_rapid_sub
+#print axioms FHTN30A.ax46_subtraction
+#print axioms FHTN30A.ax47_regular_direction_scale
+#print axioms FHTN30A.ax47_regular_direction_open
+#print axioms FHTN30A.ax49_cutoff_exists
+#print axioms FHTN30A.ax49_conformal_regular_forward
+#print axioms FHTN30A.ax49_conformal_regular_iff
+#print axioms FHTN30A.ax49_conformal_wavefront
+#print axioms FHTN30A.ax49_conic_exclusion
+#print axioms FHTN30A.ax49_antidiagonal_exclusion
+#print axioms FHTN30A.ax49_wavefront_antidiagonal
+#print axioms FHTN30A.ax49_null_exclusion
+#print axioms FHTN30A.ax49_wavefront_future_null
+#print axioms FHTN30A.ax79_localized_compact
+#print axioms FHTN30A.ax79_cut_product_eval
+#print axioms FHTN30A.ax79_localized_difference_fourier
+#print axioms FHTN30A.ax79_localized_difference_bound
+#print axioms FHTN30A.ax79_smooth_difference_rapid
+#print axioms FHTN30A.ax79_local_rapid_transfer
+#print axioms FHTN30A.ax79_regular_direction_transfer
+#print axioms FHTN30A.ax79_wavefront_local_smooth_transfer
+#print axioms FHTN30A.ax79_schwartz_difference
+#print axioms FHTN30A.ax79_relative_wavefront
+#print axioms FHTN30A.ax79_conformal_smooth_difference
+#print axioms FHTN30A.ax79_conformal_relative_wavefront
+#print axioms FHTN30A.ax79_conformal_zero
+#print axioms FHTN30A.ax79_conjugate_field_transport
+#print axioms FHTN30A.ax79_conjugate_field_iff
+#print axioms FHTN30A.ax79_conformal_vacuum_bisolution
+#print axioms FHTN30A.ax79_smooth_jet
+#print axioms FHTN30A.ax79_local_split_limit
+#print axioms FHTN30A.ax79_relative_renormalization
+#print axioms FHTN30A.ax79_pair_schwartz_integrable
+#print axioms FHTN30A.ax80_wavefront_scale
+#print axioms FHTN30A.ax80_singular_direction_closed
+#print axioms FHTN30A.ax81_laplace_real
+#print axioms FHTN30A.ax81_laplace_imag
+#print axioms FHTN30A.ax81_laplace_ne
+#print axioms FHTN30A.ax81_radial_pole_factor
+#print axioms FHTN30A.ax81_radial_exp_primitive
+#print axioms FHTN30A.ax81_radial_exp_integral
+#print axioms FHTN30A.ax81_radial_moment_primitive
+#print axioms FHTN30A.ax81_radial_exp_decay
+#print axioms FHTN30A.ax81_radial_exp_limit
+#print axioms FHTN30A.ax81_radial_sine_limit
+#print axioms FHTN30A.ax81_exp_weight_continuous
+#print axioms FHTN30A.ax81_exp_weight_le_one
+#print axioms FHTN30A.ax81_exp_weight_tendsto
+#print axioms FHTN30A.ax81_exp_pairing_integrable
+#print axioms FHTN30A.ax81_exp_pairing_tendsto
+#print axioms FHTN30A.ax82_shell_pullback
+#print axioms FHTN30A.ax82_regulated_spatial_eval
+#print axioms FHTN30A.ax82_angular_integral
+#print axioms FHTN30A.ax82_angular_frequency_ne
+#print axioms FHTN30A.ax82_angular_radial_integrand
+#print axioms FHTN30A.ax82_null_denominator
+#print axioms FHTN30A.ax82_null_denominator_zero
+#print axioms FHTN30A.ax82_offcone_pole_limit
+#print axioms FHTN30A.ax82b_reduced_integrand
+#print axioms FHTN30A.ax82b_reduced_integral
+#print axioms FHTN30A.ax82b_reduced_radial_limit
+#print axioms FHTN30A.ax82b_reduced_axis
+#print axioms FHTN30A.ax83_dim
+#print axioms FHTN30A.ax83_polar_measure
+#print axioms FHTN30A.ax83_unit_ball
+#print axioms FHTN30A.ax83_unit_ball_real
+#print axioms FHTN30A.ax83_sphere_area
+#print axioms FHTN30A.ax83_radial_integrable
+#print axioms FHTN30A.ax83_shell_norm_sq
+#print axioms FHTN30A.ax83_pair_norm_sq
+#print axioms FHTN30A.ax83_pair_shell_norm_sq
+#print axioms FHTN30A.ax83_massless_pair_norm
+#print axioms FHTN30A.ax83_regulator_massless
+#print axioms FHTN30A.ax83_regulator_half
+#print axioms FHTN30A.ax83_massless_weight
+#print axioms FHTN30A.ax83_massless_pairing
+#print axioms FHTN30A.ax83_massless_pairing_limit
+#print axioms FHTN30A.ax84_damped_radial
+#print axioms FHTN30A.ax84_damped_norm
+#print axioms FHTN30A.ax84_damped_measurable
+#print axioms FHTN30A.ax84_exp_domination
+#print axioms FHTN30A.ax84_radial_moment_integrable
+#print axioms FHTN30A.ax84_radial_complex_integrable
+#print axioms FHTN30A.ax84_damped_integrable
+#print axioms FHTN30A.ax84_phase_norm
+#print axioms FHTN30A.ax84_phase_continuous
+#print axioms FHTN30A.ax84_phase_joint
+#print axioms FHTN30A.ax84_frequency_continuous
+#print axioms FHTN30A.ax84_regulated_norm
+#print axioms FHTN30A.ax84_regulated_measurable
+#print axioms FHTN30A.ax84_joint_measurable
+#print axioms FHTN30A.ax84_joint_norm
+#print axioms FHTN30A.ax84_joint_integrable
+#print axioms FHTN30A.ax84_fourier_phase
+#print axioms FHTN30A.ax84_inner_test
+#print axioms FHTN30A.ax84_pairing_configuration
+#print axioms FHTN30A.ax84_configuration_boundary
+#print axioms FHTN30A.ax84_laplace_integrable
+#print axioms FHTN30A.ax84_reduced_integrable
+#print axioms FHTN30A.ax84_reduced_improper
+#print axioms FHTN30A.ax84_kernel_continuous
+#print axioms FHTN30A.ax84_pair_inner_difference
+#print axioms FHTN30A.ax84_pair_phase_difference
+#print axioms FHTN30A.ax84_kernel_difference
+#print axioms FHTN30A.ax84_complex_moment_norm
+#print axioms FHTN30A.ax84_complex_moment_integrable
+#print axioms FHTN30A.ax84_moment_primitive_integrable
+#print axioms FHTN30A.ax84_moment_primitive_decay
+#print axioms FHTN30A.ax84_moment_improper
+#print axioms FHTN30A.ax84_reduced_improper_all
+#print axioms FHTN30A.ax84_punctured_volume
+#print axioms FHTN30A.ax84_polar_full_integral
+#print axioms FHTN30A.ax84_polar_full_integrable
+#print axioms FHTN30A.ax84_polar_iterated
+#print axioms FHTN30A.ax85_phase_factor
+#print axioms FHTN30A.ax85_spatial_phase_norm
+#print axioms FHTN30A.ax85_spatial_phase_zero
+#print axioms FHTN30A.ax85_spatial_phase_continuous
+#print axioms FHTN30A.ax85_spatial_phase_smul
+#print axioms FHTN30A.ax85_difference_integrand
+#print axioms FHTN30A.ax85_difference_integral
+#print axioms FHTN30A.ax85_difference_integrable
+#print axioms FHTN30A.ax85_unit_norm
+#print axioms FHTN30A.ax85_sphere_radial_norm
+#print axioms FHTN30A.ax85_polar_phase
+#print axioms FHTN30A.ax85_polar_angle_reduced
+#print axioms FHTN30A.ax85_geometric_denominator
+#print axioms FHTN30A.ax85_geometric_denominator_zero
+#print axioms FHTN30A.ax85_minkowski_square_smul
+#print axioms FHTN30A.ax85_geometric_pole_limit
+#print axioms FHTN30A.ax85b_sphere_mass_real
+#print axioms FHTN30A.ax85b_sphere_mass_complex
+#print axioms FHTN30A.ax85b_angular_zero_space
+#print axioms FHTN30A.ax85b_angular_scalar_zero_space
+#print axioms FHTN30A.ax85b_radius_density
+#print axioms FHTN30A.ax85b_radial_density_cancel
+#print axioms FHTN30A.ax85b_radial_density_integral
+#print axioms FHTN30A.ax85b_exact_difference
+#print axioms FHTN30A.ax85b_exact_pair_kernel
+#print axioms FHTN30A.ax85b_exact_pairing
+#print axioms FHTN30A.ax85b_pole_distribution_boundary
+#print axioms FHTN30A.ax85b_laplace_norm_lower
+#print axioms FHTN30A.ax85b_pole_factor_lower
+#print axioms FHTN30A.ax85b_pole_uniform_bound
+#print axioms FHTN30A.ax85b_pair_pole_limit
+#print axioms FHTN30A.ax85b_pair_pole_bound
+#print axioms FHTN30A.ax85b_offcone_distribution
+#print axioms FHTN30A.ax85c_separation_smooth
+#print axioms FHTN30A.ax85c_minkowski_smooth
+#print axioms FHTN30A.ax85c_pair_denominator_smooth
+#print axioms FHTN30A.ax85c_pair_denominator_continuous
+#print axioms FHTN30A.ax85c_offcone_smooth_at
+#print axioms FHTN30A.ax85c_cutoff_gap
+#print axioms FHTN30A.ax85c_cut_product_smooth
+#print axioms FHTN30A.ax85c_cut_product_eval
+#print axioms FHTN30A.ax85c_regulator_sequence
+#print axioms FHTN30A.ax85c_offcone_localized_fourier
+#print axioms FHTN30A.ax85c_offcone_rapid
+#print axioms FHTN30A.ax85c_offcone_regular
+#print axioms FHTN30A.ax85c_wavefront_base_null
+#print axioms FHTN30A.ax86_axial_split_apply
+#print axioms FHTN30A.ax86_axial_split_preserving
+#print axioms FHTN30A.ax86_axial_inner
+#print axioms FHTN30A.ax86_axial_norm
+#print axioms FHTN30A.ax86_align_unit
+#print axioms FHTN30A.ax86_height_continuous
+#print axioms FHTN30A.ax86_height_bound
+#print axioms FHTN30A.ax86_cap_measurable
+#print axioms FHTN30A.ax86_solid_measurable
+#print axioms FHTN30A.ax86_direction_restore
+#print axioms FHTN30A.ax86_height_factor
+#print axioms FHTN30A.ax86_cap_cone
+#print axioms FHTN30A.ax86_axial_section_nonnegative
+#print axioms FHTN30A.ax86_axial_slice_ball
+#print axioms FHTN30A.ax86_axial_slice_volume
+#print axioms FHTN30A.ax86_axial_slice_empty
+#print axioms FHTN30A.ax86_solid_slices
+#print axioms FHTN30A.ax86_axial_section_low
+#print axioms FHTN30A.ax86_axial_section_high
+#print axioms FHTN30A.ax86_axial_section_integral
+#print axioms FHTN30A.ax86_positive_cap_area
+#print axioms FHTN30A.ax86_positive_cap_real
+#print axioms FHTN30A.ax86_height_antipode
+#print axioms FHTN30A.ax86_hemisphere_lower
+#print axioms FHTN30A.ax86_positive_closed_cap
+#print axioms FHTN30A.ax86_cap_complement
+#print axioms FHTN30A.ax86_closed_cap
+#print axioms FHTN30A.ax86_height_law
+#print axioms FHTN30A.ax86_height_integral
+#print axioms FHTN30A.ax86_scalar_angular_marginal
+#print axioms FHTN30A.ax86_exact_pair_kernel
+#print axioms FHTN30A.ax86_exact_pairing
+#print axioms FHTN30A.ax86_pole_boundary
+#print axioms FHTN30A.ax86_wavefront_base_null
+#print axioms FHTN30A.ax87_time_roots_null
+#print axioms FHTN30A.ax87_flat_cone_null
+#print axioms FHTN30A.ax87_translated_cone_null
+#print axioms FHTN30A.ax87_flat_pair_cone_null
+#print axioms FHTN30A.ax87_minkowski_neg
+#print axioms FHTN30A.ax87_pair_cone_null
+#print axioms FHTN30A.ax87_denominator_ae_nonzero
+#print axioms FHTN30A.ax87_denominator_pole_bound
+#print axioms FHTN30A.ax87_denominator_growth
+#print axioms FHTN30A.ax87_denominator_test_eval
+#print axioms FHTN30A.ax87_denominator_boundary
+#print axioms FHTN30A.ax87_denominator_distribution
+
+
+/-! N30B: normalize the transferred scalar pole to the actual FHT world
+    function. This module proves a global scalar distributional inverse
+    identity; it does not identify the variable-mass matrix reference. -/
+namespace FHTN30B
+open Filter Topology MeasureTheory Set FHTN30A
+open scoped Topology BigOperators SchwartzMap FourierTransform
+
+-- The unscaled geometry chart, not the physical Fourier rescaling.
+def eventOf (z : avSpaceTime) : FHTNSpacetime.Event := (z.ofLp.1,fun j=>z.ofLp.2 j)
+def pairOf (x : avPairSpace) : FHTN7.PSpace := (eventOf (avPairFirst x),eventOf (avPairSecond x))
+def sigmaPair (x : avPairSpace) : ℝ := -(minkowskiSquare (separation x))/2
+
+def poleScale : ℂ := ((-(8*Real.pi^2):ℝ):ℂ)
+def sigmaPole (e : ℝ) (x : avPairSpace) : ℂ := poleScale*pairPole e x
+def sigmaVacuum : TemperedDistribution avPairSpace ℂ := poleScale • avPairVacuum 0
+def sigmaTest (f : SchwartzMap avPairSpace ℂ) : SchwartzMap avPairSpace ℂ := poleScale⁻¹ • denominatorTest f
+
+theorem spatial_norm_square (p : avSpatial) : ‖p‖^2=(p 0)^2+(p 1)^2+(p 2)^2 := by
+  rw [← real_inner_self_eq_norm_sq,PiLp.inner_apply,Fin.sum_univ_succ,Fin.sum_univ_succ,Fin.sum_univ_succ,Fin.sum_univ_zero]
+  simp [pow_two,add_assoc]
+
+theorem eventOf_sub (z w : avSpaceTime) : eventOf (z-w)=eventOf z-eventOf w := rfl
+
+theorem sigma_radial (x : avPairSpace) : sigmaPair x=FHTN27A.worldSigma (separation x).ofLp.1 ‖(separation x).ofLp.2‖ := by
+  unfold sigmaPair minkowskiSquare FHTN27A.worldSigma
+  ring
+
+theorem sigma_cart (x : avPairSpace) : sigmaPair x=FHTN27G.cartSigma (separation x).ofLp.1 ((separation x).ofLp.2 0) ((separation x).ofLp.2 1) ((separation x).ofLp.2 2) := by
+  unfold sigmaPair minkowskiSquare FHTN27G.cartSigma
+  rw [spatial_norm_square]
+  ring
+
+theorem sigma_geometry (x : avPairSpace) : sigmaPair x=FHTN24B.sigma (pairOf x).1 (pairOf x).2 := by
+  rw [sigma_cart,FHTN27G.cart_world]
+  rfl
+
+theorem poleScale_ne : poleScale≠0 := by
+  unfold poleScale
+  exact_mod_cast (show -(8*Real.pi^2)≠0 by positivity)
+
+theorem denominator_sigma (x : avPairSpace) : pairDenominator x=poleScale*(sigmaPair x:ℂ) := by
+  unfold pairDenominator geometricDenominator poleScale sigmaPair
+  push_cast
+  ring
+
+theorem denominator_zero_iff (x : avPairSpace) : pairDenominator x=0 ↔ sigmaPair x=0 := by
+  rw [denominator_sigma,mul_eq_zero]
+  simp [poleScale_ne]
+
+theorem sigma_zero_ae : ∀ᵐ x : avPairSpace ∂volume,sigmaPair x≠0 := by
+  filter_upwards [ax87_denominator_ae_nonzero] with x hx
+  exact fun hz=>hx ((denominator_zero_iff x).2 hz)
+
+theorem sigma_smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) sigmaPair :=
+  (ax85c_minkowski_smooth.comp ax85c_separation_smooth).neg.div_const 2
+
+theorem sigma_continuous : Continuous sigmaPair := sigma_smooth.continuous
+
+theorem sigma_pole_continuous (e : ℝ) (he : 0<e) : Continuous (sigmaPole e) := by
+  have h : pairPole e=regulatedKernel e := funext (fun x=>(ax86_exact_pair_kernel e he x).symm)
+  unfold sigmaPole
+  rw [h]
+  exact continuous_const.mul (ax84_kernel_continuous e he)
+
+theorem sigma_vacuum_eval (f : SchwartzMap avPairSpace ℂ) : sigmaVacuum f=poleScale*avPairVacuum 0 f := rfl
+
+theorem sigma_test_eval (f : SchwartzMap avPairSpace ℂ) (x : avPairSpace) : sigmaTest f x=(sigmaPair x:ℂ)*f x := by
+  change poleScale⁻¹ * denominatorTest f x=_
+  rw [ax87_denominator_test_eval,denominator_sigma,← mul_assoc,← mul_assoc,inv_mul_cancel₀ poleScale_ne,one_mul]
+
+theorem sigma_offcone_kernel (x : avPairSpace) (hx : sigmaPair x≠0) : poleScale*offConeKernel x=(sigmaPair x:ℂ)⁻¹ := by
+  unfold offConeKernel
+  rw [denominator_sigma]
+  have hc : (sigmaPair x:ℂ)≠0 := by exact_mod_cast hx
+  field_simp [poleScale_ne,hc]
+
+theorem sigma_pole_limit (x : avPairSpace) (hx : sigmaPair x≠0) :
+    Tendsto (fun e : ℝ=>sigmaPole e x) (𝓝 0) (𝓝 ((sigmaPair x:ℂ)⁻¹)) := by
+  have h := (ax85b_pair_pole_limit x (fun hz=>hx ((denominator_zero_iff x).1 hz))).const_mul poleScale
+  rw [sigma_offcone_kernel x hx] at h
+  exact h
+
+theorem sigma_pole_product_bound (e : ℝ) (he : 0<e) (x : avPairSpace) : ‖(sigmaPair x:ℂ)*sigmaPole e x‖≤1 := by
+  have h : (sigmaPair x:ℂ)*sigmaPole e x=pairDenominator x*pairPole e x := by rw [sigmaPole,denominator_sigma]; ring
+  rw [h]
+  exact ax87_denominator_pole_bound e he x
+
+theorem sigma_global_boundary (f : SchwartzMap avPairSpace ℂ) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : avPairSpace,sigmaPole (e n) x*f x) atTop (𝓝 (sigmaVacuum f)) := by
+  have h := (ax86_pole_boundary f e hp he).const_mul poleScale
+  rw [← sigma_vacuum_eval] at h
+  apply h.congr'
+  exact Eventually.of_forall (fun n=>by
+    unfold sigmaPole
+    simp only [mul_assoc,integral_const_mul])
+
+theorem sigma_global_inverse (f : SchwartzMap avPairSpace ℂ) : sigmaVacuum (sigmaTest f)=∫ x : avPairSpace,f x := by
+  rw [sigma_vacuum_eval,sigmaTest,map_smul,smul_eq_mul,← mul_assoc,mul_inv_cancel₀ poleScale_ne,one_mul]
+  exact ax87_denominator_distribution f
+
+theorem sigma_global_inverse_limit (f : SchwartzMap avPairSpace ℂ) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : avPairSpace,sigmaPole (e n) x*((sigmaPair x:ℂ)*f x)) atTop (𝓝 (∫ x : avPairSpace,f x)) := by
+  have h := sigma_global_boundary (sigmaTest f) e hp he
+  rw [sigma_global_inverse] at h
+  apply h.congr'
+  exact Eventually.of_forall (fun n=>by simp only [sigma_test_eval])
+
+theorem sigma_offcone_distribution (f : SchwartzMap avPairSpace ℂ) (δ : ℝ) (hδ : 0<δ)
+    (hf : ∀ x,f x≠0→δ≤‖pairDenominator x‖) :
+    sigmaVacuum f=∫ x : avPairSpace,(sigmaPair x:ℂ)⁻¹*f x := by
+  have hp : ∀ n : ℕ,0<((n:ℝ)+1)⁻¹ := fun n=>by positivity
+  rw [sigma_vacuum_eval,ax85b_offcone_distribution ax86_scalar_angular_marginal f δ hδ hf _ hp ax85c_regulator_sequence,← integral_const_mul]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x=>by
+    by_cases hx : f x=0
+    · simp [hx]
+    · have hden : pairDenominator x≠0 := by
+        intro h
+        have hh := hf x hx
+        rw [h,norm_zero] at hh
+        exact (not_le_of_gt hδ) hh
+      rw [← mul_assoc,sigma_offcone_kernel x (fun hz=>hden ((denominator_zero_iff x).2 hz))])
+
+-- Smooth multipliers on the whole pair space. The pole times its world
+-- function is the regular unit distribution, including at the vertex.
+def multiplierTest (K : avPairSpace→ℂ) (f : SchwartzMap avPairSpace ℂ) : SchwartzMap avPairSpace ℂ := SchwartzMap.smulLeftCLM ℂ K f
+
+theorem multiplier_test_eval (K : avPairSpace→ℂ) (hK : Function.HasTemperateGrowth K) (f : SchwartzMap avPairSpace ℂ) (x : avPairSpace) : multiplierTest K f x=K x*f x := by
+  unfold multiplierTest
+  rw [SchwartzMap.smulLeftCLM_apply_apply hK,smul_eq_mul]
+
+theorem sigma_multiplier_comm (K : avPairSpace→ℂ) (hK : Function.HasTemperateGrowth K) (f : SchwartzMap avPairSpace ℂ) :
+    multiplierTest K (sigmaTest f)=sigmaTest (multiplierTest K f) := by
+  ext x
+  simp only [multiplier_test_eval K hK,sigma_test_eval]
+  ring
+
+theorem sigma_multiplier_inverse (K : avPairSpace→ℂ) (hK : Function.HasTemperateGrowth K) (f : SchwartzMap avPairSpace ℂ) :
+    sigmaVacuum (multiplierTest K (sigmaTest f))=∫ x : avPairSpace,K x*f x := by
+  rw [sigma_multiplier_comm K hK,sigma_global_inverse]
+  exact integral_congr_ae (Eventually.of_forall (multiplier_test_eval K hK f))
+
+theorem sigma_multiplier_boundary (K : avPairSpace→ℂ) (hK : Function.HasTemperateGrowth K) (f : SchwartzMap avPairSpace ℂ)
+    (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>∫ x : avPairSpace,sigmaPole (e n) x*(K x*f x)) atTop (𝓝 (sigmaVacuum (multiplierTest K f))) := by
+  apply (sigma_global_boundary (multiplierTest K f) e hp he).congr'
+  exact Eventually.of_forall (fun n=>by simp only [multiplier_test_eval K hK])
+
+end FHTN30B
+
+#print axioms FHTN30B.spatial_norm_square
+#print axioms FHTN30B.eventOf_sub
+#print axioms FHTN30B.sigma_radial
+#print axioms FHTN30B.sigma_cart
+#print axioms FHTN30B.sigma_geometry
+#print axioms FHTN30B.poleScale_ne
+#print axioms FHTN30B.denominator_sigma
+#print axioms FHTN30B.denominator_zero_iff
+#print axioms FHTN30B.sigma_zero_ae
+#print axioms FHTN30B.sigma_smooth
+#print axioms FHTN30B.sigma_continuous
+#print axioms FHTN30B.sigma_pole_continuous
+#print axioms FHTN30B.sigma_vacuum_eval
+#print axioms FHTN30B.sigma_test_eval
+#print axioms FHTN30B.sigma_offcone_kernel
+#print axioms FHTN30B.sigma_pole_limit
+#print axioms FHTN30B.sigma_pole_product_bound
+#print axioms FHTN30B.sigma_global_boundary
+#print axioms FHTN30B.sigma_global_inverse
+#print axioms FHTN30B.sigma_global_inverse_limit
+#print axioms FHTN30B.sigma_offcone_distribution
+#print axioms FHTN30B.multiplier_test_eval
+#print axioms FHTN30B.sigma_multiplier_comm
+#print axioms FHTN30B.sigma_multiplier_inverse
+#print axioms FHTN30B.sigma_multiplier_boundary
+
+
+/-! N30C: compare Fourier conventions at the actual free Dirac mode.
+    This is a pointwise momentum-shell comparison, not an unproved
+    distributional change of variables or a massive reference matching. -/
+namespace FHTN30C
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+
+-- The scalar shell uses the 2*pi Fourier convention and the opposite
+-- spatial sign. The physical chart below accounts for both explicitly.
+def physicalEvent (z : avSpaceTime) : FHTNSpacetime.Event :=
+  (2*Real.pi*z.ofLp.1,fun j=> -(2*Real.pi)*z.ofLp.2 j)
+def physicalPair (x : avPairSpace) : FHTN7.PSpace :=
+  (physicalEvent (avPairFirst x),physicalEvent (avPairSecond x))
+
+theorem physical_time_difference (x : avPairSpace) :
+    (physicalPair x).1.1-(physicalPair x).2.1=2*Real.pi*(separation x).ofLp.1 := by
+  change 2*Real.pi*(avPairFirst x).ofLp.1-2*Real.pi*(avPairSecond x).ofLp.1=
+    2*Real.pi*((avPairFirst x).ofLp.1-(avPairSecond x).ofLp.1)
+  ring
+
+theorem physical_space_difference (x : avPairSpace) (j : Fin 3) :
+    (physicalPair x).1.2 j-(physicalPair x).2.2 j= -(2*Real.pi)*(separation x).ofLp.2 j := by
+  change -(2*Real.pi)*(avPairFirst x).ofLp.2 j- (-(2*Real.pi)*(avPairSecond x).ofLp.2 j)=
+    -(2*Real.pi)*((avPairFirst x).ofLp.2 j-(avPairSecond x).ofLp.2 j)
+  ring
+
+theorem physical_sigma (x : avPairSpace) :
+    FHTN24B.sigma (physicalPair x).1 (physicalPair x).2=(2*Real.pi)^2*sigmaPair x := by
+  rw [FHTN27G.cart_world,physical_time_difference,physical_space_difference,physical_space_difference,physical_space_difference,sigma_cart]
+  unfold FHTN27G.cartSigma
+  ring
+
+theorem physical_sigma_zero (x : avPairSpace) : FHTN24B.sigma (physicalPair x).1 (physicalPair x).2=0 ↔ sigmaPair x=0 := by
+  rw [physical_sigma,mul_eq_zero]
+  have h : (2*Real.pi)^2≠0 := by positivity
+  simp [h]
+
+theorem physical_spatial_phase_sum (x : avPairSpace) (k : avSpatial) :
+    (∑ j : Fin 3,FHTNSpacetime.pc j k*(FHTNSpacetime.pullback (physicalPair x)) j.succ.succ)=
+      -(2*Real.pi*inner ℝ (separation x).ofLp.2 k) := by
+  rw [PiLp.inner_apply,Finset.mul_sum,← Finset.sum_neg_distrib]
+  apply Finset.sum_congr rfl
+  intro j _
+  change k.ofLp j*((physicalPair x).1.2 j-(physicalPair x).2.2 j)=
+    -(2*Real.pi*inner ℝ ((separation x).ofLp.2 j) (k.ofLp j))
+  rw [physical_space_difference,Real.inner_apply]
+  ring
+
+theorem scalar_phase_factor (x : avPairSpace) (k : avSpatial) :
+    avLocalPhase (-shellFrequency k) x=
+      Complex.exp (-(angularFrequency ‖k‖ (separation x).ofLp.1))*spatialPhase k (separation x).ofLp.2 := by
+  rw [shellFrequency,ax84_pair_phase_difference]
+  exact ax85_phase_factor _ _ _
+
+theorem physical_phase (x : avPairSpace) (k : avSpatial) :
+    FHTN4Position.phase (physicalPair x) k *
+      FHTN12B.freePhase ‖k‖ ((physicalPair x).1.1-(physicalPair x).2.1)=
+      avLocalPhase (-shellFrequency k) x := by
+  rw [FHTN4Position.phase,FHTNSpacetime.phase,FHTNSpacetime.phase_arg_formula,physical_spatial_phase_sum,
+    FHTN12B.freePhase,physical_time_difference,scalar_phase_factor,spatialPhase,angularFrequency,← Complex.exp_add,← Complex.exp_add]
+  apply congrArg Complex.exp
+  unfold FHTN12B.frequency
+  push_cast
+  ring
+
+theorem physical_free_mode (x : avPairSpace) (k : avSpatial) :
+    FHTN7Dirac.plainMode FHTN12C.freeDensity (physicalPair x) k=
+      avLocalPhase (-shellFrequency k) x • FHTN12B.seedProjection k := by
+  rw [FHTN7Dirac.plainMode,FHTN12C.freeDensity,smul_smul,physical_phase]
+
+theorem physical_free_trace (x : avPairSpace) (k : avSpatial) :
+    Matrix.trace (FHTN7Dirac.plainMode FHTN12C.freeDensity (physicalPair x) k)=2*avLocalPhase (-shellFrequency k) x := by
+  rw [physical_free_mode,Matrix.trace_smul,FHTN12B.seed_projection_trace,smul_eq_mul,mul_comm]
+
+theorem shell_weight_inverse (k : avSpatial) (hk : k≠0) : (8*(Real.pi:ℂ)*(‖k‖:ℂ))*(avShellWeight 0 k:ℂ)=2 := by
+  rw [ax83_massless_weight]
+  push_cast
+  have hp : (Real.pi:ℂ)≠0 := by exact_mod_cast Real.pi_pos.ne'
+  have hn : (‖k‖:ℂ)≠0 := by exact_mod_cast norm_ne_zero_iff.mpr hk
+  field_simp [hp,hn]
+
+theorem physical_weighted_trace (e : ℝ) (x : avPairSpace) (k : avSpatial) (hk : k≠0) :
+    (Real.exp (-e*‖k‖):ℂ)*Matrix.trace (FHTN7Dirac.plainMode FHTN12C.freeDensity (physicalPair x) k)=
+      (8*(Real.pi:ℂ)*(‖k‖:ℂ))*regulatedIntegrand e x k := by
+  rw [physical_free_trace,regulatedIntegrand,dampedWeight]
+  calc
+    _ = 2*((Real.exp (-e*‖k‖):ℂ)*avLocalPhase (-shellFrequency k) x) := by ring
+    _ = _ := by rw [← shell_weight_inverse k hk]; ring
+
+theorem physical_weighted_trace_ae (e : ℝ) (x : avPairSpace) :
+    ∀ᵐ k : avSpatial ∂volume,
+      (Real.exp (-e*‖k‖):ℂ)*Matrix.trace (FHTN7Dirac.plainMode FHTN12C.freeDensity (physicalPair x) k)=
+        (8*(Real.pi:ℂ)*(‖k‖:ℂ))*regulatedIntegrand e x k := by
+  have h : ∀ᵐ k : avSpatial ∂volume,k≠0 := by rw [ae_iff]; simp
+  filter_upwards [h] with k hk
+  exact physical_weighted_trace e x k hk
+
+end FHTN30C
+
+#print axioms FHTN30C.physical_time_difference
+#print axioms FHTN30C.physical_space_difference
+#print axioms FHTN30C.physical_sigma
+#print axioms FHTN30C.physical_sigma_zero
+#print axioms FHTN30C.physical_spatial_phase_sum
+#print axioms FHTN30C.scalar_phase_factor
+#print axioms FHTN30C.physical_phase
+#print axioms FHTN30C.physical_free_mode
+#print axioms FHTN30C.physical_free_trace
+#print axioms FHTN30C.shell_weight_inverse
+#print axioms FHTN30C.physical_weighted_trace
+#print axioms FHTN30C.physical_weighted_trace_ae
+
+
+/-! N30D: the actual FHT free continuum is also the limit of damped
+    matrix-valued weak pairings. Damping is applied after the compactly
+    controlled spatial Fourier pairing, so no invalid unregulated Fubini
+    interchange is used. -/
+namespace FHTN30D
+open Filter Topology MeasureTheory FHTN30A
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+local notation "Mat" => FHTN7.Matrix4
+
+def damping (e : ℝ) (k : avSpatial) : ℝ := Real.exp (-e*‖k‖)
+def dampedFreePair (e : ℝ) (f : FHTN7.TestSpace) : Mat :=
+  ((2*Real.pi:ℂ)⁻¹^3) • ∫ k : avSpatial,damping e k • FHTN7Dirac.plainPair FHTN12C.freeDensity f k
+
+theorem damping_continuous (e : ℝ) : Continuous (damping e) :=
+  Real.continuous_exp.comp (continuous_const.mul continuous_norm)
+
+theorem damping_positive (e : ℝ) (k : avSpatial) : 0<damping e k := Real.exp_pos _
+
+theorem damping_le_one (e : ℝ) (he : 0≤e) (k : avSpatial) : damping e k≤1 := by
+  unfold damping
+  exact Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr he) (norm_nonneg _))
+
+theorem damping_zero (k : avSpatial) : damping 0 k=1 := by simp [damping]
+
+theorem damping_limit (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (k : avSpatial) :
+    Tendsto (fun n=>damping (e n) k) atTop (𝓝 1) := by
+  have h : Continuous (fun a : ℝ=>damping a k) := Real.continuous_exp.comp (continuous_id.neg.mul continuous_const)
+  simpa only [Function.comp_apply,damping_zero] using h.continuousAt (x:=0).tendsto.comp he
+
+section Damping
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+theorem damping_vector_bound (e : ℝ) (he : 0≤e) (q : avSpatial→E) (k : avSpatial) : ‖damping e k • q k‖≤‖q k‖ := by
+  rw [norm_smul,Real.norm_eq_abs,abs_of_pos (damping_positive e k)]
+  exact mul_le_of_le_one_left (norm_nonneg _) (damping_le_one e he k)
+
+theorem damping_vector_integrable (e : ℝ) (he : 0≤e) (q : avSpatial→E) (hq : Integrable q volume) :
+    Integrable (fun k=>damping e k • q k) volume :=
+  hq.norm.mono' ((damping_continuous e).aestronglyMeasurable.smul hq.aestronglyMeasurable)
+    (Eventually.of_forall (damping_vector_bound e he q))
+
+theorem damping_vector_limit (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (q : avSpatial→E) (k : avSpatial) :
+    Tendsto (fun n=>damping (e n) k • q k) atTop (𝓝 (q k)) := by
+  simpa only [one_smul] using (damping_limit e he k).smul_const (q k)
+
+theorem damping_weak_limit (e : ℕ→ℝ) (hp : ∀ n,0≤e n) (he : Tendsto e atTop (𝓝 0)) (q : avSpatial→E) (hq : Integrable q volume) :
+    Tendsto (fun n=>∫ k,damping (e n) k • q k) atTop (𝓝 (∫ k,q k)) := by
+  apply tendsto_integral_of_dominated_convergence (fun k=>‖q k‖)
+  · intro n
+    exact (damping_vector_integrable (e n) (hp n) q hq).aestronglyMeasurable
+  · exact hq.norm
+  · intro n
+    exact Eventually.of_forall (damping_vector_bound (e n) (hp n) q)
+  · exact Eventually.of_forall (damping_vector_limit e he q)
+end Damping
+
+theorem free_pair_integrable (f : FHTN7.TestSpace) : Integrable (FHTN7Dirac.plainPair FHTN12C.freeDensity f) volume :=
+  FHTN7Dirac.plainPair_integrable _ FHTN12C.free_density_measurable 1 (by norm_num) FHTN12C.free_density_bound f
+
+theorem damped_free_pair_zero (f : FHTN7.TestSpace) : dampedFreePair 0 f=FHTN12G.freeContinuum f := by
+  rw [FHTN12G.free_continuum_plain,dampedFreePair]
+  simp only [damping_zero,one_smul]
+
+theorem damped_free_pair_limit (e : ℕ→ℝ) (hp : ∀ n,0≤e n) (he : Tendsto e atTop (𝓝 0)) (f : FHTN7.TestSpace) :
+    Tendsto (fun n=>dampedFreePair (e n) f) atTop (𝓝 (FHTN12G.freeContinuum f)) := by
+  rw [FHTN12G.free_continuum_plain]
+  exact (damping_weak_limit e hp he _ (free_pair_integrable f)).const_smul ((2*Real.pi:ℂ)⁻¹^3)
+
+theorem damped_free_trace_limit (e : ℕ→ℝ) (hp : ∀ n,0≤e n) (he : Tendsto e atTop (𝓝 0)) (f : FHTN7.TestSpace) :
+    Tendsto (fun n=>Matrix.trace (dampedFreePair (e n) f)) atTop (𝓝 (Matrix.trace (FHTN12G.freeContinuum f))) :=
+  FHTN24I.traceCLM.continuous.continuousAt.tendsto.comp (damped_free_pair_limit e hp he f)
+
+end FHTN30D
+
+#print axioms FHTN30D.damping_continuous
+#print axioms FHTN30D.damping_positive
+#print axioms FHTN30D.damping_le_one
+#print axioms FHTN30D.damping_zero
+#print axioms FHTN30D.damping_limit
+#print axioms FHTN30D.damping_vector_bound
+#print axioms FHTN30D.damping_vector_integrable
+#print axioms FHTN30D.damping_vector_limit
+#print axioms FHTN30D.damping_weak_limit
+#print axioms FHTN30D.free_pair_integrable
+#print axioms FHTN30D.damped_free_pair_zero
+#print axioms FHTN30D.damped_free_pair_limit
+#print axioms FHTN30D.damped_free_trace_limit
+
+
+/-! N30E: actual matrix-valued distributional pole with the same identity
+    coefficient as the FHT finite cartesian parametrix. -/
+namespace FHTN30E
+open Filter Topology MeasureTheory FHTN30A FHTN30B
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+local notation "Mat" => FHTN7.Matrix4
+
+def liftMatrix (A : Mat) : ℂ →L[ℂ] Mat := LinearMap.toContinuousLinearMap {
+  toFun := fun c=>c • A
+  map_add' := by intro a b; exact add_smul a b A
+  map_smul' := by intro a b; exact mul_smul a b A }
+
+def matrixPole (A : Mat) : TemperedDistribution avPairSpace Mat := (liftMatrix A).comp sigmaVacuum
+
+theorem lift_matrix_apply (A : Mat) (c : ℂ) : liftMatrix A c=c • A := rfl
+
+theorem matrix_pole_eval (A : Mat) (f : SchwartzMap avPairSpace ℂ) : matrixPole A f=sigmaVacuum f • A := rfl
+
+theorem matrix_pole_inverse (A : Mat) (f : SchwartzMap avPairSpace ℂ) : matrixPole A (sigmaTest f)=(∫ x : avPairSpace,f x) • A := by
+  rw [matrix_pole_eval,sigma_global_inverse]
+
+theorem matrix_pole_entry (A : Mat) (f : SchwartzMap avPairSpace ℂ) (i j : FHTNKernel.S) : matrixPole A f i j=sigmaVacuum f*A i j := by
+  rw [matrix_pole_eval,Matrix.smul_apply,smul_eq_mul]
+
+theorem matrix_pole_boundary (A : Mat) (f : SchwartzMap avPairSpace ℂ) (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) :
+    Tendsto (fun n=>(∫ x : avPairSpace,sigmaPole (e n) x*f x) • A) atTop (𝓝 (matrixPole A f)) :=
+  (sigma_global_boundary f e hp he).smul_const A
+
+theorem matrix_pole_multiplier_inverse (A : Mat) (K : avPairSpace→ℂ) (hK : Function.HasTemperateGrowth K) (f : SchwartzMap avPairSpace ℂ) :
+    matrixPole A (multiplierTest K (sigmaTest f))=(∫ x : avPairSpace,K x*f x) • A := by
+  rw [matrix_pole_eval,sigma_multiplier_inverse K hK]
+
+theorem identity_pole_cartesian (x : avPairSpace) :
+    (sigmaPair x:ℂ)⁻¹ • (1:Mat)=FHTN27H.cartPole (separation x).ofLp.1 ((separation x).ofLp.2 0) ((separation x).ofLp.2 1) ((separation x).ofLp.2 2) := by
+  unfold FHTN27H.cartPole FHTN27G.cartProfile
+  rw [← sigma_cart]
+  simp only [Complex.ofReal_inv,Complex.real_smul]
+
+theorem identity_pole_offcone (x : avPairSpace) (hx : sigmaPair x≠0) :
+    Tendsto (fun e : ℝ=>sigmaPole e x • (1:Mat)) (𝓝 0)
+      (𝓝 (FHTN27H.cartPole (separation x).ofLp.1 ((separation x).ofLp.2 0) ((separation x).ofLp.2 1) ((separation x).ofLp.2 2))) := by
+  rw [← identity_pole_cartesian]
+  exact (sigma_pole_limit x hx).smul_const (1:Mat)
+
+end FHTN30E
+
+#print axioms FHTN30E.lift_matrix_apply
+#print axioms FHTN30E.matrix_pole_eval
+#print axioms FHTN30E.matrix_pole_inverse
+#print axioms FHTN30E.matrix_pole_entry
+#print axioms FHTN30E.matrix_pole_boundary
+#print axioms FHTN30E.matrix_pole_multiplier_inverse
+#print axioms FHTN30E.identity_pole_cartesian
+#print axioms FHTN30E.identity_pole_offcone
+
