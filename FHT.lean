@@ -49667,9 +49667,11 @@ theorem pairing_split (e R : ℝ) (he : e≠0) (hR : 0<R) (f : ℝ→ℝ) (hf : 
     _ = (∫ x,O x ∂localMeasure R)-(∫ x,I x ∂localMeasure R)*Complex.I := by
       rw [integral_mul_const]
     _ = _ := by
-      change (∫ x,Complex.ofRealCLM (oddKernel e x*f x) ∂localMeasure R) - (∫ x,Complex.ofRealCLM (evenKernel e x*f x) ∂localMeasure R)*Complex.I = _
-      rw [Complex.ofRealCLM.integral_comp_comm ho,Complex.ofRealCLM.integral_comp_comm hi]
-      simp only [Complex.ofRealCLM_apply,local_integral R hR]
+      have hO : (∫ x,O x ∂localMeasure R) = ((∫ x,oddKernel e x*f x ∂localMeasure R : ℝ):ℂ) := by
+        exact Complex.ofRealCLM.integral_comp_comm ho
+      have hI : (∫ x,I x ∂localMeasure R) = ((∫ x,evenKernel e x*f x ∂localMeasure R : ℝ):ℂ) := by
+        exact Complex.ofRealCLM.integral_comp_comm hi
+      simp only [hO,hI,local_integral R hR]
 
 
 theorem complex_boundary_limit (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0))
@@ -49766,18 +49768,22 @@ omit [MeasurableSpace X] in
 theorem odd_weight_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (p : X) (hp : σ p≠0) :
     Tendsto (fun n=>oddWeight σ (e n) p) atTop (𝓝 1) := (odd_weight_limit (σ p) hp).comp he
 
+omit [MeasurableSpace X] in
 theorem even_vector_bound (e : ℝ) (he : 0<e) (q : X→E) (p : X) : ‖evenWeight σ e p • q p‖≤(1/2)*‖q p‖ := by
   rw [norm_smul,Real.norm_eq_abs]
   exact mul_le_mul_of_nonneg_right (even_weight_bound σ e he p) (norm_nonneg _)
 
+omit [MeasurableSpace X] in
 theorem odd_vector_bound (e : ℝ) (he : e≠0) (q : X→E) (p : X) : ‖oddWeight σ e p • q p‖≤‖q p‖ := by
   rw [norm_smul,Real.norm_eq_abs,abs_of_nonneg (odd_weight_nonneg σ e he p)]
   exact mul_le_of_le_one_left (norm_nonneg _) (odd_weight_le_one σ e he p)
 
+omit [MeasurableSpace X] in
 theorem even_vector_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (q : X→E) (p : X) (hp : σ p≠0) :
     Tendsto (fun n=>evenWeight σ (e n) p • q p) atTop (𝓝 0) := by
   simpa only [zero_smul] using (even_weight_pointwise σ e he p hp).smul_const (q p)
 
+omit [MeasurableSpace X] in
 theorem odd_vector_pointwise (e : ℕ→ℝ) (he : Tendsto e atTop (𝓝 0)) (q : X→E) (p : X) (hp : σ p≠0) :
     Tendsto (fun n=>oddWeight σ (e n) p • q p) atTop (𝓝 (q p)) := by
   simpa only [one_smul] using (odd_weight_pointwise σ e he p hp).smul_const (q p)
@@ -49792,16 +49798,19 @@ theorem odd_vector_measurable (e : ℝ) (he : e≠0) (hσ : Measurable σ) (q : 
 
 variable [CompleteSpace E]
 
+omit [CompleteSpace E] in
 theorem even_vector_integrable (μ : Measure X) (e : ℝ) (he : 0<e) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
     Integrable (fun p=>evenWeight σ e p • q p) μ :=
   (hi.norm.const_mul (1/2:ℝ)).mono' (even_vector_measurable σ e he.ne' hσ q hq).aestronglyMeasurable
     (Eventually.of_forall (even_vector_bound σ e he q))
 
+omit [CompleteSpace E] in
 theorem odd_vector_integrable (μ : Measure X) (e : ℝ) (he : e≠0) (hσ : Measurable σ) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
     Integrable (fun p=>oddWeight σ e p • q p) μ :=
   hi.norm.mono' (odd_vector_measurable σ e he hσ q hq).aestronglyMeasurable
     (Eventually.of_forall (odd_vector_bound σ e he q))
 
+omit [CompleteSpace E] in
 theorem even_vector_weak (μ : Measure X) (hσ : Measurable σ) (hz : ∀ᵐ p ∂μ,σ p≠0)
     (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
     Tendsto (fun n=>∫ p,evenWeight σ (e n) p • q p ∂μ) atTop (𝓝 0) := by
@@ -49813,6 +49822,7 @@ theorem even_vector_weak (μ : Measure X) (hσ : Measurable σ) (hz : ∀ᵐ p �
     · filter_upwards [hz] with p h; exact even_vector_pointwise σ e he q p h
   simpa only [integral_zero] using h
 
+omit [CompleteSpace E] in
 theorem odd_vector_weak (μ : Measure X) (hσ : Measurable σ) (hz : ∀ᵐ p ∂μ,σ p≠0)
     (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0)) (q : X→E) (hq : Measurable q) (hi : Integrable q μ) :
     Tendsto (fun n=>∫ p,oddWeight σ (e n) p • q p ∂μ) atTop (𝓝 (∫ p,q p ∂μ)) := by
