@@ -54579,7 +54579,7 @@ theorem aw_contact_jet_causal (n : ℕ) : awCausal (awContactJet n) := by
   | succ n ih => exact aw_causal_derivative _ ih
 theorem aw_log_plus_product_integrable (f : SchwartzMap ℝ ℂ) :
     IntegrableOn (fun r => (Real.log r:ℂ)*f r) (Set.Ioi (1:ℝ)) volume := by
-  letI : awLogPlusMeasure.HasTemperateGrowth := aw_log_plus_temperate
+  letI := aw_log_plus_temperate
   have hi : Integrable f awLogPlusMeasure := f.integrable
   change Integrable (f : ℝ → ℂ) ((volume.restrict (Set.Ioi (1:ℝ))).withDensity (fun r : ℝ => ENNReal.ofReal (Real.log r))) at hi
   rw [integrable_withDensity_iff_integrable_smul' Real.measurable_log.ennreal_ofReal
@@ -54591,7 +54591,7 @@ theorem aw_log_plus_product_integrable (f : SchwartzMap ℝ ℂ) :
 
 theorem aw_log_minus_product_integrable (f : SchwartzMap ℝ ℂ) :
     IntegrableOn (fun r => (Real.log r:ℂ)*f r) (Set.Ioc (0:ℝ) 1) volume := by
-  letI : awLogMinusMeasure.HasTemperateGrowth := aw_log_minus_temperate
+  letI := aw_log_minus_temperate
   have hi : Integrable f awLogMinusMeasure := f.integrable
   change Integrable (f : ℝ → ℂ) ((volume.restrict (Set.Ioc (0:ℝ) 1)).withDensity (fun r : ℝ => ENNReal.ofReal (-Real.log r))) at hi
   rw [integrable_withDensity_iff_integrable_smul' (show Measurable (fun r : ℝ => -Real.log r) from Real.measurable_log.neg).ennreal_ofReal
@@ -54847,7 +54847,8 @@ theorem cone_double_constant (c r : ℝ) : coneDouble (fun _ => c) (fun _ => 0) 
 
 theorem cone_double_add (q p dq dp : ℝ → ℝ) (r : ℝ) :
     coneDouble (fun s => q s+p s) (fun s => dq s+dp s) r=coneDouble q dq r+coneDouble p dp r := by
-  simp only [coneDouble,add_mul,add_div]; ring
+  unfold coneDouble
+  ring
 
 theorem cone_double_sub (q p dq dp : ℝ → ℝ) (r : ℝ) :
     coneDouble (fun s => q s-p s) (fun s => dq s-dp s) r=coneDouble q dq r-coneDouble p dp r := by
@@ -55687,7 +55688,7 @@ theorem weighted_schwartz_product (g : avPairSpace→ℝ) (hg : Measurable g) (n
   apply (hi.norm.const_mul A).mono'
   · exact ((Complex.continuous_ofReal.measurable.comp hg).mul f.continuous.measurable).aestronglyMeasurable
   · exact Eventually.of_forall (fun x=>by
-      simp only [norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_mul,abs_of_pos (av_decay_positive _ _)]
+      simp only [norm_mul,Complex.norm_real,Real.norm_eq_abs,abs_of_pos (av_decay_positive _ _)]
       calc
         _ ≤ |g x| *(A*avDecay n x) := mul_le_mul_of_nonneg_left (hf x) (abs_nonneg _)
         _ = _ := by ring)
@@ -55705,11 +55706,24 @@ theorem signed_density_eval (g : avPairSpace→ℝ) (hg : Measurable g) (n : ℕ
   unfold signedDensity
   change densityDistribution _ _ _ _ _ f-densityDistribution _ _ _ _ _ f=_
   simp only [density_distribution_eval]
-  rw [← integral_sub
-    (weighted_schwartz_product _ (positive_part_measurable g hg) n (positive_part_weight_integrable g hg n hi) f)
-    (weighted_schwartz_product _ (positive_part_measurable _ hg.neg) n (positive_part_weight_integrable _ hg.neg n (show Integrable (fun x : avPairSpace => (-g x)*avDecay n x) from hi.neg.congr (Eventually.of_forall (fun x => (neg_mul (g x) (avDecay n x)).symm)))) f)]
-  apply integral_congr_ae
-  exact Eventually.of_forall (fun x=>by rw [← sub_mul,← Complex.ofReal_sub,positive_part_difference])
+  have hneg : Integrable (fun x : avPairSpace => (-g x)*avDecay n x) :=
+    hi.neg.congr (Eventually.of_forall (fun x => (neg_mul (g x) (avDecay n x)).symm))
+  have hp : Integrable (fun x => (positivePart g x : ℂ)*f x) :=
+    weighted_schwartz_product (positivePart g) (positive_part_measurable g hg) n
+      (positive_part_weight_integrable g hg n hi) f
+  have hm : Integrable (fun x => (positivePart (fun y => -g y) x : ℂ)*f x) :=
+    weighted_schwartz_product (positivePart (fun y => -g y))
+      (positive_part_measurable _ hg.neg) n
+      (positive_part_weight_integrable _ hg.neg n hneg) f
+  calc
+    (∫ x, (positivePart g x : ℂ)*f x) -
+        (∫ x, (positivePart (fun y => -g y) x : ℂ)*f x) =
+        ∫ x, ((positivePart g x : ℂ)*f x - (positivePart (fun y => -g y) x : ℂ)*f x) :=
+      (integral_sub hp hm).symm
+    _ = ∫ x, (g x : ℂ)*f x := by
+      apply integral_congr_ae
+      exact Eventually.of_forall (fun x => by
+        rw [← sub_mul, ← Complex.ofReal_sub, positive_part_difference])
 
 theorem sigma_log_measurable : Measurable (fun x : avPairSpace=>Real.log (sigmaPair x)) :=
   Real.measurable_log.comp sigma_continuous.measurable
@@ -56207,11 +56221,10 @@ theorem normal_delta_continuous (e : ℝ) (he : 0<e) : Continuous (normalDelta e
 
 theorem normal_prime_continuous (e : ℝ) (he : 0<e) : Continuous (normalDeltaPrime e) := by
   unfold normalDeltaPrime
-  apply Continuous.div
-  · fun_prop
-  · fun_prop
-  · intro x
-    exact pow_ne_zero 2 (normal_denominator_positive e x he).ne'
+  have hn : Continuous (fun x : ℝ => (-2*e)*x) := continuous_const.mul continuous_id
+  have hd : Continuous (fun x : ℝ => (x^2+e^2)^2) :=
+    ((continuous_id.pow 2).add continuous_const).pow 2
+  exact hn.div hd (fun x => pow_ne_zero 2 (normal_denominator_positive e x he).ne')
 
 theorem normal_delta_weak (e : ℕ→ℝ) (hp : ∀ n,0<e n) (he : Tendsto e atTop (𝓝 0))
     (R : ℝ) (hR : 0<R) (f : ℝ→ℝ) (hf : FHTLSeries.Smooth f) :
@@ -56224,15 +56237,18 @@ theorem normal_prime_integral_parts (e R : ℝ) (he : 0<e) (f : ℝ→ℝ) (hf :
       (∫ x in -R..R,normalDelta e x*deriv f x) := by
   have h₁ := (normal_prime_continuous e he).mul hf.continuous
   have h₂ := (normal_delta_continuous e he).mul (FHTLSeries.smooth_deriv hf).continuous
-  have H := intervalIntegral.integral_eq_sub_of_hasDerivAt
-    (fun x _=>(normal_delta_derivative e x he).mul (hf.differentiable (by simp) x).hasDerivAt)
-    ((h₁.add h₂).intervalIntegrable (-R) R)
-  change (∫ x in -R..R,normalDeltaPrime e x*f x+normalDelta e x*deriv f x)=_ at H
+  have hd (x : ℝ) (_hx : x ∈ Set.uIcc (-R) R) :
+      HasDerivAt (fun y => normalDelta e y*f y)
+        (normalDeltaPrime e x*f x+normalDelta e x*deriv f x) x :=
+    (normal_delta_derivative e x he).mul (hf.differentiable (by simp) x).hasDerivAt
+  have H : (∫ x in -R..R,normalDeltaPrime e x*f x+normalDelta e x*deriv f x) =
+      normalDelta e R*f R-normalDelta e (-R)*f (-R) :=
+    intervalIntegral.integral_eq_sub_of_hasDerivAt hd ((h₁.add h₂).intervalIntegrable (-R) R)
   have hadd : (∫ x in -R..R,normalDeltaPrime e x*f x+normalDelta e x*deriv f x) =
       (∫ x in -R..R,normalDeltaPrime e x*f x)+(∫ x in -R..R,normalDelta e x*deriv f x) :=
     intervalIntegral.integral_add (h₁.intervalIntegrable _ _) (h₂.intervalIntegrable _ _)
   rw [hadd] at H
-  linarith
+  exact eq_sub_of_add_eq H
 
 theorem normal_prime_test_parts (e R : ℝ) (he : 0<e) (f : ℝ→ℝ) (hf : FHTLSeries.Smooth f)
     (hleft : f (-R)=0) (hright : f R=0) :
