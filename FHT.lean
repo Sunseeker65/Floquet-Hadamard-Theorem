@@ -54388,7 +54388,7 @@ end FHTN30E
 #print axioms FHTN30E.identity_pole_cartesian
 #print axioms FHTN30E.identity_pole_offcone
 
--- FHT-CACHE-BOUNDARY: active research follows
+-- Previous N30 cache boundary (retired after green N32.3).
 
 /-! N31: actual logarithmic distributions, causal boundary and finite regularity.
 Transferred independent EBP calculus from supplied 2026-12-16 source.
@@ -57806,3 +57806,1515 @@ end FHTN32E
 #print axioms FHTN32E.parametrix_scale_difference_eval
 #print axioms FHTN32E.parametrix_scale_difference_derivative
 #print axioms FHTN32E.parametrix_scale_difference_hessian
+
+-- FHT-CACHE-BOUNDARY: active research follows
+
+/-! N33A. Polynomially weighted causal distributions. All identities are in the
+Schwartz dual, including the characteristic cone and its vertex. -/
+namespace FHTN33A
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E
+open scoped Topology SchwartzMap BigOperators
+noncomputable section
+set_option maxHeartbeats 20000000
+abbrev Growth (g : X → ℂ) := Function.HasTemperateGrowth g
+
+def S (W : Dist) : Dist := mulDist cSigma W
+def spow (n : ℕ) (x : X) : ℂ := cSigma x ^ n
+def L (n : ℕ) : Dist := mulDist (spow n) causalLogDistribution
+def R (n : ℕ) : Dist := regDist (spow n)
+def B (g : X → ℂ) (x : X) : ℂ := dd timeDir (dd timeDir g) x - dd (spaceDir 0) (dd (spaceDir 0) g) x - dd (spaceDir 1) (dd (spaceDir 1) g) x - dd (spaceDir 2) (dd (spaceDir 2) g) x
+def E (g : X → ℂ) (x : X) : ℂ := dd timeDir g x * cBil timeDir x - dd (spaceDir 0) g x * cBil (spaceDir 0) x - dd (spaceDir 1) g x * cBil (spaceDir 1) x - dd (spaceDir 2) g x * cBil (spaceDir 2) x
+
+theorem spow_growth (n : ℕ) : Growth (spow n) := c_sigma_growth.fun_pow n
+
+theorem S_add (W Z : Dist) : S (W+Z)=S W+S Z := mul_dist_linear_add _ _ _
+theorem S_sub (W Z : Dist) : S (W-Z)=S W-S Z := mul_dist_linear_sub _ _ _
+theorem S_smul (c : ℂ) (W : Dist) : S (c • W)=c • S W := mul_dist_linear_smul _ _ _
+theorem S_zero : S (0:Dist)=0 := mul_dist_linear_zero _
+theorem S_pole : S sigmaVacuum=unitDist := sigma_times_pole
+
+theorem S_comm (g : X→ℂ) (hg : Growth g) (W : Dist) : S (mulDist g W)=mulDist g (S W) := mul_dist_comm _ _ c_sigma_growth hg W
+
+theorem S_L (n : ℕ) : S (L n)=L (n+1) := by
+  unfold S L
+  rw [← mul_dist_mul _ _ c_sigma_growth (spow_growth n)]
+  congr 1
+  funext x
+  simp only [spow,pow_succ,mul_comm]
+
+theorem S_R (n : ℕ) : S (R n)=R (n+1) := by
+  unfold S R regDist
+  rw [← mul_dist_mul _ _ c_sigma_growth (spow_growth n)]
+  congr 1
+  funext x
+  simp only [spow,pow_succ,mul_comm]
+
+theorem L_zero : L 0=causalLogDistribution := by
+  unfold L
+  rw [show spow 0=(fun _ : X=> (1:ℂ)) from funext (fun x=>pow_zero (cSigma x)),mul_dist_one]
+
+theorem R_zero : R 0=unitDist := by
+  unfold R
+  rw [show spow 0=(fun _ : X=> (1:ℂ)) from funext (fun x=>pow_zero (cSigma x)),regular_one]
+
+theorem spow_pole (n : ℕ) : mulDist (spow (n+1)) sigmaVacuum=R n := by
+  rw [show spow (n+1)=(fun x=>spow n x*cSigma x) from funext (fun x=>pow_succ (cSigma x) n),mul_dist_mul _ _ (spow_growth n) c_sigma_growth,sigma_times_pole]
+  rfl
+
+theorem dS (v : X) (W : Dist) : dD v (S W)=mulDist (cBil v) W+S (dD v W) := by
+  unfold S
+  rw [dD_product v _ c_sigma_growth (dd_sigma_growth v),dd_sigma]
+
+theorem B_growth (g : X→ℂ) (h : ∀ v, Growth (dd v (dd v g))) : Growth (B g) :=
+  (((h timeDir).fun_sub (h (spaceDir 0))).fun_sub (h (spaceDir 1))).fun_sub (h (spaceDir 2))
+
+theorem E_growth (g : X→ℂ) (h : ∀ v, Growth (dd v g)) : Growth (E g) :=
+  ((((h timeDir).fun_mul (c_bil_growth _)).fun_sub ((h (spaceDir 0)).fun_mul (c_bil_growth _))).fun_sub
+    ((h (spaceDir 1)).fun_mul (c_bil_growth _))).fun_sub ((h (spaceDir 2)).fun_mul (c_bil_growth _))
+
+theorem waveCoeff_eq (g : X→ℂ) (h : ∀ v, Growth (dd v (dd v g))) (W : Dist) : waveCoeff g W=mulDist (B g) W := by
+  unfold B waveCoeff
+  rw [mul_dist_sub _ _ (((h timeDir).fun_sub (h (spaceDir 0))).fun_sub (h (spaceDir 1))) (h (spaceDir 2)),
+    mul_dist_sub _ _ ((h timeDir).fun_sub (h (spaceDir 0))) (h (spaceDir 1)),mul_dist_sub _ _ (h timeDir) (h (spaceDir 0))]
+
+theorem cross_log (g : X→ℂ) (h : ∀ v, Growth (dd v g)) : crossCoeff g causalLogDistribution=mulDist (E g) sigmaVacuum := by
+  let a : X→ℂ := fun x=>dd timeDir g x*cBil timeDir x
+  let b : X→ℂ := fun x=>dd (spaceDir 0) g x*cBil (spaceDir 0) x
+  let c : X→ℂ := fun x=>dd (spaceDir 1) g x*cBil (spaceDir 1) x
+  let d : X→ℂ := fun x=>dd (spaceDir 2) g x*cBil (spaceDir 2) x
+  have ha : Growth a := (h _).fun_mul (c_bil_growth _)
+  have hb : Growth b := (h _).fun_mul (c_bil_growth _)
+  have hc : Growth c := (h _).fun_mul (c_bil_growth _)
+  have hd : Growth d := (h _).fun_mul (c_bil_growth _)
+  unfold crossCoeff
+  simp only [global_log_gradient,← mul_dist_mul _ _ (h timeDir) (c_bil_growth timeDir),
+    ← mul_dist_mul _ _ (h (spaceDir 0)) (c_bil_growth (spaceDir 0)),
+    ← mul_dist_mul _ _ (h (spaceDir 1)) (c_bil_growth (spaceDir 1)),
+    ← mul_dist_mul _ _ (h (spaceDir 2)) (c_bil_growth (spaceDir 2))]
+  change mulDist a sigmaVacuum-mulDist b sigmaVacuum-mulDist c sigmaVacuum-mulDist d sigmaVacuum=_
+  rw [← mul_dist_sub a b ha hb,← mul_dist_sub _ c (ha.fun_sub hb) hc,← mul_dist_sub _ d ((ha.fun_sub hb).fun_sub hc) hd]
+
+theorem cross_sigma_mul (g : X→ℂ) (h : ∀ v, Growth (dd v g)) (W : Dist) :
+    crossCoeff g (S W)=mulDist (E g) W+S (crossCoeff g W) := by
+  let a : X→ℂ := fun x=>dd timeDir g x*cBil timeDir x
+  let b : X→ℂ := fun x=>dd (spaceDir 0) g x*cBil (spaceDir 0) x
+  let c : X→ℂ := fun x=>dd (spaceDir 1) g x*cBil (spaceDir 1) x
+  let d : X→ℂ := fun x=>dd (spaceDir 2) g x*cBil (spaceDir 2) x
+  have ha : Growth a := (h _).fun_mul (c_bil_growth _)
+  have hb : Growth b := (h _).fun_mul (c_bil_growth _)
+  have hc : Growth c := (h _).fun_mul (c_bil_growth _)
+  have hd : Growth d := (h _).fun_mul (c_bil_growth _)
+  have H : mulDist (E g) W=mulDist a W-mulDist b W-mulDist c W-mulDist d W := by
+    change mulDist (fun x=>a x-b x-c x-d x) W=_
+    rw [mul_dist_sub _ d ((ha.fun_sub hb).fun_sub hc) hd,mul_dist_sub _ c (ha.fun_sub hb) hc,mul_dist_sub a b ha hb]
+  rw [H]
+  unfold crossCoeff
+  simp only [dS,mul_dist_linear_add,← mul_dist_mul _ _ (h timeDir) (c_bil_growth timeDir),
+    ← mul_dist_mul _ _ (h (spaceDir 0)) (c_bil_growth (spaceDir 0)),
+    ← mul_dist_mul _ _ (h (spaceDir 1)) (c_bil_growth (spaceDir 1)),
+    ← mul_dist_mul _ _ (h (spaceDir 2)) (c_bil_growth (spaceDir 2)),
+    ← S_comm _ (h timeDir),← S_comm _ (h (spaceDir 0)),← S_comm _ (h (spaceDir 1)),← S_comm _ (h (spaceDir 2)),S_sub]
+  change (mulDist a W+_)- (mulDist b W+_)-(mulDist c W+_)-(mulDist d W+_)=_
+  abel
+
+theorem E_sigma : E cSigma=fun x=>2*cSigma x := by
+  funext x
+  simp only [E,dd_sigma]
+  exact c_bil_trace x
+
+theorem cross_sigma_S (W : Dist) : crossCoeff cSigma (S W)=(2:ℂ) • S W+S (crossCoeff cSigma W) := by
+  rw [cross_sigma_mul _ dd_sigma_growth,E_sigma,mul_dist_mul _ _ (Function.HasTemperateGrowth.const 2) c_sigma_growth,mul_dist_const]
+
+theorem cross_sigma_R (n : ℕ) : crossCoeff cSigma (R n)=(2*(n:ℂ)) • R n := by
+  induction n with
+  | zero => rw [R_zero]; simp [crossCoeff,dD_unit,mul_dist_linear_zero]
+  | succ n ih =>
+    rw [← S_R,cross_sigma_S,ih,S_smul,S_R]
+    push_cast
+    module
+
+theorem cross_sigma_L (n : ℕ) : crossCoeff cSigma (L n)=(2*(n:ℂ)) • L n+(2:ℂ) • R n := by
+  induction n with
+  | zero => rw [L_zero,R_zero,cross_sigma_log]; simp
+  | succ n ih =>
+    rw [← S_L,cross_sigma_S,ih,S_add,S_smul,S_smul,S_L,S_R]
+    push_cast
+    module
+
+theorem wave_R_succ (n : ℕ) : wave (R (n+1))=(2*((n:ℂ)+1)*((n:ℂ)+2)) • R n := by
+  induction n with
+  | zero =>
+    rw [← S_R 0,sigma_wave_product,cross_sigma_R,R_zero,wave_unit,mul_dist_linear_zero]
+    module
+  | succ n ih =>
+    rw [← S_R (n+1),sigma_wave_product,cross_sigma_R,ih,mul_dist_linear_smul]
+    change (4:ℂ) • R (n+1)+_+_+(2*((n:ℂ)+1)*((n:ℂ)+2)) • S (R n)=_
+    rw [S_R]
+    push_cast
+    module
+
+theorem wave_L_succ (n : ℕ) : wave (L (n+1))=
+    (2*((n:ℂ)+1)*((n:ℂ)+2)) • L n+(4*(n:ℂ)+6) • R n := by
+  induction n with
+  | zero =>
+    rw [← S_L 0,L_zero,R_zero]
+    unfold S
+    rw [wave_sigma_log]
+    norm_num
+  | succ n ih =>
+    rw [← S_L (n+1),sigma_wave_product,cross_sigma_L,ih,mul_dist_linear_add,mul_dist_linear_smul,mul_dist_linear_smul]
+    change (4:ℂ) • L (n+1)+_+_+((2*((n:ℂ)+1)*((n:ℂ)+2)) • S (L n)+(4*(n:ℂ)+6) • S (R n))=_
+    rw [S_L,S_R]
+    push_cast
+    module
+
+end
+end FHTN33A
+
+#print axioms FHTN33A.spow_growth
+#print axioms FHTN33A.S_add
+#print axioms FHTN33A.S_sub
+#print axioms FHTN33A.S_smul
+#print axioms FHTN33A.S_zero
+#print axioms FHTN33A.S_pole
+#print axioms FHTN33A.S_comm
+#print axioms FHTN33A.S_L
+#print axioms FHTN33A.S_R
+#print axioms FHTN33A.L_zero
+#print axioms FHTN33A.R_zero
+#print axioms FHTN33A.spow_pole
+#print axioms FHTN33A.dS
+#print axioms FHTN33A.B_growth
+#print axioms FHTN33A.E_growth
+#print axioms FHTN33A.waveCoeff_eq
+#print axioms FHTN33A.cross_log
+#print axioms FHTN33A.cross_sigma_mul
+#print axioms FHTN33A.E_sigma
+#print axioms FHTN33A.cross_sigma_S
+#print axioms FHTN33A.cross_sigma_R
+#print axioms FHTN33A.cross_sigma_L
+#print axioms FHTN33A.wave_R_succ
+#print axioms FHTN33A.wave_L_succ
+
+/-! N33B. Exact wave identities for arbitrary polynomially weighted logarithms.
+The coefficient calculus only uses smooth tempered multipliers with their
+first and second derivatives. Compact smooth coefficients discharge this. -/
+namespace FHTN33B
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E FHTN33A
+open scoped Topology SchwartzMap BigOperators
+noncomputable section
+set_option maxHeartbeats 20000000
+
+theorem cross_R_zero (g : X→ℂ) : crossCoeff g (R 0)=0 := by
+  rw [R_zero]; simp [crossCoeff,dD_unit,mul_dist_linear_zero]
+
+theorem cross_R_succ (g : X→ℂ) (h : ∀ v, Growth (dd v g)) (n : ℕ) :
+    crossCoeff g (R (n+1))=((n:ℂ)+1) • mulDist (E g) (R n) := by
+  induction n with
+  | zero => rw [← S_R 0,cross_sigma_mul _ h,cross_R_zero,S_zero]; module
+  | succ n ih =>
+    rw [← S_R (n+1),cross_sigma_mul _ h,ih,S_smul,S_comm _ (E_growth g h),S_R]
+    push_cast
+    module
+
+theorem cross_L_succ (g : X→ℂ) (h : ∀ v, Growth (dd v g)) (n : ℕ) :
+    crossCoeff g (L (n+1))=((n:ℂ)+1) • mulDist (E g) (L n)+mulDist (E g) (R n) := by
+  induction n with
+  | zero =>
+    rw [← S_L 0,cross_sigma_mul _ h,L_zero,cross_log _ h,S_comm _ (E_growth g h),S_pole,R_zero]
+    module
+  | succ n ih =>
+    rw [← S_L (n+1),cross_sigma_mul _ h,ih,S_add,S_smul,S_comm _ (E_growth g h),S_L,S_comm _ (E_growth g h),S_R]
+    push_cast
+    module
+
+theorem wave_mul_L_zero (g : X→ℂ) (hg : Growth g) (h1 : ∀ v,Growth (dd v g)) (h2 : ∀ v,Growth (dd v (dd v g))) :
+    wave (mulDist g (L 0))=mulDist (B g) (L 0)+(2:ℂ) • mulDist (E g) sigmaVacuum+(2:ℂ) • mulDist g sigmaVacuum := by
+  rw [L_zero,wave_product _ _ hg h1 h2,waveCoeff_eq _ h2,cross_log _ h1,wave_log_global,mul_dist_linear_smul]
+  module
+
+theorem wave_mul_L_succ (g : X→ℂ) (hg : Growth g) (h1 : ∀ v,Growth (dd v g)) (h2 : ∀ v,Growth (dd v (dd v g))) (n : ℕ) :
+    wave (mulDist g (L (n+1)))=mulDist (B g) (L (n+1))+
+      (2*((n:ℂ)+1)) • mulDist (E g) (L n)+(2*((n:ℂ)+1)*((n:ℂ)+2)) • mulDist g (L n)+
+      (2:ℂ) • mulDist (E g) (R n)+(4*(n:ℂ)+6) • mulDist g (R n) := by
+  rw [wave_product _ _ hg h1 h2,waveCoeff_eq _ h2,cross_L_succ _ h1,wave_L_succ,mul_dist_linear_add,mul_dist_linear_smul,mul_dist_linear_smul]
+  module
+
+theorem wave_mul_R_zero (g : X→ℂ) (hg : Growth g) (h1 : ∀ v,Growth (dd v g)) (h2 : ∀ v,Growth (dd v (dd v g))) :
+    wave (mulDist g (R 0))=regDist (B g) := by
+  rw [R_zero,wave_product _ _ hg h1 h2,waveCoeff_eq _ h2]
+  simp only [crossCoeff,dD_unit,mul_dist_linear_zero,sub_zero,add_zero,wave_unit]
+
+theorem wave_mul_R_succ (g : X→ℂ) (hg : Growth g) (h1 : ∀ v,Growth (dd v g)) (h2 : ∀ v,Growth (dd v (dd v g))) (n : ℕ) :
+    wave (mulDist g (R (n+1)))=mulDist (B g) (R (n+1))+
+      (2*((n:ℂ)+1)) • mulDist (E g) (R n)+(2*((n:ℂ)+1)*((n:ℂ)+2)) • mulDist g (R n) := by
+  rw [wave_product _ _ hg h1 h2,waveCoeff_eq _ h2,cross_R_succ _ h1,wave_R_succ,mul_dist_linear_smul]
+  module
+
+theorem wave_mul_pole (g : X→ℂ) (hg : Growth g) (h1 : ∀ v,Growth (dd v g)) (h2 : ∀ v,Growth (dd v (dd v g))) :
+    wave (mulDist g sigmaVacuum)=mulDist (B g) sigmaVacuum+crossCoeff g sigmaVacuum+crossCoeff g sigmaVacuum := by
+  rw [wave_product _ _ hg h1 h2,waveCoeff_eq _ h2,wave_pole_global,mul_dist_linear_zero,add_zero]
+
+theorem R_eval (n : ℕ) (f : Test) : R n f=∫ x : X,spow n x*f x := regular_eval _ (spow_growth n) f
+
+theorem L_eval (n : ℕ) (f : Test) : L n f=∫ x : X,causalLog x*(spow n x*f x) := causal_log_multiplier _ (spow_growth n) f
+
+theorem L_integrable (n : ℕ) (f : Test) : Integrable (fun x : X=>causalLog x*(spow n x*f x)) := causal_log_multiplier_integrable _ (spow_growth n) f
+
+theorem R_integrable (n : ℕ) (f : Test) : Integrable (fun x : X=>spow n x*f x) := multiplier_integrable _ (spow_growth n) f
+
+theorem weighted_R_eval (n : ℕ) (g : X→ℂ) (hg : Growth g) (f : Test) :
+    mulDist g (R n) f=∫ x : X,g x*spow n x*f x := by
+  unfold R
+  rw [regular_mul _ _ hg (spow_growth n),regular_eval _ (hg.fun_mul (spow_growth n))]
+
+theorem weighted_L_eval (n : ℕ) (g : X→ℂ) (hg : Growth g) (f : Test) :
+    mulDist g (L n) f=∫ x : X,causalLog x*(g x*spow n x*f x) := by
+  unfold L
+  rw [← mul_dist_mul _ _ hg (spow_growth n),mul_dist_eval]
+  exact causal_log_multiplier _ (hg.fun_mul (spow_growth n)) f
+
+theorem weighted_R_regular (n : ℕ) (g : X→ℂ) (hg : Growth g) : mulDist g (R n)=regDist (fun x=>g x*spow n x) := regular_mul _ _ hg (spow_growth n)
+
+theorem weighted_L_multiplier (n : ℕ) (g : X→ℂ) (hg : Growth g) : mulDist g (L n)=mulDist (fun x=>g x*spow n x) causalLogDistribution := (mul_dist_mul _ _ hg (spow_growth n) _).symm
+
+theorem weighted_pole_cancel (g : X→ℂ) (hg : Growth g) (n : ℕ) : mulDist g (mulDist (spow (n+1)) sigmaVacuum)=regDist (fun x=>g x*spow n x) := by
+  rw [spow_pole,weighted_R_regular _ _ hg]
+
+theorem wave_compact_L_zero (g : X→ℂ) (hg : Smooth g) (hc : HasCompactSupport g) :
+    wave (mulDist g (L 0))=mulDist (B g) (L 0)+(2:ℂ) • mulDist (E g) sigmaVacuum+(2:ℂ) • mulDist g sigmaVacuum :=
+  wave_mul_L_zero g (compact_growth g hg hc) (fun v=>compact_dd_growth v g hg hc) (fun v=>compact_dd2_growth v v g hg hc)
+
+theorem wave_compact_L_succ (g : X→ℂ) (hg : Smooth g) (hc : HasCompactSupport g) (n : ℕ) :
+    wave (mulDist g (L (n+1)))=mulDist (B g) (L (n+1))+
+      (2*((n:ℂ)+1)) • mulDist (E g) (L n)+(2*((n:ℂ)+1)*((n:ℂ)+2)) • mulDist g (L n)+
+      (2:ℂ) • mulDist (E g) (R n)+(4*(n:ℂ)+6) • mulDist g (R n) :=
+  wave_mul_L_succ g (compact_growth g hg hc) (fun v=>compact_dd_growth v g hg hc) (fun v=>compact_dd2_growth v v g hg hc) n
+
+-- The finite telescoping argument is an identity for actual distributions.
+-- It is independent of how the transport equations are subsequently solved.
+def singularSum (A : ℕ→X→ℂ) : ℕ→Dist
+  | 0 => mulDist (A 0) (L 0)
+  | n+1 => singularSum A n+mulDist (A (n+1)) (L (n+1))
+
+def normalSum (A : ℕ→X→ℂ) : ℕ→Dist
+  | 0 => 0
+  | n+1 => normalSum A n+(2:ℂ) • mulDist (E (A (n+1))) (R n)+(4*(n:ℂ)+6) • mulDist (A (n+1)) (R n)
+
+def transportSum (A : ℕ→X→ℂ) : ℕ→Dist
+  | 0 => 0
+  | n+1 => transportSum A n+(2*((n:ℂ)+1)) • mulDist (E (A (n+1))) (L n)+
+      (2*((n:ℂ)+1)*((n:ℂ)+2)) • mulDist (A (n+1)) (L n)
+
+def residualSum (A : ℕ→X→ℂ) : ℕ→Dist
+  | 0 => mulDist (B (A 0)) (L 0)
+  | n+1 => residualSum A n+mulDist (B (A (n+1))) (L (n+1))
+
+theorem wave_singular_sum (A : ℕ→X→ℂ) (hg : ∀ n,Growth (A n)) (h1 : ∀ n v,Growth (dd v (A n))) (h2 : ∀ n v,Growth (dd v (dd v (A n)))) (N : ℕ) :
+    wave (singularSum A N)=residualSum A N+transportSum A N+normalSum A N+
+      (2:ℂ) • mulDist (E (A 0)) sigmaVacuum+(2:ℂ) • mulDist (A 0) sigmaVacuum := by
+  induction N with
+  | zero =>
+    simp only [singularSum,residualSum,transportSum,normalSum,add_zero]
+    exact wave_mul_L_zero _ (hg _) (h1 _) (h2 _)
+  | succ n ih =>
+    simp only [singularSum,residualSum,transportSum,normalSum,wave_add,ih,
+      wave_mul_L_succ _ (hg _) (h1 _) (h2 _)]
+    abel
+
+theorem wave_singular_sum_compact (A : ℕ→X→ℂ) (hs : ∀ n,Smooth (A n)) (hc : ∀ n,HasCompactSupport (A n)) (N : ℕ) :
+    wave (singularSum A N)=residualSum A N+transportSum A N+normalSum A N+
+      (2:ℂ) • mulDist (E (A 0)) sigmaVacuum+(2:ℂ) • mulDist (A 0) sigmaVacuum :=
+  wave_singular_sum A (fun n=>compact_growth _ (hs n) (hc n)) (fun n v=>compact_dd_growth v _ (hs n) (hc n))
+    (fun n v=>compact_dd2_growth v v _ (hs n) (hc n)) N
+
+end
+end FHTN33B
+
+#print axioms FHTN33B.cross_R_zero
+#print axioms FHTN33B.cross_R_succ
+#print axioms FHTN33B.cross_L_succ
+#print axioms FHTN33B.wave_mul_L_zero
+#print axioms FHTN33B.wave_mul_L_succ
+#print axioms FHTN33B.wave_mul_R_zero
+#print axioms FHTN33B.wave_mul_R_succ
+#print axioms FHTN33B.wave_mul_pole
+#print axioms FHTN33B.R_eval
+#print axioms FHTN33B.L_eval
+#print axioms FHTN33B.L_integrable
+#print axioms FHTN33B.R_integrable
+#print axioms FHTN33B.weighted_R_eval
+#print axioms FHTN33B.weighted_L_eval
+#print axioms FHTN33B.weighted_R_regular
+#print axioms FHTN33B.weighted_L_multiplier
+#print axioms FHTN33B.weighted_pole_cancel
+#print axioms FHTN33B.wave_compact_L_zero
+#print axioms FHTN33B.wave_compact_L_succ
+#print axioms FHTN33B.wave_singular_sum
+#print axioms FHTN33B.wave_singular_sum_compact
+
+/-! N33C. Localized actual transport coefficients and cancellation.  The
+matrix order is preserved; the scalar distribution is only multiplied by
+individual matrix entries after taking the matrix products. -/
+namespace FHTN33C
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E FHTN33A FHTN33B
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology SchwartzMap BigOperators Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+abbrev Spin := FHTNKernel.S
+
+def pairArg (x : X) : Pair := (pairCoordinates x).1
+def cutEntry (χ : X→ℂ) (F : Pair→Mat) (i j : Spin) (x : X) : ℂ := χ x*F (pairArg x) i j
+
+theorem pair_arg_smooth : FHTN17A.SmoothFn pairArg := contDiff_fst.comp pair_coordinates_smooth
+
+theorem raw_entry_smooth (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : Smooth (fun x : X=>F (pairArg x) i j) :=
+  ((FHTN7Closure.entryCLM i j).restrictScalars ℝ).contDiff.comp (hF.comp pair_arg_smooth)
+
+theorem cut_entry_smooth (χ : X→ℂ) (hχ : Smooth χ) (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : Smooth (cutEntry χ F i j) := hχ.mul (raw_entry_smooth F hF i j)
+
+theorem cut_entry_compact (χ : X→ℂ) (hc : HasCompactSupport χ) (F : Pair→Mat) (i j : Spin) : HasCompactSupport (cutEntry χ F i j) := hc.mul_right
+
+theorem cut_entry_growth (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : Growth (cutEntry χ F i j) :=
+  compact_growth _ (cut_entry_smooth χ hχ F hF i j) (cut_entry_compact χ hc F i j)
+
+theorem cut_entry_add (χ : X→ℂ) (F G : Pair→Mat) (i j : Spin) : cutEntry χ (fun z=>F z+G z) i j=fun x=>cutEntry χ F i j x+cutEntry χ G i j x := by
+  funext x; simp only [cutEntry,Matrix.add_apply,mul_add]
+
+theorem cut_entry_zero (χ : X→ℂ) (i j : Spin) : cutEntry χ (fun _=> (0:Mat)) i j=fun _=>0 := by
+  funext x; simp [cutEntry]
+
+theorem cut_entry_smul (χ : X→ℂ) (F : Pair→Mat) (a : ℝ) (i j : Spin) : cutEntry χ (fun z=>a • F z) i j=fun x=>(a:ℂ)*cutEntry χ F i j x := by
+  funext x
+  simp only [cutEntry,Matrix.smul_apply,Complex.real_smul,smul_eq_mul]
+  ring
+
+def A (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) : X→ℂ := cutEntry χ (coeff M n) i j
+def Q (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) : X→ℂ := cutEntry χ (reducedP M (coeff M n)) i j
+def T (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) : X→ℂ := cutEntry χ (fun z=>transport M n z.1 z.2) i j
+def P0 (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : X→ℂ := cutEntry χ (potential M) i j
+def T0 (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : X→ℂ := cutEntry χ (fun z=>(2:ℝ) • (z.2 • lastD (coeff M 0) z+(1:ℝ) • coeff M 0 z)) i j
+
+theorem transport_smooth (M : ℝ→ℝ) (hM : SmoothMass M) (n : ℕ) : FHTN17A.SmoothFn (fun z : Pair=>transport M n z.1 z.2) := by
+  unfold transport
+  exact ((contDiff_snd.smul (coeff_last_smooth M hM (n+1))).add ((coeff_smooth M hM (n+1)).const_smul _)).const_smul _
+
+theorem zero_transport_smooth (M : ℝ→ℝ) (hM : SmoothMass M) : FHTN17A.SmoothFn (fun z : Pair=>(2:ℝ) • (z.2 • lastD (coeff M 0) z+(1:ℝ) • coeff M 0 z)) :=
+  ((contDiff_snd.smul (coeff_last_smooth M hM 0)).add ((coeff_smooth M hM 0).const_smul _)).const_smul _
+
+theorem A_smooth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (i j : Spin) (n : ℕ) : Smooth (A M χ i j n) := cut_entry_smooth χ hχ _ (coeff_smooth M hM n) i j
+
+theorem A_compact (M : ℝ→ℝ) (χ : X→ℂ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) : HasCompactSupport (A M χ i j n) := cut_entry_compact χ hc _ i j
+
+theorem A_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) : Growth (A M χ i j n) := cut_entry_growth χ hχ hc _ (coeff_smooth M hM n) i j
+
+theorem Q_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) : Growth (Q M χ i j n) := cut_entry_growth χ hχ hc _ (reduced_smooth M hM _ (coeff_smooth M hM n)) i j
+
+theorem T_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) : Growth (T M χ i j n) := cut_entry_growth χ hχ hc _ (transport_smooth M hM n) i j
+
+theorem P0_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) : Growth (P0 M χ i j) := cut_entry_growth χ hχ hc _ (potential_smooth M hM) i j
+
+theorem T0_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) : Growth (T0 M χ i j) := cut_entry_growth χ hχ hc _ (zero_transport_smooth M hM) i j
+
+theorem pole_point_cancel (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (i j : Spin) (x : X) : P0 M χ i j x+T0 M χ i j x=0 := by
+  have h := congrArg (fun F : Mat=>χ x*F i j) (pole_cancel M hM (pairArg x).1 (pairArg x).2)
+  simpa only [P0,T0,cutEntry,Matrix.add_apply,mul_add,Matrix.zero_apply,mul_zero,Prod.mk.eta] using h
+
+theorem transport_point_cancel (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (i j : Spin) (n : ℕ) (x : X) : Q M χ i j n x+T M χ i j n x=0 := by
+  have h := congrArg (fun F : Mat=>χ x*F i j) (transport_cancel M hM n (pairArg x).1 (pairArg x).2)
+  simpa only [Q,T,cutEntry,Matrix.add_apply,mul_add,Matrix.zero_apply,mul_zero,Prod.mk.eta] using h
+
+theorem pole_dist_cancel (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) :
+    mulDist (P0 M χ i j) sigmaVacuum+mulDist (T0 M χ i j) sigmaVacuum=0 := by
+  rw [← mul_dist_add _ _ (P0_growth M hM χ hχ hc i j) (T0_growth M hM χ hχ hc i j),
+    show (fun x=>P0 M χ i j x+T0 M χ i j x)=(fun _=>0) from funext (pole_point_cancel M hM χ i j),mul_dist_zero]
+
+theorem transport_dist_cancel (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) (W : Dist) :
+    mulDist (Q M χ i j n) W+mulDist (T M χ i j n) W=0 := by
+  rw [← mul_dist_add _ _ (Q_growth M hM χ hχ hc i j n) (T_growth M hM χ hχ hc i j n),
+    show (fun x=>Q M χ i j n x+T M χ i j n x)=(fun _=>0) from funext (transport_point_cancel M hM χ i j n),mul_dist_zero]
+
+def reducedSum (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : ℕ→Dist
+  | 0 => mulDist (Q M χ i j 0) (L 0)
+  | n+1 => reducedSum M χ i j n+mulDist (Q M χ i j (n+1)) (L (n+1))
+def actualTransportSum (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : ℕ→Dist
+  | 0 => 0
+  | n+1 => actualTransportSum M χ i j n+mulDist (T M χ i j n) (L n)
+
+theorem distributional_transport_telescope (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    reducedSum M χ i j N+actualTransportSum M χ i j N=mulDist (Q M χ i j N) (L N) := by
+  induction N with
+  | zero => simp [reducedSum,actualTransportSum]
+  | succ n ih =>
+    simp only [reducedSum,actualTransportSum]
+    calc
+      _ = (reducedSum M χ i j n+actualTransportSum M χ i j n)+mulDist (T M χ i j n) (L n)+mulDist (Q M χ i j (n+1)) (L (n+1)) := by abel
+      _ = _ := by rw [ih,transport_dist_cancel M hM χ hχ hc i j n,zero_add]
+
+theorem distributional_pole_and_log_cancel (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    mulDist (P0 M χ i j) sigmaVacuum+mulDist (T0 M χ i j) sigmaVacuum+
+      reducedSum M χ i j N+actualTransportSum M χ i j N=mulDist (Q M χ i j N) (L N) := by
+  rw [pole_dist_cancel M hM χ hχ hc i j,zero_add,distributional_transport_telescope M hM χ hχ hc i j]
+
+theorem top_log_eval (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (f : Test) :
+    (reducedSum M χ i j N+actualTransportSum M χ i j N) f=∫ x : X,causalLog x*(Q M χ i j N x*spow N x*f x) := by
+  rw [distributional_transport_telescope M hM χ hχ hc i j,weighted_L_eval _ _ (Q_growth M hM χ hχ hc i j N)]
+
+end
+end FHTN33C
+
+#print axioms FHTN33C.pair_arg_smooth
+#print axioms FHTN33C.raw_entry_smooth
+#print axioms FHTN33C.cut_entry_smooth
+#print axioms FHTN33C.cut_entry_compact
+#print axioms FHTN33C.cut_entry_growth
+#print axioms FHTN33C.cut_entry_add
+#print axioms FHTN33C.cut_entry_zero
+#print axioms FHTN33C.cut_entry_smul
+#print axioms FHTN33C.transport_smooth
+#print axioms FHTN33C.zero_transport_smooth
+#print axioms FHTN33C.A_smooth
+#print axioms FHTN33C.A_compact
+#print axioms FHTN33C.A_growth
+#print axioms FHTN33C.Q_growth
+#print axioms FHTN33C.T_growth
+#print axioms FHTN33C.P0_growth
+#print axioms FHTN33C.T0_growth
+#print axioms FHTN33C.pole_point_cancel
+#print axioms FHTN33C.transport_point_cancel
+#print axioms FHTN33C.pole_dist_cancel
+#print axioms FHTN33C.transport_dist_cancel
+#print axioms FHTN33C.distributional_transport_telescope
+#print axioms FHTN33C.distributional_pole_and_log_cancel
+#print axioms FHTN33C.top_log_eval
+
+/-! N33D. Connection to the actual pair-space derivatives. The cutoff defects
+are explicit first and second derivatives of the cutoff, not unspecified
+singular remainders. -/
+namespace FHTN33D
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E FHTN33A FHTN33B FHTN33C
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology SchwartzMap BigOperators Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+
+def argCLM : X →L[ℝ] Pair := (timeProjection.comp avPairSecond).prod timeCLM
+
+theorem arg_clm_eval (x : X) : argCLM x=pairArg x := rfl
+
+theorem arg_time : argCLM timeDir=(0,1) := by
+  apply Prod.ext
+  · rfl
+  · exact time_dir_time
+
+theorem arg_space (i : Fin 3) : argCLM (spaceDir i)=0 := by
+  apply Prod.ext
+  · rfl
+  · exact space_dir_time i
+
+def rawEntry (F : Pair→Mat) (i j : Spin) (x : X) : ℂ := F (pairArg x) i j
+
+theorem raw_smooth (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : Smooth (rawEntry F i j) := raw_entry_smooth F hF i j
+
+theorem raw_derivative (v : X) (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) (x : X) :
+    dd v (rawEntry F i j) x = (FHTN17A.D (argCLM v) F (pairArg x)) i j := by
+  let C := (FHTN7Closure.entryCLM i j).restrictScalars ℝ
+  have h := (hF.differentiable (by simp) (argCLM x)).hasFDerivAt.comp x argCLM.hasFDerivAt
+  have hh := C.hasFDerivAt.comp x h
+  change HasFDerivAt (rawEntry F i j) _ x at hh
+  unfold dd FHTN17A.D
+  rw [hh.fderiv]
+
+theorem raw_time (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : dd timeDir (rawEntry F i j)=rawEntry (lastD F) i j := by
+  funext x
+  rw [raw_derivative _ F hF,arg_time]
+
+theorem raw_space (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) (k : Fin 3) : dd (spaceDir k) (rawEntry F i j)=fun _=>0 := by
+  funext x
+  rw [raw_derivative _ F hF,arg_space]
+  simp [FHTN17A.D]
+
+theorem raw_time_second (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) :
+    dd timeDir (dd timeDir (rawEntry F i j))=rawEntry (lastD (lastD F)) i j := by
+  rw [raw_time F hF,raw_time _ (last_smooth F hF)]
+
+theorem raw_space_second (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) (k : Fin 3) :
+    dd (spaceDir k) (dd (spaceDir k) (rawEntry F i j))=fun _=>0 := by
+  rw [raw_space F hF]
+  funext x; exact dd_const _ _ _
+
+theorem B_raw (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : B (rawEntry F i j)=rawEntry (lastD (lastD F)) i j := by
+  funext x
+  simp only [B,raw_time_second F hF,raw_space_second F hF,sub_zero]
+
+theorem E_raw (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) (x : X) :
+    E (rawEntry F i j) x=((pairArg x).2:ℂ)*rawEntry (lastD F) i j x := by
+  simp only [E,raw_time F hF,raw_space F hF,zero_mul,sub_zero,cBil,bil_time]
+  rw [time_eval]
+  change (rawEntry (lastD F) i j x) * ((pairArg x).2:ℂ) = _
+  ring
+
+-- Product rules at the function level, also applicable to non-tempered
+-- uncut coefficients. The distributions use the compact products only.
+theorem dd_product_fun (v : X) (g h : X→ℂ) (hg : Smooth g) (hh : Smooth h) :
+    dd v (fun x=>g x*h x)=fun x=>dd v g x*h x+g x*dd v h x :=
+  funext (dd_mul v g h (hg.differentiable (by simp)) (hh.differentiable (by simp)))
+
+theorem dd2_product_fun (v : X) (g h : X→ℂ) (hg : Smooth g) (hh : Smooth h) (x : X) :
+    dd v (dd v (fun x=>g x*h x)) x=dd v (dd v g) x*h x+2*dd v g x*dd v h x+g x*dd v (dd v h) x := by
+  rw [dd_product_fun v g h hg hh]
+  rw [dd_add v _ _ (((dd_smooth v g hg).mul hh).differentiable (by simp)) ((hg.mul (dd_smooth v h hh)).differentiable (by simp))]
+  rw [dd_mul v _ _ ((dd_smooth v g hg).differentiable (by simp)) (hh.differentiable (by simp)),
+    dd_mul v _ _ (hg.differentiable (by simp)) ((dd_smooth v h hh).differentiable (by simp))]
+  ring
+
+theorem E_product (g h : X→ℂ) (hg : Smooth g) (hh : Smooth h) (x : X) : E (fun y=>g y*h y) x=E g x*h x+g x*E h x := by
+  simp only [E,dd_product_fun _ g h hg hh]
+  ring
+
+theorem B_product (g h : X→ℂ) (hg : Smooth g) (hh : Smooth h) (x : X) : B (fun y=>g y*h y) x=
+    B g x*h x+g x*B h x+2*(dd timeDir g x*dd timeDir h x-dd (spaceDir 0) g x*dd (spaceDir 0) h x-
+      dd (spaceDir 1) g x*dd (spaceDir 1) h x-dd (spaceDir 2) g x*dd (spaceDir 2) h x) := by
+  simp only [B,dd2_product_fun _ g h hg hh]
+  ring
+
+def dCut (χ : X→ℂ) (F : Pair→Mat) (i j : Spin) (x : X) : ℂ := E χ x*rawEntry F i j x
+def bCut (χ : X→ℂ) (F : Pair→Mat) (i j : Spin) (x : X) : ℂ := B χ x*rawEntry F i j x+2*dd timeDir χ x*rawEntry (lastD F) i j x
+
+theorem E_cut (χ : X→ℂ) (hχ : Smooth χ) (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) (x : X) :
+    E (cutEntry χ F i j) x=dCut χ F i j x+χ x*((pairArg x).2:ℂ)*rawEntry (lastD F) i j x := by
+  change E (fun y=>χ y*rawEntry F i j y) x=_
+  rw [E_product χ _ hχ (raw_smooth F hF i j),E_raw F hF i j]
+  unfold dCut
+  ring
+
+theorem B_cut (χ : X→ℂ) (hχ : Smooth χ) (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) (x : X) :
+    B (cutEntry χ F i j) x=bCut χ F i j x+cutEntry χ (lastD (lastD F)) i j x := by
+  change B (fun y=>χ y*rawEntry F i j y) x=_
+  rw [B_product χ _ hχ (raw_smooth F hF i j),B_raw F hF i j]
+  simp only [raw_time F hF,raw_space F hF,mul_zero,sub_zero,bCut,cutEntry,rawEntry]
+  ring
+
+
+def J (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) : X→ℂ := cutEntry χ (fun z=>z.2 • lastD (coeff M n) z) i j
+def U (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) : X→ℂ := cutEntry χ (fun z=>potential M z*coeff M n z) i j
+
+theorem J_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) : Growth (J M χ i j n) :=
+  cut_entry_growth χ hχ hc _ (contDiff_snd.smul (coeff_last_smooth M hM n)) i j
+
+theorem U_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) : Growth (U M χ i j n) :=
+  cut_entry_growth χ hχ hc _ ((potential_smooth M hM).mul (coeff_smooth M hM n)) i j
+
+theorem J_eval (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) (x : X) : J M χ i j n x=χ x*((pairArg x).2:ℂ)*rawEntry (lastD (coeff M n)) i j x := by
+  simp only [J,cutEntry,rawEntry,Matrix.smul_apply,Complex.real_smul,smul_eq_mul]
+  ring
+
+theorem E_A (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (i j : Spin) (n : ℕ) :
+    E (A M χ i j n)=fun x=>dCut χ (coeff M n) i j x+J M χ i j n x := by
+  funext x
+  rw [A,E_cut χ hχ _ (coeff_smooth M hM n),J_eval]
+
+theorem B_A_add_U (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (i j : Spin) (n : ℕ) :
+    (fun x=>B (A M χ i j n) x+U M χ i j n x)=fun x=>bCut χ (coeff M n) i j x+Q M χ i j n x := by
+  funext x
+  rw [A,B_cut χ hχ _ (coeff_smooth M hM n)]
+  simp only [U,Q,cutEntry,reducedP,Matrix.add_apply,mul_add]
+  ring
+
+theorem dCut_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) : Growth (dCut χ (coeff M n) i j) := by
+  have h := (E_growth _ (fun v=>compact_dd_growth v _ (A_smooth M hM χ hχ i j n) (A_compact M χ hc i j n))).fun_sub (J_growth M hM χ hχ hc i j n)
+  rw [E_A M hM χ hχ i j n] at h
+  convert h using 1
+  funext x; ring
+
+theorem bCut_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) : Growth (bCut χ (coeff M n) i j) := by
+  have h := ((B_growth _ (fun v=>compact_dd2_growth v v _ (A_smooth M hM χ hχ i j n) (A_compact M χ hc i j n))).fun_add (U_growth M hM χ hχ hc i j n)).fun_sub (Q_growth M hM χ hχ hc i j n)
+  change Growth (fun x=>(B (A M χ i j n) x+U M χ i j n x)-Q M χ i j n x) at h
+  rw [show (fun x=>(B (A M χ i j n) x+U M χ i j n x)-Q M χ i j n x) = (fun x=>bCut χ (coeff M n) i j x) from by
+    funext x
+    have he:=congrFun (B_A_add_U M hM χ hχ i j n) x
+    linear_combination he] at h
+  exact h
+
+theorem split_E (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) (W : Dist) :
+    mulDist (E (A M χ i j n)) W=mulDist (dCut χ (coeff M n) i j) W+mulDist (J M χ i j n) W := by
+  rw [E_A M hM χ hχ i j n,mul_dist_add _ _ (dCut_growth M hM χ hχ hc i j n) (J_growth M hM χ hχ hc i j n)]
+
+theorem split_B (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) (W : Dist) :
+    mulDist (B (A M χ i j n)) W+mulDist (U M χ i j n) W=mulDist (bCut χ (coeff M n) i j) W+mulDist (Q M χ i j n) W := by
+  rw [← mul_dist_add _ _ (B_growth _ (fun v=>compact_dd2_growth v v _ (A_smooth M hM χ hχ i j n) (A_compact M χ hc i j n))) (U_growth M hM χ hχ hc i j n),
+    B_A_add_U M hM χ hχ i j n,mul_dist_add _ _ (bCut_growth M hM χ hχ hc i j n) (Q_growth M hM χ hχ hc i j n)]
+
+theorem multiplier_scale (c : ℂ) (g : X→ℂ) (hg : Growth g) (W : Dist) : mulDist (fun x=>c*g x) W=c • mulDist g W := by
+  rw [mul_dist_mul _ _ (Function.HasTemperateGrowth.const c) hg,mul_dist_const]
+
+theorem T0_point (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (x : X) :
+    T0 M χ i j x=2*(J M χ i j 0 x+A M χ i j 0 x) := by
+  simp only [T0,J,A,cutEntry,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,smul_eq_mul,Complex.ofReal_one]
+  push_cast
+  ring
+
+theorem T_point (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) (x : X) :
+    T M χ i j n x=2*((n:ℂ)+1)*(J M χ i j (n+1) x+((n:ℂ)+2)*A M χ i j (n+1) x) := by
+  simp only [T,J,A,transport,cutEntry,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,smul_eq_mul,Prod.mk.eta]
+  push_cast
+  ring
+
+theorem T0_dist (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (W : Dist) :
+    mulDist (T0 M χ i j) W=(2:ℂ) • mulDist (J M χ i j 0) W+(2:ℂ) • mulDist (A M χ i j 0) W := by
+  rw [show T0 M χ i j=(fun x=>2*(J M χ i j 0 x+A M χ i j 0 x)) from funext (T0_point M χ i j),
+    multiplier_scale _ _ ((J_growth M hM χ hχ hc i j 0).fun_add (A_growth M hM χ hχ hc i j 0)),
+    mul_dist_add _ _ (J_growth M hM χ hχ hc i j 0) (A_growth M hM χ hχ hc i j 0),smul_add]
+
+theorem T_dist (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) (W : Dist) :
+    mulDist (T M χ i j n) W=(2*((n:ℂ)+1)) • mulDist (J M χ i j (n+1)) W+(2*((n:ℂ)+1)*((n:ℂ)+2)) • mulDist (A M χ i j (n+1)) W := by
+  have hA:=A_growth M hM χ hχ hc i j (n+1)
+  have hJ:=J_growth M hM χ hχ hc i j (n+1)
+  have hscale := (Function.HasTemperateGrowth.const ((n:ℂ)+2)).fun_mul hA
+  rw [show T M χ i j n=(fun x=>2*((n:ℂ)+1)*(J M χ i j (n+1) x+((n:ℂ)+2)*A M χ i j (n+1) x)) from funext (T_point M χ i j n),
+    multiplier_scale _ _ (hJ.fun_add hscale),mul_dist_add _ _ hJ hscale,multiplier_scale _ _ hA,smul_add,smul_smul]
+
+end
+end FHTN33D
+
+#print axioms FHTN33D.arg_clm_eval
+#print axioms FHTN33D.arg_time
+#print axioms FHTN33D.arg_space
+#print axioms FHTN33D.raw_smooth
+#print axioms FHTN33D.raw_derivative
+#print axioms FHTN33D.raw_time
+#print axioms FHTN33D.raw_space
+#print axioms FHTN33D.raw_time_second
+#print axioms FHTN33D.raw_space_second
+#print axioms FHTN33D.B_raw
+#print axioms FHTN33D.E_raw
+#print axioms FHTN33D.dd_product_fun
+#print axioms FHTN33D.dd2_product_fun
+#print axioms FHTN33D.E_product
+#print axioms FHTN33D.B_product
+#print axioms FHTN33D.E_cut
+#print axioms FHTN33D.B_cut
+#print axioms FHTN33D.J_growth
+#print axioms FHTN33D.U_growth
+#print axioms FHTN33D.J_eval
+#print axioms FHTN33D.E_A
+#print axioms FHTN33D.B_A_add_U
+#print axioms FHTN33D.dCut_growth
+#print axioms FHTN33D.bCut_growth
+#print axioms FHTN33D.split_E
+#print axioms FHTN33D.split_B
+#print axioms FHTN33D.multiplier_scale
+#print axioms FHTN33D.T0_point
+#print axioms FHTN33D.T_point
+#print axioms FHTN33D.T0_dist
+#print axioms FHTN33D.T_dist
+
+/-! N33E. The actual localized squared Dirac parametrix. The potential
+acts from the left before entry extraction; no commutativity of matrix
+coefficients and no undefined product of singular distributions is used. -/
+namespace FHTN33E
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E FHTN33A FHTN33B FHTN33C FHTN33D
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology SchwartzMap BigOperators Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+
+def poleEntry (χ : X→ℂ) (i j : Spin) : X→ℂ := cutEntry χ (fun _=> (1:Mat)) i j
+
+def localizedH (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (N : ℕ) : Dist :=
+  mulDist (poleEntry χ i j) sigmaVacuum+singularSum (A M χ i j) N
+
+def potentialSum (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : ℕ→Dist
+  | 0 => mulDist (U M χ i j 0) (L 0)
+  | n+1 => potentialSum M χ i j n+mulDist (U M χ i j (n+1)) (L (n+1))
+
+def localizedField (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (N : ℕ) : Dist :=
+  wave (localizedH M χ i j N)+mulDist (P0 M χ i j) sigmaVacuum+potentialSum M χ i j N
+
+def poleDefect (χ : X→ℂ) (i j : Spin) : Dist := wave (mulDist (poleEntry χ i j) sigmaVacuum)
+
+def logDefect (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : ℕ→Dist
+  | 0 => mulDist (bCut χ (coeff M 0) i j) (L 0)+(2:ℂ) • mulDist (dCut χ (coeff M 0) i j) sigmaVacuum
+  | n+1 => logDefect M χ i j n+mulDist (bCut χ (coeff M (n+1)) i j) (L (n+1))+
+      (2*((n:ℂ)+1)) • mulDist (dCut χ (coeff M (n+1)) i j) (L n)+
+      (2:ℂ) • mulDist (dCut χ (coeff M (n+1)) i j) (R n)
+
+def smoothSum (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : ℕ→Dist
+  | 0 => 0
+  | n+1 => smoothSum M χ i j n+(2:ℂ) • mulDist (J M χ i j (n+1)) (R n)+(4*(n:ℂ)+6) • mulDist (A M χ i j (n+1)) (R n)
+
+theorem pole_entry_smooth (χ : X→ℂ) (hχ : Smooth χ) (i j : Spin) : Smooth (poleEntry χ i j) := cut_entry_smooth χ hχ _ contDiff_const i j
+
+theorem pole_entry_compact (χ : X→ℂ) (hc : HasCompactSupport χ) (i j : Spin) : HasCompactSupport (poleEntry χ i j) := cut_entry_compact χ hc _ i j
+
+theorem pole_defect_formula (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) :
+    poleDefect χ i j=waveCoeff (poleEntry χ i j) sigmaVacuum+crossCoeff (poleEntry χ i j) sigmaVacuum+crossCoeff (poleEntry χ i j) sigmaVacuum :=
+  wave_cutoff_pole _ (pole_entry_smooth χ hχ i j) (pole_entry_compact χ hc i j)
+
+theorem field_log_zero (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) :
+    wave (mulDist (A M χ i j 0) (L 0))+mulDist (U M χ i j 0) (L 0)=
+      mulDist (Q M χ i j 0) (L 0)+mulDist (T0 M χ i j) sigmaVacuum+logDefect M χ i j 0 := by
+  rw [wave_compact_L_zero _ (A_smooth M hM χ hχ i j 0) (A_compact M χ hc i j 0),
+    split_E M hM χ hχ hc i j 0,T0_dist M hM χ hχ hc i j]
+  unfold logDefect
+  rw [smul_add]
+  calc
+    _ = (mulDist (B (A M χ i j 0)) (L 0)+mulDist (U M χ i j 0) (L 0))+
+      ((2:ℂ) • mulDist (dCut χ (coeff M 0) i j) sigmaVacuum+(2:ℂ) • mulDist (J M χ i j 0) sigmaVacuum+(2:ℂ) • mulDist (A M χ i j 0) sigmaVacuum) := by abel
+    _ = _ := by rw [split_B M hM χ hχ hc i j 0]; abel
+
+theorem field_log_succ (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (n : ℕ) :
+    wave (mulDist (A M χ i j (n+1)) (L (n+1)))+mulDist (U M χ i j (n+1)) (L (n+1))=
+      mulDist (Q M χ i j (n+1)) (L (n+1))+mulDist (T M χ i j n) (L n)+
+      ((2:ℂ) • mulDist (J M χ i j (n+1)) (R n)+(4*(n:ℂ)+6) • mulDist (A M χ i j (n+1)) (R n))+
+      (mulDist (bCut χ (coeff M (n+1)) i j) (L (n+1))+(2*((n:ℂ)+1)) • mulDist (dCut χ (coeff M (n+1)) i j) (L n)+
+        (2:ℂ) • mulDist (dCut χ (coeff M (n+1)) i j) (R n)) := by
+  rw [wave_compact_L_succ _ (A_smooth M hM χ hχ i j (n+1)) (A_compact M χ hc i j (n+1)),
+    split_E M hM χ hχ hc i j (n+1),split_E M hM χ hχ hc i j (n+1),T_dist M hM χ hχ hc i j n]
+  simp only [smul_add]
+  calc
+    _ = (mulDist (B (A M χ i j (n+1))) (L (n+1))+mulDist (U M χ i j (n+1)) (L (n+1)))+
+      ((2*((n:ℂ)+1)) • mulDist (dCut χ (coeff M (n+1)) i j) (L n)+(2*((n:ℂ)+1)) • mulDist (J M χ i j (n+1)) (L n)+
+      (2*((n:ℂ)+1)*((n:ℂ)+2)) • mulDist (A M χ i j (n+1)) (L n)+
+      (2:ℂ) • mulDist (dCut χ (coeff M (n+1)) i j) (R n)+(2:ℂ) • mulDist (J M χ i j (n+1)) (R n)+(4*(n:ℂ)+6) • mulDist (A M χ i j (n+1)) (R n)) := by abel
+    _ = _ := by rw [split_B M hM χ hχ hc i j (n+1)]; abel
+
+theorem field_log_sum (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    wave (singularSum (A M χ i j) N)+potentialSum M χ i j N=
+      reducedSum M χ i j N+actualTransportSum M χ i j N+mulDist (T0 M χ i j) sigmaVacuum+smoothSum M χ i j N+logDefect M χ i j N := by
+  induction N with
+  | zero =>
+    simp only [singularSum,potentialSum,reducedSum,actualTransportSum,smoothSum,add_zero]
+    exact field_log_zero M hM χ hχ hc i j
+  | succ n ih =>
+    simp only [singularSum,potentialSum,wave_add,reducedSum,actualTransportSum,smoothSum,logDefect]
+    calc
+      _ = (wave (singularSum (A M χ i j) n)+potentialSum M χ i j n)+(wave (mulDist (A M χ i j (n+1)) (L (n+1)))+mulDist (U M χ i j (n+1)) (L (n+1))) := by abel
+      _ = _ := by rw [ih,field_log_succ M hM χ hχ hc i j n]; abel
+
+-- This is the finite distributional transport cancellation, with the
+-- explicitly identified cutoff commutator left in the equation.
+theorem localized_actual_residual (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    localizedField M χ i j N=mulDist (Q M χ i j N) (L N)+smoothSum M χ i j N+poleDefect χ i j+logDefect M χ i j N := by
+  unfold localizedField localizedH poleDefect
+  rw [wave_add]
+  calc
+    _ = wave (mulDist (poleEntry χ i j) sigmaVacuum)+(wave (singularSum (A M χ i j) N)+potentialSum M χ i j N)+mulDist (P0 M χ i j) sigmaVacuum := by abel
+    _ = (mulDist (P0 M χ i j) sigmaVacuum+mulDist (T0 M χ i j) sigmaVacuum+reducedSum M χ i j N+actualTransportSum M χ i j N)+smoothSum M χ i j N+wave (mulDist (poleEntry χ i j) sigmaVacuum)+logDefect M χ i j N := by rw [field_log_sum M hM χ hχ hc i j N]; abel
+    _ = _ := by rw [distributional_pole_and_log_cancel M hM χ hχ hc i j N]
+
+def smoothDensity (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : ℕ→X→ℂ
+  | 0 => fun _=>0
+  | n+1 => fun x=>smoothDensity M χ i j n x+2*(J M χ i j (n+1) x*spow n x)+(4*(n:ℂ)+6)*(A M χ i j (n+1) x*spow n x)
+
+theorem smooth_density_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) : Growth (smoothDensity M χ i j N) := by
+  induction N with
+  | zero => exact Function.HasTemperateGrowth.const 0
+  | succ n ih =>
+    exact (ih.fun_add ((Function.HasTemperateGrowth.const (2:ℂ)).fun_mul ((J_growth M hM χ hχ hc i j (n+1)).fun_mul (spow_growth n)))).fun_add
+      ((Function.HasTemperateGrowth.const (4*(n:ℂ)+6)).fun_mul ((A_growth M hM χ hχ hc i j (n+1)).fun_mul (spow_growth n)))
+
+theorem smooth_density_smooth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) : Smooth (smoothDensity M χ i j N) := (smooth_density_growth M hM χ hχ hc i j N).1
+
+theorem reg_scale (c : ℂ) (g : X→ℂ) (hg : Growth g) : regDist (fun x=>c*g x)=c • regDist g := multiplier_scale c g hg unitDist
+
+theorem smooth_sum_regular (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    smoothSum M χ i j N=regDist (smoothDensity M χ i j N) := by
+  induction N with
+  | zero => exact regular_zero.symm
+  | succ n ih =>
+    let jn : X→ℂ := fun x=>J M χ i j (n+1) x*spow n x
+    let an : X→ℂ := fun x=>A M χ i j (n+1) x*spow n x
+    have hj : Growth jn := (J_growth M hM χ hχ hc i j (n+1)).fun_mul (spow_growth n)
+    have ha : Growth an := (A_growth M hM χ hχ hc i j (n+1)).fun_mul (spow_growth n)
+    have hg := smooth_density_growth M hM χ hχ hc i j n
+    simp only [smoothSum,ih,weighted_R_regular _ _ (J_growth M hM χ hχ hc i j (n+1)),weighted_R_regular _ _ (A_growth M hM χ hχ hc i j (n+1))]
+    change regDist (smoothDensity M χ i j n)+(2:ℂ) • regDist jn+(4*(n:ℂ)+6) • regDist an=regDist (fun x=>smoothDensity M χ i j n x+2*jn x+(4*(n:ℂ)+6)*an x)
+    rw [regular_add _ _ (hg.fun_add ((Function.HasTemperateGrowth.const (2:ℂ)).fun_mul hj)) ((Function.HasTemperateGrowth.const (4*(n:ℂ)+6)).fun_mul ha),
+      regular_add _ _ hg ((Function.HasTemperateGrowth.const (2:ℂ)).fun_mul hj),reg_scale _ _ hj,reg_scale _ _ ha]
+
+theorem localized_residual_normal (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    localizedField M χ i j N-poleDefect χ i j-logDefect M χ i j N=
+      mulDist (Q M χ i j N) (L N)+regDist (smoothDensity M χ i j N) := by
+  rw [localized_actual_residual M hM χ hχ hc i j N,smooth_sum_regular M hM χ hχ hc i j N]
+  abel
+
+theorem localized_residual_eval (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (f : Test) :
+    (localizedField M χ i j N-poleDefect χ i j-logDefect M χ i j N) f=
+      (∫ x : X,causalLog x*(Q M χ i j N x*spow N x*f x))+(∫ x : X,smoothDensity M χ i j N x*f x) := by
+  rw [localized_residual_normal M hM χ hχ hc i j N,add_apply,weighted_L_eval _ _ (Q_growth M hM χ hχ hc i j N),regular_eval _ (smooth_density_growth M hM χ hχ hc i j N)]
+
+end
+end FHTN33E
+
+#print axioms FHTN33E.pole_entry_smooth
+#print axioms FHTN33E.pole_entry_compact
+#print axioms FHTN33E.pole_defect_formula
+#print axioms FHTN33E.field_log_zero
+#print axioms FHTN33E.field_log_succ
+#print axioms FHTN33E.field_log_sum
+#print axioms FHTN33E.localized_actual_residual
+#print axioms FHTN33E.smooth_density_growth
+#print axioms FHTN33E.smooth_density_smooth
+#print axioms FHTN33E.reg_scale
+#print axioms FHTN33E.smooth_sum_regular
+#print axioms FHTN33E.localized_residual_normal
+#print axioms FHTN33E.localized_residual_eval
+
+/-! N33F. Causal, rather than merely real, finite regularity. The imaginary
+phase is locally constant off the cone and its power-weighted value is
+continuous through the cone, including its vertex. -/
+namespace FHTN33F
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E FHTN33A FHTN33B FHTN33C
+open scoped Topology SchwartzMap BigOperators
+noncomputable section
+set_option maxHeartbeats 20000000
+
+def phasePower (n : ℕ) (x : X) : ℂ := spow n x*(causalPhase x:ℂ)
+def logPowerC (n : ℕ) (x : X) : ℂ := spow n x*causalLog x
+
+theorem phase_power_bound (n : ℕ) (x : X) : ‖phasePower n x‖≤Real.pi*‖cSigma x‖^n := by
+  rw [phasePower,norm_mul,spow,norm_pow,Complex.norm_real,Real.norm_eq_abs]
+  rw [mul_comm Real.pi]
+  exact mul_le_mul_of_nonneg_left (causal_phase_bound x) (pow_nonneg (norm_nonneg _) _)
+
+theorem phase_power_cone_zero (n : ℕ) (hn : n≠0) (x : X) (hx : sigmaPair x=0) : phasePower n x=0 := by
+  simp [phasePower,spow,cSigma,hx,zero_pow hn]
+
+theorem time_ne_on_timelike (x : X) (hx : 0<sigmaPair x) : timeCLM x≠0 := by
+  intro h
+  rw [sigma_quad,h,zero_pow (by decide : (2:ℕ)≠0)] at hx
+  nlinarith [sq_nonneg ‖spaceCLM x‖]
+
+theorem phase_locally_constant (x : X) (hx : sigmaPair x≠0) : ∀ᶠ y in 𝓝 x, causalPhase y=causalPhase x := by
+  rcases lt_or_gt_of_ne hx with h|h
+  · have H : ∀ᶠ y in 𝓝 x, sigmaPair y<0 := (sigma_smooth.continuous.continuousAt.eventually (gt_mem_nhds h))
+    filter_upwards [H] with y hy
+    rw [causal_phase_spacelike y hy,causal_phase_spacelike x h]
+  · have H : ∀ᶠ y in 𝓝 x, 0<sigmaPair y := sigma_smooth.continuous.continuousAt.eventually (lt_mem_nhds h)
+    rcases lt_or_gt_of_ne (time_ne_on_timelike x h) with ht|ht
+    · have K : ∀ᶠ y in 𝓝 x, timeCLM y<0 := timeCLM.continuous.continuousAt.eventually (gt_mem_nhds ht)
+      filter_upwards [H,K] with y hy hty
+      rw [causal_phase_past y hy (by rwa [← time_eval]),causal_phase_past x h (by rwa [← time_eval])]
+    · have K : ∀ᶠ y in 𝓝 x, 0<timeCLM y := timeCLM.continuous.continuousAt.eventually (lt_mem_nhds ht)
+      filter_upwards [H,K] with y hy hty
+      rw [causal_phase_future y hy (by rwa [← time_eval]),causal_phase_future x h (by rwa [← time_eval])]
+
+theorem phase_power_continuousAt_offcone (n : ℕ) (x : X) (hx : sigmaPair x≠0) : ContinuousAt (phasePower n) x := by
+  have H : ContinuousAt (fun y : X=>spow n y*(causalPhase x:ℂ)) x := ((spow_growth n).1.continuous.mul continuous_const).continuousAt
+  have he : phasePower n =ᶠ[𝓝 x] (fun y : X=>spow n y*(causalPhase x:ℂ)) := by
+    filter_upwards [phase_locally_constant x hx] with y hy
+    rw [phasePower,hy]
+  change Tendsto (fun y : X=>spow n y*(causalPhase x:ℂ)) (𝓝 x) (𝓝 (spow n x*(causalPhase x:ℂ))) at H
+  change Tendsto (phasePower n) (𝓝 x) (𝓝 (phasePower n x))
+  exact H.congr' he.symm
+
+theorem phase_power_continuousAt_cone (n : ℕ) (hn : n≠0) (x : X) (hx : sigmaPair x=0) : ContinuousAt (phasePower n) x := by
+  rw [ContinuousAt,phase_power_cone_zero n hn x hx]
+  have H : Tendsto (fun y : X=>Real.pi*‖cSigma y‖^n) (𝓝 x) (𝓝 0) := by
+    have h := (continuous_const.mul (c_sigma_smooth.continuous.norm.pow n)).continuousAt (x:=x)
+    change Tendsto _ _ (𝓝 (Real.pi*‖cSigma x‖^n)) at h
+    simpa [cSigma,hx,zero_pow hn] using h
+  exact squeeze_zero_norm (phase_power_bound n) H
+
+theorem phase_power_continuous (n : ℕ) (hn : n≠0) : Continuous (phasePower n) := by
+  apply continuous_iff_continuousAt.mpr
+  intro x
+  by_cases hx : sigmaPair x=0
+  · exact phase_power_continuousAt_cone n hn x hx
+  · exact phase_power_continuousAt_offcone n x hx
+
+theorem log_power_split (n : ℕ) (x : X) : logPowerC n x=(FHTN27A.LogProfile n (sigmaPair x):ℂ)+Complex.I*phasePower n x := by
+  unfold logPowerC phasePower causalLog spow cSigma FHTN27A.LogProfile
+  push_cast
+  ring
+
+theorem real_log_power_continuous (n : ℕ) (hn : 0<n) : Continuous (fun x : X=>(FHTN27A.LogProfile n (sigmaPair x):ℂ)) := by
+  have h := profile_contDiff 0 n hn
+  exact Complex.continuous_ofReal.comp ((contDiff_zero.mp h).comp sigma_smooth.continuous)
+
+theorem causal_log_power_continuous (n : ℕ) (hn : 0<n) : Continuous (logPowerC n) := by
+  have h := (real_log_power_continuous n hn).add (continuous_const.mul (phase_power_continuous n hn.ne'))
+  rw [show logPowerC n=(fun x=> (FHTN27A.LogProfile n (sigmaPair x):ℂ)+Complex.I*phasePower n x) from funext (log_power_split n)]
+  exact h
+
+theorem causal_log_power_zero (n : ℕ) (hn : n≠0) (x : X) (hx : sigmaPair x=0) : logPowerC n x=0 := by
+  simp [logPowerC,spow,cSigma,hx,zero_pow hn]
+
+theorem L_density (n : ℕ) (f : Test) : L n f=∫ x : X,logPowerC n x*f x := by
+  rw [L_eval]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x=>by unfold logPowerC; ring)
+
+theorem weighted_L_density (n : ℕ) (g : X→ℂ) (hg : Growth g) (f : Test) :
+    mulDist g (L n) f=∫ x : X,(g x*logPowerC n x)*f x := by
+  rw [weighted_L_eval _ _ hg]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x=>by unfold logPowerC; ring)
+
+theorem weighted_causal_log_continuous (n : ℕ) (hn : 0<n) (g : X→ℂ) (hg : Continuous g) : Continuous (fun x=>g x*logPowerC n x) := hg.mul (causal_log_power_continuous n hn)
+
+theorem weighted_causal_log_cone_zero (n : ℕ) (hn : n≠0) (g : X→ℂ) (x : X) (hx : sigmaPair x=0) : g x*logPowerC n x=0 := by rw [causal_log_power_zero n hn x hx,mul_zero]
+
+end
+end FHTN33F
+
+#print axioms FHTN33F.phase_power_bound
+#print axioms FHTN33F.phase_power_cone_zero
+#print axioms FHTN33F.time_ne_on_timelike
+#print axioms FHTN33F.phase_locally_constant
+#print axioms FHTN33F.phase_power_continuousAt_offcone
+#print axioms FHTN33F.phase_power_continuousAt_cone
+#print axioms FHTN33F.phase_power_continuous
+#print axioms FHTN33F.log_power_split
+#print axioms FHTN33F.real_log_power_continuous
+#print axioms FHTN33F.causal_log_power_continuous
+#print axioms FHTN33F.causal_log_power_zero
+#print axioms FHTN33F.L_density
+#print axioms FHTN33F.weighted_L_density
+#print axioms FHTN33F.weighted_causal_log_continuous
+#print axioms FHTN33F.weighted_causal_log_cone_zero
+
+/-! N33G. Independent benchmark and periodic transport closure. The exact
+constant-mass coefficients and simultaneous time translation are checked
+for all orders, not just the first few coincidence values. -/
+namespace FHTN33G
+open FHTN17A FHTN26A FHTN26B FHTN26C FHTN27E FHTN27F MeasureTheory
+open scoped Matrix.Norms.L2Operator BigOperators
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+abbrev SmoothM := FHTLSeries.Smooth
+
+def constantScalar (m : ℝ) (n : ℕ) : ℝ := (-m^2)^(n+1)/(2^(n+1)*(n.factorial:ℝ)*((n+1).factorial:ℝ))
+
+theorem constant_scalar_zero_order (m : ℝ) : constantScalar m 0= -m^2/2 := by norm_num [constantScalar]
+
+theorem constant_scalar_succ (m : ℝ) (n : ℕ) : constantScalar m (n+1)=-(2*((n:ℝ)+1)*((n:ℝ)+2))⁻¹*(m^2*constantScalar m n) := by
+  unfold constantScalar
+  rw [Nat.factorial_succ (n+1),pow_succ (-m^2) (n+1),pow_succ (2:ℝ) (n+1)]
+  -- The first factorial at the successor is expanded independently.
+  rw [Nat.factorial_succ n]
+  push_cast
+  have h1 : (n.factorial:ℝ)≠0 := by exact_mod_cast Nat.factorial_ne_zero n
+  have h2 : (n:ℝ)+1≠0 := by positivity
+  have h3 : (n:ℝ)+2≠0 := by positivity
+  have h4 : (2:ℝ)^(n+1)≠0 := by positivity
+  field_simp [h1,h2,h3,h4] <;> ring
+
+theorem constant_coefficient_closed (m : ℝ) (n : ℕ) : constantCoefficient m n=constantScalar m n • (1:Mat) := by
+  induction n with
+  | zero => rw [constant_scalar_zero_order]; simp only [constantCoefficient,smul_smul]; congr 1; ring
+  | succ n ih => rw [constantCoefficient,ih,smul_smul,smul_smul,constant_scalar_succ]
+
+theorem constant_actual_closed (m : ℝ) (n : ℕ) (z : Pair) : coeff (fun _=>m) n z=constantScalar m n • (1:Mat) := by
+  rw [constant_coeff_all,constant_coefficient_closed]
+
+theorem constant_scalar_sign (m : ℝ) (n : ℕ) : (-1:ℝ)^(n+1)*constantScalar m n≥0 := by
+  unfold constantScalar
+  rw [← mul_div_assoc,show (-m^2) = (-1:ℝ)*m^2 by ring,mul_pow,← mul_assoc,← mul_pow]
+  norm_num
+  positivity
+
+theorem constant_scalar_mass_zero (n : ℕ) : constantScalar 0 n=0 := by simp [constantScalar]
+
+theorem constant_scalar_even_mass (m : ℝ) (n : ℕ) : constantScalar (-m) n=constantScalar m n := by simp [constantScalar]
+
+theorem constant_scalar_abs (m : ℝ) (n : ℕ) : |constantScalar m n|=(m^2)^(n+1)/(2^(n+1)*(n.factorial:ℝ)*((n+1).factorial:ℝ)) := by
+  unfold constantScalar
+  rw [abs_div,abs_pow,abs_neg,abs_of_nonneg (sq_nonneg m),abs_of_nonneg (by positivity : 0≤(2:ℝ)^(n+1)*(n.factorial:ℝ)*((n+1).factorial:ℝ))]
+
+theorem constant_scalar_ratio_bound (m : ℝ) (n : ℕ) : |constantScalar m (n+1)|≤(m^2/(2*((n:ℝ)+1)*((n:ℝ)+2)))*|constantScalar m n| := by
+  apply le_of_eq
+  rw [constant_scalar_succ,abs_mul,abs_neg,abs_inv,abs_of_nonneg (by positivity : 0≤2*((n:ℝ)+1)*((n:ℝ)+2)),abs_mul,abs_of_nonneg (sq_nonneg m)]
+  rw [div_eq_mul_inv]
+  ring
+
+def ShiftInvariant (F : Pair→Mat) (p : ℝ) : Prop := ∀ s r, F (s+p,r)=F (s,r)
+
+theorem shift_last (F : Pair→Mat) (hF : SmoothFn F) (p : ℝ) (hp : ShiftInvariant F p) : ShiftInvariant (lastD F) p := by
+  intro s r
+  rw [← slice_deriv F hF (s+p) r,← slice_deriv F hF s r]
+  exact congrFun (congrArg deriv (funext (hp s))) r
+
+theorem shift_last_second (F : Pair→Mat) (hF : SmoothFn F) (p : ℝ) (hp : ShiftInvariant F p) : ShiftInvariant (lastD (lastD F)) p :=
+  shift_last _ (last_smooth F hF) p (shift_last F hF p hp)
+
+theorem shift_joint (F : Pair→Mat) (p : ℝ) (hp : ShiftInvariant F p) (n : ℕ) : ShiftInvariant (jointInverse n F) p := by
+  intro s r
+  unfold jointInverse
+  simp only [hp]
+
+theorem shift_potential (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) : ShiftInvariant (potential M) p := by
+  intro s r
+  have hd := FHTLSeries.periodic_deriv hM p hp
+  unfold potential time FHTN13D.squaredPotential FHTN13D.massRate
+  simp only [Prod.fst,Prod.snd]
+  rw [show s+p+r=s+r+p by ring,hd (s+r),hp (s+r)]
+
+theorem shift_reduced (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (F : Pair→Mat) (hF : SmoothFn F) (h : ShiftInvariant F p) : ShiftInvariant (reducedP M F) p := by
+  intro s r
+  unfold reducedP
+  rw [shift_last_second F hF p h s r,shift_potential M hM p hp s r,h s r]
+
+theorem shift_source0 (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) : ShiftInvariant (source0 M) p := by
+  intro s r; unfold source0; rw [shift_potential M hM p hp s r]
+
+theorem shift_sourceNext (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (n : ℕ) (F : Pair→Mat) (hF : SmoothFn F) (h : ShiftInvariant F p) : ShiftInvariant (sourceNext M n F) p := by
+  intro s r; unfold sourceNext; rw [shift_reduced M hM p hp F hF h s r]
+
+theorem shift_coeff (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (n : ℕ) : ShiftInvariant (coeff M n) p := by
+  induction n with
+  | zero => exact shift_joint _ p (shift_source0 M hM p hp) 0
+  | succ n ih => exact shift_joint _ p (shift_sourceNext M hM p hp n _ (coeff_smooth M hM n) ih) (n+1)
+
+theorem shift_coeff_last (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (n : ℕ) : ShiftInvariant (lastD (coeff M n)) p := shift_last _ (coeff_smooth M hM n) p (shift_coeff M hM p hp n)
+
+theorem shift_coeff_second (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (n : ℕ) : ShiftInvariant (lastD (lastD (coeff M n))) p := shift_last_second _ (coeff_smooth M hM n) p (shift_coeff M hM p hp n)
+
+theorem shift_finiteV (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (N : ℕ) (s r σ : ℝ) : finiteV M N ((s+p,r),σ)=finiteV M N ((s,r),σ) := by
+  unfold finiteV
+  apply Finset.sum_congr rfl
+  intro n _
+  rw [shift_coeff M hM p hp n s r]
+
+theorem shift_reduced_coeff (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (n : ℕ) : ShiftInvariant (reducedP M (coeff M n)) p := shift_reduced M hM p hp _ (coeff_smooth M hM n) (shift_coeff M hM p hp n)
+
+theorem shift_transport (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (n : ℕ) (s r : ℝ) : transport M n (s+p) r=transport M n s r := by
+  unfold transport
+  rw [shift_coeff_last M hM p hp (n+1) s r,shift_coeff M hM p hp (n+1) s r]
+
+theorem shift_nonLog (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (N : ℕ) (s r σ : ℝ) : nonLog M N (s+p) r σ=nonLog M N s r σ := by
+  unfold nonLog
+  apply Finset.sum_congr rfl
+  intro n _
+  rw [shift_coeff_last M hM p hp (n+1) s r,shift_coeff M hM p hp (n+1) s r]
+
+theorem shift_finiteResidual (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (N : ℕ) (s r σ : ℝ) : finiteResidual M N (s+p) r σ=finiteResidual M N s r σ := by
+  rw [finite_residual_normal M hM,finite_residual_normal M hM,shift_reduced_coeff M hM p hp N s r,shift_nonLog M hM p hp N s r σ]
+
+end
+end FHTN33G
+
+#print axioms FHTN33G.constant_scalar_zero_order
+#print axioms FHTN33G.constant_scalar_succ
+#print axioms FHTN33G.constant_coefficient_closed
+#print axioms FHTN33G.constant_actual_closed
+#print axioms FHTN33G.constant_scalar_sign
+#print axioms FHTN33G.constant_scalar_mass_zero
+#print axioms FHTN33G.constant_scalar_even_mass
+#print axioms FHTN33G.constant_scalar_abs
+#print axioms FHTN33G.constant_scalar_ratio_bound
+#print axioms FHTN33G.shift_last
+#print axioms FHTN33G.shift_last_second
+#print axioms FHTN33G.shift_joint
+#print axioms FHTN33G.shift_potential
+#print axioms FHTN33G.shift_reduced
+#print axioms FHTN33G.shift_source0
+#print axioms FHTN33G.shift_sourceNext
+#print axioms FHTN33G.shift_coeff
+#print axioms FHTN33G.shift_coeff_last
+#print axioms FHTN33G.shift_coeff_second
+#print axioms FHTN33G.shift_finiteV
+#print axioms FHTN33G.shift_reduced_coeff
+#print axioms FHTN33G.shift_transport
+#print axioms FHTN33G.shift_nonLog
+#print axioms FHTN33G.shift_finiteResidual
+
+/-! N33H. Identification of the finite localized amplitude with the older
+geometric construction, and exact left matrix multiplication. -/
+namespace FHTN33H
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E FHTN33A FHTN33B FHTN33C FHTN33D FHTN33E FHTN33F
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology SchwartzMap BigOperators Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+
+theorem pair_log_zero (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : pairLogEntry M 0 χ i j=A M χ i j 0 := by
+  funext x
+  simp only [pairLogEntry,A,cutEntry,finite_V_zero,pairArg]
+
+theorem pair_log_succ (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) : pairLogEntry M (n+1) χ i j=
+    fun x=>pairLogEntry M n χ i j x+A M χ i j (n+1) x*spow (n+1) x := by
+  funext x
+  simp only [pairLogEntry,finite_V_succ,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,smul_eq_mul,A,cutEntry,pairArg,spow,cSigma]
+  change χ x*(finiteV M n (pairCoordinates x) i j+(((sigmaPair x)^(n+1):ℝ):ℂ)*coeff M (n+1) (pairCoordinates x).1 i j)=_
+  push_cast
+  ring
+
+theorem singular_sum_identification (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    singularSum (A M χ i j) N=pairLogEntryDistribution M N χ i j := by
+  induction N with
+  | zero =>
+    change mulDist (A M χ i j 0) (L 0)=mulDist (pairLogEntry M 0 χ i j) causalLogDistribution
+    rw [pair_log_zero,L_zero]
+  | succ n ih =>
+    change singularSum (A M χ i j) n+mulDist (A M χ i j (n+1)) (L (n+1))=mulDist (pairLogEntry M (n+1) χ i j) causalLogDistribution
+    rw [ih,weighted_L_multiplier _ _ (A_growth M hM χ hχ hc i j (n+1)),pair_log_succ,
+      mul_dist_add _ _ (pair_log_entry_growth M hM n χ hχ hc i j) ((A_growth M hM χ hχ hc i j (n+1)).fun_mul (spow_growth (n+1)))]
+
+theorem localized_parametrix_identification (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    localizedH M χ i j N=mulDist (poleEntry χ i j) sigmaVacuum+pairLogEntryDistribution M N χ i j := by
+  unfold localizedH
+  rw [singular_sum_identification M hM χ hχ hc i j]
+
+theorem finite_parametrix_scale_one (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    localizedH M χ i j N=localParametrix (poleEntry χ i j) (pairLogEntry M N χ i j) 1 := by
+  rw [localized_parametrix_identification M hM χ hχ hc i j N]
+  unfold localParametrix
+  rw [scale_log_one]
+
+theorem finite_parametrix_scale_eval (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (a : ℝ) (f : Test) :
+    (localParametrix (poleEntry χ i j) (pairLogEntry M N χ i j) a-localizedH M χ i j N) f=
+      (Real.log a:ℂ)*(∫ x : X,pairLogEntry M N χ i j x*f x) := by
+  rw [finite_parametrix_scale_one M hM χ hχ hc i j N,parametrix_scale_difference_eval _ _ a 1 (pair_log_entry_growth M hM N χ hχ hc i j) f,Real.log_one,Complex.ofReal_zero,sub_zero]
+
+theorem finite_parametrix_scale_D (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (a : ℝ) (v : X) :
+    dD v (localParametrix (poleEntry χ i j) (pairLogEntry M N χ i j) a-localizedH M χ i j N)=
+      (Real.log a:ℂ) • regDist (dd v (pairLogEntry M N χ i j)) := by
+  rw [finite_parametrix_scale_one M hM χ hχ hc i j N,parametrix_scale_difference_derivative _ _ a 1 v
+    (pair_log_entry_growth M hM N χ hχ hc i j)
+    (compact_dd_growth v _ (pair_log_entry_smooth M hM N χ hχ i j) (pair_log_entry_compact M N χ hc i j)),Real.log_one,Complex.ofReal_zero,sub_zero]
+
+theorem finite_parametrix_scale_DD (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (a : ℝ) (u v : X) :
+    dD u (dD v (localParametrix (poleEntry χ i j) (pairLogEntry M N χ i j) a-localizedH M χ i j N))=
+      (Real.log a:ℂ) • regDist (dd u (dd v (pairLogEntry M N χ i j))) := by
+  rw [finite_parametrix_scale_one M hM χ hχ hc i j N,parametrix_scale_difference_hessian _ _ a 1 u v
+    (pair_log_entry_smooth M hM N χ hχ i j) (pair_log_entry_compact M N χ hc i j),Real.log_one,Complex.ofReal_zero,sub_zero]
+
+-- A separately chosen potential cutoff must equal one wherever χ is nonzero.
+def CutCompatible (η χ : X→ℂ) : Prop := ∀ x,η x*χ x=χ x
+
+theorem cut_compatible_of_one (η χ : X→ℂ) (h : ∀ x,χ x≠0→η x=1) : CutCompatible η χ := by
+  intro x
+  by_cases hx : χ x=0
+  · rw [hx,mul_zero]
+  · rw [h x hx,one_mul]
+
+theorem cut_compatible_product (η χ : X→ℂ) (h : CutCompatible η χ) (F G : Pair→Mat) (i k j : Spin) (x : X) :
+    cutEntry η F i k x*cutEntry χ G k j x=χ x*(F (pairArg x) i k*G (pairArg x) k j) := by
+  unfold cutEntry
+  calc
+    _ = (η x*χ x)*(F (pairArg x) i k*G (pairArg x) k j) := by ring
+    _ = _ := by rw [h x]
+
+theorem cut_compatible_matrix (η χ : X→ℂ) (h : CutCompatible η χ) (F G : Pair→Mat) (i j : Spin) (x : X) :
+    (∑ k : Spin,cutEntry η F i k x*cutEntry χ G k j x)=cutEntry χ (fun z=>F z*G z) i j x := by
+  simp only [cut_compatible_product η χ h,cutEntry,Matrix.mul_apply,Finset.mul_sum]
+
+theorem growth_finset_sum {ι : Type*} (s : Finset ι) (g : ι→X→ℂ) (h : ∀ k,Growth (g k)) : Growth (fun x=>∑ k ∈ s,g k x) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simpa only [Finset.sum_empty] using (Function.HasTemperateGrowth.const (0:ℂ) : Growth (fun _=>0))
+  | insert k s hk ih =>
+    simpa only [Finset.sum_insert hk] using (h k).fun_add ih
+
+theorem multiplier_finset_sum {ι : Type*} (s : Finset ι) (g : ι→X→ℂ) (h : ∀ k,Growth (g k)) (W : Dist) :
+    mulDist (fun x=>∑ k ∈ s,g k x) W=∑ k ∈ s,mulDist (g k) W := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp only [Finset.sum_empty,mul_dist_zero]
+  | insert k s hk ih =>
+    simp only [Finset.sum_insert hk]
+    rw [mul_dist_add _ _ (h k) (growth_finset_sum s g h),ih]
+
+theorem matrix_multiply_distribution (η χ : X→ℂ) (h : CutCompatible η χ) (hη : Smooth η) (hχ : Smooth χ)
+    (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (F G : Pair→Mat) (hF : FHTN17A.SmoothFn F) (hG : FHTN17A.SmoothFn G) (i j : Spin) (W : Dist) :
+    (∑ k : Spin,mulDist (cutEntry η F i k) (mulDist (cutEntry χ G k j) W))=mulDist (cutEntry χ (fun z=>F z*G z) i j) W := by
+  classical
+  calc
+    _ = ∑ k : Spin,mulDist (fun x=>cutEntry η F i k x*cutEntry χ G k j x) W := by
+      apply Finset.sum_congr rfl
+      intro k _
+      exact (mul_dist_mul _ _ (cut_entry_growth η hη cη F hF i k) (cut_entry_growth χ hχ cχ G hG k j) W).symm
+    _ = mulDist (fun x=>∑ k : Spin,cutEntry η F i k x*cutEntry χ G k j x) W :=
+      (multiplier_finset_sum Finset.univ _ (fun k=>(cut_entry_growth η hη cη F hF i k).fun_mul (cut_entry_growth χ hχ cχ G hG k j)) W).symm
+    _ = _ := by rw [show (fun x=>∑ k : Spin,cutEntry η F i k x*cutEntry χ G k j x)=cutEntry χ (fun z=>F z*G z) i j from funext (cut_compatible_matrix η χ h F G i j)]
+
+theorem matrix_potential_pole (M : ℝ→ℝ) (hM : SmoothMass M) (η χ : X→ℂ) (h : CutCompatible η χ) (hη : Smooth η) (hχ : Smooth χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (i j : Spin) :
+    (∑ k : Spin,mulDist (cutEntry η (potential M) i k) (mulDist (poleEntry χ k j) sigmaVacuum))=mulDist (P0 M χ i j) sigmaVacuum := by
+  unfold poleEntry P0
+  rw [matrix_multiply_distribution η χ h hη hχ cη cχ _ _ (potential_smooth M hM) contDiff_const]
+  simp only [mul_one]
+
+theorem matrix_potential_log (M : ℝ→ℝ) (hM : SmoothMass M) (η χ : X→ℂ) (h : CutCompatible η χ) (hη : Smooth η) (hχ : Smooth χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (i j : Spin) (n : ℕ) :
+    (∑ k : Spin,mulDist (cutEntry η (potential M) i k) (mulDist (A M χ k j n) (L n)))=mulDist (U M χ i j n) (L n) :=
+  matrix_multiply_distribution η χ h hη hχ cη cχ _ _ (potential_smooth M hM) (coeff_smooth M hM n) i j (L n)
+
+theorem matrix_potential_sum (M : ℝ→ℝ) (hM : SmoothMass M) (η χ : X→ℂ) (h : CutCompatible η χ) (hη : Smooth η) (hχ : Smooth χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    (∑ k : Spin,mulDist (cutEntry η (potential M) i k) (singularSum (A M χ k j) N))=potentialSum M χ i j N := by
+  induction N with
+  | zero => exact matrix_potential_log M hM η χ h hη hχ cη cχ i j 0
+  | succ n ih =>
+    simp only [singularSum,mul_dist_linear_add,Finset.sum_add_distrib,potentialSum]
+    rw [ih,matrix_potential_log M hM η χ h hη hχ cη cχ i j (n+1)]
+
+theorem localized_true_operator (M : ℝ→ℝ) (hM : SmoothMass M) (η χ : X→ℂ) (h : CutCompatible η χ) (hη : Smooth η) (hχ : Smooth χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    wave (localizedH M χ i j N)+(∑ k : Spin,mulDist (cutEntry η (potential M) i k) (localizedH M χ k j N))=localizedField M χ i j N := by
+  have he : (∑ k : Spin,mulDist (cutEntry η (potential M) i k) (localizedH M χ k j N))=
+      mulDist (P0 M χ i j) sigmaVacuum+potentialSum M χ i j N := by
+    simp only [localizedH,mul_dist_linear_add,Finset.sum_add_distrib]
+    rw [matrix_potential_pole M hM η χ h hη hχ cη cχ i j,matrix_potential_sum M hM η χ h hη hχ cη cχ i j N]
+  rw [he]
+  unfold localizedField
+  abel
+
+theorem localized_matrix_residual (M : ℝ→ℝ) (hM : SmoothMass M) (η χ : X→ℂ) (h : CutCompatible η χ) (hη : Smooth η) (hχ : Smooth χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    wave (localizedH M χ i j N)+(∑ k : Spin,mulDist (cutEntry η (potential M) i k) (localizedH M χ k j N))-
+      poleDefect χ i j-logDefect M χ i j N=mulDist (Q M χ i j N) (L N)+regDist (smoothDensity M χ i j N) := by
+  rw [localized_true_operator M hM η χ h hη hχ cη cχ i j N,localized_residual_normal M hM χ hχ cχ i j N]
+
+theorem localized_residual_continuous_density (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (hN : 0<N) :
+    ∃ g : X→ℂ, Continuous g ∧ ∀ f : Test,
+      (localizedField M χ i j N-poleDefect χ i j-logDefect M χ i j N) f=∫ x : X,g x*f x := by
+  let g : X→ℂ := fun x=>Q M χ i j N x*logPowerC N x+smoothDensity M χ i j N x
+  refine ⟨g,((Q_growth M hM χ hχ hc i j N).1.continuous.mul (causal_log_power_continuous N hN)).add (smooth_density_smooth M hM χ hχ hc i j N).continuous,?_⟩
+  intro f
+  rw [localized_residual_normal M hM χ hχ hc i j N,add_apply,weighted_L_density _ _ (Q_growth M hM χ hχ hc i j N),regular_eval _ (smooth_density_growth M hM χ hχ hc i j N)]
+  have h1 : Integrable (fun x : X=> (Q M χ i j N x*logPowerC N x)*f x) := by
+    apply (causal_log_multiplier_integrable _ ((Q_growth M hM χ hχ hc i j N).fun_mul (spow_growth N)) f).congr
+    exact Eventually.of_forall (fun x=>by unfold logPowerC; ring)
+  have h2 := multiplier_integrable _ (smooth_density_growth M hM χ hχ hc i j N) f
+  rw [← integral_add h1 h2]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x=>by unfold g; ring)
+
+end
+end FHTN33H
+
+#print axioms FHTN33H.pair_log_zero
+#print axioms FHTN33H.pair_log_succ
+#print axioms FHTN33H.singular_sum_identification
+#print axioms FHTN33H.localized_parametrix_identification
+#print axioms FHTN33H.finite_parametrix_scale_one
+#print axioms FHTN33H.finite_parametrix_scale_eval
+#print axioms FHTN33H.finite_parametrix_scale_D
+#print axioms FHTN33H.finite_parametrix_scale_DD
+#print axioms FHTN33H.cut_compatible_of_one
+#print axioms FHTN33H.cut_compatible_product
+#print axioms FHTN33H.cut_compatible_matrix
+#print axioms FHTN33H.growth_finset_sum
+#print axioms FHTN33H.multiplier_finset_sum
+#print axioms FHTN33H.matrix_multiply_distribution
+#print axioms FHTN33H.matrix_potential_pole
+#print axioms FHTN33H.matrix_potential_log
+#print axioms FHTN33H.matrix_potential_sum
+#print axioms FHTN33H.localized_true_operator
+#print axioms FHTN33H.localized_matrix_residual
+#print axioms FHTN33H.localized_residual_continuous_density
+
+/-! N33I. The cutoff error vanishes on a plateau. This permits the normal
+residual to be used on arbitrary test functions supported in that plateau. -/
+namespace FHTN33I
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E FHTN33A FHTN33B FHTN33C FHTN33D FHTN33E FHTN33F FHTN33H
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology SchwartzMap BigOperators Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+
+def Plateau (χ : X→ℂ) (O : Set X) : Prop := ∀ x∈O,χ x=1
+def SupportedIn (f : Test) (O : Set X) : Prop := ∀ x, f x≠0→x∈O
+
+theorem dd_of_const_on (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (c : ℂ) (h : ∀ x∈O,χ x=c) (v : X) (x : X) (hx : x∈O) : dd v χ x=0 := by
+  have he : (fun _ : X=>c)=ᶠ[𝓝 x] χ := by
+    filter_upwards [ho.mem_nhds hx] with y hy
+    exact (h y hy).symm
+  have hconst : HasFDerivAt (fun _ : X=>c) (0 : X→L[ℝ] ℂ) x := hasFDerivAt_const c x
+  have hd := hconst.congr_of_eventuallyEq he.symm
+  simp only [dd,hd.fderiv,ContinuousLinearMap.zero_apply]
+
+theorem dd2_of_const_on (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (c : ℂ) (h : ∀ x∈O,χ x=c) (v u : X) (x : X) (hx : x∈O) : dd u (dd v χ) x=0 :=
+  dd_of_const_on (dd v χ) O ho 0 (fun y hy=>dd_of_const_on χ O ho c h v y hy) u x hx
+
+theorem E_plateau_zero (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (x : X) (hx : x∈O) : E χ x=0 := by
+  simp only [E,dd_of_const_on χ O ho 1 h _ x hx,zero_mul,sub_zero]
+
+theorem B_plateau_zero (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (x : X) (hx : x∈O) : B χ x=0 := by
+  simp only [B,dd2_of_const_on χ O ho 1 h _ _ x hx,sub_zero]
+
+theorem bCut_plateau_zero (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (F : Pair→Mat) (i j : Spin) (x : X) (hx : x∈O) : bCut χ F i j x=0 := by
+  simp only [bCut,B_plateau_zero χ O ho h x hx,dd_of_const_on χ O ho 1 h timeDir x hx,zero_mul,mul_zero,add_zero]
+
+theorem dCut_plateau_zero (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (F : Pair→Mat) (i j : Spin) (x : X) (hx : x∈O) : dCut χ F i j x=0 := by
+  simp only [dCut,E_plateau_zero χ O ho h x hx,zero_mul]
+
+theorem multiplier_zero_on_test (g : X→ℂ) (hg : Growth g) (O : Set X) (h : ∀ x∈O,g x=0) (W : Dist) (f : Test) (hf : SupportedIn f O) : mulDist g W f=0 := by
+  have he : mulTest g f=0 := by
+    ext x
+    rw [mul_test_eval g hg]
+    change g x*f x=0
+    by_cases hx : f x=0
+    · rw [hx,mul_zero]
+    · rw [h x (hf x hx),zero_mul]
+  rw [mul_dist_eval,he,map_zero]
+
+theorem bCut_zero_on_test (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (n : ℕ) (W : Dist) (f : Test) (hf : SupportedIn f O) :
+    mulDist (bCut χ (coeff M n) i j) W f=0 :=
+  multiplier_zero_on_test _ (bCut_growth M hM χ hχ hc i j n) O (bCut_plateau_zero χ O ho h _ i j) W f hf
+
+theorem dCut_zero_on_test (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (n : ℕ) (W : Dist) (f : Test) (hf : SupportedIn f O) :
+    mulDist (dCut χ (coeff M n) i j) W f=0 :=
+  multiplier_zero_on_test _ (dCut_growth M hM χ hχ hc i j n) O (dCut_plateau_zero χ O ho h _ i j) W f hf
+
+theorem log_defect_zero_on_test (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (N : ℕ) (f : Test) (hf : SupportedIn f O) : logDefect M χ i j N f=0 := by
+  induction N with
+  | zero => simp only [logDefect,add_apply,smul_apply,bCut_zero_on_test M hM χ hχ hc O ho h i j _ _ f hf,dCut_zero_on_test M hM χ hχ hc O ho h i j _ _ f hf,smul_zero,add_zero]
+  | succ n ih => simp only [logDefect,add_apply,smul_apply,ih,bCut_zero_on_test M hM χ hχ hc O ho h i j _ _ f hf,dCut_zero_on_test M hM χ hχ hc O ho h i j _ _ f hf,smul_zero,add_zero]
+
+theorem pole_entry_plateau (χ : X→ℂ) (O : Set X) (h : Plateau χ O) (i j : Spin) (x : X) (hx : x∈O) : poleEntry χ i j x=(1:Mat) i j := by
+  simp only [poleEntry,cutEntry,h x hx,one_mul]
+
+theorem pole_derivative_zero (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (v : X) (x : X) (hx : x∈O) : dd v (poleEntry χ i j) x=0 :=
+  dd_of_const_on _ O ho _ (pole_entry_plateau χ O h i j) v x hx
+
+theorem pole_second_zero (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (v : X) (x : X) (hx : x∈O) : dd v (dd v (poleEntry χ i j)) x=0 :=
+  dd2_of_const_on _ O ho _ (pole_entry_plateau χ O h i j) v v x hx
+
+theorem pole_cross_zero_on_test (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (W : Dist) (f : Test) (hf : SupportedIn f O) : crossCoeff (poleEntry χ i j) W f=0 := by
+  have H (v : X) : mulDist (dd v (poleEntry χ i j)) (dD v W) f=0 := multiplier_zero_on_test _ (compact_dd_growth v _ (pole_entry_smooth χ hχ i j) (pole_entry_compact χ hc i j)) O (pole_derivative_zero χ O ho h i j v) _ f hf
+  simp only [crossCoeff,sub_apply,H,sub_zero]
+
+theorem pole_wave_coeff_zero_on_test (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (W : Dist) (f : Test) (hf : SupportedIn f O) : waveCoeff (poleEntry χ i j) W f=0 := by
+  have H (v : X) : mulDist (dd v (dd v (poleEntry χ i j))) W f=0 := multiplier_zero_on_test _ (compact_dd2_growth v v _ (pole_entry_smooth χ hχ i j) (pole_entry_compact χ hc i j)) O (pole_second_zero χ O ho h i j v) W f hf
+  simp only [waveCoeff,sub_apply,H,sub_zero]
+
+theorem pole_defect_zero_on_test (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (f : Test) (hf : SupportedIn f O) : poleDefect χ i j f=0 := by
+  rw [pole_defect_formula χ hχ hc i j]
+  simp only [add_apply,pole_cross_zero_on_test χ hχ hc O ho h i j _ f hf,pole_wave_coeff_zero_on_test χ hχ hc O ho h i j _ f hf,add_zero]
+
+theorem local_transport_actual (M : ℝ→ℝ) (hM : SmoothMass M) (η χ : X→ℂ) (hηχ : CutCompatible η χ) (hη : Smooth η) (hχ : Smooth χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (N : ℕ) (f : Test) (hf : SupportedIn f O) :
+    (wave (localizedH M χ i j N)+(∑ k : Spin,mulDist (cutEntry η (potential M) i k) (localizedH M χ k j N))) f=
+      (mulDist (Q M χ i j N) (L N)+regDist (smoothDensity M χ i j N)) f := by
+  have he := congrArg (fun W : Dist=>W f) (localized_matrix_residual M hM η χ hηχ hη hχ cη cχ i j N)
+  simpa only [sub_apply,pole_defect_zero_on_test χ hχ cχ O ho h i j f hf,log_defect_zero_on_test M hM χ hχ cχ O ho h i j N f hf,sub_zero] using he
+
+theorem local_transport_integral (M : ℝ→ℝ) (hM : SmoothMass M) (η χ : X→ℂ) (hηχ : CutCompatible η χ) (hη : Smooth η) (hχ : Smooth χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (O : Set X) (ho : IsOpen O) (h : Plateau χ O) (i j : Spin) (N : ℕ) (f : Test) (hf : SupportedIn f O) :
+    (wave (localizedH M χ i j N)+(∑ k : Spin,mulDist (cutEntry η (potential M) i k) (localizedH M χ k j N))) f=
+      (∫ x : X,(Q M χ i j N x*logPowerC N x)*f x)+(∫ x : X,smoothDensity M χ i j N x*f x) := by
+  rw [local_transport_actual M hM η χ hηχ hη hχ cη cχ O ho h i j N f hf,add_apply,
+    weighted_L_density _ _ (Q_growth M hM χ hχ cχ i j N),regular_eval _ (smooth_density_growth M hM χ hχ cχ i j N)]
+
+end
+end FHTN33I
+
+#print axioms FHTN33I.dd_of_const_on
+#print axioms FHTN33I.dd2_of_const_on
+#print axioms FHTN33I.E_plateau_zero
+#print axioms FHTN33I.B_plateau_zero
+#print axioms FHTN33I.bCut_plateau_zero
+#print axioms FHTN33I.dCut_plateau_zero
+#print axioms FHTN33I.multiplier_zero_on_test
+#print axioms FHTN33I.bCut_zero_on_test
+#print axioms FHTN33I.dCut_zero_on_test
+#print axioms FHTN33I.log_defect_zero_on_test
+#print axioms FHTN33I.pole_entry_plateau
+#print axioms FHTN33I.pole_derivative_zero
+#print axioms FHTN33I.pole_second_zero
+#print axioms FHTN33I.pole_cross_zero_on_test
+#print axioms FHTN33I.pole_wave_coeff_zero_on_test
+#print axioms FHTN33I.pole_defect_zero_on_test
+#print axioms FHTN33I.local_transport_actual
+#print axioms FHTN33I.local_transport_integral
+
+/-! N33J. The plateau and compatible potential cutoff are constructed on
+actual balls in pair space. The final theorem does not postulate their
+existence, and covers the diagonal and null cone. -/
+namespace FHTN33J
+open Filter Topology MeasureTheory Set FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32C FHTN32D FHTN32E FHTN33A FHTN33B FHTN33C FHTN33D FHTN33E FHTN33F FHTN33H FHTN33I
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology SchwartzMap BigOperators Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+
+theorem bump_cutoff_exists (x : X) (r : ℝ) (hr : 0<r) :
+    ∃ χ : X→ℂ, Smooth χ ∧ HasCompactSupport χ ∧ Plateau χ (Metric.ball x (r/2)) ∧ Function.support χ ⊆ Metric.ball x r := by
+  let b : ContDiffBump x := ⟨r/2,r,by linarith,by linarith⟩
+  have hs : Function.support (fun y : X=> (b y:ℂ)) ⊆ Metric.ball x r := by
+    intro y hy
+    have hb : y∈Function.support (b : X→ℝ) := by
+      intro hz
+      exact hy (by change (b y:ℂ)=0; rw [hz]; norm_num)
+    rw [b.support_eq] at hb
+    exact hb
+  have hc : HasCompactSupport (fun y : X=>(b y:ℂ)) := HasCompactSupport.of_support_subset_isCompact (K:=Metric.closedBall x r) (isCompact_closedBall x r) (hs.trans Metric.ball_subset_closedBall)
+  refine ⟨fun y=>(b y:ℂ),Complex.ofRealCLM.contDiff.comp b.contDiff,hc,?_,hs⟩
+  intro y hy
+  rw [b.one_of_mem_closedBall (Metric.ball_subset_closedBall hy)]
+  norm_num
+
+theorem compatible_bumps (x : X) (r : ℝ) (hr : 0<r) : ∃ χ η : X→ℂ,
+    Smooth χ ∧ HasCompactSupport χ ∧ Plateau χ (Metric.ball x (r/2)) ∧ Function.support χ ⊆ Metric.ball x r ∧
+    Smooth η ∧ HasCompactSupport η ∧ CutCompatible η χ := by
+  obtain ⟨χ,hχ,cχ,hp,hs⟩:=bump_cutoff_exists x r hr
+  obtain ⟨η,hη,cη,hpη,_⟩:=bump_cutoff_exists x (2*r) (by positivity)
+  refine ⟨χ,η,hχ,cχ,hp,hs,hη,cη,cut_compatible_of_one η χ ?_⟩
+  intro y hy
+  apply hpη
+  rw [show 2*r/2=r by ring]
+  exact hs hy
+
+theorem plateau_at_center (x : X) (r : ℝ) (hr : 0<r) (χ : X→ℂ) (h : Plateau χ (Metric.ball x (r/2))) : χ x=1 := by
+  apply h
+  exact Metric.mem_ball_self (by positivity)
+
+theorem plateau_derivative_at_center (x : X) (r : ℝ) (hr : 0<r) (χ : X→ℂ) (h : Plateau χ (Metric.ball x (r/2))) (v : X) : dd v χ x=0 :=
+  dd_of_const_on χ _ Metric.isOpen_ball 1 h v x (Metric.mem_ball_self (by positivity))
+
+theorem plateau_second_at_center (x : X) (r : ℝ) (hr : 0<r) (χ : X→ℂ) (h : Plateau χ (Metric.ball x (r/2))) (u v : X) : dd u (dd v χ) x=0 :=
+  dd2_of_const_on χ _ Metric.isOpen_ball 1 h v u x (Metric.mem_ball_self (by positivity))
+
+theorem local_top_density (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (hN : 0<N) :
+    Continuous (fun y : X=>Q M χ i j N y*logPowerC N y+smoothDensity M χ i j N y) :=
+  ((Q_growth M hM χ hχ hc i j N).1.continuous.mul (causal_log_power_continuous N hN)).add (smooth_density_smooth M hM χ hχ hc i j N).continuous
+
+theorem local_top_density_cone (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (N : ℕ) (hN : N≠0) (x : X) (hx : sigmaPair x=0) :
+    Q M χ i j N x*logPowerC N x+smoothDensity M χ i j N x=smoothDensity M χ i j N x := by
+  rw [causal_log_power_zero N hN x hx,mul_zero,zero_add]
+
+theorem top_density_at_cone_regular (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (hN : 0<N) (x : X) (hx : sigmaPair x=0) :
+    Tendsto (fun y : X=>Q M χ i j N y*logPowerC N y+smoothDensity M χ i j N y) (𝓝 x) (𝓝 (smoothDensity M χ i j N x)) := by
+  have h := (local_top_density M hM χ hχ hc i j N hN).continuousAt (x:=x)
+  change Tendsto _ _ (𝓝 (Q M χ i j N x*logPowerC N x+smoothDensity M χ i j N x)) at h
+  rw [local_top_density_cone M χ i j N hN.ne' x hx] at h
+  exact h
+
+theorem local_continuous_residual_exists (M : ℝ→ℝ) (hM : SmoothMass M) (x : X) (r : ℝ) (hr : 0<r) (i j : Spin) (N : ℕ) (hN : 0<N) :
+    ∃ χ η : X→ℂ, Smooth χ ∧ HasCompactSupport χ ∧ Plateau χ (Metric.ball x (r/2)) ∧
+      Smooth η ∧ HasCompactSupport η ∧ CutCompatible η χ ∧ ∃ g : X→ℂ, Continuous g ∧
+      ∀ f : Test, SupportedIn f (Metric.ball x (r/2)) →
+      (wave (localizedH M χ i j N)+(∑ k : Spin,mulDist (cutEntry η (potential M) i k) (localizedH M χ k j N))) f=∫ y : X,g y*f y := by
+  obtain ⟨χ,η,hχ,cχ,hp,_,hη,cη,hcomp⟩:=compatible_bumps x r hr
+  obtain ⟨g,hg,hrep⟩:=localized_residual_continuous_density M hM χ hχ cχ i j N hN
+  refine ⟨χ,η,hχ,cχ,hp,hη,cη,hcomp,g,hg,?_⟩
+  intro f hf
+  rw [local_transport_actual M hM η χ hcomp hη hχ cη cχ _ Metric.isOpen_ball hp i j N f hf]
+  rw [← localized_residual_normal M hM χ hχ cχ i j N,hrep f]
+
+theorem local_first_residual_exists (M : ℝ→ℝ) (hM : SmoothMass M) (x : X) (r : ℝ) (hr : 0<r) (i j : Spin) :
+    ∃ χ η : X→ℂ, Smooth χ ∧ HasCompactSupport χ ∧ Plateau χ (Metric.ball x (r/2)) ∧
+      Smooth η ∧ HasCompactSupport η ∧ CutCompatible η χ ∧ ∃ g : X→ℂ, Continuous g ∧
+      ∀ f : Test, SupportedIn f (Metric.ball x (r/2)) →
+      (wave (localizedH M χ i j 1)+(∑ k : Spin,mulDist (cutEntry η (potential M) i k) (localizedH M χ k j 1))) f=∫ y : X,g y*f y :=
+  local_continuous_residual_exists M hM x r hr i j 1 (by decide)
+
+end
+end FHTN33J
+
+#print axioms FHTN33J.bump_cutoff_exists
+#print axioms FHTN33J.compatible_bumps
+#print axioms FHTN33J.plateau_at_center
+#print axioms FHTN33J.plateau_derivative_at_center
+#print axioms FHTN33J.plateau_second_at_center
+#print axioms FHTN33J.local_top_density
+#print axioms FHTN33J.local_top_density_cone
+#print axioms FHTN33J.top_density_at_cone_regular
+#print axioms FHTN33J.local_continuous_residual_exists
+#print axioms FHTN33J.local_first_residual_exists
