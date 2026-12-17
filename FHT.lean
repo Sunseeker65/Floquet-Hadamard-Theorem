@@ -60014,6 +60014,7 @@ theorem scaled_derivative_bound (χ : Z → ℝ) (a : ℕ → P → E) (hχ : Sm
     _ = ‖iteratedFDeriv ℝ k (template χ a n q) (dilation e z)‖ * ‖dilation e‖^k := by simp
     _ ≤ C*(e⁻¹)^k := mul_le_mul (hb _) (pow_le_pow_left₀ (norm_nonneg _) (dilation_norm e he h1) _) (by positivity) hC
 
+omit [CompleteSpace E] in
 theorem scaled_small_bound (χ : Z → ℝ) (a : ℕ → P → E) (hχ : Smooth χ) (ha : ∀ n,Smooth (a n))
     (e : ℝ) (he : 0 < e) (h1 : e ≤ 1) (n q k : ℕ) (hn : q+k < n) (C : ℝ) (hC : 0 ≤ C)
     (hb : ∀ z,‖iteratedFDeriv ℝ k (template χ a n q) z‖ ≤ C) (z : Z) :
@@ -60316,8 +60317,13 @@ theorem asymptoticH_local_comparison (M : ℝ → ℝ) (hM : SmoothMass M) (x : 
   obtain ⟨O,hO,hopen,hxO⟩:=mem_nhds_iff.mp he
   let g : X → ℂ := fun y=>χ y*remainderEntry (R (N+1)) i j y*logPowerC (N+1) y
   have hg : Smooth (fun y=>χ y*remainderEntry (R (N+1)) i j y) := hχ.mul (remainder_entry_smooth _ (hR _) i j)
-  refine ⟨O,hopen,hxO,g,weighted_log_smooth_coeff_Ck k (N+1) (by omega) _ hg,hc.mul_right.mul_right,
-    fun y hy=>weighted_causal_log_cone_zero (N+1) (by omega) _ y hy,?_⟩
+  have hgCk : ContDiff ℝ k g := weighted_log_smooth_coeff_Ck k (N+1) (by omega) _ hg
+  have hgcompact : HasCompactSupport g := hc.mul_right.mul_right
+  have hgzero : ∀ y : X, sigmaPair y = 0 → g y = 0 := by
+    intro y hy
+    change (χ y * remainderEntry (R (N+1)) i j y) * logPowerC (N+1) y = 0
+    rw [FHTN33F.causal_log_power_zero (N+1) (by omega) y hy, mul_zero]
+  refine ⟨O,hopen,hxO,g,hgCk,hgcompact,hgzero,?_⟩
   intro f hf
   rw [asymptoticH_difference_eval M hM V hV χ hχ hc i j N f]
   apply integral_congr_ae
@@ -60396,22 +60402,22 @@ theorem represents_jet (W : Dist) (g : X → ℂ) (w : List X) (hW : Represents 
     exact represents_derivative _ _ (ih (hg.of_le (by simp)))
       (jet_Ck w g 1 (by simpa [Nat.add_comm] using hg)) (jet_compact w g hc) v
 
-theorem finite_tail_represents (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (N K : ℕ) :
+theorem finite_tail_represents (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : FHTN32E.Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (N K : ℕ) :
     Represents (localizedH M χ i j (N+K)-localizedH M χ i j N) (finiteTailDensity M χ i j N K) :=
   finite_tail_density_eval M hM χ hχ hc i j N K
 
-theorem finite_tail_distribution_jet (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (N K : ℕ) (hN : w.length ≤ N) :
+theorem finite_tail_distribution_jet (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : FHTN32E.Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (N K : ℕ) (hN : w.length ≤ N) :
     Represents (logDistJet w (localizedH M χ i j (N+K)-localizedH M χ i j N)) (jet w (finiteTailDensity M χ i j N K)) :=
   represents_jet _ _ w (finite_tail_represents M hM χ hχ hc i j N K)
     (finite_tail_density_Ck M hM χ hχ i j w.length N K hN) (finite_tail_density_compact M χ hc i j N K)
 
-theorem finite_tail_distribution_jet_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (k N K : ℕ) (hN : k+w.length ≤ N) :
+theorem finite_tail_distribution_jet_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : FHTN32E.Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (k N K : ℕ) (hN : k+w.length ≤ N) :
     ∃ g : X → ℂ,ContDiff ℝ k g ∧ HasCompactSupport g ∧ Represents (logDistJet w (localizedH M χ i j (N+K)-localizedH M χ i j N)) g := by
   refine ⟨jet w (finiteTailDensity M χ i j N K),?_,jet_compact w _ (finite_tail_density_compact M χ hc i j N K),?_⟩
   · exact jet_Ck w _ k (finite_tail_density_Ck M hM χ hχ i j (k+w.length) N K hN)
   · exact finite_tail_distribution_jet M hM χ hχ hc i j w N K (by omega)
 
-theorem finite_tail_distribution_jet_cone_zero (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (N K : ℕ) (hN : 2*w.length+1 ≤ N) :
+theorem finite_tail_distribution_jet_cone_zero (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : FHTN32E.Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (N K : ℕ) (hN : 2*w.length+1 ≤ N) :
     ∃ g : X → ℂ,Continuous g ∧ HasCompactSupport g ∧ (∀ (x : X), sigmaPair x = 0 → g x = 0) ∧
       Represents (logDistJet w (localizedH M χ i j (N+K)-localizedH M χ i j N)) g := by
   refine ⟨jet w (finiteTailDensity M χ i j N K),jet_continuous w _ (finite_tail_density_Ck M hM χ hχ i j w.length N K (by omega)),
