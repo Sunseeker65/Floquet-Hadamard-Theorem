@@ -59373,7 +59373,7 @@ end FHTN33J
 #print axioms FHTN33J.local_continuous_residual_exists
 #print axioms FHTN33J.local_first_residual_exists
 
--- FHT-CACHE-BOUNDARY: active research follows
+-- Previous certified cache boundary (N33.4); superseded by N35.2.
 
 /-! N34A. Full complex finite-order cone regularity. The phase is bounded and
 locally constant off the cone; a power of the world function kills its jump.
@@ -61609,3 +61609,1280 @@ end FHTN35H
 #print axioms FHTN35H.scaled_amplitude_jet
 #print axioms FHTN35H.scaled_amplitude_wavefront
 #print axioms FHTN35H.scale_field_difference
+
+
+-- FHT-CACHE-BOUNDARY: active research follows
+
+/-! N36A. Exact complementary polarizations, first-order symbol factorization,
+ and normalization of the massless seed. The second-order transport kernel
+ is NOT itself a Dirac covariance. The scalar pole must be differentiated
+ with the opposite first-order factor; the variable-mass factor order matters. -/
+namespace FHTN36A
+open FHTNDirac FHTN13D FHTN12B FHTNSpacetime FHTLCompletion FHTLSeries
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "K" => FHTN2Dynamics.V
+
+def spectralPlus (k : K) (m e : ℝ) : Mat := (e:ℂ) • (1:Mat)+hamiltonian k m
+def spectralMinus (k : K) (m e : ℝ) : Mat := (e:ℂ) • (1:Mat)-hamiltonian k m
+
+theorem spectral_factor (k : K) (m e : ℝ) :
+    spectralMinus k m e * spectralPlus k m e = ((e^2-‖k‖^2-m^2:ℝ):ℂ) • (1:Mat) := by
+  unfold spectralMinus spectralPlus
+  simp only [sub_mul,mul_add,smul_mul_assoc,mul_smul_comm,one_mul,mul_one,smul_smul,hamiltonian_square]
+  calc
+    _ = ((e:ℂ)*(e:ℂ)) • (1:Mat)-((‖k‖^2+m^2:ℝ):ℂ) • (1:Mat) := by abel
+    _ = _ := by rw [← sub_smul]; congr 1; push_cast; ring
+
+theorem spectral_factor_reverse (k : K) (m e : ℝ) :
+    spectralPlus k m e * spectralMinus k m e = ((e^2-‖k‖^2-m^2:ℝ):ℂ) • (1:Mat) := by
+  unfold spectralMinus spectralPlus
+  simp only [add_mul,mul_sub,smul_mul_assoc,mul_smul_comm,one_mul,mul_one,smul_smul,hamiltonian_square]
+  calc
+    _ = ((e:ℂ)*(e:ℂ)) • (1:Mat)-((‖k‖^2+m^2:ℝ):ℂ) • (1:Mat) := by abel
+    _ = _ := by rw [← sub_smul]; congr 1; push_cast; ring
+
+theorem spectral_plus_shell (k : K) (m e : ℝ) (he : e^2=‖k‖^2+m^2) :
+    spectralMinus k m e * spectralPlus k m e=0 := by
+  rw [spectral_factor,he]; simp
+
+theorem spectral_minus_shell (k : K) (m e : ℝ) (he : e^2=‖k‖^2+m^2) :
+    spectralPlus k m e * spectralMinus k m e=0 := by
+  rw [spectral_factor_reverse,he]; simp
+
+theorem spectral_sum (k : K) (m e : ℝ) : spectralPlus k m e+spectralMinus k m e=(2*(e:ℂ)) • (1:Mat) := by
+  unfold spectralPlus spectralMinus
+  rw [mul_comm (2:ℂ),mul_two,add_smul]
+  abel
+
+theorem spectral_difference (k : K) (m e : ℝ) : spectralPlus k m e-spectralMinus k m e=2 • hamiltonian k m := by
+  unfold spectralPlus spectralMinus
+  abel
+
+theorem spectral_plus_adjoint (k : K) (m e : ℝ) : star (spectralPlus k m e)=spectralPlus k m e := by
+  simp [spectralPlus,star_add,star_smul,hamiltonian_hermitian]
+
+theorem spectral_minus_adjoint (k : K) (m e : ℝ) : star (spectralMinus k m e)=spectralMinus k m e := by
+  simp [spectralMinus,star_sub,star_smul,hamiltonian_hermitian]
+
+theorem spectral_plus_square (k : K) (m e : ℝ) (he : e^2=‖k‖^2+m^2) :
+    spectralPlus k m e * spectralPlus k m e=(2*(e:ℂ)) • spectralPlus k m e := by
+  have h := spectral_minus_shell k m e he
+  have hs := congrArg (fun A : Mat=>spectralPlus k m e*A) (spectral_sum k m e)
+  change spectralPlus k m e * (spectralPlus k m e + spectralMinus k m e) = spectralPlus k m e * ((2*(e:ℂ)) • (1:Mat)) at hs
+  rw [mul_add,h,add_zero,mul_smul_comm,mul_one] at hs
+  exact hs
+
+theorem spectral_minus_square (k : K) (m e : ℝ) (he : e^2=‖k‖^2+m^2) :
+    spectralMinus k m e * spectralMinus k m e=(2*(e:ℂ)) • spectralMinus k m e := by
+  have h := spectral_plus_shell k m e he
+  have hs := congrArg (fun A : Mat=>spectralMinus k m e*A) (spectral_sum k m e)
+  change spectralMinus k m e * (spectralPlus k m e + spectralMinus k m e) = spectralMinus k m e * ((2*(e:ℂ)) • (1:Mat)) at hs
+  rw [mul_add,h,zero_add,mul_smul_comm,mul_one] at hs
+  exact hs
+
+-- This formula is tied to the already constructed FHT vacuum, not a new
+-- eigenprojector chosen solely by its eigenvalue.
+theorem vacuum_half_pauli : FHTLReference.vacuum=(1/2:ℂ) • ((1:FHTN12B.Mat2)+FHTNDirac.pauli 0 0 1) := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    norm_num [FHTLReference.vacuum,FHTProjector.proj,FHTNDirac.pauli,Matrix.one_apply,Matrix.add_apply,Matrix.smul_apply,smul_eq_mul,Complex.add_re,Complex.add_im,Complex.mul_re,Complex.mul_im]
+
+theorem seed_half_direction (k : K) : seedProjection k=(1/2:ℂ) • ((1:Mat)+alpha (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1 (FHTNKernel.direction k).2.2) := by
+  unfold seedProjection
+  rw [vacuum_half_pauli,FHTNPhysical.physical_smul,FHTNPhysical.physical_add,FHTNPhysical.physical_one _ _ _ (FHTNKernel.direction_norm k),FHTNPhysical.physical_z]
+
+theorem radial_alpha (k : K) : (‖k‖:ℂ) • alpha (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1 (FHTNKernel.direction k).2.2=hamiltonian k 0 := by
+  obtain ⟨hx,hy,hz⟩ := FHTNMomentum.radial_components (pc 0 k) (pc 1 k) (pc 2 k)
+  rw [FHTNState.radius_eq_norm] at hx hy hz
+  change ‖k‖*(FHTNKernel.direction k).1=pc 0 k at hx
+  change ‖k‖*(FHTNKernel.direction k).2.1=pc 1 k at hy
+  change ‖k‖*(FHTNKernel.direction k).2.2=pc 2 k at hz
+  rw [FHTNMomentum.alpha_scaling,hx,hy,hz]
+  simp [hamiltonian]
+
+theorem seed_normalized_numerator (k : K) : (2*(‖k‖:ℂ)) • seedProjection k=spectralPlus k 0 ‖k‖ := by
+  rw [seed_half_direction,smul_smul]
+  have h : (2*(‖k‖:ℂ))*(1/2)= (‖k‖:ℂ) := by ring
+  rw [h,smul_add,radial_alpha] <;> rfl
+
+theorem seed_normalized_numerator_entry (k : K) (i j : FHTNKernel.S) :
+    2*(‖k‖:ℂ)*seedProjection k i j=spectralPlus k 0 ‖k‖ i j := by
+  exact congrArg (fun A : Mat=>A i j) (seed_normalized_numerator k)
+
+theorem seed_numerator_shell (k : K) : spectralMinus k 0 ‖k‖ * spectralPlus k 0 ‖k‖=0 :=
+  spectral_plus_shell k 0 ‖k‖ (by ring)
+
+theorem seed_complement_numerator (k : K) : (2*(‖k‖:ℂ)) • ((1:Mat)-seedProjection k)=spectralMinus k 0 ‖k‖ := by
+  rw [smul_sub,seed_normalized_numerator,spectralPlus,spectralMinus]
+  rw [mul_comm (2:ℂ),mul_two,add_smul]
+  abel
+
+-- P_M = D_minus D_plus for the evolution generator B=-iH.
+-- The other order gives P_{-M}, since only the mass derivative changes sign.
+theorem mass_rate_flip (M : ℝ → ℝ) (t : ℝ) : massRate (fun u=> -M u) t= -massRate M t := by
+  have h : deriv (fun u=> -M u) t = -deriv M t := by
+    simp
+  rw [massRate,massRate,h]
+  simp [neg_smul]
+
+theorem squared_potential_flip (M : ℝ → ℝ) (t : ℝ) :
+    squaredPotential (fun u=> -M u) t= -massRate M t-(((M t)^2:ℝ):ℂ) • (1:Mat) := by
+  unfold squaredPotential
+  rw [mass_rate_flip,show (-M t)^2=(M t)^2 by ring]
+
+theorem reversed_second_order_coefficient (M : ℝ → ℝ) (t : ℝ) (k : K) :
+    -massRate M t+FHTN12F.boundedGen M t k*FHTN12F.boundedGen M t k=
+      squaredPotential (fun u=> -M u) t-((‖k‖^2:ℝ):ℂ) • (1:Mat) := by
+  rw [generator_square,squared_potential_flip]
+  push_cast
+  simp only [neg_add,add_smul,neg_smul,sub_eq_add_neg]
+  abel
+
+-- The factorization on arbitrary twice differentiable mode matrices, with
+-- the second derivative displayed separately. It fixes the order/sign before
+-- the actual distributional first-order construction.
+theorem factor_derivative_plus (M : ℝ → ℝ) (k : K) (a : ℝ → Mat) (t : ℝ)
+    (hM : DifferentiableAt ℝ M t) (ha : DifferentiableAt ℝ a t) (h2 : DifferentiableAt ℝ (deriv a) t) :
+    HasDerivAt (fun u=>deriv a u-FHTN12F.boundedGen M u k*a u)
+      (deriv (deriv a) t-(massRate M t*a t+FHTN12F.boundedGen M t k*deriv a t)) t :=
+  h2.hasDerivAt.sub ((generator_derivative M t k hM).mul ha.hasDerivAt)
+
+theorem factor_derivative_minus (M : ℝ → ℝ) (k : K) (a : ℝ → Mat) (t : ℝ)
+    (hM : DifferentiableAt ℝ M t) (ha : DifferentiableAt ℝ a t) (h2 : DifferentiableAt ℝ (deriv a) t) :
+    HasDerivAt (fun u=>deriv a u+FHTN12F.boundedGen M u k*a u)
+      (deriv (deriv a) t+(massRate M t*a t+FHTN12F.boundedGen M t k*deriv a t)) t :=
+  h2.hasDerivAt.add ((generator_derivative M t k hM).mul ha.hasDerivAt)
+
+theorem physical_factor_mode (M : ℝ → ℝ) (k : K) (a : ℝ → Mat) (t : ℝ)
+    (hM : DifferentiableAt ℝ M t) (ha : DifferentiableAt ℝ a t) (h2 : DifferentiableAt ℝ (deriv a) t) :
+    deriv (fun u=>deriv a u+FHTN12F.boundedGen M u k*a u) t-
+      FHTN12F.boundedGen M t k*(deriv a t+FHTN12F.boundedGen M t k*a t)=
+      deriv (deriv a) t+((‖k‖^2:ℝ):ℂ) • a t-squaredPotential (fun u=> -M u) t*a t := by
+  rw [(factor_derivative_minus M k a t hM ha h2).deriv]
+  have h := reversed_second_order_coefficient M t k
+  calc
+    _ = deriv (deriv a) t-(-massRate M t+FHTN12F.boundedGen M t k*FHTN12F.boundedGen M t k)*a t := by noncomm_ring
+    _ = _ := by rw [h,sub_mul,smul_mul_assoc,one_mul]; abel
+
+theorem reversed_factor_mode (M : ℝ → ℝ) (k : K) (a : ℝ → Mat) (t : ℝ)
+    (hM : DifferentiableAt ℝ M t) (ha : DifferentiableAt ℝ a t) (h2 : DifferentiableAt ℝ (deriv a) t) :
+    deriv (fun u=>deriv a u-FHTN12F.boundedGen M u k*a u) t+
+      FHTN12F.boundedGen M t k*(deriv a t-FHTN12F.boundedGen M t k*a t)=
+      deriv (deriv a) t+((‖k‖^2:ℝ):ℂ) • a t-squaredPotential M t*a t := by
+  rw [(factor_derivative_plus M k a t hM ha h2).deriv]
+  calc
+    _ = deriv (deriv a) t-(massRate M t+FHTN12F.boundedGen M t k*FHTN12F.boundedGen M t k)*a t := by noncomm_ring
+    _ = _ := by rw [second_order_coefficient,sub_mul,smul_mul_assoc,one_mul]; abel
+
+theorem physical_factor_mode_solution (M : ℝ → ℝ) (k : K) (a : ℝ → Mat) (t : ℝ)
+    (hM : DifferentiableAt ℝ M t) (ha : DifferentiableAt ℝ a t) (h2 : DifferentiableAt ℝ (deriv a) t)
+    (he : deriv (deriv a) t+((‖k‖^2:ℝ):ℂ) • a t=squaredPotential (fun u=> -M u) t*a t) :
+    HasDerivAt (fun u=>deriv a u+FHTN12F.boundedGen M u k*a u)
+      (FHTN12F.boundedGen M t k*(deriv a t+FHTN12F.boundedGen M t k*a t)) t := by
+  have h := physical_factor_mode M k a t hM ha h2
+  rw [he,sub_self] at h
+  have hd := factor_derivative_minus M k a t hM ha h2
+  exact hd.congr_deriv (hd.deriv.symm.trans (sub_eq_zero.mp h))
+
+end FHTN36A
+
+/-! N36B. The complementary covariance is the actual transported complement
+of the constructed polarization. The CAR sum is proved on the full Schwartz
+position kernel, not just on equal-time matrices. -/
+namespace FHTN36B
+open FHTN2Hilbert FHTN2Dynamics FHTN2Strong FHTN3PhysicalKernel FHTN3JointMomentum FHTLCompletion FHTLSeries
+open MeasureTheory Filter Topology
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "K" => FHTN2Dynamics.V
+local notation "Dom" => FHTN3JointMomentum.Domain
+local notation "P" => FHTN7.PSpace
+local notation "TestP" => FHTN7.TestSpace
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+def totalDensity (p : Dom) : Mat := evolutionMatrix G p.1.1 p.1.2 p.2
+def negativeDensity (p : Dom) : Mat := totalDensity G p-chosenDensity G p
+def referenceNegativeDensity (p : Dom) : Mat := totalDensity G p-referenceDensity G p
+
+theorem total_density_factor (t s : ℝ) (k : K) : totalDensity G ((t,s),k)=evolutionMatrix G t 0 k*star (evolutionMatrix G s 0 k) := by
+  change evolutionMatrix G t s k = _
+  rw [evolution_adjoint,evolution_compose]
+
+theorem negative_density_factor (t s : ℝ) (k : K) : negativeDensity G ((t,s),k)=
+    evolutionMatrix G t 0 k*((1:Mat)-physicalProjection G k)*star (evolutionMatrix G s 0 k) := by
+  unfold negativeDensity chosenDensity selected
+  rw [total_density_factor]
+  noncomm_ring
+
+theorem reference_negative_density_factor (t s : ℝ) (k : K) : referenceNegativeDensity G ((t,s),k)=
+    evolutionMatrix G t 0 k*((1:Mat)-referenceMatrix G k)*star (evolutionMatrix G s 0 k) := by
+  unfold referenceNegativeDensity referenceDensity reference
+  rw [total_density_factor]
+  noncomm_ring
+
+theorem total_density_bound (p : Dom) : ‖totalDensity G p‖≤1 := evolution_bound G _ _ _
+
+theorem negative_density_bound_two (p : Dom) : ‖negativeDensity G p‖≤1+1 :=
+  (norm_sub_le _ _).trans (add_le_add (total_density_bound G p) (chosen_bound G p))
+
+theorem reference_negative_density_bound_two (p : Dom) : ‖referenceNegativeDensity G p‖≤1+1 :=
+  (norm_sub_le _ _).trans (add_le_add (total_density_bound G p) (reference_bound_joint G p))
+
+theorem complementary_projection (A : Mat) (ha : A*A=A) : (1-A)*(1-A)=1-A := by
+  calc
+    _ = 1-A-A+A*A := by noncomm_ring
+    _ = _ := by rw [ha]; abel
+
+theorem complementary_adjoint (A : Mat) (ha : star A=A) : star (1-A)=1-A := by rw [star_sub,star_one,ha]
+
+theorem complementary_contraction (A : Mat) (ha : A*A=A) (hs : star A=A) : ‖1-A‖≤1 :=
+  FHTNState.hermitian_projection_norm_le_one _ (complementary_adjoint A hs) (complementary_projection A ha)
+
+theorem negative_density_bound (p : Dom) : ‖negativeDensity G p‖≤1 := by
+  rcases p with ⟨⟨t,s⟩,k⟩
+  rw [negative_density_factor]
+  have hP := complementary_contraction (physicalProjection G k) (physicalProjection_idempotent G k) (physicalProjection_hermitian G k)
+  have hs : ‖star (evolutionMatrix G s 0 k)‖≤1 := by rw [evolution_adjoint]; exact evolution_bound G _ _ _
+  calc
+    _ ≤ ‖evolutionMatrix G t 0 k*((1:Mat)-physicalProjection G k)‖*‖star (evolutionMatrix G s 0 k)‖ := norm_mul_le _ _
+    _ ≤ 1*1 := mul_le_mul ((norm_mul_le _ _).trans (by simpa using mul_le_mul (evolution_bound G t 0 k) hP (norm_nonneg _) (by norm_num))) hs (norm_nonneg _) (by norm_num)
+    _ = 1 := by norm_num
+
+theorem reference_negative_density_bound (p : Dom) : ‖referenceNegativeDensity G p‖≤1 := by
+  rcases p with ⟨⟨t,s⟩,k⟩
+  rw [reference_negative_density_factor]
+  have hP := complementary_contraction (referenceMatrix G k) (reference_idempotent G k) (reference_hermitian G k)
+  have hs : ‖star (evolutionMatrix G s 0 k)‖≤1 := by rw [evolution_adjoint]; exact evolution_bound G _ _ _
+  calc
+    _ ≤ ‖evolutionMatrix G t 0 k*((1:Mat)-referenceMatrix G k)‖*‖star (evolutionMatrix G s 0 k)‖ := norm_mul_le _ _
+    _ ≤ 1*1 := mul_le_mul ((norm_mul_le _ _).trans (by simpa using mul_le_mul (evolution_bound G t 0 k) hP (norm_nonneg _) (by norm_num))) hs (norm_nonneg _) (by norm_num)
+    _ = 1 := by norm_num
+
+theorem total_density_measurable : Measurable (totalDensity G) := by
+  have hc : ∀ k : K, Continuous (fun ts : ℝ×ℝ=>evolutionMatrix G ts.1 ts.2 k) := evolution_continuous_joint G
+  have hm : ∀ ts : ℝ×ℝ, Measurable (evolutionMatrix G ts.1 ts.2) := fun ts=>evolution_measurable G ts.1 ts.2
+  change Measurable (Function.uncurry (fun (ts : ℝ×ℝ) k=>evolutionMatrix G ts.1 ts.2 k))
+  exact?
+
+theorem negative_density_measurable : Measurable (negativeDensity G) := (total_density_measurable G).sub (chosen_measurable G)
+
+theorem reference_negative_density_measurable : Measurable (referenceNegativeDensity G) := (total_density_measurable G).sub (reference_measurable_joint G)
+
+theorem chosen_car_density (p : Dom) : chosenDensity G p+negativeDensity G p=totalDensity G p := by unfold negativeDensity; abel
+
+theorem reference_car_density (p : Dom) : referenceDensity G p+referenceNegativeDensity G p=totalDensity G p := by unfold referenceNegativeDensity; abel
+
+theorem relative_negative_density (p : Dom) : negativeDensity G p-referenceNegativeDensity G p= -(chosenDensity G p-referenceDensity G p) := by
+  unfold negativeDensity referenceNegativeDensity; abel
+
+theorem total_density_equal_time (t : ℝ) (k : K) : totalDensity G ((t,t),k)=1 := evolution_initial G t k
+
+theorem negative_density_equal_time (t : ℝ) (k : K) : negativeDensity G ((t,t),k)=1-chosenDensity G ((t,t),k) := by
+  rw [negativeDensity,total_density_equal_time]
+
+theorem reference_negative_equal_time (t : ℝ) (k : K) : referenceNegativeDensity G ((t,t),k)=1-referenceDensity G ((t,t),k) := by
+  rw [referenceNegativeDensity,total_density_equal_time]
+
+theorem total_density_periodic (t s : ℝ) (k : K) : totalDensity G ((t+T,s+T),k)=totalDensity G ((t,s),k) := evolution_periodic G t s k
+
+theorem negative_density_periodic (t s : ℝ) (k : K) : negativeDensity G ((t+T,s+T),k)=negativeDensity G ((t,s),k) := by
+  simp only [negativeDensity,total_density_periodic,chosenDensity,selected_periodic]
+
+theorem total_density_adjoint (t s : ℝ) (k : K) : star (totalDensity G ((t,s),k))=totalDensity G ((s,t),k) := evolution_adjoint G t s k
+
+theorem negative_density_adjoint (t s : ℝ) (k : K) : star (negativeDensity G ((t,s),k))=negativeDensity G ((s,t),k) := by
+  simp only [negativeDensity,star_sub,total_density_adjoint,chosenDensity,selected_adjoint]
+
+def totalPosition : TemperedDistribution P Mat := FHTN4Position.position (totalDensity G) (total_density_measurable G) 1 (total_density_bound G)
+def negativePosition : TemperedDistribution P Mat := FHTN4Position.position (negativeDensity G) (negative_density_measurable G) 1 (negative_density_bound G)
+def referenceNegativePosition : TemperedDistribution P Mat := FHTN4Position.position (referenceNegativeDensity G) (reference_negative_density_measurable G) 1 (reference_negative_density_bound G)
+
+-- The position integral has the same compensation order for all norm bounds.
+-- Proof irrelevance eliminates the evidence of the bound; the number itself
+-- never occurs in the expression on the right of position_apply.
+theorem position_bound_independent (A : Dom → Mat) (hA : Measurable A) (c d : ℝ)
+    (hc : ∀ z,‖A z‖≤c) (hd : ∀ z,‖A z‖≤d) :
+    FHTN4Position.position A hA c hc=FHTN4Position.position A hA d hd := by
+  ext f
+  rw [FHTN4Position.position_apply,FHTN4Position.position_apply]
+
+theorem negative_position_identity : negativePosition G=totalPosition G-FHTN4Position.chosenPosition G := by
+  unfold negativePosition totalPosition FHTN4Position.chosenPosition
+  rw [← FHTN4Position.position_sub _ _ (total_density_measurable G) (chosen_measurable G) 1 1 (by norm_num) (by norm_num) (total_density_bound G) (chosen_bound G)]
+  exact position_bound_independent _ _ _ _ _ _
+
+theorem reference_negative_position_identity : referenceNegativePosition G=totalPosition G-FHTN4Position.referencePosition G := by
+  unfold referenceNegativePosition totalPosition FHTN4Position.referencePosition
+  rw [← FHTN4Position.position_sub _ _ (total_density_measurable G) (reference_measurable_joint G) 1 1 (by norm_num) (by norm_num) (total_density_bound G) (reference_bound_joint G)]
+  exact position_bound_independent _ _ _ _ _ _
+
+theorem chosen_car_position : FHTN4Position.chosenPosition G+negativePosition G=totalPosition G := by rw [negative_position_identity]; abel
+
+theorem reference_car_position : FHTN4Position.referencePosition G+referenceNegativePosition G=totalPosition G := by rw [reference_negative_position_identity]; abel
+
+theorem relative_negative_position : negativePosition G-referenceNegativePosition G= -FHTN4Position.differencePosition G := by
+  rw [negative_position_identity,reference_negative_position_identity,FHTN4Position.position_difference]
+  abel
+
+theorem chosen_car_test (f : TestP) : FHTN4Position.chosenPosition G f+negativePosition G f=totalPosition G f := by
+  exact congrArg (fun W : TemperedDistribution P Mat=>W f) (chosen_car_position G)
+
+theorem reference_car_test (f : TestP) : FHTN4Position.referencePosition G f+referenceNegativePosition G f=totalPosition G f := by
+  exact congrArg (fun W : TemperedDistribution P Mat=>W f) (reference_car_position G)
+
+theorem relative_negative_test (f : TestP) (i j : FHTNKernel.S) (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) :
+    negativePosition G f i j-referenceNegativePosition G f i j= -(∫ p : P,f p*FHTNKernel.physicalDifference G i j p) := by
+  have h := congrArg (fun W : TemperedDistribution P Mat=>W f i j) (relative_negative_position G)
+  change negativePosition G f i j-referenceNegativePosition G f i j= -(FHTN4Position.differencePosition G f i j) at h
+  rw [FHTN7Closure.unregularized_entry G hM hT hp,FHTN3RegularDifference.physical_difference_distribution_apply] at h
+  exact h
+
+end FHTN36B
+
+/-! N36C. Put the actual positive and complementary FHT distributions on
+ the same geometric pair space as the asymptotic parametrix. The Haar factor
+ is explicit: no arbitrary coordinate identification or Jacobian is hidden. -/
+namespace FHTN36C
+open Filter Topology MeasureTheory FHTLCompletion FHTLSeries FHTN30A FHTN30B FHTN32A FHTN34F
+open scoped SchwartzMap Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "P" => FHTN7.PSpace
+local notation "Mat" => FHTN7.Matrix4
+local notation "Spin" => FHTNKernel.S
+local notation "Smo" => FHTN32E.Smooth
+
+def packEvent (p : FHTNSpacetime.Event) : avSpaceTime := WithLp.toLp 2 (p.1,WithLp.toLp 2 p.2)
+def packPair (p : P) : X := WithLp.toLp 2 (packEvent p.1,packEvent p.2)
+
+theorem event_pack (p : FHTNSpacetime.Event) : eventOf (packEvent p)=p := by
+  rcases p with ⟨t,z⟩
+  rfl
+
+theorem pack_event (z : avSpaceTime) : packEvent (eventOf z)=z := by
+  rfl
+
+theorem pair_pack (p : P) : pairOf (packPair p)=p := by
+  rcases p with ⟨p,q⟩
+  change (eventOf (packEvent p),eventOf (packEvent q))=(p,q)
+  rw [event_pack,event_pack]
+
+theorem pack_pair (x : X) : packPair (pairOf x)=x := by
+  change WithLp.toLp 2 (packEvent (eventOf (avPairFirst x)),packEvent (eventOf (avPairSecond x)))=x
+  rw [pack_event,pack_event] <;> rfl
+
+def geometryChart : P ≃L[ℝ] X :=
+  ({toFun := packPair, invFun := pairOf, left_inv := pair_pack, right_inv := pack_pair,
+    map_add' := by intro p q; rfl, map_smul' := by intro c p; rfl} : P ≃ₗ[ℝ] X).toContinuousLinearEquiv
+
+theorem geometry_chart_apply (p : P) : geometryChart p=packPair p := rfl
+
+theorem geometry_chart_inverse (x : X) : geometryChart.symm x=pairOf x := rfl
+
+theorem geometry_chart_sigma (p : P) : sigmaPair (geometryChart p)=FHTN24B.sigma p.1 p.2 := by
+  rw [sigma_geometry,geometry_chart_apply,pair_pack]
+
+local instance : (volume : Measure P).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := by
+    exact Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure FHTNSpacetime.Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure FHTNSpacetime.Event) (volume : Measure FHTNSpacetime.Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+
+def geometryMeasure : Measure X := Measure.map geometryChart volume
+local instance : geometryMeasure.IsAddHaarMeasure := by
+  unfold geometryMeasure
+  exact geometryChart.isAddHaarMeasure_map volume
+
+def geometryFactor : NNReal := geometryMeasure.addHaarScalarFactor volume
+
+theorem geometry_measure_eq : geometryMeasure=geometryFactor • volume := geometryMeasure.isAddLeftInvariant_eq_smul volume
+
+theorem geometry_integral (a : X → ℂ) (ha : Continuous a) :
+    (∫ p : P,a (geometryChart p))=(geometryFactor:ℝ) • ∫ x : X,a x := by
+  have h : (∫ x : X,a x ∂geometryMeasure)=∫ p : P,a (geometryChart p) := by
+    unfold geometryMeasure
+    exact integral_map geometryChart.continuous.aemeasurable ha.aestronglyMeasurable
+  rw [← h,geometry_measure_eq,integral_smul_nnreal_measure]
+  rfl
+
+def pullTest : Test →L[ℂ] FHTN7.TestSpace := SchwartzMap.compCLMOfContinuousLinearEquiv ℂ geometryChart
+
+theorem pull_test_eval (f : Test) (p : P) : pullTest f p=f (geometryChart p) := by
+  change (SchwartzMap.compCLMOfContinuousLinearEquiv ℂ geometryChart f : P → ℂ) p = _
+  simp only [SchwartzMap.compCLMOfContinuousLinearEquiv_apply,Function.comp_apply]
+
+def entry (W : TemperedDistribution P Mat) (i j : Spin) : Dist := (FHTN7Closure.entryCLM i j).comp (W.comp pullTest)
+
+theorem entry_eval (W : TemperedDistribution P Mat) (i j : Spin) (f : Test) : entry W i j f=W (pullTest f) i j := rfl
+
+theorem entry_add (W Z : TemperedDistribution P Mat) (i j : Spin) : entry (W+Z) i j=entry W i j+entry Z i j := by
+  ext f
+  simp only [entry_eval,add_apply,Matrix.add_apply]
+
+theorem entry_sub (W Z : TemperedDistribution P Mat) (i j : Spin) : entry (W-Z) i j=entry W i j-entry Z i j := by
+  ext f
+  simp only [entry_eval,sub_apply,Matrix.sub_apply]
+
+theorem entry_neg (W : TemperedDistribution P Mat) (i j : Spin) : entry (-W) i j= -entry W i j := by
+  ext f
+  simp only [entry_eval,neg_apply,Matrix.neg_apply]
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+def positive (i j : Spin) : Dist := entry (FHTN4Position.chosenPosition G) i j
+def reference (i j : Spin) : Dist := entry (FHTN4Position.referencePosition G) i j
+def negative (i j : Spin) : Dist := entry (FHTN36B.negativePosition G) i j
+def negativeReference (i j : Spin) : Dist := entry (FHTN36B.referenceNegativePosition G) i j
+def car (i j : Spin) : Dist := entry (FHTN36B.totalPosition G) i j
+
+def differenceKernel (i j : Spin) (x : X) : ℂ := (geometryFactor:ℝ) • FHTNKernel.physicalDifference G i j (pairOf x)
+
+theorem difference_kernel_smooth (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : Spin) : Smo (differenceKernel G i j) := by
+  have hc : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun _ : X => (geometryFactor:ℝ)) := contDiff_const
+  have hk := (FHTNKernel.physicalDifference_smooth G hM hT hp i j).comp geometryChart.symm.toContinuousLinearMap.contDiff
+  exact hc.smul hk
+
+theorem positive_difference_represents (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : Spin) :
+    Represents (positive G i j-reference G i j) (differenceKernel G i j) := by
+  intro f
+  unfold positive reference
+  rw [← entry_sub,← FHTN4Position.position_difference G,entry_eval,FHTN7Closure.unregularized_entry G hM hT hp,FHTN3RegularDifference.physical_difference_distribution_apply]
+  let a : X → ℂ := fun x=>f x*FHTNKernel.physicalDifference G i j (geometryChart.symm x)
+  have ha : Continuous a := f.continuous.mul ((FHTNKernel.physicalDifference_smooth G hM hT hp i j).continuous.comp geometryChart.symm.continuous)
+  calc
+    _ = ∫ p : P,a (geometryChart p) := by
+      apply integral_congr_ae
+      exact Eventually.of_forall fun p=>by simp [a,pull_test_eval]
+    _ = (geometryFactor:ℝ) • ∫ x : X,a x := geometry_integral a ha
+    _ = _ := by
+      rw [← integral_smul]
+      apply integral_congr_ae
+      exact Eventually.of_forall fun x=>by simp only [a,differenceKernel,geometry_chart_inverse,Complex.real_smul]; ring
+
+theorem positive_car (i j : Spin) : positive G i j+negative G i j=car G i j := by
+  unfold positive negative car
+  rw [← entry_add,FHTN36B.chosen_car_position]
+
+theorem reference_car (i j : Spin) : reference G i j+negativeReference G i j=car G i j := by
+  unfold reference negativeReference car
+  rw [← entry_add,FHTN36B.reference_car_position]
+
+theorem negative_difference (i j : Spin) : negative G i j-negativeReference G i j= -(positive G i j-reference G i j) := by
+  have h := positive_car G i j
+  have h' := reference_car G i j
+  calc
+    _ = (positive G i j+negative G i j)-(reference G i j+negativeReference G i j)-(positive G i j-reference G i j) := by abel
+    _ = _ := by rw [h,h',sub_self,zero_sub]
+
+theorem negative_difference_represents (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : Spin) :
+    Represents (negative G i j-negativeReference G i j) (fun x=> -differenceKernel G i j x) := by
+  intro f
+  rw [negative_difference,neg_apply,positive_difference_represents G hM hT hp i j,← integral_neg]
+  apply integral_congr_ae
+  exact Eventually.of_forall fun x=>by ring
+
+theorem positive_reference_wavefront (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : Spin) :
+    ax47Wavefront (positive G i j)=ax47Wavefront (reference G i j) :=
+  FHTN35G.smooth_rep_wavefront_transfer _ _ _ (difference_kernel_smooth G hM hT hp i j) (positive_difference_represents G hM hT hp i j)
+
+theorem negative_reference_wavefront (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : Spin) :
+    ax47Wavefront (negative G i j)=ax47Wavefront (negativeReference G i j) :=
+  FHTN35G.smooth_rep_wavefront_transfer _ _ _ (difference_kernel_smooth G hM hT hp i j).neg (negative_difference_represents G hM hT hp i j)
+end FHTN36C
+
+/-! N36D. First-order spinor candidate on the actual Schwartz dual.
+ The operation is defined on matrix distributions and loses exactly one
+ differentiability order on regular densities. It is not assumed that the
+ bare second-order amplitude is already the physical covariance. -/
+namespace FHTN36D
+open Filter Topology Set MeasureTheory FHTN30A FHTN30B FHTN32A FHTN32D FHTN33C FHTN34A FHTN34C FHTN34F FHTN35C FHTN35E
+open FHTN26A FHTN26B FHTN35B FHTN34E FHTN35F
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+local notation "MF" => Spin → Spin → Dist
+local notation "GF" => Spin → Spin → X → ℂ
+
+def massMatrix (M : ℝ → ℝ) (z : Pair) : Mat := (Complex.I*(M (FHTN26B.time z):ℂ)) • FHTNDirac.beta
+
+theorem mass_matrix_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) : FHTN17A.SmoothFn (massMatrix M) := by
+  have h : FHTN17A.SmoothFn (fun z : Pair => (M (FHTN26B.time z):ℂ)) := Complex.ofRealCLM.contDiff.comp (hM.comp FHTN26B.time_smooth)
+  exact (h.const_mul Complex.I).smul contDiff_const
+
+def massEntry (M : ℝ → ℝ) (η : X → ℂ) (i a : Spin) : X → ℂ := cutEntry η (massMatrix M) i a
+
+theorem mass_entry_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (i a : Spin) : Smo (massEntry M η i a) :=
+  cut_entry_smooth η hη _ (mass_matrix_smooth M hM) i a
+
+theorem mass_entry_compact (M : ℝ → ℝ) (η : X → ℂ) (cη : HasCompactSupport η) (i a : Spin) : HasCompactSupport (massEntry M η i a) :=
+  cut_entry_compact η cη _ i a
+
+theorem mass_entry_growth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (i a : Spin) : Function.HasTemperateGrowth (massEntry M η i a) :=
+  cut_entry_growth η hη cη _ (mass_matrix_smooth M hM) i a
+
+def spatial (H : MF) (i j : Spin) (l : Fin 3) : Dist := ∑ a : Spin,FHTN8Dirac.ax l i a • dD (spaceDir l) (H a j)
+def massTerm (M : ℝ → ℝ) (η : X → ℂ) (H : MF) (i j : Spin) : Dist := ∑ a : Spin,mulDist (massEntry M η i a) (H a j)
+def lowerFactor (M : ℝ → ℝ) (η : X → ℂ) (H : MF) (i j : Spin) : Dist :=
+  dD timeDir (H i j)-spatial H i j 0-spatial H i j 1-spatial H i j 2-massTerm M η H i j
+
+def upperFactor (M : ℝ → ℝ) (η : X → ℂ) (H : MF) (i j : Spin) : Dist :=
+  dD timeDir (H i j)+spatial H i j 0+spatial H i j 1+spatial H i j 2+massTerm M η H i j
+
+def firstNorm : ℂ := Complex.I*poleScale⁻¹
+
+def firstCandidate (M : ℝ → ℝ) (η χ : X → ℂ) (V : Pair×ℝ → Mat) (i j : Spin) : Dist :=
+  firstNorm • lowerFactor M η (fun a b=>asymptoticH V χ a b) i j
+
+def finiteCandidate (M : ℝ → ℝ) (η χ : X → ℂ) (N : ℕ) (i j : Spin) : Dist :=
+  firstNorm • lowerFactor M η (fun a b=>FHTN33E.localizedH (fun t=> -M t) χ a b N) i j
+
+theorem first_norm_nonzero : firstNorm≠0 := mul_ne_zero Complex.I_ne_zero (inv_ne_zero poleScale_ne)
+
+theorem first_norm_pole : firstNorm*poleScale=Complex.I := by
+  unfold firstNorm
+  rw [mul_assoc,inv_mul_cancel₀ poleScale_ne,mul_one]
+
+theorem first_norm_scalar_vacuum : firstNorm • sigmaVacuum = Complex.I • avPairVacuum 0 := by
+  rw [sigmaVacuum,smul_smul,first_norm_pole]
+
+theorem spatial_add (H J : MF) (i j : Spin) (l : Fin 3) : spatial (fun a b=>H a b+J a b) i j l=spatial H i j l+spatial J i j l := by
+  simp only [spatial,dD_add,smul_add,Finset.sum_add_distrib]
+
+theorem spatial_sub (H J : MF) (i j : Spin) (l : Fin 3) : spatial (fun a b=>H a b-J a b) i j l=spatial H i j l-spatial J i j l := by
+  simp only [spatial,dD_sub,smul_sub,Finset.sum_sub_distrib]
+
+theorem spatial_smul (H : MF) (c : ℂ) (i j : Spin) (l : Fin 3) : spatial (fun a b=>c • H a b) i j l=c • spatial H i j l := by
+  simp only [spatial,dD_smul,Finset.smul_sum,smul_smul]
+  apply Finset.sum_congr rfl
+  intro a _
+  rw [mul_comm]
+
+theorem mass_term_add (M : ℝ → ℝ) (η : X → ℂ) (H J : MF) (i j : Spin) : massTerm M η (fun a b=>H a b+J a b) i j=massTerm M η H i j+massTerm M η J i j := by
+  simp only [massTerm,mul_dist_linear_add,Finset.sum_add_distrib]
+
+theorem mass_term_sub (M : ℝ → ℝ) (η : X → ℂ) (H J : MF) (i j : Spin) : massTerm M η (fun a b=>H a b-J a b) i j=massTerm M η H i j-massTerm M η J i j := by
+  simp only [massTerm,mul_dist_linear_sub,Finset.sum_sub_distrib]
+
+theorem mass_term_smul (M : ℝ → ℝ) (η : X → ℂ) (H : MF) (c : ℂ) (i j : Spin) : massTerm M η (fun a b=>c • H a b) i j=c • massTerm M η H i j := by
+  simp only [massTerm,mul_dist_linear_smul,Finset.smul_sum]
+
+theorem lower_add (M : ℝ → ℝ) (η : X → ℂ) (H J : MF) (i j : Spin) : lowerFactor M η (fun a b=>H a b+J a b) i j=lowerFactor M η H i j+lowerFactor M η J i j := by
+  simp only [lowerFactor,dD_add,spatial_add,mass_term_add]
+  abel
+
+theorem lower_sub (M : ℝ → ℝ) (η : X → ℂ) (H J : MF) (i j : Spin) : lowerFactor M η (fun a b=>H a b-J a b) i j=lowerFactor M η H i j-lowerFactor M η J i j := by
+  simp only [lowerFactor,dD_sub,spatial_sub,mass_term_sub]
+  abel
+
+theorem lower_smul (M : ℝ → ℝ) (η : X → ℂ) (H : MF) (c : ℂ) (i j : Spin) : lowerFactor M η (fun a b=>c • H a b) i j=c • lowerFactor M η H i j := by
+  simp only [lowerFactor,dD_smul,spatial_smul,mass_term_smul,smul_sub]
+
+theorem upper_add (M : ℝ → ℝ) (η : X → ℂ) (H J : MF) (i j : Spin) : upperFactor M η (fun a b=>H a b+J a b) i j=upperFactor M η H i j+upperFactor M η J i j := by
+  simp only [upperFactor,dD_add,spatial_add,mass_term_add]
+  abel
+
+theorem upper_sub (M : ℝ → ℝ) (η : X → ℂ) (H J : MF) (i j : Spin) : upperFactor M η (fun a b=>H a b-J a b) i j=upperFactor M η H i j-upperFactor M η J i j := by
+  simp only [upperFactor,dD_sub,spatial_sub,mass_term_sub]
+  abel
+
+theorem upper_smul (M : ℝ → ℝ) (η : X → ℂ) (H : MF) (c : ℂ) (i j : Spin) : upperFactor M η (fun a b=>c • H a b) i j=c • upperFactor M η H i j := by
+  simp only [upperFactor,dD_smul,spatial_smul,mass_term_smul,smul_add]
+
+theorem factor_sum (M : ℝ → ℝ) (η : X → ℂ) (H : MF) (i j : Spin) : upperFactor M η H i j+lowerFactor M η H i j=2 • dD timeDir (H i j) := by
+  unfold upperFactor lowerFactor
+  abel
+
+theorem spatial_local (O : Set X) (H J : MF) (h : ∀ a b,LocalEq O (H a b) (J a b)) (i j : Spin) (l : Fin 3) : LocalEq O (spatial H i j l) (spatial J i j l) := by
+  apply local_eq_finset_sum
+  intro a _
+  exact local_eq_smul O _ _ (local_eq_dd O _ _ (h a j) (spaceDir l)) _
+
+theorem mass_term_local (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η)
+    (O : Set X) (H J : MF) (h : ∀ a b,LocalEq O (H a b) (J a b)) (i j : Spin) : LocalEq O (massTerm M η H i j) (massTerm M η J i j) := by
+  apply local_eq_finset_sum
+  intro a _
+  exact local_eq_mul O _ _ (h a j) _ (mass_entry_growth M hM η hη cη i a)
+
+theorem lower_local (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η)
+    (O : Set X) (H J : MF) (h : ∀ a b,LocalEq O (H a b) (J a b)) (i j : Spin) : LocalEq O (lowerFactor M η H i j) (lowerFactor M η J i j) := by
+  unfold lowerFactor
+  exact local_eq_sub O _ _ _ _ (local_eq_sub O _ _ _ _ (local_eq_sub O _ _ _ _ (local_eq_sub O _ _ _ _ (local_eq_dd O _ _ (h i j) timeDir) (spatial_local O H J h i j 0)) (spatial_local O H J h i j 1)) (spatial_local O H J h i j 2)) (mass_term_local M hM η hη cη O H J h i j)
+
+def spatialDensity (g : GF) (i j : Spin) (l : Fin 3) (x : X) : ℂ := ∑ a : Spin,FHTN8Dirac.ax l i a*dd (spaceDir l) (g a j) x
+def massDensity (M : ℝ → ℝ) (η : X → ℂ) (g : GF) (i j : Spin) (x : X) : ℂ := ∑ a : Spin,massEntry M η i a x*g a j x
+def lowerDensity (M : ℝ → ℝ) (η : X → ℂ) (g : GF) (i j : Spin) (x : X) : ℂ :=
+  dd timeDir (g i j) x-spatialDensity g i j 0 x-spatialDensity g i j 1 x-spatialDensity g i j 2 x-massDensity M η g i j x
+
+theorem represents_const_smul (W : Dist) (g : X → ℂ) (h : Represents W g) (c : ℂ) : Represents (c • W) (fun x=>c*g x) := by
+  intro f
+  rw [smul_apply,h f,smul_eq_mul,← integral_const_mul]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x=>by ring)
+
+theorem spatial_density_Ck (g : GF) (k : ℕ) (hg : ∀ a b,ContDiff ℝ (↑(k+1):WithTop ENat) (g a b)) (i j : Spin) (l : Fin 3) : ContDiff ℝ k (spatialDensity g i j l) := by
+  apply ContDiff.sum
+  intro a _
+  exact contDiff_const.mul (dd_Ck (spaceDir l) _ k (hg a j))
+
+theorem mass_density_Ck (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (g : GF) (k : ℕ) (hg : ∀ a b,ContDiff ℝ k (g a b)) (i j : Spin) : ContDiff ℝ k (massDensity M η g i j) := by
+  apply ContDiff.sum
+  intro a _
+  exact (contDiff_infty.mp (mass_entry_smooth M hM η hη i a) k).mul (hg a j)
+
+theorem sum_compact (s : Finset Spin) (g : Spin → X → ℂ) (hg : ∀ a∈s,HasCompactSupport (g a)) : HasCompactSupport (fun x=>∑ a∈s,g a x) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    simp only [Finset.sum_empty]
+    change HasCompactSupport (0:X→ℂ)
+    simp [HasCompactSupport,tsupport]
+  | @insert a s ha ih =>
+    simp only [Finset.sum_insert ha]
+    exact (hg a (Finset.mem_insert_self _ _)).add (ih (fun b hb=>hg b (Finset.mem_insert_of_mem hb)))
+
+theorem spatial_density_compact (g : GF) (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) (l : Fin 3) : HasCompactSupport (spatialDensity g i j l) :=
+  sum_compact Finset.univ _ (fun a _=>(FHTN17A.D_compact (spaceDir l) _ (hc a j)).mul_left)
+
+theorem mass_density_compact (M : ℝ → ℝ) (η : X → ℂ) (g : GF) (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) : HasCompactSupport (massDensity M η g i j) :=
+  sum_compact Finset.univ _ (fun a _=>(hc a j).mul_left)
+
+theorem lower_density_Ck (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (g : GF) (k : ℕ) (hg : ∀ a b,ContDiff ℝ (↑(k+1):WithTop ENat) (g a b)) (i j : Spin) : ContDiff ℝ k (lowerDensity M η g i j) :=
+  ((((dd_Ck timeDir _ k (hg i j)).sub (spatial_density_Ck g k hg i j 0)).sub (spatial_density_Ck g k hg i j 1)).sub (spatial_density_Ck g k hg i j 2)).sub (mass_density_Ck M hM η hη g k (fun a b=>(hg a b).of_le (by simp)) i j)
+
+theorem lower_density_compact (M : ℝ → ℝ) (η : X → ℂ) (g : GF) (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) : HasCompactSupport (lowerDensity M η g i j) :=
+  ((((FHTN17A.D_compact timeDir _ (hc i j)).sub (spatial_density_compact g hc i j 0)).sub (spatial_density_compact g hc i j 1)).sub (spatial_density_compact g hc i j 2)).sub (mass_density_compact M η g hc i j)
+
+theorem spatial_represents (H : MF) (g : GF) (hr : ∀ a b,Represents (H a b) (g a b)) (hg : ∀ a b,ContDiff ℝ 1 (g a b)) (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) (l : Fin 3) : Represents (spatial H i j l) (spatialDensity g i j l) := by
+  apply represents_finset_sum
+  · intro a _
+    exact represents_const_smul _ _ (represents_derivative _ _ (hr a j) (hg a j) (hc a j) (spaceDir l)) _
+  · intro a _ f
+    exact compact_test_integrable _ (continuous_const.mul (dd_Ck (spaceDir l) _ 0 (by simpa using hg a j)).continuous) (FHTN17A.D_compact (spaceDir l) _ (hc a j)).mul_left f
+
+theorem mass_term_represents (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η)
+    (H : MF) (g : GF) (hr : ∀ a b,Represents (H a b) (g a b)) (hg : ∀ a b,Continuous (g a b)) (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) : Represents (massTerm M η H i j) (massDensity M η g i j) := by
+  apply represents_finset_sum
+  · intro a _
+    exact represents_multiplier _ _ _ (hr a j) (mass_entry_growth M hM η hη cη i a)
+  · intro a _ f
+    exact compact_test_integrable _ ((mass_entry_smooth M hM η hη i a).continuous.mul (hg a j)) (hc a j).mul_left f
+
+theorem lower_represents (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η)
+    (H : MF) (g : GF) (hr : ∀ a b,Represents (H a b) (g a b)) (hg : ∀ a b,ContDiff ℝ 1 (g a b)) (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) : Represents (lowerFactor M η H i j) (lowerDensity M η g i j) := by
+  have ht := represents_derivative _ _ (hr i j) (hg i j) (hc i j) timeDir
+  have htc := (dd_Ck timeDir _ 0 (by simpa using hg i j)).continuous
+  have hts := FHTN17A.D_compact timeDir _ (hc i j)
+  have hd (l : Fin 3) := spatial_represents H g hr hg hc i j l
+  have hdc (l : Fin 3) := (spatial_density_Ck g 0 (fun a b=>by simpa using hg a b) i j l).continuous
+  have hds (l : Fin 3) := spatial_density_compact g hc i j l
+  have hm := mass_term_represents M hM η hη cη H g hr (fun a b=>(hg a b).continuous) hc i j
+  have hmc := (mass_density_Ck M hM η hη g 1 hg i j).continuous
+  have hms := mass_density_compact M η g hc i j
+  have h0 := represents_sub _ _ _ _ ht (hd 0) htc (hdc 0) hts (hds 0)
+  have h1 := represents_sub _ _ _ _ h0 (hd 1) (htc.sub (hdc 0)) (hdc 1) (hts.sub (hds 0)) (hds 1)
+  have h2 := represents_sub _ _ _ _ h1 (hd 2) ((htc.sub (hdc 0)).sub (hdc 1)) (hdc 2) ((hts.sub (hds 0)).sub (hds 1)) (hds 2)
+  exact represents_sub _ _ _ _ h2 hm (((htc.sub (hdc 0)).sub (hdc 1)).sub (hdc 2)) hmc (((hts.sub (hds 0)).sub (hds 1)).sub (hds 2)) hms
+
+theorem lower_density_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (g : GF) (hg : ∀ a b,Smo (g a b)) (i j : Spin) : Smo (lowerDensity M η g i j) := by
+  apply contDiff_infty.mpr
+  intro k
+  exact lower_density_Ck M hM η hη g k (fun a b=>contDiff_infty.mp (hg a b) (k+1)) i j
+
+end FHTN36D
+
+/-! N36E. Finite-order comparison criterion and independence of the
+ first-order subtraction scheme. The comparison hypothesis on the actual
+ reference is explicit; this module does not assert it has been discharged. -/
+namespace FHTN36E
+open Filter Topology Set MeasureTheory FHTLCompletion FHTN30A FHTN30B FHTN32A FHTN33C FHTN34E FHTN34F FHTN35B FHTN35C FHTN35F FHTN35G FHTN35H FHTN36D
+open FHTN26A FHTN26B
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+local notation "MF" => Spin → Spin → Dist
+local notation "GF" => Spin → Spin → X → ℂ
+
+def truncationDensity (M : ℝ → ℝ) (η χ : X → ℂ) (V : Pair×ℝ → Mat) (N : ℕ) (i j : Spin) (x : X) : ℂ :=
+  firstNorm * lowerDensity M η (fun a b=>differenceDensity (fun t=> -M t) V χ a b N) i j x
+
+theorem first_truncation_Ck (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion (fun t=> -M t) U V R)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) (k N : ℕ) (hk : k+1≤N) :
+    ContDiff ℝ k (truncationDensity M η χ V N i j) := by
+  have hd : ∀ a b,ContDiff ℝ (↑(k+1):WithTop ENat) (differenceDensity (fun t=> -M t) V χ a b N) :=
+    fun a b=>difference_Ck _ hM.neg V R hV hR U h χ hχ hs a b (k+1) N hk
+  exact contDiff_const.mul (lower_density_Ck M hM η hη _ k hd i j)
+
+theorem first_truncation_compact (M : ℝ → ℝ) (η χ : X → ℂ) (V : Pair×ℝ → Mat) (cχ : HasCompactSupport χ) (N : ℕ) (i j : Spin) :
+    HasCompactSupport (truncationDensity M η χ V N i j) :=
+  (lower_density_compact M η _ (fun a b=>difference_compact _ V χ cχ a b N) i j).mul_left
+
+theorem first_truncation_represents (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion (fun t=> -M t) U V R)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) (N : ℕ) (hN : 1≤N) :
+    Represents (firstCandidate M η χ V i j-finiteCandidate M η χ N i j) (truncationDensity M η χ V N i j) := by
+  unfold firstCandidate finiteCandidate
+  rw [← smul_sub,← lower_sub]
+  apply represents_const_smul
+  apply lower_represents M hM η hη cη
+  · intro a b
+    exact difference_represents _ hM.neg V hV χ hχ cχ a b N
+  · intro a b
+    exact difference_Ck _ hM.neg V R hV hR U h χ hχ hs a b 1 N hN
+  · intro a b
+    exact difference_compact _ V χ cχ a b N
+
+-- One common open region is indispensable. The finite approximants need
+-- not converge as distributions; finite differentiability and uniqueness suffice.
+theorem finite_comparison_closure (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion (fun t=> -M t) U V R)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (hs : tsupport χ ⊆ pairBase ⁻¹' U) (O : Set X) (ho : IsOpen O) (W : Dist) (i j : Spin)
+    (hfin : ∀ k : ℕ, ∃ g : X → ℂ,ContDiff ℝ k g ∧ HasCompactSupport g ∧ LocalRep O (W-finiteCandidate M η χ (k+1) i j) g) :
+    ∃ g : X → ℂ,Continuous g ∧ ContDiffOn ℝ InfOrder g O ∧ LocalRep O (W-firstCandidate M η χ V i j) g := by
+  apply all_orders_single_density O ho
+  intro k
+  obtain ⟨g,hg,cg,hgR⟩:=hfin k
+  let d := truncationDensity M η χ V (k+1) i j
+  have hd : ContDiff ℝ k d := first_truncation_Ck M hM V R hV hR U h η χ hη hχ hs i j k (k+1) le_rfl
+  have cd : HasCompactSupport d := first_truncation_compact M η χ V cχ (k+1) i j
+  have hr : Represents (firstCandidate M η χ V i j-finiteCandidate M η χ (k+1) i j) d :=
+    first_truncation_represents M hM V R hV hR U h η χ hη hχ cη cχ hs i j (k+1) (by omega)
+  refine ⟨fun x=>g x-d x,hg.sub hd,?_⟩
+  have he : W-firstCandidate M η χ V i j=(W-finiteCandidate M η χ (k+1) i j)-(firstCandidate M η χ V i j-finiteCandidate M η χ (k+1) i j) := by abel
+  rw [he]
+  exact local_rep_sub O _ _ _ _ hgR (local_rep_of_global O _ _ hr) (compact_test_integrable _ hg.continuous cg) (compact_test_integrable _ hd.continuous cd)
+
+def firstSchemeDensity (M : ℝ → ℝ) (η χ : X → ℂ) (V W : Pair×ℝ → Mat) (i j : Spin) (x : X) : ℂ :=
+  firstNorm*lowerDensity M η (fun a b=>schemeDensity V W χ a b) i j x
+
+theorem first_scheme_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hW : FHTN17A.SmoothFn W) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q))
+    (U : Set Pair) (h : UniformExpansion (fun t=> -M t) U V R) (h' : UniformExpansion (fun t=> -M t) U W S)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) : Smo (firstSchemeDensity M η χ V W i j) :=
+  contDiff_const.mul (lower_density_smooth M hM η hη _ (fun a b=>scheme_density_smooth _ hM.neg V W R S hV hW hR hS U h h' χ hχ hs a b) i j)
+
+theorem first_scheme_compact (M : ℝ → ℝ) (η χ : X → ℂ) (V W : Pair×ℝ → Mat) (cχ : HasCompactSupport χ) (i j : Spin) :
+    HasCompactSupport (firstSchemeDensity M η χ V W i j) :=
+  (lower_density_compact M η _ (fun a b=>scheme_density_compact V W χ cχ a b) i j).mul_left
+
+theorem first_scheme_represents (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hW : FHTN17A.SmoothFn W) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q))
+    (U : Set Pair) (h : UniformExpansion (fun t=> -M t) U V R) (h' : UniformExpansion (fun t=> -M t) U W S)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) :
+    Represents (firstCandidate M η χ V i j-firstCandidate M η χ W i j) (firstSchemeDensity M η χ V W i j) := by
+  unfold firstCandidate
+  rw [← smul_sub,← lower_sub]
+  apply represents_const_smul
+  apply lower_represents M hM η hη cη
+  · intro a b
+    exact scheme_represents _ hM.neg V W R S hV hW hR hS U h h' χ hχ cχ hs a b
+  · intro a b
+    exact contDiff_infty.mp (scheme_density_smooth _ hM.neg V W R S hV hW hR hS U h h' χ hχ hs a b) 1
+  · intro a b
+    exact scheme_density_compact V W χ cχ a b
+
+theorem first_scheme_wavefront (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hW : FHTN17A.SmoothFn W) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q))
+    (U : Set Pair) (h : UniformExpansion (fun t=> -M t) U V R) (h' : UniformExpansion (fun t=> -M t) U W S)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) : ax47Wavefront (firstCandidate M η χ V i j)=ax47Wavefront (firstCandidate M η χ W i j) :=
+  smooth_rep_wavefront_transfer _ _ _ (first_scheme_smooth M hM V W R S hV hW hR hS U h h' η χ hη hχ hs i j)
+    (first_scheme_represents M hM V W R S hV hW hR hS U h h' η χ hη hχ cη cχ hs i j)
+
+def firstScaled (M : ℝ → ℝ) (η χ : X → ℂ) (V : Pair×ℝ → Mat) (s : ℝ) (i j : Spin) : Dist :=
+  firstNorm • lowerFactor M η (fun a b=>scaledAmplitudeH V χ a b s) i j
+
+def firstScaleDensity (M : ℝ → ℝ) (η χ : X → ℂ) (V : Pair×ℝ → Mat) (s t : ℝ) (i j : Spin) (x : X) : ℂ :=
+  firstNorm*lowerDensity M η (fun a b=>scaleDensity V χ a b s t) i j x
+
+theorem first_scaled_one (M : ℝ → ℝ) (η χ : X → ℂ) (V : Pair×ℝ → Mat) (i j : Spin) : firstScaled M η χ V 1 i j=firstCandidate M η χ V i j := by
+  simp only [firstScaled,firstCandidate,scaled_amplitude_one]
+
+theorem first_scale_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (s t : ℝ) (i j : Spin) : Smo (firstScaleDensity M η χ V s t i j) :=
+  contDiff_const.mul (lower_density_smooth M hM η hη _ (fun a b=>scale_density_smooth V hV χ hχ a b s t) i j)
+
+theorem first_scale_compact (M : ℝ → ℝ) (η χ : X → ℂ) (cχ : HasCompactSupport χ) (V : Pair×ℝ → Mat) (s t : ℝ) (i j : Spin) : HasCompactSupport (firstScaleDensity M η χ V s t i j) :=
+  (lower_density_compact M η _ (fun a b=>scale_density_compact V χ cχ a b s t) i j).mul_left
+
+theorem first_scale_represents (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (s t : ℝ) (i j : Spin) : Represents (firstScaled M η χ V s i j-firstScaled M η χ V t i j) (firstScaleDensity M η χ V s t i j) := by
+  unfold firstScaled
+  rw [← smul_sub,← lower_sub]
+  apply represents_const_smul
+  apply lower_represents M hM η hη cη
+  · intro a b
+    exact scaled_amplitude_represents V hV χ hχ cχ a b s t
+  · intro a b
+    exact contDiff_infty.mp (scale_density_smooth V hV χ hχ a b s t) 1
+  · intro a b
+    exact scale_density_compact V χ cχ a b s t
+
+theorem first_scale_wavefront (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (s t : ℝ) (i j : Spin) : ax47Wavefront (firstScaled M η χ V s i j)=ax47Wavefront (firstScaled M η χ V t i j) :=
+  smooth_rep_wavefront_transfer _ _ _ (first_scale_smooth M hM η χ hη hχ V hV s t i j) (first_scale_represents M hM η χ hη hχ cη cχ V hV s t i j)
+end FHTN36E
+
+/-! N36F. The actual reference comparison is the only state-dependent
+ input of this transfer theorem. No wavefront equality is mistaken for
+ equality of singularity coefficients. Local point splitting is unique
+ once the comparison input is supplied. -/
+namespace FHTN36F
+open Filter Topology Set MeasureTheory FHTLCompletion FHTN30A FHTN31H FHTN32A FHTN33C FHTN34A FHTN34C FHTN34F FHTN35B FHTN35C FHTN35F FHTN35G FHTN36D FHTN36E
+open FHTN26A FHTN26B
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+def cutRelative (ζ : X → ℂ) (i j : Spin) (x : X) : ℂ := ζ x*FHTN36C.differenceKernel G i j x
+
+theorem cut_relative_smooth (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (ζ : X → ℂ) (hζ : Smo ζ) (i j : Spin) : Smo (cutRelative G ζ i j) :=
+  hζ.mul (FHTN36C.difference_kernel_smooth G hM hT hp i j)
+
+theorem cut_relative_compact (ζ : X → ℂ) (cζ : HasCompactSupport ζ) (i j : Spin) : HasCompactSupport (cutRelative G ζ i j) := cζ.mul_right
+
+theorem cut_relative_represents (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (ζ : X → ℂ) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (i j : Spin) :
+    Represents (mulDist ζ (FHTN36C.positive G i j-FHTN36C.reference G i j)) (cutRelative G ζ i j) :=
+  represents_multiplier _ _ _ (FHTN36C.positive_difference_represents G hM hT hp i j) (FHTN32E.compact_growth ζ hζ cζ)
+
+theorem cut_relative_jet (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (ζ : X → ℂ) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (i j : Spin) (w : List X) :
+    Represents (logDistJet w (mulDist ζ (FHTN36C.positive G i j-FHTN36C.reference G i j))) (jet w (cutRelative G ζ i j)) :=
+  (smooth_density_jet_represents _ _ (cut_relative_smooth G hM hT hp ζ hζ i j) (cut_relative_compact G ζ cζ i j) (cut_relative_represents G hM hT hp ζ hζ cζ i j) w).2.2
+
+-- Conditional only on the reference comparison, not on any estimate for
+-- the actual selected Floquet state: its correction is the existing exact
+-- smooth relative kernel, transported by the geometry chart.
+-- All spin entries, without restricting to a trace or a chosen component.
+theorem cut_absolute_transfer_entry (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (O : Set X) (ho : IsOpen O) (W : Dist) (i j : Spin) (g ζ : X → ℂ) (hW : LocalRep O (FHTN36C.reference G i j-W) g)
+    (hg : ContDiffOn ℝ InfOrder g O) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hs : tsupport ζ ⊆ O) :
+    Represents (mulDist ζ (FHTN36C.positive G i j-W)) (fun x=>cutRelative G ζ i j x+ζ x*g x) := by
+  have he : FHTN36C.positive G i j-W=(FHTN36C.positive G i j-FHTN36C.reference G i j)+(FHTN36C.reference G i j-W) := by abel
+  rw [he,mul_dist_linear_add]
+  exact represents_add _ _ _ _ (cut_relative_represents G hM hT hp ζ hζ cζ i j)
+    (local_rep_cutoff O _ g ζ hW (FHTN32E.compact_growth ζ hζ cζ) hs)
+    (cut_relative_smooth G hM hT hp ζ hζ i j).continuous (local_density_cutoff_smooth g ζ O ho hg hζ hs).continuous
+    (cut_relative_compact G ζ cζ i j) cζ.mul_right
+
+theorem cut_absolute_reverse (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (O : Set X) (ho : IsOpen O) (W : Dist) (i j : Spin) (g ζ : X → ℂ) (hW : LocalRep O (FHTN36C.positive G i j-W) g)
+    (hg : ContDiffOn ℝ InfOrder g O) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hs : tsupport ζ ⊆ O) :
+    Represents (mulDist ζ (FHTN36C.reference G i j-W)) (fun x=>ζ x*g x-cutRelative G ζ i j x) := by
+  have he : FHTN36C.reference G i j-W=(FHTN36C.positive G i j-W)-(FHTN36C.positive G i j-FHTN36C.reference G i j) := by abel
+  rw [he,mul_dist_linear_sub]
+  exact represents_sub _ _ _ _ (local_rep_cutoff O _ g ζ hW (FHTN32E.compact_growth ζ hζ cζ) hs)
+    (cut_relative_represents G hM hT hp ζ hζ cζ i j)
+    (local_density_cutoff_smooth g ζ O ho hg hζ hs).continuous (cut_relative_smooth G hM hT hp ζ hζ i j).continuous
+    cζ.mul_right (cut_relative_compact G ζ cζ i j)
+
+theorem cut_absolute_smooth (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (O : Set X) (ho : IsOpen O) (i j : Spin) (g ζ : X → ℂ) (hg : ContDiffOn ℝ InfOrder g O) (hζ : Smo ζ) (hs : tsupport ζ ⊆ O) :
+    Smo (fun x=>cutRelative G ζ i j x+ζ x*g x) :=
+  (cut_relative_smooth G hM hT hp ζ hζ i j).add (local_density_cutoff_smooth g ζ O ho hg hζ hs)
+
+theorem cut_absolute_compact (i j : Spin) (g ζ : X → ℂ) (cζ : HasCompactSupport ζ) : HasCompactSupport (fun x=>cutRelative G ζ i j x+ζ x*g x) :=
+  (cut_relative_compact G ζ cζ i j).add cζ.mul_right
+
+theorem cut_absolute_empty_wavefront (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (O : Set X) (ho : IsOpen O) (W : Dist) (i j : Spin) (g ζ : X → ℂ) (hW : LocalRep O (FHTN36C.reference G i j-W) g)
+    (hg : ContDiffOn ℝ InfOrder g O) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hs : tsupport ζ ⊆ O) :
+    ax47Wavefront (mulDist ζ (FHTN36C.positive G i j-W))=∅ :=
+  smooth_rep_empty_wavefront _ _ (cut_absolute_smooth G hM hT hp O ho i j g ζ hg hζ hs)
+    (cut_absolute_transfer_entry G hM hT hp O ho W i j g ζ hW hg hζ cζ hs)
+
+theorem cut_absolute_jet (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (O : Set X) (ho : IsOpen O) (W : Dist) (i j : Spin) (g ζ : X → ℂ) (hW : LocalRep O (FHTN36C.reference G i j-W) g)
+    (hg : ContDiffOn ℝ InfOrder g O) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hs : tsupport ζ ⊆ O) (w : List X) :
+    Represents (logDistJet w (mulDist ζ (FHTN36C.positive G i j-W))) (jet w (fun x=>cutRelative G ζ i j x+ζ x*g x)) :=
+  (smooth_density_jet_represents _ _ (cut_absolute_smooth G hM hT hp O ho i j g ζ hg hζ hs) (cut_absolute_compact G i j g ζ cζ)
+    (cut_absolute_transfer_entry G hM hT hp O ho W i j g ζ hW hg hζ cζ hs) w).2.2
+
+-- The concrete reference finite-order obligation is displayed explicitly.
+-- The result is a smooth distributional representative for the actual
+-- Floquet subtraction, after arbitrary compact localization inside O.
+theorem reference_finite_comparison_to_floquet (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q))
+    (U : Set Pair) (h : UniformExpansion (fun t=> -M t) U V R) (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ)
+    (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U)
+    (O : Set X) (ho : IsOpen O) (i j : Spin)
+    (hfin : ∀ k : ℕ, ∃ g : X → ℂ,ContDiff ℝ k g ∧ HasCompactSupport g ∧ LocalRep O (FHTN36C.reference G i j-finiteCandidate M η χ (k+1) i j) g)
+    (ζ : X → ℂ) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hz : tsupport ζ ⊆ O) :
+    ∃ g : X → ℂ,Smo g ∧ HasCompactSupport g ∧ Represents (mulDist ζ (FHTN36C.positive G i j-firstCandidate M η χ V i j)) g := by
+  obtain ⟨g,_,hg,hr⟩:=finite_comparison_closure M hM V R hV hR U h η χ hη hχ cη cχ hs O ho (FHTN36C.reference G i j) i j hfin
+  exact ⟨fun x=>cutRelative G ζ i j x+ζ x*g x,cut_absolute_smooth G hM hT hp O ho i j g ζ hg hζ hz,
+    cut_absolute_compact G i j g ζ cζ,cut_absolute_transfer_entry G hM hT hp O ho _ i j g ζ hr hg hζ cζ hz⟩
+
+-- A point-split observable is a finite combination of directional jets.
+-- All such values are determined by the distribution, not the choice of
+-- continuous representative. This does not fix the physical stress tensor.
+def splitObservable (s : Finset (List X)) (c : List X → ℂ) (g : X → ℂ) (x : X) : ℂ := ∑ w∈s,c w*jet w g x
+
+theorem split_observable_unique (O : Set X) (ho : IsOpen O) (W : Dist) (g h : X → ℂ) (hg : Continuous g) (hh : Continuous h)
+    (hW : LocalRep O W g) (hZ : LocalRep O W h) (s : Finset (List X)) (c : List X → ℂ) (x : X) (hx : x∈O) :
+    splitObservable s c g x=splitObservable s c h x := by
+  classical
+  unfold splitObservable
+  apply Finset.sum_congr rfl
+  intro w _
+  rw [jet_germ_value w g h x (local_rep_unique_germ O ho W g h hg hh hW hZ x hx)]
+
+theorem split_observable_smooth (s : Finset (List X)) (c : List X → ℂ) (g : X → ℂ) (hg : Smo g) : Smo (splitObservable s c g) := by
+  classical
+  unfold splitObservable
+  apply ContDiff.sum
+  intro w _
+  apply contDiff_const.mul
+  apply contDiff_infty.mpr
+  intro k
+  exact jet_Ck w g k (contDiff_infty.mp hg (k+w.length))
+
+theorem split_observable_compact (s : Finset (List X)) (c : List X → ℂ) (g : X → ℂ) (hc : HasCompactSupport g) : HasCompactSupport (splitObservable s c g) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    simp only [splitObservable,Finset.sum_empty]
+    change HasCompactSupport (0:X→ℂ)
+    simp [HasCompactSupport,tsupport]
+  | @insert w s hw ih =>
+    simp only [splitObservable,Finset.sum_insert hw] at ih ⊢
+    exact (jet_compact w g hc).mul_left.add ih
+
+theorem split_observable_limit (s : Finset (List X)) (c : List X → ℂ) (g : X → ℂ) (hg : Smo g) (x : X) :
+    Tendsto (splitObservable s c g) (𝓝 x) (𝓝 (splitObservable s c g x)) :=
+  (split_observable_smooth s c g hg).continuous.continuousAt
+
+end FHTN36F
+
+/-! N36G. Exact massless shell normalization in the Fourier-scaled chart,
+ separated from the unscaled geometric comparison. -/
+namespace FHTN36G
+open FHTN30A FHTN30B FHTN30C FHTN36A MeasureTheory Filter
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+
+theorem shell_numerator_scalar (k : avSpatial) (hk : k≠0) :
+    ((2*Real.pi:ℂ)*(avShellWeight 0 k:ℂ))*(2*(‖k‖:ℂ))=1 := by
+  have h := shell_weight_inverse k hk
+  calc
+    _ = ((8*(Real.pi:ℂ)*(‖k‖:ℂ))*(avShellWeight 0 k:ℂ))/2 := by ring
+    _ = 1 := by rw [h]; norm_num
+
+theorem shell_seed_matrix (k : avSpatial) (hk : k≠0) :
+    ((2*Real.pi:ℂ)*(avShellWeight 0 k:ℂ)) • spectralPlus k 0 ‖k‖=FHTN12B.seedProjection k := by
+  rw [← seed_normalized_numerator,smul_smul,shell_numerator_scalar k hk,one_smul]
+
+theorem shell_complement_matrix (k : avSpatial) (hk : k≠0) :
+    ((2*Real.pi:ℂ)*(avShellWeight 0 k:ℂ)) • spectralMinus k 0 ‖k‖=(1:Mat)-FHTN12B.seedProjection k := by
+  rw [← seed_complement_numerator,smul_smul,shell_numerator_scalar k hk,one_smul]
+
+theorem shell_seed_matrix_ae : ∀ᵐ k : avSpatial ∂volume,
+    ((2*Real.pi:ℂ)*(avShellWeight 0 k:ℂ)) • spectralPlus k 0 ‖k‖=FHTN12B.seedProjection k := by
+  have h : ∀ᵐ k : avSpatial ∂volume,k≠0 := by rw [ae_iff]; simp
+  filter_upwards [h] with k hk
+  exact shell_seed_matrix k hk
+
+theorem shell_free_matrix (e : ℝ) (x : avPairSpace) (k : avSpatial) (hk : k≠0) :
+    (Real.exp (-e*‖k‖):ℂ) • FHTN7Dirac.plainMode FHTN12C.freeDensity (physicalPair x) k=
+      ((2*Real.pi:ℂ)*regulatedIntegrand e x k) • spectralPlus k 0 ‖k‖ := by
+  rw [physical_free_mode,regulatedIntegrand,dampedWeight]
+  rw [← shell_seed_matrix k hk,smul_smul,smul_smul]
+  congr 1
+  ring
+
+theorem shell_free_matrix_ae (e : ℝ) (x : avPairSpace) : ∀ᵐ k : avSpatial ∂volume,
+    (Real.exp (-e*‖k‖):ℂ) • FHTN7Dirac.plainMode FHTN12C.freeDensity (physicalPair x) k=
+      ((2*Real.pi:ℂ)*regulatedIntegrand e x k) • spectralPlus k 0 ‖k‖ := by
+  have h : ∀ᵐ k : avSpatial ∂volume,k≠0 := by rw [ae_iff]; simp
+  filter_upwards [h] with k hk
+  exact shell_free_matrix e x k hk
+end FHTN36G
+
+/-! N36H. Local cutoff independence of the first-order construction and
+ explicit existence of the opposite-mass amplitude from the N35 theorem. -/
+namespace FHTN36H
+open Filter Topology Set MeasureTheory FHTN30A FHTN32A FHTN33C FHTN33I FHTN34E FHTN35B FHTN35C FHTN35D FHTN35E FHTN36D
+open FHTN26A FHTN26B
+open scoped Topology SchwartzMap Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+local notation "MF" => Spin → Spin → Dist
+
+theorem mass_term_cutoff_local (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η θ : X → ℂ) (hη : Smo η) (hθ : Smo θ)
+    (cη : HasCompactSupport η) (cθ : HasCompactSupport θ) (O : Set X) (hp : Plateau η O) (hq : Plateau θ O)
+    (H : MF) (i j : Spin) : LocalEq O (massTerm M η H i j) (massTerm M θ H i j) := by
+  apply local_eq_finset_sum
+  intro a _
+  apply multiplier_local_congr O _ _ (mass_entry_growth M hM η hη cη i a) (mass_entry_growth M hM θ hθ cθ i a)
+  intro x hx
+  simp only [massEntry,cutEntry,hp x hx,hq x hx]
+
+theorem lower_cutoff_local (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η θ : X → ℂ) (hη : Smo η) (hθ : Smo θ)
+    (cη : HasCompactSupport η) (cθ : HasCompactSupport θ) (O : Set X) (hp : Plateau η O) (hq : Plateau θ O)
+    (H : MF) (i j : Spin) : LocalEq O (lowerFactor M η H i j) (lowerFactor M θ H i j) := by
+  unfold lowerFactor
+  exact local_eq_sub O _ _ _ _ (local_eq_refl O _) (mass_term_cutoff_local M hM η θ hη hθ cη cθ O hp hq H i j)
+
+theorem first_candidate_cutoff_local (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V)
+    (η θ χ ψ : X → ℂ) (hη : Smo η) (hθ : Smo θ) (hχ : Smo χ) (hψ : Smo ψ)
+    (cη : HasCompactSupport η) (cθ : HasCompactSupport θ) (cχ : HasCompactSupport χ) (cψ : HasCompactSupport ψ)
+    (O : Set X) (hp : Plateau η O) (hq : Plateau θ O) (hc : Plateau χ O) (hd : Plateau ψ O) (i j : Spin) :
+    LocalEq O (firstCandidate M η χ V i j) (firstCandidate M θ ψ V i j) := by
+  unfold firstCandidate
+  apply local_eq_smul
+  apply local_eq_trans O _ (lowerFactor M η (fun a b=>asymptoticH V ψ a b) i j) _
+  · exact lower_local M hM η hη cη O _ _ (fun a b=>asymptotic_cutoff_independent V hV χ ψ hχ hψ cχ cψ O hc hd a b) i j
+  · exact lower_cutoff_local M hM η θ hη hθ cη cθ O hp hq _ i j
+
+theorem opposite_mass_smooth_parametrix (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (x : X) :
+    ∃ U : Set Pair, IsOpen U ∧ pairBase x∈U ∧ ∃ V : Pair×ℝ → Mat, ∃ R : ℕ → Pair×ℝ → Mat,
+      FHTN17A.SmoothFn V ∧ (∀ q,FHTN17A.SmoothFn (R q)) ∧ UniformExpansion (fun t=> -M t) U V R ∧
+      ∃ r : ℝ, 0<r ∧ ∃ χ η : X → ℂ, Smo χ ∧ HasCompactSupport χ ∧ Plateau χ (Metric.ball x (r/2)) ∧
+        Smo η ∧ HasCompactSupport η ∧ FHTN33H.CutCompatible η χ ∧ tsupport χ ⊆ pairBase ⁻¹' U ∧
+        ∀ i j : Spin, ∃ g : X → ℂ, Continuous g ∧ ContDiffOn ℝ InfOrder g (Metric.ball x (r/2)) ∧
+          LocalRep (Metric.ball x (r/2)) (fullResidual (fun t=> -M t) V η χ i j) g :=
+  exists_common_smooth_parametrix (fun t=> -M t) hM.neg x
+end FHTN36H
+
+/-! N36I. Both time equations for the transported complementary modes.
+ These use the actual evolution, with no independent negative-frequency
+ propagator or new evolution hypothesis. -/
+namespace FHTN36I
+open FHTN2Dynamics FHTN3PhysicalKernel FHTN3JointMomentum FHTN36B FHTLCompletion
+open scoped Matrix.Norms.L2Operator
+set_option maxHeartbeats 20000000
+local notation "K" => FHTN2Dynamics.V
+local notation "Mat" => FHTN7.Matrix4
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+theorem total_left (t s : ℝ) (k : K) : HasDerivAt (fun u=>totalDensity G ((u,s),k))
+    (FHTN4WeakTime.gen G t k*totalDensity G ((t,s),k)) t :=
+  FHTNMomentum.fullU_ode G (FHTNSpacetime.pc 0 k) (FHTNSpacetime.pc 1 k) (FHTNSpacetime.pc 2 k) t s
+
+theorem total_right (t s : ℝ) (k : K) : HasDerivAt (fun u=>totalDensity G ((t,u),k))
+    (totalDensity G ((t,s),k)*star (FHTN4WeakTime.gen G s k)) s := by
+  have h := (total_left G s t k).star
+  convert h using 1
+  · funext u
+    exact (total_density_adjoint G u t k).symm
+  · rw [star_mul,total_density_adjoint]
+
+theorem negative_left (t s : ℝ) (k : K) : HasDerivAt (fun u=>negativeDensity G ((u,s),k))
+    (FHTN4WeakTime.gen G t k*negativeDensity G ((t,s),k)) t := by
+  change HasDerivAt (fun u=>totalDensity G ((u,s),k)-selected G u s k)
+    (FHTN4WeakTime.gen G t k*(totalDensity G ((t,s),k)-selected G t s k)) t
+  rw [mul_sub]
+  exact (total_left G t s k).sub (chosen_left_ode G t s k)
+
+theorem negative_right (t s : ℝ) (k : K) : HasDerivAt (fun u=>negativeDensity G ((t,u),k))
+    (negativeDensity G ((t,s),k)*star (FHTN4WeakTime.gen G s k)) s := by
+  change HasDerivAt (fun u=>totalDensity G ((t,u),k)-selected G t u k)
+    ((totalDensity G ((t,s),k)-selected G t s k)*star (FHTN4WeakTime.gen G s k)) s
+  rw [sub_mul]
+  exact (total_right G t s k).sub (chosen_right_ode G t s k)
+
+theorem reference_negative_left (t s : ℝ) (k : K) : HasDerivAt (fun u=>referenceNegativeDensity G ((u,s),k))
+    (FHTN4WeakTime.gen G t k*referenceNegativeDensity G ((t,s),k)) t := by
+  change HasDerivAt (fun u=>totalDensity G ((u,s),k)-reference G u s k)
+    (FHTN4WeakTime.gen G t k*(totalDensity G ((t,s),k)-reference G t s k)) t
+  rw [mul_sub]
+  exact (total_left G t s k).sub (FHTN4WeakTime.reference_left G t s k)
+
+theorem reference_negative_right (t s : ℝ) (k : K) : HasDerivAt (fun u=>referenceNegativeDensity G ((t,u),k))
+    (referenceNegativeDensity G ((t,s),k)*star (FHTN4WeakTime.gen G s k)) s := by
+  change HasDerivAt (fun u=>totalDensity G ((t,u),k)-reference G t u k)
+    ((totalDensity G ((t,s),k)-reference G t s k)*star (FHTN4WeakTime.gen G s k)) s
+  rw [sub_mul]
+  exact (total_right G t s k).sub (FHTN4WeakTime.reference_right G t s k)
+
+theorem negative_left_difference (t s : ℝ) (k : K) : HasDerivAt
+    (fun u=>negativeDensity G ((u,s),k)-referenceNegativeDensity G ((u,s),k))
+    (FHTN4WeakTime.gen G t k*(negativeDensity G ((t,s),k)-referenceNegativeDensity G ((t,s),k))) t := by
+  rw [mul_sub]
+  exact (negative_left G t s k).sub (reference_negative_left G t s k)
+
+theorem negative_right_difference (t s : ℝ) (k : K) : HasDerivAt
+    (fun u=>negativeDensity G ((t,u),k)-referenceNegativeDensity G ((t,u),k))
+    ((negativeDensity G ((t,s),k)-referenceNegativeDensity G ((t,s),k))*star (FHTN4WeakTime.gen G s k)) s := by
+  rw [sub_mul]
+  exact (negative_right G t s k).sub (reference_negative_right G t s k)
+end FHTN36I
+
+
+#print axioms FHTN36A.spectral_factor
+#print axioms FHTN36A.spectral_factor_reverse
+#print axioms FHTN36A.spectral_plus_shell
+#print axioms FHTN36A.spectral_minus_shell
+#print axioms FHTN36A.spectral_sum
+#print axioms FHTN36A.spectral_difference
+#print axioms FHTN36A.spectral_plus_adjoint
+#print axioms FHTN36A.spectral_minus_adjoint
+#print axioms FHTN36A.spectral_plus_square
+#print axioms FHTN36A.spectral_minus_square
+#print axioms FHTN36A.vacuum_half_pauli
+#print axioms FHTN36A.seed_half_direction
+#print axioms FHTN36A.radial_alpha
+#print axioms FHTN36A.seed_normalized_numerator
+#print axioms FHTN36A.seed_normalized_numerator_entry
+#print axioms FHTN36A.seed_numerator_shell
+#print axioms FHTN36A.seed_complement_numerator
+#print axioms FHTN36A.mass_rate_flip
+#print axioms FHTN36A.squared_potential_flip
+#print axioms FHTN36A.reversed_second_order_coefficient
+#print axioms FHTN36A.factor_derivative_plus
+#print axioms FHTN36A.factor_derivative_minus
+#print axioms FHTN36A.physical_factor_mode
+#print axioms FHTN36A.reversed_factor_mode
+#print axioms FHTN36A.physical_factor_mode_solution
+#print axioms FHTN36B.total_density_factor
+#print axioms FHTN36B.negative_density_factor
+#print axioms FHTN36B.reference_negative_density_factor
+#print axioms FHTN36B.total_density_bound
+#print axioms FHTN36B.negative_density_bound_two
+#print axioms FHTN36B.reference_negative_density_bound_two
+#print axioms FHTN36B.complementary_projection
+#print axioms FHTN36B.complementary_adjoint
+#print axioms FHTN36B.complementary_contraction
+#print axioms FHTN36B.negative_density_bound
+#print axioms FHTN36B.reference_negative_density_bound
+#print axioms FHTN36B.total_density_measurable
+#print axioms FHTN36B.negative_density_measurable
+#print axioms FHTN36B.reference_negative_density_measurable
+#print axioms FHTN36B.chosen_car_density
+#print axioms FHTN36B.reference_car_density
+#print axioms FHTN36B.relative_negative_density
+#print axioms FHTN36B.total_density_equal_time
+#print axioms FHTN36B.negative_density_equal_time
+#print axioms FHTN36B.reference_negative_equal_time
+#print axioms FHTN36B.total_density_periodic
+#print axioms FHTN36B.negative_density_periodic
+#print axioms FHTN36B.total_density_adjoint
+#print axioms FHTN36B.negative_density_adjoint
+#print axioms FHTN36B.position_bound_independent
+#print axioms FHTN36B.negative_position_identity
+#print axioms FHTN36B.reference_negative_position_identity
+#print axioms FHTN36B.chosen_car_position
+#print axioms FHTN36B.reference_car_position
+#print axioms FHTN36B.relative_negative_position
+#print axioms FHTN36B.chosen_car_test
+#print axioms FHTN36B.reference_car_test
+#print axioms FHTN36B.relative_negative_test
+#print axioms FHTN36C.event_pack
+#print axioms FHTN36C.pack_event
+#print axioms FHTN36C.pair_pack
+#print axioms FHTN36C.pack_pair
+#print axioms FHTN36C.geometry_chart_apply
+#print axioms FHTN36C.geometry_chart_inverse
+#print axioms FHTN36C.geometry_chart_sigma
+#print axioms FHTN36C.geometry_measure_eq
+#print axioms FHTN36C.geometry_integral
+#print axioms FHTN36C.pull_test_eval
+#print axioms FHTN36C.entry_eval
+#print axioms FHTN36C.entry_add
+#print axioms FHTN36C.entry_sub
+#print axioms FHTN36C.entry_neg
+#print axioms FHTN36C.difference_kernel_smooth
+#print axioms FHTN36C.positive_difference_represents
+#print axioms FHTN36C.positive_car
+#print axioms FHTN36C.reference_car
+#print axioms FHTN36C.negative_difference
+#print axioms FHTN36C.negative_difference_represents
+#print axioms FHTN36C.positive_reference_wavefront
+#print axioms FHTN36C.negative_reference_wavefront
+#print axioms FHTN36D.mass_matrix_smooth
+#print axioms FHTN36D.mass_entry_smooth
+#print axioms FHTN36D.mass_entry_compact
+#print axioms FHTN36D.mass_entry_growth
+#print axioms FHTN36D.first_norm_nonzero
+#print axioms FHTN36D.first_norm_pole
+#print axioms FHTN36D.first_norm_scalar_vacuum
+#print axioms FHTN36D.spatial_add
+#print axioms FHTN36D.spatial_sub
+#print axioms FHTN36D.spatial_smul
+#print axioms FHTN36D.mass_term_add
+#print axioms FHTN36D.mass_term_sub
+#print axioms FHTN36D.mass_term_smul
+#print axioms FHTN36D.lower_add
+#print axioms FHTN36D.lower_sub
+#print axioms FHTN36D.lower_smul
+#print axioms FHTN36D.upper_add
+#print axioms FHTN36D.upper_sub
+#print axioms FHTN36D.upper_smul
+#print axioms FHTN36D.factor_sum
+#print axioms FHTN36D.spatial_local
+#print axioms FHTN36D.mass_term_local
+#print axioms FHTN36D.lower_local
+#print axioms FHTN36D.represents_const_smul
+#print axioms FHTN36D.spatial_density_Ck
+#print axioms FHTN36D.mass_density_Ck
+#print axioms FHTN36D.sum_compact
+#print axioms FHTN36D.spatial_density_compact
+#print axioms FHTN36D.mass_density_compact
+#print axioms FHTN36D.lower_density_Ck
+#print axioms FHTN36D.lower_density_compact
+#print axioms FHTN36D.spatial_represents
+#print axioms FHTN36D.mass_term_represents
+#print axioms FHTN36D.lower_represents
+#print axioms FHTN36D.lower_density_smooth
+#print axioms FHTN36E.first_truncation_Ck
+#print axioms FHTN36E.first_truncation_compact
+#print axioms FHTN36E.first_truncation_represents
+#print axioms FHTN36E.finite_comparison_closure
+#print axioms FHTN36E.first_scheme_smooth
+#print axioms FHTN36E.first_scheme_compact
+#print axioms FHTN36E.first_scheme_represents
+#print axioms FHTN36E.first_scheme_wavefront
+#print axioms FHTN36E.first_scaled_one
+#print axioms FHTN36E.first_scale_smooth
+#print axioms FHTN36E.first_scale_compact
+#print axioms FHTN36E.first_scale_represents
+#print axioms FHTN36E.first_scale_wavefront
+#print axioms FHTN36F.cut_relative_smooth
+#print axioms FHTN36F.cut_relative_compact
+#print axioms FHTN36F.cut_relative_represents
+#print axioms FHTN36F.cut_relative_jet
+#print axioms FHTN36F.cut_absolute_transfer_entry
+#print axioms FHTN36F.cut_absolute_reverse
+#print axioms FHTN36F.cut_absolute_smooth
+#print axioms FHTN36F.cut_absolute_compact
+#print axioms FHTN36F.cut_absolute_empty_wavefront
+#print axioms FHTN36F.cut_absolute_jet
+#print axioms FHTN36F.reference_finite_comparison_to_floquet
+#print axioms FHTN36F.split_observable_unique
+#print axioms FHTN36F.split_observable_smooth
+#print axioms FHTN36F.split_observable_compact
+#print axioms FHTN36F.split_observable_limit
+#print axioms FHTN36G.shell_numerator_scalar
+#print axioms FHTN36G.shell_seed_matrix
+#print axioms FHTN36G.shell_complement_matrix
+#print axioms FHTN36G.shell_seed_matrix_ae
+#print axioms FHTN36G.shell_free_matrix
+#print axioms FHTN36G.shell_free_matrix_ae
+#print axioms FHTN36H.mass_term_cutoff_local
+#print axioms FHTN36H.lower_cutoff_local
+#print axioms FHTN36H.first_candidate_cutoff_local
+#print axioms FHTN36H.opposite_mass_smooth_parametrix
+#print axioms FHTN36I.total_left
+#print axioms FHTN36I.total_right
+#print axioms FHTN36I.negative_left
+#print axioms FHTN36I.negative_right
+#print axioms FHTN36I.reference_negative_left
+#print axioms FHTN36I.reference_negative_right
+#print axioms FHTN36I.negative_left_difference
+#print axioms FHTN36I.negative_right_difference
