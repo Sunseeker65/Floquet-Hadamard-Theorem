@@ -58353,7 +58353,7 @@ theorem raw_derivative (v : X) (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j :
   have hh : HasFDerivAt (rawEntry F i j) (C.comp ((fderiv ℝ F (argCLM x)).comp argCLM)) x :=
     C.hasFDerivAt.comp x h
   change fderiv ℝ (rawEntry F i j) x v = C (fderiv ℝ F (argCLM x) (argCLM v))
-  rw [hh.fderiv]
+  exact congrArg (fun L : X →L[ℝ] ℂ => L v) hh.fderiv
 
 theorem raw_time (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : dd timeDir (rawEntry F i j)=rawEntry (lastD F) i j := by
   funext x
@@ -59173,7 +59173,7 @@ theorem dd_of_const_on (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (c : ℂ) (h :
   have hconst : HasFDerivAt (fun _ : X=>c) (0 : X→L[ℝ] ℂ) x := hasFDerivAt_const c x
   have hd : HasFDerivAt χ (0 : X→L[ℝ] ℂ) x := hconst.congr_of_eventuallyEq he.symm
   change fderiv ℝ χ x v=0
-  rw [hd.fderiv]
+  exact congrArg (fun L : X →L[ℝ] ℂ => L v) hd.fderiv
 
 theorem dd2_of_const_on (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (c : ℂ) (h : ∀ x∈O,χ x=c) (v u : X) (x : X) (hx : x∈O) : dd u (dd v χ) x=0 :=
   dd_of_const_on (dd v χ) O ho 0 (fun y hy=>dd_of_const_on χ O ho c h v y hy) u x hx
