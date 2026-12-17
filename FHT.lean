@@ -61611,7 +61611,7 @@ end FHTN35H
 #print axioms FHTN35H.scale_field_difference
 
 
--- FHT-CACHE-BOUNDARY: active research follows
+-- N36 certified research follows (previous cache boundary)
 
 noncomputable section
 
@@ -62956,5 +62956,934 @@ end FHTN36I
 #print axioms FHTN36I.reference_negative_right
 #print axioms FHTN36I.negative_left_difference
 #print axioms FHTN36I.negative_right_difference
+
+end
+
+
+-- FHT-CACHE-BOUNDARY: active research follows
+
+noncomputable section
+
+/-! N37A: commuting weak derivatives on the actual Schwartz dual. -/
+namespace FHTN37A
+open Filter Topology Set FHTN32A FHTN32D FHTN32E
+open scoped Topology SchwartzMap BigOperators
+set_option maxHeartbeats 20000000
+
+theorem dd_hessian (g : X → ℂ) (hg : Smooth g) (u v x : X) :
+    dd u (dd v g) x = fderiv ℝ (fderiv ℝ g) x u v := by
+  let L : (X →L[ℝ] ℂ) →L[ℝ] ℂ := ContinuousLinearMap.apply ℝ ℂ v
+  have hd : Differentiable ℝ (fderiv ℝ g) := (contDiff_infty_iff_fderiv.mp hg).2.differentiable (by simp)
+  have h := L.hasFDerivAt.comp x (hd x).hasFDerivAt
+  change HasFDerivAt (dd v g) (L.comp (fderiv ℝ (fderiv ℝ g) x)) x at h
+  unfold dd
+  rw [h.fderiv]
+  rfl
+
+theorem dd_commute (g : X → ℂ) (hg : Smooth g) (u v : X) : dd u (dd v g)=dd v (dd u g) := by
+  funext x
+  rw [dd_hessian g hg u v x,dd_hessian g hg v u x]
+  exact hg.contDiffAt.isSymmSndFDerivAt (by simp) u v
+
+theorem dt_commute (u v : X) (f : Test) : dt u (dt v f)=dt v (dt u f) := by
+  ext x
+  have hu : (dt u f : X → ℂ)=dd u (f : X → ℂ) := funext (dt_eval u f)
+  have hv : (dt v f : X → ℂ)=dd v (f : X → ℂ) := funext (dt_eval v f)
+  rw [dt_eval,dt_eval,hu,hv,dd_commute _ (f.smooth ⊤)]
+
+theorem weak_commute (u v : X) (W : Dist) : dD u (dD v W)=dD v (dD u W) := by
+  ext f
+  simp only [dD_eval,dt_commute v u]
+
+theorem weak_sum {ι : Type*} (s : Finset ι) (v : X) (W : ι → Dist) :
+    dD v (∑ a∈s,W a)=∑ a∈s,dD v (W a) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [dD_zero]
+  | insert a s ha ih => simp only [Finset.sum_insert ha,dD_add,ih]
+
+theorem multiplier_sum {ι : Type*} (s : Finset ι) (g : X → ℂ) (W : ι → Dist) :
+    mulDist g (∑ a∈s,W a)=∑ a∈s,mulDist g (W a) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [mul_dist_linear_zero]
+  | insert a s ha ih => simp only [Finset.sum_insert ha,mul_dist_linear_add,ih]
+
+end FHTN37A
+
+/-! N37B: noncommuting spin matrices act on columns of genuine tempered
+ distributions. The operator ring is used only to organize proved identities. -/
+namespace FHTN37B
+open FHTN32A FHTN32D FHTN37A
+open FHTN33C (Spin)
+open scoped BigOperators Matrix.Norms.L2Operator SchwartzMap
+set_option maxHeartbeats 20000000
+abbrev Col := Spin → Dist
+abbrev Op := Col →ₗ[ℂ] Col
+local notation "Mat" => FHTN7.Matrix4
+local notation "Growth" => Function.HasTemperateGrowth
+
+def A (a : Mat) : Op where
+  toFun w i := ∑ j : Spin,a i j • w j
+  map_add' w z := by funext i; simp [smul_add,Finset.sum_add_distrib]
+  map_smul' c w := by
+    funext i
+    simp only [RingHom.id_apply,Pi.smul_apply,Finset.smul_sum,smul_smul]
+    apply Finset.sum_congr rfl
+    intro j _
+    rw [mul_comm]
+
+def D (v : X) : Op where
+  toFun w i := dD v (w i)
+  map_add' w z := by funext i; exact dD_add v (w i) (z i)
+  map_smul' c w := by funext i; exact dD_smul v (w i) c
+
+def L (g : X → ℂ) : Op where
+  toFun w i := mulDist g (w i)
+  map_add' w z := by funext i; exact mul_dist_linear_add g (w i) (z i)
+  map_smul' c w := by funext i; exact mul_dist_linear_smul g c (w i)
+
+theorem A_eval (a : Mat) (w : Col) (i : Spin) : A a w i=∑ j : Spin,a i j • w j := rfl
+
+theorem D_eval (v : X) (w : Col) (i : Spin) : D v w i=dD v (w i) := rfl
+
+theorem L_eval (g : X → ℂ) (w : Col) (i : Spin) : L g w i=mulDist g (w i) := rfl
+
+theorem A_one : A (1:Mat)=1 := by
+  classical
+  apply LinearMap.ext
+  intro w
+  funext i
+  change (∑ j : Spin,(1:Mat) i j • w j)=w i
+  simp [Matrix.one_apply]
+
+theorem A_zero : A (0:Mat)=0 := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  simp [A_eval]
+
+theorem A_add (a b : Mat) : A (a+b)=A a+A b := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  simp only [A_eval,LinearMap.add_apply,Pi.add_apply,Matrix.add_apply,add_smul,Finset.sum_add_distrib]
+
+theorem A_mul (a b : Mat) : A (a*b)=A a*A b := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  change (∑ j : Spin,(a*b) i j • w j)=∑ k : Spin,a i k • (∑ j : Spin,b k j • w j)
+  simp only [Matrix.mul_apply,Finset.sum_smul,Finset.smul_sum,smul_smul]
+  rw [Finset.sum_comm]
+
+theorem D_commute (u v : X) : D u*D v=D v*D u := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  exact weak_commute u v (w i)
+
+theorem D_A (v : X) (a : Mat) : D v*A a=A a*D v := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  change dD v (∑ j : Spin,a i j • w j)=∑ j : Spin,a i j • dD v (w j)
+  simp only [weak_sum,dD_smul]
+
+theorem L_A (g : X → ℂ) (a : Mat) : L g*A a=A a*L g := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  change mulDist g (∑ j : Spin,a i j • w j)=∑ j : Spin,a i j • mulDist g (w j)
+  simp only [multiplier_sum,mul_dist_linear_smul]
+
+theorem L_zero : L (fun _=>0)=0 := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  exact mul_dist_zero (w i)
+
+theorem L_mul (g h : X → ℂ) (hg : Growth g) (hh : Growth h) : L g*L h=L (fun x=>g x*h x) := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  exact (mul_dist_mul g h hg hh (w i)).symm
+
+theorem D_L (v : X) (g : X → ℂ) (hg : Growth g) (hd : Growth (dd v g)) :
+    D v*L g=L g*D v+L (dd v g) := by
+  apply LinearMap.ext
+  intro w
+  funext i
+  change dD v (mulDist g (w i))=mulDist g (dD v (w i))+mulDist (dd v g) (w i)
+  rw [dD_product v g hg hd,add_comm]
+
+theorem D_L_constant_direction (v : X) (g : X → ℂ) (hg : Growth g) (h : dd v g=fun _=>0) :
+    D v*L g=L g*D v := by
+  have hd : Growth (dd v g) := by rw [h]; exact Function.HasTemperateGrowth.const 0
+  rw [D_L v g hg hd,h,L_zero,add_zero]
+
+end FHTN37B
+
+/-! N37C: actual spatial Clifford identities, with all three components
+ kept distinct, and the full mixed derivative cancellation. -/
+namespace FHTN37C
+open FHTN32A FHTN32D FHTN37A FHTN37B
+open FHTN33C (Spin)
+open scoped BigOperators Matrix.Norms.L2Operator SchwartzMap
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "ax" => FHTN8Dirac.ax
+local notation "β" => FHTNDirac.beta
+local notation "Growth" => Function.HasTemperateGrowth
+
+theorem ax_sq (l : Fin 3) : ax l*ax l=(1:Mat) := by
+  unfold FHTN8Dirac.ax
+  rw [FHTNDirac.alpha_square]
+  fin_cases l <;> norm_num
+
+theorem ax_beta (l : Fin 3) : ax l*β+β*ax l=0 := FHTNDirac.alpha_beta _ _ _
+
+theorem ax_cross (l k : Fin 3) (h : l≠k) : ax l*ax k+ax k*ax l=0 := by
+  apply Matrix.ext
+  intro i j
+  rcases i with ⟨i₁,i₂⟩
+  rcases j with ⟨j₁,j₂⟩
+  fin_cases l <;> fin_cases k <;> first | exact (h rfl).elim | (fin_cases i₁ <;> fin_cases i₂ <;> fin_cases j₁ <;> fin_cases j₂ <;> norm_num [FHTN8Dirac.ax,FHTNDirac.alpha,FHTNDirac.pauli,Matrix.mul_apply,Matrix.add_apply,Fintype.sum_prod_type,Fin.sum_univ_two,Complex.ext_iff,Complex.mul_re,Complex.mul_im])
+
+def S (l : Fin 3) : Op := A (ax l)*D (spaceDir l)
+def B (g : X → ℂ) : Op := A β*L g
+def timeOp : Op := D timeDir
+def spatialOp : Op := S 0+S 1+S 2
+
+theorem S_eval (l : Fin 3) (w : Col) (i : Spin) : S l w i=∑ a : Spin,ax l i a • dD (spaceDir l) (w a) := rfl
+
+theorem S_comp (l k : Fin 3) : S l*S k=A (ax l*ax k)*(D (spaceDir l)*D (spaceDir k)) := by
+  unfold S
+  calc
+    _ = A (ax l)*(D (spaceDir l)*A (ax k))*D (spaceDir k) := by noncomm_ring
+    _ = _ := by rw [D_A, A_mul]; noncomm_ring
+
+theorem S_square (l : Fin 3) : S l*S l=D (spaceDir l)*D (spaceDir l) := by
+  rw [S_comp,ax_sq,A_one,one_mul]
+
+theorem S_cross (l k : Fin 3) (h : l≠k) : S l*S k+S k*S l=0 := by
+  rw [S_comp,S_comp,D_commute (spaceDir k) (spaceDir l),← add_mul,← A_add,ax_cross l k h,A_zero,zero_mul]
+
+theorem spatial_square : spatialOp*spatialOp=D (spaceDir 0)*D (spaceDir 0)+D (spaceDir 1)*D (spaceDir 1)+D (spaceDir 2)*D (spaceDir 2) := by
+  have h01 := S_cross 0 1 (by decide)
+  have h02 := S_cross 0 2 (by decide)
+  have h12 := S_cross 1 2 (by decide)
+  calc
+    _ = S 0*S 0+S 1*S 1+S 2*S 2+(S 0*S 1+S 1*S 0)+(S 0*S 2+S 2*S 0)+(S 1*S 2+S 2*S 1) := by unfold spatialOp; noncomm_ring
+    _ = _ := by rw [S_square,S_square,S_square,h01,h02,h12]; simp
+
+theorem time_S (l : Fin 3) : timeOp*S l=S l*timeOp := by
+  unfold timeOp S
+  rw [← mul_assoc,D_A,mul_assoc,D_commute timeDir (spaceDir l),← mul_assoc]
+
+theorem time_spatial : timeOp*spatialOp=spatialOp*timeOp := by
+  simp only [spatialOp,mul_add,add_mul,time_S]
+
+theorem B_square (g : X → ℂ) (hg : Growth g) : B g*B g=L (fun x=>g x*g x) := by
+  unfold B
+  calc
+    _ = A β*(L g*A β)*L g := by noncomm_ring
+    _ = (A β*A β)*(L g*L g) := by rw [L_A]; noncomm_ring
+    _ = _ := by rw [← A_mul,FHTNDirac.beta_square,A_one,one_mul,L_mul g g hg hg]
+
+theorem S_B_cross (g : X → ℂ) (hg : Growth g) (l : Fin 3) (h : dd (spaceDir l) g=fun _=>0) : S l*B g+B g*S l=0 := by
+  have hd := D_L_constant_direction (spaceDir l) g hg h
+  unfold S B
+  calc
+    _ = A (ax l)*(D (spaceDir l)*A β)*L g + A β*(L g*A (ax l))*D (spaceDir l) := by noncomm_ring
+    _ = (A (ax l)*A β)*(D (spaceDir l)*L g)+(A β*A (ax l))*(L g*D (spaceDir l)) := by rw [D_A,L_A]; noncomm_ring
+    _ = _ := by rw [hd,← add_mul,← A_mul,← A_mul,← A_add,ax_beta,A_zero,zero_mul]
+
+theorem spatial_B_cross (g : X → ℂ) (hg : Growth g) (h : ∀ l,dd (spaceDir l) g=fun _=>0) : spatialOp*B g+B g*spatialOp=0 := by
+  calc
+    _ = (S 0*B g+B g*S 0)+(S 1*B g+B g*S 1)+(S 2*B g+B g*S 2) := by unfold spatialOp; noncomm_ring
+    _ = _ := by rw [S_B_cross g hg 0 (h 0),S_B_cross g hg 1 (h 1),S_B_cross g hg 2 (h 2)]; simp
+
+theorem time_B (g : X → ℂ) (hg : Growth g) (hd : Growth (dd timeDir g)) : timeOp*B g=B g*timeOp+B (dd timeDir g) := by
+  unfold timeOp B
+  rw [← mul_assoc,D_A,mul_assoc,D_L timeDir g hg hd,mul_add,mul_assoc]
+
+-- Full distributional factorization for a scalar mass multiplier with no
+-- spatial derivative. No equation of motion for the distribution is assumed.
+theorem factorization (g : X → ℂ) (hg : Growth g) (ht : Growth (dd timeDir g))
+    (hs : ∀ l,dd (spaceDir l) g=fun _=>0) :
+    (timeOp+spatialOp+B g)*(timeOp-spatialOp-B g)=
+      timeOp*timeOp-spatialOp*spatialOp-L (fun x=>g x*g x)-B (dd timeDir g) := by
+  have hS := time_spatial
+  have hB := time_B g hg ht
+  have hSB := spatial_B_cross g hg hs
+  calc
+    _ = timeOp*timeOp-spatialOp*spatialOp-B g*B g-(timeOp*spatialOp-spatialOp*timeOp)-(timeOp*B g-B g*timeOp)-(spatialOp*B g+B g*spatialOp) := by noncomm_ring
+    _ = _ := by rw [hS,hB,hSB,B_square g hg]; abel
+
+theorem reverse_factorization (g : X → ℂ) (hg : Growth g) (ht : Growth (dd timeDir g))
+    (hs : ∀ l,dd (spaceDir l) g=fun _=>0) :
+    (timeOp-spatialOp-B g)*(timeOp+spatialOp+B g)=
+      timeOp*timeOp-spatialOp*spatialOp-L (fun x=>g x*g x)+B (dd timeDir g) := by
+  have hS := time_spatial
+  have hB := time_B g hg ht
+  have hSB := spatial_B_cross g hg hs
+  calc
+    _ = timeOp*timeOp-spatialOp*spatialOp-B g*B g+(timeOp*spatialOp-spatialOp*timeOp)+(timeOp*B g-B g*timeOp)-(spatialOp*B g+B g*spatialOp) := by noncomm_ring
+    _ = _ := by rw [hS,hB,hSB,B_square g hg]; abel
+
+-- With compact spacetime cutoffs the spatial derivatives do not vanish
+-- globally. Keep their exact commutator rather than discarding them.
+theorem S_B_defect (g : X → ℂ) (hg : Growth g) (l : Fin 3) (hd : Growth (dd (spaceDir l) g)) :
+    S l*B g+B g*S l=A (ax l*β)*L (dd (spaceDir l) g) := by
+  unfold S B
+  calc
+    _ = A (ax l)*(D (spaceDir l)*A β)*L g+A β*(L g*A (ax l))*D (spaceDir l) := by noncomm_ring
+    _ = A (ax l*β)*(D (spaceDir l)*L g)+A (β*ax l)*(L g*D (spaceDir l)) := by rw [D_A,L_A,A_mul,A_mul]; noncomm_ring
+    _ = (A (ax l*β)+A (β*ax l))*(L g*D (spaceDir l))+A (ax l*β)*L (dd (spaceDir l) g) := by rw [D_L _ _ hg hd]; noncomm_ring
+    _ = _ := by rw [← A_add,ax_beta,A_zero,zero_mul,zero_add]
+
+def defect (g : X → ℂ) : Op := A (ax 0*β)*L (dd (spaceDir 0) g)+A (ax 1*β)*L (dd (spaceDir 1) g)+A (ax 2*β)*L (dd (spaceDir 2) g)
+
+theorem spatial_B_defect (g : X → ℂ) (hg : Growth g) (hd : ∀ l,Growth (dd (spaceDir l) g)) : spatialOp*B g+B g*spatialOp=defect g := by
+  calc
+    _ = (S 0*B g+B g*S 0)+(S 1*B g+B g*S 1)+(S 2*B g+B g*S 2) := by unfold spatialOp; noncomm_ring
+    _ = _ := by rw [S_B_defect g hg 0 (hd 0),S_B_defect g hg 1 (hd 1),S_B_defect g hg 2 (hd 2)]
+
+theorem cutoff_factorization (g : X → ℂ) (hg : Growth g) (hd : ∀ v,Growth (dd v g)) :
+    (timeOp+spatialOp+B g)*(timeOp-spatialOp-B g)=
+      timeOp*timeOp-spatialOp*spatialOp-L (fun x=>g x*g x)-B (dd timeDir g)-defect g := by
+  calc
+    _ = timeOp*timeOp-spatialOp*spatialOp-B g*B g-(timeOp*spatialOp-spatialOp*timeOp)-(timeOp*B g-B g*timeOp)-(spatialOp*B g+B g*spatialOp) := by noncomm_ring
+    _ = _ := by rw [time_spatial,time_B g hg (hd timeDir),spatial_B_defect g hg (fun l=>hd _),B_square g hg]; abel
+
+theorem cutoff_reverse_factorization (g : X → ℂ) (hg : Growth g) (hd : ∀ v,Growth (dd v g)) :
+    (timeOp-spatialOp-B g)*(timeOp+spatialOp+B g)=
+      timeOp*timeOp-spatialOp*spatialOp-L (fun x=>g x*g x)+B (dd timeDir g)-defect g := by
+  calc
+    _ = timeOp*timeOp-spatialOp*spatialOp-B g*B g+(timeOp*spatialOp-spatialOp*timeOp)+(timeOp*B g-B g*timeOp)-(spatialOp*B g+B g*spatialOp) := by noncomm_ring
+    _ = _ := by rw [time_spatial,time_B g hg (hd timeDir),spatial_B_defect g hg (fun l=>hd _),B_square g hg]; abel
+
+end FHTN37C
+
+/-! N37D: application of the factorization to the actual N36 factors and
+ N35 squared operator, on an open cutoff plateau. No boundary term is
+ silently discarded: equality is proved on supported Schwartz tests. -/
+namespace FHTN37D
+open Filter Topology Set FHTN32A FHTN32D FHTN32E FHTN33C FHTN33D FHTN33I FHTN35D FHTN36D
+open FHTN37B FHTN37C FHTN26A FHTN26B
+open scoped Topology BigOperators Matrix.Norms.L2Operator SchwartzMap
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "Growth" => Function.HasTemperateGrowth
+local notation "β" => FHTNDirac.beta
+local notation "MF" => Spin → Spin → Dist
+
+def clock : X →L[ℝ] ℝ := (ContinuousLinearMap.fst ℝ ℝ ℝ + ContinuousLinearMap.snd ℝ ℝ ℝ).comp argCLM
+
+theorem clock_eval (x : X) : clock x=time (pairArg x) := rfl
+
+theorem clock_time : clock timeDir=1 := by
+  change (argCLM timeDir).1+(argCLM timeDir).2=1
+  rw [arg_time]; norm_num
+
+theorem clock_space (l : Fin 3) : clock (spaceDir l)=0 := by
+  change (argCLM (spaceDir l)).1+(argCLM (spaceDir l)).2=0
+  simp [arg_space]
+
+def massRaw (M : ℝ → ℝ) (x : X) : ℂ := Complex.I*(M (clock x):ℂ)
+def massCut (M : ℝ → ℝ) (η : X → ℂ) (x : X) : ℂ := η x*massRaw M x
+
+theorem mass_raw_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) : Smo (massRaw M) :=
+  contDiff_const.mul (Complex.ofRealCLM.contDiff.comp (hM.comp clock.contDiff))
+
+theorem mass_cut_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) : Smo (massCut M η) := hη.mul (mass_raw_smooth M hM)
+
+theorem mass_cut_compact (M : ℝ → ℝ) (η : X → ℂ) (cη : HasCompactSupport η) : HasCompactSupport (massCut M η) := cη.mul_right
+
+theorem mass_cut_growth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) : Growth (massCut M η) :=
+  compact_growth _ (mass_cut_smooth M hM η hη) (mass_cut_compact M η cη)
+
+theorem mass_cut_dd_growth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (v : X) : Growth (dd v (massCut M η)) :=
+  compact_dd_growth _ _ (mass_cut_smooth M hM η hη) (mass_cut_compact M η cη)
+
+theorem mass_raw_deriv (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (v x : X) :
+    dd v (massRaw M) x=Complex.I*((deriv M (clock x)*clock v:ℝ):ℂ) := by
+  have hm : HasFDerivAt (fun y : X=>M (clock y)) ((deriv M (clock x)) • clock) x := by
+    have h := ((hM.differentiable (by simp) (clock x)).hasDerivAt.hasFDerivAt).comp x clock.hasFDerivAt
+    convert h using 1
+    ext u
+    simp [ContinuousLinearMap.smul_apply,mul_comm]
+  have hc := Complex.ofRealCLM.hasFDerivAt.comp x hm
+  have hh := hc.const_mul Complex.I
+  have hline := hh.hasLineDerivAt v
+  have hact := ((mass_raw_smooth M hM).differentiable (by simp) x).hasFDerivAt.hasLineDerivAt v
+  apply hact.unique
+  convert hline using 1
+  simp [ContinuousLinearMap.smul_apply,smul_eq_mul,Complex.real_smul]
+
+theorem mass_raw_time (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (x : X) : dd timeDir (massRaw M) x=Complex.I*(deriv M (clock x):ℂ) := by
+  rw [mass_raw_deriv M hM,clock_time,mul_one]
+
+theorem mass_raw_space (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (l : Fin 3) (x : X) : dd (spaceDir l) (massRaw M) x=0 := by
+  rw [mass_raw_deriv M hM,clock_space,mul_zero,Complex.ofReal_zero,mul_zero]
+
+theorem mass_cut_eq_on (M : ℝ → ℝ) (η : X → ℂ) (O : Set X) (hp : Plateau η O) (x : X) (hx : x∈O) : massCut M η x=massRaw M x := by
+  simp [massCut,hp x hx]
+
+theorem mass_cut_deriv_on (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (v x : X) (hx : x∈O) :
+    dd v (massCut M η) x=dd v (massRaw M) x := by
+  change dd v (fun y=>η y*massRaw M y) x=_
+  rw [dd_product_fun v η _ hη (mass_raw_smooth M hM),dd_of_const_on η O ho 1 hp v x hx,hp x hx,zero_mul,one_mul,zero_add]
+
+theorem mass_cut_space_on (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (l : Fin 3) (x : X) (hx : x∈O) :
+    dd (spaceDir l) (massCut M η) x=0 := by
+  rw [mass_cut_deriv_on M hM η hη O ho hp _ x hx,mass_raw_space M hM]
+
+theorem mass_cut_time_on (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (x : X) (hx : x∈O) :
+    dd timeDir (massCut M η) x=Complex.I*(deriv M (clock x):ℂ) := by
+  rw [mass_cut_deriv_on M hM η hη O ho hp _ x hx,mass_raw_time M hM]
+
+theorem matrix_scalar_multiplier (a : Mat) (g : X → ℂ) (hg : Growth g) (w : Col) (i : Spin) :
+    (FHTN37B.A a*FHTN37B.L g) w i=∑ j : Spin,mulDist (fun x=>a i j*g x) (w j) := by
+  change (∑ j : Spin,a i j • mulDist g (w j))=_
+  apply Finset.sum_congr rfl
+  intro j _
+  exact (multiplier_scale _ _ hg _).symm
+
+theorem mass_entry_scalar (M : ℝ → ℝ) (η : X → ℂ) (i j : Spin) :
+    massEntry M η i j=fun x=>β i j*massCut M η x := by
+  funext x
+  simp only [massEntry,cutEntry,massMatrix,massCut,massRaw,clock_eval,Matrix.smul_apply,smul_eq_mul]
+  ring
+
+theorem mass_op_eq (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (H : MF) (i j : Spin) :
+    FHTN37C.B (massCut M η) (fun a=>H a j) i=massTerm M η H i j := by
+  rw [FHTN37C.B,matrix_scalar_multiplier _ _ (mass_cut_growth M hM η hη cη)]
+  unfold massTerm
+  simp only [mass_entry_scalar]
+
+theorem lower_op_eq (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (H : MF) (i j : Spin) :
+    (timeOp-spatialOp-FHTN37C.B (massCut M η)) (fun a=>H a j) i=lowerFactor M η H i j := by
+  change dD timeDir (H i j)-(spatial H i j 0+spatial H i j 1+spatial H i j 2)-FHTN37C.B (massCut M η) (fun a=>H a j) i=_
+  rw [mass_op_eq M hM η hη cη H i j]
+  unfold lowerFactor
+  abel
+
+theorem upper_op_eq (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (H : MF) (i j : Spin) :
+    (timeOp+spatialOp+FHTN37C.B (massCut M η)) (fun a=>H a j) i=upperFactor M η H i j := by
+  change dD timeDir (H i j)+(spatial H i j 0+spatial H i j 1+spatial H i j 2)+FHTN37C.B (massCut M η) (fun a=>H a j) i=_
+  rw [mass_op_eq M hM η hη cη H i j]
+  unfold upperFactor
+  abel
+
+theorem wave_op_eq (w : Col) (i : Spin) : (timeOp*timeOp-spatialOp*spatialOp) w i=wave (w i) := by
+  rw [spatial_square]
+  change dD timeDir (dD timeDir (w i))-(dD (spaceDir 0) (dD (spaceDir 0) (w i))+dD (spaceDir 1) (dD (spaceDir 1) (w i))+dD (spaceDir 2) (dD (spaceDir 2) (w i)))=_
+  unfold wave
+  abel
+
+theorem defect_zero_eval (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (w : Col) (i : Spin) (f : Test) (hf : SupportedIn f O) :
+    (defect (massCut M η) w i) f=0 := by
+  have hzero (l : Fin 3) (a : Spin) : mulDist (dd (spaceDir l) (massCut M η)) (w a) f=0 :=
+    multiplier_zero_on_test _ (mass_cut_dd_growth M hM η hη cη _) O (fun x hx=>mass_cut_space_on M hM η hη O ho hp l x hx) _ f hf
+  simp only [defect,LinearMap.add_apply,Pi.add_apply,FHTN37B.A_eval,LinearMap.mul_apply,FHTN37B.L_eval,add_apply,sum_apply,smul_apply,hzero,smul_zero,Finset.sum_const_zero,add_zero]
+
+-- The mass-square and derivative terms match precisely the N35 potential
+-- with reversed mass. This is an identity only on the plateau, not globally.
+theorem potential_reverse_on (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (i a : Spin) (x : X) (hx : x∈O) :
+    cutEntry η (potential (fun t=> -M t)) i a x =
+      -(massCut M η x*massCut M η x)*(1:Mat) i a-β i a*dd timeDir (massCut M η) x := by
+  rw [mass_cut_eq_on M η O hp x hx,mass_cut_time_on M hM η hη O ho hp x hx]
+  simp only [cutEntry,hp x hx,one_mul,potential,FHTN36A.squared_potential_flip,FHTN13D.massRate,Matrix.neg_apply,Matrix.sub_apply,Matrix.smul_apply,smul_eq_mul,massRaw,clock_eval]
+  push_cast
+  have hI : -(Complex.I*(M (time (pairArg x)):ℂ)*(Complex.I*(M (time (pairArg x)):ℂ)))=(M (time (pairArg x)):ℂ)^2 := by
+    calc
+      _ = -(Complex.I*Complex.I)*(M (time (pairArg x)):ℂ)^2 := by ring
+      _ = _ := by rw [← pow_two,Complex.I_sq,neg_neg,one_mul]
+  rw [hI]
+  ring
+
+
+theorem multiplier_eq_on_supported (a b : X → ℂ) (ha : Growth a) (hb : Growth b) (O : Set X) (h : Set.EqOn a b O) (W : Dist) (f : Test) (hf : SupportedIn f O) :
+    mulDist a W f=mulDist b W f := by
+  have he : mulTest a f=mulTest b f := by
+    ext x
+    rw [mul_test_eval a ha,mul_test_eval b hb]
+    by_cases hx : f x=0
+    · rw [hx,mul_zero,mul_zero]
+    · rw [h (hf x hx)]
+  rw [mul_dist_eval,mul_dist_eval,he]
+
+theorem potential_split_eval (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (H : MF) (i j : Spin) (f : Test) (hf : SupportedIn f O) :
+    (∑ a : Spin,mulDist (cutEntry η (potential (fun t=> -M t)) i a) (H a j)) f=
+      -(FHTN37B.L (fun x=>massCut M η x*massCut M η x) (fun a=>H a j) i) f-
+      (FHTN37C.B (dd timeDir (massCut M η)) (fun a=>H a j) i) f := by
+  let g := massCut M η
+  have hg := mass_cut_growth M hM η hη cη
+  have hd := mass_cut_dd_growth M hM η hη cη timeDir
+  let p : Spin → X → ℂ := fun a x=>(1:Mat) i a*(g x*g x)
+  let q : Spin → X → ℂ := fun a x=>β i a*dd timeDir g x
+  have hpg (a : Spin) : Growth (p a) := (Function.HasTemperateGrowth.const _).fun_mul (hg.fun_mul hg)
+  have hqg (a : Spin) : Growth (q a) := (Function.HasTemperateGrowth.const _).fun_mul hd
+  have he (a : Spin) : mulDist (cutEntry η (potential (fun t=> -M t)) i a) (H a j) f =
+      -(mulDist (p a) (H a j)) f-(mulDist (q a) (H a j)) f := by
+    have hg0 : Growth (fun _ : X=>(0:ℂ)) := Function.HasTemperateGrowth.const 0
+    have hsub : Growth (fun x=>0-p a x) := hg0.fun_sub (hpg a)
+    have h := multiplier_eq_on_supported _ (fun x=>0-p a x-q a x)
+      (cut_entry_growth η hη cη _ (potential_smooth _ hM.neg) i a) (hsub.fun_sub (hqg a)) O
+      (fun x hx=>by rw [potential_reverse_on M hM η hη O ho hp i a x hx]; dsimp [p,q,g]; ring) (H a j) f hf
+    rw [h,mul_dist_sub _ _ hsub (hqg a),mul_dist_sub _ _ hg0 (hpg a),mul_dist_zero]
+    simp only [sub_apply,zero_apply,zero_sub]
+  have h1 : FHTN37B.L (fun x=>g x*g x) (fun a=>H a j) i=∑ a : Spin,mulDist (p a) (H a j) := by
+    have hh := matrix_scalar_multiplier (1:Mat) _ (hg.fun_mul hg) (fun a=>H a j) i
+    rw [FHTN37B.A_one,one_mul] at hh
+    exact hh
+  have h2 : FHTN37C.B (dd timeDir g) (fun a=>H a j) i=∑ a : Spin,mulDist (q a) (H a j) := matrix_scalar_multiplier β _ hd _ i
+  change _ = -(FHTN37B.L (fun x=>g x*g x) (fun a=>H a j) i) f-(FHTN37C.B (dd timeDir g) (fun a=>H a j) i) f
+  rw [h1,h2]
+  simp only [sum_apply,he,Finset.sum_sub_distrib,Finset.sum_neg_distrib]
+
+-- Central closure: the actual N36 first-order factors compose to the
+-- actual N35 distributional squared operator, on each cutoff plateau.
+theorem actual_factorization_local (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (H : MF) (i j : Spin) (f : Test) (hf : SupportedIn f O) :
+    upperFactor M η (fun a b=>lowerFactor M η H a b) i j f=operator (fun t=> -M t) η H i j f := by
+  let g := massCut M η
+  let w : Col := fun a=>H a j
+  let l : Op := timeOp-spatialOp-FHTN37C.B g
+  let u : Op := timeOp+spatialOp+FHTN37C.B g
+  have h := congrArg (fun P : Op=>P w i) (cutoff_factorization g (mass_cut_growth M hM η hη cη) (mass_cut_dd_growth M hM η hη cη))
+  change u (l w) i=(timeOp*timeOp-spatialOp*spatialOp-FHTN37B.L (fun x=>g x*g x)-FHTN37C.B (dd timeDir g)-defect g) w i at h
+  have hl : l w=fun a=>lowerFactor M η H a j := funext (fun a=>lower_op_eq M hM η hη cη H a j)
+  have hu : u (l w) i=upperFactor M η (fun a b=>lowerFactor M η H a b) i j := by
+    rw [hl]
+    exact upper_op_eq M hM η hη cη _ i j
+  rw [hu] at h
+  rw [h]
+  simp only [LinearMap.sub_apply,Pi.sub_apply,sub_apply]
+  have hw : ((timeOp*timeOp) w i) f-((spatialOp*spatialOp) w i) f=wave (w i) f := by
+    have hh := congrArg (fun z : Dist=>z f) (wave_op_eq w i)
+    simpa only [LinearMap.sub_apply,Pi.sub_apply,sub_apply] using hh
+  rw [hw,defect_zero_eval M hM η hη cη O ho hp w i f hf,sub_zero]
+  have hp' := potential_split_eval M hM η hη cη O ho hp H i j f hf
+  unfold operator
+  change wave (H i j) f-(FHTN37B.L (fun x=>g x*g x) w i) f-(FHTN37C.B (dd timeDir g) w i) f=_
+  rw [add_apply,hp']
+  abel
+
+end FHTN37D
+
+/-! N37E: the first-order candidate now has the actual Dirac equation modulo
+ a smooth local error. The normalization factor is kept explicit. -/
+namespace FHTN37E
+open Filter Topology Set MeasureTheory FHTN32A FHTN32D FHTN32E FHTN33C FHTN33I FHTN34E FHTN35B FHTN35C FHTN35D FHTN35G FHTN36D FHTN36H FHTN37D FHTN30A FHTN31H
+open FHTN26A FHTN26B
+open scoped Topology BigOperators Matrix.Norms.L2Operator SchwartzMap
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+
+theorem first_field_eval (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V : Pair×ℝ → Mat) (η χ : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (i j : Spin) (f : Test) (hf : SupportedIn f O) :
+    upperFactor M η (fun a b=>firstCandidate M η χ V a b) i j f=firstNorm*fullResidual (fun t=> -M t) V η χ i j f := by
+  unfold firstCandidate
+  rw [upper_smul,smul_apply,actual_factorization_local M hM η hη cη O ho hp _ i j f hf]
+  all_goals rfl
+
+theorem first_field_rep (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V : Pair×ℝ → Mat) (η χ : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η) (O : Set X) (ho : IsOpen O) (hp : Plateau η O) (i j : Spin) (g : X → ℂ)
+    (hg : LocalRep O (fullResidual (fun t=> -M t) V η χ i j) g) :
+    LocalRep O (upperFactor M η (fun a b=>firstCandidate M η χ V a b) i j) (fun x=>firstNorm*g x) := by
+  intro f hf
+  rw [first_field_eval M hM V η χ hη cη O ho hp i j f hf,hg f hf,← integral_const_mul]
+  apply integral_congr_ae
+  exact Eventually.of_forall (fun x=>by ring)
+
+theorem exists_first_order_smooth_parametrix (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (x : X) :
+    ∃ U : Set Pair, IsOpen U ∧ pairBase x∈U ∧ ∃ V : Pair×ℝ → Mat, ∃ R : ℕ → Pair×ℝ → Mat,
+      FHTN17A.SmoothFn V ∧ (∀ q,FHTN17A.SmoothFn (R q)) ∧ UniformExpansion (fun t=> -M t) U V R ∧
+      ∃ r : ℝ, 0<r ∧ ∃ χ η : X → ℂ, Smo χ ∧ HasCompactSupport χ ∧ Plateau χ (Metric.ball x (r/2)) ∧
+        Smo η ∧ HasCompactSupport η ∧ FHTN33H.CutCompatible η χ ∧ tsupport χ ⊆ pairBase ⁻¹' U ∧
+        ∀ i j : Spin, ∃ g : X → ℂ, Continuous g ∧ ContDiffOn ℝ InfOrder g (Metric.ball x (r/2)) ∧
+          LocalRep (Metric.ball x (r/2)) (upperFactor M η (fun a b=>firstCandidate M η χ V a b) i j) g := by
+  obtain ⟨U,ho,hx,V,R,hV,hR,h,r,hr,χ,η,hχ,cχ,hp,hη,cη,hcomp,hs,hall⟩ := opposite_mass_smooth_parametrix M hM x
+  refine ⟨U,ho,hx,V,R,hV,hR,h,r,hr,χ,η,hχ,cχ,hp,hη,cη,hcomp,hs,?_⟩
+  have hηp := FHTN35E.compatible_plateau η χ _ hcomp hp
+  intro i j
+  obtain ⟨g,hg,hsm,hrep⟩ := hall i j
+  exact ⟨fun y=>firstNorm*g y,continuous_const.mul hg,contDiffOn_const.mul hsm,
+    first_field_rep M hM V η χ hη cη _ Metric.isOpen_ball hηp i j g hrep⟩
+
+theorem first_field_cutoff_wavefront (M : ℝ → ℝ) (η χ : X → ℂ) (V : Pair×ℝ → Mat) (O : Set X) (ho : IsOpen O) (i j : Spin) (g ζ : X → ℂ)
+    (hg : ContDiffOn ℝ InfOrder g O) (hrep : LocalRep O (upperFactor M η (fun a b=>firstCandidate M η χ V a b) i j) g)
+    (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hs : tsupport ζ ⊆ O) :
+    ax47Wavefront (mulDist ζ (upperFactor M η (fun a b=>firstCandidate M η χ V a b) i j))=∅ :=
+  smooth_rep_empty_wavefront _ _ (local_density_cutoff_smooth g ζ O ho hg hζ hs)
+    (local_rep_cutoff O _ g ζ hrep (FHTN32E.compact_growth ζ hζ cζ) hs)
+
+end FHTN37E
+
+/-! N37F: normalized transport jets. The factorial normalization is the
+ QAR-A53 method, applied to the actual FHT matrix hierarchy. -/
+namespace FHTN37F
+open FHTN17A FHTN26A FHTN26B FHTN27E FHTN27F
+open scoped Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+
+def NJ (F : ℝ → E) (j : ℕ) (r : ℝ) : E := ((Nat.factorial j : ℝ)⁻¹) • iterD j F r
+
+theorem nj_zero (F : ℝ → E) (r : ℝ) : NJ F 0 r=F r := by simp [NJ,iterD]
+
+theorem nj_add (F G : ℝ → E) (hF : SmoothFn F) (hG : SmoothFn G) (j : ℕ) (r : ℝ) :
+    NJ (fun t=>F t+G t) j r=NJ F j r+NJ G j r := by rw [NJ,iter_add F G hF hG]; simp only [NJ,smul_add]
+
+theorem nj_sub (F G : ℝ → E) (hF : SmoothFn F) (hG : SmoothFn G) (j : ℕ) (r : ℝ) :
+    NJ (fun t=>F t-G t) j r=NJ F j r-NJ G j r := by rw [NJ,iter_sub F G hF hG]; simp only [NJ,smul_sub]
+
+theorem nj_scale (a : ℝ) (F : ℝ → E) (hF : SmoothFn F) (j : ℕ) (r : ℝ) :
+    NJ (fun t=>a • F t) j r=a • NJ F j r := by
+  rw [NJ,iter_scale a F hF]; exact smul_comm _ _ _
+
+theorem nj_smooth (F : ℝ → E) (hF : SmoothFn F) (j : ℕ) : SmoothFn (NJ F j) :=
+  (iter_smooth F hF j).const_smul _
+
+theorem iter_is_iterated (F : ℝ → E) (j : ℕ) : iterD j F=iteratedDeriv j F := by
+  induction j with
+  | zero => simp [iterD]
+  | succ j ih => rw [iter_succ,ih,iteratedDeriv_succ]
+
+theorem factorial_weight (n i : ℕ) (hi : i≤n) :
+    (Nat.factorial n : ℝ)⁻¹*(n.choose i : ℝ)=(Nat.factorial i : ℝ)⁻¹*(Nat.factorial (n-i):ℝ)⁻¹ := by
+  have h : (n.choose i : ℝ)*(Nat.factorial i : ℝ)*(Nat.factorial (n-i) : ℝ)=(Nat.factorial n : ℝ) := by
+    exact_mod_cast Nat.choose_mul_factorial_mul_factorial hi
+  have hn : (Nat.factorial n : ℝ)≠0 := by exact_mod_cast Nat.factorial_ne_zero n
+  have h1 : (Nat.factorial i : ℝ)≠0 := by exact_mod_cast Nat.factorial_ne_zero i
+  have h2 : (Nat.factorial (n-i) : ℝ)≠0 := by exact_mod_cast Nat.factorial_ne_zero (n-i)
+  field_simp [hn,h1,h2]
+  nlinarith only [h]
+
+-- Do not commute the two factors: this works for a noncommutative normed
+-- real algebra, in particular the spinor matrices.
+theorem nj_mul {R : Type*} [NormedRing R] [NormedAlgebra ℝ R] (F G : ℝ → R)
+    (hF : SmoothFn F) (hG : SmoothFn G) (n : ℕ) (r : ℝ) :
+    NJ (fun t=>F t*G t) n r=∑ i ∈ Finset.range (n+1),NJ F i r*NJ G (n-i) r := by
+  simp only [NJ,iter_is_iterated]
+  rw [iteratedDeriv_fun_mul (hF.contDiffAt.of_le (by simp)) (hG.contDiffAt.of_le (by simp)),Finset.smul_sum]
+  apply Finset.sum_congr rfl
+  intro i hi
+  have h := factorial_weight n i (by have := Finset.mem_range.mp hi; omega)
+  rw [mul_assoc,← nsmul_eq_mul,← Nat.cast_smul_eq_nsmul ℝ,smul_smul,smul_mul_assoc,mul_smul_comm,smul_smul,h]
+
+theorem coeff0_normalized (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (j : ℕ) (s : ℝ) :
+    NJ (fun r=>coeff M 0 (s,r)) j 0=(((j:ℝ)+1)⁻¹) • NJ (fun r=>source0 M (s,r)) j 0 := by
+  unfold NJ
+  rw [coeff0_all_jets M hM,smul_comm]
+
+theorem coeff_succ_normalized (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n j : ℕ) (s : ℝ) :
+    NJ (fun r=>coeff M (n+1) (s,r)) j 0=((((n+1:ℕ):ℝ)+(j:ℝ)+1)⁻¹) • NJ (fun r=>sourceNext M n (coeff M n) (s,r)) j 0 := by
+  unfold NJ
+  rw [coeff_succ_all_jets M hM,smul_comm]
+
+theorem normalized_reduced (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (F : Pair → Mat) (hF : SmoothFn F) (j : ℕ) (s : ℝ) :
+    NJ (fun r=>reducedP M F (s,r)) j 0 =
+      NJ (fun r=>lastD (lastD F) (s,r)) j 0 +
+        ∑ i ∈ Finset.range (j+1),NJ (fun r=>potential M (s,r)) i 0 * NJ (fun r=>F (s,r)) (j-i) 0 := by
+  change NJ (fun r=>lastD (lastD F) (s,r)+potential M (s,r)*F (s,r)) j 0 = _
+  have h1 := slice_smooth _ (last_smooth _ (last_smooth F hF)) s
+  have h2 := slice_smooth _ (potential_smooth M hM) s
+  have h3 := slice_smooth F hF s
+  rw [nj_add _ _ h1 (h2.mul h3),nj_mul _ _ h2 h3]
+
+end FHTN37F
+
+/-! N37G: the actual first inverse-momentum phase coefficient and the
+ first geometric transport coefficient. This is not the all-orders
+ reference comparison: the matrix mass-derivative term is retained. -/
+namespace FHTN37G
+open Filter Topology Set MeasureTheory FHTN17A FHTN20F FHTN26A FHTN26B
+open scoped Topology Matrix.Norms.L2Operator BigOperators
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+
+theorem global_correction_zero (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (t : ℝ) :
+    globalCorrection M n (0,t)=M t^2/2 := by
+  have hlong : longitudinal M n (0,t)=1 := (FHTLFinite.raw_at_zero M (n+2) t).2.2
+  have hp : (0,t)∈FHTLConcretePhase.phaseDomain M n := by
+    change 0<longitudinal M n (0,t)
+    rw [hlong]; norm_num
+  obtain ⟨H,_,hH⟩ := FHTLCompletion.sharp_correction M hM n
+  have hh := hH (0,t) hp
+  change FHTLConcretePhase.correction M n (0,t)-M t^2/2=0^2*H (0,t) at hh
+  have he := extend_exact (longitudinal M n) (FHTLConcretePhase.correction M n) (0,t) (by rw [hlong]; norm_num)
+  rw [globalCorrection,he]
+  linarith
+
+def action (M : ℝ → ℝ) (s r : ℝ) : ℝ := ∫ u in s..s+r, M u^2/2
+
+theorem global_primitive_zero (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (s r : ℝ) :
+    globalPrimitive M n s (0,s+r)=action M s r := by
+  unfold globalPrimitive action
+  rw [primitive_exact _ (global_correction_smooth M hM n)]
+  exact intervalIntegral.integral_congr (fun u _=>global_correction_zero M hM n u)
+
+theorem action_zero (M : ℝ → ℝ) (s : ℝ) : action M s 0=0 := by simp [action]
+
+theorem action_derivative (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (s r : ℝ) :
+    HasDerivAt (action M s) (M (s+r)^2/2) r := by
+  have hc : Continuous (fun u=>M u^2/2) := (hM.continuous.pow 2).div_const 2
+  have h : HasDerivAt (fun t=>∫ u in s..t,M u^2/2) (M (s+r)^2/2) (s+r) :=
+    intervalIntegral.integral_hasDerivAt_right (hc.intervalIntegrable s (s+r))
+      hc.aestronglyMeasurable.stronglyMeasurableAtFilter hc.continuousAt
+  simpa only [action,Function.comp_def,id_eq,one_mul,mul_one,add_comm r s] using h.comp r ((hasDerivAt_id r).const_add s)
+
+theorem angle_first_derivative (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (s r : ℝ) :
+    HasDerivAt (fun z=>correctionAngle M n s (z,(s+r,s))) (action M s r) 0 := by
+  have hp : SmoothFn (fun z : ℝ=>globalPrimitive M n s (z,s+r)-globalPrimitive M n s (z,s)) :=
+    ((global_primitive_smooth M hM n s).comp (contDiff_id.prodMk contDiff_const)).sub
+      ((global_primitive_smooth M hM n s).comp (contDiff_id.prodMk contDiff_const))
+  have h := (hasDerivAt_id (0:ℝ)).mul ((hp.differentiable (by simp) 0).hasDerivAt)
+  have h0 : globalPrimitive M n s (0,s)=0 := by
+    simpa only [add_zero,action_zero] using global_primitive_zero M hM n s 0
+  simpa only [correctionAngle,id_eq,one_mul,zero_mul,add_zero,global_primitive_zero M hM n,h0,sub_zero] using h
+
+theorem source0_opposite (M : ℝ → ℝ) (s r : ℝ) :
+    source0 (fun t=> -M t) (s,r) =
+      (Complex.I*((deriv M (s+r):ℝ):ℂ)/2) • FHTNDirac.beta-
+        (M (s+r)^2/2) • (1:Mat) := by
+  unfold source0 potential
+  rw [FHTN36A.squared_potential_flip]
+  ext i j
+  simp only [time,FHTN13D.massRate,Matrix.smul_apply,Matrix.neg_apply,Matrix.sub_apply,smul_eq_mul,Complex.real_smul]
+  push_cast
+  ring
+
+-- Weighted geometric coefficient; a genuine primitive of the first transport
+-- source, including the additional fermionic term.
+theorem weighted_coeff_derivative (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (s r : ℝ) :
+    HasDerivAt (fun u=>u • coeff (fun t=> -M t) 0 (s,u)) (source0 (fun t=> -M t) (s,r)) r := by
+  have h := (hasDerivAt_id r).smul (slice_derivative _ (coeff_smooth _ hM.neg 0) s r)
+  have hh := coeff0_transport (fun t=> -M t) hM.neg s r
+  convert h using 1
+  all_goals first | rfl | (simpa only [id_eq,one_smul,add_comm] using hh.symm) | (simpa only [id_eq,one_smul,add_comm] using hh)
+
+theorem mass_boundary_derivative (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (s r : ℝ) :
+    HasDerivAt (fun u=>(Complex.I*((M (s+u)-M s:ℝ):ℂ)/2) • FHTNDirac.beta)
+      ((Complex.I*((deriv M (s+r):ℝ):ℂ)/2) • FHTNDirac.beta) r := by
+  have h := ((hM.differentiable (by simp) (s+r)).hasDerivAt.comp r ((hasDerivAt_id r).const_add s)).sub_const (M s)
+  have h' : HasDerivAt (fun u=>M (s+u)-M s) (deriv M (s+r)) r := by
+    simpa only [Function.comp_def,id_eq,mul_one] using h
+  have hc := Complex.ofRealCLM.hasFDerivAt.comp_hasDerivAt r h'
+  exact ((hc.const_mul Complex.I).div_const 2).smul_const FHTNDirac.beta
+
+theorem weighted_coeff_formula (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (s r : ℝ) :
+    r • coeff (fun t=> -M t) 0 (s,r) =
+      (Complex.I*((M (s+r)-M s:ℝ):ℂ)/2) • FHTNDirac.beta-action M s r • (1:Mat) := by
+  let F := fun u : ℝ=>u • coeff (fun t=> -M t) 0 (s,u) -
+      ((Complex.I*((M (s+u)-M s:ℝ):ℂ)/2) • FHTNDirac.beta-action M s u • (1:Mat))
+  have hd (u : ℝ) : HasDerivAt F 0 u := by
+    have h := (weighted_coeff_derivative M hM s u).sub
+      ((mass_boundary_derivative M hM s u).sub ((action_derivative M hM s u).smul_const (1:Mat)))
+    rw [source0_opposite,sub_self] at h
+    exact h
+  have hh := is_const_of_deriv_eq_zero (fun u=>(hd u).differentiableAt) (fun u=>(hd u).deriv) r 0
+  have h0 : F 0=0 := by simp [F,action_zero]
+  rw [h0] at hh
+  exact sub_eq_zero.mp hh
+
+end FHTN37G
+
+/-! N37H: reduced conformal FLRW Ward transfer. Use the actual relative
+ FHT energy and scalar-density Ward law; the pressure is reconstructed by
+ the displayed reduced trace convention. No covariant tensor identification
+ or state-independent Dirac trace anomaly is claimed here. -/
+namespace FHTN37H
+open FHTLCompletion
+set_option maxHeartbeats 20000000
+
+def energy (a E : ℝ → ℝ) (t : ℝ) : ℝ := E t/(a t)^4
+def pressure (a M E S : ℝ → ℝ) (t : ℝ) : ℝ := (E t-M t*S t)/(3*(a t)^4)
+def trace (a M S : ℝ → ℝ) (t : ℝ) : ℝ := -(M t*S t)/(a t)^4
+
+theorem reconstructed_trace (a M E S : ℝ → ℝ) (t : ℝ) (ha : a t≠0) :
+    -energy a E t+3*pressure a M E S t=trace a M S t := by
+  unfold energy pressure trace
+  field_simp [ha]
+  <;> ring
+
+theorem energy_derivative (a E : ℝ → ℝ) (t da dE : ℝ) (ha : a t≠0)
+    (hA : HasDerivAt a da t) (hE : HasDerivAt E dE t) :
+    HasDerivAt (energy a E) (dE/(a t)^4-4*da*E t/(a t)^5) t := by
+  have h := hE.div (hA.pow 4) (pow_ne_zero 4 ha)
+  change HasDerivAt (energy a E) _ t at h
+  convert h using 1
+  norm_num
+  field_simp [ha]
+  <;> ring
+
+theorem conformal_ward (a M E S : ℝ → ℝ) (m t da : ℝ) (ha : a t≠0)
+    (hA : HasDerivAt a da t) (hM : M=fun u=>m*a u)
+    (hE : HasDerivAt E (m*da*S t) t) :
+    deriv (energy a E) t+3*(da/a t)*(energy a E t+pressure a M E S t)=0 := by
+  rw [(energy_derivative a E t da _ ha hA hE).deriv,hM]
+  unfold energy pressure
+  field_simp [ha]
+  <;> ring
+
+theorem mass_profile_derivative (a M : ℝ → ℝ) (m t da : ℝ) (hA : HasDerivAt a da t)
+    (hM : M=fun u=>m*a u) : deriv M t=m*da := by
+  rw [hM]
+  exact (hA.const_mul m).deriv
+
+theorem continuum_reduced_conservation {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (a : ℝ → ℝ) (m t da : ℝ) (ha : a t≠0) (hA : HasDerivAt a da t)
+    (hm : M=fun u=>m*a u) (x : Fin 3 → ℝ) :
+    deriv (energy a (fun u=>FHTN24A.continuumEnergy G (u,x))) t+
+      3*(da/a t)*(energy a (fun u=>FHTN24A.continuumEnergy G (u,x)) t+
+        pressure a M (fun u=>FHTN24A.continuumEnergy G (u,x)) (fun u=>FHTN24A.continuumScalarDensity G (u,x)) t)=0 := by
+  have h := FHTN25I.continuum_pointsplit_derivative G hM hT hp x t
+  rw [mass_profile_derivative a M m t da hA hm] at h
+  exact conformal_ward a M _ _ m t da ha hA hm h
+
+-- The reduced EBP integrating factor with general trace; no substitution
+-- of the scalar EBP anomaly coefficient into a Dirac formula.
+theorem weighted_trace_derivative (a R : ℝ → ℝ) (t da dR A : ℝ) (ha : a t≠0)
+    (hA : HasDerivAt a da t) (hR : HasDerivAt R dR t)
+    (h : dR+(da/a t)*(4*R t+A)=0) :
+    HasDerivAt (fun u=>a u^4*R u) (-(a t)^3*da*A) t := by
+  have hh := (hA.pow 4).mul hR
+  have he : a t*dR+da*(4*R t+A)=0 := by
+    have ht := congrArg (fun x : ℝ=>a t*x) h
+    field_simp [ha] at ht
+    nlinarith only [ht]
+  convert hh using 1
+  all_goals first | rfl | (simp only [Pi.pow_apply,Nat.cast_ofNat]; norm_num; linear_combination -(a t)^3*he)
+
+theorem same_trace_weighted_difference (a R Q : ℝ → ℝ) (t da dR dQ A : ℝ) (ha : a t≠0)
+    (hA : HasDerivAt a da t) (hR : HasDerivAt R dR t) (hQ : HasDerivAt Q dQ t)
+    (hr : dR+(da/a t)*(4*R t+A)=0) (hq : dQ+(da/a t)*(4*Q t+A)=0) :
+    HasDerivAt (fun u=>a u^4*(R u-Q u)) 0 t := by
+  have h := (weighted_trace_derivative a R t da dR A ha hA hR hr).sub
+    (weighted_trace_derivative a Q t da dQ A ha hA hQ hq)
+  rw [sub_self] at h
+  convert h using 1
+  funext u
+  ring
+
+theorem same_trace_radiation (a R Q da dR dQ A : ℝ → ℝ) (ha : ∀ t,a t≠0)
+    (hA : ∀ t,HasDerivAt a (da t) t) (hR : ∀ t,HasDerivAt R (dR t) t) (hQ : ∀ t,HasDerivAt Q (dQ t) t)
+    (hr : ∀ t,dR t+(da t/a t)*(4*R t+A t)=0) (hq : ∀ t,dQ t+(da t/a t)*(4*Q t+A t)=0) :
+    ∃ C : ℝ,∀ t,R t-Q t=C/(a t)^4 := by
+  let F := fun u=>a u^4*(R u-Q u)
+  have h (t : ℝ) : HasDerivAt F 0 t := same_trace_weighted_difference a R Q t (da t) (dR t) (dQ t) (A t) (ha t) (hA t) (hR t) (hQ t) (hr t) (hq t)
+  refine ⟨F 0,?_⟩
+  intro t
+  have he := is_const_of_deriv_eq_zero (fun u=>(h u).differentiableAt) (fun u=>(h u).deriv) t 0
+  apply (eq_div_iff (pow_ne_zero 4 (ha t))).2
+  change a t^4*(R t-Q t)=F 0 at he
+  simpa only [mul_comm] using he
+
+end FHTN37H
+
+#print axioms FHTN37A.dd_hessian
+#print axioms FHTN37A.dd_commute
+#print axioms FHTN37A.dt_commute
+#print axioms FHTN37A.weak_commute
+#print axioms FHTN37A.weak_sum
+#print axioms FHTN37A.multiplier_sum
+#print axioms FHTN37B.A_eval
+#print axioms FHTN37B.D_eval
+#print axioms FHTN37B.L_eval
+#print axioms FHTN37B.A_one
+#print axioms FHTN37B.A_zero
+#print axioms FHTN37B.A_add
+#print axioms FHTN37B.A_mul
+#print axioms FHTN37B.D_commute
+#print axioms FHTN37B.D_A
+#print axioms FHTN37B.L_A
+#print axioms FHTN37B.L_zero
+#print axioms FHTN37B.L_mul
+#print axioms FHTN37B.D_L
+#print axioms FHTN37B.D_L_constant_direction
+#print axioms FHTN37C.ax_sq
+#print axioms FHTN37C.ax_beta
+#print axioms FHTN37C.ax_cross
+#print axioms FHTN37C.S_eval
+#print axioms FHTN37C.S_comp
+#print axioms FHTN37C.S_square
+#print axioms FHTN37C.S_cross
+#print axioms FHTN37C.spatial_square
+#print axioms FHTN37C.time_S
+#print axioms FHTN37C.time_spatial
+#print axioms FHTN37C.B_square
+#print axioms FHTN37C.S_B_cross
+#print axioms FHTN37C.spatial_B_cross
+#print axioms FHTN37C.time_B
+#print axioms FHTN37C.factorization
+#print axioms FHTN37C.reverse_factorization
+#print axioms FHTN37C.S_B_defect
+#print axioms FHTN37C.spatial_B_defect
+#print axioms FHTN37C.cutoff_factorization
+#print axioms FHTN37C.cutoff_reverse_factorization
+#print axioms FHTN37D.clock_eval
+#print axioms FHTN37D.clock_time
+#print axioms FHTN37D.clock_space
+#print axioms FHTN37D.mass_raw_smooth
+#print axioms FHTN37D.mass_cut_smooth
+#print axioms FHTN37D.mass_cut_compact
+#print axioms FHTN37D.mass_cut_growth
+#print axioms FHTN37D.mass_cut_dd_growth
+#print axioms FHTN37D.mass_raw_deriv
+#print axioms FHTN37D.mass_raw_time
+#print axioms FHTN37D.mass_raw_space
+#print axioms FHTN37D.mass_cut_eq_on
+#print axioms FHTN37D.mass_cut_deriv_on
+#print axioms FHTN37D.mass_cut_space_on
+#print axioms FHTN37D.mass_cut_time_on
+#print axioms FHTN37D.matrix_scalar_multiplier
+#print axioms FHTN37D.mass_entry_scalar
+#print axioms FHTN37D.mass_op_eq
+#print axioms FHTN37D.lower_op_eq
+#print axioms FHTN37D.upper_op_eq
+#print axioms FHTN37D.wave_op_eq
+#print axioms FHTN37D.defect_zero_eval
+#print axioms FHTN37D.potential_reverse_on
+#print axioms FHTN37D.multiplier_eq_on_supported
+#print axioms FHTN37D.potential_split_eval
+#print axioms FHTN37D.actual_factorization_local
+#print axioms FHTN37E.first_field_eval
+#print axioms FHTN37E.first_field_rep
+#print axioms FHTN37E.exists_first_order_smooth_parametrix
+#print axioms FHTN37E.first_field_cutoff_wavefront
+#print axioms FHTN37F.nj_zero
+#print axioms FHTN37F.nj_add
+#print axioms FHTN37F.nj_sub
+#print axioms FHTN37F.nj_scale
+#print axioms FHTN37F.nj_smooth
+#print axioms FHTN37F.iter_is_iterated
+#print axioms FHTN37F.factorial_weight
+#print axioms FHTN37F.nj_mul
+#print axioms FHTN37F.coeff0_normalized
+#print axioms FHTN37F.coeff_succ_normalized
+#print axioms FHTN37F.normalized_reduced
+#print axioms FHTN37G.global_correction_zero
+#print axioms FHTN37G.global_primitive_zero
+#print axioms FHTN37G.action_zero
+#print axioms FHTN37G.action_derivative
+#print axioms FHTN37G.angle_first_derivative
+#print axioms FHTN37G.source0_opposite
+#print axioms FHTN37G.weighted_coeff_derivative
+#print axioms FHTN37G.mass_boundary_derivative
+#print axioms FHTN37G.weighted_coeff_formula
+#print axioms FHTN37H.reconstructed_trace
+#print axioms FHTN37H.energy_derivative
+#print axioms FHTN37H.conformal_ward
+#print axioms FHTN37H.mass_profile_derivative
+#print axioms FHTN37H.continuum_reduced_conservation
+#print axioms FHTN37H.weighted_trace_derivative
+#print axioms FHTN37H.same_trace_weighted_difference
+#print axioms FHTN37H.same_trace_radiation
 
 end
