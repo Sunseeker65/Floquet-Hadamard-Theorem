@@ -59393,7 +59393,7 @@ theorem spow_hasFDeriv (n : ℕ) (x : X) :
   have hd : HasFDerivAt cSigma (fderiv ℝ cSigma x) x :=
     (c_sigma_smooth.differentiable (by simp) x).hasFDerivAt
   have h := hd.pow (n+1)
-  convert h using 1 <;> first | rfl | (ext v; simp [smul_apply, nsmul_eq_mul, smul_eq_mul]; ring)
+  convert h using 1 <;> rfl
 
 theorem spow_derivative_zero_cone (n : ℕ) (hn : n ≠ 0) (x : X) (hx : sigmaPair x = 0) :
     HasFDerivAt (spow (n+1)) (0 : X→L[ℝ] ℂ) x := by
@@ -59674,7 +59674,10 @@ theorem residual_density_integrable (M : ℝ → ℝ) (hM : SmoothMass M) (χ : 
     exact Eventually.of_forall (fun x=>by unfold logPowerC; ring)
   have h2 := multiplier_integrable _ (smooth_density_growth M hM χ hχ hc i j N) f
   apply (h1.add h2).congr
-  exact Eventually.of_forall (fun x => by unfold residualDensity; ring)
+  exact Eventually.of_forall (fun x => by
+    change (Q M χ i j N x*logPowerC N x)*f x + smoothDensity M χ i j N x*f x =
+      (Q M χ i j N x*logPowerC N x+smoothDensity M χ i j N x)*f x
+    ring)
 
 theorem residual_density_eval (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (f : Test) :
     (localizedField M χ i j N-poleDefect χ i j-logDefect M χ i j N) f = ∫ x : X,residualDensity M χ i j N x*f x := by
@@ -59956,6 +59959,7 @@ theorem template_compact (χ : Z → ℝ) (a : ℕ → P → E) (hc : HasCompact
 
 def scaled (χ : Z → ℝ) (a : ℕ → P → E) (e : ℝ) (n q : ℕ) (z : Z) : E := e^(n-q) • template χ a n q (dilation e z)
 
+omit [CompleteSpace E] in
 theorem scaled_smooth (χ : Z → ℝ) (a : ℕ → P → E) (hχ : Smooth χ) (ha : ∀ n,Smooth (a n)) (e : ℝ) (n q : ℕ) : Smooth (scaled χ a e n q) :=
   contDiff_const.smul ((template_smooth χ a hχ ha n q).comp (dilation e).contDiff)
 
@@ -59969,6 +59973,7 @@ theorem scaled_eval (χ : Z → ℝ) (a : ℕ → P → E) (e : ℝ) (he : 0 < e
   change (e^(n-q)*(χ (dilation e z)*(e⁻¹*z.2)^(n-q))) • a n z.1 = _
   rw [mul_left_comm,H]
 
+omit [CompleteSpace E] in
 theorem scaled_factor (χ : Z → ℝ) (a : ℕ → P → E) (e : ℝ) (he : 0 < e) (n q : ℕ) (hq : q ≤ n) (z : Z) :
     z.2^q • scaled χ a e n q z = scaled χ a e n 0 z := by
   rw [scaled_eval χ a e he,scaled_eval χ a e he,smul_smul,Nat.sub_zero]
@@ -59976,6 +59981,7 @@ theorem scaled_factor (χ : Z → ℝ) (a : ℕ → P → E) (e : ℝ) (he : 0 <
   calc z.2^q*(χ (dilation e z)*z.2^(n-q)) = χ (dilation e z)*z.2^(q+(n-q)) := by rw [pow_add]; ring
        _ = χ (dilation e z)*z.2^n := by rw [show q+(n-q) = n by omega]
 
+omit [CompleteSpace E] in
 theorem template_bounds (χ : Z → ℝ) (a : ℕ → P → E) (hχ : Smooth χ) (hc : HasCompactSupport χ) (ha : ∀ n,Smooth (a n)) :
     ∃ C : ℕ → ℕ → ℕ → ℝ, (∀ (n q m : ℕ), 0 ≤ C n q m) ∧ ∀ (n q m k : ℕ), k ≤ m → ∀ (z : Z), ‖iteratedFDeriv ℝ k (template χ a n q) z‖ ≤ C n q m := by
   let F (n q : ℕ) : SchwartzMap Z E := (template_compact χ a hc n q).toSchwartzMap (template_smooth χ a hχ ha n q)
@@ -59990,6 +59996,7 @@ theorem template_bounds (χ : Z → ℝ) (a : ℕ → P → E) (hχ : Smooth χ)
       SchwartzMap.norm_iteratedFDeriv_le_seminorm ℝ (F n q) k z
     exact h1.trans (Finset.single_le_sum (fun j _ => hpos n q j) (Finset.mem_range.mpr (by omega)))
 
+omit [CompleteSpace E] in
 theorem scaled_derivative_bound (χ : Z → ℝ) (a : ℕ → P → E) (hχ : Smooth χ) (ha : ∀ n,Smooth (a n))
     (e : ℝ) (he : 0 < e) (h1 : e ≤ 1) (n q k : ℕ) (C : ℝ) (hC : 0 ≤ C)
     (hb : ∀ z,‖iteratedFDeriv ℝ k (template χ a n q) z‖ ≤ C) (z : Z) :
@@ -60114,6 +60121,7 @@ theorem series_factor (χ : Z → ℝ) (a : ℕ → P → E) (e : ℕ → ℝ) (
   rw [H]
   exact (h0.sum_add_tsum_nat_add q).symm
 
+omit [CompleteSpace E] in
 theorem finite_plateau (χ : Z → ℝ) (a : ℕ → P → E) (e : ℕ → ℝ) (he : ∀ n,0 < e n) (p : P)
     (hχ : ∀ᶠ z in 𝓝 (p,0),χ z = 1) (q : ℕ) : ∀ᶠ z in 𝓝 (p,0),
     (∑ n ∈ Finset.range q,scaled χ a (e n) n 0 z) = ∑ n ∈ Finset.range q,z.2^n • a n z.1 := by
@@ -60213,21 +60221,23 @@ theorem amplitude_pullback (M : ℝ → ℝ) (x : X) (hx : sigmaPair x = 0) (V :
     exact pair_coordinates_continuous.continuousAt
   exact ht.eventually (h N)
 
-def remainderEntry (V : Pair×ℝ → Mat) (i j : Spin) (x : X) : ℂ := V (pairCoordinates x) i j
+def remainderEntry (V : Pair×ℝ → Mat) (i j : FHTNKernel.S) (x : X) : ℂ := V (pairCoordinates x) i j
 
-theorem remainder_entry_smooth (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (i j : Spin) : Smooth (remainderEntry V i j) :=
-  ((FHTN7Closure.entryCLM i j).restrictScalars ℝ).contDiff.comp (hV.comp pair_coordinates_smooth)
+theorem remainder_entry_smooth (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (i j : FHTNKernel.S) : Smooth (remainderEntry V i j) := by
+  change FHTN17A.SmoothFn (fun y : X => V (pairCoordinates y) i j)
+  exact ((FHTN7Closure.entryCLM i j).restrictScalars ℝ).contDiff.comp (hV.comp pair_coordinates_smooth)
 
 theorem amplitude_entry_difference (M : ℝ → ℝ) (x : X) (hx : sigmaPair x = 0) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
-    (h : AmplitudeExpansion M (pairCoordinates x).1 V R) (N : ℕ) (i j : Spin) :
+    (h : AmplitudeExpansion M (pairCoordinates x).1 V R) (N : ℕ) (i j : FHTNKernel.S) :
     ∀ᶠ y in 𝓝 x,remainderEntry V i j y-remainderEntry (finiteV M N) i j y = spow (N+1) y*remainderEntry (R (N+1)) i j y := by
   filter_upwards [amplitude_pullback M x hx V R h N] with y hy
   unfold remainderEntry
   rw [hy, Matrix.add_apply, Matrix.smul_apply]
-  simp only [add_sub_cancel_left, Complex.real_smul, smul_eq_mul, spow, cSigma, Complex.ofReal_pow]
+  rw [add_sub_cancel_left]
+  simp only [Complex.real_smul, spow, cSigma, Complex.ofReal_pow]
 
 theorem amplitude_log_difference (M : ℝ → ℝ) (x : X) (hx : sigmaPair x = 0) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
-    (h : AmplitudeExpansion M (pairCoordinates x).1 V R) (N : ℕ) (i j : Spin) :
+    (h : AmplitudeExpansion M (pairCoordinates x).1 V R) (N : ℕ) (i j : FHTNKernel.S) :
     (fun y=> (remainderEntry V i j y-remainderEntry (finiteV M N) i j y)*causalLog y) =ᶠ[𝓝 x]
       (fun y=>remainderEntry (R (N+1)) i j y*logPowerC (N+1) y) := by
   filter_upwards [amplitude_entry_difference M x hx V R h N i j] with y hy
@@ -60235,30 +60245,31 @@ theorem amplitude_log_difference (M : ℝ → ℝ) (x : X) (hx : sigmaPair x = 0
   ring
 
 theorem amplitude_log_difference_Ck (M : ℝ → ℝ) (x : X) (hx : sigmaPair x = 0) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
-    (h : AmplitudeExpansion M (pairCoordinates x).1 V R) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (k N : ℕ) (hk : k ≤ N) (i j : Spin) :
+    (h : AmplitudeExpansion M (pairCoordinates x).1 V R) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (k N : ℕ) (hk : k ≤ N) (i j : FHTNKernel.S) :
     ContDiffAt ℝ k (fun y=> (remainderEntry V i j y-remainderEntry (finiteV M N) i j y)*causalLog y) x := by
   apply (weighted_log_smooth_coeff_Ck k (N+1) (by omega) _ (remainder_entry_smooth _ (hR _) i j)).contDiffAt.congr_of_eventuallyEq
   exact amplitude_log_difference M x hx V R h N i j
 
 theorem actual_asymptotic_log_exists (M : ℝ → ℝ) (hM : SmoothMass M) (x : X) (hx : sigmaPair x = 0) :
-    ∃ V : Pair×ℝ → Mat,FHTN17A.SmoothFn V ∧ ∀ k N : ℕ,k ≤ N → ∀ i j : Spin,
+    ∃ V : Pair×ℝ → Mat,FHTN17A.SmoothFn V ∧ ∀ k N : ℕ,k ≤ N → ∀ i j : FHTNKernel.S,
       ContDiffAt ℝ k (fun y=> (remainderEntry V i j y-remainderEntry (finiteV M N) i j y)*causalLog y) x := by
   obtain ⟨V,R,hV,hR,h⟩:=actual_amplitude_exists M hM (pairCoordinates x).1
   exact ⟨V,hV,fun k N hk i j=>amplitude_log_difference_Ck M x hx V R h hR k N hk i j⟩
 
 -- A well-defined tempered distribution using the actual asymptotic amplitude.
-def asymptoticH (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) : Dist :=
+def asymptoticH (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : FHTNKernel.S) : Dist :=
   mulDist (poleEntry χ i j) sigmaVacuum + mulDist (fun x=>χ x*remainderEntry V i j x) causalLogDistribution
 
-theorem amplitude_multiplier_growth (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) :
+theorem amplitude_multiplier_growth (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) :
     Growth (fun x=>χ x*remainderEntry V i j x) :=
   compact_growth _ (hχ.mul (remainder_entry_smooth V hV i j)) hc.mul_right
 
-theorem asymptoticH_eval (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (f : Test) :
+theorem asymptoticH_eval (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (f : Test) :
     asymptoticH V χ i j f = mulDist (poleEntry χ i j) sigmaVacuum f+∫ x : X,(χ x*remainderEntry V i j x)*causalLog x*f x := by
   rw [asymptoticH,add_apply,mul_dist_eval _ causalLogDistribution]
-  change _ + causalLogDistribution (multiplierTest (fun y=>χ y*remainderEntry V i j y) f) = _
-  rw [causal_log_multiplier _ (amplitude_multiplier_growth V hV χ hχ hc i j)]
+  change mulDist (poleEntry χ i j) sigmaVacuum f +
+    causalLogDistribution (multiplierTest (fun y : X=>χ y*remainderEntry V i j y) f) = _
+  rw [causal_log_multiplier _ (amplitude_multiplier_growth V hV χ hχ hc i j) f]
   congr 1
   exact integral_congr_ae (Eventually.of_forall (fun x=>by ring))
 
@@ -60267,7 +60278,7 @@ theorem asymptoticH_eval (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ :
 theorem asymptotic_log_uniqueness (M : ℝ → ℝ) (x : X) (hx : sigmaPair x = 0)
     (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
     (hV : AmplitudeExpansion M (pairCoordinates x).1 V R) (hW : AmplitudeExpansion M (pairCoordinates x).1 W S)
-    (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q)) (i j : Spin) :
+    (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q)) (i j : FHTNKernel.S) :
     ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun y=>(remainderEntry V i j y-remainderEntry W i j y)*causalLog y) x := by
   apply contDiffAt_infty.mpr
   intro k
@@ -60278,7 +60289,7 @@ theorem asymptotic_log_uniqueness (M : ℝ → ℝ) (x : X) (hx : sigmaPair x = 
   ring
 
 theorem asymptoticH_difference_eval (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V)
-    (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (f : Test) :
+    (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (N : ℕ) (f : Test) :
     (asymptoticH V χ i j-localizedH M χ i j N) f =
       ∫ y : X, (χ y*(remainderEntry V i j y-remainderEntry (finiteV M N) i j y)*causalLog y)*f y := by
   rw [sub_apply,asymptoticH_eval V hV χ hχ hc i j f,localized_parametrix_identification M hM χ hχ hc i j N,add_apply,
@@ -60297,7 +60308,7 @@ theorem asymptoticH_difference_eval (M : ℝ → ℝ) (hM : SmoothMass M) (V : P
 theorem asymptoticH_local_comparison (M : ℝ → ℝ) (hM : SmoothMass M) (x : X) (hx : sigmaPair x = 0)
     (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q))
     (h : AmplitudeExpansion M (pairCoordinates x).1 V R) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ)
-    (k N : ℕ) (hk : k ≤ N) (i j : Spin) :
+    (k N : ℕ) (hk : k ≤ N) (i j : FHTNKernel.S) :
     ∃ O : Set X,IsOpen O ∧ x∈O ∧ ∃ g : X → ℂ,ContDiff ℝ k g ∧ HasCompactSupport g ∧
     (∀ (y : X), sigmaPair y = 0 → g y = 0) ∧ ∀ f : Test,FHTN33I.SupportedIn f O →
       (asymptoticH V χ i j-localizedH M χ i j N) f = ∫ y : X,g y*f y := by
@@ -60316,9 +60327,9 @@ theorem asymptoticH_local_comparison (M : ℝ → ℝ) (hM : SmoothMass M) (x : 
   · simp [g,hy]
   · have H := hO (hf y hy)
     change (remainderEntry V i j y-remainderEntry (finiteV M N) i j y)*causalLog y = _ at H
-    unfold g
-    rw [mul_assoc (χ y),H]
-    ring
+    calc
+      _ = χ y*((remainderEntry V i j y-remainderEntry (finiteV M N) i j y)*causalLog y)*f y := by ring
+      _ = _ := by rw [H]; unfold g; ring
 
 end
 end FHTN34E
@@ -60385,22 +60396,22 @@ theorem represents_jet (W : Dist) (g : X → ℂ) (w : List X) (hW : Represents 
     exact represents_derivative _ _ (ih (hg.of_le (by simp)))
       (jet_Ck w g 1 (by simpa [Nat.add_comm] using hg)) (jet_compact w g hc) v
 
-theorem finite_tail_represents (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N K : ℕ) :
+theorem finite_tail_represents (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (N K : ℕ) :
     Represents (localizedH M χ i j (N+K)-localizedH M χ i j N) (finiteTailDensity M χ i j N K) :=
   finite_tail_density_eval M hM χ hχ hc i j N K
 
-theorem finite_tail_distribution_jet (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (w : List X) (N K : ℕ) (hN : w.length ≤ N) :
+theorem finite_tail_distribution_jet (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (N K : ℕ) (hN : w.length ≤ N) :
     Represents (logDistJet w (localizedH M χ i j (N+K)-localizedH M χ i j N)) (jet w (finiteTailDensity M χ i j N K)) :=
   represents_jet _ _ w (finite_tail_represents M hM χ hχ hc i j N K)
     (finite_tail_density_Ck M hM χ hχ i j w.length N K hN) (finite_tail_density_compact M χ hc i j N K)
 
-theorem finite_tail_distribution_jet_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (w : List X) (k N K : ℕ) (hN : k+w.length ≤ N) :
+theorem finite_tail_distribution_jet_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (k N K : ℕ) (hN : k+w.length ≤ N) :
     ∃ g : X → ℂ,ContDiff ℝ k g ∧ HasCompactSupport g ∧ Represents (logDistJet w (localizedH M χ i j (N+K)-localizedH M χ i j N)) g := by
   refine ⟨jet w (finiteTailDensity M χ i j N K),?_,jet_compact w _ (finite_tail_density_compact M χ hc i j N K),?_⟩
   · exact jet_Ck w _ k (finite_tail_density_Ck M hM χ hχ i j (k+w.length) N K hN)
   · exact finite_tail_distribution_jet M hM χ hχ hc i j w N K (by omega)
 
-theorem finite_tail_distribution_jet_cone_zero (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (w : List X) (N K : ℕ) (hN : 2*w.length+1 ≤ N) :
+theorem finite_tail_distribution_jet_cone_zero (M : ℝ → ℝ) (hM : SmoothMass M) (χ : X → ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : FHTNKernel.S) (w : List X) (N K : ℕ) (hN : 2*w.length+1 ≤ N) :
     ∃ g : X → ℂ,Continuous g ∧ HasCompactSupport g ∧ (∀ (x : X), sigmaPair x = 0 → g x = 0) ∧
       Represents (logDistJet w (localizedH M χ i j (N+K)-localizedH M χ i j N)) g := by
   refine ⟨jet w (finiteTailDensity M χ i j N K),jet_continuous w _ (finite_tail_density_Ck M hM χ hχ i j w.length N K (by omega)),
