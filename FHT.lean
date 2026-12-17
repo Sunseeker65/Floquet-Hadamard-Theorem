@@ -57892,7 +57892,11 @@ theorem cross_log (g : X→ℂ) (h : ∀ v, Growth (dd v g)) : crossCoeff g caus
     ← mul_dist_mul _ _ (h (spaceDir 1)) (c_bil_growth (spaceDir 1)),
     ← mul_dist_mul _ _ (h (spaceDir 2)) (c_bil_growth (spaceDir 2))]
   change mulDist a sigmaVacuum-mulDist b sigmaVacuum-mulDist c sigmaVacuum-mulDist d sigmaVacuum=_
-  rw [← mul_dist_sub a b ha hb,← mul_dist_sub _ c (ha.fun_sub hb) hc,← mul_dist_sub _ d ((ha.fun_sub hb).fun_sub hc) hd]
+  calc
+    _ = mulDist (fun x=>a x-b x-c x-d x) sigmaVacuum := by
+      rw [mul_dist_sub _ d ((ha.fun_sub hb).fun_sub hc) hd,
+        mul_dist_sub _ c (ha.fun_sub hb) hc,mul_dist_sub a b ha hb]
+    _ = _ := rfl
 
 theorem cross_sigma_mul (g : X→ℂ) (h : ∀ v, Growth (dd v g)) (W : Dist) :
     crossCoeff g (S W)=mulDist (E g) W+S (crossCoeff g W) := by
@@ -57923,11 +57927,17 @@ theorem E_sigma : E cSigma=fun x=>2*cSigma x := by
   exact c_bil_trace x
 
 theorem cross_sigma_S (W : Dist) : crossCoeff cSigma (S W)=(2:ℂ) • S W+S (crossCoeff cSigma W) := by
-  rw [cross_sigma_mul _ dd_sigma_growth,E_sigma,mul_dist_mul _ _ (Function.HasTemperateGrowth.const 2) c_sigma_growth,mul_dist_const]
+  calc
+    _ = mulDist (E cSigma) W+S (crossCoeff cSigma W) := cross_sigma_mul _ dd_sigma_growth W
+    _ = (2:ℂ) • S W+S (crossCoeff cSigma W) := by
+      change mulDist (E cSigma) W+S (crossCoeff cSigma W)=(2:ℂ) • mulDist cSigma W+S (crossCoeff cSigma W)
+      rw [E_sigma,mul_dist_mul _ _ (Function.HasTemperateGrowth.const 2) c_sigma_growth,mul_dist_const]
 
 theorem cross_sigma_R (n : ℕ) : crossCoeff cSigma (R n)=(2*(n:ℂ)) • R n := by
   induction n with
-  | zero => rw [R_zero]; simp [crossCoeff,dD_unit,mul_dist_linear_zero]
+  | zero =>
+    rw [R_zero]
+    simp only [crossCoeff,dD_unit,mul_dist_linear_zero,sub_zero,Nat.cast_zero,mul_zero,zero_smul]
   | succ n ih =>
     rw [← S_R,cross_sigma_S,ih,S_smul,S_R]
     push_cast
@@ -57935,7 +57945,9 @@ theorem cross_sigma_R (n : ℕ) : crossCoeff cSigma (R n)=(2*(n:ℂ)) • R n :=
 
 theorem cross_sigma_L (n : ℕ) : crossCoeff cSigma (L n)=(2*(n:ℂ)) • L n+(2:ℂ) • R n := by
   induction n with
-  | zero => rw [L_zero,R_zero,cross_sigma_log]; simp
+  | zero =>
+    rw [L_zero,R_zero,cross_sigma_log]
+    simp only [Nat.cast_zero,mul_zero,zero_smul,zero_add]
   | succ n ih =>
     rw [← S_L,cross_sigma_S,ih,S_add,S_smul,S_smul,S_L,S_R]
     push_cast
@@ -57944,14 +57956,19 @@ theorem cross_sigma_L (n : ℕ) : crossCoeff cSigma (L n)=(2*(n:ℂ)) • L n+(2
 theorem wave_R_succ (n : ℕ) : wave (R (n+1))=(2*((n:ℂ)+1)*((n:ℂ)+2)) • R n := by
   induction n with
   | zero =>
-    rw [← S_R 0,sigma_wave_product,cross_sigma_R,R_zero,wave_unit,mul_dist_linear_zero]
-    module
+    calc
+      wave (R (0+1)) = wave (mulDist cSigma (R 0)) := congrArg wave (S_R 0).symm
+      _ = _ := by
+        rw [sigma_wave_product,cross_sigma_R,R_zero,wave_unit,mul_dist_linear_zero]
+        module
   | succ n ih =>
-    rw [← S_R (n+1),sigma_wave_product,cross_sigma_R,ih,mul_dist_linear_smul]
-    change (4:ℂ) • R (n+1)+_+_+(2*((n:ℂ)+1)*((n:ℂ)+2)) • S (R n)=_
-    rw [S_R]
-    push_cast
-    module
+    calc
+      wave (R (n+1+1)) = wave (mulDist cSigma (R (n+1))) := congrArg wave (S_R (n+1)).symm
+      _ = (4:ℂ) • R (n+1)+crossCoeff cSigma (R (n+1))+crossCoeff cSigma (R (n+1))+S (wave (R (n+1))) := sigma_wave_product _
+      _ = _ := by
+        rw [cross_sigma_R,ih,S_smul,S_R]
+        push_cast
+        module
 
 theorem wave_L_succ (n : ℕ) : wave (L (n+1))=
     (2*((n:ℂ)+1)*((n:ℂ)+2)) • L n+(4*(n:ℂ)+6) • R n := by
@@ -57962,11 +57979,13 @@ theorem wave_L_succ (n : ℕ) : wave (L (n+1))=
     rw [wave_sigma_log]
     norm_num
   | succ n ih =>
-    rw [← S_L (n+1),sigma_wave_product,cross_sigma_L,ih,mul_dist_linear_add,mul_dist_linear_smul,mul_dist_linear_smul]
-    change (4:ℂ) • L (n+1)+_+_+((2*((n:ℂ)+1)*((n:ℂ)+2)) • S (L n)+(4*(n:ℂ)+6) • S (R n))=_
-    rw [S_L,S_R]
-    push_cast
-    module
+    calc
+      wave (L (n+1+1)) = wave (mulDist cSigma (L (n+1))) := congrArg wave (S_L (n+1)).symm
+      _ = (4:ℂ) • L (n+1)+crossCoeff cSigma (L (n+1))+crossCoeff cSigma (L (n+1))+S (wave (L (n+1))) := sigma_wave_product _
+      _ = _ := by
+        rw [cross_sigma_L,ih,S_add,S_smul,S_smul,S_L,S_R]
+        push_cast
+        module
 
 end
 end FHTN33A
@@ -58043,7 +58062,11 @@ theorem wave_mul_L_succ (g : X→ℂ) (hg : Growth g) (h1 : ∀ v,Growth (dd v g
 theorem wave_mul_R_zero (g : X→ℂ) (hg : Growth g) (h1 : ∀ v,Growth (dd v g)) (h2 : ∀ v,Growth (dd v (dd v g))) :
     wave (mulDist g (R 0))=regDist (B g) := by
   rw [R_zero,wave_product _ _ hg h1 h2,waveCoeff_eq _ h2]
-  simp only [crossCoeff,dD_unit,mul_dist_linear_zero,sub_zero,add_zero,wave_unit]
+  have hz : crossCoeff g unitDist=0 := by
+    unfold crossCoeff
+    simp only [dD_unit,mul_dist_linear_zero,sub_zero]
+  change _=mulDist (B g) unitDist
+  rw [hz,wave_unit,mul_dist_linear_zero,add_zero,add_zero,add_zero]
 
 theorem wave_mul_R_succ (g : X→ℂ) (hg : Growth g) (h1 : ∀ v,Growth (dd v g)) (h2 : ∀ v,Growth (dd v (dd v g))) (n : ℕ) :
     wave (mulDist g (R (n+1)))=mulDist (B g) (R (n+1))+
@@ -58188,7 +58211,7 @@ theorem cut_entry_zero (χ : X→ℂ) (i j : Spin) : cutEntry χ (fun _=> (0:Mat
 
 theorem cut_entry_smul (χ : X→ℂ) (F : Pair→Mat) (a : ℝ) (i j : Spin) : cutEntry χ (fun z=>a • F z) i j=fun x=>(a:ℂ)*cutEntry χ F i j x := by
   funext x
-  simp only [cutEntry,Matrix.smul_apply,Complex.real_smul,smul_eq_mul]
+  simp only [cutEntry,Matrix.smul_apply,Complex.real_smul]
   ring
 
 def A (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) : X→ℂ := cutEntry χ (coeff M n) i j
@@ -58321,15 +58344,17 @@ theorem raw_smooth (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : Smo
 
 theorem raw_derivative (v : X) (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) (x : X) :
     dd v (rawEntry F i j) x = (FHTN17A.D (argCLM v) F (pairArg x)) i j := by
-  let C := (FHTN7Closure.entryCLM i j).restrictScalars ℝ
-  have h := (hF.differentiable (by simp) (argCLM x)).hasFDerivAt.comp x argCLM.hasFDerivAt
-  have hh := C.hasFDerivAt.comp x h
-  change HasFDerivAt (rawEntry F i j) _ x at hh
-  unfold dd FHTN17A.D
-  rw [hh.fderiv]
+  let C : Mat →L[ℝ] ℂ := (FHTN7Closure.entryCLM i j).restrictScalars ℝ
+  have h : HasFDerivAt (fun y : X=>F (argCLM y)) ((fderiv ℝ F (argCLM x)).comp argCLM) x :=
+    (hF.differentiable (by simp) (argCLM x)).hasFDerivAt.comp x argCLM.hasFDerivAt
+  have hh : HasFDerivAt (rawEntry F i j) (C.comp ((fderiv ℝ F (argCLM x)).comp argCLM)) x :=
+    C.hasFDerivAt.comp x h
+  change fderiv ℝ (rawEntry F i j) x v = C (fderiv ℝ F (argCLM x) (argCLM v))
+  exact congrArg (fun A : X→L[ℝ] ℂ=>A v) hh.fderiv
 
 theorem raw_time (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : dd timeDir (rawEntry F i j)=rawEntry (lastD F) i j := by
   funext x
+  change dd timeDir (rawEntry F i j) x = (FHTN17A.D (0,1) F (pairArg x)) i j
   rw [raw_derivative _ F hF,arg_time]
 
 theorem raw_space (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) (k : Fin 3) : dd (spaceDir k) (rawEntry F i j)=fun _=>0 := by
@@ -58409,7 +58434,7 @@ theorem U_growth (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smoot
   cut_entry_growth χ hχ hc _ ((potential_smooth M hM).mul (coeff_smooth M hM n)) i j
 
 theorem J_eval (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) (x : X) : J M χ i j n x=χ x*((pairArg x).2:ℂ)*rawEntry (lastD (coeff M n)) i j x := by
-  simp only [J,cutEntry,rawEntry,Matrix.smul_apply,Complex.real_smul,smul_eq_mul]
+  simp only [J,cutEntry,rawEntry,Matrix.smul_apply,Complex.real_smul]
   ring
 
 theorem E_A (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (i j : Spin) (n : ℕ) :
@@ -58453,13 +58478,13 @@ theorem multiplier_scale (c : ℂ) (g : X→ℂ) (hg : Growth g) (W : Dist) : mu
 
 theorem T0_point (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (x : X) :
     T0 M χ i j x=2*(J M χ i j 0 x+A M χ i j 0 x) := by
-  simp only [T0,J,A,cutEntry,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,smul_eq_mul,Complex.ofReal_one]
+  simp only [T0,J,A,cutEntry,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,Complex.ofReal_one]
   push_cast
   ring
 
 theorem T_point (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) (x : X) :
     T M χ i j n x=2*((n:ℂ)+1)*(J M χ i j (n+1) x+((n:ℂ)+2)*A M χ i j (n+1) x) := by
-  simp only [T,J,A,transport,cutEntry,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,smul_eq_mul,Prod.mk.eta]
+  simp only [T,J,A,transport,cutEntry,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,Prod.mk.eta]
   push_cast
   ring
 
@@ -58716,7 +58741,9 @@ theorem phase_power_continuousAt_offcone (n : ℕ) (x : X) (hx : sigmaPair x≠0
 theorem phase_power_continuousAt_cone (n : ℕ) (hn : n≠0) (x : X) (hx : sigmaPair x=0) : ContinuousAt (phasePower n) x := by
   rw [ContinuousAt,phase_power_cone_zero n hn x hx]
   have H : Tendsto (fun y : X=>Real.pi*‖cSigma y‖^n) (𝓝 x) (𝓝 0) := by
-    have h := (continuous_const.mul (c_sigma_smooth.continuous.norm.pow n)).continuousAt (x:=x)
+    have hc : Continuous (fun y : X=>Real.pi*‖cSigma y‖^n) :=
+      (continuous_const : Continuous (fun _ : X=>Real.pi)).mul (c_sigma_smooth.continuous.norm.pow n)
+    have h := hc.continuousAt (x:=x)
     change Tendsto _ _ (𝓝 (Real.pi*‖cSigma x‖^n)) at h
     simpa [cSigma,hx,zero_pow hn] using h
   exact squeeze_zero_norm (phase_power_bound n) H
@@ -58738,7 +58765,8 @@ theorem real_log_power_continuous (n : ℕ) (hn : 0<n) : Continuous (fun x : X=>
   exact Complex.continuous_ofReal.comp ((contDiff_zero.mp h).comp sigma_smooth.continuous)
 
 theorem causal_log_power_continuous (n : ℕ) (hn : 0<n) : Continuous (logPowerC n) := by
-  have h := (real_log_power_continuous n hn).add (continuous_const.mul (phase_power_continuous n hn.ne'))
+  have h : Continuous (fun x : X=>(FHTN27A.LogProfile n (sigmaPair x):ℂ)+Complex.I*phasePower n x) :=
+    (real_log_power_continuous n hn).add ((continuous_const : Continuous (fun _ : X=>Complex.I)).mul (phase_power_continuous n hn.ne'))
   rw [show logPowerC n=(fun x=> (FHTN27A.LogProfile n (sigmaPair x):ℂ)+Complex.I*phasePower n x) from funext (log_power_split n)]
   exact h
 
@@ -58804,12 +58832,16 @@ theorem constant_scalar_succ (m : ℝ) (n : ℕ) : constantScalar m (n+1)=-(2*((
   have h2 : (n:ℝ)+1≠0 := by positivity
   have h3 : (n:ℝ)+2≠0 := by positivity
   have h4 : (2:ℝ)^(n+1)≠0 := by positivity
-  field_simp [h1,h2,h3,h4] <;> ring
+  field_simp [h1,h2,h3,h4]
+  ring
 
 theorem constant_coefficient_closed (m : ℝ) (n : ℕ) : constantCoefficient m n=constantScalar m n • (1:Mat) := by
   induction n with
   | zero => rw [constant_scalar_zero_order]; simp only [constantCoefficient,smul_smul]; congr 1; ring
-  | succ n ih => rw [constantCoefficient,ih,smul_smul,smul_smul,constant_scalar_succ]
+  | succ n ih =>
+    rw [constantCoefficient,ih,smul_smul,smul_smul,constant_scalar_succ]
+    congr 1
+    ring
 
 theorem constant_actual_closed (m : ℝ) (n : ℕ) (z : Pair) : coeff (fun _=>m) n z=constantScalar m n • (1:Mat) := by
   rw [constant_coeff_all,constant_coefficient_closed]
@@ -58846,14 +58878,15 @@ theorem shift_last_second (F : Pair→Mat) (hF : SmoothFn F) (p : ℝ) (hp : Shi
 
 theorem shift_joint (F : Pair→Mat) (p : ℝ) (hp : ShiftInvariant F p) (n : ℕ) : ShiftInvariant (jointInverse n F) p := by
   intro s r
-  unfold jointInverse
-  simp only [hp]
+  change (∫ u in (0:ℝ)..1, u^n • F (s+p,r*u)) = ∫ u in (0:ℝ)..1, u^n • F (s,r*u)
+  apply intervalIntegral.integral_congr
+  intro u hu
+  rw [hp s (r*u)]
 
 theorem shift_potential (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) : ShiftInvariant (potential M) p := by
   intro s r
   have hd := FHTLSeries.periodic_deriv hM p hp
   unfold potential time FHTN13D.squaredPotential FHTN13D.massRate
-  simp only [Prod.fst,Prod.snd]
   rw [show s+p+r=s+r+p by ring,hd (s+r),hp (s+r)]
 
 theorem shift_reduced (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) (F : Pair→Mat) (hF : SmoothFn F) (h : ShiftInvariant F p) : ShiftInvariant (reducedP M F) p := by
@@ -58942,13 +58975,14 @@ theorem pair_log_zero (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) : pairLogEntry
 theorem pair_log_succ (M : ℝ→ℝ) (χ : X→ℂ) (i j : Spin) (n : ℕ) : pairLogEntry M (n+1) χ i j=
     fun x=>pairLogEntry M n χ i j x+A M χ i j (n+1) x*spow (n+1) x := by
   funext x
-  simp only [pairLogEntry,finite_V_succ,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,smul_eq_mul,A,cutEntry,pairArg,spow,cSigma]
+  simp only [pairLogEntry,finite_V_succ,Matrix.add_apply,Matrix.smul_apply,Complex.real_smul,A,cutEntry,pairArg,spow,cSigma]
   change χ x*(finiteV M n (pairCoordinates x) i j+(((sigmaPair x)^(n+1):ℝ):ℂ)*coeff M (n+1) (pairCoordinates x).1 i j)=_
   push_cast
   ring
 
 theorem singular_sum_identification (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
     singularSum (A M χ i j) N=pairLogEntryDistribution M N χ i j := by
+  change singularSum (A M χ i j) N=mulDist (pairLogEntry M N χ i j) causalLogDistribution
   induction N with
   | zero =>
     change mulDist (A M χ i j 0) (L 0)=mulDist (pairLogEntry M 0 χ i j) causalLogDistribution
@@ -58966,7 +59000,8 @@ theorem localized_parametrix_identification (M : ℝ→ℝ) (hM : SmoothMass M) 
 theorem finite_parametrix_scale_one (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
     localizedH M χ i j N=localParametrix (poleEntry χ i j) (pairLogEntry M N χ i j) 1 := by
   rw [localized_parametrix_identification M hM χ hχ hc i j N]
-  unfold localParametrix
+  change mulDist (poleEntry χ i j) sigmaVacuum+mulDist (pairLogEntry M N χ i j) causalLogDistribution =
+    mulDist (poleEntry χ i j) sigmaVacuum+mulDist (pairLogEntry M N χ i j) (scaleLog 1)
   rw [scale_log_one]
 
 theorem finite_parametrix_scale_eval (M : ℝ→ℝ) (hM : SmoothMass M) (χ : X→ℂ) (hχ : Smooth χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) (a : ℝ) (f : Test) :
@@ -59005,7 +59040,13 @@ theorem cut_compatible_product (η χ : X→ℂ) (h : CutCompatible η χ) (F G 
 
 theorem cut_compatible_matrix (η χ : X→ℂ) (h : CutCompatible η χ) (F G : Pair→Mat) (i j : Spin) (x : X) :
     (∑ k : Spin,cutEntry η F i k x*cutEntry χ G k j x)=cutEntry χ (fun z=>F z*G z) i j x := by
-  simp only [cut_compatible_product η χ h,cutEntry,Matrix.mul_apply,Finset.mul_sum]
+  calc
+    _ = ∑ k : Spin,χ x*(F (pairArg x) i k*G (pairArg x) k j) := by
+      apply Finset.sum_congr rfl
+      intro k hk
+      exact cut_compatible_product η χ h F G i k j x
+    _ = _ := by
+      simp only [cutEntry,Matrix.mul_apply,Finset.mul_sum]
 
 theorem growth_finset_sum {ι : Type*} (s : Finset ι) (g : ι→X→ℂ) (h : ∀ k,Growth (g k)) : Growth (fun x=>∑ k ∈ s,g k x) := by
   classical
@@ -59126,8 +59167,9 @@ theorem dd_of_const_on (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (c : ℂ) (h :
     filter_upwards [ho.mem_nhds hx] with y hy
     exact (h y hy).symm
   have hconst : HasFDerivAt (fun _ : X=>c) (0 : X→L[ℝ] ℂ) x := hasFDerivAt_const c x
-  have hd := hconst.congr_of_eventuallyEq he.symm
-  simp only [dd,hd.fderiv,ContinuousLinearMap.zero_apply]
+  have hd : HasFDerivAt χ (0 : X→L[ℝ] ℂ) x := hconst.congr_of_eventuallyEq he.symm
+  change fderiv ℝ χ x v=0
+  exact congrArg (fun A : X→L[ℝ] ℂ=>A v) hd.fderiv
 
 theorem dd2_of_const_on (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (c : ℂ) (h : ∀ x∈O,χ x=c) (v u : X) (x : X) (hx : x∈O) : dd u (dd v χ) x=0 :=
   dd_of_const_on (dd v χ) O ho 0 (fun y hy=>dd_of_const_on χ O ho c h v y hy) u x hx
@@ -59247,6 +59289,7 @@ theorem bump_cutoff_exists (x : X) (r : ℝ) (hr : 0<r) :
   have hc : HasCompactSupport (fun y : X=>(b y:ℂ)) := HasCompactSupport.of_support_subset_isCompact (K:=Metric.closedBall x r) (isCompact_closedBall x r) (hs.trans Metric.ball_subset_closedBall)
   refine ⟨fun y=>(b y:ℂ),Complex.ofRealCLM.contDiff.comp b.contDiff,hc,?_,hs⟩
   intro y hy
+  change (b y:ℂ)=1
   rw [b.one_of_mem_closedBall (Metric.ball_subset_closedBall hy)]
   norm_num
 
