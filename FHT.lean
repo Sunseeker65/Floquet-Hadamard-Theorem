@@ -57937,7 +57937,10 @@ theorem cross_sigma_R (n : ℕ) : crossCoeff cSigma (R n)=(2*(n:ℂ)) • R n :=
   induction n with
   | zero =>
     rw [R_zero]
-    simp only [crossCoeff,dD_unit,mul_dist_linear_zero,sub_zero,Nat.cast_zero,mul_zero,zero_smul]
+    calc
+      crossCoeff cSigma unitDist = 0 := by
+        simp only [crossCoeff,dD_unit,mul_dist_linear_zero,sub_zero]
+      _ = _ := by module
   | succ n ih =>
     rw [← S_R,cross_sigma_S,ih,S_smul,S_R]
     push_cast
@@ -57947,7 +57950,7 @@ theorem cross_sigma_L (n : ℕ) : crossCoeff cSigma (L n)=(2*(n:ℂ)) • L n+(2
   induction n with
   | zero =>
     rw [L_zero,R_zero,cross_sigma_log]
-    simp only [Nat.cast_zero,mul_zero,zero_smul,zero_add]
+    module
   | succ n ih =>
     rw [← S_L,cross_sigma_S,ih,S_add,S_smul,S_smul,S_L,S_R]
     push_cast
@@ -58350,7 +58353,7 @@ theorem raw_derivative (v : X) (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j :
   have hh : HasFDerivAt (rawEntry F i j) (C.comp ((fderiv ℝ F (argCLM x)).comp argCLM)) x :=
     C.hasFDerivAt.comp x h
   change fderiv ℝ (rawEntry F i j) x v = C (fderiv ℝ F (argCLM x) (argCLM v))
-  exact congrArg (fun A : X→L[ℝ] ℂ=>A v) hh.fderiv
+  rw [hh.fderiv]
 
 theorem raw_time (F : Pair→Mat) (hF : FHTN17A.SmoothFn F) (i j : Spin) : dd timeDir (rawEntry F i j)=rawEntry (lastD F) i j := by
   funext x
@@ -58880,8 +58883,9 @@ theorem shift_joint (F : Pair→Mat) (p : ℝ) (hp : ShiftInvariant F p) (n : �
   intro s r
   change (∫ u in (0:ℝ)..1, u^n • F (s+p,r*u)) = ∫ u in (0:ℝ)..1, u^n • F (s,r*u)
   apply intervalIntegral.integral_congr
-  intro u hu
-  rw [hp s (r*u)]
+  intro u _
+  change (u^n : ℝ) • F (s+p,r*u) = (u^n : ℝ) • F (s,r*u)
+  exact congrArg (fun A : Mat => (u^n : ℝ) • A) (hp s (r*u))
 
 theorem shift_potential (M : ℝ→ℝ) (hM : SmoothM M) (p : ℝ) (hp : Function.Periodic M p) : ShiftInvariant (potential M) p := by
   intro s r
@@ -59169,7 +59173,7 @@ theorem dd_of_const_on (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (c : ℂ) (h :
   have hconst : HasFDerivAt (fun _ : X=>c) (0 : X→L[ℝ] ℂ) x := hasFDerivAt_const c x
   have hd : HasFDerivAt χ (0 : X→L[ℝ] ℂ) x := hconst.congr_of_eventuallyEq he.symm
   change fderiv ℝ χ x v=0
-  exact congrArg (fun A : X→L[ℝ] ℂ=>A v) hd.fderiv
+  rw [hd.fderiv]
 
 theorem dd2_of_const_on (χ : X→ℂ) (O : Set X) (ho : IsOpen O) (c : ℂ) (h : ∀ x∈O,χ x=c) (v u : X) (x : X) (hx : x∈O) : dd u (dd v χ) x=0 :=
   dd_of_const_on (dd v χ) O ho 0 (fun y hy=>dd_of_const_on χ O ho c h v y hy) u x hx
