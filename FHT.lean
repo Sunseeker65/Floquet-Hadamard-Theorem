@@ -61238,11 +61238,19 @@ theorem scheme_jet_cone_zero (M : ℝ → ℝ) (hM : SmoothMass M) (V W : Pair×
     (χ : X → ℂ) (hχ : Smo χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) (w : List X) (x : X) (hx : sigmaPair x=0) :
     jet w (schemeDensity V W χ i j) x=0 := by
   let N := 2*w.length+1
-  rw [scheme_density_difference M V W χ i j N]
-  rw [jet_sub_finite w _ _ (difference_Ck M hM V R hV hR U h χ hχ hs i j w.length N (by dsimp [N]; omega))
-    (difference_Ck M hM W S hW hS U h' χ hχ hs i j w.length N (by dsimp [N]; omega))]
-  rw [difference_jet_cone_zero M V R U h hR χ hχ hs i j N w (by dsimp [N]; omega) x hx,
-    difference_jet_cone_zero M W S U h' hS χ hχ hs i j N w (by dsimp [N]; omega) x hx,sub_self]
+  have hN : 2*w.length < N := by dsimp [N]; omega
+  have hk : w.length ≤ N := by omega
+  have hJV := difference_jet_cone_zero M V R U h hR χ hχ hs i j N w hN x hx
+  have hJW := difference_jet_cone_zero M W S U h' hS χ hχ hs i j N w hN x hx
+  calc
+    jet w (schemeDensity V W χ i j) x =
+        jet w (fun y=>differenceDensity M V χ i j N y-differenceDensity M W χ i j N y) x :=
+      congrArg (fun g : X → ℂ => jet w g x) (scheme_density_difference M V W χ i j N)
+    _ = jet w (differenceDensity M V χ i j N) x-jet w (differenceDensity M W χ i j N) x :=
+      congrFun (jet_sub_finite w (differenceDensity M V χ i j N) (differenceDensity M W χ i j N)
+        (difference_Ck M hM V R hV hR U h χ hχ hs i j w.length N hk)
+        (difference_Ck M hM W S hW hS U h' χ hχ hs i j w.length N hk)) x
+    _ = 0 := sub_eq_zero.mpr (hJV.trans hJW.symm)
 
 theorem smooth_density_jet_represents (W : Dist) (g : X → ℂ) (hg : Smo g) (hc : HasCompactSupport g) (h : Represents W g) (w : List X) :
     Smo (jet w g) ∧ HasCompactSupport (jet w g) ∧ Represents (logDistJet w W) (jet w g) := by
@@ -61415,7 +61423,8 @@ theorem amplitude_coefficient_compact (V : Pair×ℝ → Mat) (χ : X → ℂ) (
     HasCompactSupport (amplitudeCoefficient V χ i j) := hc.mul_right
 
 theorem scaled_amplitude_one (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) : scaledAmplitudeH V χ i j 1=asymptoticH V χ i j := by
-  simp only [scaledAmplitudeH,FHTN32E.localParametrix,FHTN32E.scale_log_one,asymptoticH,amplitudeCoefficient]
+  exact congrArg (fun D : Dist => mulDist (FHTN33E.poleEntry χ i j) sigmaVacuum +
+    mulDist (fun x : X => χ x*remainderEntry V i j x) D) FHTN32E.scale_log_one
 
 theorem scale_density_smooth (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smo χ) (i j : Spin) (a b : ℝ) :
     Smo (scaleDensity V χ i j a b) := contDiff_const.mul (amplitude_coefficient_smooth V hV χ hχ i j)
