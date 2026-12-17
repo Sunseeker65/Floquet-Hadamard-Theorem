@@ -60077,6 +60077,7 @@ theorem bound_summable (C : ℕ → ℕ → ℕ → ℝ) (q k : ℕ) : Summable 
   · rfl
   · omega
 
+omit [CompleteSpace E] in
 theorem bound_controls (χ : Z → ℝ) (a : ℕ → P → E) (hχ : Smooth χ) (ha : ∀ n,Smooth (a n))
     (C : ℕ → ℕ → ℕ → ℝ) (hC : ∀ (n q m : ℕ), 0 ≤ C n q m)
     (hb : ∀ (n q m k : ℕ), k ≤ m → ∀ (z : Z), ‖iteratedFDeriv ℝ k (template χ a n q) z‖ ≤ C n q m)
@@ -60437,3 +60438,1127 @@ end FHTN34F
 #print axioms FHTN34F.finite_tail_distribution_jet
 #print axioms FHTN34F.finite_tail_distribution_jet_Ck
 #print axioms FHTN34F.finite_tail_distribution_jet_cone_zero
+
+
+
+/-! N35A. A uniform open parameter domain for the Borel realisation.
+The radii and the amplitude are fixed before choosing the cone point or order.
+This strengthens the pointwise quantifier order of N34. -/
+namespace FHTN35A
+open Filter Topology Set FHTN34D
+open scoped Topology BigOperators
+noncomputable section
+set_option maxHeartbeats 20000000
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+
+def OpenExpansion (a : ℕ → P → E) (U : Set P) (V : Z → E) (R : ℕ → Z → E) : Prop :=
+  ∀ p ∈ U, ∀ q, ∀ᶠ z in 𝓝 (p,0), V z = (∑ n ∈ Finset.range q,z.2^n • a n z.1)+z.2^q • R q z
+
+omit [CompleteSpace E] in
+theorem open_expansion_mono (a : ℕ → P → E) (U W : Set P) (V : Z → E) (R : ℕ → Z → E)
+    (h : OpenExpansion a U V R) (hs : W ⊆ U) : OpenExpansion a W V R :=
+  fun p hp => h p (hs hp)
+
+theorem plateau_open_parameters (χ : Z → ℝ) (p : P) (h : ∀ᶠ z in 𝓝 (p,0),χ z=1) :
+    ∃ U : Set P, IsOpen U ∧ p∈U ∧ ∀ q∈U, ∀ᶠ z in 𝓝 (q,0),χ z=1 := by
+  obtain ⟨O,hsub,ho,hp⟩ := mem_nhds_iff.mp h
+  let s : P → Z := fun q => (q,0)
+  have hs : Continuous s := continuous_id.prodMk continuous_const
+  refine ⟨s ⁻¹' O,ho.preimage hs,hp,?_⟩
+  intro q hq
+  exact (ho.mem_nhds hq).mono hsub
+
+theorem series_open_expansion (χ : Z → ℝ) (a : ℕ → P → E)
+    (e : ℕ → ℝ) (he : ∀ n,0<e n) (B : ℕ → ℕ → ℕ → ℝ) (hB : ∀ q k,Summable (B q k))
+    (hb : ∀ q k n z, ‖iteratedFDeriv ℝ k (scaled χ a (e n) n q) z‖ ≤ B q k n)
+    (U : Set P) (hU : ∀ p∈U,∀ᶠ z in 𝓝 (p,0),χ z=1) :
+    OpenExpansion a U (series χ a e 0) (series χ a e) := by
+  intro p hp q
+  filter_upwards [finite_plateau χ a e he p (hU p hp) q] with z hz
+  rw [series_factor χ a e he B hB hb q z,hz]
+
+theorem exists_open_asymptotic (a : ℕ → P → E) (ha : ∀ n,Smooth (a n)) (p : P) :
+    ∃ U : Set P, IsOpen U ∧ p∈U ∧ ∃ V : Z → E, ∃ R : ℕ → Z → E,
+      Smooth V ∧ (∀ q,Smooth (R q)) ∧ OpenExpansion a U V R := by
+  obtain ⟨χ,hχ,hc,hp⟩ := bump_plateau p
+  obtain ⟨U,ho,hU,hplateau⟩ := plateau_open_parameters χ p hp
+  obtain ⟨e,he,_,B,hB,hb⟩ := exists_scaled_bounds χ a hχ hc ha
+  exact ⟨U,ho,hU,series χ a e 0,series χ a e,series_smooth χ a hχ ha e B hB hb 0,
+    series_smooth χ a hχ ha e B hB hb,series_open_expansion χ a e he B hB hb U hplateau⟩
+
+omit [CompleteSpace E] in
+theorem open_expansion_value (a : ℕ → P → E) (U : Set P) (V : Z → E) (R : ℕ → Z → E)
+    (h : OpenExpansion a U V R) (p : P) (hp : p∈U) : V (p,0)=a 0 p := by
+  have H := (h p hp 1).self_of_nhds
+  simpa using H
+
+end
+end FHTN35A
+
+/-! N35B. Uniform cone expansion for the actual matrix hierarchy. The
+support of the localisation is placed strictly within the parameter domain. -/
+namespace FHTN35B
+open Filter Topology Set MeasureTheory FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN33D FHTN33F FHTN33H FHTN33I FHTN33J FHTN34A FHTN34E
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+
+def UniformExpansion (M : ℝ → ℝ) (U : Set Pair) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat) : Prop :=
+  ∀ p∈U, AmplitudeExpansion M p V R
+
+def pairBase (x : X) : Pair := (pairCoordinates x).1
+
+theorem pair_base_continuous : Continuous pairBase := continuous_fst.comp pair_coordinates_continuous
+
+theorem pair_base_smooth : FHTN17A.SmoothFn pairBase := contDiff_fst.comp pair_coordinates_smooth
+
+theorem uniform_amplitude_exists (M : ℝ → ℝ) (hM : SmoothMass M) (p : Pair) :
+    ∃ U : Set Pair, IsOpen U ∧ p∈U ∧ ∃ V : Pair×ℝ → Mat, ∃ R : ℕ → Pair×ℝ → Mat,
+      FHTN17A.SmoothFn V ∧ (∀ q,FHTN17A.SmoothFn (R q)) ∧ UniformExpansion M U V R := by
+  obtain ⟨U,ho,hp,V,R,hV,hR,h⟩ := FHTN35A.exists_open_asymptotic (coeff M) (coeff_smooth M hM) p
+  exact ⟨U,ho,hp,V,R,hV,hR,fun q hq N=>h q hq (N+1)⟩
+
+theorem uniform_amplitude_mono (M : ℝ → ℝ) (U W : Set Pair) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (h : UniformExpansion M U V R) (hs : W ⊆ U) : UniformExpansion M W V R := fun p hp=>h p (hs hp)
+
+theorem uniform_amplitude_cone (M : ℝ → ℝ) (U : Set Pair) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (h : UniformExpansion M U V R) (x : X) (hx : sigmaPair x=0) (hp : pairBase x∈U) :
+    V (pairCoordinates x) = coeff M 0 (pairBase x) := by
+  have he : pairCoordinates x=(pairBase x,0) := Prod.ext rfl hx
+  rw [he]
+  exact amplitude_on_cone M _ V R (h _ hp)
+
+theorem parameter_preimage_open (U : Set Pair) (ho : IsOpen U) : IsOpen (pairBase ⁻¹' U) := ho.preimage pair_base_continuous
+
+theorem closed_ball_in_open (O : Set X) (ho : IsOpen O) (x : X) (hx : x∈O) :
+    ∃ r : ℝ, 0<r ∧ Metric.closedBall x r ⊆ O := by
+  obtain ⟨r,hr,hs⟩ := Metric.isOpen_iff.mp ho x hx
+  refine ⟨r/2,by positivity,?_⟩
+  intro y hy
+  apply hs
+  rw [Metric.mem_closedBall] at hy
+  rw [Metric.mem_ball]
+  linarith
+
+theorem support_control (χ : X → ℂ) (x : X) (r : ℝ) (hs : Function.support χ ⊆ Metric.ball x r) :
+    tsupport χ ⊆ Metric.closedBall x r := closure_minimal (hs.trans Metric.ball_subset_closedBall) Metric.isClosed_closedBall
+
+theorem compatible_cutoffs_in_open (O : Set X) (ho : IsOpen O) (x : X) (hx : x∈O) :
+    ∃ r : ℝ, 0<r ∧ ∃ χ η : X → ℂ, Smo χ ∧ HasCompactSupport χ ∧ Plateau χ (Metric.ball x (r/2)) ∧
+      Smo η ∧ HasCompactSupport η ∧ CutCompatible η χ ∧ tsupport χ ⊆ O := by
+  obtain ⟨r,hr,hs⟩ := closed_ball_in_open O ho x hx
+  obtain ⟨χ,η,hχ,cχ,hp,hsub,hη,cη,hcomp⟩ := compatible_bumps x r hr
+  exact ⟨r,hr,χ,η,hχ,cχ,hp,hη,cη,hcomp,(support_control χ x r hsub).trans hs⟩
+
+theorem causal_log_smooth_offcone (x : X) (hx : sigmaPair x≠0) :
+    ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) causalLog x := by
+  have hlog : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun y : X=>Real.log (sigmaPair y)) x :=
+    sigma_smooth.contDiffAt.log hx
+  have h₁ : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun y : X=>(Real.log (sigmaPair y):ℂ)) x :=
+    Complex.ofRealCLM.contDiff.contDiffAt.comp x hlog
+  have h₂ : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun y : X=>(Real.log (sigmaPair y):ℂ)+Complex.I*(causalPhase x:ℂ)) x := h₁.add contDiffAt_const
+  apply h₂.congr_of_eventuallyEq
+  filter_upwards [phase_locally_constant x hx] with y hy
+  simp only [causalLog,hy]
+
+-- Difference density for one fixed, compactly localised amplitude.
+def differenceDensity (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (N : ℕ) (x : X) : ℂ :=
+  χ x*(remainderEntry V i j x-remainderEntry (finiteV M N) i j x)*causalLog x
+
+theorem difference_compact (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (χ : X → ℂ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    HasCompactSupport (differenceDensity M V χ i j N) := hc.mul_right.mul_right
+
+theorem difference_supported (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (N : ℕ) :
+    tsupport (differenceDensity M V χ i j N) ⊆ tsupport χ := by
+  apply closure_minimal _ isClosed_closure
+  intro x hx
+  apply subset_closure
+  intro hz
+  exact hx (by simp [differenceDensity,hz])
+
+theorem difference_Ck_cone (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat) (χ : X → ℂ) (hχ : Smo χ)
+    (U : Set Pair) (h : UniformExpansion M U V R) (hR : ∀ q,FHTN17A.SmoothFn (R q))
+    (i j : Spin) (k N : ℕ) (hk : k≤N) (x : X) (hx : sigmaPair x=0) (hp : pairBase x∈U) :
+    ContDiffAt ℝ k (differenceDensity M V χ i j N) x := by
+  have H := (contDiff_infty.mp hχ k).contDiffAt.mul (amplitude_log_difference_Ck M x hx V R (h _ hp) hR k N hk i j)
+  convert H using 1
+  funext y
+  unfold differenceDensity
+  ring
+
+theorem difference_smooth_offcone (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V)
+    (χ : X → ℂ) (hχ : Smo χ) (i j : Spin) (N : ℕ) (x : X) (hx : sigmaPair x≠0) :
+    ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (differenceDensity M V χ i j N) x :=
+  ((hχ.mul ((remainder_entry_smooth V hV i j).sub (remainder_entry_smooth _ (finite_V_smooth M hM N) i j))).contDiffAt).mul (causal_log_smooth_offcone x hx)
+
+theorem difference_smooth_outside (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (N : ℕ) (x : X) (hx : x∉tsupport χ) :
+    ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (differenceDensity M V χ i j N) x := by
+  apply (contDiff_const (c := (0:ℂ))).contDiffAt.congr_of_eventuallyEq
+  filter_upwards [isClosed_closure.isOpen_compl.mem_nhds hx] with y hy
+  simp [differenceDensity,image_eq_zero_of_notMem_tsupport hy]
+
+theorem difference_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion M U V R)
+    (χ : X → ℂ) (hχ : Smo χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) (k N : ℕ) (hk : k≤N) :
+    ContDiff ℝ k (differenceDensity M V χ i j N) := by
+  rw [contDiff_iff_contDiffAt]
+  intro x
+  by_cases hc : x∈tsupport χ
+  · by_cases hx : sigmaPair x=0
+    · exact difference_Ck_cone M V R χ hχ U h hR i j k N hk x hx (hs hc)
+    · exact (difference_smooth_offcone M hM V hV χ hχ i j N x hx).of_le (by simp)
+  · exact (difference_smooth_outside M V χ i j N x hc).of_le (by simp)
+
+theorem difference_cone_zero (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat) (U : Set Pair)
+    (h : UniformExpansion M U V R) (χ : X → ℂ) (hs : tsupport χ ⊆ pairBase ⁻¹' U)
+    (i j : Spin) (N : ℕ) (x : X) (hx : sigmaPair x=0) : differenceDensity M V χ i j N x=0 := by
+  by_cases hc : x∈tsupport χ
+  · have he := (amplitude_entry_difference M x hx V R (h _ (hs hc)) N i j).self_of_nhds
+    rw [differenceDensity,he]
+    simp [spow,cSigma,hx]
+  · simp [differenceDensity,image_eq_zero_of_notMem_tsupport hc]
+
+theorem difference_represents (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V)
+    (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ) (i j : Spin) (N : ℕ) :
+    FHTN34F.Represents (asymptoticH V χ i j-localizedH M χ i j N) (differenceDensity M V χ i j N) :=
+  asymptoticH_difference_eval M hM V hV χ hχ hc i j N
+
+end
+end FHTN35B
+
+/-! N35C. Faithful local density representations and the actual operator
+on finitely regular compact densities. No distribution product is used for
+nonsmooth densities. The test-side multiplier is always smooth. -/
+namespace FHTN35C
+open Filter Topology Set MeasureTheory FHTN30A FHTN32A FHTN32B FHTN32D FHTN33D FHTN33I FHTN34C FHTN34F
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Smo" => FHTN32E.Smooth
+
+def LocalRep (O : Set X) (W : Dist) (g : X → ℂ) : Prop :=
+  ∀ f : Test, SupportedIn f O → W f = ∫ x : X,g x*f x
+
+theorem local_rep_of_global (O : Set X) (W : Dist) (g : X → ℂ) (h : Represents W g) : LocalRep O W g := fun f _=>h f
+
+theorem local_rep_mono (O U : Set X) (W : Dist) (g : X → ℂ) (h : LocalRep O W g) (hs : U ⊆ O) : LocalRep U W g :=
+  fun f hf=>h f (fun x hx=>hs (hf x hx))
+
+theorem local_rep_congr_density (O : Set X) (W : Dist) (g h : X → ℂ) (hW : LocalRep O W g) (he : Set.EqOn g h O) : LocalRep O W h := by
+  intro f hf
+  rw [hW f hf]
+  apply integral_congr_ae
+  apply Eventually.of_forall
+  intro x
+  by_cases hx : f x=0
+  · simp [hx]
+  · rw [he (hf x hx)]
+
+theorem local_rep_add (O : Set X) (W Z : Dist) (g h : X → ℂ) (hg : LocalRep O W g) (hh : LocalRep O Z h)
+    (ig : ∀ f : Test,Integrable (fun x : X=>g x*f x)) (ih : ∀ f : Test,Integrable (fun x : X=>h x*f x)) :
+    LocalRep O (W+Z) (fun x=>g x+h x) := by
+  intro f hf
+  rw [add_apply,hg f hf,hh f hf,← integral_add (ig f) (ih f)]
+  exact integral_congr_ae (Eventually.of_forall (fun x=>by ring))
+
+theorem local_rep_sub (O : Set X) (W Z : Dist) (g h : X → ℂ) (hg : LocalRep O W g) (hh : LocalRep O Z h)
+    (ig : ∀ f : Test,Integrable (fun x : X=>g x*f x)) (ih : ∀ f : Test,Integrable (fun x : X=>h x*f x)) :
+    LocalRep O (W-Z) (fun x=>g x-h x) := by
+  intro f hf
+  rw [sub_apply,hg f hf,hh f hf,← integral_sub (ig f) (ih f)]
+  exact integral_congr_ae (Eventually.of_forall (fun x=>by ring))
+
+theorem real_test_lift (O : Set X) (φ : X → ℝ) (hφ : FHTN17A.SmoothFn φ) (hc : HasCompactSupport φ) (hs : tsupport φ ⊆ O) :
+    ∃ f : Test, SupportedIn f O ∧ HasCompactSupport (f : X → ℂ) ∧ ∀ x,f x=(φ x:ℂ) := by
+  have hcomp : HasCompactSupport (fun x : X=>(φ x:ℂ)) := by
+    apply HasCompactSupport.of_support_subset_isCompact hc
+    intro x hx
+    apply subset_closure
+    intro hz
+    exact hx (by change (φ x:ℂ)=0; simp [hz])
+  let f : Test := hcomp.toSchwartzMap (Complex.ofRealCLM.contDiff.comp hφ)
+  refine ⟨f,?_,hcomp,fun _=>rfl⟩
+  intro x hx
+  apply hs
+  apply subset_closure
+  intro hz
+  exact hx (by change (φ x:ℂ)=0; simp [hz])
+
+-- Distributional uniqueness, upgraded from almost everywhere to every
+-- point of the same open set using positivity of Lebesgue measure on opens.
+theorem local_rep_unique (O : Set X) (ho : IsOpen O) (W : Dist) (g h : X → ℂ)
+    (hg : Continuous g) (hh : Continuous h) (hW : LocalRep O W g) (hZ : LocalRep O W h) : Set.EqOn g h O := by
+  have hloc : LocallyIntegrableOn (fun x : X=>g x-h x) O volume :=
+    ((hg.sub hh).continuousOn).locallyIntegrableOn ho.measurableSet
+  have hae : ∀ᵐ x ∂(volume : Measure X), x∈O → g x-h x=0 := by
+    apply ho.ae_eq_zero_of_integral_contDiff_smul_eq_zero hloc
+    intro φ hφ hc hs
+    obtain ⟨f,hf,cf,he⟩ := real_test_lift O φ hφ hc hs
+    have ig : Integrable (fun x : X=>g x*f x) := (hg.mul f.continuous).integrable_of_hasCompactSupport cf.mul_left
+    have ih : Integrable (fun x : X=>h x*f x) := (hh.mul f.continuous).integrable_of_hasCompactSupport cf.mul_left
+    have hi : (∫ x : X,g x*f x)=(∫ x : X,h x*f x) := (hW f hf).symm.trans (hZ f hf)
+    calc
+      _ = ∫ x : X,(g x*f x-h x*f x) := by
+        apply integral_congr_ae
+        exact Eventually.of_forall (fun x=>by rw [he x,Complex.real_smul]; ring)
+      _ = 0 := by rw [integral_sub ig ih,hi,sub_self]
+  have hae' : g =ᵐ[(volume : Measure X).restrict O] h := by
+    rw [ae_restrict_iff' ho.measurableSet]
+    filter_upwards [hae] with x hx hxO
+    exact sub_eq_zero.mp (hx hxO)
+  exact Measure.eqOn_open_of_ae_eq hae' ho hg.continuousOn hh.continuousOn
+
+theorem local_rep_unique_germ (O : Set X) (ho : IsOpen O) (W : Dist) (g h : X → ℂ)
+    (hg : Continuous g) (hh : Continuous h) (hW : LocalRep O W g) (hZ : LocalRep O W h) (x : X) (hx : x∈O) :
+    g =ᶠ[𝓝 x] h := (ho.mem_nhds hx).mono (fun _ hy=>local_rep_unique O ho W g h hg hh hW hZ hy)
+
+theorem local_rep_smooth_of_all_orders (O : Set X) (ho : IsOpen O) (W : Dist) (g : X → ℂ) (hg : Continuous g)
+    (hW : LocalRep O W g) (hall : ∀ k : ℕ, ∃ h : X → ℂ, ContDiff ℝ k h ∧ LocalRep O W h) :
+    ∀ x∈O, ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) g x := by
+  intro x hx
+  apply contDiffAt_infty.mpr
+  intro k
+  obtain ⟨h,hh,hZ⟩:=hall k
+  exact hh.contDiffAt.congr_of_eventuallyEq (local_rep_unique_germ O ho W g h hg hh.continuous hW hZ x hx)
+
+theorem local_rep_smooth_on_of_all_orders (O : Set X) (ho : IsOpen O) (W : Dist) (g : X → ℂ) (hg : Continuous g)
+    (hW : LocalRep O W g) (hall : ∀ k : ℕ, ∃ h : X → ℂ, ContDiff ℝ k h ∧ LocalRep O W h) :
+    ContDiffOn ℝ ((⊤ : ENat) : WithTop ENat) g O :=
+  fun x hx=>(local_rep_smooth_of_all_orders O ho W g hg hW hall x hx).contDiffWithinAt
+
+theorem all_orders_single_density (O : Set X) (ho : IsOpen O) (W : Dist)
+    (hall : ∀ k : ℕ, ∃ g : X → ℂ,ContDiff ℝ k g ∧ LocalRep O W g) :
+    ∃ g : X → ℂ,Continuous g ∧ ContDiffOn ℝ ((⊤ : ENat) : WithTop ENat) g O ∧ LocalRep O W g := by
+  obtain ⟨g,hg,hW⟩:=hall 0
+  exact ⟨g,hg.continuous,local_rep_smooth_on_of_all_orders O ho W g hg.continuous hW hall,hW⟩
+
+theorem represents_multiplier (W : Dist) (g a : X → ℂ) (hW : Represents W g) (ha : Function.HasTemperateGrowth a) :
+    Represents (mulDist a W) (fun x=>a x*g x) := by
+  intro f
+  rw [mul_dist_eval,hW (mulTest a f)]
+  exact integral_congr_ae (Eventually.of_forall (fun x=>by rw [mul_test_eval a ha f]; ring))
+
+theorem represents_finset_sum {ι : Type*} (s : Finset ι) (W : ι → Dist) (g : ι → X → ℂ)
+    (hW : ∀ i∈s,Represents (W i) (g i)) (hi : ∀ i∈s,∀ f : Test,Integrable (fun x : X=>g i x*f x)) :
+    Represents (∑ i∈s,W i) (fun x=>∑ i∈s,g i x) := by
+  intro f
+  classical
+  calc
+    _ = ∑ i∈s,W i f := by simp only [sum_apply]
+    _ = ∑ i∈s,∫ x : X,g i x*f x := Finset.sum_congr rfl (fun i hi=>hW i hi f)
+    _ = ∫ x : X,∑ i∈s,g i x*f x := (integral_finsetSum _ (fun i hs=>hi i hs f)).symm
+    _ = _ := integral_congr_ae (Eventually.of_forall (fun x=>by rw [Finset.sum_mul]))
+
+def waveDensity (g : X → ℂ) (x : X) : ℂ := dd timeDir (dd timeDir g) x-dd (spaceDir 0) (dd (spaceDir 0) g) x-
+    dd (spaceDir 1) (dd (spaceDir 1) g) x-dd (spaceDir 2) (dd (spaceDir 2) g) x
+
+theorem second_Ck (g : X → ℂ) (k : ℕ) (hg : ContDiff ℝ (↑(k+2):WithTop ENat) g) (u v : X) : ContDiff ℝ k (dd u (dd v g)) :=
+  dd_Ck u _ k (dd_Ck v g (k+1) hg)
+
+theorem second_compact (g : X → ℂ) (hc : HasCompactSupport g) (u v : X) : HasCompactSupport (dd u (dd v g)) :=
+  FHTN17A.D_compact u _ (FHTN17A.D_compact v g hc)
+
+theorem second_represents (W : Dist) (g : X → ℂ) (hW : Represents W g) (hg : ContDiff ℝ 2 g) (hc : HasCompactSupport g) (u v : X) :
+    Represents (dD u (dD v W)) (dd u (dd v g)) :=
+  represents_derivative _ _ (represents_derivative W g hW (hg.of_le (by norm_num)) hc v)
+    (dd_Ck v g 1 (by simpa using hg)) (FHTN17A.D_compact v g hc) u
+
+theorem wave_density_Ck (g : X → ℂ) (k : ℕ) (hg : ContDiff ℝ (↑(k+2):WithTop ENat) g) : ContDiff ℝ k (waveDensity g) :=
+  (((second_Ck g k hg _ _).sub (second_Ck g k hg _ _)).sub (second_Ck g k hg _ _)).sub (second_Ck g k hg _ _)
+
+theorem wave_density_compact (g : X → ℂ) (hc : HasCompactSupport g) : HasCompactSupport (waveDensity g) :=
+  (((second_compact g hc _ _).sub (second_compact g hc _ _)).sub (second_compact g hc _ _)).sub (second_compact g hc _ _)
+
+theorem wave_represents (W : Dist) (g : X → ℂ) (hW : Represents W g) (hg : ContDiff ℝ 2 g) (hc : HasCompactSupport g) : Represents (wave W) (waveDensity g) := by
+  have hs (v : X) := second_represents W g hW hg hc v v
+  have hcont (v : X) : Continuous (dd v (dd v g)) := (second_Ck g 0 (by simpa using hg) v v).continuous
+  have hcomp (v : X) := second_compact g hc v v
+  have h01 := represents_sub _ _ _ _ (hs timeDir) (hs (spaceDir 0)) (hcont _) (hcont _) (hcomp _) (hcomp _)
+  have h012 := represents_sub _ _ _ _ h01 (hs (spaceDir 1)) ((hcont timeDir).sub (hcont (spaceDir 0))) (hcont _) ((hcomp timeDir).sub (hcomp (spaceDir 0))) (hcomp _)
+  exact represents_sub _ _ _ _ h012 (hs (spaceDir 2)) (((hcont timeDir).sub (hcont (spaceDir 0))).sub (hcont (spaceDir 1))) (hcont _) (((hcomp timeDir).sub (hcomp (spaceDir 0))).sub (hcomp (spaceDir 1))) (hcomp _)
+
+end
+end FHTN35C
+
+/-! N35D. A single smooth field-equation residual on a common open set.
+All finite truncations are compared to the same distribution; uniqueness
+of continuous densities identifies the finite regularity representatives. -/
+namespace FHTN35D
+open Filter Topology Set MeasureTheory FHTN30A FHTN30B FHTN31D FHTN31F FHTN32A FHTN32B FHTN32D FHTN33D FHTN33E FHTN33H FHTN33I FHTN34A FHTN34B FHTN34C FHTN34E FHTN34F FHTN35B FHTN35C
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+
+def operator (M : ℝ → ℝ) (η : X → ℂ) (H : Spin → Spin → Dist) (i j : Spin) : Dist :=
+  wave (H i j)+(∑ a : Spin,mulDist (cutEntry η (potential M) i a) (H a j))
+
+def operatorDensity (M : ℝ → ℝ) (η : X → ℂ) (g : Spin → Spin → X → ℂ) (i j : Spin) (x : X) : ℂ :=
+  waveDensity (g i j) x + ∑ a : Spin,cutEntry η (potential M) i a x * g a j x
+
+theorem operator_add (M : ℝ → ℝ) (η : X → ℂ) (H J : Spin → Spin → Dist) (i j : Spin) :
+    operator M η (fun a b=>H a b+J a b) i j=operator M η H i j+operator M η J i j := by
+  simp only [operator,wave_add,mul_dist_linear_add,Finset.sum_add_distrib]
+  abel
+
+theorem operator_sub (M : ℝ → ℝ) (η : X → ℂ) (H J : Spin → Spin → Dist) (i j : Spin) :
+    operator M η (fun a b=>H a b-J a b) i j=operator M η H i j-operator M η J i j := by
+  simp only [operator,wave_sub,mul_dist_linear_sub,Finset.sum_sub_distrib]
+  abel
+
+theorem operator_smul (M : ℝ → ℝ) (η : X → ℂ) (H : Spin → Spin → Dist) (c : ℂ) (i j : Spin) :
+    operator M η (fun a b=>c • H a b) i j=c • operator M η H i j := by
+  simp only [operator,wave_smul,mul_dist_linear_smul,Finset.smul_sum,smul_add]
+
+theorem operator_zero (M : ℝ → ℝ) (η : X → ℂ) (i j : Spin) : operator M η (fun _ _=>0) i j=0 := by
+  simp [operator,wave_zero,mul_dist_linear_zero]
+
+theorem potential_product_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (η : X → ℂ) (hη : Smo η)
+    (g : Spin → Spin → X → ℂ) (k : ℕ) (hg : ∀ a b,ContDiff ℝ k (g a b)) (i j a : Spin) :
+    ContDiff ℝ k (fun x=>cutEntry η (potential M) i a x * g a j x) :=
+  (contDiff_infty.mp (cut_entry_smooth η hη _ (potential_smooth M hM) i a) k).mul (hg a j)
+
+theorem potential_product_compact (M : ℝ → ℝ) (η : X → ℂ) (g : Spin → Spin → X → ℂ)
+    (hc : ∀ a b,HasCompactSupport (g a b)) (i j a : Spin) :
+    HasCompactSupport (fun x=>cutEntry η (potential M) i a x * g a j x) := (hc a j).mul_left
+
+theorem potential_sum_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (η : X → ℂ) (hη : Smo η)
+    (g : Spin → Spin → X → ℂ) (k : ℕ) (hg : ∀ a b,ContDiff ℝ k (g a b)) (i j : Spin) :
+    ContDiff ℝ k (fun x=>∑ a : Spin,cutEntry η (potential M) i a x * g a j x) := by
+  apply ContDiff.sum
+  intro a _
+  exact potential_product_Ck M hM η hη g k hg i j a
+
+theorem potential_sum_compact (M : ℝ → ℝ) (η : X → ℂ) (g : Spin → Spin → X → ℂ)
+    (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) :
+    HasCompactSupport (fun x=>∑ a : Spin,cutEntry η (potential M) i a x * g a j x) := by
+  classical
+  have H (s : Finset Spin) : HasCompactSupport (fun x=>∑ a ∈ s,cutEntry η (potential M) i a x * g a j x) := by
+    induction s using Finset.induction_on with
+    | empty =>
+      simp only [Finset.sum_empty]
+      change HasCompactSupport (0 : X → ℂ)
+      simp [HasCompactSupport, tsupport]
+    | @insert a s ha ih =>
+      simp only [Finset.sum_insert ha]
+      exact (potential_product_compact M η g hc i j a).add ih
+  exact H Finset.univ
+
+theorem operator_density_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (η : X → ℂ) (hη : Smo η)
+    (g : Spin → Spin → X → ℂ) (k : ℕ) (hg : ∀ a b,ContDiff ℝ (↑(k+2):WithTop ENat) (g a b)) (i j : Spin) :
+    ContDiff ℝ k (operatorDensity M η g i j) :=
+  (wave_density_Ck (g i j) k (hg i j)).add (potential_sum_Ck M hM η hη g k (fun a b=>(hg a b).of_le (by simp)) i j)
+
+theorem operator_density_compact (M : ℝ → ℝ) (η : X → ℂ) (g : Spin → Spin → X → ℂ)
+    (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) : HasCompactSupport (operatorDensity M η g i j) :=
+  (wave_density_compact _ (hc i j)).add (potential_sum_compact M η g hc i j)
+
+theorem operator_represents (M : ℝ → ℝ) (hM : SmoothMass M) (η : X → ℂ) (hη : Smo η) (cη : HasCompactSupport η)
+    (H : Spin → Spin → Dist) (g : Spin → Spin → X → ℂ) (hH : ∀ a b,Represents (H a b) (g a b))
+    (hg : ∀ a b,ContDiff ℝ 2 (g a b)) (hc : ∀ a b,HasCompactSupport (g a b)) (i j : Spin) :
+    Represents (operator M η H i j) (operatorDensity M η g i j) := by
+  have hpot : Represents (∑ a : Spin,mulDist (cutEntry η (potential M) i a) (H a j))
+      (fun x=>∑ a : Spin,cutEntry η (potential M) i a x*g a j x) := by
+    apply represents_finset_sum
+    · intro a _
+      exact represents_multiplier _ _ _ (hH a j) (cut_entry_growth η hη cη _ (potential_smooth M hM) i a)
+    · intro a _ f
+      exact compact_test_integrable _ (potential_product_Ck M hM η hη g 2 hg i j a).continuous (potential_product_compact M η g hc i j a) f
+  exact represents_add _ _ _ _ (wave_represents _ _ (hH i j) (hg i j) (hc i j)) hpot
+    (wave_density_Ck _ 0 (by simpa using hg i j)).continuous (potential_sum_Ck M hM η hη g 2 hg i j).continuous
+    (wave_density_compact _ (hc i j)) (potential_sum_compact M η g hc i j)
+
+def fullResidual (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (η χ : X → ℂ) (i j : Spin) : Dist :=
+  operator M η (fun a b=>asymptoticH V χ a b) i j
+
+def residualApprox (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (η χ : X → ℂ) (i j : Spin) (N : ℕ) (x : X) : ℂ :=
+  residualDensity M χ i j N x+operatorDensity M η (fun a b=>differenceDensity M V χ a b N) i j x
+
+theorem residual_approx_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion M U V R)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cχ : HasCompactSupport χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U)
+    (i j : Spin) (k N : ℕ) (hk : k+2≤N) : ContDiff ℝ k (residualApprox M V η χ i j N) := by
+  have hd : ∀ a b,ContDiff ℝ (↑(k+2):WithTop ENat) (differenceDensity M V χ a b N) :=
+    fun a b=>difference_Ck M hM V R hV hR U h χ hχ hs a b (k+2) N hk
+  exact (residual_density_Ck M hM χ hχ cχ i j k N (by omega)).add (operator_density_Ck M hM η hη _ k hd i j)
+
+theorem residual_approx_rep (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion M U V R)
+    (η χ : X → ℂ) (hηχ : CutCompatible η χ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (hs : tsupport χ ⊆ pairBase ⁻¹' U) (O : Set X) (ho : IsOpen O) (hp : Plateau χ O) (i j : Spin) (N : ℕ) (hN : 2≤N) :
+    LocalRep O (fullResidual M V η χ i j) (residualApprox M V η χ i j N) := by
+  let g := fun a b=>differenceDensity M V χ a b N
+  let H := fun a b=>asymptoticH V χ a b-localizedH M χ a b N
+  let J := fun a b=>localizedH M χ a b N
+  have hg : ∀ a b,ContDiff ℝ 2 (g a b) := fun a b=>difference_Ck M hM V R hV hR U h χ hχ hs a b 2 N hN
+  have hc : ∀ a b,HasCompactSupport (g a b) := fun a b=>difference_compact M V χ cχ a b N
+  have hH : ∀ a b,Represents (H a b) (g a b) := fun a b=>difference_represents M hM V hV χ hχ cχ a b N
+  have hO : Represents (operator M η H i j) (operatorDensity M η g i j) := operator_represents M hM η hη cη H g hH hg hc i j
+  have hJ : LocalRep O (operator M η J i j) (residualDensity M χ i j N) := by
+    intro f hf
+    change (wave (localizedH M χ i j N)+(∑ a : Spin,mulDist (cutEntry η (potential M) i a) (localizedH M χ a j N))) f = _
+    rw [local_transport_actual M hM η χ hηχ hη hχ cη cχ O ho hp i j N f hf,← localized_residual_normal M hM χ hχ cχ i j N]
+    exact residual_density_eval M hM χ hχ cχ i j N f
+  have he : fullResidual M V η χ i j = operator M η J i j+operator M η H i j := by
+    unfold fullResidual
+    dsimp only [J,H]
+    rw [operator_sub]
+    abel
+  rw [he]
+  apply local_rep_add O _ _ _ _ hJ (local_rep_of_global O _ _ hO)
+  · exact residual_density_integrable M hM χ hχ cχ i j N
+  · intro f
+    exact compact_test_integrable _ (operator_density_Ck M hM η hη g 0 (by simpa using hg) i j).continuous (operator_density_compact M η g hc i j) f
+
+-- The fixed distribution has continuous representatives of every order on
+-- precisely the same open plateau. Uniqueness is what permits upgrading one
+-- representative to smoothness; intersecting infinitely many germs is not used.
+theorem full_residual_smooth (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion M U V R)
+    (η χ : X → ℂ) (hηχ : CutCompatible η χ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
+    (hs : tsupport χ ⊆ pairBase ⁻¹' U) (O : Set X) (ho : IsOpen O) (hp : Plateau χ O) (i j : Spin) :
+    ∃ g : X → ℂ, Continuous g ∧ ContDiffOn ℝ InfOrder g O ∧ LocalRep O (fullResidual M V η χ i j) g := by
+  apply all_orders_single_density O ho
+  intro k
+  exact ⟨residualApprox M V η χ i j (k+2),residual_approx_Ck M hM V R hV hR U h η χ hη hχ cχ hs i j k (k+2) le_rfl,
+    residual_approx_rep M hM V R hV hR U h η χ hηχ hη hχ cη cχ hs O ho hp i j (k+2) (by omega)⟩
+
+-- Main geometric closure candidate. The amplitude and both cutoffs are
+-- constructed, the open set is common to all orders and all spin entries,
+-- and the operator is the actual matrix-valued distributional operator.
+theorem exists_common_smooth_parametrix (M : ℝ → ℝ) (hM : SmoothMass M) (x : X) :
+    ∃ U : Set Pair, IsOpen U ∧ pairBase x∈U ∧ ∃ V : Pair×ℝ → Mat, ∃ R : ℕ → Pair×ℝ → Mat,
+      FHTN17A.SmoothFn V ∧ (∀ q,FHTN17A.SmoothFn (R q)) ∧ UniformExpansion M U V R ∧
+      ∃ r : ℝ, 0<r ∧ ∃ χ η : X → ℂ, Smo χ ∧ HasCompactSupport χ ∧ Plateau χ (Metric.ball x (r/2)) ∧
+        Smo η ∧ HasCompactSupport η ∧ CutCompatible η χ ∧ tsupport χ ⊆ pairBase ⁻¹' U ∧
+        ∀ i j : Spin, ∃ g : X → ℂ, Continuous g ∧ ContDiffOn ℝ InfOrder g (Metric.ball x (r/2)) ∧
+          LocalRep (Metric.ball x (r/2)) (fullResidual M V η χ i j) g := by
+  obtain ⟨U,ho,hp,V,R,hV,hR,h⟩ := uniform_amplitude_exists M hM (pairBase x)
+  obtain ⟨r,hr,χ,η,hχ,cχ,hplateau,hη,cη,hcomp,hs⟩ := compatible_cutoffs_in_open (pairBase ⁻¹' U) (parameter_preimage_open U ho) x hp
+  refine ⟨U,ho,hp,V,R,hV,hR,h,r,hr,χ,η,hχ,cχ,hplateau,hη,cη,hcomp,hs,?_⟩
+  intro i j
+  exact full_residual_smooth M hM V R hV hR U h η χ hcomp hη hχ cη cχ hs _ Metric.isOpen_ball hplateau i j
+
+end
+end FHTN35D
+
+/-! N35E. Locality of the actual distributional operator. For derivatives
+we use TOPological support, not merely the nonzero set. This distinction
+is essential for general open sets with thin complements. -/
+namespace FHTN35E
+open Filter Topology Set MeasureTheory FHTN30A FHTN30B FHTN31D FHTN31F FHTN31H FHTN32A FHTN32B FHTN32D FHTN33D FHTN33H FHTN33I FHTN34C FHTN34E FHTN34F FHTN35B FHTN35C FHTN35D
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+
+def StrongSupport (f : Test) (O : Set X) : Prop := tsupport (f : X → ℂ) ⊆ O
+
+def LocalEq (O : Set X) (W Z : Dist) : Prop := ∀ f : Test, StrongSupport f O → W f=Z f
+
+theorem strong_support_implies (f : Test) (O : Set X) (hf : StrongSupport f O) : SupportedIn f O :=
+  fun x hx=>hf (subset_closure hx)
+
+theorem strong_support_mono (f : Test) (O U : Set X) (hf : StrongSupport f O) (hs : O ⊆ U) : StrongSupport f U := hf.trans hs
+
+theorem strong_support_dt (f : Test) (O : Set X) (hf : StrongSupport f O) (v : X) : StrongSupport (dt v f) O := by
+  have he : (dt v f : X → ℂ)=dd v (f : X → ℂ) := funext (dt_eval v f)
+  unfold StrongSupport
+  rw [he]
+  exact (FHTN17A.D_tsupport v (f : X → ℂ)).trans hf
+
+theorem strong_support_logTestD (f : Test) (O : Set X) (hf : StrongSupport f O) (v : X) : StrongSupport (logTestD v f) O := by
+  have he : (logTestD v f : X → ℂ)=fun x=> -dd v (f : X → ℂ) x := funext (log_test_D_eval v f)
+  unfold StrongSupport
+  rw [he]
+  apply Subset.trans _ ((FHTN17A.D_tsupport v (f : X → ℂ)).trans hf)
+  apply closure_mono
+  intro x hx hz
+  exact hx (by rw [hz,neg_zero])
+
+theorem strong_support_test_jet (f : Test) (O : Set X) (hf : StrongSupport f O) (w : List X) : StrongSupport (logTestJet w f) O := by
+  induction w generalizing f with
+  | nil => exact hf
+  | cons v w ih => exact ih (logTestD v f) (strong_support_logTestD f O hf v)
+
+theorem strong_support_mulTest (f : Test) (O : Set X) (hf : StrongSupport f O) (a : X → ℂ) (ha : Function.HasTemperateGrowth a) :
+    StrongSupport (mulTest a f) O := by
+  apply Subset.trans _ hf
+  apply closure_mono
+  intro x hx hz
+  exact hx (by rw [mul_test_eval a ha f,hz,mul_zero])
+
+theorem local_eq_refl (O : Set X) (W : Dist) : LocalEq O W W := fun _ _=>rfl
+
+theorem local_eq_symm (O : Set X) (W Z : Dist) (h : LocalEq O W Z) : LocalEq O Z W := fun f hf=>(h f hf).symm
+
+theorem local_eq_trans (O : Set X) (W Z T : Dist) (h : LocalEq O W Z) (h' : LocalEq O Z T) : LocalEq O W T :=
+  fun f hf=>(h f hf).trans (h' f hf)
+
+theorem local_eq_mono (O U : Set X) (W Z : Dist) (h : LocalEq O W Z) (hs : U⊆O) : LocalEq U W Z :=
+  fun f hf=>h f (strong_support_mono f U O hf hs)
+
+theorem local_eq_add (O : Set X) (W Z W' Z' : Dist) (h : LocalEq O W W') (h' : LocalEq O Z Z') : LocalEq O (W+Z) (W'+Z') := by
+  intro f hf
+  simp only [add_apply,h f hf,h' f hf]
+
+theorem local_eq_sub (O : Set X) (W Z W' Z' : Dist) (h : LocalEq O W W') (h' : LocalEq O Z Z') : LocalEq O (W-Z) (W'-Z') := by
+  intro f hf
+  simp only [sub_apply,h f hf,h' f hf]
+
+theorem local_eq_smul (O : Set X) (W Z : Dist) (h : LocalEq O W Z) (c : ℂ) : LocalEq O (c • W) (c • Z) := by
+  intro f hf
+  simp only [smul_apply,h f hf]
+
+theorem local_eq_jet (O : Set X) (W Z : Dist) (h : LocalEq O W Z) (w : List X) : LocalEq O (logDistJet w W) (logDistJet w Z) := by
+  intro f hf
+  rw [log_dist_jet_eval,log_dist_jet_eval]
+  exact h _ (strong_support_test_jet f O hf w)
+
+theorem local_eq_dd (O : Set X) (W Z : Dist) (h : LocalEq O W Z) (v : X) : LocalEq O (dD v W) (dD v Z) := by
+  intro f hf
+  rw [dD_eval,dD_eval,h _ (strong_support_dt f O hf v)]
+
+theorem local_eq_wave (O : Set X) (W Z : Dist) (h : LocalEq O W Z) : LocalEq O (wave W) (wave Z) := by
+  intro f hf
+  have H (v : X) := local_eq_dd O _ _ (local_eq_dd O W Z h v) v f hf
+  simp only [wave_eval,H]
+
+theorem local_eq_mul (O : Set X) (W Z : Dist) (h : LocalEq O W Z) (a : X → ℂ) (ha : Function.HasTemperateGrowth a) :
+    LocalEq O (mulDist a W) (mulDist a Z) := by
+  intro f hf
+  rw [mul_dist_eval,mul_dist_eval]
+  exact h _ (strong_support_mulTest f O hf a ha)
+
+theorem multiplier_local_congr (O : Set X) (a b : X → ℂ) (ha : Function.HasTemperateGrowth a) (hb : Function.HasTemperateGrowth b)
+    (h : Set.EqOn a b O) (W : Dist) : LocalEq O (mulDist a W) (mulDist b W) := by
+  intro f hf
+  have he : mulTest a f=mulTest b f := by
+    ext x
+    rw [mul_test_eval a ha,mul_test_eval b hb]
+    by_cases hx : f x=0
+    · simp [hx]
+    · rw [h (strong_support_implies f O hf x hx)]
+  rw [mul_dist_eval,mul_dist_eval,he]
+
+theorem local_eq_finset_sum {ι : Type*} (O : Set X) (s : Finset ι) (W Z : ι → Dist) (h : ∀ i∈s,LocalEq O (W i) (Z i)) :
+    LocalEq O (∑ i∈s,W i) (∑ i∈s,Z i) := by
+  intro f hf
+  simp only [sum_apply]
+  exact Finset.sum_congr rfl (fun i hi=>h i hi f hf)
+
+theorem compatible_plateau (η χ : X → ℂ) (O : Set X) (h : CutCompatible η χ) (hp : Plateau χ O) : Plateau η O := by
+  intro x hx
+  have he := h x
+  rw [hp x hx,mul_one] at he
+  exact he
+
+theorem asymptotic_cutoff_independent (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ ψ : X → ℂ)
+    (hχ : Smo χ) (hψ : Smo ψ) (cχ : HasCompactSupport χ) (cψ : HasCompactSupport ψ)
+    (O : Set X) (hp : Plateau χ O) (hq : Plateau ψ O) (i j : Spin) :
+    LocalEq O (asymptoticH V χ i j) (asymptoticH V ψ i j) := by
+  unfold asymptoticH
+  apply local_eq_add
+  · apply multiplier_local_congr O _ _ (FHTN32E.compact_growth _ (FHTN33E.pole_entry_smooth χ hχ i j) (FHTN33E.pole_entry_compact χ cχ i j))
+      (FHTN32E.compact_growth _ (FHTN33E.pole_entry_smooth ψ hψ i j) (FHTN33E.pole_entry_compact ψ cψ i j))
+    intro x hx
+    simp only [pole_entry_plateau χ O hp i j x hx,pole_entry_plateau ψ O hq i j x hx]
+  · apply multiplier_local_congr O _ _ (amplitude_multiplier_growth V hV χ hχ cχ i j) (amplitude_multiplier_growth V hV ψ hψ cψ i j)
+    intro x hx
+    simp only [hp x hx,hq x hx]
+
+theorem operator_local_congr (M : ℝ → ℝ) (hM : SmoothMass M) (η θ : X → ℂ)
+    (hη : Smo η) (hθ : Smo θ) (cη : HasCompactSupport η) (cθ : HasCompactSupport θ)
+    (O : Set X) (hp : Plateau η O) (hq : Plateau θ O) (H J : Spin → Spin → Dist)
+    (h : ∀ a b,LocalEq O (H a b) (J a b)) (i j : Spin) : LocalEq O (operator M η H i j) (operator M θ J i j) := by
+  unfold operator
+  apply local_eq_add O _ _ _ _ (local_eq_wave O _ _ (h i j))
+  apply local_eq_finset_sum
+  intro a _
+  apply local_eq_trans O _ (mulDist (cutEntry η (potential M) i a) (J a j)) _
+  · exact local_eq_mul O _ _ (h a j) _ (cut_entry_growth η hη cη _ (potential_smooth M hM) i a)
+  · apply multiplier_local_congr O _ _ (cut_entry_growth η hη cη _ (potential_smooth M hM) i a) (cut_entry_growth θ hθ cθ _ (potential_smooth M hM) i a)
+    intro x hx
+    simp only [cutEntry,hp x hx,hq x hx]
+
+theorem residual_cutoff_independent (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V)
+    (η χ θ ψ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (hθ : Smo θ) (hψ : Smo ψ)
+    (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (cθ : HasCompactSupport θ) (cψ : HasCompactSupport ψ)
+    (hcomp : CutCompatible η χ) (hcomp' : CutCompatible θ ψ) (O : Set X) (hp : Plateau χ O) (hq : Plateau ψ O) (i j : Spin) :
+    LocalEq O (fullResidual M V η χ i j) (fullResidual M V θ ψ i j) :=
+  operator_local_congr M hM η θ hη hθ cη cθ O (compatible_plateau η χ O hcomp hp) (compatible_plateau θ ψ O hcomp' hq)
+    _ _ (asymptotic_cutoff_independent V hV χ ψ hχ hψ cχ cψ O hp hq) i j
+
+end
+end FHTN35E
+
+/-! N35F. Independence of the Borel realisation on a common open parameter
+region, not merely at one selected cone point. The full localised difference
+is represented by a smooth compact density and all its cone jets vanish. -/
+namespace FHTN35F
+open Filter Topology Set MeasureTheory FHTN30A FHTN30B FHTN31D FHTN31F FHTN31H FHTN32A FHTN32B FHTN32D FHTN33D FHTN33H FHTN33I FHTN34A FHTN34B FHTN34C FHTN34E FHTN34F FHTN35B FHTN35C FHTN35D FHTN35E
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+
+-- Transferred germ method from QAR AX100, using the FHT directional jet.
+theorem jet_eventually_eq (w : List X) (g h : X → ℂ) (x : X) (he : g=ᶠ[𝓝 x] h) : jet w g=ᶠ[𝓝 x] jet w h := by
+  induction w with
+  | nil => exact he
+  | cons v w ih =>
+    obtain ⟨U,hsub,ho,hx⟩ := mem_nhds_iff.mp ih
+    filter_upwards [ho.mem_nhds hx] with y hy
+    have H : jet w g=ᶠ[𝓝 y] jet w h := (ho.mem_nhds hy).mono hsub
+    simp only [FHTN34C.jet_cons]
+    exact FHTN17A.D_eventually_congr v _ _ y H
+
+theorem jet_germ_value (w : List X) (g h : X → ℂ) (x : X) (he : g=ᶠ[𝓝 x] h) : jet w g x=jet w h x :=
+  (jet_eventually_eq w g h x he).self_of_nhds
+
+theorem jet_eqOn (w : List X) (g h : X → ℂ) (O : Set X) (ho : IsOpen O) (he : Set.EqOn g h O) : Set.EqOn (jet w g) (jet w h) O :=
+  fun x hx=>jet_germ_value w g h x ((ho.mem_nhds hx).mono (fun _ hy=>he hy))
+
+theorem jet_append_local (w v : List X) (g : X → ℂ) : jet (w++v) g=jet w (jet v g) := FHTN21C.jet_append g w v
+
+theorem difference_local_factor (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat) (U : Set Pair)
+    (h : UniformExpansion M U V R) (χ : X → ℂ) (i j : Spin) (N : ℕ) (x : X) (hx : sigmaPair x=0) (hp : pairBase x∈U) :
+    differenceDensity M V χ i j N =ᶠ[𝓝 x] (fun y=> (χ y*remainderEntry (R (N+1)) i j y)*logPowerC (N+1) y) := by
+  filter_upwards [amplitude_log_difference M x hx V R (h _ hp) N i j] with y hy
+  unfold differenceDensity
+  calc
+    _ = χ y*((remainderEntry V i j y-remainderEntry (finiteV M N) i j y)*causalLog y) := by ring
+    _ = _ := by rw [hy]; ring
+
+theorem difference_jet_cone_zero (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat) (U : Set Pair)
+    (h : UniformExpansion M U V R) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (χ : X → ℂ) (hχ : Smo χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U)
+    (i j : Spin) (N : ℕ) (w : List X) (hw : 2*w.length < N) (x : X) (hx : sigmaPair x=0) :
+    jet w (differenceDensity M V χ i j N) x=0 := by
+  by_cases hxs : x∈tsupport χ
+  · rw [jet_germ_value w _ _ x (difference_local_factor M V R U h χ i j N x hx (hs hxs))]
+    exact weighted_log_jet_cone_zero w (N+1) _ (hχ.mul (remainder_entry_smooth _ (hR _) i j)) (by omega) x hx
+  · have hz : differenceDensity M V χ i j N=ᶠ[𝓝 x] (fun _=>0) := by
+      filter_upwards [isClosed_closure.isOpen_compl.mem_nhds hxs] with y hy
+      simp [differenceDensity,image_eq_zero_of_notMem_tsupport hy]
+    rw [jet_germ_value w _ _ x hz]
+    exact congrFun (FHTN21C.jet_zero w) x
+
+theorem difference_distribution_jet (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion M U V R)
+    (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U)
+    (i j : Spin) (N : ℕ) (w : List X) (hw : w.length≤N) :
+    Represents (logDistJet w (asymptoticH V χ i j-localizedH M χ i j N)) (jet w (differenceDensity M V χ i j N)) :=
+  represents_jet _ _ w (difference_represents M hM V hV χ hχ hc i j N)
+    (difference_Ck M hM V R hV hR U h χ hχ hs i j w.length N hw) (difference_compact M V χ hc i j N)
+
+theorem difference_distribution_jet_Ck (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (U : Set Pair) (h : UniformExpansion M U V R)
+    (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U)
+    (i j : Spin) (k N : ℕ) (w : List X) (hw : k+w.length≤N) :
+    ∃ g : X → ℂ,ContDiff ℝ k g ∧ HasCompactSupport g ∧ Represents (logDistJet w (asymptoticH V χ i j-localizedH M χ i j N)) g :=
+  ⟨jet w (differenceDensity M V χ i j N),jet_Ck w _ k (difference_Ck M hM V R hV hR U h χ hχ hs i j (k+w.length) N hw),
+    jet_compact w _ (difference_compact M V χ hc i j N),difference_distribution_jet M hM V R hV hR U h χ hχ hc hs i j N w (by omega)⟩
+
+def schemeDensity (V W : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (x : X) : ℂ :=
+  χ x*(remainderEntry V i j x-remainderEntry W i j x)*causalLog x
+
+theorem scheme_density_difference (M : ℝ → ℝ) (V W : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (N : ℕ) :
+    schemeDensity V W χ i j=fun x=>differenceDensity M V χ i j N x-differenceDensity M W χ i j N x := by
+  funext x
+  unfold schemeDensity differenceDensity
+  ring
+
+theorem scheme_density_compact (V W : Pair×ℝ → Mat) (χ : X → ℂ) (hc : HasCompactSupport χ) (i j : Spin) : HasCompactSupport (schemeDensity V W χ i j) := hc.mul_right.mul_right
+
+theorem scheme_density_smooth (M : ℝ → ℝ) (hM : SmoothMass M) (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hW : FHTN17A.SmoothFn W) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q))
+    (U : Set Pair) (h : UniformExpansion M U V R) (h' : UniformExpansion M U W S) (χ : X → ℂ) (hχ : Smo χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U)
+    (i j : Spin) : Smo (schemeDensity V W χ i j) := by
+  apply contDiff_infty.mpr
+  intro k
+  rw [scheme_density_difference M V W χ i j k]
+  exact (difference_Ck M hM V R hV hR U h χ hχ hs i j k k le_rfl).sub (difference_Ck M hM W S hW hS U h' χ hχ hs i j k k le_rfl)
+
+theorem scheme_represents (M : ℝ → ℝ) (hM : SmoothMass M) (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hW : FHTN17A.SmoothFn W) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q))
+    (U : Set Pair) (h : UniformExpansion M U V R) (h' : UniformExpansion M U W S)
+    (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) :
+    Represents (asymptoticH V χ i j-asymptoticH W χ i j) (schemeDensity V W χ i j) := by
+  rw [scheme_density_difference M V W χ i j 0]
+  have he : asymptoticH V χ i j-asymptoticH W χ i j =
+    (asymptoticH V χ i j-localizedH M χ i j 0)-(asymptoticH W χ i j-localizedH M χ i j 0) := by abel
+  rw [he]
+  exact represents_sub _ _ _ _ (difference_represents M hM V hV χ hχ hc i j 0) (difference_represents M hM W hW χ hχ hc i j 0)
+    (difference_Ck M hM V R hV hR U h χ hχ hs i j 0 0 le_rfl).continuous (difference_Ck M hM W S hW hS U h' χ hχ hs i j 0 0 le_rfl).continuous
+    (difference_compact M V χ hc i j 0) (difference_compact M W χ hc i j 0)
+
+theorem scheme_jet_cone_zero (M : ℝ → ℝ) (hM : SmoothMass M) (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hW : FHTN17A.SmoothFn W) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q))
+    (U : Set Pair) (h : UniformExpansion M U V R) (h' : UniformExpansion M U W S)
+    (χ : X → ℂ) (hχ : Smo χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) (w : List X) (x : X) (hx : sigmaPair x=0) :
+    jet w (schemeDensity V W χ i j) x=0 := by
+  let N := 2*w.length+1
+  rw [scheme_density_difference M V W χ i j N]
+  rw [jet_sub_finite w _ _ (difference_Ck M hM V R hV hR U h χ hχ hs i j w.length N (by dsimp [N]; omega))
+    (difference_Ck M hM W S hW hS U h' χ hχ hs i j w.length N (by dsimp [N]; omega))]
+  rw [difference_jet_cone_zero M V R U h hR χ hχ hs i j N w (by dsimp [N]; omega) x hx,
+    difference_jet_cone_zero M W S U h' hS χ hχ hs i j N w (by dsimp [N]; omega) x hx,sub_self]
+
+theorem smooth_density_jet_represents (W : Dist) (g : X → ℂ) (hg : Smo g) (hc : HasCompactSupport g) (h : Represents W g) (w : List X) :
+    Smo (jet w g) ∧ HasCompactSupport (jet w g) ∧ Represents (logDistJet w W) (jet w g) := by
+  refine ⟨FHTN21C.jet_smooth g hg w,jet_compact w g hc,?_⟩
+  exact represents_jet W g w h (contDiff_infty.mp hg w.length) hc
+
+theorem scheme_field_difference (M : ℝ → ℝ) (hM : SmoothMass M) (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hW : FHTN17A.SmoothFn W) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q))
+    (U : Set Pair) (h : UniformExpansion M U V R) (h' : UniformExpansion M U W S)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U)
+    (i j : Spin) : ∃ g : X → ℂ,Smo g ∧ HasCompactSupport g ∧ Represents (fullResidual M V η χ i j-fullResidual M W η χ i j) g := by
+  let g := fun a b=>schemeDensity V W χ a b
+  have hg : ∀ a b,Smo (g a b) := fun a b=>scheme_density_smooth M hM V W R S hV hW hR hS U h h' χ hχ hs a b
+  have hc : ∀ a b,HasCompactSupport (g a b) := fun a b=>scheme_density_compact V W χ cχ a b
+  refine ⟨operatorDensity M η g i j,?_,operator_density_compact M η g hc i j,?_⟩
+  · apply contDiff_infty.mpr
+    intro k
+    exact operator_density_Ck M hM η hη g k (fun a b=>contDiff_infty.mp (hg a b) (k+2)) i j
+  · unfold fullResidual
+    rw [← operator_sub]
+    exact operator_represents M hM η hη cη _ g (fun a b=>scheme_represents M hM V W R S hV hW hR hS U h h' χ hχ cχ hs a b)
+      (fun a b=>contDiff_infty.mp (hg a b) 2) hc i j
+
+end
+end FHTN35F
+
+/-! N35G. Turning local smoothness into an actual globally regular tempered
+residual after a further localisation. This provides the microlocal bridge,
+including at the vertex, without assuming a smooth representative globally. -/
+namespace FHTN35G
+open Filter Topology Set MeasureTheory FHTN30A FHTN30B FHTN31D FHTN31F FHTN31H FHTN32A FHTN32B FHTN32D FHTN33D FHTN33H FHTN33I FHTN34C FHTN34E FHTN34F FHTN35B FHTN35C FHTN35D FHTN35E FHTN35F
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+local notation "InfOrder" => ((⊤ : ENat) : WithTop ENat)
+
+theorem local_density_cutoff_smooth (g ζ : X → ℂ) (O : Set X) (ho : IsOpen O) (hg : ContDiffOn ℝ InfOrder g O)
+    (hζ : Smo ζ) (hs : tsupport ζ ⊆ O) : Smo (fun x=>ζ x*g x) := by
+  change ContDiff ℝ InfOrder (fun x=>ζ x*g x)
+  rw [contDiff_iff_contDiffAt]
+  intro x
+  by_cases hx : x∈tsupport ζ
+  · exact hζ.contDiffAt.mul (hg.contDiffAt (ho.mem_nhds (hs hx)))
+  · apply (contDiff_const (c:=(0:ℂ))).contDiffAt.congr_of_eventuallyEq
+    filter_upwards [isClosed_closure.isOpen_compl.mem_nhds hx] with y hy
+    simp [image_eq_zero_of_notMem_tsupport hy]
+
+theorem localized_test_supported (ζ : X → ℂ) (hζ : Function.HasTemperateGrowth ζ) (O : Set X) (hs : tsupport ζ ⊆ O) (f : Test) :
+    SupportedIn (mulTest ζ f) O := by
+  intro x hx
+  apply hs
+  apply subset_closure
+  intro hz
+  exact hx (by rw [mul_test_eval ζ hζ f,hz,zero_mul])
+
+theorem local_rep_cutoff (O : Set X) (W : Dist) (g ζ : X → ℂ) (hW : LocalRep O W g)
+    (hζ : Function.HasTemperateGrowth ζ) (hs : tsupport ζ ⊆ O) : Represents (mulDist ζ W) (fun x=>ζ x*g x) := by
+  intro f
+  rw [mul_dist_eval,hW _ (localized_test_supported ζ hζ O hs f)]
+  exact integral_congr_ae (Eventually.of_forall (fun x=>by rw [mul_test_eval ζ hζ f]; ring))
+
+theorem local_rep_regular_cutoff (O : Set X) (ho : IsOpen O) (W : Dist) (g ζ : X → ℂ) (hW : LocalRep O W g)
+    (hg : ContDiffOn ℝ InfOrder g O) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hs : tsupport ζ ⊆ O) :
+    mulDist ζ W=regDist (fun x=>ζ x*g x) := by
+  have h := local_rep_cutoff O W g ζ hW (FHTN32E.compact_growth ζ hζ cζ) hs
+  have hgr := FHTN32E.compact_growth _ (local_density_cutoff_smooth g ζ O ho hg hζ hs) cζ.mul_right
+  ext f
+  exact (h f).trans (regular_eval _ hgr f).symm
+
+theorem local_rep_regular_jet (O : Set X) (ho : IsOpen O) (W : Dist) (g ζ : X → ℂ) (hW : LocalRep O W g)
+    (hg : ContDiffOn ℝ InfOrder g O) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hs : tsupport ζ ⊆ O) (w : List X) :
+    ∃ J : X → ℂ,Smo J ∧ HasCompactSupport J ∧ Represents (logDistJet w (mulDist ζ W)) J := by
+  exact ⟨jet w (fun x=>ζ x*g x),smooth_density_jet_represents _ _ (local_density_cutoff_smooth g ζ O ho hg hζ hs) cζ.mul_right
+    (local_rep_cutoff O W g ζ hW (FHTN32E.compact_growth ζ hζ cζ) hs) w⟩
+
+theorem smooth_rep_smoothDifference (W Z : Dist) (g : X → ℂ) (h : Represents (W-Z) g) : FHTN30A.SmoothDifference W Z g := by
+  intro f _
+  rw [← sub_apply,h f]
+  exact integral_congr_ae (Eventually.of_forall (fun x=>mul_comm _ _))
+
+theorem smooth_rep_wavefront_transfer (W Z : Dist) (g : X → ℂ) (hg : Smo g) (h : Represents (W-Z) g) :
+    ax47Wavefront W=ax47Wavefront Z := ax79_wavefront_local_smooth_transfer W Z g hg (smooth_rep_smoothDifference W Z g h)
+
+theorem zero_regular_direction (x k : X) (hk : k≠0) : ax47RegularDirection (0:Dist) x k := by
+  obtain ⟨f,hf,hx,_⟩:=ax49_cutoff_exists x 1 (by norm_num)
+  refine ⟨f,hf,by simp [hx],{q : X | q≠0},isOpen_ne_fun continuous_id continuous_const,hk,by simp,?_,?_⟩
+  · intro q hq t ht
+    exact smul_ne_zero ht.ne' hq
+  · intro N
+    refine ⟨0,le_rfl,?_⟩
+    intro q _
+    simp
+
+theorem zero_wavefront : ax47Wavefront (0:Dist)=∅ := by
+  ext p
+  constructor
+  · intro hp
+    change p.2≠0 ∧ ¬ ax47RegularDirection (0:Dist) p.1 p.2 at hp
+    exact (hp.2 (zero_regular_direction p.1 p.2 hp.1)).elim
+  · intro hp
+    simp at hp
+
+theorem smooth_rep_empty_wavefront (W : Dist) (g : X → ℂ) (hg : Smo g) (h : Represents W g) : ax47Wavefront W=∅ := by
+  rw [← zero_wavefront]
+  exact smooth_rep_wavefront_transfer W 0 g hg (by simpa using h)
+
+theorem local_rep_cutoff_empty_wavefront (O : Set X) (ho : IsOpen O) (W : Dist) (g ζ : X → ℂ) (hW : LocalRep O W g)
+    (hg : ContDiffOn ℝ InfOrder g O) (hζ : Smo ζ) (cζ : HasCompactSupport ζ) (hs : tsupport ζ ⊆ O) :
+    ax47Wavefront (mulDist ζ W)=∅ :=
+  smooth_rep_empty_wavefront _ _ (local_density_cutoff_smooth g ζ O ho hg hζ hs)
+    (local_rep_cutoff O W g ζ hW (FHTN32E.compact_growth ζ hζ cζ) hs)
+
+theorem local_smooth_residual_microlocal (O : Set X) (ho : IsOpen O) (x : X) (hx : x∈O) (W : Dist) (g : X → ℂ)
+    (hW : LocalRep O W g) (hg : ContDiffOn ℝ InfOrder g O) :
+    ∃ ζ : X → ℂ,Smo ζ ∧ HasCompactSupport ζ ∧ ζ x=1 ∧ tsupport ζ ⊆ O ∧
+      ax47Wavefront (mulDist ζ W)=∅ := by
+  obtain ⟨r,hr,hs⟩:=closed_ball_in_open O ho x hx
+  obtain ⟨ζ,hζ,cζ,hp,hsub⟩:=bump_cutoff_exists x r hr
+  have hS : tsupport ζ ⊆ O := (support_control ζ x r hsub).trans hs
+  exact ⟨ζ,hζ,cζ,FHTN33J.plateau_at_center x r hr ζ hp,hS,local_rep_cutoff_empty_wavefront O ho W g ζ hW hg hζ cζ hS⟩
+
+theorem uniform_scheme_wavefront (M : ℝ → ℝ) (hM : SmoothMass M) (V W : Pair×ℝ → Mat) (R S : ℕ → Pair×ℝ → Mat)
+    (hV : FHTN17A.SmoothFn V) (hW : FHTN17A.SmoothFn W) (hR : ∀ q,FHTN17A.SmoothFn (R q)) (hS : ∀ q,FHTN17A.SmoothFn (S q))
+    (U : Set Pair) (h : UniformExpansion M U V R) (h' : UniformExpansion M U W S)
+    (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ) (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) :
+    ax47Wavefront (asymptoticH V χ i j)=ax47Wavefront (asymptoticH W χ i j) :=
+  smooth_rep_wavefront_transfer _ _ _ (scheme_density_smooth M hM V W R S hV hW hR hS U h h' χ hχ hs i j)
+    (scheme_represents M hM V W R S hV hW hR hS U h h' χ hχ hc hs i j)
+
+end
+end FHTN35G
+
+/-! N35H. Exact change of renormalisation scale of the actual untruncated
+Borel amplitude. Smoothness and the whole distributional jet follow without
+assuming that the state itself has already been identified. -/
+namespace FHTN35H
+open Filter Topology Set MeasureTheory FHTN30A FHTN30B FHTN31D FHTN31F FHTN31H FHTN32A FHTN32B FHTN32D FHTN33D FHTN33H FHTN33I FHTN34C FHTN34E FHTN34F FHTN35B FHTN35C FHTN35D FHTN35F FHTN35G
+open FHTN26A FHTN26B FHTN26C
+open scoped Topology BigOperators SchwartzMap Matrix.Norms.L2Operator
+noncomputable section
+set_option maxHeartbeats 20000000
+local notation "Mat" => FHTN7.Matrix4
+local notation "Smo" => FHTN32E.Smooth
+
+def amplitudeCoefficient (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (x : X) : ℂ := χ x*remainderEntry V i j x
+
+def scaledAmplitudeH (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (a : ℝ) : Dist :=
+  FHTN32E.localParametrix (FHTN33E.poleEntry χ i j) (amplitudeCoefficient V χ i j) a
+
+def scaleDensity (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (a b : ℝ) (x : X) : ℂ :=
+  ((Real.log a:ℂ)-(Real.log b:ℂ))*amplitudeCoefficient V χ i j x
+
+theorem amplitude_coefficient_smooth (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smo χ) (i j : Spin) :
+    Smo (amplitudeCoefficient V χ i j) := hχ.mul (remainder_entry_smooth V hV i j)
+
+theorem amplitude_coefficient_compact (V : Pair×ℝ → Mat) (χ : X → ℂ) (hc : HasCompactSupport χ) (i j : Spin) :
+    HasCompactSupport (amplitudeCoefficient V χ i j) := hc.mul_right
+
+theorem scaled_amplitude_one (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) : scaledAmplitudeH V χ i j 1=asymptoticH V χ i j := by
+  simp only [scaledAmplitudeH,FHTN32E.localParametrix,FHTN32E.scale_log_one,asymptoticH,amplitudeCoefficient]
+
+theorem scale_density_smooth (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smo χ) (i j : Spin) (a b : ℝ) :
+    Smo (scaleDensity V χ i j a b) := contDiff_const.mul (amplitude_coefficient_smooth V hV χ hχ i j)
+
+theorem scale_density_compact (V : Pair×ℝ → Mat) (χ : X → ℂ) (hc : HasCompactSupport χ) (i j : Spin) (a b : ℝ) :
+    HasCompactSupport (scaleDensity V χ i j a b) := (amplitude_coefficient_compact V χ hc i j).mul_left
+
+theorem scaled_amplitude_difference (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ)
+    (i j : Spin) (a b : ℝ) : scaledAmplitudeH V χ i j a-scaledAmplitudeH V χ i j b=regDist (scaleDensity V χ i j a b) := by
+  unfold scaledAmplitudeH
+  rw [FHTN32E.parametrix_scale_difference]
+  exact (FHTN33E.reg_scale _ _ (amplitude_multiplier_growth V hV χ hχ hc i j)).symm
+
+theorem scaled_amplitude_represents (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ)
+    (i j : Spin) (a b : ℝ) : Represents (scaledAmplitudeH V χ i j a-scaledAmplitudeH V χ i j b) (scaleDensity V χ i j a b) := by
+  intro f
+  rw [scaled_amplitude_difference V hV χ hχ hc i j a b,regular_eval _ (FHTN32E.compact_growth _ (scale_density_smooth V hV χ hχ i j a b) (scale_density_compact V χ hc i j a b))]
+
+theorem scale_density_cocycle (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (a b c : ℝ) (x : X) :
+    scaleDensity V χ i j a b x+scaleDensity V χ i j b c x=scaleDensity V χ i j a c x := by
+  unfold scaleDensity
+  ring
+
+theorem scale_density_ratio (V : Pair×ℝ → Mat) (χ : X → ℂ) (i j : Spin) (a b : ℝ) (ha : 0<a) (hb : 0<b) (x : X) :
+    scaleDensity V χ i j a b x=(Real.log (a/b):ℂ)*amplitudeCoefficient V χ i j x := by
+  simp only [scaleDensity,Real.log_div ha.ne' hb.ne',Complex.ofReal_sub]
+
+theorem scale_density_cone (M : ℝ → ℝ) (V : Pair×ℝ → Mat) (R : ℕ → Pair×ℝ → Mat) (U : Set Pair)
+    (h : UniformExpansion M U V R) (χ : X → ℂ) (i j : Spin) (a b : ℝ) (x : X) (hx : sigmaPair x=0) (hp : pairBase x∈U) :
+    scaleDensity V χ i j a b x=((Real.log a:ℂ)-(Real.log b:ℂ))*(χ x*coeff M 0 (pairBase x) i j) := by
+  unfold scaleDensity amplitudeCoefficient remainderEntry
+  rw [uniform_amplitude_cone M U V R h x hx hp]
+
+theorem scaled_amplitude_jet (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ)
+    (i j : Spin) (a b : ℝ) (w : List X) :
+    Smo (jet w (scaleDensity V χ i j a b)) ∧ HasCompactSupport (jet w (scaleDensity V χ i j a b)) ∧
+    Represents (logDistJet w (scaledAmplitudeH V χ i j a-scaledAmplitudeH V χ i j b)) (jet w (scaleDensity V χ i j a b)) :=
+  smooth_density_jet_represents _ _ (scale_density_smooth V hV χ hχ i j a b) (scale_density_compact V χ hc i j a b)
+    (scaled_amplitude_represents V hV χ hχ hc i j a b) w
+
+theorem scaled_amplitude_wavefront (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (χ : X → ℂ) (hχ : Smo χ) (hc : HasCompactSupport χ)
+    (i j : Spin) (a b : ℝ) : ax47Wavefront (scaledAmplitudeH V χ i j a)=ax47Wavefront (scaledAmplitudeH V χ i j b) :=
+  smooth_rep_wavefront_transfer _ _ _ (scale_density_smooth V hV χ hχ i j a b) (scaled_amplitude_represents V hV χ hχ hc i j a b)
+
+theorem scale_field_difference (M : ℝ → ℝ) (hM : SmoothMass M) (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V)
+    (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ) (i j : Spin) (a b : ℝ) :
+    ∃ g : X → ℂ,Smo g ∧ HasCompactSupport g ∧ Represents
+      (operator M η (fun k l=>scaledAmplitudeH V χ k l a) i j-operator M η (fun k l=>scaledAmplitudeH V χ k l b) i j) g := by
+  let g := fun k l=>scaleDensity V χ k l a b
+  have hg : ∀ k l,Smo (g k l) := fun k l=>scale_density_smooth V hV χ hχ k l a b
+  have hc : ∀ k l,HasCompactSupport (g k l) := fun k l=>scale_density_compact V χ cχ k l a b
+  refine ⟨operatorDensity M η g i j,?_,operator_density_compact M η g hc i j,?_⟩
+  · apply contDiff_infty.mpr
+    intro m
+    exact operator_density_Ck M hM η hη g m (fun k l=>contDiff_infty.mp (hg k l) (m+2)) i j
+  · rw [← operator_sub]
+    exact operator_represents M hM η hη cη _ g (fun k l=>scaled_amplitude_represents V hV χ hχ cχ k l a b)
+      (fun k l=>contDiff_infty.mp (hg k l) 2) hc i j
+
+end
+end FHTN35H
+
+-- N35 dependency audit.
+#print axioms FHTN35A.open_expansion_mono
+#print axioms FHTN35A.plateau_open_parameters
+#print axioms FHTN35A.series_open_expansion
+#print axioms FHTN35A.exists_open_asymptotic
+#print axioms FHTN35A.open_expansion_value
+#print axioms FHTN35B.pair_base_continuous
+#print axioms FHTN35B.pair_base_smooth
+#print axioms FHTN35B.uniform_amplitude_exists
+#print axioms FHTN35B.uniform_amplitude_mono
+#print axioms FHTN35B.uniform_amplitude_cone
+#print axioms FHTN35B.parameter_preimage_open
+#print axioms FHTN35B.closed_ball_in_open
+#print axioms FHTN35B.support_control
+#print axioms FHTN35B.compatible_cutoffs_in_open
+#print axioms FHTN35B.causal_log_smooth_offcone
+#print axioms FHTN35B.difference_compact
+#print axioms FHTN35B.difference_supported
+#print axioms FHTN35B.difference_Ck_cone
+#print axioms FHTN35B.difference_smooth_offcone
+#print axioms FHTN35B.difference_smooth_outside
+#print axioms FHTN35B.difference_Ck
+#print axioms FHTN35B.difference_cone_zero
+#print axioms FHTN35B.difference_represents
+#print axioms FHTN35C.local_rep_of_global
+#print axioms FHTN35C.local_rep_mono
+#print axioms FHTN35C.local_rep_congr_density
+#print axioms FHTN35C.local_rep_add
+#print axioms FHTN35C.local_rep_sub
+#print axioms FHTN35C.real_test_lift
+#print axioms FHTN35C.local_rep_unique
+#print axioms FHTN35C.local_rep_unique_germ
+#print axioms FHTN35C.local_rep_smooth_of_all_orders
+#print axioms FHTN35C.local_rep_smooth_on_of_all_orders
+#print axioms FHTN35C.all_orders_single_density
+#print axioms FHTN35C.represents_multiplier
+#print axioms FHTN35C.represents_finset_sum
+#print axioms FHTN35C.second_Ck
+#print axioms FHTN35C.second_compact
+#print axioms FHTN35C.second_represents
+#print axioms FHTN35C.wave_density_Ck
+#print axioms FHTN35C.wave_density_compact
+#print axioms FHTN35C.wave_represents
+#print axioms FHTN35D.operator_add
+#print axioms FHTN35D.operator_sub
+#print axioms FHTN35D.operator_smul
+#print axioms FHTN35D.operator_zero
+#print axioms FHTN35D.potential_product_Ck
+#print axioms FHTN35D.potential_product_compact
+#print axioms FHTN35D.potential_sum_Ck
+#print axioms FHTN35D.potential_sum_compact
+#print axioms FHTN35D.operator_density_Ck
+#print axioms FHTN35D.operator_density_compact
+#print axioms FHTN35D.operator_represents
+#print axioms FHTN35D.residual_approx_Ck
+#print axioms FHTN35D.residual_approx_rep
+#print axioms FHTN35D.full_residual_smooth
+#print axioms FHTN35D.exists_common_smooth_parametrix
+#print axioms FHTN35E.strong_support_implies
+#print axioms FHTN35E.strong_support_mono
+#print axioms FHTN35E.strong_support_dt
+#print axioms FHTN35E.strong_support_logTestD
+#print axioms FHTN35E.strong_support_test_jet
+#print axioms FHTN35E.strong_support_mulTest
+#print axioms FHTN35E.local_eq_refl
+#print axioms FHTN35E.local_eq_symm
+#print axioms FHTN35E.local_eq_trans
+#print axioms FHTN35E.local_eq_mono
+#print axioms FHTN35E.local_eq_add
+#print axioms FHTN35E.local_eq_sub
+#print axioms FHTN35E.local_eq_smul
+#print axioms FHTN35E.local_eq_jet
+#print axioms FHTN35E.local_eq_dd
+#print axioms FHTN35E.local_eq_wave
+#print axioms FHTN35E.local_eq_mul
+#print axioms FHTN35E.multiplier_local_congr
+#print axioms FHTN35E.local_eq_finset_sum
+#print axioms FHTN35E.compatible_plateau
+#print axioms FHTN35E.asymptotic_cutoff_independent
+#print axioms FHTN35E.operator_local_congr
+#print axioms FHTN35E.residual_cutoff_independent
+#print axioms FHTN35F.jet_eventually_eq
+#print axioms FHTN35F.jet_germ_value
+#print axioms FHTN35F.jet_eqOn
+#print axioms FHTN35F.jet_append_local
+#print axioms FHTN35F.difference_local_factor
+#print axioms FHTN35F.difference_jet_cone_zero
+#print axioms FHTN35F.difference_distribution_jet
+#print axioms FHTN35F.difference_distribution_jet_Ck
+#print axioms FHTN35F.scheme_density_difference
+#print axioms FHTN35F.scheme_density_compact
+#print axioms FHTN35F.scheme_density_smooth
+#print axioms FHTN35F.scheme_represents
+#print axioms FHTN35F.scheme_jet_cone_zero
+#print axioms FHTN35F.smooth_density_jet_represents
+#print axioms FHTN35F.scheme_field_difference
+#print axioms FHTN35G.local_density_cutoff_smooth
+#print axioms FHTN35G.localized_test_supported
+#print axioms FHTN35G.local_rep_cutoff
+#print axioms FHTN35G.local_rep_regular_cutoff
+#print axioms FHTN35G.local_rep_regular_jet
+#print axioms FHTN35G.smooth_rep_smoothDifference
+#print axioms FHTN35G.smooth_rep_wavefront_transfer
+#print axioms FHTN35G.zero_regular_direction
+#print axioms FHTN35G.zero_wavefront
+#print axioms FHTN35G.smooth_rep_empty_wavefront
+#print axioms FHTN35G.local_rep_cutoff_empty_wavefront
+#print axioms FHTN35G.local_smooth_residual_microlocal
+#print axioms FHTN35G.uniform_scheme_wavefront
+#print axioms FHTN35H.amplitude_coefficient_smooth
+#print axioms FHTN35H.amplitude_coefficient_compact
+#print axioms FHTN35H.scaled_amplitude_one
+#print axioms FHTN35H.scale_density_smooth
+#print axioms FHTN35H.scale_density_compact
+#print axioms FHTN35H.scaled_amplitude_difference
+#print axioms FHTN35H.scaled_amplitude_represents
+#print axioms FHTN35H.scale_density_cocycle
+#print axioms FHTN35H.scale_density_ratio
+#print axioms FHTN35H.scale_density_cone
+#print axioms FHTN35H.scaled_amplitude_jet
+#print axioms FHTN35H.scaled_amplitude_wavefront
+#print axioms FHTN35H.scale_field_difference
