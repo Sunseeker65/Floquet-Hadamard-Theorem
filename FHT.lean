@@ -61613,6 +61613,8 @@ end FHTN35H
 
 -- FHT-CACHE-BOUNDARY: active research follows
 
+noncomputable section
+
 /-! N36A. Exact complementary polarizations, first-order symbol factorization,
  and normalization of the massless seed. The second-order transport kernel
  is NOT itself a Dirac covariance. The scalar pole must be differentiated
@@ -61629,18 +61631,46 @@ def spectralMinus (k : K) (m e : ℝ) : Mat := (e:ℂ) • (1:Mat)-hamiltonian k
 
 theorem spectral_factor (k : K) (m e : ℝ) :
     spectralMinus k m e * spectralPlus k m e = ((e^2-‖k‖^2-m^2:ℝ):ℂ) • (1:Mat) := by
-  unfold spectralMinus spectralPlus
-  simp only [sub_mul,mul_add,smul_mul_assoc,mul_smul_comm,one_mul,mul_one,smul_smul,hamiltonian_square]
+  let A : Mat := (e:ℂ) • (1:Mat)
+  let H : Mat := hamiltonian k m
+  have haa : A*A=((e:ℂ)*(e:ℂ)) • (1:Mat) := by
+    change ((e:ℂ) • (1:Mat))*((e:ℂ) • (1:Mat)) = _
+    rw [smul_mul_assoc,one_mul,smul_smul]
+  have hah : A*H=(e:ℂ) • H := by
+    change ((e:ℂ) • (1:Mat))*H = _
+    rw [smul_mul_assoc,one_mul]
+  have hha : H*A=(e:ℂ) • H := by
+    change H*((e:ℂ) • (1:Mat)) = _
+    rw [mul_smul_comm,mul_one]
+  have hhh : H*H=((‖k‖^2+m^2:ℝ):ℂ) • (1:Mat) := hamiltonian_square k m
+  change (A-H)*(A+H) = _
   calc
-    _ = ((e:ℂ)*(e:ℂ)) • (1:Mat)-((‖k‖^2+m^2:ℝ):ℂ) • (1:Mat) := by abel
+    _ = A*A+A*H-H*A-H*H := by noncomm_ring
+    _ = ((e:ℂ)*(e:ℂ)) • (1:Mat)-((‖k‖^2+m^2:ℝ):ℂ) • (1:Mat) := by
+      rw [haa,hah,hha,hhh]
+      abel
     _ = _ := by rw [← sub_smul]; congr 1; push_cast; ring
 
 theorem spectral_factor_reverse (k : K) (m e : ℝ) :
     spectralPlus k m e * spectralMinus k m e = ((e^2-‖k‖^2-m^2:ℝ):ℂ) • (1:Mat) := by
-  unfold spectralMinus spectralPlus
-  simp only [add_mul,mul_sub,smul_mul_assoc,mul_smul_comm,one_mul,mul_one,smul_smul,hamiltonian_square]
+  let A : Mat := (e:ℂ) • (1:Mat)
+  let H : Mat := hamiltonian k m
+  have haa : A*A=((e:ℂ)*(e:ℂ)) • (1:Mat) := by
+    change ((e:ℂ) • (1:Mat))*((e:ℂ) • (1:Mat)) = _
+    rw [smul_mul_assoc,one_mul,smul_smul]
+  have hah : A*H=(e:ℂ) • H := by
+    change ((e:ℂ) • (1:Mat))*H = _
+    rw [smul_mul_assoc,one_mul]
+  have hha : H*A=(e:ℂ) • H := by
+    change H*((e:ℂ) • (1:Mat)) = _
+    rw [mul_smul_comm,mul_one]
+  have hhh : H*H=((‖k‖^2+m^2:ℝ):ℂ) • (1:Mat) := hamiltonian_square k m
+  change (A+H)*(A-H) = _
   calc
-    _ = ((e:ℂ)*(e:ℂ)) • (1:Mat)-((‖k‖^2+m^2:ℝ):ℂ) • (1:Mat) := by abel
+    _ = A*A-A*H+H*A-H*H := by noncomm_ring
+    _ = ((e:ℂ)*(e:ℂ)) • (1:Mat)-((‖k‖^2+m^2:ℝ):ℂ) • (1:Mat) := by
+      rw [haa,hah,hha,hhh]
+      abel
     _ = _ := by rw [← sub_smul]; congr 1; push_cast; ring
 
 theorem spectral_plus_shell (k : K) (m e : ℝ) (he : e^2=‖k‖^2+m^2) :
@@ -61705,7 +61735,7 @@ theorem radial_alpha (k : K) : (‖k‖:ℂ) • alpha (FHTNKernel.direction k).
 theorem seed_normalized_numerator (k : K) : (2*(‖k‖:ℂ)) • seedProjection k=spectralPlus k 0 ‖k‖ := by
   rw [seed_half_direction,smul_smul]
   have h : (2*(‖k‖:ℂ))*(1/2)= (‖k‖:ℂ) := by ring
-  rw [h,smul_add,radial_alpha] <;> rfl
+  rw [h,smul_add,radial_alpha]; rfl
 
 theorem seed_normalized_numerator_entry (k : K) (i j : FHTNKernel.S) :
     2*(‖k‖:ℂ)*seedProjection k i j=spectralPlus k 0 ‖k‖ i j := by
@@ -61947,6 +61977,8 @@ end FHTN36B
  the same geometric pair space as the asymptotic parametrix. The Haar factor
  is explicit: no arbitrary coordinate identification or Jacobian is hidden. -/
 namespace FHTN36C
+set_option synthInstance.maxHeartbeats 4000000
+set_option maxRecDepth 32768
 open Filter Topology MeasureTheory FHTLCompletion FHTLSeries FHTN30A FHTN30B FHTN32A FHTN34F
 open scoped SchwartzMap Matrix.Norms.L2Operator BigOperators
 set_option maxHeartbeats 20000000
@@ -61972,11 +62004,17 @@ theorem pair_pack (p : P) : pairOf (packPair p)=p := by
 
 theorem pack_pair (x : X) : packPair (pairOf x)=x := by
   change WithLp.toLp 2 (packEvent (eventOf (avPairFirst x)),packEvent (eventOf (avPairSecond x)))=x
-  rw [pack_event,pack_event] <;> rfl
+  rw [pack_event,pack_event]; rfl
 
-def geometryChart : P ≃L[ℝ] X :=
-  ({toFun := packPair, invFun := pairOf, left_inv := pair_pack, right_inv := pack_pair,
-    map_add' := by intro p q; rfl, map_smul' := by intro c p; rfl} : P ≃ₗ[ℝ] X).toContinuousLinearEquiv
+set_option synthInstance.maxHeartbeats 4000000 in
+set_option maxRecDepth 32768 in
+def geometryChart : P ≃L[ℝ] X := by
+  letI : FiniteDimensional ℝ P := by infer_instance
+  let e : P ≃ₗ[ℝ] X :=
+    {toFun := packPair, invFun := pairOf, left_inv := pair_pack, right_inv := pack_pair,
+      map_add' := by intro p q; rfl, map_smul' := by intro c p; rfl}
+  letI : FiniteDimensional ℝ X := FiniteDimensional.of_surjective e.toLinearMap e.surjective
+  exact e.toContinuousLinearEquiv
 
 theorem geometry_chart_apply (p : P) : geometryChart p=packPair p := rfl
 
@@ -62044,7 +62082,15 @@ def differenceKernel (i j : Spin) (x : X) : ℂ := (geometryFactor:ℝ) • FHTN
 
 theorem difference_kernel_smooth (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : Spin) : Smo (differenceKernel G i j) := by
   have hc : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun _ : X => (geometryFactor:ℝ)) := contDiff_const
-  have hk := (FHTNKernel.physicalDifference_smooth G hM hT hp i j).comp geometryChart.symm.toContinuousLinearMap.contDiff
+  have hpD : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (FHTNKernel.physicalDifference G i j) :=
+    FHTNKernel.physicalDifference_smooth G hM hT hp i j
+  have hchart : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun x : X => pairOf x) := by
+    have he : (fun x : X => pairOf x) = (fun x : X => geometryChart.symm x) :=
+      funext (fun x => (geometry_chart_inverse x).symm)
+    rw [he]
+    exact geometryChart.symm.toContinuousLinearMap.contDiff
+  have hk : ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+      (fun x : X => FHTNKernel.physicalDifference G i j (pairOf x)) := hpD.comp hchart
   exact hc.smul hk
 
 theorem positive_difference_represents (hM : Smooth M) (hT : 0<T) (hp : Function.Periodic M T) (i j : Spin) :
@@ -62114,7 +62160,9 @@ def massMatrix (M : ℝ → ℝ) (z : Pair) : Mat := (Complex.I*(M (FHTN26B.time
 
 theorem mass_matrix_smooth (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) : FHTN17A.SmoothFn (massMatrix M) := by
   have h : FHTN17A.SmoothFn (fun z : Pair => (M (FHTN26B.time z):ℂ)) := Complex.ofRealCLM.contDiff.comp (hM.comp FHTN26B.time_smooth)
-  exact (h.const_mul Complex.I).smul contDiff_const
+  have hi : FHTN17A.SmoothFn (fun z : Pair => Complex.I*(M (FHTN26B.time z):ℂ)) :=
+    contDiff_const.mul h
+  exact hi.smul contDiff_const
 
 def massEntry (M : ℝ → ℝ) (η : X → ℂ) (i a : Spin) : X → ℂ := cutEntry η (massMatrix M) i a
 
@@ -62331,8 +62379,15 @@ theorem first_truncation_represents (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M)
     (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
     (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) (N : ℕ) (hN : 1≤N) :
     Represents (firstCandidate M η χ V i j-finiteCandidate M η χ N i j) (truncationDensity M η χ V N i j) := by
-  unfold firstCandidate finiteCandidate
-  rw [← smul_sub,← lower_sub]
+  let H : MF := fun a b => asymptoticH V χ a b
+  let J : MF := fun a b => FHTN33E.localizedH (fun t=> -M t) χ a b N
+  have he : firstNorm • lowerFactor M η H i j - firstNorm • lowerFactor M η J i j =
+      firstNorm • lowerFactor M η (fun a b=>H a b-J a b) i j := by
+    calc
+      _ = firstNorm • (lowerFactor M η H i j - lowerFactor M η J i j) := (smul_sub firstNorm _ _).symm
+      _ = _ := congrArg (fun W : Dist => firstNorm • W) (lower_sub M η H J i j).symm
+  change Represents (firstNorm • lowerFactor M η H i j - firstNorm • lowerFactor M η J i j) (truncationDensity M η χ V N i j)
+  rw [he]
   apply represents_const_smul
   apply lower_represents M hM η hη cη
   · intro a b
@@ -62382,8 +62437,15 @@ theorem first_scheme_represents (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (V 
     (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
     (hs : tsupport χ ⊆ pairBase ⁻¹' U) (i j : Spin) :
     Represents (firstCandidate M η χ V i j-firstCandidate M η χ W i j) (firstSchemeDensity M η χ V W i j) := by
-  unfold firstCandidate
-  rw [← smul_sub,← lower_sub]
+  let H : MF := fun a b => asymptoticH V χ a b
+  let J : MF := fun a b => asymptoticH W χ a b
+  have he : firstNorm • lowerFactor M η H i j - firstNorm • lowerFactor M η J i j =
+      firstNorm • lowerFactor M η (fun a b=>H a b-J a b) i j := by
+    calc
+      _ = firstNorm • (lowerFactor M η H i j - lowerFactor M η J i j) := (smul_sub firstNorm _ _).symm
+      _ = _ := congrArg (fun W : Dist => firstNorm • W) (lower_sub M η H J i j).symm
+  change Represents (firstNorm • lowerFactor M η H i j - firstNorm • lowerFactor M η J i j) (firstSchemeDensity M η χ V W i j)
+  rw [he]
   apply represents_const_smul
   apply lower_represents M hM η hη cη
   · intro a b
@@ -62418,8 +62480,15 @@ theorem first_scale_compact (M : ℝ → ℝ) (η χ : X → ℂ) (cχ : HasComp
 
 theorem first_scale_represents (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (η χ : X → ℂ) (hη : Smo η) (hχ : Smo χ) (cη : HasCompactSupport η) (cχ : HasCompactSupport χ)
     (V : Pair×ℝ → Mat) (hV : FHTN17A.SmoothFn V) (s t : ℝ) (i j : Spin) : Represents (firstScaled M η χ V s i j-firstScaled M η χ V t i j) (firstScaleDensity M η χ V s t i j) := by
-  unfold firstScaled
-  rw [← smul_sub,← lower_sub]
+  let H : MF := fun a b => scaledAmplitudeH V χ a b s
+  let J : MF := fun a b => scaledAmplitudeH V χ a b t
+  have he : firstNorm • lowerFactor M η H i j - firstNorm • lowerFactor M η J i j =
+      firstNorm • lowerFactor M η (fun a b=>H a b-J a b) i j := by
+    calc
+      _ = firstNorm • (lowerFactor M η H i j - lowerFactor M η J i j) := (smul_sub firstNorm _ _).symm
+      _ = _ := congrArg (fun W : Dist => firstNorm • W) (lower_sub M η H J i j).symm
+  change Represents (firstNorm • lowerFactor M η H i j - firstNorm • lowerFactor M η J i j) (firstScaleDensity M η χ V s t i j)
+  rw [he]
   apply represents_const_smul
   apply lower_represents M hM η hη cη
   · intro a b
@@ -62552,13 +62621,14 @@ theorem split_observable_smooth (s : Finset (List X)) (c : List X → ℂ) (g : 
 
 theorem split_observable_compact (s : Finset (List X)) (c : List X → ℂ) (g : X → ℂ) (hc : HasCompactSupport g) : HasCompactSupport (splitObservable s c g) := by
   classical
+  change HasCompactSupport (fun x : X=>∑ w∈s,c w*jet w g x)
   induction s using Finset.induction_on with
   | empty =>
-    simp only [splitObservable,Finset.sum_empty]
+    simp only [Finset.sum_empty]
     change HasCompactSupport (0:X→ℂ)
     simp [HasCompactSupport,tsupport]
   | @insert w s hw ih =>
-    simp only [splitObservable,Finset.sum_insert hw] at ih ⊢
+    simp only [Finset.sum_insert hw]
     exact (jet_compact w g hc).mul_left.add ih
 
 theorem split_observable_limit (s : Finset (List X)) (c : List X → ℂ) (g : X → ℂ) (hg : Smo g) (x : X) :
@@ -62886,3 +62956,5 @@ end FHTN36I
 #print axioms FHTN36I.reference_negative_right
 #print axioms FHTN36I.negative_left_difference
 #print axioms FHTN36I.negative_right_difference
+
+end
