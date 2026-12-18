@@ -66616,7 +66616,7 @@ theorem shell_derivative_bound {X E : Type*} [NormedAddCommGroup X] [NormedSpace
   calc
     _ ≤ ∑ i : Fin ((j+1)*(j+2)), ‖_root_.iteratedFDeriv ℝ k (u j i) x‖ := norm_sum_le _ _
     _ ≤ ∑ _i : Fin ((j+1)*(j+2)), C*((1+FHTN40Sphere.kappa j)^d*f j) := Finset.sum_le_sum (fun i _ => hb j i x)
-    _ = _ := by simp [FHTN40Sphere.multiplicity, Nat.cast_mul, Nat.cast_add] <;> ring
+    _ = _ := by simp [FHTN40Sphere.multiplicity, Nat.cast_mul, Nat.cast_add]; ring
 
 -- Conditional chart theorem for the actual algebraic covariance, with no
 -- independent rapid-decay hypothesis on an arbitrary comparison sequence.
