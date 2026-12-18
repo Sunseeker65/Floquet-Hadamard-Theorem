@@ -63115,7 +63115,7 @@ theorem reconstructed_trace (a M E S : ℝ → ℝ) (t : ℝ) (ha : a t≠0) :
     -energy a E t+3*pressure a M E S t=trace a M S t := by
   unfold energy pressure trace
   field_simp [ha]
-  all_goals ring
+  ring
 
 theorem energy_derivative (a E : ℝ → ℝ) (t da dE : ℝ) (ha : a t≠0)
     (hA : HasDerivAt a da t) (hE : HasDerivAt E dE t) :
@@ -63125,7 +63125,6 @@ theorem energy_derivative (a E : ℝ → ℝ) (t da dE : ℝ) (ha : a t≠0)
   convert h using 1
   norm_num
   field_simp [ha]
-  all_goals ring
 
 theorem conformal_ward (a M E S : ℝ → ℝ) (m t da : ℝ) (ha : a t≠0)
     (hA : HasDerivAt a da t) (hM : M=fun u=>m*a u)
@@ -63134,7 +63133,7 @@ theorem conformal_ward (a M E S : ℝ → ℝ) (m t da : ℝ) (ha : a t≠0)
   rw [(energy_derivative a E t da _ ha hA hE).deriv,hM]
   unfold energy pressure
   field_simp [ha]
-  all_goals ring
+  ring
 
 theorem mass_profile_derivative (a M : ℝ → ℝ) (m t da : ℝ) (hA : HasDerivAt a da t)
     (hM : M=fun u=>m*a u) : deriv M t=m*da := by
@@ -63161,7 +63160,8 @@ theorem weighted_trace_derivative (a R : ℝ → ℝ) (t da dR A : ℝ) (ha : a 
     field_simp [ha] at ht
     nlinarith only [ht]
   apply ((hA.pow 4).mul hR).congr_deriv
-  linear_combination (a t)^3*he
+  have hm := congrArg (fun x : ℝ => (a t)^3*x) he
+  nlinarith only [hm]
 
 theorem same_trace_weighted_difference (a R Q : ℝ → ℝ) (t da dR dQ A : ℝ) (ha : a t≠0)
     (hA : HasDerivAt a da t) (hR : HasDerivAt R dR t) (hQ : HasDerivAt Q dQ t)
@@ -63169,12 +63169,12 @@ theorem same_trace_weighted_difference (a R Q : ℝ → ℝ) (t da dR dQ A : ℝ
     HasDerivAt (fun u=>a u^4*(R u-Q u)) 0 t := by
   have h := (weighted_trace_derivative a R t da dR A ha hA hR hr).sub
     (weighted_trace_derivative a Q t da dQ A ha hA hQ hq)
-  rw [sub_self] at h
+  have hd : HasDerivAt (fun u => a u^4*R u-a u^4*Q u) 0 t := by
+    simpa only [sub_self] using h
   have he : (fun u => a u^4*R u-a u^4*Q u) = (fun u => a u^4*(R u-Q u)) := by
     funext u
     ring
-  rw [he] at h
-  exact h
+  exact he ▸ hd
 
 theorem same_trace_radiation (a R Q da dR dQ A : ℝ → ℝ) (ha : ∀ t,a t≠0)
     (hA : ∀ t,HasDerivAt a (da t) t) (hR : ∀ t,HasDerivAt R (dR t) t) (hQ : ∀ t,HasDerivAt Q (dQ t) t)
