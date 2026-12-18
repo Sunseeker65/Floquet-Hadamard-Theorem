@@ -63159,9 +63159,14 @@ theorem weighted_trace_derivative (a R : ℝ → ℝ) (t da dR A : ℝ) (ha : a 
     have ht := congrArg (fun x : ℝ=>a t*x) h
     field_simp [ha] at ht
     nlinarith only [ht]
-  apply ((hA.pow 4).mul hR).congr_deriv
-  have hm := congrArg (fun x : ℝ => (a t)^3*x) he
-  nlinarith only [hm]
+  have hd := (hA.pow 4).mul hR
+  have hz : 4*(a t)^3*da*R t+(a t)^4*dR = -(a t)^3*da*A := by
+    calc
+      _ = (a t)^3*(a t*dR+da*(4*R t+A))-(a t)^3*da*A := by ring
+      _ = _ := by rw [he]; ring
+  apply hd.congr_deriv
+  norm_num
+  linear_combination hz
 
 theorem same_trace_weighted_difference (a R Q : ℝ → ℝ) (t da dR dQ A : ℝ) (ha : a t≠0)
     (hA : HasDerivAt a da t) (hR : HasDerivAt R dR t) (hQ : HasDerivAt Q dQ t)
@@ -63169,12 +63174,11 @@ theorem same_trace_weighted_difference (a R Q : ℝ → ℝ) (t da dR dQ A : ℝ
     HasDerivAt (fun u=>a u^4*(R u-Q u)) 0 t := by
   have h := (weighted_trace_derivative a R t da dR A ha hA hR hr).sub
     (weighted_trace_derivative a Q t da dQ A ha hA hQ hq)
-  have hd : HasDerivAt (fun u => a u^4*R u-a u^4*Q u) 0 t := by
-    simpa only [sub_self] using h
-  have he : (fun u => a u^4*R u-a u^4*Q u) = (fun u => a u^4*(R u-Q u)) := by
-    funext u
-    ring
-  exact he ▸ hd
+  have hd := h.congr_deriv (sub_self (-(a t)^3*da*A))
+  convert hd using 1
+  funext u
+  change a u^4*(R u-Q u) = a u^4*R u-a u^4*Q u
+  ring
 
 theorem same_trace_radiation (a R Q da dR dQ A : ℝ → ℝ) (ha : ∀ t,a t≠0)
     (hA : ∀ t,HasDerivAt a (da t) t) (hR : ∀ t,HasDerivAt R (dR t) t) (hQ : ∀ t,HasDerivAt Q (dQ t) t)
