@@ -66647,6 +66647,134 @@ end FHTN42Sphere
 #print axioms FHTN42Sphere.shell_derivative_bound
 #print axioms FHTN42Sphere.actual_chart_hadamard
 
+namespace FHTN43Backreaction
+open FHTN38Geometry
+
+-- Cosmic-time FLRW constraint, including spatial curvature.  No division
+-- by the Hubble parameter is used, so the identity also holds at turning points.
+def constraint (a H rho : ℝ → ℝ) (K Λ κ : ℝ) (t : ℝ) : ℝ :=
+  3*((H t)^2+K/(a t)^2)-Λ-κ*rho t
+
+def accelerationResidual (a H rho p : ℝ → ℝ) (K κ : ℝ) (t : ℝ) : ℝ :=
+  2*(deriv H t-K/(a t)^2)+κ*(rho t+p t)
+
+theorem constraint_derivative (a H rho p : ℝ → ℝ) (K Λ κ t : ℝ)
+    (ha : a t ≠ 0) (hA : HasDerivAt a (H t*a t) t)
+    (hH : HasDerivAt H (deriv H t) t)
+    (hR : HasDerivAt rho (-3*H t*(rho t+p t)) t) :
+    HasDerivAt (constraint a H rho K Λ κ)
+      (3*H t*accelerationResidual a H rho p K κ t) t := by
+  have h := (((hH.pow 2).add ((hasDerivAt_const t K).div (hA.pow 2) (pow_ne_zero 2 ha))).const_mul 3).sub (hasDerivAt_const t Λ)
+  have hd := h.sub (hR.const_mul κ)
+  apply hd.congr_deriv
+  unfold accelerationResidual
+  field_simp [ha]
+  ring
+
+theorem constraint_propagation (a H rho p : ℝ → ℝ) (K Λ κ : ℝ)
+    (ha : ∀ t, a t ≠ 0) (hA : ∀ t, HasDerivAt a (H t*a t) t)
+    (hH : ∀ t, HasDerivAt H (deriv H t) t)
+    (hR : qarA22Conserved H rho p)
+    (he : ∀ t, accelerationResidual a H rho p K κ t = 0)
+    (t₀ : ℝ) (h₀ : constraint a H rho K Λ κ t₀ = 0) :
+    ∀ t, constraint a H rho K Λ κ t = 0 := by
+  have hd (t : ℝ) : HasDerivAt (constraint a H rho K Λ κ) 0 t := by
+    simpa [he t] using constraint_derivative a H rho p K Λ κ t (ha t) (hA t) (hH t) (hR t)
+  intro t
+  exact (is_const_of_deriv_eq_zero (fun u => (hd u).differentiableAt) (fun u => (hd u).deriv) t t₀).trans h₀
+
+theorem acceleration_off_turning (a H rho p : ℝ → ℝ) (K Λ κ t : ℝ)
+    (ha : a t ≠ 0) (hA : HasDerivAt a (H t*a t) t)
+    (hH : HasDerivAt H (deriv H t) t)
+    (hR : HasDerivAt rho (-3*H t*(rho t+p t)) t)
+    (hc : ∀ u, constraint a H rho K Λ κ u = 0) (hn : H t ≠ 0) :
+    accelerationResidual a H rho p K κ t = 0 := by
+  have hz : constraint a H rho K Λ κ = fun _ => 0 := funext hc
+  have hd := (constraint_derivative a H rho p K Λ κ t ha hA hH hR).deriv
+  rw [hz] at hd
+  have hm : 3*H t*accelerationResidual a H rho p K κ t = 0 := by simpa using hd.symm
+  exact (mul_eq_zero.mp hm).resolve_left (mul_ne_zero (by norm_num) hn)
+
+-- Relative Ward identity plus a conserved renormalized reference is enough
+-- for propagation; the reference and relative Ward identity are explicit inputs.
+theorem relative_source_constraint (a H r q dr dp : ℝ → ℝ) (K Λ κ : ℝ)
+    (ha : ∀ t, a t ≠ 0) (hA : ∀ t, HasDerivAt a (H t*a t) t)
+    (hH : ∀ t, HasDerivAt H (deriv H t) t)
+    (href : qarA22Conserved H r q) (hrel : qarA22Conserved H dr dp)
+    (he : ∀ t, accelerationResidual a H (fun u => r u+dr u) (fun u => q u+dp u) K κ t = 0)
+    (t₀ : ℝ) (h₀ : constraint a H (fun u => r u+dr u) K Λ κ t₀ = 0) :
+    ∀ t, constraint a H (fun u => r u+dr u) K Λ κ t = 0 :=
+  constraint_propagation a H _ _ K Λ κ ha hA hH
+    (qar_a22_conserved_add H r q dr dp href hrel) he t₀ h₀
+
+end FHTN43Backreaction
+#print axioms FHTN43Backreaction.constraint_derivative
+#print axioms FHTN43Backreaction.constraint_propagation
+#print axioms FHTN43Backreaction.acceleration_off_turning
+#print axioms FHTN43Backreaction.relative_source_constraint
+
+namespace FHTN46Closure
+open FHTN38Geometry FHTN38Ward FHTN43Backreaction
+
+-- Cosmic-time relative source, derived from a conformal-energy Ward identity
+-- expressed after reparametrization to cosmic time.
+theorem relative_conservation (a H M E S : ℝ → ℝ) (m : ℝ)
+    (ha : ∀ t, a t ≠ 0) (hA : ∀ t, HasDerivAt a (H t*a t) t)
+    (hm : M = fun t => m*a t)
+    (hE : ∀ t, HasDerivAt E (m*(H t*a t)*S t) t) :
+    qarA22Conserved H (energy a E) (pressure a M E S) := by
+  intro t
+  have hd := energy_derivative a E t (H t*a t) _ (ha t) (hA t) (hE t)
+  apply hd.congr_deriv
+  rw [hm]
+  unfold energy pressure
+  field_simp [ha t]
+  ring
+
+-- A finite shell Ward identity follows by differentiating finite sums.
+theorem finite_shell_ward {ι : Type*} (I : Finset ι) (E S : ι → ℝ → ℝ)
+    (b t : ℝ) (h : ∀ i ∈ I, HasDerivAt (E i) (b*S i t) t) :
+    HasDerivAt (fun u => ∑ i ∈ I, E i u) (b*(∑ i ∈ I, S i t)) t := by
+  classical
+  induction I using Finset.induction_on with
+  | empty => simp
+  | @insert i I hi ih =>
+    have h₁ := h i (Finset.mem_insert_self i I)
+    have h₂ := ih (fun j hj => h j (Finset.mem_insert_of_mem hj))
+    simpa only [Finset.sum_insert hi, mul_add] using h₁.add h₂
+
+-- The infinite-series differentiation step is an explicit analytic input.
+-- No assertion of intrinsic spherical realization is made here.
+theorem relative_ward_from_series (E S : ℕ → ℝ → ℝ) (b : ℝ → ℝ)
+    (hs : ∀ t, Summable (fun j => S j t))
+    (hd : ∀ t, HasDerivAt (fun u => ∑' j, E j u) (∑' j, b t*S j t) t) :
+    ∀ t, HasDerivAt (fun u => ∑' j, E j u) (b t*(∑' j, S j t)) t := by
+  intro t
+  simpa only [tsum_mul_left] using hd t
+
+-- Conditional reduced semiclassical closure: reference conservation,
+-- relative Ward identity and the acceleration equation are explicit inputs.
+theorem reduced_semiclassical_closure (a H M E S r q : ℝ → ℝ) (m K Λ κ : ℝ)
+    (ha : ∀ t, a t ≠ 0) (hA : ∀ t, HasDerivAt a (H t*a t) t)
+    (hH : ∀ t, HasDerivAt H (deriv H t) t)
+    (hm : M = fun t => m*a t)
+    (hE : ∀ t, HasDerivAt E (m*(H t*a t)*S t) t)
+    (href : qarA22Conserved H r q)
+    (he : ∀ t, accelerationResidual a H (fun u => r u+energy a E u)
+      (fun u => q u+pressure a M E S u) K κ t = 0)
+    (t₀ : ℝ) (h₀ : constraint a H (fun u => r u+energy a E u) K Λ κ t₀ = 0) :
+    (∀ t, constraint a H (fun u => r u+energy a E u) K Λ κ t = 0) ∧
+    qarA22Conserved H (fun u => r u+energy a E u) (fun u => q u+pressure a M E S u) := by
+  have hr := relative_conservation a H M E S m ha hA hm hE
+  exact ⟨relative_source_constraint a H r q (energy a E) (pressure a M E S) K Λ κ ha hA hH href hr he t₀ h₀,
+    qar_a22_conserved_add H r q _ _ href hr⟩
+
+end FHTN46Closure
+#print axioms FHTN46Closure.relative_conservation
+#print axioms FHTN46Closure.finite_shell_ward
+#print axioms FHTN46Closure.relative_ward_from_series
+#print axioms FHTN46Closure.reduced_semiclassical_closure
+
 end
 
 end
