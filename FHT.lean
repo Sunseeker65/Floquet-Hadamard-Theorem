@@ -66414,6 +66414,113 @@ end FHTN40Sphere
 #print axioms FHTN40Sphere.weighted_rapid_bound
 #print axioms FHTN40Sphere.multiplicity_weighted_rapid
 
+namespace FHTN41Sphere
+open FHTN40Sphere
+open scoped Matrix.Norms.L2Operator
+
+-- Summable scalar majorant, including the low modes.
+def majorant (j : ℕ) : ℝ := ((1+kappa j)⁻¹)^5
+
+theorem majorant_nonneg (j : ℕ) : 0 ≤ majorant j := by
+  unfold majorant
+  exact pow_nonneg (inv_nonneg.mpr (add_nonneg zero_le_one (kappa_pos j).le)) _
+
+theorem majorant_le (j : ℕ) : majorant j ≤ 1 / ((j:ℝ)+1)^2 := by
+  have h : 0 < (j:ℝ)+1 := by positivity
+  have hk : (j:ℝ)+1 ≤ 1+kappa j := by unfold kappa; linarith
+  have hi : (1+kappa j)⁻¹ ≤ ((j:ℝ)+1)⁻¹ := inv_le_inv₀ (lt_of_lt_of_le h hk) h |>.2 hk
+  have hp : 0 ≤ (1+kappa j)⁻¹ := inv_nonneg.mpr (add_nonneg zero_le_one (kappa_pos j).le)
+  have hu : (1+kappa j)⁻¹ ≤ 1 := by
+    apply FHTN20J.inv_le_one_of_one_le
+    linarith [kappa_pos j]
+  calc
+    majorant j = ((1+kappa j)⁻¹)^2*((1+kappa j)⁻¹)^3 := by unfold majorant; ring
+    _ ≤ ((1+kappa j)⁻¹)^2*1 := mul_le_mul_of_nonneg_left (pow_le_one₀ hp hu) (sq_nonneg _)
+    _ ≤ ((j:ℝ)+1)⁻¹^2 := by rw [mul_one]; exact pow_le_pow_left₀ hp hi _
+    _ = _ := by rw [inv_pow, one_div]
+
+theorem majorant_summable : Summable majorant := by
+  have h : Summable (fun j : ℕ => 1 / (j:ℝ)^2) := by
+    first | exact summable_one_div_nat_pow.mpr (by norm_num) | exact Real.summable_one_div_nat_pow.mpr (by norm_num)
+  have hs := (summable_nat_add_iff 1).2 h
+  apply Summable.of_nonneg_of_le majorant_nonneg _ hs
+  intro j
+  simpa only [Nat.cast_add, Nat.cast_one] using majorant_le j
+
+theorem all_weighted_moments (f : ℕ → ℝ) (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p) :
+    ∀ d : ℕ, Summable (fun j => multiplicity j*((1+kappa j)^d*f j)) := by
+  intro d
+  obtain ⟨B,_,h⟩ := multiplicity_weighted_rapid f hf hu hr d
+  exact Summable.of_nonneg_of_le (fun j => mul_nonneg (multiplicity_nonneg j)
+    (mul_nonneg (pow_nonneg (add_nonneg zero_le_one (kappa_pos j).le) _) (hf j))) h
+    (majorant_summable.mul_left B)
+
+-- Chartwise synthesis. The geometric eigenspinor estimates are explicit inputs.
+section Synthesis
+variable {X E : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+  [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+
+theorem smooth_spectral_difference (f : ℕ → ℝ) (u : ℕ → X → E)
+    (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
+    (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ j x,
+      ‖iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*f j))) :
+    ContDiff ℝ (⊤ : ENat) (fun x => ∑' j : ℕ, u j x) := by
+  choose d C hC h using hb
+  exact contDiff_tsum (N := (⊤ : ENat)) hs
+    (fun k _ => (all_weighted_moments f hf hu hr (d k)).mul_left (C k))
+    (fun k j x _ => h k j x)
+
+theorem spectral_derivative_absolute (f : ℕ → ℝ) (u : ℕ → X → E)
+    (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (k d : ℕ) (C : ℝ) (hb : ∀ j x,
+      ‖iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*f j))) (x : X) :
+    Summable (fun j => ‖iteratedFDeriv ℝ k (u j) x‖) := by
+  exact Summable.of_nonneg_of_le (fun _ => norm_nonneg _) (fun j => hb j x)
+    ((all_weighted_moments f hf hu hr d).mul_left C)
+theorem relative_pullback_smooth {Y : Type*} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+    (f : ℕ → ℝ) (u : ℕ → X → E) (g : Y → X)
+    (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
+    (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ j x,
+      ‖iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*f j)))
+    (hg : ContDiff ℝ (⊤ : ENat) g) :
+    ContDiff ℝ (⊤ : ENat) (fun y => ∑' j : ℕ, u j (g y)) :=
+  (smooth_spectral_difference f u hf hu hr hs hb).comp hg
+end Synthesis
+
+section Microlocal
+open MeasureTheory FHTN3Wavefront
+variable {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
+  [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X]
+
+-- The reference wavefront and the distributional identification are inputs,
+-- not claims about an already constructed intrinsic sphere distribution.
+theorem chart_hadamard_transfer (W V : TemperedDistribution X ℂ)
+    (f : ℕ → ℝ) (u : ℕ → X → ℂ) (H : Set (X × X))
+    (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
+    (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ j x,
+      ‖iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*f j)))
+    (hd : SmoothDifference W V (fun x => ∑' j : ℕ, u j x))
+    (hv : wavefront V = H) : wavefront W = H := by
+  exact (wavefront_smooth_transfer W V _ (smooth_spectral_difference f u hf hu hr hs hb) hd).trans hv
+end Microlocal
+end FHTN41Sphere
+#print axioms FHTN41Sphere.majorant_nonneg
+#print axioms FHTN41Sphere.majorant_le
+#print axioms FHTN41Sphere.majorant_summable
+#print axioms FHTN41Sphere.all_weighted_moments
+#print axioms FHTN41Sphere.smooth_spectral_difference
+#print axioms FHTN41Sphere.spectral_derivative_absolute
+#print axioms FHTN41Sphere.relative_pullback_smooth
+#print axioms FHTN41Sphere.chart_hadamard_transfer
+
 end
 
 end
