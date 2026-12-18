@@ -66666,8 +66666,10 @@ theorem constraint_derivative (a H rho p : ℝ → ℝ) (K Λ κ t : ℝ)
       (3*H t*accelerationResidual a H rho p K κ t) t := by
   have h := (((hH.pow 2).add ((hasDerivAt_const t K).div (hA.pow 2) (pow_ne_zero 2 ha))).const_mul 3).sub (hasDerivAt_const t Λ)
   have hd := h.sub (hR.const_mul κ)
+  change HasDerivAt (fun u => 3*((H u)^2+K/(a u)^2)-Λ-κ*rho u) _ t
   apply hd.congr_deriv
   unfold accelerationResidual
+  simp only [Pi.pow_apply, Pi.add_apply, Pi.div_apply, Pi.sub_apply, Pi.mul_apply]
   field_simp [ha]
   ring
 
@@ -66735,18 +66737,18 @@ theorem relative_conservation (a H M E S : ℝ → ℝ) (m : ℝ)
 theorem finite_shell_ward {ι : Type*} (I : Finset ι) (E S : ι → ℝ → ℝ)
     (b t : ℝ) (h : ∀ i ∈ I, HasDerivAt (E i) (b*S i t) t) :
     HasDerivAt (fun u => ∑ i ∈ I, E i u) (b*(∑ i ∈ I, S i t)) t := by
-  classical
-  induction I using Finset.induction_on with
-  | empty => simp
-  | @insert i I hi ih =>
-    have h₁ := h i (Finset.mem_insert_self i I)
-    have h₂ := ih (fun j hj => h j (Finset.mem_insert_of_mem hj))
-    simpa only [Finset.sum_insert hi, mul_add] using h₁.add h₂
+  have hd := HasDerivAt.sum (u := I) (fun i hi => h i hi)
+  have hf : (∑ i ∈ I, E i) = (fun u => ∑ i ∈ I, E i u) := by
+    funext u
+    simp only [Finset.sum_apply]
+  rw [hf] at hd
+  rw [Finset.mul_sum]
+  exact hd
 
 -- The infinite-series differentiation step is an explicit analytic input.
 -- No assertion of intrinsic spherical realization is made here.
 theorem relative_ward_from_series (E S : ℕ → ℝ → ℝ) (b : ℝ → ℝ)
-    (hs : ∀ t, Summable (fun j => S j t))
+    (_hs : ∀ t, Summable (fun j => S j t))
     (hd : ∀ t, HasDerivAt (fun u => ∑' j, E j u) (∑' j, b t*S j t) t) :
     ∀ t, HasDerivAt (fun u => ∑' j, E j u) (b t*(∑' j, S j t)) t := by
   intro t
