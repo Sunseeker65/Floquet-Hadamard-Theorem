@@ -66316,11 +66316,17 @@ theorem cycle_quantized_equations {C K lam : ℝ} (b : RadiationCycle C K lam)
     apply ((b.dv t).const_mul m).congr_deriv
     calc
       m*(-K*b.a t-2*lam*(b.a t)^3) = -2*lam*m*(b.a t)^3-K*(m*b.a t) := by ring
-      _ = -2*(1/((level:ℝ)+1)^2)*(m*b.a t)^3-K*(m*b.a t) := by rw [← hq]; ring
+      _ = -2*((1/((level:ℝ)+1)^2)*m^2)*m*(b.a t)^3-K*(m*b.a t) :=
+        congrArg (fun x : ℝ => -2*x*m*(b.a t)^3-K*(m*b.a t)) hq.symm
+      _ = -2*(1/((level:ℝ)+1)^2)*(m*b.a t)^3-K*(m*b.a t) := by ring
   · intro t
-    rw [mul_pow, b.friedmann]
-    rw [← hq]
-    ring
+    calc
+      (m*b.v t)^2 = m^2*(b.v t)^2 := by ring
+      _ = m^2*(C-K*(b.a t)^2-lam*(b.a t)^4) :=
+        congrArg (fun x : ℝ => m^2*x) (b.friedmann t)
+      _ = m^2*(C-K*(b.a t)^2-((1/((level:ℝ)+1)^2)*m^2)*(b.a t)^4) :=
+        congrArg (fun x : ℝ => m^2*(C-K*(b.a t)^2-x*(b.a t)^4)) hq.symm
+      _ = _ := by ring
 
 -- The same exact periodic polarization works at every discrete energy,
 -- including scalar monodromy. No exceptional radii are removed.
@@ -66394,7 +66400,7 @@ theorem multiplicity_weighted_rapid (f : ℕ → ℝ) (hf : ∀ j, 0≤f j)
   refine ⟨B,hB,fun j => ?_⟩
   calc
     _ ≤ (1+kappa j)^2*((1+kappa j)^d*f j) :=
-      mul_le_mul_of_nonneg_right (multiplicity_bound j) (mul_nonneg (by positivity) (hf j))
+      mul_le_mul_of_nonneg_right (multiplicity_bound j) (mul_nonneg (pow_nonneg (add_nonneg zero_le_one (kappa_pos j).le) _) (hf j))
     _ = (1+kappa j)^(d+2)*f j := by rw [pow_add]; ring
     _ ≤ _ := h j
 
