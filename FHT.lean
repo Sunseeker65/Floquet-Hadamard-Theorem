@@ -66441,7 +66441,7 @@ theorem majorant_le (j : ℕ) : majorant j ≤ 1 / ((j:ℝ)+1)^2 := by
 
 theorem majorant_summable : Summable majorant := by
   have h : Summable (fun j : ℕ => 1 / (j:ℝ)^2) := by
-    first | exact summable_one_div_nat_pow.mpr (by norm_num) | exact Real.summable_one_div_nat_pow.mpr (by norm_num)
+    exact Real.summable_one_div_nat_pow.mpr (by norm_num)
   have hs := (summable_nat_add_iff 1).2 h
   apply Summable.of_nonneg_of_le majorant_nonneg _ hs
   intro j
@@ -66463,10 +66463,10 @@ variable {X E : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
 
 theorem smooth_spectral_difference (f : ℕ → ℝ) (u : ℕ → X → E)
     (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
-    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<FHTN40Sphere.kappa j → f j≤B*(FHTN40Sphere.kappa j)⁻¹^p)
     (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
     (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ j x,
-      ‖iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*f j))) :
+      ‖_root_.iteratedFDeriv ℝ k (u j) x‖ ≤ C*(FHTN40Sphere.multiplicity j*((1+FHTN40Sphere.kappa j)^d*f j))) :
     ContDiff ℝ (⊤ : ENat) (fun x => ∑' j : ℕ, u j x) := by
   choose d C hC h using hb
   exact contDiff_tsum (N := (⊤ : ENat)) hs
@@ -66475,19 +66475,19 @@ theorem smooth_spectral_difference (f : ℕ → ℝ) (u : ℕ → X → E)
 
 theorem spectral_derivative_absolute (f : ℕ → ℝ) (u : ℕ → X → E)
     (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
-    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<FHTN40Sphere.kappa j → f j≤B*(FHTN40Sphere.kappa j)⁻¹^p)
     (k d : ℕ) (C : ℝ) (hb : ∀ j x,
-      ‖iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*f j))) (x : X) :
-    Summable (fun j => ‖iteratedFDeriv ℝ k (u j) x‖) := by
+      ‖_root_.iteratedFDeriv ℝ k (u j) x‖ ≤ C*(FHTN40Sphere.multiplicity j*((1+FHTN40Sphere.kappa j)^d*f j))) (x : X) :
+    Summable (fun j => ‖_root_.iteratedFDeriv ℝ k (u j) x‖) := by
   exact Summable.of_nonneg_of_le (fun _ => norm_nonneg _) (fun j => hb j x)
     ((all_weighted_moments f hf hu hr d).mul_left C)
 theorem relative_pullback_smooth {Y : Type*} [NormedAddCommGroup Y] [NormedSpace ℝ Y]
     (f : ℕ → ℝ) (u : ℕ → X → E) (g : Y → X)
     (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
-    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<FHTN40Sphere.kappa j → f j≤B*(FHTN40Sphere.kappa j)⁻¹^p)
     (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
     (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ j x,
-      ‖iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*f j)))
+      ‖_root_.iteratedFDeriv ℝ k (u j) x‖ ≤ C*(FHTN40Sphere.multiplicity j*((1+FHTN40Sphere.kappa j)^d*f j)))
     (hg : ContDiff ℝ (⊤ : ENat) g) :
     ContDiff ℝ (⊤ : ENat) (fun y => ∑' j : ℕ, u j (g y)) :=
   (smooth_spectral_difference f u hf hu hr hs hb).comp hg
@@ -66503,10 +66503,10 @@ variable {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
 theorem chart_hadamard_transfer (W V : TemperedDistribution X ℂ)
     (f : ℕ → ℝ) (u : ℕ → X → ℂ) (H : Set (X × X))
     (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
-    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<FHTN40Sphere.kappa j → f j≤B*(FHTN40Sphere.kappa j)⁻¹^p)
     (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
     (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ j x,
-      ‖iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*f j)))
+      ‖_root_.iteratedFDeriv ℝ k (u j) x‖ ≤ C*(FHTN40Sphere.multiplicity j*((1+FHTN40Sphere.kappa j)^d*f j)))
     (hd : SmoothDifference W V (fun x => ∑' j : ℕ, u j x))
     (hv : wavefront V = H) : wavefront W = H := by
   exact (wavefront_smooth_transfer W V _ (smooth_spectral_difference f u hf hu hr hs hb) hd).trans hv
