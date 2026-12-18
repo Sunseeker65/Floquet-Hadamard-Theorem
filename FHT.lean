@@ -66946,6 +66946,52 @@ end FHTN48Conformal
 #print axioms FHTN48Conformal.exact_cycle_energy
 #print axioms FHTN48Conformal.exact_cycle_trace_obstruction
 
+
+/- N49: explicit CAR-to-momentum and unregularized distribution interfaces.
+   These results do not assert universal C*-norm uniqueness or equality on
+   spacetime tensor tests. -/
+namespace FHTN49CAR
+open MeasureTheory FHTLCompletion FHTN2CAR FHTN2Hilbert FHTN2Dynamics
+open FHTN2Strong FHTN2Fourier FHTN2PhysicalBasis FHTN2HilbertVacuum
+open FHTN3PhysicalKernel FHTN3JointMomentum
+open scoped Matrix.Norms.L2Operator ENNReal
+local instance : MeasurableSpace FHTNTorusLattice.Mode := ⊤
+local instance : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
+local instance (priority := 2000) : MeasureSpace UnitAddCircle := instMeasureSpaceUnitAddCircle
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+theorem continuum_car_momentum (t s : ℝ) (f g : HC) :
+    algebraicState (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G)
+      (annihilate HC (spatialU G 0 t f) * create HC (spatialU G 0 s g)) =
+      ∫ k : FHTMContinuum.V, inner ℂ ((continuumFourier f) k)
+        (action (chosenDensity G ((t,s),k)) ((continuumFourier g) k)) := by
+  rw [continuum_state_two_point]
+  exact selected_pairing G t s f g
+
+theorem torus_car_momentum (θ : FHTN2Dynamics.Shift) (l t s : ℝ) (f g : HT) :
+    algebraicState (torusCoordinates G θ l) (torus_spatial_projection G θ l) (torus_spatial_symmetric G θ l)
+      (annihilate HT (torusSpatialU G θ l 0 t f) * create HT (torusSpatialU G θ l 0 s g)) =
+      ∫ k : FHTNTorusLattice.Mode, inner ℂ ((torusFourier f) k)
+        (action (chosenDensity G ((t,s),FHTNTorusSmooth.sampleVector θ l k)) ((torusFourier g) k))
+        ∂(Measure.count : Measure FHTNTorusLattice.Mode) := by
+  rw [torus_state_two_point]
+  exact torus_selected_pairing G θ l t s f g
+
+theorem chosen_plain_integrable (f : FHTN4Position.Test) :
+    Integrable (FHTN7Dirac.plainPair (chosenDensity G) f) volume :=
+  FHTN7Dirac.plainPair_integrable _ (chosen_measurable G) 1 (by norm_num) (chosen_bound G) f
+
+theorem chosen_plain_position (f : FHTN4Position.Test) :
+    FHTN4Position.chosenPosition G f =
+      ((2*Real.pi : ℂ)⁻¹^3) • ∫ k, FHTN7Dirac.plainPair (chosenDensity G) f k :=
+  FHTN7Dirac.position_plain _ (chosen_measurable G) 1 (by norm_num) (chosen_bound G) f
+
+end FHTN49CAR
+#print axioms FHTN49CAR.continuum_car_momentum
+#print axioms FHTN49CAR.torus_car_momentum
+#print axioms FHTN49CAR.chosen_plain_integrable
+#print axioms FHTN49CAR.chosen_plain_position
+
 end
 
 end
