@@ -66609,14 +66609,14 @@ theorem actual_two_time_moments {D K : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T
 theorem shell_derivative_bound {X E : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
     [NormedAddCommGroup E] [NormedSpace ℝ E]
     (u : (j : ℕ) → Fin ((j+1)*(j+2)) → X → E) (k d : ℕ) (C : ℝ) (f : ℕ → ℝ)
-    (hb : ∀ j i x, ‖_root_.iteratedFDeriv ℝ k (u j i) x‖ ≤ C*((1+kappa j)^d*f j))
+    (hb : ∀ j i x, ‖_root_.iteratedFDeriv ℝ k (u j i) x‖ ≤ C*((1+FHTN40Sphere.kappa j)^d*f j))
     (j : ℕ) (x : X) :
     ‖∑ i : Fin ((j+1)*(j+2)), _root_.iteratedFDeriv ℝ k (u j i) x‖ ≤
-      C*(multiplicity j*((1+kappa j)^d*f j)) := by
+      C*(FHTN40Sphere.multiplicity j*((1+FHTN40Sphere.kappa j)^d*f j)) := by
   calc
     _ ≤ ∑ i : Fin ((j+1)*(j+2)), ‖_root_.iteratedFDeriv ℝ k (u j i) x‖ := norm_sum_le _ _
-    _ ≤ ∑ _i : Fin ((j+1)*(j+2)), C*((1+kappa j)^d*f j) := Finset.sum_le_sum (fun i _ => hb j i x)
-    _ = _ := by simp [multiplicity, Nat.cast_mul, Nat.cast_add] <;> ring
+    _ ≤ ∑ _i : Fin ((j+1)*(j+2)), C*((1+FHTN40Sphere.kappa j)^d*f j) := Finset.sum_le_sum (fun i _ => hb j i x)
+    _ = _ := by simp [FHTN40Sphere.multiplicity, Nat.cast_mul, Nat.cast_add] <;> ring
 
 -- Conditional chart theorem for the actual algebraic covariance, with no
 -- independent rapid-decay hypothesis on an arbitrary comparison sequence.
@@ -66626,15 +66626,15 @@ theorem actual_chart_hadamard {X : Type*} [NormedAddCommGroup X] [InnerProductSp
     {D K : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T τ : ℝ}
     (A : FHTKClosure.AlgebraicCertificate D K level M W T)
     (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
-    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j : ℕ, R<kappa j →
-      ‖FHTKClosure.algebraicProjector A.P A.Q A.R (kappa j) 0-FHTLReference.reference F (kappa j)‖ ≤ B*(kappa j)⁻¹^p)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j : ℕ, R<FHTN40Sphere.kappa j →
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R (FHTN40Sphere.kappa j) 0-FHTLReference.reference F (FHTN40Sphere.kappa j)‖ ≤ B*(FHTN40Sphere.kappa j)⁻¹^p)
     (U V : TemperedDistribution X ℂ) (u : ℕ → X → ℂ) (H : Set (X × X))
     (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
     (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ j x,
-      ‖_root_.iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*errorWeight A F j)))
-    (hd : SmoothDifference U V (fun x => ∑' j : ℕ, u j x)) (hv : wavefront V = H) :
-    wavefront U = H :=
-  chart_hadamard_transfer U V (errorWeight A F) u H (fun j => (errorWeight_bounds A F j).1)
+      ‖_root_.iteratedFDeriv ℝ k (u j) x‖ ≤ C*(FHTN40Sphere.multiplicity j*((1+FHTN40Sphere.kappa j)^d*errorWeight A F j)))
+    (hd : FHTN3Wavefront.SmoothDifference U V (fun x => ∑' j : ℕ, u j x)) (hv : FHTN3Wavefront.wavefront V = H) :
+    FHTN3Wavefront.wavefront U = H :=
+  FHTN41Sphere.chart_hadamard_transfer U V (errorWeight A F) u H (fun j => (errorWeight_bounds A F j).1)
     (fun j => (errorWeight_bounds A F j).2) (errorWeight_rapid A F hr) hs hb hd hv
 
 end FHTN42Sphere
