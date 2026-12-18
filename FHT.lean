@@ -66806,24 +66806,28 @@ theorem dominated_series_ward (E S : ℕ → ℝ → ℝ) (b : ℝ → ℝ)
     (em t) (measurable_of_countable _).aestronglyMeasurable
     (Eventually.of_forall (fun j u _ => hbound j u)) (di.const_mul L)
     (Eventually.of_forall (fun j u _ => hw j u))).2
-  rw [integral_const_mul, integral_countable (sm t)] at h
+  have hs : (∫ j, S j t ∂Measure.count) = ∑' j, S j t := by
+    rw [integral_countable (sm t)]
+    simp [measureReal_def]
+  rw [integral_const_mul, hs] at h
   have hf : (fun u => ∫ j, E j u ∂Measure.count) = (fun u => ∑' j, E j u) := by
     funext u
-    exact integral_countable (em u)
+    rw [integral_countable (em u)]
+    simp [measureReal_def]
   rw [hf] at h
   exact h
 
 -- The spectral moment theorem supplies both summable majorants.
 theorem spectral_series_ward (E S : ℕ → ℝ → ℝ) (b : ℝ → ℝ) (f : ℕ → ℝ)
     (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
-    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<FHTN40Sphere.kappa j → f j≤B*(FHTN40Sphere.kappa j)⁻¹^p)
     (p q : ℕ) (C D L : ℝ) (hL : 0≤L) (hb : ∀ t, ‖b t‖≤L)
-    (hE : ∀ j t, ‖E j t‖≤C*(multiplicity j*((1+kappa j)^p*f j)))
-    (hS : ∀ j t, ‖S j t‖≤D*(multiplicity j*((1+kappa j)^q*f j)))
+    (hE : ∀ j t, ‖E j t‖≤C*(FHTN40Sphere.multiplicity j*((1+FHTN40Sphere.kappa j)^p*f j)))
+    (hS : ∀ j t, ‖S j t‖≤D*(FHTN40Sphere.multiplicity j*((1+FHTN40Sphere.kappa j)^q*f j)))
     (hw : ∀ j t, HasDerivAt (E j) (b t*S j t) t) (t : ℝ) :
     HasDerivAt (fun u => ∑' j, E j u) (b t*(∑' j, S j t)) t :=
-  dominated_series_ward E S b _ _ ((all_weighted_moments f hf hu hr p).mul_left C)
-    ((all_weighted_moments f hf hu hr q).mul_left D) hE hS L hL hb hw t
+  dominated_series_ward E S b _ _ ((FHTN41Sphere.all_weighted_moments f hf hu hr p).mul_left C)
+    ((FHTN41Sphere.all_weighted_moments f hf hu hr q).mul_left D) hE hS L hL hb hw t
 
 -- Conservation without assuming differentiation of the infinite series.
 theorem series_relative_conservation (a H M : ℝ → ℝ) (E S : ℕ → ℝ → ℝ)
@@ -66833,9 +66837,9 @@ theorem series_relative_conservation (a H M : ℝ → ℝ) (E S : ℕ → ℝ �
     (hE : ∀ j t, ‖E j t‖ ≤ e j) (hS : ∀ j t, ‖S j t‖ ≤ d j)
     (L : ℝ) (hL : 0≤L) (hb : ∀ t, ‖m*(H t*a t)‖≤L)
     (hw : ∀ j t, HasDerivAt (E j) (m*(H t*a t)*S j t) t) :
-    qarA22Conserved H (energy a (fun t => ∑' j, E j t))
-      (pressure a M (fun t => ∑' j, E j t) (fun t => ∑' j, S j t)) :=
-  relative_conservation a H M _ _ m ha hA hm
+    qarA22Conserved H (FHTN38Ward.energy a (fun t => ∑' j, E j t))
+      (FHTN38Ward.pressure a M (fun t => ∑' j, E j t) (fun t => ∑' j, S j t)) :=
+  FHTN46Closure.relative_conservation a H M _ _ m ha hA hm
     (dominated_series_ward E S (fun t => m*(H t*a t)) e d he hd hE hS L hL hb hw)
 
 end FHTN47Ward
