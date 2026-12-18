@@ -66669,7 +66669,7 @@ theorem constraint_derivative (a H rho p : ℝ → ℝ) (K Λ κ t : ℝ)
   change HasDerivAt (fun u => 3*((H u)^2+K/(a u)^2)-Λ-κ*rho u) _ t
   apply hd.congr_deriv
   unfold accelerationResidual
-  simp only [Pi.pow_apply, Pi.add_apply, Pi.div_apply, Pi.sub_apply, Pi.mul_apply]
+  simp only [Pi.pow_apply]
   field_simp [ha]
   ring
 
@@ -66776,6 +66776,72 @@ end FHTN46Closure
 #print axioms FHTN46Closure.finite_shell_ward
 #print axioms FHTN46Closure.relative_ward_from_series
 #print axioms FHTN46Closure.reduced_semiclassical_closure
+
+namespace FHTN47Ward
+open MeasureTheory Filter FHTN40Sphere FHTN41Sphere FHTN46Closure FHTN38Geometry FHTN38Ward FHTN43Backreaction
+
+-- Discharge differentiation of the infinite series using counting measure.
+theorem dominated_series_ward (E S : ℕ → ℝ → ℝ) (b : ℝ → ℝ)
+    (e d : ℕ → ℝ) (he : Summable e) (hd : Summable d)
+    (hE : ∀ j t, ‖E j t‖ ≤ e j) (hS : ∀ j t, ‖S j t‖ ≤ d j)
+    (L : ℝ) (hL : 0 ≤ L) (hb : ∀ t, ‖b t‖ ≤ L)
+    (hw : ∀ j t, HasDerivAt (E j) (b t*S j t) t) (t : ℝ) :
+    HasDerivAt (fun u => ∑' j, E j u) (b t*(∑' j, S j t)) t := by
+  have en : ∀ j, 0 ≤ e j := fun j => (norm_nonneg (E j t)).trans (hE j t)
+  have dn : ∀ j, 0 ≤ d j := fun j => (norm_nonneg (S j t)).trans (hS j t)
+  have ei : Integrable e Measure.count := integrable_count_iff.mpr (by simpa only [Real.norm_eq_abs, abs_of_nonneg (en _)] using he)
+  have di : Integrable d Measure.count := integrable_count_iff.mpr (by simpa only [Real.norm_eq_abs, abs_of_nonneg (dn _)] using hd)
+  have em (u : ℝ) : Integrable (fun j => E j u) Measure.count :=
+    ei.mono' (measurable_of_countable _).aestronglyMeasurable (Eventually.of_forall (fun j => hE j u))
+  have sm (u : ℝ) : Integrable (fun j => S j u) Measure.count :=
+    di.mono' (measurable_of_countable _).aestronglyMeasurable (Eventually.of_forall (fun j => hS j u))
+  have hbound (j : ℕ) (u : ℝ) : ‖b u*S j u‖ ≤ L*d j := by
+    rw [norm_mul]
+    exact mul_le_mul (hb u) (hS j u) (norm_nonneg _) hL
+  have h := (hasDerivAt_integral_of_dominated_loc_of_deriv_le (𝕜:=ℝ)
+    (μ:=Measure.count) (F:=fun u j => E j u) (F':=fun u j => b u*S j u)
+    (x₀:=t) (bound:=fun j => L*d j)
+    (Metric.ball_mem_nhds t (by norm_num : (0:ℝ)<1))
+    (Eventually.of_forall (fun _ => (measurable_of_countable _).aestronglyMeasurable))
+    (em t) (measurable_of_countable _).aestronglyMeasurable
+    (Eventually.of_forall (fun j u _ => hbound j u)) (di.const_mul L)
+    (Eventually.of_forall (fun j u _ => hw j u))).2
+  rw [integral_const_mul, integral_countable (sm t)] at h
+  have hf : (fun u => ∫ j, E j u ∂Measure.count) = (fun u => ∑' j, E j u) := by
+    funext u
+    exact integral_countable (em u)
+  rw [hf] at h
+  exact h
+
+-- The spectral moment theorem supplies both summable majorants.
+theorem spectral_series_ward (E S : ℕ → ℝ → ℝ) (b : ℝ → ℝ) (f : ℕ → ℝ)
+    (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (p q : ℕ) (C D L : ℝ) (hL : 0≤L) (hb : ∀ t, ‖b t‖≤L)
+    (hE : ∀ j t, ‖E j t‖≤C*(multiplicity j*((1+kappa j)^p*f j)))
+    (hS : ∀ j t, ‖S j t‖≤D*(multiplicity j*((1+kappa j)^q*f j)))
+    (hw : ∀ j t, HasDerivAt (E j) (b t*S j t) t) (t : ℝ) :
+    HasDerivAt (fun u => ∑' j, E j u) (b t*(∑' j, S j t)) t :=
+  dominated_series_ward E S b _ _ ((all_weighted_moments f hf hu hr p).mul_left C)
+    ((all_weighted_moments f hf hu hr q).mul_left D) hE hS L hL hb hw t
+
+-- Conservation without assuming differentiation of the infinite series.
+theorem series_relative_conservation (a H M : ℝ → ℝ) (E S : ℕ → ℝ → ℝ)
+    (m : ℝ) (ha : ∀ t, a t ≠ 0) (hA : ∀ t, HasDerivAt a (H t*a t) t)
+    (hm : M = fun t => m*a t)
+    (e d : ℕ → ℝ) (he : Summable e) (hd : Summable d)
+    (hE : ∀ j t, ‖E j t‖ ≤ e j) (hS : ∀ j t, ‖S j t‖ ≤ d j)
+    (L : ℝ) (hL : 0≤L) (hb : ∀ t, ‖m*(H t*a t)‖≤L)
+    (hw : ∀ j t, HasDerivAt (E j) (m*(H t*a t)*S j t) t) :
+    qarA22Conserved H (energy a (fun t => ∑' j, E j t))
+      (pressure a M (fun t => ∑' j, E j t) (fun t => ∑' j, S j t)) :=
+  relative_conservation a H M _ _ m ha hA hm
+    (dominated_series_ward E S (fun t => m*(H t*a t)) e d he hd hE hS L hL hb hw)
+
+end FHTN47Ward
+#print axioms FHTN47Ward.dominated_series_ward
+#print axioms FHTN47Ward.spectral_series_ward
+#print axioms FHTN47Ward.series_relative_conservation
 
 end
 
