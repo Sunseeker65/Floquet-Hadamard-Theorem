@@ -66847,6 +66847,106 @@ end FHTN47Ward
 #print axioms FHTN47Ward.spectral_series_ward
 #print axioms FHTN47Ward.series_relative_conservation
 
+
+/-! N48: conformal-time constraint and point-split source bridge.
+The weighted constraint is polynomial, including at a=0; this does not
+assert a nondegenerate metric there. Absolute reference renormalization
+and existence of a backreacted metric remain separate obligations. -/
+namespace FHTN48Conformal
+open FHTLCompletion FHTN38Ward
+
+def residual (a v E : ℝ → ℝ) (K Λ g : ℝ) (t : ℝ) : ℝ :=
+  3*((v t)^2+K*(a t)^2)-Λ*(a t)^4-g*E t
+
+def force (a S : ℝ → ℝ) (K Λ g m : ℝ) (t : ℝ) : ℝ :=
+  -K*a t+(2*Λ/3)*(a t)^3+g*m*S t/6
+
+theorem residual_derivative (a v E S : ℝ → ℝ) (K Λ g m t w : ℝ)
+    (ha : HasDerivAt a (v t) t) (hv : HasDerivAt v w t)
+    (hE : HasDerivAt E (m*v t*S t) t) :
+    HasDerivAt (residual a v E K Λ g)
+      (6*v t*(w-force a S K Λ g m t)) t := by
+  have h := (((hv.pow 2).add ((ha.pow 2).const_mul K)).const_mul 3).sub
+    ((ha.pow 4).const_mul Λ)
+  have hd := h.sub (hE.const_mul g)
+  change HasDerivAt (fun u => 3*((v u)^2+K*(a u)^2)-Λ*(a u)^4-g*E u) _ t
+  apply hd.congr_deriv
+  unfold force
+  simp only [Pi.pow_apply]
+  ring
+
+theorem residual_constant (a v E S : ℝ → ℝ) (K Λ g m : ℝ)
+    (ha : ∀ t, HasDerivAt a (v t) t)
+    (hv : ∀ t, HasDerivAt v (force a S K Λ g m t) t)
+    (hE : ∀ t, HasDerivAt E (m*v t*S t) t) (t s : ℝ) :
+    residual a v E K Λ g t = residual a v E K Λ g s := by
+  have h (u : ℝ) : HasDerivAt (residual a v E K Λ g) 0 u := by
+    simpa using residual_derivative a v E S K Λ g m u _ (ha u) (hv u) (hE u)
+  exact is_const_of_deriv_eq_zero (fun u => (h u).differentiableAt) (fun u => (h u).deriv) t s
+
+theorem constraint_propagates (a v E S : ℝ → ℝ) (K Λ g m : ℝ)
+    (ha : ∀ t, HasDerivAt a (v t) t)
+    (hv : ∀ t, HasDerivAt v (force a S K Λ g m t) t)
+    (hE : ∀ t, HasDerivAt E (m*v t*S t) t) (s : ℝ)
+    (hs : residual a v E K Λ g s = 0) :
+    ∀ t, residual a v E K Λ g t = 0 :=
+  fun t => (residual_constant a v E S K Λ g m ha hv hE t s).trans hs
+
+theorem continuum_source_ward {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (a v : ℝ → ℝ) (m : ℝ) (hm : M = fun u => m*a u)
+    (ha : ∀ t, HasDerivAt a (v t) t) (x : Fin 3 → ℝ) (t : ℝ) :
+    HasDerivAt (fun u => FHTN24A.continuumEnergy G (u,x))
+      (m*v t*FHTN24A.continuumScalarDensity G (t,x)) t := by
+  have h := FHTN25I.continuum_pointsplit_derivative G hM hT hp x t
+  rw [mass_profile_derivative a M m t (v t) (ha t) hm] at h
+  exact h
+
+theorem continuum_weighted_constraint {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hT : 0<T) (hp : Function.Periodic M T)
+    (a v : ℝ → ℝ) (m K Λ g : ℝ) (hm : M = fun u => m*a u)
+    (ha : ∀ t, HasDerivAt a (v t) t) (x : Fin 3 → ℝ)
+    (hv : ∀ t, HasDerivAt v (force a
+      (fun u => FHTN24A.continuumScalarDensity G (u,x)) K Λ g m t) t)
+    (s : ℝ) (hs : residual a v (fun u => FHTN24A.continuumEnergy G (u,x)) K Λ g s = 0) :
+    ∀ t, residual a v (fun u => FHTN24A.continuumEnergy G (u,x)) K Λ g t = 0 :=
+  constraint_propagates a v _ _ K Λ g m ha hv
+    (continuum_source_ward G hM hT hp a v m hm ha x) s hs
+
+-- Exact classical background compatibility: a nonzero coupling forces
+-- the conformal energy to be constant if the classical orbit is unchanged.
+theorem exact_cycle_energy {C K lam : ℝ} (b : LemScalar.RadiationCycle C K lam)
+    (E : ℝ → ℝ) (g : ℝ) (hg : g ≠ 0)
+    (h : ∀ t, residual b.a b.v E K (-3*lam) g t = 0) :
+    ∀ t, E t = 3*C/g := by
+  intro t
+  apply (eq_div_iff hg).2
+  have ht := h t
+  unfold residual at ht
+  rw [b.friedmann t] at ht
+  linear_combination -ht
+
+-- The trace source must vanish at every point of an unchanged orbit
+-- satisfying the backreacted conformal acceleration equation.
+theorem exact_cycle_trace_obstruction {C K lam : ℝ} (b : LemScalar.RadiationCycle C K lam)
+    (S : ℝ → ℝ) (g m : ℝ) (hg : g ≠ 0) (hm : m ≠ 0)
+    (h : ∀ t, HasDerivAt b.v (force b.a S K (-3*lam) g m t) t) :
+    ∀ t, S t = 0 := by
+  intro t
+  have ht := (b.dv t).unique (h t)
+  unfold force at ht
+  have hz : g*m*S t = 0 := by linear_combination -6*ht
+  exact (mul_eq_zero.mp hz).resolve_left (mul_ne_zero hg hm)
+
+end FHTN48Conformal
+#print axioms FHTN48Conformal.residual_derivative
+#print axioms FHTN48Conformal.residual_constant
+#print axioms FHTN48Conformal.constraint_propagates
+#print axioms FHTN48Conformal.continuum_source_ward
+#print axioms FHTN48Conformal.continuum_weighted_constraint
+#print axioms FHTN48Conformal.exact_cycle_energy
+#print axioms FHTN48Conformal.exact_cycle_trace_obstruction
+
 end
 
 end
