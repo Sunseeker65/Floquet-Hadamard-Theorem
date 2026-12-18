@@ -66872,7 +66872,6 @@ theorem residual_derivative (a v E S : ℝ → ℝ) (K Λ g m t w : ℝ)
   change HasDerivAt (fun u => 3*((v u)^2+K*(a u)^2)-Λ*(a u)^4-g*E u) _ t
   apply hd.congr_deriv
   unfold force
-  simp only [Pi.pow_apply]
   ring
 
 theorem residual_constant (a v E S : ℝ → ℝ) (K Λ g m : ℝ)
