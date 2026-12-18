@@ -66284,6 +66284,130 @@ end FHTN39Bridge
 #print axioms FHTN39Bridge.mass_crossing
 #print axioms FHTN39Bridge.cycle_flat_conformal_hadamard
 
+namespace FHTN40Sphere
+open LemScalar FHTLSeries FHTLCompletion
+open scoped Matrix.Norms.L2Operator
+
+-- Numerical spectrum of the unit round sphere is a geometric input here.
+def kappa (j : ℕ) : ℝ := (j : ℝ)+3/2
+def multiplicity (j : ℕ) : ℝ := ((j : ℝ)+1)*((j : ℝ)+2)
+
+theorem kappa_pos (j : ℕ) : 0 < kappa j := by
+  unfold kappa
+  positivity
+
+theorem multiplicity_nonneg (j : ℕ) : 0 ≤ multiplicity j := by
+  unfold multiplicity
+  positivity
+
+theorem multiplicity_bound (j : ℕ) : multiplicity j ≤ (1+kappa j)^2 := by
+  unfold multiplicity kappa
+  nlinarith [show 0 ≤ (j : ℝ) by positivity]
+
+-- Exact GLT mass equation at the algebraically terminating levels.
+theorem cycle_quantized_equations {C K lam : ℝ} (b : RadiationCycle C K lam)
+    (m : ℝ) (level : ℕ) (hq : (1/((level:ℝ)+1)^2)*m^2=lam) :
+    (∀ t, HasDerivAt (fun u => m*b.a u) (m*b.v t) t) ∧
+    (∀ t, HasDerivAt (fun u => m*b.v u)
+      (-2*(1/((level:ℝ)+1)^2)*(m*b.a t)^3-K*(m*b.a t)) t) ∧
+    (∀ t, (m*b.v t)^2=m^2*C-(1/((level:ℝ)+1)^2)*(m*b.a t)^4-K*(m*b.a t)^2) := by
+  refine ⟨fun t => (b.da t).const_mul m, ?_, ?_⟩
+  · intro t
+    apply ((b.dv t).const_mul m).congr_deriv
+    calc
+      m*(-K*b.a t-2*lam*(b.a t)^3) = -2*lam*m*(b.a t)^3-K*(m*b.a t) := by ring
+      _ = -2*(1/((level:ℝ)+1)^2)*(m*b.a t)^3-K*(m*b.a t) := by rw [← hq]; ring
+  · intro t
+    rw [mul_pow, b.friedmann]
+    rw [← hq]
+    ring
+
+-- The same exact periodic polarization works at every discrete energy,
+-- including scalar monodromy. No exceptional radii are removed.
+theorem cycle_quantized_sphere {C K lam : ℝ} (b : RadiationCycle C K lam)
+    (m τ : ℝ) (level : ℕ) (hτ : 0<τ)
+    (hq : (1/((level:ℝ)+1)^2)*m^2=lam) :
+    ∃ (A : FHTKClosure.AlgebraicCertificate (m^2*C) K level
+      (fun t => m*b.a t) (fun t => m*b.v t) (2*b.L))
+      (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass (fun t => m*b.a t) τ) 0),
+      (∀ j : ℕ, Function.Periodic (FHTKClosure.algebraicProjector A.P A.Q A.R (kappa j)) (2*b.L)) ∧
+      (∀ p : ℕ, ∃ R B : ℝ, 1≤ R ∧ 0≤ B ∧ ∀ j : ℕ, R<kappa j →
+        ‖FHTKClosure.algebraicProjector A.P A.Q A.R (kappa j) 0-FHTLReference.reference F (kappa j)‖≤ B*(kappa j)⁻¹^p) := by
+  obtain ⟨hm,hw,he⟩ := cycle_quantized_equations b m level hq
+  obtain ⟨A,F,_,hr⟩ := quantized_expansion_certificate (m^2*C) K level
+    (fun t => m*b.a t) (fun t => m*b.v t) (2*b.L) τ
+    (by linarith [b.L_pos]) hτ (FHTN39Bridge.mass_smooth b m)
+    (FHTN39Bridge.mass_periodic b m) hm hw he
+  refine ⟨A,F,fun j => A.projector_periodic (kappa j),?_⟩
+  intro p
+  obtain ⟨R,B,hR,hB,h⟩ := hr p
+  exact ⟨R,B,hR,hB,fun j hj => h (kappa j) hj⟩
+
+theorem weighted_rapid_bound (k f : ℕ → ℝ) (hk : ∀ m, 0 ≤ k m)
+    (hf : ∀ m, 0 ≤ f m) (hunit : ∀ m, f m ≤ 1)
+    (hrapid : ∀ p : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ m, K < k m → f m ≤ C*(k m)⁻¹^p)
+    (d : ℕ) : ∃ C : ℝ, 0≤ C ∧ ∀ m, (1+k m)^d*f m ≤ C*((1+k m)⁻¹)^5 := by
+  obtain ⟨K,A,hK,hA,hR⟩ := hrapid (d+5)
+  let C := max ((1+K)^(d+5)) (A*(2:ℝ)^(d+5))
+  have hK0 : 0 ≤ K := by linarith
+  have hC : 0 ≤ C := (show 0 ≤ (1+K)^(d+5) by positivity).trans (le_max_left _ _)
+  refine ⟨C,hC,?_⟩
+  intro m
+  have hk0 := hk m
+  have hb : 0 < 1+k m := by linarith
+  have hprod : (1+k m)^(d+5)*f m ≤ C := by
+    by_cases h : K < k m
+    · have hk1 : 1 ≤ k m := hK.trans h.le
+      have hkpos : 0 < k m := by linarith
+      calc
+        _ ≤ (2*k m)^(d+5)*(A*(k m)⁻¹^(d+5)) :=
+          mul_le_mul (pow_le_pow_left₀ hb.le (by linarith) _) (hR m h) (hf m) (by positivity)
+        _ = A*(2:ℝ)^(d+5) := by
+          rw [mul_pow, inv_pow]
+          have hn : (k m)^(d+5) ≠ 0 := pow_ne_zero _ (ne_of_gt hkpos)
+          calc
+            _ = A*(2:ℝ)^(d+5)*((k m)^(d+5)*((k m)^(d+5))⁻¹) := by ring
+            _ = _ := by rw [mul_inv_cancel₀ hn,mul_one]
+        _ ≤ C := le_max_right _ _
+    · have hh : (1+k m)^(d+5) ≤ (1+K)^(d+5) := pow_le_pow_left₀ hb.le (by linarith [le_of_not_gt h]) _
+      calc
+        _ ≤ (1+K)^(d+5)*1 := mul_le_mul hh (hunit m) (hf m) (by positivity)
+        _ ≤ C := by rw [mul_one]; exact le_max_left _ _
+  have hmul := mul_le_mul_of_nonneg_right hprod (show 0 ≤ ((1+k m)⁻¹)^5 by positivity)
+  calc
+    (1+k m)^d*f m = ((1+k m)^(d+5)*f m)*((1+k m)⁻¹)^5 := by
+      rw [pow_add]
+      have hn : (1+k m)^5 ≠ 0 := pow_ne_zero _ (ne_of_gt hb)
+      rw [inv_pow]
+      calc
+        _ = (1+k m)^d*f m*1 := by ring
+        _ = (1+k m)^d*f m*((1+k m)^5*((1+k m)^5)⁻¹) := by rw [mul_inv_cancel₀ hn]
+        _ = _ := by ring
+    _ ≤ _ := hmul
+
+theorem multiplicity_weighted_rapid (f : ℕ → ℝ) (hf : ∀ j, 0≤f j)
+    (hu : ∀ j, f j≤1)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → f j≤B*(kappa j)⁻¹^p)
+    (d : ℕ) : ∃ B : ℝ, 0≤B ∧ ∀ j,
+      multiplicity j*((1+kappa j)^d*f j) ≤ B*((1+kappa j)⁻¹)^5 := by
+  obtain ⟨B,hB,h⟩ := weighted_rapid_bound kappa f (fun j => (kappa_pos j).le) hf hu hr (d+2)
+  refine ⟨B,hB,fun j => ?_⟩
+  calc
+    _ ≤ (1+kappa j)^2*((1+kappa j)^d*f j) :=
+      mul_le_mul_of_nonneg_right (multiplicity_bound j) (mul_nonneg (by positivity) (hf j))
+    _ = (1+kappa j)^(d+2)*f j := by rw [pow_add]; ring
+    _ ≤ _ := h j
+
+end FHTN40Sphere
+
+#print axioms FHTN40Sphere.kappa_pos
+#print axioms FHTN40Sphere.multiplicity_nonneg
+#print axioms FHTN40Sphere.multiplicity_bound
+#print axioms FHTN40Sphere.cycle_quantized_equations
+#print axioms FHTN40Sphere.cycle_quantized_sphere
+#print axioms FHTN40Sphere.weighted_rapid_bound
+#print axioms FHTN40Sphere.multiplicity_weighted_rapid
+
 end
 
 end
