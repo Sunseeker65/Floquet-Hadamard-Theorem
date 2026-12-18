@@ -66473,6 +66473,7 @@ theorem smooth_spectral_difference (f : ℕ → ℝ) (u : ℕ → X → E)
     (fun k _ => (all_weighted_moments f hf hu hr (d k)).mul_left (C k))
     (fun k j x _ => h k j x)
 
+omit [CompleteSpace E] in
 theorem spectral_derivative_absolute (f : ℕ → ℝ) (u : ℕ → X → E)
     (hf : ∀ j, 0≤f j) (hu : ∀ j, f j≤1)
     (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<FHTN40Sphere.kappa j → f j≤B*(FHTN40Sphere.kappa j)⁻¹^p)
@@ -66520,6 +66521,131 @@ end FHTN41Sphere
 #print axioms FHTN41Sphere.spectral_derivative_absolute
 #print axioms FHTN41Sphere.relative_pullback_smooth
 #print axioms FHTN41Sphere.chart_hadamard_transfer
+
+
+namespace FHTN42Sphere
+open FHTN40Sphere FHTN41Sphere
+open scoped Matrix.Norms.L2Operator
+local notation "Mat" => FHTDiracFlow.Mat
+
+-- The actual two-time mode difference, not a freely chosen rapid sequence.
+def twoTime {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T)
+    (Q : ℝ → Mat) (j : ℕ) (t s : ℝ) : Mat :=
+  F.U (kappa j) t 0 * Q (kappa j) * star (F.U (kappa j) s 0)
+
+theorem two_time_difference_norm {M : ℝ → ℝ} {T : ℝ}
+    (F : FHTKClosure.FlowCertificate M T) (P Q : ℝ → Mat) (j : ℕ) (t s : ℝ) :
+    ‖twoTime F P j t s-twoTime F Q j t s‖ = ‖P (kappa j)-Q (kappa j)‖ := by
+  unfold twoTime
+  rw [show F.U (kappa j) t 0 * P (kappa j) * star (F.U (kappa j) s 0) -
+      F.U (kappa j) t 0 * Q (kappa j) * star (F.U (kappa j) s 0) =
+      F.U (kappa j) t 0 * (P (kappa j)-Q (kappa j)) * star (F.U (kappa j) s 0) by noncomm_ring]
+  exact FHTN19F.endpoint_unitary_norm _ _ _ (F.unitary _ _ _) (F.unitary_right _ _ _)
+    (F.unitary _ _ _) (F.unitary_right _ _ _)
+
+theorem reference_norm {M : ℝ → ℝ} {τ : ℝ}
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (k : ℝ) :
+    ‖FHTLReference.reference F k‖ ≤ 1 := by
+  unfold FHTLReference.reference FHTLReference.transported
+  rw [FHTN19F.endpoint_unitary_norm _ _ _ (F.unitary _ _ _) (F.unitary_right _ _ _)
+    (F.unitary _ _ _) (F.unitary_right _ _ _)]
+  exact FHTN20D.vacuum_bound
+
+theorem algebraic_norm {D K : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T : ℝ}
+    (A : FHTKClosure.AlgebraicCertificate D K level M W T) (k t : ℝ) :
+    ‖FHTKClosure.algebraicProjector A.P A.Q A.R k t‖ ≤ 1 := by
+  apply FHTN20D.projection_bound
+  · ext i j
+    exact A.hermitian k t i j
+  · exact A.idempotent k t
+
+def errorWeight {D K : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T τ : ℝ}
+    (A : FHTKClosure.AlgebraicCertificate D K level M W T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (j : ℕ) : ℝ :=
+  ‖FHTKClosure.algebraicProjector A.P A.Q A.R (kappa j) 0-FHTLReference.reference F (kappa j)‖ / 2
+
+theorem errorWeight_bounds {D K : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T τ : ℝ}
+    (A : FHTKClosure.AlgebraicCertificate D K level M W T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (j : ℕ) :
+    0 ≤ errorWeight A F j ∧ errorWeight A F j ≤ 1 := by
+  unfold errorWeight
+  refine ⟨div_nonneg (norm_nonneg _) (by norm_num), ?_⟩
+  have h := norm_sub_le (FHTKClosure.algebraicProjector A.P A.Q A.R (kappa j) 0)
+    (FHTLReference.reference F (kappa j))
+  linarith [algebraic_norm A (kappa j) 0, reference_norm F (kappa j)]
+
+theorem errorWeight_rapid {D K : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T τ : ℝ}
+    (A : FHTKClosure.AlgebraicCertificate D K level M W T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j : ℕ, R<kappa j →
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R (kappa j) 0-FHTLReference.reference F (kappa j)‖ ≤ B*(kappa j)⁻¹^p) :
+    ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j, R<kappa j → errorWeight A F j ≤ B*(kappa j)⁻¹^p := by
+  intro p
+  obtain ⟨R,B,hR,hB,h⟩ := hr p
+  refine ⟨R,B/2,hR,div_nonneg hB (by norm_num),?_⟩
+  intro j hj
+  unfold errorWeight
+  linarith [h j hj]
+
+theorem actual_two_time_moments {D K : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T τ : ℝ}
+    (A : FHTKClosure.AlgebraicCertificate D K level M W T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j : ℕ, R<kappa j →
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R (kappa j) 0-FHTLReference.reference F (kappa j)‖ ≤ B*(kappa j)⁻¹^p)
+    (d : ℕ) (t s : ℝ) :
+    Summable (fun j => multiplicity j*((1+kappa j)^d *
+      ‖twoTime A.flow (fun k => FHTKClosure.algebraicProjector A.P A.Q A.R k 0) j t s-
+        twoTime A.flow (FHTLReference.reference F) j t s‖)) := by
+  have h := (all_weighted_moments (errorWeight A F) (fun j => (errorWeight_bounds A F j).1)
+    (fun j => (errorWeight_bounds A F j).2) (errorWeight_rapid A F hr) d).mul_left 2
+  convert h using 1
+  funext j
+  rw [two_time_difference_norm]
+  unfold errorWeight
+  ring
+
+-- Finite eigenspace multiplicities are now discharged by an explicit sum,
+-- provided the individual geometric mode estimates are available.
+theorem shell_derivative_bound {X E : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+    [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (u : (j : ℕ) → Fin ((j+1)*(j+2)) → X → E) (k d : ℕ) (C : ℝ) (f : ℕ → ℝ)
+    (hb : ∀ j i x, ‖_root_.iteratedFDeriv ℝ k (u j i) x‖ ≤ C*((1+kappa j)^d*f j))
+    (j : ℕ) (x : X) :
+    ‖∑ i : Fin ((j+1)*(j+2)), _root_.iteratedFDeriv ℝ k (u j i) x‖ ≤
+      C*(multiplicity j*((1+kappa j)^d*f j)) := by
+  calc
+    _ ≤ ∑ i : Fin ((j+1)*(j+2)), ‖_root_.iteratedFDeriv ℝ k (u j i) x‖ := norm_sum_le _ _
+    _ ≤ ∑ _i : Fin ((j+1)*(j+2)), C*((1+kappa j)^d*f j) := Finset.sum_le_sum (fun i _ => hb j i x)
+    _ = _ := by simp [multiplicity, Nat.cast_mul, Nat.cast_add] <;> ring
+
+-- Conditional chart theorem for the actual algebraic covariance, with no
+-- independent rapid-decay hypothesis on an arbitrary comparison sequence.
+open MeasureTheory FHTN3Wavefront in
+theorem actual_chart_hadamard {X : Type*} [NormedAddCommGroup X] [InnerProductSpace ℝ X]
+    [FiniteDimensional ℝ X] [MeasurableSpace X] [BorelSpace X]
+    {D K : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T τ : ℝ}
+    (A : FHTKClosure.AlgebraicCertificate D K level M W T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (hr : ∀ p : ℕ, ∃ R B : ℝ, 1≤R ∧ 0≤B ∧ ∀ j : ℕ, R<kappa j →
+      ‖FHTKClosure.algebraicProjector A.P A.Q A.R (kappa j) 0-FHTLReference.reference F (kappa j)‖ ≤ B*(kappa j)⁻¹^p)
+    (U V : TemperedDistribution X ℂ) (u : ℕ → X → ℂ) (H : Set (X × X))
+    (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
+    (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0≤C ∧ ∀ j x,
+      ‖_root_.iteratedFDeriv ℝ k (u j) x‖ ≤ C*(multiplicity j*((1+kappa j)^d*errorWeight A F j)))
+    (hd : SmoothDifference U V (fun x => ∑' j : ℕ, u j x)) (hv : wavefront V = H) :
+    wavefront U = H :=
+  chart_hadamard_transfer U V (errorWeight A F) u H (fun j => (errorWeight_bounds A F j).1)
+    (fun j => (errorWeight_bounds A F j).2) (errorWeight_rapid A F hr) hs hb hd hv
+
+end FHTN42Sphere
+#print axioms FHTN42Sphere.two_time_difference_norm
+#print axioms FHTN42Sphere.reference_norm
+#print axioms FHTN42Sphere.algebraic_norm
+#print axioms FHTN42Sphere.errorWeight_bounds
+#print axioms FHTN42Sphere.errorWeight_rapid
+#print axioms FHTN42Sphere.actual_two_time_moments
+#print axioms FHTN42Sphere.shell_derivative_bound
+#print axioms FHTN42Sphere.actual_chart_hadamard
 
 end
 
