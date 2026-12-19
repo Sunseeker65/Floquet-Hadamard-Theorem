@@ -73233,7 +73233,7 @@ theorem polynomial_periodic_state {M : ℝ → ℝ} {T : ℝ} (I : PolynomialInv
     FHTN62BaireObstruction.PeriodicFirstOrder (fun k => I.flow.U k T 0) ref
       (FHTNTorusLattice.modeC θ) l
       (fun m => projector I (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)) :=
-  ⟨fun m => monodromy_commutes I _, K, C, fun m hm => hdec _ hm⟩
+  ⟨fun _ => monodromy_commutes I _, K, C, fun _ hm => hdec _ hm⟩
 
 /-- All-order version: rapid decay of the invariant projector transfers to every torus
     momentum lattice, without any exceptional side length. -/
@@ -73309,6 +73309,1160 @@ end FHTN65PolynomialInvariant
 #print axioms FHTN65PolynomialInvariant.polynomial_all_lengths
 #print axioms FHTN65PolynomialInvariant.polynomial_excludes_windows
 #print axioms FHTN65PolynomialInvariant.lame_excludes_windows
+
+/- N66. Rapid decay for polynomial Bloch invariants of arbitrary degree. This removes the
+   decay hypothesis of N65. A polynomial invariant is called normalized when its three
+   polynomial families have degree at most d, the longitudinal family has leading
+   coefficient one in degree d (it is monic of degree d), and every coefficient is a smooth
+   function of time; this is the standard normal form of a finite-gap invariant. For such an
+   invariant the reversed polynomials in the reciprocal momentum z = 1/k are jointly smooth
+   in (z,t), including z = 0, and the longitudinal one equals 1 + z·g. The generic
+   uniqueness core of the Lamé proof (smooth_difference_factor) then identifies the
+   normalized invariant projector with the adiabatic projector of every order, uniformly on
+   compact time intervals. Combined with the Hadamard reference estimate, the invariant
+   projector agrees with the Hadamard reference to every order, unconditionally. Hence
+   every normalized polynomial invariant gives periodic Hadamard states of all orders on
+   every torus, for every side length and spin shift, and excludes obstructed windows. -/
+namespace FHTN66PolynomialDecay
+open Set Filter
+open FHTLSeries FHTLFinite FHTLSymbol FHTLCompletion
+open scoped Matrix.Norms.L2Operator Topology BigOperators
+
+/-- Reversed polynomial in the reciprocal momentum: `z^d · f_t(1/z)`. -/
+def rev (f : ℝ → Polynomial ℝ) (d : ℕ) (z t : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range (d+1), (f t).coeff i * z^(d-i)
+
+/-- Tail of the reversed polynomial after removing the degree-d coefficient. -/
+def revTail (f : ℝ → Polynomial ℝ) (d : ℕ) (z t : ℝ) : ℝ :=
+  ∑ i ∈ Finset.range d, (f t).coeff i * z^(d-1-i)
+
+theorem inv_pow_shift (k : ℝ) (hk : k ≠ 0) (d i : ℕ) (hi : i ≤ d) :
+    (k⁻¹)^d * k^i = (k⁻¹)^(d-i) := by
+  have h : (k⁻¹)^i * k^i = 1 := by rw [← mul_pow, inv_mul_cancel₀ hk, one_pow]
+  calc
+    (k⁻¹)^d * k^i = (k⁻¹)^(d-i) * ((k⁻¹)^i * k^i) := by
+      rw [← mul_assoc, ← pow_add, Nat.sub_add_cancel hi]
+    _ = (k⁻¹)^(d-i) := by rw [h, mul_one]
+
+/-- Evaluation of the reversed polynomial at z = 1/k. -/
+theorem reverse_eval (f : ℝ → Polynomial ℝ) (d : ℕ) (t k : ℝ) (hk : k ≠ 0)
+    (hf : (f t).natDegree ≤ d) :
+    rev f d k⁻¹ t = (k⁻¹)^d * (f t).eval k := by
+  have hlt : (f t).natDegree < d+1 := by omega
+  rw [Polynomial.eval_eq_sum_range' hlt, Finset.mul_sum]
+  unfold rev
+  apply Finset.sum_congr rfl
+  intro i hi
+  have hi' : i ≤ d := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
+  rw [← inv_pow_shift k hk d i hi']
+  ring
+
+/-- Joint smoothness of the reversed polynomial in (z,t), including z = 0. -/
+theorem reverse_smooth (f : ℝ → Polynomial ℝ) (d : ℕ)
+    (hf : ∀ i, Smooth (fun t => (f t).coeff i)) :
+    ContDiff ℝ Order (fun p : ℝ × ℝ => rev f d p.1 p.2) := by
+  have h : ∀ i ∈ Finset.range (d+1),
+      ContDiff ℝ Order (fun p : ℝ × ℝ => (f p.2).coeff i * p.1^(d-i)) :=
+    fun i _ => ((hf i).comp contDiff_snd).mul (contDiff_fst.pow (d-i))
+  unfold rev
+  exact ContDiff.sum h
+
+/-- A monic longitudinal family has reversed polynomial `1 + z · tail`. -/
+theorem reverse_tail (f : ℝ → Polynomial ℝ) (d : ℕ) (z t : ℝ) (h : (f t).coeff d = 1) :
+    rev f d z t = 1 + z * revTail f d z t := by
+  have hs : ∑ i ∈ Finset.range d, (f t).coeff i * z^(d-i) =
+      ∑ i ∈ Finset.range d, z * ((f t).coeff i * z^(d-1-i)) := by
+    apply Finset.sum_congr rfl
+    intro i hi
+    have hi' := Finset.mem_range.mp hi
+    rw [show d-i = (d-1-i)+1 by omega, pow_succ]
+    ring
+  unfold rev revTail
+  rw [Finset.sum_range_succ, h, Nat.sub_self, pow_zero, Finset.mul_sum, hs]
+  ring
+
+theorem tail_continuous (f : ℝ → Polynomial ℝ) (d : ℕ)
+    (hf : ∀ i, Smooth (fun t => (f t).coeff i)) :
+    Continuous (fun p : ℝ × ℝ => revTail f d p.1 p.2) := by
+  have h : ∀ i ∈ Finset.range d,
+      ContDiff ℝ Order (fun p : ℝ × ℝ => (f p.2).coeff i * p.1^(d-1-i)) :=
+    fun i _ => ((hf i).comp contDiff_snd).mul (contDiff_fst.pow (d-1-i))
+  unfold revTail
+  exact (ContDiff.sum h).continuous
+
+/-- At every positive momentum the normalized invariant vector is the normalized reversed
+    vector at z = 1/k. -/
+theorem reverse_normalized (P Q R : ℝ → Polynomial ℝ) (d : ℕ)
+    (hdeg : ∀ t, (P t).natDegree ≤ d ∧ (Q t).natDegree ≤ d ∧ (R t).natDegree ≤ d)
+    (k : ℝ) (hk : 0 < k) (t : ℝ) :
+    FHTKClosure.nx P Q R k t = rev P d k⁻¹ t /
+        FHTKClosure.radius (rev P d k⁻¹ t) (rev Q d k⁻¹ t) (rev R d k⁻¹ t) ∧
+    FHTKClosure.ny P Q R k t = rev Q d k⁻¹ t /
+        FHTKClosure.radius (rev P d k⁻¹ t) (rev Q d k⁻¹ t) (rev R d k⁻¹ t) ∧
+    FHTKClosure.nz P Q R k t = rev R d k⁻¹ t /
+        FHTKClosure.radius (rev P d k⁻¹ t) (rev Q d k⁻¹ t) (rev R d k⁻¹ t) := by
+  obtain ⟨hp, hq, hr⟩ := hdeg t
+  have hk0 : k ≠ 0 := ne_of_gt hk
+  rw [reverse_eval P d t k hk0 hp, reverse_eval Q d t k hk0 hq, reverse_eval R d t k hk0 hr]
+  obtain ⟨a, b, c⟩ := FHTLBridge.normalized_scaling ((k⁻¹)^d) ((P t).eval k) ((Q t).eval k)
+    ((R t).eval k) (pow_pos (inv_pos.mpr hk) d)
+  exact ⟨a.symm, b.symm, c.symm⟩
+
+/-- Generic all-orders comparison. Any exact polynomial Bloch invariant whose normalized
+    vector is represented at large momentum by a jointly smooth reciprocal vector with
+    longitudinal component 1 + z·g agrees with the adiabatic projector of every order,
+    uniformly on compact time intervals. No degree bound and no special mass are used. -/
+theorem reciprocal_all_orders (M : ℝ → ℝ) (hM : Smooth M) (P Q R : ℝ → Polynomial ℝ)
+    (hpos : ∀ t k, 0 < ((P t).eval k)^2+((Q t).eval k)^2+((R t).eval k)^2)
+    (hbl : ∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+      HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+      HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t)
+    (X0 Y0 Z0 g : ℝ × ℝ → ℝ)
+    (hX0 : ContDiff ℝ Order X0) (hY0 : ContDiff ℝ Order Y0) (hZ0 : ContDiff ℝ Order Z0)
+    (hg : Continuous g) (hZtail : ∀ p, Z0 p = 1 + p.1 * g p) (K0 : ℝ)
+    (hrep0 : ∀ k, K0 ≤ k → ∀ t,
+      FHTKClosure.nx P Q R k t = X0 (k⁻¹,t)/radiusOf X0 Y0 Z0 (k⁻¹,t) ∧
+      FHTKClosure.ny P Q R k t = Y0 (k⁻¹,t)/radiusOf X0 Y0 Z0 (k⁻¹,t) ∧
+      FHTKClosure.nz P Q R k t = Z0 (k⁻¹,t)/radiusOf X0 Y0 Z0 (k⁻¹,t))
+    (N : ℕ) (a b : ℝ) :
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K, ∀ t∈Icc a b,
+      ‖FHTKClosure.algebraicProjector P Q R k t-projector M N k t‖≤ C*(k⁻¹)^(N+1) := by
+  let x0 : ℝ × ℝ → ℝ := fun p => sx M N p.1 p.2
+  let y0 : ℝ × ℝ → ℝ := fun p => sy M N p.1 p.2
+  let z0 : ℝ × ℝ → ℝ := fun p => sz M N p.1 p.2
+  let S : Set (ℝ × ℝ) := {p | 0<Z0 p ∧ 0<z0 p}
+  have hx0 : ContDiff ℝ Order x0 := series_smooth (cx M) (fun j => (smooth_coeff M hM j).1) (N+1)
+  have hy0 : ContDiff ℝ Order y0 := series_smooth (cy M) (fun j => (smooth_coeff M hM j).2.1) (N+1)
+  have hz0 : ContDiff ℝ Order z0 := series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (N+1)
+  have hS : IsOpen S := by
+    change IsOpen ({p | (0:ℝ)<Z0 p} ∩ {p | (0:ℝ)<z0 p})
+    exact (isOpen_lt continuous_const hZ0.continuous).inter (isOpen_lt continuous_const hz0.continuous)
+  let x : ℝ × ℝ → ℝ := fun p => X0 p/radiusOf X0 Y0 Z0 p
+  let y : ℝ × ℝ → ℝ := fun p => Y0 p/radiusOf X0 Y0 Z0 p
+  let z : ℝ × ℝ → ℝ := fun p => Z0 p/radiusOf X0 Y0 Z0 p
+  let X : ℝ × ℝ → ℝ := fun p => x0 p/radiusOf x0 y0 z0 p
+  let Y : ℝ × ℝ → ℝ := fun p => y0 p/radiusOf x0 y0 z0 p
+  let Z : ℝ × ℝ → ℝ := fun p => z0 p/radiusOf x0 y0 z0 p
+  obtain ⟨_,hx,hy,hz⟩ := normalize_smooth X0 Y0 Z0 S hX0.contDiffOn hY0.contDiffOn hZ0.contDiffOn (fun p hp => hp.1)
+  obtain ⟨hr,hX,hY,hZ⟩ := normalize_smooth x0 y0 z0 S hx0.contDiffOn hy0.contDiffOn hz0.contDiffOn (fun p hp => hp.2)
+  have hn (p : ℝ × ℝ) (hp : p∈S) : x p^2+y p^2+z p^2=1 ∧ X p^2+Y p^2+Z p^2=1 ∧ 0<z p+Z p := by
+    obtain ⟨_,h1,h2⟩ := normalize_unit_positive X0 Y0 Z0 p hp.1
+    obtain ⟨_,h3,h4⟩ := normalize_unit_positive x0 y0 z0 p hp.2
+    exact ⟨h1,h3,add_pos h2 h4⟩
+  let rx : ℝ × ℝ → ℝ := fun p => gx M N p.1 p.2
+  let ry : ℝ × ℝ → ℝ := fun p => gy M N p.1 p.2
+  have hr0 (p : ℝ × ℝ) (hp : p∈S) : radiusOf x0 y0 z0 p≠0 :=
+    ne_of_gt (normalize_unit_positive x0 y0 z0 p hp.2).1
+  have ha : ContDiffOn ℝ Order (fun p : ℝ × ℝ => ax M N p.2) S :=
+    ((smooth_deriv (smooth_coeff M hM N).1).comp contDiff_snd).contDiffOn
+  have hb : ContDiffOn ℝ Order (fun p : ℝ × ℝ => ay M N p.2) S :=
+    (((smooth_deriv (smooth_coeff M hM N).2.1).add ((contDiff_const.mul hM).mul (smooth_coeff M hM N).2.2)).comp contDiff_snd).contDiffOn
+  have hd : ContDiffOn ℝ Order (fun p => tailDot M N p.1 p.2) S :=
+    (hx0.contDiffOn.mul ha).add (hy0.contDiffOn.mul hb)
+  have hrx : ContDiffOn ℝ Order rx S :=
+    (ha.div hr hr0).sub ((hx0.contDiffOn.mul hd).div (hr.pow 3) (fun p hp => pow_ne_zero _ (hr0 p hp)))
+  have hry : ContDiffOn ℝ Order ry S :=
+    (hb.div hr hr0).sub ((hy0.contDiffOn.mul hd).div (hr.pow 3) (fun p hp => pow_ne_zero _ (hr0 p hp)))
+  have hrep (k : ℝ) (hk : K0≤ k) (t : ℝ) :
+      FHTKClosure.nx P Q R k t=x (k⁻¹,t) ∧
+      FHTKClosure.ny P Q R k t=y (k⁻¹,t) ∧
+      FHTKClosure.nz P Q R k t=z (k⁻¹,t) := hrep0 k hk t
+  have hdif (p : ℝ × ℝ) (hp : p∈S) (hp1 : 0<p.1) (hk : K0<p.1⁻¹) :
+      «partial» (0,1) (x-X) p= -2*p.1⁻¹*(y p-Y p)-p.1^N*rx p ∧
+      «partial» (0,1) (y-Y) p=2*p.1⁻¹*(x p-X p)-2*M p.2*(z p-Z p)-p.1^N*ry p := by
+    let k := p.1⁻¹
+    have hk0 : k≠0 := ne_of_gt (inv_pos.mpr hp1)
+    have ex : FHTKClosure.nx P Q R k = fun t => x (p.1,t) := by
+      funext t
+      simpa only [k,inv_inv] using (hrep k hk.le t).1
+    have ey : FHTKClosure.ny P Q R k = fun t => y (p.1,t) := by
+      funext t
+      simpa only [k,inv_inv] using (hrep k hk.le t).2.1
+    have ez : FHTKClosure.nz P Q R k p.2=z p := by
+      simpa only [k,inv_inv,Prod.eta] using (hrep k hk.le p.2).2.2
+    obtain ⟨_,hx',hy',_⟩ := FHTKClosure.normalized_dynamics P Q R M hpos hbl k p.2
+    rw [ex,ey] at hx'
+    rw [ex,ey,ez] at hy'
+    have hrp : 0<rad M N k⁻¹ p.2 := by
+      simpa only [k,inv_inv,rad,radiusOf,x0,y0,z0,Prod.eta] using (normalize_unit_positive x0 y0 z0 p hp.2).1
+    obtain ⟨hX',hY',_⟩ := normalized_residual M hM N k p.2 hk0 hrp
+    have hdx := partial_time (x-X) p.1 p.2 (((hx.sub hX).contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp))
+    have hdy := partial_time (y-Y) p.1 p.2 (((hy.sub hY).contDiffAt (hS.mem_nhds hp)).differentiableAt (by simp))
+    have hdx' := hx'.sub hX'
+    have hdy' := hy'.sub hY'
+    have hdx'' : HasDerivAt (fun t => (x-X) (p.1,t))
+        (-2*k*y p-(-2*k*Y p+p.1^N*rx p)) p.2 := by
+      convert hdx' using 1
+      · funext t
+        simp only [Pi.sub_apply, k, inv_inv]; rfl
+      · simp only [k,inv_inv,Y,x0,y0,z0,radiusOf,rad,ny,rx,Prod.eta]
+    have hdy'' : HasDerivAt (fun t => (y-Y) (p.1,t))
+        (2*k*x p-2*M p.2*z p-(2*k*X p-2*M p.2*Z p+p.1^N*ry p)) p.2 := by
+      convert hdy' using 1
+      · funext t
+        simp only [Pi.sub_apply, k, inv_inv]; rfl
+      · simp only [k,inv_inv,X,Z,x0,y0,z0,radiusOf,rad,nx,nz,ry,Prod.eta]
+    have e1 := hdx.unique hdx''
+    have e2 := hdy.unique hdy''
+    exact ⟨by rw [e1] ; (dsimp [k]; ring),by rw [e2] ; (dsimp [k]; ring)⟩
+  have h1 (p : ℝ × ℝ) (hp : p∈S) (hp1 : 0<p.1) (hk : K0<p.1⁻¹) :
+      x p-X p=p.1*(«partial» (0,1) (y-Y) p/2+M p.2*(z p-Z p))+p.1^(N+1)*ry p/2 := by
+    rw [(hdif p hp hp1 hk).2,pow_succ]
+    field_simp [ne_of_gt hp1] ; ring
+  have h2 (p : ℝ × ℝ) (hp : p∈S) (hp1 : 0<p.1) (hk : K0<p.1⁻¹) :
+      y p-Y p= -p.1*«partial» (0,1) (x-X) p/2-p.1^(N+1)*rx p/2 := by
+    rw [(hdif p hp hp1 hk).1,pow_succ]
+    field_simp [ne_of_gt hp1] ; ring
+  obtain ⟨u,v,w,hu,hv,hw,hfactor⟩ := smooth_difference_factor M hM x y z X Y Z rx ry S hS hx hy hz hX hY hZ hrx hry K0 N hn h1 h2 (N+1) le_rfl
+  obtain ⟨ε,he,he1,hε⟩ := positive_rectangle g hg a b 1 (by omega)
+  obtain ⟨δ,hδ,hδ1,hδ'⟩ := uniform_longitudinal M hM N a b
+  let e := min ε δ
+  have he' : 0<e := lt_min he hδ
+  have hsub : Icc (0:ℝ) e ×ˢ Icc a b ⊆ S := by
+    intro p hp
+    have hpe : p∈Icc (0:ℝ) ε ×ˢ Icc a b := ⟨⟨hp.1.1,hp.1.2.trans (min_le_left _ _)⟩,hp.2⟩
+    have hpd : p.1∈Icc (0:ℝ) δ := ⟨hp.1.1,hp.1.2.trans (min_le_right _ _)⟩
+    refine ⟨?_,?_⟩
+    · have hpos1 := hε p hpe
+      rw [pow_one] at hpos1
+      rw [hZtail]
+      exact hpos1
+    · have h := hδ' p.1 hpd p.2 hp.2
+      change 0<sz M N p.1 p.2
+      linarith
+  let G : ℝ × ℝ → Mat := fun p => FHTKClosure.tangent (u p) (v p) (w p)
+  have hG : ContDiffOn ℝ Order G S := by
+    unfold G FHTKClosure.tangent
+    exact ((hu.smul contDiff_const.contDiffOn).add (hv.smul contDiff_const.contDiffOn)).add (hw.smul contDiff_const.contDiffOn)
+  have hc : IsCompact (Icc (0:ℝ) e ×ˢ Icc a b) := isCompact_Icc.prod isCompact_Icc
+  obtain ⟨C,hC⟩ := hc.exists_bound_of_continuousOn (hG.continuousOn.mono hsub)
+  let K := max 1 (max K0 e⁻¹)
+  refine ⟨K,max C 0,le_max_left _ _,le_max_right _ _,?_⟩
+  intro k hk t ht
+  have hk1 : 1≤ k := (le_max_left (1:ℝ) (max K0 e⁻¹)).trans hk.le
+  have hkpos : 0<k := by linarith
+  have hkK : K0<k := (le_max_left K0 e⁻¹).trans_lt ((le_max_right (1:ℝ) (max K0 e⁻¹)).trans_lt hk)
+  have hke : e⁻¹≤ k := (le_max_right K0 e⁻¹).trans ((le_max_right (1:ℝ) (max K0 e⁻¹)).trans hk.le)
+  have hze : k⁻¹≤ e := by
+    rw [inv_eq_one_div]
+    apply (div_le_iff₀ hkpos).2
+    have h := mul_le_mul_of_nonneg_left hke he'.le
+    rw [mul_inv_cancel₀ (ne_of_gt he')] at h
+    nlinarith
+  have hpt : (k⁻¹,t)∈Icc (0:ℝ) e ×ˢ Icc a b := ⟨⟨(inv_pos.mpr hkpos).le,hze⟩,ht⟩
+  have hf := hfactor (k⁻¹,t) (hsub hpt) (inv_pos.mpr hkpos) (by simpa only [inv_inv] using hkK)
+  have ha' := hrep k hkK.le t
+  have hmat : FHTKClosure.algebraicProjector P Q R k t-projector M N k t=(k⁻¹)^(N+1) • G (k⁻¹,t) := by
+    unfold FHTKClosure.algebraicProjector projector
+    rw [ha'.1,ha'.2.1,ha'.2.2]
+    change FHTProjector.proj (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t))-
+      FHTProjector.proj (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t))=_
+    rw [FHTKClosure.proj_affine (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t)),
+      FHTKClosure.proj_affine (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t))]
+    have hsub' : FHTKClosure.tangent (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t))-
+        FHTKClosure.tangent (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t)) =
+        FHTKClosure.tangent (x (k⁻¹,t)-X (k⁻¹,t)) (y (k⁻¹,t)-Y (k⁻¹,t)) (z (k⁻¹,t)-Z (k⁻¹,t)) := by
+      unfold FHTKClosure.tangent
+      module
+    calc
+      _ = FHTKClosure.tangent (x (k⁻¹,t)) (y (k⁻¹,t)) (z (k⁻¹,t))-
+          FHTKClosure.tangent (X (k⁻¹,t)) (Y (k⁻¹,t)) (Z (k⁻¹,t)) := by abel
+      _ = _ := by rw [hsub',hf.1,hf.2.1,hf.2.2,tangent_scale]
+  rw [hmat,norm_smul,Real.norm_eq_abs,abs_of_nonneg (pow_nonneg (inv_pos.mpr hkpos).le _)]
+  calc
+    _ ≤ (k⁻¹)^(N+1)*max C 0 := mul_le_mul_of_nonneg_left ((hC _ hpt).trans (le_max_left _ _)) (pow_nonneg (inv_pos.mpr hkpos).le _)
+    _ = _ := mul_comm _ _
+
+-- All-orders comparison with one fixed concrete reference, not merely with
+
+/-- Normal form of a polynomial Bloch invariant of arbitrary degree: degrees at most d,
+    longitudinal family monic of degree d, coefficients smooth in time. -/
+structure NormalizedInvariant (M : ℝ → ℝ) (T : ℝ) where
+  inv : FHTN65PolynomialInvariant.PolynomialInvariant M T
+  d : ℕ
+  degree_le : ∀ t, (inv.P t).natDegree ≤ d ∧ (inv.Q t).natDegree ≤ d ∧ (inv.R t).natDegree ≤ d
+  leading : ∀ t, (inv.R t).coeff d = 1
+  coeff_smooth : ∀ i, Smooth (fun t => (inv.P t).coeff i) ∧
+    Smooth (fun t => (inv.Q t).coeff i) ∧ Smooth (fun t => (inv.R t).coeff i)
+
+/-- All-orders adiabatic agreement for every normalized polynomial invariant. -/
+theorem normalized_all_orders {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (I : NormalizedInvariant M T)
+    (N : ℕ) (a b : ℝ) :
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K, ∀ t∈Icc a b,
+      ‖FHTKClosure.algebraicProjector I.inv.P I.inv.Q I.inv.R k t-projector M N k t‖≤
+        C*(k⁻¹)^(N+1) := by
+  have hrep : ∀ k, (1:ℝ) ≤ k → ∀ t,
+      FHTKClosure.nx I.inv.P I.inv.Q I.inv.R k t = rev I.inv.P I.d k⁻¹ t /
+        FHTKClosure.radius (rev I.inv.P I.d k⁻¹ t) (rev I.inv.Q I.d k⁻¹ t) (rev I.inv.R I.d k⁻¹ t) ∧
+      FHTKClosure.ny I.inv.P I.inv.Q I.inv.R k t = rev I.inv.Q I.d k⁻¹ t /
+        FHTKClosure.radius (rev I.inv.P I.d k⁻¹ t) (rev I.inv.Q I.d k⁻¹ t) (rev I.inv.R I.d k⁻¹ t) ∧
+      FHTKClosure.nz I.inv.P I.inv.Q I.inv.R k t = rev I.inv.R I.d k⁻¹ t /
+        FHTKClosure.radius (rev I.inv.P I.d k⁻¹ t) (rev I.inv.Q I.d k⁻¹ t) (rev I.inv.R I.d k⁻¹ t) := by
+    intro k hk t
+    have hk0 : (0:ℝ) < k := by linarith
+    exact reverse_normalized I.inv.P I.inv.Q I.inv.R I.d I.degree_le k hk0 t
+  exact reciprocal_all_orders M hM I.inv.P I.inv.Q I.inv.R I.inv.positive_norm I.inv.exact_bloch
+    (fun p => rev I.inv.P I.d p.1 p.2) (fun p => rev I.inv.Q I.d p.1 p.2)
+    (fun p => rev I.inv.R I.d p.1 p.2) (fun p => revTail I.inv.R I.d p.1 p.2)
+    (reverse_smooth I.inv.P I.d (fun i => (I.coeff_smooth i).1))
+    (reverse_smooth I.inv.Q I.d (fun i => (I.coeff_smooth i).2.1))
+    (reverse_smooth I.inv.R I.d (fun i => (I.coeff_smooth i).2.2))
+    (tail_continuous I.inv.R I.d (fun i => (I.coeff_smooth i).2.2))
+    (fun p => reverse_tail I.inv.R I.d p.1 p.2 (I.leading p.2)) 1 hrep N a b
+
+/-- Rapid decay against the Hadamard reference, for invariants of arbitrary degree. -/
+theorem normalized_reference_rapid {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M)
+    (I : NormalizedInvariant M T) (τ : ℝ) (hτ : 0<τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (N : ℕ) :
+    ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ k>K,
+      ‖FHTKClosure.algebraicProjector I.inv.P I.inv.Q I.inv.R k 0-FHTLReference.reference F k‖≤
+        C*(k⁻¹)^N := by
+  obtain ⟨K1,C1,hK1,hC1,h1⟩ := normalized_all_orders hM I N 0 0
+  obtain ⟨ε,C2,hε,hC2,h2⟩ := FHTLReference.reference_estimate M hM τ hτ F N
+  refine ⟨max K1 ε⁻¹,C1+C2,hK1.trans (le_max_left _ _),add_nonneg hC1 hC2,?_⟩
+  intro k hk
+  have hk1 := hK1.trans ((le_max_left K1 ε⁻¹).trans hk.le)
+  have hk0 : 0<k := by linarith
+  have hz : k⁻¹≤ 1 := by
+    rw [inv_eq_one_div]
+    exact (div_le_iff₀ hk0).2 (by linarith)
+  have ha := h1 k ((le_max_left K1 ε⁻¹).trans_lt hk) 0 ⟨le_rfl,le_rfl⟩
+  have hb := h2 k ((le_max_right K1 ε⁻¹).trans hk.le)
+  have he : ‖projector M N k 0-FHTLReference.reference F k‖=
+      ‖FHTLReference.reference F k-projector M N k 0‖ := norm_sub_rev _ _
+  calc
+    _ = ‖(FHTKClosure.algebraicProjector I.inv.P I.inv.Q I.inv.R k 0-projector M N k 0)+
+      (projector M N k 0-FHTLReference.reference F k)‖ := by rw [sub_add_sub_cancel]
+    _ ≤ ‖FHTKClosure.algebraicProjector I.inv.P I.inv.Q I.inv.R k 0-projector M N k 0‖+
+      ‖projector M N k 0-FHTLReference.reference F k‖ := norm_add_le _ _
+    _ ≤ C1*(k⁻¹)^(N+1)+C2*(k⁻¹)^N := by rw [he]; exact add_le_add ha hb
+    _ ≤ (C1+C2)*(k⁻¹)^N := by
+      rw [pow_succ,add_mul]
+      have h := mul_le_mul_of_nonneg_left hz (mul_nonneg hC1 (pow_nonneg (inv_pos.mpr hk0).le N))
+      nlinarith
+
+/-- The decay hypothesis of N65 holds for every normalized invariant. -/
+theorem normalized_decay {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (I : NormalizedInvariant M T)
+    (τ : ℝ) (hτ : 0<τ) (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) :
+    ∀ N : ℕ, ∃ K C : ℝ, ∀ k > K,
+      ‖FHTN65PolynomialInvariant.projector I.inv k - FHTLReference.reference F k‖ ≤
+        C * (k⁻¹) ^ N := by
+  intro N
+  obtain ⟨K, C, _, _, h⟩ := normalized_reference_rapid hM I τ hτ F N
+  exact ⟨K, C, fun k hk => h k hk⟩
+
+/-- Unconditional all-lengths theorem: a normalized polynomial invariant of any degree gives
+    on every torus, for every side length and spin shift, periodic states that agree with
+    the Hadamard reference to every order. -/
+theorem normalized_all_lengths {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (I : NormalizedInvariant M T)
+    (τ : ℝ) (hτ : 0<τ) (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift) (l : ℝ) (N : ℕ) :
+    ∃ K C : ℝ, ∀ m : FHTNTorusLattice.Mode,
+      K < FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l →
+      ‖FHTN65PolynomialInvariant.projector I.inv
+          (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l) -
+        FHTLReference.reference F (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)‖ ≤
+        C * ((FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)⁻¹) ^ N :=
+  FHTN65PolynomialInvariant.polynomial_all_lengths I.inv (FHTLReference.reference F)
+    (normalized_decay hM I τ hτ F) θ l N
+
+/-- Every torus state built from a normalized invariant is an exact periodic first-order
+    Hadamard state, for every side length and spin shift. -/
+theorem normalized_periodic_state {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M)
+    (I : NormalizedInvariant M T) (τ : ℝ) (hτ : 0<τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift) (l : ℝ) :
+    FHTN62BaireObstruction.PeriodicFirstOrder (fun k => I.inv.flow.U k T 0)
+      (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l
+      (fun m => FHTN65PolynomialInvariant.projector I.inv
+        (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)) := by
+  obtain ⟨K, C, h⟩ := normalized_decay hM I τ hτ F 1
+  refine FHTN65PolynomialInvariant.polynomial_periodic_state I.inv (FHTLReference.reference F)
+    K C (fun k hk => ?_) θ l
+  have h1 := h k hk
+  rw [pow_one] at h1
+  exact h1
+
+/-- No sequence of obstructed windows runs to infinity for a normalized invariant. -/
+theorem normalized_excludes_windows {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M)
+    (I : NormalizedInvariant M T) (τ : ℝ) (hτ : 0<τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (c : ℝ) (hc : 0 < c) (κ ε : ℕ → ℝ) (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j)
+    (hobs : ∀ j k, κ j - ε j < k → k < κ j + ε j →
+      FHTN62BaireObstruction.Obstructed (fun k => I.inv.flow.U k T 0)
+        (FHTLReference.reference F) c k) : False := by
+  obtain ⟨K, C, h⟩ := normalized_decay hM I τ hτ F 1
+  refine FHTN65PolynomialInvariant.polynomial_excludes_windows I.inv
+    (FHTLReference.reference F) K C (fun k hk => ?_) c hc κ ε hκ hε hobs
+  have h1 := h k hk
+  rw [pow_one] at h1
+  exact h1
+
+/-- Existence form: for a smooth periodic mass with a normalized invariant there is one
+    fixed Hadamard reference such that the invariant states agree with it to every order on
+    every torus, with no exceptional side length. -/
+theorem normalized_no_exceptional_length {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0<T)
+    (hp : Function.Periodic M T) (I : NormalizedInvariant M T) (τ : ℝ) (hτ : 0<τ) :
+    ∃ F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0,
+      ∀ (θ : FHTNTorusLattice.Shift) (l : ℝ) (N : ℕ), ∃ K C : ℝ, ∀ m : FHTNTorusLattice.Mode,
+        K < FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l →
+        ‖FHTN65PolynomialInvariant.projector I.inv
+            (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l) -
+          FHTLReference.reference F (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)‖ ≤
+          C * ((FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)⁻¹) ^ N := by
+  obtain ⟨F⟩ := FHTLReference.reference_exists M hM T τ hT hτ hp
+  exact ⟨F, fun θ l N => normalized_all_lengths hM I τ hτ F θ l N⟩
+
+end FHTN66PolynomialDecay
+#print axioms FHTN66PolynomialDecay.inv_pow_shift
+#print axioms FHTN66PolynomialDecay.reverse_eval
+#print axioms FHTN66PolynomialDecay.reverse_smooth
+#print axioms FHTN66PolynomialDecay.reverse_tail
+#print axioms FHTN66PolynomialDecay.tail_continuous
+#print axioms FHTN66PolynomialDecay.reverse_normalized
+#print axioms FHTN66PolynomialDecay.reciprocal_all_orders
+#print axioms FHTN66PolynomialDecay.normalized_all_orders
+#print axioms FHTN66PolynomialDecay.normalized_reference_rapid
+#print axioms FHTN66PolynomialDecay.normalized_decay
+#print axioms FHTN66PolynomialDecay.normalized_all_lengths
+#print axioms FHTN66PolynomialDecay.normalized_periodic_state
+#print axioms FHTN66PolynomialDecay.normalized_excludes_windows
+#print axioms FHTN66PolynomialDecay.normalized_no_exceptional_length
+
+/- N67. Dichotomy (Module 4 of the integrability programme). Two halves, both for the
+   physical monodromy and the physical Hadamard reference.
+   (I) Integrable: a normalized polynomial invariant (N66) gives periodic Hadamard states
+       of all orders on every torus, for every side length; and, as a genuine theorem
+       (no literature input), it excludes every sequence of open spectral gaps running to
+       infinity: integrable ⇒ only finitely many open gaps at large momentum.
+   (II) Not integrable in this sense: a sequence of open gaps running to infinity gives a
+       dense G_δ (comeager) set of side lengths with no periodic first-order Hadamard state.
+   The bridge between the fixed vacuum projector used in N62/N64 and the physical reference
+   is proven here: the physical reference converges to the vacuum projector. -/
+namespace FHTN67Dichotomy
+open Set Filter
+open FHTLSeries FHTLFinite FHTLSymbol
+open scoped Matrix.Norms.L2Operator Topology
+
+/-- The vacuum projector of the reference construction is the fixed matrix of N62. -/
+theorem vacuum_eq_refE : FHTLReference.vacuum = FHTN62BaireObstruction.refE := by
+  unfold FHTLReference.vacuum
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    norm_num [FHTProjector.proj, FHTN62BaireObstruction.refE]
+
+/-- Continuity of the Bloch projector map in its three coordinates. -/
+theorem proj_continuous :
+    Continuous (fun v : ℝ × ℝ × ℝ => FHTProjector.proj v.1 v.2.1 v.2.2) := by
+  have he : (fun v : ℝ × ℝ × ℝ => FHTProjector.proj v.1 v.2.1 v.2.2) =
+      fun v => FHTProjector.proj 0 0 0 + FHTKClosure.tangent v.1 v.2.1 v.2.2 :=
+    funext (fun v => FHTKClosure.proj_affine v.1 v.2.1 v.2.2)
+  rw [he]
+  unfold FHTKClosure.tangent
+  exact continuous_const.add (((continuous_fst.smul continuous_const).add
+    (continuous_snd.fst.smul continuous_const)).add (continuous_snd.snd.smul continuous_const))
+
+/-- Values of the first-order adiabatic coordinates at zero reciprocal momentum. -/
+theorem first_order_initial (M : ℝ → ℝ) :
+    sx M 1 0 0 = 0 ∧ sy M 1 0 0 = 0 ∧ sz M 1 0 0 = 1 := by
+  obtain ⟨h1, h2, h3⟩ := initial M
+  refine ⟨?_, ?_, ?_⟩
+  · simp [sx, series, h1]
+  · simp [sy, series, h2]
+  · simp [sz, series, h3]
+
+/-- The first-order adiabatic projector converges to the vacuum projector at large momentum. -/
+theorem adiabatic_first_tendsto (M : ℝ → ℝ) (hM : Smooth M) :
+    Tendsto (fun k => projector M 1 k 0) atTop (𝓝 FHTLReference.vacuum) := by
+  have hl : Continuous (fun z : ℝ => (z, (0:ℝ))) := continuous_id.prodMk continuous_const
+  have hcx : Continuous (fun z => sx M 1 z 0) :=
+    (series_smooth (cx M) (fun j => (smooth_coeff M hM j).1) (1+1)).continuous.comp hl
+  have hcy : Continuous (fun z => sy M 1 z 0) :=
+    (series_smooth (cy M) (fun j => (smooth_coeff M hM j).2.1) (1+1)).continuous.comp hl
+  have hcz : Continuous (fun z => sz M 1 z 0) :=
+    (series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (1+1)).continuous.comp hl
+  have hr : Continuous (fun z => rad M 1 z 0) := by
+    unfold rad FHTKClosure.radius
+    exact Real.continuous_sqrt.comp (((hcx.pow 2).add (hcy.pow 2)).add (hcz.pow 2))
+  obtain ⟨h0x, h0y, h0z⟩ := first_order_initial M
+  have hr0 : rad M 1 0 0 = 1 := by
+    unfold rad FHTKClosure.radius
+    rw [h0x, h0y, h0z]
+    norm_num
+  have hrne : rad M 1 0 0 ≠ 0 := by rw [hr0]; exact one_ne_zero
+  have hfx : ContinuousAt (fun z => nx M 1 z 0) 0 :=
+    hcx.continuousAt.div hr.continuousAt hrne
+  have hfy : ContinuousAt (fun z => ny M 1 z 0) 0 :=
+    hcy.continuousAt.div hr.continuousAt hrne
+  have hfz : ContinuousAt (fun z => nz M 1 z 0) 0 :=
+    hcz.continuousAt.div hr.continuousAt hrne
+  have hφ : ContinuousAt (fun z => FHTProjector.proj (nx M 1 z 0) (ny M 1 z 0) (nz M 1 z 0)) 0 :=
+    proj_continuous.continuousAt.comp (f := fun z => (nx M 1 z 0, ny M 1 z 0, nz M 1 z 0))
+      (hfx.prodMk (hfy.prodMk hfz))
+  have hv : FHTProjector.proj (nx M 1 0 0) (ny M 1 0 0) (nz M 1 0 0) = FHTLReference.vacuum := by
+    unfold nx ny nz FHTLReference.vacuum
+    rw [hr0, h0x, h0y, h0z]
+    norm_num
+  have h : Tendsto (fun k : ℝ => FHTProjector.proj (nx M 1 k⁻¹ 0) (ny M 1 k⁻¹ 0) (nz M 1 k⁻¹ 0))
+      atTop (𝓝 (FHTProjector.proj (nx M 1 0 0) (ny M 1 0 0) (nz M 1 0 0))) :=
+    hφ.tendsto.comp tendsto_inv_atTop_zero
+  rw [hv] at h
+  exact h
+
+/-- The physical Hadamard reference converges to the vacuum projector. -/
+theorem reference_tendsto_refE (M : ℝ → ℝ) (hM : Smooth M) (τ : ℝ) (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) :
+    Tendsto (fun k => ‖FHTLReference.reference F k - FHTN62BaireObstruction.refE‖) atTop
+      (𝓝 0) := by
+  obtain ⟨ε, C, hε, hC, hb⟩ := FHTLReference.reference_estimate M hM τ hτ F 1
+  have ha := tendsto_iff_norm_sub_tendsto_zero.1 (adiabatic_first_tendsto M hM)
+  have hu : Tendsto (fun k : ℝ => C * k⁻¹ + ‖projector M 1 k 0 - FHTLReference.vacuum‖) atTop
+      (𝓝 0) := by
+    have h := (tendsto_inv_atTop_zero.const_mul C).add ha
+    rw [mul_zero, add_zero] at h
+    exact h
+  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds hu
+    (Eventually.of_forall (fun _ => norm_nonneg _)) ?_
+  filter_upwards [eventually_ge_atTop ε⁻¹] with k hk
+  have h1 := hb k hk
+  rw [pow_one] at h1
+  have h2 := norm_sub_le_norm_sub_add_norm_sub (FHTLReference.reference F k)
+    (projector M 1 k 0) FHTN62BaireObstruction.refE
+  rw [← vacuum_eq_refE] at h2 ⊢
+  linarith
+
+/-- Obstructed windows for the vacuum projector become obstructed windows (with half the
+    constant) for every reference that converges to the vacuum projector. -/
+theorem windows_transfer (U Q : ℝ → Mat) (κ ε : ℕ → ℝ) (c : ℝ) (hc : 0 < c)
+    (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j) (hε1 : ∀ j, ε j ≤ 1)
+    (hobs : ∀ j k, κ j - ε j < k → k < κ j + ε j →
+      FHTN62BaireObstruction.Obstructed U (fun _ => FHTN62BaireObstruction.refE) c k)
+    (hQ : Tendsto (fun k => ‖Q k - FHTN62BaireObstruction.refE‖) atTop (𝓝 0)) :
+    ∃ κ' ε' : ℕ → ℝ, Tendsto κ' atTop atTop ∧ (∀ j, 0 < ε' j) ∧ (∀ j, ε' j ≤ 1) ∧
+      ∀ j k, κ' j - ε' j < k → k < κ' j + ε' j →
+        FHTN62BaireObstruction.Obstructed U Q (c / 2) k := by
+  have hev : ∀ᶠ k in atTop, ‖Q k - FHTN62BaireObstruction.refE‖ ≤ c / 2 :=
+    hQ (Iic_mem_nhds (half_pos hc))
+  obtain ⟨A, hA⟩ := eventually_atTop.1 hev
+  obtain ⟨J, hJ⟩ := eventually_atTop.1 (hκ.eventually_ge_atTop (A + 1))
+  refine ⟨fun j => κ (j + J), fun j => ε (j + J),
+    hκ.comp (tendsto_add_atTop_nat J), fun j => hε (j + J), fun j => hε1 (j + J), ?_⟩
+  intro j k h1 h2
+  have h1' : κ (j + J) - ε (j + J) < k := h1
+  have h2' : k < κ (j + J) + ε (j + J) := h2
+  have hk : A ≤ k := by
+    have h3 := hJ (j + J) (Nat.le_add_left J j)
+    have h4 := hε1 (j + J)
+    linarith
+  have hQk : ‖Q k - FHTN62BaireObstruction.refE‖ ≤ c / 2 := hA k hk
+  exact FHTN64GapFlip.obstructed_transfer U Q c k (hobs (j + J) k h1' h2') hQk
+
+/-- Open gaps running to infinity in the physical monodromy produce obstructed windows for
+    the physical Hadamard reference. -/
+theorem physical_windows {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M)
+    (G : FHTKClosure.FlowCertificate M T) (τ : ℝ) (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (a b : ℕ → ℝ) (hab : ∀ j, a j ≤ b j) (ha : Tendsto a atTop atTop)
+    (hsign : ∀ j, ((G.U (a j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (G.U (b j) T 0 0 0).im) ∨
+      ((G.U (b j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (G.U (a j) T 0 0 0).im))
+    (hopen : ∀ j, ∀ k ∈ Icc (a j) (b j), ¬ FHTN64GapFlip.IsScalar (G.U k T 0)) :
+    ∃ κ' ε' : ℕ → ℝ, Tendsto κ' atTop atTop ∧ (∀ j, 0 < ε' j) ∧ (∀ j, ε' j ≤ 1) ∧
+      ∀ j k, κ' j - ε' j < k → k < κ' j + ε' j →
+        FHTN62BaireObstruction.Obstructed (fun k => G.U k T 0) (FHTLReference.reference F)
+          ((3 * FHTN60RenormStress.entryConst)⁻¹ / 2) k := by
+  obtain ⟨κ, ε, hκ, hε, hε1, hobs⟩ := FHTN64GapFlip.open_gaps_windows (fun k => G.U k T 0)
+    (FHTN64GapFlip.flow_entries_continuous G) (FHTN64GapFlip.flow_suForm G) a b hab ha
+    hsign hopen
+  exact windows_transfer (fun k => G.U k T 0) (FHTLReference.reference F) κ ε _
+    (inv_pos.2 (mul_pos (by norm_num : (0 : ℝ) < 3) FHTN64GapFlip.entryConst_pos)) hκ hε hε1
+    hobs (reference_tendsto_refE M hM τ hτ F)
+
+/-- Half (II) of the dichotomy: open gaps running to infinity give a comeager set of side
+    lengths without periodic first-order Hadamard state, for the physical reference. -/
+theorem nonintegrable_comeager {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M)
+    (G : FHTKClosure.FlowCertificate M T) (τ : ℝ) (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift)
+    (a b : ℕ → ℝ) (hab : ∀ j, a j ≤ b j) (ha : Tendsto a atTop atTop)
+    (hsign : ∀ j, ((G.U (a j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (G.U (b j) T 0 0 0).im) ∨
+      ((G.U (b j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (G.U (a j) T 0 0 0).im))
+    (hopen : ∀ j, ∀ k ∈ Icc (a j) (b j), ¬ FHTN64GapFlip.IsScalar (G.U k T 0)) :
+    ∃ S : ℕ → Set ℝ, (∀ J, IsOpen (S J)) ∧ Dense (⋂ J, S J) ∧
+      ∀ l ∈ ⋂ J, S J, 0 < l → ∀ ρ : FHTNTorusLattice.Mode → Mat,
+        ¬ FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+          (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ := by
+  obtain ⟨κ, ε, hκ, hε, hε1, hobs⟩ := physical_windows hM G τ hτ F a b hab ha hsign hopen
+  exact FHTN62BaireObstruction.torus_exceptional_comeager θ _ _ κ ε _
+    (half_pos (inv_pos.2 (mul_pos (by norm_num : (0 : ℝ) < 3) FHTN64GapFlip.entryConst_pos)))
+    hκ hε hε1 hobs
+
+/-- Half (I), finiteness of gaps: a normalized polynomial invariant excludes every sequence
+    of open gaps running to infinity. Integrable ⇒ finitely many open gaps (at large
+    momentum), proven without literature input. -/
+theorem integrable_no_gap_sequence {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (I : FHTN66PolynomialDecay.NormalizedInvariant M T)
+    (a b : ℕ → ℝ) (hab : ∀ j, a j ≤ b j) (ha : Tendsto a atTop atTop)
+    (hsign : ∀ j, ((I.inv.flow.U (a j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (I.inv.flow.U (b j) T 0 0 0).im) ∨
+      ((I.inv.flow.U (b j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (I.inv.flow.U (a j) T 0 0 0).im))
+    (hopen : ∀ j, ∀ k ∈ Icc (a j) (b j), ¬ FHTN64GapFlip.IsScalar (I.inv.flow.U k T 0)) :
+    False := by
+  obtain ⟨F⟩ := FHTLReference.reference_exists M hM T 1 hT one_pos hp
+  obtain ⟨κ, ε, hκ, hε, _, hobs⟩ :=
+    physical_windows hM I.inv.flow 1 one_pos F a b hab ha hsign hopen
+  exact FHTN66PolynomialDecay.normalized_excludes_windows hM I 1 one_pos F _
+    (half_pos (inv_pos.2 (mul_pos (by norm_num : (0 : ℝ) < 3) FHTN64GapFlip.entryConst_pos)))
+    κ ε hκ hε hobs
+
+/-- The dichotomy as one statement. For a smooth periodic mass and any choice of monodromy
+    certificate: either a normalized invariant exists, and then every side length carries
+    periodic Hadamard states of every order and no open-gap sequence runs to infinity; or
+    open gaps run to infinity, and then the exceptional side lengths form a comeager set.
+    Both cannot happen for the same monodromy. -/
+theorem dichotomy {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (τ : ℝ) (hτ : 0 < τ) (θ : FHTNTorusLattice.Shift) :
+    (∀ I : FHTN66PolynomialDecay.NormalizedInvariant M T,
+      ∃ F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0,
+        ∀ l : ℝ, FHTN62BaireObstruction.PeriodicFirstOrder (fun k => I.inv.flow.U k T 0)
+          (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l
+          (fun m => FHTN65PolynomialInvariant.projector I.inv
+            (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l))) ∧
+    (∀ (G : FHTKClosure.FlowCertificate M T) (F : FHTKClosure.FlowCertificate
+        (FHTLReference.auxMass M τ) 0) (a b : ℕ → ℝ), (∀ j, a j ≤ b j) →
+      Tendsto a atTop atTop →
+      (∀ j, ((G.U (a j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (G.U (b j) T 0 0 0).im) ∨
+        ((G.U (b j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (G.U (a j) T 0 0 0).im)) →
+      (∀ j, ∀ k ∈ Icc (a j) (b j), ¬ FHTN64GapFlip.IsScalar (G.U k T 0)) →
+      (∃ S : ℕ → Set ℝ, (∀ J, IsOpen (S J)) ∧ Dense (⋂ J, S J) ∧
+        ∀ l ∈ ⋂ J, S J, 0 < l → ∀ ρ : FHTNTorusLattice.Mode → Mat,
+          ¬ FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+            (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ) ∧
+      ∀ I : FHTN66PolynomialDecay.NormalizedInvariant M T, I.inv.flow ≠ G) := by
+  refine ⟨fun I => ?_, fun G F a b hab ha hsign hopen => ⟨?_, fun I hI => ?_⟩⟩
+  · obtain ⟨F⟩ := FHTLReference.reference_exists M hM T τ hT hτ hp
+    exact ⟨F, fun l => FHTN66PolynomialDecay.normalized_periodic_state hM I τ hτ F θ l⟩
+  · exact nonintegrable_comeager hM G τ hτ F θ a b hab ha hsign hopen
+  · subst hI
+    exact integrable_no_gap_sequence hM hT hp I a b hab ha hsign hopen
+
+end FHTN67Dichotomy
+#print axioms FHTN67Dichotomy.vacuum_eq_refE
+#print axioms FHTN67Dichotomy.proj_continuous
+#print axioms FHTN67Dichotomy.first_order_initial
+#print axioms FHTN67Dichotomy.adiabatic_first_tendsto
+#print axioms FHTN67Dichotomy.reference_tendsto_refE
+#print axioms FHTN67Dichotomy.windows_transfer
+#print axioms FHTN67Dichotomy.physical_windows
+#print axioms FHTN67Dichotomy.nonintegrable_comeager
+#print axioms FHTN67Dichotomy.integrable_no_gap_sequence
+#print axioms FHTN67Dichotomy.dichotomy
+
+/- N68. Lemniscate corollary with the Frobenius (indicial) analysis at the poles (Module 5
+   of the integrability programme). The lemniscatic scale factor a'' = -K a - 2 lam a^3 has
+   complex poles with Laurent leading term alpha/(t - t0), alpha^2 = -1/lam. Near such a
+   pole the Dirac mass is m*alpha/(t - t0), and the indicial equation of
+   i psi' = (M sigma_1 + k sigma_3) psi is det(i rho - m alpha sigma_1) = 0, whose roots are
+   rho = ± m/sqrt(lam). Picard condition at the pole (all indicial roots integers) holds
+   exactly when m = n sqrt(lam), i.e. at the quantized levels (1/(level+1)^2) m^2 = lam.
+   Proven: residue equation, indicial determinant and roots, Picard ⇔ m = n sqrt(lam) ⇔
+   quantized level, and quantized level ⇒ periodic Hadamard states of all orders for every
+   torus side length (via the Lamé certificates). The converse "all lengths ⇒ Picard
+   condition" is the Gesztesy–Weikard theorem; it enters only as the explicitly named
+   hypothesis `hbridge` of the final classification theorem. -/
+namespace FHTN68LemniscatePicard
+open Set Filter
+open scoped Matrix.Norms.L2Operator
+
+/-- Leading Laurent balance at a pole of the lemniscatic scale factor:
+    a ~ alpha/tau gives a'' ~ 2 alpha/tau^3 and a^3 ~ alpha^3/tau^3. -/
+theorem pole_residue (lam : ℝ) (hlam : 0 < lam) (α : ℂ) (hα : α ≠ 0) :
+    2 * α = -2 * (lam : ℂ) * α ^ 3 ↔ α ^ 2 = -1 / (lam : ℂ) := by
+  have hl : (lam : ℂ) ≠ 0 := by exact_mod_cast hlam.ne'
+  constructor
+  · intro h
+    have h2 : α * (1 + (lam : ℂ) * α ^ 2) = 0 := by linear_combination h / 2
+    rcases mul_eq_zero.1 h2 with h0 | h0
+    · exact absurd h0 hα
+    · rw [eq_div_iff hl]
+      linear_combination h0
+  · intro h
+    have h1 : α ^ 2 * (lam : ℂ) = -1 := (eq_div_iff hl).1 h
+    linear_combination (2 * α) * h1
+
+/-- Indicial matrix `i rho - mu sigma_1` of the Dirac equation at a simple pole of the mass
+    with residue `mu`. -/
+def indicial (μ ρ : ℂ) : Matrix (Fin 2) (Fin 2) ℂ := !![Complex.I * ρ, -μ; -μ, Complex.I * ρ]
+
+theorem indicial_det (μ ρ : ℂ) : (indicial μ ρ).det = -(ρ ^ 2 + μ ^ 2) := by
+  unfold indicial
+  rw [Matrix.det_fin_two_of]
+  have h : Complex.I ^ 2 = -1 := Complex.I_sq
+  linear_combination ρ ^ 2 * h
+
+/-- A Frobenius exponent `rho` admits a nonzero leading vector exactly when the indicial
+    determinant vanishes. -/
+theorem indicial_kernel (μ ρ : ℂ) :
+    (∃ v ≠ 0, (indicial μ ρ).mulVec v = 0) ↔ -(ρ ^ 2 + μ ^ 2) = 0 := by
+  rw [Matrix.exists_mulVec_eq_zero_iff, indicial_det]
+
+/-- Indicial equation at a lemniscatic pole: residue `m * alpha` with `alpha^2 = -1/lam`. -/
+theorem indicial_lemniscate (lam m : ℝ) (α ρ : ℂ) (hα : α ^ 2 = -1 / (lam : ℂ)) :
+    (indicial ((m : ℂ) * α) ρ).det = 0 ↔ ρ ^ 2 = (m : ℂ) ^ 2 / (lam : ℂ) := by
+  have hμ : ((m : ℂ) * α) ^ 2 = -(m : ℂ) ^ 2 / (lam : ℂ) := by
+    rw [mul_pow, hα]
+    ring
+  rw [indicial_det]
+  constructor
+  · intro h
+    linear_combination (-1 : ℂ) * h - hμ
+  · intro h
+    linear_combination (-1 : ℂ) * h - hμ
+
+/-- The two indicial roots are `± m / sqrt lam`. -/
+theorem indicial_roots (lam m : ℝ) (hlam : 0 < lam) (ρ : ℂ) :
+    ρ ^ 2 = (m : ℂ) ^ 2 / (lam : ℂ) ↔
+      ρ = ((m / Real.sqrt lam : ℝ) : ℂ) ∨ ρ = -((m / Real.sqrt lam : ℝ) : ℂ) := by
+  have hR : (m / Real.sqrt lam) ^ 2 = m ^ 2 / lam := by
+    rw [div_pow, Real.sq_sqrt hlam.le]
+  have hs : ((m / Real.sqrt lam : ℝ) : ℂ) ^ 2 = (m : ℂ) ^ 2 / (lam : ℂ) := by
+    rw [(Complex.ofReal_pow (m / Real.sqrt lam) 2).symm, hR, Complex.ofReal_div,
+      Complex.ofReal_pow]
+  rw [← hs, sq_eq_sq_iff_eq_or_eq_neg]
+
+/-- Picard condition at the pole: every indicial root is an integer (no branching). -/
+def PicardIndicial (m lam : ℝ) : Prop :=
+  ∀ ρ : ℂ, ρ ^ 2 = (m : ℂ) ^ 2 / (lam : ℂ) → ∃ n : ℤ, ρ = n
+
+/-- Frobenius theorem for the lemniscate: the Picard condition at the pole holds exactly
+    when `m = n sqrt lam`. -/
+theorem picard_iff (lam m : ℝ) (hlam : 0 < lam) (hm : 0 ≤ m) :
+    PicardIndicial m lam ↔ ∃ n : ℕ, m = n * Real.sqrt lam := by
+  have hs : 0 < Real.sqrt lam := Real.sqrt_pos.2 hlam
+  constructor
+  · intro h
+    obtain ⟨n, hn⟩ := h ((m / Real.sqrt lam : ℝ) : ℂ) ((indicial_roots lam m hlam _).2 (Or.inl rfl))
+    have hr : m / Real.sqrt lam = (n : ℝ) := by
+      have h2 : ((m / Real.sqrt lam : ℝ) : ℂ) = ((n : ℝ) : ℂ) := by
+        rw [hn, Complex.ofReal_intCast]
+      exact Complex.ofReal_injective h2
+    have hq : 0 ≤ m / Real.sqrt lam := div_nonneg hm hs.le
+    have hn0 : (0 : ℤ) ≤ n := by
+      have h0 : (0 : ℝ) ≤ (n : ℝ) := by rw [← hr]; exact hq
+      exact_mod_cast h0
+    refine ⟨n.toNat, ?_⟩
+    have hc : ((n.toNat : ℕ) : ℝ) = (n : ℝ) := by
+      rw [← Int.cast_natCast, Int.toNat_of_nonneg hn0]
+    rw [hc, ← hr, div_mul_cancel₀ m (ne_of_gt hs)]
+  · rintro ⟨n, hmn⟩ ρ hρ
+    have hq : m / Real.sqrt lam = (n : ℝ) := by
+      rw [hmn, mul_div_assoc, div_self (ne_of_gt hs), mul_one]
+    rcases (indicial_roots lam m hlam ρ).1 hρ with h | h
+    · exact ⟨n, by rw [h, hq]; simp⟩
+    · exact ⟨-(n : ℤ), by rw [h, hq]; simp⟩
+
+/-- Square-root form of the quantization condition. -/
+theorem quantization_iff (lam m ν : ℝ) (hlam : 0 < lam) (hm : 0 ≤ m) (hν : 0 < ν) :
+    (1 / ν ^ 2) * m ^ 2 = lam ↔ m = ν * Real.sqrt lam := by
+  have hν2 : ν ^ 2 ≠ 0 := by positivity
+  have hc : ν ^ 2 * (1 / ν ^ 2) = 1 := mul_one_div_cancel hν2
+  constructor
+  · intro h
+    have h2 : m ^ 2 = (ν * Real.sqrt lam) ^ 2 := by
+      rw [mul_pow, Real.sq_sqrt hlam.le, ← h]
+      linear_combination (-(m ^ 2)) * hc
+    have hb : 0 ≤ ν * Real.sqrt lam := mul_nonneg hν.le (Real.sqrt_nonneg lam)
+    exact (sq_eq_sq₀ hm hb).1 h2
+  · intro h
+    rw [h, mul_pow, Real.sq_sqrt hlam.le, ← mul_assoc, one_div_mul_cancel hν2, one_mul]
+
+/-- Picard condition at the pole ⇔ quantized Lamé level, for positive mass. -/
+theorem picard_iff_level (lam m : ℝ) (hlam : 0 < lam) (hm : 0 < m) :
+    PicardIndicial m lam ↔ ∃ level : ℕ, (1 / ((level : ℝ) + 1) ^ 2) * m ^ 2 = lam := by
+  rw [picard_iff lam m hlam hm.le]
+  constructor
+  · rintro ⟨n, hn⟩
+    have hn0 : n ≠ 0 := by
+      intro h0
+      rw [h0, Nat.cast_zero, zero_mul] at hn
+      exact (ne_of_gt hm) hn
+    obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn0
+    refine ⟨j, (quantization_iff lam m ((j : ℝ) + 1) hlam hm.le (by positivity)).2 ?_⟩
+    rw [hn]
+    norm_num
+  · rintro ⟨level, h⟩
+    refine ⟨level + 1, ?_⟩
+    have h' := (quantization_iff lam m ((level : ℝ) + 1) hlam hm.le (by positivity)).1 h
+    push_cast
+    exact h'
+
+/-- Pole analysis as one statement: for a residue solving the Laurent balance, the
+    indicial roots are integers exactly when `m = n sqrt lam`. -/
+theorem lemniscate_pole_picard (lam m : ℝ) (hlam : 0 < lam) (hm : 0 ≤ m) (α : ℂ)
+    (hα0 : α ≠ 0) (hres : 2 * α = -2 * (lam : ℂ) * α ^ 3) :
+    (∀ ρ : ℂ, (indicial ((m : ℂ) * α) ρ).det = 0 → ∃ n : ℤ, ρ = n) ↔
+      ∃ n : ℕ, m = n * Real.sqrt lam := by
+  have hα := (pole_residue lam hlam α hα0).1 hres
+  rw [← picard_iff lam m hlam hm]
+  constructor
+  · intro h ρ hρ
+    exact h ρ ((indicial_lemniscate lam m α ρ hα).2 hρ)
+  · intro h ρ hρ
+    exact h ρ ((indicial_lemniscate lam m α ρ hα).1 hρ)
+
+/-- Admissibility of all torus side lengths for the mass `M`: one monodromy certificate and
+    one Hadamard reference such that every torus carries a periodic first-order Hadamard
+    state, for every spin shift and side length. -/
+def AllLengths (M : ℝ → ℝ) (T τ : ℝ) : Prop :=
+  ∃ (G : FHTKClosure.FlowCertificate M T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0),
+    ∀ (θ : FHTNTorusLattice.Shift) (l : ℝ), ∃ ρ : FHTNTorusLattice.Mode → FHTMResonance.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+        (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ
+
+/-- Quantized lemniscate ⇒ all side lengths admissible (unconditional, via Lamé). -/
+theorem quantized_all_lengths {C K lam : ℝ} (b : LemScalar.RadiationCycle C K lam)
+    (m τ : ℝ) (hτ : 0 < τ) (level : ℕ) (hq : (1 / ((level : ℝ) + 1) ^ 2) * m ^ 2 = lam) :
+    AllLengths (fun t => m * b.a t) (2 * b.L) τ := by
+  obtain ⟨hm, hw, he⟩ := FHTN40Sphere.cycle_quantized_equations b m level hq
+  obtain ⟨A, F, _, hdec⟩ := FHTLCompletion.quantized_expansion_certificate (m ^ 2 * C) K level
+    (fun t => m * b.a t) (fun t => m * b.v t) (2 * b.L) τ (by linarith [b.L_pos]) hτ
+    (FHTN39Bridge.mass_smooth b m) (FHTN39Bridge.mass_periodic b m) hm hw he
+  obtain ⟨K1, C1, _, _, h1⟩ := hdec 1
+  have hd : ∀ k > K1, ‖FHTN65PolynomialInvariant.projector (FHTN65PolynomialInvariant.ofAlgebraic A) k -
+      FHTLReference.reference F k‖ ≤ C1 * k⁻¹ := by
+    intro k hk
+    have h := h1 k hk
+    rw [pow_one] at h
+    exact h
+  exact ⟨A.flow, F, fun θ l => ⟨_, FHTN65PolynomialInvariant.polynomial_periodic_state
+    (FHTN65PolynomialInvariant.ofAlgebraic A) (FHTLReference.reference F) K1 C1 hd θ l⟩⟩
+
+/-- Picard condition at the pole ⇒ all side lengths admissible (unconditional). -/
+theorem picard_all_lengths {C K lam : ℝ} (b : LemScalar.RadiationCycle C K lam)
+    (m τ : ℝ) (hm : 0 < m) (hτ : 0 < τ) (hP : PicardIndicial m lam) :
+    AllLengths (fun t => m * b.a t) (2 * b.L) τ := by
+  obtain ⟨level, hq⟩ := (picard_iff_level lam m b.lam_pos hm).1 hP
+  exact quantized_all_lengths b m τ hτ level hq
+
+/-- Classification of the lemniscatic universe. All torus side lengths are admissible
+    exactly when `m = n sqrt lam` with `n ≥ 1`. The direction "⇐" is proven; the direction
+    "⇒" uses exactly one literature input, the Gesztesy–Weikard theorem in the form
+    `hbridge` (all lengths admissible ⇒ Picard condition at the pole). -/
+theorem lemniscate_classification {C K lam : ℝ} (b : LemScalar.RadiationCycle C K lam)
+    (m τ : ℝ) (hm : 0 < m) (hτ : 0 < τ)
+    (hbridge : AllLengths (fun t => m * b.a t) (2 * b.L) τ → PicardIndicial m lam) :
+    AllLengths (fun t => m * b.a t) (2 * b.L) τ ↔ ∃ n : ℕ, 0 < n ∧ m = n * Real.sqrt lam := by
+  constructor
+  · intro h
+    obtain ⟨n, hn⟩ := (picard_iff lam m b.lam_pos hm.le).1 (hbridge h)
+    refine ⟨n, Nat.pos_of_ne_zero (fun h0 => ?_), hn⟩
+    rw [h0, Nat.cast_zero, zero_mul] at hn
+    exact (ne_of_gt hm) hn
+  · rintro ⟨n, _, hn⟩
+    exact picard_all_lengths b m τ hm hτ ((picard_iff lam m b.lam_pos hm.le).2 ⟨n, hn⟩)
+
+end FHTN68LemniscatePicard
+#print axioms FHTN68LemniscatePicard.pole_residue
+#print axioms FHTN68LemniscatePicard.indicial_det
+#print axioms FHTN68LemniscatePicard.indicial_kernel
+#print axioms FHTN68LemniscatePicard.indicial_lemniscate
+#print axioms FHTN68LemniscatePicard.indicial_roots
+#print axioms FHTN68LemniscatePicard.picard_iff
+#print axioms FHTN68LemniscatePicard.quantization_iff
+#print axioms FHTN68LemniscatePicard.picard_iff_level
+#print axioms FHTN68LemniscatePicard.lemniscate_pole_picard
+#print axioms FHTN68LemniscatePicard.quantized_all_lengths
+#print axioms FHTN68LemniscatePicard.picard_all_lengths
+#print axioms FHTN68LemniscatePicard.lemniscate_classification
+
+/- N69. Self-consistent periodic spacetimes with finitely many modes.
+   (1) `turning_orbit`: for every potential `V(a) = (a - a₁)(a₂ - a) W(a)` with `a₁ < a₂` and
+       `W > 0` on `[a₁, a₂]` (W differentiable, otherwise arbitrary) there is a genuine
+       periodic solution of `a'² = V(a)`, `a'' = V'(a)/2` oscillating between the turning
+       points `a₁` and `a₂`. Construction: `a = c + r sin θ` with the global phase clock of
+       `LemScalar.clock_global_inverse`; nothing about existence or periodicity is assumed.
+   (2) `selfconsistent_cycle`: for every energy function `E` with Hellmann–Feynman derivative
+       `E' = m S` whose effective potential `κE - K a² - lam a⁴` has two simple turning
+       points, the semiclassical system (acceleration equation with source `S`, Ward identity
+       `d/dt E(a) = m a' S`, Friedmann constraint) has a periodic solution with
+       `a₁ ≤ a ≤ a₂`. If `a₁ > 0` the cycle never reaches `a = 0`.
+   (3) `mode_hellmann_feynman`, `finite_mode_cycle`: finitely many adiabatic Dirac modes,
+       `E(a) = E₀ + Σ nᵢ √(kᵢ² + m² a²)`, `S(a) = Σ nᵢ m a / √(kᵢ² + m² a²)`.
+   (4) `lambda_pos_cycle`, `zero_mode_selfconsistent`: explicit nonsingular cycle with
+       positive cosmological constant `Λ = 3B > 0`: for all `0 < a₁ < a₂ < a₃`, `B > 0` the
+       quartic `R + A a - K a² + B a⁴` with `K > 0` (closed), `A > 0` (dust) and `R < 0`
+       (negative Casimir radiation) has a periodic orbit in `[a₁, a₂]`. Zero-momentum modes
+       (`E = E_c + N m a`, exact, no adiabatic approximation) realise it self-consistently
+       when `κ E_c = R` and `κ N m = A`. -/
+namespace FHTN69SelfConsistent
+
+/-- Periodic orbit between two simple turning points of `V = (a - a₁)(a₂ - a) W`. -/
+theorem turning_orbit {a₁ a₂ : ℝ} (h12 : a₁ < a₂) (W W' : ℝ → ℝ)
+    (hW : ∀ x, HasDerivAt W (W' x) x) (hpos : ∀ x ∈ Set.Icc a₁ a₂, 0 < W x) :
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, HasDerivAt a (v t) t) ∧
+      (∀ t, HasDerivAt v ((((a₂ - a t) - (a t - a₁)) * W (a t) +
+        (a t - a₁) * (a₂ - a t) * W' (a t)) / 2) t) ∧
+      (∀ t, v t ^ 2 = (a t - a₁) * (a₂ - a t) * W (a t)) ∧
+      (∀ t, a (t + L) = a t) ∧ (∀ t, a t ∈ Set.Icc a₁ a₂) ∧
+      (∃ t₁ t₂, a t₁ = a₁ ∧ a t₂ = a₂) := by
+  obtain ⟨c, hc⟩ : ∃ c : ℝ, c = (a₁ + a₂) / 2 := ⟨_, rfl⟩
+  obtain ⟨r, hr⟩ : ∃ r : ℝ, r = (a₂ - a₁) / 2 := ⟨_, rfl⟩
+  have hr0 : 0 < r := by rw [hr]; linarith
+  have ha1 : a₁ = c - r := by linarith
+  have ha2 : a₂ = c + r := by linarith
+  have hWc : Continuous W := continuous_iff_continuousAt.2 fun x => (hW x).continuousAt
+  have hrange : ∀ φ : ℝ, c + r * Real.sin φ ∈ Set.Icc a₁ a₂ := by
+    intro φ
+    have h1 := mul_le_mul_of_nonneg_left (Real.neg_one_le_sin φ) hr0.le
+    have h2 := mul_le_mul_of_nonneg_left (Real.sin_le_one φ) hr0.le
+    constructor <;> linarith
+  obtain ⟨b, hb⟩ : ∃ b : ℝ → ℝ, ∀ φ, b φ = Real.sqrt (W (c + r * Real.sin φ)) :=
+    ⟨_, fun _ => rfl⟩
+  have hbpos : ∀ φ, 0 < b φ := fun φ => by
+    rw [hb]
+    exact Real.sqrt_pos.2 (hpos _ (hrange φ))
+  have hb2 : ∀ φ, b φ ^ 2 = W (c + r * Real.sin φ) := fun φ => by
+    rw [hb]
+    exact Real.sq_sqrt (hpos _ (hrange φ)).le
+  have hbc : Continuous b := by
+    rw [funext hb]
+    exact Real.continuous_sqrt.comp
+      (hWc.comp (continuous_const.add (continuous_const.mul Real.continuous_sin)))
+  obtain ⟨xM, hxM, hmax⟩ :=
+    isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.2 h12.le) hWc.continuousOn
+  have hB : 0 < Real.sqrt (W xM) := Real.sqrt_pos.2 (hpos xM hxM)
+  have hbB : ∀ φ, b φ ≤ Real.sqrt (W xM) := fun φ => by
+    rw [hb]
+    exact Real.sqrt_le_sqrt (isMaxOn_iff.mp hmax _ (hrange φ))
+  have hmin : ∀ φ, (Real.sqrt (W xM))⁻¹ ≤ (b φ)⁻¹ := fun φ =>
+    (inv_le_inv₀ hB (hbpos φ)).2 (hbB φ)
+  have hic : Continuous fun φ => (b φ)⁻¹ := hbc.inv₀ fun φ => (hbpos φ).ne'
+  obtain ⟨F, hF⟩ : ∃ F : ℝ → ℝ, ∀ x, F x = ∫ s in (0 : ℝ)..x, (b s)⁻¹ := ⟨_, fun _ => rfl⟩
+  have hFd : ∀ x, HasDerivAt F ((b x)⁻¹) x := by
+    intro x
+    rw [funext hF]
+    exact (intervalIntegral.integral_hasStrictDerivAt_right
+      (hic.intervalIntegrable (μ := MeasureTheory.volume) 0 x)
+      (hic.stronglyMeasurableAtFilter _ _) hic.continuousAt).hasDerivAt
+  have hF0 : F 0 = 0 := by
+    rw [hF]
+    simp
+  obtain ⟨θ, hright, hleft, -, hθ'⟩ :=
+    LemScalar.clock_global_inverse F (fun x => (b x)⁻¹) (Real.sqrt (W xM))⁻¹
+      (inv_pos.mpr hB) hFd hmin hF0
+  have hθ : ∀ t, HasDerivAt θ (b (θ t)) t := fun t => by simpa using hθ' t
+  have hbp : ∀ x, b (x + 2 * Real.pi) = b x := fun x => by
+    rw [hb, hb, Real.sin_add_two_pi]
+  have hFmono : StrictMono F := strictMono_of_deriv_pos fun x => by
+    rw [(hFd x).deriv]
+    exact inv_pos.mpr (hbpos x)
+  obtain ⟨L, hLdef⟩ : ∃ L : ℝ, L = F (2 * Real.pi) := ⟨_, rfl⟩
+  have hL : 0 < L := by
+    have h := hFmono Real.two_pi_pos
+    rw [hF0] at h
+    rw [hLdef]
+    exact h
+  have hperiod : ∀ x, F (x + 2 * Real.pi) = F x + L := by
+    intro x
+    have hd : ∀ t, HasDerivAt (fun y => F (y + 2 * Real.pi) - F y) 0 t := fun t => by
+      apply (((hFd (t + 2 * Real.pi)).comp t ((hasDerivAt_id t).add_const (2 * Real.pi))).sub
+        (hFd t)).congr_deriv
+      simp [hbp]
+    have hh := is_const_of_deriv_eq_zero (fun t => (hd t).differentiableAt)
+      (fun t => (hd t).deriv) x 0
+    change F (x + 2 * Real.pi) - F x = F (0 + 2 * Real.pi) - F 0 at hh
+    rw [zero_add, hF0, sub_zero] at hh
+    linarith
+  have hθp : ∀ t, θ (t + L) = θ t + 2 * Real.pi := fun t => by
+    apply hFmono.injective
+    rw [hright, hperiod, hright]
+  obtain ⟨a, ha⟩ : ∃ a : ℝ → ℝ, ∀ t, a t = c + r * Real.sin (θ t) := ⟨_, fun _ => rfl⟩
+  obtain ⟨v, hv⟩ : ∃ v : ℝ → ℝ, ∀ t, v t = r * Real.cos (θ t) * b (θ t) := ⟨_, fun _ => rfl⟩
+  have hda : ∀ t, HasDerivAt a (v t) t := fun t => by
+    rw [funext ha, hv]
+    exact (((hθ t).sin.const_mul r).const_add c).congr_deriv (by ring)
+  have hbd : ∀ t, HasDerivAt (fun s => b (θ s)) (W' (a t) * r * Real.cos (θ t) / 2) t := by
+    intro t
+    have hin : HasDerivAt (fun s => W (c + r * Real.sin (θ s)))
+        (W' (c + r * Real.sin (θ t)) * (r * (Real.cos (θ t) * b (θ t)))) t :=
+      (hW (c + r * Real.sin (θ t))).comp t (((hθ t).sin.const_mul r).const_add c)
+    have hsq := hin.sqrt (hpos _ (hrange (θ t))).ne'
+    have hfun : (fun s => b (θ s)) = fun s => Real.sqrt (W (c + r * Real.sin (θ s))) :=
+      funext fun s => hb (θ s)
+    rw [hfun]
+    apply hsq.congr_deriv
+    rw [← hb (θ t), ha t, div_eq_div_iff (mul_pos two_pos (hbpos (θ t))).ne' two_ne_zero]
+    ring
+  have hdv : ∀ t, HasDerivAt v ((((a₂ - a t) - (a t - a₁)) * W (a t) +
+      (a t - a₁) * (a₂ - a t) * W' (a t)) / 2) t := by
+    intro t
+    have hcos : HasDerivAt (fun s => r * Real.cos (θ s)) (r * (-Real.sin (θ t) * b (θ t))) t :=
+      (hθ t).cos.const_mul r
+    have hprod := hcos.mul (hbd t)
+    rw [funext hv]
+    apply hprod.congr_deriv
+    have h2 := hb2 (θ t)
+    have hs := Real.sin_sq_add_cos_sq (θ t)
+    rw [ha t, ha1, ha2]
+    linear_combination (-r * Real.sin (θ t)) * h2 +
+      (r ^ 2 * W' (c + r * Real.sin (θ t)) / 2) * hs
+  have hfr : ∀ t, v t ^ 2 = (a t - a₁) * (a₂ - a t) * W (a t) := by
+    intro t
+    have h2 := hb2 (θ t)
+    have hs := Real.sin_sq_add_cos_sq (θ t)
+    rw [hv t, ha t, ha1, ha2]
+    linear_combination (r ^ 2 * Real.cos (θ t) ^ 2) * h2 +
+      (r ^ 2 * W (c + r * Real.sin (θ t))) * hs
+  refine ⟨a, v, L, hL, hda, hdv, hfr, fun t => ?_, fun t => ?_,
+    ⟨F (-(Real.pi / 2)), F (Real.pi / 2), ?_, ?_⟩⟩
+  · rw [ha, ha, hθp, Real.sin_add_two_pi]
+  · rw [ha]
+    exact hrange _
+  · rw [ha, hleft, Real.sin_neg, Real.sin_pi_div_two]
+    linarith
+  · rw [ha, hleft, Real.sin_pi_div_two]
+    linarith
+
+/-- Self-consistent periodic semiclassical cosmology for any energy function with
+    Hellmann–Feynman derivative whose effective potential has two simple turning points. -/
+theorem selfconsistent_cycle {a₁ a₂ κ K lam m : ℝ} (h12 : a₁ < a₂) (W W' E S : ℝ → ℝ)
+    (hW : ∀ x, HasDerivAt W (W' x) x) (hpos : ∀ x ∈ Set.Icc a₁ a₂, 0 < W x)
+    (hE : ∀ x, HasDerivAt E (m * S x) x)
+    (hfac : ∀ x, κ * E x - K * x ^ 2 - lam * x ^ 4 = (x - a₁) * (a₂ - x) * W x) :
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, HasDerivAt a (v t) t) ∧
+      (∀ t, HasDerivAt v (-K * a t - 2 * lam * a t ^ 3 + κ * m / 2 * S (a t)) t) ∧
+      (∀ t, HasDerivAt (fun s => E (a s)) (m * v t * S (a t)) t) ∧
+      (∀ t, v t ^ 2 + K * a t ^ 2 + lam * a t ^ 4 = κ * E (a t)) ∧
+      (∀ t, a (t + L) = a t) ∧ (∀ t, a t ∈ Set.Icc a₁ a₂) ∧
+      (∃ t₁ t₂, a t₁ = a₁ ∧ a t₂ = a₂) := by
+  have hid : ∀ x, κ * (m * S x) - K * (2 * x) - lam * (4 * x ^ 3) =
+      ((a₂ - x) - (x - a₁)) * W x + (x - a₁) * (a₂ - x) * W' x := by
+    intro x
+    have hL : HasDerivAt (fun y => κ * E y - K * y ^ 2 - lam * y ^ 4)
+        (κ * (m * S x) - K * (2 * x) - lam * (4 * x ^ 3)) x :=
+      ((((hE x).const_mul κ).sub ((hasDerivAt_pow 2 x).const_mul K)).sub
+        ((hasDerivAt_pow 4 x).const_mul lam)).congr_deriv (by ring)
+    have hR : HasDerivAt (fun y => (y - a₁) * (a₂ - y) * W y)
+        (((a₂ - x) - (x - a₁)) * W x + (x - a₁) * (a₂ - x) * W' x) x :=
+      ((((hasDerivAt_id' x).sub_const a₁).mul ((hasDerivAt_id' x).const_sub a₂)).mul
+        (hW x)).congr_deriv (by ring)
+    have hR' : HasDerivAt (fun y => κ * E y - K * y ^ 2 - lam * y ^ 4)
+        (((a₂ - x) - (x - a₁)) * W x + (x - a₁) * (a₂ - x) * W' x) x := by
+      rw [funext hfac]
+      exact hR
+    exact hL.unique hR'
+  obtain ⟨a, v, L, hL, hda, hdv, hfr, hper, hran, hturn⟩ := turning_orbit h12 W W' hW hpos
+  refine ⟨a, v, L, hL, hda, fun t => ?_, fun t => ?_, fun t => ?_, hper, hran, hturn⟩
+  · exact (hdv t).congr_deriv (by linear_combination (-(1 : ℝ) / 2) * hid (a t))
+  · exact ((hE (a t)).comp t (hda t)).congr_deriv (by ring)
+  · linear_combination hfr t - hfac (a t)
+
+/-- Hellmann–Feynman for finitely many adiabatic Dirac modes: the comoving energy
+    `E₀ + Σ nᵢ √(kᵢ² + m² a²)` has derivative `m S` with `S = Σ nᵢ m a / √(kᵢ² + m² a²)`. -/
+theorem mode_hellmann_feynman {ι : Type*} (s : Finset ι) (k n : ι → ℝ)
+    (hk : ∀ i ∈ s, 0 < k i) (m E₀ x : ℝ) :
+    HasDerivAt (fun y => E₀ + ∑ i ∈ s, n i * Real.sqrt (k i ^ 2 + m ^ 2 * y ^ 2))
+      (m * ∑ i ∈ s, n i * (m * x / Real.sqrt (k i ^ 2 + m ^ 2 * x ^ 2))) x := by
+  have hsum : HasDerivAt (fun y => ∑ i ∈ s, n i * Real.sqrt (k i ^ 2 + m ^ 2 * y ^ 2))
+      (∑ i ∈ s, n i * (m ^ 2 * (2 * x) / (2 * Real.sqrt (k i ^ 2 + m ^ 2 * x ^ 2)))) x := by
+    apply HasDerivAt.sum
+    intro i hi
+    have hp : 0 < k i ^ 2 + m ^ 2 * x ^ 2 :=
+      add_pos_of_pos_of_nonneg (pow_pos (hk i hi) 2) (by positivity)
+    have hin : HasDerivAt (fun y => k i ^ 2 + m ^ 2 * y ^ 2) (m ^ 2 * (2 * x)) x :=
+      (((hasDerivAt_pow 2 x).const_mul (m ^ 2)).const_add (k i ^ 2)).congr_deriv (by ring)
+    exact (hin.sqrt hp.ne').const_mul (n i)
+  apply (hsum.const_add E₀).congr_deriv
+  rw [Finset.mul_sum]
+  exact Finset.sum_congr rfl fun i _ => by ring
+
+/-- Finitely many adiabatic modes: a self-consistent periodic spacetime exists whenever the
+    effective potential has two simple turning points. -/
+theorem finite_mode_cycle {ι : Type*} (s : Finset ι) (k n : ι → ℝ) (hk : ∀ i ∈ s, 0 < k i)
+    {a₁ a₂ κ K lam m E₀ : ℝ} (h12 : a₁ < a₂) (W W' : ℝ → ℝ)
+    (hW : ∀ x, HasDerivAt W (W' x) x) (hpos : ∀ x ∈ Set.Icc a₁ a₂, 0 < W x)
+    (hfac : ∀ x, κ * (E₀ + ∑ i ∈ s, n i * Real.sqrt (k i ^ 2 + m ^ 2 * x ^ 2)) - K * x ^ 2 -
+      lam * x ^ 4 = (x - a₁) * (a₂ - x) * W x) :
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, HasDerivAt a (v t) t) ∧
+      (∀ t, HasDerivAt v (-K * a t - 2 * lam * a t ^ 3 + κ * m / 2 *
+        ∑ i ∈ s, n i * (m * a t / Real.sqrt (k i ^ 2 + m ^ 2 * a t ^ 2))) t) ∧
+      (∀ t, v t ^ 2 + K * a t ^ 2 + lam * a t ^ 4 =
+        κ * (E₀ + ∑ i ∈ s, n i * Real.sqrt (k i ^ 2 + m ^ 2 * a t ^ 2))) ∧
+      (∀ t, a (t + L) = a t) ∧ (∀ t, a t ∈ Set.Icc a₁ a₂) := by
+  obtain ⟨a, v, L, hL, hda, hdv, -, hfr, hper, hran, -⟩ := selfconsistent_cycle h12 W W'
+    (fun y => E₀ + ∑ i ∈ s, n i * Real.sqrt (k i ^ 2 + m ^ 2 * y ^ 2))
+    (fun x => ∑ i ∈ s, n i * (m * x / Real.sqrt (k i ^ 2 + m ^ 2 * x ^ 2))) hW hpos
+    (fun x => mode_hellmann_feynman s k n hk m E₀ x) hfac
+  exact ⟨a, v, L, hL, hda, hdv, hfr, hper, hran⟩
+
+/-- Explicit nonsingular cycle with positive cosmological constant: closed (`K > 0`), dust
+    (`A > 0`), negative radiation (`R < 0`), `Λ = 3B > 0`, oscillating in `[a₁, a₂]`. -/
+theorem lambda_pos_cycle {a₁ a₂ a₃ B K A R : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂) (h23 : a₂ < a₃)
+    (hB : 0 < B) (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) :
+    0 < K ∧ 0 < A ∧ R < 0 ∧
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, HasDerivAt a (v t) t) ∧
+      (∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t) ∧
+      (∀ t, v t ^ 2 = R + A * a t - K * a t ^ 2 + B * a t ^ 4) ∧
+      (∀ t, a (t + L) = a t) ∧ (∀ t, a t ∈ Set.Icc a₁ a₂) ∧
+      (∃ t₁ t₂, a t₁ = a₁ ∧ a t₂ = a₂) := by
+  have p2 : 0 < a₂ := by linarith
+  have p3 : 0 < a₃ := by linarith
+  have hs : 0 < a₁ + a₂ + a₃ := by linarith
+  have hWd : ∀ x, HasDerivAt (fun y => B * ((a₃ - y) * (y + (a₁ + a₂ + a₃))))
+      (B * (-(x + (a₁ + a₂ + a₃)) + (a₃ - x))) x := fun x =>
+    ((((hasDerivAt_id' x).const_sub a₃).mul ((hasDerivAt_id' x).add_const (a₁ + a₂ + a₃))).const_mul
+      B).congr_deriv (by ring)
+  have hWp : ∀ x ∈ Set.Icc a₁ a₂, 0 < B * ((a₃ - x) * (x + (a₁ + a₂ + a₃))) := fun x hx =>
+    mul_pos hB (mul_pos (by linarith [hx.2]) (by linarith [hx.1]))
+  obtain ⟨a, v, L, hL, hda, hdv, hfr, hper, hran, hturn⟩ :=
+    turning_orbit h12 (fun y => B * ((a₃ - y) * (y + (a₁ + a₂ + a₃))))
+      (fun x => B * (-(x + (a₁ + a₂ + a₃)) + (a₃ - x))) hWd hWp
+  subst hK hA hR
+  refine ⟨?_, ?_, ?_, a, v, L, hL, hda, fun t => ?_, fun t => ?_, hper, hran, hturn⟩
+  · have q1 := pow_pos h0 2
+    have q2 := pow_pos p2 2
+    have q3 := pow_pos p3 2
+    have q4 := mul_pos h0 p2
+    have q5 := mul_pos h0 p3
+    have q6 := mul_pos p2 p3
+    have hpos2 : 0 < a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2 := by linarith
+    exact mul_pos hB hpos2
+  · exact mul_pos hB (mul_pos (mul_pos (by linarith) (by linarith)) (by linarith))
+  · exact neg_lt_zero.mpr (mul_pos hB (mul_pos (mul_pos (mul_pos h0 p2) p3) hs))
+  · have h : HasDerivAt v ((((a₂ - a t) - (a t - a₁)) *
+        (B * ((a₃ - a t) * (a t + (a₁ + a₂ + a₃)))) + (a t - a₁) * (a₂ - a t) *
+        (B * (-(a t + (a₁ + a₂ + a₃)) + (a₃ - a t)))) / 2) t := hdv t
+    exact h.congr_deriv (by ring)
+  · have h : v t ^ 2 =
+        (a t - a₁) * (a₂ - a t) * (B * ((a₃ - a t) * (a t + (a₁ + a₂ + a₃)))) := hfr t
+    rw [h]
+    ring
+
+/-- Zero-momentum Dirac modes are exactly adiabatic (`E = E_c + N m a`, `S = N`). With a
+    negative Casimir constant `κ E_c = R` and `κ N m = A`, the cycle of `lambda_pos_cycle`
+    solves the semiclassical system with `lam = -B`, i.e. `Λ = 3B > 0`. -/
+theorem zero_mode_selfconsistent {a v : ℝ → ℝ} {K A R B κ m N Ec : ℝ}
+    (hda : ∀ t, HasDerivAt a (v t) t)
+    (hacc : ∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t)
+    (hfr : ∀ t, v t ^ 2 = R + A * a t - K * a t ^ 2 + B * a t ^ 4)
+    (hR : κ * Ec = R) (hA : κ * (N * m) = A) (t : ℝ) :
+    HasDerivAt v (-K * a t - 2 * (-B) * a t ^ 3 + κ * m / 2 * N) t ∧
+    HasDerivAt (fun s => Ec + N * m * a s) (m * v t * N) t ∧
+    v t ^ 2 + K * a t ^ 2 + (-B) * a t ^ 4 = κ * (Ec + N * m * a t) := by
+  refine ⟨(hacc t).congr_deriv (by rw [← hA]; ring),
+    (((hda t).const_mul (N * m)).const_add Ec).congr_deriv (by ring), ?_⟩
+  linear_combination hfr t - hR - a t * hA
+
+end FHTN69SelfConsistent
+
+#print axioms FHTN69SelfConsistent.turning_orbit
+#print axioms FHTN69SelfConsistent.selfconsistent_cycle
+#print axioms FHTN69SelfConsistent.mode_hellmann_feynman
+#print axioms FHTN69SelfConsistent.finite_mode_cycle
+#print axioms FHTN69SelfConsistent.lambda_pos_cycle
+#print axioms FHTN69SelfConsistent.zero_mode_selfconsistent
 
 
 end
