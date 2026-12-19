@@ -66992,6 +66992,1513 @@ end FHTN49CAR
 #print axioms FHTN49CAR.chosen_plain_integrable
 #print axioms FHTN49CAR.chosen_plain_position
 
+
+/- N50. Universal CAR completion and spacetime reconstruction.
+
+  FHTN50CAR.concrete_universal and FHTN50CAR.canonical_isomorphism
+  give the generator property and isometric identification. The argument
+  uses paired finite Clifford systems inside the graph of two representations.
+  FHTN50Vacuum.polarized_universal applies it to the N2 vacuum.
+
+  FHTN50Physical.geometric_car_completion identifies the distribution
+  by observations on every joint Schwartz test. FHTN50Spinor proves the
+  exact normalized pairings of compact smooth test spinors. Here K is
+  constructed by a Hilbert norm limit of Cauchy data. The exhaustion
+  disappears from the measured pairing. The continuum uses y = x/(2π)
+  in the Plancherel space. The torus formulas are on the physical cover.
+
+  The geometric conclusions have the scope of N23H. They concern the
+  continuum and the flat spin torus, with the same exceptional set of
+  lengths for the torus wavefront equality. They do not concern S³. -/
+
+/- N50. Uniqueness of the norm from finite CAR systems.
+   Work inside an arbitrary target algebra. Conjugation by the product of
+   the two Majoranas in each mode implements parity. Multiplication by one
+   further Majorana gives an independent sign change for that generator. -/
+namespace FHTN50Clifford
+
+variable {D : Type*} [CStarAlgebra D] {ι : Type*}
+variable (c : ι × Bool → D)
+variable (hs : ∀ i, star (c i) = c i) (hu : ∀ i, c i * c i = 1)
+  (ha : ∀ i j, i ≠ j → c i * c j = -(c j * c i))
+
+include hu ha in
+theorem parity [Fintype ι] :
+    ∃ w : D, IsUnit w ∧ ∀ j, w * c j = -(c j * w) := by
+  classical
+  suffices h : ∀ s : Finset ι, ∃ w : D, IsUnit w ∧ ∀ j,
+      w * c j = if j.1 ∈ s then -(c j * w) else c j * w by
+    obtain ⟨w, hw, h⟩ := h Finset.univ
+    exact ⟨w, hw, fun j => by simpa using h j⟩
+  intro s
+  induction s using Finset.induction_on with
+  | empty => exact ⟨1, isUnit_one, fun j => by simp⟩
+  | @insert i s hi ih =>
+    obtain ⟨w, hw, h⟩ := ih
+    have hc (j) : IsUnit (c j) := ⟨⟨c j, c j, hu j, hu j⟩, rfl⟩
+    refine ⟨c (i,false) * c (i,true) * w, ((hc _).mul (hc _)).mul hw, ?_⟩
+    rintro ⟨j,b⟩
+    rw [mul_assoc, h]
+    by_cases e : j = i
+    · subst j
+      cases b
+      · simp only [hi, ite_false, Finset.mem_insert_self, ite_true]
+        rw [← mul_assoc, mul_assoc (c (i,false)) (c (i,true)),
+          ha (i,true) (i,false) (by simp), mul_neg, neg_mul, mul_assoc, mul_assoc]
+      · simp only [hi, ite_false, Finset.mem_insert_self, ite_true]
+        rw [← mul_assoc, ← mul_assoc, ← mul_assoc, ha (i,true) (i,false) (by simp),
+          neg_mul, neg_mul, neg_neg]
+    · have t : c (i,false) * c (i,true) * c (j,b) = c (j,b) * (c (i,false) * c (i,true)) := by
+        rw [mul_assoc, ha (i,true) (j,b) (by simp [Ne.symm e]), mul_neg, ← mul_assoc,
+          ha (i,false) (j,b) (by simp [Ne.symm e]), neg_mul, neg_neg, mul_assoc]
+      simp only [Finset.mem_insert, e, false_or]
+      split <;> simp only [mul_neg, ← mul_assoc, t]
+
+include hu ha in
+theorem reflection [Fintype ι] (i : ι × Bool) :
+    ∃ w : D, IsUnit w ∧ w * c i = -(c i * w) ∧
+      ∀ j, i ≠ j → w * c j = c j * w := by
+  obtain ⟨u, hu', h⟩ := parity c hu ha
+  refine ⟨u * c i, hu'.mul ⟨⟨c i, c i, hu i, hu i⟩, rfl⟩, ?_, ?_⟩
+  · nth_rw 1 [h]
+    rw [neg_mul, mul_assoc]
+  · intro j hij
+    rw [mul_assoc, ha i j hij, mul_neg, ← mul_assoc, h, neg_mul, neg_neg, mul_assoc]
+
+def block (s : Finset (ι × Bool)) := StarAlgebra.adjoin ℂ (c '' (s : Set (ι × Bool)))
+
+include hs hu ha in
+theorem normalize (s : Finset (ι × Bool)) (i) (hi : i ∉ s) (x : D)
+    (hx : x ∈ block c s) : c i * x * c i ∈ block c s := by
+  induction hx using StarAlgebra.adjoin_induction with
+  | mem y hy =>
+    obtain ⟨j,hj,rfl⟩ := hy
+    rw [ha i j (by rintro rfl; exact hi hj), neg_mul, mul_assoc, hu, mul_one]
+    exact neg_mem (StarAlgebra.subset_adjoin ℂ _ ⟨j,hj,rfl⟩)
+  | algebraMap r =>
+    rw [← Algebra.commutes r (c i), mul_assoc, hu, mul_one]
+    exact algebraMap_mem _ _
+  | add x y _ _ h k => rw [mul_add, add_mul]; exact add_mem h k
+  | mul x y _ _ h k =>
+    have e := mul_mem h k
+    rwa [mul_assoc (c i * x) (c i), ← mul_assoc (c i) (c i * y),
+      ← mul_assoc (c i) (c i), hu, one_mul, ← mul_assoc, mul_assoc (c i) x] at e
+  | star x _ h =>
+    simpa only [star_mul, hs, ← mul_assoc] using star_mem h
+
+include hs hu ha in
+theorem split_mode [DecidableEq ι] (s : Finset (ι × Bool)) (i) (hi : i ∉ s) (x : D)
+    (hx : x ∈ block c (insert i s)) :
+    ∃ a ∈ block c s, ∃ b ∈ block c s, x = a + b * c i := by
+  induction hx using StarAlgebra.adjoin_induction with
+  | mem y hy =>
+    obtain ⟨j,hj,rfl⟩ := hy
+    rcases Finset.mem_insert.mp hj with rfl | hj
+    · exact ⟨0, zero_mem _, 1, one_mem _, by simp⟩
+    · exact ⟨c j, StarAlgebra.subset_adjoin ℂ _ ⟨j,hj,rfl⟩, 0, zero_mem _, by simp⟩
+  | algebraMap r => exact ⟨_, algebraMap_mem _ r, 0, zero_mem _, by simp⟩
+  | add x y _ _ h k =>
+    obtain ⟨a,ha',b,hb,rfl⟩ := h
+    obtain ⟨d,hd,e,he,rfl⟩ := k
+    exact ⟨_, add_mem ha' hd, _, add_mem hb he, by rw [add_mul]; abel⟩
+  | mul x y _ _ h k =>
+    obtain ⟨a,ha',b,hb,rfl⟩ := h
+    obtain ⟨d,hd,e,he,rfl⟩ := k
+    refine ⟨_, add_mem (mul_mem ha' hd) (mul_mem hb (normalize c hs hu ha s i hi e he)),
+      _, add_mem (mul_mem ha' he) (mul_mem hb (normalize c hs hu ha s i hi d hd)), ?_⟩
+    simp only [add_mul, mul_add, mul_assoc, hu, mul_one]
+    abel
+  | star x _ h =>
+    obtain ⟨a,ha',b,hb,rfl⟩ := h
+    exact ⟨_, star_mem ha', _, normalize c hs hu ha s i hi _ (star_mem hb), by
+      simp only [star_add, star_mul, hs, mul_assoc, hu, mul_one]⟩
+
+include hs hu ha in
+theorem finite_block (s : Finset (ι × Bool)) :
+    FiniteDimensional ℂ (block c s) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    have h : block c ∅ ≤ ⊥ := StarAlgebra.adjoin_le (by simp)
+    let L := Algebra.linearMap ℂ D
+    have e : (block c ∅).toSubalgebra.toSubmodule ≤ LinearMap.range L :=
+      fun _ hx => StarSubalgebra.mem_bot.mp (h hx)
+    exact FiniteDimensional.of_injective (Submodule.inclusion e) (Submodule.inclusion_injective e)
+  | @insert i s hi ih =>
+    let := ih
+    let L : block c s →ₗ[ℂ] D := (block c s).toSubalgebra.val.toLinearMap
+    let P := L.coprod ((LinearMap.mulRight ℂ (c i)).comp L)
+    have e : (block c (insert i s)).toSubalgebra.toSubmodule ≤ LinearMap.range P := by
+      intro x hx
+      obtain ⟨a,h₁,b,h₂,rfl⟩ := split_mode c hs hu ha s i hi x hx
+      exact ⟨(⟨a,h₁⟩,⟨b,h₂⟩),rfl⟩
+    exact FiniteDimensional.of_injective (Submodule.inclusion e) (Submodule.inclusion_injective e)
+
+variable {A : Type*} [CStarAlgebra A] [Nontrivial A] (π : D →⋆ₐ[ℂ] A)
+
+include hs hu ha in
+theorem block_kernel [Fintype ι] (s : Finset (ι × Bool)) :
+    ∀ x ∈ block c s, π x = 0 → x = 0 := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    intro x hx h
+    have h₀ : block c ∅ ≤ ⊥ := StarAlgebra.adjoin_le (by simp)
+    obtain ⟨r,rfl⟩ := StarSubalgebra.mem_bot.mp (h₀ hx)
+    rw [AlgHomClass.commutes] at h
+    have hr : r = 0 := (algebraMap ℂ A).injective (by rw [h, map_zero])
+    rw [hr, map_zero]
+  | @insert i s hi ih =>
+    intro x hx h
+    obtain ⟨a,h₁,b,h₂,rfl⟩ := split_mode c hs hu ha s i hi x hx
+    obtain ⟨w,hw,hw₁,hw₂⟩ := reflection c hu ha i
+    have hcomm : block c s ≤ StarSubalgebra.centralizer ℂ {w} := by
+      apply StarAlgebra.adjoin_le
+      rintro _ ⟨j,hj,rfl⟩
+      apply (StarSubalgebra.mem_centralizer_iff ℂ).mpr
+      rintro _ (rfl : _ = w)
+      have e := hw₂ j (by rintro rfl; exact hi hj)
+      exact ⟨e, by simpa only [star_mul, hs] using (congrArg star e).symm⟩
+    have ca := ((StarSubalgebra.mem_centralizer_iff ℂ).mp (hcomm h₁) w rfl).1
+    have cb := ((StarSubalgebra.mem_centralizer_iff ℂ).mp (hcomm h₂) w rfl).1
+    have e : w * (a + b * c i) = (a - b * c i) * w := by
+      rw [mul_add, ca, ← mul_assoc, cb, mul_assoc, hw₁, mul_neg, sub_mul, mul_assoc, sub_eq_add_neg]
+    have h' : π (a - b * c i) = 0 := by
+      apply (hw.map π).mul_left_eq_zero.mp
+      rw [← map_mul, ← e, map_mul, h, mul_zero]
+    rw [map_add, map_mul] at h
+    rw [map_sub, map_mul] at h'
+    have za : π a = 0 := by
+      rw [sub_eq_zero.mp h'] at h
+      have t : (2 : ℂ) • (π b * π (c i)) = 0 := by rw [two_smul, h]
+      exact (sub_eq_zero.mp h').trans ((smul_eq_zero.mp t).resolve_left (by norm_num))
+    have zb : π b = 0 := by
+      have e' := sub_eq_zero.mp h'
+      apply (show IsUnit (c i) from ⟨⟨c i, c i, hu i, hu i⟩,rfl⟩).map π |>.mul_left_eq_zero.mp
+      exact e'.symm.trans za
+    rw [ih a h₁ za, ih b h₂ zb, zero_mul, zero_add]
+
+include hs hu ha in
+theorem block_isometric [Fintype ι] (s : Finset (ι × Bool)) (x : D) (hx : x ∈ block c s) :
+    ‖π x‖ = ‖x‖ := by
+  let S := block c s
+  let : FiniteDimensional ℂ S.toSubalgebra.toSubmodule := finite_block c hs hu ha s
+  let : IsClosed (S : Set D) := S.toSubalgebra.toSubmodule.isClosed_of_finiteDimensional
+  let : CStarAlgebra S := by infer_instance
+  let φ := π.comp S.subtype
+  have hin : Function.Injective φ := by
+    intro u v h
+    exact Subtype.ext (sub_eq_zero.mp (block_kernel c hs hu ha π s (u.val-v.val)
+      (sub_mem u.property v.property) (by rw [map_sub]; exact sub_eq_zero.mpr h)))
+  exact NonUnitalStarAlgHom.norm_map φ hin ⟨x,hx⟩
+
+end FHTN50Clifford
+
+namespace FHTN50CAR
+open FHTN2CAR FHTN2BoundedCAR FHTN50Clifford
+open scoped ComplexConjugate
+
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+  {D : Type*} [CStarAlgebra D] (ρ : CAR E →ₐ[ℂ] D)
+  (hadj : ∀ f, ρ (annihilate E f) = star (ρ (create E f)))
+
+def majorana (f : E) := ρ (create E f) + ρ (annihilate E f)
+
+include hadj in
+theorem majorana_star (f : E) : star (majorana ρ f) = majorana ρ f := by
+  rw [majorana, star_add, hadj, star_star, add_comm]
+
+theorem majorana_anti (f g : E) :
+    majorana ρ f * majorana ρ g + majorana ρ g * majorana ρ f =
+      algebraMap ℂ D (inner ℂ f g + inner ℂ g f) := by
+  have h₁ := congrArg ρ (create_anti E f g)
+  have h₂ := congrArg ρ (annihilate_anti E f g)
+  have h₃ := congrArg ρ (mixed_anti E f g)
+  have h₄ := congrArg ρ (mixed_anti E g f)
+  simp only [map_add, map_mul, map_zero, AlgHom.commutes] at h₁ h₂ h₃ h₄
+  unfold majorana
+  rw [map_add, ← h₃, ← h₄]
+  simp only [add_mul, mul_add]
+  nth_rw 1 [← add_zero (ρ (annihilate E f) * ρ (create E g) +
+    ρ (create E g) * ρ (annihilate E f)), ← h₁]
+  rw [← add_zero (ρ (annihilate E g) * ρ (create E f) +
+    ρ (create E f) * ρ (annihilate E g)), ← h₂]
+  abel
+
+theorem majorana_unit (f : E) (hf : inner ℂ f f = 1) :
+    majorana ρ f * majorana ρ f = 1 := by
+  have h := majorana_anti ρ f f
+  rw [hf, map_add, map_one] at h
+  have z : (2 : ℂ) • (majorana ρ f * majorana ρ f - 1) = 0 := by
+    rw [smul_sub, two_smul, two_smul, h, sub_self]
+  exact sub_eq_zero.mp ((smul_eq_zero.mp z).resolve_left (by norm_num))
+
+variable {ι : Type*} (v : ι → E)
+
+def realMode (a : ι × Bool) : E := if a.2 then Complex.I • v a.1 else v a.1
+
+theorem realMode_inner [DecidableEq ι]
+    (h : ∀ i j, inner ℂ (v i) (v j) = if i = j then 1 else 0) (a b : ι × Bool) :
+    inner ℂ (realMode v a) (realMode v b) + inner ℂ (realMode v b) (realMode v a) =
+      if a = b then 1+1 else 0 := by
+  rcases a with ⟨i,e⟩
+  rcases b with ⟨j,d⟩
+  by_cases hij : i = j
+  · subst j
+    cases e <;> cases d <;>
+      simp only [realMode, Bool.false_eq_true, ite_false, ite_true, inner_smul_left, inner_smul_right, h] <;> simp
+  · cases e <;> cases d <;>
+      simp [realMode, h, hij, Ne.symm hij]
+
+theorem recover_creation (x : E) :
+    ρ (create E x) = (2 : ℂ)⁻¹ •
+      (majorana ρ x - Complex.I • majorana ρ (Complex.I • x)) := by
+  simp only [majorana, create_smul, annihilate_smul, map_smul, ← starRingEnd_apply,
+    Complex.conj_I, smul_add, smul_smul, smul_neg, Complex.I_mul_I, neg_neg, neg_smul, one_smul]
+  rw [show ρ (create E x) + ρ (annihilate E x) - (-ρ (create E x) + ρ (annihilate E x))
+      = (2 : ℂ) • ρ (create E x) by rw [two_smul]; abel, inv_smul_smul₀ (by norm_num)]
+
+theorem contains_span (F : Submodule ℂ E) [FiniteDimensional ℂ F]
+    (x : E) (hx : x ∈ F) :
+    ρ (create E x) ∈ block (fun a => majorana ρ (realMode
+      (fun i => ((stdOrthonormalBasis ℂ F) i : E)) a)) Finset.univ := by
+  classical
+  let b := stdOrthonormalBasis ℂ F
+  let v := fun i => (b i : E)
+  let c := fun a => majorana ρ (realMode v a)
+  let S := block c Finset.univ
+  have hc (a) : c a ∈ S := StarAlgebra.subset_adjoin ℂ _ ⟨a, Finset.mem_univ a, rfl⟩
+  have hb (i) : ρ (create E (v i)) ∈ S := by
+    rw [recover_creation]
+    exact S.smul_mem (sub_mem (hc (i,false)) (S.smul_mem (hc (i,true)) _)) _
+  have ex (y : F) : ρ (create E (y : E)) ∈ S := by
+    have hy : y ∈ Submodule.span ℂ (Set.range b) := by rw [← b.coe_toBasis, b.toBasis.span_eq]; trivial
+    induction hy using Submodule.span_induction with
+    | mem y hy => obtain ⟨i,rfl⟩ := hy; exact hb i
+    | zero =>
+      have e := create_smul E 0 (0 : E)
+      simp only [zero_smul] at e
+      rw [Submodule.coe_zero, e, map_zero]
+      exact zero_mem _
+    | add a b _ _ h k =>
+      rw [Submodule.coe_add, create_add, map_add]
+      exact add_mem h k
+    | smul z y _ h =>
+      rw [Submodule.coe_smul_of_tower, create_smul, map_smul]
+      exact S.smul_mem h z
+  exact ex ⟨x,hx⟩
+
+include hadj in
+theorem local_support (x : D) (hx : x ∈ StarAlgebra.adjoin ℂ (Set.range ρ)) :
+    ∃ F : Submodule ℂ E, FiniteDimensional ℂ F ∧
+      ∀ S : StarSubalgebra ℂ D, (∀ f ∈ F, ρ (create E f) ∈ S) → x ∈ S := by
+  let P (y : D) := ∃ F : Submodule ℂ E, FiniteDimensional ℂ F ∧
+      ∀ S : StarSubalgebra ℂ D, (∀ f ∈ F, ρ (create E f) ∈ S) → y ∈ S
+  have scalar (z : ℂ) : P (algebraMap ℂ D z) :=
+    ⟨⊥, inferInstance, fun S _ => algebraMap_mem S z⟩
+  have op (a b : D) (ha : P a) (hb : P b) (u : D → D → D)
+      (hu : ∀ S : StarSubalgebra ℂ D, a ∈ S → b ∈ S → u a b ∈ S) : P (u a b) := by
+    obtain ⟨F,hF,h⟩ := ha
+    obtain ⟨L,hL,k⟩ := hb
+    exact ⟨F ⊔ L, inferInstance, fun S t => hu S
+      (h S fun f hf => t f (Submodule.mem_sup_left hf))
+      (k S fun f hf => t f (Submodule.mem_sup_right hf))⟩
+  have hm (a b : D) (ha : P a) (hb : P b) : P (a*b) :=
+    op a b ha hb (· * ·) fun _ => mul_mem
+  have hp (a b : D) (ha : P a) (hb : P b) : P (a+b) :=
+    op a b ha hb (· + ·) fun _ => add_mem
+  have hgen (f : E) : P (ρ (create E f)) :=
+    ⟨Submodule.span ℂ {f}, inferInstance, fun _ t => t f (Submodule.subset_span rfl)⟩
+  have hstar (a) (ha : P a) : P (star a) := by
+    obtain ⟨F,hF,h⟩ := ha
+    exact ⟨F,hF,fun S t => star_mem (h S t)⟩
+  change P x
+  induction hx using StarAlgebra.adjoin_induction with
+  | mem a ha =>
+    obtain ⟨y,rfl⟩ := ha
+    obtain ⟨z,rfl⟩ := quotient_surjective E y
+    induction z using FreeAlgebra.induction with
+    | grade0 r => rw [AlgHom.commutes, AlgHom.commutes]; exact scalar r
+    | grade1 y =>
+      cases y with
+      | inl f => exact hgen f
+      | inr f => change P (ρ (annihilate E f)); rw [hadj]; exact hstar _ (hgen f)
+    | mul a b h k => rw [map_mul, map_mul]; exact hm _ _ h k
+    | add a b h k => rw [map_add, map_add]; exact hp _ _ h k
+  | algebraMap r => exact scalar r
+  | add x y _ _ h k => exact hp _ _ h k
+  | mul x y _ _ h k => exact hm _ _ h k
+  | star x _ h => exact hstar _ h
+
+include hadj in
+theorem norm_rigidity {A : Type*} [CStarAlgebra A] [Nontrivial A] (π : D →⋆ₐ[ℂ] A)
+    (x : D) (hx : x ∈ StarAlgebra.adjoin ℂ (Set.range ρ)) : ‖π x‖ = ‖x‖ := by
+  classical
+  obtain ⟨F,hF,h⟩ := local_support ρ hadj x hx
+  let b := stdOrthonormalBasis ℂ F
+  let v := fun i => (b i : E)
+  let c := fun a => majorana ρ (realMode v a)
+  have hv (i j) : inner ℂ (v i) (v j) = if i = j then 1 else 0 :=
+    orthonormal_iff_ite.mp b.orthonormal i j
+  have hu (a) : c a * c a = 1 := by
+    apply majorana_unit
+    rcases a with ⟨i,e⟩
+    cases e <;> simp only [realMode, Bool.false_eq_true, ite_false, ite_true, inner_smul_left, inner_smul_right, hv]; simp
+  have ha (a d) (had : a ≠ d) : c a * c d = -(c d * c a) := by
+    apply eq_neg_of_add_eq_zero_left
+    rw [show c a * c d + c d * c a = _ from majorana_anti ρ (realMode v a) (realMode v d),
+      realMode_inner v hv, ite_eq_right had, map_zero]
+  exact block_isometric c (fun _ => majorana_star ρ hadj _) hu ha π Finset.univ x
+    (h _ (contains_span ρ F))
+open scoped CStarAlgebra
+
+def envelope : StarSubalgebra ℂ D :=
+  (StarAlgebra.adjoin ℂ (Set.range ρ)).topologicalClosure
+
+def word (a : CAR E) : envelope ρ :=
+  ⟨ρ a, (StarAlgebra.adjoin ℂ (Set.range ρ)).le_topologicalClosure
+    (StarAlgebra.subset_adjoin ℂ _ ⟨a,rfl⟩)⟩
+
+theorem envelope_closed : IsClosed (envelope ρ : Set D) :=
+  (StarAlgebra.adjoin ℂ (Set.range ρ)).isClosed_topologicalClosure
+
+include hadj in
+theorem envelope_isometry {A : Type*} [CStarAlgebra A] [Nontrivial A]
+    (π : D →⋆ₐ[ℂ] A) :
+    Isometry (π.comp (envelope ρ).subtype) := by
+  have h : ∀ z ∈ envelope ρ, ‖π z‖ = ‖z‖ := by
+    intro z hz
+    exact closure_minimal (s := (StarAlgebra.adjoin ℂ (Set.range ρ) : Set D))
+      (t := {y : D | ‖π y‖ = ‖y‖})
+      (fun x hx => norm_rigidity ρ hadj π x hx)
+      (isClosed_eq (map_continuous π).norm continuous_norm) hz
+  apply Isometry.of_dist_eq
+  intro x y
+  rw [dist_eq_norm, dist_eq_norm, ← map_sub]
+  exact h _ (x-y).property
+
+variable {B : Type*} [CStarAlgebra B]
+
+theorem envelope_ext (F J : envelope ρ →⋆ₐ[ℂ] B)
+    (he : ∀ a, F (word ρ a) = J (word ρ a)) : F = J := by
+  let : IsClosed (envelope ρ : Set D) := envelope_closed ρ
+  let : CStarAlgebra (envelope ρ) := by infer_instance
+  let C : StarSubalgebra ℂ (envelope ρ) :=
+    { carrier := {x | F x = J x}
+      zero_mem' := by simp
+      one_mem' := by simp
+      add_mem' := by
+        intro a b ha hb
+        exact (map_add F a b).trans ((congrArg₂ (· + ·) ha hb).trans (map_add J a b).symm)
+      mul_mem' := by
+        intro a b ha hb
+        exact (map_mul F a b).trans ((congrArg₂ (· * ·) ha hb).trans (map_mul J a b).symm)
+      algebraMap_mem' := fun r => (F.commutes r).trans (J.commutes r).symm
+      star_mem' := fun ha => (map_star F _).trans ((congrArg star ha).trans (map_star J _).symm) }
+  have hC : IsClosed (C : Set (envelope ρ)) := isClosed_eq (map_continuous F) (map_continuous J)
+  have le : envelope ρ ≤ C.map (envelope ρ).subtype := by
+    apply StarSubalgebra.topologicalClosure_minimal
+    · apply StarAlgebra.adjoin_le
+      rintro _ ⟨a,rfl⟩
+      exact ⟨word ρ a, he a, rfl⟩
+    · exact (envelope_closed ρ).isClosedEmbedding_subtypeVal.isClosedMap _ hC
+  apply StarAlgHom.ext
+  intro x
+  obtain ⟨y,hy,hxy⟩ := le x.property
+  have e : y = x := Subtype.ext hxy
+  exact e ▸ (show F y = J y from hy)
+
+include hadj in
+theorem universal [Nontrivial D] (σ : CAR E →ₐ[ℂ] B)
+    (hσ : ∀ f, σ (annihilate E f) = star (σ (create E f))) :
+    ∃! F : envelope ρ →⋆ₐ[ℂ] B, ∀ a, F (word ρ a) = σ a := by
+  let δ := ρ.prod σ
+  have hd : ∀ f, δ (annihilate E f) = star (δ (create E f)) :=
+    fun f => Prod.ext (hadj f) (hσ f)
+  let : IsClosed (envelope δ : Set (D × B)) := envelope_closed δ
+  let : CStarAlgebra (envelope δ) := by infer_instance
+  let p := (StarAlgHom.fst ℂ D B).comp (envelope δ).subtype
+  let q' := (StarAlgHom.snd ℂ D B).comp (envelope δ).subtype
+  have hp : Isometry p := envelope_isometry δ hd _
+  have le : envelope ρ ≤ p.range := by
+    apply StarSubalgebra.topologicalClosure_minimal
+    · apply StarAlgebra.adjoin_le
+      rintro _ ⟨a,rfl⟩
+      exact ⟨word δ a,rfl⟩
+    · exact hp.isClosedEmbedding.isClosed_range
+  let e := StarAlgEquiv.ofInjective p hp.injective
+  let F := q'.comp (e.symm.toStarAlgHom.comp (StarSubalgebra.inclusion le))
+  have hF (a : CAR E) : F (word ρ a) = σ a := by
+    change q' (e.symm (e (word δ a))) = σ a
+    rw [e.symm_apply_apply]
+    rfl
+  exact ⟨F,hF,fun J hJ => envelope_ext ρ J F (fun a => (hJ a).trans (hF a).symm)⟩
+
+include hadj in
+theorem unique_norm [Nontrivial D] [Nontrivial B] (σ : CAR E →ₐ[ℂ] B)
+    (hσ : ∀ f, σ (annihilate E f) = star (σ (create E f))) (a : CAR E) :
+    ‖ρ a‖ = ‖σ a‖ := by
+  let δ := ρ.prod σ
+  have hd : ∀ f, δ (annihilate E f) = star (δ (create E f)) :=
+    fun f => Prod.ext (hadj f) (hσ f)
+  have h : δ a ∈ StarAlgebra.adjoin ℂ (Set.range δ) :=
+    StarAlgebra.subset_adjoin ℂ _ ⟨a,rfl⟩
+  exact (norm_rigidity δ hd (StarAlgHom.fst ℂ D B) _ h).trans
+    (norm_rigidity δ hd (StarAlgHom.snd ℂ D B) _ h).symm
+
+/-- A family of creation operators in a unital C*-algebra. No norm,
+    faithfulness, simplicity or mapping property is included in this input. -/
+structure Family (E : Type*) [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+    (B : Type*) [CStarAlgebra B] where
+  op : E →ₗ[ℂ] B
+  anti : ∀ f g, op f * op g + op g * op f = 0
+  mixed : ∀ f g, star (op f) * op g + op g * star (op f) = algebraMap ℂ B (inner ℂ f g)
+
+namespace Family
+variable (Y : Family E B)
+
+def onFree : Free E →ₐ[ℂ] B := FreeAlgebra.lift ℂ (Sum.elim Y.op (fun f => star (Y.op f)))
+
+theorem onFree_cr (f : E) : Y.onFree (cr E f) = Y.op f := by simp [onFree, cr]
+theorem onFree_an (f : E) : Y.onFree (an E f) = star (Y.op f) := by simp [onFree, an]
+
+theorem respects (a b : Free E) (h : Rel E a b) : Y.onFree a = Y.onFree b := by
+  cases h with
+  | crAdd f g => rw [onFree_cr, map_add, map_add, onFree_cr, onFree_cr]
+  | anAdd f g => rw [onFree_an, map_add, star_add, map_add, onFree_an, onFree_an]
+  | crSmul z f => rw [onFree_cr, map_smul, map_smul, onFree_cr]
+  | anSmul z f => rw [onFree_an, map_smul, star_smul, map_smul, onFree_an]
+  | crAnti f g => simp only [map_add, map_mul, onFree_cr, Y.anti, map_zero]
+  | anAnti f g =>
+    simp only [map_add, map_mul, onFree_an, map_zero]
+    simpa only [star_add, star_mul, star_zero] using congrArg star (Y.anti g f)
+  | mixed f g =>
+    simp only [map_add, map_mul, onFree_cr, onFree_an, AlgHom.commutes, Y.mixed]
+
+def onCAR : CAR E →ₐ[ℂ] B := RingQuot.liftAlgHom ℂ ⟨Y.onFree,Y.respects⟩
+
+theorem eval_create (f : E) : Y.onCAR (create E f) = Y.op f := by
+  simp [onCAR, create, q, onFree_cr]
+
+theorem eval_annihilate (f : E) : Y.onCAR (annihilate E f) = star (Y.op f) := by
+  simp [onCAR, annihilate, q, onFree_an]
+
+theorem adjoints (f : E) : Y.onCAR (annihilate E f) = star (Y.onCAR (create E f)) := by
+  rw [eval_annihilate, eval_create]
+
+end Family
+
+include hadj in
+theorem generator_ext (F J : envelope ρ →⋆ₐ[ℂ] B)
+    (h : ∀ f, F (word ρ (create E f)) = J (word ρ (create E f))) : F = J := by
+  apply envelope_ext
+  intro a
+  obtain ⟨x,rfl⟩ := quotient_surjective E a
+  induction x using FreeAlgebra.induction with
+  | grade0 z =>
+    rw [AlgHom.commutes, show word ρ (algebraMap ℂ _ z) =
+      algebraMap ℂ (envelope ρ) z from Subtype.ext (ρ.commutes z)]
+    rw [AlgHomClass.commutes, AlgHomClass.commutes]
+  | grade1 y =>
+    cases y with
+    | inl f => exact h f
+    | inr f =>
+      have e : word ρ (annihilate E f) = star (word ρ (create E f)) := Subtype.ext (hadj f)
+      change F (word ρ (annihilate E f)) = J (word ρ (annihilate E f))
+      rw [e, map_star, map_star, h]
+  | mul a b ha hb =>
+    rw [map_mul, show word ρ (q E a * q E b) = word ρ (q E a) * word ρ (q E b)
+      from Subtype.ext (map_mul ρ _ _), map_mul, map_mul, ha, hb]
+  | add a b ha hb =>
+    rw [map_add, show word ρ (q E a + q E b) = word ρ (q E a) + word ρ (q E b)
+      from Subtype.ext (map_add ρ _ _), map_add, map_add, ha, hb]
+
+include hadj in
+theorem universal_generators [Nontrivial D] (Y : Family E B) :
+    ∃! F : envelope ρ →⋆ₐ[ℂ] B, ∀ f, F (word ρ (create E f)) = Y.op f := by
+  obtain ⟨F,hF,_⟩ := universal ρ hadj Y.onCAR Y.adjoints
+  have h (f) := (hF (create E f)).trans (Y.eval_create f)
+  exact ⟨F,h,fun J hJ => generator_ext ρ hadj J F fun f => (hJ f).trans (h f).symm⟩
+
+variable {K : Type*} [NormedAddCommGroup K] [InnerProductSpace ℂ K] [CompleteSpace K]
+  [Nontrivial K]
+
+theorem concrete_universal (R : Representation (E := E) (K := K)) (Y : Family E B) :
+    ∃! F : completed R →⋆ₐ[ℂ] B, ∀ f, F ⟨R.hom (create E f), image_mem R _⟩ = Y.op f :=
+  universal_generators R.hom R.adjoint_pair Y
+
+end FHTN50CAR
+
+namespace FHTN50CAR
+open FHTN2CAR
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+  {D B : Type*} [CStarAlgebra D] [CStarAlgebra B]
+  (ρ : CAR E →ₐ[ℂ] D) (hadj : ∀ f, ρ (annihilate E f) = star (ρ (create E f)))
+  (σ : CAR E →ₐ[ℂ] B) (hσ : ∀ f, σ (annihilate E f) = star (σ (create E f)))
+
+include hadj hσ in
+theorem compare_map [Nontrivial D] :
+    ∃ F : envelope ρ →⋆ₐ[ℂ] envelope σ, ∀ a, F (word ρ a) = word σ a := by
+  let : IsClosed (envelope σ : Set B) := envelope_closed σ
+  let : CStarAlgebra (envelope σ) := by infer_instance
+  let τ : CAR E →ₐ[ℂ] envelope σ :=
+    σ.codRestrict (envelope σ).toSubalgebra (fun a => (word σ a).property)
+  exact (universal ρ hadj τ (fun f => Subtype.ext (hσ f))).exists
+
+include hadj hσ in
+theorem canonical_isomorphism [Nontrivial D] [Nontrivial B] :
+    ∃! e : envelope ρ ≃⋆ₐ[ℂ] envelope σ,
+      Isometry e ∧ ∀ a, e (word ρ a) = word σ a := by
+  let : IsClosed (envelope σ : Set B) := envelope_closed σ
+  let : IsClosed (envelope ρ : Set D) := envelope_closed ρ
+  let : CStarAlgebra (envelope σ) := by infer_instance
+  let : CStarAlgebra (envelope ρ) := by infer_instance
+  obtain ⟨F,hF⟩ := compare_map ρ hadj σ hσ
+  obtain ⟨J,hJ⟩ := compare_map σ hσ ρ hadj
+  have hj : Function.LeftInverse J F := by
+    have e : J.comp F = StarAlgHom.id ℂ (envelope ρ) := by
+      apply envelope_ext
+      intro a
+      change J (F (word ρ a)) = word ρ a
+      rw [hF,hJ]
+    exact fun x => DFunLike.congr_fun e x
+  have hf : Function.RightInverse J F := by
+    have e : F.comp J = StarAlgHom.id ℂ (envelope σ) := by
+      apply envelope_ext
+      intro a
+      change F (J (word σ a)) = word σ a
+      rw [hJ,hF]
+    exact fun x => DFunLike.congr_fun e x
+  let e : envelope ρ ≃⋆ₐ[ℂ] envelope σ := StarAlgEquiv.ofBijective F ⟨hj.injective,hf.surjective⟩
+  refine ⟨e,⟨NonUnitalStarAlgHom.isometry F hj.injective,hF⟩,?_⟩
+  intro t ht
+  have h : t.toStarAlgHom = F := envelope_ext ρ _ _ (fun a => (ht.2 a).trans (hF a).symm)
+  exact DFunLike.ext _ _ (fun x => DFunLike.congr_fun h x)
+
+end FHTN50CAR
+
+namespace FHTN50CAR
+open FHTN2CAR FHTN2BoundedCAR
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+  {D B : Type*} [CStarAlgebra D] [CStarAlgebra B] [Nontrivial D] [Nontrivial B]
+  (ρ : CAR E →ₐ[ℂ] D) (hadj : ∀ f, ρ (annihilate E f) = star (ρ (create E f)))
+
+/- Faithfulness on the entire C*-completion, including norm limits.
+    A unital representation into a nonzero C*-algebra is automatically
+    isometric, even when it is not onto its target. -/
+include hadj in
+theorem faithful (F : envelope ρ →⋆ₐ[ℂ] B) : Isometry F := by
+  let r := ρ.codRestrict (envelope ρ).toSubalgebra (fun a => (word ρ a).property)
+  let σ : CAR E →ₐ[ℂ] B := F.toAlgHom.comp r
+  have hσ (f) : σ (annihilate E f) = star (σ (create E f)) := by
+    have e : word ρ (annihilate E f) = star (word ρ (create E f)) := Subtype.ext (hadj f)
+    change F (word ρ (annihilate E f)) = star (F (word ρ (create E f)))
+    rw [e,map_star]
+  obtain ⟨e,⟨he,hword⟩,_⟩ := canonical_isomorphism ρ hadj σ hσ
+  have hF : F = (envelope σ).subtype.comp e.toStarAlgHom := by
+    apply envelope_ext
+    intro a
+    exact (congrArg Subtype.val (hword a)).symm
+  rw [hF]
+  exact fun x y => he x y
+
+variable {K : Type*} [NormedAddCommGroup K] [InnerProductSpace ℂ K] [CompleteSpace K]
+  [Nontrivial K]
+
+theorem concrete_faithful (R : Representation (E := E) (K := K))
+    (F : completed R →⋆ₐ[ℂ] B) : Function.Injective F :=
+  (faithful R.hom R.adjoint_pair F).injective
+
+end FHTN50CAR
+
+#print axioms FHTN50Clifford.parity
+#print axioms FHTN50Clifford.reflection
+#print axioms FHTN50Clifford.normalize
+#print axioms FHTN50Clifford.split_mode
+#print axioms FHTN50Clifford.finite_block
+#print axioms FHTN50Clifford.block_kernel
+#print axioms FHTN50Clifford.block_isometric
+#print axioms FHTN50CAR.majorana_star
+#print axioms FHTN50CAR.majorana_anti
+#print axioms FHTN50CAR.majorana_unit
+#print axioms FHTN50CAR.realMode_inner
+#print axioms FHTN50CAR.recover_creation
+#print axioms FHTN50CAR.contains_span
+#print axioms FHTN50CAR.local_support
+#print axioms FHTN50CAR.norm_rigidity
+#print axioms FHTN50CAR.envelope_closed
+#print axioms FHTN50CAR.envelope_isometry
+#print axioms FHTN50CAR.envelope_ext
+#print axioms FHTN50CAR.universal
+#print axioms FHTN50CAR.unique_norm
+#print axioms FHTN50CAR.Family.onFree_cr
+#print axioms FHTN50CAR.Family.onFree_an
+#print axioms FHTN50CAR.Family.respects
+#print axioms FHTN50CAR.Family.eval_create
+#print axioms FHTN50CAR.Family.eval_annihilate
+#print axioms FHTN50CAR.Family.adjoints
+#print axioms FHTN50CAR.generator_ext
+#print axioms FHTN50CAR.universal_generators
+#print axioms FHTN50CAR.concrete_universal
+#print axioms FHTN50CAR.compare_map
+#print axioms FHTN50CAR.canonical_isomorphism
+#print axioms FHTN50CAR.faithful
+#print axioms FHTN50CAR.concrete_faithful
+
+namespace FHTN50Vacuum
+open FHTN2BoundedCAR FHTN2Occupation FHTN2HilbertPolarization
+open FHTN50CAR FHTN2HilbertVacuum
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℂ E]
+  {P : E →L[ℂ] E} (C : Coordinates P)
+  (hi : ∀ f, P (P f) = P f) (hs : ∀ f g, inner ℂ (P f) g = inner ℂ f (P g))
+
+/-- This is the same representation used by state and represented in N2.
+    Nontriviality is obtained from the constructed unit vacuum. -/
+theorem polarized_universal {B : Type*} [CStarAlgebra B] (Y : Family E B) :
+    ∃! F : completed (representation C hi hs) →⋆ₐ[ℂ] B, ∀ f,
+      F (represented C hi hs (FHTN2CAR.create E f)) = Y.op f := by
+  let : Nontrivial Fock := ⟨⟨vacuum,0,fun e => by
+    have h := vacuum_norm
+    rw [e,norm_zero] at h
+    exact zero_ne_one h⟩⟩
+  exact concrete_universal (representation C hi hs) Y
+
+end FHTN50Vacuum
+
+#print axioms FHTN50Vacuum.polarized_universal
+
+/- N50. A spacetime kernel measured with genuine CAR observables.
+   The probe at an event is an L² packet with a finite-measure window.
+   The window is removed AFTER smearing the two event variables. -/
+namespace FHTN50Smear
+open MeasureTheory Filter Topology FHTN2Hilbert FHTNSpacetime
+open FHTN7 FHTN7Dirac
+open scoped Matrix.Norms.L2Operator ENNReal ComplexConjugate
+set_option maxHeartbeats 240000
+set_option synthInstance.maxHeartbeats 400000
+local instance : (volume : Measure PSpace).IsAddHaarMeasure := by
+  let : (volume : Measure (Fin 3 → ℝ)).IsAddHaarMeasure := by
+    exact Measure.instIsAddHaarMeasureForallVolumeOfMeasurableAddOfSigmaFinite
+  let : (volume : Measure Event).IsAddHaarMeasure := by
+    change (Measure.prod (volume : Measure ℝ) (volume : Measure (Fin 3 → ℝ))).IsAddHaarMeasure
+    exact Measure.prod.instIsAddHaarMeasure _ _
+  change (Measure.prod (volume : Measure Event) (volume : Measure Event)).IsAddHaarMeasure
+  exact Measure.prod.instIsAddHaarMeasure _ _
+local instance : (volume : Measure PSpace).HasTemperateGrowth :=
+  Measure.IsAddHaarMeasure.instHasTemperateGrowth
+
+abbrev Spin := Fin 2 × Fin 2
+abbrev Symbol4 := (ℝ × ℝ) × Momentum → Matrix4
+
+def character (x : Event) (k : Momentum) : ℂ := FHTN4Position.phase (0,x) k
+
+theorem character_product (p : PSpace) (k : Momentum) :
+    conj (character p.1 k) * character p.2 k = FHTN4Position.phase p k := by
+  simp only [character, FHTN4Position.phase, FHTNSpacetime.phase, phase_arg_formula,
+    ← Complex.exp_conj, ← Complex.exp_add, map_mul, Complex.conj_I, Complex.conj_ofReal]
+  congr 1
+  simp only [pullback, Fin.cases_succ, Prod.fst_zero, Prod.snd_zero, Pi.zero_apply,
+    zero_sub, mul_neg, Finset.sum_neg_distrib, mul_sub, Finset.sum_sub_distrib,
+    Complex.ofReal_neg, Complex.ofReal_sub]
+  ring
+
+def plane (x : Event) (i : Spin) (k : Momentum) : Spinor :=
+  character x k • EuclideanSpace.single i 1
+
+theorem plane_norm (x : Event) (i : Spin) (k : Momentum) : ‖plane x i k‖ = 1 := by
+  simp [plane, character, norm_smul, FHTN4Position.phase_unit]
+
+theorem plane_measurable (x : Event) (i : Spin) : Measurable (plane x i) := by
+  have h : Measurable (character x) :=
+    FHTNSpacetime.phase_measurable (FHTNSpacetime.pullback (0,x))
+  exact h.smul (measurable_const (a := (EuclideanSpace.single i (1 : ℂ))))
+
+theorem plane_pair (p : PSpace) (i j : Spin) (k : Momentum) (A : Matrix4) :
+    inner ℂ (plane p.1 i k) (action A (plane p.2 j k)) = FHTN4Position.phase p k * A i j := by
+  rw [plane, plane, action_smul, inner_smul_left, inner_smul_right,
+    ← mul_assoc, character_product]
+  rw [EuclideanSpace.inner_single_left, map_one, one_mul]
+  change _ * (A.mulVec (Pi.single j 1)) i = _
+  simp [Matrix.mulVec_single]
+
+variable {X : Type*} [MeasurableSpace X] (μ : Measure X) (k : X → Momentum)
+
+/-- A regulator can be any nested measurable exhaustion of finite measure. -/
+structure Windows (μ : Measure X) where
+  sets : ℕ → Set X
+  meas : ∀ n, MeasurableSet (sets n)
+  finite : ∀ n, μ (sets n) < ∞
+  mono : Monotone sets
+  cover : ⋃ n, sets n = Set.univ
+
+def canonical [SigmaFinite μ] : Windows μ where
+  sets := spanningSets μ
+  meas := measurableSet_spanningSets μ
+  finite := measure_spanningSets_lt_top μ
+  mono := monotone_spanningSets μ
+  cover := iUnion_spanningSets μ
+
+variable (hk : Measurable k) (W : Windows μ)
+
+def probeFn (n : ℕ) (x : Event) (i : Spin) : X → Spinor :=
+  (W.sets n).indicator (fun r => plane x i (k r))
+
+include hk in
+theorem probe_mem (n : ℕ) (x : Event) (i : Spin) : MemLp (probeFn μ k W n x i) 2 μ := by
+  have h := memLp_indicator_const (μ := μ) (p := (2 : ℝ≥0∞)) (W.meas n).nullMeasurableSet
+    (1 : ℝ) (Or.inr (W.finite n).ne)
+  refine h.mono' (((plane_measurable x i).comp hk).indicator (W.meas n)).aestronglyMeasurable ?_
+  filter_upwards with r
+  by_cases hr : r ∈ W.sets n <;> simp [probeFn, hr, plane_norm]
+
+def probe (n : ℕ) (x : Event) (i : Spin) : H μ :=
+  (probe_mem μ k hk W n x i).toLp _
+
+/-- Input to the spacetime smearing is a pair of time-dependent Hilbert
+    observations. No spacetime kernel occurs in this definition. -/
+abbrev Observation := ℝ → ℝ → H μ → H μ → ℂ
+
+def measured (O : Observation μ) (n : ℕ) (p : PSpace) : Matrix4 :=
+  fun i j => O p.1.1 p.2.1 (probe μ k hk W n p.1 i) (probe μ k hk W n p.2 j)
+
+def smear (O : Observation μ) (d : ℂ) (f : TestSpace) (n : ℕ) : Matrix4 :=
+  d • ∫ p, f p • measured μ k hk W O n p
+
+variable (A : Symbol4) (ha : Measurable A) (hb : ∀ z, ‖A z‖ ≤ 1)
+  (O : Observation μ)
+  (ho : ∀ t s u v, O t s u v =
+    ∫ r, inner ℂ (u r) (action (A ((t,s),k r)) (v r)) ∂μ)
+
+include hk ha hb ho in
+theorem measured_eq (n : ℕ) (p : PSpace) :
+    measured μ k hk W O n p = ∫ r in W.sets n, plainMode A p (k r) ∂μ := by
+  have ht : Measurable (fun r => (p,k r)) := measurable_const.prodMk hk
+  have hm := (plainMode_measurable A ha).comp ht
+  let : IsFiniteMeasure (μ.restrict (W.sets n)) :=
+    ⟨by rw [Measure.restrict_apply_univ]; exact W.finite n⟩
+  have hi : Integrable (fun r => plainMode A p (k r)) (μ.restrict (W.sets n)) :=
+    (integrable_const (1 : ℝ)).mono' hm.aestronglyMeasurable
+      (Eventually.of_forall fun r => plainMode_bound A 1 hb p (k r))
+  ext i j
+  change O p.1.1 p.2.1 (probe μ k hk W n p.1 i) (probe μ k hk W n p.2 j) =
+    FHTN7Closure.entryCLM i j (∫ r in W.sets n, plainMode A p (k r) ∂μ)
+  rw [ho, ← (FHTN7Closure.entryCLM i j).integral_comp_comm hi, ← integral_indicator (W.meas n)]
+  apply integral_congr_ae
+  filter_upwards [(probe_mem μ k hk W n p.1 i).coeFn_toLp,
+    (probe_mem μ k hk W n p.2 j).coeFn_toLp] with r hu hv
+  unfold probe
+  rw [hu,hv]
+  by_cases hr : r ∈ W.sets n
+  · simp only [probeFn, Set.indicator_of_mem hr, plane_pair, FHTN7Closure.entryCLM_apply,
+      plainMode, Matrix.smul_apply, smul_eq_mul]
+  · simp [probeFn, hr]
+
+include hk ha hb ho in
+theorem smear_eq (d : ℂ) (f : TestSpace) (n : ℕ) :
+    smear μ k hk W O d f n =
+      d • ∫ r in W.sets n, plainPair A f (k r) ∂μ := by
+  let ν := μ.restrict (W.sets n)
+  let : IsFiniteMeasure ν :=
+    ⟨by dsimp [ν]; rw [Measure.restrict_apply_univ]; exact W.finite n⟩
+  have ht : Measurable (fun z : PSpace × X => (z.1,k z.2)) :=
+    measurable_fst.prodMk (hk.comp measurable_snd)
+  have hm := (plainMode_measurable A ha).comp ht
+  have hi : Integrable (fun z : PSpace × X => f z.1 • plainMode A z.1 (k z.2))
+      ((volume : Measure PSpace).prod ν) := by
+    have hprod := (f.integrable (μ := (volume : Measure PSpace))).norm.mul_prod
+      (integrable_const (μ := ν) (1 : ℝ))
+    apply hprod.mono' ((f.continuous.measurable.comp measurable_fst).smul hm).aestronglyMeasurable
+    exact Eventually.of_forall fun z => by
+      change ‖f z.1 • plainMode A z.1 (k z.2)‖ ≤ ‖f z.1‖ * 1
+      rw [norm_smul]
+      exact mul_le_mul_of_nonneg_left (plainMode_bound A 1 hb _ _) (norm_nonneg _)
+  unfold smear
+  congr 1
+  calc
+    _ = ∫ p, ∫ r, f p • plainMode A p (k r) ∂ν := by
+      apply integral_congr_ae
+      exact Eventually.of_forall fun p => by
+        dsimp only
+        rw [measured_eq μ k hk W A ha hb O ho, integral_smul]
+    _ = _ := integral_integral_swap hi
+
+include hk ha hb ho in
+theorem limiting_pairing (d : ℂ) (f : TestSpace)
+    (hi : Integrable (fun r => plainPair A f (k r)) μ) :
+    Tendsto (smear μ k hk W O d f) atTop (𝓝 (d • ∫ r, plainPair A f (k r) ∂μ)) := by
+  have ht := tendsto_setIntegral_of_monotone W.meas W.mono hi.integrableOn
+  rw [W.cover, Measure.restrict_univ] at ht
+  rw [funext (smear_eq μ k hk W A ha hb O ho d f)]
+  exact tendsto_const_nhds.smul ht
+
+/-- All Schwartz tests, all exhausting windows. The definition contains only
+    Hilbert-space observations, and does not refer to a momentum density. -/
+def Realizes (d : ℂ) (T : TemperedDistribution PSpace Matrix4) : Prop :=
+  ∀ (U : Windows μ) (f : TestSpace), Tendsto (smear μ k hk U O d f) atTop (𝓝 (T f))
+
+theorem unique_realization [SigmaFinite μ] (d : ℂ)
+    {T J : TemperedDistribution PSpace Matrix4}
+    (h : Realizes μ k hk O d T) (h' : Realizes μ k hk O d J) : T = J := by
+  ext f : 1
+  exact tendsto_nhds_unique (h (canonical μ) f) (h' (canonical μ) f)
+
+end FHTN50Smear
+
+#print axioms FHTN50Smear.character_product
+#print axioms FHTN50Smear.plane_norm
+#print axioms FHTN50Smear.plane_measurable
+#print axioms FHTN50Smear.plane_pair
+#print axioms FHTN50Smear.probe_mem
+#print axioms FHTN50Smear.measured_eq
+#print axioms FHTN50Smear.smear_eq
+#print axioms FHTN50Smear.limiting_pairing
+#print axioms FHTN50Smear.unique_realization
+
+namespace FHTN50Physical
+open MeasureTheory Filter Topology FHTLCompletion FHTLSeries FHTN2CAR
+open FHTN2Hilbert FHTN2Dynamics FHTN2Strong FHTN2Fourier FHTN2PhysicalBasis
+open FHTN2HilbertVacuum FHTN3JointMomentum FHTN7 FHTN50Smear
+open scoped Matrix.Norms.L2Operator ENNReal
+local instance : MeasurableSpace FHTNTorusLattice.Mode := ⊤
+local instance : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
+local instance (priority := 2000) : MeasureSpace UnitAddCircle := instMeasureSpaceUnitAddCircle
+set_option synthInstance.maxHeartbeats 400000
+set_option maxHeartbeats 300000
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+/-- Both observations evaluate the completed vacuum state. The probes
+    are pulled back through the actual N2 Plancherel equivalences. -/
+def continuum : Observation (volume : Measure Momentum) := fun t s u v =>
+  continuumState G (represented (continuumCoordinates G) (spatial_P_projection G)
+    (spatial_P_symmetric G) (annihilate HC (spatialU G 0 t (continuumFourier.symm u)) *
+      create HC (spatialU G 0 s (continuumFourier.symm v))))
+
+def lattice (θ : Shift) (l : ℝ) : Observation (Measure.count : Measure Mode) :=
+  fun t s u v =>
+    torusState G θ l (represented (torusCoordinates G θ l) (torus_spatial_projection G θ l)
+      (torus_spatial_symmetric G θ l)
+      (annihilate HT (torusSpatialU G θ l 0 t (torusFourier.symm u)) *
+        create HT (torusSpatialU G θ l 0 s (torusFourier.symm v))))
+
+theorem continuum_formula (t s : ℝ) (u v : HC) :
+    continuum G t s u v = ∫ k, inner ℂ (u k) (action (chosenDensity G ((t,s),k)) (v k)) := by
+  unfold continuum continuumState
+  rw [state_represented, FHTN49CAR.continuum_car_momentum,
+    continuumFourier.apply_symm_apply, continuumFourier.apply_symm_apply]
+
+theorem lattice_formula (θ : Shift) (l t s : ℝ) (u v : HM) :
+    lattice G θ l t s u v = ∫ m, inner ℂ (u m)
+      (action (chosenDensity G ((t,s),FHTNTorusSmooth.sampleVector θ l m)) (v m)) ∂Measure.count := by
+  unfold lattice torusState
+  rw [state_represented, FHTN49CAR.torus_car_momentum,
+    torusFourier.apply_symm_apply, torusFourier.apply_symm_apply]
+
+/-- The continuum convention is y = x/(2π), with physical momentum k.
+    On the torus both coordinate Hilbert spaces use normalized Haar volume. -/
+def ContinuumCAR (D : TemperedDistribution PSpace Matrix4) : Prop :=
+  Realizes volume id measurable_id (continuum G) ((2*Real.pi : ℂ)⁻¹^3) D
+
+def TorusCAR (θ : Shift) (l : ℝ) (D : TemperedDistribution PSpace Matrix4) : Prop :=
+  Realizes Measure.count (FHTNTorusSmooth.sampleVector θ l) measurable_from_top
+    (lattice G θ l) ((l⁻¹^3 : ℝ) : ℂ) D
+
+theorem continuum_identification (D : TemperedDistribution PSpace Matrix4) :
+    ContinuumCAR G D ↔ D = FHTN4Position.chosenPosition G := by
+  have h : ContinuumCAR G (FHTN4Position.chosenPosition G) := by
+    intro U f
+    rw [FHTN49CAR.chosen_plain_position]
+    exact limiting_pairing volume id measurable_id U (chosenDensity G) (chosen_measurable G)
+      (chosen_bound G) (continuum G) (continuum_formula G) _ f (FHTN49CAR.chosen_plain_integrable G f)
+  exact ⟨fun h' => unique_realization volume id measurable_id (continuum G) _ h' h,
+    fun e => e.symm ▸ h⟩
+
+theorem torus_identification (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (D : TemperedDistribution PSpace Matrix4) :
+    TorusCAR G θ l D ↔ D = FHTN11.chosen θ hθ l hl G := by
+  have h : TorusCAR G θ l (FHTN11.chosen θ hθ l hl G) := by
+    intro U f
+    rw [FHTN11.chosen, FHTN11.distribution_plain θ hθ l hl _ _ 1 (by norm_num)]
+    exact limiting_pairing Measure.count (FHTNTorusSmooth.sampleVector θ l) measurable_from_top U
+      (chosenDensity G) (chosen_measurable G) (chosen_bound G)
+      (lattice G θ l) (lattice_formula G θ l) _ f
+      (FHTN11.sampled_pair_integrable θ hθ l hl _ (chosen_measurable G) 1 (by norm_num)
+        (chosen_bound G) f)
+  exact ⟨fun h' => unique_realization Measure.count _ measurable_from_top (lattice G θ l) _ h' h,
+    fun e => e.symm ▸ h⟩
+
+open FHTN12A FHTN13E FHTN13F FHTNTorusCover
+local notation "Chart" => FHTN7.PSpace ≃L[ℝ] FHTN12A.E
+
+/-- The wavefront equalities are stated for the unique tempered distributions
+    reconstructed from CAR measurements. The exceptional set concerns the
+    torus wavefront theorem only. The two identifications above are unconditional
+    in G, with the usual side conditions on the lattice. -/
+theorem geometric_car_completion (m : ℝ → ℝ) (hm : Smooth m) (a b : ℝ)
+    (ha : 0 < a) (hb : 0 < b) (hp : Function.Periodic m a) :
+    ∃ H : GeneralCertificate m a b,
+      (∃! D, ContinuumCAR H D ∧ ∀ e : Chart, matrixWavefront e D = geometricRelation e) ∧
+      ∃ N : Set ℝ, (volume : Measure ℝ) N = 0 ∧
+        ∀ (spin : Fin 3 → Bool) (l : ℝ), 0 < l → l ∉ N →
+          ∃! D, TorusCAR H (spinShift spin) l D ∧
+            ∀ e : Chart, matrixWavefront e D = torusGeometricRelation l e := by
+  obtain ⟨H,hc,N,hn,ht⟩ := FHTN23H.general_geometric_completion m hm a b ha hb hp
+  refine ⟨H, ⟨_, ⟨(continuum_identification H _).mpr rfl, hc⟩,
+    fun D h => (continuum_identification H D).mp h.1⟩, N, hn, ?_⟩
+  intro spin l hl hn'
+  have eq := torus_identification H (spinShift spin) (spinShift_bound spin) l hl
+  exact ⟨_, ⟨(eq _).mpr rfl, ht spin l hl hn'⟩, fun D h => (eq D).mp h.1⟩
+
+end FHTN50Physical
+
+#print axioms FHTN50Physical.continuum_formula
+#print axioms FHTN50Physical.lattice_formula
+#print axioms FHTN50Physical.continuum_identification
+#print axioms FHTN50Physical.torus_identification
+#print axioms FHTN50Physical.geometric_car_completion
+
+/- From a kernel on all Schwartz tests to a single pair of smeared fields.
+   The identity covariance controls convergence of the Cauchy vectors.
+   This avoids inferring convergence of vectors from convergence of the
+   projected two-point function alone. -/
+namespace FHTN50Cauchy
+open MeasureTheory Filter Topology FHTN2Hilbert FHTNSpacetime FHTN7 FHTN7Dirac FHTN50Smear
+open scoped ComplexConjugate ENNReal Matrix.Norms.L2Operator
+set_option maxHeartbeats 400000
+set_option synthInstance.maxHeartbeats 150000
+
+structure TestFn where
+  val : Event → ℂ
+  smooth : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) val
+  compact : HasCompactSupport val
+
+def pairFn (f g : TestFn) (p : PSpace) : ℂ := conj (f.val p.1) * g.val p.2
+
+theorem pair_compact (f g : TestFn) : HasCompactSupport (pairFn f g) := by
+  apply HasCompactSupport.intro (IsCompact.prod f.compact g.compact)
+  intro p hp
+  unfold pairFn
+  by_cases h : p.1 ∈ tsupport f.val
+  · have hn : p.2 ∉ tsupport g.val := fun hh => hp ⟨h,hh⟩
+    rw [image_eq_zero_of_notMem_tsupport hn, mul_zero]
+  · rw [image_eq_zero_of_notMem_tsupport h, map_zero, zero_mul]
+
+theorem pair_smooth (f g : TestFn) : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (pairFn f g) :=
+  (Complex.conjCLE.contDiff.comp (f.smooth.comp contDiff_fst)).mul (g.smooth.comp contDiff_snd)
+
+def tensor (f g : TestFn) : TestSpace := (pair_compact f g).toSchwartzMap (pair_smooth f g)
+
+theorem tensor_apply (f g : TestFn) (p : PSpace) :
+    tensor f g p = conj (f.val p.1) * g.val p.2 := rfl
+
+variable {X : Type*} [MeasurableSpace X] {μ : Measure X}
+
+-- The representative argument of N2Strong, specialized below to the
+-- bounded plane-wave packets. No simultaneous choice of representatives.
+theorem packet_continuity {E : Type*} [NormedAddCommGroup E]
+    {Y : Type*} [TopologicalSpace Y] [FirstCountableTopology Y]
+    (g : Y → X → E) (hg : ∀ u, MemLp (g u) 2 μ)
+    (b : X → ℝ≥0∞) (hb : (∫⁻ x, b x ∂μ) ≠ ⊤)
+    (hbound : ∀ u t, ∀ᵐ x ∂μ, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ≤ b x)
+    (hc : ∀ x, Continuous (fun u => g u x)) :
+    Continuous (fun u => (hg u).toLp (g u)) := by
+  apply continuous_iff_continuousAt.mpr
+  intro t
+  apply (Lp.tendsto_Lp_iff_tendsto_eLpNorm'' g hg (g t) (hg t)).2
+  have hm (u : Y) : AEMeasurable (fun x => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) μ := by
+    exact ((MemLp.aestronglyMeasurable (hg u)).sub
+      (MemLp.aestronglyMeasurable (hg t))).eNorm.pow_const _
+  have hlim : ∀ᵐ x ∂μ, Tendsto (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) (𝓝 t) (𝓝 0) := by
+    apply Eventually.of_forall
+    intro x
+    have hd : Continuous (fun u => g u x - g t x) := (hc x).sub continuous_const
+    have he : Continuous (fun u => ‖g u x - g t x‖ₑ) :=
+      continuous_eNorm.comp hd
+    have hh : Continuous (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) :=
+      (ENNReal.continuous_rpow_const : Continuous (fun z : ℝ≥0∞ => z ^ (2 : ℝ))).comp he
+    have ht : ContinuousAt (fun u => ‖g u x - g t x‖ₑ ^ (2 : ℝ)) t := hh.continuousAt
+    simpa using ht.tendsto
+  have hI : Tendsto (fun u => ∫⁻ x, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ∂μ) (𝓝 t) (𝓝 0) := by
+    simpa using (tendsto_lintegral_filter_of_dominated_convergence' (f := fun _ : X => 0) b
+      (Eventually.of_forall hm) (Eventually.of_forall (fun u => hbound u t)) hb hlim)
+  have hnorm (u : Y) : eLpNorm (g u - g t) 2 μ =
+      (∫⁻ x, ‖g u x - g t x‖ₑ ^ (2 : ℝ) ∂μ) ^ (1 / 2 : ℝ) := by
+    have hm' : AEStronglyMeasurable (g u - g t) μ :=
+      (MemLp.aestronglyMeasurable (hg u)).sub (MemLp.aestronglyMeasurable (hg t))
+    rw [eLpNorm_eq_eLpNorm' (by norm_num) (by norm_num) hm']
+    simp [eLpNorm', Pi.sub_apply]
+  simp only [hnorm]
+  have hr : Tendsto (fun z : ℝ≥0∞ => z ^ (1 / 2 : ℝ)) (𝓝 0) (𝓝 0) := by
+    have h : ContinuousAt (fun z : ℝ≥0∞ => z ^ (1 / 2 : ℝ)) 0 :=
+      (ENNReal.continuous_rpow_const : Continuous (fun z : ℝ≥0∞ => z ^ (1 / 2 : ℝ))).continuousAt
+    simpa using h.tendsto
+  exact hr.comp hI
+
+theorem continuous_plane (k : Momentum) (i : Spin) :
+    Continuous (fun x => plane x i k) := by
+  have hp : Continuous (fun x : Event => FHTNSpacetime.pullback (0,x)) := by
+    apply continuous_pi
+    intro a
+    refine Fin.cases ?_ ?_ a
+    · exact continuous_const
+    · intro b
+      refine Fin.cases ?_ ?_ b
+      · exact continuous_fst
+      · intro j
+        exact continuous_const.sub ((continuous_apply j).comp continuous_snd)
+  exact (Complex.continuous_exp.comp ((phaseArg k).continuous.comp hp)).smul continuous_const
+
+variable (μ : Measure X) (k : X → Momentum) (hk : Measurable k) (W : Windows μ)
+
+theorem continuous_probe (n : ℕ) (i : Spin) : Continuous (fun x => probe μ k hk W n x i) := by
+  let b := (W.sets n).indicator (fun _ : X => (2 : ℝ≥0∞) ^ (2 : ℝ))
+  have hb : (∫⁻ x, b x ∂μ) ≠ ∞ := by
+    unfold b
+    rw [lintegral_indicator (W.meas n), setLIntegral_const]
+    exact ENNReal.mul_ne_top (by norm_num) (W.finite n).ne
+  apply packet_continuity (μ := μ) (fun x => probeFn μ k W n x i)
+    (fun x => probe_mem μ k hk W n x i) b hb
+  · intro u t
+    refine Eventually.of_forall fun r => ?_
+    by_cases hr : r ∈ W.sets n
+    · simp only [probeFn, b, Set.indicator_of_mem hr]
+      apply ENNReal.rpow_le_rpow _ (by norm_num)
+      rw [← ofReal_norm]
+      have h := norm_sub_le (plane u i (k r)) (plane t i (k r))
+      rw [plane_norm, plane_norm, one_add_one_eq_two] at h
+      exact (ENNReal.ofReal_le_ofReal h).trans (by norm_num)
+    · simp [probeFn, b, hr]
+  · intro r
+    by_cases hr : r ∈ W.sets n
+    · simpa only [probeFn, Set.indicator_of_mem hr] using continuous_plane (k r) i
+    · simp only [probeFn, Set.indicator_of_notMem hr]
+      exact continuous_const
+
+/-- Different cutoffs at the two fields reduce to their intersection.
+    This is needed for the Cauchy criterion, which involves two indices. -/
+variable (A : Symbol4) (O : Observation μ)
+    (ho : ∀ t s u v, O t s u v =
+      ∫ r, inner ℂ (u r) (action (A ((t,s),k r)) (v r)) ∂μ)
+
+include ho in
+theorem mixed_window (n m : ℕ) (x y : Event) (i j : Spin) :
+    O x.1 y.1 (probe μ k hk W n x i) (probe μ k hk W m y j) =
+      measured μ k hk W O (min n m) (x,y) i j := by
+  unfold measured
+  rw [ho, ho]
+  apply integral_congr_ae
+  filter_upwards [(probe_mem μ k hk W n x i).coeFn_toLp,
+    (probe_mem μ k hk W m y j).coeFn_toLp,
+    (probe_mem μ k hk W (min n m) x i).coeFn_toLp,
+    (probe_mem μ k hk W (min n m) y j).coeFn_toLp] with r h₁ h₂ h₃ h₄
+  unfold probe
+  rw [h₁,h₂,h₃,h₄]
+  rcases le_total n m with h | h
+  · rw [min_eq_left h]
+    by_cases hr : r ∈ W.sets n
+    · simp only [probeFn, Set.indicator_of_mem hr, Set.indicator_of_mem (W.mono h hr)]
+    · simp [probeFn,hr]
+  · rw [min_eq_right h]
+    by_cases hr : r ∈ W.sets m
+    · simp only [probeFn, Set.indicator_of_mem hr, Set.indicator_of_mem (W.mono h hr)]
+    · simp [probeFn,hr,action]
+
+variable {Y : Type*} [NormedAddCommGroup Y] [InnerProductSpace ℂ Y] [CompleteSpace Y]
+  (V : ℝ → H μ →L[ℂ] Y)
+  (hV : ∀ u, Continuous (fun t => V t u)) (hn : ∀ t u, ‖V t u‖ = ‖u‖)
+
+def evolved (n : ℕ) (i : Spin) (x : Event) : Y := V x.1 (probe μ k hk W n x i)
+
+include hV hn in
+omit [CompleteSpace Y] in
+theorem evolved_continuous (n : ℕ) (i : Spin) :
+    Continuous (evolved μ k hk W V n i) := by
+  let v := fun x => probe μ k hk W n x i
+  have hv : Continuous v := continuous_probe μ k hk W n i
+  apply continuous_iff_continuousAt.mpr
+  intro x
+  have h₁ : Tendsto (fun y : Event => V y.1 (v y - v x)) (𝓝 x) (𝓝 0) := by
+    rw [tendsto_iff_norm_sub_tendsto_zero]
+    simp only [sub_zero,hn]
+    exact tendsto_iff_norm_sub_tendsto_zero.mp hv.continuousAt
+  have h₂ : Tendsto (fun y : Event => V y.1 (v x)) (𝓝 x) (𝓝 (V x.1 (v x))) :=
+    ((hV (v x)).comp continuous_fst).continuousAt
+  change Tendsto (fun y : Event => V y.1 (v y)) (𝓝 x) (𝓝 (V x.1 (v x)))
+  simpa only [map_sub, sub_add_cancel, zero_add] using h₁.add h₂
+
+def partialData (f : TestFn) (i : Spin) (n : ℕ) : Y :=
+  ∫ x, f.val x • evolved μ k hk W V n i x
+
+def cauchyData (f : TestFn) (i : Spin) : Y :=
+  limUnder atTop (partialData μ k hk W V f i)
+
+include hV hn in
+omit [CompleteSpace Y] in
+theorem data_integrable (f : TestFn) (i : Spin) (n : ℕ) :
+    Integrable (fun x => f.val x • evolved μ k hk W V n i x) volume :=
+  (f.smooth.continuous.smul (evolved_continuous μ k hk W V hV hn n i)).integrable_of_hasCompactSupport
+    (f.compact.smul_right (f' := evolved μ k hk W V n i))
+
+theorem inner_first_integral {u : Event → Y} (hu : Integrable u volume) (v : Y) :
+    (∫ x, inner ℂ (u x) v) = inner ℂ (∫ x, u x) v := by
+  have e (x : Event) := (inner_conj_symm (𝕜 := ℂ) (u x) v).symm
+  simp_rw [e]
+  rw [integral_conj, integral_inner hu, inner_conj_symm]
+
+theorem double_pairing (u v : Event → Y) (hu : Integrable u volume) (hv : Integrable v volume)
+    (Q : Y →L[ℂ] Y) (hp : Integrable (fun p : PSpace => inner ℂ (u p.1) (Q (v p.2))) volume) :
+    (∫ p : PSpace, inner ℂ (u p.1) (Q (v p.2))) = inner ℂ (∫ x, u x) (Q (∫ y, v y)) := by
+  change (∫ p : PSpace, inner ℂ (u p.1) (Q (v p.2))
+    ∂(volume : Measure Event).prod (volume : Measure Event)) = _
+  rw [integral_prod _ hp, ← Q.integral_comp_comm hv, ← inner_first_integral hu]
+  apply integral_congr_ae
+  exact Eventually.of_forall fun x => integral_inner (Q.integrable_comp hv) (u x)
+
+def observe (Q : Y →L[ℂ] Y) : Observation μ :=
+  fun t s u v => inner ℂ (V t u) (Q (V s v))
+
+include hV hn in
+theorem finite_tensor (Q : Y →L[ℂ] Y) (f g : TestFn) (i j : Spin) (d : ℂ) (n : ℕ) :
+    smear μ k hk W (observe μ V Q) d (tensor f g) n i j =
+      d * inner ℂ (partialData μ k hk W V f i n) (Q (partialData μ k hk W V g j n)) := by
+  let L := measured μ k hk W (observe μ V Q) n
+  have hc : Continuous L := by
+    apply continuous_matrix
+    intro a b
+    exact ((evolved_continuous μ k hk W V hV hn n a).comp continuous_fst).inner
+      (Q.continuous.comp ((evolved_continuous μ k hk W V hV hn n b).comp continuous_snd))
+  have hi : Integrable (fun p => tensor f g p • L p) volume :=
+    ((pair_smooth f g).continuous.smul hc).integrable_of_hasCompactSupport
+      ((pair_compact f g).smul_right (f' := L))
+  let u := fun x => f.val x • evolved μ k hk W V n i x
+  let v := fun x => g.val x • evolved μ k hk W V n j x
+  let E := FHTN7Closure.entryCLM i j
+  have he : (fun p => E (tensor f g p • L p)) =
+      (fun p : PSpace => inner ℂ (u p.1) (Q (v p.2))) := by
+    funext p
+    rw [map_smul, smul_eq_mul, tensor_apply]
+    dsimp only [u,v]
+    rw [map_smul, inner_smul_left, inner_smul_right, ← mul_assoc]
+    rfl
+  have he' := E.integrable_comp hi
+  rw [show (fun p => E (tensor f g p • L p)) = _ from he] at he'
+  change d * E (∫ p, tensor f g p • L p) = _
+  rw [← E.integral_comp_comm hi, he, double_pairing u v
+    (data_integrable μ k hk W V hV hn f i n) (data_integrable μ k hk W V hV hn g j n) Q he']
+  rfl
+
+omit [CompleteSpace Y] in
+theorem gram_cauchy (z : ℕ → Y) (a : ℕ → ℂ) (L : ℂ)
+    (h : Tendsto a atTop (𝓝 L)) (e : ∀ n m, inner ℂ (z n) (z m) = a (min n m)) :
+    CauchySeq z := by
+  have h1 : Tendsto (fun p : ℕ × ℕ => p.1) atTop atTop := by
+    apply tendsto_atTop.2
+    intro n
+    exact (eventually_ge_atTop (n,n)).mono fun _ hp => hp.1
+  have h2 : Tendsto (fun p : ℕ × ℕ => p.2) atTop atTop := by
+    apply tendsto_atTop.2
+    intro n
+    exact (eventually_ge_atTop (n,n)).mono fun _ hp => hp.2
+  have h3 : Tendsto (fun p : ℕ × ℕ => min p.1 p.2) atTop atTop := by
+    apply tendsto_atTop.2
+    intro n
+    exact (eventually_ge_atTop (n,n)).mono fun _ hp => le_min hp.1 hp.2
+  have r : Tendsto (fun n => RCLike.re (a n)) atTop (𝓝 (RCLike.re L)) :=
+    (RCLike.continuous_re.tendsto _).comp h
+  have hh : Tendsto (fun p : ℕ × ℕ => ‖z p.1 - z p.2‖ ^ 2) atTop (𝓝 (0 : ℝ)) := by
+    have hlim := ((r.comp h1).sub ((r.comp h3).const_mul 2)).add (r.comp h2)
+    rw [show RCLike.re L - 2 * RCLike.re L + RCLike.re L = 0 by ring] at hlim
+    simp only [norm_sub_sq (𝕜 := ℂ), InnerProductSpace.norm_sq_eq_re_inner (𝕜 := ℂ), e, min_self]
+    exact hlim
+  rw [cauchySeq_iff_tendsto_dist_atTop_0]
+  simpa only [Real.sqrt_sq (norm_nonneg _), Real.sqrt_zero, dist_eq_norm] using hh.sqrt
+
+/- A limit in the full one-particle Hilbert space, before applying P. -/
+include hV hn in
+theorem data_limit (A₀ : Symbol4) (ha : Measurable A₀) (hb : ∀ z, ‖A₀ z‖ ≤ 1)
+    (hi : ∀ φ, Integrable (fun r => plainPair A₀ φ (k r)) μ)
+    (ht : ∀ t s u v, inner ℂ (V t u) (V s v) =
+      ∫ r, inner ℂ (u r) (action (A₀ ((t,s),k r)) (v r)) ∂μ)
+    (f : TestFn) (i : Spin) :
+    Tendsto (partialData μ k hk W V f i) atTop (𝓝 (cauchyData μ k hk W V f i)) := by
+  let Z : Observation μ := observe μ V 1
+  have hz : ∀ t s u v, Z t s u v =
+      ∫ r, inner ℂ (u r) (action (A₀ ((t,s),k r)) (v r)) ∂μ := ht
+  have h := limiting_pairing μ k hk W A₀ ha hb Z hz 1 (tensor f f) (hi _)
+  have he := ((FHTN7Closure.entryCLM i i).continuous.tendsto _).comp h
+  apply tendsto_nhds_limUnder
+  apply cauchySeq_tendsto_of_complete
+  apply gram_cauchy _ _ _ he
+  intro n m
+  let L := fun p : PSpace => inner ℂ (evolved μ k hk W V n i p.1) (evolved μ k hk W V m i p.2)
+  have hc : Continuous L :=
+    ((evolved_continuous μ k hk W V hV hn n i).comp continuous_fst).inner
+      ((evolved_continuous μ k hk W V hV hn m i).comp continuous_snd)
+  let u := fun x => f.val x • evolved μ k hk W V n i x
+  let v := fun x => f.val x • evolved μ k hk W V m i x
+  let u' := fun x => f.val x • evolved μ k hk W V (min n m) i x
+  have hpair : (fun p : PSpace => inner ℂ (u p.1) (v p.2)) =
+      fun p => pairFn f f p * L p := by
+    funext p
+    dsimp only [u,v,L,pairFn]
+    rw [inner_smul_left, inner_smul_right, mul_assoc]
+  have hi' : Integrable (fun p : PSpace => inner ℂ (u p.1) (v p.2)) volume := by
+    rw [hpair]
+    exact ((pair_smooth f f).continuous.mul hc).integrable_of_hasCompactSupport
+      ((pair_compact f f).mul_right (f' := L))
+  have hpair' : (fun p : PSpace => inner ℂ (u p.1) (v p.2)) =
+      fun p => inner ℂ (u' p.1) (u' p.2) := by
+    funext p
+    dsimp only [u,v,u']
+    rw [inner_smul_left, inner_smul_right, inner_smul_left, inner_smul_right]
+    exact congrArg (fun z : ℂ => conj (f.val p.1) * (f.val p.2 * z))
+      (mixed_window μ k hk W A₀ Z hz n m p.1 p.2 i i)
+  have hmin := data_integrable μ k hk W V hV hn f i (min n m)
+  have e : inner ℂ (∫ x, u x) (∫ y, v y) = inner ℂ (∫ x, u' x) (∫ y, u' y) := by
+    have e₁ := double_pairing u v (data_integrable μ k hk W V hV hn f i n)
+      (data_integrable μ k hk W V hV hn f i m) 1 hi'
+    rw [hpair'] at hi'
+    have e₂ := double_pairing u' u' hmin hmin 1 hi'
+    exact e₁.symm.trans ((congrArg (fun a : PSpace → ℂ => ∫ p, a p) hpair').trans e₂)
+  change inner ℂ (∫ x, u x) (∫ y, v y) =
+    smear μ k hk W (observe μ V 1) 1 (tensor f f) (min n m) i i
+  rw [finite_tensor μ k hk W V hV hn, one_mul]
+  exact e
+
+include hV hn in
+theorem cauchy_pairing (Q : Y →L[ℂ] Y)
+    (hK : ∀ f i, Tendsto (partialData μ k hk W V f i) atTop (𝓝 (cauchyData μ k hk W V f i)))
+    (d : ℂ) (D : TemperedDistribution PSpace Matrix4)
+    (hD : Realizes μ k hk (observe μ V Q) d D) (f g : TestFn) (i j : Spin) :
+    D (tensor f g) i j = d * inner ℂ (cauchyData μ k hk W V f i) (Q (cauchyData μ k hk W V g j)) := by
+  have ht := ((FHTN7Closure.entryCLM i j).continuous.tendsto _).comp (hD W (tensor f g))
+  have hs := ((hK f i).inner (𝕜 := ℂ) ((Q.continuous.tendsto _).comp (hK g j))).const_mul d
+  exact tendsto_nhds_unique ht (hs.congr (fun n =>
+    (finite_tensor μ k hk W V hV hn Q f g i j d n).symm))
+
+end FHTN50Cauchy
+
+#print axioms FHTN50Cauchy.pair_compact
+#print axioms FHTN50Cauchy.pair_smooth
+#print axioms FHTN50Cauchy.tensor_apply
+#print axioms FHTN50Cauchy.packet_continuity
+#print axioms FHTN50Cauchy.continuous_plane
+#print axioms FHTN50Cauchy.continuous_probe
+#print axioms FHTN50Cauchy.mixed_window
+#print axioms FHTN50Cauchy.evolved_continuous
+#print axioms FHTN50Cauchy.data_integrable
+#print axioms FHTN50Cauchy.inner_first_integral
+#print axioms FHTN50Cauchy.double_pairing
+#print axioms FHTN50Cauchy.finite_tensor
+#print axioms FHTN50Cauchy.gram_cauchy
+#print axioms FHTN50Cauchy.data_limit
+#print axioms FHTN50Cauchy.cauchy_pairing
+
+namespace FHTN50Fields
+open MeasureTheory Filter Topology FHTLCompletion FHTN2CAR FHTN2Hilbert
+open FHTN2Dynamics FHTN2Strong FHTN2Fourier FHTN2PhysicalBasis FHTN2HilbertVacuum
+open FHTN3JointMomentum FHTN7 FHTN7Dirac FHTN50Smear FHTN50Cauchy FHTN50Physical
+open scoped Matrix.Norms.L2Operator ENNReal
+set_option synthInstance.maxHeartbeats 400000
+set_option maxHeartbeats 500000
+local instance : MeasurableSpace FHTNTorusLattice.Mode := ⊤
+local instance : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
+local instance (priority := 2000) : MeasureSpace UnitAddCircle := instMeasureSpaceUnitAddCircle
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+  {X : Type*} [MeasurableSpace X] {μ : Measure X}
+  {Y : Type*} [NormedAddCommGroup Y] [InnerProductSpace ℂ Y]
+  (k : X → Momentum) (hk : Measurable k) (F : Y ≃ₗᵢ[ℂ] H μ)
+
+/-- Backward evolution to the reference time, then inverse Plancherel. -/
+def toSlice (t : ℝ) : H μ →L[ℂ] Y :=
+  F.symm.toContinuousLinearEquiv.toContinuousLinearMap.comp (propagator G k hk 0 t)
+
+theorem slice_continuous (u : H μ) : Continuous (fun t => toSlice G k hk F t u) :=
+  F.symm.continuous.comp ((propagator_strong_joint G k hk u).comp
+    (show Continuous (fun t : ℝ => ((0 : ℝ),t)) from continuous_const.prodMk continuous_id))
+
+theorem slice_norm (t : ℝ) (u : H μ) : ‖toSlice G k hk F t u‖ = ‖u‖ :=
+  (F.symm.norm_map _).trans (propagator_norm G k hk 0 t u)
+
+theorem total_pairing (t s : ℝ) (u v : H μ) :
+    inner ℂ (toSlice G k hk F t u) (toSlice G k hk F s v) =
+      ∫ r, inner ℂ (u r) (action (FHTN36B.totalDensity G ((t,s),k r)) (v r)) ∂μ := by
+  change inner ℂ (F.symm (propagator G k hk 0 t u)) (F.symm (propagator G k hk 0 s v)) = _
+  rw [F.symm.inner_map_map, propagator_adjoint, propagator_compose, L2.inner_def]
+  apply integral_congr_ae
+  filter_upwards [multiplier_ae (evolutionField G k hk t s) v] with r hr
+  exact congrArg (fun a : Spinor => inner ℂ (u r) a) hr
+
+abbrev μC := (volume : Measure Momentum)
+abbrev μT := (Measure.count : Measure Mode)
+abbrev sample := FHTNTorusSmooth.sampleVector
+
+def K (W : Windows μC) (f : TestFn) (i : Spin) : HC :=
+  cauchyData μC id measurable_id W (toSlice G id measurable_id continuumFourier) f i
+
+def KT (θ : Shift) (l : ℝ) (W : Windows μT) (f : TestFn) (i : Spin) : HT :=
+  cauchyData μT (sample θ l) measurable_from_top W
+    (toSlice G (sample θ l) measurable_from_top torusFourier) f i
+
+theorem continuum_data_limit (W : Windows μC) (f : TestFn) (i : Spin) :
+    Tendsto (partialData μC id measurable_id W (toSlice G id measurable_id continuumFourier) f i)
+      atTop (𝓝 (K G W f i)) :=
+  data_limit μC id measurable_id W _ (slice_continuous G id measurable_id continuumFourier)
+    (slice_norm G id measurable_id continuumFourier)
+    (FHTN36B.totalDensity G) (FHTN36B.total_density_measurable G) (FHTN36B.total_density_bound G)
+    (plainPair_integrable _ (FHTN36B.total_density_measurable G) 1 (by norm_num)
+      (FHTN36B.total_density_bound G))
+    (total_pairing G id measurable_id continuumFourier) f i
+
+theorem torus_data_limit (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (W : Windows μT) (f : TestFn) (i : Spin) :
+    Tendsto (partialData μT (sample θ l) measurable_from_top W
+      (toSlice G (sample θ l) measurable_from_top torusFourier) f i)
+      atTop (𝓝 (KT G θ l W f i)) :=
+  data_limit μT (sample θ l) measurable_from_top W _
+    (slice_continuous G (sample θ l) measurable_from_top torusFourier)
+    (slice_norm G (sample θ l) measurable_from_top torusFourier)
+    (FHTN36B.totalDensity G) (FHTN36B.total_density_measurable G) (FHTN36B.total_density_bound G)
+    (FHTN11.sampled_pair_integrable θ hθ l hl _ (FHTN36B.total_density_measurable G) 1
+      (by norm_num) (FHTN36B.total_density_bound G))
+    (total_pairing G (sample θ l) measurable_from_top torusFourier) f i
+
+theorem continuum_observe :
+    continuum G = observe μC (toSlice G id measurable_id continuumFourier) (spatialP G) := by
+  funext t s u v
+  unfold continuum continuumState
+  rw [state_represented, algebraic_AC]
+  simp only [spatialU, conjugate_apply, continuumFourier.apply_symm_apply]
+  rfl
+
+theorem torus_observe (θ : Shift) (l : ℝ) :
+    lattice G θ l = observe μT (toSlice G (sample θ l) measurable_from_top torusFourier)
+      (torusSpatialP G θ l) := by
+  funext t s u v
+  unfold lattice torusState
+  rw [state_represented, algebraic_AC]
+  simp only [torusSpatialU, conjugate_apply, torusFourier.apply_symm_apply]
+  rfl
+
+/-- Equality of the fixed tempered kernel and a single CAR expectation
+    on the completed algebra, for arbitrary compact smooth component tests.
+    K is unnormalized, so the full Fourier normalization stays outside. -/
+theorem continuum_smeared_car (W : Windows μC) (f g : TestFn) (i j : Spin) :
+    FHTN4Position.chosenPosition G (tensor f g) i j =
+      ((2*Real.pi : ℂ)⁻¹^3) * continuumState G
+        (represented (continuumCoordinates G) (spatial_P_projection G) (spatial_P_symmetric G)
+          (annihilate HC (K G W f i) * create HC (K G W g j))) := by
+  have h := (continuum_identification G _).mpr rfl
+  unfold ContinuumCAR at h
+  rw [continuum_observe] at h
+  unfold continuumState
+  rw [state_represented, algebraic_AC]
+  exact cauchy_pairing μC id measurable_id W _
+    (slice_continuous G id measurable_id continuumFourier)
+    (slice_norm G id measurable_id continuumFourier) _ (continuum_data_limit G W) _ _ h f g i j
+
+theorem torus_smeared_car (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (W : Windows μT) (f g : TestFn) (i j : Spin) :
+    FHTN11.chosen θ hθ l hl G (tensor f g) i j =
+      ((l⁻¹^3 : ℝ) : ℂ) * torusState G θ l
+        (represented (torusCoordinates G θ l) (torus_spatial_projection G θ l)
+          (torus_spatial_symmetric G θ l)
+          (annihilate HT (KT G θ l W f i) * create HT (KT G θ l W g j))) := by
+  have h := (torus_identification G θ hθ l hl _).mpr rfl
+  unfold TorusCAR at h
+  rw [torus_observe] at h
+  unfold torusState
+  rw [state_represented, algebraic_AC]
+  exact cauchy_pairing μT (sample θ l) measurable_from_top W _
+    (slice_continuous G (sample θ l) measurable_from_top torusFourier)
+    (slice_norm G (sample θ l) measurable_from_top torusFourier) _
+    (torus_data_limit G θ hθ l hl W) _ _ h f g i j
+
+end FHTN50Fields
+
+#print axioms FHTN50Fields.slice_continuous
+#print axioms FHTN50Fields.slice_norm
+#print axioms FHTN50Fields.total_pairing
+#print axioms FHTN50Fields.continuum_data_limit
+#print axioms FHTN50Fields.torus_data_limit
+#print axioms FHTN50Fields.continuum_observe
+#print axioms FHTN50Fields.torus_observe
+#print axioms FHTN50Fields.continuum_smeared_car
+#print axioms FHTN50Fields.torus_smeared_car
+
+namespace FHTN50Spinor
+open MeasureTheory FHTLCompletion FHTN2CAR FHTN2Dynamics FHTN2Fourier FHTN2PhysicalBasis
+open FHTN2HilbertVacuum FHTN7 FHTN50Smear FHTN50Cauchy FHTN50Fields
+open scoped Matrix.Norms.L2Operator ComplexConjugate
+local instance : MeasurableSpace FHTNTorusLattice.Mode := ⊤
+local instance : MeasurableSingletonClass FHTNTorusLattice.Mode := ⟨fun _ => trivial⟩
+local instance (priority := 2000) : MeasureSpace UnitAddCircle := instMeasureSpaceUnitAddCircle
+set_option synthInstance.maxHeartbeats 400000
+set_option maxHeartbeats 500000
+
+abbrev TestSpinor := Spin → TestFn
+
+def pairing (D : TemperedDistribution PSpace Matrix4) (f g : TestSpinor) : ℂ :=
+  ∑ i, ∑ j, D (tensor (f i) (g j)) i j
+
+variable {Y : Type*} [NormedAddCommGroup Y] [InnerProductSpace ℂ Y]
+
+def assemble (c : ℝ) (u : Spin → Y) : Y := (Real.sqrt c : ℂ) • ∑ i, u i
+
+theorem normalized_pair (c : ℝ) (hc : 0 ≤ c) (P : Y →L[ℂ] Y) (u v : Spin → Y) :
+    inner ℂ (assemble c u) (P (assemble c v)) =
+      ∑ i, ∑ j, (c : ℂ) * inner ℂ (u i) (P (v j)) := by
+  rw [assemble, assemble, map_smul, inner_smul_left, inner_smul_right, Complex.conj_ofReal,
+    ← mul_assoc, ← Complex.ofReal_mul, Real.mul_self_sqrt hc]
+  simp only [map_sum, sum_inner, inner_sum, Finset.mul_sum]
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+/-- Physical Fourier normalization is split symmetrically between the fields. -/
+def continuumData (W : Windows μC) (f : TestSpinor) : HC :=
+  assemble ((2*Real.pi)⁻¹^3) (fun i => K G W (f i) i)
+
+def torusData (θ : Shift) (l : ℝ) (W : Windows μT) (f : TestSpinor) : HT :=
+  assemble (l⁻¹^3) (fun i => KT G θ l W (f i) i)
+
+theorem continuum_spinor_car (W : Windows μC) (f g : TestSpinor) :
+    pairing (FHTN4Position.chosenPosition G) f g =
+      continuumState G (represented (continuumCoordinates G) (spatial_P_projection G)
+        (spatial_P_symmetric G) (annihilate HC (continuumData G W f) *
+          create HC (continuumData G W g))) := by
+  unfold pairing continuumState
+  rw [state_represented, algebraic_AC, FHTN2Forms.form, continuumData, continuumData,
+    normalized_pair _ (by positivity)]
+  apply Finset.sum_congr rfl
+  intro i _
+  apply Finset.sum_congr rfl
+  intro j _
+  rw [continuum_smeared_car G W, continuumState, state_represented, algebraic_AC, FHTN2Forms.form]
+  push_cast
+  rfl
+
+theorem torus_spinor_car (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl : 0 < l)
+    (W : Windows μT) (f g : TestSpinor) :
+    pairing (FHTN11.chosen θ hθ l hl G) f g =
+      torusState G θ l (represented (torusCoordinates G θ l) (torus_spatial_projection G θ l)
+        (torus_spatial_symmetric G θ l) (annihilate HT (torusData G θ l W f) *
+          create HT (torusData G θ l W g))) := by
+  unfold pairing torusState
+  rw [state_represented, algebraic_AC, FHTN2Forms.form, torusData, torusData,
+    normalized_pair _ (by positivity)]
+  apply Finset.sum_congr rfl
+  intro i _
+  apply Finset.sum_congr rfl
+  intro j _
+  exact torus_smeared_car G θ hθ l hl W (f i) (g j) i j
+
+end FHTN50Spinor
+
+#print axioms FHTN50Spinor.normalized_pair
+#print axioms FHTN50Spinor.continuum_spinor_car
+#print axioms FHTN50Spinor.torus_spinor_car
+
 end
 
 end
