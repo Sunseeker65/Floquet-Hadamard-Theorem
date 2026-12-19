@@ -71875,12 +71875,25 @@ theorem stateEnergy_hasDerivAt (k : ℝ) {M : ℝ → ℝ} {P : ℝ → Mat} {M1
     (hM : HasDerivAt M M1 t) (hP : HasDerivAt P P' t) :
     HasDerivAt (fun u => stateEnergy k (M u) (P u))
       (stateEnergy k (M t) P' + M1 * stateScalar (P t)) t := by
-  have hX := re_hasDerivAt ((entry_hasDerivAt hP 0 0).sub (entry_hasDerivAt hP 1 1))
-  have hY := re_hasDerivAt ((entry_hasDerivAt hP 0 1).add (entry_hasDerivAt hP 1 0))
-  have h := (hX.const_mul k).add (hM.fun_mul hY)
-  refine h.congr_deriv ?_
-  simp only [stateEnergy, stateScalar, Complex.sub_re, Complex.add_re]
-  ring
+  have hX : HasDerivAt (fun u => (P u 0 0 - P u 1 1).re) ((P' 0 0 - P' 1 1).re) t :=
+    re_hasDerivAt ((entry_hasDerivAt hP 0 0).sub (entry_hasDerivAt hP 1 1))
+  have hY : HasDerivAt (fun u => (P u 0 1 + P u 1 0).re) ((P' 0 1 + P' 1 0).re) t :=
+    re_hasDerivAt ((entry_hasDerivAt hP 0 1).add (entry_hasDerivAt hP 1 0))
+  have hKX : HasDerivAt (fun u => k * (P u 0 0 - P u 1 1).re) (k * (P' 0 0 - P' 1 1).re) t :=
+    hX.const_mul k
+  have hMY : HasDerivAt (fun u => M u * (P u 0 1 + P u 1 0).re)
+      (M1 * (P t 0 1 + P t 1 0).re + M t * (P' 0 1 + P' 1 0).re) t :=
+    hM.fun_mul hY
+  have hS : HasDerivAt (fun u => k * (P u 0 0 - P u 1 1).re + M u * (P u 0 1 + P u 1 0).re)
+      (k * (P' 0 0 - P' 1 1).re +
+        (M1 * (P t 0 1 + P t 1 0).re + M t * (P' 0 1 + P' 1 0).re)) t :=
+    hKX.add hMY
+  have e : k * (P' 0 0 - P' 1 1).re +
+      (M1 * (P t 0 1 + P t 1 0).re + M t * (P' 0 1 + P' 1 0).re) =
+        stateEnergy k (M t) P' + M1 * stateScalar (P t) := by
+    rw [stateEnergy, stateScalar]
+    ring
+  exact hS.congr_deriv e
 
 /-- Exact mode Ward identity for every solution of the von Neumann equation
     `A' = [G_k(M(t)), A]`, every momentum and every differentiable mass:
