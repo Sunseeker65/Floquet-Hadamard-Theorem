@@ -68317,13 +68317,16 @@ def toSlice (t : ℝ) : H μ →L[ℂ] Y :=
 set_option maxHeartbeats 4000000 in
 set_option synthInstance.maxHeartbeats 1000000 in
 theorem slice_continuous (u : H μ) : Continuous (fun t => toSlice G k hk F t u) := by
-  have h₁ : Continuous (fun ts : ℝ × ℝ => propagator G k hk ts.1 ts.2 u) :=
-    propagator_strong_joint G k hk u
-  have h₂ : Continuous (fun t : ℝ => ((0 : ℝ), t)) :=
-    continuous_const.prodMk continuous_id
-  have h₃ : Continuous (fun t : ℝ => propagator G k hk 0 t u) := h₁.comp h₂
-  change Continuous (fun t : ℝ => F.symm (propagator G k hk 0 t u))
-  exact F.symm.continuous.comp h₃
+  let p : ℝ × ℝ → H μ := fun ts => propagator G k hk ts.1 ts.2 u
+  let q : ℝ → ℝ × ℝ := fun t => (0, t)
+  let A : H μ →L[ℂ] Y := F.symm.toContinuousLinearEquiv.toContinuousLinearMap
+  have hp : Continuous p := propagator_strong_joint G k hk u
+  have hq : Continuous q := continuous_const.prodMk continuous_id
+  have hr : Continuous (p ∘ q) := hp.comp hq
+  have hA : Continuous (fun x : H μ => A x) := A.continuous
+  have hh : Continuous ((fun x : H μ => A x) ∘ (p ∘ q)) := hA.comp hr
+  change Continuous ((fun x : H μ => A x) ∘ (p ∘ q))
+  exact hh
 
 theorem slice_norm (t : ℝ) (u : H μ) : ‖toSlice G k hk F t u‖ = ‖u‖ :=
   (F.symm.norm_map _).trans (propagator_norm G k hk 0 t u)
@@ -68461,7 +68464,10 @@ theorem normalized_pair (c : ℝ) (hc : 0 ≤ c) (P : Y →L[ℂ] Y) (u v : Spin
     exact congrArg (fun r : ℝ => (r : ℂ)) (by simpa only [pow_two] using Real.sq_sqrt hc)
   unfold assemble
   rw [map_smul, inner_smul_left, inner_smul_right, Complex.conj_ofReal, ← mul_assoc, hs]
-  simp only [map_sum, sum_inner, inner_sum, Finset.mul_sum]
+  rw [map_sum, sum_inner, Finset.mul_sum]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [inner_sum, Finset.mul_sum]
 
 variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 
