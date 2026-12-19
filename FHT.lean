@@ -69135,15 +69135,23 @@ theorem eigen_unimodular_pair (P W : Mat) (hPs : star P = P) (hi : P * P = P)
       (eigen_left (1 - P) W (complement_idempotent P hi) (complement_trace P ht)
         (complement_commutes P W hc))⟩
 
+set_option linter.unusedSimpArgs false in
+theorem product_split (P R : Mat) (a b c d : ℂ) :
+    (a • P + b • R) * (c • P + d • R) =
+      (a * c) • (P * P) + (a * d) • (P * R) + (b * c) • (R * P) + (b * d) • (R * R) := by
+  ext i j
+  simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.add_apply, Matrix.smul_apply,
+    smul_eq_mul]
+  ring
+
 theorem split_pow (P R : Mat) (a b : ℂ) (hP : P * P = P) (hR : R * R = R) (hPR : P * R = 0)
     (hRP : R * P = 0) (hsum : P + R = 1) (j : ℕ) :
     (a • P + b • R) ^ j = a ^ j • P + b ^ j • R := by
   induction j with
   | zero => rw [pow_zero, pow_zero, pow_zero, one_smul, one_smul, hsum]
   | succ n ih =>
-    rw [pow_succ (a • P + b • R) n, ih]
-    simp only [add_mul, mul_add, smul_mul_assoc, mul_smul_comm, smul_smul, hP, hR, hPR, hRP,
-      smul_zero, add_zero, zero_add, pow_succ]
+    rw [pow_succ (a • P + b • R) n, ih, product_split, hP, hR, hPR, hRP, smul_zero, smul_zero,
+      add_zero, add_zero, pow_succ a n, pow_succ b n]
 
 set_option linter.unusedSimpArgs false in
 theorem expand_conjugation (P R Q : Mat) (a b c d : ℂ) :
@@ -69389,6 +69397,7 @@ end FHTN53Cesaro
 #print axioms FHTN53Cesaro.scalar_of_smul_eq
 #print axioms FHTN53Cesaro.eigen_unimodular
 #print axioms FHTN53Cesaro.eigen_unimodular_pair
+#print axioms FHTN53Cesaro.product_split
 #print axioms FHTN53Cesaro.split_pow
 #print axioms FHTN53Cesaro.expand_conjugation
 #print axioms FHTN53Cesaro.conjugation_term
