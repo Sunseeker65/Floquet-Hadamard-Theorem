@@ -70088,6 +70088,295 @@ end FHTN55Work
 #print axioms FHTN55Work.massless_shift_value
 #print axioms FHTN55Work.trace_normalization
 
+/- N56. Half-period (twisted) symmetry, V3.1 Remark after Theorem 1, in general form.
+   Abstract part: in any monoid with involutive star, let `U t s` be a composing unitary
+   evolution and `S` a self-adjoint involution with `U (t+L) (s+L) = S U(t,s) S`. Then
+   `U(2L,0) = F²` with `F = S U(L,0)`; a covariance commutes with `F` iff it is
+   `S`-twisted after half a period, `P(t+L) = S P(t) S`; it is then `2L`-periodic and a
+   projector stays a projector. Concrete part: for the actual Dirac block flow (any
+   `FlowCertificate`) an antiperiodic mass `M(t+L) = -M(t)` gives exactly this symmetry
+   with `S = σ₃`. SU(2) part: the square of `a - i b·σ` has axis `2a b`, so the invariant
+   lines of `F` and `F²` agree unless `a = 0`, and the half-period gap of
+   `σ₃ diag(e^{-iΦ}, e^{iΦ})` is `2|cos Φ|`. -/
+namespace FHTN56HalfPeriod
+open scoped Matrix.Norms.L2Operator
+
+section Twisted
+
+variable {R : Type*} [Monoid R] [StarMul R]
+
+/-- Half-period shift: `U(t+L,0) = S U(t,0) S U(L,0)`. -/
+theorem half_shift (S : R) (U : ℝ → ℝ → R) (L : ℝ)
+    (hcomp : ∀ t r s, U t r * U r s = U t s)
+    (hsym : ∀ t s, U (t + L) (s + L) = S * U t s * S) (t : ℝ) :
+    U (t + L) 0 = S * U t 0 * (S * U L 0) := by
+  have h1 := hsym t 0
+  rw [zero_add] at h1
+  rw [← hcomp (t + L) L 0, h1]
+  simp only [mul_assoc]
+
+/-- The full monodromy is the square of the half-period operator `F = S U(L,0)`. -/
+theorem monodromy_square (S : R) (U : ℝ → ℝ → R) (L : ℝ)
+    (hcomp : ∀ t r s, U t r * U r s = U t s)
+    (hsym : ∀ t s, U (t + L) (s + L) = S * U t s * S) :
+    U (L + L) 0 = S * U L 0 * (S * U L 0) :=
+  half_shift S U L hcomp hsym L
+
+/-- A covariance commuting with `F` is `S`-twisted after half a period. -/
+theorem twisted_covariance (S P₀ : R) (U : ℝ → ℝ → R) (L : ℝ)
+    (hS : S * S = 1) (hSs : star S = S)
+    (hcomp : ∀ t r s, U t r * U r s = U t s)
+    (hunit : ∀ t s, U t s * star (U t s) = 1)
+    (hsym : ∀ t s, U (t + L) (s + L) = S * U t s * S)
+    (hc : S * U L 0 * P₀ = P₀ * (S * U L 0)) (t : ℝ) :
+    U (t + L) 0 * P₀ * star (U (t + L) 0) = S * (U t 0 * P₀ * star (U t 0)) * S := by
+  have hF : S * U L 0 * star (S * U L 0) = 1 := by
+    rw [star_mul, hSs, mul_assoc, ← mul_assoc (U L 0), hunit, one_mul, hS]
+  have hP : S * U L 0 * P₀ * star (S * U L 0) = P₀ := by
+    rw [hc, mul_assoc, hF, mul_one]
+  have key : U (t + L) 0 * P₀ * star (U (t + L) 0) =
+      S * U t 0 * (S * U L 0 * P₀ * star (S * U L 0)) * star (U t 0) * S := by
+    rw [half_shift S U L hcomp hsym t]
+    simp only [star_mul, hSs, mul_assoc]
+  rw [key, hP]
+  simp only [mul_assoc]
+
+/-- A twisted covariance has the full period `2L`. -/
+theorem twisted_periodic (S P₀ : R) (U : ℝ → ℝ → R) (L : ℝ)
+    (hS : S * S = 1) (hSs : star S = S)
+    (hcomp : ∀ t r s, U t r * U r s = U t s)
+    (hunit : ∀ t s, U t s * star (U t s) = 1)
+    (hsym : ∀ t s, U (t + L) (s + L) = S * U t s * S)
+    (hc : S * U L 0 * P₀ = P₀ * (S * U L 0)) (t : ℝ) :
+    U (t + L + L) 0 * P₀ * star (U (t + L + L) 0) = U t 0 * P₀ * star (U t 0) := by
+  rw [twisted_covariance S P₀ U L hS hSs hcomp hunit hsym hc (t + L),
+    twisted_covariance S P₀ U L hS hSs hcomp hunit hsym hc t]
+  calc S * (S * (U t 0 * P₀ * star (U t 0)) * S) * S
+      = S * S * (U t 0 * P₀ * star (U t 0)) * (S * S) := by simp only [mul_assoc]
+    _ = U t 0 * P₀ * star (U t 0) := by rw [hS, one_mul, mul_one]
+
+/-- Converse: a covariance that is `S`-twisted after half a period commutes with `F`. -/
+theorem commute_of_twisted (S P₀ : R) (U : ℝ → ℝ → R) (L : ℝ) (hS : S * S = 1)
+    (hunit' : ∀ t s, star (U t s) * U t s = 1)
+    (h : U L 0 * P₀ * star (U L 0) = S * P₀ * S) :
+    S * U L 0 * P₀ = P₀ * (S * U L 0) := by
+  have h1 : U L 0 * P₀ = S * P₀ * S * U L 0 := by
+    calc U L 0 * P₀ = U L 0 * P₀ * (star (U L 0) * U L 0) := by rw [hunit', mul_one]
+      _ = U L 0 * P₀ * star (U L 0) * U L 0 := by simp only [mul_assoc]
+      _ = S * P₀ * S * U L 0 := by rw [h]
+  calc S * U L 0 * P₀ = S * (U L 0 * P₀) := mul_assoc _ _ _
+    _ = S * (S * P₀ * S * U L 0) := by rw [h1]
+    _ = S * S * P₀ * (S * U L 0) := by simp only [mul_assoc]
+    _ = P₀ * (S * U L 0) := by rw [hS, one_mul]
+
+/-- Whatever commutes with `F` commutes with the full monodromy `F²`. -/
+theorem square_commute (F P : R) (h : F * P = P * F) : F * F * P = P * (F * F) :=
+  calc F * F * P = F * (F * P) := mul_assoc F F P
+    _ = F * (P * F) := by rw [h]
+    _ = F * P * F := (mul_assoc F P F).symm
+    _ = P * F * F := by rw [h]
+    _ = P * (F * F) := mul_assoc P F F
+
+/-- Unitary transport preserves orthogonal projectors. -/
+theorem covariance_projector (U P : R) (hu : star U * U = 1) (hP : P * P = P)
+    (hPs : star P = P) :
+    U * P * star U * (U * P * star U) = U * P * star U ∧
+      star (U * P * star U) = U * P * star U := by
+  constructor
+  · calc U * P * star U * (U * P * star U) = U * P * (star U * U) * P * star U := by
+          simp only [mul_assoc]
+      _ = U * P * star U := by rw [hu, mul_one, mul_assoc U P P, hP]
+  · simp only [star_mul, star_star, hPs, mul_assoc]
+
+end Twisted
+
+section Dirac
+
+/-- The Pauli matrix `σ₃`. -/
+def sigma3 : FHTDiracFlow.Mat := fun i j =>
+  if i = 0 then (if j = 0 then 1 else 0) else (if j = 0 then 0 else -1)
+
+set_option linter.unusedSimpArgs false in
+theorem sigma3_sq : sigma3 * sigma3 = 1 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [sigma3, Matrix.mul_apply, Fin.sum_univ_two, Matrix.one_apply]
+
+set_option linter.unusedSimpArgs false in
+theorem sigma3_star : star sigma3 = sigma3 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [sigma3, Matrix.star_apply]
+
+set_option linter.unusedSimpArgs false in
+/-- `σ₃` reverses the sign of the mass term of the Dirac block generator. -/
+theorem sigma3_generator (k m : ℝ) :
+    sigma3 * FHTDiracFlow.generator k m * sigma3 = FHTDiracFlow.generator k (-m) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [sigma3, FHTDiracFlow.generator, FHTProjector.mono, Matrix.mul_apply,
+      Fin.sum_univ_two]
+
+/-- Uniqueness for skew-adjoint linear evolution: a unitary solution `W` and any
+    solution `V` with `W(s)* V(s) = 1` coincide for all times. -/
+theorem skew_uniqueness (A W V : ℝ → FHTDiracFlow.Mat) (s : ℝ)
+    (hA : ∀ u, star (A u) = -A u)
+    (hW : ∀ u, HasDerivAt W (A u * W u) u) (hV : ∀ u, HasDerivAt V (A u * V u) u)
+    (hWu : ∀ u, W u * star (W u) = 1) (h0 : star (W s) * V s = 1) (t : ℝ) :
+    V t = W t := by
+  have hd : ∀ u, HasDerivAt (fun v => star (W v) * V v) 0 u := by
+    intro u
+    have hs : HasDerivAt (fun v => star (W v)) (-(star (W u) * A u)) u := by
+      simpa only [star_mul, hA, mul_neg] using (hW u).star
+    refine (hs.fun_mul (hV u)).congr_deriv ?_
+    noncomm_ring
+  have hc := is_const_of_deriv_eq_zero (fun u => (hd u).differentiableAt)
+    (fun u => (hd u).deriv) t s
+  have h1 : star (W t) * V t = 1 := hc.trans h0
+  calc V t = W t * star (W t) * V t := by rw [hWu, one_mul]
+    _ = W t * (star (W t) * V t) := mul_assoc _ _ _
+    _ = W t := by rw [h1, mul_one]
+
+/-- Antiperiodic mass: the actual Dirac block flow satisfies
+    `U(t+L, s+L) = σ₃ U(t,s) σ₃` whenever `M(t+L) = -M(t)`. -/
+theorem flow_half_shift {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T) (L : ℝ)
+    (hanti : ∀ t, M (t + L) = -M t) (k t s : ℝ) :
+    F.U k (t + L) (s + L) = sigma3 * F.U k t s * sigma3 := by
+  have hV : ∀ u, HasDerivAt (fun v => F.U k (v + L) (s + L))
+      (FHTDiracFlow.generator k (M (u + L)) * F.U k (u + L) (s + L)) u :=
+    fun u => HasDerivAt.comp_add_const u L (F.ode k (u + L) (s + L))
+  have hW : ∀ u, HasDerivAt (fun v => sigma3 * F.U k v s * sigma3)
+      (FHTDiracFlow.generator k (M (u + L)) * (sigma3 * F.U k u s * sigma3)) u := by
+    intro u
+    have e : FHTDiracFlow.generator k (M (u + L)) * (sigma3 * F.U k u s * sigma3) =
+        sigma3 * (FHTDiracFlow.generator k (M u) * F.U k u s) * sigma3 := by
+      rw [hanti, ← sigma3_generator]
+      calc sigma3 * FHTDiracFlow.generator k (M u) * sigma3 * (sigma3 * F.U k u s * sigma3)
+          = sigma3 * FHTDiracFlow.generator k (M u) * (sigma3 * sigma3) * F.U k u s *
+              sigma3 := by simp only [mul_assoc]
+        _ = sigma3 * (FHTDiracFlow.generator k (M u) * F.U k u s) * sigma3 := by
+              rw [sigma3_sq, mul_one]
+              simp only [mul_assoc]
+    exact (((F.ode k u s).const_mul sigma3).mul_const sigma3).congr_deriv e.symm
+  have hWu : ∀ u, sigma3 * F.U k u s * sigma3 * star (sigma3 * F.U k u s * sigma3) = 1 := by
+    intro u
+    have e : sigma3 * F.U k u s * sigma3 * star (sigma3 * F.U k u s * sigma3) =
+        sigma3 * (F.U k u s * (sigma3 * sigma3) * star (F.U k u s)) * sigma3 := by
+      rw [star_mul, star_mul, sigma3_star]
+      simp only [mul_assoc]
+    rw [e, sigma3_sq, mul_one, F.unitary_right, mul_one, sigma3_sq]
+  have h0 : star (sigma3 * F.U k s s * sigma3) * F.U k (s + L) (s + L) = 1 := by
+    rw [F.initial, F.initial, mul_one, mul_one, sigma3_sq, star_one]
+  exact skew_uniqueness (fun u => FHTDiracFlow.generator k (M (u + L)))
+    (fun v => sigma3 * F.U k v s * sigma3) (fun v => F.U k (v + L) (s + L)) s
+    (fun u => FHTDiracFlow.generator_skew k (M (u + L))) hW hV hWu h0 t
+
+/-- For an antiperiodic mass the Dirac monodromy is the square of `σ₃ U(L,0)`. -/
+theorem flow_monodromy_square {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T)
+    (L : ℝ) (hanti : ∀ t, M (t + L) = -M t) (k : ℝ) :
+    F.U k (L + L) 0 = sigma3 * F.U k L 0 * (sigma3 * F.U k L 0) :=
+  monodromy_square sigma3 (F.U k) L (F.compose k) (flow_half_shift F L hanti k)
+
+/-- Any initial covariance commuting with `σ₃ U(L,0)` evolves into a `σ₃`-twisted one:
+    `P(t+L) = σ₃ P(t) σ₃`. -/
+theorem flow_twisted_covariance {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T)
+    (L : ℝ) (hanti : ∀ t, M (t + L) = -M t) (k : ℝ) (P₀ : FHTDiracFlow.Mat)
+    (hc : sigma3 * F.U k L 0 * P₀ = P₀ * (sigma3 * F.U k L 0)) (t : ℝ) :
+    F.U k (t + L) 0 * P₀ * star (F.U k (t + L) 0) =
+      sigma3 * (F.U k t 0 * P₀ * star (F.U k t 0)) * sigma3 :=
+  twisted_covariance sigma3 P₀ (F.U k) L sigma3_sq sigma3_star (F.compose k)
+    (F.unitary_right k) (flow_half_shift F L hanti k) hc t
+
+/-- The twisted covariance is periodic with the full period `2L`. -/
+theorem flow_twisted_periodic {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T)
+    (L : ℝ) (hanti : ∀ t, M (t + L) = -M t) (k : ℝ) (P₀ : FHTDiracFlow.Mat)
+    (hc : sigma3 * F.U k L 0 * P₀ = P₀ * (sigma3 * F.U k L 0)) (t : ℝ) :
+    F.U k (t + L + L) 0 * P₀ * star (F.U k (t + L + L) 0) =
+      F.U k t 0 * P₀ * star (F.U k t 0) :=
+  twisted_periodic sigma3 P₀ (F.U k) L sigma3_sq sigma3_star (F.compose k)
+    (F.unitary_right k) (flow_half_shift F L hanti k) hc t
+
+end Dirac
+
+section SU2
+
+set_option linter.unusedSimpArgs false in
+/-- Square of an SU(2) element `a - i (x,y,z)·σ`: scalar part `a² - |b|²`, axis `2a b`. -/
+theorem mono_square (a x y z : ℝ) :
+    FHTProjector.mono a x y z * FHTProjector.mono a x y z =
+      FHTProjector.mono (a ^ 2 - x ^ 2 - y ^ 2 - z ^ 2) (2 * a * x) (2 * a * y) (2 * a * z) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two,
+      Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im] <;> ring
+
+/-- The square of a unit SU(2) element is again a unit element. -/
+theorem square_unit (a x y z : ℝ) :
+    (a ^ 2 - x ^ 2 - y ^ 2 - z ^ 2) ^ 2 + (2 * a * x) ^ 2 + (2 * a * y) ^ 2 + (2 * a * z) ^ 2 =
+      (a ^ 2 + x ^ 2 + y ^ 2 + z ^ 2) ^ 2 := by
+  ring
+
+/-- `F²` is scalar exactly when `a = 0` (the half-period gap closes) or `F` is scalar;
+    otherwise `F` and `F²` have the same axis, hence the same invariant lines. -/
+theorem square_scalar_iff (a x y z : ℝ) :
+    (2 * a * x = 0 ∧ 2 * a * y = 0 ∧ 2 * a * z = 0) ↔
+      (a = 0 ∨ (x = 0 ∧ y = 0 ∧ z = 0)) := by
+  constructor
+  · rintro ⟨h1, h2, h3⟩
+    by_cases ha : a = 0
+    · exact Or.inl ha
+    · have key : ∀ u : ℝ, 2 * a * u = 0 → u = 0 := by
+        intro u hu
+        rcases mul_eq_zero.mp hu with h | h
+        · exact absurd (by linarith : a = 0) ha
+        · exact h
+      exact Or.inr ⟨key x h1, key y h2, key z h3⟩
+  · rintro (h | ⟨h1, h2, h3⟩)
+    · subst h
+      simp
+    · subst h1 h2 h3
+      simp
+
+/-- Half-period gap: the eigenvalues `e^{-iΦ}` and `-e^{iΦ}` of `σ₃ diag(e^{-iΦ}, e^{iΦ})`
+    are separated by `2|cos Φ|`. -/
+theorem half_period_gap (Φ : ℝ) :
+    ‖Complex.exp (-(Φ : ℂ) * Complex.I) - -Complex.exp ((Φ : ℂ) * Complex.I)‖ =
+      2 * |Real.cos Φ| := by
+  have h : Complex.exp (-(Φ : ℂ) * Complex.I) - -Complex.exp ((Φ : ℂ) * Complex.I) =
+      ((2 * Real.cos Φ : ℝ) : ℂ) := by
+    rw [Complex.ofReal_mul, Complex.ofReal_cos, Complex.cos]
+    push_cast
+    ring
+  rw [h, Complex.norm_real, Real.norm_eq_abs, abs_mul, abs_two]
+
+end SU2
+
+end FHTN56HalfPeriod
+
+#print axioms FHTN56HalfPeriod.half_shift
+#print axioms FHTN56HalfPeriod.monodromy_square
+#print axioms FHTN56HalfPeriod.twisted_covariance
+#print axioms FHTN56HalfPeriod.twisted_periodic
+#print axioms FHTN56HalfPeriod.commute_of_twisted
+#print axioms FHTN56HalfPeriod.square_commute
+#print axioms FHTN56HalfPeriod.covariance_projector
+#print axioms FHTN56HalfPeriod.sigma3_sq
+#print axioms FHTN56HalfPeriod.sigma3_star
+#print axioms FHTN56HalfPeriod.sigma3_generator
+#print axioms FHTN56HalfPeriod.skew_uniqueness
+#print axioms FHTN56HalfPeriod.flow_half_shift
+#print axioms FHTN56HalfPeriod.flow_monodromy_square
+#print axioms FHTN56HalfPeriod.flow_twisted_covariance
+#print axioms FHTN56HalfPeriod.flow_twisted_periodic
+#print axioms FHTN56HalfPeriod.mono_square
+#print axioms FHTN56HalfPeriod.square_unit
+#print axioms FHTN56HalfPeriod.square_scalar_iff
+#print axioms FHTN56HalfPeriod.half_period_gap
+
 
 end
 
