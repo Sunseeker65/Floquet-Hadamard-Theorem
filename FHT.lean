@@ -71215,6 +71215,903 @@ end FHTN59Adiabatic
 #print axioms FHTN59Adiabatic.scalar_counter_integral
 
 
+/- N60. R3: the absolute renormalized energy density of the periodic Floquet state.
+   The exact state is compared with the raw (unnormalized) adiabatic Bloch series, which
+   solves the Bloch equation up to an explicit residual `k⁻ⁿ (aₓ, a_y, 0)`. Starting from
+   the vacuum before the switch-on, the Hadamard reference agrees with the raw series to
+   `O(k⁻ⁿ)`; the Floquet state differs from it at time zero by the Theorem 1 distance `δ_k`
+   and the difference propagates with only a further `O(k⁻ⁿ)` per unit time. Together with
+   the explicit adiabatic coefficients (N59) the mode energy minus the adiabatic energy is
+   `≤ c (k + B) δ_k + C k⁻⁵` uniformly on every compact time interval, and the
+   renormalized momentum integral converges absolutely. -/
+namespace FHTN60RenormStress
+open FHTLSeries FHTLFinite MeasureTheory Set
+open scoped Matrix.Norms.L2Operator
+
+abbrev Mat := FHTDiracFlow.Mat
+
+section Comparison
+
+/-- Comparison with an initial defect: an exact flow and an approximate solution with
+    residual bounded by `C` separate at most by their initial distance plus `C (b - a)`. -/
+theorem comparison_defect {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T)
+    (k a b C : ℝ) (hab : a ≤ b) (P Q E : ℝ → Mat)
+    (hP : ∀ t ∈ Icc a b, HasDerivAt P
+      (FHTDiracFlow.generator k (M t) * P t - P t * FHTDiracFlow.generator k (M t)) t)
+    (hQ : ∀ t ∈ Icc a b, HasDerivAt Q
+      (FHTDiracFlow.generator k (M t) * Q t - Q t * FHTDiracFlow.generator k (M t) + E t) t)
+    (hE : ContinuousOn E (Icc a b)) (hb : ∀ t ∈ Icc a b, ‖E t‖ ≤ C) :
+    ‖P b - Q b‖ ≤ ‖P a - Q a‖ + C * (b - a) := by
+  have hPD : ∀ t ∈ Icc a b, HasDerivAt
+      (fun u => P u - FHTLReference.transported F k a (P a - Q a) u)
+      (FHTDiracFlow.generator k (M t) *
+          (P t - FHTLReference.transported F k a (P a - Q a) t) -
+        (P t - FHTLReference.transported F k a (P a - Q a) t) *
+          FHTDiracFlow.generator k (M t)) t := by
+    intro t ht
+    refine ((hP t ht).sub
+      (FHTLReference.transported_derivative M T F k a (P a - Q a) t)).congr_deriv ?_
+    noncomm_ring
+  have h0 : P a - FHTLReference.transported F k a (P a - Q a) a = Q a := by
+    simp only [FHTLReference.transported, F.initial, one_mul, star_one, mul_one]
+    abel
+  have hc := FHTLReference.comparison M T F k a b C hab
+    (fun u => P u - FHTLReference.transported F k a (P a - Q a) u) Q E hPD hQ hE hb h0
+  have hDn : ‖FHTLReference.transported F k a (P a - Q a) b‖ = ‖P a - Q a‖ := by
+    have h := FHTLReference.conjugate_norm (star (F.U k b a)) (P a - Q a)
+      (by rw [star_star]; exact F.unitary_right k b a)
+      (by rw [star_star]; exact F.unitary k b a)
+    simpa only [star_star, FHTLReference.transported] using h
+  calc ‖P b - Q b‖ = ‖(P b - FHTLReference.transported F k a (P a - Q a) b - Q b) +
+        FHTLReference.transported F k a (P a - Q a) b‖ := by congr 1; abel
+    _ ≤ ‖P b - FHTLReference.transported F k a (P a - Q a) b - Q b‖ +
+        ‖FHTLReference.transported F k a (P a - Q a) b‖ := norm_add_le _ _
+    _ ≤ C * (b - a) + ‖P a - Q a‖ := add_le_add hc hDn.le
+    _ = ‖P a - Q a‖ + C * (b - a) := by ring
+
+end Comparison
+
+section Raw
+
+/-- The raw (unnormalized) adiabatic Bloch matrix of order `n`. -/
+def rawProj (M : ℝ → ℝ) (n : ℕ) (k t : ℝ) : Mat :=
+  FHTProjector.proj (sx M n k⁻¹ t) (sy M n k⁻¹ t) (sz M n k⁻¹ t)
+
+/-- The raw series solves the Bloch equation up to the residual `k⁻ⁿ (aₓ, a_y, 0)`. -/
+theorem raw_flow_residual (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (k t : ℝ)
+    (hk : k ≠ 0) :
+    HasDerivAt (rawProj M n k)
+      (FHTDiracFlow.generator k (M t) * rawProj M n k t -
+        rawProj M n k t * FHTDiracFlow.generator k (M t) +
+        ((k⁻¹) ^ n : ℝ) • FHTKClosure.tangent (ax M n t) (ay M n t) 0) t := by
+  obtain ⟨hx, hy, hz⟩ := raw_derivative M hM n k⁻¹ t
+  obtain ⟨h1, h2, h3⟩ := raw_residual M hM n k t hk
+  have h := FHTKClosure.proj_hasDerivAt (sx M n k⁻¹) (sy M n k⁻¹) (sz M n k⁻¹) _ _ _ t hx hy hz
+  refine h.congr_deriv ?_
+  have ex : dx M n k⁻¹ t = -2 * k * sy M n k⁻¹ t + (k⁻¹) ^ n * ax M n t := by
+    simp only [ax]
+    linarith
+  have ey : dy M n k⁻¹ t =
+      2 * k * sx M n k⁻¹ t - 2 * M t * sz M n k⁻¹ t + (k⁻¹) ^ n * ay M n t := by
+    simp only [ay]
+    linarith
+  have ez : dz M n k⁻¹ t = 2 * M t * sy M n k⁻¹ t + (k⁻¹) ^ n * 0 := by
+    linarith
+  rw [rawProj, FHTKClosure.commutator_bloch, ← tangent_scale, ← tangent_add, ex, ey, ez]
+
+/-- `‖tangent a b 0‖ ≤ |a| + |b|`. -/
+theorem tangent_norm_le (a b : ℝ) : ‖FHTKClosure.tangent a b 0‖ ≤ |a| + |b| := by
+  have e : FHTKClosure.tangent a b 0 = FHTProjector.proj a b 0 - FHTProjector.proj 0 0 0 := by
+    rw [FHTKClosure.proj_affine a b 0]
+    abel
+  have h := FHTKClosure.proj_distance_sq a b 0 0 0 0
+  rw [← e] at h
+  have hn := norm_nonneg (FHTKClosure.tangent a b 0)
+  nlinarith [sq_abs a, sq_abs b, abs_nonneg a, abs_nonneg b, mul_nonneg (abs_nonneg a) (abs_nonneg b)]
+
+/-- The residual coefficients are bounded on every compact time interval. -/
+theorem residual_bound (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (a b : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t ∈ Icc a b, |ax M n t| + |ay M n t| ≤ C := by
+  have hax : Continuous (ax M n) :=
+    (FHTLSeries.smooth_deriv (FHTLSeries.smooth_coeff M hM n).1).continuous
+  have hay : Continuous (ay M n) :=
+    (FHTLSeries.smooth_deriv (FHTLSeries.smooth_coeff M hM n).2.1).continuous.add
+      ((continuous_const.mul hM.continuous).mul (FHTLSeries.smooth_coeff M hM n).2.2.continuous)
+  obtain ⟨C, hC⟩ := isCompact_Icc.exists_bound_of_continuousOn
+    ((hax.abs.add hay.abs).continuousOn (s := Icc a b))
+  refine ⟨max C 0, le_max_right _ _, fun t ht => ?_⟩
+  have h := hC t ht
+  rw [Real.norm_eq_abs] at h
+  exact (le_abs_self _).trans (h.trans (le_max_left _ _))
+
+theorem residual_continuous (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (n : ℕ) (k : ℝ) :
+    Continuous (fun t => ((k⁻¹) ^ n : ℝ) • FHTKClosure.tangent (ax M n t) (ay M n t) 0) := by
+  have hax : Continuous (ax M n) :=
+    (FHTLSeries.smooth_deriv (FHTLSeries.smooth_coeff M hM n).1).continuous
+  have hay : Continuous (ay M n) :=
+    (FHTLSeries.smooth_deriv (FHTLSeries.smooth_coeff M hM n).2.1).continuous.add
+      ((continuous_const.mul hM.continuous).mul (FHTLSeries.smooth_coeff M hM n).2.2.continuous)
+  simp only [FHTKClosure.tangent]
+  fun_prop
+
+theorem residual_norm_le (M : ℝ → ℝ) (n : ℕ) (k t C : ℝ) (hk : 0 < k)
+    (hC : |ax M n t| + |ay M n t| ≤ C) :
+    ‖((k⁻¹) ^ n : ℝ) • FHTKClosure.tangent (ax M n t) (ay M n t) 0‖ ≤ C * (k⁻¹) ^ n := by
+  have hp : 0 ≤ (k⁻¹) ^ n := pow_nonneg (inv_nonneg.mpr hk.le) n
+  rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hp, mul_comm]
+  exact mul_le_mul_of_nonneg_right ((tangent_norm_le _ _).trans hC) hp
+
+/-- Any exact flow stays within its initial raw distance plus `O(k⁻ⁿ)` on `[a, b]`. -/
+theorem raw_transport_estimate (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) {T : ℝ}
+    (F : FHTKClosure.FlowCertificate M T) (n : ℕ) (a b : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ (B : Mat) (k : ℝ), 0 < k → ∀ t ∈ Icc a b,
+      ‖FHTLReference.transported F k a B t - rawProj M n k t‖ ≤
+        ‖B - rawProj M n k a‖ + C * (b - a) * (k⁻¹) ^ n := by
+  obtain ⟨C, hC0, hC⟩ := residual_bound M hM n a b
+  refine ⟨C, hC0, fun B k hk t ht => ?_⟩
+  have hsub : Icc a t ⊆ Icc a b := Icc_subset_Icc_right ht.2
+  have h := comparison_defect F k a t (C * (k⁻¹) ^ n) ht.1 (FHTLReference.transported F k a B)
+    (rawProj M n k) (fun u => ((k⁻¹) ^ n : ℝ) • FHTKClosure.tangent (ax M n u) (ay M n u) 0)
+    (fun u _ => FHTLReference.transported_derivative M T F k a B u)
+    (fun u _ => raw_flow_residual M hM n k u hk.ne')
+    (residual_continuous M hM n k).continuousOn
+    (fun u hu => residual_norm_le M n k u C hk (hC u (hsub hu)))
+  have hB : FHTLReference.transported F k a B a = B := by
+    simp only [FHTLReference.transported, F.initial, one_mul, star_one, mul_one]
+  rw [hB] at h
+  have hp : 0 ≤ (k⁻¹) ^ n := pow_nonneg (inv_nonneg.mpr hk.le) n
+  have hta : t - a ≤ b - a := by linarith [ht.2]
+  calc _ ≤ ‖B - rawProj M n k a‖ + C * (k⁻¹) ^ n * (t - a) := h
+    _ ≤ ‖B - rawProj M n k a‖ + C * (b - a) * (k⁻¹) ^ n := by
+        nlinarith [mul_nonneg hC0 hp]
+
+end Raw
+
+section Reference
+
+theorem aux_raw_coeff (M : ℝ → ℝ) (τ : ℝ) (hτ : 0 < τ) (j : ℕ) :
+    cx (FHTLReference.auxMass M τ) (j + 1) (-τ) = 0 ∧
+      cy (FHTLReference.auxMass M τ) (j + 1) (-τ) = 0 ∧
+      cz (FHTLReference.auxMass M τ) (j + 1) (-τ) = 0 := by
+  obtain ⟨hx, hy, hz⟩ := FHTLSeries.germ_coeff _ _ (-τ)
+    (FHTLReference.aux_initial_germ M τ hτ) (j + 1)
+  obtain ⟨zx, zy, zz⟩ := FHTLReference.zero_coeff (j + 1) (Nat.succ_pos j)
+  refine ⟨?_, ?_, ?_⟩
+  · rw [hx.eq_of_nhds, zx]
+  · rw [hy.eq_of_nhds, zy]
+  · rw [hz.eq_of_nhds, zz]
+
+/-- Before the switch-on the raw series is exactly the vacuum. -/
+theorem raw_initial (M : ℝ → ℝ) (τ : ℝ) (hτ : 0 < τ) (n : ℕ) (k : ℝ) :
+    rawProj (FHTLReference.auxMass M τ) n k (-τ) = FHTLReference.vacuum := by
+  obtain ⟨h0x, h0y, h0z⟩ := FHTLSeries.initial (FHTLReference.auxMass M τ)
+  have e0x : cx (FHTLReference.auxMass M τ) 0 (-τ) = 0 := congrFun h0x (-τ)
+  have e0y : cy (FHTLReference.auxMass M τ) 0 (-τ) = 0 := congrFun h0y (-τ)
+  have e0z : cz (FHTLReference.auxMass M τ) 0 (-τ) = 1 := congrFun h0z (-τ)
+  have hsx : sx (FHTLReference.auxMass M τ) n k⁻¹ (-τ) = 0 := by
+    unfold sx
+    rw [series_shift, e0x, series_congr k⁻¹ _ (fun _ => 0) n
+      (fun j _ => (aux_raw_coeff M τ hτ j).1), series_zero]
+    ring
+  have hsy : sy (FHTLReference.auxMass M τ) n k⁻¹ (-τ) = 0 := by
+    unfold sy
+    rw [series_shift, e0y, series_congr k⁻¹ _ (fun _ => 0) n
+      (fun j _ => (aux_raw_coeff M τ hτ j).2.1), series_zero]
+    ring
+  have hsz : sz (FHTLReference.auxMass M τ) n k⁻¹ (-τ) = 1 := by
+    unfold sz
+    rw [series_shift, e0z, series_congr k⁻¹ _ (fun _ => 0) n
+      (fun j _ => (aux_raw_coeff M τ hτ j).2.2), series_zero]
+    ring
+  rw [rawProj, hsx, hsy, hsz, FHTLReference.vacuum]
+
+/-- At the matching time the raw series of the switched mass is that of `M`. -/
+theorem raw_final (M : ℝ → ℝ) (τ : ℝ) (hτ : 0 < τ) (n : ℕ) (k : ℝ) :
+    rawProj (FHTLReference.auxMass M τ) n k 0 = rawProj M n k 0 := by
+  have h (j : ℕ) := FHTLSeries.germ_coeff _ _ (0 : ℝ) (FHTLReference.aux_final_germ M τ hτ) j
+  have ex : sx (FHTLReference.auxMass M τ) n k⁻¹ 0 = sx M n k⁻¹ 0 :=
+    series_congr k⁻¹ _ _ (n + 1) (fun j _ => (h j).1.eq_of_nhds)
+  have ey : sy (FHTLReference.auxMass M τ) n k⁻¹ 0 = sy M n k⁻¹ 0 :=
+    series_congr k⁻¹ _ _ (n + 1) (fun j _ => (h j).2.1.eq_of_nhds)
+  have ez : sz (FHTLReference.auxMass M τ) n k⁻¹ 0 = sz M n k⁻¹ 0 :=
+    series_congr k⁻¹ _ _ (n + 1) (fun j _ => (h j).2.2.eq_of_nhds)
+  unfold rawProj
+  rw [ex, ey, ez]
+
+/-- The Hadamard reference agrees with the raw adiabatic series to `O(k⁻ⁿ)`. -/
+theorem raw_reference_estimate (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (τ : ℝ) (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0) (n : ℕ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ k : ℝ, 0 < k →
+      ‖FHTLReference.reference F k - rawProj M n k 0‖ ≤ C * (k⁻¹) ^ n := by
+  obtain ⟨C, hC0, hC⟩ := raw_transport_estimate (FHTLReference.auxMass M τ)
+    (FHTLReference.aux_smooth M τ hM) F n (-τ) 0
+  refine ⟨C * (0 - -τ), mul_nonneg hC0 (by linarith), fun k hk => ?_⟩
+  have h := hC FHTLReference.vacuum k hk 0 ⟨by linarith, le_refl 0⟩
+  rw [raw_initial M τ hτ n k, sub_self, norm_zero, zero_add, raw_final M τ hτ n k] at h
+  exact h
+
+end Reference
+
+section Floquet
+
+/-- The periodic Floquet state of momentum `k` at time `t`. -/
+def floquetState {M : ℝ → ℝ} {T τ : ℝ} (G : FHTLCompletion.GeneralCertificate M T τ)
+    (k t : ℝ) : Mat :=
+  FHTLReference.transported G.selection.flow k 0 (FHTMResonance.selected G k) t
+
+/-- The Floquet state stays within its Theorem 1 distance `δ_k` of the raw adiabatic series,
+    up to `O(k⁻ⁿ)`, uniformly on `[0, b]`. -/
+theorem floquet_raw_estimate {M : ℝ → ℝ} {T τ : ℝ}
+    (G : FHTLCompletion.GeneralCertificate M T τ) (hM : FHTLSeries.Smooth M) (hτ : 0 < τ)
+    (n : ℕ) (b : ℝ) (hb : 0 ≤ b) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ k : ℝ, 0 < k → ∀ t ∈ Icc 0 b,
+      ‖floquetState G k t - rawProj M n k t‖ ≤
+        ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ + C * (k⁻¹) ^ n := by
+  obtain ⟨C1, hC1, h1⟩ := raw_transport_estimate M hM G.selection.flow n 0 b
+  obtain ⟨C2, hC2, h2⟩ := raw_reference_estimate M hM τ hτ G.auxiliary n
+  refine ⟨C2 + C1 * (b - 0), add_nonneg hC2 (mul_nonneg hC1 (by linarith)),
+    fun k hk t ht => ?_⟩
+  have ht1 := h1 (FHTMResonance.selected G k) k hk t ht
+  have hsel : ‖FHTMResonance.selected G k - rawProj M n k 0‖ ≤
+      ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ + C2 * (k⁻¹) ^ n := by
+    calc ‖FHTMResonance.selected G k - rawProj M n k 0‖ =
+        ‖(FHTMResonance.selected G k - FHTMResonance.reference G k) +
+          (FHTMResonance.reference G k - rawProj M n k 0)‖ := by congr 1; abel
+      _ ≤ ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ +
+          ‖FHTMResonance.reference G k - rawProj M n k 0‖ := norm_add_le _ _
+      _ ≤ ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ + C2 * (k⁻¹) ^ n :=
+          add_le_add le_rfl (h2 k hk)
+  calc ‖floquetState G k t - rawProj M n k t‖ ≤
+      ‖FHTMResonance.selected G k - rawProj M n k 0‖ + C1 * (b - 0) * (k⁻¹) ^ n := ht1
+    _ ≤ ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ +
+        (C2 + C1 * (b - 0)) * (k⁻¹) ^ n := by linarith [hsel]
+
+end Floquet
+
+section Energy
+
+/-- Energy density of a `2 × 2` state, `k Re(A₀₀ - A₁₁) + m Re(A₀₁ + A₁₀)`; for Hermitian `A`
+    this is `tr(H_k A)` with `H_k = k σ₃ + m σ₁`. -/
+def stateEnergy (k m : ℝ) (A : Mat) : ℝ := k * (A 0 0 - A 1 1).re + m * (A 0 1 + A 1 0).re
+
+theorem stateEnergy_proj (k m x y z : ℝ) :
+    stateEnergy k m (FHTProjector.proj x y z) = FHTN58ModeStress.energyDensity k m x z := by
+  have h00 : (FHTProjector.proj x y z 0 0).re = (1 + z) / 2 := by simp [FHTProjector.proj]
+  have h11 : (FHTProjector.proj x y z 1 1).re = (1 - z) / 2 := by simp [FHTProjector.proj]
+  have h01 : (FHTProjector.proj x y z 0 1).re = x / 2 := by simp [FHTProjector.proj]
+  have h10 : (FHTProjector.proj x y z 1 0).re = x / 2 := by simp [FHTProjector.proj]
+  rw [stateEnergy, Complex.sub_re, Complex.add_re, h00, h11, h01, h10,
+    FHTN58ModeStress.energyDensity]
+  ring
+
+theorem stateEnergy_sub (k m : ℝ) (A B : Mat) :
+    stateEnergy k m A - stateEnergy k m B = stateEnergy k m (A - B) := by
+  simp only [stateEnergy, Matrix.sub_apply, Complex.sub_re, Complex.add_re]
+  ring
+
+/-- Constant controlling the four matrix entries by the operator norm. -/
+def entryConst : ℝ :=
+  ‖FHTDiracFlow.entryCLM 0 0‖ + ‖FHTDiracFlow.entryCLM 1 1‖ + ‖FHTDiracFlow.entryCLM 0 1‖ +
+    ‖FHTDiracFlow.entryCLM 1 0‖
+
+theorem entryConst_nonneg : 0 ≤ entryConst := by
+  unfold entryConst
+  positivity
+
+theorem entry_le (i j : Fin 2) (A : Mat) : ‖A i j‖ ≤ ‖FHTDiracFlow.entryCLM i j‖ * ‖A‖ :=
+  (FHTDiracFlow.entryCLM i j).le_opNorm A
+
+/-- `|e_k(A)| ≤ (|k| + |m|) c ‖A‖` for every matrix. -/
+theorem stateEnergy_bound (k m : ℝ) (A : Mat) :
+    |stateEnergy k m A| ≤ (|k| + |m|) * (entryConst * ‖A‖) := by
+  have h00 := entry_le 0 0 A
+  have h11 := entry_le 1 1 A
+  have h01 := entry_le 0 1 A
+  have h10 := entry_le 1 0 A
+  have hA := norm_nonneg A
+  have q00 := mul_nonneg (norm_nonneg (FHTDiracFlow.entryCLM 0 0)) hA
+  have q11 := mul_nonneg (norm_nonneg (FHTDiracFlow.entryCLM 1 1)) hA
+  have q01 := mul_nonneg (norm_nonneg (FHTDiracFlow.entryCLM 0 1)) hA
+  have q10 := mul_nonneg (norm_nonneg (FHTDiracFlow.entryCLM 1 0)) hA
+  have hX : |(A 0 0 - A 1 1).re| ≤ entryConst * ‖A‖ := by
+    have e1 := Complex.abs_re_le_norm (A 0 0 - A 1 1)
+    have e2 := norm_sub_le (A 0 0) (A 1 1)
+    unfold entryConst
+    linarith
+  have hY : |(A 0 1 + A 1 0).re| ≤ entryConst * ‖A‖ := by
+    have e1 := Complex.abs_re_le_norm (A 0 1 + A 1 0)
+    have e2 := norm_add_le (A 0 1) (A 1 0)
+    unfold entryConst
+    linarith
+  have e := abs_add_le (k * (A 0 0 - A 1 1).re) (m * (A 0 1 + A 1 0).re)
+  rw [abs_mul, abs_mul] at e
+  have hk := mul_le_mul_of_nonneg_left hX (abs_nonneg k)
+  have hm := mul_le_mul_of_nonneg_left hY (abs_nonneg m)
+  unfold stateEnergy
+  linarith
+
+end Energy
+
+section Tails
+
+/-- The fifth longitudinal coefficient vanishes for every mass. -/
+theorem cz_five (M : ℝ → ℝ) (t : ℝ) : cz M 5 t = 0 := by
+  have h : cz M 5 t =
+      -(∑ i ∈ Finset.range 4, dot (coeff M (i + 1)) (coeff M (4 - i)) t) / 2 :=
+    (FHTLSeries.recurrence M 4 t).2.2
+  obtain ⟨_, h1y, h1z⟩ := FHTLPhase.first_coeff M t
+  have h2x : cx M 2 t = 0 := congrFun (FHTN59Adiabatic.cx_two M) t
+  have h3y : cy M 3 t = 0 := congrFun (FHTN59Adiabatic.cy_three M) t
+  have h3z : cz M 3 t = 0 := congrFun (FHTN59Adiabatic.cz_three M) t
+  have h4x : cx M 4 t = 0 := congrFun (FHTN59Adiabatic.cx_four M) t
+  rw [h]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, FHTN59Adiabatic.dot_coeff, zero_add,
+    h1y, h1z, h2x, h3y, h3z, h4x]
+  ring
+
+theorem tail_bound (a5 a6 a7 z : ℝ) (hz0 : 0 ≤ z) (hz1 : z ≤ 1) :
+    |a5 * z ^ 5 + a6 * z ^ 6 + a7 * z ^ 7| ≤ (|a5| + |a6| + |a7|) * z ^ 5 := by
+  have e1 := abs_add_le (a5 * z ^ 5 + a6 * z ^ 6) (a7 * z ^ 7)
+  have e2 := abs_add_le (a5 * z ^ 5) (a6 * z ^ 6)
+  rw [abs_mul, abs_of_nonneg (pow_nonneg hz0 7)] at e1
+  rw [abs_mul, abs_mul, abs_of_nonneg (pow_nonneg hz0 5), abs_of_nonneg (pow_nonneg hz0 6)] at e2
+  have p6 := mul_nonneg (mul_nonneg (abs_nonneg a6) (pow_nonneg hz0 5)) (sub_nonneg.2 hz1)
+  have p7 := mul_nonneg (mul_nonneg (mul_nonneg (abs_nonneg a7) (pow_nonneg hz0 5))
+    (sub_nonneg.2 hz1)) (by linarith : (0:ℝ) ≤ 1 + z)
+  nlinarith [e1, e2, p6, p7]
+
+theorem tail_bound6 (a6 a7 z : ℝ) (hz0 : 0 ≤ z) (hz1 : z ≤ 1) :
+    |a6 * z ^ 6 + a7 * z ^ 7| ≤ (|a6| + |a7|) * z ^ 6 := by
+  have e1 := abs_add_le (a6 * z ^ 6) (a7 * z ^ 7)
+  rw [abs_mul, abs_mul, abs_of_nonneg (pow_nonneg hz0 6), abs_of_nonneg (pow_nonneg hz0 7)] at e1
+  have p7 := mul_nonneg (mul_nonneg (abs_nonneg a7) (pow_nonneg hz0 6)) (sub_nonneg.2 hz1)
+  nlinarith [e1, p7]
+
+theorem coeff_tail_bound (f : ℝ → ℝ) (hf : Continuous f) (a b : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ t ∈ Icc a b, f t ≤ C := by
+  obtain ⟨C, hC⟩ := isCompact_Icc.exists_bound_of_continuousOn (hf.continuousOn (s := Icc a b))
+  refine ⟨max C 0, le_max_right _ _, fun t ht => ?_⟩
+  have h := hC t ht
+  rw [Real.norm_eq_abs] at h
+  exact (le_abs_self _).trans (h.trans (le_max_left _ _))
+
+/-- The raw scalar series of order seven differs from `adiabaticX` by `O(k⁻⁵)`. -/
+theorem sx_tail (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (a b : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ k : ℝ, 1 ≤ k → ∀ t ∈ Icc a b,
+      |sx M 7 k⁻¹ t - FHTN59Adiabatic.adiabaticX k (M t) (deriv (deriv M) t)| ≤
+        C * (k⁻¹) ^ 5 := by
+  have hc (j : ℕ) : Continuous (cx M j) := (FHTLSeries.smooth_coeff M hM j).1.continuous
+  obtain ⟨C, hC0, hC⟩ := coeff_tail_bound (fun t => |cx M 5 t| + |cx M 6 t| + |cx M 7 t|)
+    (((hc 5).abs.add (hc 6).abs).add (hc 7).abs) a b
+  refine ⟨C, hC0, fun k hk t ht => ?_⟩
+  have e0 : sx M 7 k⁻¹ t = sx M 4 k⁻¹ t + cx M 5 t * k⁻¹ ^ 5 + cx M 6 t * k⁻¹ ^ 6 +
+      cx M 7 t * k⁻¹ ^ 7 := rfl
+  rw [e0, FHTN59Adiabatic.raw_series_x M hM k t]
+  have hz0 : 0 ≤ k⁻¹ := inv_nonneg.mpr (by linarith)
+  have hz1 : k⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk
+  have hCt : |cx M 5 t| + |cx M 6 t| + |cx M 7 t| ≤ C := hC t ht
+  have h := tail_bound (cx M 5 t) (cx M 6 t) (cx M 7 t) k⁻¹ hz0 hz1
+  have h2 := mul_le_mul_of_nonneg_right hCt (pow_nonneg hz0 5)
+  calc _ = |cx M 5 t * k⁻¹ ^ 5 + cx M 6 t * k⁻¹ ^ 6 + cx M 7 t * k⁻¹ ^ 7| := by
+        congr 1
+        ring
+    _ ≤ C * k⁻¹ ^ 5 := h.trans h2
+
+/-- The raw longitudinal series of order seven differs from `adiabaticZ` by `O(k⁻⁶)`. -/
+theorem sz_tail (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (a b : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ k : ℝ, 1 ≤ k → ∀ t ∈ Icc a b,
+      |sz M 7 k⁻¹ t - FHTN59Adiabatic.adiabaticZ k (M t) (deriv M t) (deriv (deriv M) t)| ≤
+        C * (k⁻¹) ^ 6 := by
+  have hc (j : ℕ) : Continuous (cz M j) := (FHTLSeries.smooth_coeff M hM j).2.2.continuous
+  obtain ⟨C, hC0, hC⟩ := coeff_tail_bound (fun t => |cz M 6 t| + |cz M 7 t|)
+    ((hc 6).abs.add (hc 7).abs) a b
+  refine ⟨C, hC0, fun k hk t ht => ?_⟩
+  have e0 : sz M 7 k⁻¹ t = sz M 4 k⁻¹ t + cz M 5 t * k⁻¹ ^ 5 + cz M 6 t * k⁻¹ ^ 6 +
+      cz M 7 t * k⁻¹ ^ 7 := rfl
+  rw [e0, FHTN59Adiabatic.raw_series_z M hM k t, cz_five M t]
+  have hz0 : 0 ≤ k⁻¹ := inv_nonneg.mpr (by linarith)
+  have hz1 : k⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk
+  have hCt : |cz M 6 t| + |cz M 7 t| ≤ C := hC t ht
+  have h := tail_bound6 (cz M 6 t) (cz M 7 t) k⁻¹ hz0 hz1
+  have h2 := mul_le_mul_of_nonneg_right hCt (pow_nonneg hz0 6)
+  calc _ = |cz M 6 t * k⁻¹ ^ 6 + cz M 7 t * k⁻¹ ^ 7| := by
+        congr 1
+        ring
+    _ ≤ C * k⁻¹ ^ 6 := h.trans h2
+
+/-- The raw series of order seven carries the adiabatic energy up to `O(k⁻⁵)`. -/
+theorem raw_energy_remainder (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (a b : ℝ) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ k : ℝ, 1 ≤ k → ∀ t ∈ Icc a b,
+      |stateEnergy k (M t) (rawProj M 7 k t) -
+        FHTN59Adiabatic.adiabaticEnergy k (M t) (deriv M t)| ≤ C * (k⁻¹) ^ 5 := by
+  obtain ⟨Cx, hCx0, hCx⟩ := sx_tail M hM a b
+  obtain ⟨Cz, hCz0, hCz⟩ := sz_tail M hM a b
+  obtain ⟨B, hB0, hB⟩ := coeff_tail_bound (fun t => |M t|) hM.continuous.abs a b
+  refine ⟨Cz + B * Cx, add_nonneg hCz0 (mul_nonneg hB0 hCx0), fun k hk t ht => ?_⟩
+  have hk0 : 0 < k := by linarith
+  have hu : k * k⁻¹ = 1 := mul_inv_cancel₀ hk0.ne'
+  have hBt : |M t| ≤ B := hB t ht
+  have h := FHTN59Adiabatic.state_energy_remainder k (M t) (deriv M t) (deriv (deriv M) t)
+    (sx M 7 k⁻¹ t) (sz M 7 k⁻¹ t) hk0.ne'
+  rw [abs_of_pos hk0] at h
+  rw [rawProj, stateEnergy_proj]
+  have h1 := mul_le_mul_of_nonneg_left (hCz k hk t ht) hk0.le
+  have h2 := mul_le_mul hBt (hCx k hk t ht) (abs_nonneg _) hB0
+  have e : k * (Cz * k⁻¹ ^ 6) = Cz * k⁻¹ ^ 5 := by
+    linear_combination Cz * k⁻¹ ^ 5 * hu
+  linarith
+
+end Tails
+
+section Integrability
+
+local instance : MeasurableSpace Mat := borel Mat
+local instance : BorelSpace Mat := ⟨rfl⟩
+
+/-- Pointwise renormalized remainder of the Floquet state: for `k ≥ 1`, `t ∈ [0, b]`,
+    `|e_k(P(t)) - e_ad| ≤ (k + B) c δ_k + C k⁻⁵`. -/
+theorem floquet_energy_remainder {M : ℝ → ℝ} {T τ : ℝ}
+    (G : FHTLCompletion.GeneralCertificate M T τ) (hM : FHTLSeries.Smooth M) (hτ : 0 < τ)
+    (b : ℝ) (hb : 0 ≤ b) :
+    ∃ C B : ℝ, 0 ≤ C ∧ 0 ≤ B ∧ ∀ k : ℝ, 1 ≤ k → ∀ t ∈ Icc 0 b,
+      |stateEnergy k (M t) (floquetState G k t) -
+          FHTN59Adiabatic.adiabaticEnergy k (M t) (deriv M t)| ≤
+        (k + B) * entryConst *
+            ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ +
+          C * (k⁻¹) ^ 5 := by
+  obtain ⟨C1, hC1, h1⟩ := floquet_raw_estimate G hM hτ 7 b hb
+  obtain ⟨C2, hC2, h2⟩ := raw_energy_remainder M hM 0 b
+  obtain ⟨B, hB0, hB⟩ := coeff_tail_bound (fun t => |M t|) hM.continuous.abs 0 b
+  have hc := entryConst_nonneg
+  refine ⟨(1 + B) * entryConst * C1 + C2, B,
+    add_nonneg (mul_nonneg (mul_nonneg (by linarith) hc) hC1) hC2, hB0, fun k hk t ht => ?_⟩
+  have hk0 : 0 < k := by linarith
+  have hz0 : 0 ≤ k⁻¹ := inv_nonneg.mpr hk0.le
+  have hz1 : k⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk
+  have hBt : |M t| ≤ B := hB t ht
+  have hd := h1 k hk0 t ht
+  have hr := h2 k hk t ht
+  have hN := norm_nonneg (floquetState G k t - rawProj M 7 k t)
+  have s1 : |stateEnergy k (M t) (floquetState G k t) - stateEnergy k (M t) (rawProj M 7 k t)| ≤
+      (k + B) * (entryConst * ‖floquetState G k t - rawProj M 7 k t‖) := by
+    rw [stateEnergy_sub]
+    refine (stateEnergy_bound k (M t) _).trans ?_
+    rw [abs_of_pos hk0]
+    exact mul_le_mul_of_nonneg_right (by linarith) (mul_nonneg hc hN)
+  have s2 : (k + B) * (entryConst * ‖floquetState G k t - rawProj M 7 k t‖) ≤
+      (k + B) * (entryConst *
+        (‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ + C1 * k⁻¹ ^ 7)) :=
+    mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hd hc) (by linarith)
+  have hu : k * k⁻¹ = 1 := mul_inv_cancel₀ hk0.ne'
+  have e6 : entryConst * C1 * (k * k⁻¹ ^ 7) = entryConst * C1 * k⁻¹ ^ 6 := by
+    linear_combination entryConst * C1 * k⁻¹ ^ 6 * hu
+  have p6 : k⁻¹ ^ 6 ≤ k⁻¹ ^ 5 := by
+    nlinarith [mul_nonneg (pow_nonneg hz0 5) (sub_nonneg.2 hz1)]
+  have p7 : k⁻¹ ^ 7 ≤ k⁻¹ ^ 5 := by
+    nlinarith [mul_nonneg (pow_nonneg hz0 5) (sub_nonneg.2 hz1),
+      mul_nonneg (pow_nonneg hz0 6) (sub_nonneg.2 hz1)]
+  have q6 := mul_le_mul_of_nonneg_left p6 (mul_nonneg hc hC1)
+  have q7 := mul_le_mul_of_nonneg_left p7 (mul_nonneg (mul_nonneg hc hC1) hB0)
+  have tri := abs_sub_le (stateEnergy k (M t) (floquetState G k t))
+    (stateEnergy k (M t) (rawProj M 7 k t)) (FHTN59Adiabatic.adiabaticEnergy k (M t) (deriv M t))
+  nlinarith [tri, s1, s2, hr, e6, q6, q7]
+
+theorem inv_le_two_inv (k : ℝ) (hk : 1 ≤ k) : k⁻¹ ≤ 2 * (1 + k)⁻¹ := by
+  have hk0 : 0 < k := by linarith
+  have hu : k * k⁻¹ = 1 := mul_inv_cancel₀ hk0.ne'
+  have hv : (1 + k) * (1 + k)⁻¹ = 1 := mul_inv_cancel₀ (by linarith)
+  have key : k⁻¹ - 2 * (1 + k)⁻¹ = k⁻¹ * (1 + k)⁻¹ * (1 - k) := by
+    linear_combination (2 * (1 + k)⁻¹) * hu + (-k⁻¹) * hv
+  have hp := mul_nonneg (mul_nonneg (inv_nonneg.mpr hk0.le)
+    (inv_nonneg.mpr (by linarith : (0:ℝ) ≤ 1 + k))) (sub_nonneg.2 hk)
+  nlinarith [key, hp]
+
+/-- R3 main result: for every compact time interval `[0, b]` the renormalized energy integrand
+    `e_k(P(t)) - e_ad(k, t)` of the periodic Floquet state is absolutely integrable over all
+    momenta `|k| > 1`, at every time. Together with the bounded region `|k| ≤ 1` this gives a
+    finite absolute renormalized energy density `ρ_ren(t)`. -/
+theorem renormalized_energy_integrable {M : ℝ → ℝ} {T τ : ℝ}
+    (G : FHTLCompletion.GeneralCertificate M T τ) (hM : FHTLSeries.Smooth M) (hτ : 0 < τ)
+    (hT : 0 < T) (b : ℝ) (hb : 0 ≤ b) :
+    ∀ t ∈ Icc 0 b, IntegrableOn
+      (fun x : FHTMContinuum.V => stateEnergy ‖x‖ (M t) (floquetState G ‖x‖ t) -
+        FHTN59Adiabatic.adiabaticEnergy ‖x‖ (M t) (deriv M t)) {x | 1 < ‖x‖} := by
+  obtain ⟨C, B, hC0, hB0, hrem⟩ := floquet_energy_remainder G hM hτ b hb
+  intro t ht
+  have h3 : Module.finrank ℝ FHTMContinuum.V = 3 := finrank_euclideanSpace_fin
+  have hI1 : Integrable (FHTMContinuum.weightedError G 1) volume :=
+    FHTMContinuum.continuum_all_weights G hT 1
+  have hI2 : Integrable (fun x : FHTMContinuum.V => (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ))) volume :=
+    integrable_one_add_norm (by rw [h3]; norm_num)
+  have hg : Integrable (fun x : FHTMContinuum.V =>
+      (1 + B) * entryConst * FHTMContinuum.weightedError G 1 x +
+        32 * C * (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ))) volume :=
+    (hI1.const_mul ((1 + B) * entryConst)).add (hI2.const_mul (32 * C))
+  have hS : Measurable (fun x : FHTMContinuum.V => floquetState G ‖x‖ t) :=
+    (FHTNMeasure.radialSelected_measurable G t t).comp measurable_norm
+  have he (i j : Fin 2) : Measurable (fun x : FHTMContinuum.V => floquetState G ‖x‖ t i j) :=
+    (FHTDiracFlow.entryCLM i j).continuous.measurable.comp hS
+  have hE : Measurable (fun x : FHTMContinuum.V =>
+      stateEnergy ‖x‖ (M t) (floquetState G ‖x‖ t)) :=
+    (measurable_norm.mul (Complex.measurable_re.comp ((he 0 0).sub (he 1 1)))).add
+      (measurable_const.mul (Complex.measurable_re.comp ((he 0 1).add (he 1 0))))
+  have hA : Measurable (fun x : FHTMContinuum.V =>
+      FHTN59Adiabatic.adiabaticEnergy ‖x‖ (M t) (deriv M t)) :=
+    (measurable_norm.add (measurable_const.div (measurable_const.mul measurable_norm))).sub
+      (measurable_const.div (measurable_const.mul (measurable_norm.pow_const 3)))
+  have hSet : MeasurableSet {x : FHTMContinuum.V | 1 < ‖x‖} :=
+    measurableSet_lt measurable_const measurable_norm
+  refine hg.integrableOn.mono' (hE.sub hA).aestronglyMeasurable
+    ((ae_restrict_iff' hSet).mpr (Filter.Eventually.of_forall fun x hx => ?_))
+  have hx1 : 1 < ‖x‖ := hx
+  have hk : 1 ≤ ‖x‖ := hx1.le
+  have hk0 : 0 < ‖x‖ := by linarith
+  have hbound := hrem ‖x‖ hk t ht
+  have hc := entryConst_nonneg
+  have hδ := norm_nonneg (FHTMResonance.selected G ‖x‖ - FHTMResonance.reference G ‖x‖)
+  have hw : FHTMContinuum.weightedError G 1 x =
+      (1 + ‖x‖) * ‖FHTMResonance.selected G ‖x‖ - FHTMResonance.reference G ‖x‖‖ := by
+    rw [FHTMContinuum.weightedError, pow_one]
+  have hkB : ‖x‖ + B ≤ (1 + B) * (1 + ‖x‖) := by nlinarith [mul_nonneg hB0 hk0.le]
+  have t1 := mul_le_mul_of_nonneg_right hkB
+    (mul_nonneg hc hδ)
+  have hv0 : 0 ≤ (1 + ‖x‖)⁻¹ := inv_nonneg.mpr (by linarith)
+  have hr : (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ)) = ((1 + ‖x‖)⁻¹) ^ 5 := by
+    rw [Real.rpow_neg (by linarith), Real.rpow_natCast, inv_pow]
+  have h2 := inv_le_two_inv ‖x‖ hk
+  have t2 := pow_le_pow_left₀ (inv_nonneg.mpr hk0.le) h2 5
+  have t3 : (2 * (1 + ‖x‖)⁻¹) ^ 5 = 32 * ((1 + ‖x‖)⁻¹) ^ 5 := by ring
+  have t4 := mul_le_mul_of_nonneg_left t2 hC0
+  show ‖stateEnergy ‖x‖ (M t) (floquetState G ‖x‖ t) -
+      FHTN59Adiabatic.adiabaticEnergy ‖x‖ (M t) (deriv M t)‖ ≤
+    (1 + B) * entryConst * FHTMContinuum.weightedError G 1 x +
+      32 * C * (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ))
+  rw [Real.norm_eq_abs, hw, hr]
+  rw [t3] at t4
+  nlinarith [hbound, t1, t4]
+
+end Integrability
+
+end FHTN60RenormStress
+
+#print axioms FHTN60RenormStress.comparison_defect
+#print axioms FHTN60RenormStress.raw_flow_residual
+#print axioms FHTN60RenormStress.tangent_norm_le
+#print axioms FHTN60RenormStress.residual_bound
+#print axioms FHTN60RenormStress.residual_continuous
+#print axioms FHTN60RenormStress.residual_norm_le
+#print axioms FHTN60RenormStress.raw_transport_estimate
+#print axioms FHTN60RenormStress.aux_raw_coeff
+#print axioms FHTN60RenormStress.raw_initial
+#print axioms FHTN60RenormStress.raw_final
+#print axioms FHTN60RenormStress.raw_reference_estimate
+#print axioms FHTN60RenormStress.floquet_raw_estimate
+#print axioms FHTN60RenormStress.stateEnergy_proj
+#print axioms FHTN60RenormStress.stateEnergy_sub
+#print axioms FHTN60RenormStress.entryConst_nonneg
+#print axioms FHTN60RenormStress.entry_le
+#print axioms FHTN60RenormStress.stateEnergy_bound
+#print axioms FHTN60RenormStress.cz_five
+#print axioms FHTN60RenormStress.tail_bound
+#print axioms FHTN60RenormStress.tail_bound6
+#print axioms FHTN60RenormStress.coeff_tail_bound
+#print axioms FHTN60RenormStress.sx_tail
+#print axioms FHTN60RenormStress.sz_tail
+#print axioms FHTN60RenormStress.raw_energy_remainder
+#print axioms FHTN60RenormStress.floquet_energy_remainder
+#print axioms FHTN60RenormStress.inv_le_two_inv
+#print axioms FHTN60RenormStress.renormalized_energy_integrable
+
+/- N61. R4: the renormalized Ward identity `E_ren' = M' S_ren`.
+   At every momentum the energy functional `e_k(A) = Re tr(H_k A)` of any solution of the
+   von Neumann equation `A' = [G, A]` obeys the exact work identity
+   `d/dt e_k(A(t)) = M'(t) s(A(t))`, `s(A) = Re tr(σ₁ A)`, because `tr(G [G, A]) = 0` by
+   cyclicity; the adiabatic subtraction terms obey the same identity exactly (N59). The
+   renormalized scalar remainder of the Floquet state is `≤ c δ_k + C k⁻⁵`, which gives an
+   integrable majorant uniform in time, so the momentum integral may be differentiated:
+   the absolute renormalized energy `E_ren(t) = ∫_{|k|>1} (e_k(P_k(t)) - e_ad)` satisfies
+   `E_ren'(t) = M'(t) S_ren(t)` with `S_ren(t) = ∫_{|k|>1} (s(P_k(t)) - s_ad)`. -/
+namespace FHTN61RenormWard
+open FHTN60RenormStress MeasureTheory Set
+open scoped Matrix.Norms.L2Operator
+
+section ModeWard
+
+/-- Scalar density `Re(A₀₁ + A₁₀) = Re tr(σ₁ A)` of a `2 × 2` state. -/
+def stateScalar (A : Mat) : ℝ := (A 0 1 + A 1 0).re
+
+/-- The energy functional is the trace against the generator: `e_k(A) = -Im tr(G A)`. -/
+theorem stateEnergy_trace (k m : ℝ) (A : Mat) :
+    stateEnergy k m A = -((FHTDiracFlow.generator k m * A).trace).im := by
+  simp [stateEnergy, Matrix.trace_fin_two, FHTDiracFlow.generator, FHTProjector.mono,
+    Matrix.mul_apply, Fin.sum_univ_two, Complex.add_im, Complex.mul_im, Complex.sub_re,
+    Complex.add_re]
+  ring
+
+/-- Cyclicity: the energy of a commutator with the generator vanishes, for every matrix. -/
+theorem commutator_energy_zero (k m : ℝ) (A : Mat) :
+    stateEnergy k m (FHTDiracFlow.generator k m * A - A * FHTDiracFlow.generator k m) = 0 := by
+  have h : (FHTDiracFlow.generator k m * (A * FHTDiracFlow.generator k m)).trace =
+      (FHTDiracFlow.generator k m * (FHTDiracFlow.generator k m * A)).trace := by
+    rw [← mul_assoc (FHTDiracFlow.generator k m) A (FHTDiracFlow.generator k m),
+      Matrix.trace_mul_comm (FHTDiracFlow.generator k m * A) (FHTDiracFlow.generator k m)]
+  rw [stateEnergy_trace, mul_sub, Matrix.trace_sub, h, sub_self, Complex.zero_im, neg_zero]
+
+theorem stateScalar_proj (x y z : ℝ) : stateScalar (FHTProjector.proj x y z) = x := by
+  have h01 : (FHTProjector.proj x y z 0 1).re = x / 2 := by simp [FHTProjector.proj]
+  have h10 : (FHTProjector.proj x y z 1 0).re = x / 2 := by simp [FHTProjector.proj]
+  rw [stateScalar, Complex.add_re, h01, h10]
+  ring
+
+theorem stateScalar_sub (A B : Mat) : stateScalar A - stateScalar B = stateScalar (A - B) := by
+  simp only [stateScalar, Matrix.sub_apply, Complex.add_re, Complex.sub_re]
+  ring
+
+theorem stateScalar_bound (A : Mat) : |stateScalar A| ≤ entryConst * ‖A‖ := by
+  have h00 := entry_le 0 0 A
+  have h11 := entry_le 1 1 A
+  have h01 := entry_le 0 1 A
+  have h10 := entry_le 1 0 A
+  have hA := norm_nonneg A
+  have q00 := mul_nonneg (norm_nonneg (FHTDiracFlow.entryCLM 0 0)) hA
+  have q11 := mul_nonneg (norm_nonneg (FHTDiracFlow.entryCLM 1 1)) hA
+  have e1 := Complex.abs_re_le_norm (A 0 1 + A 1 0)
+  have e2 := norm_add_le (A 0 1) (A 1 0)
+  unfold stateScalar entryConst
+  linarith
+
+theorem re_hasDerivAt {f : ℝ → ℂ} {f' : ℂ} {t : ℝ} (h : HasDerivAt f f' t) :
+    HasDerivAt (fun u => (f u).re) f'.re t := by
+  have h2 := Complex.reCLM.hasFDerivAt.comp_hasDerivAt t h
+  simp only [Function.comp_def, Complex.reCLM_apply] at h2
+  exact h2
+
+theorem entry_hasDerivAt {P : ℝ → Mat} {P' : Mat} {t : ℝ} (h : HasDerivAt P P' t)
+    (i j : Fin 2) : HasDerivAt (fun u => P u i j) (P' i j) t :=
+  (FHTDiracFlow.entryCLM i j).hasFDerivAt.comp_hasDerivAt t h
+
+/-- Product rule for the energy functional along any differentiable state and mass. -/
+theorem stateEnergy_hasDerivAt (k : ℝ) {M : ℝ → ℝ} {P : ℝ → Mat} {M1 : ℝ} {P' : Mat} {t : ℝ}
+    (hM : HasDerivAt M M1 t) (hP : HasDerivAt P P' t) :
+    HasDerivAt (fun u => stateEnergy k (M u) (P u))
+      (stateEnergy k (M t) P' + M1 * stateScalar (P t)) t := by
+  have hX := re_hasDerivAt ((entry_hasDerivAt hP 0 0).sub (entry_hasDerivAt hP 1 1))
+  have hY := re_hasDerivAt ((entry_hasDerivAt hP 0 1).add (entry_hasDerivAt hP 1 0))
+  have h := (hX.const_mul k).add (hM.fun_mul hY)
+  refine h.congr_deriv ?_
+  unfold stateEnergy stateScalar
+  ring
+
+/-- Exact mode Ward identity for every solution of the von Neumann equation
+    `A' = [G_k(M(t)), A]`, every momentum and every differentiable mass:
+    `d/dt e_k(A(t)) = M'(t) s(A(t))`. -/
+theorem mode_ward (k : ℝ) {M : ℝ → ℝ} {P : ℝ → Mat} {M1 : ℝ} {t : ℝ}
+    (hM : HasDerivAt M M1 t)
+    (hP : HasDerivAt P (FHTDiracFlow.generator k (M t) * P t -
+      P t * FHTDiracFlow.generator k (M t)) t) :
+    HasDerivAt (fun u => stateEnergy k (M u) (P u)) (M1 * stateScalar (P t)) t := by
+  refine (stateEnergy_hasDerivAt k hM hP).congr_deriv ?_
+  rw [commutator_energy_zero, zero_add]
+
+end ModeWard
+
+section Floquet
+
+variable {M : ℝ → ℝ} {T τ : ℝ}
+
+theorem mass_hasDerivAt (hM : FHTLSeries.Smooth M) (t : ℝ) : HasDerivAt M (deriv M t) t :=
+  (hM.differentiable (by simp) t).hasDerivAt
+
+theorem mass_deriv_hasDerivAt (hM : FHTLSeries.Smooth M) (t : ℝ) :
+    HasDerivAt (deriv M) (deriv (deriv M) t) t :=
+  ((FHTLSeries.smooth_deriv hM).differentiable (by simp) t).hasDerivAt
+
+/-- Renormalized energy density of the Floquet mode at momentum `x`. -/
+def renEnergy (G : FHTLCompletion.GeneralCertificate M T τ) (x : FHTMContinuum.V) (t : ℝ) : ℝ :=
+  stateEnergy ‖x‖ (M t) (floquetState G ‖x‖ t) -
+    FHTN59Adiabatic.adiabaticEnergy ‖x‖ (M t) (deriv M t)
+
+/-- Renormalized scalar density of the Floquet mode at momentum `x`. -/
+def renScalar (G : FHTLCompletion.GeneralCertificate M T τ) (x : FHTMContinuum.V) (t : ℝ) : ℝ :=
+  stateScalar (floquetState G ‖x‖ t) -
+    FHTN59Adiabatic.adiabaticX ‖x‖ (M t) (deriv (deriv M) t)
+
+/-- Mode Ward identity for the periodic Floquet state. -/
+theorem floquet_mode_ward (G : FHTLCompletion.GeneralCertificate M T τ) (k : ℝ)
+    (hM : FHTLSeries.Smooth M) (t : ℝ) :
+    HasDerivAt (fun u => stateEnergy k (M u) (floquetState G k u))
+      (deriv M t * stateScalar (floquetState G k t)) t :=
+  mode_ward k (mass_hasDerivAt hM t)
+    (FHTLReference.transported_derivative M T G.selection.flow k 0
+      (FHTMResonance.selected G k) t)
+
+/-- Renormalized mode Ward identity: the adiabatic subtraction obeys the same exact law,
+    so `∂ₜ (e_k - e_ad) = M' (s_k - s_ad)` at every momentum and time. -/
+theorem renormalized_mode_ward (G : FHTLCompletion.GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (x : FHTMContinuum.V) (t : ℝ) :
+    HasDerivAt (fun u => renEnergy G x u) (deriv M t * renScalar G x t) t := by
+  have h := (floquet_mode_ward G ‖x‖ hM t).sub
+    (FHTN59Adiabatic.adiabatic_work_identity ‖x‖ M (deriv M) (deriv (deriv M)) t
+      (mass_hasDerivAt hM t) (mass_deriv_hasDerivAt hM t))
+  refine h.congr_deriv ?_
+  unfold renScalar
+  ring
+
+/-- Scalar remainder of the Floquet state: `|s(P_k(t)) - s_ad| ≤ c δ_k + C k⁻⁵`
+    for `k ≥ 1`, `t ∈ [0, b]`. -/
+theorem floquet_scalar_remainder (G : FHTLCompletion.GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hτ : 0 < τ) (b : ℝ) (hb : 0 ≤ b) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ k : ℝ, 1 ≤ k → ∀ t ∈ Icc 0 b,
+      |stateScalar (floquetState G k t) -
+          FHTN59Adiabatic.adiabaticX k (M t) (deriv (deriv M) t)| ≤
+        entryConst * ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ +
+          C * (k⁻¹) ^ 5 := by
+  obtain ⟨C1, hC1, h1⟩ := floquet_raw_estimate G hM hτ 7 b hb
+  obtain ⟨C2, hC2, h2⟩ := sx_tail M hM 0 b
+  have hc := entryConst_nonneg
+  refine ⟨entryConst * C1 + C2, add_nonneg (mul_nonneg hc hC1) hC2, fun k hk t ht => ?_⟩
+  have hk0 : 0 < k := by linarith
+  have hz0 : 0 ≤ k⁻¹ := inv_nonneg.mpr hk0.le
+  have hz1 : k⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk
+  have hd := h1 k hk0 t ht
+  have hr := h2 k hk t ht
+  have hraw : stateScalar (rawProj M 7 k t) = FHTLFinite.sx M 7 k⁻¹ t := by
+    rw [rawProj, stateScalar_proj]
+  have s1 : |stateScalar (floquetState G k t) - stateScalar (rawProj M 7 k t)| ≤
+      entryConst * ‖floquetState G k t - rawProj M 7 k t‖ := by
+    rw [stateScalar_sub]
+    exact stateScalar_bound _
+  have s2 := mul_le_mul_of_nonneg_left hd hc
+  have p7 : k⁻¹ ^ 7 ≤ k⁻¹ ^ 5 := by
+    nlinarith [mul_nonneg (pow_nonneg hz0 5) (sub_nonneg.2 hz1),
+      mul_nonneg (pow_nonneg hz0 6) (sub_nonneg.2 hz1)]
+  have q7 := mul_le_mul_of_nonneg_left p7 (mul_nonneg hc hC1)
+  rw [hraw] at s1
+  have tri := abs_sub_le (stateScalar (floquetState G k t)) (FHTLFinite.sx M 7 k⁻¹ t)
+    (FHTN59Adiabatic.adiabaticX k (M t) (deriv (deriv M) t))
+  nlinarith [tri, s1, s2, hr, q7]
+
+end Floquet
+
+section Integral
+
+variable {M : ℝ → ℝ} {T τ : ℝ}
+
+local instance : MeasurableSpace Mat := borel Mat
+local instance : BorelSpace Mat := ⟨rfl⟩
+
+theorem floquet_measurable (G : FHTLCompletion.GeneralCertificate M T τ) (t : ℝ) (i j : Fin 2) :
+    Measurable (fun x : FHTMContinuum.V => floquetState G ‖x‖ t i j) :=
+  (FHTDiracFlow.entryCLM i j).continuous.measurable.comp
+    ((FHTNMeasure.radialSelected_measurable G t t).comp measurable_norm)
+
+theorem renEnergy_measurable (G : FHTLCompletion.GeneralCertificate M T τ) (t : ℝ) :
+    Measurable (fun x => renEnergy G x t) := by
+  unfold renEnergy stateEnergy FHTN59Adiabatic.adiabaticEnergy
+  exact ((measurable_norm.mul (Complex.measurable_re.comp
+      ((floquet_measurable G t 0 0).sub (floquet_measurable G t 1 1)))).add
+    (measurable_const.mul (Complex.measurable_re.comp
+      ((floquet_measurable G t 0 1).add (floquet_measurable G t 1 0))))).sub
+    ((measurable_norm.add (measurable_const.div (measurable_const.mul measurable_norm))).sub
+      (measurable_const.div (measurable_const.mul (measurable_norm.pow_const 3))))
+
+theorem renScalar_measurable (G : FHTLCompletion.GeneralCertificate M T τ) (t : ℝ) :
+    Measurable (fun x => renScalar G x t) := by
+  unfold renScalar stateScalar FHTN59Adiabatic.adiabaticX
+  exact (Complex.measurable_re.comp
+      ((floquet_measurable G t 0 1).add (floquet_measurable G t 1 0))).sub
+    ((measurable_const.div measurable_norm).sub
+      (measurable_const.div (measurable_const.mul (measurable_norm.pow_const 3))))
+
+/-- Uniform integrable majorant of the renormalized scalar density on `[0, b]`. -/
+theorem renScalar_majorant (G : FHTLCompletion.GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hτ : 0 < τ) (b : ℝ) (hb : 0 ≤ b) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ x : FHTMContinuum.V, 1 < ‖x‖ → ∀ t ∈ Icc 0 b,
+      |renScalar G x t| ≤ entryConst * FHTMContinuum.weightedError G 1 x +
+        32 * C * (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ)) := by
+  obtain ⟨C, hC0, hrem⟩ := floquet_scalar_remainder G hM hτ b hb
+  refine ⟨C, hC0, fun x hx t ht => ?_⟩
+  have hk : 1 ≤ ‖x‖ := hx.le
+  have hk0 : 0 < ‖x‖ := by linarith
+  have hbound := hrem ‖x‖ hk t ht
+  have hc := entryConst_nonneg
+  have hδ := norm_nonneg (FHTMResonance.selected G ‖x‖ - FHTMResonance.reference G ‖x‖)
+  have hw : FHTMContinuum.weightedError G 1 x =
+      (1 + ‖x‖) * ‖FHTMResonance.selected G ‖x‖ - FHTMResonance.reference G ‖x‖‖ := by
+    rw [FHTMContinuum.weightedError, pow_one]
+  have t1 : entryConst * ‖FHTMResonance.selected G ‖x‖ - FHTMResonance.reference G ‖x‖‖ ≤
+      entryConst * ((1 + ‖x‖) *
+        ‖FHTMResonance.selected G ‖x‖ - FHTMResonance.reference G ‖x‖‖) :=
+    mul_le_mul_of_nonneg_left (by nlinarith [hδ, hk0]) hc
+  have hr : (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ)) = ((1 + ‖x‖)⁻¹) ^ 5 := by
+    rw [Real.rpow_neg (by linarith), Real.rpow_natCast, inv_pow]
+  have h2 := inv_le_two_inv ‖x‖ hk
+  have t2 := pow_le_pow_left₀ (inv_nonneg.mpr hk0.le) h2 5
+  have t3 : (2 * (1 + ‖x‖)⁻¹) ^ 5 = 32 * ((1 + ‖x‖)⁻¹) ^ 5 := by ring
+  have t4 := mul_le_mul_of_nonneg_left t2 hC0
+  rw [t3] at t4
+  rw [hw, hr]
+  unfold renScalar
+  nlinarith [hbound, t1, t4]
+
+/-- R4 main result, renormalized Ward identity on `(0, b)`: the absolute renormalized energy
+    `E_ren(t) = ∫_{|k|>1} (e_k(P_k(t)) - e_ad)` is differentiable and
+    `E_ren'(t) = ∫_{|k|>1} M'(t) (s(P_k(t)) - s_ad)`. -/
+theorem renormalized_ward_integral (G : FHTLCompletion.GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hτ : 0 < τ) (hT : 0 < T) (b t : ℝ) (ht : t ∈ Ioo 0 b) :
+    HasDerivAt (fun u => ∫ x in {x : FHTMContinuum.V | 1 < ‖x‖}, renEnergy G x u)
+      (∫ x in {x : FHTMContinuum.V | 1 < ‖x‖}, deriv M t * renScalar G x t) t := by
+  have hb : 0 ≤ b := by linarith [ht.1, ht.2]
+  obtain ⟨C, hC0, hmaj⟩ := renScalar_majorant G hM hτ b hb
+  obtain ⟨B, hB0, hB⟩ := coeff_tail_bound (fun t => |deriv M t|)
+    (FHTLSeries.smooth_deriv hM).continuous.abs 0 b
+  have h3 : Module.finrank ℝ FHTMContinuum.V = 3 := finrank_euclideanSpace_fin
+  have hI1 : Integrable (FHTMContinuum.weightedError G 1) volume :=
+    FHTMContinuum.continuum_all_weights G hT 1
+  have hI2 : Integrable (fun x : FHTMContinuum.V => (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ))) volume :=
+    integrable_one_add_norm (by rw [h3]; norm_num)
+  have hg : Integrable (fun x : FHTMContinuum.V =>
+      B * (entryConst * FHTMContinuum.weightedError G 1 x +
+        32 * C * (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ)))) volume :=
+    ((hI1.const_mul entryConst).add (hI2.const_mul (32 * C))).const_mul B
+  have hSet : MeasurableSet {x : FHTMContinuum.V | 1 < ‖x‖} :=
+    measurableSet_lt measurable_const measurable_norm
+  have hsub : Ioo 0 b ⊆ Icc 0 b := Ioo_subset_Icc_self
+  have hi : Integrable (fun x => renEnergy G x t)
+      (volume.restrict {x : FHTMContinuum.V | 1 < ‖x‖}) :=
+    FHTN60RenormStress.renormalized_energy_integrable G hM hτ hT b hb t (hsub ht)
+  have hbound : ∀ᵐ x ∂(volume.restrict {x : FHTMContinuum.V | 1 < ‖x‖}),
+      ∀ u ∈ Ioo 0 b, ‖deriv M u * renScalar G x u‖ ≤
+        B * (entryConst * FHTMContinuum.weightedError G 1 x +
+          32 * C * (1 + ‖x‖) ^ (-((5 : ℕ) : ℝ))) := by
+    refine (ae_restrict_iff' hSet).mpr (Filter.Eventually.of_forall fun x hx u hu => ?_)
+    have hm := hmaj x hx u (hsub hu)
+    have hBu : |deriv M u| ≤ B := hB u (hsub hu)
+    rw [Real.norm_eq_abs, abs_mul]
+    exact mul_le_mul hBu hm (abs_nonneg _) hB0
+  have h := (hasDerivAt_integral_of_dominated_loc_of_deriv_le (𝕜 := ℝ)
+    (F := fun u x => renEnergy G x u) (F' := fun u x => deriv M u * renScalar G x u)
+    (Ioo_mem_nhds ht.1 ht.2)
+    (Filter.Eventually.of_forall fun u => (renEnergy_measurable G u).aestronglyMeasurable)
+    hi (measurable_const.mul (renScalar_measurable G t)).aestronglyMeasurable
+    hbound (hg.restrict)
+    (Filter.Eventually.of_forall fun x u _ => renormalized_mode_ward G hM x u)).2
+  exact h
+
+/-- Renormalized Ward identity `E_ren'(t) = M'(t) S_ren(t)` at every positive time. -/
+theorem renormalized_ward (G : FHTLCompletion.GeneralCertificate M T τ)
+    (hM : FHTLSeries.Smooth M) (hτ : 0 < τ) (hT : 0 < T) (t : ℝ) (ht : 0 < t) :
+    HasDerivAt (fun u => ∫ x in {x : FHTMContinuum.V | 1 < ‖x‖}, renEnergy G x u)
+      (deriv M t * ∫ x in {x : FHTMContinuum.V | 1 < ‖x‖}, renScalar G x t) t := by
+  have h := renormalized_ward_integral G hM hτ hT (t + 1) t ⟨ht, by linarith⟩
+  rwa [integral_const_mul] at h
+
+end Integral
+
+end FHTN61RenormWard
+
+#print axioms FHTN61RenormWard.stateEnergy_trace
+#print axioms FHTN61RenormWard.commutator_energy_zero
+#print axioms FHTN61RenormWard.stateScalar_proj
+#print axioms FHTN61RenormWard.stateScalar_sub
+#print axioms FHTN61RenormWard.stateScalar_bound
+#print axioms FHTN61RenormWard.re_hasDerivAt
+#print axioms FHTN61RenormWard.entry_hasDerivAt
+#print axioms FHTN61RenormWard.stateEnergy_hasDerivAt
+#print axioms FHTN61RenormWard.mode_ward
+#print axioms FHTN61RenormWard.mass_hasDerivAt
+#print axioms FHTN61RenormWard.mass_deriv_hasDerivAt
+#print axioms FHTN61RenormWard.floquet_mode_ward
+#print axioms FHTN61RenormWard.renormalized_mode_ward
+#print axioms FHTN61RenormWard.floquet_scalar_remainder
+#print axioms FHTN61RenormWard.floquet_measurable
+#print axioms FHTN61RenormWard.renEnergy_measurable
+#print axioms FHTN61RenormWard.renScalar_measurable
+#print axioms FHTN61RenormWard.renScalar_majorant
+#print axioms FHTN61RenormWard.renormalized_ward_integral
+#print axioms FHTN61RenormWard.renormalized_ward
+
+
 end
 
 end
