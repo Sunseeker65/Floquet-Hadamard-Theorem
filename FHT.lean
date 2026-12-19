@@ -69753,12 +69753,16 @@ theorem counter_work_identity (Λ μ : ℝ) (M M1 M2 : ℝ → ℝ) (t : ℝ)
   have hM4 := hMM.fun_mul hMM
   have h := ((hMM.mul_const (Λ ^ 2 / 4)).const_add (Λ ^ 4 / 4)).sub
     ((hWW.add hM4).mul_const (Real.log (Λ / μ) / 8))
-  refine (h.congr_deriv ?_).congr_of_eventuallyEq ?_
-  · simp only [scalarCounter]
+  have hfun : (fun s => energyCounter Λ μ (M s) (M1 s)) = fun y =>
+      Λ ^ 4 / 4 + M y * M y * (Λ ^ 2 / 4) -
+        (M1 y * M1 y + M y * M y * (M y * M y)) * (Real.log (Λ / μ) / 8) := by
+    funext y
+    simp only [energyCounter]
     ring
-  · exact Filter.Eventually.of_forall fun s => by
-      simp only [energyCounter]
-      ring
+  rw [hfun]
+  refine h.congr_deriv ?_
+  simp only [scalarCounter]
+  ring
 
 /-- Subtracted mode energies stay work-compatible: if each mode obeys `e' = M' s`, so does
     `e - E_ct` relative to `s - S_ct`. -/
@@ -69850,10 +69854,23 @@ theorem add_sqrt_pos (B w : ℝ) (hB : 0 < B) : 0 < w + Real.sqrt (w * w + B) :=
   have hq0 : 0 ≤ Real.sqrt (w * w + B) := Real.sqrt_nonneg _
   have hq2 : Real.sqrt (w * w + B) * Real.sqrt (w * w + B) = w * w + B :=
     Real.mul_self_sqrt (by nlinarith [mul_self_nonneg w])
-  by_contra h
-  push_neg at h
+  by_contra h0
+  have h : w + Real.sqrt (w * w + B) ≤ 0 := not_lt.mp h0
   nlinarith [mul_nonneg (show 0 ≤ Real.sqrt (w * w + B) - w by linarith)
     (show 0 ≤ -(w + Real.sqrt (w * w + B)) by linarith)]
+
+/-- Algebraic core of the primitive's derivative, with `Q = √(w² + B)` kept abstract. -/
+theorem primitive_derivative_algebra (w A Q : ℝ) (hQ : Q ≠ 0) (hs : w + Q ≠ 0) :
+    ((1 * w + w * 1) / (2 * Q) + A * ((1 + (1 * w + w * 1) / (2 * Q)) / (w + Q))) / 2 =
+      (w + A) / (2 * Q) := by
+  field_simp
+  ring
+
+/-- Algebraic core of the chain rule for `k ↦ k² - A`. -/
+theorem chain_derivative_algebra (k A Q : ℝ) (hQ : Q ≠ 0) :
+    (k * k - A + A) / (2 * Q) * (1 * k + k * 1) = k * k * k / Q := by
+  field_simp
+  ring
 
 theorem radialPrimitive_hasDerivAt (A B w : ℝ) (hB : 0 < B) :
     HasDerivAt (radialPrimitive A B) ((w + A) / (2 * Real.sqrt (w * w + B))) w := by
@@ -69870,9 +69887,7 @@ theorem radialPrimitive_hasDerivAt (A B w : ℝ) (hB : 0 < B) :
   have e : radialPrimitive A B =
       fun y => (Real.sqrt (y * y + B) + A * Real.log (y + Real.sqrt (y * y + B))) / 2 := rfl
   rw [e]
-  convert h using 1
-  field_simp
-  ring
+  exact h.congr_deriv (primitive_derivative_algebra w A _ hq' hsum')
 
 /-- Exact finite-cutoff radial integral. -/
 theorem radial_integral (A B Λ : ℝ) (hB : 0 < B) :
@@ -69887,9 +69902,7 @@ theorem radial_integral (A B Λ : ℝ) (hB : 0 < B) :
     have hq : 0 < Real.sqrt ((k * k - A) * (k * k - A) + B) :=
       Real.sqrt_pos.mpr (by nlinarith [mul_self_nonneg (k * k - A)])
     have hq' : Real.sqrt ((k * k - A) * (k * k - A) + B) ≠ 0 := hq.ne'
-    convert h1 using 1
-    field_simp
-    ring
+    exact h1.congr_deriv (chain_derivative_algebra k A _ hq')
   have hc : Continuous (fun k : ℝ => k * k * k / Real.sqrt ((k * k - A) * (k * k - A) + B)) :=
     Continuous.div₀ (by fun_prop) (by fun_prop)
       (fun k => (Real.sqrt_pos.mpr (by nlinarith [mul_self_nonneg (k * k - A)])).ne')
@@ -70062,6 +70075,8 @@ end FHTN55Work
 #print axioms FHTN55Work.mode_work_identity
 #print axioms FHTN55Work.level_one_counter
 #print axioms FHTN55Work.add_sqrt_pos
+#print axioms FHTN55Work.primitive_derivative_algebra
+#print axioms FHTN55Work.chain_derivative_algebra
 #print axioms FHTN55Work.radialPrimitive_hasDerivAt
 #print axioms FHTN55Work.radial_integral
 #print axioms FHTN55Work.sqrt_sub_tendsto
