@@ -68680,10 +68680,10 @@ theorem sharp_leakage_bound (P Q W : Mat) (hQs : star Q = Q) (hQi : Q * Q = Q)
     ‖(1 - Q) * W * Q‖ ≤ 2 * ‖P - Q‖ := by
   have hQQ : (1 - Q) * Q = 0 := by rw [sub_mul, one_mul, hQi, sub_self]
   have hid : (1 - Q) * (W * (Q - P) - (Q - P) * W) * Q =
-      (1 - Q) * W * Q - (1 - Q) * (W * P) * Q - (1 - Q) * Q * (W * Q) +
+      (1 - Q) * W * (Q * Q) - (1 - Q) * (W * P) * Q - (1 - Q) * Q * (W * Q) +
         (1 - Q) * (P * W) * Q := by
     noncomm_ring
-  rw [hc, hQQ, zero_mul, sub_zero, sub_add_cancel] at hid
+  rw [hQi, hc, hQQ, zero_mul, sub_zero, sub_add_cancel] at hid
   rw [← hid]
   have ha := FHTN51Transition.complement_norm_le_one Q hQs hQi
   have hq := FHTN51Transition.projection_norm_le_one Q hQs hQi
@@ -68958,9 +68958,8 @@ theorem weighted_distance_conserved (C : ℝ → Mat) (s : ℕ) (t : ℝ) :
     weightedDistance G C s t =
       ∫ x : V, (1 + ‖x‖) ^ s * ‖C ‖x‖ - FHTMResonance.selected G ‖x‖‖ := by
   unfold weightedDistance
-  congr 1
-  funext x
-  rw [evolved_difference_norm]
+  refine integral_congr_ae (Filter.Eventually.of_forall fun x => ?_)
+  simp only [evolved_difference_norm]
 
 /-- Difference of the expectations of a first-order stress component in the two
     states, paired by a bounded real functional `L` (spin trace). -/
@@ -69043,6 +69042,373 @@ end FHTN52Stress
 #print axioms FHTN52Stress.stress_bound
 #print axioms FHTN52Stress.reference_stress_bound
 #print axioms FHTN52Stress.trace_reference_stress_bound
+
+/- N53. Cesàro limit of the conjugated reference polarization (V3.1, Section 5).
+   For each mode the monodromy U commutes with the selected rank-one projector P.
+   A 2×2 sandwich identity gives U P = λ P and U (1-P) = μ (1-P) with |λ| = |μ| = 1.
+   The averages (1/N) Σ_{j<N} U^j Q_H U^{-j} converge: to P Q_H P + (1-P) Q_H (1-P)
+   at nonscalar monodromy (λ ≠ μ), with the explicit rate O(1/N) from the geometric
+   sum, and to Q_H itself at scalar monodromy. The limit lies within 2δ of Q_H, so the
+   averaged covariance has the same weighted integrable majorant as Theorem 1. -/
+namespace FHTN53Cesaro
+open MeasureTheory Filter
+open scoped Matrix.Norms.L2Operator Topology
+open FHTLCompletion
+
+abbrev Mat := FHTMResonance.Mat
+abbrev V := FHTMContinuum.V
+
+/-- Trace and determinant of a 2×2 block, written in entries. -/
+def tr2 (A : Mat) : ℂ := A 0 0 + A 1 1
+
+def det2 (A : Mat) : ℂ := A 0 0 * A 1 1 - A 0 1 * A 1 0
+
+set_option linter.unusedSimpArgs false in
+/-- 2×2 sandwich identity `A X A = tr(AX) A - det(A) (tr(X) - X)`. -/
+theorem sandwich_identity (A X : Mat) :
+    A * X * A = tr2 (A * X) • A - det2 A • (tr2 X • 1 - X) := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;>
+    simp [tr2, det2, Matrix.mul_apply, Fin.sum_univ_two, Matrix.sub_apply, Matrix.smul_apply,
+      Matrix.one_apply] <;> ring
+
+theorem det_projection (P : Mat) (hi : P * P = P) (ht : P 0 0 + P 1 1 = 1) : det2 P = 0 := by
+  have h00 := congrFun (congrFun hi 0) 0
+  rw [Matrix.mul_apply, Fin.sum_univ_two] at h00
+  unfold det2
+  linear_combination (-1 : ℂ) * h00 + P 0 0 * ht
+
+/-- Rank one: `P X P = tr(P X) P`. -/
+theorem projection_sandwich (P X : Mat) (hi : P * P = P) (ht : P 0 0 + P 1 1 = 1) :
+    P * X * P = tr2 (P * X) • P := by
+  rw [sandwich_identity, det_projection P hi ht, zero_smul, sub_zero]
+
+theorem complement_idempotent (P : Mat) (hi : P * P = P) : (1 - P) * (1 - P) = 1 - P := by
+  rw [sub_mul, one_mul, mul_sub, mul_one, hi, sub_self, sub_zero]
+
+theorem complement_trace (P : Mat) (ht : P 0 0 + P 1 1 = 1) :
+    (1 - P) 0 0 + (1 - P) 1 1 = 1 := by
+  rw [Matrix.sub_apply, Matrix.sub_apply, Matrix.one_apply_eq, Matrix.one_apply_eq]
+  linear_combination -ht
+
+theorem complement_commutes (P W : Mat) (hc : W * P = P * W) : W * (1 - P) = (1 - P) * W := by
+  rw [mul_sub, sub_mul, mul_one, one_mul, hc]
+
+/-- An operator commuting with a rank-one projector acts on its range by a scalar. -/
+theorem eigen_left (P W : Mat) (hi : P * P = P) (ht : P 0 0 + P 1 1 = 1)
+    (hc : W * P = P * W) : W * P = tr2 (P * W) • P := by
+  rw [← projection_sandwich P W hi ht, ← hc, mul_assoc, hi]
+
+theorem eigen_split (P W : Mat) (hi : P * P = P) (ht : P 0 0 + P 1 1 = 1)
+    (hc : W * P = P * W) :
+    W = tr2 (P * W) • P + tr2 ((1 - P) * W) • (1 - P) := by
+  rw [← eigen_left P W hi ht hc, ← eigen_left (1 - P) W (complement_idempotent P hi)
+    (complement_trace P ht) (complement_commutes P W hc)]
+  noncomm_ring
+
+theorem scalar_of_smul_eq (P : Mat) (ht : P 0 0 + P 1 1 = 1) (s : ℂ) (h : s • P = P) :
+    s = 1 := by
+  have h0 := congrFun (congrFun h 0) 0
+  have h1 := congrFun (congrFun h 1) 1
+  rw [Matrix.smul_apply, smul_eq_mul] at h0 h1
+  linear_combination h0 + h1 + (1 - s) * ht
+
+theorem eigen_unimodular (P W : Mat) (c : ℂ) (hPs : star P = P) (hi : P * P = P)
+    (ht : P 0 0 + P 1 1 = 1) (hW : star W * W = 1) (he : W * P = c • P) :
+    star c * c = 1 := by
+  apply scalar_of_smul_eq P ht
+  have h1 : star (W * P) * (W * P) = P := by
+    rw [star_mul, hPs, show P * star W * (W * P) = P * (star W * W) * P by noncomm_ring, hW,
+      mul_one, hi]
+  have h2 : star (W * P) * (W * P) = (star c * c) • P := by
+    rw [he, star_smul, hPs, smul_mul_assoc, mul_smul_comm, smul_smul, hi]
+  rw [← h2, h1]
+
+theorem eigen_unimodular_pair (P W : Mat) (hPs : star P = P) (hi : P * P = P)
+    (ht : P 0 0 + P 1 1 = 1) (hW : star W * W = 1) (hc : W * P = P * W) :
+    star (tr2 (P * W)) * tr2 (P * W) = 1 ∧
+      star (tr2 ((1 - P) * W)) * tr2 ((1 - P) * W) = 1 := by
+  have hRs : star (1 - P) = 1 - P := by rw [star_sub, star_one, hPs]
+  exact ⟨eigen_unimodular P W _ hPs hi ht hW (eigen_left P W hi ht hc),
+    eigen_unimodular (1 - P) W _ hRs (complement_idempotent P hi) (complement_trace P ht) hW
+      (eigen_left (1 - P) W (complement_idempotent P hi) (complement_trace P ht)
+        (complement_commutes P W hc))⟩
+
+theorem split_pow (P R : Mat) (a b : ℂ) (hP : P * P = P) (hR : R * R = R) (hPR : P * R = 0)
+    (hRP : R * P = 0) (hsum : P + R = 1) (j : ℕ) :
+    (a • P + b • R) ^ j = a ^ j • P + b ^ j • R := by
+  induction j with
+  | zero => rw [pow_zero, pow_zero, pow_zero, one_smul, one_smul, hsum]
+  | succ n ih =>
+    rw [pow_succ (a • P + b • R) n, ih]
+    simp only [add_mul, mul_add, smul_mul_assoc, mul_smul_comm, smul_smul, hP, hR, hPR, hRP,
+      smul_zero, add_zero, zero_add, pow_succ]
+
+set_option linter.unusedSimpArgs false in
+theorem expand_conjugation (P R Q : Mat) (a b c d : ℂ) :
+    (a • P + b • R) * Q * (c • P + d • R) =
+      (a * c) • (P * Q * P) + (a * d) • (P * Q * R) + (b * c) • (R * Q * P) +
+        (b * d) • (R * Q * R) := by
+  ext i j
+  simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.add_apply, Matrix.smul_apply,
+    smul_eq_mul]
+  ring
+
+theorem conjugation_term (P R Q : Mat) (c d : ℂ) (hc : star c * c = 1) (hd : star d * d = 1)
+    (j : ℕ) :
+    (c ^ j • P + d ^ j • R) * Q * ((star c) ^ j • P + (star d) ^ j • R) =
+      P * Q * P + R * Q * R + (c * star d) ^ j • (P * Q * R) +
+        (d * star c) ^ j • (R * Q * P) := by
+  rw [expand_conjugation, ← mul_pow, ← mul_pow, ← mul_pow, ← mul_pow, mul_comm c (star c), hc,
+    mul_comm d (star d), hd, one_pow, one_smul, one_smul]
+  abel
+
+theorem split_term (P Q W : Mat) (c d : ℂ) (hPs : star P = P) (hi : P * P = P)
+    (hW : W = c • P + d • (1 - P)) (hc : star c * c = 1) (hd : star d * d = 1) (j : ℕ) :
+    W ^ j * Q * star (W ^ j) = P * Q * P + (1 - P) * Q * (1 - P) +
+      (c * star d) ^ j • (P * Q * (1 - P)) + (d * star c) ^ j • ((1 - P) * Q * P) := by
+  have hRs : star (1 - P) = 1 - P := by rw [star_sub, star_one, hPs]
+  have hPR : P * (1 - P) = 0 := by rw [mul_sub, mul_one, hi, sub_self]
+  have hRP : (1 - P) * P = 0 := by rw [sub_mul, one_mul, hi, sub_self]
+  have hsum : P + (1 - P) = 1 := by abel
+  rw [hW, split_pow P (1 - P) c d hi (complement_idempotent P hi) hPR hRP hsum j, star_add,
+    star_smul, star_smul, hPs, hRs, star_pow, star_pow]
+  exact conjugation_term P (1 - P) Q c d hc hd j
+
+theorem unit_norm (c : ℂ) (hc : star c * c = 1) : ‖c‖ = 1 := by
+  have h := congrArg norm hc
+  rw [norm_mul, norm_star, norm_one] at h
+  nlinarith [norm_nonneg c]
+
+theorem ratio_ne_one (c d : ℂ) (hd : star d * d = 1) (hne : c ≠ d) : c * star d ≠ 1 := by
+  intro h
+  apply hne
+  calc c = c * (star d * d) := by rw [hd, mul_one]
+    _ = (c * star d) * d := by ring
+    _ = d := by rw [h, one_mul]
+
+/-- Geometric averages of a unimodular `z ≠ 1` decay like `1/N`. -/
+theorem geometric_average_le (z : ℂ) (hz : ‖z‖ = 1) (h1 : z ≠ 1) (N : ℕ) (hN : 0 < N) :
+    ‖(N : ℂ)⁻¹ * ∑ j ∈ Finset.range N, z ^ j‖ ≤ 2 / (N * ‖z - 1‖) := by
+  have hpos : 0 < ‖z - 1‖ := norm_pos_iff.mpr (sub_ne_zero.mpr h1)
+  have hNr : (0 : ℝ) < N := Nat.cast_pos.mpr hN
+  have hg : ‖∑ j ∈ Finset.range N, z ^ j‖ ≤ 2 / ‖z - 1‖ := by
+    rw [geom_sum_eq h1, norm_div]
+    have hn : ‖z ^ N - 1‖ ≤ 2 := by
+      calc ‖z ^ N - 1‖ ≤ ‖z ^ N‖ + ‖(1 : ℂ)‖ := norm_sub_le _ _
+        _ = 2 := by rw [norm_pow, hz, one_pow, norm_one]; norm_num
+    gcongr
+  rw [norm_mul, norm_inv, Complex.norm_natCast]
+  calc (N : ℝ)⁻¹ * ‖∑ j ∈ Finset.range N, z ^ j‖ ≤ (N : ℝ)⁻¹ * (2 / ‖z - 1‖) :=
+        mul_le_mul_of_nonneg_left hg (inv_nonneg.mpr hNr.le)
+    _ = 2 / (N * ‖z - 1‖) := by ring
+
+/-- Cesàro average of the conjugations `W^j Q W^{-j}`, `j < N`. -/
+def cesaroAverage (W Q : Mat) (N : ℕ) : Mat :=
+  (N : ℂ)⁻¹ • ∑ j ∈ Finset.range N, W ^ j * Q * star (W ^ j)
+
+theorem average_identity (W Q L B C : Mat) (z w : ℂ)
+    (h : ∀ j : ℕ, W ^ j * Q * star (W ^ j) = L + z ^ j • B + w ^ j • C) (N : ℕ) (hN : 0 < N) :
+    cesaroAverage W Q N - L =
+      ((N : ℂ)⁻¹ * ∑ j ∈ Finset.range N, z ^ j) • B +
+        ((N : ℂ)⁻¹ * ∑ j ∈ Finset.range N, w ^ j) • C := by
+  have hN' : (N : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr hN.ne'
+  have hs : ∑ j ∈ Finset.range N, W ^ j * Q * star (W ^ j) =
+      (N : ℂ) • L + (∑ j ∈ Finset.range N, z ^ j) • B + (∑ j ∈ Finset.range N, w ^ j) • C := by
+    rw [Finset.sum_congr rfl (fun j _ => h j), Finset.sum_add_distrib, Finset.sum_add_distrib,
+      Finset.sum_const, Finset.card_range, Finset.sum_smul, Finset.sum_smul,
+      Nat.cast_smul_eq_nsmul]
+  unfold cesaroAverage
+  rw [hs, smul_add, smul_add, smul_smul, smul_smul, smul_smul, inv_mul_cancel₀ hN', one_smul]
+  abel
+
+/-- Quantitative Cesàro estimate with rate `1/N`. -/
+theorem average_bound (W Q L B C : Mat) (z w : ℂ)
+    (h : ∀ j : ℕ, W ^ j * Q * star (W ^ j) = L + z ^ j • B + w ^ j • C)
+    (hz : ‖z‖ = 1) (hw : ‖w‖ = 1) (hz1 : z ≠ 1) (hw1 : w ≠ 1) (N : ℕ) (hN : 0 < N) :
+    ‖cesaroAverage W Q N - L‖ ≤ (2 * ‖B‖ / ‖z - 1‖ + 2 * ‖C‖ / ‖w - 1‖) / N := by
+  rw [average_identity W Q L B C z w h N hN]
+  have h1 := geometric_average_le z hz hz1 N hN
+  have h2 := geometric_average_le w hw hw1 N hN
+  calc ‖((N : ℂ)⁻¹ * ∑ j ∈ Finset.range N, z ^ j) • B +
+        ((N : ℂ)⁻¹ * ∑ j ∈ Finset.range N, w ^ j) • C‖
+      ≤ ‖((N : ℂ)⁻¹ * ∑ j ∈ Finset.range N, z ^ j) • B‖ +
+          ‖((N : ℂ)⁻¹ * ∑ j ∈ Finset.range N, w ^ j) • C‖ := norm_add_le _ _
+    _ ≤ 2 / (N * ‖z - 1‖) * ‖B‖ + 2 / (N * ‖w - 1‖) * ‖C‖ :=
+        add_le_add ((norm_smul_le _ _).trans (mul_le_mul_of_nonneg_right h1 (norm_nonneg _)))
+          ((norm_smul_le _ _).trans (mul_le_mul_of_nonneg_right h2 (norm_nonneg _)))
+    _ = (2 * ‖B‖ / ‖z - 1‖ + 2 * ‖C‖ / ‖w - 1‖) / N := by ring
+
+theorem average_tendsto (W Q L B C : Mat) (z w : ℂ)
+    (h : ∀ j : ℕ, W ^ j * Q * star (W ^ j) = L + z ^ j • B + w ^ j • C)
+    (hz : ‖z‖ = 1) (hw : ‖w‖ = 1) (hz1 : z ≠ 1) (hw1 : w ≠ 1) :
+    Tendsto (fun N : ℕ => cesaroAverage W Q N) atTop (𝓝 L) := by
+  rw [tendsto_iff_norm_sub_tendsto_zero]
+  refine squeeze_zero' (Eventually.of_forall fun N => norm_nonneg _) ?_
+    (tendsto_const_div_atTop_nhds_zero_nat (2 * ‖B‖ / ‖z - 1‖ + 2 * ‖C‖ / ‖w - 1‖))
+  filter_upwards [eventually_ge_atTop 1] with N hN
+  exact average_bound W Q L B C z w h hz hw hz1 hw1 N (by omega)
+
+open Classical in
+/-- Cesàro limit for an operator split along `P` and `1 - P` by unimodular scalars:
+    the sandwiched polarization at distinct scalars, `Q` itself at equal scalars. -/
+theorem cesaro_tendsto_split (P Q W : Mat) (c d : ℂ) (hPs : star P = P) (hi : P * P = P)
+    (hW : W = c • P + d • (1 - P)) (hc : star c * c = 1) (hd : star d * d = 1) :
+    Tendsto (fun N : ℕ => cesaroAverage W Q N) atTop
+      (𝓝 (if c = d then Q else P * Q * P + (1 - P) * Q * (1 - P))) := by
+  have hterm := fun j => split_term P Q W c d hPs hi hW hc hd j
+  split_ifs with heq
+  · have hone : c * star c = 1 := by rw [mul_comm]; exact hc
+    have hQ : P * Q * P + (1 - P) * Q * (1 - P) + P * Q * (1 - P) + (1 - P) * Q * P = Q := by
+      noncomm_ring
+    have hj : ∀ j : ℕ, W ^ j * Q * star (W ^ j) = Q := by
+      intro j
+      rw [hterm j, ← heq, hone, one_pow, one_smul, one_smul, hQ]
+    have hconst : ∀ N : ℕ, N ≥ 1 → cesaroAverage W Q N = Q := by
+      intro N hN
+      have hN' : (N : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+      unfold cesaroAverage
+      rw [Finset.sum_congr rfl (fun j _ => hj j), Finset.sum_const, Finset.card_range,
+        ← Nat.cast_smul_eq_nsmul ℂ, smul_smul, inv_mul_cancel₀ hN', one_smul]
+    exact tendsto_atTop_of_eventually_const hconst
+  · exact average_tendsto W Q _ _ _ _ _ hterm
+      (by rw [norm_mul, norm_star, unit_norm c hc, unit_norm d hd, one_mul])
+      (by rw [norm_mul, norm_star, unit_norm c hc, unit_norm d hd, one_mul])
+      (ratio_ne_one c d hd heq) (ratio_ne_one d c hc (Ne.symm heq))
+
+/-- The sandwiched polarization stays within `2‖P - Q‖` of `Q`. -/
+theorem limit_distance (P Q : Mat) (hPs : star P = P) (hi : P * P = P) :
+    ‖P * Q * P + (1 - P) * Q * (1 - P) - Q‖ ≤ 2 * ‖P - Q‖ := by
+  have e : P * P * P - P * P = 0 := by rw [hi, hi, sub_self]
+  have hid : P * Q * P + (1 - P) * Q * (1 - P) - Q =
+      -(P * (Q - P) * (1 - P) + (1 - P) * (Q - P) * P) + (P * P * P - P * P) +
+        (P * P * P - P * P) := by
+    noncomm_ring
+  rw [hid, e, add_zero, add_zero, norm_neg]
+  have hp := FHTN51Transition.projection_norm_le_one P hPs hi
+  have hr := FHTN51Transition.complement_norm_le_one P hPs hi
+  have hs : ‖Q - P‖ = ‖P - Q‖ := norm_sub_rev _ _
+  have e1 : ‖P * (Q - P) * (1 - P)‖ ≤ ‖P‖ * ‖Q - P‖ * ‖1 - P‖ :=
+    (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _))
+  have e2 : ‖(1 - P) * (Q - P) * P‖ ≤ ‖1 - P‖ * ‖Q - P‖ * ‖P‖ :=
+    (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (norm_mul_le _ _) (norm_nonneg _))
+  calc ‖P * (Q - P) * (1 - P) + (1 - P) * (Q - P) * P‖
+      ≤ ‖P * (Q - P) * (1 - P)‖ + ‖(1 - P) * (Q - P) * P‖ := norm_add_le _ _
+    _ ≤ ‖P‖ * ‖Q - P‖ * ‖1 - P‖ + ‖1 - P‖ * ‖Q - P‖ * ‖P‖ := add_le_add e1 e2
+    _ ≤ 1 * ‖Q - P‖ * 1 + 1 * ‖Q - P‖ * 1 := by gcongr
+    _ = 2 * ‖P - Q‖ := by rw [hs]; ring
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+/-- One-period monodromy of the physical flow at radial momentum `k`. -/
+def monodromy (k : ℝ) : Mat := G.selection.flow.U k T 0
+
+/-- Eigenvalues of the monodromy on the selected line and on its complement. -/
+def eigenSelected (k : ℝ) : ℂ := tr2 (FHTMResonance.selected G k * monodromy G k)
+
+def eigenComplement (k : ℝ) : ℂ := tr2 ((1 - FHTMResonance.selected G k) * monodromy G k)
+
+open Classical in
+/-- Modewise Cesàro limit of the conjugated reference polarization. -/
+def cesaroLimit (k : ℝ) : Mat :=
+  if eigenSelected G k = eigenComplement G k then FHTMResonance.reference G k
+  else FHTMResonance.selected G k * FHTMResonance.reference G k * FHTMResonance.selected G k +
+    (1 - FHTMResonance.selected G k) * FHTMResonance.reference G k *
+      (1 - FHTMResonance.selected G k)
+
+theorem selected_trace (k : ℝ) :
+    FHTMResonance.selected G k 0 0 + FHTMResonance.selected G k 1 1 = 1 :=
+  G.selection.trace_one k
+
+theorem monodromy_commutes (k : ℝ) :
+    monodromy G k * FHTMResonance.selected G k = FHTMResonance.selected G k * monodromy G k :=
+  G.selection.commutes k
+
+theorem monodromy_unitary (k : ℝ) : star (monodromy G k) * monodromy G k = 1 :=
+  G.selection.flow.unitary k T 0
+
+theorem monodromy_split (k : ℝ) :
+    monodromy G k = eigenSelected G k • FHTMResonance.selected G k +
+      eigenComplement G k • (1 - FHTMResonance.selected G k) :=
+  eigen_split _ _ (FHTN51Transition.selected_idempotent G k) (selected_trace G k)
+    (monodromy_commutes G k)
+
+theorem eigenvalues_unimodular (k : ℝ) :
+    star (eigenSelected G k) * eigenSelected G k = 1 ∧
+      star (eigenComplement G k) * eigenComplement G k = 1 :=
+  eigen_unimodular_pair _ _ (FHTN51Transition.selected_star G k)
+    (FHTN51Transition.selected_idempotent G k) (selected_trace G k) (monodromy_unitary G k)
+    (monodromy_commutes G k)
+
+/-- Paper, Section 5: the Cesàro averages of the conjugated reference
+    polarization converge for every mode. -/
+theorem cesaro_limit_exists (k : ℝ) :
+    Tendsto (fun N : ℕ => cesaroAverage (monodromy G k) (FHTMResonance.reference G k) N)
+      atTop (𝓝 (cesaroLimit G k)) :=
+  cesaro_tendsto_split _ _ _ (eigenSelected G k) (eigenComplement G k)
+    (FHTN51Transition.selected_star G k) (FHTN51Transition.selected_idempotent G k)
+    (monodromy_split G k) (eigenvalues_unimodular G k).1 (eigenvalues_unimodular G k).2
+
+theorem cesaro_limit_distance (k : ℝ) :
+    ‖cesaroLimit G k - FHTMResonance.reference G k‖ ≤
+      2 * ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ := by
+  unfold cesaroLimit
+  split_ifs
+  · rw [sub_self, norm_zero]
+    positivity
+  · exact limit_distance _ _ (FHTN51Transition.selected_star G k)
+      (FHTN51Transition.selected_idempotent G k)
+
+/-- Paper, Section 5: the averaged covariance has the same weighted regularity,
+    with one integrable majorant for every polynomial weight. -/
+theorem cesaro_weighted (hT : 0 < T) (s : ℕ) :
+    Integrable (fun x : V => 2 * FHTMContinuum.weightedError G s x) volume ∧
+      ∀ x : V, (1 + ‖x‖) ^ s * ‖cesaroLimit G ‖x‖ - FHTMResonance.reference G ‖x‖‖ ≤
+        2 * FHTMContinuum.weightedError G s x := by
+  refine ⟨(FHTMContinuum.continuum_all_weights G hT s).const_mul 2, ?_⟩
+  intro x
+  calc (1 + ‖x‖) ^ s * ‖cesaroLimit G ‖x‖ - FHTMResonance.reference G ‖x‖‖
+      ≤ (1 + ‖x‖) ^ s *
+          (2 * ‖FHTMResonance.selected G ‖x‖ - FHTMResonance.reference G ‖x‖‖) :=
+        mul_le_mul_of_nonneg_left (cesaro_limit_distance G ‖x‖) (by positivity)
+    _ = 2 * FHTMContinuum.weightedError G s x := by
+        unfold FHTMContinuum.weightedError
+        ring
+
+end FHTN53Cesaro
+
+#print axioms FHTN53Cesaro.sandwich_identity
+#print axioms FHTN53Cesaro.det_projection
+#print axioms FHTN53Cesaro.projection_sandwich
+#print axioms FHTN53Cesaro.complement_idempotent
+#print axioms FHTN53Cesaro.complement_trace
+#print axioms FHTN53Cesaro.complement_commutes
+#print axioms FHTN53Cesaro.eigen_left
+#print axioms FHTN53Cesaro.eigen_split
+#print axioms FHTN53Cesaro.scalar_of_smul_eq
+#print axioms FHTN53Cesaro.eigen_unimodular
+#print axioms FHTN53Cesaro.eigen_unimodular_pair
+#print axioms FHTN53Cesaro.split_pow
+#print axioms FHTN53Cesaro.expand_conjugation
+#print axioms FHTN53Cesaro.conjugation_term
+#print axioms FHTN53Cesaro.split_term
+#print axioms FHTN53Cesaro.unit_norm
+#print axioms FHTN53Cesaro.ratio_ne_one
+#print axioms FHTN53Cesaro.geometric_average_le
+#print axioms FHTN53Cesaro.average_identity
+#print axioms FHTN53Cesaro.average_bound
+#print axioms FHTN53Cesaro.average_tendsto
+#print axioms FHTN53Cesaro.cesaro_tendsto_split
+#print axioms FHTN53Cesaro.limit_distance
+#print axioms FHTN53Cesaro.selected_trace
+#print axioms FHTN53Cesaro.monodromy_commutes
+#print axioms FHTN53Cesaro.monodromy_unitary
+#print axioms FHTN53Cesaro.monodromy_split
+#print axioms FHTN53Cesaro.eigenvalues_unimodular
+#print axioms FHTN53Cesaro.cesaro_limit_exists
+#print axioms FHTN53Cesaro.cesaro_limit_distance
+#print axioms FHTN53Cesaro.cesaro_weighted
 
 
 end
