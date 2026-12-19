@@ -72426,11 +72426,14 @@ section Lattice
 /-- Lattice vectors along the first axis. -/
 def axisMode (n : ℤ) : FHTNTorusLattice.Mode := fun i => if i = 0 then n else 0
 
-theorem axisMode_zero (n : ℤ) : axisMode n 0 = n := if_pos rfl
+theorem axisMode_zero (n : ℤ) : axisMode n 0 = n := by
+  simp [axisMode]
 
-theorem axisMode_one (n : ℤ) : axisMode n 1 = 0 := if_neg (by decide)
+theorem axisMode_one (n : ℤ) : axisMode n 1 = 0 := by
+  simp [axisMode]
 
-theorem axisMode_two (n : ℤ) : axisMode n 2 = 0 := if_neg (by decide)
+theorem axisMode_two (n : ℤ) : axisMode n 2 = 0 := by
+  simp [axisMode]
 
 theorem axisMode_modeC (θ : FHTNTorusLattice.Shift) (n : ℤ) :
     FHTNTorusLattice.modeC θ (axisMode n) =
@@ -72450,14 +72453,16 @@ theorem axis_bounds (x u p q : ℝ) (hx : 0 ≤ x) (hlo : x / (2 * Real.pi) ≤ 
   have hux : (u - 1) * (2 * Real.pi) < x := (lt_div_iff₀ hpi).1 (by linarith)
   have ha : 0 ≤ p ^ 2 + q ^ 2 := by positivity
   have hs1 : u ≤ Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) := by
+    have hle1 : u ^ 2 ≤ u ^ 2 + p ^ 2 + q ^ 2 := by nlinarith [sq_nonneg p, sq_nonneg q]
     calc u = Real.sqrt (u ^ 2) := (Real.sqrt_sq hu0).symm
-      _ ≤ Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) :=
-          Real.sqrt_le_sqrt (by nlinarith [sq_nonneg p, sq_nonneg q])
+      _ ≤ Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) := Real.sqrt_le_sqrt hle1
+  have hsq := Real.sq_sqrt ha
+  have hmn := mul_nonneg hu0 (Real.sqrt_nonneg (p ^ 2 + q ^ 2))
+  have hle : u ^ 2 + p ^ 2 + q ^ 2 ≤ (u + Real.sqrt (p ^ 2 + q ^ 2)) ^ 2 := by
+    nlinarith [hsq, hmn]
   have hs2 : Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) ≤ u + Real.sqrt (p ^ 2 + q ^ 2) := by
     calc Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2)
-        ≤ Real.sqrt ((u + Real.sqrt (p ^ 2 + q ^ 2)) ^ 2) :=
-          Real.sqrt_le_sqrt (by nlinarith [Real.sq_sqrt ha,
-            mul_nonneg hu0 (Real.sqrt_nonneg (p ^ 2 + q ^ 2))])
+        ≤ Real.sqrt ((u + Real.sqrt (p ^ 2 + q ^ 2)) ^ 2) := Real.sqrt_le_sqrt hle
       _ = u + Real.sqrt (p ^ 2 + q ^ 2) :=
           Real.sqrt_sq (add_nonneg hu0 (Real.sqrt_nonneg _))
   have hm1 := mul_le_mul_of_nonneg_left hs1 hpi.le
@@ -72755,7 +72760,7 @@ theorem averaged_nec_nonpos {H w u : ℝ → ℝ} {T κ K : ℝ} (hT : 0 ≤ T) 
   have hKI : K * ∫ t in (0 : ℝ)..T, u t ≤ 0 := by
     have := mul_le_mul_of_nonneg_right hK hI
     rwa [zero_mul] at this
-  refine le_of_not_lt fun hc => ?_
+  refine le_of_not_gt fun hc => ?_
   have hp := mul_pos hκ hc
   linarith
 
@@ -72818,7 +72823,9 @@ theorem constraint_conserved {a v E S : ℝ → ℝ} {K lam κ m : ℝ}
     have h := ((((hacc s).mul (hacc s)).add (((hda s).mul (hda s)).const_mul K)).add
       ((((hda s).mul (hda s)).mul ((hda s).mul (hda s))).const_mul lam)).sub
       ((hE s).const_mul κ)
-    convert h using 1 <;> first | ring | (funext r; ring)
+    refine h.congr_deriv ?_
+    simp only [Pi.mul_apply]
+    ring
   have hc := is_const_of_deriv_eq_zero (fun s => (hd s).differentiableAt)
     (fun s => (hd s).deriv) t t₀
   have hc' : v t * v t + K * (a t * a t) + lam * (a t * a t * (a t * a t)) - κ * E t =
@@ -72843,6 +72850,7 @@ theorem acceleration_of_friedmann {a v w E S : ℝ → ℝ} {K lam κ m : ℝ}
     rw [hz]
     exact hasDerivAt_const t (0 : ℝ)
   have h0 := h.unique hc
+  simp only [Pi.mul_apply] at h0
   have hfac : v t * (2 * (w t - (-K * a t - 2 * lam * a t ^ 3 + κ * m / 2 * S t))) = 0 := by
     linear_combination h0
   rcases mul_eq_zero.1 hfac with h' | h'
@@ -72887,6 +72895,420 @@ end FHTN63ClassicalNoGo
 #print axioms FHTN63ClassicalNoGo.constraint_conserved
 #print axioms FHTN63ClassicalNoGo.acceleration_of_friedmann
 #print axioms FHTN63ClassicalNoGo.massless_selfconsistent
+
+/- N64. Open gaps flip the monodromy axis (Module 2 of the integrability programme).
+   For an `SU(2)` monodromy family in a basis adapted to `diag(1,0)`, a sign change of
+   `Im U₀₀` across a resonance window and an open gap (the monodromy is never scalar on the
+   window, i.e. never `±1`) force a perpendicular point `U₀₀ = U₁₁`, `U₁₀ ≠ 0` (intermediate
+   value theorem). Around it an open window keeps `|U₀₀ - U₁₁| < |U₁₀|`, on which every
+   invariant state stays at distance `1/(3c)` from the reference. A sequence of open gaps
+   with `a_j → ∞` therefore yields obstructed windows of arbitrarily large momentum, and by
+   N62 a dense Gδ set of torus side lengths without a periodic first-order Hadamard state,
+   for every spin shift. The sign change follows from the edge asymptotics
+   `U₀₀ ≈ e^{-iχ}`; the physical monodromy has `SU(2)` form and continuous entries. -/
+namespace FHTN64GapFlip
+open Set Filter
+open scoped Matrix.Norms.L2Operator
+
+abbrev Mat := FHTMResonance.Mat
+
+section Algebra
+
+/-- A fixed matrix with a nonzero off-diagonal entry and vanishing diagonal. -/
+def rotE : Mat := !![0, -1; 1, 0]
+
+theorem rotE_00 : rotE 0 0 = 0 := by
+  simp [rotE]
+
+theorem rotE_11 : rotE 1 1 = 0 := by
+  simp [rotE]
+
+theorem rotE_10 : rotE 1 0 = 1 := by
+  simp [rotE]
+
+/-- Near a perpendicular point (`|U₀₀ - U₁₁| ≤ |U₁₀|`, `U₁₀ ≠ 0`) every invariant state
+    keeps a fixed distance from `diag(1,0)`. -/
+theorem near_perpendicular_bound (U ρ : Mat) (h : U * ρ = ρ * U) (hoff : U 1 0 ≠ 0)
+    (hd : ‖U 0 0 - U 1 1‖ ≤ ‖U 1 0‖) :
+    1 ≤ 3 * (FHTN60RenormStress.entryConst * ‖ρ - FHTN62BaireObstruction.refE‖) := by
+  have hpos : 0 < ‖U 1 0‖ := norm_pos_iff.2 hoff
+  have hm := FHTN62BaireObstruction.invariant_state_obstruction U ρ h
+  have hX : 0 ≤ FHTN60RenormStress.entryConst * ‖ρ - FHTN62BaireObstruction.refE‖ :=
+    mul_nonneg FHTN60RenormStress.entryConst_nonneg (norm_nonneg _)
+  have h2 : ‖U 1 0‖ * 1 ≤
+      ‖U 1 0‖ * (3 * (FHTN60RenormStress.entryConst * ‖ρ - FHTN62BaireObstruction.refE‖)) := by
+    calc ‖U 1 0‖ * 1 = ‖U 1 0‖ := mul_one _
+      _ ≤ (2 * ‖U 1 0‖ + ‖U 0 0 - U 1 1‖) *
+            (FHTN60RenormStress.entryConst * ‖ρ - FHTN62BaireObstruction.refE‖) := hm
+      _ ≤ (3 * ‖U 1 0‖) *
+            (FHTN60RenormStress.entryConst * ‖ρ - FHTN62BaireObstruction.refE‖) :=
+          mul_le_mul_of_nonneg_right (by linarith) hX
+      _ = ‖U 1 0‖ *
+            (3 * (FHTN60RenormStress.entryConst * ‖ρ - FHTN62BaireObstruction.refE‖)) := by
+          ring
+  exact le_of_mul_le_mul_left h2 hpos
+
+/-- The entry constant of N60 is strictly positive. -/
+theorem entryConst_pos : 0 < FHTN60RenormStress.entryConst := by
+  have h := near_perpendicular_bound rotE 1 (by rw [one_mul, mul_one])
+    (by rw [rotE_10]; exact one_ne_zero)
+    (by rw [rotE_00, rotE_11, rotE_10, sub_zero, norm_zero, norm_one]; exact zero_le_one)
+  rcases lt_or_eq_of_le FHTN60RenormStress.entryConst_nonneg with hlt | heq
+  · exact hlt
+  · rw [← heq, zero_mul, mul_zero] at h
+    linarith
+
+/-- Obstruction with the uniform constant `1/(3c)` wherever `|U₀₀ - U₁₁| < |U₁₀|`. -/
+theorem obstructed_of_near (U : ℝ → Mat) (k : ℝ) (hk : ‖U k 0 0 - U k 1 1‖ < ‖U k 1 0‖) :
+    FHTN62BaireObstruction.Obstructed U (fun _ => FHTN62BaireObstruction.refE)
+      (3 * FHTN60RenormStress.entryConst)⁻¹ k := by
+  intro ρ h
+  have hoff : U k 1 0 ≠ 0 := by
+    intro h0
+    rw [h0, norm_zero] at hk
+    exact absurd hk (not_lt.2 (norm_nonneg _))
+  have h1 := near_perpendicular_bound (U k) ρ h hoff hk.le
+  show (3 * FHTN60RenormStress.entryConst)⁻¹ ≤ ‖ρ - FHTN62BaireObstruction.refE‖
+  rw [← one_div, div_le_iff₀ (mul_pos (by norm_num : (0 : ℝ) < 3) entryConst_pos)]
+  linarith
+
+/-- Transfer to a reference that is close to `diag(1,0)`, e.g. the Hadamard reference at
+    large momentum. -/
+theorem obstructed_transfer (U Q : ℝ → Mat) (c k : ℝ)
+    (h : FHTN62BaireObstruction.Obstructed U (fun _ => FHTN62BaireObstruction.refE) c k)
+    (hQ : ‖Q k - FHTN62BaireObstruction.refE‖ ≤ c / 2) :
+    FHTN62BaireObstruction.Obstructed U Q (c / 2) k := by
+  intro ρ hρ
+  have h1 : c ≤ ‖ρ - FHTN62BaireObstruction.refE‖ := h ρ hρ
+  have h2 := norm_sub_le_norm_sub_add_norm_sub ρ (Q k) FHTN62BaireObstruction.refE
+  linarith
+
+end Algebra
+
+section Edge
+
+/-- Edge asymptotics: if `U₀₀` is `r`-close to `e^{-iχ}`, then `Im U₀₀` is `r`-close to
+    `-sin χ`. -/
+theorem edge_im_bound (z : ℂ) (χ r : ℝ)
+    (h : ‖z - Complex.exp (((-χ : ℝ) : ℂ) * Complex.I)‖ ≤ r) :
+    |z.im + Real.sin χ| ≤ r := by
+  have h1 := Complex.abs_im_le_norm (z - Complex.exp (((-χ : ℝ) : ℂ) * Complex.I))
+  rw [Complex.sub_im, Complex.exp_ofReal_mul_I_im, Real.sin_neg, sub_neg_eq_add] at h1
+  exact h1.trans h
+
+theorem edge_im_neg (z : ℂ) (χ r : ℝ)
+    (h : ‖z - Complex.exp (((-χ : ℝ) : ℂ) * Complex.I)‖ ≤ r) (hs : r < Real.sin χ) :
+    z.im < 0 := by
+  have h1 := abs_le.1 (edge_im_bound z χ r h)
+  linarith [h1.1, h1.2]
+
+theorem edge_im_pos (z : ℂ) (χ r : ℝ)
+    (h : ‖z - Complex.exp (((-χ : ℝ) : ℂ) * Complex.I)‖ ≤ r) (hs : r < -Real.sin χ) :
+    0 < z.im := by
+  have h1 := abs_le.1 (edge_im_bound z χ r h)
+  linarith [h1.1, h1.2]
+
+end Edge
+
+section Flip
+
+/-- `SU(2)` form of a `2 × 2` matrix (as derived for unitary matrices of determinant one in
+    `FHTDiracFlow.entries_of_unitary_det_one`). -/
+def SUForm (U : Mat) : Prop :=
+  U 1 1 = star (U 0 0) ∧ U 1 0 = -star (U 0 1)
+
+/-- Scalar monodromy, i.e. a closed gap (`U = ±1` in the `SU(2)` case). -/
+def IsScalar (U : Mat) : Prop :=
+  U 1 0 = 0 ∧ U 0 1 = 0 ∧ U 0 0 = U 1 1
+
+theorem flow_suForm {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T) (k : ℝ) :
+    SUForm (F.U k T 0) :=
+  FHTDiracFlow.entries_of_unitary_det_one _ (F.unitary k T 0) (F.det_one k T 0)
+
+theorem flow_entries_continuous {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T)
+    (i j : Fin 2) : Continuous fun k => F.U k T 0 i j :=
+  (FHTDiracFlow.entryCLM i j).continuous.comp (F.momentum_continuous T 0)
+
+/-- Intermediate value theorem: a sign change of `Im U₀₀` across a window on which the gap is
+    open produces a perpendicular point of the monodromy axis. -/
+theorem perpendicular_point (U : ℝ → Mat) (hU : ∀ i j, Continuous fun k => U k i j)
+    (hsu : ∀ k, SUForm (U k)) (a b : ℝ) (hab : a ≤ b)
+    (hsign : ((U a 0 0).im ≤ 0 ∧ 0 ≤ (U b 0 0).im) ∨ ((U b 0 0).im ≤ 0 ∧ 0 ≤ (U a 0 0).im))
+    (hopen : ∀ k ∈ Icc a b, ¬ IsScalar (U k)) :
+    ∃ k ∈ Icc a b, U k 0 0 = U k 1 1 ∧ U k 1 0 ≠ 0 := by
+  have hc : ContinuousOn (fun k => (U k 0 0).im) (Icc a b) :=
+    (Complex.continuous_im.comp (hU 0 0)).continuousOn
+  have hzero : ∃ k ∈ Icc a b, (U k 0 0).im = 0 := by
+    rcases hsign with ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · have hm : (0 : ℝ) ∈ Icc ((U a 0 0).im) ((U b 0 0).im) := ⟨h1, h2⟩
+      obtain ⟨k, hk, hfk⟩ := intermediate_value_Icc hab hc hm
+      exact ⟨k, hk, hfk⟩
+    · have hm : (0 : ℝ) ∈ Icc ((U b 0 0).im) ((U a 0 0).im) := ⟨h1, h2⟩
+      obtain ⟨k, hk, hfk⟩ := intermediate_value_Icc' hab hc hm
+      exact ⟨k, hk, hfk⟩
+  obtain ⟨k, hk, him⟩ := hzero
+  obtain ⟨h11, h10⟩ := hsu k
+  have hstar : star (U k 0 0) = U k 0 0 := by
+    have h := Complex.conj_eq_iff_im.2 him
+    rwa [starRingEnd_apply] at h
+  have hd : U k 0 0 = U k 1 1 := by
+    rw [h11, hstar]
+  refine ⟨k, hk, hd, ?_⟩
+  intro h0
+  apply hopen k hk
+  have h01 : star (U k 0 1) = 0 := by
+    rw [h0] at h10
+    exact neg_eq_zero.1 h10.symm
+  exact ⟨h0, star_eq_zero.1 h01, hd⟩
+
+theorem nearPerp_open (U : ℝ → Mat) (hU : ∀ i j, Continuous fun k => U k i j) :
+    IsOpen {k : ℝ | ‖U k 0 0 - U k 1 1‖ < ‖U k 1 0‖} :=
+  isOpen_lt ((hU 0 0).sub (hU 1 1)).norm (hU 1 0).norm
+
+/-- An open momentum window of width at most one around a perpendicular point. -/
+theorem obstruction_window (U : ℝ → Mat) (hU : ∀ i j, Continuous fun k => U k i j) (k0 : ℝ)
+    (hd : U k0 0 0 = U k0 1 1) (ho : U k0 1 0 ≠ 0) :
+    ∃ ε : ℝ, 0 < ε ∧ ε ≤ 1 ∧ ∀ k, k0 - ε < k → k < k0 + ε →
+      ‖U k 0 0 - U k 1 1‖ < ‖U k 1 0‖ := by
+  have hmem : k0 ∈ {k : ℝ | ‖U k 0 0 - U k 1 1‖ < ‖U k 1 0‖} := by
+    show ‖U k0 0 0 - U k0 1 1‖ < ‖U k0 1 0‖
+    rw [hd, sub_self, norm_zero]
+    exact norm_pos_iff.2 ho
+  obtain ⟨ε, hε, hball⟩ := Metric.isOpen_iff.1 (nearPerp_open U hU) k0 hmem
+  refine ⟨min ε 1, lt_min hε one_pos, min_le_right _ _, fun k h1 h2 => ?_⟩
+  have hk : k ∈ Metric.ball k0 ε := by
+    rw [Metric.mem_ball, Real.dist_eq, abs_sub_lt_iff]
+    constructor <;> linarith [min_le_left ε 1]
+  exact hball hk
+
+/-- Open gaps with `a_j → ∞` give obstructed windows of arbitrarily large momentum. -/
+theorem open_gaps_windows (U : ℝ → Mat) (hU : ∀ i j, Continuous fun k => U k i j)
+    (hsu : ∀ k, SUForm (U k)) (a b : ℕ → ℝ) (hab : ∀ j, a j ≤ b j)
+    (ha : Tendsto a atTop atTop)
+    (hsign : ∀ j, ((U (a j) 0 0).im ≤ 0 ∧ 0 ≤ (U (b j) 0 0).im) ∨
+      ((U (b j) 0 0).im ≤ 0 ∧ 0 ≤ (U (a j) 0 0).im))
+    (hopen : ∀ j, ∀ k ∈ Icc (a j) (b j), ¬ IsScalar (U k)) :
+    ∃ κ ε : ℕ → ℝ, Tendsto κ atTop atTop ∧ (∀ j, 0 < ε j) ∧ (∀ j, ε j ≤ 1) ∧
+      ∀ j k, κ j - ε j < k → k < κ j + ε j →
+        FHTN62BaireObstruction.Obstructed U (fun _ => FHTN62BaireObstruction.refE)
+          (3 * FHTN60RenormStress.entryConst)⁻¹ k := by
+  have hw : ∀ j, ∃ κ ε : ℝ, a j ≤ κ ∧ 0 < ε ∧ ε ≤ 1 ∧ ∀ k, κ - ε < k → k < κ + ε →
+      FHTN62BaireObstruction.Obstructed U (fun _ => FHTN62BaireObstruction.refE)
+        (3 * FHTN60RenormStress.entryConst)⁻¹ k := by
+    intro j
+    obtain ⟨k0, hk0, hd, ho⟩ :=
+      perpendicular_point U hU hsu (a j) (b j) (hab j) (hsign j) (hopen j)
+    obtain ⟨ε, hε, hε1, hwin⟩ := obstruction_window U hU k0 hd ho
+    exact ⟨k0, ε, hk0.1, hε, hε1, fun k h1 h2 => obstructed_of_near U k (hwin k h1 h2)⟩
+  choose κ ε hκa hε hε1 hobs using hw
+  exact ⟨κ, ε, tendsto_atTop_mono hκa ha, hε, hε1, hobs⟩
+
+/-- Module 2 main theorem on the torus: infinitely many open gaps force a dense Gδ set of
+    side lengths without a periodic first-order Hadamard state, for every spin shift. -/
+theorem open_gaps_torus_comeager (θ : FHTNTorusLattice.Shift) (U : ℝ → Mat)
+    (hU : ∀ i j, Continuous fun k => U k i j) (hsu : ∀ k, SUForm (U k)) (a b : ℕ → ℝ)
+    (hab : ∀ j, a j ≤ b j) (ha : Tendsto a atTop atTop)
+    (hsign : ∀ j, ((U (a j) 0 0).im ≤ 0 ∧ 0 ≤ (U (b j) 0 0).im) ∨
+      ((U (b j) 0 0).im ≤ 0 ∧ 0 ≤ (U (a j) 0 0).im))
+    (hopen : ∀ j, ∀ k ∈ Icc (a j) (b j), ¬ IsScalar (U k)) :
+    ∃ S : ℕ → Set ℝ, (∀ J, IsOpen (S J)) ∧ Dense (⋂ J, S J) ∧
+      ∀ l ∈ ⋂ J, S J, 0 < l → ∀ ρ : FHTNTorusLattice.Mode → Mat,
+        ¬ FHTN62BaireObstruction.PeriodicFirstOrder U (fun _ => FHTN62BaireObstruction.refE)
+          (FHTNTorusLattice.modeC θ) l ρ := by
+  obtain ⟨κ, ε, hκ, hε, hε1, hobs⟩ := open_gaps_windows U hU hsu a b hab ha hsign hopen
+  exact FHTN62BaireObstruction.torus_exceptional_comeager θ U _ κ ε _
+    (inv_pos.2 (mul_pos (by norm_num : (0 : ℝ) < 3) entryConst_pos)) hκ hε hε1 hobs
+
+end Flip
+
+end FHTN64GapFlip
+
+#print axioms FHTN64GapFlip.rotE_00
+#print axioms FHTN64GapFlip.rotE_11
+#print axioms FHTN64GapFlip.rotE_10
+#print axioms FHTN64GapFlip.near_perpendicular_bound
+#print axioms FHTN64GapFlip.entryConst_pos
+#print axioms FHTN64GapFlip.obstructed_of_near
+#print axioms FHTN64GapFlip.obstructed_transfer
+#print axioms FHTN64GapFlip.edge_im_bound
+#print axioms FHTN64GapFlip.edge_im_neg
+#print axioms FHTN64GapFlip.edge_im_pos
+#print axioms FHTN64GapFlip.flow_suForm
+#print axioms FHTN64GapFlip.flow_entries_continuous
+#print axioms FHTN64GapFlip.perpendicular_point
+#print axioms FHTN64GapFlip.nearPerp_open
+#print axioms FHTN64GapFlip.obstruction_window
+#print axioms FHTN64GapFlip.open_gaps_windows
+#print axioms FHTN64GapFlip.open_gaps_torus_comeager
+
+/- N65. Polynomial Bloch invariants of arbitrary degree (Module 3 of the integrability
+   programme). A polynomial invariant is a triple of real polynomial families in the
+   momentum, periodic in time, solving the Bloch equations exactly and with nowhere
+   vanishing norm; no degree bound and no special mass are assumed (Theorem 4 of V3.1 is the
+   Lamé special case). Its normalized projector is an exact periodic state commuting with
+   the physical monodromy at every momentum, so it defines a periodic state on every torus,
+   for every side length and spin shift, with no resonance condition. Dichotomy, formal part:
+   a family of invariant states that is uniformly first-order Hadamard excludes obstructed
+   momentum windows at large momentum, hence excludes the hypothesis of N62/N64. In
+   particular, for the quantized Lamé levels no sequence of obstructed windows can run to
+   infinity. Open: rapid decay against the Hadamard reference for general degree (proven
+   here as a hypothesis-to-conclusion transfer, and unconditionally for the Lamé levels). -/
+namespace FHTN65PolynomialInvariant
+open Set Filter
+open scoped Matrix.Norms.L2Operator
+
+abbrev Mat := FHTMResonance.Mat
+
+/-- A polynomial Bloch invariant of arbitrary degree for the mass `M` with period `T`. -/
+structure PolynomialInvariant (M : ℝ → ℝ) (T : ℝ) where
+  P : ℝ → Polynomial ℝ
+  Q : ℝ → Polynomial ℝ
+  R : ℝ → Polynomial ℝ
+  flow : FHTKClosure.FlowCertificate M T
+  positive_norm : ∀ t k, 0 < ((P t).eval k)^2+((Q t).eval k)^2+((R t).eval k)^2
+  periodic_P : Function.Periodic P T
+  periodic_Q : Function.Periodic Q T
+  periodic_R : Function.Periodic R T
+  exact_bloch : ∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+    HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+    HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t
+
+/-- The normalized projector of a polynomial invariant at time zero. -/
+def projector {M : ℝ → ℝ} {T : ℝ} (I : PolynomialInvariant M T) (k : ℝ) : Mat :=
+  FHTKClosure.algebraicProjector I.P I.Q I.R k 0
+
+theorem projector_idempotent {M : ℝ → ℝ} {T : ℝ} (I : PolynomialInvariant M T) (k : ℝ) :
+    projector I k * projector I k = projector I k :=
+  (FHTKClosure.algebraic_projector_certificate I.P I.Q I.R M T I.positive_norm
+    I.exact_bloch I.periodic_P I.periodic_Q I.periodic_R k).1 0
+
+theorem projector_trace_one {M : ℝ → ℝ} {T : ℝ} (I : PolynomialInvariant M T) (k : ℝ) :
+    projector I k 0 0 + projector I k 1 1 = 1 :=
+  (FHTKClosure.algebraic_projector_certificate I.P I.Q I.R M T I.positive_norm
+    I.exact_bloch I.periodic_P I.periodic_Q I.periodic_R k).2.2.1 0
+
+/-- The projector of a polynomial invariant commutes with the physical monodromy at every
+    momentum: it is an exact periodic state, with no resonance condition. -/
+theorem monodromy_commutes {M : ℝ → ℝ} {T : ℝ} (I : PolynomialInvariant M T) (k : ℝ) :
+    I.flow.U k T 0 * projector I k = projector I k * I.flow.U k T 0 := by
+  have hc := FHTKClosure.algebraic_projector_certificate I.P I.Q I.R M T I.positive_norm
+    I.exact_bloch I.periodic_P I.periodic_Q I.periodic_R k
+  exact FHTKClosure.periodic_projector_commutes k M (I.flow.U k)
+    (FHTKClosure.algebraicProjector I.P I.Q I.R k) T (I.flow.ode k) (I.flow.initial k)
+    (I.flow.unitary k) (I.flow.unitary_right k) hc.2.2.2.2 hc.2.2.2.1
+
+/-- Abstract dichotomy: an invariant family with first-order Hadamard decay excludes
+    obstruction at every sufficiently large momentum. -/
+theorem uniform_excludes_obstruction (U Q P : ℝ → Mat) (hP : ∀ k, U k * P k = P k * U k)
+    (K C : ℝ) (hdec : ∀ k > K, ‖P k - Q k‖ ≤ C * k⁻¹) (c : ℝ) (hc : 0 < c) :
+    ∀ k > max (max K (C / c)) 0, ¬ FHTN62BaireObstruction.Obstructed U Q c k := by
+  intro k hk hobs
+  have hkK : K < k := lt_of_le_of_lt ((le_max_left _ _).trans (le_max_left _ _)) hk
+  have hkC : C / c < k := lt_of_le_of_lt ((le_max_right _ _).trans (le_max_left _ _)) hk
+  have hk0 : 0 < k := lt_of_le_of_lt (le_max_right _ _) hk
+  have hlow : c ≤ ‖P k - Q k‖ := hobs (P k) (hP k)
+  have hup := hdec k hkK
+  have hCk : C * k⁻¹ < c := by
+    rw [← div_eq_mul_inv, div_lt_iff₀ hk0]
+    have h := (div_lt_iff₀ hc).1 hkC
+    linarith
+  linarith
+
+/-- The hypothesis of N62/N64 (obstructed windows running to infinity) is incompatible with
+    a uniformly first-order Hadamard invariant family. -/
+theorem uniform_excludes_windows (U Q P : ℝ → Mat) (hP : ∀ k, U k * P k = P k * U k)
+    (K C : ℝ) (hdec : ∀ k > K, ‖P k - Q k‖ ≤ C * k⁻¹) (c : ℝ) (hc : 0 < c)
+    (κ ε : ℕ → ℝ) (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j)
+    (hobs : ∀ j k, κ j - ε j < k → k < κ j + ε j →
+      FHTN62BaireObstruction.Obstructed U Q c k) : False := by
+  obtain ⟨j, hj⟩ := (hκ.eventually_gt_atTop (max (max K (C / c)) 0)).exists
+  exact uniform_excludes_obstruction U Q P hP K C hdec c hc (κ j) hj
+    (hobs j (κ j) (by linarith [hε j]) (by linarith [hε j]))
+
+/-- A polynomial invariant with first-order decay against a reference gives a periodic
+    first-order Hadamard state on the torus for every side length and every spin shift. -/
+theorem polynomial_periodic_state {M : ℝ → ℝ} {T : ℝ} (I : PolynomialInvariant M T)
+    (ref : ℝ → Mat) (K C : ℝ) (hdec : ∀ k > K, ‖projector I k - ref k‖ ≤ C * k⁻¹)
+    (θ : FHTNTorusLattice.Shift) (l : ℝ) :
+    FHTN62BaireObstruction.PeriodicFirstOrder (fun k => I.flow.U k T 0) ref
+      (FHTNTorusLattice.modeC θ) l
+      (fun m => projector I (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)) :=
+  ⟨fun m => monodromy_commutes I _, K, C, fun m hm => hdec _ hm⟩
+
+/-- All-order version: rapid decay of the invariant projector transfers to every torus
+    momentum lattice, without any exceptional side length. -/
+theorem polynomial_all_lengths {M : ℝ → ℝ} {T : ℝ} (I : PolynomialInvariant M T)
+    (ref : ℝ → Mat)
+    (hdec : ∀ N : ℕ, ∃ K C : ℝ, ∀ k > K, ‖projector I k - ref k‖ ≤ C * (k⁻¹) ^ N)
+    (θ : FHTNTorusLattice.Shift) (l : ℝ) (N : ℕ) :
+    ∃ K C : ℝ, ∀ m : FHTNTorusLattice.Mode,
+      K < FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l →
+      ‖projector I (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l) -
+        ref (FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)‖ ≤
+        C * ((FHTMTorus.momentum (FHTNTorusLattice.modeC θ m) l)⁻¹) ^ N := by
+  obtain ⟨K, C, h⟩ := hdec N
+  exact ⟨K, C, fun m hm => h _ hm⟩
+
+/-- Dichotomy for polynomial invariants: no sequence of obstructed windows runs to infinity. -/
+theorem polynomial_excludes_windows {M : ℝ → ℝ} {T : ℝ} (I : PolynomialInvariant M T)
+    (ref : ℝ → Mat) (K C : ℝ) (hdec : ∀ k > K, ‖projector I k - ref k‖ ≤ C * k⁻¹)
+    (c : ℝ) (hc : 0 < c) (κ ε : ℕ → ℝ) (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j)
+    (hobs : ∀ j k, κ j - ε j < k → k < κ j + ε j →
+      FHTN62BaireObstruction.Obstructed (fun k => I.flow.U k T 0) ref c k) : False :=
+  uniform_excludes_windows (fun k => I.flow.U k T 0) ref (projector I)
+    (fun k => monodromy_commutes I k) K C hdec c hc κ ε hκ hε hobs
+
+/-- The quantized Lamé certificates of Theorem 4 are polynomial invariants. -/
+def ofAlgebraic {D ν : ℝ} {level : ℕ} {M W : ℝ → ℝ} {T : ℝ}
+    (A : FHTKClosure.AlgebraicCertificate D ν level M W T) : PolynomialInvariant M T where
+  P := A.P
+  Q := A.Q
+  R := A.R
+  flow := A.flow
+  positive_norm := A.positive_norm
+  periodic_P := A.polynomial_periodic.1
+  periodic_Q := A.polynomial_periodic.2.1
+  periodic_R := A.polynomial_periodic.2.2
+  exact_bloch := A.exact_bloch
+
+/-- Lamé levels: for every quantized level there is an exact polynomial invariant and a
+    Hadamard reference such that no sequence of obstructed windows runs to infinity. The
+    open-gap mechanism of N64 can therefore never act at large momentum. -/
+theorem lame_excludes_windows (D ν : ℝ) (level : ℕ) (M W : ℝ → ℝ) (T τ : ℝ)
+    (hT : 0 < T) (hτ : 0 < τ) (hM : FHTLSeries.Smooth M) (hp : Function.Periodic M T)
+    (hm : ∀ t, HasDerivAt M (W t) t)
+    (hw : ∀ t, HasDerivAt W (-2*(1/((level:ℝ)+1)^2)*M t^3-ν*M t) t)
+    (he : ∀ t, W t^2=D-(1/((level:ℝ)+1)^2)*M t^4-ν*M t^2) :
+    ∃ (A : FHTKClosure.AlgebraicCertificate D ν level M W T)
+      (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0),
+      ∀ c : ℝ, 0 < c → ∀ κ ε : ℕ → ℝ, Tendsto κ atTop atTop → (∀ j, 0 < ε j) →
+        ¬ (∀ j k, κ j - ε j < k → k < κ j + ε j →
+          FHTN62BaireObstruction.Obstructed (fun k => A.flow.U k T 0)
+            (FHTLReference.reference F) c k) := by
+  obtain ⟨A, F, _, hdec⟩ :=
+    FHTLCompletion.quantized_expansion_certificate D ν level M W T τ hT hτ hM hp hm hw he
+  refine ⟨A, F, fun c hc κ ε hκ hε hobs => ?_⟩
+  obtain ⟨K, C, _, _, hK⟩ := hdec 1
+  have hK1 : ∀ k > K, ‖projector (ofAlgebraic A) k - FHTLReference.reference F k‖ ≤
+      C * k⁻¹ := by
+    intro k hk
+    have h := hK k hk
+    rw [pow_one] at h
+    exact h
+  exact polynomial_excludes_windows (ofAlgebraic A) (FHTLReference.reference F) K C hK1
+    c hc κ ε hκ hε hobs
+
+end FHTN65PolynomialInvariant
+
+#print axioms FHTN65PolynomialInvariant.projector_idempotent
+#print axioms FHTN65PolynomialInvariant.projector_trace_one
+#print axioms FHTN65PolynomialInvariant.monodromy_commutes
+#print axioms FHTN65PolynomialInvariant.uniform_excludes_obstruction
+#print axioms FHTN65PolynomialInvariant.uniform_excludes_windows
+#print axioms FHTN65PolynomialInvariant.polynomial_periodic_state
+#print axioms FHTN65PolynomialInvariant.polynomial_all_lengths
+#print axioms FHTN65PolynomialInvariant.polynomial_excludes_windows
+#print axioms FHTN65PolynomialInvariant.lame_excludes_windows
 
 
 end
