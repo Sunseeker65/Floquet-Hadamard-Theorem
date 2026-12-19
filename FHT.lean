@@ -68515,6 +68515,146 @@ end FHTN50Spinor
 #print axioms FHTN50Spinor.continuum_spinor_car
 #print axioms FHTN50Spinor.torus_spinor_car
 
+/- N51. Uniform-in-cycle transition control.
+   For every number of periods j, the part of the j-fold monodromy that maps the
+   reference polarization into its orthogonal complement is bounded by four times
+   the distance between the selected and the reference projector. Combined with
+   the weighted moment estimate of Theorem 1, one integrable majorant controls the
+   stroboscopic transitions for all cycles simultaneously. -/
+namespace FHTN51Transition
+open MeasureTheory
+open scoped Matrix.Norms.L2Operator
+open FHTLCompletion
+
+abbrev Mat := FHTMResonance.Mat
+
+theorem projection_norm_le_one (A : Mat) (hh : star A = A) (hi : A * A = A) : ‖A‖ ≤ 1 := by
+  have h := CStarRing.norm_star_mul_self (x := A)
+  rw [hh, hi] at h
+  by_contra! hn
+  have hpos := mul_pos (sub_pos.mpr hn) (show 0 < ‖A‖ by linarith)
+  nlinarith
+
+theorem complement_norm_le_one (A : Mat) (hh : star A = A) (hi : A * A = A) :
+    ‖1 - A‖ ≤ 1 := by
+  apply projection_norm_le_one
+  · rw [star_sub, star_one, hh]
+  · rw [sub_mul, one_mul, mul_sub, mul_one, hi, sub_self, sub_zero]
+
+/-- Leakage of an operator that commutes with a projector `P`, measured in the
+    polarization of a second projector `Q`. -/
+theorem leakage_bound (P Q V : Mat) (hPs : star P = P) (hPi : P * P = P)
+    (hQs : star Q = Q) (hQi : Q * Q = Q) (hV : ‖V‖ ≤ 1) (hc : V * P = P * V) :
+    ‖(1 - Q) * V * Q‖ ≤ 4 * ‖P - Q‖ := by
+  have h0 : (1 - P) * V * P = 0 := by
+    rw [mul_assoc, hc, ← mul_assoc, sub_mul, one_mul, hPi, sub_self, zero_mul]
+  have hid : (1 - Q) * V * Q = (1 - P) * V * P +
+      ((1 - P) * V * (Q - P) - (Q - P) * V * P - (Q - P) * V * (Q - P)) := by
+    noncomm_ring
+  rw [hid, h0, zero_add]
+  have ha := complement_norm_le_one P hPs hPi
+  have hp := projection_norm_le_one P hPs hPi
+  have hq := projection_norm_le_one Q hQs hQi
+  have hd : ‖Q - P‖ ≤ 2 := by
+    calc ‖Q - P‖ ≤ ‖Q‖ + ‖P‖ := norm_sub_le _ _
+      _ ≤ 1 + 1 := by gcongr
+      _ = 2 := by norm_num
+  have e1 : ‖(1 - P) * V * (Q - P)‖ ≤ ‖Q - P‖ := by
+    calc ‖(1 - P) * V * (Q - P)‖ ≤ ‖(1 - P) * V‖ * ‖Q - P‖ := norm_mul_le _ _
+      _ ≤ ‖1 - P‖ * ‖V‖ * ‖Q - P‖ := by gcongr; exact norm_mul_le _ _
+      _ ≤ 1 * 1 * ‖Q - P‖ := by gcongr
+      _ = ‖Q - P‖ := by ring
+  have e2 : ‖(Q - P) * V * P‖ ≤ ‖Q - P‖ := by
+    calc ‖(Q - P) * V * P‖ ≤ ‖(Q - P) * V‖ * ‖P‖ := norm_mul_le _ _
+      _ ≤ ‖Q - P‖ * ‖V‖ * ‖P‖ := by gcongr; exact norm_mul_le _ _
+      _ ≤ ‖Q - P‖ * 1 * 1 := by gcongr
+      _ = ‖Q - P‖ := by ring
+  have e3 : ‖(Q - P) * V * (Q - P)‖ ≤ 2 * ‖Q - P‖ := by
+    calc ‖(Q - P) * V * (Q - P)‖ ≤ ‖(Q - P) * V‖ * ‖Q - P‖ := norm_mul_le _ _
+      _ ≤ ‖Q - P‖ * ‖V‖ * ‖Q - P‖ := by gcongr; exact norm_mul_le _ _
+      _ ≤ ‖Q - P‖ * 1 * 2 := by gcongr
+      _ = 2 * ‖Q - P‖ := by ring
+  have hs : ‖Q - P‖ = ‖P - Q‖ := norm_sub_rev _ _
+  calc ‖(1 - P) * V * (Q - P) - (Q - P) * V * P - (Q - P) * V * (Q - P)‖
+      ≤ ‖(1 - P) * V * (Q - P) - (Q - P) * V * P‖ + ‖(Q - P) * V * (Q - P)‖ :=
+        norm_sub_le _ _
+    _ ≤ ‖(1 - P) * V * (Q - P)‖ + ‖(Q - P) * V * P‖ + ‖(Q - P) * V * (Q - P)‖ := by
+        gcongr; exact norm_sub_le _ _
+    _ ≤ ‖Q - P‖ + ‖Q - P‖ + 2 * ‖Q - P‖ := by gcongr
+    _ = 4 * ‖P - Q‖ := by rw [hs]; ring
+
+variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
+
+/-- Transition out of the reference polarization after `j` full periods. -/
+def leakage (j : ℕ) (k : ℝ) : ℝ :=
+  ‖(1 - FHTMResonance.reference G k) * (G.selection.flow.U k T 0) ^ j *
+    FHTMResonance.reference G k‖
+
+theorem monodromy_pow_norm (k : ℝ) (j : ℕ) : ‖(G.selection.flow.U k T 0) ^ j‖ ≤ 1 := by
+  have hU : ‖G.selection.flow.U k T 0‖ = 1 :=
+    FHTDiracFlow.unitary_norm_one _ (G.selection.flow.unitary k T 0)
+  induction j with
+  | zero => simp
+  | succ n ih =>
+    rw [pow_succ]
+    calc ‖(G.selection.flow.U k T 0) ^ n * G.selection.flow.U k T 0‖
+        ≤ ‖(G.selection.flow.U k T 0) ^ n‖ * ‖G.selection.flow.U k T 0‖ := norm_mul_le _ _
+      _ ≤ 1 * 1 := by gcongr; exact hU.le
+      _ = 1 := one_mul 1
+
+theorem selected_star (k : ℝ) : star (FHTMResonance.selected G k) = FHTMResonance.selected G k := by
+  ext i j
+  rw [Matrix.star_apply]
+  exact G.selection.hermitian k i j
+
+theorem selected_idempotent (k : ℝ) :
+    FHTMResonance.selected G k * FHTMResonance.selected G k = FHTMResonance.selected G k :=
+  G.selection.idempotent k
+
+theorem monodromy_pow_commutes (k : ℝ) (j : ℕ) :
+    (G.selection.flow.U k T 0) ^ j * FHTMResonance.selected G k =
+      FHTMResonance.selected G k * (G.selection.flow.U k T 0) ^ j := by
+  have h : Commute (G.selection.flow.U k T 0) (FHTMResonance.selected G k) :=
+    G.selection.commutes k
+  exact (h.pow_left j).eq
+
+theorem leakage_le (j : ℕ) (k : ℝ) :
+    leakage G j k ≤ 4 * ‖FHTMResonance.selected G k - FHTMResonance.reference G k‖ := by
+  obtain ⟨hQi, hQs, -, -⟩ := G.reference_projection k
+  unfold leakage
+  exact leakage_bound (FHTMResonance.selected G k) (FHTMResonance.reference G k)
+    ((G.selection.flow.U k T 0) ^ j) (selected_star G k) (selected_idempotent G k) hQs hQi
+    (monodromy_pow_norm G k j) (monodromy_pow_commutes G k j)
+
+/-- One integrable majorant controls the transitions after every number of
+    periods, with every polynomial momentum weight. -/
+theorem uniform_cycle_transitions (hT : 0 < T) (s : ℕ) :
+    Integrable (fun x : FHTMContinuum.V => 4 * FHTMContinuum.weightedError G s x) volume ∧
+      ∀ (j : ℕ) (x : FHTMContinuum.V),
+        (1 + ‖x‖) ^ s * leakage G j ‖x‖ ≤ 4 * FHTMContinuum.weightedError G s x := by
+  refine ⟨(FHTMContinuum.continuum_all_weights G hT s).const_mul 4, ?_⟩
+  intro j x
+  calc (1 + ‖x‖) ^ s * leakage G j ‖x‖
+      ≤ (1 + ‖x‖) ^ s *
+          (4 * ‖FHTMResonance.selected G ‖x‖ - FHTMResonance.reference G ‖x‖‖) :=
+        mul_le_mul_of_nonneg_left (leakage_le G j ‖x‖) (by positivity)
+    _ = 4 * FHTMContinuum.weightedError G s x := by
+        unfold FHTMContinuum.weightedError
+        ring
+
+end FHTN51Transition
+
+#print axioms FHTN51Transition.projection_norm_le_one
+#print axioms FHTN51Transition.complement_norm_le_one
+#print axioms FHTN51Transition.leakage_bound
+#print axioms FHTN51Transition.monodromy_pow_norm
+#print axioms FHTN51Transition.selected_star
+#print axioms FHTN51Transition.selected_idempotent
+#print axioms FHTN51Transition.monodromy_pow_commutes
+#print axioms FHTN51Transition.leakage_le
+#print axioms FHTN51Transition.uniform_cycle_transitions
+
+
 end
 
 end
