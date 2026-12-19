@@ -68074,7 +68074,7 @@ theorem continuous_probe (n : ℕ) (i : Spin) : Continuous (fun x => probe μ k 
     · simp only [probeFn, Set.indicator_of_notMem hr]
       exact continuous_const
 
-/-- Different cutoffs at the two fields reduce to their intersection.
+/- Different cutoffs at the two fields reduce to their intersection.
     This is needed for the Cauchy criterion, which involves two indices. -/
 variable (A : Symbol4) (O : Observation μ)
     (ho : ∀ t s u v, O t s u v =
@@ -68314,9 +68314,16 @@ variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 def toSlice (t : ℝ) : H μ →L[ℂ] Y :=
   F.symm.toContinuousLinearEquiv.toContinuousLinearMap.comp (propagator G k hk 0 t)
 
-theorem slice_continuous (u : H μ) : Continuous (fun t => toSlice G k hk F t u) :=
-  F.symm.continuous.comp ((propagator_strong_joint G k hk u).comp
-    (show Continuous (fun t : ℝ => ((0 : ℝ),t)) from continuous_const.prodMk continuous_id))
+set_option maxHeartbeats 4000000 in
+set_option synthInstance.maxHeartbeats 1000000 in
+theorem slice_continuous (u : H μ) : Continuous (fun t => toSlice G k hk F t u) := by
+  have h₁ : Continuous (fun ts : ℝ × ℝ => propagator G k hk ts.1 ts.2 u) :=
+    propagator_strong_joint G k hk u
+  have h₂ : Continuous (fun t : ℝ => ((0 : ℝ), t)) :=
+    continuous_const.prodMk continuous_id
+  have h₃ : Continuous (fun t : ℝ => propagator G k hk 0 t u) := h₁.comp h₂
+  change Continuous (fun t : ℝ => F.symm (propagator G k hk 0 t u))
+  exact F.symm.continuous.comp h₃
 
 theorem slice_norm (t : ℝ) (u : H μ) : ‖toSlice G k hk F t u‖ = ‖u‖ :=
   (F.symm.norm_map _).trans (propagator_norm G k hk 0 t u)
@@ -68449,8 +68456,11 @@ def assemble (c : ℝ) (u : Spin → Y) : Y := (Real.sqrt c : ℂ) • ∑ i, u 
 theorem normalized_pair (c : ℝ) (hc : 0 ≤ c) (P : Y →L[ℂ] Y) (u v : Spin → Y) :
     inner ℂ (assemble c u) (P (assemble c v)) =
       ∑ i, ∑ j, (c : ℂ) * inner ℂ (u i) (P (v j)) := by
-  rw [assemble, assemble, map_smul, inner_smul_left, inner_smul_right, Complex.conj_ofReal,
-    ← mul_assoc, ← Complex.ofReal_mul, Real.mul_self_sqrt hc]
+  have hs : (Real.sqrt c : ℂ) * (Real.sqrt c : ℂ) = (c : ℂ) := by
+    rw [← Complex.ofReal_mul]
+    exact congrArg (fun r : ℝ => (r : ℂ)) (by simpa only [pow_two] using Real.sq_sqrt hc)
+  unfold assemble
+  rw [map_smul, inner_smul_left, inner_smul_right, Complex.conj_ofReal, ← mul_assoc, hs]
   simp only [map_sum, sum_inner, inner_sum, Finset.mul_sum]
 
 variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
@@ -68491,7 +68501,7 @@ theorem torus_spinor_car (θ : Shift) (hθ : ∀ i, |θ i| ≤ 1) (l : ℝ) (hl 
   intro i _
   apply Finset.sum_congr rfl
   intro j _
-  exact torus_smeared_car G θ hθ l hl W (f i) (g j) i j
+  rw [torus_smeared_car G θ hθ l hl W, torusState, state_represented, algebraic_AC, FHTN2Forms.form]
 
 end FHTN50Spinor
 
