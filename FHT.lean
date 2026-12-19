@@ -69479,7 +69479,7 @@ variable {M : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate M T τ)
 include hM hT hp in
 /-- Uniform bound for the derivative of each Fourier kernel of the difference. -/
 theorem kernel_fderiv_bound (w : FHTNSpacetime.Weight) (u v : Fin 2) :
-    ∃ K : ℝ, 0 ≤ K ∧ ∀ y : FHTNSpacetime.X,
+    ∃ K : ℝ, ∀ y : FHTNSpacetime.X,
       ‖∑ a : Fin 5, FHTNSpacetime.lift a
         (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a y k)‖ ≤ K := by
   have hI : ∀ (a : Fin 5) (y : FHTNSpacetime.X),
@@ -69489,9 +69489,7 @@ theorem kernel_fderiv_bound (w : FHTNSpacetime.Weight) (u v : Fin 2) :
       ∀ y k, ‖FHTNSpacetime.nextIntegrand G 0 0 w u v a y k‖ ≤ b k :=
     fun a => FHTNSpacetime.integrand_majorant G hM hT hp _ _ _ u v
   choose b hbI hbB using hb
-  refine ⟨∑ a : Fin 5, ‖FHTNSpacetime.lift a‖ * ∫ k, b a k,
-    Finset.sum_nonneg (fun a _ => mul_nonneg (norm_nonneg _)
-      (integral_nonneg fun k => (norm_nonneg _).trans (hbB a 0 k))), ?_⟩
+  refine ⟨∑ a : Fin 5, ‖FHTNSpacetime.lift a‖ * ∫ k, b a k, ?_⟩
   intro y
   calc ‖∑ a : Fin 5, FHTNSpacetime.lift a
         (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a y k)‖
@@ -69504,67 +69502,74 @@ theorem kernel_fderiv_bound (w : FHTNSpacetime.Weight) (u v : Fin 2) :
               (integral_mono (hI a y).norm (hbI a) (hbB a y))) (norm_nonneg _))
 
 include hM hT hp in
-/-- Each two-point Fourier kernel has a derivative bounded uniformly on all
-    pairs of events. -/
-theorem two_point_derivative (w : FHTNSpacetime.Weight) (u v : Fin 2) :
-    ∃ (f' : FHTNSpacetime.Event × FHTNSpacetime.Event →
-        (FHTNSpacetime.Event × FHTNSpacetime.Event) →L[ℝ] ℂ) (C : ℝ),
-      0 ≤ C ∧ ∀ p, HasFDerivAt (FHTNSpacetime.twoPointDifference G w u v) (f' p) p ∧
-        ‖f' p‖ ≤ C := by
-  obtain ⟨K, hK0, hK⟩ := kernel_fderiv_bound G hM hT hp w u v
-  refine ⟨fun p => ((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ) •
-      (∑ a : Fin 5, FHTNSpacetime.lift a
-        (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a (pullbackCLM p) k)).comp pullbackCLM,
-    ‖((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)‖ * (K * ‖pullbackCLM‖),
-    mul_nonneg (norm_nonneg _) (mul_nonneg hK0 (norm_nonneg _)), fun p => ⟨?_, ?_⟩⟩
-  · have hk := FHTNSpacetime.differentiate_under_integral G hM hT hp 0 0 w u v (pullbackCLM p)
-    exact (hk.comp p pullbackCLM.hasFDerivAt).const_smul ((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)
-  · calc ‖((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ) •
-          (∑ a : Fin 5, FHTNSpacetime.lift a
-            (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a (pullbackCLM p) k)).comp pullbackCLM‖
-        ≤ ‖((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)‖ *
-          ‖(∑ a : Fin 5, FHTNSpacetime.lift a
-            (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a (pullbackCLM p) k)).comp pullbackCLM‖ :=
-          norm_smul_le _ _
-      _ ≤ ‖((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)‖ *
-          (‖∑ a : Fin 5, FHTNSpacetime.lift a
-            (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a (pullbackCLM p) k)‖ * ‖pullbackCLM‖) :=
-          mul_le_mul_of_nonneg_left (ContinuousLinearMap.opNorm_comp_le _ _) (norm_nonneg _)
-      _ ≤ ‖((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)‖ * (K * ‖pullbackCLM‖) :=
-          mul_le_mul_of_nonneg_left
-            (mul_le_mul_of_nonneg_right (hK (pullbackCLM p)) (norm_nonneg _)) (norm_nonneg _)
+/-- Derivative of each two-point Fourier kernel, by differentiation under the
+    integral and the chain rule through the linear map `pullback`. -/
+theorem two_point_hasFDerivAt (w : FHTNSpacetime.Weight) (u v : Fin 2)
+    (p : FHTNSpacetime.Event × FHTNSpacetime.Event) :
+    HasFDerivAt (FHTNSpacetime.twoPointDifference G w u v)
+      (((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ) •
+        (∑ a : Fin 5, FHTNSpacetime.lift a
+          (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a (pullbackCLM p) k)).comp pullbackCLM) p :=
+  ((FHTNSpacetime.differentiate_under_integral G hM hT hp 0 0 w u v (pullbackCLM p)).comp p
+    pullbackCLM.hasFDerivAt).const_smul ((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)
+
+include hM hT hp in
+/-- Every directional derivative of a two-point kernel is bounded uniformly on
+    all pairs of events. -/
+theorem two_point_directional (w : FHTNSpacetime.Weight) (u v : Fin 2) :
+    ∃ C : ℝ, ∀ d p : FHTNSpacetime.Event × FHTNSpacetime.Event,
+      ‖fderiv ℝ (FHTNSpacetime.twoPointDifference G w u v) p d‖ ≤ C * ‖d‖ := by
+  obtain ⟨K, hK⟩ := kernel_fderiv_bound G hM hT hp w u v
+  have hK0 : 0 ≤ K := (norm_nonneg _).trans (hK 0)
+  refine ⟨|((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)| * (K * ‖pullbackCLM‖), ?_⟩
+  intro d p
+  rw [(two_point_hasFDerivAt G hM hT hp w u v p).fderiv, ContinuousLinearMap.smul_apply,
+    ContinuousLinearMap.comp_apply, norm_smul, Real.norm_eq_abs]
+  have h1 : ‖(∑ a : Fin 5, FHTNSpacetime.lift a
+      (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a (pullbackCLM p) k)) (pullbackCLM d)‖ ≤
+      K * (‖pullbackCLM‖ * ‖d‖) :=
+    (ContinuousLinearMap.le_opNorm _ _).trans
+      (mul_le_mul (hK _) (ContinuousLinearMap.le_opNorm _ _) (norm_nonneg _) hK0)
+  calc |((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)| * ‖(∑ a : Fin 5, FHTNSpacetime.lift a
+        (∫ k, FHTNSpacetime.nextIntegrand G 0 0 w u v a (pullbackCLM p) k)) (pullbackCLM d)‖
+      ≤ |((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)| * (K * (‖pullbackCLM‖ * ‖d‖)) :=
+        mul_le_mul_of_nonneg_left h1 (abs_nonneg _)
+    _ = |((2 * Real.pi : ℝ)⁻¹ ^ 3 : ℝ)| * (K * ‖pullbackCLM‖) * ‖d‖ := by ring
 
 include hM hT hp in
 /-- Every first-order jet of the physical 4×4 difference on the diagonal is
     bounded uniformly in space and time. -/
 theorem physical_jet_bound (i j : FHTNKernel.S) :
-    ∃ C : ℝ, 0 ≤ C ∧ ∀ (d : FHTN7.PSpace) (x : FHTNSpacetime.Event),
+    ∃ C : ℝ, ∀ (d : FHTN7.PSpace) (x : FHTNSpacetime.Event),
       ‖FHTN21D.continuumJet G i j [d] x‖ ≤ C * ‖d‖ := by
-  choose f' C hC0 hf using fun uv : Fin 2 × Fin 2 =>
-    two_point_derivative G hM hT hp (FHTNKernel.physicalWeight i j uv.1 uv.2) uv.1 uv.2
+  choose C hC using fun uv : Fin 2 × Fin 2 =>
+    two_point_directional G hM hT hp (FHTNKernel.physicalWeight i j uv.1 uv.2) uv.1 uv.2
   have he : FHTNKernel.physicalDifference G i j = fun p => ∑ u : Fin 2, ∑ v : Fin 2,
       FHTNSpacetime.twoPointDifference G (FHTNKernel.physicalWeight i j u v) u v p :=
     funext (FHTNKernel.physicalDifference_sum G hM hT hp i j)
   have hsum : ∀ p, HasFDerivAt (FHTNKernel.physicalDifference G i j)
-      (∑ u : Fin 2, ∑ v : Fin 2, f' (u, v) p) p := by
+      (∑ u : Fin 2, ∑ v : Fin 2, fderiv ℝ
+        (FHTNSpacetime.twoPointDifference G (FHTNKernel.physicalWeight i j u v) u v) p) p := by
     intro p
     rw [he]
-    exact HasFDerivAt.fun_sum (fun u _ => HasFDerivAt.fun_sum (fun v _ => (hf (u, v) p).1))
-  have hbound : ∀ p, ‖∑ u : Fin 2, ∑ v : Fin 2, f' (u, v) p‖ ≤
-      ∑ u : Fin 2, ∑ v : Fin 2, C (u, v) := fun p =>
-    (norm_sum_le _ _).trans (Finset.sum_le_sum fun u _ =>
-      (norm_sum_le _ _).trans (Finset.sum_le_sum fun v _ => (hf (u, v) p).2))
-  refine ⟨∑ u : Fin 2, ∑ v : Fin 2, C (u, v),
-    Finset.sum_nonneg (fun u _ => Finset.sum_nonneg (fun v _ => hC0 (u, v))), ?_⟩
+    exact HasFDerivAt.fun_sum (fun u _ => HasFDerivAt.fun_sum (fun v _ =>
+      (two_point_hasFDerivAt G hM hT hp _ u v p).differentiableAt.hasFDerivAt))
+  refine ⟨∑ u : Fin 2, ∑ v : Fin 2, C (u, v), ?_⟩
   intro d x
   show ‖FHTN17A.D d (FHTNKernel.physicalDifference G i j) (FHTN21D.diagonal x)‖ ≤ _
-  exact directional_bound _ _ hsum _ hbound d (FHTN21D.diagonal x)
+  unfold FHTN17A.D
+  rw [(hsum (FHTN21D.diagonal x)).fderiv]
+  simp only [ContinuousLinearMap.sum_apply]
+  refine ((norm_sum_le _ _).trans (Finset.sum_le_sum fun u _ =>
+    (norm_sum_le _ _).trans (Finset.sum_le_sum fun v _ =>
+      hC (u, v) d (FHTN21D.diagonal x)))).trans_eq ?_
+  simp only [Finset.sum_mul]
 
 include hM hT hp in
 /-- Dirac-matrix contraction of a first-order jet: the spin trace jet. -/
 theorem trace_jet_bound (A : FHTN7.Matrix4) (d : FHTN7.PSpace) :
     ∃ C : ℝ, ∀ x : FHTNSpacetime.Event, ‖FHTN24A.continuumTraceJet G A [d] x‖ ≤ C := by
-  choose C hC0 hC using fun ij : FHTNKernel.S × FHTNKernel.S =>
+  choose C hC using fun ij : FHTNKernel.S × FHTNKernel.S =>
     physical_jet_bound G hM hT hp ij.1 ij.2
   refine ⟨∑ ij : FHTNKernel.S × FHTNKernel.S, ‖A ij.2 ij.1‖ * (C ij * ‖d‖), fun x => ?_⟩
   have h := FHTN21D.continuum_contraction_bound G (fun _ => [d]) (fun ij _ => A ij.2 ij.1) x
@@ -69628,7 +69633,8 @@ end FHTN54StressBound
 #print axioms FHTN54StressBound.directional_bound
 #print axioms FHTN54StressBound.pullback_clm_apply
 #print axioms FHTN54StressBound.kernel_fderiv_bound
-#print axioms FHTN54StressBound.two_point_derivative
+#print axioms FHTN54StressBound.two_point_hasFDerivAt
+#print axioms FHTN54StressBound.two_point_directional
 #print axioms FHTN54StressBound.physical_jet_bound
 #print axioms FHTN54StressBound.trace_jet_bound
 #print axioms FHTN54StressBound.split_bound
