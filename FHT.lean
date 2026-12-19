@@ -70116,6 +70116,7 @@ theorem half_shift (S : R) (U : ℝ → ℝ → R) (L : ℝ)
   rw [← hcomp (t + L) L 0, h1]
   simp only [mul_assoc]
 
+omit [StarMul R] in
 /-- The full monodromy is the square of the half-period operator `F = S U(L,0)`. -/
 theorem monodromy_square (S : R) (U : ℝ → ℝ → R) (L : ℝ)
     (hcomp : ∀ t r s, U t r * U r s = U t s)
@@ -70763,6 +70764,455 @@ end FHTN57Phase
 #print axioms FHTN57Phase.transported_trace
 #print axioms FHTN57Phase.flow_trace_quadrature
 #print axioms FHTN57Phase.flow_phase_quadrature
+
+/- N58. R1: mode functionals of the stress for every homogeneous state.
+   For a Bloch vector `(x, y, z)` and the Dirac block `H_k = k σ₃ + m σ₁` (generator
+   `A = -i H_k`) the energy density is `e_k = tr(H_k P) = k z + m x` and the scalar density
+   is `s_k = tr(σ₁ P) = x`. Along every exact Bloch flow `e_k' = M' s_k`, over a period the
+   net work vanishes, and differences between two states are controlled by the projector
+   distance. Nothing here uses periodicity, a special mass, or a particular state. -/
+namespace FHTN58ModeStress
+open FHTProjector FHTDiracFlow
+open scoped Matrix.Norms.L2Operator
+
+/-- Energy density `k z + m x` of a Bloch vector. -/
+def energyDensity (k m x z : ℝ) : ℝ := k * z + m * x
+
+/-- `tr(A P) = -i (k z + m x)` for the generator `A = -i H_k`. -/
+theorem generator_trace (k m x y z : ℝ) :
+    (generator k m * proj x y z).trace = ⟨0, -energyDensity k m x z⟩ := by
+  apply Complex.ext <;>
+    simp [Matrix.trace_fin_two, generator, mono, proj, energyDensity, Matrix.mul_apply,
+      Fin.sum_univ_two, Complex.add_re, Complex.add_im, Complex.mul_re, Complex.mul_im] <;> ring
+
+/-- The scalar density: `tr(-i σ₁ P) = -i x`. -/
+theorem scalar_trace (x y z : ℝ) :
+    (generator 0 1 * proj x y z).trace = ⟨0, -x⟩ := by
+  rw [generator_trace]
+  simp [energyDensity]
+
+/-- Mode work identity for every exact Bloch flow: `d/dt (k z + M x) = M' x`. -/
+theorem bloch_work_identity (k : ℝ) (M M1 x y z : ℝ → ℝ) (t : ℝ)
+    (hM : HasDerivAt M (M1 t) t)
+    (hx : HasDerivAt x (-2 * k * y t) t)
+    (hz : HasDerivAt z (2 * M t * y t) t) :
+    HasDerivAt (fun u => energyDensity k (M u) (x u) (z u)) (M1 t * x t) t := by
+  have h := (hz.const_mul k).add (hM.fun_mul hx)
+  refine h.congr_deriv ?_
+  ring
+
+/-- Integrated mode work identity on every time interval. -/
+theorem integrated_bloch_work (k a b : ℝ) (M M1 x y z : ℝ → ℝ)
+    (hM : ∀ t, HasDerivAt M (M1 t) t)
+    (hx : ∀ t, HasDerivAt x (-2 * k * y t) t)
+    (hz : ∀ t, HasDerivAt z (2 * M t * y t) t)
+    (hc : Continuous (fun t => M1 t * x t)) :
+    energyDensity k (M b) (x b) (z b) - energyDensity k (M a) (x a) (z a) =
+      ∫ t in a..b, M1 t * x t :=
+  (intervalIntegral.integral_eq_sub_of_hasDerivAt
+    (fun t _ => bloch_work_identity k M M1 x y z t (hM t) (hx t) (hz t))
+    (hc.intervalIntegrable a b)).symm
+
+/-- A periodic mode absorbs no net work over one period: `∫₀ᵀ M' s_k = 0`. -/
+theorem period_work_zero (k T : ℝ) (M M1 x y z : ℝ → ℝ)
+    (hM : ∀ t, HasDerivAt M (M1 t) t)
+    (hx : ∀ t, HasDerivAt x (-2 * k * y t) t)
+    (hz : ∀ t, HasDerivAt z (2 * M t * y t) t)
+    (hc : Continuous (fun t => M1 t * x t))
+    (hMp : Function.Periodic M T) (hxp : Function.Periodic x T)
+    (hzp : Function.Periodic z T) :
+    ∫ t in (0:ℝ)..T, M1 t * x t = 0 := by
+  rw [← integrated_bloch_work k 0 T M M1 x y z hM hx hz hc]
+  have h1 : M T = M 0 := by
+    have e := hMp 0
+    rwa [zero_add] at e
+  have h2 : x T = x 0 := by
+    have e := hxp 0
+    rwa [zero_add] at e
+  have h3 : z T = z 0 := by
+    have e := hzp 0
+    rwa [zero_add] at e
+  simp only [energyDensity]
+  rw [h1, h2, h3]
+  ring
+
+/-- Energy densities of two states differ by at most `|k| |Δz| + |m| |Δx|`. -/
+theorem energy_difference (k m x z u w : ℝ) :
+    |energyDensity k m x z - energyDensity k m u w| ≤ |k| * |z - w| + |m| * |x - u| := by
+  have e : energyDensity k m x z - energyDensity k m u w = k * (z - w) + m * (x - u) := by
+    simp only [energyDensity]
+    ring
+  rw [e]
+  calc |k * (z - w) + m * (x - u)| ≤ |k * (z - w)| + |m * (x - u)| := abs_add_le _ _
+    _ = |k| * |z - w| + |m| * |x - u| := by rw [abs_mul, abs_mul]
+
+/-- Bloch components are controlled by the projector distance. -/
+theorem bloch_le_proj (x y z u v w : ℝ) :
+    |x - u| ≤ 2 * ‖proj x y z - proj u v w‖ ∧ |z - w| ≤ 2 * ‖proj x y z - proj u v w‖ := by
+  have h := FHTKClosure.proj_distance_sq x y z u v w
+  have hn := norm_nonneg (proj x y z - proj u v w)
+  constructor
+  · nlinarith [sq_abs (x - u), sq_nonneg (y - v), sq_nonneg (z - w), abs_nonneg (x - u)]
+  · nlinarith [sq_abs (z - w), sq_nonneg (x - u), sq_nonneg (y - v), abs_nonneg (z - w)]
+
+/-- Energy densities of two states differ by at most `2 (|k| + |m|) ‖P - Q‖`. -/
+theorem energy_proj_difference (k m x y z u v w : ℝ) :
+    |energyDensity k m x z - energyDensity k m u w| ≤
+      2 * (|k| + |m|) * ‖proj x y z - proj u v w‖ := by
+  obtain ⟨h1, h2⟩ := bloch_le_proj x y z u v w
+  calc |energyDensity k m x z - energyDensity k m u w| ≤ |k| * |z - w| + |m| * |x - u| :=
+        energy_difference k m x z u w
+    _ ≤ |k| * (2 * ‖proj x y z - proj u v w‖) + |m| * (2 * ‖proj x y z - proj u v w‖) :=
+        add_le_add (mul_le_mul_of_nonneg_left h2 (abs_nonneg k))
+          (mul_le_mul_of_nonneg_left h1 (abs_nonneg m))
+    _ = 2 * (|k| + |m|) * ‖proj x y z - proj u v w‖ := by ring
+
+end FHTN58ModeStress
+
+#print axioms FHTN58ModeStress.generator_trace
+#print axioms FHTN58ModeStress.scalar_trace
+#print axioms FHTN58ModeStress.bloch_work_identity
+#print axioms FHTN58ModeStress.integrated_bloch_work
+#print axioms FHTN58ModeStress.period_work_zero
+#print axioms FHTN58ModeStress.energy_difference
+#print axioms FHTN58ModeStress.bloch_le_proj
+#print axioms FHTN58ModeStress.energy_proj_difference
+
+/- N59. R2: the adiabatic expansion of the mode densities to order three, for every smooth
+   mass. The first coefficients of the adiabatic Bloch series are computed explicitly; they
+   give `s = M/k - (M'' + 2M³)/(4k³)` and `e = k + M²/(2k) - (M'² + M⁴)/(8k³)` exactly as in
+   V3.1 Section 8. The adiabatic densities obey the work identity themselves, their radial
+   integrals are exactly the N55 counterterms, and every state whose Bloch vector agrees with
+   the adiabatic one to orders `k⁻⁵` (scalar) and `k⁻⁶` (longitudinal) has an integrable
+   renormalized energy integrand. -/
+namespace FHTN59Adiabatic
+open FHTLSeries FHTLFinite MeasureTheory
+
+section Coefficients
+
+theorem dot_coeff (M : ℝ → ℝ) (i j : ℕ) (t : ℝ) :
+    dot (coeff M i) (coeff M j) t =
+      cx M i t * cx M j t + cy M i t * cy M j t + cz M i t * cz M j t := rfl
+
+theorem cx_one (M : ℝ → ℝ) : cx M 1 = M := funext fun u => (FHTLPhase.first_coeff M u).1
+
+theorem cy_one (M : ℝ → ℝ) : cy M 1 = fun _ => 0 :=
+  funext fun u => (FHTLPhase.first_coeff M u).2.1
+
+theorem cz_one (M : ℝ → ℝ) : cz M 1 = fun _ => 0 :=
+  funext fun u => (FHTLPhase.first_coeff M u).2.2
+
+theorem cx_two (M : ℝ → ℝ) : cx M 2 = fun _ => 0 := by
+  funext t
+  have h : cx M 2 t = (deriv (cy M 1) t + 2 * M t * cz M 1 t) / 2 := (FHTLSeries.recurrence M 1 t).1
+  have hz : cz M 1 t = 0 := (FHTLPhase.first_coeff M t).2.2
+  rw [h, cy_one, hz]
+  simp
+
+theorem cy_two (M : ℝ → ℝ) : cy M 2 = fun t => -deriv M t / 2 := by
+  funext t
+  have h : cy M 2 t = -deriv (cx M 1) t / 2 := (FHTLSeries.recurrence M 1 t).2.1
+  rw [h, cx_one]
+
+theorem cz_two (M : ℝ → ℝ) : cz M 2 = fun t => -(M t ^ 2) / 2 := by
+  funext t
+  have h : cz M 2 t =
+      -(∑ i ∈ Finset.range 1, dot (coeff M (i + 1)) (coeff M (1 - i)) t) / 2 :=
+    (FHTLSeries.recurrence M 1 t).2.2
+  obtain ⟨h1x, h1y, h1z⟩ := FHTLPhase.first_coeff M t
+  rw [h]
+  simp only [Finset.sum_range_one, dot_coeff, h1x, h1y, h1z]
+  ring
+
+theorem cy_three (M : ℝ → ℝ) : cy M 3 = fun _ => 0 := by
+  funext t
+  have h : cy M 3 t = -deriv (cx M 2) t / 2 := (FHTLSeries.recurrence M 2 t).2.1
+  rw [h, cx_two]
+  simp
+
+theorem cz_three (M : ℝ → ℝ) : cz M 3 = fun _ => 0 := by
+  funext t
+  have h : cz M 3 t =
+      -(∑ i ∈ Finset.range 2, dot (coeff M (i + 1)) (coeff M (2 - i)) t) / 2 :=
+    (FHTLSeries.recurrence M 2 t).2.2
+  obtain ⟨h1x, h1y, h1z⟩ := FHTLPhase.first_coeff M t
+  have h2x : cx M 2 t = 0 := congrFun (cx_two M) t
+  have h2y : cy M 2 t = -deriv M t / 2 := congrFun (cy_two M) t
+  have h2z : cz M 2 t = -(M t ^ 2) / 2 := congrFun (cz_two M) t
+  rw [h]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, dot_coeff, zero_add,
+    h1x, h1y, h1z, h2x, h2y, h2z]
+  ring
+
+/-- Third coefficient: `c₃ = (-M³/2 - M''/4, 0, 0)`. -/
+theorem cx_three (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (t : ℝ) :
+    cx M 3 t = -(M t ^ 3) / 2 - deriv (deriv M) t / 4 := by
+  have h : cx M 3 t = (deriv (cy M 2) t + 2 * M t * cz M 2 t) / 2 := (FHTLSeries.recurrence M 2 t).1
+  have hd : Differentiable ℝ (deriv M) := (FHTLSeries.smooth_deriv hM).differentiable (by simp)
+  have hD : deriv (fun s => -deriv M s / 2) t = -deriv (deriv M) t / 2 :=
+    ((hd t).hasDerivAt.neg.div_const 2).deriv
+  have h2z : cz M 2 t = -(M t ^ 2) / 2 := congrFun (cz_two M) t
+  rw [h, cy_two, hD, h2z]
+  ring
+
+theorem cx_four (M : ℝ → ℝ) : cx M 4 = fun _ => 0 := by
+  funext t
+  have h : cx M 4 t = (deriv (cy M 3) t + 2 * M t * cz M 3 t) / 2 := (FHTLSeries.recurrence M 3 t).1
+  have hz : cz M 3 t = 0 := congrFun (cz_three M) t
+  rw [h, cy_three, hz]
+  simp
+
+/-- Fourth longitudinal coefficient: `3M⁴/8 + M M''/4 - M'²/8`. -/
+theorem cz_four (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (t : ℝ) :
+    cz M 4 t = 3 * M t ^ 4 / 8 + M t * deriv (deriv M) t / 4 - deriv M t ^ 2 / 8 := by
+  have h : cz M 4 t =
+      -(∑ i ∈ Finset.range 3, dot (coeff M (i + 1)) (coeff M (3 - i)) t) / 2 :=
+    (FHTLSeries.recurrence M 3 t).2.2
+  obtain ⟨h1x, h1y, h1z⟩ := FHTLPhase.first_coeff M t
+  have h2x : cx M 2 t = 0 := congrFun (cx_two M) t
+  have h2y : cy M 2 t = -deriv M t / 2 := congrFun (cy_two M) t
+  have h2z : cz M 2 t = -(M t ^ 2) / 2 := congrFun (cz_two M) t
+  have h3x := cx_three M hM t
+  have h3y : cy M 3 t = 0 := congrFun (cy_three M) t
+  have h3z : cz M 3 t = 0 := congrFun (cz_three M) t
+  rw [h]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, dot_coeff, zero_add,
+    h1x, h1y, h1z, h2x, h2y, h2z, h3x, h3y, h3z]
+  ring
+
+end Coefficients
+
+section Expansion
+
+/-- Adiabatic scalar density of order three: `M/k - (M'' + 2M³)/(4k³)`. -/
+def adiabaticX (k m m2 : ℝ) : ℝ := m / k - (m2 + 2 * m ^ 3) / (4 * k ^ 3)
+
+/-- Longitudinal adiabatic Bloch component of order four. -/
+def adiabaticZ (k m m1 m2 : ℝ) : ℝ :=
+  1 - m ^ 2 / (2 * k ^ 2) + (3 * m ^ 4 / 8 + m * m2 / 4 - m1 ^ 2 / 8) / k ^ 4
+
+/-- Adiabatic energy density of order three: `k + M²/(2k) - (M'² + M⁴)/(8k³)`. -/
+def adiabaticEnergy (k m m1 : ℝ) : ℝ := k + m ^ 2 / (2 * k) - (m1 ^ 2 + m ^ 4) / (8 * k ^ 3)
+
+theorem series_five (z : ℝ) (a : ℕ → ℝ) :
+    FHTLFinite.series z a 5 = a 0 + a 1 * z + a 2 * z ^ 2 + a 3 * z ^ 3 + a 4 * z ^ 4 := by
+  show FHTLFinite.series z a 0 + a 0 * z ^ 0 + a 1 * z ^ 1 + a 2 * z ^ 2 + a 3 * z ^ 3 +
+    a 4 * z ^ 4 = _
+  simp only [FHTLFinite.series]
+  ring
+
+/-- The scalar component of the file's adiabatic Bloch series of order four is `adiabaticX`. -/
+theorem raw_series_x (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (k t : ℝ) :
+    sx M 4 k⁻¹ t = adiabaticX k (M t) (deriv (deriv M) t) := by
+  have e : sx M 4 k⁻¹ t = FHTLFinite.series k⁻¹ (fun i => cx M i t) 5 := rfl
+  have h0 : cx M 0 t = 0 := congrFun (FHTLSeries.initial M).1 t
+  have h1 : cx M 1 t = M t := (FHTLPhase.first_coeff M t).1
+  have h2 : cx M 2 t = 0 := congrFun (cx_two M) t
+  have h3 := cx_three M hM t
+  have h4 : cx M 4 t = 0 := congrFun (cx_four M) t
+  rw [e, series_five, h0, h1, h2, h3, h4]
+  simp only [adiabaticX]
+  ring
+
+/-- The longitudinal component of the adiabatic Bloch series of order four is `adiabaticZ`. -/
+theorem raw_series_z (M : ℝ → ℝ) (hM : FHTLSeries.Smooth M) (k t : ℝ) :
+    sz M 4 k⁻¹ t = adiabaticZ k (M t) (deriv M t) (deriv (deriv M) t) := by
+  have e : sz M 4 k⁻¹ t = FHTLFinite.series k⁻¹ (fun i => cz M i t) 5 := rfl
+  have h0 : cz M 0 t = 1 := congrFun (FHTLSeries.initial M).2.2 t
+  have h1 : cz M 1 t = 0 := (FHTLPhase.first_coeff M t).2.2
+  have h2 : cz M 2 t = -(M t ^ 2) / 2 := congrFun (cz_two M) t
+  have h3 : cz M 3 t = 0 := congrFun (cz_three M) t
+  have h4 := cz_four M hM t
+  rw [e, series_five, h0, h1, h2, h3, h4]
+  simp only [adiabaticZ]
+  ring
+
+/-- The adiabatic Bloch vector carries exactly the adiabatic energy density. -/
+theorem adiabatic_energy_identity (k m m1 m2 : ℝ) (hk : k ≠ 0) :
+    FHTN58ModeStress.energyDensity k m (adiabaticX k m m2) (adiabaticZ k m m1 m2) =
+      adiabaticEnergy k m m1 := by
+  have hu : k * k⁻¹ = 1 := mul_inv_cancel₀ hk
+  simp only [FHTN58ModeStress.energyDensity, adiabaticX, adiabaticZ, adiabaticEnergy]
+  linear_combination (k⁻¹ * (3 * m ^ 4 * k⁻¹ ^ 2 - 4 * m ^ 2 + 2 * m * m2 * k⁻¹ ^ 2 -
+    m1 ^ 2 * k⁻¹ ^ 2) / 8) * hu
+
+/-- The adiabatic densities obey the work identity exactly:
+    `∂ₜ e_ad(k, M, M') = M' s_ad(k, M, M'')`, at every momentum. -/
+theorem adiabatic_work_identity (k : ℝ) (M M1 M2 : ℝ → ℝ) (t : ℝ)
+    (h1 : HasDerivAt M (M1 t) t) (h2 : HasDerivAt M1 (M2 t) t) :
+    HasDerivAt (fun s => adiabaticEnergy k (M s) (M1 s))
+      (M1 t * adiabaticX k (M t) (M2 t)) t := by
+  have hMM := h1.fun_mul h1
+  have hWW := h2.fun_mul h2
+  have hM4 := hMM.fun_mul hMM
+  have h := ((hMM.div_const (2 * k)).const_add k).sub ((hWW.add hM4).div_const (8 * k ^ 3))
+  have hfun : (fun s => adiabaticEnergy k (M s) (M1 s)) = fun y =>
+      k + M y * M y / (2 * k) - (M1 y * M1 y + M y * M y * (M y * M y)) / (8 * k ^ 3) := by
+    funext y
+    simp only [adiabaticEnergy]
+    ring
+  rw [hfun]
+  refine h.congr_deriv ?_
+  simp only [adiabaticX]
+  ring
+
+/-- Remainder of any state against the adiabatic energy density. -/
+theorem state_energy_remainder (k m m1 m2 x z : ℝ) (hk : k ≠ 0) :
+    |FHTN58ModeStress.energyDensity k m x z - adiabaticEnergy k m m1| ≤
+      |k| * |z - adiabaticZ k m m1 m2| + |m| * |x - adiabaticX k m m2| := by
+  rw [← adiabatic_energy_identity k m m1 m2 hk]
+  exact FHTN58ModeStress.energy_difference k m x z _ _
+
+/-- Adiabatic agreement to orders `k⁻⁵`, `k⁻⁶` makes the radially weighted energy remainder
+    `O(k⁻³)`, uniformly for masses bounded by `B`. -/
+theorem weighted_remainder (k m m1 m2 x z B C : ℝ) (hk : 0 < k) (hm : |m| ≤ B)
+    (hx : |x - adiabaticX k m m2| ≤ C * (k⁻¹) ^ 5)
+    (hz : |z - adiabaticZ k m m1 m2| ≤ C * (k⁻¹) ^ 6) :
+    |k * k * (FHTN58ModeStress.energyDensity k m x z - adiabaticEnergy k m m1)| ≤
+      (C + B * C) * (k⁻¹) ^ 3 := by
+  have h := state_energy_remainder k m m1 m2 x z hk.ne'
+  have hu : k * k⁻¹ = 1 := mul_inv_cancel₀ hk.ne'
+  have hkk : 0 ≤ k * k := mul_self_nonneg k
+  have hb : |k| * |z - adiabaticZ k m m1 m2| + |m| * |x - adiabaticX k m m2| ≤
+      k * (C * (k⁻¹) ^ 6) + B * (C * (k⁻¹) ^ 5) := by
+    rw [abs_of_pos hk]
+    exact add_le_add (mul_le_mul_of_nonneg_left hz hk.le)
+      (mul_le_mul hm hx (abs_nonneg _) ((abs_nonneg m).trans hm))
+  rw [abs_mul, abs_of_nonneg hkk]
+  calc k * k * |FHTN58ModeStress.energyDensity k m x z - adiabaticEnergy k m m1|
+      ≤ k * k * (k * (C * (k⁻¹) ^ 6) + B * (C * (k⁻¹) ^ 5)) :=
+        mul_le_mul_of_nonneg_left (h.trans hb) hkk
+    _ = (C + B * C) * (k⁻¹) ^ 3 := by
+        linear_combination (C * (k⁻¹) ^ 3 * ((k * k⁻¹) ^ 2 + k * k⁻¹ + 1) +
+          B * C * (k⁻¹) ^ 3 * (k * k⁻¹ + 1)) * hu
+
+/-- An integrand bounded by `C k⁻³` beyond `K > 0` is integrable there: the renormalized
+    radial energy integral converges at large momentum. -/
+theorem remainder_integrable (f : ℝ → ℝ) (K C : ℝ) (hK : 0 < K)
+    (hm : AEStronglyMeasurable f (volume.restrict (Set.Ioi K)))
+    (hf : ∀ k ∈ Set.Ioi K, |f k| ≤ C * (k⁻¹) ^ 3) :
+    IntegrableOn f (Set.Ioi K) := by
+  have hi : Integrable (fun k : ℝ => C * k ^ (-((3 : ℕ) : ℝ))) (volume.restrict (Set.Ioi K)) :=
+    Integrable.const_mul (integrableOn_Ioi_rpow_of_lt (by norm_num) hK) C
+  refine hi.mono' hm ((ae_restrict_iff' measurableSet_Ioi).mpr
+    (Filter.Eventually.of_forall fun k hk => ?_))
+  have hk0 : 0 < k := hK.trans hk
+  have e : k ^ (-((3 : ℕ) : ℝ)) = (k⁻¹) ^ 3 := by
+    rw [Real.rpow_neg hk0.le, Real.rpow_natCast, inv_pow]
+  show ‖f k‖ ≤ C * k ^ (-((3 : ℕ) : ℝ))
+  rw [Real.norm_eq_abs, e]
+  exact hf k hk
+
+/-- The radial integral of the adiabatic energy density is exactly the N55 energy counterterm
+    (up to the cutoff-independent lower endpoint). -/
+theorem energy_counter_integral (Λ μ m m1 : ℝ) (hμ : 0 < μ) (hΛ : μ ≤ Λ) :
+    ∫ k in μ..Λ, k * k * adiabaticEnergy k m m1 =
+      FHTN55Work.energyCounter Λ μ m m1 - (μ ^ 4 / 4 + m ^ 2 * μ ^ 2 / 4) := by
+  have hv : Continuous (fun y : ℝ => max y μ) := continuous_id.max continuous_const
+  have hv0 : ∀ y : ℝ, max y μ ≠ 0 := fun y => (hμ.trans_le (le_max_right y μ)).ne'
+  have h1 : Continuous (fun y : ℝ => m ^ 2 / (2 * max y μ)) :=
+    Continuous.div₀ continuous_const (continuous_const.mul hv)
+      (fun y => mul_ne_zero two_ne_zero (hv0 y))
+  have h2 : Continuous (fun y : ℝ => (m1 ^ 2 + m ^ 4) / (8 * max y μ ^ 3)) :=
+    Continuous.div₀ continuous_const (continuous_const.mul (hv.pow 3))
+      (fun y => mul_ne_zero (by norm_num) (pow_ne_zero 3 (hv0 y)))
+  have hg : Continuous (fun y : ℝ => max y μ * max y μ * adiabaticEnergy (max y μ) m m1) :=
+    (hv.mul hv).mul ((hv.add h1).sub h2)
+  have heq : Set.EqOn (fun k : ℝ => k * k * adiabaticEnergy k m m1)
+      (fun y : ℝ => max y μ * max y μ * adiabaticEnergy (max y μ) m m1) (Set.uIcc μ Λ) := by
+    intro x hx
+    rw [Set.uIcc_of_le hΛ] at hx
+    simp only [max_eq_left hx.1]
+  have hd : ∀ x ∈ Set.uIcc μ Λ, HasDerivAt
+      (fun y : ℝ => y * y * (y * y) / 4 + m * m * (y * y) / 4 -
+        (m1 ^ 2 + m ^ 4) / 8 * Real.log y)
+      (max x μ * max x μ * adiabaticEnergy (max x μ) m m1) x := by
+    intro x hx
+    rw [Set.uIcc_of_le hΛ] at hx
+    have hx0 : x ≠ 0 := (hμ.trans_le hx.1).ne'
+    rw [max_eq_left hx.1]
+    have hk := hasDerivAt_id' (x := x)
+    have hk2 := hk.fun_mul hk
+    have h := (((hk2.fun_mul hk2).div_const 4).add ((hk2.const_mul (m * m)).div_const 4)).sub
+      ((Real.hasDerivAt_log hx0).const_mul ((m1 ^ 2 + m ^ 4) / 8))
+    have hu : x * x⁻¹ = 1 := mul_inv_cancel₀ hx0
+    refine h.congr_deriv ?_
+    simp only [adiabaticEnergy]
+    linear_combination ((x * m ^ 4 * x⁻¹ ^ 2 - 4 * x * m ^ 2 + x * m1 ^ 2 * x⁻¹ ^ 2 +
+      m ^ 4 * x⁻¹ + m1 ^ 2 * x⁻¹) / 8) * hu
+  rw [intervalIntegral.integral_congr heq, intervalIntegral.integral_eq_sub_of_hasDerivAt hd (hg.intervalIntegrable μ Λ)]
+  have hΛ0 : Λ ≠ 0 := (hμ.trans_le hΛ).ne'
+  simp only [FHTN55Work.energyCounter]
+  rw [Real.log_div hΛ0 hμ.ne']
+  ring
+
+/-- The radial integral of the adiabatic scalar density is exactly the N55 scalar
+    counterterm (up to the cutoff-independent lower endpoint). -/
+theorem scalar_counter_integral (Λ μ m m2 : ℝ) (hμ : 0 < μ) (hΛ : μ ≤ Λ) :
+    ∫ k in μ..Λ, k * k * adiabaticX k m m2 =
+      FHTN55Work.scalarCounter Λ μ m m2 - m * μ ^ 2 / 2 := by
+  have hv : Continuous (fun y : ℝ => max y μ) := continuous_id.max continuous_const
+  have hv0 : ∀ y : ℝ, max y μ ≠ 0 := fun y => (hμ.trans_le (le_max_right y μ)).ne'
+  have h1 : Continuous (fun y : ℝ => m / max y μ) :=
+    Continuous.div₀ continuous_const hv hv0
+  have h2 : Continuous (fun y : ℝ => (m2 + 2 * m ^ 3) / (4 * max y μ ^ 3)) :=
+    Continuous.div₀ continuous_const (continuous_const.mul (hv.pow 3))
+      (fun y => mul_ne_zero (by norm_num) (pow_ne_zero 3 (hv0 y)))
+  have hg : Continuous (fun y : ℝ => max y μ * max y μ * adiabaticX (max y μ) m m2) :=
+    (hv.mul hv).mul (h1.sub h2)
+  have heq : Set.EqOn (fun k : ℝ => k * k * adiabaticX k m m2)
+      (fun y : ℝ => max y μ * max y μ * adiabaticX (max y μ) m m2) (Set.uIcc μ Λ) := by
+    intro x hx
+    rw [Set.uIcc_of_le hΛ] at hx
+    simp only [max_eq_left hx.1]
+  have hd : ∀ x ∈ Set.uIcc μ Λ, HasDerivAt
+      (fun y : ℝ => m * (y * y) / 2 - (m2 + 2 * m ^ 3) / 4 * Real.log y)
+      (max x μ * max x μ * adiabaticX (max x μ) m m2) x := by
+    intro x hx
+    rw [Set.uIcc_of_le hΛ] at hx
+    have hx0 : x ≠ 0 := (hμ.trans_le hx.1).ne'
+    rw [max_eq_left hx.1]
+    have hk := hasDerivAt_id' (x := x)
+    have hk2 := hk.fun_mul hk
+    have h := ((hk2.const_mul m).div_const 2).sub
+      ((Real.hasDerivAt_log hx0).const_mul ((m2 + 2 * m ^ 3) / 4))
+    have hu : x * x⁻¹ = 1 := mul_inv_cancel₀ hx0
+    refine h.congr_deriv ?_
+    simp only [adiabaticX]
+    linear_combination ((2 * x * m ^ 3 * x⁻¹ ^ 2 - 4 * x * m + x * m2 * x⁻¹ ^ 2 +
+      2 * m ^ 3 * x⁻¹ + m2 * x⁻¹) / 4) * hu
+  rw [intervalIntegral.integral_congr heq, intervalIntegral.integral_eq_sub_of_hasDerivAt hd (hg.intervalIntegrable μ Λ)]
+  have hΛ0 : Λ ≠ 0 := (hμ.trans_le hΛ).ne'
+  simp only [FHTN55Work.scalarCounter]
+  rw [Real.log_div hΛ0 hμ.ne']
+  ring
+
+end Expansion
+
+end FHTN59Adiabatic
+
+#print axioms FHTN59Adiabatic.dot_coeff
+#print axioms FHTN59Adiabatic.cx_one
+#print axioms FHTN59Adiabatic.cy_one
+#print axioms FHTN59Adiabatic.cz_one
+#print axioms FHTN59Adiabatic.cx_two
+#print axioms FHTN59Adiabatic.cy_two
+#print axioms FHTN59Adiabatic.cz_two
+#print axioms FHTN59Adiabatic.cy_three
+#print axioms FHTN59Adiabatic.cz_three
+#print axioms FHTN59Adiabatic.cx_three
+#print axioms FHTN59Adiabatic.cx_four
+#print axioms FHTN59Adiabatic.cz_four
+#print axioms FHTN59Adiabatic.series_five
+#print axioms FHTN59Adiabatic.raw_series_x
+#print axioms FHTN59Adiabatic.raw_series_z
+#print axioms FHTN59Adiabatic.adiabatic_energy_identity
+#print axioms FHTN59Adiabatic.adiabatic_work_identity
+#print axioms FHTN59Adiabatic.state_energy_remainder
+#print axioms FHTN59Adiabatic.weighted_remainder
+#print axioms FHTN59Adiabatic.remainder_integrable
+#print axioms FHTN59Adiabatic.energy_counter_integral
+#print axioms FHTN59Adiabatic.scalar_counter_integral
 
 
 end
