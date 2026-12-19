@@ -71879,7 +71879,7 @@ theorem stateEnergy_hasDerivAt (k : ℝ) {M : ℝ → ℝ} {P : ℝ → Mat} {M1
   have hY := re_hasDerivAt ((entry_hasDerivAt hP 0 1).add (entry_hasDerivAt hP 1 0))
   have h := (hX.const_mul k).add (hM.fun_mul hY)
   refine h.congr_deriv ?_
-  unfold stateEnergy stateScalar
+  simp only [stateEnergy, stateScalar, Complex.sub_re, Complex.add_re]
   ring
 
 /-- Exact mode Ward identity for every solution of the von Neumann equation
