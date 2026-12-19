@@ -70105,6 +70105,7 @@ section Twisted
 
 variable {R : Type*} [Monoid R] [StarMul R]
 
+omit [StarMul R] in
 /-- Half-period shift: `U(t+L,0) = S U(t,0) S U(L,0)`. -/
 theorem half_shift (S : R) (U : ℝ → ℝ → R) (L : ℝ)
     (hcomp : ∀ t r s, U t r * U r s = U t s)
@@ -70169,6 +70170,7 @@ theorem commute_of_twisted (S P₀ : R) (U : ℝ → ℝ → R) (L : ℝ) (hS : 
     _ = S * S * P₀ * (S * U L 0) := by simp only [mul_assoc]
     _ = P₀ * (S * U L 0) := by rw [hS, one_mul]
 
+omit [StarMul R] in
 /-- Whatever commutes with `F` commutes with the full monodromy `F²`. -/
 theorem square_commute (F P : R) (h : F * P = P * F) : F * F * P = P * (F * F) :=
   calc F * F * P = F * (F * P) := mul_assoc F F P
@@ -70376,6 +70378,391 @@ end FHTN56HalfPeriod
 #print axioms FHTN56HalfPeriod.square_unit
 #print axioms FHTN56HalfPeriod.square_scalar_iff
 #print axioms FHTN56HalfPeriod.half_period_gap
+
+/- N57 (Paper V3.1, Abschnitt 7b): general phase quadrature.
+   For every linear evolution `∂ₜ U = A U` in a complete normed algebra whose generator depends
+   affinely on a parameter `k` (`A_l - A_k = (l - k) G`), the propagator is differentiable in `k`
+   with the Duhamel derivative `∂ₖ U(t,s) = ∫ U(t,r) G U(r,s) dr`. For any spectral projector of
+   the monodromy the eigenvalue derivative is the sandwich `μ' P = P (∂ₖ V) P`, which gives the
+   operator quadrature `μ' P = μ ∫ P U(0,r) G U(r,0) P dr`. For the Dirac block (rank one
+   projector) this is the scalar quadrature `μ' = μ ∫ tr(P(r) ∂ₖA) dr` with the transported
+   projector `P(r) = U(r,0) P U(0,r)`, and for `μ = e^{iΘ}` the phase quadrature
+   `Θ'(k) = -∫₀ᵀ tr(P(r) σ₃) dr = -∫₀ᵀ tr(P(r) ∂ₖH) dr`. -/
+namespace FHTN57Phase
+open Topology Asymptotics
+
+section Calculus
+
+/-- A quadratic remainder bound gives the derivative. -/
+theorem hasDerivAt_of_quadratic_bound {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E]
+    (f : ℝ → E) (D : E) (x C : ℝ)
+    (h : ∀ y, ‖f y - f x - (y - x) • D‖ ≤ C * ((y - x) * (y - x))) :
+    HasDerivAt f D x := by
+  rw [hasDerivAt_iff_isLittleO]
+  have hO : (fun y => f y - f x - (y - x) • D) =O[𝓝 x] fun y => ‖y - x‖ ^ 2 := by
+    refine IsBigO.of_bound C (Filter.Eventually.of_forall fun y => ?_)
+    show ‖f y - f x - (y - x) • D‖ ≤ C * ‖‖y - x‖ ^ 2‖
+    rw [Real.norm_of_nonneg (pow_nonneg (norm_nonneg (y - x)) 2), Real.norm_eq_abs, sq_abs, sq]
+    exact h y
+  exact hO.trans_isLittleO (isLittleO_pow_sub_sub x one_lt_two)
+
+/-- Phase form: if `μ = e^{iΘ}` with real `Θ` and `μ' = μ Q`, then `Θ' = -i Q`. -/
+theorem phase_from_eigenvalue (Θ : ℝ → ℝ) (μ : ℝ → ℂ) (Θ' : ℝ) (μ' Q : ℂ) (k : ℝ)
+    (hΘ : HasDerivAt Θ Θ' k) (hμ : HasDerivAt μ μ' k)
+    (he : ∀ l, μ l = Complex.exp ((Θ l : ℂ) * Complex.I)) (hq : μ' = μ k * Q) :
+    (Θ' : ℂ) = -Complex.I * Q := by
+  have h2 := (hΘ.ofReal_comp.mul_const Complex.I).cexp
+  have hfun : (fun l => Complex.exp ((Θ l : ℂ) * Complex.I)) = μ := funext fun l => (he l).symm
+  rw [hfun] at h2
+  have e := hμ.unique h2
+  rw [hq, he k] at e
+  have e2 : Q = (Θ' : ℂ) * Complex.I := mul_left_cancel₀ (Complex.exp_ne_zero _) e
+  linear_combination Complex.I * e2 + (Θ' : ℂ) * Complex.I_mul_I
+
+end Calculus
+
+section Eigen
+
+variable {𝔸 : Type*} [NormedRing 𝔸] [NormedAlgebra ℂ 𝔸]
+
+/-- Eigenvalue derivative for any spectral projector: if `V P = μ P`, `P V = μ P` and `P² = P`
+    along a differentiable family, then `μ' P = P V' P` (no self-adjointness, no simple
+    spectrum, any normed algebra). -/
+theorem eigen_derivative (V P : ℝ → 𝔸) (μ : ℝ → ℂ) (V' P' : 𝔸) (μ' : ℂ) (k : ℝ)
+    (hV : HasDerivAt V V' k) (hP : HasDerivAt P P' k) (hμ : HasDerivAt μ μ' k)
+    (hR : ∀ l, V l * P l = μ l • P l) (hL : ∀ l, P l * V l = μ l • P l)
+    (hI : ∀ l, P l * P l = P l) :
+    μ' • P k = P k * V' * P k := by
+  have h1 := hV.fun_mul hP
+  have h2 := hμ.fun_smul hP
+  have hfun : (fun l => V l * P l) = fun l => μ l • P l := funext hR
+  rw [hfun] at h1
+  have e := h1.unique h2
+  calc μ' • P k = P k * (μ k • P' + μ' • P k) - μ k • (P k * P') := by
+        rw [mul_add, mul_smul_comm, mul_smul_comm, hI]
+        abel
+    _ = P k * (V' * P k + V k * P') - μ k • (P k * P') := by rw [e]
+    _ = P k * V' * P k := by
+        rw [mul_add, ← mul_assoc (P k) (V k), hL, smul_mul_assoc, add_sub_cancel_right,
+          mul_assoc]
+
+end Eigen
+
+section General
+
+variable {𝔸 : Type*} [NormedRing 𝔸] [NormedAlgebra ℂ 𝔸]
+
+/-- Duhamel formula for two parameter values of any linear evolution with forward and
+    backward equations: `U_l(t,s) - U_k(t,s) = ∫ₛᵗ U_l(t,r) (A_l(r) - A_k(r)) U_k(r,s) dr`. -/
+theorem duhamel [CompleteSpace 𝔸] (U : ℝ → ℝ → ℝ → 𝔸) (A : ℝ → ℝ → 𝔸)
+    (hf : ∀ k t s, HasDerivAt (fun r => U k r s) (A k t * U k t s) t)
+    (hb : ∀ k t s, HasDerivAt (fun r => U k t r) (-(U k t s * A k s)) s)
+    (hI : ∀ k s, U k s s = 1) (hA : ∀ k, Continuous (A k)) (l k t s : ℝ) :
+    U l t s - U k t s = ∫ r in s..t, U l t r * (A l r - A k r) * U k r s := by
+  have hd : ∀ r ∈ Set.uIcc s t, HasDerivAt (fun x => -(U l t x * U k x s))
+      (U l t r * (A l r - A k r) * U k r s) r := by
+    intro r _
+    refine ((hb l t r).fun_mul (hf k r s)).fun_neg.congr_deriv ?_
+    noncomm_ring
+  have hc1 : Continuous (fun r => U l t r) :=
+    continuous_iff_continuousAt.2 fun r => (hb l t r).continuousAt
+  have hc2 : Continuous (fun r => U k r s) :=
+    continuous_iff_continuousAt.2 fun r => (hf k r s).continuousAt
+  have hint : Continuous (fun r => U l t r * (A l r - A k r) * U k r s) :=
+    (hc1.fun_mul ((hA l).fun_sub (hA k))).fun_mul hc2
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hd (hint.intervalIntegrable s t)]
+  simp only [hI, one_mul, mul_one]
+  abel
+
+/-- Momentum Lipschitz bound from Duhamel: `‖U_l(t,s) - U_k(t,s)‖ ≤ |l-k| ‖G‖ |t-s|`. -/
+theorem momentum_lipschitz [CompleteSpace 𝔸] (U : ℝ → ℝ → ℝ → 𝔸) (A : ℝ → ℝ → 𝔸) (G : 𝔸)
+    (hf : ∀ k t s, HasDerivAt (fun r => U k r s) (A k t * U k t s) t)
+    (hb : ∀ k t s, HasDerivAt (fun r => U k t r) (-(U k t s * A k s)) s)
+    (hI : ∀ k s, U k s s = 1) (hA : ∀ k, Continuous (A k))
+    (hn : ∀ k t s, ‖U k t s‖ ≤ 1)
+    (hdiff : ∀ l k r, A l r - A k r = ((l - k : ℝ) : ℂ) • G) (l k t s : ℝ) :
+    ‖U l t s - U k t s‖ ≤ |l - k| * ‖G‖ * |t - s| := by
+  rw [duhamel U A hf hb hI hA l k t s]
+  refine intervalIntegral.norm_integral_le_of_norm_le_const fun r _ => ?_
+  rw [hdiff]
+  have hG : ‖((l - k : ℝ) : ℂ) • G‖ = |l - k| * ‖G‖ := by
+    rw [norm_smul, Complex.norm_real, Real.norm_eq_abs]
+  calc ‖U l t r * (((l - k : ℝ) : ℂ) • G) * U k r s‖
+      ≤ ‖U l t r‖ * ‖((l - k : ℝ) : ℂ) • G‖ * ‖U k r s‖ := norm_mul₃_le
+    _ ≤ 1 * (|l - k| * ‖G‖) * 1 :=
+        mul_le_mul (mul_le_mul (hn l t r) hG.le (norm_nonneg _) zero_le_one) (hn k r s)
+          (norm_nonneg _) (by positivity)
+    _ = |l - k| * ‖G‖ * 1 := by rw [one_mul]
+    _ = |l - k| * ‖G‖ := mul_one _
+
+/-- Momentum derivative of the propagator (Duhamel): for an affine generator
+    `A_l - A_k = (l - k) G` the propagator is differentiable in the parameter with
+    `∂ₖ U(t,s) = ∫ₛᵗ U(t,r) G U(r,s) dr`. -/
+theorem momentum_derivative [CompleteSpace 𝔸] (U : ℝ → ℝ → ℝ → 𝔸) (A : ℝ → ℝ → 𝔸) (G : 𝔸)
+    (hf : ∀ k t s, HasDerivAt (fun r => U k r s) (A k t * U k t s) t)
+    (hb : ∀ k t s, HasDerivAt (fun r => U k t r) (-(U k t s * A k s)) s)
+    (hI : ∀ k s, U k s s = 1) (hA : ∀ k, Continuous (A k))
+    (hn : ∀ k t s, ‖U k t s‖ ≤ 1)
+    (hdiff : ∀ l k r, A l r - A k r = ((l - k : ℝ) : ℂ) • G) (k t s : ℝ) :
+    HasDerivAt (fun l => U l t s) (∫ r in s..t, U k t r * G * U k r s) k := by
+  refine hasDerivAt_of_quadratic_bound (fun l => U l t s) _ k
+    (‖G‖ * ‖G‖ * (|t - s| * |t - s|)) fun l => ?_
+  show ‖U l t s - U k t s - (l - k) • (∫ r in s..t, U k t r * G * U k r s)‖ ≤
+    ‖G‖ * ‖G‖ * (|t - s| * |t - s|) * ((l - k) * (l - k))
+  have hc1 : Continuous (fun r => U k t r) :=
+    continuous_iff_continuousAt.2 fun r => (hb k t r).continuousAt
+  have hc1' : Continuous (fun r => U l t r) :=
+    continuous_iff_continuousAt.2 fun r => (hb l t r).continuousAt
+  have hc2 : Continuous (fun r => U k r s) :=
+    continuous_iff_continuousAt.2 fun r => (hf k r s).continuousAt
+  have hi1 : IntervalIntegrable (fun r => U l t r * (A l r - A k r) * U k r s)
+      MeasureTheory.volume s t :=
+    ((hc1'.fun_mul ((hA l).fun_sub (hA k))).fun_mul hc2).intervalIntegrable s t
+  have hi2 : IntervalIntegrable (fun r => ((l - k : ℝ) : ℂ) • (U k t r * G * U k r s))
+      MeasureTheory.volume s t :=
+    (((hc1.fun_mul continuous_const).fun_mul hc2).fun_const_smul _).intervalIntegrable s t
+  have hpt : ∀ r, ((l - k : ℝ) : ℂ) • ((U l t r - U k t r) * G * U k r s) =
+      U l t r * (A l r - A k r) * U k r s - ((l - k : ℝ) : ℂ) • (U k t r * G * U k r s) := by
+    intro r
+    rw [hdiff]
+    simp only [mul_smul_comm, smul_mul_assoc, sub_mul, smul_sub]
+  have hS : (∫ r in s..t, ((l - k : ℝ) : ℂ) • (U k t r * G * U k r s)) =
+      ((l - k : ℝ) : ℂ) • ∫ r in s..t, U k t r * G * U k r s :=
+    intervalIntegral.integral_smul _ _
+  have hE : U l t s - U k t s - (l - k) • (∫ r in s..t, U k t r * G * U k r s) =
+      ∫ r in s..t, ((l - k : ℝ) : ℂ) • ((U l t r - U k t r) * G * U k r s) := by
+    have hcongr : (∫ r in s..t, ((l - k : ℝ) : ℂ) • ((U l t r - U k t r) * G * U k r s)) =
+        ∫ r in s..t, (U l t r * (A l r - A k r) * U k r s -
+          ((l - k : ℝ) : ℂ) • (U k t r * G * U k r s)) :=
+      intervalIntegral.integral_congr fun r _ => hpt r
+    rw [hcongr, intervalIntegral.integral_sub hi1 hi2, hS, ← duhamel U A hf hb hI hA l k t s]
+    exact congrArg (fun z => U l t s - U k t s - z) (Complex.coe_smul (l - k) _).symm
+  rw [hE]
+  have hbound : ∀ r ∈ Set.uIoc s t,
+      ‖((l - k : ℝ) : ℂ) • ((U l t r - U k t r) * G * U k r s)‖ ≤
+        |l - k| * (|l - k| * ‖G‖ * |t - s| * ‖G‖) := by
+    intro r hr
+    have hrt : |t - r| ≤ |t - s| := Set.abs_sub_right_of_mem_uIcc (Set.uIoc_subset_uIcc hr)
+    have hL := momentum_lipschitz U A G hf hb hI hA hn hdiff l k t r
+    have h3 : ‖(U l t r - U k t r) * G * U k r s‖ ≤ |l - k| * ‖G‖ * |t - s| * ‖G‖ := by
+      calc ‖(U l t r - U k t r) * G * U k r s‖
+          ≤ ‖U l t r - U k t r‖ * ‖G‖ * ‖U k r s‖ := norm_mul₃_le
+        _ ≤ |l - k| * ‖G‖ * |t - s| * ‖G‖ * 1 :=
+            mul_le_mul (mul_le_mul_of_nonneg_right
+              (hL.trans (mul_le_mul_of_nonneg_left hrt (by positivity))) (norm_nonneg G))
+              (hn k r s) (norm_nonneg _) (by positivity)
+        _ = |l - k| * ‖G‖ * |t - s| * ‖G‖ := mul_one _
+    rw [norm_smul, Complex.norm_real, Real.norm_eq_abs]
+    exact mul_le_mul_of_nonneg_left h3 (abs_nonneg _)
+  refine (intervalIntegral.norm_integral_le_of_norm_le_const hbound).trans (le_of_eq ?_)
+  have ha := abs_mul_abs_self (l - k)
+  linear_combination (‖G‖ * ‖G‖ * (|t - s| * |t - s|)) * ha
+
+/-- Left and right multiplication commute with the interval integral. -/
+theorem integral_mul_left_right [CompleteSpace 𝔸] (a b : 𝔸) (f : ℝ → 𝔸) (x y : ℝ)
+    (hf : IntervalIntegrable f MeasureTheory.volume x y) :
+    a * (∫ r in x..y, f r) * b = ∫ r in x..y, a * f r * b := by
+  have h := (((ContinuousLinearMap.mul ℂ 𝔸).flip b).comp
+    (ContinuousLinearMap.mul ℂ 𝔸 a)).intervalIntegral_comp_comm hf
+  simp only [ContinuousLinearMap.comp_apply, ContinuousLinearMap.flip_apply,
+    ContinuousLinearMap.mul_apply'] at h
+  exact h.symm
+
+/-- General operator phase quadrature: for every spectral projector `P` of the monodromy
+    `V(k) = U_k(T,0)` with eigenvalue `μ(k)`, `μ' P = μ ∫₀ᵀ P U(0,r) G U(r,0) P dr`. -/
+theorem operator_quadrature [CompleteSpace 𝔸] (U : ℝ → ℝ → ℝ → 𝔸) (A : ℝ → ℝ → 𝔸) (G : 𝔸)
+    (hf : ∀ k t s, HasDerivAt (fun r => U k r s) (A k t * U k t s) t)
+    (hb : ∀ k t s, HasDerivAt (fun r => U k t r) (-(U k t s * A k s)) s)
+    (hI : ∀ k s, U k s s = 1) (hA : ∀ k, Continuous (A k))
+    (hn : ∀ k t s, ‖U k t s‖ ≤ 1)
+    (hdiff : ∀ l k r, A l r - A k r = ((l - k : ℝ) : ℂ) • G)
+    (hc : ∀ k t r s, U k t r * U k r s = U k t s)
+    (P : ℝ → 𝔸) (μ : ℝ → ℂ) (P' : 𝔸) (μ' : ℂ) (T k : ℝ)
+    (hP : HasDerivAt P P' k) (hμ : HasDerivAt μ μ' k)
+    (hR : ∀ l, U l T 0 * P l = μ l • P l) (hL : ∀ l, P l * U l T 0 = μ l • P l)
+    (hII : ∀ l, P l * P l = P l) :
+    μ' • P k = μ k • ∫ r in (0 : ℝ)..T, P k * (U k 0 r * G * U k r 0) * P k := by
+  have hD := momentum_derivative U A G hf hb hI hA hn hdiff k T 0
+  have hE := eigen_derivative (fun l => U l T 0) P μ _ P' μ' k hD hP hμ hR hL hII
+  have hc1 : Continuous (fun r => U k T r) :=
+    continuous_iff_continuousAt.2 fun r => (hb k T r).continuousAt
+  have hc2 : Continuous (fun r => U k r 0) :=
+    continuous_iff_continuousAt.2 fun r => (hf k r 0).continuousAt
+  have hM : P k * (∫ r in (0 : ℝ)..T, U k T r * G * U k r 0) * P k =
+      ∫ r in (0 : ℝ)..T, P k * (U k T r * G * U k r 0) * P k :=
+    integral_mul_left_right (P k) (P k) (fun r => U k T r * G * U k r 0) 0 T
+      (((hc1.fun_mul continuous_const).fun_mul hc2).intervalIntegrable 0 T)
+  have hS : (∫ r in (0 : ℝ)..T, μ k • (P k * (U k 0 r * G * U k r 0) * P k)) =
+      μ k • ∫ r in (0 : ℝ)..T, P k * (U k 0 r * G * U k r 0) * P k :=
+    intervalIntegral.integral_smul _ _
+  have hpt : ∀ r, P k * (U k T r * G * U k r 0) * P k =
+      μ k • (P k * (U k 0 r * G * U k r 0) * P k) := by
+    intro r
+    calc P k * (U k T r * G * U k r 0) * P k
+        = (P k * U k T 0) * (U k 0 r * G * U k r 0 * P k) := by
+          rw [← hc k T 0 r]
+          simp only [mul_assoc]
+      _ = (μ k • P k) * (U k 0 r * G * U k r 0 * P k) := by rw [hL]
+      _ = μ k • (P k * (U k 0 r * G * U k r 0) * P k) := by
+          rw [smul_mul_assoc]
+          simp only [mul_assoc]
+  rw [hE, hM, ← hS]
+  exact intervalIntegral.integral_congr fun r _ => hpt r
+
+end General
+
+section Dirac
+
+open scoped Matrix.Norms.L2Operator
+
+/-- The actual Dirac block flow satisfies the backward equation
+    `∂ₛ U(t,s) = -U(t,s) A(s)`. -/
+theorem flow_backward {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T) (k t s : ℝ) :
+    HasDerivAt (fun r => F.U k t r) (-(F.U k t s * FHTDiracFlow.generator k (M s))) s := by
+  have h := (F.ode k s t).star
+  have hfun : (fun u => star (F.U k u t)) = fun r => F.U k t r :=
+    funext fun u => F.adjoint k u t
+  rw [hfun] at h
+  refine h.congr_deriv ?_
+  rw [star_mul, F.adjoint, FHTDiracFlow.generator_skew, mul_neg]
+
+/-- The Dirac generator is affine in the momentum: `A_l - A_k = (l - k) A_{1,0}`. -/
+theorem flow_difference (M : ℝ → ℝ) (l k r : ℝ) :
+    FHTDiracFlow.generator l (M r) - FHTDiracFlow.generator k (M r) =
+      ((l - k : ℝ) : ℂ) • FHTDiracFlow.generator 1 0 := by
+  rw [FHTDiracFlow.generator_difference]
+  ext i j
+  simp only [Matrix.smul_apply, Complex.real_smul, smul_eq_mul]
+
+set_option linter.unusedSimpArgs false in
+/-- The momentum derivative of the Dirac generator is `-i σ₃ = -i ∂ₖH`. -/
+theorem generator_momentum :
+    FHTDiracFlow.generator 1 0 = (-Complex.I) • FHTN56HalfPeriod.sigma3 := by
+  apply Matrix.ext
+  intro i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [FHTDiracFlow.generator, FHTProjector.mono, FHTN56HalfPeriod.sigma3]
+
+/-- Momentum derivative of the physical Dirac flow:
+    `∂ₖ U(t,s) = ∫ₛᵗ U(t,r) (-iσ₃) U(r,s) dr`. -/
+theorem flow_momentum_derivative {M : ℝ → ℝ} {T : ℝ} (hM : Continuous M)
+    (F : FHTKClosure.FlowCertificate M T) (k t s : ℝ) :
+    HasDerivAt (fun l => F.U l t s)
+      (∫ r in s..t, F.U k t r * FHTDiracFlow.generator 1 0 * F.U k r s) k :=
+  momentum_derivative F.U (fun k r => FHTDiracFlow.generator k (M r))
+    (FHTDiracFlow.generator 1 0) F.ode (flow_backward F) F.initial
+    (fun k => FHTDiracFlow.generator_continuous k M hM)
+    (fun k t s => (FHTDiracFlow.unitary_norm_one _ (F.unitary k t s)).le)
+    (flow_difference M) k t s
+
+/-- Operator phase quadrature for the physical Dirac flow. -/
+theorem flow_operator_quadrature {M : ℝ → ℝ} {T : ℝ} (hM : Continuous M)
+    (F : FHTKClosure.FlowCertificate M T)
+    (P : ℝ → FHTDiracFlow.Mat) (μ : ℝ → ℂ) (P' : FHTDiracFlow.Mat) (μ' : ℂ) (k : ℝ)
+    (hP : HasDerivAt P P' k) (hμ : HasDerivAt μ μ' k)
+    (hR : ∀ l, F.U l T 0 * P l = μ l • P l) (hL : ∀ l, P l * F.U l T 0 = μ l • P l)
+    (hII : ∀ l, P l * P l = P l) :
+    μ' • P k = μ k • ∫ r in (0 : ℝ)..T,
+      P k * (F.U k 0 r * FHTDiracFlow.generator 1 0 * F.U k r 0) * P k :=
+  operator_quadrature F.U (fun k r => FHTDiracFlow.generator k (M r))
+    (FHTDiracFlow.generator 1 0) F.ode (flow_backward F) F.initial
+    (fun k => FHTDiracFlow.generator_continuous k M hM)
+    (fun k t s => (FHTDiracFlow.unitary_norm_one _ (F.unitary k t s)).le)
+    (flow_difference M) F.compose P μ P' μ' T k hP hμ hR hL hII
+
+/-- Cyclic transport of the trace: `tr(P U(0,r) X U(r,0)) = tr(U(r,0) P U(0,r) X)`. -/
+theorem transported_trace (P W X Z : FHTDiracFlow.Mat) :
+    FHTN53Cesaro.tr2 (P * (W * X * Z)) = FHTN53Cesaro.tr2 (Z * P * W * X) := by
+  have h1 : ∀ Y : FHTDiracFlow.Mat, FHTN53Cesaro.tr2 Y = Matrix.trace Y :=
+    fun Y => (Matrix.trace_fin_two Y).symm
+  have e1 : P * (W * X * Z) = (P * W * X) * Z := by simp only [mul_assoc]
+  have e2 : Z * (P * W * X) = Z * P * W * X := by simp only [mul_assoc]
+  rw [h1, h1, e1, Matrix.trace_mul_comm, e2]
+
+/-- Scalar phase quadrature for a rank-one spectral projector of the Dirac monodromy:
+    `μ' = μ ∫₀ᵀ tr(P(r) ∂ₖA) dr` with the transported projector `P(r) = U(r,0) P U(0,r)`. -/
+theorem flow_trace_quadrature {M : ℝ → ℝ} {T : ℝ} (hM : Continuous M)
+    (F : FHTKClosure.FlowCertificate M T)
+    (P : ℝ → FHTDiracFlow.Mat) (μ : ℝ → ℂ) (P' : FHTDiracFlow.Mat) (μ' : ℂ) (k : ℝ)
+    (hP : HasDerivAt P P' k) (hμ : HasDerivAt μ μ' k)
+    (hR : ∀ l, F.U l T 0 * P l = μ l • P l) (hL : ∀ l, P l * F.U l T 0 = μ l • P l)
+    (hII : ∀ l, P l * P l = P l) (ht : P k 0 0 + P k 1 1 = 1) :
+    μ' = μ k * ∫ r in (0 : ℝ)..T,
+      FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTDiracFlow.generator 1 0) := by
+  have h := flow_operator_quadrature hM F P μ P' μ' k hP hμ hR hL hII
+  have hI : (∫ r in (0 : ℝ)..T,
+      P k * (F.U k 0 r * FHTDiracFlow.generator 1 0 * F.U k r 0) * P k) =
+      ∫ r in (0 : ℝ)..T,
+        FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTDiracFlow.generator 1 0) • P k := by
+    refine intervalIntegral.integral_congr fun r _ => ?_
+    show P k * (F.U k 0 r * FHTDiracFlow.generator 1 0 * F.U k r 0) * P k =
+      FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTDiracFlow.generator 1 0) • P k
+    rw [FHTN53Cesaro.projection_sandwich (P k) _ (hII k) ht, transported_trace]
+  have hC : (∫ r in (0 : ℝ)..T,
+      FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTDiracFlow.generator 1 0) • P k) =
+      (∫ r in (0 : ℝ)..T,
+        FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTDiracFlow.generator 1 0)) • P k :=
+    intervalIntegral.integral_smul_const _ _
+  rw [hI, hC, smul_smul] at h
+  have h2 := congrArg (fun X : FHTDiracFlow.Mat => X 0 0 + X 1 1) h
+  simp only [Matrix.smul_apply, smul_eq_mul, ← mul_add, ht, mul_one] at h2
+  exact h2
+
+/-- Phase quadrature (Paper V3.1, 7b): if the Floquet eigenvalue is `μ = e^{iΘ}` then
+    `Θ'(k) = -∫₀ᵀ tr(P(r) σ₃) dr = -∫₀ᵀ tr(P(r) ∂ₖH) dr`, `P(r) = U(r,0) P U(0,r)`. -/
+theorem flow_phase_quadrature {M : ℝ → ℝ} {T : ℝ} (hM : Continuous M)
+    (F : FHTKClosure.FlowCertificate M T)
+    (P : ℝ → FHTDiracFlow.Mat) (μ : ℝ → ℂ) (Θ : ℝ → ℝ) (P' : FHTDiracFlow.Mat) (μ' : ℂ)
+    (Θ' k : ℝ) (hP : HasDerivAt P P' k) (hμ : HasDerivAt μ μ' k) (hΘ : HasDerivAt Θ Θ' k)
+    (he : ∀ l, μ l = Complex.exp ((Θ l : ℂ) * Complex.I))
+    (hR : ∀ l, F.U l T 0 * P l = μ l • P l) (hL : ∀ l, P l * F.U l T 0 = μ l • P l)
+    (hII : ∀ l, P l * P l = P l) (ht : P k 0 0 + P k 1 1 = 1) :
+    (Θ' : ℂ) = -∫ r in (0 : ℝ)..T,
+      FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTN56HalfPeriod.sigma3) := by
+  have hq := flow_trace_quadrature hM F P μ P' μ' k hP hμ hR hL hII ht
+  have h := phase_from_eigenvalue Θ μ Θ' μ' _ k hΘ hμ he hq
+  have hlin : ∀ r, FHTN53Cesaro.tr2
+      (F.U k r 0 * P k * F.U k 0 r * FHTDiracFlow.generator 1 0) =
+      -Complex.I * FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTN56HalfPeriod.sigma3) := by
+    intro r
+    rw [generator_momentum, mul_smul_comm]
+    simp only [FHTN53Cesaro.tr2, Matrix.smul_apply, smul_eq_mul]
+    ring
+  have hint : (∫ r in (0 : ℝ)..T,
+      FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTDiracFlow.generator 1 0)) =
+      -Complex.I * ∫ r in (0 : ℝ)..T,
+        FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTN56HalfPeriod.sigma3) := by
+    have hc : (∫ r in (0 : ℝ)..T,
+        FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTDiracFlow.generator 1 0)) =
+        ∫ r in (0 : ℝ)..T, -Complex.I *
+          FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTN56HalfPeriod.sigma3) :=
+      intervalIntegral.integral_congr fun r _ => hlin r
+    rw [hc]
+    exact intervalIntegral.integral_const_mul _ _
+  rw [h, hint]
+  linear_combination (∫ r in (0 : ℝ)..T,
+    FHTN53Cesaro.tr2 (F.U k r 0 * P k * F.U k 0 r * FHTN56HalfPeriod.sigma3)) * Complex.I_mul_I
+
+end Dirac
+
+end FHTN57Phase
+
+#print axioms FHTN57Phase.hasDerivAt_of_quadratic_bound
+#print axioms FHTN57Phase.phase_from_eigenvalue
+#print axioms FHTN57Phase.eigen_derivative
+#print axioms FHTN57Phase.duhamel
+#print axioms FHTN57Phase.momentum_lipschitz
+#print axioms FHTN57Phase.momentum_derivative
+#print axioms FHTN57Phase.integral_mul_left_right
+#print axioms FHTN57Phase.operator_quadrature
+#print axioms FHTN57Phase.flow_backward
+#print axioms FHTN57Phase.flow_difference
+#print axioms FHTN57Phase.generator_momentum
+#print axioms FHTN57Phase.flow_momentum_derivative
+#print axioms FHTN57Phase.flow_operator_quadrature
+#print axioms FHTN57Phase.transported_trace
+#print axioms FHTN57Phase.flow_trace_quadrature
+#print axioms FHTN57Phase.flow_phase_quadrature
 
 
 end
