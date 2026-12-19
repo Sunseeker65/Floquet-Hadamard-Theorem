@@ -72124,6 +72124,770 @@ end FHTN61RenormWard
 #print axioms FHTN61RenormWard.renormalized_ward_integral
 #print axioms FHTN61RenormWard.renormalized_ward
 
+/- N62. Baire obstruction: open Floquet resonance gaps force exceptional torus lengths.
+   Part 1 (mode obstruction, Proposition 3 for all invariant states): in a basis adapted to
+   the reference polarization `diag(1,0)`, every `2 × 2` state commuting with the monodromy
+   `U` satisfies `|U₁₀| ≤ (2|U₁₀| + |U₀₀ - U₁₁|) · c ‖ρ - Q‖`. At a perpendicular point
+   (`U₀₀ = U₁₁`, `U₁₀ ≠ 0`) no invariant state, pure or mixed, is closer than `1/(2c)`.
+   Part 2 (Baire): for mode frequencies with bounded gaps and a sequence of obstructed
+   momentum windows `κ_j → ∞`, the torus lengths at which some mode beyond every index hits
+   a window contain a dense Gδ set (Baire category theorem on ℝ). At each such length no
+   periodic state has even first-order Hadamard decay. Part 3: the shifted cubic lattice
+   `2π|m + θ|` has bounded gaps, so the statement applies to every spin shift. Together
+   with the almost-every-length theorem `global_all_orders` the exceptional set is null
+   but comeager as soon as infinitely many resonance windows are obstructed. -/
+namespace FHTN62BaireObstruction
+open Set Filter
+open scoped Matrix.Norms.L2Operator
+
+abbrev Mat := FHTMResonance.Mat
+
+section ModeObstruction
+
+/-- The reference polarization `diag(1,0)` in an adapted basis. -/
+def refE : Mat := !![1, 0; 0, 0]
+
+theorem refE_sub_00 (ρ : Mat) : (ρ - refE) 0 0 = ρ 0 0 - 1 := by
+  simp [refE]
+
+theorem refE_sub_11 (ρ : Mat) : (ρ - refE) 1 1 = ρ 1 1 := by
+  simp [refE]
+
+theorem refE_sub_10 (ρ : Mat) : (ρ - refE) 1 0 = ρ 1 0 := by
+  simp [refE]
+
+theorem entry_bound_00 (A : Mat) : ‖A 0 0‖ ≤ FHTN60RenormStress.entryConst * ‖A‖ := by
+  have h := FHTN60RenormStress.entry_le 0 0 A
+  have hc : ‖FHTDiracFlow.entryCLM 0 0‖ ≤ FHTN60RenormStress.entryConst := by
+    unfold FHTN60RenormStress.entryConst
+    linarith [norm_nonneg (FHTDiracFlow.entryCLM 1 1), norm_nonneg (FHTDiracFlow.entryCLM 0 1),
+      norm_nonneg (FHTDiracFlow.entryCLM 1 0)]
+  exact h.trans (mul_le_mul_of_nonneg_right hc (norm_nonneg A))
+
+theorem entry_bound_11 (A : Mat) : ‖A 1 1‖ ≤ FHTN60RenormStress.entryConst * ‖A‖ := by
+  have h := FHTN60RenormStress.entry_le 1 1 A
+  have hc : ‖FHTDiracFlow.entryCLM 1 1‖ ≤ FHTN60RenormStress.entryConst := by
+    unfold FHTN60RenormStress.entryConst
+    linarith [norm_nonneg (FHTDiracFlow.entryCLM 0 0), norm_nonneg (FHTDiracFlow.entryCLM 0 1),
+      norm_nonneg (FHTDiracFlow.entryCLM 1 0)]
+  exact h.trans (mul_le_mul_of_nonneg_right hc (norm_nonneg A))
+
+theorem entry_bound_10 (A : Mat) : ‖A 1 0‖ ≤ FHTN60RenormStress.entryConst * ‖A‖ := by
+  have h := FHTN60RenormStress.entry_le 1 0 A
+  have hc : ‖FHTDiracFlow.entryCLM 1 0‖ ≤ FHTN60RenormStress.entryConst := by
+    unfold FHTN60RenormStress.entryConst
+    linarith [norm_nonneg (FHTDiracFlow.entryCLM 0 0), norm_nonneg (FHTDiracFlow.entryCLM 1 1),
+      norm_nonneg (FHTDiracFlow.entryCLM 0 1)]
+  exact h.trans (mul_le_mul_of_nonneg_right hc (norm_nonneg A))
+
+/-- The `(1,0)` entry of the commutation relation `Uρ = ρU`. -/
+theorem commute_entry (U ρ : Mat) (h : U * ρ = ρ * U) :
+    U 1 0 * ρ 0 0 + U 1 1 * ρ 1 0 = ρ 1 0 * U 0 0 + ρ 1 1 * U 1 0 := by
+  have h' : (U * ρ) 1 0 = (ρ * U) 1 0 := by rw [h]
+  simp only [Matrix.mul_apply, Fin.sum_univ_two] at h'
+  exact h'
+
+/-- Resonance identity: the off-diagonal monodromy entry is controlled by the deviation
+    of an invariant state from `diag(1,0)` and by the diagonal splitting of `U`. -/
+theorem resonance_identity (U ρ : Mat) (h : U * ρ = ρ * U) :
+    U 1 0 = U 1 0 * (1 - ρ 0 0) + U 1 0 * ρ 1 1 + ρ 1 0 * (U 0 0 - U 1 1) := by
+  linear_combination commute_entry U ρ h
+
+/-- Proposition 3 for every invariant state, pure or mixed. No unitarity is used. -/
+theorem invariant_state_obstruction (U ρ : Mat) (h : U * ρ = ρ * U) :
+    ‖U 1 0‖ ≤ (2 * ‖U 1 0‖ + ‖U 0 0 - U 1 1‖) *
+      (FHTN60RenormStress.entryConst * ‖ρ - refE‖) := by
+  have h00 : ‖1 - ρ 0 0‖ ≤ FHTN60RenormStress.entryConst * ‖ρ - refE‖ := by
+    have hb := entry_bound_00 (ρ - refE)
+    rw [refE_sub_00, norm_sub_rev (ρ 0 0) 1] at hb
+    exact hb
+  have h11 : ‖ρ 1 1‖ ≤ FHTN60RenormStress.entryConst * ‖ρ - refE‖ := by
+    have hb := entry_bound_11 (ρ - refE)
+    rw [refE_sub_11] at hb
+    exact hb
+  have h10 : ‖ρ 1 0‖ ≤ FHTN60RenormStress.entryConst * ‖ρ - refE‖ := by
+    have hb := entry_bound_10 (ρ - refE)
+    rw [refE_sub_10] at hb
+    exact hb
+  calc ‖U 1 0‖ = ‖U 1 0 * (1 - ρ 0 0) + U 1 0 * ρ 1 1 + ρ 1 0 * (U 0 0 - U 1 1)‖ :=
+        congrArg (fun z : ℂ => ‖z‖) (resonance_identity U ρ h)
+    _ ≤ ‖U 1 0 * (1 - ρ 0 0) + U 1 0 * ρ 1 1‖ + ‖ρ 1 0 * (U 0 0 - U 1 1)‖ :=
+        norm_add_le _ _
+    _ ≤ ‖U 1 0 * (1 - ρ 0 0)‖ + ‖U 1 0 * ρ 1 1‖ + ‖ρ 1 0 * (U 0 0 - U 1 1)‖ :=
+        add_le_add (norm_add_le _ _) le_rfl
+    _ = ‖U 1 0‖ * ‖1 - ρ 0 0‖ + ‖U 1 0‖ * ‖ρ 1 1‖ + ‖ρ 1 0‖ * ‖U 0 0 - U 1 1‖ := by
+        rw [norm_mul, norm_mul, norm_mul]
+    _ ≤ ‖U 1 0‖ * (FHTN60RenormStress.entryConst * ‖ρ - refE‖) +
+          ‖U 1 0‖ * (FHTN60RenormStress.entryConst * ‖ρ - refE‖) +
+          (FHTN60RenormStress.entryConst * ‖ρ - refE‖) * ‖U 0 0 - U 1 1‖ :=
+        add_le_add (add_le_add (mul_le_mul_of_nonneg_left h00 (norm_nonneg _))
+          (mul_le_mul_of_nonneg_left h11 (norm_nonneg _)))
+          (mul_le_mul_of_nonneg_right h10 (norm_nonneg _))
+    _ = (2 * ‖U 1 0‖ + ‖U 0 0 - U 1 1‖) *
+          (FHTN60RenormStress.entryConst * ‖ρ - refE‖) := by ring
+
+/-- At a perpendicular point of the monodromy axis every invariant state stays at a
+    fixed distance from the reference polarization. -/
+theorem perpendicular_obstruction (U ρ : Mat) (h : U * ρ = ρ * U)
+    (hdiag : U 0 0 = U 1 1) (hoff : U 1 0 ≠ 0) :
+    1 ≤ 2 * (FHTN60RenormStress.entryConst * ‖ρ - refE‖) := by
+  have hpos : 0 < ‖U 1 0‖ := norm_pos_iff.2 hoff
+  have hm := invariant_state_obstruction U ρ h
+  have h2 : ‖U 1 0‖ * 1 ≤
+      ‖U 1 0‖ * (2 * (FHTN60RenormStress.entryConst * ‖ρ - refE‖)) := by
+    calc ‖U 1 0‖ * 1 = ‖U 1 0‖ := mul_one _
+      _ ≤ (2 * ‖U 1 0‖ + ‖U 0 0 - U 1 1‖) *
+            (FHTN60RenormStress.entryConst * ‖ρ - refE‖) := hm
+      _ = ‖U 1 0‖ * (2 * (FHTN60RenormStress.entryConst * ‖ρ - refE‖)) := by
+          rw [hdiag, sub_self, norm_zero]
+          ring
+  exact le_of_mul_le_mul_left h2 hpos
+
+/-- Obstruction at momentum `k`: no state invariant under `U k` is closer than `c`
+    to the reference polarization `Q k`. -/
+def Obstructed (U Q : ℝ → Mat) (c k : ℝ) : Prop :=
+  ∀ ρ : Mat, U k * ρ = ρ * U k → c ≤ ‖ρ - Q k‖
+
+theorem perpendicular_obstructed (U Q : ℝ → Mat) (k : ℝ) (hQ : Q k = refE)
+    (hdiag : U k 0 0 = U k 1 1) (hoff : U k 1 0 ≠ 0) :
+    Obstructed U Q (2 * FHTN60RenormStress.entryConst)⁻¹ k := by
+  intro ρ h
+  have h1 := perpendicular_obstruction (U k) ρ h hdiag hoff
+  have hE := FHTN60RenormStress.entryConst_nonneg
+  have hEpos : 0 < FHTN60RenormStress.entryConst := by
+    rcases lt_or_eq_of_le hE with hlt | heq
+    · exact hlt
+    · rw [← heq, zero_mul, mul_zero] at h1
+      linarith
+  rw [hQ, ← one_div, div_le_iff₀ (mul_pos two_pos hEpos)]
+  linarith
+
+end ModeObstruction
+
+section Baire
+
+variable {Λ : Type*}
+
+/-- Mode frequencies whose gaps are bounded above a threshold. -/
+def BoundedGaps (ω : Λ → ℝ) : Prop :=
+  ∃ g X : ℝ, ∀ x : ℝ, X ≤ x → ∃ m : Λ, x ≤ ω m ∧ ω m ≤ x + g
+
+/-- Lengths at which some mode hits a window `(κ_j - ε_j, κ_j + ε_j)` with `j ≥ J`. -/
+def hitSet (ω : Λ → ℝ) (κ ε : ℕ → ℝ) (J : ℕ) : Set ℝ :=
+  {l | 0 < l ∧ ∃ j : ℕ, J ≤ j ∧ ∃ m : Λ,
+    κ j * l - ε j * l < ω m ∧ ω m < κ j * l + ε j * l}
+
+theorem hitSet_open (ω : Λ → ℝ) (κ ε : ℕ → ℝ) (J : ℕ) : IsOpen (hitSet ω κ ε J) := by
+  rw [isOpen_iff_forall_mem_open]
+  rintro l ⟨hl, j, hj, m, hm1, hm2⟩
+  refine ⟨{x : ℝ | 0 < x} ∩ ({x : ℝ | κ j * x - ε j * x < ω m} ∩
+    {x : ℝ | ω m < κ j * x + ε j * x}), ?_, ?_, ⟨hl, hm1, hm2⟩⟩
+  · rintro x ⟨hx, hx1, hx2⟩
+    exact ⟨hx, j, hj, m, hx1, hx2⟩
+  · have o1 : IsOpen {x : ℝ | 0 < x} := isOpen_lt (by fun_prop) (by fun_prop)
+    have o2 : IsOpen {x : ℝ | κ j * x - ε j * x < ω m} :=
+      isOpen_lt (by fun_prop) (by fun_prop)
+    have o3 : IsOpen {x : ℝ | ω m < κ j * x + ε j * x} :=
+      isOpen_lt (by fun_prop) (by fun_prop)
+    exact o1.inter (o2.inter o3)
+
+/-- Near every positive length there is a length at which a far mode hits a window. -/
+theorem hitSet_approx (ω : Λ → ℝ) (κ ε : ℕ → ℝ) (J : ℕ) (hg : BoundedGaps ω)
+    (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j) (l0 : ℝ) (hl0 : 0 < l0)
+    (η : ℝ) (hη : 0 < η) :
+    ∃ l ∈ hitSet ω κ ε J, |l - l0| < η := by
+  obtain ⟨g, X, hgX⟩ := hg
+  obtain ⟨j, hjK, hjJ⟩ :=
+    ((hκ.eventually_gt_atTop (max (max (X / l0) (g / η)) 0)).and
+      (eventually_ge_atTop J)).exists
+  have hk0 : 0 < κ j := lt_of_le_of_lt (le_max_right _ _) hjK
+  have hkX : X / l0 < κ j := lt_of_le_of_lt ((le_max_left _ _).trans (le_max_left _ _)) hjK
+  have hkg : g / η < κ j := lt_of_le_of_lt ((le_max_right _ _).trans (le_max_left _ _)) hjK
+  have hX : X ≤ κ j * l0 := ((div_lt_iff₀ hl0).1 hkX).le
+  have hgη : g < κ j * η := (div_lt_iff₀ hη).1 hkg
+  obtain ⟨m, hm1, hm2⟩ := hgX (κ j * l0) hX
+  have hωpos : 0 < ω m := lt_of_lt_of_le (mul_pos hk0 hl0) hm1
+  have hmul : κ j * (ω m / κ j) = ω m := mul_div_cancel₀ (ω m) hk0.ne'
+  have hsmall : 0 < ε j * (ω m / κ j) := mul_pos (hε j) (div_pos hωpos hk0)
+  have h1 : l0 ≤ ω m / κ j := (le_div_iff₀ hk0).2 (by linarith)
+  have h2 : ω m / κ j < l0 + η := (div_lt_iff₀ hk0).2 (by linarith)
+  refine ⟨ω m / κ j, ⟨div_pos hωpos hk0, j, hjJ, m, ?_, ?_⟩, ?_⟩
+  · rw [hmul]
+    linarith
+  · rw [hmul]
+    linarith
+  · rw [abs_sub_lt_iff]
+    constructor <;> linarith
+
+/-- Baire: the lengths hitting windows of arbitrarily large index form a dense Gδ set
+    (together with the irrelevant negative half-line). -/
+theorem badSet_dense (ω : Λ → ℝ) (κ ε : ℕ → ℝ) (hg : BoundedGaps ω)
+    (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j) :
+    Dense (⋂ J : ℕ, (Iio (0 : ℝ) ∪ hitSet ω κ ε J)) := by
+  refine dense_iInter_of_isOpen_nat (fun J => isOpen_Iio.union (hitSet_open ω κ ε J)) ?_
+  intro J
+  rw [Metric.dense_iff]
+  intro x r hr
+  by_cases hx : x < 0
+  · exact ⟨x, Metric.mem_ball_self hr, Or.inl hx⟩
+  · have hx' : 0 ≤ x := not_lt.mp hx
+    obtain ⟨l, hl, hd⟩ :=
+      hitSet_approx ω κ ε J hg hκ hε (x + r / 2) (by linarith) (r / 2) (by linarith)
+    refine ⟨l, ?_, Or.inr hl⟩
+    rw [Metric.mem_ball, Real.dist_eq]
+    rw [abs_sub_lt_iff] at hd ⊢
+    constructor <;> linarith [hd.1, hd.2]
+
+/-- Exceptional lengths lie in every open interval. -/
+theorem bad_lengths_everywhere (ω : Λ → ℝ) (κ ε : ℕ → ℝ) (hg : BoundedGaps ω)
+    (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j) (a b : ℝ) (hab : a < b) :
+    ∃ l, a < l ∧ l < b ∧ l ∈ ⋂ J : ℕ, (Iio (0 : ℝ) ∪ hitSet ω κ ε J) := by
+  obtain ⟨l, hlU, hlB⟩ := (badSet_dense ω κ ε hg hκ hε).inter_open_nonempty (Ioo a b)
+    isOpen_Ioo (nonempty_Ioo.2 hab)
+  exact ⟨l, hlU.1, hlU.2, hlB⟩
+
+/-- A hit of the frequency `a` at length `l` puts the lattice momentum `a/l` in the window. -/
+theorem window_of_hit {a κ ε l : ℝ} (hl : 0 < l) (h1 : κ * l - ε * l < a)
+    (h2 : a < κ * l + ε * l) :
+    κ - ε < FHTMTorus.momentum a l ∧ FHTMTorus.momentum a l < κ + ε := by
+  unfold FHTMTorus.momentum
+  rw [← div_eq_mul_inv]
+  constructor
+  · rw [lt_div_iff₀ hl]
+    linarith
+  · rw [div_lt_iff₀ hl]
+    linarith
+
+/-- A periodic homogeneous state on the lattice with frequencies `ω` at side length `l`
+    with first-order Hadamard decay. This is weaker than the all-order Hadamard property. -/
+def PeriodicFirstOrder (U Q : ℝ → Mat) (ω : Λ → ℝ) (l : ℝ) (ρ : Λ → Mat) : Prop :=
+  (∀ m, U (FHTMTorus.momentum (ω m) l) * ρ m = ρ m * U (FHTMTorus.momentum (ω m) l)) ∧
+    ∃ K C : ℝ, ∀ m, K < FHTMTorus.momentum (ω m) l →
+      ‖ρ m - Q (FHTMTorus.momentum (ω m) l)‖ ≤ C * (FHTMTorus.momentum (ω m) l)⁻¹
+
+/-- At every length of the Baire set no periodic state has first-order Hadamard decay. -/
+theorem no_periodic_hadamard (U Q : ℝ → Mat) (ω : Λ → ℝ) (κ ε : ℕ → ℝ) (c : ℝ)
+    (hc : 0 < c) (hκ : Tendsto κ atTop atTop) (hε1 : ∀ j, ε j ≤ 1)
+    (hobs : ∀ j k, κ j - ε j < k → k < κ j + ε j → Obstructed U Q c k)
+    (l : ℝ) (hl : 0 < l) (hB : l ∈ ⋂ J : ℕ, (Iio (0 : ℝ) ∪ hitSet ω κ ε J))
+    (ρ : Λ → Mat) : ¬ PeriodicFirstOrder U Q ω l ρ := by
+  rintro ⟨hinv, K, C, hdec⟩
+  obtain ⟨J, hJ⟩ :=
+    eventually_atTop.1 (hκ.eventually_gt_atTop (max (max K (C / c)) 0 + 1))
+  have hmem := mem_iInter.1 hB J
+  rcases hmem with hneg | ⟨_, j, hjJ, m, hm1, hm2⟩
+  · exact absurd (mem_Iio.1 hneg) (not_lt.2 hl.le)
+  · obtain ⟨hw1, hw2⟩ := window_of_hit hl hm1 hm2
+    have hκj := hJ j hjJ
+    have hε := hε1 j
+    have hkA : max (max K (C / c)) 0 < FHTMTorus.momentum (ω m) l := by linarith
+    have hkK : K < FHTMTorus.momentum (ω m) l :=
+      lt_of_le_of_lt ((le_max_left _ _).trans (le_max_left _ _)) hkA
+    have hkC : C / c < FHTMTorus.momentum (ω m) l :=
+      lt_of_le_of_lt ((le_max_right _ _).trans (le_max_left _ _)) hkA
+    have hk0 : 0 < FHTMTorus.momentum (ω m) l := lt_of_le_of_lt (le_max_right _ _) hkA
+    have hlow : c ≤ ‖ρ m - Q (FHTMTorus.momentum (ω m) l)‖ :=
+      hobs j (FHTMTorus.momentum (ω m) l) hw1 hw2 (ρ m) (hinv m)
+    have hup : ‖ρ m - Q (FHTMTorus.momentum (ω m) l)‖ ≤
+        C * (FHTMTorus.momentum (ω m) l)⁻¹ := hdec m hkK
+    have hCk : C * (FHTMTorus.momentum (ω m) l)⁻¹ < c := by
+      rw [← div_eq_mul_inv, div_lt_iff₀ hk0]
+      have hC := (div_lt_iff₀ hc).1 hkC
+      linarith
+    linarith
+
+/-- Main abstract theorem: obstructed windows of arbitrarily large momentum make the set of
+    lengths without a periodic first-order Hadamard state contain a dense Gδ set. -/
+theorem exceptional_set_comeager (U Q : ℝ → Mat) (ω : Λ → ℝ) (κ ε : ℕ → ℝ) (c : ℝ)
+    (hc : 0 < c) (hg : BoundedGaps ω) (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j)
+    (hε1 : ∀ j, ε j ≤ 1)
+    (hobs : ∀ j k, κ j - ε j < k → k < κ j + ε j → Obstructed U Q c k) :
+    ∃ S : ℕ → Set ℝ, (∀ J, IsOpen (S J)) ∧ Dense (⋂ J, S J) ∧
+      ∀ l ∈ ⋂ J, S J, 0 < l → ∀ ρ : Λ → Mat, ¬ PeriodicFirstOrder U Q ω l ρ :=
+  ⟨fun J => Iio (0 : ℝ) ∪ hitSet ω κ ε J, fun J => isOpen_Iio.union (hitSet_open ω κ ε J),
+    badSet_dense ω κ ε hg hκ hε,
+    fun l hl hl0 ρ => no_periodic_hadamard U Q ω κ ε c hc hκ hε1 hobs l hl0 hl ρ⟩
+
+/-- Interval form: every interval of positive lengths contains an exceptional length. -/
+theorem exceptional_length_in_interval (U Q : ℝ → Mat) (ω : Λ → ℝ) (κ ε : ℕ → ℝ) (c : ℝ)
+    (hc : 0 < c) (hg : BoundedGaps ω) (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j)
+    (hε1 : ∀ j, ε j ≤ 1)
+    (hobs : ∀ j k, κ j - ε j < k → k < κ j + ε j → Obstructed U Q c k)
+    (a b : ℝ) (ha : 0 ≤ a) (hab : a < b) :
+    ∃ l, a < l ∧ l < b ∧ ∀ ρ : Λ → Mat, ¬ PeriodicFirstOrder U Q ω l ρ := by
+  obtain ⟨l, hal, hlb, hlB⟩ := bad_lengths_everywhere ω κ ε hg hκ hε a b hab
+  exact ⟨l, hal, hlb, fun ρ =>
+    no_periodic_hadamard U Q ω κ ε c hc hκ hε1 hobs l (lt_of_le_of_lt ha hal) hlB ρ⟩
+
+end Baire
+
+section Lattice
+
+/-- Lattice vectors along the first axis. -/
+def axisMode (n : ℤ) : FHTNTorusLattice.Mode := fun i => if i = 0 then n else 0
+
+theorem axisMode_zero (n : ℤ) : axisMode n 0 = n := if_pos rfl
+
+theorem axisMode_one (n : ℤ) : axisMode n 1 = 0 := if_neg (by decide)
+
+theorem axisMode_two (n : ℤ) : axisMode n 2 = 0 := if_neg (by decide)
+
+theorem axisMode_modeC (θ : FHTNTorusLattice.Shift) (n : ℤ) :
+    FHTNTorusLattice.modeC θ (axisMode n) =
+      2 * Real.pi * Real.sqrt (((n : ℝ) + θ 0) ^ 2 + θ 1 ^ 2 + θ 2 ^ 2) := by
+  unfold FHTNTorusLattice.modeC FHTNTorusLattice.shiftedRadius FHTNMomentum.radius
+  rw [axisMode_zero, axisMode_one, axisMode_two]
+  simp only [Int.cast_zero, zero_add]
+
+theorem axis_bounds (x u p q : ℝ) (hx : 0 ≤ x) (hlo : x / (2 * Real.pi) ≤ u)
+    (hhi : u < x / (2 * Real.pi) + 1) :
+    x ≤ 2 * Real.pi * Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) ∧
+      2 * Real.pi * Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) ≤
+        x + 2 * Real.pi * (1 + Real.sqrt (p ^ 2 + q ^ 2)) := by
+  have hpi : 0 < 2 * Real.pi := by positivity
+  have hu0 : 0 ≤ u := le_trans (div_nonneg hx hpi.le) hlo
+  have hxu : x ≤ u * (2 * Real.pi) := (div_le_iff₀ hpi).1 hlo
+  have hux : (u - 1) * (2 * Real.pi) < x := (lt_div_iff₀ hpi).1 (by linarith)
+  have ha : 0 ≤ p ^ 2 + q ^ 2 := by positivity
+  have hs1 : u ≤ Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) := by
+    calc u = Real.sqrt (u ^ 2) := (Real.sqrt_sq hu0).symm
+      _ ≤ Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) :=
+          Real.sqrt_le_sqrt (by nlinarith [sq_nonneg p, sq_nonneg q])
+  have hs2 : Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2) ≤ u + Real.sqrt (p ^ 2 + q ^ 2) := by
+    calc Real.sqrt (u ^ 2 + p ^ 2 + q ^ 2)
+        ≤ Real.sqrt ((u + Real.sqrt (p ^ 2 + q ^ 2)) ^ 2) :=
+          Real.sqrt_le_sqrt (by nlinarith [Real.sq_sqrt ha,
+            mul_nonneg hu0 (Real.sqrt_nonneg (p ^ 2 + q ^ 2))])
+      _ = u + Real.sqrt (p ^ 2 + q ^ 2) :=
+          Real.sqrt_sq (add_nonneg hu0 (Real.sqrt_nonneg _))
+  have hm1 := mul_le_mul_of_nonneg_left hs1 hpi.le
+  have hm2 := mul_le_mul_of_nonneg_left hs2 hpi.le
+  constructor
+  · linarith
+  · linarith
+
+/-- The shifted cubic lattice frequencies `2π|m + θ|` have bounded gaps, for every shift. -/
+theorem modeC_boundedGaps (θ : FHTNTorusLattice.Shift) :
+    BoundedGaps (FHTNTorusLattice.modeC θ) := by
+  refine ⟨2 * Real.pi * (1 + Real.sqrt (θ 1 ^ 2 + θ 2 ^ 2)), 0, fun x hx => ?_⟩
+  refine ⟨axisMode ⌈x / (2 * Real.pi) - θ 0⌉, ?_⟩
+  rw [axisMode_modeC]
+  have hlo : x / (2 * Real.pi) ≤ ((⌈x / (2 * Real.pi) - θ 0⌉ : ℤ) : ℝ) + θ 0 := by
+    have h := Int.le_ceil (x / (2 * Real.pi) - θ 0)
+    linarith
+  have hhi : ((⌈x / (2 * Real.pi) - θ 0⌉ : ℤ) : ℝ) + θ 0 < x / (2 * Real.pi) + 1 := by
+    have h := Int.ceil_lt_add_one (x / (2 * Real.pi) - θ 0)
+    linarith
+  exact axis_bounds x _ (θ 1) (θ 2) hx hlo hhi
+
+/-- Torus form, every spin shift: obstructed resonance windows of arbitrarily large momentum
+    force a dense Gδ set of side lengths without a periodic first-order Hadamard state. -/
+theorem torus_exceptional_comeager (θ : FHTNTorusLattice.Shift) (U Q : ℝ → Mat)
+    (κ ε : ℕ → ℝ) (c : ℝ) (hc : 0 < c) (hκ : Tendsto κ atTop atTop) (hε : ∀ j, 0 < ε j)
+    (hε1 : ∀ j, ε j ≤ 1)
+    (hobs : ∀ j k, κ j - ε j < k → k < κ j + ε j → Obstructed U Q c k) :
+    ∃ S : ℕ → Set ℝ, (∀ J, IsOpen (S J)) ∧ Dense (⋂ J, S J) ∧
+      ∀ l ∈ ⋂ J, S J, 0 < l → ∀ ρ : FHTNTorusLattice.Mode → Mat,
+        ¬ PeriodicFirstOrder U Q (FHTNTorusLattice.modeC θ) l ρ :=
+  exceptional_set_comeager U Q (FHTNTorusLattice.modeC θ) κ ε c hc (modeC_boundedGaps θ)
+    hκ hε hε1 hobs
+
+end Lattice
+
+end FHTN62BaireObstruction
+
+#print axioms FHTN62BaireObstruction.refE_sub_00
+#print axioms FHTN62BaireObstruction.refE_sub_11
+#print axioms FHTN62BaireObstruction.refE_sub_10
+#print axioms FHTN62BaireObstruction.entry_bound_00
+#print axioms FHTN62BaireObstruction.entry_bound_11
+#print axioms FHTN62BaireObstruction.entry_bound_10
+#print axioms FHTN62BaireObstruction.commute_entry
+#print axioms FHTN62BaireObstruction.resonance_identity
+#print axioms FHTN62BaireObstruction.invariant_state_obstruction
+#print axioms FHTN62BaireObstruction.perpendicular_obstruction
+#print axioms FHTN62BaireObstruction.perpendicular_obstructed
+#print axioms FHTN62BaireObstruction.hitSet_open
+#print axioms FHTN62BaireObstruction.hitSet_approx
+#print axioms FHTN62BaireObstruction.badSet_dense
+#print axioms FHTN62BaireObstruction.bad_lengths_everywhere
+#print axioms FHTN62BaireObstruction.window_of_hit
+#print axioms FHTN62BaireObstruction.no_periodic_hadamard
+#print axioms FHTN62BaireObstruction.exceptional_set_comeager
+#print axioms FHTN62BaireObstruction.exceptional_length_in_interval
+#print axioms FHTN62BaireObstruction.axisMode_zero
+#print axioms FHTN62BaireObstruction.axisMode_one
+#print axioms FHTN62BaireObstruction.axisMode_two
+#print axioms FHTN62BaireObstruction.axisMode_modeC
+#print axioms FHTN62BaireObstruction.axis_bounds
+#print axioms FHTN62BaireObstruction.modeC_boundedGaps
+#print axioms FHTN62BaireObstruction.torus_exceptional_comeager
+
+/- N63. Classical no-go theorems for periodic cosmologies and the semiclassical reduction.
+   (1) NG1, convexity: write the cosmic-time Friedmann equation as `ȧ² = F(a)` with
+       `F(a) = Σ cᵢ a^{nᵢ} + (Λ/3) a² - K`. If every `cᵢ ≥ 0` (any exponents, i.e. any
+       equations of state, phantom included), `Λ ≥ 0` and `K` arbitrary, then `F ∘ exp` is
+       convex. Hence `F ≤ 0` between two turning points, and every periodic solution with
+       `a > 0` is static. The abstract statement holds for every `F` that is convex in `ln a`.
+   (2) NG2, energy condition: if the Hubble rate `H` is periodic (this includes scale-periodic
+       universes `a(t+T) = q a(t)`) and `Ḣ = -κ w + K u` with `w = ρ + p`, `u = 1/a² ≥ 0`,
+       `κ = 4πG ≥ 0`, `K ≤ 0`, then `κ ∫₀ᵀ w = K ∫₀ᵀ u ≤ 0`, and with `w ≥ 0` everywhere
+       `H` is constant. `Λ` does not appear: the obstruction is the null energy condition.
+   (3) Reduction: in conformal time the acceleration equation
+       `a'' = -K a - 2 lam a³ + (κ m/2) S` together with the Ward identity `E' = m a' S`
+       conserves the Friedmann constraint `a'² + K a² + lam a⁴ = κ E`; conversely the constraint
+       and the Ward identity give the acceleration equation wherever `a' ≠ 0`. For `m = 0`
+       every `RadiationCycle` with `C = κ E₀` solves the coupled system. -/
+namespace FHTN63ClassicalNoGo
+
+section Convexity
+
+/-- `F` is convex in the variable `x = ln a` (on `a > 0`). -/
+def LogChord (F : ℝ → ℝ) : Prop :=
+  ∀ x y p q : ℝ, 0 ≤ p → 0 ≤ q → p + q = 1 →
+    F (Real.exp (p * x + q * y)) ≤ p * F (Real.exp x) + q * F (Real.exp y)
+
+/-- A single term `c e^{n x}` with `c ≥ 0` lies below its chords. -/
+theorem exp_term_chord {c : ℝ} (n : ℝ) (hc : 0 ≤ c) {x y p q : ℝ} (hp : 0 ≤ p) (hq : 0 ≤ q)
+    (hpq : p + q = 1) :
+    c * Real.exp ((p * x + q * y) * n) ≤
+      p * (c * Real.exp (x * n)) + q * (c * Real.exp (y * n)) := by
+  have h := convexOn_exp.2 (Set.mem_univ (x * n)) (Set.mem_univ (y * n)) hp hq hpq
+  simp only [smul_eq_mul] at h
+  have e : (p * x + q * y) * n = p * (x * n) + q * (y * n) := by ring
+  rw [e]
+  calc c * Real.exp (p * (x * n) + q * (y * n))
+      ≤ c * (p * Real.exp (x * n) + q * Real.exp (y * n)) := mul_le_mul_of_nonneg_left h hc
+    _ = p * (c * Real.exp (x * n)) + q * (c * Real.exp (y * n)) := by ring
+
+/-- Constants (for example the curvature term `-K`) are convex in `ln a`. -/
+theorem logChord_const (d : ℝ) : LogChord (fun _ => d) := by
+  intro _ _ p q _ _ hpq
+  show d ≤ p * d + q * d
+  rw [← add_mul, hpq, one_mul]
+
+/-- Sums of functions convex in `ln a` are convex in `ln a`. -/
+theorem logChord_add {F G : ℝ → ℝ} (hF : LogChord F) (hG : LogChord G) :
+    LogChord (fun b => F b + G b) := by
+  intro x y p q hp hq hpq
+  have h1 := hF x y p q hp hq hpq
+  have h2 := hG x y p q hp hq hpq
+  show F (Real.exp (p * x + q * y)) + G (Real.exp (p * x + q * y)) ≤
+    p * (F (Real.exp x) + G (Real.exp x)) + q * (F (Real.exp y) + G (Real.exp y))
+  calc F (Real.exp (p * x + q * y)) + G (Real.exp (p * x + q * y))
+      ≤ (p * F (Real.exp x) + q * F (Real.exp y)) + (p * G (Real.exp x) + q * G (Real.exp y)) :=
+        add_le_add h1 h2
+    _ = p * (F (Real.exp x) + G (Real.exp x)) + q * (F (Real.exp y) + G (Real.exp y)) := by ring
+
+/-- Every power-law density term `c a^n` with `c ≥ 0` is convex in `ln a`, for every real `n`. -/
+theorem logChord_rpow {c : ℝ} (n : ℝ) (hc : 0 ≤ c) : LogChord (fun b => c * b ^ n) := by
+  intro x y p q hp hq hpq
+  simp only [← Real.exp_mul]
+  exact exp_term_chord n hc hp hq hpq
+
+/-- Finite sums of functions convex in `ln a` are convex in `ln a`. -/
+theorem logChord_sum {ι : Type*} (s : Finset ι) (F : ι → ℝ → ℝ) (h : ∀ i ∈ s, LogChord (F i)) :
+    LogChord (fun b => ∑ i ∈ s, F i b) := by
+  intro x y p q hp hq hpq
+  show ∑ i ∈ s, F i (Real.exp (p * x + q * y)) ≤
+    p * ∑ i ∈ s, F i (Real.exp x) + q * ∑ i ∈ s, F i (Real.exp y)
+  calc ∑ i ∈ s, F i (Real.exp (p * x + q * y))
+      ≤ ∑ i ∈ s, (p * F i (Real.exp x) + q * F i (Real.exp y)) :=
+        Finset.sum_le_sum fun i hi => h i hi x y p q hp hq hpq
+    _ = p * ∑ i ∈ s, F i (Real.exp x) + q * ∑ i ∈ s, F i (Real.exp y) := by
+        rw [Finset.sum_add_distrib, Finset.mul_sum, Finset.mul_sum]
+
+/-- Every point of `[x₁, x₂]` is a convex combination of the endpoints. -/
+theorem interval_weights {x₁ x₂ x : ℝ} (h : x₁ < x₂) (h₁ : x₁ ≤ x) (h₂ : x ≤ x₂) :
+    ∃ p q : ℝ, 0 ≤ p ∧ 0 ≤ q ∧ p + q = 1 ∧ p * x₁ + q * x₂ = x := by
+  have hD : 0 < x₂ - x₁ := sub_pos.2 h
+  refine ⟨(x₂ - x) / (x₂ - x₁), (x - x₁) / (x₂ - x₁), div_nonneg (by linarith) hD.le,
+    div_nonneg (by linarith) hD.le, ?_, ?_⟩
+  · rw [← add_div, div_eq_one_iff_eq hD.ne']
+    ring
+  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div, div_eq_iff hD.ne']
+    ring
+
+/-- A function convex in `ln a` that is `≤ 0` at two radii `0 < a₁ ≤ a₂` is `≤ 0` between them. -/
+theorem nonpos_between {F : ℝ → ℝ} (hF : LogChord F) {a₁ a a₂ : ℝ} (h₁ : 0 < a₁)
+    (ha₁ : a₁ ≤ a) (ha₂ : a ≤ a₂) (hF₁ : F a₁ ≤ 0) (hF₂ : F a₂ ≤ 0) : F a ≤ 0 := by
+  have h0 : 0 < a := lt_of_lt_of_le h₁ ha₁
+  have h2 : 0 < a₂ := lt_of_lt_of_le h0 ha₂
+  have l1 : Real.log a₁ ≤ Real.log a := Real.log_le_log h₁ ha₁
+  have l2 : Real.log a ≤ Real.log a₂ := Real.log_le_log h0 ha₂
+  rcases eq_or_lt_of_le (l1.trans l2) with h | h
+  · have he : Real.log a = Real.log a₁ := by linarith
+    have hea : a = a₁ := by
+      have := congrArg Real.exp he
+      rwa [Real.exp_log h0, Real.exp_log h₁] at this
+    rw [hea]
+    exact hF₁
+  · obtain ⟨p, q, hp, hq, hpq, hx⟩ := interval_weights h l1 l2
+    have key := hF (Real.log a₁) (Real.log a₂) p q hp hq hpq
+    rw [hx, Real.exp_log h0, Real.exp_log h₁, Real.exp_log h2] at key
+    have e1 : p * F a₁ ≤ 0 := by
+      have := mul_le_mul_of_nonneg_left hF₁ hp
+      rwa [mul_zero] at this
+    have e2 : q * F a₂ ≤ 0 := by
+      have := mul_le_mul_of_nonneg_left hF₂ hq
+      rwa [mul_zero] at this
+    linarith
+
+/-- The Friedmann right-hand side `Σ cᵢ a^{nᵢ} + (Λ/3) a² - K` is convex in `ln a`
+    whenever all `cᵢ ≥ 0` and `Λ ≥ 0`, for every curvature `K`. -/
+theorem friedmann_logChord {ι : Type*} (s : Finset ι) (c n : ι → ℝ) (hc : ∀ i ∈ s, 0 ≤ c i)
+    {Lam : ℝ} (K : ℝ) (hLam : 0 ≤ Lam) :
+    LogChord (fun b => (∑ i ∈ s, c i * b ^ n i + Lam / 3 * b ^ (2 : ℝ)) + -K) :=
+  logChord_add (F := fun b => ∑ i ∈ s, c i * b ^ n i + Lam / 3 * b ^ (2 : ℝ)) (G := fun _ => -K)
+    (logChord_add (F := fun b => ∑ i ∈ s, c i * b ^ n i) (G := fun b => Lam / 3 * b ^ (2 : ℝ))
+      (logChord_sum s (fun i b => c i * b ^ n i) (fun i hi => logChord_rpow (n i) (hc i hi)))
+      (logChord_rpow 2 (div_nonneg hLam (by norm_num))))
+    (logChord_const (-K))
+
+/-- NG1 (turning points). With nonnegative densities and `Λ ≥ 0`, the Friedmann right-hand
+    side cannot be positive strictly between two turning points `0 < a₁ ≤ a₂`. -/
+theorem friedmann_no_cycle {ι : Type*} (s : Finset ι) (c n : ι → ℝ) (hc : ∀ i ∈ s, 0 ≤ c i)
+    {Lam : ℝ} (K : ℝ) (hLam : 0 ≤ Lam) {a₁ a a₂ : ℝ} (h₁ : 0 < a₁) (ha₁ : a₁ ≤ a) (ha₂ : a ≤ a₂)
+    (hF₁ : ∑ i ∈ s, c i * a₁ ^ n i + Lam / 3 * a₁ ^ (2 : ℝ) - K ≤ 0)
+    (hF₂ : ∑ i ∈ s, c i * a₂ ^ n i + Lam / 3 * a₂ ^ (2 : ℝ) - K ≤ 0) :
+    ∑ i ∈ s, c i * a ^ n i + Lam / 3 * a ^ (2 : ℝ) - K ≤ 0 := by
+  have h := nonpos_between (friedmann_logChord s c n hc K hLam) h₁ ha₁ ha₂
+    (by rw [← sub_eq_add_neg]; exact hF₁) (by rw [← sub_eq_add_neg]; exact hF₂)
+  rw [sub_eq_add_neg]
+  exact h
+
+/-- NG1 (abstract form). If `ȧ² = F(a)` with `F` convex in `ln a`, every periodic solution
+    with `a > 0` is static. -/
+theorem periodic_static {F : ℝ → ℝ} (hF : LogChord F) {a v : ℝ → ℝ} {T : ℝ} (hT : 0 < T)
+    (hda : ∀ t, HasDerivAt a (v t) t) (hfr : ∀ t, v t ^ 2 = F (a t))
+    (hper : ∀ t, a (t + T) = a t) (hpos : ∀ t, 0 < a t) (t s : ℝ) : a t = a s := by
+  have hcont : Continuous a := continuous_iff_continuousAt.2 fun t => (hda t).continuousAt
+  have hP : Function.Periodic a T := hper
+  obtain ⟨tm, -, htm⟩ :=
+    isCompact_Icc.exists_isMinOn (Set.nonempty_Icc.2 hT.le) hcont.continuousOn
+  obtain ⟨tM, -, htM⟩ :=
+    isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.2 hT.le) hcont.continuousOn
+  have hmin : ∀ x, a tm ≤ a x := by
+    intro x
+    obtain ⟨y, hy, hxy⟩ := hP.exists_mem_Ico₀ hT x
+    rw [hxy]
+    exact isMinOn_iff.mp htm y (Set.Ico_subset_Icc_self hy)
+  have hmax : ∀ x, a x ≤ a tM := by
+    intro x
+    obtain ⟨y, hy, hxy⟩ := hP.exists_mem_Ico₀ hT x
+    rw [hxy]
+    exact isMaxOn_iff.mp htM y (Set.Ico_subset_Icc_self hy)
+  have hv1 : v tm = 0 :=
+    IsLocalMin.hasDerivAt_eq_zero (show IsLocalMin a tm from Filter.Eventually.of_forall hmin)
+      (hda tm)
+  have hv2 : v tM = 0 :=
+    IsLocalMax.hasDerivAt_eq_zero (show IsLocalMax a tM from Filter.Eventually.of_forall hmax)
+      (hda tM)
+  have hF1 : F (a tm) ≤ 0 := by
+    rw [← hfr tm, hv1]
+    norm_num
+  have hF2 : F (a tM) ≤ 0 := by
+    rw [← hfr tM, hv2]
+    norm_num
+  have hv : ∀ x, v x = 0 := by
+    intro x
+    have h := nonpos_between hF (hpos tm) (hmin x) (hmax x) hF1 hF2
+    rw [← hfr x] at h
+    exact (pow_eq_zero_iff two_ne_zero).1 (le_antisymm h (sq_nonneg _))
+  exact is_const_of_deriv_eq_zero (fun x => (hda x).differentiableAt)
+    (fun x => by rw [(hda x).deriv, hv x]) t s
+
+/-- NG1 (Friedmann form). Nonnegative power-law densities, `Λ ≥ 0`, any `K`: every periodic
+    cosmic-time solution with `a > 0` is static. -/
+theorem friedmann_periodic_static {ι : Type*} (s : Finset ι) (c n : ι → ℝ)
+    (hc : ∀ i ∈ s, 0 ≤ c i) {Lam : ℝ} (K : ℝ) (hLam : 0 ≤ Lam) {a v : ℝ → ℝ} {T : ℝ}
+    (hT : 0 < T) (hda : ∀ t, HasDerivAt a (v t) t)
+    (hfr : ∀ t, v t ^ 2 = ∑ i ∈ s, c i * a t ^ n i + Lam / 3 * a t ^ (2 : ℝ) - K)
+    (hper : ∀ t, a (t + T) = a t) (hpos : ∀ t, 0 < a t) (t t' : ℝ) : a t = a t' :=
+  periodic_static (friedmann_logChord s c n hc K hLam) hT hda
+    (fun t => (hfr t).trans (sub_eq_add_neg _ _)) hper hpos t t'
+
+end Convexity
+
+section EnergyCondition
+
+/-- A periodic antitone function is constant. -/
+theorem periodic_antitone_const {f : ℝ → ℝ} {T : ℝ} (hT : 0 < T) (hf : Antitone f)
+    (hper : ∀ t, f (t + T) = f t) (t s : ℝ) : f t = f s := by
+  have hP : Function.Periodic f T := hper
+  have key : ∀ x y, x ≤ y → f x = f y := by
+    intro x y hxy
+    obtain ⟨n, hn⟩ := exists_nat_ge ((y - x) / T)
+    have h1 : y ≤ x + n * T := by
+      have := (div_le_iff₀ hT).1 hn
+      linarith
+    have h2 : f (x + n * T) = f x := hP.nat_mul n x
+    have h3 : f x ≤ f y := by
+      rw [← h2]
+      exact hf h1
+    exact le_antisymm h3 (hf hxy)
+  rcases le_total t s with h | h
+  · exact key t s h
+  · exact (key s t h).symm
+
+/-- NG2 (integral balance). If `H` is `T`-periodic and `Ḣ = -κ w + K u`, then
+    `κ ∫₀ᵀ w = K ∫₀ᵀ u`. The cosmological constant does not enter. -/
+theorem averaged_nec {H w u : ℝ → ℝ} {T κ K : ℝ} (hw : Continuous w) (hu : Continuous u)
+    (hd : ∀ t, HasDerivAt H (-κ * w t + K * u t) t) (hper : ∀ t, H (t + T) = H t) :
+    κ * ∫ t in (0 : ℝ)..T, w t = K * ∫ t in (0 : ℝ)..T, u t := by
+  have hcw : Continuous fun t => -κ * w t := continuous_const.mul hw
+  have hcu : Continuous fun t => K * u t := continuous_const.mul hu
+  have hT : H T = H 0 := by simpa using hper 0
+  have h0 : ∫ t in (0 : ℝ)..T, (-κ * w t + K * u t) = 0 := by
+    rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => hd t)
+      ((hcw.add hcu).intervalIntegrable 0 T), hT, sub_self]
+  rw [intervalIntegral.integral_add (hcw.intervalIntegrable 0 T) (hcu.intervalIntegrable 0 T),
+    intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul, neg_mul] at h0
+  linarith
+
+/-- NG2 (sign). For `κ > 0`, `K ≤ 0` and `u ≥ 0` the cycle average of `w = ρ + p` is `≤ 0`. -/
+theorem averaged_nec_nonpos {H w u : ℝ → ℝ} {T κ K : ℝ} (hT : 0 ≤ T) (hκ : 0 < κ) (hK : K ≤ 0)
+    (hw : Continuous w) (hu : Continuous u) (hu0 : ∀ t, 0 ≤ u t)
+    (hd : ∀ t, HasDerivAt H (-κ * w t + K * u t) t) (hper : ∀ t, H (t + T) = H t) :
+    ∫ t in (0 : ℝ)..T, w t ≤ 0 := by
+  have h := averaged_nec hw hu hd hper
+  have hI : 0 ≤ ∫ t in (0 : ℝ)..T, u t := intervalIntegral.integral_nonneg hT fun t _ => hu0 t
+  have hKI : K * ∫ t in (0 : ℝ)..T, u t ≤ 0 := by
+    have := mul_le_mul_of_nonneg_right hK hI
+    rwa [zero_mul] at this
+  refine le_of_not_lt fun hc => ?_
+  have hp := mul_pos hκ hc
+  linarith
+
+/-- NG2 (pointwise). For `K ≤ 0`, a periodic Hubble rate with `ρ + p ≥ 0` everywhere is
+    constant: a nonstatic periodic `H` forces a violation of the null energy condition. -/
+theorem nec_required {H w u : ℝ → ℝ} {T κ K : ℝ} (hT : 0 < T) (hκ : 0 ≤ κ) (hK : K ≤ 0)
+    (hu : ∀ t, 0 ≤ u t) (hd : ∀ t, HasDerivAt H (-κ * w t + K * u t) t)
+    (hper : ∀ t, H (t + T) = H t) (hnec : ∀ t, 0 ≤ w t) (t s : ℝ) : H t = H s := by
+  have hA : Antitone H := by
+    refine antitone_of_deriv_nonpos (fun x => (hd x).differentiableAt) (fun x => ?_)
+    rw [(hd x).deriv]
+    have e1 : 0 ≤ κ * w x := mul_nonneg hκ (hnec x)
+    have e2 : K * u x ≤ 0 := by
+      have := mul_le_mul_of_nonneg_right hK (hu x)
+      rwa [zero_mul] at this
+    rw [neg_mul]
+    linarith
+  exact periodic_antitone_const hT hA hper t s
+
+/-- Scale-periodic universes `a(t+T) = q a(t)` have a periodic Hubble rate `ȧ/a`. -/
+theorem hubble_scale_periodic {a v : ℝ → ℝ} {T q : ℝ} (hq : q ≠ 0)
+    (hda : ∀ t, HasDerivAt a (v t) t) (hscale : ∀ t, a (t + T) = q * a t) (t : ℝ) :
+    v (t + T) / a (t + T) = v t / a t := by
+  have hlin : HasDerivAt (fun s : ℝ => s + T) 1 t := (hasDerivAt_id' t).add_const T
+  have h1 : HasDerivAt (fun s => a (s + T)) (v (t + T)) t := by
+    simpa [Function.comp_def] using HasDerivAt.comp t (hda (t + T)) hlin
+  have h2 : HasDerivAt (fun s => a (s + T)) (q * v t) t := by
+    have e : (fun s => a (s + T)) = fun s => q * a s := funext hscale
+    rw [e]
+    exact (hda t).const_mul q
+  have hv : v (t + T) = q * v t := h1.unique h2
+  rw [hv, hscale t, mul_div_mul_left _ _ hq]
+
+/-- NG2 for scale-periodic universes: with `K ≤ 0` and `ρ + p ≥ 0` everywhere, a universe
+    that grows by a fixed factor per cycle has constant Hubble rate (pure exponential
+    expansion). Oscillating expansion needs phases with `ρ + p < 0`. -/
+theorem scale_periodic_static {a v w u : ℝ → ℝ} {T q κ K : ℝ} (hT : 0 < T) (hq : q ≠ 0)
+    (hκ : 0 ≤ κ) (hK : K ≤ 0) (hu : ∀ t, 0 ≤ u t) (hda : ∀ t, HasDerivAt a (v t) t)
+    (hscale : ∀ t, a (t + T) = q * a t)
+    (hray : ∀ t, HasDerivAt (fun s => v s / a s) (-κ * w t + K * u t) t)
+    (hnec : ∀ t, 0 ≤ w t) (t s : ℝ) : v t / a t = v s / a s :=
+  nec_required (H := fun s => v s / a s) hT hκ hK hu hray
+    (fun t => hubble_scale_periodic hq hda hscale t) hnec t s
+
+end EnergyCondition
+
+section Reduction
+
+/-- The acceleration equation with quantum source and the Ward identity `E' = m a' S`
+    conserve the semiclassical Friedmann constraint `a'² + K a² + lam a⁴ = κ E`. -/
+theorem constraint_conserved {a v E S : ℝ → ℝ} {K lam κ m : ℝ}
+    (hda : ∀ t, HasDerivAt a (v t) t)
+    (hacc : ∀ t, HasDerivAt v (-K * a t - 2 * lam * a t ^ 3 + κ * m / 2 * S t) t)
+    (hE : ∀ t, HasDerivAt E (m * v t * S t) t) {t₀ : ℝ}
+    (h0 : v t₀ ^ 2 + K * a t₀ ^ 2 + lam * a t₀ ^ 4 = κ * E t₀) (t : ℝ) :
+    v t ^ 2 + K * a t ^ 2 + lam * a t ^ 4 = κ * E t := by
+  have hd : ∀ s, HasDerivAt
+      (fun r => v r * v r + K * (a r * a r) + lam * (a r * a r * (a r * a r)) - κ * E r) 0 s := by
+    intro s
+    have h := ((((hacc s).mul (hacc s)).add (((hda s).mul (hda s)).const_mul K)).add
+      ((((hda s).mul (hda s)).mul ((hda s).mul (hda s))).const_mul lam)).sub
+      ((hE s).const_mul κ)
+    convert h using 1 <;> first | ring | (funext r; ring)
+  have hc := is_const_of_deriv_eq_zero (fun s => (hd s).differentiableAt)
+    (fun s => (hd s).deriv) t t₀
+  have hc' : v t * v t + K * (a t * a t) + lam * (a t * a t * (a t * a t)) - κ * E t =
+      v t₀ * v t₀ + K * (a t₀ * a t₀) + lam * (a t₀ * a t₀ * (a t₀ * a t₀)) - κ * E t₀ := hc
+  linear_combination hc' + h0
+
+/-- Conversely, the Friedmann constraint at all times and the Ward identity give the
+    acceleration equation at every time with `a' ≠ 0`. -/
+theorem acceleration_of_friedmann {a v w E S : ℝ → ℝ} {K lam κ m : ℝ}
+    (hda : ∀ t, HasDerivAt a (v t) t) (hdv : ∀ t, HasDerivAt v (w t) t)
+    (hE : ∀ t, HasDerivAt E (m * v t * S t) t)
+    (hF : ∀ t, v t ^ 2 + K * a t ^ 2 + lam * a t ^ 4 = κ * E t) (t : ℝ) (hv : v t ≠ 0) :
+    w t = -K * a t - 2 * lam * a t ^ 3 + κ * m / 2 * S t := by
+  have h := ((((hdv t).mul (hdv t)).add (((hda t).mul (hda t)).const_mul K)).add
+    ((((hda t).mul (hda t)).mul ((hda t).mul (hda t))).const_mul lam)).sub ((hE t).const_mul κ)
+  have hz : (fun r => v r * v r + K * (a r * a r) + lam * (a r * a r * (a r * a r)) - κ * E r) =
+      fun _ => (0 : ℝ) := by
+    funext r
+    linear_combination hF r
+  have hc : HasDerivAt
+      (fun r => v r * v r + K * (a r * a r) + lam * (a r * a r * (a r * a r)) - κ * E r) 0 t := by
+    rw [hz]
+    exact hasDerivAt_const t (0 : ℝ)
+  have h0 := h.unique hc
+  have hfac : v t * (2 * (w t - (-K * a t - 2 * lam * a t ^ 3 + κ * m / 2 * S t))) = 0 := by
+    linear_combination h0
+  rcases mul_eq_zero.1 hfac with h' | h'
+  · exact absurd h' hv
+  · linarith
+
+/-- Massless limit: every radiation cycle with `C = κ E₀` solves the coupled semiclassical
+    system (acceleration equation, Ward identity, Friedmann constraint) with `m = 0`. -/
+theorem massless_selfconsistent {C K lam : ℝ} (b : LemScalar.RadiationCycle C K lam) {κ E₀ : ℝ}
+    (hC : C = κ * E₀) (S : ℝ → ℝ) :
+    (∀ t, HasDerivAt b.v (-K * b.a t - 2 * lam * b.a t ^ 3 + κ * 0 / 2 * S t) t) ∧
+    (∀ t, HasDerivAt (fun _ : ℝ => E₀) (0 * b.v t * S t) t) ∧
+    (∀ t, b.v t ^ 2 + K * b.a t ^ 2 + lam * b.a t ^ 4 = κ * E₀) := by
+  refine ⟨fun t => (b.dv t).congr_deriv (by ring), fun t => ?_, fun t => ?_⟩
+  · have := hasDerivAt_const t E₀
+    rwa [zero_mul, zero_mul]
+  · have := b.friedmann t
+    rw [← hC]
+    linarith
+
+end Reduction
+
+end FHTN63ClassicalNoGo
+
+#print axioms FHTN63ClassicalNoGo.exp_term_chord
+#print axioms FHTN63ClassicalNoGo.logChord_const
+#print axioms FHTN63ClassicalNoGo.logChord_add
+#print axioms FHTN63ClassicalNoGo.logChord_rpow
+#print axioms FHTN63ClassicalNoGo.logChord_sum
+#print axioms FHTN63ClassicalNoGo.interval_weights
+#print axioms FHTN63ClassicalNoGo.nonpos_between
+#print axioms FHTN63ClassicalNoGo.friedmann_logChord
+#print axioms FHTN63ClassicalNoGo.friedmann_no_cycle
+#print axioms FHTN63ClassicalNoGo.periodic_static
+#print axioms FHTN63ClassicalNoGo.friedmann_periodic_static
+#print axioms FHTN63ClassicalNoGo.periodic_antitone_const
+#print axioms FHTN63ClassicalNoGo.averaged_nec
+#print axioms FHTN63ClassicalNoGo.averaged_nec_nonpos
+#print axioms FHTN63ClassicalNoGo.nec_required
+#print axioms FHTN63ClassicalNoGo.hubble_scale_periodic
+#print axioms FHTN63ClassicalNoGo.scale_periodic_static
+#print axioms FHTN63ClassicalNoGo.constraint_conserved
+#print axioms FHTN63ClassicalNoGo.acceleration_of_friedmann
+#print axioms FHTN63ClassicalNoGo.massless_selfconsistent
+
 
 end
 
