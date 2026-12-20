@@ -80271,6 +80271,1212 @@ end FHTN89LambdaShear
 #print axioms FHTN89LambdaShear.cycle_floquet_stable
 #print axioms FHTN89LambdaShear.lambda_cycle_floquet_stable
 
+/-! ## N90: Pair creation on S³ for the Λ > 0 cycle
+
+On `ℝ × S³` with conformal factor `a(η)` the massive Dirac field splits into two-level modes
+`i u' = (k σ₃ + M σ₁) u`, `k = n + 3/2`, `M = m a`. In the interaction picture the mode
+becomes `w₁' = -i V w₂`, `w₂' = -i V̄ w₁` with `V = M e^{2ikη}`. Norm conservation (Pauli) and a
+second-order Born bound give `‖w₁(L) + i ∫₀ᴸ V‖ ≤ β²L²` for `‖V‖ ≤ β`. Two integrations by
+parts give the large-`k` asymptotics of `∫₀ᴸ a e^{2ikη}`, whose leading term
+`a(0)(e^{2ikL} - 1)/(2ik)` does not vanish along infinitely many `k ∈ 3/2 + ℕ` as soon as
+`e^{iL} ≠ 1`. Hence every orbit of the explicit Λ > 0 cycle with non-resonant conformal
+period creates pairs in some S³ mode for all small masses: the absorptive part is positive. -/
+namespace FHTN90SpherePairs
+
+open Set
+
+/-- The phase `e^{i c t}`. -/
+noncomputable def ph (c t : ℝ) : ℂ := Complex.exp ((c : ℂ) * (t : ℂ) * Complex.I)
+
+theorem ph_norm (c t : ℝ) : ‖ph c t‖ = 1 := by
+  have e : (c : ℂ) * (t : ℂ) * Complex.I = ((c * t : ℝ) : ℂ) * Complex.I := by
+    rw [Complex.ofReal_mul]
+  rw [ph, e]
+  exact Complex.norm_exp_ofReal_mul_I _
+
+theorem ph_zero (c : ℝ) : ph c 0 = 1 := by
+  simp only [ph, Complex.ofReal_zero, mul_zero, zero_mul, Complex.exp_zero]
+
+theorem ph_mul (c d t : ℝ) : ph c t * ph d t = ph (c + d) t := by
+  simp only [ph]
+  rw [← Complex.exp_add]
+  congr 1
+  rw [Complex.ofReal_add]
+  ring
+
+theorem ph_star (c t : ℝ) : star (ph c t) = ph (-c) t := by
+  simp only [ph]
+  rw [Complex.star_def, ← Complex.exp_conj]
+  congr 1
+  simp only [map_mul, Complex.conj_ofReal, Complex.conj_I]
+  rw [Complex.ofReal_neg]
+  ring
+
+theorem ph_deriv (c t : ℝ) :
+    HasDerivAt (fun s => ph c s) ((c : ℂ) * Complex.I * ph c t) t := by
+  have h1 : HasDerivAt (fun s : ℝ => (s : ℂ)) 1 t :=
+    ((hasDerivAt_id t).ofReal_comp).congr_deriv Complex.ofReal_one
+  have h2 : HasDerivAt (fun s : ℝ => (c : ℂ) * (s : ℂ) * Complex.I) ((c : ℂ) * 1 * Complex.I) t :=
+    (h1.const_mul (c : ℂ)).mul_const Complex.I
+  have h3 : HasDerivAt (fun s : ℝ => Complex.exp ((c : ℂ) * (s : ℂ) * Complex.I))
+      (Complex.exp ((c : ℂ) * (t : ℂ) * Complex.I) * ((c : ℂ) * 1 * Complex.I)) t := h2.cexp
+  have e : Complex.exp ((c : ℂ) * (t : ℂ) * Complex.I) * ((c : ℂ) * 1 * Complex.I) =
+      (c : ℂ) * Complex.I * ph c t := by
+    rw [ph]
+    ring
+  exact h3.congr_deriv e
+
+theorem ph_continuous (c : ℝ) : Continuous fun s => ph c s :=
+  continuous_iff_continuousAt.2 fun t => (ph_deriv c t).continuousAt
+
+theorem star_ofReal (r : ℝ) : star (r : ℂ) = (r : ℂ) := by
+  rw [Complex.star_def]
+  exact Complex.conj_ofReal r
+
+theorem star_I : star Complex.I = -Complex.I := by
+  rw [Complex.star_def]
+  exact Complex.conj_I
+
+theorem star_mul_self (z : ℂ) : star z * z = ((‖z‖ ^ 2 : ℝ) : ℂ) := by
+  rw [Complex.star_def]
+  exact_mod_cast Complex.conj_mul' z
+
+/-- Probability conservation of a two-level system in the interaction picture. -/
+theorem two_level_norm {w₁ w₂ V : ℝ → ℂ}
+    (h1 : ∀ t, HasDerivAt w₁ (-Complex.I * V t * w₂ t) t)
+    (h2 : ∀ t, HasDerivAt w₂ (-Complex.I * star (V t) * w₁ t) t) (t : ℝ) :
+    ‖w₁ t‖ ^ 2 + ‖w₂ t‖ ^ 2 = ‖w₁ 0‖ ^ 2 + ‖w₂ 0‖ ^ 2 := by
+  have hN : ∀ s, HasDerivAt (fun r => star (w₁ r) * w₁ r + star (w₂ r) * w₂ r) 0 s := by
+    intro s
+    have a1 : HasDerivAt (fun r => star (w₁ r) * w₁ r)
+        (star (-Complex.I * V s * w₂ s) * w₁ s + star (w₁ s) * (-Complex.I * V s * w₂ s)) s :=
+      (h1 s).star.mul (h1 s)
+    have a2 : HasDerivAt (fun r => star (w₂ r) * w₂ r)
+        (star (-Complex.I * star (V s) * w₁ s) * w₂ s +
+          star (w₂ s) * (-Complex.I * star (V s) * w₁ s)) s :=
+      (h2 s).star.mul (h2 s)
+    refine (a1.add a2).congr_deriv ?_
+    simp only [star_mul', star_neg, star_I, star_star]
+    ring
+  have hc : star (w₁ t) * w₁ t + star (w₂ t) * w₂ t = star (w₁ 0) * w₁ 0 + star (w₂ 0) * w₂ 0 :=
+    is_const_of_deriv_eq_zero (fun s => (hN s).differentiableAt) (fun s => (hN s).deriv) t 0
+  rw [star_mul_self, star_mul_self, star_mul_self, star_mul_self] at hc
+  exact_mod_cast hc
+
+/-- Pauli bound: starting in the negative-frequency state, the occupation stays `≤ 1`. -/
+theorem occupation_le_one {w₁ w₂ V : ℝ → ℂ}
+    (h1 : ∀ t, HasDerivAt w₁ (-Complex.I * V t * w₂ t) t)
+    (h2 : ∀ t, HasDerivAt w₂ (-Complex.I * star (V t) * w₁ t) t)
+    (h10 : w₁ 0 = 0) (h20 : w₂ 0 = 1) (t : ℝ) : ‖w₁ t‖ ≤ 1 := by
+  have h := two_level_norm h1 h2 t
+  rw [h10, h20, norm_zero, norm_one] at h
+  have q := sq_nonneg ‖w₂ t‖
+  nlinarith [norm_nonneg (w₁ t)]
+
+/-- Second-order Born bound for the two-level system. -/
+theorem born_bound {w₁ w₂ V : ℝ → ℂ} {β L : ℝ} (hL : 0 ≤ L) (hV : Continuous V)
+    (hb : ∀ t, ‖V t‖ ≤ β)
+    (h1 : ∀ t, HasDerivAt w₁ (-Complex.I * V t * w₂ t) t)
+    (h2 : ∀ t, HasDerivAt w₂ (-Complex.I * star (V t) * w₁ t) t)
+    (h10 : w₁ 0 = 0) (h20 : w₂ 0 = 1) :
+    ‖w₁ L + Complex.I * ∫ t in (0 : ℝ)..L, V t‖ ≤ β ^ 2 * L ^ 2 := by
+  have hn := occupation_le_one h1 h2 h10 h20
+  have hβ0 : 0 ≤ β := le_trans (norm_nonneg _) (hb 0)
+  have hw1c : Continuous w₁ := continuous_iff_continuousAt.2 fun t => (h1 t).continuousAt
+  have hw2c : Continuous w₂ := continuous_iff_continuousAt.2 fun t => (h2 t).continuousAt
+  have hd2 : ∀ t, ‖w₂ t - 1‖ ≤ β * |t| := by
+    intro t
+    have hc : Continuous fun s => -Complex.I * star (V s) * w₁ s :=
+      (continuous_const.mul hV.star).mul hw1c
+    have e : ∫ s in (0 : ℝ)..t, -Complex.I * star (V s) * w₁ s = w₂ t - w₂ 0 :=
+      intervalIntegral.integral_eq_sub_of_hasDerivAt (fun s _ => h2 s) (hc.intervalIntegrable 0 t)
+    rw [h20] at e
+    rw [← e]
+    have hle : ∀ s ∈ uIoc (0 : ℝ) t, ‖-Complex.I * star (V s) * w₁ s‖ ≤ β := by
+      intro s _
+      rw [norm_mul, norm_mul, norm_neg, Complex.norm_I, norm_star, one_mul]
+      calc ‖V s‖ * ‖w₁ s‖ ≤ β * 1 := mul_le_mul (hb s) (hn s) (norm_nonneg _) hβ0
+        _ = β := mul_one β
+    have h := intervalIntegral.norm_integral_le_of_norm_le_const hle
+    rw [sub_zero] at h
+    exact h
+  have hc1 : Continuous fun s => -Complex.I * V s * w₂ s :=
+    (continuous_const.mul hV).mul hw2c
+  have e : ∫ s in (0 : ℝ)..L, -Complex.I * V s * w₂ s = w₁ L - w₁ 0 :=
+    intervalIntegral.integral_eq_sub_of_hasDerivAt (fun s _ => h1 s) (hc1.intervalIntegrable 0 L)
+  rw [h10, sub_zero] at e
+  have i1 : IntervalIntegrable (fun s => -Complex.I * V s * (w₂ s - 1)) MeasureTheory.volume 0 L :=
+    ((continuous_const.mul hV).mul (hw2c.sub continuous_const)).intervalIntegrable 0 L
+  have i2 : IntervalIntegrable (fun s => -Complex.I * V s) MeasureTheory.volume 0 L :=
+    (continuous_const.mul hV).intervalIntegrable 0 L
+  have hfun : ∀ s, -Complex.I * V s * w₂ s = -Complex.I * V s * (w₂ s - 1) + -Complex.I * V s :=
+    fun s => by ring
+  have e2 : ∫ s in (0 : ℝ)..L, -Complex.I * V s * w₂ s =
+      (∫ s in (0 : ℝ)..L, -Complex.I * V s * (w₂ s - 1)) + ∫ s in (0 : ℝ)..L, -Complex.I * V s := by
+    rw [← intervalIntegral.integral_add i1 i2]
+    exact intervalIntegral.integral_congr fun s _ => hfun s
+  have e3 : w₁ L + Complex.I * ∫ t in (0 : ℝ)..L, V t =
+      ∫ s in (0 : ℝ)..L, -Complex.I * V s * (w₂ s - 1) := by
+    rw [← e, e2, intervalIntegral.integral_const_mul]
+    ring
+  rw [e3]
+  have hle : ∀ s ∈ uIoc (0 : ℝ) L, ‖-Complex.I * V s * (w₂ s - 1)‖ ≤ β * (β * L) := by
+    intro s hs
+    rw [uIoc_of_le hL] at hs
+    rw [norm_mul, norm_mul, norm_neg, Complex.norm_I, one_mul]
+    have hs' : |s| ≤ L := by
+      rw [abs_of_pos hs.1]
+      exact hs.2
+    have h3 : ‖w₂ s - 1‖ ≤ β * L :=
+      le_trans (hd2 s) (mul_le_mul_of_nonneg_left hs' hβ0)
+    exact mul_le_mul (hb s) h3 (norm_nonneg _) hβ0
+  have h := intervalIntegral.norm_integral_le_of_norm_le_const hle
+  rw [sub_zero, abs_of_nonneg hL] at h
+  calc _ ≤ β * (β * L) * L := h
+    _ = β ^ 2 * L ^ 2 := by ring
+
+/-- Pair creation from a non-vanishing first Born amplitude. -/
+theorem born_pairs {w₁ w₂ V : ℝ → ℂ} {β L : ℝ} (hL : 0 ≤ L) (hV : Continuous V)
+    (hb : ∀ t, ‖V t‖ ≤ β)
+    (h1 : ∀ t, HasDerivAt w₁ (-Complex.I * V t * w₂ t) t)
+    (h2 : ∀ t, HasDerivAt w₂ (-Complex.I * star (V t) * w₁ t) t)
+    (h10 : w₁ 0 = 0) (h20 : w₂ 0 = 1)
+    (hlt : β ^ 2 * L ^ 2 < ‖∫ t in (0 : ℝ)..L, V t‖) : w₁ L ≠ 0 := by
+  intro h
+  have hB := born_bound hL hV hb h1 h2 h10 h20
+  rw [h, zero_add, norm_mul, Complex.norm_I, one_mul] at hB
+  linarith
+
+/-- The Dirac mode `i u' = (k σ₃ + M σ₁) u` in the interaction picture. -/
+theorem dirac_interaction {u₁ u₂ : ℝ → ℂ} {M : ℝ → ℝ} {k : ℝ}
+    (hu1 : ∀ t, HasDerivAt u₁ (-Complex.I * ((k : ℂ) * u₁ t + (M t : ℂ) * u₂ t)) t)
+    (hu2 : ∀ t, HasDerivAt u₂ (-Complex.I * (-(k : ℂ) * u₂ t + (M t : ℂ) * u₁ t)) t) (t : ℝ) :
+    HasDerivAt (fun s => ph k s * u₁ s)
+      (-Complex.I * ((M t : ℂ) * ph (2 * k) t) * (ph (-k) t * u₂ t)) t ∧
+    HasDerivAt (fun s => ph (-k) s * u₂ s)
+      (-Complex.I * star ((M t : ℂ) * ph (2 * k) t) * (ph k t * u₁ t)) t := by
+  have e1 : ph (2 * k) t * ph (-k) t = ph k t := by
+    rw [ph_mul, show 2 * k + -k = k by ring]
+  have e2 : ph (-(2 * k)) t * ph k t = ph (-k) t := by
+    rw [ph_mul, show -(2 * k) + k = -k by ring]
+  constructor
+  · have d : HasDerivAt (fun s => ph k s * u₁ s) ((k : ℂ) * Complex.I * ph k t * u₁ t +
+        ph k t * (-Complex.I * ((k : ℂ) * u₁ t + (M t : ℂ) * u₂ t))) t :=
+      (ph_deriv k t).mul (hu1 t)
+    refine d.congr_deriv ?_
+    linear_combination (Complex.I * (M t : ℂ) * u₂ t) * e1
+  · have d : HasDerivAt (fun s => ph (-k) s * u₂ s) (((-k : ℝ) : ℂ) * Complex.I * ph (-k) t * u₂ t +
+        ph (-k) t * (-Complex.I * (-(k : ℂ) * u₂ t + (M t : ℂ) * u₁ t))) t :=
+      (ph_deriv (-k) t).mul (hu2 t)
+    refine d.congr_deriv ?_
+    rw [star_mul', star_ofReal, ph_star]
+    push_cast
+    linear_combination (Complex.I * (M t : ℂ) * u₁ t) * e2
+
+/-- The phase `e^{i(2n+3)L}` as a power of `e^{iL}`. -/
+theorem ph_pow (n : ℕ) (L : ℝ) :
+    ph (2 * ((n : ℝ) + 3 / 2)) L = Complex.exp ((L : ℂ) * Complex.I) ^ (2 * n + 3) := by
+  rw [ph, ← Complex.exp_nat_mul]
+  congr 1
+  push_cast
+  ring
+
+/-- Rotation lemma: if `z ≠ 1` lies on the unit circle, the odd powers `z^{2n+3}` stay a fixed
+    distance away from `1` along infinitely many `n`. -/
+theorem rotation {z : ℂ} (hz : ‖z‖ = 1) (h1 : z ≠ 1) :
+    ∃ δ > 0, ∀ N : ℕ, ∃ n ≥ N, δ ≤ ‖z ^ (2 * n + 3) - 1‖ := by
+  by_cases h2 : z ^ 2 = 1
+  · have hm : z = -1 := by
+      have e : (z - 1) * (z + 1) = 0 := by linear_combination h2
+      have := (mul_eq_zero.mp e).resolve_left (sub_ne_zero.mpr h1)
+      linear_combination this
+    refine ⟨2, by norm_num, fun N => ⟨N, le_rfl, ?_⟩⟩
+    have e : z ^ (2 * N + 3) = z * (z ^ 2) ^ (N + 1) := by ring
+    rw [e, h2, one_pow, mul_one, hm]
+    have e' : (-1 : ℂ) - 1 = -2 := by norm_num
+    have hn2 : ‖(-1 : ℂ) - 1‖ = 2 := by rw [e', norm_neg, Complex.norm_two]
+    exact hn2.ge
+  · have hp : 0 < ‖z ^ 2 - 1‖ := norm_pos_iff.mpr (sub_ne_zero.mpr h2)
+    refine ⟨‖z ^ 2 - 1‖ / 2, by linarith, fun N => ?_⟩
+    have hw : ‖z ^ (2 * N + 3)‖ = 1 := by rw [norm_pow, hz, one_pow]
+    have e : z ^ (2 * (N + 1) + 3) - z ^ (2 * N + 3) = z ^ (2 * N + 3) * (z ^ 2 - 1) := by ring
+    have hd : ‖z ^ (2 * (N + 1) + 3) - z ^ (2 * N + 3)‖ = ‖z ^ 2 - 1‖ := by
+      rw [e, norm_mul, hw, one_mul]
+    have tri := norm_sub_le_norm_sub_add_norm_sub (z ^ (2 * (N + 1) + 3)) 1 (z ^ (2 * N + 3))
+    rw [hd, norm_sub_rev 1] at tri
+    by_cases hc : ‖z ^ 2 - 1‖ / 2 ≤ ‖z ^ (2 * N + 3) - 1‖
+    · exact ⟨N, le_rfl, hc⟩
+    · exact ⟨N + 1, Nat.le_succ N, by linarith⟩
+
+/-- Two integrations by parts for the resonance coefficient of a periodic `C²` function. -/
+theorem fourier_parts {a a' a'' : ℝ → ℝ} {L κ : ℝ} (hκ : κ ≠ 0)
+    (h1 : ∀ t, HasDerivAt a (a' t) t) (h2 : ∀ t, HasDerivAt a' (a'' t) t)
+    (hc : Continuous a'') (hp : a L = a 0) (hp' : a' L = a' 0) :
+    ∫ t in (0 : ℝ)..L, (a t : ℂ) * ph κ t =
+      (a 0 : ℂ) * (ph κ L - 1) * ((κ : ℂ) * Complex.I)⁻¹ -
+        (a' 0 : ℂ) * (ph κ L - 1) * ((κ : ℂ) * Complex.I)⁻¹ ^ 2 +
+        ((κ : ℂ) * Complex.I)⁻¹ ^ 2 * ∫ t in (0 : ℝ)..L, (a'' t : ℂ) * ph κ t := by
+  obtain ⟨r, hr⟩ : ∃ r : ℂ, r = ((κ : ℂ) * Complex.I)⁻¹ := ⟨_, rfl⟩
+  have hq : (κ : ℂ) * Complex.I ≠ 0 :=
+    mul_ne_zero (Complex.ofReal_ne_zero.mpr hκ) Complex.I_ne_zero
+  have hqr : (κ : ℂ) * Complex.I * r = 1 := by
+    rw [hr]
+    exact mul_inv_cancel₀ hq
+  rw [← hr]
+  have hac : Continuous a := continuous_iff_continuousAt.2 fun t => (h1 t).continuousAt
+  have hF : ∀ t, HasDerivAt (fun s => (a s : ℂ) * ph κ s * r - (a' s : ℂ) * ph κ s * r ^ 2)
+      ((a t : ℂ) * ph κ t - (a'' t : ℂ) * ph κ t * r ^ 2) t := by
+    intro t
+    have d1 : HasDerivAt (fun s => (a s : ℂ) * ph κ s)
+        ((a' t : ℂ) * ph κ t + (a t : ℂ) * ((κ : ℂ) * Complex.I * ph κ t)) t :=
+      ((h1 t).ofReal_comp).mul (ph_deriv κ t)
+    have d2 : HasDerivAt (fun s => (a' s : ℂ) * ph κ s)
+        ((a'' t : ℂ) * ph κ t + (a' t : ℂ) * ((κ : ℂ) * Complex.I * ph κ t)) t :=
+      ((h2 t).ofReal_comp).mul (ph_deriv κ t)
+    have d3 : HasDerivAt (fun s => (a s : ℂ) * ph κ s * r - (a' s : ℂ) * ph κ s * r ^ 2)
+        (((a' t : ℂ) * ph κ t + (a t : ℂ) * ((κ : ℂ) * Complex.I * ph κ t)) * r -
+          ((a'' t : ℂ) * ph κ t + (a' t : ℂ) * ((κ : ℂ) * Complex.I * ph κ t)) * r ^ 2) t :=
+      (d1.mul_const r).sub (d2.mul_const (r ^ 2))
+    refine d3.congr_deriv ?_
+    linear_combination ((a t : ℂ) * ph κ t - (a' t : ℂ) * ph κ t * r) * hqr
+  have hcF : Continuous fun t => (a t : ℂ) * ph κ t - (a'' t : ℂ) * ph κ t * r ^ 2 :=
+    ((Complex.continuous_ofReal.comp hac).mul (ph_continuous κ)).sub
+      (((Complex.continuous_ofReal.comp hc).mul (ph_continuous κ)).mul continuous_const)
+  have hI : ∫ t in (0 : ℝ)..L, ((a t : ℂ) * ph κ t - (a'' t : ℂ) * ph κ t * r ^ 2) =
+      ((a L : ℂ) * ph κ L * r - (a' L : ℂ) * ph κ L * r ^ 2) -
+        ((a 0 : ℂ) * ph κ 0 * r - (a' 0 : ℂ) * ph κ 0 * r ^ 2) :=
+    intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => hF t)
+      (hcF.intervalIntegrable 0 L)
+  have i1 : IntervalIntegrable (fun t => (a t : ℂ) * ph κ t - (a'' t : ℂ) * ph κ t * r ^ 2)
+      MeasureTheory.volume 0 L := hcF.intervalIntegrable 0 L
+  have i2 : IntervalIntegrable (fun t => r ^ 2 * ((a'' t : ℂ) * ph κ t))
+      MeasureTheory.volume 0 L :=
+    (continuous_const.mul ((Complex.continuous_ofReal.comp hc).mul
+      (ph_continuous κ))).intervalIntegrable 0 L
+  have hfun : ∀ t, (a t : ℂ) * ph κ t =
+      ((a t : ℂ) * ph κ t - (a'' t : ℂ) * ph κ t * r ^ 2) + r ^ 2 * ((a'' t : ℂ) * ph κ t) :=
+    fun t => by ring
+  have e1 : ∫ t in (0 : ℝ)..L, (a t : ℂ) * ph κ t =
+      (∫ t in (0 : ℝ)..L, ((a t : ℂ) * ph κ t - (a'' t : ℂ) * ph κ t * r ^ 2)) +
+        ∫ t in (0 : ℝ)..L, r ^ 2 * ((a'' t : ℂ) * ph κ t) := by
+    rw [← intervalIntegral.integral_add i1 i2]
+    exact intervalIntegral.integral_congr fun t _ => hfun t
+  rw [e1, hI, intervalIntegral.integral_const_mul, hp, hp', ph_zero]
+  ring
+
+/-- Quantitative asymptotics of the resonance coefficient. -/
+theorem fourier_asymptotic {a a' a'' : ℝ → ℝ} {L κ D : ℝ} (hκ : 0 < κ) (hL : 0 ≤ L)
+    (h1 : ∀ t, HasDerivAt a (a' t) t) (h2 : ∀ t, HasDerivAt a' (a'' t) t)
+    (hc : Continuous a'') (hp : a L = a 0) (hp' : a' L = a' 0) (hD : ∀ t, |a'' t| ≤ D) :
+    ‖(∫ t in (0 : ℝ)..L, (a t : ℂ) * ph κ t) -
+        (a 0 : ℂ) * (ph κ L - 1) * ((κ : ℂ) * Complex.I)⁻¹‖ ≤
+      (2 * |a' 0| + D * L) / κ ^ 2 := by
+  rw [fourier_parts hκ.ne' h1 h2 hc hp hp']
+  have hr : ‖((κ : ℂ) * Complex.I)⁻¹ ^ 2‖ = 1 / κ ^ 2 := by
+    rw [norm_pow, norm_inv, norm_mul, Complex.norm_I, mul_one, Complex.norm_real,
+      Real.norm_eq_abs, abs_of_pos hκ, inv_pow, one_div]
+  have hph : ‖ph κ L - 1‖ ≤ 2 := by
+    have := norm_sub_le (ph κ L) 1
+    rw [ph_norm, norm_one] at this
+    linarith
+  have hint : ‖∫ t in (0 : ℝ)..L, (a'' t : ℂ) * ph κ t‖ ≤ D * L := by
+    have hle : ∀ t ∈ uIoc (0 : ℝ) L, ‖(a'' t : ℂ) * ph κ t‖ ≤ D := by
+      intro t _
+      rw [norm_mul, ph_norm, mul_one, Complex.norm_real, Real.norm_eq_abs]
+      exact hD t
+    have h := intervalIntegral.norm_integral_le_of_norm_le_const hle
+    rw [sub_zero, abs_of_nonneg hL] at h
+    exact h
+  have e : (a 0 : ℂ) * (ph κ L - 1) * ((κ : ℂ) * Complex.I)⁻¹ -
+      (a' 0 : ℂ) * (ph κ L - 1) * ((κ : ℂ) * Complex.I)⁻¹ ^ 2 +
+      ((κ : ℂ) * Complex.I)⁻¹ ^ 2 * (∫ t in (0 : ℝ)..L, (a'' t : ℂ) * ph κ t) -
+      (a 0 : ℂ) * (ph κ L - 1) * ((κ : ℂ) * Complex.I)⁻¹ =
+      ((κ : ℂ) * Complex.I)⁻¹ ^ 2 *
+        ((∫ t in (0 : ℝ)..L, (a'' t : ℂ) * ph κ t) - (a' 0 : ℂ) * (ph κ L - 1)) := by ring
+  rw [e, norm_mul, hr]
+  have hb : ‖(∫ t in (0 : ℝ)..L, (a'' t : ℂ) * ph κ t) - (a' 0 : ℂ) * (ph κ L - 1)‖ ≤
+      D * L + 2 * |a' 0| := by
+    have h3 := norm_sub_le (∫ t in (0 : ℝ)..L, (a'' t : ℂ) * ph κ t) ((a' 0 : ℂ) * (ph κ L - 1))
+    have h4 : ‖(a' 0 : ℂ) * (ph κ L - 1)‖ ≤ |a' 0| * 2 := by
+      rw [norm_mul, Complex.norm_real, Real.norm_eq_abs]
+      exact mul_le_mul_of_nonneg_left hph (abs_nonneg _)
+    linarith
+  have hk2 : 0 < κ ^ 2 := pow_pos hκ 2
+  rw [one_div_mul_eq_div, div_le_div_iff_of_pos_right hk2]
+  linarith
+
+/-- **Resonance on S³.** A positive periodic `C²` conformal factor whose period satisfies
+    `e^{iL} ≠ 1` has a non-vanishing resonance coefficient `∫₀ᴸ a e^{i(2n+3)η}` for some
+    S³ mode `k = n + 3/2`. -/
+theorem sphere_resonance {a a' a'' : ℝ → ℝ} {L D : ℝ} (hL : 0 < L)
+    (h1 : ∀ t, HasDerivAt a (a' t) t) (h2 : ∀ t, HasDerivAt a' (a'' t) t)
+    (hc : Continuous a'') (hp : a L = a 0) (hp' : a' L = a' 0) (hD : ∀ t, |a'' t| ≤ D)
+    (ha0 : 0 < a 0) (hz : Complex.exp ((L : ℂ) * Complex.I) ≠ 1) :
+    ∃ n : ℕ, (∫ t in (0 : ℝ)..L, (a t : ℂ) * ph (2 * ((n : ℝ) + 3 / 2)) t) ≠ 0 := by
+  have hzn : ‖Complex.exp ((L : ℂ) * Complex.I)‖ = 1 := Complex.norm_exp_ofReal_mul_I L
+  obtain ⟨δ, hδ, hrot⟩ := rotation hzn hz
+  obtain ⟨N, hN⟩ := exists_nat_gt ((2 * |a' 0| + D * L) / (a 0 * δ))
+  obtain ⟨n, hn, hfar⟩ := hrot N
+  refine ⟨n, fun h0 => ?_⟩
+  obtain ⟨κ, hκd⟩ : ∃ κ : ℝ, κ = 2 * ((n : ℝ) + 3 / 2) := ⟨_, rfl⟩
+  have hnN : (N : ℝ) ≤ n := by exact_mod_cast hn
+  have hn0 : (0 : ℝ) ≤ n := Nat.cast_nonneg n
+  have hκ : 0 < κ := by
+    rw [hκd]
+    linarith
+  have hκN : (N : ℝ) < κ := by
+    rw [hκd]
+    linarith
+  have hfar' : δ ≤ ‖ph κ L - 1‖ := by
+    rw [hκd, ph_pow]
+    exact hfar
+  have hA := fourier_asymptotic hκ hL.le h1 h2 hc hp hp' hD
+  rw [← hκd] at h0
+  rw [h0, zero_sub, norm_neg, norm_mul, norm_mul, norm_inv, norm_mul, Complex.norm_I, mul_one,
+    Complex.norm_real, Complex.norm_real, Real.norm_eq_abs, Real.norm_eq_abs, abs_of_pos ha0,
+    abs_of_pos hκ] at hA
+  have hk2 : 0 < κ ^ 2 := pow_pos hκ 2
+  have h3 : a 0 * ‖ph κ L - 1‖ * κ ≤ 2 * |a' 0| + D * L := by
+    have e : a 0 * ‖ph κ L - 1‖ * κ⁻¹ * κ ^ 2 = a 0 * ‖ph κ L - 1‖ * κ := by
+      have hk : κ⁻¹ * κ = 1 := inv_mul_cancel₀ hκ.ne'
+      linear_combination (a 0 * ‖ph κ L - 1‖ * κ) * hk
+    have := mul_le_mul_of_nonneg_right hA hk2.le
+    rw [e, div_mul_cancel₀ _ hk2.ne'] at this
+    exact this
+  have h4 : a 0 * δ * κ ≤ a 0 * ‖ph κ L - 1‖ * κ :=
+    mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left hfar' ha0.le) hκ.le
+  have hpos : 0 < a 0 * δ := mul_pos ha0 hδ
+  have h5 : (2 * |a' 0| + D * L) / (a 0 * δ) < κ := lt_trans hN hκN
+  rw [div_lt_iff₀ hpos] at h5
+  linarith
+
+/-- **Pair creation on S³.** Every orbit of the explicit Λ > 0 cycle whose conformal period
+    satisfies `e^{iL} ≠ 1` creates pairs: for some S³ mode `k = n + 3/2` and every small mass
+    `0 < m < m₀`, the Dirac mode with `M = m a` started in the negative-frequency state has a
+    non-zero positive-frequency amplitude after one period. -/
+theorem cycle_pair_creation {a₁ a₂ B K A L : ℝ} {a v : ℝ → ℝ} (h0 : 0 < a₁)
+    (h12 : a₁ < a₂) (hB : 0 < B) (hL : 0 < L)
+    (hda : ∀ t, HasDerivAt a (v t) t)
+    (hdv : ∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t)
+    (hper : ∀ t, a (t + L) = a t) (hran : ∀ t, a t ∈ Icc a₁ a₂)
+    (hz : Complex.exp ((L : ℂ) * Complex.I) ≠ 1) :
+    ∃ n : ℕ, ∃ m₀ > 0, ∀ m : ℝ, 0 < m → m < m₀ → ∀ u₁ u₂ : ℝ → ℂ,
+      (∀ t, HasDerivAt u₁ (-Complex.I * ((((n : ℝ) + 3 / 2 : ℝ) : ℂ) * u₁ t +
+        ((m * a t : ℝ) : ℂ) * u₂ t)) t) →
+      (∀ t, HasDerivAt u₂ (-Complex.I * (-(((n : ℝ) + 3 / 2 : ℝ) : ℂ) * u₂ t +
+        ((m * a t : ℝ) : ℂ) * u₁ t)) t) →
+      u₁ 0 = 0 → u₂ 0 = 1 → u₁ L ≠ 0 := by
+  have hap : ∀ t, 0 < a t := fun t => lt_of_lt_of_le h0 (hran t).1
+  have ha2 : 0 < a₂ := lt_trans h0 h12
+  have hac : Continuous a := continuous_iff_continuousAt.2 fun t => (hda t).continuousAt
+  have hdc : Continuous fun t => A / 2 - K * a t + 2 * B * a t ^ 3 := by fun_prop
+  have haL : a L = a 0 := by
+    have e := hper 0
+    rw [zero_add] at e
+    exact e
+  have hvL : v L = v 0 := by
+    have e := FHTN88ShearIntegral.deriv_periodic hda hper 0
+    rw [zero_add] at e
+    exact e
+  have hD : ∀ t, |A / 2 - K * a t + 2 * B * a t ^ 3| ≤ |A| / 2 + |K| * a₂ + 2 * B * a₂ ^ 3 := by
+    intro t
+    have hle : a t ≤ a₂ := (hran t).2
+    have e1 : |K * a t| ≤ |K| * a₂ := by
+      rw [abs_mul, abs_of_pos (hap t)]
+      exact mul_le_mul_of_nonneg_left hle (abs_nonneg K)
+    have e1' := abs_le.mp e1
+    have c3 : a t ^ 3 ≤ a₂ ^ 3 := pow_le_pow_left₀ (hap t).le hle 3
+    have c0 : 0 ≤ a t ^ 3 := pow_nonneg (hap t).le 3
+    have e2 : 2 * B * a t ^ 3 ≤ 2 * B * a₂ ^ 3 :=
+      mul_le_mul_of_nonneg_left c3 (by linarith)
+    have e3 : 0 ≤ 2 * B * a t ^ 3 := mul_nonneg (by linarith) c0
+    rw [abs_le]
+    constructor
+    · linarith [neg_abs_le A]
+    · linarith [le_abs_self A]
+  obtain ⟨n, hn⟩ := sphere_resonance hL hda hdv hdc haL hvL hD (hap 0) hz
+  obtain ⟨c, hcd⟩ : ∃ c : ℂ, c = ∫ t in (0 : ℝ)..L, (a t : ℂ) * ph (2 * ((n : ℝ) + 3 / 2)) t :=
+    ⟨_, rfl⟩
+  rw [← hcd] at hn
+  have hcp : 0 < ‖c‖ := norm_pos_iff.mpr hn
+  have hden : 0 < a₂ ^ 2 * L ^ 2 := mul_pos (pow_pos ha2 2) (pow_pos hL 2)
+  refine ⟨n, ‖c‖ / (a₂ ^ 2 * L ^ 2), div_pos hcp hden, fun m hm hm₀ u₁ u₂ hu1 hu2 h10 h20 => ?_⟩
+  obtain ⟨k, hkd⟩ : ∃ k : ℝ, k = (n : ℝ) + 3 / 2 := ⟨_, rfl⟩
+  rw [← hkd] at hu1 hu2
+  have hd := fun t => dirac_interaction (M := fun s => m * a s) (k := k) hu1 hu2 t
+  have hV : Continuous fun t => ((m * a t : ℝ) : ℂ) * ph (2 * k) t :=
+    (Complex.continuous_ofReal.comp (continuous_const.mul hac)).mul (ph_continuous _)
+  have hb : ∀ t, ‖((m * a t : ℝ) : ℂ) * ph (2 * k) t‖ ≤ m * a₂ := by
+    intro t
+    rw [norm_mul, ph_norm, mul_one, Complex.norm_real, Real.norm_eq_abs,
+      abs_of_pos (mul_pos hm (hap t))]
+    exact mul_le_mul_of_nonneg_left (hran t).2 hm.le
+  have hint : ∫ t in (0 : ℝ)..L, ((m * a t : ℝ) : ℂ) * ph (2 * k) t = (m : ℂ) * c := by
+    rw [hcd, hkd, ← intervalIntegral.integral_const_mul]
+    refine intervalIntegral.integral_congr fun t _ => ?_
+    push_cast
+    ring
+  have hlt : (m * a₂) ^ 2 * L ^ 2 <
+      ‖∫ t in (0 : ℝ)..L, ((m * a t : ℝ) : ℂ) * ph (2 * k) t‖ := by
+    rw [hint, norm_mul, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hm]
+    rw [lt_div_iff₀ hden] at hm₀
+    have := mul_lt_mul_of_pos_left hm₀ hm
+    nlinarith
+  have hw := born_pairs (w₁ := fun s => ph k s * u₁ s) (w₂ := fun s => ph (-k) s * u₂ s)
+    hL.le hV hb (fun t => (hd t).1) (fun t => (hd t).2)
+    (show ph k 0 * u₁ 0 = 0 by rw [ph_zero, h10, mul_zero])
+    (show ph (-k) 0 * u₂ 0 = 1 by rw [ph_zero, h20, mul_one]) hlt
+  intro hu
+  exact hw (show ph k L * u₁ L = 0 by rw [hu, mul_zero])
+
+end FHTN90SpherePairs
+
+#print axioms FHTN90SpherePairs.ph_norm
+#print axioms FHTN90SpherePairs.ph_zero
+#print axioms FHTN90SpherePairs.ph_mul
+#print axioms FHTN90SpherePairs.ph_star
+#print axioms FHTN90SpherePairs.ph_deriv
+#print axioms FHTN90SpherePairs.ph_continuous
+#print axioms FHTN90SpherePairs.star_ofReal
+#print axioms FHTN90SpherePairs.star_I
+#print axioms FHTN90SpherePairs.star_mul_self
+#print axioms FHTN90SpherePairs.two_level_norm
+#print axioms FHTN90SpherePairs.occupation_le_one
+#print axioms FHTN90SpherePairs.born_bound
+#print axioms FHTN90SpherePairs.born_pairs
+#print axioms FHTN90SpherePairs.dirac_interaction
+#print axioms FHTN90SpherePairs.ph_pow
+#print axioms FHTN90SpherePairs.rotation
+#print axioms FHTN90SpherePairs.fourier_parts
+#print axioms FHTN90SpherePairs.fourier_asymptotic
+#print axioms FHTN90SpherePairs.sphere_resonance
+#print axioms FHTN90SpherePairs.cycle_pair_creation
+
+/-! ## N91: The shear is minus twice the derivative of the period
+
+For the Λ > 0 cycle with roots `a₁ < a₂ < a₃` the period is the proper integral
+`L = ∫₀^{2π} W(c + r sin φ)^{-1/2} dφ`, `W(y) = B (a₃ - y)(y + a₁ + a₂ + a₃)`. Moving the roots
+with the velocities `a_i' = -1/P'(a_i)` keeps `K` and `A` fixed and changes `R` at rate one.
+Along this direction `∂W = 2 g W` exactly, with the shear density `g` of N89, so
+differentiation under the integral gives `dL/dR = -∫₀^{2π} g/√W = -∫₀ᴸ g(a)`. Hence the
+Floquet shear of N89 is `β = 2 ∫₀ᴸ g(a) = -2 dL/dR`. -/
+namespace FHTN91PeriodDerivative
+
+open Set FHTN89LambdaShear
+
+/-- Cofactor of the quartic on the cycle. -/
+def cofW (a₁ a₂ a₃ B y : ℝ) : ℝ := B * ((a₃ - y) * (y + (a₁ + a₂ + a₃)))
+
+/-- Phase position `c + r sin φ`. -/
+def phasePos (a₁ a₂ φ : ℝ) : ℝ := (a₁ + a₂) / 2 + (a₂ - a₁) / 2 * Real.sin φ
+
+/-- The period of the cycle with roots `a₁, a₂, a₃` as a proper integral. -/
+def cyclePeriod (a₁ a₂ a₃ B : ℝ) : ℝ :=
+  ∫ φ in (0 : ℝ)..(2 * Real.pi), (Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)))⁻¹
+
+/-- `K` as a function of the roots. -/
+def rootK (a₁ a₂ a₃ B : ℝ) : ℝ := B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2)
+
+/-- `A` as a function of the roots. -/
+def rootA (a₁ a₂ a₃ B : ℝ) : ℝ := B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃))
+
+/-- `R` as a function of the roots. -/
+def rootR (a₁ a₂ a₃ B : ℝ) : ℝ := -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))
+
+/-- Affine pieces of the moving cofactor. -/
+def qU0 (a₃ x : ℝ) : ℝ := a₃ - x
+
+def qU1 (ρ d e₃ x : ℝ) : ℝ := e₃ - (d + ρ * x)
+
+def qV0 (a₁ a₂ a₃ x : ℝ) : ℝ := x + (a₁ + a₂ + a₃)
+
+def qV1 (a₁ a₂ ρ d e₃ x : ℝ) : ℝ := (d + ρ * x) + (d + ρ * a₁ + (d + ρ * a₂) + e₃)
+
+/-- The cofactor along the moving roots. -/
+def wq (a₁ a₂ a₃ B ρ d e₃ s φ : ℝ) : ℝ :=
+  B * ((qU0 a₃ (phasePos a₁ a₂ φ) + qU1 ρ d e₃ (phasePos a₁ a₂ φ) * s) *
+    (qV0 a₁ a₂ a₃ (phasePos a₁ a₂ φ) + qV1 a₁ a₂ ρ d e₃ (phasePos a₁ a₂ φ) * s))
+
+/-- Its `s`-derivative. -/
+def wq' (a₁ a₂ a₃ B ρ d e₃ s φ : ℝ) : ℝ :=
+  B * (qU1 ρ d e₃ (phasePos a₁ a₂ φ) *
+      (qV0 a₁ a₂ a₃ (phasePos a₁ a₂ φ) + qV1 a₁ a₂ ρ d e₃ (phasePos a₁ a₂ φ) * s) +
+    (qU0 a₃ (phasePos a₁ a₂ φ) + qU1 ρ d e₃ (phasePos a₁ a₂ φ) * s) *
+      qV1 a₁ a₂ ρ d e₃ (phasePos a₁ a₂ φ))
+
+/-- Regularised integrand. -/
+def perF (a₁ a₂ a₃ B ρ d e₃ w₀ s φ : ℝ) : ℝ :=
+  (Real.sqrt (max (wq a₁ a₂ a₃ B ρ d e₃ s φ) w₀))⁻¹
+
+/-- Its `s`-derivative. -/
+def perF' (a₁ a₂ a₃ B ρ d e₃ w₀ s φ : ℝ) : ℝ :=
+  -(wq' a₁ a₂ a₃ B ρ d e₃ s φ / (2 * Real.sqrt (max (wq a₁ a₂ a₃ B ρ d e₃ s φ) w₀))) /
+    Real.sqrt (max (wq a₁ a₂ a₃ B ρ d e₃ s φ) w₀) ^ 2
+
+theorem poly_line (p₀ p₁ p₂ p₃ p₄ : ℝ) :
+    HasDerivAt (fun s : ℝ => p₀ + p₁ * s + p₂ * s ^ 2 + p₃ * s ^ 3 + p₄ * s ^ 4) p₁ 0 := by
+  have h := (((((hasDerivAt_id' (0 : ℝ)).const_mul p₁).const_add p₀).add
+    ((hasDerivAt_pow 2 (0 : ℝ)).const_mul p₂)).add ((hasDerivAt_pow 3 (0 : ℝ)).const_mul p₃)).add
+    ((hasDerivAt_pow 4 (0 : ℝ)).const_mul p₄)
+  exact h.congr_deriv (by norm_num)
+
+theorem line_deriv {f : ℝ → ℝ} {p₀ p₁ p₂ p₃ p₄ c : ℝ}
+    (hf : ∀ s, f s = p₀ + p₁ * s + p₂ * s ^ 2 + p₃ * s ^ 3 + p₄ * s ^ 4) (hc : p₁ = c) :
+    HasDerivAt f c 0 := by
+  have e : f = fun s => p₀ + p₁ * s + p₂ * s ^ 2 + p₃ * s ^ 3 + p₄ * s ^ 4 := funext hf
+  rw [e]
+  exact (poly_line p₀ p₁ p₂ p₃ p₄).congr_deriv hc
+
+/-- Along the root velocities `K` stays fixed. -/
+theorem line_K {a₁ a₂ a₃ B e₁ e₂ e₃ : ℝ} (h12 : a₁ ≠ a₂) (h13 : a₁ ≠ a₃) (h23 : a₂ ≠ a₃)
+    (h1 : 1 + e₁ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₁ = 0)
+    (h2 : 1 + e₂ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₂ = 0)
+    (h3 : 1 + e₃ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₃ = 0) :
+    HasDerivAt (fun s => rootK (a₁ + s * e₁) (a₂ + s * e₂) (a₃ + s * e₃) B) 0 0 := by
+  have hΔ : (a₁ - a₂) * (a₁ - a₃) * (a₂ - a₃) ≠ 0 :=
+    mul_ne_zero (mul_ne_zero (sub_ne_zero.mpr h12) (sub_ne_zero.mpr h13)) (sub_ne_zero.mpr h23)
+  refine line_deriv (p₀ := B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (p₁ := B * (2 * a₁ * e₁ + a₁ * e₂ + a₁ * e₃ + a₂ * e₁ + 2 * a₂ * e₂ + a₂ * e₃ + a₃ * e₁ +
+      a₃ * e₂ + 2 * a₃ * e₃))
+    (p₂ := B * (e₁ ^ 2 + e₁ * e₂ + e₁ * e₃ + e₂ ^ 2 + e₂ * e₃ + e₃ ^ 2)) (p₃ := 0) (p₄ := 0)
+    (fun s => by simp only [rootK]; ring) ?_
+  have key : (a₁ - a₂) * (a₁ - a₃) * (a₂ - a₃) * (B * (2 * a₁ * e₁ + a₁ * e₂ + a₁ * e₃ +
+      a₂ * e₁ + 2 * a₂ * e₂ + a₂ * e₃ + a₃ * e₁ + a₃ * e₂ + 2 * a₃ * e₃)) = 0 := by
+    simp only [quart1, rootA, rootK] at h1 h2 h3
+    linear_combination (a₂ - a₃) * h1 - (a₁ - a₃) * h2 + (a₁ - a₂) * h3
+  exact (mul_eq_zero.mp key).resolve_left hΔ
+
+/-- Along the root velocities `A` stays fixed. -/
+theorem line_A {a₁ a₂ a₃ B e₁ e₂ e₃ : ℝ} (h12 : a₁ ≠ a₂) (h13 : a₁ ≠ a₃) (h23 : a₂ ≠ a₃)
+    (h1 : 1 + e₁ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₁ = 0)
+    (h2 : 1 + e₂ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₂ = 0)
+    (h3 : 1 + e₃ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₃ = 0) :
+    HasDerivAt (fun s => rootA (a₁ + s * e₁) (a₂ + s * e₂) (a₃ + s * e₃) B) 0 0 := by
+  have hΔ : (a₁ - a₂) * (a₁ - a₃) * (a₂ - a₃) ≠ 0 :=
+    mul_ne_zero (mul_ne_zero (sub_ne_zero.mpr h12) (sub_ne_zero.mpr h13)) (sub_ne_zero.mpr h23)
+  refine line_deriv (p₀ := B * (a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃))
+    (p₁ := B * (a₁ ^ 2 * e₂ + a₁ ^ 2 * e₃ + 2 * a₁ * a₂ * e₁ + 2 * a₁ * a₂ * e₂ +
+      2 * a₁ * a₂ * e₃ + 2 * a₁ * a₃ * e₁ + 2 * a₁ * a₃ * e₂ + 2 * a₁ * a₃ * e₃ + a₂ ^ 2 * e₁ +
+      a₂ ^ 2 * e₃ + 2 * a₂ * a₃ * e₁ + 2 * a₂ * a₃ * e₂ + 2 * a₂ * a₃ * e₃ + a₃ ^ 2 * e₁ +
+      a₃ ^ 2 * e₂))
+    (p₂ := B * (2 * a₁ * e₁ * e₂ + 2 * a₁ * e₁ * e₃ + a₁ * e₂ ^ 2 + 2 * a₁ * e₂ * e₃ +
+      a₁ * e₃ ^ 2 + a₂ * e₁ ^ 2 + 2 * a₂ * e₁ * e₂ + 2 * a₂ * e₁ * e₃ + 2 * a₂ * e₂ * e₃ +
+      a₂ * e₃ ^ 2 + a₃ * e₁ ^ 2 + 2 * a₃ * e₁ * e₂ + 2 * a₃ * e₁ * e₃ + a₃ * e₂ ^ 2 +
+      2 * a₃ * e₂ * e₃))
+    (p₃ := B * (e₁ + e₂) * (e₁ + e₃) * (e₂ + e₃)) (p₄ := 0)
+    (fun s => by simp only [rootA]; ring) ?_
+  have key : (a₁ - a₂) * (a₁ - a₃) * (a₂ - a₃) * (B * (a₁ ^ 2 * e₂ + a₁ ^ 2 * e₃ +
+      2 * a₁ * a₂ * e₁ + 2 * a₁ * a₂ * e₂ + 2 * a₁ * a₂ * e₃ + 2 * a₁ * a₃ * e₁ +
+      2 * a₁ * a₃ * e₂ + 2 * a₁ * a₃ * e₃ + a₂ ^ 2 * e₁ + a₂ ^ 2 * e₃ + 2 * a₂ * a₃ * e₁ +
+      2 * a₂ * a₃ * e₂ + 2 * a₂ * a₃ * e₃ + a₃ ^ 2 * e₁ + a₃ ^ 2 * e₂)) = 0 := by
+    simp only [quart1, rootA, rootK] at h1 h2 h3
+    linear_combination (a₂ - a₃) * (a₂ + a₃) * h1 - (a₁ - a₃) * (a₁ + a₃) * h2 +
+      (a₁ - a₂) * (a₁ + a₂) * h3
+  exact (mul_eq_zero.mp key).resolve_left hΔ
+
+/-- Along the root velocities `R` changes at rate one. -/
+theorem line_R {a₁ a₂ a₃ B e₁ e₂ e₃ : ℝ} (h12 : a₁ ≠ a₂) (h13 : a₁ ≠ a₃) (h23 : a₂ ≠ a₃)
+    (h1 : 1 + e₁ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₁ = 0)
+    (h2 : 1 + e₂ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₂ = 0)
+    (h3 : 1 + e₃ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₃ = 0) :
+    HasDerivAt (fun s => rootR (a₁ + s * e₁) (a₂ + s * e₂) (a₃ + s * e₃) B) 1 0 := by
+  have hΔ : (a₁ - a₂) * (a₁ - a₃) * (a₂ - a₃) ≠ 0 :=
+    mul_ne_zero (mul_ne_zero (sub_ne_zero.mpr h12) (sub_ne_zero.mpr h13)) (sub_ne_zero.mpr h23)
+  refine line_deriv (p₀ := -B * a₁ * a₂ * a₃ * (a₁ + a₂ + a₃))
+    (p₁ := -B * (a₁ ^ 2 * a₂ * e₃ + a₁ ^ 2 * a₃ * e₂ + a₁ * a₂ ^ 2 * e₃ +
+      2 * a₁ * a₂ * a₃ * e₁ + 2 * a₁ * a₂ * a₃ * e₂ + 2 * a₁ * a₂ * a₃ * e₃ +
+      a₁ * a₃ ^ 2 * e₂ + a₂ ^ 2 * a₃ * e₁ + a₂ * a₃ ^ 2 * e₁))
+    (p₂ := -B * (a₁ ^ 2 * e₂ * e₃ + 2 * a₁ * a₂ * e₁ * e₃ + 2 * a₁ * a₂ * e₂ * e₃ +
+      a₁ * a₂ * e₃ ^ 2 + 2 * a₁ * a₃ * e₁ * e₂ + a₁ * a₃ * e₂ ^ 2 + 2 * a₁ * a₃ * e₂ * e₃ +
+      a₂ ^ 2 * e₁ * e₃ + a₂ * a₃ * e₁ ^ 2 + 2 * a₂ * a₃ * e₁ * e₂ + 2 * a₂ * a₃ * e₁ * e₃ +
+      a₃ ^ 2 * e₁ * e₂))
+    (p₃ := -B * (2 * a₁ * e₁ * e₂ * e₃ + a₁ * e₂ ^ 2 * e₃ + a₁ * e₂ * e₃ ^ 2 +
+      a₂ * e₁ ^ 2 * e₃ + 2 * a₂ * e₁ * e₂ * e₃ + a₂ * e₁ * e₃ ^ 2 + a₃ * e₁ ^ 2 * e₂ +
+      a₃ * e₁ * e₂ ^ 2 + 2 * a₃ * e₁ * e₂ * e₃))
+    (p₄ := -B * e₁ * e₂ * e₃ * (e₁ + e₂ + e₃))
+    (fun s => by simp only [rootR]; ring) ?_
+  have key : (a₁ - a₂) * (a₁ - a₃) * (a₂ - a₃) * (-B * (a₁ ^ 2 * a₂ * e₃ + a₁ ^ 2 * a₃ * e₂ +
+      a₁ * a₂ ^ 2 * e₃ + 2 * a₁ * a₂ * a₃ * e₁ + 2 * a₁ * a₂ * a₃ * e₂ +
+      2 * a₁ * a₂ * a₃ * e₃ + a₁ * a₃ ^ 2 * e₂ + a₂ ^ 2 * a₃ * e₁ + a₂ * a₃ ^ 2 * e₁) - 1) =
+      0 := by
+    simp only [quart1, rootA, rootK] at h1 h2 h3
+    linear_combination -(a₂ * a₃ * (a₂ - a₃)) * h1 + a₁ * a₃ * (a₁ - a₃) * h2 -
+      a₁ * a₂ * (a₁ - a₂) * h3
+  have h := (mul_eq_zero.mp key).resolve_left hΔ
+  linarith
+
+/-- The exact weight identity `∂W = 2 g W` along the root velocities. -/
+theorem weight_identity {a₁ a₂ a₃ B ρ d e₃ x : ℝ} (h12 : a₁ ≠ a₂) (h13 : a₁ ≠ a₃)
+    (h23 : a₂ ≠ a₃)
+    (hd1 : 1 + (d + ρ * a₁) * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₁ = 0)
+    (hd2 : 1 + (d + ρ * a₂) * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₂ = 0)
+    (h3 : 1 + e₃ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₃ = 0)
+    (hD : shearD a₁ a₂ a₃ B x ≠ 0) :
+    B * (qU1 ρ d e₃ x * qV0 a₁ a₂ a₃ x + qU0 a₃ x * qV1 a₁ a₂ ρ d e₃ x) =
+      2 * shearG a₁ a₂ a₃ B ρ d x * cofW a₁ a₂ a₃ B x := by
+  have hΔ : (a₁ - a₂) * (a₁ - a₃) * (a₂ - a₃) ≠ 0 :=
+    mul_ne_zero (mul_ne_zero (sub_ne_zero.mpr h12) (sub_ne_zero.mpr h13)) (sub_ne_zero.mpr h23)
+  have hE : B * (qU1 ρ d e₃ x * qV0 a₁ a₂ a₃ x + qU0 a₃ x * qV1 a₁ a₂ ρ d e₃ x) +
+      shearN a₁ a₂ a₃ B ρ d x + 2 * ρ * cofW a₁ a₂ a₃ B x = 0 := by
+    have key : (a₁ - a₂) * (a₁ - a₃) * (a₂ - a₃) *
+        (B * (qU1 ρ d e₃ x * qV0 a₁ a₂ a₃ x + qU0 a₃ x * qV1 a₁ a₂ ρ d e₃ x) +
+          shearN a₁ a₂ a₃ B ρ d x + 2 * ρ * cofW a₁ a₂ a₃ B x) = 0 := by
+      simp only [quart1, rootA, rootK] at hd1 hd2 h3
+      simp only [qU0, qU1, qV0, qV1, shearN, cofW]
+      linear_combination (a₂ - a₃) * hd1 - (a₁ - a₃) * hd2 + (a₁ - a₂) * h3
+    exact (mul_eq_zero.mp key).resolve_left hΔ
+  have hc : shearN a₁ a₂ a₃ B ρ d x / shearD a₁ a₂ a₃ B x * shearD a₁ a₂ a₃ B x =
+      shearN a₁ a₂ a₃ B ρ d x := div_mul_cancel₀ _ hD
+  simp only [shearG, cofW, shearD] at hc hE ⊢
+  linear_combination hE + hc
+
+theorem wq_eq (a₁ a₂ a₃ B ρ d e₃ s φ : ℝ) :
+    cofW (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂)) (a₃ + s * e₃) B
+      (phasePos (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂)) φ) =
+      wq a₁ a₂ a₃ B ρ d e₃ s φ := by
+  simp only [cofW, phasePos, wq, qU0, qU1, qV0, qV1]
+  ring
+
+theorem wq_zero (a₁ a₂ a₃ B ρ d e₃ φ : ℝ) :
+    wq a₁ a₂ a₃ B ρ d e₃ 0 φ = cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+  simp only [cofW, wq, qU0, qU1, qV0, qV1]
+  ring
+
+theorem wqd_zero (a₁ a₂ a₃ B ρ d e₃ φ : ℝ) :
+    wq' a₁ a₂ a₃ B ρ d e₃ 0 φ = B * (qU1 ρ d e₃ (phasePos a₁ a₂ φ) *
+      qV0 a₁ a₂ a₃ (phasePos a₁ a₂ φ) + qU0 a₃ (phasePos a₁ a₂ φ) *
+        qV1 a₁ a₂ ρ d e₃ (phasePos a₁ a₂ φ)) := by
+  simp only [wq']
+  ring
+
+theorem wq_deriv (a₁ a₂ a₃ B ρ d e₃ s φ : ℝ) :
+    HasDerivAt (fun s => wq a₁ a₂ a₃ B ρ d e₃ s φ) (wq' a₁ a₂ a₃ B ρ d e₃ s φ) s := by
+  have hu : HasDerivAt (fun s => qU0 a₃ (phasePos a₁ a₂ φ) + qU1 ρ d e₃ (phasePos a₁ a₂ φ) * s)
+      (qU1 ρ d e₃ (phasePos a₁ a₂ φ)) s :=
+    (((hasDerivAt_id' s).const_mul (qU1 ρ d e₃ (phasePos a₁ a₂ φ))).const_add
+      (qU0 a₃ (phasePos a₁ a₂ φ))).congr_deriv (mul_one _)
+  have hv : HasDerivAt
+      (fun s => qV0 a₁ a₂ a₃ (phasePos a₁ a₂ φ) + qV1 a₁ a₂ ρ d e₃ (phasePos a₁ a₂ φ) * s)
+      (qV1 a₁ a₂ ρ d e₃ (phasePos a₁ a₂ φ)) s :=
+    (((hasDerivAt_id' s).const_mul (qV1 a₁ a₂ ρ d e₃ (phasePos a₁ a₂ φ))).const_add
+      (qV0 a₁ a₂ a₃ (phasePos a₁ a₂ φ))).congr_deriv (mul_one _)
+  exact (hu.mul hv).const_mul B
+
+/-- Uniform positivity of the moving cofactor for small `s`. -/
+theorem wq_pos {a₁ a₂ a₃ B ρ d e₃ s m M ε : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂) (hB : 0 < B)
+    (hm : m = min (a₃ - a₂) (2 * a₁ + a₂ + a₃)) (hm0 : 0 < m)
+    (hM : M = |e₃| + 2 * |d| + 2 * |ρ| * a₂ + |d + ρ * a₁ + (d + ρ * a₂) + e₃|)
+    (hε : (M + 1) * ε ≤ m / 2) (hs : |s| < ε) (φ : ℝ) :
+    B * m ^ 2 / 8 < wq a₁ a₂ a₃ B ρ d e₃ s φ := by
+  have hx := FHTN69SelfConsistent.phase_range (c := (a₁ + a₂) / 2) (r := (a₂ - a₁) / 2)
+    (by ring : a₁ = (a₁ + a₂) / 2 - (a₂ - a₁) / 2) (by ring : a₂ = (a₁ + a₂) / 2 + (a₂ - a₁) / 2)
+    (by linarith) φ
+  have hx' : phasePos a₁ a₂ φ ∈ Icc a₁ a₂ := hx
+  obtain ⟨x, hxd⟩ : ∃ x, x = phasePos a₁ a₂ φ := ⟨_, rfl⟩
+  rw [← hxd] at hx'
+  have hxp : 0 < x := lt_of_lt_of_le h0 hx'.1
+  have hρx : |ρ * x| ≤ |ρ| * a₂ := by
+    rw [abs_mul, abs_of_pos hxp]
+    exact mul_le_mul_of_nonneg_left hx'.2 (abs_nonneg ρ)
+  have hU1 : |qU1 ρ d e₃ x| ≤ M := by
+    simp only [qU1]
+    have t1 : |e₃ - (d + ρ * x)| ≤ |e₃| + |d + ρ * x| := by
+      have h := abs_add_le e₃ (-(d + ρ * x))
+      rwa [abs_neg, ← sub_eq_add_neg] at h
+    have t2 := abs_add_le d (ρ * x)
+    rw [hM]
+    have := abs_nonneg (d + ρ * a₁ + (d + ρ * a₂) + e₃)
+    have := abs_nonneg d
+    have := mul_nonneg (abs_nonneg ρ) (le_trans h0.le h12.le)
+    linarith
+  have hV1 : |qV1 a₁ a₂ ρ d e₃ x| ≤ M := by
+    simp only [qV1]
+    have t1 := abs_add_le (d + ρ * x) (d + ρ * a₁ + (d + ρ * a₂) + e₃)
+    have t2 := abs_add_le d (ρ * x)
+    rw [hM]
+    have := abs_nonneg e₃
+    have := abs_nonneg d
+    have := mul_nonneg (abs_nonneg ρ) (le_trans h0.le h12.le)
+    linarith
+  have hM0 : 0 ≤ M := le_trans (abs_nonneg _) hU1
+  have hMs : M * |s| ≤ m / 2 := by
+    have h1 : M * |s| ≤ (M + 1) * |s| := by nlinarith [abs_nonneg s]
+    have h2 : (M + 1) * |s| ≤ (M + 1) * ε := mul_le_mul_of_nonneg_left hs.le (by linarith)
+    linarith
+  have hm1 : m ≤ a₃ - a₂ := by rw [hm]; exact min_le_left _ _
+  have hm2 : m ≤ 2 * a₁ + a₂ + a₃ := by rw [hm]; exact min_le_right _ _
+  have hu : m / 2 ≤ qU0 a₃ x + qU1 ρ d e₃ x * s := by
+    have h1 : |qU1 ρ d e₃ x * s| ≤ M * |s| := by
+      rw [abs_mul]
+      exact mul_le_mul_of_nonneg_right hU1 (abs_nonneg s)
+    have h2 := neg_abs_le (qU1 ρ d e₃ x * s)
+    simp only [qU0]
+    linarith [hx'.2]
+  have hv : m / 2 ≤ qV0 a₁ a₂ a₃ x + qV1 a₁ a₂ ρ d e₃ x * s := by
+    have h1 : |qV1 a₁ a₂ ρ d e₃ x * s| ≤ M * |s| := by
+      rw [abs_mul]
+      exact mul_le_mul_of_nonneg_right hV1 (abs_nonneg s)
+    have h2 := neg_abs_le (qV1 a₁ a₂ ρ d e₃ x * s)
+    simp only [qV0]
+    linarith [hx'.1]
+  have hprod : m / 2 * (m / 2) ≤ (qU0 a₃ x + qU1 ρ d e₃ x * s) *
+      (qV0 a₁ a₂ a₃ x + qV1 a₁ a₂ ρ d e₃ x * s) :=
+    mul_le_mul hu hv (by linarith) (by linarith)
+  have hB' := mul_le_mul_of_nonneg_left hprod hB.le
+  have hlt : B * m ^ 2 / 8 < B * (m / 2 * (m / 2)) := by
+    have := mul_pos hB (pow_pos hm0 2)
+    nlinarith
+  show B * m ^ 2 / 8 < B * ((qU0 a₃ (phasePos a₁ a₂ φ) + qU1 ρ d e₃ (phasePos a₁ a₂ φ) * s) *
+    (qV0 a₁ a₂ a₃ (phasePos a₁ a₂ φ) + qV1 a₁ a₂ ρ d e₃ (phasePos a₁ a₂ φ) * s))
+  rw [← hxd]
+  linarith
+
+theorem perF_deriv {a₁ a₂ a₃ B ρ d e₃ w₀ s φ : ℝ} (hw0 : 0 < w₀)
+    (hw : w₀ < wq a₁ a₂ a₃ B ρ d e₃ s φ) :
+    HasDerivAt (fun s => perF a₁ a₂ a₃ B ρ d e₃ w₀ s φ) (perF' a₁ a₂ a₃ B ρ d e₃ w₀ s φ) s := by
+  have hpos : 0 < wq a₁ a₂ a₃ B ρ d e₃ s φ := hw0.trans hw
+  have hsq : Real.sqrt (wq a₁ a₂ a₃ B ρ d e₃ s φ) ≠ 0 := (Real.sqrt_pos.2 hpos).ne'
+  have hG : HasDerivAt (fun s => (Real.sqrt (wq a₁ a₂ a₃ B ρ d e₃ s φ))⁻¹)
+      (-(wq' a₁ a₂ a₃ B ρ d e₃ s φ / (2 * Real.sqrt (wq a₁ a₂ a₃ B ρ d e₃ s φ))) /
+        Real.sqrt (wq a₁ a₂ a₃ B ρ d e₃ s φ) ^ 2) s :=
+    ((wq_deriv a₁ a₂ a₃ B ρ d e₃ s φ).sqrt hpos.ne').inv hsq
+  have hc : ContinuousAt (fun s => wq a₁ a₂ a₃ B ρ d e₃ s φ) s :=
+    (wq_deriv a₁ a₂ a₃ B ρ d e₃ s φ).continuousAt
+  have hev : (fun s => perF a₁ a₂ a₃ B ρ d e₃ w₀ s φ) =ᶠ[nhds s]
+      (fun s => (Real.sqrt (wq a₁ a₂ a₃ B ρ d e₃ s φ))⁻¹) :=
+    (continuousAt_const.eventually_lt hc hw).mono fun s' hs' => by
+      have h' : w₀ ≤ wq a₁ a₂ a₃ B ρ d e₃ s' φ := hs'.le
+      show perF a₁ a₂ a₃ B ρ d e₃ w₀ s' φ = (Real.sqrt (wq a₁ a₂ a₃ B ρ d e₃ s' φ))⁻¹
+      rw [perF, max_eq_left h']
+  refine (hG.congr_of_eventuallyEq hev).congr_deriv ?_
+  rw [perF', max_eq_left hw.le]
+
+theorem perFd_zero {a₁ a₂ a₃ B ρ d e₃ w₀ φ : ℝ}
+    (hw : w₀ < wq a₁ a₂ a₃ B ρ d e₃ 0 φ) (hw0 : 0 < w₀)
+    (hid : wq' a₁ a₂ a₃ B ρ d e₃ 0 φ = 2 * shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ) *
+      cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)) :
+    perF' a₁ a₂ a₃ B ρ d e₃ w₀ 0 φ = -(shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ) *
+      (Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)))⁻¹) := by
+  have hW0 : wq a₁ a₂ a₃ B ρ d e₃ 0 φ = cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := wq_zero ..
+  have hpos : 0 < cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+    rw [← hW0]
+    exact hw0.trans hw
+  rw [perF', max_eq_left hw.le, hid, hW0]
+  obtain ⟨q, hq⟩ : ∃ q, q = Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)) := ⟨_, rfl⟩
+  have hq2 : q ^ 2 = cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+    rw [hq]
+    exact Real.sq_sqrt hpos.le
+  have hq0 : q ≠ 0 := by
+    rw [hq]
+    exact (Real.sqrt_pos.2 hpos).ne'
+  rw [← hq, ← hq2]
+  have hqi : q * q⁻¹ = 1 := mul_inv_cancel₀ hq0
+  linear_combination (-(shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ)) * q⁻¹ * (q * q⁻¹ + 1)) * hqi
+
+/-- **Derivative of the period.** Moving the roots with velocities `d + ρ a₁`, `d + ρ a₂`,
+    `e₃` (the `R`-direction at fixed `K`, `A`), the period integral has derivative
+    `-∫₀^{2π} g/√W`. -/
+theorem period_deriv {a₁ a₂ a₃ B ρ d e₃ : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂) (h23 : a₂ < a₃)
+    (hB : 0 < B)
+    (hd1 : 1 + (d + ρ * a₁) * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₁ = 0)
+    (hd2 : 1 + (d + ρ * a₂) * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₂ = 0)
+    (h3 : 1 + e₃ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₃ = 0) :
+    HasDerivAt (fun s => cyclePeriod (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂))
+      (a₃ + s * e₃) B)
+      (-∫ φ in (0 : ℝ)..(2 * Real.pi), shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ) *
+        (Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)))⁻¹) 0 := by
+  obtain ⟨m, hm⟩ : ∃ m, m = min (a₃ - a₂) (2 * a₁ + a₂ + a₃) := ⟨_, rfl⟩
+  have hm0 : 0 < m := by
+    rw [hm]
+    exact lt_min (by linarith) (by linarith)
+  obtain ⟨M, hM⟩ : ∃ M, M = |e₃| + 2 * |d| + 2 * |ρ| * a₂ + |d + ρ * a₁ + (d + ρ * a₂) + e₃| :=
+    ⟨_, rfl⟩
+  have hM0 : 0 ≤ M := by
+    rw [hM]
+    have := mul_nonneg (abs_nonneg ρ) (le_trans h0.le h12.le)
+    have := abs_nonneg e₃
+    have := abs_nonneg d
+    have := abs_nonneg (d + ρ * a₁ + (d + ρ * a₂) + e₃)
+    linarith
+  obtain ⟨ε, hεd⟩ : ∃ ε, ε = m / (2 * (M + 1)) := ⟨_, rfl⟩
+  have hM1 : 0 < 2 * (M + 1) := by linarith
+  have hε : 0 < ε := by
+    rw [hεd]
+    exact div_pos hm0 hM1
+  have hεM : (M + 1) * ε ≤ m / 2 := by
+    rw [hεd, mul_div_assoc', div_le_div_iff₀ hM1 two_pos]
+    nlinarith
+  obtain ⟨w₀, hw₀⟩ : ∃ w₀, w₀ = B * m ^ 2 / 8 := ⟨_, rfl⟩
+  have hw0 : 0 < w₀ := by
+    rw [hw₀]
+    have := mul_pos hB (pow_pos hm0 2)
+    linarith
+  have hpos : ∀ s, |s| < ε → ∀ φ, w₀ < wq a₁ a₂ a₃ B ρ d e₃ s φ := fun s hs φ => by
+    rw [hw₀]
+    exact wq_pos h0 h12 hB hm hm0 hM hεM hs φ
+  have hpos0 : ∀ φ, w₀ < wq a₁ a₂ a₃ B ρ d e₃ 0 φ := hpos 0 (by rw [abs_zero]; exact hε)
+  -- continuity
+  have hwc : Continuous fun p : ℝ × ℝ => wq a₁ a₂ a₃ B ρ d e₃ p.1 p.2 := by
+    simp only [wq, qU0, qU1, qV0, qV1, phasePos]
+    fun_prop
+  have hw'c : Continuous fun p : ℝ × ℝ => wq' a₁ a₂ a₃ B ρ d e₃ p.1 p.2 := by
+    simp only [wq', qU0, qU1, qV0, qV1, phasePos]
+    fun_prop
+  have hsc : Continuous fun p : ℝ × ℝ => Real.sqrt (max (wq a₁ a₂ a₃ B ρ d e₃ p.1 p.2) w₀) :=
+    (hwc.max continuous_const).sqrt
+  have hsp : ∀ p : ℝ × ℝ, 0 < Real.sqrt (max (wq a₁ a₂ a₃ B ρ d e₃ p.1 p.2) w₀) := fun p =>
+    Real.sqrt_pos.2 (lt_of_lt_of_le hw0 (le_max_right _ _))
+  have hF'c : Continuous fun p : ℝ × ℝ => perF' a₁ a₂ a₃ B ρ d e₃ w₀ p.1 p.2 :=
+    ((hw'c.div (continuous_const.mul hsc) fun p => mul_ne_zero two_ne_zero (hsp p).ne').neg).div
+      (hsc.pow 2) fun p => pow_ne_zero 2 (hsp p).ne'
+  have hFc : ∀ s, Continuous fun φ => perF a₁ a₂ a₃ B ρ d e₃ w₀ s φ := by
+    intro s
+    have h1 : Continuous fun φ => wq a₁ a₂ a₃ B ρ d e₃ s φ :=
+      hwc.comp (continuous_const.prodMk continuous_id)
+    exact ((h1.max continuous_const).sqrt).inv₀ fun φ =>
+      (Real.sqrt_pos.2 (lt_of_lt_of_le hw0 (le_max_right _ _))).ne'
+  have hF'0c : Continuous fun φ => perF' a₁ a₂ a₃ B ρ d e₃ w₀ 0 φ :=
+    hF'c.comp (continuous_const.prodMk continuous_id)
+  obtain ⟨C, hC⟩ := ((isCompact_closedBall (0 : ℝ) ε).prod
+    (isCompact_Icc : IsCompact (Icc (0 : ℝ) (2 * Real.pi)))).exists_bound_of_continuousOn
+    hF'c.continuousOn
+  have hpi : (0 : ℝ) ≤ 2 * Real.pi := by have := Real.pi_pos; linarith
+  have hmain := intervalIntegral.hasDerivAt_integral_of_dominated_loc_of_deriv_le
+    (μ := MeasureTheory.volume) (a := 0) (b := 2 * Real.pi)
+    (F := fun s φ => perF a₁ a₂ a₃ B ρ d e₃ w₀ s φ)
+    (F' := fun s φ => perF' a₁ a₂ a₃ B ρ d e₃ w₀ s φ) (x₀ := 0) (bound := fun _ => C)
+    (s := Metric.ball 0 ε) (Metric.ball_mem_nhds 0 hε)
+    (Filter.Eventually.of_forall fun s => (hFc s).aestronglyMeasurable)
+    ((hFc 0).intervalIntegrable 0 (2 * Real.pi)) hF'0c.aestronglyMeasurable
+    (Filter.Eventually.of_forall fun φ hφ s hs => by
+      rw [uIoc_of_le hpi] at hφ
+      exact hC (s, φ) ⟨Metric.ball_subset_closedBall hs, hφ.1.le, hφ.2⟩)
+    intervalIntegrable_const
+    (Filter.Eventually.of_forall fun φ _ s hs => by
+      have hs' : |s| < ε := by
+        rw [Metric.mem_ball, Real.dist_eq, sub_zero] at hs
+        exact hs
+      exact perF_deriv hw0 (hpos s hs' φ))
+  have hev : (fun s => cyclePeriod (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂))
+      (a₃ + s * e₃) B) =ᶠ[nhds 0]
+      (fun s => ∫ φ in (0 : ℝ)..(2 * Real.pi), perF a₁ a₂ a₃ B ρ d e₃ w₀ s φ) := by
+    refine Filter.eventually_of_mem (Metric.ball_mem_nhds 0 hε) fun s hs => ?_
+    have hs' : |s| < ε := by
+      rw [Metric.mem_ball, Real.dist_eq, sub_zero] at hs
+      exact hs
+    show cyclePeriod (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂)) (a₃ + s * e₃) B =
+      ∫ φ in (0 : ℝ)..(2 * Real.pi), perF a₁ a₂ a₃ B ρ d e₃ w₀ s φ
+    rw [cyclePeriod]
+    refine intervalIntegral.integral_congr fun φ _ => ?_
+    have h' : w₀ ≤ wq a₁ a₂ a₃ B ρ d e₃ s φ := (hpos s hs' φ).le
+    show (Real.sqrt (cofW (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂)) (a₃ + s * e₃) B
+      (phasePos (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂)) φ)))⁻¹ =
+      perF a₁ a₂ a₃ B ρ d e₃ w₀ s φ
+    rw [wq_eq, perF, max_eq_left h']
+  have hd := hmain.2.congr_of_eventuallyEq hev
+  refine hd.congr_deriv ?_
+  rw [← intervalIntegral.integral_neg]
+  refine intervalIntegral.integral_congr fun φ _ => ?_
+  have hx := FHTN69SelfConsistent.phase_range (c := (a₁ + a₂) / 2) (r := (a₂ - a₁) / 2)
+    (by ring : a₁ = (a₁ + a₂) / 2 - (a₂ - a₁) / 2) (by ring : a₂ = (a₁ + a₂) / 2 + (a₂ - a₁) / 2)
+    (by linarith) φ
+  have hx' : phasePos a₁ a₂ φ ∈ Icc a₁ a₂ := hx
+  have hD : shearD a₁ a₂ a₃ B (phasePos a₁ a₂ φ) ≠ 0 := (shearD_neg h0 h23 hB hx').ne
+  have hid : wq' a₁ a₂ a₃ B ρ d e₃ 0 φ = 2 * shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ) *
+      cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+    rw [wqd_zero]
+    exact weight_identity h12.ne (h12.trans h23).ne h23.ne hd1 hd2 h3 hD
+  show perF' a₁ a₂ a₃ B ρ d e₃ w₀ 0 φ = -(shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ) *
+    (Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)))⁻¹)
+  exact perFd_zero (hpos0 φ) hw0 hid
+
+/-- Change of variables along a periodic clock `θ' = b(θ)`. -/
+theorem clock_period {θ b h : ℝ → ℝ} {L : ℝ} (hθ : ∀ t, HasDerivAt θ (b (θ t)) t)
+    (hbc : Continuous b) (hb : ∀ φ, b φ ≠ 0) (hbp : ∀ φ, b (φ + 2 * Real.pi) = b φ)
+    (hL : ∀ t, θ (t + L) = θ t + 2 * Real.pi) (hc : Continuous h)
+    (hp : ∀ φ, h (φ + 2 * Real.pi) = h φ) :
+    ∫ t in (0 : ℝ)..L, h (θ t) = ∫ φ in (0 : ℝ)..(2 * Real.pi), h φ / b φ := by
+  have hθc : Continuous θ := continuous_iff_continuousAt.2 fun t => (hθ t).continuousAt
+  have hq : Continuous fun φ => h φ / b φ := hc.div hbc hb
+  have e1 : ∫ t in (0 : ℝ)..L, h (θ t) =
+      ∫ t in (0 : ℝ)..L, ((fun φ => h φ / b φ) ∘ θ) t * b (θ t) :=
+    intervalIntegral.integral_congr fun t _ => by
+      show h (θ t) = h (θ t) / b (θ t) * b (θ t)
+      exact (div_mul_cancel₀ _ (hb (θ t))).symm
+  have e2 : ∫ t in (0 : ℝ)..L, ((fun φ => h φ / b φ) ∘ θ) t * b (θ t) =
+      ∫ φ in θ 0..θ L, h φ / b φ :=
+    intervalIntegral.integral_comp_mul_deriv (f := θ) (f' := fun t => b (θ t))
+      (fun t _ => hθ t) (hbc.comp hθc).continuousOn hq
+  have hθL : θ L = θ 0 + 2 * Real.pi := by
+    have := hL 0
+    rw [zero_add] at this
+    exact this
+  have hper : Function.Periodic (fun φ => h φ / b φ) (2 * Real.pi) := fun φ => by
+    show h (φ + 2 * Real.pi) / b (φ + 2 * Real.pi) = h φ / b φ
+    rw [hp, hbp]
+  have e3 : ∫ φ in θ 0..θ 0 + 2 * Real.pi, h φ / b φ =
+      ∫ φ in (0 : ℝ)..0 + 2 * Real.pi, h φ / b φ := hper.intervalIntegral_add_eq (θ 0) 0
+  rw [e1, e2, hθL, e3, zero_add]
+
+/-- The Λ > 0 cycle in clock form: the orbit `a = c + r sin θ` with `θ' = √W(c + r sin θ)`
+    and its period given by the proper integral `cyclePeriod`. -/
+theorem lambda_clock {a₁ a₂ a₃ B K A R : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂) (h23 : a₂ < a₃)
+    (hB : 0 < B) (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) :
+    ∃ θ : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧
+      (∀ t, HasDerivAt θ (Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t)))) t) ∧
+      (∀ t, θ (t + L) = θ t + 2 * Real.pi) ∧
+      L = cyclePeriod a₁ a₂ a₃ B ∧
+      (∀ t, HasDerivAt (fun s => phasePos a₁ a₂ (θ s))
+        ((a₂ - a₁) / 2 * Real.cos (θ t) * Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t)))) t) ∧
+      (∀ t, HasDerivAt
+        (fun s => (a₂ - a₁) / 2 * Real.cos (θ s) *
+          Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ s))))
+        (A / 2 - K * phasePos a₁ a₂ (θ t) + 2 * B * phasePos a₁ a₂ (θ t) ^ 3) t) ∧
+      (∀ t, ((a₂ - a₁) / 2 * Real.cos (θ t) *
+          Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t)))) ^ 2 =
+        R + A * phasePos a₁ a₂ (θ t) - K * phasePos a₁ a₂ (θ t) ^ 2 +
+          B * phasePos a₁ a₂ (θ t) ^ 4) ∧
+      (∀ t, phasePos a₁ a₂ (θ (t + L)) = phasePos a₁ a₂ (θ t)) ∧
+      (∀ t, phasePos a₁ a₂ (θ t) ∈ Icc a₁ a₂) ∧
+      (∃ t₁ t₂, phasePos a₁ a₂ (θ t₁) = a₁ ∧ phasePos a₁ a₂ (θ t₂) = a₂) := by
+  have hr0 : 0 < (a₂ - a₁) / 2 := by linarith
+  have ha1 : a₁ = (a₁ + a₂) / 2 - (a₂ - a₁) / 2 := by ring
+  have ha2 : a₂ = (a₁ + a₂) / 2 + (a₂ - a₁) / 2 := by ring
+  have hrange : ∀ φ, phasePos a₁ a₂ φ ∈ Icc a₁ a₂ := fun φ =>
+    FHTN69SelfConsistent.phase_range ha1 ha2 hr0 φ
+  have hWpos : ∀ φ, 0 < cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+    intro φ
+    have hx := hrange φ
+    simp only [cofW]
+    exact mul_pos hB (mul_pos (by linarith [hx.2]) (by linarith [hx.1]))
+  have hWd : ∀ x, HasDerivAt (cofW a₁ a₂ a₃ B)
+      (B * (-(x + (a₁ + a₂ + a₃)) + (a₃ - x))) x := by
+    intro x
+    have h1 : HasDerivAt (fun y : ℝ => a₃ - y) (-1) x := (hasDerivAt_id' x).const_sub a₃
+    have h2 : HasDerivAt (fun y : ℝ => y + (a₁ + a₂ + a₃)) 1 x :=
+      (hasDerivAt_id' x).add_const (a₁ + a₂ + a₃)
+    have h3 : HasDerivAt (fun y => B * ((a₃ - y) * (y + (a₁ + a₂ + a₃))))
+        (B * (-1 * (x + (a₁ + a₂ + a₃)) + (a₃ - x) * 1)) x := (h1.mul h2).const_mul B
+    exact h3.congr_deriv (by ring)
+  have hWc : Continuous (cofW a₁ a₂ a₃ B) :=
+    continuous_iff_continuousAt.2 fun x => (hWd x).continuousAt
+  obtain ⟨xM, -, hmax⟩ :=
+    isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.2 h12.le) hWc.continuousOn
+  have hpc : Continuous fun φ => phasePos a₁ a₂ φ := by
+    simp only [phasePos]
+    fun_prop
+  have hbc : Continuous fun φ => Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)) :=
+    (hWc.comp hpc).sqrt
+  have hbp : ∀ φ, Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (φ + 2 * Real.pi))) =
+      Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)) := fun φ => by
+    simp only [phasePos, Real.sin_add_two_pi]
+  obtain ⟨θ, L, hL, hθ, hθp, hsurj⟩ :=
+    FHTN69SelfConsistent.phase_clock (fun φ => Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)))
+      (Real.sqrt (cofW a₁ a₂ a₃ B xM)) hbc (fun φ => Real.sqrt_pos.2 (hWpos φ))
+      (fun φ => Real.sqrt_le_sqrt (isMaxOn_iff.mp hmax _ (hrange φ))) hbp
+  have hθ' : ∀ t, HasDerivAt θ (Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t)))) t := hθ
+  have hLper : L = cyclePeriod a₁ a₂ a₃ B := by
+    have h1 : ∫ t in (0 : ℝ)..L, (1 : ℝ) = ∫ φ in (0 : ℝ)..(2 * Real.pi),
+        1 / Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)) :=
+      clock_period (θ := θ) (b := fun φ => Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)))
+        (h := fun _ => 1) hθ' hbc (fun φ => (Real.sqrt_pos.2 (hWpos φ)).ne') hbp
+        hθp continuous_const fun _ => rfl
+    rw [intervalIntegral.integral_const, sub_zero, smul_eq_mul, mul_one] at h1
+    rw [h1, cyclePeriod]
+    exact intervalIntegral.integral_congr fun φ _ => one_div _
+  have hoe := fun t => FHTN69SelfConsistent.orbit_equations (c := (a₁ + a₂) / 2)
+    (r := (a₂ - a₁) / 2) hWd hWpos hθ' t
+  refine ⟨θ, L, hL, hθ', hθp, hLper, fun t => (hoe t).1, fun t => ?_, fun t => ?_,
+    fun t => ?_, fun t => hrange (θ t), ?_⟩
+  · have h2 : HasDerivAt
+        (fun s => (a₂ - a₁) / 2 * Real.cos (θ s) *
+          Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ s))))
+        (-((a₂ - a₁) / 2 * Real.sin (θ t)) * cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t)) +
+          ((a₂ - a₁) / 2) ^ 2 * Real.cos (θ t) ^ 2 *
+            (B * (-(phasePos a₁ a₂ (θ t) + (a₁ + a₂ + a₃)) + (a₃ - phasePos a₁ a₂ (θ t)))) /
+              2) t := (hoe t).2.1
+    refine h2.congr_deriv ?_
+    rw [hK, hA]
+    simp only [cofW, phasePos]
+    linear_combination (((a₂ - a₁) / 2) ^ 2 *
+      (B * (-((a₁ + a₂) / 2 + (a₂ - a₁) / 2 * Real.sin (θ t) + (a₁ + a₂ + a₃)) +
+        (a₃ - ((a₁ + a₂) / 2 + (a₂ - a₁) / 2 * Real.sin (θ t))))) / 2) *
+      Real.sin_sq_add_cos_sq (θ t)
+  · have h3 : ((a₂ - a₁) / 2 * Real.cos (θ t) *
+        Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t)))) ^ 2 =
+        ((a₂ - a₁) / 2) ^ 2 * Real.cos (θ t) ^ 2 * cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t)) :=
+      (hoe t).2.2
+    rw [h3, hR, hA, hK]
+    simp only [cofW, phasePos]
+    linear_combination (((a₂ - a₁) / 2) ^ 2 *
+      (B * ((a₃ - ((a₁ + a₂) / 2 + (a₂ - a₁) / 2 * Real.sin (θ t))) *
+        ((a₁ + a₂) / 2 + (a₂ - a₁) / 2 * Real.sin (θ t) + (a₁ + a₂ + a₃))))) *
+      Real.sin_sq_add_cos_sq (θ t)
+  · rw [hθp]
+    simp only [phasePos, Real.sin_add_two_pi]
+  · obtain ⟨t₁, ht₁⟩ := hsurj (-(Real.pi / 2))
+    obtain ⟨t₂, ht₂⟩ := hsurj (Real.pi / 2)
+    refine ⟨t₁, t₂, ?_, ?_⟩
+    · rw [ht₁]
+      simp only [phasePos, Real.sin_neg, Real.sin_pi_div_two]
+      ring
+    · rw [ht₂]
+      simp only [phasePos, Real.sin_pi_div_two]
+      ring
+
+/-- **β = −2 dL/dR.** The explicit Λ > 0 cycle exists, is Floquet stable under small damping,
+    its period is the proper integral `cyclePeriod`, and along the root velocities
+    `a_i' = -1/P'(a_i)` (which keep `K` and `A` fixed and move `R` at rate one) the period has
+    derivative `-β/2`, where `β = 2 ∫₀ᴸ g(a) < 0` is the Floquet shear of N88/N89. -/
+theorem lambda_beta_period {a₁ a₂ a₃ B K A R : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) :
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, HasDerivAt a (v t) t) ∧
+      (∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t) ∧
+      (∀ t, v t ^ 2 = R + A * a t - K * a t ^ 2 + B * a t ^ 4) ∧
+      (∀ t, a (t + L) = a t) ∧ (∀ t, a t ∈ Icc a₁ a₂) ∧
+      L = cyclePeriod a₁ a₂ a₃ B ∧ DampedStable (fun t => K - 6 * B * a t ^ 2) L ∧
+      ∃ ρ d e₃ : ℝ, 2 * (∫ t in (0 : ℝ)..L, shearG a₁ a₂ a₃ B ρ d (a t)) < 0 ∧
+        HasDerivAt (fun s => cyclePeriod (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂))
+          (a₃ + s * e₃) B) (-(2 * (∫ t in (0 : ℝ)..L, shearG a₁ a₂ a₃ B ρ d (a t))) / 2) 0 ∧
+        HasDerivAt (fun s => rootK (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂))
+          (a₃ + s * e₃) B) 0 0 ∧
+        HasDerivAt (fun s => rootA (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂))
+          (a₃ + s * e₃) B) 0 0 ∧
+        HasDerivAt (fun s => rootR (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂))
+          (a₃ + s * e₃) B) 1 0 := by
+  have p1 : 0 < quart1 A K B a₁ := by
+    rw [root_one hK hA]
+    exact mul_pos (mul_pos hB (mul_pos (by linarith) (by linarith))) (by linarith)
+  have p2 : quart1 A K B a₂ < 0 := by
+    rw [root_two hK hA]
+    have := mul_pos (mul_pos hB (mul_pos (by linarith : 0 < a₂ - a₁) (by linarith : 0 < a₃ - a₂)))
+      (by linarith : 0 < a₁ + 2 * a₂ + a₃)
+    linarith
+  have p3 : 0 < quart1 A K B a₃ := by
+    have e : quart1 A K B a₃ = B * ((a₃ - a₁) * (a₃ - a₂)) * (a₁ + a₂ + 2 * a₃) := by
+      subst hK hA
+      simp only [quart1]
+      ring
+    rw [e]
+    exact mul_pos (mul_pos hB (mul_pos (by linarith) (by linarith))) (by linarith)
+  obtain ⟨ρ, hρ⟩ : ∃ ρ : ℝ, ρ = (1 / quart1 A K B a₁ - 1 / quart1 A K B a₂) / (a₂ - a₁) :=
+    ⟨_, rfl⟩
+  obtain ⟨d, hdd⟩ : ∃ d : ℝ, d = -1 / quart1 A K B a₁ - ρ * a₁ := ⟨_, rfl⟩
+  have eρ : ρ * (a₂ - a₁) = 1 / quart1 A K B a₁ - 1 / quart1 A K B a₂ := by
+    rw [hρ]
+    exact div_mul_cancel₀ _ (sub_ne_zero.mpr h12.ne')
+  have r1 : d + ρ * a₁ = -1 / quart1 A K B a₁ := by
+    rw [hdd]
+    ring
+  have r2 : d + ρ * a₂ = -1 / quart1 A K B a₂ := by
+    rw [hdd]
+    linear_combination eρ
+  have hd1 : 1 + (d + ρ * a₁) * quart1 A K B a₁ = 0 := by
+    rw [r1, div_mul_cancel₀ (-1 : ℝ) p1.ne']
+    ring
+  have hd2 : 1 + (d + ρ * a₂) * quart1 A K B a₂ = 0 := by
+    rw [r2, div_mul_cancel₀ (-1 : ℝ) p2.ne]
+    ring
+  obtain ⟨e₃, he₃⟩ : ∃ e₃ : ℝ, e₃ = -1 / quart1 A K B a₃ := ⟨_, rfl⟩
+  have h3 : 1 + e₃ * quart1 A K B a₃ = 0 := by
+    rw [he₃, div_mul_cancel₀ (-1 : ℝ) p3.ne']
+    ring
+  have hK' : K = rootK a₁ a₂ a₃ B := hK
+  have hA' : A = rootA a₁ a₂ a₃ B := hA
+  have hd1' : 1 + (d + ρ * a₁) * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₁ = 0 := by
+    rw [← hK', ← hA']
+    exact hd1
+  have hd2' : 1 + (d + ρ * a₂) * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₂ = 0 := by
+    rw [← hK', ← hA']
+    exact hd2
+  have h3' : 1 + e₃ * quart1 (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B a₃ = 0 := by
+    rw [← hK', ← hA']
+    exact h3
+  have h13 : a₁ ≠ a₃ := (h12.trans h23).ne
+  obtain ⟨θ, L, hL, hθ, hθp, hLper, hda, hdv, hfr, hper, hran, hturn⟩ :=
+    lambda_clock h0 h12 h23 hB hK hA hR
+  have hneg := shear_cycle_negative (a := fun t => phasePos a₁ a₂ (θ t))
+    (v := fun t => (a₂ - a₁) / 2 * Real.cos (θ t) *
+      Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t))))
+    h0 h12 h23 hB hK hA hR hd1 hd2 hL hda hdv hfr hper hran hturn
+  have hstab := cycle_floquet_stable (a := fun t => phasePos a₁ a₂ (θ t))
+    (v := fun t => (a₂ - a₁) / 2 * Real.cos (θ t) *
+      Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t))))
+    h0 h12 h23 hB hK hA hR hL hda hdv hfr hper hran hturn
+  -- the time integral of the shear density in phase form
+  have hrange : ∀ φ, phasePos a₁ a₂ φ ∈ Icc a₁ a₂ := fun φ =>
+    FHTN69SelfConsistent.phase_range (by ring : a₁ = (a₁ + a₂) / 2 - (a₂ - a₁) / 2)
+      (by ring : a₂ = (a₁ + a₂) / 2 + (a₂ - a₁) / 2) (by linarith) φ
+  have hWpos : ∀ φ, 0 < cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+    intro φ
+    have hx := hrange φ
+    simp only [cofW]
+    exact mul_pos hB (mul_pos (by linarith [hx.2]) (by linarith [hx.1]))
+  have hWc : Continuous fun φ => cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+    simp only [cofW, phasePos]
+    fun_prop
+  have hbc : Continuous fun φ => Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)) := hWc.sqrt
+  have hbp : ∀ φ, Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (φ + 2 * Real.pi))) =
+      Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)) := fun φ => by
+    simp only [phasePos, Real.sin_add_two_pi]
+  have hD : ∀ φ, shearD a₁ a₂ a₃ B (phasePos a₁ a₂ φ) ≠ 0 := fun φ =>
+    (shearD_neg h0 h23 hB (hrange φ)).ne
+  have hgc : Continuous fun φ => shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ) := by
+    have hNc : Continuous fun φ => shearN a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ) := by
+      simp only [shearN, phasePos]
+      fun_prop
+    have hDc : Continuous fun φ => shearD a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+      simp only [shearD, phasePos]
+      fun_prop
+    exact (hNc.div hDc hD).sub continuous_const
+  have hG : ∫ t in (0 : ℝ)..L, shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ (θ t)) =
+      ∫ φ in (0 : ℝ)..(2 * Real.pi), shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ) /
+        Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)) :=
+    clock_period (θ := θ) (b := fun φ => Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ)))
+      (h := fun φ => shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ φ)) hθ hbc
+      (fun φ => (Real.sqrt_pos.2 (hWpos φ)).ne') hbp hθp hgc
+      (fun φ => by simp only [phasePos, Real.sin_add_two_pi])
+  have hderiv := period_deriv h0 h12 h23 hB hd1' hd2' h3'
+  refine ⟨fun t => phasePos a₁ a₂ (θ t), fun t => (a₂ - a₁) / 2 * Real.cos (θ t) *
+      Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t))), L, hL, hda, hdv, hfr, hper, hran,
+    hLper, hstab, ρ, d, e₃, ?_, ?_, line_K h12.ne h13 h23.ne hd1' hd2' h3',
+    line_A h12.ne h13 h23.ne hd1' hd2' h3', line_R h12.ne h13 h23.ne hd1' hd2' h3'⟩
+  · have h : ∫ t in (0 : ℝ)..L, shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ (θ t)) < 0 := hneg
+    show 2 * (∫ t in (0 : ℝ)..L, shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ (θ t))) < 0
+    linarith
+  show HasDerivAt (fun s => cyclePeriod (a₁ + s * (d + ρ * a₁)) (a₂ + s * (d + ρ * a₂))
+    (a₃ + s * e₃) B)
+    (-(2 * (∫ t in (0 : ℝ)..L, shearG a₁ a₂ a₃ B ρ d (phasePos a₁ a₂ (θ t)))) / 2) 0
+  refine hderiv.congr_deriv ?_
+  rw [hG]
+  simp only [div_eq_mul_inv]
+  ring
+
+end FHTN91PeriodDerivative
+
+#print axioms FHTN91PeriodDerivative.poly_line
+#print axioms FHTN91PeriodDerivative.line_deriv
+#print axioms FHTN91PeriodDerivative.line_K
+#print axioms FHTN91PeriodDerivative.line_A
+#print axioms FHTN91PeriodDerivative.line_R
+#print axioms FHTN91PeriodDerivative.weight_identity
+#print axioms FHTN91PeriodDerivative.wq_eq
+#print axioms FHTN91PeriodDerivative.wq_zero
+#print axioms FHTN91PeriodDerivative.wqd_zero
+#print axioms FHTN91PeriodDerivative.wq_deriv
+#print axioms FHTN91PeriodDerivative.wq_pos
+#print axioms FHTN91PeriodDerivative.perF_deriv
+#print axioms FHTN91PeriodDerivative.perFd_zero
+#print axioms FHTN91PeriodDerivative.period_deriv
+#print axioms FHTN91PeriodDerivative.clock_period
+#print axioms FHTN91PeriodDerivative.lambda_clock
+#print axioms FHTN91PeriodDerivative.lambda_beta_period
+
 end
 
 end
