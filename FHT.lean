@@ -76377,6 +76377,202 @@ end FHTN78GeometricDirac
 #print axioms FHTN78GeometricDirac.adjoin_dense
 #print axioms FHTN78GeometricDirac.sphere_dense
 
+/- N79. Linear stability of the self-consistent cycle.
+   * Sign of the absorptive part (fixes the convention of `Π`): for the retarded spectral sum
+     `Π(ω) = Σₙ wₙ / (Eₙ - ω - iε)` with weights `wₙ = |⟨n|V|0⟩|² ≥ 0`, `Im Π ≥ 0`
+     (`absorptive_nonneg`), strictly if one weight is positive (`absorptive_pos`). Pair creation
+     (`ω > 2M`) can therefore only remove energy from a perturbation.
+   * Damped linearized mode `δ'' + γδ' + Ω²δ = 0` with `γ ≥ 0`: the energy `δ'² + Ω²δ²` is
+     non-increasing (`damped_energy_antitone`), so perturbations stay bounded
+     (`damped_bounded`, Lyapunov stability); `selfconsistent_stable` takes `γ` from the spectral
+     sum.
+   * No-go for asymptotic stability of the single cycle: along the family direction (`Ω = 0`)
+     constants are non-decaying solutions for every damping (`family_not_damped`); the cycle is
+     at best orbitally stable towards the family of cycles.
+   * Runaway dichotomy for a fourth-order (`^(1)H`-type) term `cδ'''' + δ'' + Ω²δ = 0`:
+     an exponential mode `e^{μt}` with real `μ > 0` exists iff `c < 0` (`runaway_iff`); then
+     `μ² ≥ 1/|c|` (`runaway_root`), i.e. the rate is at the cutoff scale, and `e^{μt}` is an
+     exact unbounded solution (`runaway_deriv`, `runaway_solution`, `runaway_growth`).
+     For `c ≥ 0` (in particular the scheme `^(1)H = 0` used for the cycle) there is no such
+     mode (`no_real_runaway`). -/
+namespace FHTN79Stability
+
+/-! ### Sign of `Im Π` -/
+
+theorem den_im (x ε : ℝ) : ((x : ℂ) - (ε : ℂ) * Complex.I).im = -ε := by
+  simp
+
+theorem resolvent_im (r x ε : ℝ) :
+    ((r : ℂ) / ((x : ℂ) - (ε : ℂ) * Complex.I)).im =
+      r * ε / Complex.normSq ((x : ℂ) - (ε : ℂ) * Complex.I) := by
+  rw [Complex.div_im, den_im, Complex.ofReal_im, Complex.ofReal_re]
+  ring
+
+/-- `Im Π ≥ 0` for every retarded spectral sum with non-negative weights. -/
+theorem absorptive_nonneg {ι : Type*} (s : Finset ι) (w E : ι → ℝ) (hw : ∀ n, 0 ≤ w n)
+    (ω ε : ℝ) (hε : 0 ≤ ε) :
+    0 ≤ (∑ n ∈ s, (w n : ℂ) / (((E n - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I)).im := by
+  rw [Complex.im_sum]
+  refine Finset.sum_nonneg fun n _ => ?_
+  rw [resolvent_im]
+  exact div_nonneg (mul_nonneg (hw n) hε) (Complex.normSq_nonneg _)
+
+/-- Strict positivity as soon as one open channel has positive weight. -/
+theorem absorptive_pos {ι : Type*} (s : Finset ι) (w E : ι → ℝ) (hw : ∀ n, 0 ≤ w n)
+    (ω ε : ℝ) (hε : 0 < ε) {n₀ : ι} (hn₀ : n₀ ∈ s) (hpos : 0 < w n₀) :
+    0 < (∑ n ∈ s, (w n : ℂ) / (((E n - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I)).im := by
+  rw [Complex.im_sum]
+  refine Finset.sum_pos' (fun n _ => ?_) ⟨n₀, hn₀, ?_⟩
+  · rw [resolvent_im]
+    exact div_nonneg (mul_nonneg (hw n) hε.le) (Complex.normSq_nonneg _)
+  · rw [resolvent_im]
+    have hz : ((E n₀ - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I ≠ 0 := by
+      intro h
+      have h2 := den_im (E n₀ - ω) ε
+      rw [h, Complex.zero_im] at h2
+      linarith
+    exact div_pos (mul_pos hpos hε) (Complex.normSq_pos.2 hz)
+
+/-! ### Damped linearized modes -/
+
+/-- With damping `γ ≥ 0` the mode energy `δ'² + Ω²δ²` never increases. -/
+theorem damped_energy_antitone {δ δ' δ'' : ℝ → ℝ} {γ Ω : ℝ} (hγ : 0 ≤ γ)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t + γ * δ' t + Ω ^ 2 * δ t = 0) :
+    Antitone (fun t => δ' t * δ' t + Ω ^ 2 * (δ t * δ t)) := by
+  have hd : ∀ t, HasDerivAt (fun t => δ' t * δ' t + Ω ^ 2 * (δ t * δ t))
+      ((δ'' t * δ' t + δ' t * δ'' t) + Ω ^ 2 * (δ' t * δ t + δ t * δ' t)) t := by
+    intro t
+    have ha : HasDerivAt (fun y => δ' y * δ' y) (δ'' t * δ' t + δ' t * δ'' t) t :=
+      (h2 t).mul (h2 t)
+    have hb : HasDerivAt (fun y => δ y * δ y) (δ' t * δ t + δ t * δ' t) t := (h1 t).mul (h1 t)
+    exact ha.add (hb.const_mul (Ω ^ 2))
+  refine antitone_of_hasDerivAt_nonpos hd (Pi.le_def.2 fun t => ?_)
+  have e := heq t
+  have hval : (δ'' t * δ' t + δ' t * δ'' t) + Ω ^ 2 * (δ' t * δ t + δ t * δ' t) =
+      -(2 * (γ * (δ' t * δ' t))) := by
+    linear_combination (2 * δ' t) * e
+  have hnn : 0 ≤ γ * (δ' t * δ' t) := mul_nonneg hγ (mul_self_nonneg (δ' t))
+  show (δ'' t * δ' t + δ' t * δ'' t) + Ω ^ 2 * (δ' t * δ t + δ t * δ' t) ≤ 0
+  rw [hval]
+  linarith
+
+/-- Lyapunov stability: the amplitude stays bounded by the initial energy. -/
+theorem damped_bounded {δ δ' δ'' : ℝ → ℝ} {γ Ω : ℝ} (hγ : 0 ≤ γ)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t + γ * δ' t + Ω ^ 2 * δ t = 0) {t : ℝ} (ht : 0 ≤ t) :
+    Ω ^ 2 * (δ t * δ t) ≤ δ' 0 * δ' 0 + Ω ^ 2 * (δ 0 * δ 0) := by
+  have hE := damped_energy_antitone hγ h1 h2 heq ht
+  have hsq : 0 ≤ δ' t * δ' t := mul_self_nonneg (δ' t)
+  have hE' : δ' t * δ' t + Ω ^ 2 * (δ t * δ t) ≤ δ' 0 * δ' 0 + Ω ^ 2 * (δ 0 * δ 0) := hE
+  linarith
+
+/-- Damping taken from the spectral sum (`γ = Im Π / ω`): the self-consistent mode is
+    Lyapunov stable. -/
+theorem selfconsistent_stable {ι : Type*} (s : Finset ι) (w E : ι → ℝ) (hw : ∀ n, 0 ≤ w n)
+    {ω ε : ℝ} (hω : 0 < ω) (hε : 0 ≤ ε) {δ δ' δ'' : ℝ → ℝ} {Ω : ℝ}
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t +
+      (∑ n ∈ s, (w n : ℂ) / (((E n - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I)).im / ω * δ' t +
+        Ω ^ 2 * δ t = 0) :
+    Antitone (fun t => δ' t * δ' t + Ω ^ 2 * (δ t * δ t)) :=
+  damped_energy_antitone (div_nonneg (absorptive_nonneg s w E hw ω ε hε) hω.le) h1 h2 heq
+
+/-- No-go: along the family direction (`Ω = 0`) every constant is a non-decaying solution,
+    whatever the damping. -/
+theorem family_not_damped (γ c : ℝ) :
+    (∀ t : ℝ, HasDerivAt (fun _ : ℝ => c) 0 t) ∧
+      ∀ _t : ℝ, (0 : ℝ) + γ * 0 + (0 : ℝ) ^ 2 * c = 0 := by
+  refine ⟨fun t => hasDerivAt_const (x := t) (c := c), fun _ => by ring⟩
+
+/-! ### Fourth-order runaway dichotomy -/
+
+/-- For `c < 0` the characteristic equation `cL² + L + Ω² = 0` has the root
+    `L = (1 + √(1 - 4cΩ²)) / (-2c) > 0`, and `|c| L ≥ 1`. -/
+theorem runaway_root {c Ω : ℝ} (hc : c < 0) :
+    c * ((1 + Real.sqrt (1 - 4 * c * Ω ^ 2)) / (2 * -c)) ^ 2 +
+        (1 + Real.sqrt (1 - 4 * c * Ω ^ 2)) / (2 * -c) + Ω ^ 2 = 0 ∧
+      0 < (1 + Real.sqrt (1 - 4 * c * Ω ^ 2)) / (2 * -c) ∧
+      1 ≤ -c * ((1 + Real.sqrt (1 - 4 * c * Ω ^ 2)) / (2 * -c)) := by
+  set s := Real.sqrt (1 - 4 * c * Ω ^ 2)
+  set L := (1 + s) / (2 * -c)
+  have hnn : 0 ≤ -c * Ω ^ 2 := mul_nonneg (by linarith) (sq_nonneg Ω)
+  have h1y : 1 ≤ 1 - 4 * c * Ω ^ 2 := by linarith
+  have hs1 : 1 ≤ s := by
+    have h := Real.sqrt_le_sqrt h1y
+    rwa [Real.sqrt_one] at h
+  have hs2 : s ^ 2 = 1 - 4 * c * Ω ^ 2 := Real.sq_sqrt (by linarith)
+  have hd : (2 * -c) ≠ 0 := by
+    have : 0 < 2 * -c := by linarith
+    exact this.ne'
+  have hL : L * (2 * -c) = 1 + s := div_mul_cancel₀ (1 + s) hd
+  have h4 : 4 * c * (c * L ^ 2 + L + Ω ^ 2) = 0 := by
+    linear_combination (L * (2 * -c) - (1 + s) + 2 * s) * hL + hs2
+  have hc4 : 4 * c ≠ 0 := by
+    have : 4 * c < 0 := by linarith
+    exact this.ne
+  refine ⟨(mul_eq_zero.1 h4).resolve_left hc4, ?_, ?_⟩
+  · exact div_pos (by linarith) (by linarith)
+  · have h2 : -c * L * 2 = 1 + s := by linear_combination hL
+    linarith
+
+/-- Derivatives of the runaway mode: `d/dt (μᵏ e^{μt}) = μᵏ⁺¹ e^{μt}`. -/
+theorem runaway_deriv (μ : ℝ) (k : ℕ) (t : ℝ) :
+    HasDerivAt (fun s : ℝ => μ ^ k * Real.exp (μ * s)) (μ ^ (k + 1) * Real.exp (μ * t)) t := by
+  have h1 := ((hasDerivAt_id' (x := t)).const_mul μ).exp
+  have h2 := h1.const_mul (μ ^ k)
+  exact h2.congr_deriv (by ring)
+
+/-- `e^{μt}` with `μ² = L` solves `cδ'''' + δ'' + Ω²δ = 0` whenever `cL² + L + Ω² = 0`. -/
+theorem runaway_solution {c Ω L : ℝ} (hL0 : 0 ≤ L) (hroot : c * L ^ 2 + L + Ω ^ 2 = 0) (t : ℝ) :
+    c * (Real.sqrt L ^ 4 * Real.exp (Real.sqrt L * t)) +
+        Real.sqrt L ^ 2 * Real.exp (Real.sqrt L * t) +
+      Ω ^ 2 * (Real.sqrt L ^ 0 * Real.exp (Real.sqrt L * t)) = 0 := by
+  have hμ : Real.sqrt L ^ 2 = L := Real.sq_sqrt hL0
+  have h4 : Real.sqrt L ^ 4 = L ^ 2 := by
+    rw [show Real.sqrt L ^ 4 = (Real.sqrt L ^ 2) ^ 2 by ring, hμ]
+  linear_combination Real.exp (Real.sqrt L * t) * hroot +
+    (c * Real.exp (Real.sqrt L * t)) * h4 + Real.exp (Real.sqrt L * t) * hμ
+
+/-- The runaway mode grows at least linearly (hence is unbounded). -/
+theorem runaway_growth (μ t : ℝ) : 1 + μ * t ≤ Real.exp (μ * t) := by
+  have h := Real.add_one_le_exp (μ * t)
+  linarith
+
+/-- For `c ≥ 0` there is no real exponential runaway. -/
+theorem no_real_runaway {c Ω L : ℝ} (hc : 0 ≤ c) (hL : 0 < L) : c * L ^ 2 + L + Ω ^ 2 ≠ 0 := by
+  have h1 : 0 ≤ c * L ^ 2 := mul_nonneg hc (sq_nonneg L)
+  have h2 : 0 ≤ Ω ^ 2 := sq_nonneg Ω
+  intro h
+  linarith
+
+/-- Dichotomy: a real exponential runaway exists iff `c < 0`. -/
+theorem runaway_iff (c Ω : ℝ) : (∃ L : ℝ, 0 < L ∧ c * L ^ 2 + L + Ω ^ 2 = 0) ↔ c < 0 := by
+  constructor
+  · rintro ⟨L, hL, h⟩
+    by_contra hc
+    exact no_real_runaway (Ω := Ω) (not_lt.mp hc) hL h
+  · intro hc
+    obtain ⟨h1, h2, _⟩ := runaway_root (Ω := Ω) hc
+    exact ⟨_, h2, h1⟩
+
+end FHTN79Stability
+
+#print axioms FHTN79Stability.den_im
+#print axioms FHTN79Stability.resolvent_im
+#print axioms FHTN79Stability.absorptive_nonneg
+#print axioms FHTN79Stability.absorptive_pos
+#print axioms FHTN79Stability.damped_energy_antitone
+#print axioms FHTN79Stability.damped_bounded
+#print axioms FHTN79Stability.selfconsistent_stable
+#print axioms FHTN79Stability.family_not_damped
+#print axioms FHTN79Stability.runaway_root
+#print axioms FHTN79Stability.runaway_deriv
+#print axioms FHTN79Stability.runaway_solution
+#print axioms FHTN79Stability.runaway_growth
+#print axioms FHTN79Stability.no_real_runaway
+#print axioms FHTN79Stability.runaway_iff
+
 
 end
 
