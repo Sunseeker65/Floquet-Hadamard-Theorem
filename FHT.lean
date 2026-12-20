@@ -78594,6 +78594,758 @@ end FHTN85CycleTrace
 #print axioms FHTN85CycleTrace.occupation_bounded
 #print axioms FHTN85CycleTrace.absorptive_dichotomy
 
+/-! ## N86: Band edge of the parabolic cycle
+
+`ψ` periodic, `χ` with `χ(t+L) = χ(t) + β ψ(t)`, Wronskian `ψχ' - ψ'χ = 1` (the undamped
+monodromy is a Jordan block with shear `β`). For the shifted Hill equation
+`u'' + (k + ℓ) u = 0` the trace satisfies `tr(ℓ) = 2 - ℓ β ∫₀ᴸ ψ² + O(ℓ²)` with an explicit
+constant. Hence `β < 0` puts `ℓ < 0` (that is `ℓ = -γ²/4`) into the stability band:
+small damping makes the cycle Floquet stable; `β > 0` puts it into the gap. -/
+
+namespace FHTN86BandEdge
+
+open Set
+
+theorem abs_le_one_add (x : ℝ) : |x| ≤ 1 + x * x := by
+  have h1 := abs_mul_abs_self x
+  have h2 := sq_nonneg (|x| - 1)
+  have h3 := mul_self_nonneg x
+  linarith
+
+/-- Energy growth bound for `u'' + κ u = 0`, `|κ| ≤ C`. -/
+theorem energy_bound {u u' u'' κ : ℝ → ℝ} {C : ℝ} (hC : ∀ t, |κ t| ≤ C)
+    (h1 : ∀ t, HasDerivAt u (u' t) t) (h2 : ∀ t, HasDerivAt u' (u'' t) t)
+    (heq : ∀ t, u'' t + κ t * u t = 0) {t : ℝ} (ht : 0 ≤ t) :
+    u' t * u' t + u t * u t ≤ (u' 0 * u' 0 + u 0 * u 0) * Real.exp ((1 + C) * t) := by
+  have hb : ∀ s, |(u'' s * u' s + u' s * u'' s) + (u' s * u s + u s * u' s)| ≤
+      (1 + C) * (u' s * u' s + u s * u s) := fun s => by
+    have he : u'' s + 0 * u' s + κ s * u s = 0 := by linear_combination heq s
+    have h := FHTN83DampingSource.rate_le (hC s) he
+    rwa [abs_zero, mul_zero, zero_add] at h
+  have hd : ∀ s, HasDerivAt (fun r => (u' r * u' r + u r * u r) * Real.exp (-(1 + C) * r))
+      (((u'' s * u' s + u' s * u'' s) + (u' s * u s + u s * u' s)) * Real.exp (-(1 + C) * s) +
+        (u' s * u' s + u s * u s) * (Real.exp (-(1 + C) * s) * (-(1 + C) * 1))) s := fun s =>
+    (((h2 s).mul (h2 s)).add ((h1 s).mul (h1 s))).mul
+      (((hasDerivAt_id' (x := s)).const_mul (-(1 + C))).exp)
+  have hA := antitone_of_hasDerivAt_nonpos hd (Pi.le_def.2 fun s => by
+    show ((u'' s * u' s + u' s * u'' s) + (u' s * u s + u s * u' s)) *
+        Real.exp (-(1 + C) * s) +
+        (u' s * u' s + u s * u s) * (Real.exp (-(1 + C) * s) * (-(1 + C) * 1)) ≤ 0
+    have hpos := Real.exp_pos (-(1 + C) * s)
+    have hle := le_trans (le_abs_self _) (hb s)
+    have := mul_le_mul_of_nonneg_left hle hpos.le
+    linarith) ht
+  have hA' : (u' t * u' t + u t * u t) * Real.exp (-(1 + C) * t) ≤
+      (u' 0 * u' 0 + u 0 * u 0) * Real.exp (-(1 + C) * 0) := hA
+  rw [mul_zero, Real.exp_zero, mul_one] at hA'
+  have hE : Real.exp ((1 + C) * t) * Real.exp (-(1 + C) * t) = 1 := by
+    rw [← Real.exp_add, show (1 + C) * t + -(1 + C) * t = 0 by ring, Real.exp_zero]
+  have h3 := mul_le_mul_of_nonneg_left hA' (Real.exp_pos ((1 + C) * t)).le
+  have e : Real.exp ((1 + C) * t) * ((u' t * u' t + u t * u t) * Real.exp (-(1 + C) * t)) =
+      u' t * u' t + u t * u t := by
+    linear_combination (u' t * u' t + u t * u t) * hE
+  linarith
+
+/-- Pointwise bound on `[0, L]`. -/
+theorem solution_bound {u u' u'' κ : ℝ → ℝ} {C L : ℝ} (hC : ∀ t, |κ t| ≤ C)
+    (h1 : ∀ t, HasDerivAt u (u' t) t) (h2 : ∀ t, HasDerivAt u' (u'' t) t)
+    (heq : ∀ t, u'' t + κ t * u t = 0) {t : ℝ} (ht : t ∈ Icc 0 L) :
+    |u t| ≤ 1 + (u' 0 * u' 0 + u 0 * u 0) * Real.exp ((1 + C) * L) := by
+  have hC0 : 0 ≤ C := le_trans (abs_nonneg _) (hC 0)
+  have hE := energy_bound hC h1 h2 heq ht.1
+  have hF0 : 0 ≤ u' 0 * u' 0 + u 0 * u 0 := add_nonneg (mul_self_nonneg _) (mul_self_nonneg _)
+  have hexp : Real.exp ((1 + C) * t) ≤ Real.exp ((1 + C) * L) :=
+    Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_left ht.2 (by linarith))
+  have h4 := mul_le_mul_of_nonneg_left hexp hF0
+  have h5 := abs_le_one_add (u t)
+  have h6 := mul_self_nonneg (u' t)
+  linarith
+
+/-- Mean value bound on `[0, L]`. -/
+theorem increment {f f' : ℝ → ℝ} {L B : ℝ} (hd : ∀ t, HasDerivAt f (f' t) t)
+    (hb : ∀ t ∈ Icc 0 L, |f' t| ≤ B) {t : ℝ} (ht : t ∈ Icc 0 L) : |f t - f 0| ≤ B * t := by
+  have h := norm_image_sub_le_of_norm_deriv_le_segment' (f := f) (f' := f') (C := B)
+    (a := 0) (b := L) (fun x _ => (hd x).hasDerivWithinAt)
+    (fun x hx => by
+      rw [Real.norm_eq_abs]
+      exact hb x (Ico_subset_Icc_self hx)) t ht
+  rw [Real.norm_eq_abs, sub_zero] at h
+  exact h
+
+/-- Continuous functions are bounded on `[0, L]` (so the bound `Q` below is no assumption). -/
+theorem exists_bound {f : ℝ → ℝ} (hf : Continuous f) (L : ℝ) :
+    ∃ Q, ∀ t ∈ Icc 0 L, |f t| ≤ Q := by
+  obtain ⟨Q, hQ⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := L)).exists_bound_of_continuousOn
+    hf.continuousOn
+  exact ⟨Q, fun t ht => by
+    rw [← Real.norm_eq_abs]
+    exact hQ t ht⟩
+
+/-- Every continuous function has a primitive vanishing at `0`. -/
+theorem exists_primitive {f : ℝ → ℝ} (hf : Continuous f) :
+    ∃ S : ℝ → ℝ, S 0 = 0 ∧ ∀ t, HasDerivAt S (f t) t :=
+  ⟨fun u => ∫ x in (0 : ℝ)..u, f x, intervalIntegral.integral_same,
+    fun t => (hf.integral_hasStrictDerivAt 0 t).hasDerivAt⟩
+
+/-- Wronskian of a solution of the shifted and of the unshifted equation. -/
+theorem wr_deriv {φ φ' φ'' u u' u'' k : ℝ → ℝ} {ℓ : ℝ}
+    (hφ1 : ∀ t, HasDerivAt φ (φ' t) t) (hφ2 : ∀ t, HasDerivAt φ' (φ'' t) t)
+    (hu1 : ∀ t, HasDerivAt u (u' t) t) (hu2 : ∀ t, HasDerivAt u' (u'' t) t)
+    (hφ : ∀ t, φ'' t + 0 * φ' t + k t * φ t = 0) (hu : ∀ t, u'' t + (k t + ℓ) * u t = 0)
+    (t : ℝ) : HasDerivAt (fun s => φ s * u' s - φ' s * u s) (-(ℓ * (φ t * u t))) t :=
+  (((hφ1 t).mul (hu2 t)).sub ((hφ2 t).mul (hu1 t))).congr_deriv
+    (by linear_combination φ t * hu t - u t * hφ t)
+
+/-- `∫₀ᴸ ψ² > 0` for a non-trivial solution. -/
+theorem primitive_pos {ψ ψ' ψ'' k S : ℝ → ℝ} {C L : ℝ} (hL : 0 < L) (hC : ∀ t, |k t| ≤ C)
+    (h1 : ∀ t, HasDerivAt ψ (ψ' t) t) (h2 : ∀ t, HasDerivAt ψ' (ψ'' t) t)
+    (heq : ∀ t, ψ'' t + 0 * ψ' t + k t * ψ t = 0) (hne : ψ 0 ≠ 0 ∨ ψ' 0 ≠ 0)
+    (hS0 : S 0 = 0) (hS : ∀ t, HasDerivAt S (ψ t * ψ t) t) : 0 < S L := by
+  have hmono := monotone_of_hasDerivAt_nonneg hS (Pi.le_def.2 fun t => mul_self_nonneg (ψ t))
+  by_contra hc
+  have hSL : S L ≤ 0 := not_lt.mp hc
+  have hzero : ∀ r ∈ Icc 0 L, S r = 0 := fun r hr => by
+    have a1 := hmono hr.1
+    have a2 := hmono hr.2
+    rw [hS0] at a1
+    linarith
+  have hψz : ∀ r ∈ Ioo 0 L, ψ r = 0 := fun r hr => by
+    have hev : Filter.EventuallyEq (nhds r) S (fun _ => (0 : ℝ)) :=
+      Filter.eventually_of_mem (Ioo_mem_nhds hr.1 hr.2) fun s hs => hzero s ⟨hs.1.le, hs.2.le⟩
+    have hd : HasDerivAt S 0 r := (hasDerivAt_const (x := r) (c := (0 : ℝ))).congr_of_eventuallyEq hev
+    exact mul_self_eq_zero.mp ((hS r).unique hd)
+  have ht₁ : L / 2 ∈ Ioo 0 L := ⟨by linarith, by linarith⟩
+  have hψ1 : ψ (L / 2) = 0 := hψz _ ht₁
+  have hψ'1 : ψ' (L / 2) = 0 := by
+    have hev : Filter.EventuallyEq (nhds (L / 2)) ψ (fun _ => (0 : ℝ)) :=
+      Filter.eventually_of_mem (Ioo_mem_nhds ht₁.1 ht₁.2) fun s hs => hψz s hs
+    have hd : HasDerivAt ψ 0 (L / 2) :=
+      (hasDerivAt_const (x := L / 2) (c := (0 : ℝ))).congr_of_eventuallyEq hev
+    exact (h1 (L / 2)).unique hd
+  have hz : ∀ t, ψ (t + L / 2) = 0 := fun t =>
+    FHTN83DampingSource.zero_solution (z := fun r => ψ (r + L / 2))
+      (z' := fun r => ψ' (r + L / 2)) (z'' := fun r => ψ'' (r + L / 2))
+      (k := fun r => k (r + L / 2)) (γ := 0) (C := C) (fun r => hC (r + L / 2))
+      (fun r => (h1 (r + L / 2)).comp_add_const r (L / 2))
+      (fun r => (h2 (r + L / 2)).comp_add_const r (L / 2)) (fun r => heq (r + L / 2))
+      (by simp only [zero_add]; exact hψ1) (by simp only [zero_add]; exact hψ'1) t
+  have hzf : (fun r => ψ (r + L / 2)) = fun _ => (0 : ℝ) := funext hz
+  have hd := (h1 (-(L / 2) + L / 2)).comp_add_const (-(L / 2)) (L / 2)
+  rw [hzf] at hd
+  have hψ'0 := hd.unique (hasDerivAt_const (x := -(L / 2)) (c := (0 : ℝ)))
+  have hψ0 := hz (-(L / 2))
+  rw [neg_add_cancel] at hψ'0 hψ0
+  rcases hne with h | h
+  · exact h hψ0
+  · exact h hψ'0
+
+/-- `|ℓ a b| ≤ |ℓ| A B`. -/
+theorem prod_bound {ℓ a b A B : ℝ} (ha : |a| ≤ A) (hb : |b| ≤ B) :
+    |ℓ * (a * b)| ≤ |ℓ| * (A * B) := by
+  rw [abs_mul, abs_mul]
+  exact mul_le_mul_of_nonneg_left (mul_le_mul ha hb (abs_nonneg _) (le_trans (abs_nonneg _) ha))
+    (abs_nonneg _)
+
+/-- Band-edge expansion of the Hill trace with explicit remainder. -/
+theorem trace_expansion {x x' x'' y y' y'' ψ ψ' ψ'' χ χ' χ'' k S : ℝ → ℝ}
+    {C L Q β ℓ : ℝ} (hL : 0 ≤ L) (hC : ∀ t, |k t| ≤ C) (hℓ : |ℓ| ≤ 1)
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + (k t + ℓ) * x t = 0) (hy : ∀ t, y'' t + (k t + ℓ) * y t = 0)
+    (hx0 : x 0 = 1) (hx0' : x' 0 = 0) (hy0 : y 0 = 0) (hy0' : y' 0 = 1)
+    (hψ1 : ∀ t, HasDerivAt ψ (ψ' t) t) (hψ2 : ∀ t, HasDerivAt ψ' (ψ'' t) t)
+    (hχ1 : ∀ t, HasDerivAt χ (χ' t) t) (hχ2 : ∀ t, HasDerivAt χ' (χ'' t) t)
+    (hψ : ∀ t, ψ'' t + 0 * ψ' t + k t * ψ t = 0) (hχ : ∀ t, χ'' t + 0 * χ' t + k t * χ t = 0)
+    (hW : ∀ t, ψ t * χ' t - ψ' t * χ t = 1)
+    (hpL : ψ L = ψ 0) (hpL' : ψ' L = ψ' 0) (hcL : χ L = χ 0 + β * ψ 0)
+    (hcL' : χ' L = χ' 0 + β * ψ' 0)
+    (hQ : ∀ t ∈ Icc 0 L, |ψ t| ≤ Q ∧ |χ t| ≤ Q)
+    (hS0 : S 0 = 0) (hS : ∀ t, HasDerivAt S (ψ t * ψ t) t) :
+    |x L + y' L - 2 + ℓ * β * S L| ≤ ℓ * ℓ * (2 * Q ^ 3 * L ^ 2 *
+      ((1 + (ψ' 0 * ψ' 0 + ψ 0 * ψ 0) * Real.exp ((1 + (C + 1)) * L)) +
+        (1 + (χ' 0 * χ' 0 + χ 0 * χ 0) * Real.exp ((1 + (C + 1)) * L))) +
+      |β| * (2 * Q ^ 3 * L ^ 2 *
+        (1 + (ψ' 0 * ψ' 0 + ψ 0 * ψ 0) * Real.exp ((1 + (C + 1)) * L)))) := by
+  -- the two reference solutions of the shifted equation
+  have hκ : ∀ t, |k t + ℓ| ≤ C + 1 := fun t =>
+    le_trans (abs_add_le _ _) (add_le_add (hC t) hℓ)
+  have hA1 : ∀ t, HasDerivAt (fun s => ψ 0 * x s + ψ' 0 * y s) (ψ 0 * x' t + ψ' 0 * y' t) t :=
+    fun t => ((hx1 t).const_mul (ψ 0)).add ((hy1 t).const_mul (ψ' 0))
+  have hA2 : ∀ t, HasDerivAt (fun s => ψ 0 * x' s + ψ' 0 * y' s)
+      (ψ 0 * x'' t + ψ' 0 * y'' t) t :=
+    fun t => ((hx2 t).const_mul (ψ 0)).add ((hy2 t).const_mul (ψ' 0))
+  have hAe : ∀ t, (ψ 0 * x'' t + ψ' 0 * y'' t) + (k t + ℓ) * (ψ 0 * x t + ψ' 0 * y t) = 0 :=
+    fun t => by linear_combination ψ 0 * hx t + ψ' 0 * hy t
+  have hB1 : ∀ t, HasDerivAt (fun s => χ 0 * x s + χ' 0 * y s) (χ 0 * x' t + χ' 0 * y' t) t :=
+    fun t => ((hx1 t).const_mul (χ 0)).add ((hy1 t).const_mul (χ' 0))
+  have hB2 : ∀ t, HasDerivAt (fun s => χ 0 * x' s + χ' 0 * y' s)
+      (χ 0 * x'' t + χ' 0 * y'' t) t :=
+    fun t => ((hx2 t).const_mul (χ 0)).add ((hy2 t).const_mul (χ' 0))
+  have hBe : ∀ t, (χ 0 * x'' t + χ' 0 * y'' t) + (k t + ℓ) * (χ 0 * x t + χ' 0 * y t) = 0 :=
+    fun t => by linear_combination χ 0 * hx t + χ' 0 * hy t
+  -- bounds on `[0, L]`
+  have hUA : ∀ t ∈ Icc 0 L, |ψ 0 * x t + ψ' 0 * y t| ≤
+      1 + (ψ' 0 * ψ' 0 + ψ 0 * ψ 0) * Real.exp ((1 + (C + 1)) * L) := fun t ht => by
+    have h : |(ψ 0 * x t + ψ' 0 * y t)| ≤ 1 + ((ψ 0 * x' 0 + ψ' 0 * y' 0) * (ψ 0 * x' 0 + ψ' 0 * y' 0) + (ψ 0 * x 0 + ψ' 0 * y 0) * (ψ 0 * x 0 + ψ' 0 * y 0)) *
+        Real.exp ((1 + (C + 1)) * L) := solution_bound hκ hA1 hA2 hAe ht
+    rw [hx0, hx0', hy0, hy0'] at h
+    linarith
+  have hUB : ∀ t ∈ Icc 0 L, |χ 0 * x t + χ' 0 * y t| ≤
+      1 + (χ' 0 * χ' 0 + χ 0 * χ 0) * Real.exp ((1 + (C + 1)) * L) := fun t ht => by
+    have h : |(χ 0 * x t + χ' 0 * y t)| ≤ 1 + ((χ 0 * x' 0 + χ' 0 * y' 0) * (χ 0 * x' 0 + χ' 0 * y' 0) + (χ 0 * x 0 + χ' 0 * y 0) * (χ 0 * x 0 + χ' 0 * y 0)) *
+        Real.exp ((1 + (C + 1)) * L) := solution_bound hκ hB1 hB2 hBe ht
+    rw [hx0, hx0', hy0, hy0'] at h
+    linarith
+  have hQ0 : 0 ≤ Q := le_trans (abs_nonneg _) (hQ 0 ⟨le_rfl, hL⟩).1
+  obtain ⟨UA, hUAd⟩ : ∃ UA : ℝ, UA = 1 + (ψ' 0 * ψ' 0 + ψ 0 * ψ 0) * Real.exp ((1 + (C + 1)) * L) :=
+    ⟨_, rfl⟩
+  obtain ⟨UB, hUBd⟩ : ∃ UB : ℝ, UB = 1 + (χ' 0 * χ' 0 + χ 0 * χ 0) * Real.exp ((1 + (C + 1)) * L) :=
+    ⟨_, rfl⟩
+  have hUA' : ∀ t ∈ Icc 0 L, |(ψ 0 * x t + ψ' 0 * y t)| ≤ UA := fun t ht => by
+    rw [hUAd]
+    exact hUA t ht
+  have hUB' : ∀ t ∈ Icc 0 L, |(χ 0 * x t + χ' 0 * y t)| ≤ UB := fun t ht => by
+    rw [hUBd]
+    exact hUB t ht
+  have hUA0 : 0 ≤ UA := le_trans (abs_nonneg _) (hUA' 0 ⟨le_rfl, hL⟩)
+  have hUB0 : 0 ≤ UB := le_trans (abs_nonneg _) (hUB' 0 ⟨le_rfl, hL⟩)
+  -- coordinates
+  have hcA1 : ∀ t, HasDerivAt (fun s => -(χ s * (ψ 0 * x' s + ψ' 0 * y' s) - χ' s * (ψ 0 * x s + ψ' 0 * y s)))
+      (-(-(ℓ * (χ t * (ψ 0 * x t + ψ' 0 * y t))))) t := fun t => (wr_deriv hχ1 hχ2 hA1 hA2 hχ hAe t).neg
+  have hcA2 : ∀ t, HasDerivAt (fun s => ψ s * (ψ 0 * x' s + ψ' 0 * y' s) - ψ' s * (ψ 0 * x s + ψ' 0 * y s))
+      (-(ℓ * (ψ t * (ψ 0 * x t + ψ' 0 * y t)))) t := fun t => wr_deriv hψ1 hψ2 hA1 hA2 hψ hAe t
+  have hcB1 : ∀ t, HasDerivAt (fun s => -(χ s * (χ 0 * x' s + χ' 0 * y' s) - χ' s * (χ 0 * x s + χ' 0 * y s)))
+      (-(-(ℓ * (χ t * (χ 0 * x t + χ' 0 * y t))))) t := fun t => (wr_deriv hχ1 hχ2 hB1 hB2 hχ hBe t).neg
+  have hcB2 : ∀ t, HasDerivAt (fun s => ψ s * (χ 0 * x' s + χ' 0 * y' s) - ψ' s * (χ 0 * x s + χ' 0 * y s))
+      (-(ℓ * (ψ t * (χ 0 * x t + χ' 0 * y t)))) t := fun t => wr_deriv hψ1 hψ2 hB1 hB2 hψ hBe t
+  have hW0 := hW 0
+  have cA10 : -(χ 0 * (ψ 0 * x' 0 + ψ' 0 * y' 0) - χ' 0 * (ψ 0 * x 0 + ψ' 0 * y 0)) = 1 := by
+    rw [hx0, hx0', hy0, hy0']
+    linear_combination hW0
+  have cA20 : ψ 0 * (ψ 0 * x' 0 + ψ' 0 * y' 0) - ψ' 0 * (ψ 0 * x 0 + ψ' 0 * y 0) = 0 := by
+    rw [hx0, hx0', hy0, hy0']
+    ring
+  have cB10 : -(χ 0 * (χ 0 * x' 0 + χ' 0 * y' 0) - χ' 0 * (χ 0 * x 0 + χ' 0 * y 0)) = 0 := by
+    rw [hx0, hx0', hy0, hy0']
+    ring
+  have cB20 : ψ 0 * (χ 0 * x' 0 + χ' 0 * y' 0) - ψ' 0 * (χ 0 * x 0 + χ' 0 * y 0) = 1 := by
+    rw [hx0, hx0', hy0, hy0']
+    linear_combination hW0
+  -- first-order deviations
+  have iA1 : ∀ t ∈ Icc 0 L, |-(χ t * (ψ 0 * x' t + ψ' 0 * y' t) - χ' t * (ψ 0 * x t + ψ' 0 * y t)) - 1| ≤ |ℓ| * (Q * UA) * L :=
+    fun t ht => by
+      have h : |-(χ t * (ψ 0 * x' t + ψ' 0 * y' t) - χ' t * (ψ 0 * x t + ψ' 0 * y t)) - -(χ 0 * (ψ 0 * x' 0 + ψ' 0 * y' 0) - χ' 0 * (ψ 0 * x 0 + ψ' 0 * y 0))| ≤ |ℓ| * (Q * UA) * t := increment (f := fun s => -(χ s * (ψ 0 * x' s + ψ' 0 * y' s) - χ' s * (ψ 0 * x s + ψ' 0 * y s)))
+        (f' := fun s => -(-(ℓ * (χ s * (ψ 0 * x s + ψ' 0 * y s))))) (L := L) (B := |ℓ| * (Q * UA)) hcA1
+        (fun s hs => by
+          show |-(-(ℓ * (χ s * (ψ 0 * x s + ψ' 0 * y s))))| ≤ |ℓ| * (Q * UA)
+          rw [neg_neg]
+          exact prod_bound (hQ s hs).2 (hUA' s hs)) ht
+      rw [cA10] at h
+      have h2 := mul_le_mul_of_nonneg_left ht.2
+        (mul_nonneg (abs_nonneg ℓ) (mul_nonneg hQ0 hUA0))
+      linarith
+  have iA2 : ∀ t ∈ Icc 0 L, |ψ t * (ψ 0 * x' t + ψ' 0 * y' t) - ψ' t * (ψ 0 * x t + ψ' 0 * y t)| ≤ |ℓ| * (Q * UA) * L :=
+    fun t ht => by
+      have h : |ψ t * (ψ 0 * x' t + ψ' 0 * y' t) - ψ' t * (ψ 0 * x t + ψ' 0 * y t) - (ψ 0 * (ψ 0 * x' 0 + ψ' 0 * y' 0) - ψ' 0 * (ψ 0 * x 0 + ψ' 0 * y 0))| ≤ |ℓ| * (Q * UA) * t := increment (f := fun s => ψ s * (ψ 0 * x' s + ψ' 0 * y' s) - ψ' s * (ψ 0 * x s + ψ' 0 * y s))
+        (f' := fun s => -(ℓ * (ψ s * (ψ 0 * x s + ψ' 0 * y s)))) (L := L) (B := |ℓ| * (Q * UA)) hcA2
+        (fun s hs => by
+          show |-(ℓ * (ψ s * (ψ 0 * x s + ψ' 0 * y s)))| ≤ |ℓ| * (Q * UA)
+          rw [abs_neg]
+          exact prod_bound (hQ s hs).1 (hUA' s hs)) ht
+      rw [cA20, sub_zero] at h
+      have h2 := mul_le_mul_of_nonneg_left ht.2
+        (mul_nonneg (abs_nonneg ℓ) (mul_nonneg hQ0 hUA0))
+      linarith
+  have iB1 : ∀ t ∈ Icc 0 L, |-(χ t * (χ 0 * x' t + χ' 0 * y' t) - χ' t * (χ 0 * x t + χ' 0 * y t))| ≤ |ℓ| * (Q * UB) * L :=
+    fun t ht => by
+      have h : |-(χ t * (χ 0 * x' t + χ' 0 * y' t) - χ' t * (χ 0 * x t + χ' 0 * y t)) - -(χ 0 * (χ 0 * x' 0 + χ' 0 * y' 0) - χ' 0 * (χ 0 * x 0 + χ' 0 * y 0))| ≤ |ℓ| * (Q * UB) * t := increment (f := fun s => -(χ s * (χ 0 * x' s + χ' 0 * y' s) - χ' s * (χ 0 * x s + χ' 0 * y s)))
+        (f' := fun s => -(-(ℓ * (χ s * (χ 0 * x s + χ' 0 * y s))))) (L := L) (B := |ℓ| * (Q * UB)) hcB1
+        (fun s hs => by
+          show |-(-(ℓ * (χ s * (χ 0 * x s + χ' 0 * y s))))| ≤ |ℓ| * (Q * UB)
+          rw [neg_neg]
+          exact prod_bound (hQ s hs).2 (hUB' s hs)) ht
+      rw [cB10, sub_zero] at h
+      have h2 := mul_le_mul_of_nonneg_left ht.2
+        (mul_nonneg (abs_nonneg ℓ) (mul_nonneg hQ0 hUB0))
+      linarith
+  have iB2 : ∀ t ∈ Icc 0 L, |ψ t * (χ 0 * x' t + χ' 0 * y' t) - ψ' t * (χ 0 * x t + χ' 0 * y t) - 1| ≤ |ℓ| * (Q * UB) * L :=
+    fun t ht => by
+      have h : |ψ t * (χ 0 * x' t + χ' 0 * y' t) - ψ' t * (χ 0 * x t + χ' 0 * y t) - (ψ 0 * (χ 0 * x' 0 + χ' 0 * y' 0) - ψ' 0 * (χ 0 * x 0 + χ' 0 * y 0))| ≤ |ℓ| * (Q * UB) * t := increment (f := fun s => ψ s * (χ 0 * x' s + χ' 0 * y' s) - ψ' s * (χ 0 * x s + χ' 0 * y s))
+        (f' := fun s => -(ℓ * (ψ s * (χ 0 * x s + χ' 0 * y s)))) (L := L) (B := |ℓ| * (Q * UB)) hcB2
+        (fun s hs => by
+          show |-(ℓ * (ψ s * (χ 0 * x s + χ' 0 * y s)))| ≤ |ℓ| * (Q * UB)
+          rw [abs_neg]
+          exact prod_bound (hQ s hs).1 (hUB' s hs)) ht
+      rw [cB20] at h
+      have h2 := mul_le_mul_of_nonneg_left ht.2
+        (mul_nonneg (abs_nonneg ℓ) (mul_nonneg hQ0 hUB0))
+      linarith
+  -- deviation of the reference solutions from `ψ`, `χ`
+  have dA : ∀ t ∈ Icc 0 L, |(ψ 0 * x t + ψ' 0 * y t) - ψ t| ≤ 2 * Q * (|ℓ| * (Q * UA) * L) := fun t ht => by
+    have e : (ψ 0 * x t + ψ' 0 * y t) - ψ t = (-(χ t * (ψ 0 * x' t + ψ' 0 * y' t) - χ' t * (ψ 0 * x t + ψ' 0 * y t)) - 1) * ψ t +
+        (ψ t * (ψ 0 * x' t + ψ' 0 * y' t) - ψ' t * (ψ 0 * x t + ψ' 0 * y t)) * χ t := by
+      linear_combination (-(ψ 0 * x t + ψ' 0 * y t)) * hW t
+    rw [e]
+    have b1 := mul_le_mul (iA1 t ht) (hQ t ht).1 (abs_nonneg _)
+      (mul_nonneg (mul_nonneg (abs_nonneg ℓ) (mul_nonneg hQ0 hUA0)) hL)
+    have b2 := mul_le_mul (iA2 t ht) (hQ t ht).2 (abs_nonneg _)
+      (mul_nonneg (mul_nonneg (abs_nonneg ℓ) (mul_nonneg hQ0 hUA0)) hL)
+    have tri := abs_add_le ((-(χ t * (ψ 0 * x' t + ψ' 0 * y' t) - χ' t * (ψ 0 * x t + ψ' 0 * y t)) - 1) * ψ t)
+      ((ψ t * (ψ 0 * x' t + ψ' 0 * y' t) - ψ' t * (ψ 0 * x t + ψ' 0 * y t)) * χ t)
+    rw [abs_mul, abs_mul] at tri
+    linarith
+  have dB : ∀ t ∈ Icc 0 L, |(χ 0 * x t + χ' 0 * y t) - χ t| ≤ 2 * Q * (|ℓ| * (Q * UB) * L) := fun t ht => by
+    have e : (χ 0 * x t + χ' 0 * y t) - χ t = (-(χ t * (χ 0 * x' t + χ' 0 * y' t) - χ' t * (χ 0 * x t + χ' 0 * y t))) * ψ t +
+        (ψ t * (χ 0 * x' t + χ' 0 * y' t) - ψ' t * (χ 0 * x t + χ' 0 * y t) - 1) * χ t := by
+      linear_combination (-(χ 0 * x t + χ' 0 * y t)) * hW t
+    rw [e]
+    have b1 := mul_le_mul (iB1 t ht) (hQ t ht).1 (abs_nonneg _)
+      (mul_nonneg (mul_nonneg (abs_nonneg ℓ) (mul_nonneg hQ0 hUB0)) hL)
+    have b2 := mul_le_mul (iB2 t ht) (hQ t ht).2 (abs_nonneg _)
+      (mul_nonneg (mul_nonneg (abs_nonneg ℓ) (mul_nonneg hQ0 hUB0)) hL)
+    have tri := abs_add_le ((-(χ t * (χ 0 * x' t + χ' 0 * y' t) - χ' t * (χ 0 * x t + χ' 0 * y t))) * ψ t)
+      ((ψ t * (χ 0 * x' t + χ' 0 * y' t) - ψ' t * (χ 0 * x t + χ' 0 * y t) - 1) * χ t)
+    rw [abs_mul, abs_mul] at tri
+    linarith
+  -- second-order remainders
+  have hH : ∀ t, HasDerivAt (fun s => (ψ s * (ψ 0 * x' s + ψ' 0 * y' s) - ψ' s * (ψ 0 * x s + ψ' 0 * y s)) + ℓ * S s)
+      (-(ℓ * (ψ t * ((ψ 0 * x t + ψ' 0 * y t) - ψ t)))) t := fun t =>
+    ((hcA2 t).add ((hS t).const_mul ℓ)).congr_deriv (by ring)
+  have hG : ∀ t, HasDerivAt
+      (fun s => -(χ s * (ψ 0 * x' s + ψ' 0 * y' s) - χ' s * (ψ 0 * x s + ψ' 0 * y s)) + (ψ s * (χ 0 * x' s + χ' 0 * y' s) - ψ' s * (χ 0 * x s + χ' 0 * y s)))
+      (ℓ * (χ t * ((ψ 0 * x t + ψ' 0 * y t) - ψ t)) - ℓ * (ψ t * ((χ 0 * x t + χ' 0 * y t) - χ t))) t := fun t =>
+    ((hcA1 t).add (hcB2 t)).congr_deriv (by ring)
+  have rH := increment (f := fun s => (ψ s * (ψ 0 * x' s + ψ' 0 * y' s) - ψ' s * (ψ 0 * x s + ψ' 0 * y s)) + ℓ * S s)
+    (f' := fun s => -(ℓ * (ψ s * ((ψ 0 * x s + ψ' 0 * y s) - ψ s)))) (L := L)
+    (B := |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L)))) hH
+    (fun s hs => by
+      show |-(ℓ * (ψ s * ((ψ 0 * x s + ψ' 0 * y s) - ψ s)))| ≤ |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L)))
+      rw [abs_neg]
+      exact prod_bound (hQ s hs).1 (dA s hs)) (show L ∈ Icc 0 L from ⟨hL, le_rfl⟩)
+  have rG := increment
+    (f := fun s => -(χ s * (ψ 0 * x' s + ψ' 0 * y' s) - χ' s * (ψ 0 * x s + ψ' 0 * y s)) + (ψ s * (χ 0 * x' s + χ' 0 * y' s) - ψ' s * (χ 0 * x s + χ' 0 * y s)))
+    (f' := fun s => ℓ * (χ s * ((ψ 0 * x s + ψ' 0 * y s) - ψ s)) - ℓ * (ψ s * ((χ 0 * x s + χ' 0 * y s) - χ s))) (L := L)
+    (B := |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L))) +
+      |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UB) * L)))) hG
+    (fun s hs => by
+      show |ℓ * (χ s * ((ψ 0 * x s + ψ' 0 * y s) - ψ s)) - ℓ * (ψ s * ((χ 0 * x s + χ' 0 * y s) - χ s))| ≤
+        |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L))) + |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UB) * L)))
+      have p1 := prod_bound (ℓ := ℓ) (hQ s hs).2 (dA s hs)
+      have p2 := prod_bound (ℓ := ℓ) (hQ s hs).1 (dB s hs)
+      have q1 := le_abs_self (ℓ * (χ s * ((ψ 0 * x s + ψ' 0 * y s) - ψ s)))
+      have q2 := neg_abs_le (ℓ * (χ s * ((ψ 0 * x s + ψ' 0 * y s) - ψ s)))
+      have q3 := le_abs_self (ℓ * (ψ s * ((χ 0 * x s + χ' 0 * y s) - χ s)))
+      have q4 := neg_abs_le (ℓ * (ψ s * ((χ 0 * x s + χ' 0 * y s) - χ s)))
+      rw [abs_le]
+      constructor
+      · linarith
+      · linarith) (show L ∈ Icc 0 L from ⟨hL, le_rfl⟩)
+  have rH' : |(ψ L * (ψ 0 * x' L + ψ' 0 * y' L) - ψ' L * (ψ 0 * x L + ψ' 0 * y L)) + ℓ * S L| ≤
+      |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L))) * L := by
+    have h : |(ψ L * (ψ 0 * x' L + ψ' 0 * y' L) - ψ' L * (ψ 0 * x L + ψ' 0 * y L)) + ℓ * S L -
+        ((ψ 0 * (ψ 0 * x' 0 + ψ' 0 * y' 0) - ψ' 0 * (ψ 0 * x 0 + ψ' 0 * y 0)) + ℓ * S 0)| ≤
+        |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L))) * L := rH
+    rw [cA20, hS0, mul_zero, add_zero, sub_zero] at h
+    exact h
+  have rG' : |-(χ L * (ψ 0 * x' L + ψ' 0 * y' L) - χ' L * (ψ 0 * x L + ψ' 0 * y L)) + (ψ L * (χ 0 * x' L + χ' 0 * y' L) - ψ' L * (χ 0 * x L + χ' 0 * y L)) - 2| ≤
+      (|ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L))) +
+        |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UB) * L)))) * L := by
+    have h : |-(χ L * (ψ 0 * x' L + ψ' 0 * y' L) - χ' L * (ψ 0 * x L + ψ' 0 * y L)) + (ψ L * (χ 0 * x' L + χ' 0 * y' L) - ψ' L * (χ 0 * x L + χ' 0 * y L)) -
+        (-(χ 0 * (ψ 0 * x' 0 + ψ' 0 * y' 0) - χ' 0 * (ψ 0 * x 0 + ψ' 0 * y 0)) + (ψ 0 * (χ 0 * x' 0 + χ' 0 * y' 0) - ψ' 0 * (χ 0 * x 0 + χ' 0 * y 0)))| ≤
+        (|ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L))) +
+          |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UB) * L)))) * L := rG
+    rw [cA10, cB20] at h
+    have e2 : (1 : ℝ) + 1 = 2 := by norm_num
+    rw [e2] at h
+    exact h
+  -- trace identity
+  have htr : x L + y' L - 2 + ℓ * β * S L =
+      (-(χ L * (ψ 0 * x' L + ψ' 0 * y' L) - χ' L * (ψ 0 * x L + ψ' 0 * y L)) + (ψ L * (χ 0 * x' L + χ' 0 * y' L) - ψ' L * (χ 0 * x L + χ' 0 * y L)) - 2) +
+        β * ((ψ L * (ψ 0 * x' L + ψ' 0 * y' L) - ψ' L * (ψ 0 * x L + ψ' 0 * y L)) + ℓ * S L) := by
+    rw [hpL, hpL', hcL, hcL']
+    linear_combination (-(x L + y' L)) * hW0
+  rw [htr]
+  have tri := abs_add_le
+    (-(χ L * (ψ 0 * x' L + ψ' 0 * y' L) - χ' L * (ψ 0 * x L + ψ' 0 * y L)) + (ψ L * (χ 0 * x' L + χ' 0 * y' L) - ψ' L * (χ 0 * x L + χ' 0 * y L)) - 2)
+    (β * ((ψ L * (ψ 0 * x' L + ψ' 0 * y' L) - ψ' L * (ψ 0 * x L + ψ' 0 * y L)) + ℓ * S L))
+  rw [abs_mul β] at tri
+  have hb := mul_le_mul_of_nonneg_left rH' (abs_nonneg β)
+  have hll := abs_mul_abs_self ℓ
+  rw [← hUAd, ← hUBd]
+  have heq2 : (|ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L))) +
+        |ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UB) * L)))) * L +
+      |β| * (|ℓ| * (Q * (2 * Q * (|ℓ| * (Q * UA) * L))) * L) =
+      ℓ * ℓ * (2 * Q ^ 3 * L ^ 2 * (UA + UB) + |β| * (2 * Q ^ 3 * L ^ 2 * UA)) := by
+    linear_combination (2 * Q ^ 3 * L ^ 2 * (UA + UB) + |β| * (2 * Q ^ 3 * L ^ 2 * UA)) * hll
+  linarith
+
+
+/-- Inside the stability band: `β < 0`, `ℓ < 0` small gives `|tr| < 2`. -/
+theorem inside_band {T ℓ β SL D : ℝ} (h : |T - 2 + ℓ * β * SL| ≤ ℓ * ℓ * D)
+    (h1 : ℓ * ℓ * D < ℓ * β * SL) (h2 : ℓ * β * SL + ℓ * ℓ * D < 4) : |T| < 2 := by
+  have hh := abs_le.mp h
+  rw [abs_lt]
+  constructor
+  · linarith [hh.1]
+  · linarith [hh.2]
+
+/-- In the gap: `β > 0`, `ℓ < 0` small gives `tr > 2`. -/
+theorem in_gap {T ℓ β SL D : ℝ} (h : |T - 2 + ℓ * β * SL| ≤ ℓ * ℓ * D)
+    (h1 : ℓ * ℓ * D < -(ℓ * β * SL)) : 2 < T := by
+  have hh := abs_le.mp h
+  linarith [hh.1]
+
+/-- Smallness window for `m = -ℓ`. -/
+theorem small_window {a D : ℝ} (ha : 0 < a) (hD : 0 ≤ D) :
+    ∃ ε > 0, ∀ m : ℝ, 0 < m → m < ε → m * m * D < m * a ∧ m * a + m * m * D < 4 := by
+  have hD1 : 0 < D + 1 := by linarith
+  have hS1 : 0 < a + D + 1 := by linarith
+  refine ⟨min 1 (min (a / (D + 1)) (1 / (a + D + 1))),
+    lt_min one_pos (lt_min (div_pos ha hD1) (div_pos one_pos hS1)), fun m hm hmε => ?_⟩
+  have m1 : m < 1 := lt_of_lt_of_le hmε (min_le_left _ _)
+  have m2 : m < a / (D + 1) :=
+    lt_of_lt_of_le hmε (le_trans (min_le_right _ _) (min_le_left _ _))
+  have m3 : m < 1 / (a + D + 1) :=
+    lt_of_lt_of_le hmε (le_trans (min_le_right _ _) (min_le_right _ _))
+  have k2 := (lt_div_iff₀ hD1).mp m2
+  have k3 := (lt_div_iff₀ hS1).mp m3
+  have hmD : m * D < a := by nlinarith
+  have hmmD : m * m * D ≤ m * D := by
+    have := mul_le_mul_of_nonneg_right m1.le (mul_nonneg hm.le hD)
+    nlinarith
+  constructor
+  · have := mul_lt_mul_of_pos_left hmD hm
+    nlinarith
+  · nlinarith
+
+/-- Headline: a parabolic cycle with negative shear `β < 0` is Floquet stable under every
+    sufficiently small damping. -/
+theorem damped_floquet_stable {ψ ψ' ψ'' χ χ' χ'' k S : ℝ → ℝ} {C L Q β : ℝ} (hL : 0 < L)
+    (hC : ∀ t, |k t| ≤ C)
+    (hψ1 : ∀ t, HasDerivAt ψ (ψ' t) t) (hψ2 : ∀ t, HasDerivAt ψ' (ψ'' t) t)
+    (hχ1 : ∀ t, HasDerivAt χ (χ' t) t) (hχ2 : ∀ t, HasDerivAt χ' (χ'' t) t)
+    (hψ : ∀ t, ψ'' t + 0 * ψ' t + k t * ψ t = 0) (hχ : ∀ t, χ'' t + 0 * χ' t + k t * χ t = 0)
+    (hW : ∀ t, ψ t * χ' t - ψ' t * χ t = 1)
+    (hpL : ψ L = ψ 0) (hpL' : ψ' L = ψ' 0) (hcL : χ L = χ 0 + β * ψ 0)
+    (hcL' : χ' L = χ' 0 + β * ψ' 0) (hβ : β < 0)
+    (hQ : ∀ t ∈ Icc 0 L, |ψ t| ≤ Q ∧ |χ t| ≤ Q)
+    (hS0 : S 0 = 0) (hS : ∀ t, HasDerivAt S (ψ t * ψ t) t) :
+    ∃ γ₀ > 0, ∀ γ : ℝ, 0 < γ → γ < γ₀ →
+      ∀ x x' x'' y y' y'' xu xu' xu'' yu yu' yu'' : ℝ → ℝ,
+        (∀ t, HasDerivAt x (x' t) t) → (∀ t, HasDerivAt x' (x'' t) t) →
+        (∀ t, HasDerivAt y (y' t) t) → (∀ t, HasDerivAt y' (y'' t) t) →
+        (∀ t, x'' t + γ * x' t + k t * x t = 0) → (∀ t, y'' t + γ * y' t + k t * y t = 0) →
+        x 0 = 1 → x' 0 = 0 → y 0 = 0 → y' 0 = 1 →
+        (∀ t, HasDerivAt xu (xu' t) t) → (∀ t, HasDerivAt xu' (xu'' t) t) →
+        (∀ t, HasDerivAt yu (yu' t) t) → (∀ t, HasDerivAt yu' (yu'' t) t) →
+        (∀ t, xu'' t + (k t - γ ^ 2 / 4) * xu t = 0) →
+        (∀ t, yu'' t + (k t - γ ^ 2 / 4) * yu t = 0) →
+        xu 0 = 1 → xu' 0 = 0 → yu 0 = 0 → yu' 0 = 1 →
+        ∀ μ : ℂ, μ * μ - ((x L + y' L : ℝ) : ℂ) * μ + ((x L * y' L - x' L * y L : ℝ) : ℂ) = 0 →
+          Complex.normSq μ < 1 := by
+  have hne : ψ 0 ≠ 0 ∨ ψ' 0 ≠ 0 := by
+    by_contra hcon
+    have h1 : ψ 0 = 0 := by
+      by_contra h
+      exact hcon (Or.inl h)
+    have h2 : ψ' 0 = 0 := by
+      by_contra h
+      exact hcon (Or.inr h)
+    have h3 := hW 0
+    rw [h1, h2] at h3
+    linarith
+  have hSL := primitive_pos hL hC hψ1 hψ2 hψ hne hS0 hS
+  obtain ⟨D, hDd⟩ : ∃ D : ℝ, D = 2 * Q ^ 3 * L ^ 2 *
+      ((1 + (ψ' 0 * ψ' 0 + ψ 0 * ψ 0) * Real.exp ((1 + (C + 1)) * L)) +
+        (1 + (χ' 0 * χ' 0 + χ 0 * χ 0) * Real.exp ((1 + (C + 1)) * L))) +
+      |β| * (2 * Q ^ 3 * L ^ 2 *
+        (1 + (ψ' 0 * ψ' 0 + ψ 0 * ψ 0) * Real.exp ((1 + (C + 1)) * L))) := ⟨_, rfl⟩
+  have hQ0 : 0 ≤ Q := le_trans (abs_nonneg _) (hQ 0 ⟨le_rfl, hL.le⟩).1
+  have hD : 0 ≤ D := by
+    rw [hDd]
+    have e1 := Real.exp_pos ((1 + (C + 1)) * L)
+    have f1 : 0 ≤ ψ' 0 * ψ' 0 + ψ 0 * ψ 0 := add_nonneg (mul_self_nonneg _) (mul_self_nonneg _)
+    have f2 : 0 ≤ χ' 0 * χ' 0 + χ 0 * χ 0 := add_nonneg (mul_self_nonneg _) (mul_self_nonneg _)
+    have g1 := mul_nonneg f1 e1.le
+    have g2 := mul_nonneg f2 e1.le
+    have c0 : 0 ≤ 2 * Q ^ 3 * L ^ 2 :=
+      mul_nonneg (mul_nonneg (by norm_num) (pow_nonneg hQ0 3)) (sq_nonneg L)
+    have c1 := mul_nonneg c0 (by linarith : (0 : ℝ) ≤ (1 + (ψ' 0 * ψ' 0 + ψ 0 * ψ 0) *
+      Real.exp ((1 + (C + 1)) * L)) + (1 + (χ' 0 * χ' 0 + χ 0 * χ 0) *
+      Real.exp ((1 + (C + 1)) * L)))
+    have c2 := mul_nonneg (abs_nonneg β) (mul_nonneg c0 (by linarith : (0 : ℝ) ≤
+      1 + (ψ' 0 * ψ' 0 + ψ 0 * ψ 0) * Real.exp ((1 + (C + 1)) * L)))
+    linarith
+  have ha : 0 < -β * S L := mul_pos (by linarith) hSL
+  obtain ⟨ε, hε, hwin⟩ := small_window ha hD
+  refine ⟨min 1 ε, lt_min one_pos hε, fun γ hγ hγ0 x x' x'' y y' y'' xu xu' xu'' yu yu' yu''
+    hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0' hxu1 hxu2 hyu1 hyu2 hxu hyu hxu0 hxu0' hyu0 hyu0'
+    μ hμ => ?_⟩
+  have g1 : γ < 1 := lt_of_lt_of_le hγ0 (min_le_left _ _)
+  have g2 : γ < ε := lt_of_lt_of_le hγ0 (min_le_right _ _)
+  have hm : 0 < γ ^ 2 / 4 := div_pos (pow_pos hγ 2) (by norm_num)
+  have hm1 : γ ^ 2 / 4 < ε := by nlinarith
+  have hm2 : γ ^ 2 / 4 ≤ 1 := by nlinarith
+  have hℓ : |-(γ ^ 2 / 4)| ≤ 1 := by
+    rw [abs_neg, abs_of_pos hm]
+    exact hm2
+  have hxu' : ∀ t, xu'' t + (k t + -(γ ^ 2 / 4)) * xu t = 0 := fun t => by
+    linear_combination hxu t
+  have hyu' : ∀ t, yu'' t + (k t + -(γ ^ 2 / 4)) * yu t = 0 := fun t => by
+    linear_combination hyu t
+  have hT := trace_expansion hL.le hC hℓ hxu1 hxu2 hyu1 hyu2 hxu' hyu' hxu0 hxu0' hyu0 hyu0'
+    hψ1 hψ2 hχ1 hχ2 hψ hχ hW hpL hpL' hcL hcL' hQ hS0 hS
+  rw [← hDd] at hT
+  obtain ⟨w1, w2⟩ := hwin (γ ^ 2 / 4) hm hm1
+  have e1 : -(γ ^ 2 / 4) * -(γ ^ 2 / 4) * D = γ ^ 2 / 4 * (γ ^ 2 / 4) * D := by ring
+  have e2 : -(γ ^ 2 / 4) * β * S L = γ ^ 2 / 4 * (-β * S L) := by ring
+  have hin := inside_band hT (by rw [e1, e2]; exact w1) (by rw [e1, e2]; exact w2)
+  have hexp1 := Real.add_one_le_exp (γ / 2 * L)
+  have hexp2 := Real.add_one_le_exp (-(γ / 2) * L)
+  have hu : |xu L + yu' L| < Real.exp (γ / 2 * L) + Real.exp (-(γ / 2) * L) := by
+    linarith
+  have hd := (FHTN85CycleTrace.damped_criterion hC hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0'
+    hxu1 hxu2 hyu1 hyu2 hxu hyu hxu0 hxu0' hyu0 hyu0' L).mpr hu
+  exact FHTN83DampingSource.stable_multipliers hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0'
+    (mul_pos hγ hL) hd hμ
+
+end FHTN86BandEdge
+
+#print axioms FHTN86BandEdge.abs_le_one_add
+#print axioms FHTN86BandEdge.energy_bound
+#print axioms FHTN86BandEdge.solution_bound
+#print axioms FHTN86BandEdge.increment
+#print axioms FHTN86BandEdge.exists_bound
+#print axioms FHTN86BandEdge.exists_primitive
+#print axioms FHTN86BandEdge.wr_deriv
+#print axioms FHTN86BandEdge.primitive_pos
+#print axioms FHTN86BandEdge.prod_bound
+#print axioms FHTN86BandEdge.trace_expansion
+#print axioms FHTN86BandEdge.inside_band
+#print axioms FHTN86BandEdge.in_gap
+#print axioms FHTN86BandEdge.small_window
+#print axioms FHTN86BandEdge.damped_floquet_stable
+
+/-! ## N87: Pair creation in the zero mode (γ > 0 for generic masses)
+
+For the spatially homogeneous mode (`k = 0`) of the Dirac field with time-dependent mass
+`M(t) = m·a(t)` the mode equations are solved exactly by the phase `Φ' = M`. A mode starting in
+the vacuum carries after time `t` the negative-frequency weight `sin² Φ(t)`. On a cycle with
+`a ≥ a₁ > 0` this weight vanishes after one period exactly on the discrete mass set
+`m ∈ π ℤ / ∫₀ᴸ a`; for every other mass the monodromy is non-scalar and the absorptive part
+of the polarisation is strictly positive. -/
+namespace FHTN87ZeroModePairs
+
+/-- The explicit zero-mode solution `u₁ = cos Φ`, `v₂ = −sin Φ`. -/
+theorem explicit_solution {M Φ : ℝ → ℝ} (hΦ : ∀ t, HasDerivAt Φ (M t) t) (t : ℝ) :
+    HasDerivAt (fun s => Real.cos (Φ s)) (0 * 0 + M t * (-Real.sin (Φ t))) t ∧
+    HasDerivAt (fun s => -Real.sin (Φ s)) (0 * 0 - M t * Real.cos (Φ t)) t := by
+  constructor
+  · exact ((hΦ t).cos).congr_deriv (by ring)
+  · exact ((hΦ t).sin).neg.congr_deriv (by ring)
+
+/-- Uniqueness: every zero-mode solution with vacuum initial data is the explicit one. -/
+theorem zero_mode_unique {u₁ u₂ v₁ v₂ M Φ : ℝ → ℝ}
+    (hu₁ : ∀ t, HasDerivAt u₁ (0 * u₂ t + M t * v₂ t) t)
+    (hu₂ : ∀ t, HasDerivAt u₂ (-(0 * u₁ t + M t * v₁ t)) t)
+    (hv₁ : ∀ t, HasDerivAt v₁ (M t * u₂ t - 0 * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (0 * v₁ t - M t * u₁ t) t)
+    (hΦ : ∀ t, HasDerivAt Φ (M t) t) (hΦ0 : Φ 0 = 0)
+    (h1 : u₁ 0 = 1) (h2 : u₂ 0 = 0) (h3 : v₁ 0 = 0) (h4 : v₂ 0 = 0) (t : ℝ) :
+    u₁ t = Real.cos (Φ t) ∧ u₂ t = 0 ∧ v₁ t = 0 ∧ v₂ t = -Real.sin (Φ t) := by
+  have hA : ∀ s, HasDerivAt (fun r => u₁ r - Real.cos (Φ r))
+      ((0 : ℝ) * u₂ s + M s * (v₂ s + Real.sin (Φ s))) s := fun s =>
+    ((hu₁ s).sub (hΦ s).cos).congr_deriv (by ring)
+  have hB : ∀ s, HasDerivAt u₂ (-((0 : ℝ) * (u₁ s - Real.cos (Φ s)) + M s * v₁ s)) s :=
+    fun s => (hu₂ s).congr_deriv (by ring)
+  have hC : ∀ s, HasDerivAt v₁ (M s * u₂ s - (0 : ℝ) * (v₂ s + Real.sin (Φ s))) s :=
+    fun s => (hv₁ s).congr_deriv (by ring)
+  have hD : ∀ s, HasDerivAt (fun r => v₂ r + Real.sin (Φ r))
+      ((0 : ℝ) * v₁ s - M s * (u₁ s - Real.cos (Φ s))) s := fun s =>
+    ((hv₂ s).add (hΦ s).sin).congr_deriv (by ring)
+  have hU : (u₁ t - Real.cos (Φ t)) * (u₁ t - Real.cos (Φ t)) + u₂ t * u₂ t +
+      (v₁ t * v₁ t + (v₂ t + Real.sin (Φ t)) * (v₂ t + Real.sin (Φ t))) =
+      (u₁ 0 - Real.cos (Φ 0)) * (u₁ 0 - Real.cos (Φ 0)) + u₂ 0 * u₂ 0 +
+      (v₁ 0 * v₁ 0 + (v₂ 0 + Real.sin (Φ 0)) * (v₂ 0 + Real.sin (Φ 0))) :=
+    FHTN83DampingSource.unitarity (u₁ := fun r => u₁ r - Real.cos (Φ r))
+      (v₂ := fun r => v₂ r + Real.sin (Φ r)) (k := 0) hA hB hC hD t
+  rw [h1, h2, h3, h4, hΦ0, Real.cos_zero, Real.sin_zero] at hU
+  have hz : (u₁ t - Real.cos (Φ t)) * (u₁ t - Real.cos (Φ t)) + u₂ t * u₂ t +
+      (v₁ t * v₁ t + (v₂ t + Real.sin (Φ t)) * (v₂ t + Real.sin (Φ t))) = 0 := by
+    linear_combination hU
+  have e1 := mul_self_nonneg (u₁ t - Real.cos (Φ t))
+  have e2 := mul_self_nonneg (u₂ t)
+  have e3 := mul_self_nonneg (v₁ t)
+  have e4 := mul_self_nonneg (v₂ t + Real.sin (Φ t))
+  have z1 : u₁ t - Real.cos (Φ t) = 0 := mul_self_eq_zero.mp (by linarith)
+  have z4 : v₂ t + Real.sin (Φ t) = 0 := mul_self_eq_zero.mp (by linarith)
+  refine ⟨by linarith, mul_self_eq_zero.mp (by linarith), mul_self_eq_zero.mp (by linarith),
+    by linarith⟩
+
+/-- The pair weight of the zero mode is `sin² Φ`. -/
+theorem zero_mode_occupation {u₁ u₂ v₁ v₂ M Φ : ℝ → ℝ}
+    (hu₁ : ∀ t, HasDerivAt u₁ (0 * u₂ t + M t * v₂ t) t)
+    (hu₂ : ∀ t, HasDerivAt u₂ (-(0 * u₁ t + M t * v₁ t)) t)
+    (hv₁ : ∀ t, HasDerivAt v₁ (M t * u₂ t - 0 * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (0 * v₁ t - M t * u₁ t) t)
+    (hΦ : ∀ t, HasDerivAt Φ (M t) t) (hΦ0 : Φ 0 = 0)
+    (h1 : u₁ 0 = 1) (h2 : u₂ 0 = 0) (h3 : v₁ 0 = 0) (h4 : v₂ 0 = 0) (t : ℝ) :
+    v₁ t * v₁ t + v₂ t * v₂ t = Real.sin (Φ t) ^ 2 := by
+  obtain ⟨-, -, h3', h4'⟩ := zero_mode_unique hu₁ hu₂ hv₁ hv₂ hΦ hΦ0 h1 h2 h3 h4 t
+  rw [h3', h4']
+  ring
+
+/-- Pairs are present exactly when `sin Φ ≠ 0` (non-scalar zero-mode monodromy). -/
+theorem pair_weight_pos_iff {u₁ u₂ v₁ v₂ M Φ : ℝ → ℝ}
+    (hu₁ : ∀ t, HasDerivAt u₁ (0 * u₂ t + M t * v₂ t) t)
+    (hu₂ : ∀ t, HasDerivAt u₂ (-(0 * u₁ t + M t * v₁ t)) t)
+    (hv₁ : ∀ t, HasDerivAt v₁ (M t * u₂ t - 0 * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (0 * v₁ t - M t * u₁ t) t)
+    (hΦ : ∀ t, HasDerivAt Φ (M t) t) (hΦ0 : Φ 0 = 0)
+    (h1 : u₁ 0 = 1) (h2 : u₂ 0 = 0) (h3 : v₁ 0 = 0) (h4 : v₂ 0 = 0) (t : ℝ) :
+    0 < v₁ t * v₁ t + v₂ t * v₂ t ↔ Real.sin (Φ t) ≠ 0 := by
+  rw [zero_mode_occupation hu₁ hu₂ hv₁ hv₂ hΦ hΦ0 h1 h2 h3 h4 t]
+  constructor
+  · intro h hs
+    rw [hs] at h
+    norm_num at h
+  · intro hs
+    exact lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 hs))
+
+/-- Resonant masses form the discrete set `π ℤ / I`. -/
+theorem mass_resonance {m I : ℝ} (hI : I ≠ 0) :
+    Real.sin (m * I) = 0 ↔ ∃ n : ℤ, m = n * Real.pi / I := by
+  rw [Real.sin_eq_zero_iff]
+  constructor
+  · rintro ⟨n, hn⟩
+    exact ⟨n, by rw [hn, mul_div_assoc, div_self hI, mul_one]⟩
+  · rintro ⟨n, hn⟩
+    exact ⟨n, by rw [hn, div_mul_cancel₀ _ hI]⟩
+
+/-- Small masses are never resonant. -/
+theorem small_mass_pairs {m I : ℝ} (hI : 0 < I) (hm : 0 < m) (hmI : m * I < Real.pi) :
+    Real.sin (m * I) ≠ 0 :=
+  (Real.sin_pos_of_pos_of_lt_pi (mul_pos hm hI) hmI).ne'
+
+/-- Lower bound for a primitive. -/
+theorem primitive_lower {A a : ℝ → ℝ} {c L : ℝ} (hA : ∀ t, HasDerivAt A (a t) t)
+    (h : ∀ t, c ≤ a t) (hL : 0 ≤ L) : A 0 + c * L ≤ A L := by
+  have hg : ∀ t, HasDerivAt (fun s => A s - c * s) (a t - c) t := fun t =>
+    ((hA t).sub ((hasDerivAt_id t).const_mul c)).congr_deriv (by ring)
+  have hmono := monotone_of_hasDerivAt_nonneg hg (Pi.le_def.2 fun t => by
+    show (0 : ℝ) ≤ a t - c
+    linarith [h t])
+  have h0 : A 0 - c * 0 ≤ A L - c * L := hmono hL
+  linarith
+
+/-- Upper bound for a primitive. -/
+theorem primitive_upper {A a : ℝ → ℝ} {c L : ℝ} (hA : ∀ t, HasDerivAt A (a t) t)
+    (h : ∀ t, a t ≤ c) (hL : 0 ≤ L) : A L ≤ A 0 + c * L := by
+  have hg : ∀ t, HasDerivAt (fun s => c * s - A s) (c - a t) t := fun t =>
+    (((hasDerivAt_id t).const_mul c).sub (hA t)).congr_deriv (by ring)
+  have hmono := monotone_of_hasDerivAt_nonneg hg (Pi.le_def.2 fun t => by
+    show (0 : ℝ) ≤ c - a t
+    linarith [h t])
+  have h0 : c * 0 - A 0 ≤ c * L - A L := hmono hL
+  linarith
+
+/-- For `M = m a` the phase is `m` times the primitive of the scale factor. -/
+theorem phase_eq {Φ A a : ℝ → ℝ} {m : ℝ} (hΦ : ∀ t, HasDerivAt Φ (m * a t) t) (hΦ0 : Φ 0 = 0)
+    (hA : ∀ t, HasDerivAt A (a t) t) (hA0 : A 0 = 0) (t : ℝ) : Φ t = m * A t := by
+  have hd : ∀ s, HasDerivAt (fun r => Φ r - m * A r) 0 s := fun s =>
+    ((hΦ s).sub ((hA s).const_mul m)).congr_deriv (by ring)
+  have h' : Φ t - m * A t = Φ 0 - m * A 0 := FHTN80Decay.const_of_zero_deriv hd t
+  rw [hΦ0, hA0] at h'
+  linarith
+
+/-- Cycle dichotomy for the zero mode: after one period of a cycle with `a ≥ a₁ > 0` pairs are
+    present if and only if the mass avoids the discrete resonance set `π ℤ / ∫₀ᴸ a`. -/
+theorem cycle_pair_iff {u₁ u₂ v₁ v₂ Φ A a : ℝ → ℝ} {m a₁ L : ℝ}
+    (hu₁ : ∀ t, HasDerivAt u₁ (0 * u₂ t + m * a t * v₂ t) t)
+    (hu₂ : ∀ t, HasDerivAt u₂ (-(0 * u₁ t + m * a t * v₁ t)) t)
+    (hv₁ : ∀ t, HasDerivAt v₁ (m * a t * u₂ t - 0 * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (0 * v₁ t - m * a t * u₁ t) t)
+    (hΦ : ∀ t, HasDerivAt Φ (m * a t) t) (hΦ0 : Φ 0 = 0)
+    (hA : ∀ t, HasDerivAt A (a t) t) (hA0 : A 0 = 0)
+    (ha : ∀ t, a₁ ≤ a t) (ha₁ : 0 < a₁) (hL : 0 < L)
+    (h1 : u₁ 0 = 1) (h2 : u₂ 0 = 0) (h3 : v₁ 0 = 0) (h4 : v₂ 0 = 0) :
+    0 < A L ∧ (0 < v₁ L * v₁ L + v₂ L * v₂ L ↔ ∀ n : ℤ, ¬ m = n * Real.pi / A L) := by
+  have hlow := primitive_lower hA ha hL.le
+  have hpos : 0 < a₁ * L := mul_pos ha₁ hL
+  have hI : 0 < A L := by linarith
+  refine ⟨hI, ?_⟩
+  rw [pair_weight_pos_iff (M := fun s => m * a s) hu₁ hu₂ hv₁ hv₂ hΦ hΦ0 h1 h2 h3 h4 L,
+    phase_eq hΦ hΦ0 hA hA0 L, ne_eq, mass_resonance hI.ne', not_exists]
+
+/-- Explicit window: on a cycle with `0 < a₁ ≤ a ≤ a₂` every mass `0 < m < π/(a₂ L)` creates
+    pairs in the zero mode within one period. -/
+theorem cycle_small_mass {u₁ u₂ v₁ v₂ Φ A a : ℝ → ℝ} {m a₁ a₂ L : ℝ}
+    (hu₁ : ∀ t, HasDerivAt u₁ (0 * u₂ t + m * a t * v₂ t) t)
+    (hu₂ : ∀ t, HasDerivAt u₂ (-(0 * u₁ t + m * a t * v₁ t)) t)
+    (hv₁ : ∀ t, HasDerivAt v₁ (m * a t * u₂ t - 0 * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (0 * v₁ t - m * a t * u₁ t) t)
+    (hΦ : ∀ t, HasDerivAt Φ (m * a t) t) (hΦ0 : Φ 0 = 0)
+    (hA : ∀ t, HasDerivAt A (a t) t) (hA0 : A 0 = 0)
+    (ha : ∀ t, a₁ ≤ a t) (ha' : ∀ t, a t ≤ a₂) (ha₁ : 0 < a₁) (hL : 0 < L)
+    (hm : 0 < m) (hm' : m * (a₂ * L) < Real.pi)
+    (h1 : u₁ 0 = 1) (h2 : u₂ 0 = 0) (h3 : v₁ 0 = 0) (h4 : v₂ 0 = 0) :
+    0 < v₁ L * v₁ L + v₂ L * v₂ L := by
+  have hlow := primitive_lower hA ha hL.le
+  have hup := primitive_upper hA ha' hL.le
+  have hpos : 0 < a₁ * L := mul_pos ha₁ hL
+  have hI : 0 < A L := by linarith
+  have hle : A L ≤ a₂ * L := by linarith
+  have hmI : m * A L < Real.pi := lt_of_le_of_lt (mul_le_mul_of_nonneg_left hle hm.le) hm'
+  rw [pair_weight_pos_iff (M := fun s => m * a s) hu₁ hu₂ hv₁ hv₂ hΦ hΦ0 h1 h2 h3 h4 L,
+    phase_eq hΦ hΦ0 hA hA0 L]
+  exact small_mass_pairs hI hm hmI
+
+/-- A mode with nonzero pair weight makes the absorptive part strictly positive. -/
+theorem absorptive_weight {p q E ω ε : ℝ} (hε : 0 < ε) (hp : 0 < p * p + q * q) :
+    0 < (((Complex.normSq (⟨p, q⟩ : ℂ) : ℝ) : ℂ) /
+        (((E - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I)).im := by
+  have hc : (⟨p, q⟩ : ℂ) ≠ 0 := by
+    intro h0
+    have h := congrArg Complex.normSq h0
+    rw [Complex.normSq_mk, Complex.normSq_zero] at h
+    linarith
+  have h := (FHTN85CycleTrace.absorptive_dichotomy ({0} : Finset ℕ) (fun _ => (⟨p, q⟩ : ℂ))
+    (fun _ => E) ω ε hε).mpr ⟨0, Finset.mem_singleton_self 0, hc⟩
+  rwa [Finset.sum_singleton] at h
+
+/-- γ > 0 on the Λ > 0 cycle: for every mass outside the discrete resonance set the zero mode
+    contributes a strictly positive absorptive part, so the damping source is switched on. -/
+theorem cycle_damping_positive {u₁ u₂ v₁ v₂ Φ A a : ℝ → ℝ} {m a₁ L E ω ε : ℝ}
+    (hu₁ : ∀ t, HasDerivAt u₁ (0 * u₂ t + m * a t * v₂ t) t)
+    (hu₂ : ∀ t, HasDerivAt u₂ (-(0 * u₁ t + m * a t * v₁ t)) t)
+    (hv₁ : ∀ t, HasDerivAt v₁ (m * a t * u₂ t - 0 * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (0 * v₁ t - m * a t * u₁ t) t)
+    (hΦ : ∀ t, HasDerivAt Φ (m * a t) t) (hΦ0 : Φ 0 = 0)
+    (hA : ∀ t, HasDerivAt A (a t) t) (hA0 : A 0 = 0)
+    (ha : ∀ t, a₁ ≤ a t) (ha₁ : 0 < a₁) (hL : 0 < L) (hε : 0 < ε)
+    (h1 : u₁ 0 = 1) (h2 : u₂ 0 = 0) (h3 : v₁ 0 = 0) (h4 : v₂ 0 = 0)
+    (hm : ∀ n : ℤ, ¬ m = n * Real.pi / A L) :
+    0 < (((Complex.normSq (⟨v₁ L, v₂ L⟩ : ℂ) : ℝ) : ℂ) /
+        (((E - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I)).im := by
+  have h := (cycle_pair_iff hu₁ hu₂ hv₁ hv₂ hΦ hΦ0 hA hA0 ha ha₁ hL h1 h2 h3 h4).2.mpr hm
+  exact absorptive_weight hε h
+
+end FHTN87ZeroModePairs
+
+#print axioms FHTN87ZeroModePairs.explicit_solution
+#print axioms FHTN87ZeroModePairs.zero_mode_unique
+#print axioms FHTN87ZeroModePairs.zero_mode_occupation
+#print axioms FHTN87ZeroModePairs.pair_weight_pos_iff
+#print axioms FHTN87ZeroModePairs.mass_resonance
+#print axioms FHTN87ZeroModePairs.small_mass_pairs
+#print axioms FHTN87ZeroModePairs.primitive_lower
+#print axioms FHTN87ZeroModePairs.primitive_upper
+#print axioms FHTN87ZeroModePairs.phase_eq
+#print axioms FHTN87ZeroModePairs.cycle_pair_iff
+#print axioms FHTN87ZeroModePairs.cycle_small_mass
+#print axioms FHTN87ZeroModePairs.absorptive_weight
+#print axioms FHTN87ZeroModePairs.cycle_damping_positive
+
 end
 
 end
