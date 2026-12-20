@@ -74710,9 +74710,7 @@ theorem contraction_fixed_point {X : Type*} [MetricSpace X] [CompleteSpace X] [N
     (Φ : X → X) {q : ℝ} (hq0 : 0 ≤ q) (hq : q < 1)
     (hΦ : ∀ x y, dist (Φ x) (Φ y) ≤ q * dist x y) :
     ∃ x, Φ x = x ∧ (∀ y, Φ y = y → y = x) ∧ ∀ x₀, dist x₀ x ≤ dist x₀ (Φ x₀) / (1 - q) := by
-  have hq1 : (⟨q, hq0⟩ : NNReal) < 1 := by
-    rw [← NNReal.coe_lt_coe, NNReal.coe_one]
-    exact hq
+  have hq1 : (⟨q, hq0⟩ : NNReal) < 1 := NNReal.coe_lt_one.1 hq
   have hc : ContractingWith (⟨q, hq0⟩ : NNReal) Φ :=
     ⟨hq1, LipschitzWith.of_dist_le_mul fun x y => hΦ x y⟩
   exact ⟨ContractingWith.fixedPoint Φ hc, ContractingWith.fixedPoint_isFixedPt hc,
@@ -74829,7 +74827,7 @@ end FHTN71FixedPoint
        (`parabolic_monodromy`, isochrony dichotomy).
    B4 (function spaces): `C(ℝ/Tℤ, ℝ)` and its even subspace are Banach spaces
        (`periodic_space_complete`, `even_closed`, `even_complete`), and the perturbative
-       back-reaction theorem of N71 holds on the even subspace (`even_backreaction`).
+       back-reaction theorem of N71 holds on every closed subspace (`closed_subspace_backreaction`).
        Remaining derivative loss (the source needs four derivatives, the inverse gains two)
        is stated in the paper, not here. -/
 namespace FHTN72Blocks
@@ -74950,10 +74948,15 @@ theorem integral_lipschitz {f g w : ℝ → ℝ} {s : Set ℝ} (hs : MeasurableS
     (hf : IntegrableOn f s) (hg : IntegrableOn g s) (hw : IntegrableOn w s) {L : ℝ}
     (h : ∀ x ∈ s, |f x - g x| ≤ L * w x) :
     |∫ x in s, f x - ∫ x in s, g x| ≤ L * ∫ x in s, w x := by
-  rw [← integral_sub hf hg, ← integral_const_mul]
   have habs : IntegrableOn (fun x => |f x - g x|) s := Integrable.abs (Integrable.sub hf hg)
   have hLw : IntegrableOn (fun x => L * w x) s := Integrable.const_mul hw L
-  exact abs_integral_le_integral_abs.trans (setIntegral_mono_on habs hLw hs h)
+  have e1 : ∫ x in s, f x - ∫ x in s, g x = ∫ x in s, (f x - g x) :=
+    (integral_sub hf hg).symm
+  have e2 : ∫ x in s, L * w x = L * ∫ x in s, w x := integral_const_mul L w
+  calc |∫ x in s, f x - ∫ x in s, g x| = |∫ x in s, (f x - g x)| := congrArg abs e1
+    _ ≤ ∫ x in s, |f x - g x| := abs_integral_le_integral_abs
+    _ ≤ ∫ x in s, L * w x := setIntegral_mono_on habs hLw hs h
+    _ = L * ∫ x in s, w x := e2
 
 /-- The weight `k⁻³` of the adiabatic remainder is integrable over `k > 1`. -/
 theorem tail_weight_integrable : IntegrableOn (fun x : ℝ => x ^ (-3 : ℝ)) (Ioi 1) :=
@@ -75114,15 +75117,16 @@ theorem even_closed (T : ℝ) [Fact (0 < T)] :
 theorem even_complete (T : ℝ) [Fact (0 < T)] : CompleteSpace (evenSubmodule T) :=
   (even_closed T).isComplete.completeSpace_coe
 
-/-- B4: the perturbative back-reaction theorem (N71) on the even periodic functions, where
-    the velocity kernel of B3 is absent. -/
-theorem even_backreaction (T : ℝ) [Fact (0 < T)] {Y : Type*} [NormedAddCommGroup Y]
-    [NormedSpace ℝ Y] (a₀ : evenSubmodule T) (Kop : Y →L[ℝ] evenSubmodule T)
-    (S : evenSubmodule T → Y) {ε ℓ : ℝ} (hε : 0 ≤ ε) (hℓ : 0 ≤ ℓ)
-    (hS : ∀ x y, ‖S x - S y‖ ≤ ℓ * ‖x - y‖) (hsmall : ε * ‖Kop‖ * ℓ < 1) :
+/-- B4: the perturbative back-reaction theorem (N71) on every closed subspace of a Banach
+    space, e.g. the even periodic functions, where the velocity kernel of B3 is absent. -/
+theorem closed_subspace_backreaction {X Y : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+    [CompleteSpace X] [NormedAddCommGroup Y] [NormedSpace ℝ Y] (E : Submodule ℝ X)
+    (hE : IsClosed (E : Set X)) (a₀ : E) (Kop : Y →L[ℝ] E) (S : E → Y) {ε ℓ : ℝ}
+    (hε : 0 ≤ ε) (hℓ : 0 ≤ ℓ) (hS : ∀ x y, ‖S x - S y‖ ≤ ℓ * ‖x - y‖)
+    (hsmall : ε * ‖Kop‖ * ℓ < 1) :
     ∃ a, a = a₀ + ε • Kop (S a) ∧ (∀ b, b = a₀ + ε • Kop (S b) → b = a) ∧
       ‖a - a₀‖ ≤ ε * ‖Kop‖ * ‖S a₀‖ / (1 - ε * ‖Kop‖ * ℓ) := by
-  have := even_complete T
+  have : CompleteSpace E := hE.isComplete.completeSpace_coe
   exact FHTN71FixedPoint.perturbative_backreaction a₀ Kop S hε hℓ hS hsmall
 
 end FHTN72Blocks
@@ -75146,7 +75150,301 @@ end FHTN72Blocks
 #print axioms FHTN72Blocks.periodic_space_complete
 #print axioms FHTN72Blocks.even_closed
 #print axioms FHTN72Blocks.even_complete
-#print axioms FHTN72Blocks.even_backreaction
+#print axioms FHTN72Blocks.closed_subspace_backreaction
+
+/- N73. Self-consistent periodic universe with `Λ > 0` near the base cycle of N69/N71,
+   without derivative loss: the principal part of the quantum source is absorbed into the
+   linear operator.
+   * The linear response of the renormalized scalar density to the mass is the vacuum
+     polarization `Π(ω)`, an operator of order `2 + log` (`Re Π ≈ c N_f ω² log(ω²/μ²)` for
+     `ω ≫ 2M`, `c = 1/(24 π²)` per Dirac field from the Feynman-parameter integral; paper).
+     Its local `M''` part renormalizes Newton's constant. Treated as a perturbation of the
+     order-2 operator it loses `log` derivatives; absorbed into the operator it does not.
+   * Mode level: `absorption_mode`, `mode_inverse_bound`, `weighted_inverse_sum` (a
+     multiplier `σₙ` with `|σₙ| ≥ dₙ` is inverted with weight `dₙ`).
+   * Impossibility: if the full symbol vanishes at a harmonic (`resonance_kernel`,
+     `resonance_nonunique`) the periodic solution is not unique. For the logarithmic
+     symbol the zero is unique and explicit (`log_symbol_zero`), so resonance is a
+     codimension-one condition on the cycle frequency.
+   * Isochrony: for a family of cycles `a(t, E)` with period `L(E)` the energy derivative
+     `y = ∂ₑa` is periodic iff `L'(E) = 0` (`isochrony_dichotomy`). For the quartic of
+     `lambda_pos_cycle` numerics give `dL/dR ≠ 0` in general with isolated sign changes,
+     i.e. isolated isochronous exceptional cycles.
+   * Main theorem `selfconsistent_cycle`: if the base operator is invertible (no isochrony)
+     and the absorbed source part is smaller than its inverse norm (no resonance), the
+     equation `(L₀ + εΠ)(a - a₀) = ε N(a)` with Lipschitz remainder `N` has exactly one
+     solution near `a₀`, with explicit distance bound. `selfconsistent_subspace` places it on
+     any closed subspace, e.g. the even periodic functions (N72). All physical inputs are named hypotheses. -/
+namespace FHTN73SelfConsistentLambda
+
+/-! ### Mode level -/
+
+/-- Absorption of a subordinate part into a dominant multiplier. -/
+theorem absorption_mode {l m c w q : ℝ} (hl : c * w ≤ |l|) (hm : |m| ≤ q * (c * w)) :
+    (1 - q) * (c * w) ≤ |l + m| := by
+  have h := abs_add_le (l + m) (-m)
+  rw [add_neg_cancel_right, abs_neg] at h
+  linarith
+
+/-- A mode equation `σ x = y` with `d ≤ |σ|`, `d > 0`, gives `|x| ≤ |y| / d`. -/
+theorem mode_inverse_bound {σ x y d : ℝ} (hd : 0 < d) (hσ : d ≤ |σ|) (h : σ * x = y) :
+    |x| ≤ |y| / d := by
+  rw [le_div_iff₀ hd, ← h, abs_mul, mul_comm]
+  exact mul_le_mul_of_nonneg_right hσ (abs_nonneg x)
+
+/-- Weighted inverse estimate for finitely many modes. -/
+theorem weighted_inverse_sum {ι : Type*} (s : Finset ι) (σ d x y : ι → ℝ)
+    (hd : ∀ n ∈ s, 0 ≤ d n) (hσ : ∀ n ∈ s, d n ≤ |σ n|) (h : ∀ n ∈ s, σ n * x n = y n) :
+    ∑ n ∈ s, (d n * x n) ^ 2 ≤ ∑ n ∈ s, y n ^ 2 := by
+  refine Finset.sum_le_sum fun n hn => ?_
+  have h1 : |d n * x n| ≤ |y n| := by
+    rw [abs_mul, ← h n hn, abs_mul, abs_of_nonneg (hd n hn)]
+    exact mul_le_mul_of_nonneg_right (hσ n hn) (abs_nonneg _)
+  exact sq_le_sq.2 h1
+
+/-- Resonance: a vanishing symbol at the harmonic `n` produces a kernel vector. -/
+theorem resonance_kernel (σ : ℕ → ℝ) {n : ℕ} (hn : σ n = 0) (t : ℝ) :
+    ∀ k, σ k * Pi.single n t k = 0 := by
+  intro k
+  rcases eq_or_ne k n with rfl | hk
+  · rw [hn, zero_mul]
+  · rw [Pi.single_eq_of_ne hk, mul_zero]
+
+/-- Impossibility of uniqueness at resonance: adding a kernel vector gives a second
+    solution of every mode equation. -/
+theorem resonance_nonunique (σ x y z : ℕ → ℝ) (h : ∀ k, σ k * x k = y k)
+    (hz : ∀ k, σ k * z k = 0) : ∀ k, σ k * (x k + z k) = y k := by
+  intro k
+  rw [mul_add, h k, hz k, add_zero]
+
+/-- The logarithmic symbol `1 + ε c log(x/μ)` has exactly one zero. -/
+theorem log_symbol_zero {ε c μ x : ℝ} (hμ : 0 < μ) (hx : 0 < x) (hεc : ε * c ≠ 0) :
+    1 + ε * c * Real.log (x / μ) = 0 ↔ x = μ * Real.exp (-1 / (ε * c)) := by
+  constructor
+  · intro h
+    have hl : Real.log (x / μ) = -1 / (ε * c) := by
+      rw [eq_div_iff hεc]
+      linarith
+    have he : x / μ = Real.exp (-1 / (ε * c)) := by
+      rw [← hl, Real.exp_log (div_pos hx hμ)]
+    rw [div_eq_iff hμ.ne'] at he
+    rw [he, mul_comm]
+  · intro h
+    have e1 : x / μ = Real.exp (-1 / (ε * c)) := by
+      rw [h, mul_div_cancel_left₀ _ hμ.ne']
+    have e2 : ε * c * (-1 / (ε * c)) = -1 := by
+      rw [mul_div_assoc', mul_neg_one, neg_div, div_self hεc]
+    rw [e1, Real.log_exp, e2]
+    ring
+
+/-! ### Isochrony -/
+
+/-- Isochrony dichotomy: for a family of cycles `A(·, E)` of period `L(E)`, with `y` the
+    energy derivative and `v` the velocity (chain rule as named hypothesis), one has
+    `y(t + L) = y(t) - v(t + L) L'`, and `y` is periodic iff `L' = 0`. -/
+theorem isochrony_dichotomy {A : ℝ → ℝ → ℝ} {L y v : ℝ → ℝ} {E₀ L' : ℝ}
+    (hper : ∀ t E, A (t + L E) E = A t E)
+    (hy : ∀ s, HasDerivAt (fun E => A s E) (y s) E₀)
+    (hchain : ∀ t, HasDerivAt (fun E => A (t + L E) E) (y (t + L E₀) + v (t + L E₀) * L') E₀)
+    (hv : ∃ s, v s ≠ 0) :
+    (∀ t, y (t + L E₀) = y t - v (t + L E₀) * L') ∧ ((∀ t, y (t + L E₀) = y t) ↔ L' = 0) := by
+  have key : ∀ t, y (t + L E₀) + v (t + L E₀) * L' = y t := by
+    intro t
+    have e : (fun E => A (t + L E) E) = fun E => A t E := funext fun E => hper t E
+    have h1 := hchain t
+    rw [e] at h1
+    exact h1.unique (hy t)
+  refine ⟨fun t => by linarith [key t], ⟨fun h => ?_, fun h t => ?_⟩⟩
+  · obtain ⟨s, hs⟩ := hv
+    have k := key (s - L E₀)
+    rw [h (s - L E₀)] at k
+    have k2 : v (s - L E₀ + L E₀) * L' = 0 := by linarith
+    rw [sub_add_cancel] at k2
+    exact (mul_eq_zero.1 k2).resolve_left hs
+  · have k := key t
+    rw [h, mul_zero, add_zero] at k
+    exact k
+
+/-! ### Main theorem -/
+
+variable {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+
+/-- Solving with an invertible operator. -/
+theorem unit_solve (w : (X →L[ℝ] X)ˣ) (a₀ b y : X) (ε : ℝ) :
+    (w : X →L[ℝ] X) (b - a₀) = ε • y ↔ b = a₀ + ε • (↑w⁻¹ : X →L[ℝ] X) y := by
+  have h1 : ∀ x, (↑w⁻¹ : X →L[ℝ] X) ((w : X →L[ℝ] X) x) = x := by
+    intro x
+    exact (congrArg (fun f : X →L[ℝ] X => f x) (Units.inv_mul w)).trans rfl
+  have h2 : ∀ x, (w : X →L[ℝ] X) ((↑w⁻¹ : X →L[ℝ] X) x) = x := by
+    intro x
+    exact (congrArg (fun f : X →L[ℝ] X => f x) (Units.mul_inv w)).trans rfl
+  constructor
+  · intro h
+    have h3 : (↑w⁻¹ : X →L[ℝ] X) ((w : X →L[ℝ] X) (b - a₀)) =
+        (↑w⁻¹ : X →L[ℝ] X) (ε • y) := by
+      rw [h]
+    rw [h1, map_smul] at h3
+    rw [← h3]
+    abel
+  · intro h
+    rw [h, add_sub_cancel_left, map_smul, h2]
+
+/-- Self-consistent cycle without derivative loss. `u` is the linearized classical
+    operator around the base cycle `a₀` (invertible: no isochrony), `P` the absorbed
+    principal part of the quantum source (`‖ε P‖ < ‖u⁻¹‖⁻¹`: no resonance), `N` the
+    Lipschitz remainder. Then `(u + εP)(a - a₀) = ε N(a)` has exactly one solution, with
+    an explicit distance to `a₀`. -/
+theorem selfconsistent_cycle [CompleteSpace X] (a₀ : X) (u : (X →L[ℝ] X)ˣ) (P : X →L[ℝ] X)
+    (N : X → X) {ε ℓ : ℝ} (hε : 0 ≤ ε) (hℓ : 0 ≤ ℓ) (hN : ∀ x y, ‖N x - N y‖ ≤ ℓ * ‖x - y‖)
+    (habs : ‖ε • P‖ < ‖(↑u⁻¹ : X →L[ℝ] X)‖⁻¹)
+    (hsmall : ε * ‖(↑(Units.add u (ε • P) habs)⁻¹ : X →L[ℝ] X)‖ * ℓ < 1) :
+    ∃ a, ((u : X →L[ℝ] X) + ε • P) (a - a₀) = ε • N a ∧
+      (∀ b, ((u : X →L[ℝ] X) + ε • P) (b - a₀) = ε • N b → b = a) ∧
+      ‖a - a₀‖ ≤ ε * ‖(↑(Units.add u (ε • P) habs)⁻¹ : X →L[ℝ] X)‖ * ‖N a₀‖ /
+        (1 - ε * ‖(↑(Units.add u (ε • P) habs)⁻¹ : X →L[ℝ] X)‖ * ℓ) := by
+  have hw : ((Units.add u (ε • P) habs : (X →L[ℝ] X)ˣ) : X →L[ℝ] X) = (u : X →L[ℝ] X) + ε • P :=
+    rfl
+  obtain ⟨a, ha, huniq, hest⟩ := FHTN71FixedPoint.perturbative_backreaction a₀
+    (↑(Units.add u (ε • P) habs)⁻¹ : X →L[ℝ] X) N hε hℓ hN hsmall
+  refine ⟨a, ?_, fun b hb => huniq b ?_, hest⟩
+  · rw [← hw, unit_solve]
+    exact ha
+  · rw [← hw, unit_solve] at hb
+    exact hb
+
+/-- The self-consistent cycle on a closed subspace (e.g. the even periodic functions of
+    N72, where the velocity kernel of the linearization is absent). -/
+theorem selfconsistent_subspace [CompleteSpace X] (E : Submodule ℝ X)
+    (hE : IsClosed (E : Set X)) (a₀ : E) (u : (E →L[ℝ] E)ˣ) (P : E →L[ℝ] E) (N : E → E)
+    {ε ℓ : ℝ} (hε : 0 ≤ ε) (hℓ : 0 ≤ ℓ) (hN : ∀ x y, ‖N x - N y‖ ≤ ℓ * ‖x - y‖)
+    (habs : ‖ε • P‖ < ‖(↑u⁻¹ : E →L[ℝ] E)‖⁻¹)
+    (hsmall : ε * ‖(↑(Units.add u (ε • P) habs)⁻¹ : E →L[ℝ] E)‖ * ℓ < 1) :
+    ∃ a, ((u : E →L[ℝ] E) + ε • P) (a - a₀) = ε • N a ∧
+      ∀ b, ((u : E →L[ℝ] E) + ε • P) (b - a₀) = ε • N b → b = a := by
+  have : CompleteSpace E := hE.isComplete.completeSpace_coe
+  obtain ⟨a, ha, huniq, -⟩ := selfconsistent_cycle a₀ u P N hε hℓ hN habs hsmall
+  exact ⟨a, ha, huniq⟩
+
+end FHTN73SelfConsistentLambda
+
+#print axioms FHTN73SelfConsistentLambda.absorption_mode
+#print axioms FHTN73SelfConsistentLambda.mode_inverse_bound
+#print axioms FHTN73SelfConsistentLambda.weighted_inverse_sum
+#print axioms FHTN73SelfConsistentLambda.resonance_kernel
+#print axioms FHTN73SelfConsistentLambda.resonance_nonunique
+#print axioms FHTN73SelfConsistentLambda.log_symbol_zero
+#print axioms FHTN73SelfConsistentLambda.isochrony_dichotomy
+#print axioms FHTN73SelfConsistentLambda.unit_solve
+#print axioms FHTN73SelfConsistentLambda.selfconsistent_cycle
+#print axioms FHTN73SelfConsistentLambda.selfconsistent_subspace
+
+/- N74. Securing N73: assumptions turned into theorems where possible.
+   * `cutoff_limit_fixed_point`: the Lipschitz assumption on the full renormalized source is
+     not needed. If the momentum-truncated maps `Φ_Λ` are contractions with a common
+     constant (finitely many modes, N70) and approximate the full map uniformly,
+     `sup ‖Φ x - Φ_Λ x‖ ≤ η(Λ) → 0` (uniform tail bound, per state, no difference
+     estimate), then the full map has a fixed point, and it is the limit of the
+     fixed points of the truncated problems.
+   * `log_symbol_lower`, `log_symbol_large`: for either sign of the polarization
+     coefficient the symbol `1 + ε c log(x/μ)` stays `≥ 1/2` as long as
+     `|ε c log(x/μ)| ≤ 1/2`, and `≥ 1` on the whole side where `ε c log(x/μ) ≥ 0`;
+     resonance is only possible at exponentially large or small frequencies.
+   * `quartic_vieta`: with an `^(1)H` term (`β ≠ 0`) the mode symbol
+     `β x⁴ - s x² + q` vanishes for at most two values of `x²`; the resonant values of
+     `β` therefore form a discrete set, and `β = 0` is not a special choice. -/
+namespace FHTN74Securing
+open Filter Topology
+
+/-- Fixed point as limit of cutoff fixed points, without a Lipschitz bound for `Φ`. -/
+theorem cutoff_limit_fixed_point {X : Type*} [MetricSpace X] [CompleteSpace X] [Nonempty X]
+    (Φ : X → X) (Φs : ℕ → X → X) {q : ℝ} (hq0 : 0 ≤ q) (hq : q < 1)
+    (hc : ∀ n x y, dist (Φs n x) (Φs n y) ≤ q * dist x y) (η : ℕ → ℝ)
+    (hη : ∀ n x, dist (Φ x) (Φs n x) ≤ η n) (hlim : Tendsto η atTop (𝓝 0)) :
+    ∃ x, Φ x = x ∧ ∃ xs : ℕ → X, (∀ n, Φs n (xs n) = xs n) ∧ Tendsto xs atTop (𝓝 x) := by
+  have hfix : ∀ n, ∃ x, Φs n x = x ∧ (∀ y, Φs n y = y → y = x) ∧
+      ∀ x₀, dist x₀ x ≤ dist x₀ (Φs n x₀) / (1 - q) := fun n =>
+    FHTN71FixedPoint.contraction_fixed_point (Φs n) hq0 hq (hc n)
+  choose xs hxs using hfix
+  have h1q : 0 < 1 - q := by linarith
+  have hpair : ∀ n m, dist (xs n) (xs m) ≤ (η n + η m) / (1 - q) := by
+    intro n m
+    have h1 := (hxs m).2.2 (xs n)
+    have h2 : dist (xs n) (Φs m (xs n)) ≤ η n + η m := by
+      have e : dist (xs n) (Φs m (xs n)) = dist (Φs n (xs n)) (Φs m (xs n)) := by
+        rw [(hxs n).1]
+      rw [e]
+      have t := dist_triangle (Φs n (xs n)) (Φ (xs n)) (Φs m (xs n))
+      have a1 := hη n (xs n)
+      rw [dist_comm] at a1
+      have a2 := hη m (xs n)
+      linarith
+    exact h1.trans (div_le_div_of_nonneg_right h2 h1q.le)
+  have hcauchy : CauchySeq xs := by
+    rw [Metric.cauchySeq_iff']
+    intro ε hε
+    have hδ : 0 < ε * (1 - q) / 2 := by
+      have := mul_pos hε h1q
+      linarith
+    obtain ⟨N, hN⟩ := (Metric.tendsto_atTop.1 hlim) _ hδ
+    refine ⟨N, fun n hn => ?_⟩
+    have b1 := hN n hn
+    have b2 := hN N le_rfl
+    rw [Real.dist_eq, sub_zero] at b1 b2
+    have c1 := (abs_lt.1 b1).2
+    have c2 := (abs_lt.1 b2).2
+    have hsum : η n + η N < ε * (1 - q) := by linarith
+    calc dist (xs n) (xs N) ≤ (η n + η N) / (1 - q) := hpair n N
+      _ < ε := by
+        rw [div_lt_iff₀ h1q]
+        exact hsum
+  obtain ⟨x, hx⟩ := cauchySeq_tendsto_of_complete hcauchy
+  have hd : Tendsto (fun n => dist (xs n) x) atTop (𝓝 0) :=
+    tendsto_iff_dist_tendsto_zero.1 hx
+  have hbound : ∀ n, dist (Φ x) x ≤ η n + (1 + q) * dist (xs n) x := by
+    intro n
+    have t1 := dist_triangle (Φ x) (Φs n x) x
+    have t2 := dist_triangle (Φs n x) (Φs n (xs n)) x
+    have c1 := hc n x (xs n)
+    rw [(hxs n).1] at c1 t2
+    rw [dist_comm x (xs n)] at c1
+    have a1 := hη n x
+    linarith
+  have hT : Tendsto (fun n => η n + (1 + q) * dist (xs n) x) atTop
+      (𝓝 (0 + (1 + q) * 0)) :=
+    hlim.add (hd.const_mul (1 + q))
+  rw [mul_zero, add_zero] at hT
+  have h0 : dist (Φ x) x ≤ 0 := ge_of_tendsto' hT hbound
+  exact ⟨x, dist_le_zero.1 h0, xs, fun n => (hxs n).1, hx⟩
+
+/-- The logarithmic symbol is bounded below by `1/2` wherever its correction is small,
+    for either sign of the coefficient. -/
+theorem log_symbol_lower {e x : ℝ} (h : |e * x| ≤ 1 / 2) : 1 / 2 ≤ |1 + e * x| := by
+  obtain ⟨h1, -⟩ := abs_le.1 h
+  rw [abs_of_pos (show (0 : ℝ) < 1 + e * x by linarith)]
+  linarith
+
+/-- On the side where the correction is nonnegative the symbol is at least `1`. -/
+theorem log_symbol_large {e x : ℝ} (h : 0 ≤ e * x) : 1 ≤ 1 + e * x := by
+  linarith
+
+/-- With an `^(1)H` term the mode symbol `β x⁴ - s x² + q` has at most two values of `x²`
+    as zeros (Vieta): two zeros with different `x²` determine `s` and `q`. -/
+theorem quartic_vieta {β s q x y : ℝ} (hx : β * x ^ 4 - s * x ^ 2 + q = 0)
+    (hy : β * y ^ 4 - s * y ^ 2 + q = 0) (hxy : x ^ 2 ≠ y ^ 2) :
+    β * (x ^ 2 + y ^ 2) = s ∧ β * (x ^ 2 * y ^ 2) = q := by
+  have h1 : (x ^ 2 - y ^ 2) * (β * (x ^ 2 + y ^ 2) - s) = 0 := by
+    linear_combination hx - hy
+  have e1 : β * (x ^ 2 + y ^ 2) = s :=
+    sub_eq_zero.1 ((mul_eq_zero.1 h1).resolve_left (sub_ne_zero.2 hxy))
+  refine ⟨e1, ?_⟩
+  linear_combination (-1 : ℝ) * hx + x ^ 2 * e1
+
+end FHTN74Securing
+
+#print axioms FHTN74Securing.cutoff_limit_fixed_point
+#print axioms FHTN74Securing.log_symbol_lower
+#print axioms FHTN74Securing.log_symbol_large
+#print axioms FHTN74Securing.quartic_vieta
 
 
 end
