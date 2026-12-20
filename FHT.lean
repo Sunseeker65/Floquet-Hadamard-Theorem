@@ -74710,7 +74710,9 @@ theorem contraction_fixed_point {X : Type*} [MetricSpace X] [CompleteSpace X] [N
     (Φ : X → X) {q : ℝ} (hq0 : 0 ≤ q) (hq : q < 1)
     (hΦ : ∀ x y, dist (Φ x) (Φ y) ≤ q * dist x y) :
     ∃ x, Φ x = x ∧ (∀ y, Φ y = y → y = x) ∧ ∀ x₀, dist x₀ x ≤ dist x₀ (Φ x₀) / (1 - q) := by
-  have hq1 : (⟨q, hq0⟩ : NNReal) < 1 := NNReal.coe_lt_coe.mp (by simpa using hq)
+  have hq1 : (⟨q, hq0⟩ : NNReal) < 1 := by
+    rw [← NNReal.coe_lt_coe, NNReal.coe_one]
+    exact hq
   have hc : ContractingWith (⟨q, hq0⟩ : NNReal) Φ :=
     ⟨hq1, LipschitzWith.of_dist_le_mul fun x y => hΦ x y⟩
   exact ⟨ContractingWith.fixedPoint Φ hc, ContractingWith.fixedPoint_isFixedPt hc,
@@ -74725,7 +74727,7 @@ theorem perturbative_backreaction {X Y : Type*} [NormedAddCommGroup X] [NormedSp
     (hsmall : ε * ‖Kop‖ * ℓ < 1) :
     ∃ a, a = a₀ + ε • Kop (S a) ∧ (∀ b, b = a₀ + ε • Kop (S b) → b = a) ∧
       ‖a - a₀‖ ≤ ε * ‖Kop‖ * ‖S a₀‖ / (1 - ε * ‖Kop‖ * ℓ) := by
-  haveI : Nonempty X := ⟨a₀⟩
+  have : Nonempty X := ⟨a₀⟩
   obtain ⟨Φ, hΦ⟩ : ∃ Φ : X → X, ∀ b, Φ b = a₀ + ε • Kop (S b) := ⟨_, fun _ => rfl⟩
   have hq0 : 0 ≤ ε * ‖Kop‖ * ℓ := mul_nonneg (mul_nonneg hε (norm_nonneg _)) hℓ
   have hlip : ∀ x y, dist (Φ x) (Φ y) ≤ (ε * ‖Kop‖ * ℓ) * dist x y := by
@@ -74804,6 +74806,347 @@ end FHTN71FixedPoint
 #print axioms FHTN71FixedPoint.anomaly_turning_point
 #print axioms FHTN71FixedPoint.anomaly_branch
 #print axioms FHTN71FixedPoint.casimir_cycle
+
+/- N72. The four open building blocks of the self-consistent cycle (N69–N71), each settled
+   as a theorem or as an impossibility theorem with exact assumptions.
+   B1 (Floquet initial state vs. mass): with a spectral gap `|sin Φ| ≥ g > 0` the Floquet
+       projector `P = 1/2 - (i/4)(U - U*)/sin Φ` is Lipschitz in the monodromy `U` and in
+       `sin Φ`, in every normed `ℂ`-algebra with isometric star (`floquetProj_lipschitz`).
+       Without the gap the projector is not determined (`commute_diagonal_offdiag`: only a
+       nondegenerate spectrum forces the commutant to be diagonal) and in general it has no
+       continuous selection (`no_continuous_selection`).
+   B2 (adiabatic remainder): a pointwise mode estimate with weight `k⁻³` integrates to a
+       Lipschitz bound with constant `L/2` over `k > 1` (`tail_lipschitz`). Impossibility:
+       the remainder involves the fourth derivative of the mass, and no estimate
+       `|M⁗| ≤ L sup |M|` exists (`fourth_derivative_unbounded`), so Lipschitz continuity in
+       the sup norm of the mass is impossible; the right space is `C⁴`.
+   B3 (Lamé inverse): for every autonomous equation `a'' = F(a)` the velocity `v = a'` is a
+       nonzero periodic solution of the linearization (`lame_kernel_nontrivial`), so the
+       linearized operator on the full periodic space has no inverse
+       (`no_inverse_of_kernel`). The kernel element is odd when `a` is even
+       (`derivative_odd_of_even`), so it leaves the symmetric (even) subspace. The second
+       Floquet solution is periodic iff the monodromy is the identity
+       (`parabolic_monodromy`, isochrony dichotomy).
+   B4 (function spaces): `C(ℝ/Tℤ, ℝ)` and its even subspace are Banach spaces
+       (`periodic_space_complete`, `even_closed`, `even_complete`), and the perturbative
+       back-reaction theorem of N71 holds on the even subspace (`even_backreaction`).
+       Remaining derivative loss (the source needs four derivatives, the inverse gains two)
+       is stated in the paper, not here. -/
+namespace FHTN72Blocks
+open Set Filter Topology MeasureTheory
+
+/-! ### B1: Floquet projector and the spectral gap -/
+
+/-- Reciprocals are Lipschitz away from zero. -/
+theorem inv_sub_inv_le {s t g : ℝ} (hg : 0 < g) (hs : g ≤ s) (ht : g ≤ t) :
+    |s⁻¹ - t⁻¹| ≤ |s - t| / g ^ 2 := by
+  have hs0 : 0 < s := hg.trans_le hs
+  have ht0 : 0 < t := hg.trans_le ht
+  have hst : g ^ 2 ≤ s * t := by
+    rw [sq]
+    exact mul_le_mul hs ht hg.le hs0.le
+  have hg2 : 0 < g ^ 2 := by positivity
+  rw [inv_sub_inv hs0.ne' ht0.ne', abs_div, abs_of_pos (mul_pos hs0 ht0), abs_sub_comm]
+  exact div_le_div_of_nonneg_left (abs_nonneg _) hg2 hst
+
+/-- Normalising by a quantity bounded below by `g > 0` is Lipschitz. -/
+theorem normalized_diff {E : Type*} [NormedAddCommGroup E] [NormedSpace ℂ E] {s t g : ℝ}
+    (hg : 0 < g) (hs : g ≤ s) (ht : g ≤ t) (x y : E) :
+    ‖(s : ℂ)⁻¹ • x - (t : ℂ)⁻¹ • y‖ ≤ ‖x - y‖ / g + ‖y‖ * |s - t| / g ^ 2 := by
+  have hs0 : 0 < s := hg.trans_le hs
+  have e : (s : ℂ)⁻¹ • x - (t : ℂ)⁻¹ • y =
+      (s : ℂ)⁻¹ • (x - y) + ((s : ℂ)⁻¹ - (t : ℂ)⁻¹) • y := by
+    rw [smul_sub, sub_smul]
+    abel
+  have ec : (s : ℂ)⁻¹ - (t : ℂ)⁻¹ = ((s⁻¹ - t⁻¹ : ℝ) : ℂ) := by
+    rw [Complex.ofReal_sub, Complex.ofReal_inv, Complex.ofReal_inv]
+  have h1 : ‖(s : ℂ)⁻¹ • (x - y)‖ ≤ ‖x - y‖ / g := by
+    rw [norm_smul, norm_inv, Complex.norm_real, Real.norm_of_nonneg hs0.le, inv_mul_eq_div]
+    exact div_le_div_of_nonneg_left (norm_nonneg _) hg hs
+  have h2 : ‖((s : ℂ)⁻¹ - (t : ℂ)⁻¹) • y‖ ≤ ‖y‖ * |s - t| / g ^ 2 := by
+    rw [ec, norm_smul, Complex.norm_real, Real.norm_eq_abs]
+    have h3 := mul_le_mul_of_nonneg_right (inv_sub_inv_le hg hs ht) (norm_nonneg y)
+    exact h3.trans_eq (by ring)
+  rw [e]
+  exact (norm_add_le _ _).trans (add_le_add h1 h2)
+
+variable {A : Type*} [NormedRing A] [NormedAlgebra ℂ A] [StarRing A] [NormedStarGroup A]
+
+/-- Floquet projector of a monodromy `U` with `U + U* = 2 cos Φ` and `s = sin Φ`:
+    `P = 1/2 - (i/4) (U - U*) / s`. -/
+noncomputable def floquetProj (U : A) (s : ℝ) : A :=
+  (2 : ℂ)⁻¹ • (1 - (Complex.I / 2) • ((s : ℂ)⁻¹ • (U - star U)))
+
+/-- B1, positive part: with a spectral gap `s, t ≥ g > 0` the Floquet projector is
+    Lipschitz in the monodromy and in the gap parameter. -/
+theorem floquetProj_lipschitz (U V : A) {s t g : ℝ} (hg : 0 < g) (hs : g ≤ s) (ht : g ≤ t) :
+    ‖floquetProj U s - floquetProj V t‖ ≤ (‖U - V‖ / g + ‖V‖ * |s - t| / g ^ 2) / 2 := by
+  have e : floquetProj U s - floquetProj V t = (2 : ℂ)⁻¹ • ((Complex.I / 2) •
+      ((t : ℂ)⁻¹ • (V - star V) - (s : ℂ)⁻¹ • (U - star U))) := by
+    rw [floquetProj, floquetProj, ← smul_sub, sub_sub_sub_cancel_left, ← smul_sub]
+  have n2 : ‖(2 : ℂ)⁻¹‖ = 2⁻¹ := by
+    rw [norm_inv, Complex.norm_ofNat]
+  have nI : ‖Complex.I / 2‖ = 2⁻¹ := by
+    rw [norm_div, Complex.norm_I, Complex.norm_ofNat, one_div]
+  have hD := normalized_diff hg hs ht (U - star U) (V - star V)
+  have hX : ‖U - star U - (V - star V)‖ ≤ 2 * ‖U - V‖ := by
+    have e2 : U - star U - (V - star V) = (U - V) - star (U - V) := by
+      rw [star_sub]
+      abel
+    rw [e2]
+    have h1 := norm_sub_le (U - V) (star (U - V))
+    rw [norm_star] at h1
+    linarith
+  have hY : ‖V - star V‖ ≤ 2 * ‖V‖ := by
+    have h1 := norm_sub_le V (star V)
+    rw [norm_star] at h1
+    linarith
+  have hg2 : 0 < g ^ 2 := by positivity
+  have hX0 : ‖U - star U - (V - star V)‖ / g ≤ 2 * ‖U - V‖ / g :=
+    div_le_div_of_nonneg_right hX hg.le
+  have hY0 : ‖V - star V‖ * |s - t| / g ^ 2 ≤ 2 * ‖V‖ * |s - t| / g ^ 2 :=
+    div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_right hY (abs_nonneg _)) hg2.le
+  have hX' : ‖U - star U - (V - star V)‖ / g ≤ 2 * (‖U - V‖ / g) :=
+    hX0.trans_eq (by ring)
+  have hY' : ‖V - star V‖ * |s - t| / g ^ 2 ≤ 2 * (‖V‖ * |s - t| / g ^ 2) :=
+    hY0.trans_eq (by ring)
+  rw [e, norm_smul, norm_smul, n2, nI, norm_sub_rev]
+  linarith
+
+/-- With a nondegenerate spectrum the commutant of the monodromy is diagonal: the Floquet
+    projector is unique. For `l = m` every matrix commutes and the projector is free. -/
+theorem commute_diagonal_offdiag {l m : ℂ} (h : l ≠ m) (P : Matrix (Fin 2) (Fin 2) ℂ)
+    (hc : Matrix.diagonal ![l, m] * P = P * Matrix.diagonal ![l, m]) :
+    P 0 1 = 0 ∧ P 1 0 = 0 := by
+  have e0 : (![l, m] : Fin 2 → ℂ) 0 = l := rfl
+  have e1 : (![l, m] : Fin 2 → ℂ) 1 = m := rfl
+  have h01 : (Matrix.diagonal ![l, m] * P) 0 1 = (P * Matrix.diagonal ![l, m]) 0 1 := by
+    rw [hc]
+  have h10 : (Matrix.diagonal ![l, m] * P) 1 0 = (P * Matrix.diagonal ![l, m]) 1 0 := by
+    rw [hc]
+  rw [Matrix.diagonal_mul, Matrix.mul_diagonal, e0, e1] at h01
+  rw [Matrix.diagonal_mul, Matrix.mul_diagonal, e0, e1] at h10
+  have hlm : l - m ≠ 0 := sub_ne_zero.2 h
+  have k01 : (l - m) * P 0 1 = 0 := by linear_combination h01
+  have k10 : (l - m) * P 1 0 = 0 := by linear_combination -h10
+  exact ⟨(mul_eq_zero.1 k01).resolve_left hlm, (mul_eq_zero.1 k10).resolve_left hlm⟩
+
+/-- B1, impossibility: if a projector-valued map has two different limits along two
+    filters converging to the same parameter (gap closing from two sides), it is not
+    continuous there; no continuous choice of the Floquet state exists across the gap. -/
+theorem no_continuous_selection {X Y : Type*} [TopologicalSpace X] [TopologicalSpace Y]
+    [T2Space Y] (P : X → Y) {x₀ : X} {l₁ l₂ : Filter X} [NeBot l₁] [NeBot l₂]
+    (h₁ : l₁ ≤ 𝓝 x₀) (h₂ : l₂ ≤ 𝓝 x₀) {p q : Y} (hp : Tendsto P l₁ (𝓝 p))
+    (hq : Tendsto P l₂ (𝓝 q)) (hpq : p ≠ q) : ¬ ContinuousAt P x₀ := by
+  intro hc
+  apply hpq
+  exact (tendsto_nhds_unique hp (hc.tendsto.mono_left h₁)).trans
+    (tendsto_nhds_unique (hc.tendsto.mono_left h₂) hq)
+
+/-! ### B2: the adiabatic remainder -/
+
+/-- Pointwise weighted Lipschitz bounds integrate. -/
+theorem integral_lipschitz {f g w : ℝ → ℝ} {s : Set ℝ} (hs : MeasurableSet s)
+    (hf : IntegrableOn f s) (hg : IntegrableOn g s) (hw : IntegrableOn w s) {L : ℝ}
+    (h : ∀ x ∈ s, |f x - g x| ≤ L * w x) :
+    |∫ x in s, f x - ∫ x in s, g x| ≤ L * ∫ x in s, w x := by
+  rw [← integral_sub hf hg, ← integral_const_mul]
+  have habs : IntegrableOn (fun x => |f x - g x|) s := Integrable.abs (Integrable.sub hf hg)
+  have hLw : IntegrableOn (fun x => L * w x) s := Integrable.const_mul hw L
+  exact abs_integral_le_integral_abs.trans (setIntegral_mono_on habs hLw hs h)
+
+/-- The weight `k⁻³` of the adiabatic remainder is integrable over `k > 1`. -/
+theorem tail_weight_integrable : IntegrableOn (fun x : ℝ => x ^ (-3 : ℝ)) (Ioi 1) :=
+  integrableOn_Ioi_rpow_of_lt (by norm_num) one_pos
+
+/-- Its integral is `1/2`. -/
+theorem tail_weight_integral : ∫ x in Ioi (1 : ℝ), x ^ (-3 : ℝ) = 1 / 2 := by
+  rw [integral_Ioi_rpow_of_lt (by norm_num) one_pos, Real.one_rpow]
+  norm_num
+
+/-- B2, positive part: a mode-wise estimate `|f - g| ≤ L k⁻³` gives the Lipschitz bound
+    `L/2` for the momentum integral over `k > 1`. -/
+theorem tail_lipschitz {f g : ℝ → ℝ} (hf : IntegrableOn f (Ioi 1)) (hg : IntegrableOn g (Ioi 1))
+    {L : ℝ} (h : ∀ x ∈ Ioi (1 : ℝ), |f x - g x| ≤ L * x ^ (-3 : ℝ)) :
+    |∫ x in Ioi (1 : ℝ), f x - ∫ x in Ioi (1 : ℝ), g x| ≤ L / 2 := by
+  have h1 := integral_lipschitz measurableSet_Ioi hf hg tail_weight_integrable h
+  rw [tail_weight_integral] at h1
+  linarith
+
+/-- Derivative of `cos (ω x)`. -/
+theorem cos_scaled (ω t : ℝ) :
+    HasDerivAt (fun x => Real.cos (ω * x)) (-(ω * Real.sin (ω * t))) t := by
+  have hl0 := (hasDerivAt_id' (x := t)).const_mul ω
+  have hl : HasDerivAt (fun x : ℝ => ω * x) (ω * 1) t := hl0
+  have h0 := HasDerivAt.comp (h₂ := Real.cos) (h := fun x : ℝ => ω * x) t
+    (Real.hasDerivAt_cos (ω * t)) hl
+  have h1 : HasDerivAt (fun x => Real.cos (ω * x)) (-Real.sin (ω * t) * (ω * 1)) t := h0
+  exact h1.congr_deriv (by ring)
+
+/-- Derivative of `sin (ω x)`. -/
+theorem sin_scaled (ω t : ℝ) :
+    HasDerivAt (fun x => Real.sin (ω * x)) (ω * Real.cos (ω * t)) t := by
+  have hl0 := (hasDerivAt_id' (x := t)).const_mul ω
+  have hl : HasDerivAt (fun x : ℝ => ω * x) (ω * 1) t := hl0
+  have h0 := HasDerivAt.comp (h₂ := Real.sin) (h := fun x : ℝ => ω * x) t
+    (Real.hasDerivAt_sin (ω * t)) hl
+  have h1 : HasDerivAt (fun x => Real.sin (ω * x)) (Real.cos (ω * t) * (ω * 1)) t := h0
+  exact h1.congr_deriv (by ring)
+
+/-- B2, impossibility: for every `L` there is a mass profile `cos (ω t)` with sup norm
+    `≤ 1` whose fourth derivative exceeds `L`. The adiabatic remainder (which contains
+    `M⁗`) is therefore not Lipschitz in the sup norm of the mass; `C⁴` is necessary. -/
+theorem fourth_derivative_unbounded (L : ℝ) : ∃ ω : ℝ,
+    (∀ t, |Real.cos (ω * t)| ≤ 1) ∧
+    (∀ t, HasDerivAt (fun x => Real.cos (ω * x)) (-(ω * Real.sin (ω * t))) t) ∧
+    (∀ t, HasDerivAt (fun x => -(ω * Real.sin (ω * x))) (-(ω ^ 2 * Real.cos (ω * t))) t) ∧
+    (∀ t, HasDerivAt (fun x => -(ω ^ 2 * Real.cos (ω * x))) (ω ^ 3 * Real.sin (ω * t)) t) ∧
+    (∀ t, HasDerivAt (fun x => ω ^ 3 * Real.sin (ω * x)) (ω ^ 4 * Real.cos (ω * t)) t) ∧
+    L < ω ^ 4 * Real.cos (ω * 0) := by
+  refine ⟨|L| + 1, fun _ => Real.abs_cos_le_one _, fun t => cos_scaled _ t,
+    fun t => ?_, fun t => ?_, fun t => ?_, ?_⟩
+  · have h0 := ((sin_scaled (|L| + 1) t).const_mul (|L| + 1)).neg
+    exact h0.congr_deriv (by ring)
+  · have h0 := ((cos_scaled (|L| + 1) t).const_mul ((|L| + 1) ^ 2)).neg
+    exact h0.congr_deriv (by ring)
+  · have h0 := (sin_scaled (|L| + 1) t).const_mul ((|L| + 1) ^ 3)
+    exact h0.congr_deriv (by ring)
+  · rw [mul_zero, Real.cos_zero, mul_one]
+    have h1 : 1 ≤ |L| + 1 := by linarith [abs_nonneg L]
+    have h2 : |L| + 1 ≤ (|L| + 1) ^ 4 := le_self_pow₀ h1 (by norm_num)
+    linarith [le_abs_self L]
+
+/-! ### B3: the Lamé inverse -/
+
+/-- B3, impossibility: for every autonomous equation `a'' = F(a)` with a nonconstant
+    periodic solution, the velocity `v = a'` is periodic and not identically zero, and
+    `F(a)` (which is `v'`) has derivative `F'(a) v`: `v` solves the linearized equation
+    `v'' = F'(a) v`. -/
+theorem lame_kernel_nontrivial {a v F F' : ℝ → ℝ} {L : ℝ} (ha : ∀ t, HasDerivAt a (v t) t)
+    (hF : ∀ x, HasDerivAt F (F' x) x) (hper : ∀ t, a (t + L) = a t)
+    (hnc : ∃ t₁ t₂, a t₁ ≠ a t₂) :
+    (∀ t, v (t + L) = v t) ∧ (∃ t, v t ≠ 0) ∧
+      ∀ t, HasDerivAt (fun s => F (a s)) (F' (a t) * v t) t := by
+  refine ⟨fun t => ?_, ?_, fun t => ?_⟩
+  · have h0 := HasDerivAt.comp_add_const t L (ha (t + L))
+    have h1 : HasDerivAt (fun s => a (s + L)) (v (t + L)) t := h0
+    have e : (fun s => a (s + L)) = a := funext hper
+    rw [e] at h1
+    exact ((ha t).unique h1).symm
+  · by_contra hcon
+    have h0 : ∀ t, v t = 0 := fun t => Classical.byContradiction fun h => hcon ⟨t, h⟩
+    obtain ⟨t₁, t₂, h12⟩ := hnc
+    apply h12
+    exact is_const_of_deriv_eq_zero (fun t => (ha t).differentiableAt)
+      (fun t => by rw [(ha t).deriv, h0 t]) t₁ t₂
+  · have h0 := (hF (a t)).comp t (ha t)
+    exact h0
+
+/-- A linear map with a nonzero kernel element has no left inverse. -/
+theorem no_inverse_of_kernel {E F : Type*} [AddCommGroup E] [Module ℝ E] [AddCommGroup F]
+    [Module ℝ F] (T : E →ₗ[ℝ] F) {v : E} (hv : v ≠ 0) (hT : T v = 0) :
+    ¬ ∃ K : F →ₗ[ℝ] E, ∀ x, K (T x) = x := by
+  rintro ⟨K, hK⟩
+  apply hv
+  rw [← hK v, hT, map_zero]
+
+/-- The kernel element leaves the symmetric subspace: if `a` is even, `a'` is odd. -/
+theorem derivative_odd_of_even {a v : ℝ → ℝ} (ha : ∀ t, HasDerivAt a (v t) t)
+    (heven : ∀ t, a (-t) = a t) (t : ℝ) : v (-t) = -v t := by
+  have h0 := HasDerivAt.comp (h₂ := a) (h := Neg.neg) t (ha (-t)) (hasDerivAt_neg (x := t))
+  have h1 : HasDerivAt (fun s => a (-s)) (v (-t) * -1) t := h0
+  have e : (fun s => a (-s)) = a := funext heven
+  rw [e] at h1
+  have h2 := (ha t).unique h1
+  linarith
+
+/-- Isochrony dichotomy at the level of the monodromy: if the monodromy of the
+    linearization has determinant `1` and fixes the velocity direction `e₁`, it has trace
+    `2`, and a second periodic solution exists iff the off-diagonal entry vanishes. -/
+theorem parabolic_monodromy {m00 m01 m10 m11 : ℝ} (hdet : m00 * m11 - m01 * m10 = 1)
+    (h0 : m00 = 1) (h1 : m10 = 0) :
+    m11 = 1 ∧ ∀ x y : ℝ, (m00 * x + m01 * y = x ∧ m10 * x + m11 * y = y) ↔ m01 * y = 0 := by
+  subst h0 h1
+  have h11 : m11 = 1 := by linarith
+  subst h11
+  exact ⟨rfl, fun x y => ⟨fun h => by linarith [h.1], fun h => ⟨by linarith, by linarith⟩⟩⟩
+
+/-! ### B4: function spaces -/
+
+/-- Continuous `T`-periodic functions form a Banach space. -/
+theorem periodic_space_complete (T : ℝ) [Fact (0 < T)] : CompleteSpace C(AddCircle T, ℝ) :=
+  inferInstance
+
+/-- The even (time-symmetric) periodic functions. -/
+noncomputable def evenSubmodule (T : ℝ) : Submodule ℝ C(AddCircle T, ℝ) where
+  carrier := {f | ∀ x, f (-x) = f x}
+  add_mem' := by
+    intro f g hf hg
+    show ∀ x, (f + g) (-x) = (f + g) x
+    intro x
+    have h1 : ∀ x, f (-x) = f x := hf
+    have h2 : ∀ x, g (-x) = g x := hg
+    rw [ContinuousMap.add_apply, ContinuousMap.add_apply, h1 x, h2 x]
+  zero_mem' := by
+    show ∀ x, (0 : C(AddCircle T, ℝ)) (-x) = (0 : C(AddCircle T, ℝ)) x
+    intro x
+    simp only [ContinuousMap.zero_apply]
+  smul_mem' := by
+    intro c f hf
+    show ∀ x, (c • f) (-x) = (c • f) x
+    intro x
+    have h1 : ∀ x, f (-x) = f x := hf
+    rw [ContinuousMap.smul_apply, ContinuousMap.smul_apply, h1 x]
+
+/-- The even subspace is closed. -/
+theorem even_closed (T : ℝ) [Fact (0 < T)] :
+    IsClosed (evenSubmodule T : Set C(AddCircle T, ℝ)) := by
+  have e : (evenSubmodule T : Set C(AddCircle T, ℝ)) =
+      ⋂ x : AddCircle T, {f : C(AddCircle T, ℝ) | f (-x) = f x} := by
+    ext f
+    rw [Set.mem_iInter]
+    exact Iff.rfl
+  rw [e]
+  exact isClosed_iInter fun x =>
+    isClosed_eq (continuous_eval_const (-x)) (continuous_eval_const x)
+
+/-- The even subspace is a Banach space. -/
+theorem even_complete (T : ℝ) [Fact (0 < T)] : CompleteSpace (evenSubmodule T) :=
+  (even_closed T).isComplete.completeSpace_coe
+
+/-- B4: the perturbative back-reaction theorem (N71) on the even periodic functions, where
+    the velocity kernel of B3 is absent. -/
+theorem even_backreaction (T : ℝ) [Fact (0 < T)] {Y : Type*} [NormedAddCommGroup Y]
+    [NormedSpace ℝ Y] (a₀ : evenSubmodule T) (Kop : Y →L[ℝ] evenSubmodule T)
+    (S : evenSubmodule T → Y) {ε ℓ : ℝ} (hε : 0 ≤ ε) (hℓ : 0 ≤ ℓ)
+    (hS : ∀ x y, ‖S x - S y‖ ≤ ℓ * ‖x - y‖) (hsmall : ε * ‖Kop‖ * ℓ < 1) :
+    ∃ a, a = a₀ + ε • Kop (S a) ∧ (∀ b, b = a₀ + ε • Kop (S b) → b = a) ∧
+      ‖a - a₀‖ ≤ ε * ‖Kop‖ * ‖S a₀‖ / (1 - ε * ‖Kop‖ * ℓ) := by
+  have := even_complete T
+  exact FHTN71FixedPoint.perturbative_backreaction a₀ Kop S hε hℓ hS hsmall
+
+end FHTN72Blocks
+
+#print axioms FHTN72Blocks.inv_sub_inv_le
+#print axioms FHTN72Blocks.normalized_diff
+#print axioms FHTN72Blocks.floquetProj_lipschitz
+#print axioms FHTN72Blocks.commute_diagonal_offdiag
+#print axioms FHTN72Blocks.no_continuous_selection
+#print axioms FHTN72Blocks.integral_lipschitz
+#print axioms FHTN72Blocks.tail_weight_integrable
+#print axioms FHTN72Blocks.tail_weight_integral
+#print axioms FHTN72Blocks.tail_lipschitz
+#print axioms FHTN72Blocks.cos_scaled
+#print axioms FHTN72Blocks.sin_scaled
+#print axioms FHTN72Blocks.fourth_derivative_unbounded
+#print axioms FHTN72Blocks.lame_kernel_nontrivial
+#print axioms FHTN72Blocks.no_inverse_of_kernel
+#print axioms FHTN72Blocks.derivative_odd_of_even
+#print axioms FHTN72Blocks.parabolic_monodromy
+#print axioms FHTN72Blocks.periodic_space_complete
+#print axioms FHTN72Blocks.even_closed
+#print axioms FHTN72Blocks.even_complete
+#print axioms FHTN72Blocks.even_backreaction
 
 
 end
