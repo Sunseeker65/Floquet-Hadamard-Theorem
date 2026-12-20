@@ -77356,6 +77356,388 @@ end FHTN81ResonanceDoublePoints
 #print axioms FHTN81ResonanceDoublePoints.integrable_double_points
 
 
+/-! ## N82: Damping versus pumping on the concrete `Λ > 0` cycle
+
+The `Λ > 0` cycle of `FHTN69SelfConsistent.lambda_pos_cycle` solves
+`a'' = A/2 - K a + 2 B a³` (`B = Λ/3`). Its linearisation has the stiffness
+`k(a) = K - 6 B a²`. We decide when the Lyapunov criterion of `FHTN80Decay` holds:
+
+* undamped (`γ = 0`): the time-shift mode `δ = a'` is periodic and non-zero, so the cycle is
+  never asymptotically stable without dissipation;
+* the stiffness is positive along the cycle iff `6 B a₂² < K`; otherwise (thin barrier, close to
+  the de Sitter separatrix) the criterion fails for every damping rate, and such cycles exist;
+* if `6 B a₂² < K`, every damping rate in the window
+  `9216 B² a₂⁴ K ≤ γ² (K - 6 B a₂²)²`, `2 γ² ≤ K - 6 B a₂²` gives exponential decay of every
+  linearised perturbation; for `1000 B a₂² ≤ K` (small `Λ` relative to the cycle) the window is
+  non-empty;
+* for every damping the phase-space area (Wronskian) contracts like `e^{-γ t}`. -/
+
+namespace FHTN82CycleStability
+
+/-- Stiffness of the linearised flow `a'' = A/2 - K a + 2 B a³`. -/
+def stiffness (K B x : ℝ) : ℝ := K - 6 * B * x ^ 2
+
+/-- Goldstone mode: the acceleration has derivative `-k(a) a'`, so `δ = a'` solves the
+    undamped linearised equation `δ'' + k(a(t)) δ = 0`. -/
+theorem goldstone {a v : ℝ → ℝ} {A K B : ℝ} (hda : ∀ t, HasDerivAt a (v t) t) (t : ℝ) :
+    HasDerivAt (fun s => A / 2 - K * a s + 2 * B * a s ^ 3) (-(stiffness K B (a t)) * v t) t := by
+  have h3 : HasDerivAt (fun s => a s * (a s * a s))
+      (v t * (a t * a t) + a t * (v t * a t + a t * v t)) t :=
+    (hda t).mul ((hda t).mul (hda t))
+  have h : HasDerivAt (fun s => A / 2 - K * a s + 2 * B * (a s * (a s * a s)))
+      (0 - K * v t + 2 * B * (v t * (a t * a t) + a t * (v t * a t + a t * v t))) t :=
+    ((hasDerivAt_const (x := t) (c := A / 2)).sub ((hda t).const_mul K)).add
+      (h3.const_mul (2 * B))
+  have e : (fun s => A / 2 - K * a s + 2 * B * a s ^ 3) =
+      fun s => A / 2 - K * a s + 2 * B * (a s * (a s * a s)) := by
+    funext s
+    ring
+  rw [e]
+  refine h.congr_deriv ?_
+  unfold stiffness
+  ring
+
+/-- The velocity of a periodic orbit is periodic. -/
+theorem shift_periodic {a v : ℝ → ℝ} {L : ℝ} (hda : ∀ t, HasDerivAt a (v t) t)
+    (hper : ∀ t, a (t + L) = a t) (t : ℝ) : v (t + L) = v t := by
+  have h1 : HasDerivAt (fun s => a (s + L)) (v (t + L)) t := (hda (t + L)).comp_add_const t L
+  have e : (fun s => a (s + L)) = a := funext hper
+  rw [e] at h1
+  exact h1.unique (hda t)
+
+/-- A non-constant orbit has a non-vanishing velocity somewhere. -/
+theorem shift_nonzero {a v : ℝ → ℝ} {a₁ a₂ t₁ t₂ : ℝ} (h12 : a₁ < a₂)
+    (hda : ∀ t, HasDerivAt a (v t) t) (h1 : a t₁ = a₁) (h2 : a t₂ = a₂) : ∃ t, v t ≠ 0 := by
+  by_contra hcon
+  have hz : ∀ t, v t = 0 := fun t => by
+    by_contra ht
+    exact hcon ⟨t, ht⟩
+  have hd : ∀ t, HasDerivAt a 0 t := fun t => by
+    have h := hda t
+    rw [hz t] at h
+    exact h
+  have e1 := FHTN80Decay.const_of_zero_deriv hd t₁
+  have e2 := FHTN80Decay.const_of_zero_deriv hd t₂
+  linarith
+
+/-- The Goldstone mode does not decay: it returns to the same non-zero value every period. -/
+theorem undamped_persists {a v : ℝ → ℝ} {a₁ a₂ t₁ t₂ L : ℝ} (h12 : a₁ < a₂)
+    (hda : ∀ t, HasDerivAt a (v t) t) (hper : ∀ t, a (t + L) = a t) (h1 : a t₁ = a₁)
+    (h2 : a t₂ = a₂) : ∃ t₀, v t₀ ≠ 0 ∧ ∀ n : ℕ, v (t₀ + n * L) = v t₀ := by
+  obtain ⟨t₀, h0⟩ := shift_nonzero h12 hda h1 h2
+  refine ⟨t₀, h0, fun n => ?_⟩
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    have e : t₀ + ((n + 1 : ℕ) : ℝ) * L = (t₀ + (n : ℝ) * L) + L := by
+      push_cast
+      ring
+    rw [e, shift_periodic hda hper (t₀ + (n : ℝ) * L), ih]
+
+/-- Derivative of the stiffness along an orbit. -/
+theorem stiffness_deriv {a v : ℝ → ℝ} {K B : ℝ} (hda : ∀ t, HasDerivAt a (v t) t) (t : ℝ) :
+    HasDerivAt (fun s => stiffness K B (a s)) (-(12 * B * a t * v t)) t := by
+  have h0 : HasDerivAt (fun s => a s * a s) (v t * a t + a t * v t) t := (hda t).mul (hda t)
+  have h1 : HasDerivAt (fun s => K - 6 * B * (a s * a s))
+      (-(6 * B * (v t * a t + a t * v t))) t :=
+    (h0.const_mul (6 * B)).const_sub K
+  have e : (fun s => stiffness K B (a s)) = fun s => K - 6 * B * (a s * a s) := by
+    funext s
+    unfold stiffness
+    ring
+  rw [e]
+  exact h1.congr_deriv (by ring)
+
+/-- On `[0, a₂]` the stiffness is at least its value at the outer turning point. -/
+theorem stiffness_lower {K B a₂ x : ℝ} (hB : 0 ≤ B) (hx0 : 0 ≤ x) (hx : x ≤ a₂) :
+    K - 6 * B * a₂ ^ 2 ≤ stiffness K B x := by
+  have hsq : x ^ 2 ≤ a₂ ^ 2 := pow_le_pow_left₀ hx0 hx 2
+  have h := mul_le_mul_of_nonneg_left hsq (by linarith : (0 : ℝ) ≤ 6 * B)
+  unfold stiffness
+  linarith
+
+/-- Velocity bound on the cycle: `a'² ≤ 4 K a₂²`. -/
+theorem velocity_bound {a₁ a₂ a₃ B K A R x y : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃))))
+    (hx : x ∈ Set.Icc a₁ a₂) (hy : y ^ 2 = R + A * x - K * x ^ 2 + B * x ^ 4) :
+    y ^ 2 ≤ 4 * K * a₂ ^ 2 := by
+  have p2 : 0 < a₂ := by linarith
+  have p3 : 0 < a₃ := by linarith
+  have e : y ^ 2 = B * (((x - a₁) * (a₂ - x)) * ((a₃ - x) * (x + (a₁ + a₂ + a₃)))) := by
+    rw [hy, hR, hA, hK]
+    ring
+  have hP : (x - a₁) * (a₂ - x) ≤ a₂ * a₂ :=
+    mul_le_mul (by linarith [hx.2]) (by linarith [hx.1]) (by linarith [hx.2]) p2.le
+  have hQ : (a₃ - x) * (x + (a₁ + a₂ + a₃)) ≤ a₃ * (4 * a₃) :=
+    mul_le_mul (by linarith [hx.1]) (by linarith [hx.2]) (by linarith [hx.1]) p3.le
+  have hPQ : ((x - a₁) * (a₂ - x)) * ((a₃ - x) * (x + (a₁ + a₂ + a₃))) ≤
+      (a₂ * a₂) * (a₃ * (4 * a₃)) :=
+    mul_le_mul hP hQ (mul_nonneg (by linarith [hx.2]) (by linarith [hx.1]))
+      (mul_nonneg p2.le p2.le)
+  have hBPQ := mul_le_mul_of_nonneg_left hPQ hB.le
+  have hK3 : B * a₃ ^ 2 ≤ K := by
+    have q1 := mul_pos h0 p2
+    have q2 := mul_pos h0 p3
+    have q3 := mul_pos p2 p3
+    have q4 := mul_pos h0 h0
+    have q5 := mul_pos p2 p2
+    have hbr : 0 ≤ B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃) :=
+      mul_nonneg hB.le (by linarith)
+    have e2 : K - B * a₃ ^ 2 = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃) := by
+      rw [hK]
+      ring
+    linarith
+  have hfin := mul_le_mul_of_nonneg_left hK3 (by positivity : (0 : ℝ) ≤ 4 * a₂ ^ 2)
+  rw [e]
+  linarith
+
+/-- Pumping bound: `k' = -12 B a a'` stays below `κ k / 4` inside the window. -/
+theorem pump_bound {a₁ a₂ a₃ B K A R κ x y : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃))))
+    (hκ : 0 < κ) (hk : 0 ≤ K - 6 * B * a₂ ^ 2)
+    (hpump : 9216 * B ^ 2 * a₂ ^ 4 * K ≤ κ ^ 2 * (K - 6 * B * a₂ ^ 2) ^ 2)
+    (hx : x ∈ Set.Icc a₁ a₂) (hy : y ^ 2 = R + A * x - K * x ^ 2 + B * x ^ 4) :
+    -(12 * B * x * y) ≤ κ * stiffness K B x / 4 := by
+  have hv := velocity_bound h0 h12 h23 hB hK hA hR hx hy
+  have hx0 : 0 ≤ x := by linarith [hx.1]
+  have hxa : x ^ 2 ≤ a₂ ^ 2 := pow_le_pow_left₀ hx0 hx.2 2
+  have hlow : K - 6 * B * a₂ ^ 2 ≤ stiffness K B x := stiffness_lower hB.le hx0 hx.2
+  have hP : x ^ 2 * y ^ 2 ≤ a₂ ^ 2 * (4 * K * a₂ ^ 2) :=
+    mul_le_mul hxa hv (sq_nonneg y) (sq_nonneg a₂)
+  have hP' : B ^ 2 * (x ^ 2 * y ^ 2) ≤ B ^ 2 * (a₂ ^ 2 * (4 * K * a₂ ^ 2)) :=
+    mul_le_mul_of_nonneg_left hP (sq_nonneg B)
+  have hc : 0 ≤ κ * (K - 6 * B * a₂ ^ 2) / 4 := div_nonneg (mul_nonneg hκ.le hk) (by norm_num)
+  have hsq : (-(12 * B * x * y)) ^ 2 ≤ (κ * (K - 6 * B * a₂ ^ 2) / 4) ^ 2 := by
+    have e1 : (-(12 * B * x * y)) ^ 2 = 144 * (B ^ 2 * (x ^ 2 * y ^ 2)) := by ring
+    have e2 : (κ * (K - 6 * B * a₂ ^ 2) / 4) ^ 2 = κ ^ 2 * (K - 6 * B * a₂ ^ 2) ^ 2 / 16 := by
+      ring
+    rw [e1, e2]
+    linarith
+  have h1 := le_of_sq_le_sq hsq hc
+  have h2 : κ * (K - 6 * B * a₂ ^ 2) / 4 ≤ κ * stiffness K B x / 4 := by
+    have := mul_le_mul_of_nonneg_left hlow hκ.le
+    linarith
+  linarith
+
+/-- Damping beats pumping on the cycle: every linearised perturbation decays exponentially. -/
+theorem cycle_decay {a₁ a₂ a₃ B K A R γ κ : ℝ} {a v δ δ' δ'' : ℝ → ℝ}
+    (h0 : 0 < a₁) (h12 : a₁ < a₂) (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃))))
+    (hda : ∀ t, HasDerivAt a (v t) t)
+    (hfr : ∀ t, v t ^ 2 = R + A * a t - K * a t ^ 2 + B * a t ^ 4)
+    (hran : ∀ t, a t ∈ Set.Icc a₁ a₂)
+    (hκ : 0 < κ) (hκγ : κ ≤ γ) (hk : 2 * (κ * γ) ≤ K - 6 * B * a₂ ^ 2)
+    (hpump : 9216 * B ^ 2 * a₂ ^ 4 * K ≤ κ ^ 2 * (K - 6 * B * a₂ ^ 2) ^ 2)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t + γ * δ' t + stiffness K B (a t) * δ t = 0) {t : ℝ} (ht : 0 ≤ t) :
+    (δ' t * δ' t + stiffness K B (a t) * (δ t * δ t)) * Real.exp (κ / 2 * t) ≤
+      2 * (δ' 0 * δ' 0 + stiffness K B (a 0) * (δ 0 * δ 0) + κ * (δ 0 * δ' 0)) := by
+  have hpos : 0 < κ * γ := mul_pos hκ (lt_of_lt_of_le hκ hκγ)
+  have hk0 : 0 ≤ K - 6 * B * a₂ ^ 2 := by linarith
+  have hlow : ∀ s, 2 * (κ * γ) ≤ stiffness K B (a s) := fun s =>
+    le_trans hk (stiffness_lower hB.le (by linarith [(hran s).1]) (hran s).2)
+  have hpu : ∀ s, -(12 * B * a s * v s) ≤ κ * stiffness K B (a s) / 4 := fun s =>
+    pump_bound h0 h12 h23 hB hK hA hR hκ hk0 hpump (hran s) (hfr s)
+  exact FHTN80Decay.decay_bound (k := fun s => stiffness K B (a s))
+    (k' := fun s => -(12 * B * a s * v s)) hκ hκγ hlow hpu h1 h2 (stiffness_deriv hda) heq ht
+
+/-- Window form (`κ = γ`): rate `γ/2`. -/
+theorem cycle_decay_window {a₁ a₂ a₃ B K A R γ : ℝ} {a v δ δ' δ'' : ℝ → ℝ}
+    (h0 : 0 < a₁) (h12 : a₁ < a₂) (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃))))
+    (hda : ∀ t, HasDerivAt a (v t) t)
+    (hfr : ∀ t, v t ^ 2 = R + A * a t - K * a t ^ 2 + B * a t ^ 4)
+    (hran : ∀ t, a t ∈ Set.Icc a₁ a₂)
+    (hγ : 0 < γ) (hk : 2 * (γ * γ) ≤ K - 6 * B * a₂ ^ 2)
+    (hpump : 9216 * B ^ 2 * a₂ ^ 4 * K ≤ γ ^ 2 * (K - 6 * B * a₂ ^ 2) ^ 2)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t + γ * δ' t + stiffness K B (a t) * δ t = 0) {t : ℝ} (ht : 0 ≤ t) :
+    (δ' t * δ' t + stiffness K B (a t) * (δ t * δ t)) * Real.exp (γ / 2 * t) ≤
+      2 * (δ' 0 * δ' 0 + stiffness K B (a 0) * (δ 0 * δ 0) + γ * (δ 0 * δ' 0)) :=
+  cycle_decay h0 h12 h23 hB hK hA hR hda hfr hran hγ le_rfl hk hpump h1 h2 heq ht
+
+/-- Small `Λ` relative to the cycle (`1000 B a₂² ≤ K`): the damping window is non-empty. -/
+theorem small_lambda_window {K B a₂ : ℝ} (hK : 0 < K) (hB : 0 ≤ B)
+    (h : 1000 * (B * a₂ ^ 2) ≤ K) :
+    ∃ γ : ℝ, 0 < γ ∧ 2 * (γ * γ) ≤ K - 6 * B * a₂ ^ 2 ∧
+      9216 * B ^ 2 * a₂ ^ 4 * K ≤ γ ^ 2 * (K - 6 * B * a₂ ^ 2) ^ 2 := by
+  have hγ2 : (Real.sqrt K / 4) ^ 2 = K / 16 := by
+    rw [div_pow, Real.sq_sqrt hK.le]
+    norm_num
+  have he0 : 0 ≤ B * a₂ ^ 2 := mul_nonneg hB (sq_nonneg a₂)
+  refine ⟨Real.sqrt K / 4, div_pos (Real.sqrt_pos.2 hK) (by norm_num), ?_, ?_⟩
+  · have hgg : Real.sqrt K / 4 * (Real.sqrt K / 4) = K / 16 := by
+      rw [← hγ2]
+      ring
+    rw [hgg]
+    linarith
+  · rw [hγ2]
+    have h1 : (B * a₂ ^ 2) * (B * a₂ ^ 2) ≤ (K / 1000) * (K / 1000) :=
+      mul_le_mul (by linarith) (by linarith) he0 (by linarith)
+    have hd : K * 994 / 1000 ≤ K - 6 * B * a₂ ^ 2 := by linarith
+    have hd0 : 0 ≤ K * 994 / 1000 := by linarith
+    have h2 : (K * 994 / 1000) * (K * 994 / 1000) ≤
+        (K - 6 * B * a₂ ^ 2) * (K - 6 * B * a₂ ^ 2) :=
+      mul_le_mul hd hd hd0 (le_trans hd0 hd)
+    have h1K := mul_le_mul_of_nonneg_left h1 hK.le
+    have h2K := mul_le_mul_of_nonneg_left h2 hK.le
+    have hK3 : 0 ≤ K ^ 3 := pow_nonneg hK.le 3
+    linarith
+
+/-- Wide barrier (`a₃ ≥ 2 a₂`) forces positive stiffness on the whole cycle. -/
+theorem wide_barrier_positive {a₁ a₂ a₃ B K : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hw : 2 * a₂ ≤ a₃) : 6 * B * a₂ ^ 2 < K := by
+  have p2 : 0 < a₂ := by linarith
+  have q1 : (2 * a₂) * (2 * a₂) ≤ a₃ * a₃ := mul_le_mul hw hw (by linarith) (by linarith)
+  have q2 : a₂ * (2 * a₂) ≤ a₂ * a₃ := mul_le_mul_of_nonneg_left hw p2.le
+  have q3 := mul_pos h0 h0
+  have q4 := mul_pos h0 p2
+  have q5 : 0 < a₁ * a₃ := mul_pos h0 (by linarith)
+  have q6 := mul_pos p2 p2
+  have hbr : 0 < a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₃ ^ 2 + a₂ * a₃ - 5 * a₂ ^ 2 := by linarith
+  have hpos := mul_pos hB hbr
+  have e : K - 6 * B * a₂ ^ 2 =
+      B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₃ ^ 2 + a₂ * a₃ - 5 * a₂ ^ 2) := by
+    rw [hK]
+    ring
+  linarith
+
+/-- Exact dichotomy: a positive lower stiffness bound along the orbit exists iff
+    `6 B a₂² < K`. -/
+theorem stiffness_positive_iff {a : ℝ → ℝ} {K B a₂ t₂ : ℝ} (hB : 0 ≤ B)
+    (hran : ∀ t, 0 ≤ a t ∧ a t ≤ a₂) (h2 : a t₂ = a₂) :
+    (∃ c : ℝ, 0 < c ∧ ∀ t, c ≤ stiffness K B (a t)) ↔ 6 * B * a₂ ^ 2 < K := by
+  constructor
+  · rintro ⟨c, hc, hct⟩
+    have h := hct t₂
+    rw [h2] at h
+    unfold stiffness at h
+    linarith
+  · intro h
+    exact ⟨K - 6 * B * a₂ ^ 2, by linarith,
+      fun t => stiffness_lower hB (hran t).1 (hran t).2⟩
+
+/-- No-go for the Lyapunov route: if `K ≤ 6 B a₂²` the criterion of `FHTN80Decay` fails for
+    every damping rate. -/
+theorem criterion_fails {a : ℝ → ℝ} {K B a₂ t₂ κ γ : ℝ} (hneg : K ≤ 6 * B * a₂ ^ 2)
+    (h2 : a t₂ = a₂) (hκ : 0 < κ) (hκγ : κ ≤ γ) :
+    ¬ ∀ t, 2 * (κ * γ) ≤ stiffness K B (a t) := by
+  intro h
+  have h' := h t₂
+  rw [h2] at h'
+  unfold stiffness at h'
+  have := mul_pos hκ (lt_of_lt_of_le hκ hκγ)
+  linarith
+
+/-- Such thin-barrier cycles exist: `(a₁, a₂, a₃, B) = (1/10, 2, 5/2, 1)`. -/
+theorem separatrix_example :
+    ∃ a₁ a₂ a₃ B : ℝ, 0 < a₁ ∧ a₁ < a₂ ∧ a₂ < a₃ ∧ 0 < B ∧
+      B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2) < 6 * B * a₂ ^ 2 :=
+  ⟨1 / 10, 2, 5 / 2, 1, by norm_num, by norm_num, by norm_num, by norm_num, by norm_num⟩
+
+/-- Liouville: for any damping the Wronskian of two perturbations decays like `e^{-γ t}`,
+    so the linearised flow contracts phase-space area for every `γ > 0`. -/
+theorem wronskian_decay {x x' x'' y y' y'' k : ℝ → ℝ} {γ : ℝ}
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + γ * x' t + k t * x t = 0) (hy : ∀ t, y'' t + γ * y' t + k t * y t = 0)
+    (t : ℝ) : (x t * y' t - x' t * y t) * Real.exp (γ * t) = x 0 * y' 0 - x' 0 * y 0 := by
+  have hd : ∀ s, HasDerivAt (fun u => (x u * y' u - x' u * y u) * Real.exp (γ * u)) 0 s := by
+    intro s
+    have hW : HasDerivAt (fun u => x u * y' u - x' u * y u)
+        ((x' s * y' s + x s * y'' s) - (x'' s * y s + x' s * y' s)) s :=
+      ((hx1 s).mul (hy2 s)).sub ((hx2 s).mul (hy1 s))
+    have he : HasDerivAt (fun u => Real.exp (γ * u)) (Real.exp (γ * s) * (γ * 1)) s :=
+      ((hasDerivAt_id' (x := s)).const_mul γ).exp
+    refine (hW.mul he).congr_deriv ?_
+    linear_combination Real.exp (γ * s) * x s * hy s - Real.exp (γ * s) * y s * hx s
+  have h := FHTN80Decay.const_of_zero_deriv hd t
+  simp only [mul_zero, Real.exp_zero, mul_one] at h
+  exact h
+
+/-- Headline (stable side): the `Λ > 0` cycle exists, and for every damping rate in the window
+    every linearised perturbation decays exponentially. -/
+theorem lambda_cycle_damped_stable {a₁ a₂ a₃ B K A R γ : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃))))
+    (hγ : 0 < γ) (hk : 2 * (γ * γ) ≤ K - 6 * B * a₂ ^ 2)
+    (hpump : 9216 * B ^ 2 * a₂ ^ 4 * K ≤ γ ^ 2 * (K - 6 * B * a₂ ^ 2) ^ 2) :
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, a (t + L) = a t) ∧ (∀ t, a t ∈ Set.Icc a₁ a₂) ∧
+      (∀ t, HasDerivAt a (v t) t) ∧
+      ∀ δ δ' δ'' : ℝ → ℝ, (∀ t, HasDerivAt δ (δ' t) t) → (∀ t, HasDerivAt δ' (δ'' t) t) →
+        (∀ t, δ'' t + γ * δ' t + stiffness K B (a t) * δ t = 0) → ∀ t : ℝ, 0 ≤ t →
+        (δ' t * δ' t + stiffness K B (a t) * (δ t * δ t)) * Real.exp (γ / 2 * t) ≤
+          2 * (δ' 0 * δ' 0 + stiffness K B (a 0) * (δ 0 * δ 0) + γ * (δ 0 * δ' 0)) := by
+  obtain ⟨_, _, _, a, v, L, hL, hda, _, hfr, hper, hran, _⟩ :=
+    FHTN69SelfConsistent.lambda_pos_cycle h0 h12 h23 hB hK hA hR
+  exact ⟨a, v, L, hL, hper, hran, hda, fun δ δ' δ'' h1 h2 heq t ht =>
+    cycle_decay_window h0 h12 h23 hB hK hA hR hda hfr hran hγ hk hpump h1 h2 heq ht⟩
+
+/-- Headline (unstable side): without damping the `Λ > 0` cycle is not asymptotically stable;
+    the Goldstone mode `a'` solves the linearised equation and never decays. -/
+theorem lambda_cycle_undamped {a₁ a₂ a₃ B K A R : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) :
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, a (t + L) = a t) ∧
+      (∀ t, HasDerivAt a (v t) t) ∧
+      (∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t) ∧
+      (∀ t, HasDerivAt (fun s => A / 2 - K * a s + 2 * B * a s ^ 3)
+        (-(stiffness K B (a t)) * v t) t) ∧
+      ∃ t₀, v t₀ ≠ 0 ∧ ∀ n : ℕ, v (t₀ + n * L) = v t₀ := by
+  obtain ⟨_, _, _, a, v, L, hL, hda, hdv, _, hper, _, t₁, t₂, ht₁, ht₂⟩ :=
+    FHTN69SelfConsistent.lambda_pos_cycle h0 h12 h23 hB hK hA hR
+  exact ⟨a, v, L, hL, hper, hda, hdv, goldstone hda, undamped_persists h12 hda hper ht₁ ht₂⟩
+
+/-- Headline (dichotomy): on the `Λ > 0` cycle the Lyapunov criterion is available iff
+    `6 B a₂² < K`. -/
+theorem lambda_cycle_dichotomy {a₁ a₂ a₃ B K A R : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) :
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, a (t + L) = a t) ∧ (∀ t, HasDerivAt a (v t) t) ∧
+      ((∃ c : ℝ, 0 < c ∧ ∀ t, c ≤ stiffness K B (a t)) ↔ 6 * B * a₂ ^ 2 < K) := by
+  obtain ⟨_, _, _, a, v, L, hL, hda, _, _, hper, hran, _, t₂, _, ht₂⟩ :=
+    FHTN69SelfConsistent.lambda_pos_cycle h0 h12 h23 hB hK hA hR
+  exact ⟨a, v, L, hL, hper, hda,
+    stiffness_positive_iff hB.le (fun t => ⟨by linarith [(hran t).1], (hran t).2⟩) ht₂⟩
+
+end FHTN82CycleStability
+#print axioms FHTN82CycleStability.goldstone
+#print axioms FHTN82CycleStability.shift_periodic
+#print axioms FHTN82CycleStability.shift_nonzero
+#print axioms FHTN82CycleStability.undamped_persists
+#print axioms FHTN82CycleStability.stiffness_deriv
+#print axioms FHTN82CycleStability.stiffness_lower
+#print axioms FHTN82CycleStability.velocity_bound
+#print axioms FHTN82CycleStability.pump_bound
+#print axioms FHTN82CycleStability.cycle_decay
+#print axioms FHTN82CycleStability.cycle_decay_window
+#print axioms FHTN82CycleStability.small_lambda_window
+#print axioms FHTN82CycleStability.wide_barrier_positive
+#print axioms FHTN82CycleStability.stiffness_positive_iff
+#print axioms FHTN82CycleStability.criterion_fails
+#print axioms FHTN82CycleStability.separatrix_example
+#print axioms FHTN82CycleStability.wronskian_decay
+#print axioms FHTN82CycleStability.lambda_cycle_damped_stable
+#print axioms FHTN82CycleStability.lambda_cycle_undamped
+#print axioms FHTN82CycleStability.lambda_cycle_dichotomy
+
 end
 
 end
