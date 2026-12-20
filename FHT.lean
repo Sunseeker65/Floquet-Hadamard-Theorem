@@ -78301,6 +78301,20 @@ end FHTN84AdmissibleDoublePoints
 
 namespace FHTN85CycleTrace
 
+/-- Product rule for the damping factor `e^{-γ r/2}`, stated with a clean derivative. -/
+theorem exp_damp {f : ℝ → ℝ} {f' γ t : ℝ} (hf : HasDerivAt f f' t) :
+    HasDerivAt (fun r => Real.exp (-(γ / 2) * r) * f r)
+      (Real.exp (-(γ / 2) * t) * (f' - γ / 2 * f t)) t := by
+  have he : HasDerivAt (fun r => Real.exp (-(γ / 2) * r))
+      (Real.exp (-(γ / 2) * t) * (-(γ / 2) * 1)) t :=
+    ((hasDerivAt_id' (x := t)).const_mul (-(γ / 2))).exp
+  have hp : HasDerivAt (fun r => Real.exp (-(γ / 2) * r) * f r)
+      (Real.exp (-(γ / 2) * t) * (-(γ / 2) * 1) * f t + Real.exp (-(γ / 2) * t) * f') t :=
+    he.mul hf
+  have hq : Real.exp (-(γ / 2) * t) * (-(γ / 2) * 1) * f t + Real.exp (-(γ / 2) * t) * f' =
+      Real.exp (-(γ / 2) * t) * (f' - γ / 2 * f t) := by ring
+  exact hp.congr_deriv hq
+
 /-- Damping transformation. -/
 theorem damping_transform {u u' u'' k : ℝ → ℝ} {γ : ℝ}
     (h1 : ∀ t, HasDerivAt u (u' t) t) (h2 : ∀ t, HasDerivAt u' (u'' t) t)
@@ -78316,9 +78330,15 @@ theorem damping_transform {u u' u'' k : ℝ → ℝ} {γ : ℝ}
       (Real.exp (-(γ / 2) * s) * (-(γ / 2) * 1)) s := fun s =>
     ((hasDerivAt_id' (x := s)).const_mul (-(γ / 2))).exp
   refine ⟨fun t => ((he t).mul (h1 t)).congr_deriv (by ring),
-    fun t => ((he t).mul ((h2 t).sub ((h1 t).const_mul (γ / 2)))).congr_deriv
-      (by beta_reduce; ring),
-    fun t => ?_⟩
+    fun t => ?_, fun t => ?_⟩
+  · have hA : HasDerivAt (fun r => u' r - γ / 2 * u r) (u'' t - γ / 2 * u' t) t :=
+      (h2 t).sub ((h1 t).const_mul (γ / 2))
+    have hB : HasDerivAt (fun r => Real.exp (-(γ / 2) * r) * (u' r - γ / 2 * u r))
+        (Real.exp (-(γ / 2) * t) * ((u'' t - γ / 2 * u' t) - γ / 2 * (u' t - γ / 2 * u t))) t :=
+      exp_damp hA
+    have hq : Real.exp (-(γ / 2) * t) * ((u'' t - γ / 2 * u' t) - γ / 2 * (u' t - γ / 2 * u t)) =
+        Real.exp (-(γ / 2) * t) * (u'' t - γ * u' t + γ ^ 2 / 4 * u t) := by ring
+    exact hB.congr_deriv hq
   linear_combination Real.exp (-(γ / 2) * t) * heq t
 
 /-- Trace transformation: `tr_δ = e^{-γL/2} tr_u`. -/
@@ -78343,15 +78363,35 @@ theorem trace_transform {x x' x'' y y' y'' xu xu' xu'' yu yu' yu'' k : ℝ → �
   have hz1 : ∀ s, HasDerivAt (fun r => x r - Real.exp (-(γ / 2) * r) * (xu r + γ / 2 * yu r))
       (x' s - Real.exp (-(γ / 2) * s) *
         ((xu' s + γ / 2 * yu' s) - γ / 2 * (xu s + γ / 2 * yu s))) s := fun s =>
-    ((hx1 s).sub ((he s).mul ((hxu1 s).add ((hyu1 s).const_mul (γ / 2))))).congr_deriv
-      (by beta_reduce; ring)
+    by
+      have hA : HasDerivAt (fun r => xu r + γ / 2 * yu r) (xu' s + γ / 2 * yu' s) s :=
+        (hxu1 s).add ((hyu1 s).const_mul (γ / 2))
+      have hB : HasDerivAt (fun r => Real.exp (-(γ / 2) * r) * (xu r + γ / 2 * yu r))
+          (Real.exp (-(γ / 2) * s) *
+            ((xu' s + γ / 2 * yu' s) - γ / 2 * (xu s + γ / 2 * yu s))) s :=
+        exp_damp hA
+      exact (hx1 s).sub hB
   have hz2 : ∀ s, HasDerivAt (fun r => x' r - Real.exp (-(γ / 2) * r) *
         ((xu' r + γ / 2 * yu' r) - γ / 2 * (xu r + γ / 2 * yu r)))
       (x'' s - Real.exp (-(γ / 2) * s) * ((xu'' s + γ / 2 * yu'' s) -
         γ * (xu' s + γ / 2 * yu' s) + γ ^ 2 / 4 * (xu s + γ / 2 * yu s))) s := fun s =>
-    ((hx2 s).sub ((he s).mul (((hxu2 s).add ((hyu2 s).const_mul (γ / 2))).sub
-      (((hxu1 s).add ((hyu1 s).const_mul (γ / 2))).const_mul (γ / 2))))).congr_deriv
-      (by beta_reduce; ring)
+    by
+      have hA : HasDerivAt (fun r => (xu' r + γ / 2 * yu' r) - γ / 2 * (xu r + γ / 2 * yu r))
+          ((xu'' s + γ / 2 * yu'' s) - γ / 2 * (xu' s + γ / 2 * yu' s)) s :=
+        ((hxu2 s).add ((hyu2 s).const_mul (γ / 2))).sub
+          (((hxu1 s).add ((hyu1 s).const_mul (γ / 2))).const_mul (γ / 2))
+      have hB : HasDerivAt (fun r => Real.exp (-(γ / 2) * r) *
+            ((xu' r + γ / 2 * yu' r) - γ / 2 * (xu r + γ / 2 * yu r)))
+          (Real.exp (-(γ / 2) * s) *
+            (((xu'' s + γ / 2 * yu'' s) - γ / 2 * (xu' s + γ / 2 * yu' s)) -
+              γ / 2 * ((xu' s + γ / 2 * yu' s) - γ / 2 * (xu s + γ / 2 * yu s)))) s :=
+        exp_damp hA
+      have hq : x'' s - Real.exp (-(γ / 2) * s) *
+            (((xu'' s + γ / 2 * yu'' s) - γ / 2 * (xu' s + γ / 2 * yu' s)) -
+              γ / 2 * ((xu' s + γ / 2 * yu' s) - γ / 2 * (xu s + γ / 2 * yu s))) =
+          x'' s - Real.exp (-(γ / 2) * s) * ((xu'' s + γ / 2 * yu'' s) -
+            γ * (xu' s + γ / 2 * yu' s) + γ ^ 2 / 4 * (xu s + γ / 2 * yu s)) := by ring
+      exact ((hx2 s).sub hB).congr_deriv hq
   have hzeq : ∀ s, (x'' s - Real.exp (-(γ / 2) * s) * ((xu'' s + γ / 2 * yu'' s) -
         γ * (xu' s + γ / 2 * yu' s) + γ ^ 2 / 4 * (xu s + γ / 2 * yu s))) +
       γ * (x' s - Real.exp (-(γ / 2) * s) *
@@ -78374,8 +78414,16 @@ theorem trace_transform {x x' x'' y y' y'' xu xu' xu'' yu yu' yu'' k : ℝ → �
     ((hy1 s).sub ((he s).mul (hyu1 s))).congr_deriv (by ring)
   have hw2 : ∀ s, HasDerivAt (fun r => y' r - Real.exp (-(γ / 2) * r) * (yu' r - γ / 2 * yu r))
       (y'' s - Real.exp (-(γ / 2) * s) * (yu'' s - γ * yu' s + γ ^ 2 / 4 * yu s)) s :=
-    fun s => ((hy2 s).sub ((he s).mul ((hyu2 s).sub ((hyu1 s).const_mul (γ / 2))))).congr_deriv
-      (by beta_reduce; ring)
+    fun s => by
+      have hA : HasDerivAt (fun r => yu' r - γ / 2 * yu r) (yu'' s - γ / 2 * yu' s) s :=
+        (hyu2 s).sub ((hyu1 s).const_mul (γ / 2))
+      have hB : HasDerivAt (fun r => Real.exp (-(γ / 2) * r) * (yu' r - γ / 2 * yu r))
+          (Real.exp (-(γ / 2) * s) * ((yu'' s - γ / 2 * yu' s) - γ / 2 * (yu' s - γ / 2 * yu s))) s :=
+        exp_damp hA
+      have hq : y'' s - Real.exp (-(γ / 2) * s) *
+            ((yu'' s - γ / 2 * yu' s) - γ / 2 * (yu' s - γ / 2 * yu s)) =
+          y'' s - Real.exp (-(γ / 2) * s) * (yu'' s - γ * yu' s + γ ^ 2 / 4 * yu s) := by ring
+      exact ((hy2 s).sub hB).congr_deriv hq
   have hweq : ∀ s, (y'' s - Real.exp (-(γ / 2) * s) * (yu'' s - γ * yu' s + γ ^ 2 / 4 * yu s)) +
       γ * (y' s - Real.exp (-(γ / 2) * s) * (yu' s - γ / 2 * yu s)) +
       k s * (y s - Real.exp (-(γ / 2) * s) * yu s) = 0 := fun s => by
@@ -78586,6 +78634,7 @@ theorem absorptive_dichotomy {ι : Type*} (s : Finset ι) (c : ι → ℂ) (E : 
       (fun n => Complex.normSq_nonneg _) ω ε hε hn₀ (Complex.normSq_pos.2 hc)
 
 end FHTN85CycleTrace
+#print axioms FHTN85CycleTrace.exp_damp
 #print axioms FHTN85CycleTrace.damping_transform
 #print axioms FHTN85CycleTrace.trace_transform
 #print axioms FHTN85CycleTrace.criterion_transform
@@ -79447,9 +79496,20 @@ theorem shear_negative {a v g H F : ℝ → ℝ} {L E : ℝ} (hL : 0 < L) (hE : 
     (hvc : Continuous v) (hH : ∀ t, 0 < H (a t)) (hper : ∀ t, a (t + L) = a t)
     (hvper : ∀ t, v (t + L) = v t) (hne : ∃ t, v t ≠ 0) :
     ∫ t in (0 : ℝ)..L, g (a t) < 0 := by
-  have h0 := period_exact hF ((continuous_const.mul hgc).add (hHc.mul (hvc.pow 2))) hFL
-  rw [intervalIntegral.integral_add ((continuous_const.mul hgc).intervalIntegrable 0 L)
-    ((hHc.mul (hvc.pow 2)).intervalIntegrable 0 L), intervalIntegral.integral_const_mul] at h0
+  have hc1 : Continuous fun t => E * g (a t) := continuous_const.mul hgc
+  have hc2 : Continuous fun t => H (a t) * v t ^ 2 := hHc.mul (hvc.pow 2)
+  have hc3 : Continuous fun t => E * g (a t) + H (a t) * v t ^ 2 := hc1.add hc2
+  have h0 : ∫ t in (0 : ℝ)..L, (E * g (a t) + H (a t) * v t ^ 2) = 0 :=
+    period_exact hF hc3 hFL
+  have hI1 : IntervalIntegrable (fun t => E * g (a t)) MeasureTheory.volume 0 L :=
+    hc1.intervalIntegrable 0 L
+  have hI2 : IntervalIntegrable (fun t => H (a t) * v t ^ 2) MeasureTheory.volume 0 L :=
+    hc2.intervalIntegrable 0 L
+  have e1 : ∫ t in (0 : ℝ)..L, (E * g (a t) + H (a t) * v t ^ 2) =
+      (∫ t in (0 : ℝ)..L, E * g (a t)) + ∫ t in (0 : ℝ)..L, H (a t) * v t ^ 2 :=
+    intervalIntegral.integral_add hI1 hI2
+  have e2 : ∫ t in (0 : ℝ)..L, E * g (a t) = E * ∫ t in (0 : ℝ)..L, g (a t) :=
+    intervalIntegral.integral_const_mul E _
   have hpos : 0 < ∫ t in (0 : ℝ)..L, H (a t) * v t ^ 2 :=
     weighted_pos (h := fun t => H (a t)) hL hHc hvc hH
     (fun t => by
@@ -79725,7 +79785,7 @@ theorem chT_rel {R A K B x₀ x : ℝ} (hC : quart1 A K B x₀ = 0) (hW : chW B 
   rw [div_mul_eq_mul_div, div_eq_iff hW]
   ring
 
-theorem chT'_rel {R A K B x₀ x : ℝ} (hC : quart1 A K B x₀ = 0) (hW : chW B K x₀ x ≠ 0) :
+theorem chTd_rel {R A K B x₀ x : ℝ} (hC : quart1 A K B x₀ = 0) (hW : chW B K x₀ x ≠ 0) :
     chT' B K x₀ x * quart1 A K B x + chT B K x₀ x * quart2 K B x = quart1 A K B x := by
   have hWc : Continuous (chW B K x₀) := by
     have h : Continuous (fun y : ℝ => 4 * B * (y ^ 2 + y * x₀ + x₀ ^ 2) - 2 * K) := by
@@ -79792,7 +79852,7 @@ theorem chicone_numerator {B K x₀ x : ℝ} (hB : 0 < B) (hx : 0 < x) (hx₀ : 
     linarith
   have hB2 : 0 < B ^ 2 := pow_pos hB 2
   rw [e]
-  rcases le_or_lt x₀ x with h | h
+  rcases le_or_gt x₀ x with h | h
   · have p1 := mul_nonneg hB2.le (mul_nonneg (sub_nonneg.mpr h) hp.le)
     have p2 := mul_pos hσ (add_pos hc hσ)
     linarith
@@ -79826,8 +79886,10 @@ def chM (a₁ a₂ a₃ B K ρ d x₀ x : ℝ) : ℝ :=
 theorem shearD_neg {a₁ a₂ a₃ B x : ℝ} (h0 : 0 < a₁) (h23 : a₂ < a₃) (hB : 0 < B)
     (hx : x ∈ Icc a₁ a₂) : shearD a₁ a₂ a₃ B x < 0 := by
   simp only [shearD]
-  have h1 : x - a₃ < 0 := by linarith [hx.2]
-  have h2 : 0 < x + (a₁ + a₂ + a₃) := by linarith [hx.1]
+  have hx1 : a₁ ≤ x := hx.1
+  have hx2 : x ≤ a₂ := hx.2
+  have h1 : x - a₃ < 0 := by linarith
+  have h2 : 0 < x + (a₁ + a₂ + a₃) := by linarith
   have h3 : 0 < 2 * B := by linarith
   exact mul_neg_of_pos_of_neg h3 (mul_neg_of_neg_of_pos h1 h2)
 
@@ -79977,12 +80039,12 @@ theorem shear_cycle_negative {a₁ a₂ a₃ B K A R ρ d L : ℝ} {a v : ℝ �
       ((hm t).comp t (hda t)).mul (hv t)
     have c := certificate (H := chH B K x₀ (a t))
       (shear_I0 hK hA hR h12.ne hd1 hd2 (hD t)) (shear_I1 hK hA hR h12.ne hd1 hd2 (hD t))
-      (chT_rel (R := R) hC (hW t).ne) (chT'_rel (R := R) hC (hW t).ne) (chK_rel hC (hW t).ne)
+      (chT_rel (R := R) hC (hW t).ne) (chTd_rel (R := R) hC (hW t).ne) (chK_rel hC (hW t).ne)
     refine h1.congr_deriv ?_
     simp only [chM]
     linear_combination c + (chH B K x₀ (a t) - ρ + (2 * chT' B K x₀ (a t) *
       (ρ + shearG a₁ a₂ a₃ B ρ d (a t)) + 2 * chT B K x₀ (a t) *
-        shearG' a₁ a₂ a₃ B ρ d (a t)))) * hvv t - chH B K x₀ (a t) * hv2 t
+        shearG' a₁ a₂ a₃ B ρ d (a t))) * hvv t - chH B K x₀ (a t) * hv2 t
   have hvper : ∀ t, v (t + L) = v t := FHTN88ShearIntegral.deriv_periodic hda hper
   have hFL : chM a₁ a₂ a₃ B K ρ d x₀ (a L) * v L = chM a₁ a₂ a₃ B K ρ d x₀ (a 0) * v 0 := by
     have e1 := hper 0
@@ -80199,7 +80261,7 @@ end FHTN89LambdaShear
 #print axioms FHTN89LambdaShear.crit_factor
 #print axioms FHTN89LambdaShear.crit_square
 #print axioms FHTN89LambdaShear.chT_rel
-#print axioms FHTN89LambdaShear.chT'_rel
+#print axioms FHTN89LambdaShear.chTd_rel
 #print axioms FHTN89LambdaShear.chK_rel
 #print axioms FHTN89LambdaShear.certificate
 #print axioms FHTN89LambdaShear.chicone_numerator
