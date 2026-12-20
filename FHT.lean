@@ -74261,12 +74261,19 @@ theorem speed_deriv {W W' : ℝ → ℝ} {c r : ℝ} (hW : ∀ x, HasDerivAt W (
     HasDerivAt (fun ψ => Real.sqrt (W (c + r * Real.sin ψ)))
       (W' (c + r * Real.sin φ) * (r * Real.cos φ) /
         (2 * Real.sqrt (W (c + r * Real.sin φ)))) φ := by
-  have hin : HasDerivAt (fun ψ => W (c + r * Real.sin ψ))
-      (W' (c + r * Real.sin φ) * (r * Real.cos φ)) φ := by
-    have h0 := (hW (c + r * Real.sin φ)).comp φ
-      (((Real.hasDerivAt_sin φ).const_mul r).const_add c)
-    exact h0
-  exact hin.sqrt (hWpos φ).ne'
+  have h1 : HasDerivAt (fun ψ : ℝ => r * Real.sin ψ) (r * Real.cos φ) φ :=
+    (Real.hasDerivAt_sin φ).const_mul r
+  have hlin : HasDerivAt (fun ψ : ℝ => c + r * Real.sin ψ) (r * Real.cos φ) φ :=
+    h1.const_add c
+  have hWφ : HasDerivAt W (W' (c + r * Real.sin φ))
+      ((fun ψ : ℝ => c + r * Real.sin ψ) φ) :=
+    hW ((fun ψ : ℝ => c + r * Real.sin ψ) φ)
+  have hin : HasDerivAt (W ∘ fun ψ : ℝ => c + r * Real.sin ψ)
+      (W' (c + r * Real.sin φ) * (r * Real.cos φ)) φ :=
+    HasDerivAt.comp (h₂ := W) (h := fun ψ : ℝ => c + r * Real.sin ψ) φ hWφ hlin
+  have hne : (W ∘ fun ψ : ℝ => c + r * Real.sin ψ) φ ≠ 0 := (hWpos φ).ne'
+  have hs := hin.sqrt hne
+  exact hs
 
 /-- Equations of the phase orbit `a = c + r sin θ`, `v = r cos θ √(W(a))`. -/
 theorem orbit_equations {W W' θ : ℝ → ℝ} {c r : ℝ} (hW : ∀ x, HasDerivAt W (W' x) x)
@@ -74539,6 +74546,264 @@ end FHTN69SelfConsistent
 #print axioms FHTN69SelfConsistent.finite_mode_cycle
 #print axioms FHTN69SelfConsistent.lambda_pos_cycle
 #print axioms FHTN69SelfConsistent.zero_mode_selfconsistent
+
+/- N70. Step 2 towards full self-consistency: Lipschitz dependence of the modes on the mass
+   profile, uniformly in the momentum. The Dirac generator depends on the mass only through
+   `m • generator 0 1`, so the momentum part cancels in every comparison: for two masses
+   `M₁, M₂` with `|M₂ - M₁| ≤ δ` on `[a, b]` the mode covariances satisfy
+   `‖P(b) - Q(b)‖ ≤ ‖P(a) - Q(a)‖ + 2 ‖generator 0 1‖ δ (b - a)` for every `k`. The scalar
+   density of any finite family of modes is therefore Lipschitz in the mass with a constant
+   independent of the momenta. Built on `FHTN60RenormStress.comparison_defect` (R3) and
+   `FHTN61RenormWard.stateScalar_bound` (R4). Not covered here: the Lipschitz dependence of
+   the initial Floquet projector on `M` (needs the monodromy gap) and of the adiabatic
+   remainder `O(k⁻⁵)`, which is what the full renormalized integral needs. -/
+namespace FHTN70MassLipschitz
+open Set
+open scoped Matrix.Norms.L2Operator
+
+/-- The generator depends on the mass only through `m • generator 0 1`. -/
+theorem generator_mass_shift (k m₁ m₂ : ℝ) :
+    FHTDiracFlow.generator k m₂ =
+      FHTDiracFlow.generator k m₁ + (m₂ - m₁) • FHTDiracFlow.generator 0 1 := by
+  rw [FHTDiracFlow.generator_linear k m₂, FHTDiracFlow.generator_linear k m₁, sub_smul]
+  abel
+
+/-- A mode evolving with mass `M₂` solves the `M₁` equation with the explicit residual
+    `(M₂ - M₁) • [generator 0 1, Q]`. -/
+theorem commutator_mass_shift (k m₁ m₂ : ℝ) (Q : FHTDiracFlow.Mat) :
+    FHTDiracFlow.generator k m₂ * Q - Q * FHTDiracFlow.generator k m₂ =
+      FHTDiracFlow.generator k m₁ * Q - Q * FHTDiracFlow.generator k m₁ +
+        (m₂ - m₁) • (FHTDiracFlow.generator 0 1 * Q - Q * FHTDiracFlow.generator 0 1) := by
+  rw [generator_mass_shift k m₁ m₂, add_mul, mul_add, smul_mul_assoc, mul_smul_comm, smul_sub]
+  abel
+
+/-- Size of the residual: at most `2 ‖generator 0 1‖ δ` for a covariance of norm `≤ 1`. -/
+theorem residual_le (m₁ m₂ δ : ℝ) (Q : FHTDiracFlow.Mat) (hQ : ‖Q‖ ≤ 1)
+    (hδ : |m₂ - m₁| ≤ δ) :
+    ‖(m₂ - m₁) • (FHTDiracFlow.generator 0 1 * Q - Q * FHTDiracFlow.generator 0 1)‖ ≤
+      2 * ‖FHTDiracFlow.generator 0 1‖ * δ := by
+  rw [norm_smul, Real.norm_eq_abs]
+  have hg := norm_nonneg (FHTDiracFlow.generator 0 1)
+  have h1 := norm_sub_le (FHTDiracFlow.generator 0 1 * Q) (Q * FHTDiracFlow.generator 0 1)
+  have h2 := norm_mul_le (FHTDiracFlow.generator 0 1) Q
+  have h3 := norm_mul_le Q (FHTDiracFlow.generator 0 1)
+  have e1 := mul_le_mul_of_nonneg_left hQ hg
+  have e2 := mul_le_mul_of_nonneg_right hQ hg
+  have hc : ‖FHTDiracFlow.generator 0 1 * Q - Q * FHTDiracFlow.generator 0 1‖ ≤
+      2 * ‖FHTDiracFlow.generator 0 1‖ := by linarith
+  have hδ0 : 0 ≤ δ := le_trans (abs_nonneg _) hδ
+  have hm := mul_le_mul hδ hc (norm_nonneg _) hδ0
+  exact hm.trans_eq (by ring)
+
+/-- Mode-wise Lipschitz estimate in the mass, uniform in the momentum `k`. -/
+theorem mode_mass_lipschitz {M₁ M₂ : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M₁ T)
+    (hM₁ : Continuous M₁) (hM₂ : Continuous M₂) (k a b δ : ℝ) (hab : a ≤ b)
+    (P Q : ℝ → FHTDiracFlow.Mat)
+    (hP : ∀ t ∈ Icc a b, HasDerivAt P
+      (FHTDiracFlow.generator k (M₁ t) * P t - P t * FHTDiracFlow.generator k (M₁ t)) t)
+    (hQ : ∀ t ∈ Icc a b, HasDerivAt Q
+      (FHTDiracFlow.generator k (M₂ t) * Q t - Q t * FHTDiracFlow.generator k (M₂ t)) t)
+    (hQb : ∀ t ∈ Icc a b, ‖Q t‖ ≤ 1) (hδ : ∀ t ∈ Icc a b, |M₂ t - M₁ t| ≤ δ) :
+    ‖P b - Q b‖ ≤ ‖P a - Q a‖ + 2 * ‖FHTDiracFlow.generator 0 1‖ * δ * (b - a) := by
+  obtain ⟨E, hE⟩ : ∃ E : ℝ → FHTDiracFlow.Mat, ∀ t, E t = (M₂ t - M₁ t) •
+      (FHTDiracFlow.generator 0 1 * Q t - Q t * FHTDiracFlow.generator 0 1) := ⟨_, fun _ => rfl⟩
+  have hQc : ContinuousOn Q (Icc a b) := fun t ht => (hQ t ht).continuousAt.continuousWithinAt
+  have hEc : ContinuousOn E (Icc a b) := by
+    rw [funext hE]
+    exact ((hM₂.sub hM₁).continuousOn).smul
+      ((continuousOn_const.mul hQc).sub (hQc.mul continuousOn_const))
+  have hQ' : ∀ t ∈ Icc a b, HasDerivAt Q
+      (FHTDiracFlow.generator k (M₁ t) * Q t - Q t * FHTDiracFlow.generator k (M₁ t) + E t) t := by
+    intro t ht
+    rw [hE t, ← commutator_mass_shift k (M₁ t) (M₂ t) (Q t)]
+    exact hQ t ht
+  have hb : ∀ t ∈ Icc a b, ‖E t‖ ≤ 2 * ‖FHTDiracFlow.generator 0 1‖ * δ := by
+    intro t ht
+    rw [hE t]
+    exact residual_le (M₁ t) (M₂ t) δ (Q t) (hQb t ht) (hδ t ht)
+  exact FHTN60RenormStress.comparison_defect F k a b _ hab P Q E hP hQ' hEc hb
+
+/-- The scalar density of one mode inherits the estimate. -/
+theorem mode_scalar_lipschitz {M₁ M₂ : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M₁ T)
+    (hM₁ : Continuous M₁) (hM₂ : Continuous M₂) (k a b δ : ℝ) (hab : a ≤ b)
+    (P Q : ℝ → FHTDiracFlow.Mat)
+    (hP : ∀ t ∈ Icc a b, HasDerivAt P
+      (FHTDiracFlow.generator k (M₁ t) * P t - P t * FHTDiracFlow.generator k (M₁ t)) t)
+    (hQ : ∀ t ∈ Icc a b, HasDerivAt Q
+      (FHTDiracFlow.generator k (M₂ t) * Q t - Q t * FHTDiracFlow.generator k (M₂ t)) t)
+    (hQb : ∀ t ∈ Icc a b, ‖Q t‖ ≤ 1) (hδ : ∀ t ∈ Icc a b, |M₂ t - M₁ t| ≤ δ) :
+    |FHTN61RenormWard.stateScalar (P b) - FHTN61RenormWard.stateScalar (Q b)| ≤
+      FHTN60RenormStress.entryConst *
+        (‖P a - Q a‖ + 2 * ‖FHTDiracFlow.generator 0 1‖ * δ * (b - a)) := by
+  rw [FHTN61RenormWard.stateScalar_sub]
+  exact (FHTN61RenormWard.stateScalar_bound _).trans
+    (mul_le_mul_of_nonneg_left
+      (mode_mass_lipschitz F hM₁ hM₂ k a b δ hab P Q hP hQ hQb hδ)
+      FHTN60RenormStress.entryConst_nonneg)
+
+/-- Weighted finite sums of uniformly Lipschitz quantities. -/
+theorem weighted_sum_lipschitz {ι : Type*} (s : Finset ι) (w sP sQ : ι → ℝ) (L : ℝ)
+    (h : ∀ i ∈ s, |sP i - sQ i| ≤ L) :
+    |∑ i ∈ s, w i * sP i - ∑ i ∈ s, w i * sQ i| ≤ (∑ i ∈ s, |w i|) * L := by
+  rw [← Finset.sum_sub_distrib]
+  calc |∑ i ∈ s, (w i * sP i - w i * sQ i)|
+      ≤ ∑ i ∈ s, |w i * sP i - w i * sQ i| := Finset.abs_sum_le_sum_abs _ _
+    _ = ∑ i ∈ s, |w i| * |sP i - sQ i| :=
+        Finset.sum_congr rfl fun i _ => by rw [← mul_sub, abs_mul]
+    _ ≤ ∑ i ∈ s, |w i| * L :=
+        Finset.sum_le_sum fun i hi => mul_le_mul_of_nonneg_left (h i hi) (abs_nonneg _)
+    _ = (∑ i ∈ s, |w i|) * L := by rw [Finset.sum_mul]
+
+/-- Step 2 for finitely many modes: the weighted scalar density is Lipschitz in the mass
+    profile with a constant that does not depend on the momenta `kᵢ`. -/
+theorem finite_modes_lipschitz {ι : Type*} (s : Finset ι) (w kk : ι → ℝ) {M₁ M₂ : ℝ → ℝ}
+    {T : ℝ} (F : FHTKClosure.FlowCertificate M₁ T) (hM₁ : Continuous M₁) (hM₂ : Continuous M₂)
+    (a b δ Δ : ℝ) (hab : a ≤ b) (P Q : ι → ℝ → FHTDiracFlow.Mat)
+    (hP : ∀ i ∈ s, ∀ t ∈ Icc a b, HasDerivAt (P i)
+      (FHTDiracFlow.generator (kk i) (M₁ t) * P i t - P i t * FHTDiracFlow.generator (kk i) (M₁ t)) t)
+    (hQ : ∀ i ∈ s, ∀ t ∈ Icc a b, HasDerivAt (Q i)
+      (FHTDiracFlow.generator (kk i) (M₂ t) * Q i t - Q i t * FHTDiracFlow.generator (kk i) (M₂ t)) t)
+    (hQb : ∀ i ∈ s, ∀ t ∈ Icc a b, ‖Q i t‖ ≤ 1) (hδ : ∀ t ∈ Icc a b, |M₂ t - M₁ t| ≤ δ)
+    (h0 : ∀ i ∈ s, ‖P i a - Q i a‖ ≤ Δ) :
+    |∑ i ∈ s, w i * FHTN61RenormWard.stateScalar (P i b) -
+        ∑ i ∈ s, w i * FHTN61RenormWard.stateScalar (Q i b)| ≤
+      (∑ i ∈ s, |w i|) * (FHTN60RenormStress.entryConst *
+        (Δ + 2 * ‖FHTDiracFlow.generator 0 1‖ * δ * (b - a))) :=
+  weighted_sum_lipschitz s w (fun i => FHTN61RenormWard.stateScalar (P i b))
+    (fun i => FHTN61RenormWard.stateScalar (Q i b)) _ fun i hi =>
+      (mode_scalar_lipschitz F hM₁ hM₂ (kk i) a b δ hab (P i) (Q i) (hP i hi) (hQ i hi)
+        (hQb i hi) hδ).trans
+        (mul_le_mul_of_nonneg_left (by linarith [h0 i hi]) FHTN60RenormStress.entryConst_nonneg)
+
+end FHTN70MassLipschitz
+
+#print axioms FHTN70MassLipschitz.generator_mass_shift
+#print axioms FHTN70MassLipschitz.commutator_mass_shift
+#print axioms FHTN70MassLipschitz.residual_le
+#print axioms FHTN70MassLipschitz.mode_mass_lipschitz
+#print axioms FHTN70MassLipschitz.mode_scalar_lipschitz
+#print axioms FHTN70MassLipschitz.weighted_sum_lipschitz
+#print axioms FHTN70MassLipschitz.finite_modes_lipschitz
+
+/- N71. Step 3 towards full self-consistency: the fixed-point step around the N69 cycle,
+   with every open physical input as a named hypothesis.
+   (1) `contraction_fixed_point`, `perturbative_backreaction`: if the renormalized source
+       `S` is Lipschitz (`ℓ`, Step 2) and the linearized solution operator around the base
+       cycle is bounded (`‖K‖`, Lamé inverse on the symmetric subspace), then for
+       `ε ‖K‖ ℓ < 1` the equation `a = a₀ + ε K(S a)` has exactly one solution, at distance
+       `≤ ε ‖K‖ ‖S a₀‖ / (1 - ε ‖K‖ ℓ)` from the base cycle `a₀`.
+   (2) `anomaly_turning_point`, `anomaly_branch`: with the trace anomaly term `^(3)H` the
+       Friedmann equation reads `X - c X² / a⁴ = A a + R - c + B a⁴`, `X = a'² + K a²`.
+       For `K = 1` the turning points (`a' = 0`) are those of the classical quartic, and the
+       physical branch `1 - 2 c X / a⁴ > 0` holds at a turning point iff `a² > 2 c K`.
+       The `^(1)H` coefficient is set to zero by the renormalization scheme (named
+       assumption, not a theorem).
+   (3) `casimir_cycle`: under the named Casimir hypothesis `κ E_c = R` with the explicit
+       negative `R` of `lambda_pos_cycle`, the base cycle with `Λ = 3B > 0` exists and is
+       nonsingular. On `S³/Γ` there are no Dirac zero modes, so the dust part has to come
+       from heavy modes (`finite_mode_cycle`); `zero_mode_selfconsistent` is the idealised
+       dust limit. -/
+namespace FHTN71FixedPoint
+
+/-- Banach fixed point with explicit a-priori estimate. -/
+theorem contraction_fixed_point {X : Type*} [MetricSpace X] [CompleteSpace X] [Nonempty X]
+    (Φ : X → X) {q : ℝ} (hq0 : 0 ≤ q) (hq : q < 1)
+    (hΦ : ∀ x y, dist (Φ x) (Φ y) ≤ q * dist x y) :
+    ∃ x, Φ x = x ∧ (∀ y, Φ y = y → y = x) ∧ ∀ x₀, dist x₀ x ≤ dist x₀ (Φ x₀) / (1 - q) := by
+  have hq1 : (⟨q, hq0⟩ : NNReal) < 1 := NNReal.coe_lt_coe.mp (by simpa using hq)
+  have hc : ContractingWith (⟨q, hq0⟩ : NNReal) Φ :=
+    ⟨hq1, LipschitzWith.of_dist_le_mul fun x y => hΦ x y⟩
+  exact ⟨ContractingWith.fixedPoint Φ hc, ContractingWith.fixedPoint_isFixedPt hc,
+    fun y hy => ContractingWith.fixedPoint_unique hc hy,
+    fun x₀ => ContractingWith.dist_fixedPoint_le hc x₀⟩
+
+/-- Perturbative semiclassical back-reaction: unique self-consistent solution near the
+    base solution `a₀` when `ε ‖K‖ ℓ < 1`. -/
+theorem perturbative_backreaction {X Y : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X]
+    [CompleteSpace X] [NormedAddCommGroup Y] [NormedSpace ℝ Y] (a₀ : X) (Kop : Y →L[ℝ] X)
+    (S : X → Y) {ε ℓ : ℝ} (hε : 0 ≤ ε) (hℓ : 0 ≤ ℓ) (hS : ∀ x y, ‖S x - S y‖ ≤ ℓ * ‖x - y‖)
+    (hsmall : ε * ‖Kop‖ * ℓ < 1) :
+    ∃ a, a = a₀ + ε • Kop (S a) ∧ (∀ b, b = a₀ + ε • Kop (S b) → b = a) ∧
+      ‖a - a₀‖ ≤ ε * ‖Kop‖ * ‖S a₀‖ / (1 - ε * ‖Kop‖ * ℓ) := by
+  haveI : Nonempty X := ⟨a₀⟩
+  obtain ⟨Φ, hΦ⟩ : ∃ Φ : X → X, ∀ b, Φ b = a₀ + ε • Kop (S b) := ⟨_, fun _ => rfl⟩
+  have hq0 : 0 ≤ ε * ‖Kop‖ * ℓ := mul_nonneg (mul_nonneg hε (norm_nonneg _)) hℓ
+  have hlip : ∀ x y, dist (Φ x) (Φ y) ≤ (ε * ‖Kop‖ * ℓ) * dist x y := by
+    intro x y
+    have e : Φ x - Φ y = ε • Kop (S x - S y) := by
+      rw [hΦ, hΦ, map_sub, smul_sub]
+      abel
+    rw [dist_eq_norm, e, norm_smul, Real.norm_of_nonneg hε, dist_eq_norm]
+    have h1 := Kop.le_opNorm (S x - S y)
+    have h2 := mul_le_mul_of_nonneg_left (hS x y) (norm_nonneg Kop)
+    calc ε * ‖Kop (S x - S y)‖ ≤ ε * (‖Kop‖ * ‖S x - S y‖) := mul_le_mul_of_nonneg_left h1 hε
+      _ ≤ ε * (‖Kop‖ * (ℓ * ‖x - y‖)) := mul_le_mul_of_nonneg_left h2 hε
+      _ = ε * ‖Kop‖ * ℓ * ‖x - y‖ := by ring
+  obtain ⟨a, ha, huniq, hest⟩ := contraction_fixed_point Φ hq0 hsmall hlip
+  have hpos : 0 < 1 - ε * ‖Kop‖ * ℓ := by linarith
+  refine ⟨a, ?_, fun b hb => huniq b ?_, ?_⟩
+  · rw [← hΦ]
+    exact ha.symm
+  · rw [hΦ]
+    exact hb.symm
+  · have h0 : dist a₀ (Φ a₀) ≤ ε * ‖Kop‖ * ‖S a₀‖ := by
+      rw [dist_eq_norm, hΦ, sub_add_cancel_left, norm_neg, norm_smul, Real.norm_of_nonneg hε]
+      have h1 := Kop.le_opNorm (S a₀)
+      have h2 := mul_le_mul_of_nonneg_left h1 hε
+      exact h2.trans_eq (by ring)
+    have h3 := (le_div_iff₀ hpos).1 (hest a₀)
+    rw [le_div_iff₀ hpos, norm_sub_rev, ← dist_eq_norm]
+    linarith
+
+/-- With the `^(3)H` anomaly term and `K = 1`, a turning point (`a' = 0`) of the modified
+    Friedmann equation is a root of the classical quartic `R + A a - a² + B a⁴`. -/
+theorem anomaly_turning_point {a A R B c : ℝ} (ha : a ≠ 0) :
+    (a ^ 2 - c * (a ^ 2) ^ 2 / a ^ 4 = A * a + R - c + B * a ^ 4) ↔
+      R + A * a - a ^ 2 + B * a ^ 4 = 0 := by
+  have h4 : a ^ 4 ≠ 0 := pow_ne_zero 4 ha
+  have e : c * (a ^ 2) ^ 2 / a ^ 4 = c := by
+    rw [show (a ^ 2) ^ 2 = a ^ 4 by ring]
+    exact mul_div_cancel_right₀ c h4
+  rw [e]
+  constructor <;> intro h <;> linarith
+
+/-- The physical branch `1 - 2 c X / a⁴ > 0` of the anomaly-modified Friedmann equation
+    holds at a turning point `X = K a²` iff `a² > 2 c K`. -/
+theorem anomaly_branch {a c K : ℝ} (ha : a ≠ 0) :
+    0 < 1 - 2 * c * (K * a ^ 2) / a ^ 4 ↔ 2 * c * K < a ^ 2 := by
+  have h2 : 0 < a ^ 2 := lt_of_le_of_ne (sq_nonneg a) (Ne.symm (pow_ne_zero 2 ha))
+  have e : 2 * c * (K * a ^ 2) / a ^ 4 = 2 * c * K / a ^ 2 := by
+    rw [div_eq_div_iff (pow_ne_zero 4 ha) h2.ne']
+    ring
+  rw [e, sub_pos, div_lt_one h2]
+
+/-- Base cycle under the named Casimir hypothesis: if the Casimir energy satisfies
+    `κ E_c = R` with the explicit `R < 0` and the heavy modes supply `A`, there is a
+    nonsingular periodic cycle with `Λ = 3B > 0` solving Friedmann and the Ward identity. -/
+theorem casimir_cycle {a₁ a₂ a₃ B K A R κ m N Ec : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃))))
+    (hCas : κ * Ec = R) (hDust : κ * (N * m) = A) :
+    R < 0 ∧ ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, a (t + L) = a t) ∧
+      (∀ t, a t ∈ Set.Icc a₁ a₂) ∧ ∀ t, HasDerivAt a (v t) t ∧
+        HasDerivAt v (-K * a t - 2 * (-B) * a t ^ 3 + κ * m / 2 * N) t ∧
+        HasDerivAt (fun s => Ec + N * m * a s) (m * v t * N) t ∧
+        v t ^ 2 + K * a t ^ 2 + (-B) * a t ^ 4 = κ * (Ec + N * m * a t) := by
+  obtain ⟨-, -, hRneg, a, v, L, hL, hda, hdv, hfr, hper, hran, -⟩ :=
+    FHTN69SelfConsistent.lambda_pos_cycle h0 h12 h23 hB hK hA hR
+  refine ⟨hRneg, a, v, L, hL, hper, hran, fun t => ?_⟩
+  obtain ⟨h1, h2, h3⟩ := FHTN69SelfConsistent.zero_mode_selfconsistent hda hdv hfr hCas hDust t
+  exact ⟨hda t, h1, h2, h3⟩
+
+end FHTN71FixedPoint
+
+#print axioms FHTN71FixedPoint.contraction_fixed_point
+#print axioms FHTN71FixedPoint.perturbative_backreaction
+#print axioms FHTN71FixedPoint.anomaly_turning_point
+#print axioms FHTN71FixedPoint.anomaly_branch
+#print axioms FHTN71FixedPoint.casimir_cycle
 
 
 end
