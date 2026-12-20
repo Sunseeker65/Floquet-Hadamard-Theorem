@@ -78289,6 +78289,311 @@ end FHTN84AdmissibleDoublePoints
 #print axioms FHTN84AdmissibleDoublePoints.admissible_double_points
 #print axioms FHTN84AdmissibleDoublePoints.admissible_integrable_of_literature
 
+/-! ## N85: The trace of the cycle and the source of damping
+
+* Undamped, every `Λ > 0` cycle (thin barrier or not) has monodromy trace exactly `2`: the
+  Goldstone mode is a periodic solution, so the linearisation is parabolic.
+* Damped: `δ = e^{-γt/2} u` turns `δ'' + γδ' + kδ = 0` into the Hill equation
+  `u'' + (k - γ²/4) u = 0`; the traces satisfy `tr_δ = e^{-γL/2} tr_u`, and the Floquet
+  criterion becomes `|tr_u| < 2 cosh(γL/2)`. The sign of `k` (thin barrier) plays no role.
+* Fermionic occupation stays `≤ 1`; the absorptive part with pair weights `|U₁₀|²` is
+  positive iff some mode has a non-scalar monodromy (no other source of `γ > 0`). -/
+
+namespace FHTN85CycleTrace
+
+/-- Damping transformation. -/
+theorem damping_transform {u u' u'' k : ℝ → ℝ} {γ : ℝ}
+    (h1 : ∀ t, HasDerivAt u (u' t) t) (h2 : ∀ t, HasDerivAt u' (u'' t) t)
+    (heq : ∀ t, u'' t + (k t - γ ^ 2 / 4) * u t = 0) :
+    (∀ t, HasDerivAt (fun s => Real.exp (-(γ / 2) * s) * u s)
+        (Real.exp (-(γ / 2) * t) * (u' t - γ / 2 * u t)) t) ∧
+    (∀ t, HasDerivAt (fun s => Real.exp (-(γ / 2) * s) * (u' s - γ / 2 * u s))
+        (Real.exp (-(γ / 2) * t) * (u'' t - γ * u' t + γ ^ 2 / 4 * u t)) t) ∧
+    ∀ t, Real.exp (-(γ / 2) * t) * (u'' t - γ * u' t + γ ^ 2 / 4 * u t) +
+        γ * (Real.exp (-(γ / 2) * t) * (u' t - γ / 2 * u t)) +
+        k t * (Real.exp (-(γ / 2) * t) * u t) = 0 := by
+  have he : ∀ s, HasDerivAt (fun r => Real.exp (-(γ / 2) * r))
+      (Real.exp (-(γ / 2) * s) * (-(γ / 2) * 1)) s := fun s =>
+    ((hasDerivAt_id' (x := s)).const_mul (-(γ / 2))).exp
+  refine ⟨fun t => ((he t).mul (h1 t)).congr_deriv (by ring),
+    fun t => ((he t).mul ((h2 t).sub ((h1 t).const_mul (γ / 2)))).congr_deriv (by ring),
+    fun t => ?_⟩
+  linear_combination Real.exp (-(γ / 2) * t) * heq t
+
+/-- Trace transformation: `tr_δ = e^{-γL/2} tr_u`. -/
+theorem trace_transform {x x' x'' y y' y'' xu xu' xu'' yu yu' yu'' k : ℝ → ℝ} {γ C : ℝ}
+    (hC : ∀ t, |k t| ≤ C)
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + γ * x' t + k t * x t = 0) (hy : ∀ t, y'' t + γ * y' t + k t * y t = 0)
+    (hx0 : x 0 = 1) (hx0' : x' 0 = 0) (hy0 : y 0 = 0) (hy0' : y' 0 = 1)
+    (hxu1 : ∀ t, HasDerivAt xu (xu' t) t) (hxu2 : ∀ t, HasDerivAt xu' (xu'' t) t)
+    (hyu1 : ∀ t, HasDerivAt yu (yu' t) t) (hyu2 : ∀ t, HasDerivAt yu' (yu'' t) t)
+    (hxu : ∀ t, xu'' t + (k t - γ ^ 2 / 4) * xu t = 0)
+    (hyu : ∀ t, yu'' t + (k t - γ ^ 2 / 4) * yu t = 0)
+    (hxu0 : xu 0 = 1) (hxu0' : xu' 0 = 0) (hyu0 : yu 0 = 0) (hyu0' : yu' 0 = 1) (L : ℝ) :
+    x L + y' L = Real.exp (-(γ / 2) * L) * (xu L + yu' L) := by
+  have he : ∀ s, HasDerivAt (fun r => Real.exp (-(γ / 2) * r))
+      (Real.exp (-(γ / 2) * s) * (-(γ / 2) * 1)) s := fun s =>
+    ((hasDerivAt_id' (x := s)).const_mul (-(γ / 2))).exp
+  have e0 : Real.exp (-(γ / 2) * 0) = 1 := by
+    rw [mul_zero, Real.exp_zero]
+  -- first fundamental solution
+  have hz1 : ∀ s, HasDerivAt (fun r => x r - Real.exp (-(γ / 2) * r) * (xu r + γ / 2 * yu r))
+      (x' s - Real.exp (-(γ / 2) * s) *
+        ((xu' s + γ / 2 * yu' s) - γ / 2 * (xu s + γ / 2 * yu s))) s := fun s =>
+    ((hx1 s).sub ((he s).mul ((hxu1 s).add ((hyu1 s).const_mul (γ / 2))))).congr_deriv
+      (by ring)
+  have hz2 : ∀ s, HasDerivAt (fun r => x' r - Real.exp (-(γ / 2) * r) *
+        ((xu' r + γ / 2 * yu' r) - γ / 2 * (xu r + γ / 2 * yu r)))
+      (x'' s - Real.exp (-(γ / 2) * s) * ((xu'' s + γ / 2 * yu'' s) -
+        γ * (xu' s + γ / 2 * yu' s) + γ ^ 2 / 4 * (xu s + γ / 2 * yu s))) s := fun s =>
+    ((hx2 s).sub ((he s).mul (((hxu2 s).add ((hyu2 s).const_mul (γ / 2))).sub
+      (((hxu1 s).add ((hyu1 s).const_mul (γ / 2))).const_mul (γ / 2))))).congr_deriv
+      (by ring)
+  have hzeq : ∀ s, (x'' s - Real.exp (-(γ / 2) * s) * ((xu'' s + γ / 2 * yu'' s) -
+        γ * (xu' s + γ / 2 * yu' s) + γ ^ 2 / 4 * (xu s + γ / 2 * yu s))) +
+      γ * (x' s - Real.exp (-(γ / 2) * s) *
+        ((xu' s + γ / 2 * yu' s) - γ / 2 * (xu s + γ / 2 * yu s))) +
+      k s * (x s - Real.exp (-(γ / 2) * s) * (xu s + γ / 2 * yu s)) = 0 := fun s => by
+    linear_combination hx s - Real.exp (-(γ / 2) * s) * hxu s -
+      Real.exp (-(γ / 2) * s) * (γ / 2) * hyu s
+  have hz0 : x 0 - Real.exp (-(γ / 2) * 0) * (xu 0 + γ / 2 * yu 0) = 0 := by
+    rw [hx0, hxu0, hyu0, e0]
+    ring
+  have hz0' : x' 0 - Real.exp (-(γ / 2) * 0) *
+      ((xu' 0 + γ / 2 * yu' 0) - γ / 2 * (xu 0 + γ / 2 * yu 0)) = 0 := by
+    rw [hx0', hxu0', hyu0', hxu0, hyu0, e0]
+    ring
+  have hxL : x L - Real.exp (-(γ / 2) * L) * (xu L + γ / 2 * yu L) = 0 :=
+    FHTN83DampingSource.zero_solution hC hz1 hz2 hzeq hz0 hz0' L
+  -- second fundamental solution
+  have hw1 : ∀ s, HasDerivAt (fun r => y r - Real.exp (-(γ / 2) * r) * yu r)
+      (y' s - Real.exp (-(γ / 2) * s) * (yu' s - γ / 2 * yu s)) s := fun s =>
+    ((hy1 s).sub ((he s).mul (hyu1 s))).congr_deriv (by ring)
+  have hw2 : ∀ s, HasDerivAt (fun r => y' r - Real.exp (-(γ / 2) * r) * (yu' r - γ / 2 * yu r))
+      (y'' s - Real.exp (-(γ / 2) * s) * (yu'' s - γ * yu' s + γ ^ 2 / 4 * yu s)) s :=
+    fun s => ((hy2 s).sub ((he s).mul ((hyu2 s).sub ((hyu1 s).const_mul (γ / 2))))).congr_deriv
+      (by ring)
+  have hweq : ∀ s, (y'' s - Real.exp (-(γ / 2) * s) * (yu'' s - γ * yu' s + γ ^ 2 / 4 * yu s)) +
+      γ * (y' s - Real.exp (-(γ / 2) * s) * (yu' s - γ / 2 * yu s)) +
+      k s * (y s - Real.exp (-(γ / 2) * s) * yu s) = 0 := fun s => by
+    linear_combination hy s - Real.exp (-(γ / 2) * s) * hyu s
+  have hw0 : y 0 - Real.exp (-(γ / 2) * 0) * yu 0 = 0 := by
+    rw [hy0, hyu0, e0]
+    ring
+  have hw0' : y' 0 - Real.exp (-(γ / 2) * 0) * (yu' 0 - γ / 2 * yu 0) = 0 := by
+    rw [hy0', hyu0', hyu0, e0]
+    ring
+  have hws : ∀ r, y r - Real.exp (-(γ / 2) * r) * yu r = 0 := fun r =>
+    FHTN83DampingSource.zero_solution hC hw1 hw2 hweq hw0 hw0' r
+  have hzero : (fun r => y r - Real.exp (-(γ / 2) * r) * yu r) = fun _ => (0 : ℝ) :=
+    funext hws
+  have hd := hw1 L
+  rw [hzero] at hd
+  have hyL : y' L - Real.exp (-(γ / 2) * L) * (yu' L - γ / 2 * yu L) = 0 :=
+    hd.unique (hasDerivAt_const (x := L) (c := (0 : ℝ)))
+  linear_combination hxL + hyL
+
+/-- Floquet criterion after the transformation: `|tr_δ| < 1 + e^{-γL}` iff
+    `|tr_u| < e^{γL/2} + e^{-γL/2}`. -/
+theorem criterion_transform (Tu γ L : ℝ) :
+    |Real.exp (-(γ / 2) * L) * Tu| < 1 + Real.exp (-(γ * L)) ↔
+      |Tu| < Real.exp (γ / 2 * L) + Real.exp (-(γ / 2) * L) := by
+  have he := Real.exp_pos (-(γ / 2) * L)
+  have hE := Real.exp_pos (γ / 2 * L)
+  have hEe : Real.exp (γ / 2 * L) * Real.exp (-(γ / 2) * L) = 1 := by
+    rw [← Real.exp_add, show γ / 2 * L + -(γ / 2) * L = 0 by ring, Real.exp_zero]
+  have hee : Real.exp (-(γ * L)) = Real.exp (-(γ / 2) * L) * Real.exp (-(γ / 2) * L) := by
+    rw [← Real.exp_add, show -(γ / 2) * L + -(γ / 2) * L = -(γ * L) by ring]
+  rw [hee, abs_mul, abs_of_pos he]
+  constructor
+  · intro h
+    have h2 := mul_lt_mul_of_pos_left h hE
+    have q1 : Real.exp (γ / 2 * L) * (Real.exp (-(γ / 2) * L) * |Tu|) = |Tu| := by
+      rw [← mul_assoc, hEe, one_mul]
+    have q2 : Real.exp (γ / 2 * L) *
+        (1 + Real.exp (-(γ / 2) * L) * Real.exp (-(γ / 2) * L)) =
+        Real.exp (γ / 2 * L) + Real.exp (-(γ / 2) * L) := by
+      linear_combination Real.exp (-(γ / 2) * L) * hEe
+    linarith
+  · intro h
+    have h2 := mul_lt_mul_of_pos_left h he
+    have q3 : Real.exp (-(γ / 2) * L) * (Real.exp (γ / 2 * L) + Real.exp (-(γ / 2) * L)) =
+        1 + Real.exp (-(γ / 2) * L) * Real.exp (-(γ / 2) * L) := by
+      linear_combination hEe
+    linarith
+
+/-- The damped Floquet criterion in Hill form. -/
+theorem damped_criterion {x x' x'' y y' y'' xu xu' xu'' yu yu' yu'' k : ℝ → ℝ} {γ C : ℝ}
+    (hC : ∀ t, |k t| ≤ C)
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + γ * x' t + k t * x t = 0) (hy : ∀ t, y'' t + γ * y' t + k t * y t = 0)
+    (hx0 : x 0 = 1) (hx0' : x' 0 = 0) (hy0 : y 0 = 0) (hy0' : y' 0 = 1)
+    (hxu1 : ∀ t, HasDerivAt xu (xu' t) t) (hxu2 : ∀ t, HasDerivAt xu' (xu'' t) t)
+    (hyu1 : ∀ t, HasDerivAt yu (yu' t) t) (hyu2 : ∀ t, HasDerivAt yu' (yu'' t) t)
+    (hxu : ∀ t, xu'' t + (k t - γ ^ 2 / 4) * xu t = 0)
+    (hyu : ∀ t, yu'' t + (k t - γ ^ 2 / 4) * yu t = 0)
+    (hxu0 : xu 0 = 1) (hxu0' : xu' 0 = 0) (hyu0 : yu 0 = 0) (hyu0' : yu' 0 = 1) (L : ℝ) :
+    |x L + y' L| < 1 + Real.exp (-(γ * L)) ↔
+      |xu L + yu' L| < Real.exp (γ / 2 * L) + Real.exp (-(γ / 2) * L) := by
+  rw [trace_transform hC hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0' hxu1 hxu2 hyu1 hyu2 hxu hyu
+    hxu0 hxu0' hyu0 hyu0' L]
+  exact criterion_transform _ γ L
+
+/-- Parabolic monodromy: a non-trivial periodic solution of the undamped equation forces
+    trace exactly `2`. -/
+theorem parabolic_trace {x x' x'' y y' y'' ψ ψ' ψ'' k : ℝ → ℝ} {C L : ℝ}
+    (hC : ∀ t, |k t| ≤ C)
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + 0 * x' t + k t * x t = 0) (hy : ∀ t, y'' t + 0 * y' t + k t * y t = 0)
+    (hx0 : x 0 = 1) (hx0' : x' 0 = 0) (hy0 : y 0 = 0) (hy0' : y' 0 = 1)
+    (hψ1 : ∀ t, HasDerivAt ψ (ψ' t) t) (hψ2 : ∀ t, HasDerivAt ψ' (ψ'' t) t)
+    (hψ : ∀ t, ψ'' t + 0 * ψ' t + k t * ψ t = 0)
+    (hpL : ψ L = ψ 0) (hpL' : ψ' L = ψ' 0) (hne : ψ 0 ≠ 0 ∨ ψ' 0 ≠ 0) :
+    x L + y' L = 2 := by
+  have hz1 : ∀ s, HasDerivAt (fun r => ψ r - (ψ 0 * x r + ψ' 0 * y r))
+      (ψ' s - (ψ 0 * x' s + ψ' 0 * y' s)) s := fun s =>
+    (hψ1 s).sub (((hx1 s).const_mul (ψ 0)).add ((hy1 s).const_mul (ψ' 0)))
+  have hz2 : ∀ s, HasDerivAt (fun r => ψ' r - (ψ 0 * x' r + ψ' 0 * y' r))
+      (ψ'' s - (ψ 0 * x'' s + ψ' 0 * y'' s)) s := fun s =>
+    (hψ2 s).sub (((hx2 s).const_mul (ψ 0)).add ((hy2 s).const_mul (ψ' 0)))
+  have hzeq : ∀ s, (ψ'' s - (ψ 0 * x'' s + ψ' 0 * y'' s)) +
+      0 * (ψ' s - (ψ 0 * x' s + ψ' 0 * y' s)) +
+      k s * (ψ s - (ψ 0 * x s + ψ' 0 * y s)) = 0 := fun s => by
+    linear_combination hψ s - ψ 0 * hx s - ψ' 0 * hy s
+  have hz0 : ψ 0 - (ψ 0 * x 0 + ψ' 0 * y 0) = 0 := by
+    rw [hx0, hy0]
+    ring
+  have hz0' : ψ' 0 - (ψ 0 * x' 0 + ψ' 0 * y' 0) = 0 := by
+    rw [hx0', hy0']
+    ring
+  have hzs : ∀ r, ψ r - (ψ 0 * x r + ψ' 0 * y r) = 0 := fun r =>
+    FHTN83DampingSource.zero_solution hC hz1 hz2 hzeq hz0 hz0' r
+  have hzero : (fun r => ψ r - (ψ 0 * x r + ψ' 0 * y r)) = fun _ => (0 : ℝ) := funext hzs
+  have hd := hz1 L
+  rw [hzero] at hd
+  have hdL : ψ' L - (ψ 0 * x' L + ψ' 0 * y' L) = 0 :=
+    hd.unique (hasDerivAt_const (x := L) (c := (0 : ℝ)))
+  have hL := hzs L
+  have e1 : (x L - 1) * ψ 0 + y L * ψ' 0 = 0 := by linear_combination -hL + hpL
+  have e2 : x' L * ψ 0 + (y' L - 1) * ψ' 0 = 0 := by linear_combination -hdL + hpL'
+  have hdet := FHTN83DampingSource.monodromy_det hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0' L
+  rw [zero_mul, neg_zero, Real.exp_zero] at hdet
+  have hpD : ψ 0 * ((x L - 1) * (y' L - 1) - y L * x' L) = 0 := by
+    linear_combination (y' L - 1) * e1 - y L * e2
+  have hqD : ψ' 0 * ((x L - 1) * (y' L - 1) - y L * x' L) = 0 := by
+    linear_combination (x L - 1) * e2 - x' L * e1
+  have hD : (x L - 1) * (y' L - 1) - y L * x' L = 0 := by
+    rcases hne with hp | hq
+    · exact (mul_eq_zero.mp hpD).resolve_left hp
+    · exact (mul_eq_zero.mp hqD).resolve_left hq
+  linear_combination (-1 : ℝ) * hD + hdet
+
+/-- The trace of every `Λ > 0` cycle, thin barrier included: without damping it is exactly
+    `2` (parabolic, boundary of the stability criterion). -/
+theorem lambda_cycle_parabolic {a₁ a₂ a₃ B K A R : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) :
+    ∃ a : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, a (t + L) = a t) ∧ (∀ t, a t ∈ Set.Icc a₁ a₂) ∧
+      ∀ x x' x'' y y' y'' : ℝ → ℝ,
+        (∀ t, HasDerivAt x (x' t) t) → (∀ t, HasDerivAt x' (x'' t) t) →
+        (∀ t, HasDerivAt y (y' t) t) → (∀ t, HasDerivAt y' (y'' t) t) →
+        (∀ t, x'' t + 0 * x' t + FHTN82CycleStability.stiffness K B (a t) * x t = 0) →
+        (∀ t, y'' t + 0 * y' t + FHTN82CycleStability.stiffness K B (a t) * y t = 0) →
+        x 0 = 1 → x' 0 = 0 → y 0 = 0 → y' 0 = 1 → x L + y' L = 2 := by
+  obtain ⟨_, _, _, a, v, L, hL, hda, hdv, _, hper, hran, t₁, t₂, ht₁, ht₂⟩ :=
+    FHTN69SelfConsistent.lambda_pos_cycle h0 h12 h23 hB hK hA hR
+  have hC : ∀ t, |FHTN82CycleStability.stiffness K B (a t)| ≤ |K| + 6 * B * a₂ ^ 2 := by
+    intro t
+    have hx0 : 0 ≤ a t := by linarith [(hran t).1]
+    have hsq : a t ^ 2 ≤ a₂ ^ 2 := pow_le_pow_left₀ hx0 (hran t).2 2
+    have h6 : 0 ≤ 6 * B * a t ^ 2 := mul_nonneg (by linarith) (sq_nonneg _)
+    have h7 : 6 * B * a t ^ 2 ≤ 6 * B * a₂ ^ 2 := mul_le_mul_of_nonneg_left hsq (by linarith)
+    have k1 := neg_abs_le K
+    have k2 := le_abs_self K
+    unfold FHTN82CycleStability.stiffness
+    rw [abs_le]
+    constructor
+    · linarith
+    · linarith
+  have hg : ∀ t, HasDerivAt (fun s => A / 2 - K * a s + 2 * B * a s ^ 3)
+      (-(FHTN82CycleStability.stiffness K B (a t)) * v t) t :=
+    FHTN82CycleStability.goldstone hda
+  have hψ : ∀ t, -(FHTN82CycleStability.stiffness K B (a t)) * v t +
+      0 * (A / 2 - K * a t + 2 * B * a t ^ 3) +
+      FHTN82CycleStability.stiffness K B (a t) * v t = 0 := fun t => by ring
+  have hpL : v L = v 0 := by
+    have h := FHTN82CycleStability.shift_periodic hda hper 0
+    rwa [zero_add] at h
+  have hpL' : A / 2 - K * a L + 2 * B * a L ^ 3 = A / 2 - K * a 0 + 2 * B * a 0 ^ 3 := by
+    have h := hper 0
+    rw [zero_add] at h
+    rw [h]
+  have hne : v 0 ≠ 0 ∨ A / 2 - K * a 0 + 2 * B * a 0 ^ 3 ≠ 0 := by
+    by_contra hcon
+    have hv0 : v 0 = 0 := by
+      by_contra h
+      exact hcon (Or.inl h)
+    have hw0 : A / 2 - K * a 0 + 2 * B * a 0 ^ 3 = 0 := by
+      by_contra h
+      exact hcon (Or.inr h)
+    have hz : ∀ t, v t = 0 := fun t =>
+      FHTN83DampingSource.zero_solution hC hdv hg hψ hv0 hw0 t
+    obtain ⟨t₀, ht₀⟩ := FHTN82CycleStability.shift_nonzero h12 hda ht₁ ht₂
+    exact ht₀ (hz t₀)
+  refine ⟨a, L, hL, hper, hran, fun x x' x'' y y' y'' hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0' =>
+    parabolic_trace hC hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0' hdv hg hψ hpL hpL' hne⟩
+
+/-- Pauli bound: the pair occupation of a fermionic mode never exceeds `1`. -/
+theorem occupation_bounded {u₁ u₂ v₁ v₂ M : ℝ → ℝ} {k : ℝ}
+    (hu₁ : ∀ t, HasDerivAt u₁ (k * u₂ t + M t * v₂ t) t)
+    (hu₂ : ∀ t, HasDerivAt u₂ (-(k * u₁ t + M t * v₁ t)) t)
+    (hv₁ : ∀ t, HasDerivAt v₁ (M t * u₂ t - k * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (k * v₁ t - M t * u₁ t) t)
+    (hn : u₁ 0 * u₁ 0 + u₂ 0 * u₂ 0 + (v₁ 0 * v₁ 0 + v₂ 0 * v₂ 0) = 1) (t : ℝ) :
+    v₁ t * v₁ t + v₂ t * v₂ t ≤ 1 := by
+  have h := FHTN83DampingSource.unitarity hu₁ hu₂ hv₁ hv₂ t
+  have a1 := mul_self_nonneg (u₁ t)
+  have a2 := mul_self_nonneg (u₂ t)
+  linarith
+
+/-- Source of damping, exact dichotomy: with pair weights `|c_n|²` (off-diagonal monodromy
+    entries) the absorptive part is positive iff some mode has `c_n ≠ 0`. -/
+theorem absorptive_dichotomy {ι : Type*} (s : Finset ι) (c : ι → ℂ) (E : ι → ℝ) (ω ε : ℝ)
+    (hε : 0 < ε) :
+    0 < (∑ n ∈ s, ((Complex.normSq (c n) : ℝ) : ℂ) /
+        (((E n - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I)).im ↔ ∃ n ∈ s, c n ≠ 0 := by
+  constructor
+  · intro h
+    by_contra hne
+    have hz : ∀ n ∈ s, c n = 0 := fun n hn => by
+      by_contra h'
+      exact hne ⟨n, hn, h'⟩
+    have hsum : (∑ n ∈ s, ((Complex.normSq (c n) : ℝ) : ℂ) /
+        (((E n - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I)) = 0 :=
+      Finset.sum_eq_zero fun n hn => by
+        rw [hz n hn, Complex.normSq_zero, Complex.ofReal_zero, zero_div]
+    rw [hsum, Complex.zero_im] at h
+    exact lt_irrefl 0 h
+  · rintro ⟨n₀, hn₀, hc⟩
+    exact FHTN79Stability.absorptive_pos s (fun n => Complex.normSq (c n)) E
+      (fun n => Complex.normSq_nonneg _) ω ε hε hn₀ (Complex.normSq_pos.2 hc)
+
+end FHTN85CycleTrace
+#print axioms FHTN85CycleTrace.damping_transform
+#print axioms FHTN85CycleTrace.trace_transform
+#print axioms FHTN85CycleTrace.criterion_transform
+#print axioms FHTN85CycleTrace.damped_criterion
+#print axioms FHTN85CycleTrace.parabolic_trace
+#print axioms FHTN85CycleTrace.lambda_cycle_parabolic
+#print axioms FHTN85CycleTrace.occupation_bounded
+#print axioms FHTN85CycleTrace.absorptive_dichotomy
+
 end
 
 end
