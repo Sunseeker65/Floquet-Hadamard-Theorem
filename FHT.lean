@@ -78316,7 +78316,8 @@ theorem damping_transform {u u' u'' k : ℝ → ℝ} {γ : ℝ}
       (Real.exp (-(γ / 2) * s) * (-(γ / 2) * 1)) s := fun s =>
     ((hasDerivAt_id' (x := s)).const_mul (-(γ / 2))).exp
   refine ⟨fun t => ((he t).mul (h1 t)).congr_deriv (by ring),
-    fun t => ((he t).mul ((h2 t).sub ((h1 t).const_mul (γ / 2)))).congr_deriv (by ring),
+    fun t => ((he t).mul ((h2 t).sub ((h1 t).const_mul (γ / 2)))).congr_deriv
+      (by beta_reduce; ring),
     fun t => ?_⟩
   linear_combination Real.exp (-(γ / 2) * t) * heq t
 
@@ -78343,14 +78344,14 @@ theorem trace_transform {x x' x'' y y' y'' xu xu' xu'' yu yu' yu'' k : ℝ → �
       (x' s - Real.exp (-(γ / 2) * s) *
         ((xu' s + γ / 2 * yu' s) - γ / 2 * (xu s + γ / 2 * yu s))) s := fun s =>
     ((hx1 s).sub ((he s).mul ((hxu1 s).add ((hyu1 s).const_mul (γ / 2))))).congr_deriv
-      (by ring)
+      (by beta_reduce; ring)
   have hz2 : ∀ s, HasDerivAt (fun r => x' r - Real.exp (-(γ / 2) * r) *
         ((xu' r + γ / 2 * yu' r) - γ / 2 * (xu r + γ / 2 * yu r)))
       (x'' s - Real.exp (-(γ / 2) * s) * ((xu'' s + γ / 2 * yu'' s) -
         γ * (xu' s + γ / 2 * yu' s) + γ ^ 2 / 4 * (xu s + γ / 2 * yu s))) s := fun s =>
     ((hx2 s).sub ((he s).mul (((hxu2 s).add ((hyu2 s).const_mul (γ / 2))).sub
       (((hxu1 s).add ((hyu1 s).const_mul (γ / 2))).const_mul (γ / 2))))).congr_deriv
-      (by ring)
+      (by beta_reduce; ring)
   have hzeq : ∀ s, (x'' s - Real.exp (-(γ / 2) * s) * ((xu'' s + γ / 2 * yu'' s) -
         γ * (xu' s + γ / 2 * yu' s) + γ ^ 2 / 4 * (xu s + γ / 2 * yu s))) +
       γ * (x' s - Real.exp (-(γ / 2) * s) *
@@ -78374,7 +78375,7 @@ theorem trace_transform {x x' x'' y y' y'' xu xu' xu'' yu yu' yu'' k : ℝ → �
   have hw2 : ∀ s, HasDerivAt (fun r => y' r - Real.exp (-(γ / 2) * r) * (yu' r - γ / 2 * yu r))
       (y'' s - Real.exp (-(γ / 2) * s) * (yu'' s - γ * yu' s + γ ^ 2 / 4 * yu s)) s :=
     fun s => ((hy2 s).sub ((he s).mul ((hyu2 s).sub ((hyu1 s).const_mul (γ / 2))))).congr_deriv
-      (by ring)
+      (by beta_reduce; ring)
   have hweq : ∀ s, (y'' s - Real.exp (-(γ / 2) * s) * (yu'' s - γ * yu' s + γ ^ 2 / 4 * yu s)) +
       γ * (y' s - Real.exp (-(γ / 2) * s) * (yu' s - γ / 2 * yu s)) +
       k s * (y s - Real.exp (-(γ / 2) * s) * yu s) = 0 := fun s => by
@@ -79345,6 +79346,868 @@ end FHTN87ZeroModePairs
 #print axioms FHTN87ZeroModePairs.cycle_small_mass
 #print axioms FHTN87ZeroModePairs.absorptive_weight
 #print axioms FHTN87ZeroModePairs.cycle_damping_positive
+
+
+/-! ## N88: Explicit second solution and the shear integral
+
+For any periodic orbit of `a'' = P'(a)/2`, `a'² = P(a)` (one-dimensional conservative motion,
+arbitrary `P`), the variational equation `χ'' = P''(a)/2 · χ` has, next to the Goldstone mode
+`ψ = a'`, the explicit second solution `χ = a_R(a) + a' ∫₀ᵗ g(a)` as soon as a linear `a_R` and a
+function `g` satisfy the single identity `2(ρ + g)P = 1 + a_R P'`. Its Wronskian is `1/2` and
+after one period it is sheared by `∫₀ᴸ g(a)`. An exact-derivative certificate
+`E g + H P = m' P + m P'/2` with `E > 0`, `H > 0` makes the shear strictly negative. -/
+namespace FHTN88ShearIntegral
+
+open Set
+
+/-- Second solution of the variational equation, its derivative and its Wronskian. -/
+theorem second_solution {a v G P P1 P2 g g' : ℝ → ℝ} {ρ d : ℝ}
+    (ha : ∀ t, HasDerivAt a (v t) t) (hv : ∀ t, HasDerivAt v (P1 (a t) / 2) t)
+    (hP1 : ∀ t, HasDerivAt P1 (P2 (a t)) (a t)) (hg : ∀ t, HasDerivAt g (g' (a t)) (a t))
+    (hG : ∀ t, HasDerivAt G (g (a t)) t) (hvv : ∀ t, v t * v t = P (a t))
+    (hI0 : ∀ t, 2 * (ρ + g (a t)) * P (a t) = 1 + (d + ρ * a t) * P1 (a t))
+    (hI1 : ∀ t, 2 * g' (a t) * P (a t) + 2 * g (a t) * P1 (a t) + ρ * P1 (a t) -
+      (d + ρ * a t) * P2 (a t) = 0) (t : ℝ) :
+    HasDerivAt (fun s => d + ρ * a s + v s * G s)
+      ((ρ + g (a t)) * v t + P1 (a t) / 2 * G t) t ∧
+    HasDerivAt (fun s => (ρ + g (a s)) * v s + P1 (a s) / 2 * G s)
+      (P2 (a t) / 2 * (d + ρ * a t + v t * G t)) t ∧
+    v t * ((ρ + g (a t)) * v t + P1 (a t) / 2 * G t) -
+      P1 (a t) / 2 * (d + ρ * a t + v t * G t) = 1 / 2 := by
+  refine ⟨?_, ?_, ?_⟩
+  · have h1 : HasDerivAt (fun s => d + ρ * a s) (ρ * v t) t := ((ha t).const_mul ρ).const_add d
+    have h2 : HasDerivAt (fun s => v s * G s) (P1 (a t) / 2 * G t + v t * g (a t)) t :=
+      (hv t).mul (hG t)
+    exact (h1.add h2).congr_deriv (by ring)
+  · have hga : HasDerivAt (fun s => ρ + g (a s)) (g' (a t) * v t) t :=
+      ((hg t).comp t (ha t)).const_add ρ
+    have hPa : HasDerivAt (fun s => P1 (a s) / 2) (P2 (a t) * v t / 2) t :=
+      ((hP1 t).comp t (ha t)).div_const 2
+    have h1 : HasDerivAt (fun s => (ρ + g (a s)) * v s)
+        (g' (a t) * v t * v t + (ρ + g (a t)) * (P1 (a t) / 2)) t := hga.mul (hv t)
+    have h2 : HasDerivAt (fun s => P1 (a s) / 2 * G s)
+        (P2 (a t) * v t / 2 * G t + P1 (a t) / 2 * g (a t)) t := hPa.mul (hG t)
+    exact (h1.add h2).congr_deriv
+      (by linear_combination g' (a t) * hvv t + (1 / 2 : ℝ) * hI1 t)
+  · linear_combination (ρ + g (a t)) * hvv t + (1 / 2 : ℝ) * hI0 t
+
+/-- The primitive of a periodic continuous function grows by its period integral. -/
+theorem primitive_shift {f : ℝ → ℝ} {L : ℝ} (hf : Continuous f) (hp : ∀ t, f (t + L) = f t)
+    (t : ℝ) :
+    ∫ s in (0 : ℝ)..(t + L), f s = (∫ s in (0 : ℝ)..t, f s) + ∫ s in (0 : ℝ)..L, f s := by
+  have hP : Function.Periodic f L := hp
+  have h := hP.intervalIntegral_add_eq_add 0 t (fun t₁ t₂ => hf.intervalIntegrable t₁ t₂)
+  rw [zero_add] at h
+  exact h
+
+/-- The derivative of a periodic function is periodic. -/
+theorem deriv_periodic {a v : ℝ → ℝ} {L : ℝ} (ha : ∀ t, HasDerivAt a (v t) t)
+    (hper : ∀ t, a (t + L) = a t) (t : ℝ) : v (t + L) = v t := by
+  have h1 : HasDerivAt (fun s => a (s + L)) (v (t + L)) t := (ha (t + L)).comp_add_const t L
+  have h2 : (fun s => a (s + L)) = a := funext hper
+  rw [h2] at h1
+  exact h1.unique (ha t)
+
+/-- A non-constant orbit has a point of nonzero velocity. -/
+theorem velocity_ne {a v : ℝ → ℝ} (ha : ∀ t, HasDerivAt a (v t) t) {t₁ t₂ : ℝ}
+    (h : a t₁ ≠ a t₂) : ∃ t, v t ≠ 0 := by
+  by_contra hc
+  have hz : ∀ t, v t = 0 := fun t => by
+    by_contra h'
+    exact hc ⟨t, h'⟩
+  have hd : ∀ t, HasDerivAt a 0 t := fun t => (ha t).congr_deriv (hz t)
+  exact h ((FHTN80Decay.const_of_zero_deriv hd t₁).trans
+    (FHTN80Decay.const_of_zero_deriv hd t₂).symm)
+
+/-- An exact derivative of a periodic function integrates to zero over a period. -/
+theorem period_exact {F F' : ℝ → ℝ} {L : ℝ} (hd : ∀ t, HasDerivAt F (F' t) t)
+    (hc : Continuous F') (hp : F L = F 0) : ∫ t in (0 : ℝ)..L, F' t = 0 := by
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => hd t)
+    (hc.intervalIntegrable 0 L), hp, sub_self]
+
+/-- A positive weight times a non-trivial periodic square has positive period integral. -/
+theorem weighted_pos {h v : ℝ → ℝ} {L : ℝ} (hL : 0 < L) (hh : Continuous h)
+    (hv : Continuous v) (hpos : ∀ t, 0 < h t)
+    (hper : ∀ t, h (t + L) * v (t + L) ^ 2 = h t * v t ^ 2) (hne : ∃ t, v t ≠ 0) :
+    0 < ∫ t in (0 : ℝ)..L, h t * v t ^ 2 := by
+  obtain ⟨s, hs⟩ := hne
+  have hP : Function.Periodic (fun t => h t * v t ^ 2) L := hper
+  have e := hP.intervalIntegral_add_eq s 0
+  rw [zero_add] at e
+  rw [← e]
+  refine intervalIntegral.integral_pos (by linarith) (hh.mul (hv.pow 2)).continuousOn
+    (fun x _ => mul_nonneg (hpos x).le (sq_nonneg _)) ⟨s, ⟨le_rfl, by linarith⟩, ?_⟩
+  exact mul_pos (hpos s) (lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 hs)))
+
+/-- Sign of the shear: an exact certificate `E g + H v² = F'` with `E > 0`, `H > 0` forces
+    `∫₀ᴸ g(a) < 0`. -/
+theorem shear_negative {a v g H F : ℝ → ℝ} {L E : ℝ} (hL : 0 < L) (hE : 0 < E)
+    (hF : ∀ t, HasDerivAt F (E * g (a t) + H (a t) * v t ^ 2) t) (hFL : F L = F 0)
+    (hgc : Continuous fun t => g (a t)) (hHc : Continuous fun t => H (a t))
+    (hvc : Continuous v) (hH : ∀ t, 0 < H (a t)) (hper : ∀ t, a (t + L) = a t)
+    (hvper : ∀ t, v (t + L) = v t) (hne : ∃ t, v t ≠ 0) :
+    ∫ t in (0 : ℝ)..L, g (a t) < 0 := by
+  have h0 := period_exact hF ((continuous_const.mul hgc).add (hHc.mul (hvc.pow 2))) hFL
+  rw [intervalIntegral.integral_add ((continuous_const.mul hgc).intervalIntegrable 0 L)
+    ((hHc.mul (hvc.pow 2)).intervalIntegrable 0 L), intervalIntegral.integral_const_mul] at h0
+  have hpos : 0 < ∫ t in (0 : ℝ)..L, H (a t) * v t ^ 2 :=
+    weighted_pos (h := fun t => H (a t)) hL hHc hvc hH
+    (fun t => by
+      show H (a (t + L)) * v (t + L) ^ 2 = H (a t) * v t ^ 2
+      rw [hper, hvper]) hne
+  by_contra hc
+  have h1 : 0 ≤ ∫ t in (0 : ℝ)..L, g (a t) := not_lt.mp hc
+  have h2 := mul_nonneg hE.le h1
+  linarith
+
+end FHTN88ShearIntegral
+
+#print axioms FHTN88ShearIntegral.second_solution
+#print axioms FHTN88ShearIntegral.primitive_shift
+#print axioms FHTN88ShearIntegral.deriv_periodic
+#print axioms FHTN88ShearIntegral.velocity_ne
+#print axioms FHTN88ShearIntegral.period_exact
+#print axioms FHTN88ShearIntegral.weighted_pos
+#print axioms FHTN88ShearIntegral.shear_negative
+
+/-! ## N89: Negative shear and Floquet stability of the Λ > 0 cycle
+
+For the explicit cycle of `lambda_pos_cycle` (`0 < a₁ < a₂ < a₃`, `B > 0`) the quartic
+`P = R + A a - K a² + B a⁴` supplies the explicit shear density `g` (N88), and Chicone's
+convexity `(Ũ/Ũ'²)'' > 0` with `Ũ = P(x₀) - P`, `x₀` the interior critical point, supplies
+the exact certificate. Hence the shear `β = 2 ∫₀ᴸ g(a)` (formally `-2 dL/dR`) is strictly
+negative and every sufficiently small damping makes the cycle Floquet stable. -/
+namespace FHTN89LambdaShear
+
+open Set
+
+/-- The quartic potential. -/
+def quart (R A K B x : ℝ) : ℝ := R + A * x - K * x ^ 2 + B * x ^ 4
+
+/-- Its derivative. -/
+def quart1 (A K B x : ℝ) : ℝ := A - 2 * K * x + 4 * B * x ^ 3
+
+/-- Its second derivative. -/
+def quart2 (K B x : ℝ) : ℝ := -2 * K + 12 * B * x ^ 2
+
+/-- Numerator of the shear density. -/
+def shearN (a₁ a₂ a₃ B ρ d x : ℝ) : ℝ :=
+  4 * B * ρ * x ^ 2 + (4 * B * a₂ * ρ + 4 * B * (d + ρ * a₁)) * x +
+    (-2 * B * ρ * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ - a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2) +
+      4 * B * (d + ρ * a₁) * (a₁ + a₂))
+
+/-- Denominator of the shear density. -/
+def shearD (a₁ a₂ a₃ B x : ℝ) : ℝ := 2 * B * ((x - a₃) * (x + (a₁ + a₂ + a₃)))
+
+/-- Shear density. -/
+def shearG (a₁ a₂ a₃ B ρ d x : ℝ) : ℝ := shearN a₁ a₂ a₃ B ρ d x / shearD a₁ a₂ a₃ B x - ρ
+
+/-- Derivative of the shear density. -/
+def shearG' (a₁ a₂ a₃ B ρ d x : ℝ) : ℝ :=
+  ((8 * B * ρ * x + (4 * B * a₂ * ρ + 4 * B * (d + ρ * a₁))) * shearD a₁ a₂ a₃ B x -
+    shearN a₁ a₂ a₃ B ρ d x * (2 * B * ((x + (a₁ + a₂ + a₃)) + (x - a₃)))) /
+      shearD a₁ a₂ a₃ B x ^ 2
+
+/-- Quadratic cofactor of `P'` at the critical point `x₀`. -/
+def chW (B K x₀ x : ℝ) : ℝ := 4 * B * (x ^ 2 + x * x₀ + x₀ ^ 2) - 2 * K
+
+/-- Quadratic cofactor of `P - P(x₀)`. -/
+def chQ (B K x₀ x : ℝ) : ℝ := B * (x ^ 2 + 2 * x * x₀ + 3 * x₀ ^ 2) - K
+
+/-- `Ũ/Ũ'` in regular form. -/
+def chT (B K x₀ x : ℝ) : ℝ := (x - x₀) * chQ B K x₀ x / chW B K x₀ x
+
+/-- Derivative of `chT`. -/
+def chT' (B K x₀ x : ℝ) : ℝ :=
+  ((1 * chQ B K x₀ x + (x - x₀) * (B * (2 * x + 2 * x₀))) * chW B K x₀ x -
+    (x - x₀) * chQ B K x₀ x * (4 * B * (2 * x + x₀))) / chW B K x₀ x ^ 2
+
+/-- `(Ũ/Ũ'²)'` in regular form. -/
+def chK (B K x₀ x : ℝ) : ℝ :=
+  -(B * (2 * x + 2 * x₀) * chW B K x₀ x - 2 * chQ B K x₀ x * (4 * B * (2 * x + x₀))) /
+    chW B K x₀ x ^ 3
+
+/-- Chicone numerator. -/
+def chN (B K x₀ x : ℝ) : ℝ :=
+  4 * B ^ 2 * x ^ 4 + 16 * B ^ 2 * x ^ 3 * x₀ + 40 * B ^ 2 * x ^ 2 * x₀ ^ 2 +
+    24 * B ^ 2 * x * x₀ ^ 3 - 8 * B * K * x ^ 2 - 4 * B * K * x * x₀ - K ^ 2 +
+    4 * B * K * x₀ ^ 2
+
+/-- Chicone's function `(Ũ/Ũ'²)''`. -/
+def chH (B K x₀ x : ℝ) : ℝ := -24 * B * chN B K x₀ x / chW B K x₀ x ^ 4
+
+theorem quart_deriv (R A K B x : ℝ) : HasDerivAt (quart R A K B) (quart1 A K B x) x := by
+  have h := ((((hasDerivAt_id' x).const_mul A).const_add R).sub
+    ((hasDerivAt_pow 2 x).const_mul K)).add ((hasDerivAt_pow 4 x).const_mul B)
+  exact h.congr_deriv (by simp only [quart1]; ring)
+
+theorem quart1_deriv (A K B x : ℝ) : HasDerivAt (quart1 A K B) (quart2 K B x) x := by
+  have h := (((hasDerivAt_id' x).const_mul (2 * K)).const_sub A).add
+    ((hasDerivAt_pow 3 x).const_mul (4 * B))
+  exact h.congr_deriv (by simp only [quart2]; ring)
+
+theorem quart_factor {a₁ a₂ a₃ B K A R : ℝ}
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) (x : ℝ) :
+    quart R A K B x = B * (x - a₁) * (x - a₂) * (x - a₃) * (x + (a₁ + a₂ + a₃)) := by
+  subst hK hA hR
+  simp only [quart]
+  ring
+
+theorem root_one {a₁ a₂ a₃ B K A : ℝ}
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃))) :
+    quart1 A K B a₁ = B * ((a₂ - a₁) * (a₃ - a₁)) * (2 * a₁ + a₂ + a₃) := by
+  subst hK hA
+  simp only [quart1]
+  ring
+
+theorem root_two {a₁ a₂ a₃ B K A : ℝ}
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃))) :
+    quart1 A K B a₂ = -(B * ((a₂ - a₁) * (a₃ - a₂)) * (a₁ + 2 * a₂ + a₃)) := by
+  subst hK hA
+  simp only [quart1]
+  ring
+
+/-- The polynomial identity behind the shear density. -/
+theorem shear_poly {a₁ a₂ a₃ B K A ρ d : ℝ}
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃))) (h12 : a₁ ≠ a₂)
+    (hd1 : 1 + (d + ρ * a₁) * quart1 A K B a₁ = 0)
+    (hd2 : 1 + (d + ρ * a₂) * quart1 A K B a₂ = 0) (x : ℝ) :
+    (x - a₁) * (x - a₂) * shearN a₁ a₂ a₃ B ρ d x = 1 + (d + ρ * x) * quart1 A K B x := by
+  have key : (a₁ - a₂) * ((x - a₁) * (x - a₂) * shearN a₁ a₂ a₃ B ρ d x -
+      (1 + (d + ρ * x) * quart1 A K B x)) = 0 := by
+    simp only [shearN, quart1] at hd1 hd2 ⊢
+    subst hK hA
+    linear_combination (-(x - a₂)) * hd1 + (x - a₁) * hd2
+  have h' := (mul_eq_zero.mp key).resolve_left (sub_ne_zero.mpr h12)
+  linarith
+
+/-- Identity `I₀`: `2(ρ + g) P = 1 + a_R P'`. -/
+theorem shear_I0 {a₁ a₂ a₃ B K A R ρ d x : ℝ}
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) (h12 : a₁ ≠ a₂)
+    (hd1 : 1 + (d + ρ * a₁) * quart1 A K B a₁ = 0)
+    (hd2 : 1 + (d + ρ * a₂) * quart1 A K B a₂ = 0) (hD : shearD a₁ a₂ a₃ B x ≠ 0) :
+    2 * (ρ + shearG a₁ a₂ a₃ B ρ d x) * quart R A K B x = 1 + (d + ρ * x) * quart1 A K B x := by
+  have hP : quart R A K B x = (x - a₁) * (x - a₂) * shearD a₁ a₂ a₃ B x / 2 := by
+    rw [quart_factor hK hA hR]
+    simp only [shearD]
+    ring
+  have hc : shearN a₁ a₂ a₃ B ρ d x / shearD a₁ a₂ a₃ B x * shearD a₁ a₂ a₃ B x =
+      shearN a₁ a₂ a₃ B ρ d x := div_mul_cancel₀ _ hD
+  rw [hP]
+  simp only [shearG]
+  linear_combination ((x - a₁) * (x - a₂)) * hc + shear_poly hK hA h12 hd1 hd2 x
+
+theorem shear_deriv {a₁ a₂ a₃ B ρ d x : ℝ} (hD : shearD a₁ a₂ a₃ B x ≠ 0) :
+    HasDerivAt (shearG a₁ a₂ a₃ B ρ d) (shearG' a₁ a₂ a₃ B ρ d x) x := by
+  have hN : HasDerivAt (shearN a₁ a₂ a₃ B ρ d)
+      (8 * B * ρ * x + (4 * B * a₂ * ρ + 4 * B * (d + ρ * a₁))) x := by
+    have h := (((hasDerivAt_pow 2 x).const_mul (4 * B * ρ)).add
+      ((hasDerivAt_id' x).const_mul (4 * B * a₂ * ρ + 4 * B * (d + ρ * a₁)))).add_const
+      (-2 * B * ρ * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ - a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2) +
+        4 * B * (d + ρ * a₁) * (a₁ + a₂))
+    exact h.congr_deriv (by ring)
+  have hDd : HasDerivAt (shearD a₁ a₂ a₃ B) (2 * B * ((x + (a₁ + a₂ + a₃)) + (x - a₃))) x := by
+    have h1 : HasDerivAt (fun y => (y - a₃) * (y + (a₁ + a₂ + a₃)))
+        (1 * (x + (a₁ + a₂ + a₃)) + (x - a₃) * 1) x :=
+      ((hasDerivAt_id' x).sub_const a₃).mul ((hasDerivAt_id' x).add_const (a₁ + a₂ + a₃))
+    exact (h1.const_mul (2 * B)).congr_deriv (by ring)
+  exact (hN.fun_div hDd hD).sub_const ρ
+
+/-- Identity `I₁` (derivative of `I₀`). -/
+theorem shear_I1 {a₁ a₂ a₃ B K A R ρ d x : ℝ}
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) (h12 : a₁ ≠ a₂)
+    (hd1 : 1 + (d + ρ * a₁) * quart1 A K B a₁ = 0)
+    (hd2 : 1 + (d + ρ * a₂) * quart1 A K B a₂ = 0) (hD : shearD a₁ a₂ a₃ B x ≠ 0) :
+    2 * shearG' a₁ a₂ a₃ B ρ d x * quart R A K B x +
+      2 * shearG a₁ a₂ a₃ B ρ d x * quart1 A K B x + ρ * quart1 A K B x -
+      (d + ρ * x) * quart2 K B x = 0 := by
+  have hDc : Continuous (shearD a₁ a₂ a₃ B) := by
+    have h : Continuous (fun y : ℝ => 2 * B * ((y - a₃) * (y + (a₁ + a₂ + a₃)))) := by
+      fun_prop
+    exact h
+  have hU : {y | shearD a₁ a₂ a₃ B y ≠ 0} ∈ nhds x :=
+    (isOpen_ne_fun hDc continuous_const).mem_nhds hD
+  have hev : (fun y => 2 * (ρ + shearG a₁ a₂ a₃ B ρ d y) * quart R A K B y) =ᶠ[nhds x]
+      (fun y => 1 + (d + ρ * y) * quart1 A K B y) :=
+    Filter.eventually_of_mem hU fun y hy => shear_I0 hK hA hR h12 hd1 hd2 hy
+  have h1 : HasDerivAt (fun y => 2 * (ρ + shearG a₁ a₂ a₃ B ρ d y))
+      (2 * shearG' a₁ a₂ a₃ B ρ d x) x := ((shear_deriv hD).const_add ρ).const_mul 2
+  have hF1 : HasDerivAt (fun y => 2 * (ρ + shearG a₁ a₂ a₃ B ρ d y) * quart R A K B y)
+      (2 * shearG' a₁ a₂ a₃ B ρ d x * quart R A K B x +
+        2 * (ρ + shearG a₁ a₂ a₃ B ρ d x) * quart1 A K B x) x :=
+    h1.mul (quart_deriv R A K B x)
+  have h2 : HasDerivAt (fun y => d + ρ * y) ρ x :=
+    (((hasDerivAt_id' x).const_mul ρ).const_add d).congr_deriv (mul_one ρ)
+  have h3 : HasDerivAt (fun y => (d + ρ * y) * quart1 A K B y)
+      (ρ * quart1 A K B x + (d + ρ * x) * quart2 K B x) x := h2.mul (quart1_deriv A K B x)
+  have hF2 : HasDerivAt (fun y => 1 + (d + ρ * y) * quart1 A K B y)
+      (ρ * quart1 A K B x + (d + ρ * x) * quart2 K B x) x := h3.const_add 1
+  have hu := hF1.unique (hF2.congr_of_eventuallyEq hev)
+  linear_combination hu
+
+theorem chW_deriv (B K x₀ x : ℝ) : HasDerivAt (chW B K x₀) (4 * B * (2 * x + x₀)) x := by
+  have h := ((((hasDerivAt_pow 2 x).add ((hasDerivAt_id' x).mul_const x₀)).add_const
+    (x₀ ^ 2)).const_mul (4 * B)).sub_const (2 * K)
+  exact h.congr_deriv (by ring)
+
+theorem chQ_deriv (B K x₀ x : ℝ) : HasDerivAt (chQ B K x₀) (B * (2 * x + 2 * x₀)) x := by
+  have h := ((((hasDerivAt_pow 2 x).add (((hasDerivAt_id' x).const_mul 2).mul_const x₀)).add_const
+    (3 * x₀ ^ 2)).const_mul B).sub_const K
+  exact h.congr_deriv (by ring)
+
+theorem chT_deriv {B K x₀ x : ℝ} (hW : chW B K x₀ x ≠ 0) :
+    HasDerivAt (chT B K x₀) (chT' B K x₀ x) x := by
+  have hn : HasDerivAt (fun y => (y - x₀) * chQ B K x₀ y)
+      (1 * chQ B K x₀ x + (x - x₀) * (B * (2 * x + 2 * x₀))) x :=
+    ((hasDerivAt_id' x).sub_const x₀).mul (chQ_deriv B K x₀ x)
+  exact hn.fun_div (chW_deriv B K x₀ x) hW
+
+theorem chK_deriv {B K x₀ x : ℝ} (hW : chW B K x₀ x ≠ 0) :
+    HasDerivAt (chK B K x₀) (chH B K x₀ x) x := by
+  have hl1 : HasDerivAt (fun y => B * (2 * y + 2 * x₀)) (B * 2) x :=
+    ((((hasDerivAt_id' x).const_mul 2).add_const (2 * x₀)).const_mul B).congr_deriv (by ring)
+  have hl2 : HasDerivAt (fun y => 4 * B * (2 * y + x₀)) (4 * B * 2) x :=
+    ((((hasDerivAt_id' x).const_mul 2).add_const x₀).const_mul (4 * B)).congr_deriv (by ring)
+  have hA1 : HasDerivAt (fun y => B * (2 * y + 2 * x₀) * chW B K x₀ y)
+      (B * 2 * chW B K x₀ x + B * (2 * x + 2 * x₀) * (4 * B * (2 * x + x₀))) x :=
+    hl1.mul (chW_deriv B K x₀ x)
+  have hq2 : HasDerivAt (fun y => 2 * chQ B K x₀ y) (2 * (B * (2 * x + 2 * x₀))) x :=
+    (chQ_deriv B K x₀ x).const_mul 2
+  have hA2 : HasDerivAt (fun y => 2 * chQ B K x₀ y * (4 * B * (2 * y + x₀)))
+      (2 * (B * (2 * x + 2 * x₀)) * (4 * B * (2 * x + x₀)) + 2 * chQ B K x₀ x * (4 * B * 2)) x :=
+    hq2.mul hl2
+  have hnum : HasDerivAt
+      (fun y => -(B * (2 * y + 2 * x₀) * chW B K x₀ y - 2 * chQ B K x₀ y * (4 * B * (2 * y + x₀))))
+      (-((B * 2 * chW B K x₀ x + B * (2 * x + 2 * x₀) * (4 * B * (2 * x + x₀))) -
+        (2 * (B * (2 * x + 2 * x₀)) * (4 * B * (2 * x + x₀)) + 2 * chQ B K x₀ x * (4 * B * 2))))
+      x := (hA1.sub hA2).neg
+  have hW3 : HasDerivAt (fun y => chW B K x₀ y ^ 3)
+      (3 * chW B K x₀ x ^ 2 * (4 * B * (2 * x + x₀))) x :=
+    ((chW_deriv B K x₀ x).fun_pow 3).congr_deriv (by ring)
+  have h3 : chW B K x₀ x ^ 3 ≠ 0 := pow_ne_zero 3 hW
+  have hd := hnum.fun_div hW3 h3
+  refine hd.congr_deriv ?_
+  show (-((B * 2 * chW B K x₀ x + B * (2 * x + 2 * x₀) * (4 * B * (2 * x + x₀))) -
+        (2 * (B * (2 * x + 2 * x₀)) * (4 * B * (2 * x + x₀)) + 2 * chQ B K x₀ x * (4 * B * 2))) *
+        chW B K x₀ x ^ 3 -
+      -(B * (2 * x + 2 * x₀) * chW B K x₀ x - 2 * chQ B K x₀ x * (4 * B * (2 * x + x₀))) *
+        (3 * chW B K x₀ x ^ 2 * (4 * B * (2 * x + x₀)))) / (chW B K x₀ x ^ 3) ^ 2 =
+      -24 * B * chN B K x₀ x / chW B K x₀ x ^ 4
+  rw [div_eq_div_iff (pow_ne_zero 2 h3) (pow_ne_zero 4 hW)]
+  simp only [chW, chQ, chN]
+  ring
+
+/-- `P' = (x - x₀) W` at a critical point `x₀`. -/
+theorem crit_factor {A K B x₀ : ℝ} (hC : quart1 A K B x₀ = 0) (x : ℝ) :
+    quart1 A K B x = (x - x₀) * chW B K x₀ x := by
+  simp only [quart1, chW] at hC ⊢
+  linear_combination hC
+
+/-- `P - P(x₀) = (x - x₀)² Q` at a critical point `x₀`. -/
+theorem crit_square {R A K B x₀ : ℝ} (hC : quart1 A K B x₀ = 0) (x : ℝ) :
+    quart R A K B x - quart R A K B x₀ = (x - x₀) ^ 2 * chQ B K x₀ x := by
+  simp only [quart, quart1, chQ] at hC ⊢
+  linear_combination (x - x₀) * hC
+
+theorem chT_rel {R A K B x₀ x : ℝ} (hC : quart1 A K B x₀ = 0) (hW : chW B K x₀ x ≠ 0) :
+    chT B K x₀ x * quart1 A K B x = quart R A K B x - quart R A K B x₀ := by
+  rw [crit_factor hC x, crit_square hC x]
+  simp only [chT]
+  rw [div_mul_eq_mul_div, div_eq_iff hW]
+  ring
+
+theorem chT'_rel {R A K B x₀ x : ℝ} (hC : quart1 A K B x₀ = 0) (hW : chW B K x₀ x ≠ 0) :
+    chT' B K x₀ x * quart1 A K B x + chT B K x₀ x * quart2 K B x = quart1 A K B x := by
+  have hWc : Continuous (chW B K x₀) := by
+    have h : Continuous (fun y : ℝ => 4 * B * (y ^ 2 + y * x₀ + x₀ ^ 2) - 2 * K) := by
+      fun_prop
+    exact h
+  have hU : {y | chW B K x₀ y ≠ 0} ∈ nhds x := (isOpen_ne_fun hWc continuous_const).mem_nhds hW
+  have hev : (fun y => chT B K x₀ y * quart1 A K B y) =ᶠ[nhds x]
+      (fun y => quart R A K B y - quart R A K B x₀) :=
+    Filter.eventually_of_mem hU fun y hy => chT_rel hC hy
+  have hF1 : HasDerivAt (fun y => chT B K x₀ y * quart1 A K B y)
+      (chT' B K x₀ x * quart1 A K B x + chT B K x₀ x * quart2 K B x) x :=
+    (chT_deriv hW).mul (quart1_deriv A K B x)
+  have hF2 : HasDerivAt (fun y => quart R A K B y - quart R A K B x₀) (quart1 A K B x) x :=
+    (quart_deriv R A K B x).sub_const _
+  exact hF1.unique (hF2.congr_of_eventuallyEq hev)
+
+theorem chK_rel {A K B x₀ x : ℝ} (hC : quart1 A K B x₀ = 0) (hW : chW B K x₀ x ≠ 0) :
+    chK B K x₀ x * quart1 A K B x = 1 - 2 * chT' B K x₀ x := by
+  rw [crit_factor hC x]
+  have e1 : chK B K x₀ x * chW B K x₀ x ^ 3 =
+      -(B * (2 * x + 2 * x₀) * chW B K x₀ x - 2 * chQ B K x₀ x * (4 * B * (2 * x + x₀))) :=
+    div_mul_cancel₀ _ (pow_ne_zero 3 hW)
+  have e2 : chT' B K x₀ x * chW B K x₀ x ^ 2 =
+      (1 * chQ B K x₀ x + (x - x₀) * (B * (2 * x + 2 * x₀))) * chW B K x₀ x -
+        (x - x₀) * chQ B K x₀ x * (4 * B * (2 * x + x₀)) :=
+    div_mul_cancel₀ _ (pow_ne_zero 2 hW)
+  have key : (chK B K x₀ x * ((x - x₀) * chW B K x₀ x) - (1 - 2 * chT' B K x₀ x)) *
+      chW B K x₀ x ^ 3 = 0 := by
+    simp only [chW, chQ] at e1 e2 ⊢
+    linear_combination ((x - x₀) * (4 * B * (x ^ 2 + x * x₀ + x₀ ^ 2) - 2 * K)) * e1 +
+      (2 * (4 * B * (x ^ 2 + x * x₀ + x₀ ^ 2) - 2 * K)) * e2
+  have h' := (mul_eq_zero.mp key).resolve_right (pow_ne_zero 3 hW)
+  linarith
+
+/-- The exact certificate (Chicone chain), pointwise. -/
+theorem certificate {P P1 P2 E g g' T T' κ H ρ d x : ℝ}
+    (hI0 : 2 * (ρ + g) * P = 1 + (d + ρ * x) * P1)
+    (hI1 : 2 * g' * P + 2 * g * P1 + ρ * P1 - (d + ρ * x) * P2 = 0)
+    (hT : T * P1 = P - E) (hT' : T' * P1 + T * P2 = P1) (hK : κ * P1 = 1 - 2 * T') :
+    (H - ρ + 2 * T' * (ρ + g) + 2 * T * g') * P + (κ - (d + ρ * x) + 2 * T * (ρ + g)) * P1 / 2 =
+      E * g + H * P := by
+  linear_combination (T' - 1 / 2) * hI0 + T * hI1 - g * hT + (d + ρ * x) * hT' + (1 / 2 : ℝ) * hK
+
+/-- Chicone's convexity on the cycle: the numerator is negative. -/
+theorem chicone_numerator {B K x₀ x : ℝ} (hB : 0 < B) (hx : 0 < x) (hx₀ : 0 < x₀)
+    (hσ : 0 < K - 2 * B * (x ^ 2 + x * x₀ + x₀ ^ 2)) (hk : 6 * B * x₀ ^ 2 ≤ K) :
+    chN B K x₀ x < 0 := by
+  obtain ⟨σ, hσd⟩ : ∃ σ, σ = K - 2 * B * (x ^ 2 + x * x₀ + x₀ ^ 2) := ⟨_, rfl⟩
+  have e : chN B K x₀ x = 4 * B ^ 2 * (-((x - x₀) * (4 * x ^ 3 + 8 * x ^ 2 * x₀ +
+      5 * x * x₀ ^ 2 + x₀ ^ 3))) - σ * (12 * B * x ^ 2 + 8 * B * x * x₀ + σ) := by
+    rw [hσd]
+    simp only [chN]
+    ring
+  rw [← hσd] at hσ
+  have hc : 0 < 12 * B * x ^ 2 + 8 * B * x * x₀ := by
+    have h1 := mul_pos hB (pow_pos hx 2)
+    have h2 := mul_pos (mul_pos hB hx) hx₀
+    linarith
+  have hp : 0 < 4 * x ^ 3 + 8 * x ^ 2 * x₀ + 5 * x * x₀ ^ 2 + x₀ ^ 3 := by
+    have h1 := pow_pos hx 3
+    have h2 := mul_pos (pow_pos hx 2) hx₀
+    have h3 := mul_pos hx (pow_pos hx₀ 2)
+    have h4 := pow_pos hx₀ 3
+    linarith
+  have hB2 : 0 < B ^ 2 := pow_pos hB 2
+  rw [e]
+  rcases le_or_lt x₀ x with h | h
+  · have p1 := mul_nonneg hB2.le (mul_nonneg (sub_nonneg.mpr h) hp.le)
+    have p2 := mul_pos hσ (add_pos hc hσ)
+    linarith
+  · obtain ⟨σ₁, hσ₁⟩ : ∃ σ₁, σ₁ = 2 * B * (x₀ - x) * (2 * x₀ + x) := ⟨_, rfl⟩
+    have hle : σ₁ ≤ σ := by
+      rw [hσ₁, hσd]
+      nlinarith
+    have hσ₁p : 0 < σ₁ := by
+      rw [hσ₁]
+      exact mul_pos (mul_pos (by linarith) (by linarith)) (by linarith)
+    have mono := mul_nonneg (sub_nonneg.mpr hle) (add_pos (add_pos hc hσ) hσ₁p).le
+    have hq : 0 < x ^ 3 + 5 * x ^ 2 * x₀ + 3 * x * x₀ ^ 2 + 3 * x₀ ^ 3 := by
+      have h1 := pow_pos hx 3
+      have h2 := mul_pos (pow_pos hx 2) hx₀
+      have h3 := mul_pos hx (pow_pos hx₀ 2)
+      have h4 := pow_pos hx₀ 3
+      linarith
+    have hfin := mul_pos hB2 (mul_pos (sub_pos.mpr h) hq)
+    have id1 : 4 * B ^ 2 * (-((x - x₀) * (4 * x ^ 3 + 8 * x ^ 2 * x₀ + 5 * x * x₀ ^ 2 +
+        x₀ ^ 3))) - σ₁ * (12 * B * x ^ 2 + 8 * B * x * x₀ + σ₁) =
+        -(4 * (B ^ 2 * ((x₀ - x) * (x ^ 3 + 5 * x ^ 2 * x₀ + 3 * x * x₀ ^ 2 + 3 * x₀ ^ 3)))) := by
+      rw [hσ₁]
+      ring
+    nlinarith
+
+/-- The exact-derivative density `κ - a_R + 2T(ρ + g)`. -/
+def chM (a₁ a₂ a₃ B K ρ d x₀ x : ℝ) : ℝ :=
+  chK B K x₀ x - (d + ρ * x) + 2 * chT B K x₀ x * (ρ + shearG a₁ a₂ a₃ B ρ d x)
+
+/-- The shear denominator does not vanish on the cycle. -/
+theorem shearD_neg {a₁ a₂ a₃ B x : ℝ} (h0 : 0 < a₁) (h23 : a₂ < a₃) (hB : 0 < B)
+    (hx : x ∈ Icc a₁ a₂) : shearD a₁ a₂ a₃ B x < 0 := by
+  simp only [shearD]
+  have h1 : x - a₃ < 0 := by linarith [hx.2]
+  have h2 : 0 < x + (a₁ + a₂ + a₃) := by linarith [hx.1]
+  have h3 : 0 < 2 * B := by linarith
+  exact mul_neg_of_pos_of_neg h3 (mul_neg_of_neg_of_pos h1 h2)
+
+/-- Chicone's quadratic `W` is negative on the whole cycle range. -/
+theorem chW_neg {a₁ a₂ a₃ B K A x₀ x : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂) (h23 : a₂ < a₃)
+    (hB : 0 < B) (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃))) (hx₀ : x₀ ∈ Ioo a₁ a₂)
+    (hC : quart1 A K B x₀ = 0) (hx : x ∈ Icc a₁ a₂) : chW B K x₀ x < 0 := by
+  have q1 : 0 < quart1 A K B a₁ := by
+    rw [root_one hK hA]
+    exact mul_pos (mul_pos hB (mul_pos (by linarith) (by linarith))) (by linarith)
+  have q2 : quart1 A K B a₂ < 0 := by
+    rw [root_two hK hA]
+    have := mul_pos (mul_pos hB (mul_pos (by linarith : 0 < a₂ - a₁) (by linarith : 0 < a₃ - a₂)))
+      (by linarith : 0 < a₁ + 2 * a₂ + a₃)
+    linarith
+  rw [crit_factor hC a₁] at q1
+  rw [crit_factor hC a₂] at q2
+  have d1 : 0 < x₀ - a₁ := by linarith [hx₀.1]
+  have d2 : 0 < a₂ - x₀ := by linarith [hx₀.2]
+  have w1 : chW B K x₀ a₁ < 0 := by nlinarith
+  have w2 : chW B K x₀ a₂ < 0 := by nlinarith
+  have interp : (a₂ - a₁) * chW B K x₀ x = (a₂ - x) * chW B K x₀ a₁ +
+      (x - a₁) * chW B K x₀ a₂ + 4 * B * ((x - a₁) * (x - a₂)) * (a₂ - a₁) := by
+    simp only [chW]
+    ring
+  have e1 : 0 ≤ a₂ - x := by linarith [hx.2]
+  have e2 : 0 ≤ x - a₁ := by linarith [hx.1]
+  have t1 : (a₂ - x) * chW B K x₀ a₁ ≤ 0 := by nlinarith
+  have t2 : (x - a₁) * chW B K x₀ a₂ ≤ 0 := by nlinarith
+  have t3 : 4 * B * ((x - a₁) * (x - a₂)) * (a₂ - a₁) ≤ 0 := by
+    have h1 : (x - a₁) * (x - a₂) ≤ 0 := by nlinarith
+    have h2 : 0 ≤ 4 * B * (a₂ - a₁) := by
+      have := mul_pos hB (sub_pos.mpr h12)
+      linarith
+    nlinarith
+  have hs : (a₂ - x) * chW B K x₀ a₁ + (x - a₁) * chW B K x₀ a₂ < 0 := by
+    rcases eq_or_lt_of_le e1 with h | h
+    · have hx2 : x = a₂ := by linarith
+      rw [hx2]
+      have := mul_neg_of_pos_of_neg (sub_pos.mpr h12) w2
+      linarith
+    · have := mul_neg_of_pos_of_neg h w1
+      linarith
+  have hp : (a₂ - a₁) * chW B K x₀ x < 0 := by
+    rw [interp]
+    linarith
+  nlinarith
+
+/-- **Negative shear.** On every orbit of the explicit `Λ > 0` cycle the shear integral
+    `∫₀ᴸ g(a)` is strictly negative (Chicone's monotonicity in exact form). -/
+theorem shear_cycle_negative {a₁ a₂ a₃ B K A R ρ d L : ℝ} {a v : ℝ → ℝ} (h0 : 0 < a₁)
+    (h12 : a₁ < a₂) (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃))))
+    (hd1 : 1 + (d + ρ * a₁) * quart1 A K B a₁ = 0)
+    (hd2 : 1 + (d + ρ * a₂) * quart1 A K B a₂ = 0) (hL : 0 < L)
+    (hda : ∀ t, HasDerivAt a (v t) t)
+    (hdv : ∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t)
+    (hfr : ∀ t, v t ^ 2 = R + A * a t - K * a t ^ 2 + B * a t ^ 4)
+    (hper : ∀ t, a (t + L) = a t) (hran : ∀ t, a t ∈ Icc a₁ a₂)
+    (hturn : ∃ t₁ t₂, a t₁ = a₁ ∧ a t₂ = a₂) :
+    ∫ t in (0 : ℝ)..L, shearG a₁ a₂ a₃ B ρ d (a t) < 0 := by
+  have hq1 : quart R A K B a₁ = quart R A K B a₂ := by
+    rw [quart_factor hK hA hR, quart_factor hK hA hR]
+    ring
+  obtain ⟨x₀, hx₀, hC⟩ := exists_hasDerivAt_eq_zero (f := quart R A K B) (f' := quart1 A K B) h12
+    (fun x _ => (quart_deriv R A K B x).continuousAt.continuousWithinAt) hq1
+    (fun x _ => quart_deriv R A K B x)
+  have hW : ∀ t, chW B K x₀ (a t) < 0 := fun t => chW_neg h0 h12 h23 hB hK hA hx₀ hC (hran t)
+  have hW0 : chW B K x₀ x₀ < 0 :=
+    chW_neg h0 h12 h23 hB hK hA hx₀ hC ⟨hx₀.1.le, hx₀.2.le⟩
+  have hk : 6 * B * x₀ ^ 2 ≤ K := by
+    simp only [chW] at hW0
+    nlinarith
+  have hx₀p : 0 < x₀ := h0.trans hx₀.1
+  have hap : ∀ t, 0 < a t := fun t => lt_of_lt_of_le h0 (hran t).1
+  have hH : ∀ t, 0 < chH B K x₀ (a t) := by
+    intro t
+    have hw := hW t
+    have hσ : 0 < K - 2 * B * (a t ^ 2 + a t * x₀ + x₀ ^ 2) := by
+      simp only [chW] at hw
+      linarith
+    have hN := chicone_numerator hB (hap t) hx₀p hσ hk
+    have hnum : 0 < -24 * B * chN B K x₀ (a t) :=
+      mul_pos_of_neg_of_neg (by linarith) hN
+    have hden : 0 < chW B K x₀ (a t) ^ 4 := by
+      have h4 := pow_pos (neg_pos.mpr hw) 4
+      have e : (-chW B K x₀ (a t)) ^ 4 = chW B K x₀ (a t) ^ 4 := by ring
+      linarith
+    simp only [chH]
+    exact div_pos hnum hden
+  have hD : ∀ t, shearD a₁ a₂ a₃ B (a t) ≠ 0 := fun t => (shearD_neg h0 h23 hB (hran t)).ne
+  have hE : 0 < quart R A K B x₀ := by
+    rw [quart_factor hK hA hR]
+    have u1 : 0 < x₀ - a₁ := by linarith [hx₀.1]
+    have u2 : x₀ - a₂ < 0 := by linarith [hx₀.2]
+    have u3 : x₀ - a₃ < 0 := by linarith [hx₀.2]
+    have u4 : 0 < x₀ + (a₁ + a₂ + a₃) := by linarith
+    exact mul_pos (mul_pos_of_neg_of_neg (mul_neg_of_pos_of_neg (mul_pos hB u1) u2) u3) u4
+  have hac : Continuous a := continuous_iff_continuousAt.2 fun t => (hda t).continuousAt
+  have hvc : Continuous v := continuous_iff_continuousAt.2 fun t => (hdv t).continuousAt
+  have hgc : Continuous fun t => shearG a₁ a₂ a₃ B ρ d (a t) :=
+    continuous_iff_continuousAt.2 fun t => ((shear_deriv (hD t)).comp t (hda t)).continuousAt
+  have hHc : Continuous fun t => chH B K x₀ (a t) := by
+    have hNc : Continuous fun t => -24 * B * chN B K x₀ (a t) := by
+      simp only [chN]
+      fun_prop
+    have hWc : Continuous fun t => chW B K x₀ (a t) ^ 4 := by
+      simp only [chW]
+      fun_prop
+    exact hNc.div hWc fun t => pow_ne_zero 4 (hW t).ne
+  have hvv : ∀ t, v t * v t = quart R A K B (a t) := by
+    intro t
+    simp only [quart]
+    linear_combination hfr t
+  have hv2 : ∀ t, v t ^ 2 = quart R A K B (a t) := by
+    intro t
+    simp only [quart]
+    exact hfr t
+  have hv : ∀ t, HasDerivAt v (quart1 A K B (a t) / 2) t := fun t =>
+    (hdv t).congr_deriv (by simp only [quart1]; ring)
+  have hm : ∀ t, HasDerivAt (chM a₁ a₂ a₃ B K ρ d x₀)
+      (chH B K x₀ (a t) - ρ + (2 * chT' B K x₀ (a t) * (ρ + shearG a₁ a₂ a₃ B ρ d (a t)) +
+        2 * chT B K x₀ (a t) * shearG' a₁ a₂ a₃ B ρ d (a t))) (a t) := by
+    intro t
+    have hW' := (hW t).ne
+    have hK' := chK_deriv hW'
+    have hl : HasDerivAt (fun y => d + ρ * y) ρ (a t) :=
+      (((hasDerivAt_id' (a t)).const_mul ρ).const_add d).congr_deriv (mul_one ρ)
+    have hT2 : HasDerivAt (fun y => 2 * chT B K x₀ y) (2 * chT' B K x₀ (a t)) (a t) :=
+      (chT_deriv hW').const_mul 2
+    have hg2 : HasDerivAt (fun y => ρ + shearG a₁ a₂ a₃ B ρ d y)
+        (shearG' a₁ a₂ a₃ B ρ d (a t)) (a t) := (shear_deriv (hD t)).const_add ρ
+    have hp : HasDerivAt (fun y => 2 * chT B K x₀ y * (ρ + shearG a₁ a₂ a₃ B ρ d y))
+        (2 * chT' B K x₀ (a t) * (ρ + shearG a₁ a₂ a₃ B ρ d (a t)) +
+          2 * chT B K x₀ (a t) * shearG' a₁ a₂ a₃ B ρ d (a t)) (a t) := hT2.mul hg2
+    exact (hK'.sub hl).add hp
+  have hF : ∀ t, HasDerivAt (fun s => chM a₁ a₂ a₃ B K ρ d x₀ (a s) * v s)
+      (quart R A K B x₀ * shearG a₁ a₂ a₃ B ρ d (a t) + chH B K x₀ (a t) * v t ^ 2) t := by
+    intro t
+    have h1 : HasDerivAt (fun s => chM a₁ a₂ a₃ B K ρ d x₀ (a s) * v s)
+        ((chH B K x₀ (a t) - ρ + (2 * chT' B K x₀ (a t) * (ρ + shearG a₁ a₂ a₃ B ρ d (a t)) +
+          2 * chT B K x₀ (a t) * shearG' a₁ a₂ a₃ B ρ d (a t))) * v t * v t +
+          chM a₁ a₂ a₃ B K ρ d x₀ (a t) * (quart1 A K B (a t) / 2)) t :=
+      ((hm t).comp t (hda t)).mul (hv t)
+    have c := certificate (H := chH B K x₀ (a t))
+      (shear_I0 hK hA hR h12.ne hd1 hd2 (hD t)) (shear_I1 hK hA hR h12.ne hd1 hd2 (hD t))
+      (chT_rel (R := R) hC (hW t).ne) (chT'_rel (R := R) hC (hW t).ne) (chK_rel hC (hW t).ne)
+    refine h1.congr_deriv ?_
+    simp only [chM]
+    linear_combination c + (chH B K x₀ (a t) - ρ + (2 * chT' B K x₀ (a t) *
+      (ρ + shearG a₁ a₂ a₃ B ρ d (a t)) + 2 * chT B K x₀ (a t) *
+        shearG' a₁ a₂ a₃ B ρ d (a t)))) * hvv t - chH B K x₀ (a t) * hv2 t
+  have hvper : ∀ t, v (t + L) = v t := FHTN88ShearIntegral.deriv_periodic hda hper
+  have hFL : chM a₁ a₂ a₃ B K ρ d x₀ (a L) * v L = chM a₁ a₂ a₃ B K ρ d x₀ (a 0) * v 0 := by
+    have e1 := hper 0
+    have e2 := hvper 0
+    rw [zero_add] at e1 e2
+    rw [e1, e2]
+  obtain ⟨t₁, t₂, e1, e2⟩ := hturn
+  have hne := FHTN88ShearIntegral.velocity_ne hda (t₁ := t₁) (t₂ := t₂)
+    (by rw [e1, e2]; exact h12.ne)
+  exact FHTN88ShearIntegral.shear_negative (g := shearG a₁ a₂ a₃ B ρ d) (H := chH B K x₀)
+    (F := fun s => chM a₁ a₂ a₃ B K ρ d x₀ (a s) * v s) hL hE hF hFL hgc hHc hvc hH hper
+    hvper hne
+
+/-- Floquet stability under small damping, as a proposition on the stiffness `k`. -/
+def DampedStable (k : ℝ → ℝ) (L : ℝ) : Prop :=
+  ∃ γ₀ > 0, ∀ γ : ℝ, 0 < γ → γ < γ₀ →
+    ∀ x x' x'' y y' y'' xu xu' xu'' yu yu' yu'' : ℝ → ℝ,
+      (∀ t, HasDerivAt x (x' t) t) → (∀ t, HasDerivAt x' (x'' t) t) →
+      (∀ t, HasDerivAt y (y' t) t) → (∀ t, HasDerivAt y' (y'' t) t) →
+      (∀ t, x'' t + γ * x' t + k t * x t = 0) → (∀ t, y'' t + γ * y' t + k t * y t = 0) →
+      x 0 = 1 → x' 0 = 0 → y 0 = 0 → y' 0 = 1 →
+      (∀ t, HasDerivAt xu (xu' t) t) → (∀ t, HasDerivAt xu' (xu'' t) t) →
+      (∀ t, HasDerivAt yu (yu' t) t) → (∀ t, HasDerivAt yu' (yu'' t) t) →
+      (∀ t, xu'' t + (k t - γ ^ 2 / 4) * xu t = 0) →
+      (∀ t, yu'' t + (k t - γ ^ 2 / 4) * yu t = 0) →
+      xu 0 = 1 → xu' 0 = 0 → yu 0 = 0 → yu' 0 = 1 →
+      ∀ μ : ℂ, μ * μ - ((x L + y' L : ℝ) : ℂ) * μ + ((x L * y' L - x' L * y L : ℝ) : ℂ) = 0 →
+        Complex.normSq μ < 1
+
+/-- **Floquet stability of the Λ > 0 cycle.** Every orbit of the explicit cycle is Floquet
+    stable under every sufficiently small damping: the linearisation `δ'' + γδ' + kδ = 0`,
+    `k = K - 6Ba²`, has both multipliers strictly inside the unit circle. -/
+theorem cycle_floquet_stable {a₁ a₂ a₃ B K A R L : ℝ} {a v : ℝ → ℝ} (h0 : 0 < a₁)
+    (h12 : a₁ < a₂) (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) (hL : 0 < L)
+    (hda : ∀ t, HasDerivAt a (v t) t)
+    (hdv : ∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t)
+    (hfr : ∀ t, v t ^ 2 = R + A * a t - K * a t ^ 2 + B * a t ^ 4)
+    (hper : ∀ t, a (t + L) = a t) (hran : ∀ t, a t ∈ Icc a₁ a₂)
+    (hturn : ∃ t₁ t₂, a t₁ = a₁ ∧ a t₂ = a₂) :
+    DampedStable (fun t => K - 6 * B * a t ^ 2) L := by
+  have p1 : 0 < quart1 A K B a₁ := by
+    rw [root_one hK hA]
+    exact mul_pos (mul_pos hB (mul_pos (by linarith) (by linarith))) (by linarith)
+  have p2 : quart1 A K B a₂ < 0 := by
+    rw [root_two hK hA]
+    have := mul_pos (mul_pos hB (mul_pos (by linarith : 0 < a₂ - a₁) (by linarith : 0 < a₃ - a₂)))
+      (by linarith : 0 < a₁ + 2 * a₂ + a₃)
+    linarith
+  obtain ⟨ρ, hρ⟩ : ∃ ρ : ℝ, ρ = (1 / quart1 A K B a₁ - 1 / quart1 A K B a₂) / (a₂ - a₁) :=
+    ⟨_, rfl⟩
+  obtain ⟨d, hdd⟩ : ∃ d : ℝ, d = -1 / quart1 A K B a₁ - ρ * a₁ := ⟨_, rfl⟩
+  have eρ : ρ * (a₂ - a₁) = 1 / quart1 A K B a₁ - 1 / quart1 A K B a₂ := by
+    rw [hρ]
+    exact div_mul_cancel₀ _ (sub_ne_zero.mpr h12.ne')
+  have r1 : d + ρ * a₁ = -1 / quart1 A K B a₁ := by
+    rw [hdd]
+    ring
+  have r2 : d + ρ * a₂ = -1 / quart1 A K B a₂ := by
+    rw [hdd]
+    linear_combination eρ
+  have hd1 : 1 + (d + ρ * a₁) * quart1 A K B a₁ = 0 := by
+    rw [r1, div_mul_cancel₀ (-1 : ℝ) p1.ne']
+    ring
+  have hd2 : 1 + (d + ρ * a₂) * quart1 A K B a₂ = 0 := by
+    rw [r2, div_mul_cancel₀ (-1 : ℝ) p2.ne]
+    ring
+  have hneg := shear_cycle_negative h0 h12 h23 hB hK hA hR hd1 hd2 hL hda hdv hfr hper hran
+    hturn
+  have hD : ∀ t, shearD a₁ a₂ a₃ B (a t) ≠ 0 := fun t => (shearD_neg h0 h23 hB (hran t)).ne
+  have hvc : Continuous v := continuous_iff_continuousAt.2 fun t => (hdv t).continuousAt
+  have hgc : Continuous fun t => shearG a₁ a₂ a₃ B ρ d (a t) :=
+    continuous_iff_continuousAt.2 fun t => ((shear_deriv (hD t)).comp t (hda t)).continuousAt
+  obtain ⟨G, hGd⟩ : ∃ G : ℝ → ℝ, G = fun t => ∫ s in (0 : ℝ)..t, shearG a₁ a₂ a₃ B ρ d (a s) :=
+    ⟨_, rfl⟩
+  obtain ⟨Gp, hGp⟩ : ∃ Gp : ℝ, Gp = ∫ s in (0 : ℝ)..L, shearG a₁ a₂ a₃ B ρ d (a s) := ⟨_, rfl⟩
+  have hG : ∀ t, HasDerivAt G (shearG a₁ a₂ a₃ B ρ d (a t)) t := by
+    intro t
+    rw [hGd]
+    exact (hgc.integral_hasStrictDerivAt 0 t).hasDerivAt
+  have hG0 : G 0 = 0 := by
+    rw [hGd]
+    exact intervalIntegral.integral_same
+  have hGL : G L = Gp := by
+    rw [hGd, hGp]
+  have hvv : ∀ t, v t * v t = quart R A K B (a t) := by
+    intro t
+    simp only [quart]
+    linear_combination hfr t
+  have hv : ∀ t, HasDerivAt v (quart1 A K B (a t) / 2) t := fun t =>
+    (hdv t).congr_deriv (by simp only [quart1]; ring)
+  have ss := fun t => FHTN88ShearIntegral.second_solution (P := quart R A K B)
+    (P1 := quart1 A K B) (P2 := quart2 K B) (g := shearG a₁ a₂ a₃ B ρ d)
+    (g' := shearG' a₁ a₂ a₃ B ρ d) (ρ := ρ) (d := d) hda hv
+    (fun t => quart1_deriv A K B (a t)) (fun t => shear_deriv (hD t)) hG hvv
+    (fun t => shear_I0 hK hA hR h12.ne hd1 hd2 (hD t))
+    (fun t => shear_I1 hK hA hR h12.ne hd1 hd2 (hD t)) t
+  have hψ2 : ∀ t, HasDerivAt (fun s => quart1 A K B (a s) / 2) (quart2 K B (a t) * v t / 2) t :=
+    fun t => ((quart1_deriv A K B (a t)).comp t (hda t)).div_const 2
+  have hχ1 : ∀ t, HasDerivAt (fun s => 2 * (d + ρ * a s + v s * G s))
+      (2 * ((ρ + shearG a₁ a₂ a₃ B ρ d (a t)) * v t + quart1 A K B (a t) / 2 * G t)) t :=
+    fun t => (ss t).1.const_mul 2
+  have hχ2 : ∀ t, HasDerivAt
+      (fun s => 2 * ((ρ + shearG a₁ a₂ a₃ B ρ d (a s)) * v s + quart1 A K B (a s) / 2 * G s))
+      (2 * (quart2 K B (a t) / 2 * (d + ρ * a t + v t * G t))) t :=
+    fun t => (ss t).2.1.const_mul 2
+  have hψ : ∀ t, quart2 K B (a t) * v t / 2 + 0 * (quart1 A K B (a t) / 2) +
+      (K - 6 * B * a t ^ 2) * v t = 0 := by
+    intro t
+    simp only [quart2]
+    ring
+  have hχ : ∀ t, 2 * (quart2 K B (a t) / 2 * (d + ρ * a t + v t * G t)) +
+      0 * (2 * ((ρ + shearG a₁ a₂ a₃ B ρ d (a t)) * v t + quart1 A K B (a t) / 2 * G t)) +
+      (K - 6 * B * a t ^ 2) * (2 * (d + ρ * a t + v t * G t)) = 0 := by
+    intro t
+    simp only [quart2]
+    ring
+  have hWr : ∀ t, v t * (2 * ((ρ + shearG a₁ a₂ a₃ B ρ d (a t)) * v t +
+      quart1 A K B (a t) / 2 * G t)) -
+      quart1 A K B (a t) / 2 * (2 * (d + ρ * a t + v t * G t)) = 1 := by
+    intro t
+    linear_combination 2 * (ss t).2.2
+  have haL : a L = a 0 := by
+    have e := hper 0
+    rw [zero_add] at e
+    exact e
+  have hvL : v L = v 0 := by
+    have e := FHTN88ShearIntegral.deriv_periodic hda hper 0
+    rw [zero_add] at e
+    exact e
+  have hpL' : quart1 A K B (a L) / 2 = quart1 A K B (a 0) / 2 := by rw [haL]
+  have hcL : 2 * (d + ρ * a L + v L * G L) =
+      2 * (d + ρ * a 0 + v 0 * G 0) + 2 * Gp * v 0 := by
+    rw [haL, hvL, hG0, hGL]
+    ring
+  have hcL' : 2 * ((ρ + shearG a₁ a₂ a₃ B ρ d (a L)) * v L + quart1 A K B (a L) / 2 * G L) =
+      2 * ((ρ + shearG a₁ a₂ a₃ B ρ d (a 0)) * v 0 + quart1 A K B (a 0) / 2 * G 0) +
+        2 * Gp * (quart1 A K B (a 0) / 2) := by
+    rw [haL, hvL, hG0, hGL]
+    ring
+  have hβ : 2 * Gp < 0 := by
+    rw [hGp]
+    linarith
+  have hχc : Continuous fun t => 2 * (d + ρ * a t + v t * G t) :=
+    continuous_iff_continuousAt.2 fun t => (hχ1 t).continuousAt
+  obtain ⟨Q, hQ⟩ := (isCompact_Icc : IsCompact (Icc (0 : ℝ) L)).exists_bound_of_continuousOn
+    ((hvc.abs.add hχc.abs).continuousOn)
+  have hQ' : ∀ t ∈ Icc (0 : ℝ) L, |v t| ≤ Q ∧ |2 * (d + ρ * a t + v t * G t)| ≤ Q := by
+    intro t ht
+    have h : ‖|v t| + |2 * (d + ρ * a t + v t * G t)|‖ ≤ Q := hQ t ht
+    rw [Real.norm_eq_abs, abs_of_nonneg (add_nonneg (abs_nonneg _) (abs_nonneg _))] at h
+    exact ⟨by linarith [abs_nonneg (2 * (d + ρ * a t + v t * G t))],
+      by linarith [abs_nonneg (v t)]⟩
+  have hC : ∀ t, |K - 6 * B * a t ^ 2| ≤ |K| + 6 * B * a₂ ^ 2 := by
+    intro t
+    have ha1 : 0 ≤ a t := le_trans h0.le (hran t).1
+    have ha2 : a t ^ 2 ≤ a₂ ^ 2 := pow_le_pow_left₀ ha1 (hran t).2 2
+    have hb : 6 * B * a t ^ 2 ≤ 6 * B * a₂ ^ 2 := by nlinarith
+    have hb0 : 0 ≤ 6 * B * a t ^ 2 := by
+      have := mul_nonneg hB.le (pow_two_nonneg (a t))
+      linarith
+    rw [abs_le]
+    constructor
+    · linarith [neg_abs_le K]
+    · linarith [le_abs_self K]
+  have hS : ∀ t, HasDerivAt (fun t => ∫ s in (0 : ℝ)..t, v s * v s) (v t * v t) t := fun t =>
+    ((hvc.mul hvc).integral_hasStrictDerivAt 0 t).hasDerivAt
+  have hS0 : (∫ s in (0 : ℝ)..0, v s * v s) = 0 := intervalIntegral.integral_same
+  exact FHTN86BandEdge.damped_floquet_stable (ψ := v)
+    (ψ' := fun t => quart1 A K B (a t) / 2) (ψ'' := fun t => quart2 K B (a t) * v t / 2)
+    (χ := fun t => 2 * (d + ρ * a t + v t * G t))
+    (χ' := fun t => 2 * ((ρ + shearG a₁ a₂ a₃ B ρ d (a t)) * v t + quart1 A K B (a t) / 2 * G t))
+    (χ'' := fun t => 2 * (quart2 K B (a t) / 2 * (d + ρ * a t + v t * G t)))
+    (k := fun t => K - 6 * B * a t ^ 2) (S := fun t => ∫ s in (0 : ℝ)..t, v s * v s)
+    hL hC hv hψ2 hχ1 hχ2 hψ hχ hWr hvL hpL' hcL hcL' hβ hQ' hS0 hS
+
+/-- **The self-consistent Λ > 0 cycle is Floquet stable under small damping.** The explicit
+    non-singular cycle (`K > 0`, dust `A > 0`, Casimir `R < 0`, `Λ = 3B > 0`) exists, and for
+    every sufficiently small damping `γ > 0` both Floquet multipliers of its linearisation lie
+    strictly inside the unit circle. -/
+theorem lambda_cycle_floquet_stable {a₁ a₂ a₃ B K A R : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < a₃) (hB : 0 < B)
+    (hK : K = B * (a₁ ^ 2 + a₁ * a₂ + a₁ * a₃ + a₂ ^ 2 + a₂ * a₃ + a₃ ^ 2))
+    (hA : A = B * ((a₁ + a₂) * (a₁ + a₃) * (a₂ + a₃)))
+    (hR : R = -(B * (a₁ * a₂ * a₃ * (a₁ + a₂ + a₃)))) :
+    0 < K ∧ 0 < A ∧ R < 0 ∧
+    ∃ a v : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, HasDerivAt a (v t) t) ∧
+      (∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t) ∧
+      (∀ t, v t ^ 2 = R + A * a t - K * a t ^ 2 + B * a t ^ 4) ∧
+      (∀ t, a (t + L) = a t) ∧ (∀ t, a t ∈ Icc a₁ a₂) ∧
+      DampedStable (fun t => K - 6 * B * a t ^ 2) L := by
+  obtain ⟨hK0, hA0, hR0, a, v, L, hL, hda, hdv, hfr, hper, hran, hturn⟩ :=
+    FHTN69SelfConsistent.lambda_pos_cycle h0 h12 h23 hB hK hA hR
+  exact ⟨hK0, hA0, hR0, a, v, L, hL, hda, hdv, hfr, hper, hran,
+    cycle_floquet_stable h0 h12 h23 hB hK hA hR hL hda hdv hfr hper hran hturn⟩
+
+end FHTN89LambdaShear
+
+#print axioms FHTN89LambdaShear.quart_deriv
+#print axioms FHTN89LambdaShear.quart1_deriv
+#print axioms FHTN89LambdaShear.quart_factor
+#print axioms FHTN89LambdaShear.root_one
+#print axioms FHTN89LambdaShear.root_two
+#print axioms FHTN89LambdaShear.shear_poly
+#print axioms FHTN89LambdaShear.shear_I0
+#print axioms FHTN89LambdaShear.shear_deriv
+#print axioms FHTN89LambdaShear.shear_I1
+#print axioms FHTN89LambdaShear.chW_deriv
+#print axioms FHTN89LambdaShear.chQ_deriv
+#print axioms FHTN89LambdaShear.chT_deriv
+#print axioms FHTN89LambdaShear.chK_deriv
+#print axioms FHTN89LambdaShear.crit_factor
+#print axioms FHTN89LambdaShear.crit_square
+#print axioms FHTN89LambdaShear.chT_rel
+#print axioms FHTN89LambdaShear.chT'_rel
+#print axioms FHTN89LambdaShear.chK_rel
+#print axioms FHTN89LambdaShear.certificate
+#print axioms FHTN89LambdaShear.chicone_numerator
+#print axioms FHTN89LambdaShear.shearD_neg
+#print axioms FHTN89LambdaShear.chW_neg
+#print axioms FHTN89LambdaShear.shear_cycle_negative
+#print axioms FHTN89LambdaShear.cycle_floquet_stable
+#print axioms FHTN89LambdaShear.lambda_cycle_floquet_stable
 
 end
 
