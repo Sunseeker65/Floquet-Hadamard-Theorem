@@ -82532,6 +82532,1176 @@ end FHTN93HochstadtAxis
 #print axioms FHTN93HochstadtAxis.periodic_bloch_multiple
 #print axioms FHTN93HochstadtAxis.invariant_multiple
 
+
+/-! ## N94: The exceptional period `L = 2π` creates pairs
+
+N92 isolated the exceptional periods `L ∈ 2πℤ` and showed that at such a period pairs are
+created at first order in an S³ mode `k = n + 3/2` iff the resonance coefficient
+`c_n = ∫₀ᴸ a e^{i(2n+3)η}` is non-zero. This module closes the case `L = 2π` completely:
+
+* Fourier uniqueness from Parseval (`parseval_zero`): a continuous `2π`-periodic function all of
+  whose Fourier coefficients vanish is zero.
+* Shift trick: `d(t) = a(t) - a(t+π)` only carries odd harmonics. If all odd harmonics `≥ 3` of the
+  orbit vanish, `g = d'' + d` has no Fourier coefficients at all (`cubic_coeffs`), hence
+  `d'' = -d` and `d'² + d² = E` is constant.
+* Elimination: on the orbit `d'' = -d` forces `a² + ab + b² = (K-1)/(2B)` (with `b = a(t+π)`)
+  wherever `d ≠ 0`, and the energy relations force the resultant `Φ = 0`. Eliminating the sum
+  `a + b` gives a polynomial of degree 8 in `y = d²` with leading coefficient `B⁴/729`
+  (`alg_core`), which must vanish on an interval of `y`: an eighth finite difference
+  (`lead_zero`) gives `B = 0`, contradicting `Λ = 3B > 0`.
+* Hence every Λ > 0 orbit of conformal period `2π` that is not `π`-periodic has a non-vanishing
+  resonance coefficient (`exceptional_one`) and creates pairs (`lambda_exceptional_pairs`); the
+  canonical orbit is never `π`-periodic (`phase_min`), so every Λ > 0 cycle with period `2π`
+  creates pairs (`lambda_two_pi_pairs`). The periods `L = 2πj`, `j ≥ 2`, stay isolated (N92). -/
+namespace FHTN94ExceptionalOne
+
+open Set Filter MeasureTheory FHTN90SpherePairs FHTN91PeriodDerivative FHTN92ExceptionalPeriods
+open scoped Topology
+
+/-- The phase is a character in time. -/
+theorem ph_add (c s t : ℝ) : ph c (s + t) = ph c s * ph c t := by
+  unfold ph
+  rw [← Complex.exp_add, Complex.ofReal_add]
+  congr 1
+  ring
+
+/-- Integer frequencies are `2π`-periodic. -/
+theorem ph_int_period (n : ℤ) : ph (n : ℝ) (2 * Real.pi) = 1 := by
+  unfold ph
+  have e : ((n : ℝ) : ℂ) * ((2 * Real.pi : ℝ) : ℂ) * Complex.I =
+      (n : ℂ) * (2 * Real.pi * Complex.I) := by
+    rw [Complex.ofReal_intCast, Complex.ofReal_mul, Complex.ofReal_ofNat]
+    ring
+  rw [e, Complex.exp_int_mul_two_pi_mul_I]
+
+/-- Half a period: `e^{inπ} = (-1)ⁿ`. -/
+theorem ph_int_pi (n : ℤ) : ph (n : ℝ) Real.pi = (-1) ^ n := by
+  unfold ph
+  have e : ((n : ℝ) : ℂ) * (Real.pi : ℂ) * Complex.I = (n : ℂ) * ((Real.pi : ℂ) * Complex.I) := by
+    rw [Complex.ofReal_intCast]
+    ring
+  rw [e, Complex.exp_int_mul, Complex.exp_pi_mul_I]
+
+/-- `e^{inπ}` squares to one. -/
+theorem ph_pi_sq (n : ℤ) : ph (n : ℝ) Real.pi * ph (n : ℝ) Real.pi = 1 := by
+  rw [ph_int_pi]
+  rcases Int.even_or_odd n with h | h
+  · rw [h.neg_one_zpow]
+    norm_num
+  · rw [h.neg_one_zpow]
+    norm_num
+
+/-- The integral of a `2π`-periodic function over a period is shift invariant. -/
+theorem shift_integral {F : ℝ → ℂ} (hF : ∀ t, F (t + 2 * Real.pi) = F t) :
+    ∫ t in (0 : ℝ)..2 * Real.pi, F (t + Real.pi) = ∫ t in (0 : ℝ)..2 * Real.pi, F t := by
+  rw [intervalIntegral.integral_comp_add_right, zero_add]
+  have hP : Function.Periodic F (2 * Real.pi) := hF
+  have h := hP.intervalIntegral_add_eq Real.pi 0
+  rw [zero_add, add_comm Real.pi (2 * Real.pi)] at h
+  exact h
+
+/-- Continuity of a real function times a phase. -/
+theorem cont_mul_ph {G : ℝ → ℝ} (hG : Continuous G) (c : ℝ) :
+    Continuous fun t => (G t : ℂ) * ph c t :=
+  (Complex.continuous_ofReal.comp hG).mul (ph_continuous c)
+
+/-- **Half-period shift:** `∫ (G(t) - G(t+π)) e^{int} = (1 - e^{inπ}) ∫ G e^{int}`. -/
+theorem half_shift {G : ℝ → ℝ} (hG : Continuous G) (hp : ∀ t, G (t + 2 * Real.pi) = G t)
+    (n : ℤ) :
+    ∫ t in (0 : ℝ)..2 * Real.pi, ((G t - G (t + Real.pi) : ℝ) : ℂ) * ph (n : ℝ) t =
+      (1 - ph (n : ℝ) Real.pi) * ∫ t in (0 : ℝ)..2 * Real.pi, (G t : ℂ) * ph (n : ℝ) t := by
+  have hu := ph_pi_sq n
+  have hpt : ∀ t, ((G t - G (t + Real.pi) : ℝ) : ℂ) * ph (n : ℝ) t =
+      (G t : ℂ) * ph (n : ℝ) t -
+        ph (n : ℝ) Real.pi * ((G (t + Real.pi) : ℂ) * ph (n : ℝ) (t + Real.pi)) := by
+    intro t
+    rw [ph_add, Complex.ofReal_sub]
+    linear_combination ((G (t + Real.pi) : ℂ) * ph (n : ℝ) t) * hu
+  have hi1 : IntervalIntegrable (fun t => (G t : ℂ) * ph (n : ℝ) t) volume 0 (2 * Real.pi) :=
+    (cont_mul_ph hG _).intervalIntegrable _ _
+  have hc2 : Continuous fun t => (G (t + Real.pi) : ℂ) * ph (n : ℝ) (t + Real.pi) :=
+    (cont_mul_ph hG (n : ℝ)).comp (continuous_add_right Real.pi)
+  have hi2 : IntervalIntegrable
+      (fun t => ph (n : ℝ) Real.pi * ((G (t + Real.pi) : ℂ) * ph (n : ℝ) (t + Real.pi)))
+      volume 0 (2 * Real.pi) :=
+    (continuous_const.mul hc2).intervalIntegrable _ _
+  have hs : ∫ t in (0 : ℝ)..2 * Real.pi, (G (t + Real.pi) : ℂ) * ph (n : ℝ) (t + Real.pi) =
+      ∫ t in (0 : ℝ)..2 * Real.pi, (G t : ℂ) * ph (n : ℝ) t :=
+    shift_integral (F := fun t => (G t : ℂ) * ph (n : ℝ) t) fun t => by
+      show (G (t + 2 * Real.pi) : ℂ) * ph (n : ℝ) (t + 2 * Real.pi) = (G t : ℂ) * ph (n : ℝ) t
+      rw [hp t, ph_add, ph_int_period, mul_one]
+  rw [intervalIntegral.integral_congr (fun t _ => hpt t), intervalIntegral.integral_sub hi1 hi2,
+    intervalIntegral.integral_const_mul, hs]
+  ring
+
+/-- Vanishing of the odd harmonics `|n| ≥ 3` from the exceptional hypothesis (negative
+    frequencies by complex conjugation). -/
+theorem odd_coeff_zero {a : ℝ → ℝ}
+    (hex : ∀ m : ℕ, ∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (2 * ((m : ℝ) + 3 / 2)) t = 0)
+    {n : ℤ} (hn : 3 ≤ n ∨ n ≤ -3) (hodd : Odd n) :
+    ∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (n : ℝ) t = 0 := by
+  obtain ⟨k, hk⟩ := hodd
+  rcases hn with hn | hn
+  · have hm : (((k - 1).toNat : ℕ) : ℤ) = k - 1 := Int.toNat_of_nonneg (by omega)
+    have ei : n = 2 * (((k - 1).toNat : ℕ) : ℤ) + 3 := by omega
+    have er : (n : ℝ) = 2 * (((k - 1).toNat : ℕ) : ℝ) + 3 := by exact_mod_cast ei
+    have er' : (n : ℝ) = 2 * ((((k - 1).toNat : ℕ) : ℝ) + 3 / 2) := by
+      rw [er]
+      ring
+    rw [er']
+    exact hex _
+  · have hm : (((-k - 2).toNat : ℕ) : ℤ) = -k - 2 := Int.toNat_of_nonneg (by omega)
+    have ei : n = -(2 * (((-k - 2).toNat : ℕ) : ℤ) + 3) := by omega
+    have er : (n : ℝ) = -(2 * (((-k - 2).toNat : ℕ) : ℝ) + 3) := by exact_mod_cast ei
+    obtain ⟨m, hmd⟩ : ∃ m : ℕ, m = (-k - 2).toNat := ⟨_, rfl⟩
+    rw [← hmd] at er
+    have er' : (n : ℝ) = -(2 * ((m : ℝ) + 3 / 2)) := by
+      rw [er]
+      ring
+    have hc : ∀ t, (a t : ℂ) * ph (-(2 * ((m : ℝ) + 3 / 2))) t =
+        (starRingEnd ℂ) ((a t : ℂ) * ph (2 * ((m : ℝ) + 3 / 2)) t) := by
+      intro t
+      rw [map_mul, Complex.conj_ofReal, starRingEnd_apply, ph_star]
+    have h2 : (0 : ℝ) ≤ 2 * Real.pi := by positivity
+    rw [er', intervalIntegral.integral_congr (fun t _ => hc t), intervalIntegral.integral_of_le h2,
+      integral_conj, ← intervalIntegral.integral_of_le h2, hex m, map_zero]
+
+/-- **Fourier coefficients of `g = d'' + d`** for `d(t) = a(t) - a(t+π)`: if all odd harmonics
+    `≥ 3` of a `2π`-periodic orbit of `a'' = A/2 - K a + 2B a³` vanish, every Fourier
+    coefficient of `g` vanishes (even ones by the shift, `±1` because `1 - n² = 0`). -/
+theorem cubic_coeffs {a v : ℝ → ℝ} {A K B : ℝ} (hda : ∀ t, HasDerivAt a (v t) t)
+    (hdv : ∀ t, HasDerivAt v (A / 2 - K * a t + 2 * B * a t ^ 3) t)
+    (hper : ∀ t, a (t + 2 * Real.pi) = a t)
+    (hex : ∀ m : ℕ, ∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (2 * ((m : ℝ) + 3 / 2)) t = 0)
+    (n : ℤ) :
+    ∫ t in (0 : ℝ)..2 * Real.pi, (((A / 2 - K * a t + 2 * B * a t ^ 3) -
+      (A / 2 - K * a (t + Real.pi) + 2 * B * a (t + Real.pi) ^ 3) +
+        (a t - a (t + Real.pi)) : ℝ) : ℂ) * ph (n : ℝ) t = 0 := by
+  have hac : Continuous a := continuous_iff_continuousAt.2 fun t => (hda t).continuousAt
+  have hGc : Continuous fun t => A / 2 - K * a t + 2 * B * a t ^ 3 := by fun_prop
+  have hXc : Continuous fun t => (A / 2 - K * a t + 2 * B * a t ^ 3) -
+      (A / 2 - K * a (t + Real.pi) + 2 * B * a (t + Real.pi) ^ 3) := by fun_prop
+  have hYc : Continuous fun t => a t - a (t + Real.pi) := by fun_prop
+  have hGp : ∀ t, A / 2 - K * a (t + 2 * Real.pi) + 2 * B * a (t + 2 * Real.pi) ^ 3 =
+      A / 2 - K * a t + 2 * B * a t ^ 3 := fun t => by rw [hper t]
+  have hX : ∫ t in (0 : ℝ)..2 * Real.pi, (((A / 2 - K * a t + 2 * B * a t ^ 3) -
+      (A / 2 - K * a (t + Real.pi) + 2 * B * a (t + Real.pi) ^ 3) : ℝ) : ℂ) * ph (n : ℝ) t =
+      (1 - ph (n : ℝ) Real.pi) * ∫ t in (0 : ℝ)..2 * Real.pi,
+        ((A / 2 - K * a t + 2 * B * a t ^ 3 : ℝ) : ℂ) * ph (n : ℝ) t :=
+    half_shift hGc hGp n
+  have hY : ∫ t in (0 : ℝ)..2 * Real.pi, ((a t - a (t + Real.pi) : ℝ) : ℂ) * ph (n : ℝ) t =
+      (1 - ph (n : ℝ) Real.pi) * ∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (n : ℝ) t :=
+    half_shift hac hper n
+  have hiX : IntervalIntegrable (fun t => (((A / 2 - K * a t + 2 * B * a t ^ 3) -
+      (A / 2 - K * a (t + Real.pi) + 2 * B * a (t + Real.pi) ^ 3) : ℝ) : ℂ) * ph (n : ℝ) t)
+      volume 0 (2 * Real.pi) := (cont_mul_ph hXc _).intervalIntegrable _ _
+  have hiY : IntervalIntegrable (fun t => ((a t - a (t + Real.pi) : ℝ) : ℂ) * ph (n : ℝ) t)
+      volume 0 (2 * Real.pi) := (cont_mul_ph hYc _).intervalIntegrable _ _
+  have e : ∀ t, (((A / 2 - K * a t + 2 * B * a t ^ 3) -
+      (A / 2 - K * a (t + Real.pi) + 2 * B * a (t + Real.pi) ^ 3) +
+        (a t - a (t + Real.pi)) : ℝ) : ℂ) * ph (n : ℝ) t =
+      (((A / 2 - K * a t + 2 * B * a t ^ 3) -
+        (A / 2 - K * a (t + Real.pi) + 2 * B * a (t + Real.pi) ^ 3) : ℝ) : ℂ) * ph (n : ℝ) t +
+      ((a t - a (t + Real.pi) : ℝ) : ℂ) * ph (n : ℝ) t := by
+    intro t
+    rw [Complex.ofReal_add, add_mul]
+  rw [intervalIntegral.integral_congr (fun t _ => e t), intervalIntegral.integral_add hiX hiY,
+    hX, hY]
+  rcases Int.even_or_odd n with he | hodd
+  · rw [ph_int_pi, he.neg_one_zpow]
+    ring
+  · have hn0' : n ≠ 0 := by
+      obtain ⟨k, hk⟩ := hodd
+      omega
+    have hn0 : (n : ℝ) ≠ 0 := by exact_mod_cast hn0'
+    have hvper : ∀ t, v (t + 2 * Real.pi) = v t := FHTN88ShearIntegral.deriv_periodic hda hper
+    have h1 : ∀ t, HasDerivAt (fun s => a s - a (s + Real.pi)) (v t - v (t + Real.pi)) t :=
+      fun t => (hda t).sub ((hda (t + Real.pi)).comp_add_const t Real.pi)
+    have h2 : ∀ t, HasDerivAt (fun s => v s - v (s + Real.pi))
+        ((A / 2 - K * a t + 2 * B * a t ^ 3) -
+          (A / 2 - K * a (t + Real.pi) + 2 * B * a (t + Real.pi) ^ 3)) t :=
+      fun t => (hdv t).sub ((hdv (t + Real.pi)).comp_add_const t Real.pi)
+    have ea1 : a (2 * Real.pi) = a 0 := by
+      have h := hper 0
+      rwa [zero_add] at h
+    have ea2 : a (2 * Real.pi + Real.pi) = a (0 + Real.pi) := by
+      rw [zero_add, add_comm, hper]
+    have ev1 : v (2 * Real.pi) = v 0 := by
+      have h := hvper 0
+      rwa [zero_add] at h
+    have ev2 : v (2 * Real.pi + Real.pi) = v (0 + Real.pi) := by
+      rw [zero_add, add_comm, hvper]
+    have hp : a (2 * Real.pi) - a (2 * Real.pi + Real.pi) = a 0 - a (0 + Real.pi) := by
+      rw [ea1, ea2]
+    have hp' : v (2 * Real.pi) - v (2 * Real.pi + Real.pi) = v 0 - v (0 + Real.pi) := by
+      rw [ev1, ev2]
+    have hEP : ∫ t in (0 : ℝ)..2 * Real.pi, ((a t - a (t + Real.pi) : ℝ) : ℂ) * ph (n : ℝ) t =
+        (((n : ℝ) : ℂ) * Complex.I)⁻¹ ^ 2 * ∫ t in (0 : ℝ)..2 * Real.pi,
+          (((A / 2 - K * a t + 2 * B * a t ^ 3) -
+            (A / 2 - K * a (t + Real.pi) + 2 * B * a (t + Real.pi) ^ 3) : ℝ) : ℂ) *
+              ph (n : ℝ) t :=
+      exceptional_parts hn0 h1 h2 hXc hp hp' (ph_int_period n)
+    rw [hX, hY] at hEP
+    have hc0 : ((n : ℝ) : ℂ) * Complex.I ≠ 0 :=
+      mul_ne_zero (Complex.ofReal_ne_zero.2 hn0) Complex.I_ne_zero
+    have hcc : (((n : ℝ) : ℂ) * Complex.I) ^ 2 * (((n : ℝ) : ℂ) * Complex.I)⁻¹ ^ 2 = 1 := by
+      rw [← mul_pow, mul_inv_cancel₀ hc0, one_pow]
+    have hcase : (((n : ℝ) : ℂ) * Complex.I) ^ 2 + 1 = 0 ∨
+        ∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (n : ℝ) t = 0 := by
+      obtain ⟨k, hk⟩ := hodd
+      rcases (show k = 0 ∨ k = -1 ∨ 1 ≤ k ∨ k ≤ -2 by omega) with h | h | h | h
+      · left
+        have hn1 : (n : ℝ) = 1 := by
+          rw [show n = 1 by omega]
+          norm_num
+        rw [hn1, Complex.ofReal_one, one_mul, Complex.I_sq]
+        ring
+      · left
+        have hn1 : (n : ℝ) = -1 := by
+          rw [show n = -1 by omega]
+          norm_num
+        rw [hn1, Complex.ofReal_neg, Complex.ofReal_one, neg_one_mul, neg_sq, Complex.I_sq]
+        ring
+      · right
+        exact odd_coeff_zero hex (Or.inl (by omega)) ⟨k, hk⟩
+      · right
+        exact odd_coeff_zero hex (Or.inr (by omega)) ⟨k, hk⟩
+    set SX := ∫ t in (0 : ℝ)..2 * Real.pi,
+      ((A / 2 - K * a t + 2 * B * a t ^ 3 : ℝ) : ℂ) * ph (n : ℝ) t
+    set SA := ∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (n : ℝ) t
+    set c := ((n : ℝ) : ℂ) * Complex.I
+    set u := ph (n : ℝ) Real.pi
+    rcases hcase with h | h
+    · linear_combination (-c ^ 2) * hEP - ((1 - u) * SX) * hcc + ((1 - u) * SA) * h
+    · linear_combination (-c ^ 2) * hEP - ((1 - u) * SX) * hcc + (c ^ 2 * (1 - u) + (1 - u)) * h
+
+/-- **Fourier uniqueness (Parseval):** a continuous `2π`-periodic real function whose Fourier
+    coefficients `∫₀^{2π} g e^{int}` all vanish is identically zero. -/
+theorem parseval_zero {g : ℝ → ℝ} (hg : Continuous g) (hper : ∀ t, g (t + 2 * Real.pi) = g t)
+    (hc : ∀ n : ℤ, ∫ t in (0 : ℝ)..2 * Real.pi, (g t : ℂ) * ph (n : ℝ) t = 0) (t₀ : ℝ) :
+    g t₀ = 0 := by
+  by_contra hne
+  have hab : t₀ - Real.pi < t₀ + Real.pi := by linarith [Real.pi_pos]
+  have hT : t₀ + Real.pi - (t₀ - Real.pi) = 2 * Real.pi := by ring
+  obtain ⟨f, hfdef⟩ : ∃ f : ℝ → ℂ, f = fun x => (g x : ℂ) := ⟨_, rfl⟩
+  have hfx : ∀ x, f x = (g x : ℂ) := fun x => by rw [hfdef]
+  have hfc : Continuous f := by
+    rw [hfdef]
+    exact Complex.continuous_ofReal.comp hg
+  have h2π : (2 : ℂ) * (Real.pi : ℂ) ≠ 0 :=
+    mul_ne_zero two_ne_zero (Complex.ofReal_ne_zero.2 Real.pi_ne_zero)
+  have hcoef : ∀ n : ℤ, fourierCoeffOn hab f n = 0 := by
+    intro n
+    have e1 : EqOn (fun x => fourier (-n) (x : AddCircle (t₀ + Real.pi - (t₀ - Real.pi))) • f x)
+        (fun x => f x * ph ((-n : ℤ) : ℝ) x) (uIcc (t₀ - Real.pi) (t₀ + Real.pi)) := by
+      intro x _
+      beta_reduce
+      rw [smul_eq_mul, fourier_coe_apply, mul_comm _ (f x)]
+      unfold ph
+      congr 2
+      rw [hT, Complex.ofReal_mul, Complex.ofReal_ofNat, Complex.ofReal_intCast, div_eq_iff h2π]
+      ring
+    have hFp : Function.Periodic (fun x => f x * ph ((-n : ℤ) : ℝ) x) (2 * Real.pi) := by
+      intro x
+      show f (x + 2 * Real.pi) * ph ((-n : ℤ) : ℝ) (x + 2 * Real.pi) = f x * ph ((-n : ℤ) : ℝ) x
+      rw [hfx, hfx, hper, ph_add, ph_int_period, mul_one]
+    have hb : t₀ + Real.pi = t₀ - Real.pi + 2 * Real.pi := by ring
+    have hI : ∫ x in (t₀ - Real.pi)..(t₀ + Real.pi), f x * ph ((-n : ℤ) : ℝ) x = 0 := by
+      rw [hb, hFp.intervalIntegral_add_eq (t₀ - Real.pi) 0, zero_add]
+      simp only [hfx]
+      exact hc (-n)
+    rw [fourierCoeffOn_eq_integral, intervalIntegral.integral_congr e1, hI, smul_zero]
+  have hL2 : MemLp f 2 (volume.restrict (Ioc (t₀ - Real.pi) (t₀ + Real.pi))) := by
+    obtain ⟨C, hC⟩ := isCompact_Icc.exists_bound_of_continuousOn
+      (hfc.continuousOn (s := Icc (t₀ - Real.pi) (t₀ + Real.pi)))
+    exact MemLp.of_bound hfc.aestronglyMeasurable C
+      ((ae_restrict_iff' measurableSet_Ioc).2
+        (ae_of_all _ fun x hx => hC x (Ioc_subset_Icc_self hx)))
+  have hP := tsum_sq_fourierCoeffOn hab hL2
+  have hs : (fun i : ℤ => ‖fourierCoeffOn hab f i‖ ^ 2) = fun _ => (0 : ℝ) := by
+    funext i
+    rw [hcoef i, norm_zero]
+    norm_num
+  rw [hs, tsum_zero, hT, smul_eq_mul] at hP
+  have hI0 : ∫ x in (t₀ - Real.pi)..(t₀ + Real.pi), ‖f x‖ ^ 2 = 0 := by
+    have h2 : (2 * Real.pi)⁻¹ ≠ 0 := inv_ne_zero (by positivity)
+    rcases mul_eq_zero.1 hP.symm with h | h
+    · exact absurd h h2
+    · exact h
+  have hI1 : ∫ x in (t₀ - Real.pi)..(t₀ + Real.pi), g x ^ 2 = 0 := by
+    rw [← hI0]
+    refine intervalIntegral.integral_congr fun x _ => ?_
+    beta_reduce
+    rw [hfx, Complex.norm_real, Real.norm_eq_abs, sq_abs]
+  have hpos : 0 < ∫ x in (t₀ - Real.pi)..(t₀ + Real.pi), g x ^ 2 := by
+    rw [intervalIntegral.integral_pos_iff_support_of_nonneg_ae'
+      (ae_of_all _ fun x => sq_nonneg (g x)) ((hg.pow 2).intervalIntegrable _ _)]
+    refine ⟨hab, ?_⟩
+    have hU : IsOpen ({x | g x ≠ 0} ∩ Ioo (t₀ - Real.pi) (t₀ + Real.pi)) :=
+      (isOpen_ne_fun hg continuous_const).inter isOpen_Ioo
+    have hne' : ({x | g x ≠ 0} ∩ Ioo (t₀ - Real.pi) (t₀ + Real.pi)).Nonempty :=
+      ⟨t₀, hne, by linarith [Real.pi_pos], by linarith [Real.pi_pos]⟩
+    refine lt_of_lt_of_le (hU.measure_pos volume hne') (measure_mono ?_)
+    rintro x ⟨hx1, hx2⟩
+    exact ⟨Function.mem_support.2 (pow_ne_zero 2 hx1), hx2.1, hx2.2.le⟩
+  rw [hI1] at hpos
+  exact lt_irrefl 0 hpos
+
+/-- The energy polynomial `P(x) = R + A x - K x² + B x⁴` of the Λ > 0 cycle. -/
+def Pq (Rr A K B x : ℝ) : ℝ := Rr + A * x - K * x ^ 2 + B * x ^ 4
+
+/-- Even part `G₀` of the reduced resultant. -/
+def gz0 (Rr A K B E C d : ℝ) : ℝ :=
+  A^2*d^2 + 16*B^2*C^3*d^2/27 + 4*B^2*C^2*d^4/9 - B^2*d^8/27 - 4*B*C^2*E/9 - 16*B*C^2*K*d^2/9 + 4*B*C^2*d^2/9 - 16*B*C*E*d^2/9 - 4*B*C*K*d^4/9 + 16*B*C*d^4/9 + 2*B*E*d^4/9 + 2*B*K*d^6/9 - 2*B*d^6/9 + 4*C*E*K/3 + 4*C*K^2*d^2/3 - 4*C*K*d^2/3 + E^2 + 2*E*K*d^2/3 - 4*E*Rr - 2*E*d^2 - K^2*d^4/3 - 2*K*d^4/3 + 4*Rr*d^2 + d^4
+
+/-- Odd part `G₁` of the reduced resultant. -/
+def gz1 (A K B E C d : ℝ) : ℝ :=
+  4*A*B*C*d^2/3 + 2*A*B*d^4/3 - 2*A*E - 2*A*K*d^2 + 2*A*d^2
+
+/-- Quotient by the ellipse constraint. -/
+def qz (A K B E C s d : ℝ) : ℝ :=
+  A*B*d^2*s/3 + 4*B^2*C^2*d^2/27 + 4*B^2*C*d^4/27 + B^2*C*d^2*s^2/9 + B^2*d^6/27 + 5*B^2*d^4*s^2/36 + B^2*d^2*s^4/12 - B*C*E/9 - 4*B*C*K*d^2/9 + B*C*d^2/9 - 17*B*E*d^2/36 - B*E*s^2/12 - 2*B*K*d^4/9 - B*K*d^2*s^2/3 + 17*B*d^4/36 + B*d^2*s^2/12 + E*K/3 + K^2*d^2/3 - K*d^2/3
+
+/-- The eliminant `G₀² − σ G₁²` as a polynomial of degree 8 in `y = d²`. -/
+def fpoly (Rr A K B E C y : ℝ) : ℝ :=
+  (-16*A^2*C*E^2/3 + 16*B^2*C^4*E^2/81 - 32*B*C^3*E^2*K/27 - 8*B*C^2*E^3/9 + 32*B*C^2*E^2*Rr/9 + 16*C^2*E^2*K^2/9 + 8*C*E^3*K/3 - 32*C*E^2*K*Rr/3 + E^4 - 8*E^3*Rr + 16*E^2*Rr^2) +
+    (56*A^2*B*C^2*E/9 - 8*A^2*C*E*K + 32*A^2*C*E/3 + 10*A^2*E^2/3 - 8*A^2*E*Rr - 128*B^3*C^5*E/243 + 256*B^2*C^4*E*K/81 - 32*B^2*C^4*E/81 + 224*B^2*C^3*E^2/81 - 128*B^2*C^3*E*Rr/27 - 160*B*C^3*E*K^2/27 + 64*B*C^3*E*K/27 - 80*B*C^2*E^2*K/9 + 8*B*C^2*E^2/3 + 128*B*C^2*E*K*Rr/9 - 64*B*C^2*E*Rr/9 - 32*B*C*E^3/9 + 128*B*C*E^2*Rr/9 + 32*C^2*E*K^3/9 - 32*C^2*E*K^2/9 + 40*C*E^2*K^2/9 - 8*C*E^2*K - 32*C*E*K^2*Rr/3 + 64*C*E*K*Rr/3 + 4*E^3*K/3 - 4*E^3 - 16*E^2*K*Rr/3 + 24*E^2*Rr - 32*E*Rr^2) * y +
+    (A^4 - 32*A^2*B^2*C^3/27 + 32*A^2*B*C^2*K/9 - 56*A^2*B*C^2/9 - 16*A^2*B*C*E/9 - 8*A^2*C*K^2/3 + 8*A^2*C*K - 16*A^2*C/3 + 4*A^2*E*K - 20*A^2*E/3 + 8*A^2*Rr + 256*B^4*C^6/729 - 512*B^3*C^5*K/243 + 128*B^3*C^5/243 - 608*B^3*C^4*E/243 + 128*B^2*C^4*K^2/27 - 256*B^2*C^4*K/81 + 16*B^2*C^4/81 + 704*B^2*C^3*E*K/81 - 448*B^2*C^3*E/81 + 128*B^2*C^3*Rr/27 + 104*B^2*C^2*E^2/27 - 32*B^2*C^2*E*Rr/9 - 128*B*C^3*K^3/27 + 160*B*C^3*K^2/27 - 32*B*C^3*K/27 - 8*B*C^2*E*K^2 + 160*B*C^2*E*K/9 - 8*B*C^2*E/3 - 128*B*C^2*K*Rr/9 + 32*B*C^2*Rr/9 - 8*B*C*E^2*K/3 + 32*B*C*E^2/3 + 32*B*C*E*K*Rr/9 - 256*B*C*E*Rr/9 + 4*B*E^3/9 - 16*B*E^2*Rr/9 + 16*C^2*K^4/9 - 32*C^2*K^3/9 + 16*C^2*K^2/9 + 8*C*E*K^3/9 - 80*C*E*K^2/9 + 8*C*E*K + 32*C*K^2*Rr/3 - 32*C*K*Rr/3 - 2*E^2*K^2/9 - 4*E^2*K + 6*E^2 + 8*E*K^2*Rr/3 + 32*E*K*Rr/3 - 24*E*Rr + 16*Rr^2) * y ^ 2 +
+    (-8*A^2*B^2*C^2/9 + 8*A^2*B*C*K/9 + 16*A^2*B*C/9 - 4*A^2*B*E/9 + 2*A^2*K^2/3 - 4*A^2*K + 10*A^2/3 + 128*B^4*C^5/243 - 512*B^3*C^4*K/243 + 608*B^3*C^4/243 - 320*B^3*C^3*E/243 + 64*B^2*C^3*K^2/27 - 704*B^2*C^3*K/81 + 224*B^2*C^3/81 + 32*B^2*C^2*E*K/27 - 208*B^2*C^2*E/27 + 32*B^2*C^2*Rr/9 - 64*B^2*C*E^2/81 + 8*B*C^2*K^2 - 80*B*C^2*K/9 + 8*B*C^2/9 + 16*B*C*E*K^2/9 + 16*B*C*E*K/3 - 32*B*C*E/3 - 32*B*C*K*Rr/9 + 128*B*C*Rr/9 + 20*B*E^2*K/27 - 4*B*E^2/3 - 16*B*E*K*Rr/9 + 32*B*E*Rr/9 - 8*C*K^4/9 - 8*C*K^3/9 + 40*C*K^2/9 - 8*C*K/3 - 4*E*K^3/9 + 4*E*K^2/9 + 4*E*K - 4*E - 8*K^2*Rr/3 - 16*K*Rr/3 + 8*Rr) * y ^ 3 +
+    (-4*A^2*B*K/9 + 4*A^2*B/9 + 16*B^4*C^4/81 - 32*B^3*C^3*K/243 + 320*B^3*C^3/243 + 56*B^3*C^2*E/243 - 8*B^2*C^2*K^2/9 - 32*B^2*C^2*K/27 + 104*B^2*C^2/27 - 88*B^2*C*E*K/81 + 128*B^2*C*E/81 - 2*B^2*E^2/81 + 8*B^2*E*Rr/27 + 8*B*C*K^3/9 - 16*B*C*K^2/9 - 8*B*C*K/3 + 32*B*C/9 + 4*B*E*K^2/27 - 40*B*E*K/27 + 4*B*E/3 + 16*B*K*Rr/9 - 16*B*Rr/9 + K^4/9 + 4*K^3/9 - 2*K^2/9 - 4*K/3 + 1) * y ^ 4 +
+    (2*A^2*B^2/27 - 32*B^4*C^3/729 + 80*B^3*C^2*K/243 - 56*B^3*C^2/243 + 32*B^3*C*E/243 - 8*B^2*C*K^2/27 + 88*B^2*C*K/81 - 64*B^2*C/81 + 4*B^2*E*K/81 + 4*B^2*E/81 - 8*B^2*Rr/27 - 4*B*K^3/27 - 4*B*K^2/27 + 20*B*K/27 - 4*B/9) * y ^ 5 +
+    (-8*B^4*C^2/243 + 8*B^3*C*K/243 - 32*B^3*C/243 - 4*B^3*E/243 + 2*B^2*K^2/27 - 4*B^2*K/81 - 2*B^2/81) * y ^ 6 +
+    (-4*B^3*K/243 + 4*B^3/243) * y ^ 7 +
+    (B^4/729) * y ^ 8
+
+/-- **Resultant of the two energy relations:** with `a'² = P(a)`, `b'² = P(b)` and
+    `(a' - b')² + (a - b)² = E` one has `(P(a) + P(b) - E + (a-b)²)² = 4 P(a) P(b)`. -/
+theorem phi_zero {va vb α β Rr A K B E : ℝ} (ha : va ^ 2 = Pq Rr A K B α)
+    (hb : vb ^ 2 = Pq Rr A K B β) (hE : (va - vb) ^ 2 + (α - β) ^ 2 = E) :
+    (Pq Rr A K B α + Pq Rr A K B β - E + (α - β) ^ 2) ^ 2 -
+      4 * Pq Rr A K B α * Pq Rr A K B β = 0 := by
+  have e1 : Pq Rr A K B α + Pq Rr A K B β - E + (α - β) ^ 2 = 2 * va * vb := by
+    linear_combination -ha - hb + hE
+  rw [e1]
+  linear_combination 4 * vb ^ 2 * ha + 4 * Pq Rr A K B α * hb
+
+set_option maxHeartbeats 1000000 in
+/-- Splitting the resultant into even and odd parts in `s = a + b` modulo the ellipse
+    `3s² + d² = 4C`. -/
+theorem phi_split (Rr A K B E C s d : ℝ) :
+    (Pq Rr A K B ((s + d) / 2) + Pq Rr A K B ((s - d) / 2) - E + d ^ 2) ^ 2 -
+      4 * Pq Rr A K B ((s + d) / 2) * Pq Rr A K B ((s - d) / 2) =
+    gz0 Rr A K B E C d + s * gz1 A K B E C d + (3 * s ^ 2 + d ^ 2 - 4 * C) * qz A K B E C s d := by
+  unfold Pq gz0 gz1 qz
+  ring
+
+set_option maxHeartbeats 1000000 in
+/-- The eliminant `G₀² - σ G₁²`, `σ = (4C - d²)/3`, as the degree-8 polynomial `fpoly` in `d²`. -/
+theorem fpoly_eq (Rr A K B E C d : ℝ) :
+    fpoly Rr A K B E C (d ^ 2) =
+      gz0 Rr A K B E C d ^ 2 - (4 * C - d ^ 2) / 3 * gz1 A K B E C d ^ 2 := by
+  unfold fpoly gz0 gz1
+  ring
+
+/-- **Elimination:** on the ellipse `a² + ab + b² = C` the resultant forces `fpoly(d²) = 0`
+    with `d = a - b`. -/
+theorem alg_core {α β Rr A K B E C : ℝ} (hc : α ^ 2 + α * β + β ^ 2 = C)
+    (hΦ : (Pq Rr A K B α + Pq Rr A K B β - E + (α - β) ^ 2) ^ 2 -
+      4 * Pq Rr A K B α * Pq Rr A K B β = 0) :
+    fpoly Rr A K B E C ((α - β) ^ 2) = 0 := by
+  have hs : 3 * (α + β) ^ 2 + (α - β) ^ 2 - 4 * C = 0 := by linear_combination 4 * hc
+  have e := phi_split Rr A K B E C (α + β) (α - β)
+  have e2 : (α + β + (α - β)) / 2 = α := by ring
+  have e3 : (α + β - (α - β)) / 2 = β := by ring
+  rw [e2, e3] at e
+  have h1 : gz0 Rr A K B E C (α - β) + (α + β) * gz1 A K B E C (α - β) = 0 := by
+    linear_combination -e + hΦ - qz A K B E C (α + β) (α - β) * hs
+  have h2 : 3 * gz0 Rr A K B E C (α - β) ^ 2 -
+      (4 * C - (α - β) ^ 2) * gz1 A K B E C (α - β) ^ 2 = 0 := by
+    linear_combination (3 * gz0 Rr A K B E C (α - β) - 3 * (α + β) * gz1 A K B E C (α - β)) * h1 +
+      gz1 A K B E C (α - β) ^ 2 * hs
+  rw [fpoly_eq]
+  linear_combination h2 / 3
+
+/-- **Eighth finite difference:** a polynomial of degree ≤ 8 vanishing on `(0, Y]` has vanishing
+    leading coefficient. -/
+theorem lead_zero {p : ℝ → ℝ} {c0 c1 c2 c3 c4 c5 c6 c7 c8 Y : ℝ}
+    (hp : ∀ y, p y = c0 + c1 * y + c2 * y ^ 2 + c3 * y ^ 3 + c4 * y ^ 4 + c5 * y ^ 5 +
+      c6 * y ^ 6 + c7 * y ^ 7 + c8 * y ^ 8)
+    (hY : 0 < Y) (hz : ∀ y ∈ Ioc 0 Y, p y = 0) : c8 = 0 := by
+  have n1 := hz (Y / 9) ⟨by positivity, by linarith⟩
+  have n2 := hz (2 * Y / 9) ⟨by positivity, by linarith⟩
+  have n3 := hz (3 * Y / 9) ⟨by positivity, by linarith⟩
+  have n4 := hz (4 * Y / 9) ⟨by positivity, by linarith⟩
+  have n5 := hz (5 * Y / 9) ⟨by positivity, by linarith⟩
+  have n6 := hz (6 * Y / 9) ⟨by positivity, by linarith⟩
+  have n7 := hz (7 * Y / 9) ⟨by positivity, by linarith⟩
+  have n8 := hz (8 * Y / 9) ⟨by positivity, by linarith⟩
+  have n9 := hz Y ⟨hY, le_rfl⟩
+  rw [hp] at n1 n2 n3 n4 n5 n6 n7 n8 n9
+  have h : 40320 * (Y / 9) ^ 8 * c8 = 0 := by
+    linear_combination n1 - 8 * n2 + 28 * n3 - 56 * n4 + 70 * n5 - 56 * n6 + 28 * n7 - 8 * n8 + n9
+  have hY8 : 0 < 40320 * (Y / 9) ^ 8 := by positivity
+  rcases mul_eq_zero.1 h with h1 | h1
+  · exact absurd h1 hY8.ne'
+  · exact h1
+
+/-- **The exceptional period `L = 2π` is resonant.** Every Λ > 0 orbit of conformal period `2π`
+    that is not `π`-periodic has a non-vanishing resonance coefficient
+    `∫₀^{2π} a e^{i(2n+3)η}` for some S³ mode `k = n + 3/2`. -/
+theorem exceptional_one {a₁ a₂ a₃ B : ℝ} {a v : ℝ → ℝ} (hB : 0 < B)
+    (ho : LambdaOrbit a₁ a₂ a₃ B a v (2 * Real.pi)) (hmin : ∃ t, a (t + Real.pi) ≠ a t) :
+    ∃ n : ℕ, (∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (2 * ((n : ℝ) + 3 / 2)) t) ≠ 0 := by
+  by_contra hall
+  have hex : ∀ m : ℕ,
+      ∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (2 * ((m : ℝ) + 3 / 2)) t = 0 := fun m => by
+    by_contra h
+    exact hall ⟨m, h⟩
+  obtain ⟨-, hda, hdv, hfr, hper, -, -, -⟩ := ho
+  have hac : Continuous a := continuous_iff_continuousAt.2 fun t => (hda t).continuousAt
+  have hg0 : ∀ t, (rootA a₁ a₂ a₃ B / 2 - rootK a₁ a₂ a₃ B * a t + 2 * B * a t ^ 3) -
+      (rootA a₁ a₂ a₃ B / 2 - rootK a₁ a₂ a₃ B * a (t + Real.pi) +
+        2 * B * a (t + Real.pi) ^ 3) + (a t - a (t + Real.pi)) = 0 := by
+    have hgc : Continuous fun t => (rootA a₁ a₂ a₃ B / 2 - rootK a₁ a₂ a₃ B * a t +
+        2 * B * a t ^ 3) - (rootA a₁ a₂ a₃ B / 2 - rootK a₁ a₂ a₃ B * a (t + Real.pi) +
+          2 * B * a (t + Real.pi) ^ 3) + (a t - a (t + Real.pi)) := by fun_prop
+    have hgp : ∀ t, (rootA a₁ a₂ a₃ B / 2 - rootK a₁ a₂ a₃ B * a (t + 2 * Real.pi) +
+        2 * B * a (t + 2 * Real.pi) ^ 3) - (rootA a₁ a₂ a₃ B / 2 -
+          rootK a₁ a₂ a₃ B * a (t + 2 * Real.pi + Real.pi) +
+            2 * B * a (t + 2 * Real.pi + Real.pi) ^ 3) +
+              (a (t + 2 * Real.pi) - a (t + 2 * Real.pi + Real.pi)) =
+        (rootA a₁ a₂ a₃ B / 2 - rootK a₁ a₂ a₃ B * a t + 2 * B * a t ^ 3) -
+          (rootA a₁ a₂ a₃ B / 2 - rootK a₁ a₂ a₃ B * a (t + Real.pi) +
+            2 * B * a (t + Real.pi) ^ 3) + (a t - a (t + Real.pi)) := fun t => by
+      rw [show t + 2 * Real.pi + Real.pi = t + Real.pi + 2 * Real.pi by ring, hper (t + Real.pi),
+        hper t]
+    exact parseval_zero hgc hgp (cubic_coeffs hda hdv hper hex)
+  have hd : ∀ t, HasDerivAt (fun s => a s - a (s + Real.pi)) (v t - v (t + Real.pi)) t :=
+    fun t => (hda t).sub ((hda (t + Real.pi)).comp_add_const t Real.pi)
+  have hdd : ∀ t, HasDerivAt (fun s => v s - v (s + Real.pi)) (-(a t - a (t + Real.pi))) t :=
+    fun t => ((hdv t).sub ((hdv (t + Real.pi)).comp_add_const t Real.pi)).congr_deriv
+      (by linear_combination hg0 t)
+  have hEd : ∀ t, HasDerivAt (fun s => (v s - v (s + Real.pi)) * (v s - v (s + Real.pi)) +
+      (a s - a (s + Real.pi)) * (a s - a (s + Real.pi))) 0 t :=
+    fun t => (((hdd t).mul (hdd t)).add ((hd t).mul (hd t))).congr_deriv (by ring)
+  have hdiff : Differentiable ℝ (fun s => (v s - v (s + Real.pi)) * (v s - v (s + Real.pi)) +
+      (a s - a (s + Real.pi)) * (a s - a (s + Real.pi))) := fun s => (hEd s).differentiableAt
+  have hconst := is_const_of_deriv_eq_zero hdiff (fun s => (hEd s).deriv)
+  obtain ⟨E0, hEt⟩ : ∃ E0 : ℝ, ∀ t, (v t - v (t + Real.pi)) * (v t - v (t + Real.pi)) +
+      (a t - a (t + Real.pi)) * (a t - a (t + Real.pi)) = E0 := ⟨_, fun t => hconst t 0⟩
+  obtain ⟨t₁, ht₁⟩ := hmin
+  have hd1 : a t₁ - a (t₁ + Real.pi) ≠ 0 := fun h => ht₁ (by linear_combination -h)
+  have hdc : Continuous fun s => a s - a (s + Real.pi) := by fun_prop
+  have hanti : a (t₁ + Real.pi) - a (t₁ + Real.pi + Real.pi) = -(a t₁ - a (t₁ + Real.pi)) := by
+    rw [show t₁ + Real.pi + Real.pi = t₁ + 2 * Real.pi by ring, hper]
+    ring
+  obtain ⟨z, hz⟩ : ∃ z, a z - a (z + Real.pi) = 0 := by
+    rcases lt_or_gt_of_ne hd1 with hl | hl
+    · have hm : (0 : ℝ) ≤ a (t₁ + Real.pi) - a (t₁ + Real.pi + Real.pi) := by
+        rw [hanti]
+        linarith
+      obtain ⟨z, hz⟩ := intermediate_value_univ t₁ (t₁ + Real.pi) hdc ⟨hl.le, hm⟩
+      exact ⟨z, hz⟩
+    · have hm : a (t₁ + Real.pi) - a (t₁ + Real.pi + Real.pi) ≤ 0 := by
+        rw [hanti]
+        linarith
+      obtain ⟨z, hz⟩ := intermediate_value_univ (t₁ + Real.pi) t₁ hdc ⟨hm, hl.le⟩
+      exact ⟨z, hz⟩
+  have hq : Continuous fun s => (a s - a (s + Real.pi)) ^ 2 := by fun_prop
+  have hIVT := intermediate_value_univ z t₁ hq
+  obtain ⟨Y, hY⟩ : ∃ Y : ℝ, Y = (a t₁ - a (t₁ + Real.pi)) ^ 2 := ⟨_, rfl⟩
+  have hYpos : 0 < Y := by
+    rw [hY]
+    exact lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 hd1))
+  have hB2 : (2 : ℝ) * B ≠ 0 := (mul_pos two_pos hB).ne'
+  have hnodes : ∀ y ∈ Ioc 0 Y, fpoly (rootR a₁ a₂ a₃ B) (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B)
+      B E0 ((rootK a₁ a₂ a₃ B - 1) / (2 * B)) y = 0 := by
+    intro y hy
+    have hlo : (a z - a (z + Real.pi)) ^ 2 ≤ y := by
+      rw [hz, sq, mul_zero]
+      exact hy.1.le
+    have hhi : y ≤ (a t₁ - a (t₁ + Real.pi)) ^ 2 := by
+      rw [← hY]
+      exact hy.2
+    obtain ⟨t, ht⟩ := hIVT ⟨hlo, hhi⟩
+    have ht' : (a t - a (t + Real.pi)) ^ 2 = y := ht
+    have hdt : a t - a (t + Real.pi) ≠ 0 := by
+      intro h0
+      rw [h0, sq, mul_zero] at ht'
+      linarith [hy.1]
+    have hfac : (a t - a (t + Real.pi)) * (2 * B * (a t ^ 2 + a t * a (t + Real.pi) +
+        a (t + Real.pi) ^ 2) - rootK a₁ a₂ a₃ B + 1) = 0 := by
+      linear_combination hg0 t
+    have hS := (mul_eq_zero.1 hfac).resolve_left hdt
+    have hcab : a t ^ 2 + a t * a (t + Real.pi) + a (t + Real.pi) ^ 2 =
+        (rootK a₁ a₂ a₃ B - 1) / (2 * B) := by
+      rw [eq_div_iff hB2]
+      linear_combination hS
+    have hΦ := phi_zero (va := v t) (vb := v (t + Real.pi))
+      (show v t ^ 2 = Pq (rootR a₁ a₂ a₃ B) (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B (a t) from
+        hfr t)
+      (show v (t + Real.pi) ^ 2 = Pq (rootR a₁ a₂ a₃ B) (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B) B
+        (a (t + Real.pi)) from hfr (t + Real.pi))
+      (show (v t - v (t + Real.pi)) ^ 2 + (a t - a (t + Real.pi)) ^ 2 = E0 by
+        linear_combination hEt t)
+    have hc' := alg_core hcab hΦ
+    rw [ht'] at hc'
+    exact hc'
+  have h8 := lead_zero (p := fpoly (rootR a₁ a₂ a₃ B) (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B)
+    B E0 ((rootK a₁ a₂ a₃ B - 1) / (2 * B))) (fun _ => rfl) hYpos hnodes
+  have hB4 := pow_pos hB 4
+  linarith
+
+/-- **Pairs at the exceptional period `2π`.** -/
+theorem lambda_exceptional_pairs {a₁ a₂ a₃ B : ℝ} {a v : ℝ → ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (hB : 0 < B) (ho : LambdaOrbit a₁ a₂ a₃ B a v (2 * Real.pi))
+    (hmin : ∃ t, a (t + Real.pi) ≠ a t) : CreatesPairs a (2 * Real.pi) := by
+  obtain ⟨n, hn⟩ := exceptional_one hB ho hmin
+  have hres : Complex.exp (((2 * Real.pi : ℝ) : ℂ) * Complex.I) = 1 := by
+    rw [Complex.ofReal_mul, Complex.ofReal_ofNat]
+    exact Complex.exp_two_pi_mul_I
+  obtain ⟨D, hD⟩ := lambda_exceptional_modes h0 hB ho hres
+  obtain ⟨c, hcdef⟩ : ∃ c : ℝ,
+      c = ‖∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (2 * ((n : ℝ) + 3 / 2)) t‖ := ⟨_, rfl⟩
+  have hc : 0 < c := by
+    rw [hcdef]
+    exact norm_pos_iff.2 hn
+  have ha2 : 0 < a₂ := by linarith
+  have hT : 0 < a₂ ^ 2 * (2 * Real.pi) ^ 2 + 1 := by positivity
+  refine ⟨n, c / (a₂ ^ 2 * (2 * Real.pi) ^ 2 + 1), div_pos hc hT,
+    fun m hm hm0 u₁ u₂ hu1 hu2 h10 h20 hz => ?_⟩
+  have hlow := ((hD n).2 m hm u₁ u₂ hu1 hu2 h10 h20).1
+  rw [hz, norm_zero, ← hcdef] at hlow
+  have h1 : m * (a₂ ^ 2 * (2 * Real.pi) ^ 2 + 1) < c := (lt_div_iff₀ hT).1 hm0
+  have h2 := mul_lt_mul_of_pos_left h1 hm
+  have e : m * c - (m * a₂) ^ 2 * (2 * Real.pi) ^ 2 =
+      (m * c - m * (m * (a₂ ^ 2 * (2 * Real.pi) ^ 2 + 1))) + m * m := by ring
+  have h3 : 0 < m * c - (m * a₂) ^ 2 * (2 * Real.pi) ^ 2 := by
+    rw [e]
+    exact add_pos (sub_pos.2 h2) (mul_pos hm hm)
+  linarith
+
+/-- The canonical orbit `a = phasePos(θ)` with strictly increasing phase `θ`,
+    `θ(t + 2π) = θ(t) + 2π`, is never `π`-periodic. -/
+theorem phase_min {a₁ a₂ : ℝ} {θ : ℝ → ℝ} (h12 : a₁ < a₂) (hmono : StrictMono θ)
+    (hθper : ∀ t, θ (t + 2 * Real.pi) = θ t + 2 * Real.pi)
+    (hturn : ∃ t₁, phasePos a₁ a₂ (θ t₁) = a₁) :
+    ∃ t, phasePos a₁ a₂ (θ (t + Real.pi)) ≠ phasePos a₁ a₂ (θ t) := by
+  obtain ⟨t₁, ht₁⟩ := hturn
+  refine ⟨t₁, fun h => ?_⟩
+  have hne : a₂ - a₁ ≠ 0 := (sub_pos.2 h12).ne'
+  have hs : ∀ x, phasePos a₁ a₂ x = a₁ → Real.sin x = -1 := by
+    intro x hx
+    unfold phasePos at hx
+    have h' : (a₂ - a₁) * (Real.sin x + 1) = 0 := by linear_combination 2 * hx
+    have h'' := (mul_eq_zero.1 h').resolve_left hne
+    linarith
+  have hx := hs _ ht₁
+  have hy := hs _ (h.trans ht₁)
+  have hcos : ∀ x, Real.sin x = -1 → Real.cos x = 0 := by
+    intro x hx'
+    have h2 : Real.cos x ^ 2 = 0 := by
+      linear_combination Real.sin_sq_add_cos_sq x - (Real.sin x - 1) * hx'
+    exact (pow_eq_zero_iff two_ne_zero).1 h2
+  have hlt1 : θ t₁ < θ (t₁ + Real.pi) := hmono (by linarith [Real.pi_pos])
+  have hlt2 : θ (t₁ + Real.pi) < θ t₁ + 2 * Real.pi := by
+    rw [← hθper t₁]
+    exact hmono (by linarith [Real.pi_pos])
+  have hc1 : Real.cos (θ (t₁ + Real.pi) - θ t₁) = 1 := by
+    rw [Real.cos_sub, hcos _ hx, hcos _ hy, hx, hy]
+    ring
+  have h0 := (Real.cos_eq_one_iff_of_lt_of_lt (by linarith) (by linarith)).1 hc1
+  linarith
+
+/-- **Every Λ > 0 cycle of conformal period `2π` creates pairs.** For each admissible root
+    triple with `cyclePeriod = 2π` the orbit has a non-vanishing resonance coefficient and
+    creates pairs in some S³ mode for all small masses: the exceptional period `L = 2π` of N92
+    is closed. -/
+theorem lambda_two_pi_pairs {a₁ a₂ a₃ B : ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂) (h23 : a₂ < a₃)
+    (hB : 0 < B) (hL : cyclePeriod a₁ a₂ a₃ B = 2 * Real.pi) :
+    ∃ a v : ℝ → ℝ, LambdaOrbit a₁ a₂ a₃ B a v (2 * Real.pi) ∧
+      (∃ n : ℕ, (∫ t in (0 : ℝ)..2 * Real.pi, (a t : ℂ) * ph (2 * ((n : ℝ) + 3 / 2)) t) ≠ 0) ∧
+      CreatesPairs a (2 * Real.pi) := by
+  obtain ⟨θ, L, hLpos, hθd, hθper, hLper, hda, hdv, hfr, hper, hran, hturn⟩ :=
+    lambda_clock (K := rootK a₁ a₂ a₃ B) (A := rootA a₁ a₂ a₃ B) (R := rootR a₁ a₂ a₃ B)
+      h0 h12 h23 hB rfl rfl rfl
+  have hL2 : L = 2 * Real.pi := hLper.trans hL
+  subst hL2
+  have ho : LambdaOrbit a₁ a₂ a₃ B (fun t => phasePos a₁ a₂ (θ t))
+      (fun t => (a₂ - a₁) / 2 * Real.cos (θ t) *
+        Real.sqrt (cofW a₁ a₂ a₃ B (phasePos a₁ a₂ (θ t)))) (2 * Real.pi) :=
+    ⟨hLpos, hda, hdv, hfr, hper, hran, hturn, hLper⟩
+  have hmono : StrictMono θ := strictMono_of_deriv_pos fun t => by
+    rw [(hθd t).deriv]
+    apply Real.sqrt_pos.2
+    have hr := hran t
+    unfold cofW
+    exact mul_pos hB (mul_pos (by linarith [hr.2]) (by linarith [hr.1]))
+  obtain ⟨t₁, -, ht₁, -⟩ := hturn
+  have hmin := phase_min h12 hmono hθper ⟨t₁, ht₁⟩
+  exact ⟨_, _, ho, exceptional_one hB ho hmin, lambda_exceptional_pairs h0 h12 hB ho hmin⟩
+
+end FHTN94ExceptionalOne
+
+#print axioms FHTN94ExceptionalOne.ph_add
+#print axioms FHTN94ExceptionalOne.ph_int_period
+#print axioms FHTN94ExceptionalOne.ph_int_pi
+#print axioms FHTN94ExceptionalOne.ph_pi_sq
+#print axioms FHTN94ExceptionalOne.shift_integral
+#print axioms FHTN94ExceptionalOne.cont_mul_ph
+#print axioms FHTN94ExceptionalOne.half_shift
+#print axioms FHTN94ExceptionalOne.odd_coeff_zero
+#print axioms FHTN94ExceptionalOne.cubic_coeffs
+#print axioms FHTN94ExceptionalOne.parseval_zero
+#print axioms FHTN94ExceptionalOne.phi_zero
+#print axioms FHTN94ExceptionalOne.phi_split
+#print axioms FHTN94ExceptionalOne.fpoly_eq
+#print axioms FHTN94ExceptionalOne.alg_core
+#print axioms FHTN94ExceptionalOne.lead_zero
+#print axioms FHTN94ExceptionalOne.exceptional_one
+#print axioms FHTN94ExceptionalOne.lambda_exceptional_pairs
+#print axioms FHTN94ExceptionalOne.phase_min
+#print axioms FHTN94ExceptionalOne.lambda_two_pi_pairs
+
+/- N95. Analytic Hochstadt step, part 1: the Dirac monodromy for complex momentum is an
+   entire function of exponential type. For a continuous bounded mass M (|M| ≤ Mb) and
+   complex k the generator is A(k,s) = k·B + M(s)·D with B = diag(-i, i) and
+   D = -i σ₁, which agrees with the real generator for real k. The Dyson terms are
+   U₀ = 1, U_{n+1}(k,t) = ∫₀ᵗ A(k,s) U_n(k,s) ds. Proven: every U_n(·,t) is a polynomial in k
+   with continuous matrix coefficients; ‖U_n(k,t)‖ ≤ ‖1‖ (K|t|)ⁿ/n! with
+   K = |k| ‖B‖ + Mb ‖D‖; the series U(k,t) = Σ U_n(k,t) converges, is entire in k on all
+   of ℂ (Weierstrass test on every disc), satisfies ‖U(k,t)‖ ≤ ‖1‖ exp(K|t|), solves
+   ∂ₜU = A U with U(k,0) = 1, and agrees with every real flow certificate for real k.
+   Consequences: the discriminant Δ and the three components of the N93 monodromy axis are
+   restrictions to the real line of entire functions of exponential type. -/
+namespace FHTN95EntireMonodromy
+open Set Filter
+open scoped Matrix.Norms.L2Operator Topology Nat
+
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unnecessarySeqFocus false
+
+abbrev Mat := FHTDiracFlow.Mat
+
+/-- Momentum part of the generator. -/
+def Bm : Mat := !![-Complex.I, 0; 0, Complex.I]
+
+/-- Mass part of the generator. -/
+def Dm : Mat := !![0, -Complex.I; -Complex.I, 0]
+
+/-- Generator for complex momentum. -/
+def genC (k : ℂ) (m : ℝ) : Mat := k • Bm + (m : ℂ) • Dm
+
+/-- Matrix coefficients of the Dyson terms as polynomials in the momentum. -/
+noncomputable def coef (M : ℝ → ℝ) : ℕ → ℕ → ℝ → Mat
+  | 0, j, _ => if j = 0 then 1 else 0
+  | n + 1, 0, t => ∫ s in (0 : ℝ)..t, (M s : ℂ) • (Dm * coef M n 0 s)
+  | n + 1, j + 1, t =>
+      ∫ s in (0 : ℝ)..t, (Bm * coef M n j s + (M s : ℂ) • (Dm * coef M n (j + 1) s))
+
+/-- Dyson term of order `n`. -/
+noncomputable def dyson (M : ℝ → ℝ) (n : ℕ) (k : ℂ) (t : ℝ) : Mat :=
+  ∑ j ∈ Finset.range (n + 1), k ^ j • coef M n j t
+
+/-- Time derivative of the Dyson terms. -/
+noncomputable def ddyson (M : ℝ → ℝ) (k : ℂ) : ℕ → ℝ → Mat
+  | 0, _ => 0
+  | n + 1, y => genC k (M y) * dyson M n k y
+
+/-- Monodromy for complex momentum: the Dyson series. -/
+noncomputable def U (M : ℝ → ℝ) (k : ℂ) (t : ℝ) : Mat := ∑' n, dyson M n k t
+
+/-- Growth constant. -/
+def Kc (Mb : ℝ) (k : ℂ) : ℝ := ‖k‖ * ‖Bm‖ + Mb * ‖Dm‖
+
+noncomputable def bInt (M : ℝ → ℝ) (n j : ℕ) (t : ℝ) : Mat :=
+  ∫ s in (0 : ℝ)..t, Bm * coef M n j s
+
+noncomputable def dInt (M : ℝ → ℝ) (n j : ℕ) (t : ℝ) : Mat :=
+  ∫ s in (0 : ℝ)..t, (M s : ℂ) • (Dm * coef M n j s)
+
+section Generator
+
+theorem genC_real (k m : ℝ) : genC (k : ℂ) m = FHTDiracFlow.generator k m := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> apply Complex.ext <;>
+    simp [genC, Bm, Dm, FHTDiracFlow.generator, FHTProjector.mono, Complex.mul_re,
+      Complex.mul_im]
+
+theorem genC_norm (k : ℂ) (m : ℝ) : ‖genC k m‖ ≤ ‖k‖ * ‖Bm‖ + |m| * ‖Dm‖ := by
+  calc ‖genC k m‖ ≤ ‖k • Bm‖ + ‖(m : ℂ) • Dm‖ := norm_add_le _ _
+    _ = ‖k‖ * ‖Bm‖ + |m| * ‖Dm‖ := by
+      rw [norm_smul, norm_smul, Complex.norm_real, Real.norm_eq_abs]
+
+theorem genC_le {M : ℝ → ℝ} {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (s : ℝ) :
+    ‖genC k (M s)‖ ≤ Kc Mb k :=
+  (genC_norm k (M s)).trans
+    (add_le_add_left (mul_le_mul_of_nonneg_right (hMb s) (norm_nonneg _)) _)
+
+theorem Kc_nonneg {M : ℝ → ℝ} {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) : 0 ≤ Kc Mb k := by
+  have h0 : 0 ≤ Mb := (abs_nonneg (M 0)).trans (hMb 0)
+  exact add_nonneg (mul_nonneg (norm_nonneg _) (norm_nonneg _)) (mul_nonneg h0 (norm_nonneg _))
+
+theorem Kc_mono (Mb : ℝ) {k : ℂ} {R : ℝ} (hk : ‖k‖ ≤ R) :
+    Kc Mb k ≤ R * ‖Bm‖ + Mb * ‖Dm‖ := by
+  unfold Kc
+  have := mul_le_mul_of_nonneg_right hk (norm_nonneg Bm)
+  linarith
+
+theorem genC_continuous {M : ℝ → ℝ} (hMc : Continuous M) (k : ℂ) :
+    Continuous (fun s => genC k (M s)) :=
+  continuous_const.add ((Complex.continuous_ofReal.comp hMc).smul continuous_const)
+
+/-- One Dyson step, termwise. -/
+theorem gen_term (k : ℂ) (m : ℝ) (c : Mat) (j : ℕ) :
+    genC k m * (k ^ j • c) = k ^ (j + 1) • (Bm * c) + k ^ j • ((m : ℂ) • (Dm * c)) := by
+  ext a b
+  simp only [genC, Matrix.add_apply, Matrix.smul_apply, Matrix.mul_apply, Fin.sum_univ_two,
+    smul_eq_mul, pow_succ]
+  ring
+
+end Generator
+
+section Coefficients
+
+variable {M : ℝ → ℝ}
+
+theorem coef_continuous (hMc : Continuous M) : ∀ n j, Continuous (coef M n j) := by
+  intro n
+  induction n with
+  | zero =>
+    intro j
+    exact continuous_const
+  | succ n ih =>
+    intro j
+    cases j with
+    | zero =>
+      have hg : Continuous (fun s => (M s : ℂ) • (Dm * coef M n 0 s)) :=
+        (Complex.continuous_ofReal.comp hMc).smul (continuous_const.mul (ih 0))
+      show Continuous (fun u => ∫ s in (0 : ℝ)..u, (M s : ℂ) • (Dm * coef M n 0 s))
+      exact continuous_iff_continuousAt.2 fun t =>
+        (hg.integral_hasStrictDerivAt 0 t).hasDerivAt.continuousAt
+    | succ j =>
+      have hg : Continuous (fun s => Bm * coef M n j s + (M s : ℂ) • (Dm * coef M n (j + 1) s)) :=
+        (continuous_const.mul (ih j)).add
+          ((Complex.continuous_ofReal.comp hMc).smul (continuous_const.mul (ih (j + 1))))
+      show Continuous (fun u => ∫ s in (0 : ℝ)..u,
+        (Bm * coef M n j s + (M s : ℂ) • (Dm * coef M n (j + 1) s)))
+      exact continuous_iff_continuousAt.2 fun t =>
+        (hg.integral_hasStrictDerivAt 0 t).hasDerivAt.continuousAt
+
+theorem coef_vanish : ∀ n j, n < j → ∀ t, coef M n j t = 0 := by
+  intro n
+  induction n with
+  | zero =>
+    intro j hj t
+    have hj0 : j ≠ 0 := by omega
+    simp [coef, hj0]
+  | succ n ih =>
+    intro j hj t
+    obtain ⟨i, rfl⟩ : ∃ i, j = i + 1 := ⟨j - 1, by omega⟩
+    have h1 := ih i (by omega)
+    have h2 := ih (i + 1) (by omega)
+    show (∫ s in (0 : ℝ)..t, (Bm * coef M n i s + (M s : ℂ) • (Dm * coef M n (i + 1) s))) = 0
+    simp [h1, h2]
+
+theorem coef_succ_zero (n : ℕ) (t : ℝ) : coef M (n + 1) 0 t = dInt M n 0 t := rfl
+
+theorem coef_succ_succ (hMc : Continuous M) (n j : ℕ) (t : ℝ) :
+    coef M (n + 1) (j + 1) t = bInt M n j t + dInt M n (j + 1) t := by
+  have h1 : Continuous (fun s => Bm * coef M n j s) :=
+    continuous_const.mul (coef_continuous hMc n j)
+  have h2 : Continuous (fun s => (M s : ℂ) • (Dm * coef M n (j + 1) s)) :=
+    (Complex.continuous_ofReal.comp hMc).smul (continuous_const.mul (coef_continuous hMc n (j + 1)))
+  exact intervalIntegral.integral_add (h1.intervalIntegrable 0 t) (h2.intervalIntegrable 0 t)
+
+theorem dInt_vanish (n : ℕ) (t : ℝ) : dInt M n (n + 1) t = 0 := by
+  have h := coef_vanish (M := M) n (n + 1) (by omega)
+  show (∫ s in (0 : ℝ)..t, (M s : ℂ) • (Dm * coef M n (n + 1) s)) = 0
+  simp [h]
+
+end Coefficients
+
+section Dyson
+
+variable {M : ℝ → ℝ}
+
+theorem dyson_zero (k : ℂ) (t : ℝ) : dyson M 0 k t = 1 := by
+  simp [dyson, coef]
+
+theorem dyson_continuous (hMc : Continuous M) (n : ℕ) (k : ℂ) : Continuous (dyson M n k) := by
+  show Continuous (fun t => ∑ j ∈ Finset.range (n + 1), k ^ j • coef M n j t)
+  exact continuous_finsetSum _ (fun j _ => (coef_continuous hMc n j).const_smul (k ^ j))
+
+/-- The Dyson recursion in integral form. -/
+theorem dyson_succ (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
+    dyson M (n + 1) k t = ∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s := by
+  have hBc : ∀ j, Continuous (fun s => Bm * coef M n j s) := fun j =>
+    continuous_const.mul (coef_continuous hMc n j)
+  have hDc : ∀ j, Continuous (fun s => (M s : ℂ) • (Dm * coef M n j s)) := fun j =>
+    (Complex.continuous_ofReal.comp hMc).smul (continuous_const.mul (coef_continuous hMc n j))
+  have hpt : ∀ s, genC k (M s) * dyson M n k s = ∑ j ∈ Finset.range (n + 1),
+      (k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s))) := by
+    intro s
+    simp only [dyson, Finset.mul_sum]
+    exact Finset.sum_congr rfl (fun j _ => gen_term k (M s) (coef M n j s) j)
+  have hcongr : (∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s) =
+      ∫ s in (0 : ℝ)..t, ∑ j ∈ Finset.range (n + 1),
+        (k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s))) :=
+    intervalIntegral.integral_congr (fun s _ => hpt s)
+  have hR : (∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s) =
+      ∑ j ∈ Finset.range (n + 1), (k ^ (j + 1) • bInt M n j t + k ^ j • dInt M n j t) := by
+    rw [hcongr, intervalIntegral.integral_finsetSum (fun j _ =>
+      (((hBc j).const_smul (k ^ (j + 1))).add ((hDc j).const_smul (k ^ j))).intervalIntegrable 0 t)]
+    refine Finset.sum_congr rfl (fun j _ => ?_)
+    rw [intervalIntegral.integral_add (((hBc j).const_smul _).intervalIntegrable 0 t)
+      (((hDc j).const_smul _).intervalIntegrable 0 t), intervalIntegral.integral_smul,
+      intervalIntegral.integral_smul]
+    rfl
+  have hD : ∑ j ∈ Finset.range (n + 1), k ^ (j + 1) • dInt M n (j + 1) t + k ^ 0 • dInt M n 0 t =
+      ∑ j ∈ Finset.range (n + 1), k ^ j • dInt M n j t := by
+    have e1 := Finset.sum_range_succ' (fun j => k ^ j • dInt M n j t) (n + 1)
+    have e2 := Finset.sum_range_succ (fun j => k ^ j • dInt M n j t) (n + 1)
+    rw [dInt_vanish, smul_zero, add_zero] at e2
+    rw [← e2, e1]
+  rw [hR]
+  show ∑ j ∈ Finset.range (n + 1 + 1), k ^ j • coef M (n + 1) j t = _
+  rw [Finset.sum_range_succ']
+  simp only [coef_succ_succ hMc, coef_succ_zero, smul_add, Finset.sum_add_distrib]
+  rw [add_assoc, hD]
+
+theorem dyson_hasDerivAt (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
+    HasDerivAt (dyson M (n + 1) k) (genC k (M t) * dyson M n k t) t := by
+  have hc : Continuous (fun s => genC k (M s) * dyson M n k s) :=
+    (genC_continuous hMc k).mul (dyson_continuous hMc n k)
+  have hfun : dyson M (n + 1) k = fun u => ∫ s in (0 : ℝ)..u, genC k (M s) * dyson M n k s :=
+    funext (dyson_succ hMc n k)
+  rw [hfun]
+  exact (hc.integral_hasStrictDerivAt 0 t).hasDerivAt
+
+theorem dyson_differentiable (n : ℕ) (t : ℝ) : Differentiable ℂ (fun k => dyson M n k t) := by
+  show Differentiable ℂ (fun k => ∑ j ∈ Finset.range (n + 1), k ^ j • coef M n j t)
+  exact Differentiable.sum (fun j _ => (differentiable_pow j).smul_const (coef M n j t))
+
+/-- Primitive bound: a polynomially bounded continuous integrand has a primitive bounded by
+    the integrated power, on both sides of zero. -/
+theorem prim_bound (f : ℝ → Mat) (c : ℝ) (n : ℕ) (hb : ∀ s, ‖f s‖ ≤ c * |s| ^ n) (t : ℝ) :
+    ‖∫ s in (0 : ℝ)..t, f s‖ ≤ c * |t| ^ (n + 1) / (n + 1) := by
+  rcases le_total 0 t with ht | ht
+  · have hg : IntervalIntegrable (fun s : ℝ => c * s ^ n) MeasureTheory.volume 0 t :=
+      (continuous_const.mul (continuous_pow n)).intervalIntegrable 0 t
+    have h1 := intervalIntegral.norm_integral_le_of_norm_le ht
+      (Filter.Eventually.of_forall (fun s (hs : s ∈ Ioc 0 t) => by
+        have h := hb s
+        rwa [abs_of_pos hs.1] at h)) hg
+    have h2 : (∫ s in (0 : ℝ)..t, c * s ^ n) = c * (t ^ (n + 1) / (n + 1)) := by
+      rw [intervalIntegral.integral_const_mul, integral_pow, zero_pow (Nat.succ_ne_zero n),
+        sub_zero]
+    rw [h2] at h1
+    rw [abs_of_nonneg ht, mul_div_assoc]
+    exact h1
+  · have hg : IntervalIntegrable (fun s : ℝ => c * (-s) ^ n) MeasureTheory.volume t 0 :=
+      (continuous_const.mul (continuous_neg.pow n)).intervalIntegrable t 0
+    have h1 := intervalIntegral.norm_integral_le_of_norm_le ht
+      (Filter.Eventually.of_forall (fun s (hs : s ∈ Ioc t 0) => by
+        have h := hb s
+        rwa [abs_of_nonpos hs.2] at h)) hg
+    have h3 : (∫ s in t..(0 : ℝ), (-s) ^ n) = ∫ s in (-0 : ℝ)..(-t), s ^ n :=
+      intervalIntegral.integral_comp_neg (fun s : ℝ => s ^ n)
+    have h2 : (∫ s in t..(0 : ℝ), c * (-s) ^ n) = c * ((-t) ^ (n + 1) / (n + 1)) := by
+      rw [intervalIntegral.integral_const_mul, h3, neg_zero, integral_pow,
+        zero_pow (Nat.succ_ne_zero n), sub_zero]
+    rw [h2] at h1
+    rw [intervalIntegral.integral_symm t 0, norm_neg, abs_of_nonpos ht, mul_div_assoc]
+    exact h1
+
+/-- Dyson bound: ‖U_n(k,t)‖ ≤ ‖1‖ (K|t|)ⁿ/n!. -/
+theorem dyson_bound (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) :
+    ∀ n t, ‖dyson M n k t‖ ≤ ‖(1 : Mat)‖ * ((Kc Mb k * |t|) ^ n / n !) := by
+  have hK := Kc_nonneg hMb k
+  intro n
+  induction n with
+  | zero =>
+    intro t
+    rw [dyson_zero]
+    simp
+  | succ n ih =>
+    intro t
+    rw [dyson_succ hMc]
+    have hb : ∀ s, ‖genC k (M s) * dyson M n k s‖ ≤
+        (‖(1 : Mat)‖ * Kc Mb k ^ (n + 1) / n !) * |s| ^ n := by
+      intro s
+      calc ‖genC k (M s) * dyson M n k s‖ ≤ ‖genC k (M s)‖ * ‖dyson M n k s‖ := norm_mul_le _ _
+        _ ≤ Kc Mb k * (‖(1 : Mat)‖ * ((Kc Mb k * |s|) ^ n / n !)) :=
+          mul_le_mul (genC_le hMb k s) (ih s) (norm_nonneg _) hK
+        _ = (‖(1 : Mat)‖ * Kc Mb k ^ (n + 1) / n !) * |s| ^ n := by
+          rw [mul_pow]
+          ring
+    refine (prim_bound _ _ n hb t).trans (le_of_eq ?_)
+    rw [Nat.factorial_succ]
+    push_cast
+    rw [mul_pow]
+    ring
+
+theorem bound_mono {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) (n : ℕ) :
+    ‖(1 : Mat)‖ * (a ^ n / n !) ≤ ‖(1 : Mat)‖ * (b ^ n / n !) :=
+  mul_le_mul_of_nonneg_left
+    (div_le_div_of_nonneg_right (pow_le_pow_left₀ ha hab n) (by positivity)) (norm_nonneg _)
+
+theorem bound_summable (x : ℝ) : Summable (fun n : ℕ => ‖(1 : Mat)‖ * (x ^ n / n !)) :=
+  (Real.summable_pow_div_factorial x).mul_left _
+
+theorem dyson_summable (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ)
+    (t : ℝ) : Summable (fun n => dyson M n k t) :=
+  Summable.of_norm_bounded (bound_summable _) (fun n => dyson_bound hMc hMb k n t)
+
+theorem dyson_norm_summable (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ)
+    (t : ℝ) : Summable (fun n => ‖dyson M n k t‖) :=
+  Summable.of_nonneg_of_le (fun _ => norm_nonneg _) (fun n => dyson_bound hMc hMb k n t)
+    (bound_summable _)
+
+end Dyson
+
+section Monodromy
+
+variable {M : ℝ → ℝ}
+
+theorem exp_tsum (x : ℝ) : Real.exp x = ∑' n : ℕ, x ^ n / n ! := by
+  rw [Real.exp_eq_exp_ℝ]
+  exact (NormedSpace.expSeries_div_hasSum_exp x).tsum_eq.symm
+
+/-- Exponential type: ‖U(k,t)‖ ≤ ‖1‖ exp(K|t|). -/
+theorem U_norm_le (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (t : ℝ) :
+    ‖U M k t‖ ≤ ‖(1 : Mat)‖ * Real.exp (Kc Mb k * |t|) := by
+  calc ‖U M k t‖ ≤ ∑' n, ‖dyson M n k t‖ := norm_tsum_le_tsum_norm (dyson_norm_summable hMc hMb k t)
+    _ ≤ ∑' n : ℕ, ‖(1 : Mat)‖ * ((Kc Mb k * |t|) ^ n / n !) :=
+      (dyson_norm_summable hMc hMb k t).tsum_le_tsum (fun n => dyson_bound hMc hMb k n t)
+        (bound_summable _)
+    _ = ‖(1 : Mat)‖ * Real.exp (Kc Mb k * |t|) := by
+      rw [tsum_mul_left, ← exp_tsum]
+
+/-- The monodromy is an entire function of the complex momentum. -/
+theorem U_differentiable (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (t : ℝ) :
+    Differentiable ℂ (fun k => U M k t) := by
+  intro k0
+  have hMb0 : 0 ≤ Mb := (abs_nonneg (M 0)).trans (hMb 0)
+  have hd : DifferentiableOn ℂ (fun k => ∑' n, dyson M n k t) (Metric.ball 0 (‖k0‖ + 1)) := by
+    refine differentiableOn_tsum_of_summable_norm
+      (bound_summable (((‖k0‖ + 1) * ‖Bm‖ + Mb * ‖Dm‖) * |t|))
+      (fun n => (dyson_differentiable n t).differentiableOn) Metric.isOpen_ball ?_
+    intro n k hk
+    have hk' : ‖k‖ ≤ ‖k0‖ + 1 := by
+      rw [mem_ball_zero_iff] at hk
+      exact hk.le
+    exact (dyson_bound hMc hMb k n t).trans (bound_mono
+      (mul_nonneg (Kc_nonneg hMb k) (abs_nonneg t))
+      (mul_le_mul_of_nonneg_right (Kc_mono Mb hk') (abs_nonneg t)) n)
+  have hmem : k0 ∈ Metric.ball (0 : ℂ) (‖k0‖ + 1) := by
+    rw [mem_ball_zero_iff]
+    linarith
+  exact (hd k0 hmem).differentiableAt (Metric.isOpen_ball.mem_nhds hmem)
+
+theorem U_zero (hMc : Continuous M) (k : ℂ) : U M k 0 = 1 := by
+  show ∑' n, dyson M n k 0 = 1
+  rw [tsum_eq_single 0 (fun n hn => ?_), dyson_zero]
+  obtain ⟨m, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hn
+  rw [dyson_succ hMc, intervalIntegral.integral_same]
+
+theorem ddyson_hasDerivAt (hMc : Continuous M) (k : ℂ) (n : ℕ) (y : ℝ) :
+    HasDerivAt (dyson M n k) (ddyson M k n y) y := by
+  cases n with
+  | zero =>
+    have hfun : dyson M 0 k = fun _ => (1 : Mat) := funext (fun s => dyson_zero k s)
+    rw [hfun]
+    exact hasDerivAt_const y (1 : Mat)
+  | succ n => exact dyson_hasDerivAt hMc n k y
+
+/-- Summable majorant for the time derivatives of the Dyson terms. -/
+noncomputable def ubound (Mb : ℝ) (k : ℂ) (τ : ℝ) (n : ℕ) : ℝ :=
+  Kc Mb k * (‖(1 : Mat)‖ * ((Kc Mb k * τ) ^ (n - 1) / (n - 1) !))
+
+theorem ubound_summable (Mb : ℝ) (k : ℂ) (τ : ℝ) : Summable (ubound Mb k τ) := by
+  have h : Summable (fun n => ubound Mb k τ (n + 1)) :=
+    ((bound_summable (Kc Mb k * τ)).mul_left (Kc Mb k)).congr
+      (fun n => by simp only [ubound, Nat.add_sub_cancel])
+  exact (summable_nat_add_iff 1).1 h
+
+theorem ddyson_bound (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (τ : ℝ)
+    (n : ℕ) (y : ℝ) (hy : |y| ≤ τ) : ‖ddyson M k n y‖ ≤ ubound Mb k τ n := by
+  have hK := Kc_nonneg hMb k
+  have hτ : 0 ≤ τ := (abs_nonneg y).trans hy
+  cases n with
+  | zero =>
+    show ‖(0 : Mat)‖ ≤ _
+    rw [norm_zero]
+    unfold ubound
+    exact mul_nonneg hK (mul_nonneg (norm_nonneg _)
+      (div_nonneg (pow_nonneg (mul_nonneg hK hτ) _) (Nat.cast_nonneg _)))
+  | succ n =>
+    show ‖genC k (M y) * dyson M n k y‖ ≤ _
+    calc ‖genC k (M y) * dyson M n k y‖ ≤ ‖genC k (M y)‖ * ‖dyson M n k y‖ := norm_mul_le _ _
+      _ ≤ Kc Mb k * (‖(1 : Mat)‖ * ((Kc Mb k * |y|) ^ n / n !)) :=
+        mul_le_mul (genC_le hMb k y) (dyson_bound hMc hMb k n y) (norm_nonneg _) hK
+      _ ≤ Kc Mb k * (‖(1 : Mat)‖ * ((Kc Mb k * τ) ^ n / n !)) := by
+        refine mul_le_mul_of_nonneg_left ?_ hK
+        exact bound_mono (mul_nonneg hK (abs_nonneg y)) (mul_le_mul_of_nonneg_left hy hK) n
+      _ = ubound Mb k τ (n + 1) := by simp only [ubound, Nat.add_sub_cancel]
+
+/-- The Dyson series solves the Dirac equation for complex momentum. -/
+theorem U_hasDerivAt (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (t : ℝ) :
+    HasDerivAt (U M k) (genC k (M t) * U M k t) t := by
+  have hmem : t ∈ Ioo (-(|t| + 1)) (|t| + 1) :=
+    ⟨by linarith [neg_abs_le t], by linarith [le_abs_self t]⟩
+  have hs := ubound_summable Mb k (|t| + 1)
+  have h := hasDerivAt_tsum_of_isPreconnected hs isOpen_Ioo isPreconnected_Ioo
+    (fun n y _ => ddyson_hasDerivAt hMc k n y)
+    (fun n y hy => ddyson_bound hMc hMb k (|t| + 1) n y
+      (abs_le.2 ⟨by linarith [hy.1], by linarith [hy.2]⟩))
+    hmem (dyson_summable hMc hMb k t) hmem
+  have hsd : Summable (fun n => ddyson M k n t) :=
+    Summable.of_norm_bounded hs
+      (fun n => ddyson_bound hMc hMb k (|t| + 1) n t (by linarith [abs_nonneg t]))
+  have hsum : ∑' n, ddyson M k n t = genC k (M t) * ∑' n, dyson M n k t := by
+    rw [hsd.tsum_eq_zero_add]
+    show (0 : Mat) + ∑' n, genC k (M t) * dyson M n k t = _
+    rw [zero_add, (dyson_summable hMc hMb k t).tsum_mul_left (genC k (M t))]
+  exact h.congr_deriv hsum
+
+/-- For real momentum the Dyson series is the physical flow. -/
+theorem U_eq_flow (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (F : FHTKClosure.FlowCertificate M T) (k t : ℝ) : U M (k : ℂ) t = F.U k t 0 := by
+  have hK : ∀ s, ‖FHTDiracFlow.generator k (M s)‖ ≤
+      ((⟨Kc Mb (k : ℂ), Kc_nonneg hMb (k : ℂ)⟩ : NNReal) : ℝ) := fun s => by
+    rw [← genC_real]
+    exact genC_le hMb (k : ℂ) s
+  have h := FHTContinuation.global_unique (fun s => FHTDiracFlow.generator k (M s))
+    (fun s => U M (k : ℂ) s) (fun s => F.U k s 0) ⟨Kc Mb (k : ℂ), Kc_nonneg hMb (k : ℂ)⟩ hK
+    (fun s => by
+      have hd := U_hasDerivAt hMc hMb (k : ℂ) s
+      rw [genC_real] at hd
+      exact hd)
+    (fun s => F.ode k s 0) 0 (by
+      show U M (k : ℂ) 0 = F.U k 0 0
+      rw [U_zero hMc, F.initial])
+  exact congrFun h t
+
+end Monodromy
+
+section Entries
+
+variable {M : ℝ → ℝ}
+
+/-- Complex-linear matrix entry. -/
+noncomputable def entryC (i j : Fin 2) : Mat →L[ℂ] ℂ :=
+  LinearMap.toContinuousLinearMap
+    { toFun := fun A => A i j
+      map_add' := by intros; rfl
+      map_smul' := by intros; rfl }
+
+theorem entry_differentiable (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (t : ℝ)
+    (i j : Fin 2) : Differentiable ℂ (fun k => U M k t i j) := by
+  show Differentiable ℂ (fun k => entryC i j (U M k t))
+  exact (entryC i j).differentiable.comp (U_differentiable hMc hMb t)
+
+/-- Entries are of exponential type. -/
+theorem entry_norm_le (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (t : ℝ)
+    (i j : Fin 2) :
+    ‖U M k t i j‖ ≤ ‖entryC i j‖ * (‖(1 : Mat)‖ * Real.exp (Kc Mb k * |t|)) := by
+  have h := (entryC i j).le_opNorm (U M k t)
+  exact h.trans (mul_le_mul_of_nonneg_left (U_norm_le hMc hMb k t) (norm_nonneg _))
+
+/-- Entire discriminant and entire monodromy axis. -/
+noncomputable def discC (M : ℝ → ℝ) (T : ℝ) (k : ℂ) : ℂ := (U M k T 0 0 + U M k T 1 1) / 2
+
+noncomputable def axP (M : ℝ → ℝ) (T : ℝ) (k : ℂ) : ℂ :=
+  -Complex.I * (U M k T 0 1 + U M k T 1 0)
+
+noncomputable def axQ (M : ℝ → ℝ) (T : ℝ) (k : ℂ) : ℂ := U M k T 0 1 - U M k T 1 0
+
+noncomputable def axR (M : ℝ → ℝ) (T : ℝ) (k : ℂ) : ℂ :=
+  -Complex.I * (U M k T 0 0 - U M k T 1 1)
+
+theorem discC_differentiable (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (T : ℝ) :
+    Differentiable ℂ (discC M T) :=
+  ((entry_differentiable hMc hMb T 0 0).add (entry_differentiable hMc hMb T 1 1)).div_const 2
+
+theorem axis_differentiable (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (T : ℝ) :
+    Differentiable ℂ (axP M T) ∧ Differentiable ℂ (axQ M T) ∧ Differentiable ℂ (axR M T) :=
+  ⟨(differentiable_const _).mul
+      ((entry_differentiable hMc hMb T 0 1).add (entry_differentiable hMc hMb T 1 0)),
+    (entry_differentiable hMc hMb T 0 1).sub (entry_differentiable hMc hMb T 1 0),
+    (differentiable_const _).mul
+      ((entry_differentiable hMc hMb T 0 0).sub (entry_differentiable hMc hMb T 1 1))⟩
+
+/-- On the real line the entire discriminant is the N93 discriminant. -/
+theorem discC_real (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (F : FHTKClosure.FlowCertificate M T) (k : ℝ) :
+    discC M T (k : ℂ) = (FHTN93HochstadtAxis.disc F k : ℂ) := by
+  have hU := U_eq_flow hMc hMb F k T
+  obtain ⟨h11, _⟩ := FHTN64GapFlip.flow_suForm F k
+  simp only [discC, hU, h11, FHTN93HochstadtAxis.disc]
+  apply Complex.ext <;> simp <;> ring
+
+/-- On the real line the entire axis is the N93 axis at base time 0. -/
+theorem axis_real (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (F : FHTKClosure.FlowCertificate M T) (k : ℝ) :
+    axP M T (k : ℂ) = (FHTN93HochstadtAxis.ax F k 0 : ℂ) ∧
+      axQ M T (k : ℂ) = (FHTN93HochstadtAxis.ay F k 0 : ℂ) ∧
+      axR M T (k : ℂ) = (FHTN93HochstadtAxis.az F k 0 : ℂ) := by
+  have hU := U_eq_flow hMc hMb F k T
+  obtain ⟨h11, h10⟩ := FHTN64GapFlip.flow_suForm F k
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [axP, hU, h10, FHTN93HochstadtAxis.ax, FHTN93HochstadtAxis.W_zero]
+    apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im] <;> ring
+  · simp only [axQ, hU, h10, FHTN93HochstadtAxis.ay, FHTN93HochstadtAxis.W_zero]
+    apply Complex.ext <;> simp <;> ring
+  · simp only [axR, hU, h11, FHTN93HochstadtAxis.az, FHTN93HochstadtAxis.W_zero]
+    apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im] <;> ring
+
+end Entries
+
+end FHTN95EntireMonodromy
+
+#print axioms FHTN95EntireMonodromy.genC_real
+#print axioms FHTN95EntireMonodromy.genC_norm
+#print axioms FHTN95EntireMonodromy.genC_le
+#print axioms FHTN95EntireMonodromy.Kc_nonneg
+#print axioms FHTN95EntireMonodromy.Kc_mono
+#print axioms FHTN95EntireMonodromy.genC_continuous
+#print axioms FHTN95EntireMonodromy.gen_term
+#print axioms FHTN95EntireMonodromy.coef_continuous
+#print axioms FHTN95EntireMonodromy.coef_vanish
+#print axioms FHTN95EntireMonodromy.coef_succ_zero
+#print axioms FHTN95EntireMonodromy.coef_succ_succ
+#print axioms FHTN95EntireMonodromy.dInt_vanish
+#print axioms FHTN95EntireMonodromy.dyson_zero
+#print axioms FHTN95EntireMonodromy.dyson_continuous
+#print axioms FHTN95EntireMonodromy.dyson_succ
+#print axioms FHTN95EntireMonodromy.dyson_hasDerivAt
+#print axioms FHTN95EntireMonodromy.dyson_differentiable
+#print axioms FHTN95EntireMonodromy.prim_bound
+#print axioms FHTN95EntireMonodromy.dyson_bound
+#print axioms FHTN95EntireMonodromy.bound_mono
+#print axioms FHTN95EntireMonodromy.bound_summable
+#print axioms FHTN95EntireMonodromy.dyson_summable
+#print axioms FHTN95EntireMonodromy.dyson_norm_summable
+#print axioms FHTN95EntireMonodromy.exp_tsum
+#print axioms FHTN95EntireMonodromy.U_norm_le
+#print axioms FHTN95EntireMonodromy.U_differentiable
+#print axioms FHTN95EntireMonodromy.U_zero
+#print axioms FHTN95EntireMonodromy.ddyson_hasDerivAt
+#print axioms FHTN95EntireMonodromy.ubound_summable
+#print axioms FHTN95EntireMonodromy.ddyson_bound
+#print axioms FHTN95EntireMonodromy.U_hasDerivAt
+#print axioms FHTN95EntireMonodromy.U_eq_flow
+#print axioms FHTN95EntireMonodromy.entry_differentiable
+#print axioms FHTN95EntireMonodromy.entry_norm_le
+#print axioms FHTN95EntireMonodromy.discC_differentiable
+#print axioms FHTN95EntireMonodromy.axis_differentiable
+#print axioms FHTN95EntireMonodromy.discC_real
+#print axioms FHTN95EntireMonodromy.axis_real
+
 end
 
 end
