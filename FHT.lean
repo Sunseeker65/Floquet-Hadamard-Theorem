@@ -76849,6 +76849,7 @@ theorem g1_sq (x : V × V) : g1 (g1 x) = -x := by
   · simp only [g1, Prod.neg_mk]
     linear_combination (norm := module) Complex.I_mul_I • v
 
+omit [Module ℂ V] in
 theorem g2_sq (x : V × V) : g2 (g2 x) = -x := rfl
 
 theorem g3_sq (x : V × V) : g3 (g3 x) = -x := by
@@ -76866,7 +76867,9 @@ theorem anti12 (x : V × V) : g1 (g2 x) = -g2 (g1 x) := by
 
 theorem anti23 (x : V × V) : g2 (g3 x) = -g3 (g2 x) := by
   obtain ⟨u, v⟩ := x
-  refine Prod.ext ?_ ?_ <;> simp only [g2, g3, Prod.neg_mk] <;>
+  refine Prod.ext ?_ ?_
+  · simp only [g2, g3, Prod.neg_mk]
+  · simp only [g2, g3, Prod.neg_mk]
     linear_combination (norm := module)
 
 theorem anti13 (x : V × V) : g1 (g3 x) = -g3 (g1 x) := by
@@ -76992,7 +76995,7 @@ theorem conj_entry (F : FHTDiracFlow.Mat) (θ : ℝ) :
       F 0 0 * ⟨Real.cos θ, -Real.sin θ⟩ * star (F 0 0) +
         F 0 1 * ⟨Real.cos θ, Real.sin θ⟩ * star (F 0 1) := by
   simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.star_apply, diagonal_00, diagonal_11,
-    diagonal_01, diagonal_10, mul_zero, zero_mul, add_zero, zero_add]
+    diagonal_01, diagonal_10, mul_zero, add_zero, zero_add]
 
 /-- Pure algebra: two weights summing to one, the first equal to (1+z)/2. -/
 theorem weight_im (a b : ℂ) (θ z : ℝ) (h1 : a * star a + b * star b = 1)
@@ -77023,7 +77026,7 @@ theorem frame_diagonal_im (x y z θ : ℝ) (h : x ^ 2 + y ^ 2 + z ^ 2 = 1) (hz :
   have hr := congrArg (fun A : FHTDiracFlow.Mat => A 0 0) (FHTLFrame.frame_rotates x y z h hz)
   simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.star_apply, Matrix.one_apply_eq] at hu
   simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.star_apply, v0, v1, v2, v3, mul_one,
-    mul_zero, zero_mul, add_zero, zero_add] at hr
+    mul_zero, zero_mul, add_zero] at hr
   have hp : FHTProjector.proj x y z 0 0 = (((1 + z) / 2 : ℝ) : ℂ) := by
     apply Complex.ext <;> simp [FHTProjector.proj]
   rw [hp] at hr
@@ -77158,7 +77161,7 @@ theorem edge_signs {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
 theorem resonance_windows {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
     (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) :
     ∃ (K c : ℝ) (a b : ℕ → ℝ), 1 ≤ K ∧ (∀ j, K < a j) ∧ (∀ j, a j ≤ b j) ∧
-      (∀ j, (j : ℝ) * Real.pi / T - c ≤ a j) ∧
+      (∀ j : ℕ, (j : ℝ) * Real.pi / T - c ≤ a j) ∧
       (∀ j, ((F.U (a j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (F.U (b j) T 0 0 0).im) ∨
         ((F.U (b j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (F.U (a j) T 0 0 0).im)) := by
   obtain ⟨K, A, hK, hA, h⟩ := edge_signs hM hT hp F
@@ -77199,7 +77202,7 @@ theorem resonance_windows {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < 
     have huK : K < u := lt_of_lt_of_le hk0 hu0
     have hyu : y ≤ Φ u := by
       have := (hbound u huK).1
-      have hTu : T * u = y + A * T + T * k0 := by rw [hu]; field_simp; ring
+      have hTu : T * u = y + A * T + T * k0 := by rw [hu]; field_simp
       nlinarith [hT.le, hk0]
     obtain ⟨k, hk, hfk⟩ := intermediate_value_Icc hu0 (hcontOn k0 u hk0) ⟨hy, hyu⟩
     exact ⟨k, hk.1, hfk, hk.2⟩
@@ -77213,12 +77216,12 @@ theorem resonance_windows {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < 
   choose a ha using fun j : ℕ => hhit (((j + J0 : ℕ) : ℝ) * Real.pi - Real.pi / 2) (hlo j)
   choose b hb using fun j : ℕ => hhit (((j + J0 : ℕ) : ℝ) * Real.pi + Real.pi / 2)
     ((hlo j).trans (by linarith))
-  refine ⟨K, A + J0 * Real.pi / T + 1, a, b, hK, fun j => lt_of_lt_of_le hk0 (ha j).1,
+  refine ⟨K, A + Real.pi / T, a, b, hK, fun j => lt_of_lt_of_le hk0 (ha j).1,
     fun j => ?_, fun j => ?_, fun j => ?_⟩
   · have hKa : a j ∈ Ioi K := lt_of_lt_of_le hk0 (ha j).1
     have hKb : b j ∈ Ioi K := lt_of_lt_of_le hk0 (hb j).1
     by_contra hlt
-    push_neg at hlt
+    rw [not_le] at hlt
     have := hmono hKb hKa hlt
     rw [(ha j).2.1, (hb j).2.1] at this
     linarith
@@ -77229,11 +77232,10 @@ theorem resonance_windows {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < 
     have hJ0nn : (0 : ℝ) ≤ (J0 : ℝ) * Real.pi := by positivity
     have hdiv : (j : ℝ) * Real.pi / T ≤ a j + A + Real.pi / T := by
       rw [div_le_iff₀ hT]
-      have : (a j + A + Real.pi / T) * T = T * a j + A * T + Real.pi := by field_simp; ring
+      have : (a j + A + Real.pi / T) * T = T * a j + A * T + Real.pi := by
+        rw [add_mul, div_mul_cancel₀ _ hT.ne']
+        ring
       rw [this]
-      linarith
-    have hpT : Real.pi / T ≤ (J0 : ℝ) * Real.pi / T + 1 + Real.pi / T := by
-      have : 0 ≤ (J0 : ℝ) * Real.pi / T := by positivity
       linarith
     linarith
   · have hKa : K < a j := lt_of_lt_of_le hk0 (ha j).1
@@ -77249,7 +77251,8 @@ theorem resonance_windows {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < 
     · rw [hc] at hsa hsb
       right
       exact ⟨(hn2 hsb).le, (hp1 hsa).le⟩
-    · rw [hc, neg_neg] at hsa hsb
+    · rw [hc] at hsa hsb
+      rw [neg_neg] at hsa
       left
       exact ⟨(hn1 hsa).le, (hp2 hsb).le⟩
 
@@ -77279,7 +77282,7 @@ theorem zero_perpendicular (U : FHTDiracFlow.Mat) (hsu : FHTN64GapFlip.SUForm U)
     · simp [him]
   refine ⟨hd, fun h0 => hns ⟨h0, ?_, hd⟩⟩
   rw [h0] at h10
-  have h01 : star (U 0 1) = 0 := by linear_combination -h10
+  have h01 : star (U 0 1) = 0 := by linear_combination h10
   simpa using h01
 
 /-- (A2) Real double points at almost all resonances: for a mass with a normalized
@@ -77301,35 +77304,38 @@ theorem integrable_double_points {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT
     refine h3.congr (fun j => ?_)
     ring
   have ha : Tendsto a atTop atTop := tendsto_atTop_mono hlow hlin
-  refine ⟨a, b, ?_, ha, hab, fun j => window_zero I.inv.flow (a j) (b j) (hab j) (hsign j), ?_⟩
-  by_contra hcon
-  push_neg at hcon
-  -- for every J a bad zero in some window j ≥ J
-  choose j hj k hk hzero hns using hcon
-  have hU : ∀ i l, Continuous fun q => I.inv.flow.U q T 0 i l :=
-    FHTN64GapFlip.flow_entries_continuous I.inv.flow
-  have hperp : ∀ J, I.inv.flow.U (k J) T 0 0 0 = I.inv.flow.U (k J) T 0 1 1 ∧
-      I.inv.flow.U (k J) T 0 1 0 ≠ 0 := fun J =>
-    zero_perpendicular _ (FHTN64GapFlip.flow_suForm I.inv.flow (k J)) (hzero J) (hns J)
-  choose ε hε hε1 hwin using fun J =>
-    FHTN64GapFlip.obstruction_window (fun q => I.inv.flow.U q T 0) hU (k J) (hperp J).1
-      (hperp J).2
-  have hkJ : ∀ J, a (j J) ≤ k J := fun J => (hk J).1
-  have hκ : Tendsto k atTop atTop := by
-    have hj : Tendsto j atTop atTop := tendsto_atTop_mono hj tendsto_id
-    exact tendsto_atTop_mono hkJ (ha.comp hj)
-  have hobs : ∀ J q, k J - ε J < q → q < k J + ε J →
-      FHTN62BaireObstruction.Obstructed (fun q => I.inv.flow.U q T 0)
-        (fun _ => FHTN62BaireObstruction.refE) (3 * FHTN60RenormStress.entryConst)⁻¹ q :=
-    fun J q h1 h2 => FHTN64GapFlip.obstructed_of_near _ q (hwin J q h1 h2)
-  obtain ⟨Fr⟩ := FHTLReference.reference_exists M hM T 1 hT one_pos hp
-  have hc0 : 0 < (3 * FHTN60RenormStress.entryConst)⁻¹ :=
-    inv_pos.2 (mul_pos (by norm_num : (0 : ℝ) < 3) FHTN64GapFlip.entryConst_pos)
-  obtain ⟨κ, ε', hκ', hε', _, hobs'⟩ := FHTN67Dichotomy.windows_transfer
-    (fun q => I.inv.flow.U q T 0) (FHTLReference.reference Fr) k ε _ hc0 hκ hε hε1 hobs
-    (FHTN67Dichotomy.reference_tendsto_refE M hM 1 one_pos Fr)
-  exact FHTN66PolynomialDecay.normalized_excludes_windows hM I 1 one_pos Fr _ (half_pos hc0)
-    κ ε' hκ' hε' hobs'
+  have hJ : ∃ J : ℕ, ∀ j ≥ J, ∀ k ∈ Icc (a j) (b j), (I.inv.flow.U k T 0 0 0).im = 0 →
+      FHTN64GapFlip.IsScalar (I.inv.flow.U k T 0) := by
+    by_contra hcon
+    push Not at hcon
+    -- for every J a bad zero in some window j ≥ J
+    choose j hj k hk hzero hns using hcon
+    have hU : ∀ i l, Continuous fun q => I.inv.flow.U q T 0 i l :=
+      FHTN64GapFlip.flow_entries_continuous I.inv.flow
+    have hperp : ∀ J, I.inv.flow.U (k J) T 0 0 0 = I.inv.flow.U (k J) T 0 1 1 ∧
+        I.inv.flow.U (k J) T 0 1 0 ≠ 0 := fun J =>
+      zero_perpendicular _ (FHTN64GapFlip.flow_suForm I.inv.flow (k J)) (hzero J) (hns J)
+    choose ε hε hε1 hwin using fun J =>
+      FHTN64GapFlip.obstruction_window (fun q => I.inv.flow.U q T 0) hU (k J) (hperp J).1
+        (hperp J).2
+    have hkJ : ∀ J, a (j J) ≤ k J := fun J => (hk J).1
+    have hκ : Tendsto k atTop atTop := by
+      have hj : Tendsto j atTop atTop := tendsto_atTop_mono hj tendsto_id
+      exact tendsto_atTop_mono hkJ (ha.comp hj)
+    have hobs : ∀ J q, k J - ε J < q → q < k J + ε J →
+        FHTN62BaireObstruction.Obstructed (fun q => I.inv.flow.U q T 0)
+          (fun _ => FHTN62BaireObstruction.refE) (3 * FHTN60RenormStress.entryConst)⁻¹ q :=
+      fun J q h1 h2 => FHTN64GapFlip.obstructed_of_near _ q (hwin J q h1 h2)
+    obtain ⟨Fr⟩ := FHTLReference.reference_exists M hM T 1 hT one_pos hp
+    have hc0 : 0 < (3 * FHTN60RenormStress.entryConst)⁻¹ :=
+      inv_pos.2 (mul_pos (by norm_num : (0 : ℝ) < 3) FHTN64GapFlip.entryConst_pos)
+    obtain ⟨κ, ε', hκ', hε', _, hobs'⟩ := FHTN67Dichotomy.windows_transfer
+      (fun q => I.inv.flow.U q T 0) (FHTLReference.reference Fr) k ε _ hc0 hκ hε hε1 hobs
+      (FHTN67Dichotomy.reference_tendsto_refE M hM 1 one_pos Fr)
+    exact FHTN66PolynomialDecay.normalized_excludes_windows hM I 1 one_pos Fr _ (half_pos hc0)
+      κ ε' hκ' hε' hobs'
+  obtain ⟨J, hJ⟩ := hJ
+  exact ⟨a, b, J, ha, hab, fun j => window_zero I.inv.flow (a j) (b j) (hab j) (hsign j), hJ⟩
 
 end FHTN81ResonanceDoublePoints
 #print axioms FHTN81ResonanceDoublePoints.diagonal_00
