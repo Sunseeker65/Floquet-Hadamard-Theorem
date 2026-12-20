@@ -76573,6 +76573,782 @@ end FHTN79Stability
 #print axioms FHTN79Stability.no_real_runaway
 #print axioms FHTN79Stability.runaway_iff
 
+/- N80. Decay to the family of cycles, the spin constant `3/2`, and the Floquet criterion.
+   Part 1 (asymptotic stability towards the family):
+   * `rate_form`, `decay_periodic`: for `δ'' + γδ' + k(t)δ = 0` with an arbitrary (e.g.
+     periodic) stiffness `k(t)`, the Lyapunov function `W = δ'² + kδ² + κδδ'` satisfies
+     `W(t) e^{κt/2}` non-increasing as soon as `0 < κ ≤ γ`, `2κγ ≤ k(t)` and `k'(t) ≤ κk(t)/4`
+     ("damping beats parametric pumping"); without such a margin parametric resonance is
+     possible, so the criterion is the precise statement.
+   * `decay_bound`: exponential decay `(δ'² + kδ²)(t) ≤ 2W(0) e^{-κt/2}`.
+   * `exists_rate`, `asymptotic_stable`: for constant stiffness `Ω² > 0` and damping `γ > 0`
+     such a rate always exists.
+   * `family_velocity`, `family_conserved`, `family_limit`: along the family direction
+     (`k = 0`) `δ' → 0` and `δ → δ(0) + δ'(0)/γ`: the perturbed cycle converges to a definite
+     neighbouring member of the family.
+   Part 2 (the constant `3/2`):
+   * `frame_orthonormal`: the N78 fields are orthonormal and tangent on `S³`.
+   * `koszul_unique`: metric (`Γ_abc = -Γ_acb`) and torsion-free (`Γ_abc - Γ_bac = C_abc`)
+     connection coefficients are unique, `Γ_abc = (C_abc - C_bca + C_cab)/2`;
+     `frame_connection`: with `C = 2ε` (N78 `comm12/23/31`) this gives `Γ = ε`.
+   * `g1, g2, g3 = iσ₁, iσ₂, iσ₃`: Clifford relations `γ_a² = -1`, anticommutation, volume
+     element `γ₁γ₂γ₃ = 1`; `spin_value`: `¼ Σ ε_abc γ_aγ_bγ_c = 3/2`.
+   * `frame_eq`, `dirac_full`, `dirac_eigen`: `D = Σ γ_a V_a + ¼ Σ Γ_abc γ_aγ_bγ_c` equals
+     `2K + 3/2` with the N77 block operator `K`; eigenvalue `l` of `K` gives `2l + 3/2`.
+   Part 3 (dissipative linearizations):
+   * `dissipative_norm_antitone`: any linear evolution `x' = S(t)x + D(t)x` with a conservative
+     part (`⟪y, S y⟫ = 0`) and a dissipative part (`⟪y, D y⟫ ≤ 0`, e.g. from `Im Π ≥ 0`, N79),
+     with arbitrary (periodic) time dependence, has non-increasing norm. -/
+namespace FHTN80Decay
+
+open Filter Topology
+
+/-! ### Part 1: Lyapunov decay with time-dependent stiffness -/
+
+theorem rate_form {γ κ kt k't p q : ℝ} (hκ : 0 < κ) (hκγ : κ ≤ γ) (hk : 2 * (κ * γ) ≤ kt)
+    (hk' : k't ≤ κ * kt / 4) :
+    0 ≤ (2 * γ - 3 * κ / 2) * p ^ 2 + κ * (γ - κ / 2) * p * q + (κ * kt / 2 - k't) * q ^ 2 := by
+  have hA : 0 < 2 * γ - 3 * κ / 2 := by linarith
+  have hC : κ * kt / 4 ≤ κ * kt / 2 - k't := by linarith
+  have e1 : (2 * γ - 3 * κ / 2) * (κ * kt / 4) ≤ (2 * γ - 3 * κ / 2) * (κ * kt / 2 - k't) :=
+    mul_le_mul_of_nonneg_left hC hA.le
+  have hk2 : κ * (2 * (κ * γ)) ≤ κ * kt := mul_le_mul_of_nonneg_left hk hκ.le
+  have e2 : (2 * γ - 3 * κ / 2) * (κ * (2 * (κ * γ)) / 4) ≤ (2 * γ - 3 * κ / 2) * (κ * kt / 4) :=
+    mul_le_mul_of_nonneg_left (by linarith) hA.le
+  have e3 : (γ - κ / 2) * (γ - κ / 2) ≤ γ * γ :=
+    mul_self_le_mul_self (by linarith) (by linarith)
+  have e4 : κ ^ 2 * ((γ - κ / 2) * (γ - κ / 2)) ≤ κ ^ 2 * (γ * γ) :=
+    mul_le_mul_of_nonneg_left e3 (sq_nonneg κ)
+  have e5 : 0 ≤ κ ^ 2 * γ * (3 * (γ - κ) / 4) :=
+    mul_nonneg (mul_nonneg (sq_nonneg κ) (by linarith)) (by linarith)
+  have hD : 0 ≤ (2 * γ - 3 * κ / 2) * (κ * kt / 2 - k't) - (κ * (γ - κ / 2)) ^ 2 / 4 := by
+    nlinarith [e1, e2, e4, e5]
+  have key : (2 * γ - 3 * κ / 2) *
+      ((2 * γ - 3 * κ / 2) * p ^ 2 + κ * (γ - κ / 2) * p * q + (κ * kt / 2 - k't) * q ^ 2) =
+      ((2 * γ - 3 * κ / 2) * p + κ * (γ - κ / 2) / 2 * q) ^ 2 +
+        ((2 * γ - 3 * κ / 2) * (κ * kt / 2 - k't) - (κ * (γ - κ / 2)) ^ 2 / 4) * q ^ 2 := by
+    ring
+  have hpos : 0 ≤ (2 * γ - 3 * κ / 2) *
+      ((2 * γ - 3 * κ / 2) * p ^ 2 + κ * (γ - κ / 2) * p * q + (κ * kt / 2 - k't) * q ^ 2) := by
+    rw [key]
+    exact add_nonneg (sq_nonneg _) (mul_nonneg hD (sq_nonneg q))
+  exact (mul_nonneg_iff_of_pos_left hA).1 hpos
+
+/-- Damping beats pumping: `W(t) e^{κt/2}` is non-increasing. -/
+theorem decay_periodic {δ δ' δ'' k k' : ℝ → ℝ} {γ κ : ℝ} (hκ : 0 < κ) (hκγ : κ ≤ γ)
+    (hk : ∀ t, 2 * (κ * γ) ≤ k t) (hk' : ∀ t, k' t ≤ κ * k t / 4)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (hkd : ∀ t, HasDerivAt k (k' t) t) (heq : ∀ t, δ'' t + γ * δ' t + k t * δ t = 0) :
+    Antitone (fun t =>
+      (δ' t * δ' t + k t * (δ t * δ t) + κ * (δ t * δ' t)) * Real.exp (κ / 2 * t)) := by
+  have hd : ∀ t, HasDerivAt (fun t =>
+      (δ' t * δ' t + k t * (δ t * δ t) + κ * (δ t * δ' t)) * Real.exp (κ / 2 * t))
+      ((((δ'' t * δ' t + δ' t * δ'' t) +
+          (k' t * (δ t * δ t) + k t * (δ' t * δ t + δ t * δ' t))) +
+          κ * (δ' t * δ' t + δ t * δ'' t)) * Real.exp (κ / 2 * t) +
+        (δ' t * δ' t + k t * (δ t * δ t) + κ * (δ t * δ' t)) *
+          (Real.exp (κ / 2 * t) * (κ / 2 * 1))) t := by
+    intro t
+    have ha : HasDerivAt (fun y => δ' y * δ' y) (δ'' t * δ' t + δ' t * δ'' t) t :=
+      (h2 t).mul (h2 t)
+    have hb : HasDerivAt (fun y => k y * (δ y * δ y))
+        (k' t * (δ t * δ t) + k t * (δ' t * δ t + δ t * δ' t)) t :=
+      (hkd t).mul ((h1 t).mul (h1 t))
+    have hc : HasDerivAt (fun y => δ y * δ' y) (δ' t * δ' t + δ t * δ'' t) t :=
+      (h1 t).mul (h2 t)
+    have hW := (ha.add hb).add (hc.const_mul κ)
+    have he := ((hasDerivAt_id' (x := t)).const_mul (κ / 2)).exp
+    exact hW.mul he
+  refine antitone_of_hasDerivAt_nonpos hd (Pi.le_def.2 fun t => ?_)
+  simp only [Pi.zero_apply]
+  have F := rate_form (p := δ' t) (q := δ t) hκ hκγ (hk t) (hk' t)
+  have e := heq t
+  have hval : (((δ'' t * δ' t + δ' t * δ'' t) +
+          (k' t * (δ t * δ t) + k t * (δ' t * δ t + δ t * δ' t))) +
+          κ * (δ' t * δ' t + δ t * δ'' t)) * Real.exp (κ / 2 * t) +
+        (δ' t * δ' t + k t * (δ t * δ t) + κ * (δ t * δ' t)) *
+          (Real.exp (κ / 2 * t) * (κ / 2 * 1)) =
+      -(Real.exp (κ / 2 * t) * ((2 * γ - 3 * κ / 2) * δ' t ^ 2 +
+        κ * (γ - κ / 2) * δ' t * δ t + (κ * k t / 2 - k' t) * δ t ^ 2)) := by
+    linear_combination (Real.exp (κ / 2 * t) * (2 * δ' t + κ * δ t)) * e
+  have hnn := mul_nonneg (Real.exp_pos (κ / 2 * t)).le F
+  linarith
+
+/-- Exponential decay of the mode energy. -/
+theorem decay_bound {δ δ' δ'' k k' : ℝ → ℝ} {γ κ : ℝ} (hκ : 0 < κ) (hκγ : κ ≤ γ)
+    (hk : ∀ t, 2 * (κ * γ) ≤ k t) (hk' : ∀ t, k' t ≤ κ * k t / 4)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (hkd : ∀ t, HasDerivAt k (k' t) t) (heq : ∀ t, δ'' t + γ * δ' t + k t * δ t = 0)
+    {t : ℝ} (ht : 0 ≤ t) :
+    (δ' t * δ' t + k t * (δ t * δ t)) * Real.exp (κ / 2 * t) ≤
+      2 * (δ' 0 * δ' 0 + k 0 * (δ 0 * δ 0) + κ * (δ 0 * δ' 0)) := by
+  have hA : (δ' t * δ' t + k t * (δ t * δ t) + κ * (δ t * δ' t)) * Real.exp (κ / 2 * t) ≤
+      (δ' 0 * δ' 0 + k 0 * (δ 0 * δ 0) + κ * (δ 0 * δ' 0)) * Real.exp (κ / 2 * 0) :=
+    decay_periodic hκ hκγ hk hk' h1 h2 hkd heq ht
+  rw [mul_zero, Real.exp_zero, mul_one] at hA
+  have h3 := mul_le_mul_of_nonneg_left hκγ hκ.le
+  have h4 := hk t
+  have h5 := mul_self_nonneg κ
+  have hkk : κ * κ ≤ k t := by linarith
+  have h6 := mul_le_mul_of_nonneg_right hkk (mul_self_nonneg (δ t))
+  have hlow : δ' t * δ' t + k t * (δ t * δ t) ≤
+      2 * (δ' t * δ' t + k t * (δ t * δ t) + κ * (δ t * δ' t)) := by
+    nlinarith [sq_nonneg (δ' t + κ * δ t)]
+  have he := Real.exp_pos (κ / 2 * t)
+  have h7 := mul_le_mul_of_nonneg_right hlow he.le
+  linarith
+
+/-- For `γ > 0`, `Ω² > 0` an admissible rate exists. -/
+theorem exists_rate {γ Ω2 : ℝ} (hγ : 0 < γ) (hΩ : 0 < Ω2) :
+    ∃ κ : ℝ, 0 < κ ∧ κ ≤ γ ∧ 2 * (κ * γ) ≤ Ω2 := by
+  have h2γ : 0 < 2 * γ := by linarith
+  refine ⟨min γ (Ω2 / (2 * γ)), lt_min hγ (div_pos hΩ h2γ), min_le_left _ _, ?_⟩
+  have h := min_le_right γ (Ω2 / (2 * γ))
+  have h2 : min γ (Ω2 / (2 * γ)) * (2 * γ) ≤ Ω2 / (2 * γ) * (2 * γ) :=
+    mul_le_mul_of_nonneg_right h h2γ.le
+  rw [div_mul_cancel₀ Ω2 h2γ.ne'] at h2
+  linarith
+
+/-- Asymptotic stability for constant stiffness: exponential energy decay. -/
+theorem asymptotic_stable {δ δ' δ'' : ℝ → ℝ} {γ Ω2 : ℝ} (hγ : 0 < γ) (hΩ : 0 < Ω2)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t + γ * δ' t + Ω2 * δ t = 0) :
+    ∃ κ : ℝ, 0 < κ ∧ ∀ t : ℝ, 0 ≤ t →
+      (δ' t * δ' t + Ω2 * (δ t * δ t)) * Real.exp (κ / 2 * t) ≤
+        2 * (δ' 0 * δ' 0 + Ω2 * (δ 0 * δ 0) + κ * (δ 0 * δ' 0)) := by
+  obtain ⟨κ, hκ, hκγ, h2κ⟩ := exists_rate hγ hΩ
+  refine ⟨κ, hκ, fun t ht => ?_⟩
+  exact decay_bound (k := fun _ => Ω2) (k' := fun _ => 0) hκ hκγ (fun _ => h2κ)
+    (fun _ => div_nonneg (mul_nonneg hκ.le hΩ.le) (by norm_num)) h1 h2
+    (fun s => hasDerivAt_const (x := s) (c := Ω2)) heq ht
+
+theorem const_of_zero_deriv {f : ℝ → ℝ} (h : ∀ t, HasDerivAt f 0 t) (t : ℝ) : f t = f 0 :=
+  is_const_of_deriv_eq_zero (fun x => (h x).differentiableAt) (fun x => (h x).deriv) t 0
+
+/-- Family direction: `δ' e^{γt}` is conserved. -/
+theorem family_velocity {δ' δ'' : ℝ → ℝ} {γ : ℝ} (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t + γ * δ' t = 0) (t : ℝ) : δ' t * Real.exp (γ * t) = δ' 0 := by
+  have hd : ∀ s, HasDerivAt (fun y => δ' y * Real.exp (γ * y)) 0 s := by
+    intro s
+    have he := ((hasDerivAt_id' (x := s)).const_mul γ).exp
+    have hm := (h2 s).mul he
+    exact hm.congr_deriv (by linear_combination Real.exp (γ * s) * heq s)
+  have h : δ' t * Real.exp (γ * t) = δ' 0 * Real.exp (γ * 0) := const_of_zero_deriv hd t
+  rw [mul_zero, Real.exp_zero, mul_one] at h
+  exact h
+
+/-- Family direction: `δ + δ'/γ` is conserved. -/
+theorem family_conserved {δ δ' δ'' : ℝ → ℝ} {γ : ℝ} (hγ : 0 < γ)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t + γ * δ' t = 0) (t : ℝ) : δ t + δ' t / γ = δ 0 + δ' 0 / γ := by
+  have hd : ∀ s, HasDerivAt (fun y => δ y + δ' y / γ) 0 s := by
+    intro s
+    have hq : δ'' s / γ = -δ' s := by
+      rw [div_eq_iff hγ.ne']
+      linear_combination heq s
+    exact ((h1 s).add ((h2 s).div_const γ)).congr_deriv (by rw [hq]; ring)
+  exact const_of_zero_deriv hd t
+
+/-- Convergence to a definite member of the family: `δ' → 0`, `δ → δ(0) + δ'(0)/γ`. -/
+theorem family_limit {δ δ' δ'' : ℝ → ℝ} {γ : ℝ} (hγ : 0 < γ)
+    (h1 : ∀ t, HasDerivAt δ (δ' t) t) (h2 : ∀ t, HasDerivAt δ' (δ'' t) t)
+    (heq : ∀ t, δ'' t + γ * δ' t = 0) :
+    Tendsto δ' atTop (𝓝 0) ∧ Tendsto δ atTop (𝓝 (δ 0 + δ' 0 / γ)) := by
+  have hexp : Tendsto (fun t => Real.exp (-(γ * t))) atTop (𝓝 0) :=
+    Real.tendsto_exp_atBot.comp (tendsto_neg_atTop_atBot.comp (tendsto_id.const_mul_atTop hγ))
+  have hv : ∀ t, δ' t = δ' 0 * Real.exp (-(γ * t)) := by
+    intro t
+    have h := family_velocity h2 heq t
+    rw [Real.exp_neg, ← div_eq_mul_inv, eq_div_iff (Real.exp_pos _).ne']
+    exact h
+  have hlim : Tendsto δ' atTop (𝓝 0) := by
+    have h := hexp.const_mul (δ' 0)
+    rw [mul_zero] at h
+    exact h.congr fun t => (hv t).symm
+  refine ⟨hlim, ?_⟩
+  have hq : ∀ t, δ 0 + δ' 0 / γ - δ' t / γ = δ t := by
+    intro t
+    have h := family_conserved hγ h1 h2 heq t
+    linarith
+  have h := (tendsto_const_nhds :
+    Tendsto (fun _ : ℝ => δ 0 + δ' 0 / γ) atTop (𝓝 (δ 0 + δ' 0 / γ))).sub (hlim.div_const γ)
+  rw [zero_div, sub_zero] at h
+  exact h.congr hq
+
+/-! ### Part 3: dissipative linear evolutions -/
+
+/-- Conservative plus dissipative generator, arbitrary time dependence: `‖x‖²` never grows. -/
+theorem dissipative_norm_antitone {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
+    {x : ℝ → E} {S D : ℝ → E → E} (hx : ∀ t, HasDerivAt x (S t (x t) + D t (x t)) t)
+    (hS : ∀ t y, inner ℝ y (S t y) = 0) (hD : ∀ t y, inner ℝ y (D t y) ≤ 0) :
+    Antitone (fun t => ‖x t‖ ^ 2) := by
+  refine antitone_of_hasDerivAt_nonpos (fun t => (hx t).norm_sq) (Pi.le_def.2 fun t => ?_)
+  simp only [Pi.zero_apply]
+  rw [inner_add_right, hS]
+  have h := hD t (x t)
+  linarith
+
+/-! ### Part 2: the spin constant `3/2` -/
+
+/-- The N78 frame `V₁ = (-x₁, x₀, x₃, -x₂)`, `V₂ = (-x₂, -x₃, x₀, x₁)`,
+    `V₃ = (-x₃, x₂, -x₁, x₀)` is orthonormal (`|V_a|² = r²`) and tangent to the spheres. -/
+theorem frame_orthonormal (a b c d : ℝ) :
+    (-b) * (-b) + a * a + d * d + (-c) * (-c) = a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 ∧
+    (-c) * (-c) + (-d) * (-d) + a * a + b * b = a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 ∧
+    (-d) * (-d) + c * c + (-b) * (-b) + a * a = a ^ 2 + b ^ 2 + c ^ 2 + d ^ 2 ∧
+    (-b) * (-c) + a * (-d) + d * a + (-c) * b = 0 ∧
+    (-b) * (-d) + a * c + d * (-b) + (-c) * a = 0 ∧
+    (-c) * (-d) + (-d) * c + a * (-b) + b * a = 0 ∧
+    (-b) * a + a * b + d * c + (-c) * d = 0 ∧
+    (-c) * a + (-d) * b + a * c + b * d = 0 ∧
+    (-d) * a + c * b + (-b) * c + a * d = 0 := by
+  refine ⟨by ring, by ring, by ring, by ring, by ring, by ring, by ring, by ring, by ring⟩
+
+/-- Koszul uniqueness for an orthonormal frame with structure constants `C`. -/
+theorem koszul_unique {ι : Type*} (Γ C : ι → ι → ι → ℝ) (hmet : ∀ a b c, Γ a b c = -Γ a c b)
+    (htor : ∀ a b c, Γ a b c - Γ b a c = C a b c) (a b c : ι) :
+    Γ a b c = (C a b c - C b c a + C c a b) / 2 := by
+  have t1 := htor a b c
+  have t2 := htor b c a
+  have t3 := htor c a b
+  have m1 := hmet b a c
+  have m2 := hmet c b a
+  have m3 := hmet a c b
+  linarith
+
+/-- Levi-Civita symbol on indices `0, 1, 2`. -/
+def eps (a b c : ℕ) : ℝ := ((a : ℝ) - b) * ((b : ℝ) - c) * ((c : ℝ) - a) / 2
+
+theorem eps_values : eps 0 1 2 = 1 ∧ eps 1 2 0 = 1 ∧ eps 2 0 1 = 1 ∧ eps 1 0 2 = -1 := by
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> norm_num [eps]
+
+/-- With `[e_a, e_b] = 2ε_abc e_c` the Levi-Civita coefficients are `Γ_abc = ε_abc`. -/
+theorem frame_connection (Γ : ℕ → ℕ → ℕ → ℝ) (hmet : ∀ a b c, Γ a b c = -Γ a c b)
+    (htor : ∀ a b c, Γ a b c - Γ b a c = 2 * eps a b c) (a b c : ℕ) : Γ a b c = eps a b c := by
+  have h := koszul_unique Γ (fun a b c => 2 * eps a b c) hmet htor a b c
+  rw [h]
+  simp only [eps]
+  ring
+
+section Clifford
+
+variable {V : Type*} [AddCommGroup V] [Module ℂ V]
+
+/-- `γ₁ = iσ₁`. -/
+def g1 (x : V × V) : V × V := (Complex.I • x.2, Complex.I • x.1)
+/-- `γ₂ = iσ₂`. -/
+def g2 (x : V × V) : V × V := (x.2, -x.1)
+/-- `γ₃ = iσ₃`. -/
+def g3 (x : V × V) : V × V := (Complex.I • x.1, -(Complex.I • x.2))
+
+theorem g1_sq (x : V × V) : g1 (g1 x) = -x := by
+  obtain ⟨u, v⟩ := x
+  refine Prod.ext ?_ ?_
+  · simp only [g1, Prod.neg_mk]
+    linear_combination (norm := module) Complex.I_mul_I • u
+  · simp only [g1, Prod.neg_mk]
+    linear_combination (norm := module) Complex.I_mul_I • v
+
+theorem g2_sq (x : V × V) : g2 (g2 x) = -x := rfl
+
+theorem g3_sq (x : V × V) : g3 (g3 x) = -x := by
+  obtain ⟨u, v⟩ := x
+  refine Prod.ext ?_ ?_
+  · simp only [g3, Prod.neg_mk]
+    linear_combination (norm := module) Complex.I_mul_I • u
+  · simp only [g3, Prod.neg_mk]
+    linear_combination (norm := module) Complex.I_mul_I • v
+
+theorem anti12 (x : V × V) : g1 (g2 x) = -g2 (g1 x) := by
+  obtain ⟨u, v⟩ := x
+  refine Prod.ext ?_ ?_ <;> simp only [g1, g2, Prod.neg_mk] <;>
+    linear_combination (norm := module)
+
+theorem anti23 (x : V × V) : g2 (g3 x) = -g3 (g2 x) := by
+  obtain ⟨u, v⟩ := x
+  refine Prod.ext ?_ ?_ <;> simp only [g2, g3, Prod.neg_mk] <;>
+    linear_combination (norm := module)
+
+theorem anti13 (x : V × V) : g1 (g3 x) = -g3 (g1 x) := by
+  obtain ⟨u, v⟩ := x
+  refine Prod.ext ?_ ?_ <;> simp only [g1, g3, Prod.neg_mk] <;>
+    linear_combination (norm := module)
+
+/-- Volume element `γ₁γ₂γ₃ = 1`. -/
+theorem volume (x : V × V) : g1 (g2 (g3 x)) = x := by
+  obtain ⟨u, v⟩ := x
+  refine Prod.ext ?_ ?_
+  · simp only [g1, g2, g3]
+    linear_combination (norm := module) ((-1 : ℂ) * Complex.I_mul_I) • u
+  · simp only [g1, g2, g3]
+    linear_combination (norm := module) ((-1 : ℂ) * Complex.I_mul_I) • v
+
+/-- `Σ ε_abc γ_aγ_bγ_c` (six non-zero terms). -/
+def spinTerm (x : V × V) : V × V :=
+  g1 (g2 (g3 x)) + g2 (g3 (g1 x)) + g3 (g1 (g2 x)) - g2 (g1 (g3 x)) - g1 (g3 (g2 x)) -
+    g3 (g2 (g1 x))
+
+/-- Spin-connection term with `Γ = ε`: `¼ Σ ε_abc γ_aγ_bγ_c = 3/2`. -/
+theorem spin_value (x : V × V) : (1 / 4 : ℂ) • spinTerm x = (3 / 2 : ℂ) • x := by
+  obtain ⟨u, v⟩ := x
+  refine Prod.ext ?_ ?_
+  · simp only [spinTerm, g1, g2, g3, Prod.mk_add_mk, Prod.mk_sub_mk, Prod.smul_mk]
+    linear_combination (norm := module) ((-3 / 2 : ℂ) * Complex.I_mul_I) • u
+  · simp only [spinTerm, g1, g2, g3, Prod.mk_add_mk, Prod.mk_sub_mk, Prod.smul_mk]
+    linear_combination (norm := module) ((-3 / 2 : ℂ) * Complex.I_mul_I) • v
+
+end Clifford
+
+open FHTN78GeometricDirac (P4 V1 V2 V3 J3 Jp Jm geomDirac geom_eq_block)
+
+/-- Frame part `Σ γ_a V_a` of the Dirac operator on polynomial spinors. -/
+noncomputable def frameDirac (ψ : P4 × P4) : P4 × P4 :=
+  g1 (V1 ψ.1, V1 ψ.2) + g2 (V2 ψ.1, V2 ψ.2) + g3 (V3 ψ.1, V3 ψ.2)
+
+theorem frame_eq (ψ : P4 × P4) : frameDirac ψ = (2 : ℂ) • geomDirac ψ := by
+  obtain ⟨u, v⟩ := ψ
+  refine Prod.ext ?_ ?_
+  · simp only [frameDirac, g1, g2, g3, Prod.mk_add_mk, geomDirac, Prod.smul_mk]
+    linear_combination (norm := module) Complex.I_mul_I • V2 v
+  · simp only [frameDirac, g1, g2, g3, Prod.mk_add_mk, geomDirac, Prod.smul_mk]
+    linear_combination (norm := module) ((-1 : ℂ) * Complex.I_mul_I) • V2 u
+
+/-- `D = Σ γ_a V_a + ¼ Σ Γ_abc γ_aγ_bγ_c = 2K + 3/2` (the convention of N77, now derived). -/
+theorem dirac_full (ψ : P4 × P4) :
+    frameDirac ψ + (1 / 4 : ℂ) • spinTerm ψ =
+      (2 : ℂ) • FHTN77DiracSU2.blockK J3.toLinearMap Jp.toLinearMap Jm.toLinearMap ψ +
+        (3 / 2 : ℂ) • ψ := by
+  rw [spin_value, frame_eq, geom_eq_block]
+
+/-- An eigenvalue `l` of `K` gives the Dirac eigenvalue `2l + 3/2`. -/
+theorem dirac_eigen {l : ℂ} {ψ : P4 × P4}
+    (hK : FHTN77DiracSU2.blockK J3.toLinearMap Jp.toLinearMap Jm.toLinearMap ψ = l • ψ) :
+    frameDirac ψ + (1 / 4 : ℂ) • spinTerm ψ = (2 * l + 3 / 2) • ψ := by
+  rw [dirac_full, hK, smul_smul, ← add_smul]
+
+end FHTN80Decay
+
+#print axioms FHTN80Decay.rate_form
+#print axioms FHTN80Decay.decay_periodic
+#print axioms FHTN80Decay.decay_bound
+#print axioms FHTN80Decay.exists_rate
+#print axioms FHTN80Decay.asymptotic_stable
+#print axioms FHTN80Decay.const_of_zero_deriv
+#print axioms FHTN80Decay.family_velocity
+#print axioms FHTN80Decay.family_conserved
+#print axioms FHTN80Decay.family_limit
+#print axioms FHTN80Decay.dissipative_norm_antitone
+#print axioms FHTN80Decay.frame_orthonormal
+#print axioms FHTN80Decay.koszul_unique
+#print axioms FHTN80Decay.eps_values
+#print axioms FHTN80Decay.frame_connection
+#print axioms FHTN80Decay.g1_sq
+#print axioms FHTN80Decay.g2_sq
+#print axioms FHTN80Decay.g3_sq
+#print axioms FHTN80Decay.anti12
+#print axioms FHTN80Decay.anti23
+#print axioms FHTN80Decay.anti13
+#print axioms FHTN80Decay.volume
+#print axioms FHTN80Decay.spin_value
+#print axioms FHTN80Decay.frame_eq
+#print axioms FHTN80Decay.dirac_full
+#print axioms FHTN80Decay.dirac_eigen
+
+/- N81. Step A of the integrability theorem: real double points at almost all resonances.
+   For real momentum the monodromy U(k) lies in SU(2); U₀₀ = U₁₁ holds exactly when
+   Im U₀₀ = 0. From the proven high-frequency asymptotics U ≈ F D(Φ) F* (floquet_certificate)
+   we derive the exact identity Im (F D(Φ) F*)₀₀ = -n_z sin Φ for the adiabatic frame, hence
+   |Im U₀₀(k) + n_z(k) sin Φ(k)| ≤ C k⁻² with n_z → 1. Consequences:
+   (A1) in every high resonance window Φ ∈ [jπ - π/2, jπ + π/2] the sign of Im U₀₀ flips
+        (the sign hypothesis of N64 holds automatically), so each window contains a zero;
+   (A2) if the mass has a normalized polynomial invariant (N66), then from some window on
+        every zero of Im U₀₀ is a real double point U = ±1 (scalar monodromy).
+   The remaining literature step becomes purely real (Hochstadt type): real double points at
+   almost all resonances ⇒ polynomial invariant. -/
+namespace FHTN81ResonanceDoublePoints
+open Set Filter
+open FHTLSeries FHTLFinite FHTLSymbol
+open scoped Matrix.Norms.L2Operator Topology
+
+/-- Phase of the order-zero adiabatic Floquet frame. -/
+def phi (M : ℝ → ℝ) (T : ℝ) : ℝ → ℝ :=
+  FHTLPeriod.phase (fun t z => FHTLConcretePhase.correction M 0 (z, t)) T
+
+theorem diagonal_00 (θ : ℝ) : FHTLPeriod.diagonal θ 0 0 = ⟨Real.cos θ, -Real.sin θ⟩ := by
+  simp [FHTLPeriod.diagonal, FHTProjector.mono]
+
+theorem diagonal_11 (θ : ℝ) : FHTLPeriod.diagonal θ 1 1 = ⟨Real.cos θ, Real.sin θ⟩ := by
+  simp [FHTLPeriod.diagonal, FHTProjector.mono]
+
+theorem diagonal_01 (θ : ℝ) : FHTLPeriod.diagonal θ 0 1 = 0 := by
+  apply Complex.ext <;> simp [FHTLPeriod.diagonal, FHTProjector.mono]
+
+theorem diagonal_10 (θ : ℝ) : FHTLPeriod.diagonal θ 1 0 = 0 := by
+  apply Complex.ext <;> simp [FHTLPeriod.diagonal, FHTProjector.mono]
+
+/-- Entry (0,0) of a frame conjugate of the diagonal phase matrix. -/
+theorem conj_entry (F : FHTDiracFlow.Mat) (θ : ℝ) :
+    (F * FHTLPeriod.diagonal θ * star F) 0 0 =
+      F 0 0 * ⟨Real.cos θ, -Real.sin θ⟩ * star (F 0 0) +
+        F 0 1 * ⟨Real.cos θ, Real.sin θ⟩ * star (F 0 1) := by
+  simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.star_apply, diagonal_00, diagonal_11,
+    diagonal_01, diagonal_10, mul_zero, zero_mul, add_zero, zero_add]
+
+/-- Pure algebra: two weights summing to one, the first equal to (1+z)/2. -/
+theorem weight_im (a b : ℂ) (θ z : ℝ) (h1 : a * star a + b * star b = 1)
+    (h2 : a * star a = (((1 + z) / 2 : ℝ) : ℂ)) :
+    (a * ⟨Real.cos θ, -Real.sin θ⟩ * star a + b * ⟨Real.cos θ, Real.sin θ⟩ * star b).im =
+      -(z * Real.sin θ) := by
+  have e : a * ⟨Real.cos θ, -Real.sin θ⟩ * star a + b * ⟨Real.cos θ, Real.sin θ⟩ * star b =
+      (⟨Real.cos θ, -Real.sin θ⟩ : ℂ) * (a * star a) +
+        (⟨Real.cos θ, Real.sin θ⟩ : ℂ) * (1 - a * star a) := by
+    linear_combination (⟨Real.cos θ, Real.sin θ⟩ : ℂ) * h1
+  rw [e, h2]
+  simp only [Complex.add_im, Complex.mul_im, Complex.sub_re, Complex.sub_im, Complex.one_re,
+    Complex.one_im, Complex.ofReal_re, Complex.ofReal_im]
+  ring
+
+theorem vacuum_entries :
+    FHTLReference.vacuum 0 0 = 1 ∧ FHTLReference.vacuum 0 1 = 0 ∧
+      FHTLReference.vacuum 1 0 = 0 ∧ FHTLReference.vacuum 1 1 = 0 := by
+  rw [FHTN67Dichotomy.vacuum_eq_refE]
+  simp [FHTN62BaireObstruction.refE]
+
+/-- Exact identity: Im (F D(θ) F*)₀₀ = -z sin θ for the explicit north-pole frame. -/
+theorem frame_diagonal_im (x y z θ : ℝ) (h : x ^ 2 + y ^ 2 + z ^ 2 = 1) (hz : 0 < 1 + z) :
+    ((FHTLFrame.frame x y z * FHTLPeriod.diagonal θ * star (FHTLFrame.frame x y z)) 0 0).im =
+      -(z * Real.sin θ) := by
+  obtain ⟨v0, v1, v2, v3⟩ := vacuum_entries
+  have hu := congrArg (fun A : FHTDiracFlow.Mat => A 0 0) (FHTLFrame.frame_unitary x y z h hz).2
+  have hr := congrArg (fun A : FHTDiracFlow.Mat => A 0 0) (FHTLFrame.frame_rotates x y z h hz)
+  simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.star_apply, Matrix.one_apply_eq] at hu
+  simp only [Matrix.mul_apply, Fin.sum_univ_two, Matrix.star_apply, v0, v1, v2, v3, mul_one,
+    mul_zero, zero_mul, add_zero, zero_add] at hr
+  have hp : FHTProjector.proj x y z 0 0 = (((1 + z) / 2 : ℝ) : ℂ) := by
+    apply Complex.ext <;> simp [FHTProjector.proj]
+  rw [hp] at hr
+  rw [conj_entry]
+  exact weight_im _ _ θ z hu hr
+
+/-- Series at zero reciprocal momentum. -/
+theorem series_at_zero (a : ℕ → ℝ) (n : ℕ) : series 0 a (n + 1) = a 0 := by
+  rw [series_shift]
+  simp
+
+/-- The adiabatic longitudinal component tends to one at large momentum. -/
+theorem nz_tendsto (M : ℝ → ℝ) (hM : Smooth M) (n : ℕ) :
+    Tendsto (fun k : ℝ => nz M n k⁻¹ 0) atTop (𝓝 1) ∧
+      Tendsto (fun k : ℝ => sz M n k⁻¹ 0) atTop (𝓝 1) := by
+  have hl : Continuous (fun z : ℝ => (z, (0 : ℝ))) := continuous_id.prodMk continuous_const
+  have hcx : Continuous (fun z => sx M n z 0) :=
+    (series_smooth (cx M) (fun j => (smooth_coeff M hM j).1) (n + 1)).continuous.comp hl
+  have hcy : Continuous (fun z => sy M n z 0) :=
+    (series_smooth (cy M) (fun j => (smooth_coeff M hM j).2.1) (n + 1)).continuous.comp hl
+  have hcz : Continuous (fun z => sz M n z 0) :=
+    (series_smooth (cz M) (fun j => (smooth_coeff M hM j).2.2) (n + 1)).continuous.comp hl
+  obtain ⟨h1, h2, h3⟩ := initial M
+  have h0x : sx M n 0 0 = 0 := by
+    show series 0 (fun i => cx M i 0) (n + 1) = 0
+    rw [series_at_zero, h1]
+  have h0y : sy M n 0 0 = 0 := by
+    show series 0 (fun i => cy M i 0) (n + 1) = 0
+    rw [series_at_zero, h2]
+  have h0z : sz M n 0 0 = 1 := by
+    show series 0 (fun i => cz M i 0) (n + 1) = 1
+    rw [series_at_zero, h3]
+  have hr : Continuous (fun z => rad M n z 0) := by
+    unfold rad FHTKClosure.radius
+    exact Real.continuous_sqrt.comp (((hcx.pow 2).add (hcy.pow 2)).add (hcz.pow 2))
+  have hr0 : rad M n 0 0 = 1 := by
+    unfold rad FHTKClosure.radius
+    rw [h0x, h0y, h0z]
+    norm_num
+  have hrne : rad M n 0 0 ≠ 0 := by rw [hr0]; exact one_ne_zero
+  have hfz : ContinuousAt (fun z => nz M n z 0) 0 :=
+    hcz.continuousAt.div hr.continuousAt hrne
+  have hv : nz M n 0 0 = 1 := by
+    show sz M n 0 0 / rad M n 0 0 = 1
+    rw [h0z, hr0, div_one]
+  have ha : Tendsto (fun k : ℝ => nz M n k⁻¹ 0) atTop (𝓝 (nz M n 0 0)) :=
+    hfz.tendsto.comp tendsto_inv_atTop_zero
+  have hb : Tendsto (fun k : ℝ => sz M n k⁻¹ 0) atTop (𝓝 (sz M n 0 0)) :=
+    hcz.continuousAt.tendsto.comp tendsto_inv_atTop_zero
+  rw [hv] at ha
+  rw [h0z] at hb
+  exact ⟨ha, hb⟩
+
+/-- High-frequency estimate: |Im U₀₀ + n_z sin Φ| ≤ C k⁻², with n_z ≥ 1/2. -/
+theorem im_estimate {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) :
+    ∃ K A C : ℝ, 1 ≤ K ∧ 0 ≤ A ∧ 0 ≤ C ∧ ∀ k > K,
+      |phi M T k - T * k| ≤ A * k⁻¹ * T ∧ DifferentiableAt ℝ (phi M T) k ∧
+      T / 2 ≤ deriv (phi M T) k ∧
+      (1 / 2 : ℝ) ≤ nz M 2 k⁻¹ 0 ∧
+      |(F.U k T 0 0 0).im + nz M 2 k⁻¹ 0 * Real.sin (phi M T k)| ≤ C * (k⁻¹) ^ 2 := by
+  obtain ⟨K1, A, B, C, hK1, hA, _, hC, hcert⟩ := FHTLIntegrated.floquet_certificate M hM T hT hp F 0
+  obtain ⟨hnz, hsz⟩ := nz_tendsto M hM 2
+  have hev1 : ∀ᶠ k in atTop, (1 / 2 : ℝ) ≤ nz M 2 k⁻¹ 0 :=
+    hnz (Ici_mem_nhds (by norm_num : (1 / 2 : ℝ) < 1))
+  have hev2 : ∀ᶠ k in atTop, (0 : ℝ) < sz M 2 k⁻¹ 0 :=
+    hsz (Ioi_mem_nhds (by norm_num : (0 : ℝ) < 1))
+  obtain ⟨K2, hK2⟩ := eventually_atTop.1 (hev1.and hev2)
+  let E := ‖FHTDiracFlow.entryCLM 0 0‖
+  have hE : 0 ≤ E := norm_nonneg _
+  refine ⟨max K1 K2, A, E * C, hK1.trans (le_max_left _ _), hA, mul_nonneg hE hC, ?_⟩
+  intro k hk
+  have hk1 : K1 < k := lt_of_le_of_lt (le_max_left _ _) hk
+  have hk2 : K2 ≤ k := (le_max_right _ _).trans hk.le
+  obtain ⟨hph, hdiff, _, hlow, _, hU⟩ := hcert k hk1
+  obtain ⟨hhalf, hszpos⟩ := hK2 k hk2
+  refine ⟨hph, hdiff, hlow, hhalf, ?_⟩
+  have hpos : 0 < sx M 2 k⁻¹ 0 ^ 2 + sy M 2 k⁻¹ 0 ^ 2 + sz M 2 k⁻¹ 0 ^ 2 := by positivity
+  have hunit : nx M 2 k⁻¹ 0 ^ 2 + ny M 2 k⁻¹ 0 ^ 2 + nz M 2 k⁻¹ 0 ^ 2 = 1 :=
+    FHTProjector.normalized_axis _ _ _ hpos
+  have hz : 0 < 1 + nz M 2 k⁻¹ 0 := by linarith
+  have hid := frame_diagonal_im (nx M 2 k⁻¹ 0) (ny M 2 k⁻¹ 0) (nz M 2 k⁻¹ 0) (phi M T k) hunit hz
+  set D := FHTLConcreteMonodromy.frameTime M 0 k⁻¹ 0 * FHTLPeriod.diagonal (phi M T k) *
+    star (FHTLConcreteMonodromy.frameTime M 0 k⁻¹ 0) with hD
+  have hDim : (D 0 0).im = -(nz M 2 k⁻¹ 0 * Real.sin (phi M T k)) := hid
+  have hentry : ‖(F.U k T 0 - D) 0 0‖ ≤ E * ‖F.U k T 0 - D‖ :=
+    FHTN60RenormStress.entry_le 0 0 _
+  have him : |((F.U k T 0 - D) 0 0).im| ≤ ‖(F.U k T 0 - D) 0 0‖ := Complex.abs_im_le_norm _
+  have hsub : ((F.U k T 0 - D) 0 0).im = (F.U k T 0 0 0).im - (D 0 0).im := by
+    rw [Matrix.sub_apply, Complex.sub_im]
+  rw [hsub, hDim, sub_neg_eq_add] at him
+  have hb := mul_le_mul_of_nonneg_left hU hE
+  calc
+    _ ≤ ‖(F.U k T 0 - D) 0 0‖ := him
+    _ ≤ E * ‖F.U k T 0 - D‖ := hentry
+    _ ≤ E * (C * (k⁻¹) ^ (0 + 2)) := hb
+    _ = E * C * (k⁻¹) ^ 2 := by ring
+
+/-- (A1) Sign of Im U₀₀ at the window edges: negative where sin Φ = 1, positive where
+    sin Φ = -1, for all large momenta. -/
+theorem edge_signs {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) :
+    ∃ K A : ℝ, 1 ≤ K ∧ 0 ≤ A ∧ ∀ k > K,
+      |phi M T k - T * k| ≤ A * k⁻¹ * T ∧ DifferentiableAt ℝ (phi M T) k ∧
+      T / 2 ≤ deriv (phi M T) k ∧
+      (Real.sin (phi M T k) = 1 → (F.U k T 0 0 0).im < 0) ∧
+      (Real.sin (phi M T k) = -1 → 0 < (F.U k T 0 0 0).im) := by
+  obtain ⟨K, A, C, hK, hA, hC, h⟩ := im_estimate hM hT hp F
+  let K' := max K (2 * Real.sqrt (C + 1))
+  refine ⟨K', A, hK.trans (le_max_left _ _), hA, ?_⟩
+  intro k hk
+  have hkK : K < k := lt_of_le_of_lt (le_max_left _ _) hk
+  have hk0 : 0 < k := by linarith
+  obtain ⟨h1, h2, h3, hhalf, hest⟩ := h k hkK
+  have hs : 0 ≤ Real.sqrt (C + 1) := Real.sqrt_nonneg _
+  have hsq : Real.sqrt (C + 1) ^ 2 = C + 1 := Real.sq_sqrt (by linarith)
+  have hkbig : 2 * Real.sqrt (C + 1) < k := lt_of_le_of_lt (le_max_right _ _) hk
+  have hk2 : 4 * (C + 1) < k ^ 2 := by nlinarith
+  have hsmall : C * (k⁻¹) ^ 2 < 1 / 4 := by
+    rw [inv_pow, ← div_eq_mul_inv, div_lt_iff₀ (by positivity)]
+    nlinarith
+  have hab := abs_le.mp hest
+  refine ⟨h1, h2, h3, fun hs1 => ?_, fun hs2 => ?_⟩
+  · rw [hs1] at hab
+    nlinarith [hab.2]
+  · rw [hs2] at hab
+    nlinarith [hab.1]
+
+/-- (A1) Resonance windows with automatic sign change: for j ≥ 0 the window
+    [a j, b j] has Φ(a j) = (j + J₀)π - π/2 and Φ(b j) = (j + J₀)π + π/2, lies beyond K,
+    runs to infinity linearly, and Im U₀₀ has opposite signs at its ends. -/
+theorem resonance_windows {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (F : FHTKClosure.FlowCertificate M T) :
+    ∃ (K c : ℝ) (a b : ℕ → ℝ), 1 ≤ K ∧ (∀ j, K < a j) ∧ (∀ j, a j ≤ b j) ∧
+      (∀ j, (j : ℝ) * Real.pi / T - c ≤ a j) ∧
+      (∀ j, ((F.U (a j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (F.U (b j) T 0 0 0).im) ∨
+        ((F.U (b j) T 0 0 0).im ≤ 0 ∧ 0 ≤ (F.U (a j) T 0 0 0).im)) := by
+  obtain ⟨K, A, hK, hA, h⟩ := edge_signs hM hT hp F
+  set Φ := phi M T with hΦdef
+  let k0 : ℝ := K + 1
+  have hk0 : K < k0 := by linarith
+  have hcont : ∀ k > K, ContinuousAt Φ k := fun k hk => (h k hk).2.1.continuousAt
+  have hcontOn : ∀ u v : ℝ, K < u → ContinuousOn Φ (Icc u v) := fun u v hu x hx =>
+    (hcont x (lt_of_lt_of_le hu hx.1)).continuousWithinAt
+  have hbound : ∀ k > K, T * k - A * T ≤ Φ k ∧ Φ k ≤ T * k + A * T := by
+    intro k hk
+    have hk1 : 1 ≤ k := by linarith
+    have hinv : k⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk1
+    have hb := abs_le.mp (h k hk).1
+    have hAT : A * k⁻¹ * T ≤ A * T := by
+      have := mul_le_mul_of_nonneg_left hinv hA
+      nlinarith [hT.le]
+    constructor <;> linarith [hb.1, hb.2]
+  have hmono : StrictMonoOn Φ (Ioi K) := by
+    apply strictMonoOn_of_deriv_pos (convex_Ioi K)
+    · exact fun x hx => (hcont x hx).continuousWithinAt
+    · intro x hx
+      rw [interior_Ioi] at hx
+      have := (h x hx).2.2.1
+      linarith
+  -- choose the first resonance index above Φ(k0)
+  obtain ⟨J0, hJ0⟩ := exists_nat_gt ((Φ k0 + Real.pi / 2) / Real.pi)
+  have hpi := Real.pi_pos
+  have hhit : ∀ y : ℝ, Φ k0 ≤ y → ∃ k, k0 ≤ k ∧ Φ k = y ∧ k ≤ (y + A * T) / T + k0 := by
+    intro y hy
+    set u := (y + A * T) / T + k0 with hu
+    have hu0 : k0 ≤ u := by
+      have : 0 ≤ (y + A * T) / T := by
+        apply div_nonneg _ hT.le
+        have := (hbound k0 hk0).1
+        nlinarith [hA, hT.le]
+      linarith
+    have huK : K < u := lt_of_lt_of_le hk0 hu0
+    have hyu : y ≤ Φ u := by
+      have := (hbound u huK).1
+      have hTu : T * u = y + A * T + T * k0 := by rw [hu]; field_simp; ring
+      nlinarith [hT.le, hk0]
+    obtain ⟨k, hk, hfk⟩ := intermediate_value_Icc hu0 (hcontOn k0 u hk0) ⟨hy, hyu⟩
+    exact ⟨k, hk.1, hfk, hk.2⟩
+  have hlo : ∀ j : ℕ, Φ k0 ≤ ((j + J0 : ℕ) : ℝ) * Real.pi - Real.pi / 2 := by
+    intro j
+    have h1 : (Φ k0 + Real.pi / 2) / Real.pi < (J0 : ℝ) := hJ0
+    have h2 : Φ k0 + Real.pi / 2 < (J0 : ℝ) * Real.pi := by
+      rwa [div_lt_iff₀ hpi] at h1
+    push_cast
+    nlinarith [show (0 : ℝ) ≤ j by positivity]
+  choose a ha using fun j : ℕ => hhit (((j + J0 : ℕ) : ℝ) * Real.pi - Real.pi / 2) (hlo j)
+  choose b hb using fun j : ℕ => hhit (((j + J0 : ℕ) : ℝ) * Real.pi + Real.pi / 2)
+    ((hlo j).trans (by linarith))
+  refine ⟨K, A + J0 * Real.pi / T + 1, a, b, hK, fun j => lt_of_lt_of_le hk0 (ha j).1,
+    fun j => ?_, fun j => ?_, fun j => ?_⟩
+  · have hKa : a j ∈ Ioi K := lt_of_lt_of_le hk0 (ha j).1
+    have hKb : b j ∈ Ioi K := lt_of_lt_of_le hk0 (hb j).1
+    by_contra hlt
+    push_neg at hlt
+    have := hmono hKb hKa hlt
+    rw [(ha j).2.1, (hb j).2.1] at this
+    linarith
+  · have hKa : K < a j := lt_of_lt_of_le hk0 (ha j).1
+    have hup := (hbound (a j) hKa).2
+    rw [(ha j).2.1] at hup
+    push_cast at hup
+    have hJ0nn : (0 : ℝ) ≤ (J0 : ℝ) * Real.pi := by positivity
+    have hdiv : (j : ℝ) * Real.pi / T ≤ a j + A + Real.pi / T := by
+      rw [div_le_iff₀ hT]
+      have : (a j + A + Real.pi / T) * T = T * a j + A * T + Real.pi := by field_simp; ring
+      rw [this]
+      linarith
+    have hpT : Real.pi / T ≤ (J0 : ℝ) * Real.pi / T + 1 + Real.pi / T := by
+      have : 0 ≤ (J0 : ℝ) * Real.pi / T := by positivity
+      linarith
+    linarith
+  · have hKa : K < a j := lt_of_lt_of_le hk0 (ha j).1
+    have hKb : K < b j := lt_of_lt_of_le hk0 (hb j).1
+    obtain ⟨_, _, _, hn1, hp1⟩ := h (a j) hKa
+    obtain ⟨_, _, _, hn2, hp2⟩ := h (b j) hKb
+    have hsa : Real.sin (Φ (a j)) = -Real.cos (((j + J0 : ℕ) : ℝ) * Real.pi) := by
+      rw [(ha j).2.1, Real.sin_sub_pi_div_two]
+    have hsb : Real.sin (Φ (b j)) = Real.cos (((j + J0 : ℕ) : ℝ) * Real.pi) := by
+      rw [(hb j).2.1, Real.sin_add_pi_div_two]
+    rw [Real.cos_nat_mul_pi] at hsa hsb
+    rcases neg_one_pow_eq_or ℝ (j + J0) with hc | hc
+    · rw [hc] at hsa hsb
+      right
+      exact ⟨(hn2 hsb).le, (hp1 hsa).le⟩
+    · rw [hc, neg_neg] at hsa hsb
+      left
+      exact ⟨(hn1 hsa).le, (hp2 hsb).le⟩
+
+/-- Every resonance window contains a zero of Im U₀₀. -/
+theorem window_zero {M : ℝ → ℝ} {T : ℝ} (F : FHTKClosure.FlowCertificate M T) (a b : ℝ)
+    (hab : a ≤ b)
+    (hsign : ((F.U a T 0 0 0).im ≤ 0 ∧ 0 ≤ (F.U b T 0 0 0).im) ∨
+      ((F.U b T 0 0 0).im ≤ 0 ∧ 0 ≤ (F.U a T 0 0 0).im)) :
+    ∃ k ∈ Icc a b, (F.U k T 0 0 0).im = 0 := by
+  have hc : ContinuousOn (fun k => (F.U k T 0 0 0).im) (Icc a b) :=
+    (Complex.continuous_im.comp (FHTN64GapFlip.flow_entries_continuous F 0 0)).continuousOn
+  rcases hsign with ⟨h1, h2⟩ | ⟨h1, h2⟩
+  · obtain ⟨k, hk, hfk⟩ := intermediate_value_Icc hab hc ⟨h1, h2⟩
+    exact ⟨k, hk, hfk⟩
+  · obtain ⟨k, hk, hfk⟩ := intermediate_value_Icc' hab hc ⟨h1, h2⟩
+    exact ⟨k, hk, hfk⟩
+
+/-- In SU(2) a zero of Im U₀₀ with non-scalar U is a perpendicular point. -/
+theorem zero_perpendicular (U : FHTDiracFlow.Mat) (hsu : FHTN64GapFlip.SUForm U)
+    (him : (U 0 0).im = 0) (hns : ¬ FHTN64GapFlip.IsScalar U) :
+    U 0 0 = U 1 1 ∧ U 1 0 ≠ 0 := by
+  obtain ⟨h11, h10⟩ := hsu
+  have hd : U 0 0 = U 1 1 := by
+    rw [h11]
+    apply Complex.ext
+    · simp
+    · simp [him]
+  refine ⟨hd, fun h0 => hns ⟨h0, ?_, hd⟩⟩
+  rw [h0] at h10
+  have h01 : star (U 0 1) = 0 := by linear_combination -h10
+  simpa using h01
+
+/-- (A2) Real double points at almost all resonances: for a mass with a normalized
+    polynomial invariant, from some window on every zero of Im U₀₀ is a scalar monodromy
+    U = ±1, and every such window contains a zero. -/
+theorem integrable_double_points {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (I : FHTN66PolynomialDecay.NormalizedInvariant M T) :
+    ∃ (a b : ℕ → ℝ) (J : ℕ), Tendsto a atTop atTop ∧ (∀ j, a j ≤ b j) ∧
+      (∀ j, ∃ k ∈ Icc (a j) (b j), (I.inv.flow.U k T 0 0 0).im = 0) ∧
+      ∀ j ≥ J, ∀ k ∈ Icc (a j) (b j), (I.inv.flow.U k T 0 0 0).im = 0 →
+        FHTN64GapFlip.IsScalar (I.inv.flow.U k T 0) := by
+  obtain ⟨K, c, a, b, _, _, hab, hlow, hsign⟩ := resonance_windows hM hT hp I.inv.flow
+  have hpi := Real.pi_pos
+  have hlin : Tendsto (fun j : ℕ => (j : ℝ) * Real.pi / T - c) atTop atTop := by
+    have h1 : Tendsto (fun j : ℕ => (j : ℝ)) atTop atTop := tendsto_natCast_atTop_atTop
+    have h2 : Tendsto (fun j : ℕ => (j : ℝ) * (Real.pi / T)) atTop atTop :=
+      h1.atTop_mul_const (div_pos hpi hT)
+    have h3 := tendsto_atTop_add_const_right atTop (-c) h2
+    refine h3.congr (fun j => ?_)
+    ring
+  have ha : Tendsto a atTop atTop := tendsto_atTop_mono hlow hlin
+  refine ⟨a, b, ?_, ha, hab, fun j => window_zero I.inv.flow (a j) (b j) (hab j) (hsign j), ?_⟩
+  by_contra hcon
+  push_neg at hcon
+  -- for every J a bad zero in some window j ≥ J
+  choose j hj k hk hzero hns using hcon
+  have hU : ∀ i l, Continuous fun q => I.inv.flow.U q T 0 i l :=
+    FHTN64GapFlip.flow_entries_continuous I.inv.flow
+  have hperp : ∀ J, I.inv.flow.U (k J) T 0 0 0 = I.inv.flow.U (k J) T 0 1 1 ∧
+      I.inv.flow.U (k J) T 0 1 0 ≠ 0 := fun J =>
+    zero_perpendicular _ (FHTN64GapFlip.flow_suForm I.inv.flow (k J)) (hzero J) (hns J)
+  choose ε hε hε1 hwin using fun J =>
+    FHTN64GapFlip.obstruction_window (fun q => I.inv.flow.U q T 0) hU (k J) (hperp J).1
+      (hperp J).2
+  have hkJ : ∀ J, a (j J) ≤ k J := fun J => (hk J).1
+  have hκ : Tendsto k atTop atTop := by
+    have hj : Tendsto j atTop atTop := tendsto_atTop_mono hj tendsto_id
+    exact tendsto_atTop_mono hkJ (ha.comp hj)
+  have hobs : ∀ J q, k J - ε J < q → q < k J + ε J →
+      FHTN62BaireObstruction.Obstructed (fun q => I.inv.flow.U q T 0)
+        (fun _ => FHTN62BaireObstruction.refE) (3 * FHTN60RenormStress.entryConst)⁻¹ q :=
+    fun J q h1 h2 => FHTN64GapFlip.obstructed_of_near _ q (hwin J q h1 h2)
+  obtain ⟨Fr⟩ := FHTLReference.reference_exists M hM T 1 hT one_pos hp
+  have hc0 : 0 < (3 * FHTN60RenormStress.entryConst)⁻¹ :=
+    inv_pos.2 (mul_pos (by norm_num : (0 : ℝ) < 3) FHTN64GapFlip.entryConst_pos)
+  obtain ⟨κ, ε', hκ', hε', _, hobs'⟩ := FHTN67Dichotomy.windows_transfer
+    (fun q => I.inv.flow.U q T 0) (FHTLReference.reference Fr) k ε _ hc0 hκ hε hε1 hobs
+    (FHTN67Dichotomy.reference_tendsto_refE M hM 1 one_pos Fr)
+  exact FHTN66PolynomialDecay.normalized_excludes_windows hM I 1 one_pos Fr _ (half_pos hc0)
+    κ ε' hκ' hε' hobs'
+
+end FHTN81ResonanceDoublePoints
+#print axioms FHTN81ResonanceDoublePoints.diagonal_00
+#print axioms FHTN81ResonanceDoublePoints.diagonal_11
+#print axioms FHTN81ResonanceDoublePoints.diagonal_01
+#print axioms FHTN81ResonanceDoublePoints.diagonal_10
+#print axioms FHTN81ResonanceDoublePoints.conj_entry
+#print axioms FHTN81ResonanceDoublePoints.weight_im
+#print axioms FHTN81ResonanceDoublePoints.vacuum_entries
+#print axioms FHTN81ResonanceDoublePoints.frame_diagonal_im
+#print axioms FHTN81ResonanceDoublePoints.series_at_zero
+#print axioms FHTN81ResonanceDoublePoints.nz_tendsto
+#print axioms FHTN81ResonanceDoublePoints.im_estimate
+#print axioms FHTN81ResonanceDoublePoints.edge_signs
+#print axioms FHTN81ResonanceDoublePoints.resonance_windows
+#print axioms FHTN81ResonanceDoublePoints.window_zero
+#print axioms FHTN81ResonanceDoublePoints.zero_perpendicular
+#print axioms FHTN81ResonanceDoublePoints.integrable_double_points
+
 
 end
 
