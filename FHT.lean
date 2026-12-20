@@ -77738,6 +77738,555 @@ end FHTN82CycleStability
 #print axioms FHTN82CycleStability.lambda_cycle_undamped
 #print axioms FHTN82CycleStability.lambda_cycle_dichotomy
 
+/-! ## N83: Where damping can come from, and the exact Floquet criterion
+
+* Part A: for a Dirac mode `i ψ' = (k σ₃ + M(t) σ₁) ψ` the negative-frequency weight changes
+  at the rate `2 M (v₁u₂ - v₂u₁)`; unitarity holds for every `M`. For conformal coupling
+  `M = m a(t)` with `m = 0` no pairs are created for any scale factor: massless (Casimir)
+  fields give no damping at all.
+* Part B: below the pair threshold the absorptive part of every retarded spectral sum is
+  `O(ε)`; on the unit `S³` every pair costs at least `3`, also with mass.
+* Part C: exact Floquet theory of `δ'' + γ δ' + k(t) δ = 0` with bounded periodic `k`:
+  uniqueness, monodromy determinant `e^{-γL}`, Floquet solutions, instability for
+  `|tr| > 1 + e^{-γL}` (growing solution `μⁿ`, `|μ| > 1`), and for `|tr| < 1 + e^{-γL}`,
+  `γ L > 0` all multipliers lie inside the unit disc. -/
+
+namespace FHTN83DampingSource
+
+/-! ### Part A: no pair creation without mass -/
+
+/-- Rate of pair creation in a two-component Dirac mode. -/
+theorem pair_rate {u₁ u₂ v₁ v₂ M : ℝ → ℝ} {k : ℝ}
+    (hv₁ : ∀ t, HasDerivAt v₁ (M t * u₂ t - k * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (k * v₁ t - M t * u₁ t) t) (t : ℝ) :
+    HasDerivAt (fun s => v₁ s * v₁ s + v₂ s * v₂ s)
+      (2 * M t * (v₁ t * u₂ t - v₂ t * u₁ t)) t :=
+  (((hv₁ t).mul (hv₁ t)).add ((hv₂ t).mul (hv₂ t))).congr_deriv (by ring)
+
+/-- Unitarity of the mode evolution for every mass profile. -/
+theorem unitarity {u₁ u₂ v₁ v₂ M : ℝ → ℝ} {k : ℝ}
+    (hu₁ : ∀ t, HasDerivAt u₁ (k * u₂ t + M t * v₂ t) t)
+    (hu₂ : ∀ t, HasDerivAt u₂ (-(k * u₁ t + M t * v₁ t)) t)
+    (hv₁ : ∀ t, HasDerivAt v₁ (M t * u₂ t - k * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (k * v₁ t - M t * u₁ t) t) (t : ℝ) :
+    u₁ t * u₁ t + u₂ t * u₂ t + (v₁ t * v₁ t + v₂ t * v₂ t) =
+      u₁ 0 * u₁ 0 + u₂ 0 * u₂ 0 + (v₁ 0 * v₁ 0 + v₂ 0 * v₂ 0) := by
+  have hd : ∀ s, HasDerivAt
+      (fun r => u₁ r * u₁ r + u₂ r * u₂ r + (v₁ r * v₁ r + v₂ r * v₂ r)) 0 s := fun s =>
+    ((((hu₁ s).mul (hu₁ s)).add ((hu₂ s).mul (hu₂ s))).add
+      (((hv₁ s).mul (hv₁ s)).add ((hv₂ s).mul (hv₂ s)))).congr_deriv (by ring)
+  exact FHTN80Decay.const_of_zero_deriv hd t
+
+/-- Without mass the negative-frequency weight is conserved. -/
+theorem massless_no_pairs {u₁ u₂ v₁ v₂ M : ℝ → ℝ} {k : ℝ} (hM : ∀ t, M t = 0)
+    (hv₁ : ∀ t, HasDerivAt v₁ (M t * u₂ t - k * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (k * v₁ t - M t * u₁ t) t) (t : ℝ) :
+    v₁ t * v₁ t + v₂ t * v₂ t = v₁ 0 * v₁ 0 + v₂ 0 * v₂ 0 := by
+  have hd : ∀ s, HasDerivAt (fun r => v₁ r * v₁ r + v₂ r * v₂ r) 0 s := fun s =>
+    (pair_rate hv₁ hv₂ s).congr_deriv (by rw [hM s]; ring)
+  exact FHTN80Decay.const_of_zero_deriv hd t
+
+/-- Conformal no-go: for `M = m a(t)` with `m = 0` a mode starting in the vacuum stays there
+    for every scale factor `a`. Massless fields cannot damp the cycle. -/
+theorem conformal_no_pairs {u₁ u₂ v₁ v₂ a : ℝ → ℝ} {k m : ℝ} (hm : m = 0)
+    (hv₁ : ∀ t, HasDerivAt v₁ (m * a t * u₂ t - k * v₂ t) t)
+    (hv₂ : ∀ t, HasDerivAt v₂ (k * v₁ t - m * a t * u₁ t) t)
+    (h₁ : v₁ 0 = 0) (h₂ : v₂ 0 = 0) (t : ℝ) : v₁ t = 0 ∧ v₂ t = 0 := by
+  have h := massless_no_pairs (M := fun s => m * a s) (fun s => by simp only [hm, zero_mul])
+    hv₁ hv₂ t
+  rw [h₁, h₂] at h
+  have p₁ := mul_self_nonneg (v₁ t)
+  have p₂ := mul_self_nonneg (v₂ t)
+  exact ⟨mul_self_eq_zero.mp (le_antisymm (by linarith) p₁),
+    mul_self_eq_zero.mp (le_antisymm (by linarith) p₂)⟩
+
+/-! ### Part B: pair threshold -/
+
+theorem den_re (x ε : ℝ) : ((x : ℂ) - (ε : ℂ) * Complex.I).re = x := by
+  simp
+
+theorem normSq_den_ge (x ε : ℝ) :
+    x * x ≤ Complex.normSq ((x : ℂ) - (ε : ℂ) * Complex.I) := by
+  rw [Complex.normSq_apply, den_re, FHTN79Stability.den_im]
+  have := mul_self_nonneg ε
+  linarith
+
+/-- Below the threshold (`E n - ω ≥ g > 0`) the absorptive part is at most
+    `ε Σ w / g²`, hence vanishes as the regulator is removed. -/
+theorem below_threshold {ι : Type*} (s : Finset ι) (w E : ι → ℝ) (hw : ∀ n, 0 ≤ w n)
+    {ω ε g : ℝ} (hε : 0 ≤ ε) (hg : 0 < g) (hgap : ∀ n ∈ s, g ≤ E n - ω) :
+    (∑ n ∈ s, (w n : ℂ) / (((E n - ω : ℝ) : ℂ) - (ε : ℂ) * Complex.I)).im ≤
+      ε * (∑ n ∈ s, w n) / (g * g) := by
+  rw [Complex.im_sum, Finset.mul_sum, Finset.sum_div]
+  refine Finset.sum_le_sum fun n hn => ?_
+  rw [FHTN79Stability.resolvent_im]
+  have hge := normSq_den_ge (E n - ω) ε
+  have hgg : g * g ≤ (E n - ω) * (E n - ω) :=
+    mul_le_mul (hgap n hn) (hgap n hn) hg.le (le_trans hg.le (hgap n hn))
+  rw [show ε * w n / (g * g) = w n * ε / (g * g) by ring]
+  exact div_le_div_of_nonneg_left (mul_nonneg (hw n) hε) (mul_pos hg hg) (le_trans hgg hge)
+
+/-- Pair threshold on the unit `S³`: two Dirac quanta (`E = √((n+3/2)² + M²)`) cost at
+    least `3`, for every mass. -/
+theorem pair_threshold (n m : ℕ) (M : ℝ) :
+    3 ≤ Real.sqrt (((n : ℝ) + 3 / 2) ^ 2 + M ^ 2) +
+      Real.sqrt (((m : ℝ) + 3 / 2) ^ 2 + M ^ 2) := by
+  have hn : (0 : ℝ) ≤ n := Nat.cast_nonneg n
+  have hm : (0 : ℝ) ≤ m := Nat.cast_nonneg m
+  have h1 := Real.sqrt_le_sqrt (le_add_of_nonneg_right (sq_nonneg M) :
+    ((n : ℝ) + 3 / 2) ^ 2 ≤ ((n : ℝ) + 3 / 2) ^ 2 + M ^ 2)
+  have h2 := Real.sqrt_le_sqrt (le_add_of_nonneg_right (sq_nonneg M) :
+    ((m : ℝ) + 3 / 2) ^ 2 ≤ ((m : ℝ) + 3 / 2) ^ 2 + M ^ 2)
+  rw [Real.sqrt_sq (by linarith : (0 : ℝ) ≤ (n : ℝ) + 3 / 2)] at h1
+  rw [Real.sqrt_sq (by linarith : (0 : ℝ) ≤ (m : ℝ) + 3 / 2)] at h2
+  linarith
+
+/-! ### Part C: exact Floquet criterion -/
+
+/-- Energy growth bound for `δ'' + γ δ' + k δ = 0` with `|k| ≤ C`. -/
+theorem rate_le {p q r γ kk C : ℝ} (hk : |kk| ≤ C) (e : r + γ * q + kk * p = 0) :
+    |(r * q + q * r) + (q * p + p * q)| ≤ (2 * |γ| + 1 + C) * (q * q + p * p) := by
+  have hF : (r * q + q * r) + (q * p + p * q) =
+      -(2 * γ * (q * q)) + 2 * (1 - kk) * (p * q) := by
+    linear_combination (2 * q) * e
+  have hkb := abs_le.mp hk
+  have hw : |1 - kk| ≤ 1 + C := abs_le.mpr ⟨by linarith [hkb.2], by linarith [hkb.1]⟩
+  have hq2 : 0 ≤ q * q := mul_self_nonneg q
+  have hpq : 0 ≤ q * q + p * p := add_nonneg hq2 (mul_self_nonneg p)
+  have g1 : -(|γ| * (q * q)) ≤ γ * (q * q) := by
+    have := mul_le_mul_of_nonneg_right (neg_abs_le γ) hq2
+    linarith
+  have g2 : γ * (q * q) ≤ |γ| * (q * q) := mul_le_mul_of_nonneg_right (le_abs_self γ) hq2
+  have g3 : 0 ≤ |γ| * (p * p) := mul_nonneg (abs_nonneg γ) (mul_self_nonneg p)
+  have hw1 : 0 ≤ |1 - kk| + (1 - kk) := by linarith [neg_abs_le (1 - kk)]
+  have hw2 : 0 ≤ |1 - kk| - (1 - kk) := by linarith [le_abs_self (1 - kk)]
+  have s1 := mul_nonneg hw1 (sq_nonneg (p - q))
+  have s2 := mul_nonneg hw2 (sq_nonneg (p + q))
+  have s3 := mul_nonneg hw2 (sq_nonneg (p - q))
+  have s4 := mul_nonneg hw1 (sq_nonneg (p + q))
+  have hW := mul_le_mul_of_nonneg_right hw hpq
+  rw [hF, abs_le]
+  constructor
+  · linarith
+  · linarith
+
+/-- From `F e^{ct} ≤ 0` (or `F e^{-ct} ≤ 0`) with `F = z'² + z²` follows `z = 0`. -/
+theorem energy_zero {z z' E : ℝ} (hE : 0 < E) (h : (z' * z' + z * z) * E ≤ 0) : z = 0 := by
+  have hF : z' * z' + z * z ≤ 0 := by
+    by_contra hc
+    have := mul_pos (not_le.mp hc) hE
+    linarith
+  have h1 := mul_self_nonneg z'
+  have h2 := mul_self_nonneg z
+  exact mul_self_eq_zero.mp (le_antisymm (by linarith) h2)
+
+/-- Uniqueness: a solution with zero initial data vanishes identically. -/
+theorem zero_solution {z z' z'' k : ℝ → ℝ} {γ C : ℝ} (hC : ∀ t, |k t| ≤ C)
+    (h1 : ∀ t, HasDerivAt z (z' t) t) (h2 : ∀ t, HasDerivAt z' (z'' t) t)
+    (heq : ∀ t, z'' t + γ * z' t + k t * z t = 0) (h0 : z 0 = 0) (h0' : z' 0 = 0) (t : ℝ) :
+    z t = 0 := by
+  have hd : ∀ s, HasDerivAt (fun u => z' u * z' u + z u * z u)
+      ((z'' s * z' s + z' s * z'' s) + (z' s * z s + z s * z' s)) s := fun s =>
+    ((h2 s).mul (h2 s)).add ((h1 s).mul (h1 s))
+  have hb : ∀ s, |(z'' s * z' s + z' s * z'' s) + (z' s * z s + z s * z' s)| ≤
+      (2 * |γ| + 1 + C) * (z' s * z' s + z s * z s) := fun s => rate_le (hC s) (heq s)
+  have hF0 : z' 0 * z' 0 + z 0 * z 0 = 0 := by
+    rw [h0, h0']
+    ring
+  rcases le_total 0 t with ht | ht
+  · have hG : ∀ s, HasDerivAt
+        (fun u => (z' u * z' u + z u * z u) * Real.exp (-(2 * |γ| + 1 + C) * u))
+        (((z'' s * z' s + z' s * z'' s) + (z' s * z s + z s * z' s)) *
+            Real.exp (-(2 * |γ| + 1 + C) * s) +
+          (z' s * z' s + z s * z s) *
+            (Real.exp (-(2 * |γ| + 1 + C) * s) * (-(2 * |γ| + 1 + C) * 1))) s := fun s =>
+      (hd s).mul (((hasDerivAt_id' (x := s)).const_mul (-(2 * |γ| + 1 + C))).exp)
+    have hA := antitone_of_hasDerivAt_nonpos hG (Pi.le_def.2 fun s => by
+      show ((z'' s * z' s + z' s * z'' s) + (z' s * z s + z s * z' s)) *
+            Real.exp (-(2 * |γ| + 1 + C) * s) +
+          (z' s * z' s + z s * z s) *
+            (Real.exp (-(2 * |γ| + 1 + C) * s) * (-(2 * |γ| + 1 + C) * 1)) ≤ 0
+      have hpos := Real.exp_pos (-(2 * |γ| + 1 + C) * s)
+      have hle := le_trans (le_abs_self _) (hb s)
+      have := mul_le_mul_of_nonneg_left hle hpos.le
+      linarith) ht
+    have hv : (z' t * z' t + z t * z t) * Real.exp (-(2 * |γ| + 1 + C) * t) ≤ 0 := by
+      have e : (z' 0 * z' 0 + z 0 * z 0) * Real.exp (-(2 * |γ| + 1 + C) * 0) = 0 := by
+        rw [hF0, zero_mul]
+      have hA' : (z' t * z' t + z t * z t) * Real.exp (-(2 * |γ| + 1 + C) * t) ≤
+          (z' 0 * z' 0 + z 0 * z 0) * Real.exp (-(2 * |γ| + 1 + C) * 0) := hA
+      linarith
+    exact energy_zero (Real.exp_pos _) hv
+  · have hG : ∀ s, HasDerivAt
+        (fun u => (z' u * z' u + z u * z u) * Real.exp ((2 * |γ| + 1 + C) * u))
+        (((z'' s * z' s + z' s * z'' s) + (z' s * z s + z s * z' s)) *
+            Real.exp ((2 * |γ| + 1 + C) * s) +
+          (z' s * z' s + z s * z s) *
+            (Real.exp ((2 * |γ| + 1 + C) * s) * ((2 * |γ| + 1 + C) * 1))) s := fun s =>
+      (hd s).mul (((hasDerivAt_id' (x := s)).const_mul (2 * |γ| + 1 + C)).exp)
+    have hM := monotone_of_hasDerivAt_nonneg hG (Pi.le_def.2 fun s => by
+      show (0 : ℝ) ≤ ((z'' s * z' s + z' s * z'' s) + (z' s * z s + z s * z' s)) *
+            Real.exp ((2 * |γ| + 1 + C) * s) +
+          (z' s * z' s + z s * z s) *
+            (Real.exp ((2 * |γ| + 1 + C) * s) * ((2 * |γ| + 1 + C) * 1))
+      have hpos := Real.exp_pos ((2 * |γ| + 1 + C) * s)
+      have hle := le_trans (neg_le_neg (hb s)) (neg_abs_le _)
+      have := mul_le_mul_of_nonneg_left hle hpos.le
+      linarith) ht
+    have hv : (z' t * z' t + z t * z t) * Real.exp ((2 * |γ| + 1 + C) * t) ≤ 0 := by
+      have e : (z' 0 * z' 0 + z 0 * z 0) * Real.exp ((2 * |γ| + 1 + C) * 0) = 0 := by
+        rw [hF0, zero_mul]
+      have hM' : (z' t * z' t + z t * z t) * Real.exp ((2 * |γ| + 1 + C) * t) ≤
+          (z' 0 * z' 0 + z 0 * z 0) * Real.exp ((2 * |γ| + 1 + C) * 0) := hM
+      linarith
+    exact energy_zero (Real.exp_pos _) hv
+
+/-- Floquet solutions: an eigenvector `(p, q)` of the monodromy gives a solution with
+    `δ(t + L) = μ δ(t)` and `δ'(t + L) = μ δ'(t)`. -/
+theorem floquet_solution {x x' x'' y y' y'' k : ℝ → ℝ} {γ C L p q μ : ℝ}
+    (hC : ∀ t, |k t| ≤ C) (hper : ∀ t, k (t + L) = k t)
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + γ * x' t + k t * x t = 0) (hy : ∀ t, y'' t + γ * y' t + k t * y t = 0)
+    (hx0 : x 0 = 1) (hx0' : x' 0 = 0) (hy0 : y 0 = 0) (hy0' : y' 0 = 1)
+    (e1 : x L * p + y L * q = μ * p) (e2 : x' L * p + y' L * q = μ * q) (t : ℝ) :
+    p * x (t + L) + q * y (t + L) = μ * (p * x t + q * y t) ∧
+      p * x' (t + L) + q * y' (t + L) = μ * (p * x' t + q * y' t) := by
+  have hz1 : ∀ s, HasDerivAt
+      (fun u => p * x (u + L) + q * y (u + L) - μ * (p * x u + q * y u))
+      (p * x' (s + L) + q * y' (s + L) - μ * (p * x' s + q * y' s)) s := fun s =>
+    ((((hx1 (s + L)).comp_add_const s L).const_mul p).add
+      (((hy1 (s + L)).comp_add_const s L).const_mul q)).sub
+      ((((hx1 s).const_mul p).add ((hy1 s).const_mul q)).const_mul μ)
+  have hz2 : ∀ s, HasDerivAt
+      (fun u => p * x' (u + L) + q * y' (u + L) - μ * (p * x' u + q * y' u))
+      (p * x'' (s + L) + q * y'' (s + L) - μ * (p * x'' s + q * y'' s)) s := fun s =>
+    ((((hx2 (s + L)).comp_add_const s L).const_mul p).add
+      (((hy2 (s + L)).comp_add_const s L).const_mul q)).sub
+      ((((hx2 s).const_mul p).add ((hy2 s).const_mul q)).const_mul μ)
+  have heqz : ∀ s, (p * x'' (s + L) + q * y'' (s + L) - μ * (p * x'' s + q * y'' s)) +
+      γ * (p * x' (s + L) + q * y' (s + L) - μ * (p * x' s + q * y' s)) +
+      k s * (p * x (s + L) + q * y (s + L) - μ * (p * x s + q * y s)) = 0 := by
+    intro s
+    have a1 := hx (s + L)
+    have b1 := hy (s + L)
+    rw [hper s] at a1 b1
+    linear_combination p * a1 + q * b1 - μ * p * hx s - μ * q * hy s
+  have hz0 : p * x (0 + L) + q * y (0 + L) - μ * (p * x 0 + q * y 0) = 0 := by
+    rw [zero_add, hx0, hy0]
+    linear_combination e1
+  have hz0' : p * x' (0 + L) + q * y' (0 + L) - μ * (p * x' 0 + q * y' 0) = 0 := by
+    rw [zero_add, hx0', hy0']
+    linear_combination e2
+  have hzs : ∀ u, p * x (u + L) + q * y (u + L) - μ * (p * x u + q * y u) = 0 := fun u =>
+    zero_solution hC hz1 hz2 heqz hz0 hz0' u
+  have hzero : (fun u => p * x (u + L) + q * y (u + L) - μ * (p * x u + q * y u)) =
+      fun _ => (0 : ℝ) := funext hzs
+  have hd := hz1 t
+  rw [hzero] at hd
+  have hd0 := hd.unique (hasDerivAt_const (x := t) (c := (0 : ℝ)))
+  have h1 := hzs t
+  constructor
+  · linarith
+  · linarith
+
+/-- Iterating the Floquet relation. -/
+theorem floquet_power {f : ℝ → ℝ} {L μ : ℝ} (h : ∀ t, f (t + L) = μ * f t) (t : ℝ) (n : ℕ) :
+    f (t + n * L) = μ ^ n * f t := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    have e : t + ((n + 1 : ℕ) : ℝ) * L = (t + (n : ℝ) * L) + L := by
+      push_cast
+      ring
+    rw [e, h, ih]
+    ring
+
+/-- Monodromy determinant (Liouville): `det = e^{-γL}`. -/
+theorem monodromy_det {x x' x'' y y' y'' k : ℝ → ℝ} {γ : ℝ}
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + γ * x' t + k t * x t = 0) (hy : ∀ t, y'' t + γ * y' t + k t * y t = 0)
+    (hx0 : x 0 = 1) (hx0' : x' 0 = 0) (hy0 : y 0 = 0) (hy0' : y' 0 = 1) (L : ℝ) :
+    x L * y' L - x' L * y L = Real.exp (-(γ * L)) := by
+  have h := FHTN82CycleStability.wronskian_decay hx1 hx2 hy1 hy2 hx hy L
+  rw [hx0, hx0', hy0, hy0'] at h
+  have e : Real.exp (γ * L) * Real.exp (-(γ * L)) = 1 := by
+    rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
+  calc x L * y' L - x' L * y L =
+      (x L * y' L - x' L * y L) * Real.exp (γ * L) * Real.exp (-(γ * L)) := by
+        rw [mul_assoc, e, mul_one]
+    _ = Real.exp (-(γ * L)) := by
+        rw [h]
+        ring
+
+/-- Every real root of the characteristic polynomial has a real eigenvector. -/
+theorem eigvec_exists {a b c d μ : ℝ} (h : (a - μ) * (d - μ) - b * c = 0) :
+    ∃ p q : ℝ, (p ≠ 0 ∨ q ≠ 0) ∧ a * p + b * q = μ * p ∧ c * p + d * q = μ * q := by
+  by_cases h1 : b ≠ 0 ∨ μ - a ≠ 0
+  · exact ⟨b, μ - a, h1, by ring, by linear_combination (-1 : ℝ) * h⟩
+  · have hb : b = 0 := by
+      by_contra hb
+      exact h1 (Or.inl hb)
+    have ha : μ - a = 0 := by
+      by_contra ha
+      exact h1 (Or.inr ha)
+    by_cases h2 : c ≠ 0 ∨ d - μ ≠ 0
+    · have hpq : d - μ ≠ 0 ∨ -c ≠ 0 := by
+        rcases h2 with hc | hd
+        · exact Or.inr (neg_ne_zero.mpr hc)
+        · exact Or.inl hd
+      exact ⟨d - μ, -c, hpq, by linear_combination (-(d - μ)) * ha + (-c) * hb, by ring⟩
+    · have hc : c = 0 := by
+        by_contra hc
+        exact h2 (Or.inl hc)
+      exact ⟨1, 0, Or.inl one_ne_zero, by linear_combination (-1 : ℝ) * ha + 0 * hb,
+        by linear_combination hc⟩
+
+/-- `|tr| > 1 + det` with `det ≥ 0`: a real multiplier outside the unit circle. -/
+theorem unstable_root {τ d : ℝ} (hd : 0 ≤ d) (hτ : 1 + d < |τ|) :
+    ∃ μ : ℝ, μ * μ - τ * μ + d = 0 ∧ 1 < |μ| := by
+  have h0 : 0 ≤ 1 + d := by linarith
+  have hτ2 : (1 + d) * (1 + d) < τ * τ := by
+    rw [← abs_mul_abs_self τ]
+    exact mul_self_lt_mul_self h0 hτ
+  have hD : 0 ≤ τ * τ - 4 * d := by nlinarith [sq_nonneg (1 - d)]
+  have hs := Real.mul_self_sqrt hD
+  have hs0 := Real.sqrt_nonneg (τ * τ - 4 * d)
+  have hsd : 1 - d < Real.sqrt (τ * τ - 4 * d) := by
+    by_contra hc
+    have hle := mul_self_le_mul_self hs0 (not_lt.mp hc)
+    nlinarith
+  rcases lt_abs.mp hτ with hp | hn
+  · refine ⟨(τ + Real.sqrt (τ * τ - 4 * d)) / 2, by linear_combination (1 / 4 : ℝ) * hs, ?_⟩
+    have := le_abs_self ((τ + Real.sqrt (τ * τ - 4 * d)) / 2)
+    linarith
+  · refine ⟨(τ - Real.sqrt (τ * τ - 4 * d)) / 2, by linear_combination (1 / 4 : ℝ) * hs, ?_⟩
+    have := neg_abs_le ((τ - Real.sqrt (τ * τ - 4 * d)) / 2)
+    linarith
+
+/-- `|tr| < 1 + det`, `det < 1`: every (complex) multiplier lies inside the unit disc. -/
+theorem stable_roots {τ d : ℝ} (hd1 : d < 1) (hτ : |τ| < 1 + d) {μ : ℂ}
+    (hμ : μ * μ - (τ : ℂ) * μ + (d : ℂ) = 0) : Complex.normSq μ < 1 := by
+  have hre := congrArg Complex.re hμ
+  have him := congrArg Complex.im hμ
+  simp only [Complex.add_re, Complex.sub_re, Complex.mul_re, Complex.ofReal_re,
+    Complex.ofReal_im, Complex.zero_re] at hre
+  simp only [Complex.add_im, Complex.sub_im, Complex.mul_im, Complex.ofReal_re,
+    Complex.ofReal_im, Complex.zero_im] at him
+  have hτ' := abs_lt.mp hτ
+  rw [Complex.normSq_apply]
+  by_cases hq : μ.im = 0
+  · rw [hq] at hre
+    have hr : μ.re * μ.re - τ * μ.re + d = 0 := by linarith
+    have hlt : μ.re < 1 := by
+      by_contra hc
+      have hp : 1 ≤ μ.re := not_lt.mp hc
+      have h1 : 0 ≤ (μ.re - 1) * (μ.re - d) := mul_nonneg (by linarith) (by linarith)
+      have h2 : 0 < (1 + d - τ) * μ.re := mul_pos (by linarith) (by linarith)
+      have e : (μ.re - 1) * (μ.re - d) = (τ - 1 - d) * μ.re := by linear_combination hr
+      linarith
+    have hgt : -1 < μ.re := by
+      by_contra hc
+      have hp : μ.re ≤ -1 := not_lt.mp hc
+      have h1 : 0 ≤ (-1 - μ.re) * (-μ.re - d) := mul_nonneg (by linarith) (by linarith)
+      have h2 : 0 < (τ + 1 + d) * (-μ.re) := mul_pos (by linarith) (by linarith)
+      have e : (-1 - μ.re) * (-μ.re - d) = (τ + 1 + d) * μ.re := by linear_combination hr
+      linarith
+    rw [hq]
+    have := mul_pos (sub_pos.2 hlt) (by linarith : (0 : ℝ) < 1 + μ.re)
+    linarith
+  · have h2p : 2 * μ.re - τ = 0 := by
+      have hm : μ.im * (2 * μ.re - τ) = 0 := by linear_combination him
+      rcases mul_eq_zero.mp hm with h | h
+      · exact absurd h hq
+      · exact h
+    have e : μ.re * μ.re + μ.im * μ.im = d := by
+      linear_combination (-1 : ℝ) * hre + μ.re * h2p
+    linarith
+
+/-- Instability theorem: if `|x(L) + y'(L)| > 1 + e^{-γL}` there is a non-trivial solution
+    whose data at `nL` are `μⁿ` times the initial data, with `|μ| > 1`. -/
+theorem unstable_solution {x x' x'' y y' y'' k : ℝ → ℝ} {γ C L : ℝ}
+    (hC : ∀ t, |k t| ≤ C) (hper : ∀ t, k (t + L) = k t)
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + γ * x' t + k t * x t = 0) (hy : ∀ t, y'' t + γ * y' t + k t * y t = 0)
+    (hx0 : x 0 = 1) (hx0' : x' 0 = 0) (hy0 : y 0 = 0) (hy0' : y' 0 = 1)
+    (hτ : 1 + Real.exp (-(γ * L)) < |x L + y' L|) :
+    ∃ μ p q : ℝ, 1 < |μ| ∧ (p ≠ 0 ∨ q ≠ 0) ∧ ∀ n : ℕ,
+      p * x (n * L) + q * y (n * L) = μ ^ n * p ∧
+        p * x' (n * L) + q * y' (n * L) = μ ^ n * q := by
+  have hdet := monodromy_det hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0' L
+  obtain ⟨μ, hroot, hμ⟩ := unstable_root (Real.exp_pos (-(γ * L))).le hτ
+  obtain ⟨p, q, hpq, e1, e2⟩ := eigvec_exists (a := x L) (b := y L) (c := x' L) (d := y' L)
+    (μ := μ) (by linear_combination hroot + hdet)
+  have hF := fun t => floquet_solution hC hper hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0' e1 e2 t
+  refine ⟨μ, p, q, hμ, hpq, fun n => ⟨?_, ?_⟩⟩
+  · have h := floquet_power (f := fun t => p * x t + q * y t) (L := L) (μ := μ)
+      (fun t => (hF t).1) 0 n
+    simp only [zero_add, hx0, hy0] at h
+    linear_combination h
+  · have h := floquet_power (f := fun t => p * x' t + q * y' t) (L := L) (μ := μ)
+      (fun t => (hF t).2) 0 n
+    simp only [zero_add, hx0', hy0'] at h
+    linear_combination h
+
+/-- Stability side: if `|x(L) + y'(L)| < 1 + e^{-γL}` and `γ L > 0`, every Floquet
+    multiplier (root of `μ² - tr μ + det`) lies strictly inside the unit disc. -/
+theorem stable_multipliers {x x' x'' y y' y'' k : ℝ → ℝ} {γ L : ℝ}
+    (hx1 : ∀ t, HasDerivAt x (x' t) t) (hx2 : ∀ t, HasDerivAt x' (x'' t) t)
+    (hy1 : ∀ t, HasDerivAt y (y' t) t) (hy2 : ∀ t, HasDerivAt y' (y'' t) t)
+    (hx : ∀ t, x'' t + γ * x' t + k t * x t = 0) (hy : ∀ t, y'' t + γ * y' t + k t * y t = 0)
+    (hx0 : x 0 = 1) (hx0' : x' 0 = 0) (hy0 : y 0 = 0) (hy0' : y' 0 = 1) (hγL : 0 < γ * L)
+    (hτ : |x L + y' L| < 1 + Real.exp (-(γ * L))) {μ : ℂ}
+    (hμ : μ * μ - ((x L + y' L : ℝ) : ℂ) * μ + ((x L * y' L - x' L * y L : ℝ) : ℂ) = 0) :
+    Complex.normSq μ < 1 := by
+  have hdet := monodromy_det hx1 hx2 hy1 hy2 hx hy hx0 hx0' hy0 hy0' L
+  rw [hdet] at hμ
+  have hd1 : Real.exp (-(γ * L)) < 1 := Real.exp_lt_one_iff.mpr (by linarith)
+  exact stable_roots hd1 hτ hμ
+
+end FHTN83DampingSource
+#print axioms FHTN83DampingSource.pair_rate
+#print axioms FHTN83DampingSource.unitarity
+#print axioms FHTN83DampingSource.massless_no_pairs
+#print axioms FHTN83DampingSource.conformal_no_pairs
+#print axioms FHTN83DampingSource.den_re
+#print axioms FHTN83DampingSource.normSq_den_ge
+#print axioms FHTN83DampingSource.below_threshold
+#print axioms FHTN83DampingSource.pair_threshold
+#print axioms FHTN83DampingSource.rate_le
+#print axioms FHTN83DampingSource.energy_zero
+#print axioms FHTN83DampingSource.zero_solution
+#print axioms FHTN83DampingSource.floquet_solution
+#print axioms FHTN83DampingSource.floquet_power
+#print axioms FHTN83DampingSource.monodromy_det
+#print axioms FHTN83DampingSource.eigvec_exists
+#print axioms FHTN83DampingSource.unstable_root
+#print axioms FHTN83DampingSource.stable_roots
+#print axioms FHTN83DampingSource.unstable_solution
+#print axioms FHTN83DampingSource.stable_multipliers
+
+/- N84. Connecting theorem of the integrability programme: admissibility of all torus lengths
+   forces real double points at almost all resonances. If a non-scalar zero of Im U₀₀ occurs
+   in resonance windows beyond every index, each such zero is a perpendicular point (N81),
+   hence the centre of an obstructed window (N64); the windows transfer to the physical
+   Hadamard reference (N67) and the Baire argument (N62) gives a dense Gδ set of torus lengths
+   without periodic first-order Hadamard states. Contrapositive: if every length is
+   admissible, then from some window on every zero of Im U₀₀ is a real double point U = ±1.
+   With N81 (A2) this makes the remaining literature step purely real (Hochstadt type):
+   real double points at almost all resonances ⇒ polynomial invariant. -/
+namespace FHTN84AdmissibleDoublePoints
+open Set Filter
+open scoped Matrix.Norms.L2Operator Topology
+
+/-- Non-scalar zeros of Im U₀₀ in windows beyond every index give obstructed windows
+    running to infinity. -/
+theorem bad_zeros_windows {M : ℝ → ℝ} {T : ℝ} (G : FHTKClosure.FlowCertificate M T)
+    (a b : ℕ → ℝ) (ha : Tendsto a atTop atTop)
+    (hbad : ∀ J : ℕ, ∃ j ≥ J, ∃ k ∈ Icc (a j) (b j), (G.U k T 0 0 0).im = 0 ∧
+      ¬ FHTN64GapFlip.IsScalar (G.U k T 0)) :
+    ∃ κ ε : ℕ → ℝ, Tendsto κ atTop atTop ∧ (∀ j, 0 < ε j) ∧ (∀ j, ε j ≤ 1) ∧
+      ∀ j q, κ j - ε j < q → q < κ j + ε j →
+        FHTN62BaireObstruction.Obstructed (fun q => G.U q T 0)
+          (fun _ => FHTN62BaireObstruction.refE) (3 * FHTN60RenormStress.entryConst)⁻¹ q := by
+  choose j hj k hk hzero hns using hbad
+  have hU : ∀ i l, Continuous fun q => G.U q T 0 i l :=
+    FHTN64GapFlip.flow_entries_continuous G
+  have hperp : ∀ J, G.U (k J) T 0 0 0 = G.U (k J) T 0 1 1 ∧ G.U (k J) T 0 1 0 ≠ 0 :=
+    fun J => FHTN81ResonanceDoublePoints.zero_perpendicular _
+      (FHTN64GapFlip.flow_suForm G (k J)) (hzero J) (hns J)
+  choose ε hε hε1 hwin using fun J =>
+    FHTN64GapFlip.obstruction_window (fun q => G.U q T 0) hU (k J) (hperp J).1 (hperp J).2
+  have hkJ : ∀ J, a (j J) ≤ k J := fun J => (hk J).1
+  have hjt : Tendsto j atTop atTop := tendsto_atTop_mono hj tendsto_id
+  refine ⟨k, ε, tendsto_atTop_mono hkJ (ha.comp hjt), hε, hε1, fun J q h1 h2 => ?_⟩
+  exact FHTN64GapFlip.obstructed_of_near _ q (hwin J q h1 h2)
+
+/-- Non-scalar zeros beyond every window index force a comeager set of exceptional torus
+    lengths for the physical Hadamard reference. -/
+theorem bad_zeros_comeager {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M)
+    (G : FHTKClosure.FlowCertificate M T) (τ : ℝ) (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift) (a b : ℕ → ℝ) (ha : Tendsto a atTop atTop)
+    (hbad : ∀ J : ℕ, ∃ j ≥ J, ∃ k ∈ Icc (a j) (b j), (G.U k T 0 0 0).im = 0 ∧
+      ¬ FHTN64GapFlip.IsScalar (G.U k T 0)) :
+    ∃ S : ℕ → Set ℝ, (∀ J, IsOpen (S J)) ∧ Dense (⋂ J, S J) ∧
+      ∀ l ∈ ⋂ J, S J, 0 < l → ∀ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+        ¬ FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+          (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ := by
+  obtain ⟨κ, ε, hκ, hε, hε1, hobs⟩ := bad_zeros_windows G a b ha hbad
+  have hc0 : 0 < (3 * FHTN60RenormStress.entryConst)⁻¹ :=
+    inv_pos.2 (mul_pos (by norm_num : (0 : ℝ) < 3) FHTN64GapFlip.entryConst_pos)
+  obtain ⟨κ', ε', hκ', hε', hε1', hobs'⟩ := FHTN67Dichotomy.windows_transfer
+    (fun q => G.U q T 0) (FHTLReference.reference F) κ ε _ hc0 hκ hε hε1 hobs
+    (FHTN67Dichotomy.reference_tendsto_refE M hM τ hτ F)
+  exact FHTN62BaireObstruction.torus_exceptional_comeager θ (fun q => G.U q T 0)
+    (FHTLReference.reference F) κ' ε' _ (half_pos hc0) hκ' hε' hε1' hobs'
+
+/-- Connecting theorem: if every torus length admits periodic first-order Hadamard states,
+    then every high resonance window contains a zero of Im U₀₀, and from some window on
+    every such zero is a real double point (scalar monodromy U = ±1). -/
+theorem admissible_double_points {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (G : FHTKClosure.FlowCertificate M T) (τ : ℝ) (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift)
+    (hall : ∀ l : ℝ, 0 < l → ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+        (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ) :
+    ∃ (a b : ℕ → ℝ) (J : ℕ), Tendsto a atTop atTop ∧ (∀ j, a j ≤ b j) ∧
+      (∀ j, ∃ k ∈ Icc (a j) (b j), (G.U k T 0 0 0).im = 0) ∧
+      ∀ j ≥ J, ∀ k ∈ Icc (a j) (b j), (G.U k T 0 0 0).im = 0 →
+        FHTN64GapFlip.IsScalar (G.U k T 0) := by
+  obtain ⟨K, c, a, b, _, _, hab, hlow, hsign⟩ :=
+    FHTN81ResonanceDoublePoints.resonance_windows hM hT hp G
+  have hpi := Real.pi_pos
+  have hlin : Tendsto (fun j : ℕ => (j : ℝ) * Real.pi / T - c) atTop atTop := by
+    have h1 : Tendsto (fun j : ℕ => (j : ℝ)) atTop atTop := tendsto_natCast_atTop_atTop
+    have h2 : Tendsto (fun j : ℕ => (j : ℝ) * (Real.pi / T)) atTop atTop :=
+      h1.atTop_mul_const (div_pos hpi hT)
+    have h3 := tendsto_atTop_add_const_right atTop (-c) h2
+    refine h3.congr (fun j => ?_)
+    ring
+  have ha : Tendsto a atTop atTop := tendsto_atTop_mono hlow hlin
+  have hJ : ∃ J : ℕ, ∀ j ≥ J, ∀ k ∈ Icc (a j) (b j), (G.U k T 0 0 0).im = 0 →
+      FHTN64GapFlip.IsScalar (G.U k T 0) := by
+    by_contra hcon
+    push Not at hcon
+    obtain ⟨S, _, hS, hno⟩ := bad_zeros_comeager hM G τ hτ F θ a b ha hcon
+    obtain ⟨l, hl0, hlS⟩ := hS.inter_open_nonempty (Ioi 0) isOpen_Ioi ⟨1, one_pos⟩
+    obtain ⟨ρ, hρ⟩ := hall l hl0
+    exact hno l hlS hl0 ρ hρ
+  obtain ⟨J, hJ⟩ := hJ
+  exact ⟨a, b, J, ha, hab, fun j =>
+    FHTN81ResonanceDoublePoints.window_zero G (a j) (b j) (hab j) (hsign j), hJ⟩
+
+/-- The circle with the literature step as an explicitly named hypothesis: if real double
+    points at almost all resonances imply a normalized polynomial invariant (Hochstadt-type
+    statement, purely real), then admissibility of all lengths implies integrability. -/
+theorem admissible_integrable_of_literature {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (G : FHTKClosure.FlowCertificate M T) (τ : ℝ) (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift)
+    (hlit : (∃ (a b : ℕ → ℝ) (J : ℕ), Tendsto a atTop atTop ∧ (∀ j, a j ≤ b j) ∧
+      (∀ j, ∃ k ∈ Icc (a j) (b j), (G.U k T 0 0 0).im = 0) ∧
+      ∀ j ≥ J, ∀ k ∈ Icc (a j) (b j), (G.U k T 0 0 0).im = 0 →
+        FHTN64GapFlip.IsScalar (G.U k T 0)) →
+      Nonempty (FHTN66PolynomialDecay.NormalizedInvariant M T))
+    (hall : ∀ l : ℝ, 0 < l → ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+        (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ) :
+    Nonempty (FHTN66PolynomialDecay.NormalizedInvariant M T) :=
+  hlit (admissible_double_points hM hT hp G τ hτ F θ hall)
+
+end FHTN84AdmissibleDoublePoints
+
+#print axioms FHTN84AdmissibleDoublePoints.bad_zeros_windows
+#print axioms FHTN84AdmissibleDoublePoints.bad_zeros_comeager
+#print axioms FHTN84AdmissibleDoublePoints.admissible_double_points
+#print axioms FHTN84AdmissibleDoublePoints.admissible_integrable_of_literature
+
 end
 
 end
