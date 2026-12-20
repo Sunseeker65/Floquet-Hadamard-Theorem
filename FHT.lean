@@ -74196,6 +74196,129 @@ end FHTN68LemniscatePicard
        when `κ E_c = R` and `κ N m = A`. -/
 namespace FHTN69SelfConsistent
 
+/-- The phase parametrisation `c + r sin φ` stays between the turning points. -/
+theorem phase_range {a₁ a₂ c r : ℝ} (ha1 : a₁ = c - r) (ha2 : a₂ = c + r) (hr0 : 0 < r)
+    (φ : ℝ) : c + r * Real.sin φ ∈ Set.Icc a₁ a₂ := by
+  have h1 := mul_le_mul_of_nonneg_left (Real.neg_one_le_sin φ) hr0.le
+  have h2 := mul_le_mul_of_nonneg_left (Real.sin_le_one φ) hr0.le
+  constructor <;> linarith
+
+/-- A clock whose speed is `P`-periodic advances by a fixed amount per period. -/
+theorem clock_shift (F g : ℝ → ℝ) (P : ℝ) (hF : ∀ x, HasDerivAt F (g x) x)
+    (hg : ∀ x, g (x + P) = g x) (x : ℝ) : F (x + P) = F x + (F P - F 0) := by
+  have hd : ∀ t, HasDerivAt (fun y => F (y + P) - F y) 0 t := by
+    intro t
+    have hl : HasDerivAt (fun y : ℝ => y + P) 1 t := (hasDerivAt_id' t).add_const P
+    have hc := (hF (t + P)).comp t hl
+    have hs := hc.sub (hF t)
+    rw [hg, mul_one, sub_self] at hs
+    exact hs
+  have hh := is_const_of_deriv_eq_zero (fun t => (hd t).differentiableAt)
+    (fun t => (hd t).deriv) x 0
+  have hh' : F (x + P) - F x = F (0 + P) - F 0 := hh
+  rw [zero_add] at hh'
+  linarith
+
+/-- Global phase clock: a continuous, positive, bounded, `2π`-periodic speed `b` has a
+    global solution of `θ' = b(θ)` advancing by `2π` per period `L > 0` and hitting every
+    phase. -/
+theorem phase_clock (b : ℝ → ℝ) (Bmax : ℝ) (hbc : Continuous b) (hbpos : ∀ φ, 0 < b φ)
+    (hbB : ∀ φ, b φ ≤ Bmax) (hbp : ∀ φ, b (φ + 2 * Real.pi) = b φ) :
+    ∃ θ : ℝ → ℝ, ∃ L : ℝ, 0 < L ∧ (∀ t, HasDerivAt θ (b (θ t)) t) ∧
+      (∀ t, θ (t + L) = θ t + 2 * Real.pi) ∧ (∀ φ, ∃ t, θ t = φ) := by
+  have hB : 0 < Bmax := lt_of_lt_of_le (hbpos 0) (hbB 0)
+  have hmin : ∀ φ, Bmax⁻¹ ≤ (b φ)⁻¹ := fun φ => (inv_le_inv₀ hB (hbpos φ)).2 (hbB φ)
+  have hic : Continuous fun φ => (b φ)⁻¹ := hbc.inv₀ fun φ => (hbpos φ).ne'
+  obtain ⟨F, hF⟩ : ∃ F : ℝ → ℝ, F = fun y => ∫ s in (0 : ℝ)..y, (b s)⁻¹ := ⟨_, rfl⟩
+  have hFd : ∀ x, HasDerivAt F ((b x)⁻¹) x := by
+    intro x
+    rw [hF]
+    exact (intervalIntegral.integral_hasStrictDerivAt_right
+      (hic.intervalIntegrable (μ := MeasureTheory.volume) 0 x)
+      (hic.stronglyMeasurableAtFilter _ _) hic.continuousAt).hasDerivAt
+  have hF0 : F 0 = 0 := by
+    rw [hF]
+    simp
+  obtain ⟨θ, hright, hleft, -, hθ'⟩ :=
+    LemScalar.clock_global_inverse F (fun x => (b x)⁻¹) Bmax⁻¹ (inv_pos.mpr hB) hFd hmin hF0
+  have hFmono : StrictMono F := strictMono_of_deriv_pos fun x => by
+    rw [(hFd x).deriv]
+    exact inv_pos.mpr (hbpos x)
+  have hshift : ∀ x, F (x + 2 * Real.pi) = F x + (F (2 * Real.pi) - F 0) :=
+    clock_shift F (fun x => (b x)⁻¹) (2 * Real.pi) hFd fun x => by
+      show (b (x + 2 * Real.pi))⁻¹ = (b x)⁻¹
+      rw [hbp]
+  refine ⟨θ, F (2 * Real.pi), ?_, fun t => by simpa using hθ' t, fun t => ?_,
+    fun φ => ⟨F φ, hleft φ⟩⟩
+  · have h := hFmono Real.two_pi_pos
+    rwa [hF0] at h
+  · apply hFmono.injective
+    rw [hright, hshift, hright, hF0, sub_zero]
+
+/-- Derivative of the phase speed `√(W(c + r sin φ))`. -/
+theorem speed_deriv {W W' : ℝ → ℝ} {c r : ℝ} (hW : ∀ x, HasDerivAt W (W' x) x)
+    (hWpos : ∀ φ, 0 < W (c + r * Real.sin φ)) (φ : ℝ) :
+    HasDerivAt (fun ψ => Real.sqrt (W (c + r * Real.sin ψ)))
+      (W' (c + r * Real.sin φ) * (r * Real.cos φ) /
+        (2 * Real.sqrt (W (c + r * Real.sin φ)))) φ := by
+  have hin : HasDerivAt (fun ψ => W (c + r * Real.sin ψ))
+      (W' (c + r * Real.sin φ) * (r * Real.cos φ)) φ := by
+    have h0 := (hW (c + r * Real.sin φ)).comp φ
+      (((Real.hasDerivAt_sin φ).const_mul r).const_add c)
+    exact h0
+  exact hin.sqrt (hWpos φ).ne'
+
+/-- Equations of the phase orbit `a = c + r sin θ`, `v = r cos θ √(W(a))`. -/
+theorem orbit_equations {W W' θ : ℝ → ℝ} {c r : ℝ} (hW : ∀ x, HasDerivAt W (W' x) x)
+    (hWpos : ∀ φ, 0 < W (c + r * Real.sin φ))
+    (hθ : ∀ t, HasDerivAt θ (Real.sqrt (W (c + r * Real.sin (θ t)))) t) (t : ℝ) :
+    HasDerivAt (fun s => c + r * Real.sin (θ s))
+        (r * Real.cos (θ t) * Real.sqrt (W (c + r * Real.sin (θ t)))) t ∧
+    HasDerivAt (fun s => r * Real.cos (θ s) * Real.sqrt (W (c + r * Real.sin (θ s))))
+        (-(r * Real.sin (θ t)) * W (c + r * Real.sin (θ t)) +
+          r ^ 2 * Real.cos (θ t) ^ 2 * W' (c + r * Real.sin (θ t)) / 2) t ∧
+    (r * Real.cos (θ t) * Real.sqrt (W (c + r * Real.sin (θ t)))) ^ 2 =
+        r ^ 2 * Real.cos (θ t) ^ 2 * W (c + r * Real.sin (θ t)) := by
+  have hQ : Real.sqrt (W (c + r * Real.sin (θ t))) ^ 2 = W (c + r * Real.sin (θ t)) :=
+    Real.sq_sqrt (hWpos (θ t)).le
+  have hQ0 : Real.sqrt (W (c + r * Real.sin (θ t))) ≠ 0 := (Real.sqrt_pos.2 (hWpos (θ t))).ne'
+  have hcos : HasDerivAt (fun s => r * Real.cos (θ s))
+      (r * (-Real.sin (θ t) * Real.sqrt (W (c + r * Real.sin (θ t))))) t :=
+    (hθ t).cos.const_mul r
+  have hq0 := (speed_deriv hW hWpos (θ t)).comp t (hθ t)
+  have hq : HasDerivAt (fun s => Real.sqrt (W (c + r * Real.sin (θ s))))
+      (W' (c + r * Real.sin (θ t)) * (r * Real.cos (θ t)) /
+        (2 * Real.sqrt (W (c + r * Real.sin (θ t)))) *
+          Real.sqrt (W (c + r * Real.sin (θ t)))) t := hq0
+  have hprod : HasDerivAt
+      (fun s => r * Real.cos (θ s) * Real.sqrt (W (c + r * Real.sin (θ s))))
+      (r * (-Real.sin (θ t) * Real.sqrt (W (c + r * Real.sin (θ t)))) *
+          Real.sqrt (W (c + r * Real.sin (θ t))) +
+        r * Real.cos (θ t) * (W' (c + r * Real.sin (θ t)) * (r * Real.cos (θ t)) /
+          (2 * Real.sqrt (W (c + r * Real.sin (θ t)))) *
+            Real.sqrt (W (c + r * Real.sin (θ t))))) t :=
+    hcos.mul hq
+  have e : W' (c + r * Real.sin (θ t)) * (r * Real.cos (θ t)) /
+      (2 * Real.sqrt (W (c + r * Real.sin (θ t)))) * Real.sqrt (W (c + r * Real.sin (θ t))) =
+      W' (c + r * Real.sin (θ t)) * (r * Real.cos (θ t)) / 2 := by
+    rw [div_mul_eq_mul_div, mul_div_mul_right _ _ hQ0]
+  refine ⟨(((hθ t).sin.const_mul r).const_add c).congr_deriv (by ring),
+    hprod.congr_deriv ?_, ?_⟩
+  · linear_combination (-(r * Real.sin (θ t))) * hQ + (r * Real.cos (θ t)) * e
+  · linear_combination (r ^ 2 * Real.cos (θ t) ^ 2) * hQ
+
+/-- Algebra of the phase orbit in terms of the turning points `a₁ = c - r`, `a₂ = c + r`. -/
+theorem orbit_algebra {a₁ a₂ c r s co w w' : ℝ} (ha1 : a₁ = c - r) (ha2 : a₂ = c + r)
+    (hs : s ^ 2 + co ^ 2 = 1) :
+    -(r * s) * w + r ^ 2 * co ^ 2 * w' / 2 =
+      (((a₂ - (c + r * s)) - ((c + r * s) - a₁)) * w +
+        ((c + r * s) - a₁) * (a₂ - (c + r * s)) * w') / 2 ∧
+    r ^ 2 * co ^ 2 * w = ((c + r * s) - a₁) * (a₂ - (c + r * s)) * w := by
+  subst ha1 ha2
+  constructor
+  · linear_combination (r ^ 2 * w' / 2) * hs
+  · linear_combination (r ^ 2 * w) * hs
+
 /-- Periodic orbit between two simple turning points of `V = (a - a₁)(a₂ - a) W`. -/
 theorem turning_orbit {a₁ a₂ : ℝ} (h12 : a₁ < a₂) (W W' : ℝ → ℝ)
     (hW : ∀ x, HasDerivAt W (W' x) x) (hpos : ∀ x ∈ Set.Icc a₁ a₂, 0 < W x) :
@@ -74207,121 +74330,44 @@ theorem turning_orbit {a₁ a₂ : ℝ} (h12 : a₁ < a₂) (W W' : ℝ → ℝ)
       (∃ t₁ t₂, a t₁ = a₁ ∧ a t₂ = a₂) := by
   obtain ⟨c, hc⟩ : ∃ c : ℝ, c = (a₁ + a₂) / 2 := ⟨_, rfl⟩
   obtain ⟨r, hr⟩ : ∃ r : ℝ, r = (a₂ - a₁) / 2 := ⟨_, rfl⟩
-  have hr0 : 0 < r := by rw [hr]; linarith
+  have hr0 : 0 < r := by
+    rw [hr]
+    linarith
   have ha1 : a₁ = c - r := by linarith
   have ha2 : a₂ = c + r := by linarith
   have hWc : Continuous W := continuous_iff_continuousAt.2 fun x => (hW x).continuousAt
-  have hrange : ∀ φ : ℝ, c + r * Real.sin φ ∈ Set.Icc a₁ a₂ := by
-    intro φ
-    have h1 := mul_le_mul_of_nonneg_left (Real.neg_one_le_sin φ) hr0.le
-    have h2 := mul_le_mul_of_nonneg_left (Real.sin_le_one φ) hr0.le
-    constructor <;> linarith
-  obtain ⟨b, hb⟩ : ∃ b : ℝ → ℝ, ∀ φ, b φ = Real.sqrt (W (c + r * Real.sin φ)) :=
-    ⟨_, fun _ => rfl⟩
-  have hbpos : ∀ φ, 0 < b φ := fun φ => by
-    rw [hb]
-    exact Real.sqrt_pos.2 (hpos _ (hrange φ))
-  have hb2 : ∀ φ, b φ ^ 2 = W (c + r * Real.sin φ) := fun φ => by
-    rw [hb]
-    exact Real.sq_sqrt (hpos _ (hrange φ)).le
-  have hbc : Continuous b := by
-    rw [funext hb]
-    exact Real.continuous_sqrt.comp
-      (hWc.comp (continuous_const.add (continuous_const.mul Real.continuous_sin)))
-  obtain ⟨xM, hxM, hmax⟩ :=
+  have hWpos : ∀ φ, 0 < W (c + r * Real.sin φ) := fun φ => hpos _ (phase_range ha1 ha2 hr0 φ)
+  obtain ⟨xM, -, hmax⟩ :=
     isCompact_Icc.exists_isMaxOn (Set.nonempty_Icc.2 h12.le) hWc.continuousOn
-  have hB : 0 < Real.sqrt (W xM) := Real.sqrt_pos.2 (hpos xM hxM)
-  have hbB : ∀ φ, b φ ≤ Real.sqrt (W xM) := fun φ => by
-    rw [hb]
-    exact Real.sqrt_le_sqrt (isMaxOn_iff.mp hmax _ (hrange φ))
-  have hmin : ∀ φ, (Real.sqrt (W xM))⁻¹ ≤ (b φ)⁻¹ := fun φ =>
-    (inv_le_inv₀ hB (hbpos φ)).2 (hbB φ)
-  have hic : Continuous fun φ => (b φ)⁻¹ := hbc.inv₀ fun φ => (hbpos φ).ne'
-  obtain ⟨F, hF⟩ : ∃ F : ℝ → ℝ, ∀ x, F x = ∫ s in (0 : ℝ)..x, (b s)⁻¹ := ⟨_, fun _ => rfl⟩
-  have hFd : ∀ x, HasDerivAt F ((b x)⁻¹) x := by
-    intro x
-    rw [funext hF]
-    exact (intervalIntegral.integral_hasStrictDerivAt_right
-      (hic.intervalIntegrable (μ := MeasureTheory.volume) 0 x)
-      (hic.stronglyMeasurableAtFilter _ _) hic.continuousAt).hasDerivAt
-  have hF0 : F 0 = 0 := by
-    rw [hF]
-    simp
-  obtain ⟨θ, hright, hleft, -, hθ'⟩ :=
-    LemScalar.clock_global_inverse F (fun x => (b x)⁻¹) (Real.sqrt (W xM))⁻¹
-      (inv_pos.mpr hB) hFd hmin hF0
-  have hθ : ∀ t, HasDerivAt θ (b (θ t)) t := fun t => by simpa using hθ' t
-  have hbp : ∀ x, b (x + 2 * Real.pi) = b x := fun x => by
-    rw [hb, hb, Real.sin_add_two_pi]
-  have hFmono : StrictMono F := strictMono_of_deriv_pos fun x => by
-    rw [(hFd x).deriv]
-    exact inv_pos.mpr (hbpos x)
-  obtain ⟨L, hLdef⟩ : ∃ L : ℝ, L = F (2 * Real.pi) := ⟨_, rfl⟩
-  have hL : 0 < L := by
-    have h := hFmono Real.two_pi_pos
-    rw [hF0] at h
-    rw [hLdef]
-    exact h
-  have hperiod : ∀ x, F (x + 2 * Real.pi) = F x + L := by
-    intro x
-    have hd : ∀ t, HasDerivAt (fun y => F (y + 2 * Real.pi) - F y) 0 t := fun t => by
-      apply (((hFd (t + 2 * Real.pi)).comp t ((hasDerivAt_id t).add_const (2 * Real.pi))).sub
-        (hFd t)).congr_deriv
-      simp [hbp]
-    have hh := is_const_of_deriv_eq_zero (fun t => (hd t).differentiableAt)
-      (fun t => (hd t).deriv) x 0
-    change F (x + 2 * Real.pi) - F x = F (0 + 2 * Real.pi) - F 0 at hh
-    rw [zero_add, hF0, sub_zero] at hh
-    linarith
-  have hθp : ∀ t, θ (t + L) = θ t + 2 * Real.pi := fun t => by
-    apply hFmono.injective
-    rw [hright, hperiod, hright]
-  obtain ⟨a, ha⟩ : ∃ a : ℝ → ℝ, ∀ t, a t = c + r * Real.sin (θ t) := ⟨_, fun _ => rfl⟩
-  obtain ⟨v, hv⟩ : ∃ v : ℝ → ℝ, ∀ t, v t = r * Real.cos (θ t) * b (θ t) := ⟨_, fun _ => rfl⟩
-  have hda : ∀ t, HasDerivAt a (v t) t := fun t => by
-    rw [funext ha, hv]
-    exact (((hθ t).sin.const_mul r).const_add c).congr_deriv (by ring)
-  have hbd : ∀ t, HasDerivAt (fun s => b (θ s)) (W' (a t) * r * Real.cos (θ t) / 2) t := by
-    intro t
-    have hin : HasDerivAt (fun s => W (c + r * Real.sin (θ s)))
-        (W' (c + r * Real.sin (θ t)) * (r * (Real.cos (θ t) * b (θ t)))) t :=
-      (hW (c + r * Real.sin (θ t))).comp t (((hθ t).sin.const_mul r).const_add c)
-    have hsq := hin.sqrt (hpos _ (hrange (θ t))).ne'
-    have hfun : (fun s => b (θ s)) = fun s => Real.sqrt (W (c + r * Real.sin (θ s))) :=
-      funext fun s => hb (θ s)
-    rw [hfun]
-    apply hsq.congr_deriv
-    rw [← hb (θ t), ha t, div_eq_div_iff (mul_pos two_pos (hbpos (θ t))).ne' two_ne_zero]
-    ring
-  have hdv : ∀ t, HasDerivAt v ((((a₂ - a t) - (a t - a₁)) * W (a t) +
-      (a t - a₁) * (a₂ - a t) * W' (a t)) / 2) t := by
-    intro t
-    have hcos : HasDerivAt (fun s => r * Real.cos (θ s)) (r * (-Real.sin (θ t) * b (θ t))) t :=
-      (hθ t).cos.const_mul r
-    have hprod := hcos.mul (hbd t)
-    rw [funext hv]
-    apply hprod.congr_deriv
-    have h2 := hb2 (θ t)
-    have hs := Real.sin_sq_add_cos_sq (θ t)
-    rw [ha t, ha1, ha2]
-    linear_combination (-r * Real.sin (θ t)) * h2 +
-      (r ^ 2 * W' (c + r * Real.sin (θ t)) / 2) * hs
-  have hfr : ∀ t, v t ^ 2 = (a t - a₁) * (a₂ - a t) * W (a t) := by
-    intro t
-    have h2 := hb2 (θ t)
-    have hs := Real.sin_sq_add_cos_sq (θ t)
-    rw [hv t, ha t, ha1, ha2]
-    linear_combination (r ^ 2 * Real.cos (θ t) ^ 2) * h2 +
-      (r ^ 2 * W (c + r * Real.sin (θ t))) * hs
-  refine ⟨a, v, L, hL, hda, hdv, hfr, fun t => ?_, fun t => ?_,
-    ⟨F (-(Real.pi / 2)), F (Real.pi / 2), ?_, ?_⟩⟩
-  · rw [ha, ha, hθp, Real.sin_add_two_pi]
-  · rw [ha]
-    exact hrange _
-  · rw [ha, hleft, Real.sin_neg, Real.sin_pi_div_two]
-    linarith
-  · rw [ha, hleft, Real.sin_pi_div_two]
-    linarith
+  have hbc : Continuous fun φ => Real.sqrt (W (c + r * Real.sin φ)) :=
+    (hWc.comp (continuous_const.add (continuous_const.mul Real.continuous_sin))).sqrt
+  obtain ⟨θ, L, hL, hθ, hθp, hsurj⟩ :=
+    phase_clock (fun φ => Real.sqrt (W (c + r * Real.sin φ))) (Real.sqrt (W xM)) hbc
+      (fun φ => Real.sqrt_pos.2 (hWpos φ))
+      (fun φ => Real.sqrt_le_sqrt (isMaxOn_iff.mp hmax _ (phase_range ha1 ha2 hr0 φ)))
+      (fun _ => by simp only [Real.sin_add_two_pi])
+  have hθ' : ∀ t, HasDerivAt θ (Real.sqrt (W (c + r * Real.sin (θ t)))) t := hθ
+  refine ⟨fun t => c + r * Real.sin (θ t),
+    fun t => r * Real.cos (θ t) * Real.sqrt (W (c + r * Real.sin (θ t))), L, hL,
+    fun t => (orbit_equations hW hWpos hθ' t).1, fun t => ?_, fun t => ?_, fun t => ?_,
+    fun t => phase_range ha1 ha2 hr0 (θ t), ?_⟩
+  · exact (orbit_equations hW hWpos hθ' t).2.1.congr_deriv
+      (orbit_algebra (w := W (c + r * Real.sin (θ t))) (w' := W' (c + r * Real.sin (θ t)))
+        ha1 ha2 (Real.sin_sq_add_cos_sq (θ t))).1
+  · exact (orbit_equations hW hWpos hθ' t).2.2.trans
+      (orbit_algebra (w := W (c + r * Real.sin (θ t))) (w' := W' (c + r * Real.sin (θ t)))
+        ha1 ha2 (Real.sin_sq_add_cos_sq (θ t))).2
+  · show c + r * Real.sin (θ (t + L)) = c + r * Real.sin (θ t)
+    rw [hθp, Real.sin_add_two_pi]
+  · obtain ⟨t₁, ht₁⟩ := hsurj (-(Real.pi / 2))
+    obtain ⟨t₂, ht₂⟩ := hsurj (Real.pi / 2)
+    refine ⟨t₁, t₂, ?_, ?_⟩
+    · show c + r * Real.sin (θ t₁) = a₁
+      rw [ht₁, Real.sin_neg, Real.sin_pi_div_two]
+      linarith
+    · show c + r * Real.sin (θ t₂) = a₂
+      rw [ht₂, Real.sin_pi_div_two]
+      linarith
 
 /-- Self-consistent periodic semiclassical cosmology for any energy function with
     Hellmann–Feynman derivative whose effective potential has two simple turning points. -/
@@ -74338,24 +74384,40 @@ theorem selfconsistent_cycle {a₁ a₂ κ K lam m : ℝ} (h12 : a₁ < a₂) (W
   have hid : ∀ x, κ * (m * S x) - K * (2 * x) - lam * (4 * x ^ 3) =
       ((a₂ - x) - (x - a₁)) * W x + (x - a₁) * (a₂ - x) * W' x := by
     intro x
-    have hL : HasDerivAt (fun y => κ * E y - K * y ^ 2 - lam * y ^ 4)
-        (κ * (m * S x) - K * (2 * x) - lam * (4 * x ^ 3)) x :=
-      ((((hE x).const_mul κ).sub ((hasDerivAt_pow 2 x).const_mul K)).sub
-        ((hasDerivAt_pow 4 x).const_mul lam)).congr_deriv (by ring)
+    have hL0 := (((hE x).const_mul κ).sub ((hasDerivAt_pow 2 x).const_mul K)).sub
+      ((hasDerivAt_pow 4 x).const_mul lam)
+    have h1 : HasDerivAt (fun y : ℝ => y - a₁) 1 x := (hasDerivAt_id' x).sub_const a₁
+    have h2 : HasDerivAt (fun y : ℝ => a₂ - y) (-1) x := (hasDerivAt_id' x).const_sub a₂
+    have hR0 := (h1.mul h2).mul (hW x)
     have hR : HasDerivAt (fun y => (y - a₁) * (a₂ - y) * W y)
-        (((a₂ - x) - (x - a₁)) * W x + (x - a₁) * (a₂ - x) * W' x) x :=
-      ((((hasDerivAt_id' x).sub_const a₁).mul ((hasDerivAt_id' x).const_sub a₂)).mul
-        (hW x)).congr_deriv (by ring)
+        ((1 * (a₂ - x) + (x - a₁) * -1) * W x + (x - a₁) * (a₂ - x) * W' x) x := hR0
     have hR' : HasDerivAt (fun y => κ * E y - K * y ^ 2 - lam * y ^ 4)
-        (((a₂ - x) - (x - a₁)) * W x + (x - a₁) * (a₂ - x) * W' x) x := by
-      rw [funext hfac]
-      exact hR
-    exact hL.unique hR'
+        ((1 * (a₂ - x) + (x - a₁) * -1) * W x + (x - a₁) * (a₂ - x) * W' x) x := by
+      convert hR using 1
+      exact funext hfac
+    have hu := hL0.unique hR'
+    linear_combination hu
   obtain ⟨a, v, L, hL, hda, hdv, hfr, hper, hran, hturn⟩ := turning_orbit h12 W W' hW hpos
   refine ⟨a, v, L, hL, hda, fun t => ?_, fun t => ?_, fun t => ?_, hper, hran, hturn⟩
   · exact (hdv t).congr_deriv (by linear_combination (-(1 : ℝ) / 2) * hid (a t))
   · exact ((hE (a t)).comp t (hda t)).congr_deriv (by ring)
   · linear_combination hfr t - hfac (a t)
+
+/-- Derivative of a finite sum of functions, by induction over the index set. -/
+theorem sum_hasDerivAt {ι : Type*} (s : Finset ι) (A A' : ι → ℝ → ℝ) (x : ℝ)
+    (h : ∀ i ∈ s, HasDerivAt (A i) (A' i x) x) :
+    HasDerivAt (fun y => ∑ i ∈ s, A i y) (∑ i ∈ s, A' i x) x := by
+  classical
+  revert h
+  refine Finset.induction_on s ?_ ?_
+  · intro _
+    simp only [Finset.sum_empty]
+    exact hasDerivAt_const x (0 : ℝ)
+  · intro j t hj ih h
+    have hj' : HasDerivAt (A j) (A' j x) x := h j (Finset.mem_insert_self j t)
+    have ht := ih fun i hi => h i (Finset.mem_insert_of_mem hi)
+    simp only [Finset.sum_insert hj]
+    exact hj'.add ht
 
 /-- Hellmann–Feynman for finitely many adiabatic Dirac modes: the comoving energy
     `E₀ + Σ nᵢ √(kᵢ² + m² a²)` has derivative `m S` with `S = Σ nᵢ m a / √(kᵢ² + m² a²)`. -/
@@ -74364,15 +74426,17 @@ theorem mode_hellmann_feynman {ι : Type*} (s : Finset ι) (k n : ι → ℝ)
     HasDerivAt (fun y => E₀ + ∑ i ∈ s, n i * Real.sqrt (k i ^ 2 + m ^ 2 * y ^ 2))
       (m * ∑ i ∈ s, n i * (m * x / Real.sqrt (k i ^ 2 + m ^ 2 * x ^ 2))) x := by
   have hsum : HasDerivAt (fun y => ∑ i ∈ s, n i * Real.sqrt (k i ^ 2 + m ^ 2 * y ^ 2))
-      (∑ i ∈ s, n i * (m ^ 2 * (2 * x) / (2 * Real.sqrt (k i ^ 2 + m ^ 2 * x ^ 2)))) x := by
-    apply HasDerivAt.sum
-    intro i hi
-    have hp : 0 < k i ^ 2 + m ^ 2 * x ^ 2 :=
-      add_pos_of_pos_of_nonneg (pow_pos (hk i hi) 2) (by positivity)
-    have hin : HasDerivAt (fun y => k i ^ 2 + m ^ 2 * y ^ 2) (m ^ 2 * (2 * x)) x :=
-      (((hasDerivAt_pow 2 x).const_mul (m ^ 2)).const_add (k i ^ 2)).congr_deriv (by ring)
-    exact (hin.sqrt hp.ne').const_mul (n i)
-  apply (hsum.const_add E₀).congr_deriv
+      (∑ i ∈ s, n i * (m ^ 2 * (2 * x) / (2 * Real.sqrt (k i ^ 2 + m ^ 2 * x ^ 2)))) x :=
+    sum_hasDerivAt s (fun i y => n i * Real.sqrt (k i ^ 2 + m ^ 2 * y ^ 2))
+      (fun i y => n i * (m ^ 2 * (2 * y) / (2 * Real.sqrt (k i ^ 2 + m ^ 2 * y ^ 2)))) x
+      (fun i hi => by
+        have hp : 0 < k i ^ 2 + m ^ 2 * x ^ 2 :=
+          add_pos_of_pos_of_nonneg (pow_pos (hk i hi) 2) (by positivity)
+        have hin : HasDerivAt (fun y => k i ^ 2 + m ^ 2 * y ^ 2) (m ^ 2 * (2 * x)) x :=
+          (((hasDerivAt_pow 2 x).const_mul (m ^ 2)).const_add (k i ^ 2)).congr_deriv (by ring)
+        exact (hin.sqrt hp.ne').const_mul (n i))
+  have h2 := hsum.const_add E₀
+  refine h2.congr_deriv ?_
   rw [Finset.mul_sum]
   exact Finset.sum_congr rfl fun i _ => by ring
 
@@ -74411,9 +74475,14 @@ theorem lambda_pos_cycle {a₁ a₂ a₃ B K A R : ℝ} (h0 : 0 < a₁) (h12 : a
   have p3 : 0 < a₃ := by linarith
   have hs : 0 < a₁ + a₂ + a₃ := by linarith
   have hWd : ∀ x, HasDerivAt (fun y => B * ((a₃ - y) * (y + (a₁ + a₂ + a₃))))
-      (B * (-(x + (a₁ + a₂ + a₃)) + (a₃ - x))) x := fun x =>
-    ((((hasDerivAt_id' x).const_sub a₃).mul ((hasDerivAt_id' x).add_const (a₁ + a₂ + a₃))).const_mul
-      B).congr_deriv (by ring)
+      (B * (-(x + (a₁ + a₂ + a₃)) + (a₃ - x))) x := by
+    intro x
+    have h1 : HasDerivAt (fun y : ℝ => a₃ - y) (-1) x := (hasDerivAt_id' x).const_sub a₃
+    have h2 : HasDerivAt (fun y : ℝ => y + (a₁ + a₂ + a₃)) 1 x :=
+      (hasDerivAt_id' x).add_const (a₁ + a₂ + a₃)
+    have h3 : HasDerivAt (fun y => B * ((a₃ - y) * (y + (a₁ + a₂ + a₃))))
+        (B * (-1 * (x + (a₁ + a₂ + a₃)) + (a₃ - x) * 1)) x := (h1.mul h2).const_mul B
+    exact h3.congr_deriv (by ring)
   have hWp : ∀ x ∈ Set.Icc a₁ a₂, 0 < B * ((a₃ - x) * (x + (a₁ + a₂ + a₃))) := fun x hx =>
     mul_pos hB (mul_pos (by linarith [hx.2]) (by linarith [hx.1]))
   obtain ⟨a, v, L, hL, hda, hdv, hfr, hper, hran, hturn⟩ :=
@@ -74457,8 +74526,15 @@ theorem zero_mode_selfconsistent {a v : ℝ → ℝ} {K A R B κ m N Ec : ℝ}
 
 end FHTN69SelfConsistent
 
+#print axioms FHTN69SelfConsistent.phase_range
+#print axioms FHTN69SelfConsistent.clock_shift
+#print axioms FHTN69SelfConsistent.phase_clock
+#print axioms FHTN69SelfConsistent.speed_deriv
+#print axioms FHTN69SelfConsistent.orbit_equations
+#print axioms FHTN69SelfConsistent.orbit_algebra
 #print axioms FHTN69SelfConsistent.turning_orbit
 #print axioms FHTN69SelfConsistent.selfconsistent_cycle
+#print axioms FHTN69SelfConsistent.sum_hasDerivAt
 #print axioms FHTN69SelfConsistent.mode_hellmann_feynman
 #print axioms FHTN69SelfConsistent.finite_mode_cycle
 #print axioms FHTN69SelfConsistent.lambda_pos_cycle
