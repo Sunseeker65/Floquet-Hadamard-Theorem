@@ -82620,7 +82620,7 @@ theorem half_shift {G : ℝ → ℝ} (hG : Continuous G) (hp : ∀ t, G (t + 2 *
   have hi1 : IntervalIntegrable (fun t => (G t : ℂ) * ph (n : ℝ) t) volume 0 (2 * Real.pi) :=
     (cont_mul_ph hG _).intervalIntegrable _ _
   have hc2 : Continuous fun t => (G (t + Real.pi) : ℂ) * ph (n : ℝ) (t + Real.pi) :=
-    (cont_mul_ph hG (n : ℝ)).comp (continuous_add_right Real.pi)
+    (cont_mul_ph hG (n : ℝ)).comp (continuous_id.add continuous_const)
   have hi2 : IntervalIntegrable
       (fun t => ph (n : ℝ) Real.pi * ((G (t + Real.pi) : ℂ) * ph (n : ℝ) (t + Real.pi)))
       volume 0 (2 * Real.pi) :=
@@ -82792,8 +82792,9 @@ theorem parseval_zero {g : ℝ → ℝ} (hg : Continuous g) (hper : ∀ t, g (t 
     mul_ne_zero two_ne_zero (Complex.ofReal_ne_zero.2 Real.pi_ne_zero)
   have hcoef : ∀ n : ℤ, fourierCoeffOn hab f n = 0 := by
     intro n
-    have e1 : EqOn (fun x => fourier (-n) (x : AddCircle (t₀ + Real.pi - (t₀ - Real.pi))) • f x)
-        (fun x => f x * ph ((-n : ℤ) : ℝ) x) (uIcc (t₀ - Real.pi) (t₀ + Real.pi)) := by
+    have e1 : EqOn
+        (fun x : ℝ => fourier (-n) (x : AddCircle (t₀ + Real.pi - (t₀ - Real.pi))) • f x)
+        (fun x : ℝ => f x * ph ((-n : ℤ) : ℝ) x) (uIcc (t₀ - Real.pi) (t₀ + Real.pi)) := by
       intro x _
       beta_reduce
       rw [smul_eq_mul, fourier_coe_apply, mul_comm _ (f x)]
@@ -82862,17 +82863,62 @@ def gz1 (A K B E C d : ℝ) : ℝ :=
 def qz (A K B E C s d : ℝ) : ℝ :=
   A*B*d^2*s/3 + 4*B^2*C^2*d^2/27 + 4*B^2*C*d^4/27 + B^2*C*d^2*s^2/9 + B^2*d^6/27 + 5*B^2*d^4*s^2/36 + B^2*d^2*s^4/12 - B*C*E/9 - 4*B*C*K*d^2/9 + B*C*d^2/9 - 17*B*E*d^2/36 - B*E*s^2/12 - 2*B*K*d^4/9 - B*K*d^2*s^2/3 + 17*B*d^4/36 + B*d^2*s^2/12 + E*K/3 + K^2*d^2/3 - K*d^2/3
 
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^0` in the eliminant. -/
+def fc0 (Rr A K B E C : ℝ) : ℝ :=
+  -E^2*(432*A^2*C - 16*B^2*C^4 + 96*B*C^3*K + 72*B*C^2*E - 288*B*C^2*Rr - 144*C^2*K^2 - 216*C*E*K + 864*C*K*Rr - 81*E^2 + 648*E*Rr - 1296*Rr^2)/81
+
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^1` in the eliminant. -/
+def fc1 (Rr A K B E C : ℝ) : ℝ :=
+  2*E*(756*A^2*B*C^2 - 972*A^2*C*K + 1296*A^2*C + 405*A^2*E - 972*A^2*Rr - 64*B^3*C^5 + 384*B^2*C^4*K - 48*B^2*C^4 + 336*B^2*C^3*E - 576*B^2*C^3*Rr - 720*B*C^3*K^2 + 288*B*C^3*K - 1080*B*C^2*E*K + 324*B*C^2*E + 1728*B*C^2*K*Rr - 864*B*C^2*Rr - 432*B*C*E^2 + 1728*B*C*E*Rr + 432*C^2*K^3 - 432*C^2*K^2 + 540*C*E*K^2 - 972*C*E*K - 1296*C*K^2*Rr + 2592*C*K*Rr + 162*E^2*K - 486*E^2 - 648*E*K*Rr + 2916*E*Rr - 3888*Rr^2)/243
+
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^2` in the eliminant. -/
+def fc2 (Rr A K B E C : ℝ) : ℝ :=
+  (729*A^4 - 864*A^2*B^2*C^3 + 2592*A^2*B*C^2*K - 4536*A^2*B*C^2 - 1296*A^2*B*C*E - 1944*A^2*C*K^2 + 5832*A^2*C*K - 3888*A^2*C + 2916*A^2*E*K - 4860*A^2*E + 5832*A^2*Rr + 256*B^4*C^6 - 1536*B^3*C^5*K + 384*B^3*C^5 - 1824*B^3*C^4*E + 3456*B^2*C^4*K^2 - 2304*B^2*C^4*K + 144*B^2*C^4 + 6336*B^2*C^3*E*K - 4032*B^2*C^3*E + 3456*B^2*C^3*Rr + 2808*B^2*C^2*E^2 - 2592*B^2*C^2*E*Rr - 3456*B*C^3*K^3 + 4320*B*C^3*K^2 - 864*B*C^3*K - 5832*B*C^2*E*K^2 + 12960*B*C^2*E*K - 1944*B*C^2*E - 10368*B*C^2*K*Rr + 2592*B*C^2*Rr - 1944*B*C*E^2*K + 7776*B*C*E^2 + 2592*B*C*E*K*Rr - 20736*B*C*E*Rr + 324*B*E^3 - 1296*B*E^2*Rr + 1296*C^2*K^4 - 2592*C^2*K^3 + 1296*C^2*K^2 + 648*C*E*K^3 - 6480*C*E*K^2 + 5832*C*E*K + 7776*C*K^2*Rr - 7776*C*K*Rr - 162*E^2*K^2 - 2916*E^2*K + 4374*E^2 + 1944*E*K^2*Rr + 7776*E*K*Rr - 17496*E*Rr + 11664*Rr^2)/729
+
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^3` in the eliminant. -/
+def fc3 (Rr A K B E C : ℝ) : ℝ :=
+  -2*(108*A^2*B^2*C^2 - 108*A^2*B*C*K - 216*A^2*B*C + 54*A^2*B*E - 81*A^2*K^2 + 486*A^2*K - 405*A^2 - 64*B^4*C^5 + 256*B^3*C^4*K - 304*B^3*C^4 + 160*B^3*C^3*E - 288*B^2*C^3*K^2 + 1056*B^2*C^3*K - 336*B^2*C^3 - 144*B^2*C^2*E*K + 936*B^2*C^2*E - 432*B^2*C^2*Rr + 96*B^2*C*E^2 - 972*B*C^2*K^2 + 1080*B*C^2*K - 108*B*C^2 - 216*B*C*E*K^2 - 648*B*C*E*K + 1296*B*C*E + 432*B*C*K*Rr - 1728*B*C*Rr - 90*B*E^2*K + 162*B*E^2 + 216*B*E*K*Rr - 432*B*E*Rr + 108*C*K^4 + 108*C*K^3 - 540*C*K^2 + 324*C*K + 54*E*K^3 - 54*E*K^2 - 486*E*K + 486*E + 324*K^2*Rr + 648*K*Rr - 972*Rr)/243
+
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^4` in the eliminant. -/
+def fc4 (Rr A K B E C : ℝ) : ℝ :=
+  -(108*A^2*B*K - 108*A^2*B - 48*B^4*C^4 + 32*B^3*C^3*K - 320*B^3*C^3 - 56*B^3*C^2*E + 216*B^2*C^2*K^2 + 288*B^2*C^2*K - 936*B^2*C^2 + 264*B^2*C*E*K - 384*B^2*C*E + 6*B^2*E^2 - 72*B^2*E*Rr - 216*B*C*K^3 + 432*B*C*K^2 + 648*B*C*K - 864*B*C - 36*B*E*K^2 + 360*B*E*K - 324*B*E - 432*B*K*Rr + 432*B*Rr - 27*K^4 - 108*K^3 + 54*K^2 + 324*K - 243)/243
+
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^5` in the eliminant. -/
+def fc5 (Rr A K B E C : ℝ) : ℝ :=
+  2*B*(27*A^2*B - 16*B^3*C^3 + 120*B^2*C^2*K - 84*B^2*C^2 + 48*B^2*C*E - 108*B*C*K^2 + 396*B*C*K - 288*B*C + 18*B*E*K + 18*B*E - 108*B*Rr - 54*K^3 - 54*K^2 + 270*K - 162)/729
+
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^6` in the eliminant. -/
+def fc6 (K B E C : ℝ) : ℝ :=
+  -2*B^2*(4*B^2*C^2 - 4*B*C*K + 16*B*C + 2*B*E - 9*K^2 + 6*K + 3)/243
+
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^7` in the eliminant. -/
+def fc7 (K B : ℝ) : ℝ :=
+  -4*B^3*(K - 1)/243
+
+set_option maxHeartbeats 1000000 in
+/-- Coefficient of `y^8` in the eliminant. -/
+def fc8 (B : ℝ) : ℝ :=
+  B^4/729
+
 /-- The eliminant `G₀² − σ G₁²` as a polynomial of degree 8 in `y = d²`. -/
 def fpoly (Rr A K B E C y : ℝ) : ℝ :=
-  (-16*A^2*C*E^2/3 + 16*B^2*C^4*E^2/81 - 32*B*C^3*E^2*K/27 - 8*B*C^2*E^3/9 + 32*B*C^2*E^2*Rr/9 + 16*C^2*E^2*K^2/9 + 8*C*E^3*K/3 - 32*C*E^2*K*Rr/3 + E^4 - 8*E^3*Rr + 16*E^2*Rr^2) +
-    (56*A^2*B*C^2*E/9 - 8*A^2*C*E*K + 32*A^2*C*E/3 + 10*A^2*E^2/3 - 8*A^2*E*Rr - 128*B^3*C^5*E/243 + 256*B^2*C^4*E*K/81 - 32*B^2*C^4*E/81 + 224*B^2*C^3*E^2/81 - 128*B^2*C^3*E*Rr/27 - 160*B*C^3*E*K^2/27 + 64*B*C^3*E*K/27 - 80*B*C^2*E^2*K/9 + 8*B*C^2*E^2/3 + 128*B*C^2*E*K*Rr/9 - 64*B*C^2*E*Rr/9 - 32*B*C*E^3/9 + 128*B*C*E^2*Rr/9 + 32*C^2*E*K^3/9 - 32*C^2*E*K^2/9 + 40*C*E^2*K^2/9 - 8*C*E^2*K - 32*C*E*K^2*Rr/3 + 64*C*E*K*Rr/3 + 4*E^3*K/3 - 4*E^3 - 16*E^2*K*Rr/3 + 24*E^2*Rr - 32*E*Rr^2) * y +
-    (A^4 - 32*A^2*B^2*C^3/27 + 32*A^2*B*C^2*K/9 - 56*A^2*B*C^2/9 - 16*A^2*B*C*E/9 - 8*A^2*C*K^2/3 + 8*A^2*C*K - 16*A^2*C/3 + 4*A^2*E*K - 20*A^2*E/3 + 8*A^2*Rr + 256*B^4*C^6/729 - 512*B^3*C^5*K/243 + 128*B^3*C^5/243 - 608*B^3*C^4*E/243 + 128*B^2*C^4*K^2/27 - 256*B^2*C^4*K/81 + 16*B^2*C^4/81 + 704*B^2*C^3*E*K/81 - 448*B^2*C^3*E/81 + 128*B^2*C^3*Rr/27 + 104*B^2*C^2*E^2/27 - 32*B^2*C^2*E*Rr/9 - 128*B*C^3*K^3/27 + 160*B*C^3*K^2/27 - 32*B*C^3*K/27 - 8*B*C^2*E*K^2 + 160*B*C^2*E*K/9 - 8*B*C^2*E/3 - 128*B*C^2*K*Rr/9 + 32*B*C^2*Rr/9 - 8*B*C*E^2*K/3 + 32*B*C*E^2/3 + 32*B*C*E*K*Rr/9 - 256*B*C*E*Rr/9 + 4*B*E^3/9 - 16*B*E^2*Rr/9 + 16*C^2*K^4/9 - 32*C^2*K^3/9 + 16*C^2*K^2/9 + 8*C*E*K^3/9 - 80*C*E*K^2/9 + 8*C*E*K + 32*C*K^2*Rr/3 - 32*C*K*Rr/3 - 2*E^2*K^2/9 - 4*E^2*K + 6*E^2 + 8*E*K^2*Rr/3 + 32*E*K*Rr/3 - 24*E*Rr + 16*Rr^2) * y ^ 2 +
-    (-8*A^2*B^2*C^2/9 + 8*A^2*B*C*K/9 + 16*A^2*B*C/9 - 4*A^2*B*E/9 + 2*A^2*K^2/3 - 4*A^2*K + 10*A^2/3 + 128*B^4*C^5/243 - 512*B^3*C^4*K/243 + 608*B^3*C^4/243 - 320*B^3*C^3*E/243 + 64*B^2*C^3*K^2/27 - 704*B^2*C^3*K/81 + 224*B^2*C^3/81 + 32*B^2*C^2*E*K/27 - 208*B^2*C^2*E/27 + 32*B^2*C^2*Rr/9 - 64*B^2*C*E^2/81 + 8*B*C^2*K^2 - 80*B*C^2*K/9 + 8*B*C^2/9 + 16*B*C*E*K^2/9 + 16*B*C*E*K/3 - 32*B*C*E/3 - 32*B*C*K*Rr/9 + 128*B*C*Rr/9 + 20*B*E^2*K/27 - 4*B*E^2/3 - 16*B*E*K*Rr/9 + 32*B*E*Rr/9 - 8*C*K^4/9 - 8*C*K^3/9 + 40*C*K^2/9 - 8*C*K/3 - 4*E*K^3/9 + 4*E*K^2/9 + 4*E*K - 4*E - 8*K^2*Rr/3 - 16*K*Rr/3 + 8*Rr) * y ^ 3 +
-    (-4*A^2*B*K/9 + 4*A^2*B/9 + 16*B^4*C^4/81 - 32*B^3*C^3*K/243 + 320*B^3*C^3/243 + 56*B^3*C^2*E/243 - 8*B^2*C^2*K^2/9 - 32*B^2*C^2*K/27 + 104*B^2*C^2/27 - 88*B^2*C*E*K/81 + 128*B^2*C*E/81 - 2*B^2*E^2/81 + 8*B^2*E*Rr/27 + 8*B*C*K^3/9 - 16*B*C*K^2/9 - 8*B*C*K/3 + 32*B*C/9 + 4*B*E*K^2/27 - 40*B*E*K/27 + 4*B*E/3 + 16*B*K*Rr/9 - 16*B*Rr/9 + K^4/9 + 4*K^3/9 - 2*K^2/9 - 4*K/3 + 1) * y ^ 4 +
-    (2*A^2*B^2/27 - 32*B^4*C^3/729 + 80*B^3*C^2*K/243 - 56*B^3*C^2/243 + 32*B^3*C*E/243 - 8*B^2*C*K^2/27 + 88*B^2*C*K/81 - 64*B^2*C/81 + 4*B^2*E*K/81 + 4*B^2*E/81 - 8*B^2*Rr/27 - 4*B*K^3/27 - 4*B*K^2/27 + 20*B*K/27 - 4*B/9) * y ^ 5 +
-    (-8*B^4*C^2/243 + 8*B^3*C*K/243 - 32*B^3*C/243 - 4*B^3*E/243 + 2*B^2*K^2/27 - 4*B^2*K/81 - 2*B^2/81) * y ^ 6 +
-    (-4*B^3*K/243 + 4*B^3/243) * y ^ 7 +
-    (B^4/729) * y ^ 8
+  fc0 Rr A K B E C +
+    fc1 Rr A K B E C * y +
+    fc2 Rr A K B E C * y ^ 2 +
+    fc3 Rr A K B E C * y ^ 3 +
+    fc4 Rr A K B E C * y ^ 4 +
+    fc5 Rr A K B E C * y ^ 5 +
+    fc6 K B E C * y ^ 6 +
+    fc7 K B * y ^ 7 +
+    fc8 B * y ^ 8
 
 /-- **Resultant of the two energy relations:** with `a'² = P(a)`, `b'² = P(b)` and
     `(a' - b')² + (a - b)² = E` one has `(P(a) + P(b) - E + (a-b)²)² = 4 P(a) P(b)`. -/
@@ -82900,7 +82946,7 @@ set_option maxHeartbeats 1000000 in
 theorem fpoly_eq (Rr A K B E C d : ℝ) :
     fpoly Rr A K B E C (d ^ 2) =
       gz0 Rr A K B E C d ^ 2 - (4 * C - d ^ 2) / 3 * gz1 A K B E C d ^ 2 := by
-  unfold fpoly gz0 gz1
+  unfold fpoly fc0 fc1 fc2 fc3 fc4 fc5 fc6 fc7 fc8 gz0 gz1
   ring
 
 /-- **Elimination:** on the ellipse `a² + ab + b² = C` the resultant forces `fpoly(d²) = 0`
@@ -83049,6 +83095,7 @@ theorem exceptional_one {a₁ a₂ a₃ B : ℝ} {a v : ℝ → ℝ} (hB : 0 < B
     exact hc'
   have h8 := lead_zero (p := fpoly (rootR a₁ a₂ a₃ B) (rootA a₁ a₂ a₃ B) (rootK a₁ a₂ a₃ B)
     B E0 ((rootK a₁ a₂ a₃ B - 1) / (2 * B))) (fun _ => rfl) hYpos hnodes
+  have h8' : B ^ 4 / 729 = 0 := h8
   have hB4 := pow_pos hB 4
   linarith
 
@@ -83237,7 +83284,7 @@ theorem genC_norm (k : ℂ) (m : ℝ) : ‖genC k m‖ ≤ ‖k‖ * ‖Bm‖ + 
 theorem genC_le {M : ℝ → ℝ} {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (s : ℝ) :
     ‖genC k (M s)‖ ≤ Kc Mb k :=
   (genC_norm k (M s)).trans
-    (add_le_add_left (mul_le_mul_of_nonneg_right (hMb s) (norm_nonneg _)) _)
+    (add_le_add le_rfl (mul_le_mul_of_nonneg_right (hMb s) (norm_nonneg _)))
 
 theorem Kc_nonneg {M : ℝ → ℝ} {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) : 0 ≤ Kc Mb k := by
   have h0 : 0 ≤ Mb := (abs_nonneg (M 0)).trans (hMb 0)
@@ -83352,10 +83399,14 @@ theorem dyson_succ (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
     intervalIntegral.integral_congr (fun s _ => hpt s)
   have hR : (∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s) =
       ∑ j ∈ Finset.range (n + 1), (k ^ (j + 1) • bInt M n j t + k ^ j • dInt M n j t) := by
-    rw [hcongr, intervalIntegral.integral_finsetSum (fun j _ =>
+    rw [hcongr, intervalIntegral.integral_finsetSum
+      (f := fun j s => k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))
+      (fun j _ =>
       (((hBc j).const_smul (k ^ (j + 1))).add ((hDc j).const_smul (k ^ j))).intervalIntegrable 0 t)]
     refine Finset.sum_congr rfl (fun j _ => ?_)
-    rw [intervalIntegral.integral_add (((hBc j).const_smul _).intervalIntegrable 0 t)
+    rw [intervalIntegral.integral_add (f := fun s => k ^ (j + 1) • (Bm * coef M n j s))
+      (g := fun s => k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))
+      (((hBc j).const_smul _).intervalIntegrable 0 t)
       (((hDc j).const_smul _).intervalIntegrable 0 t), intervalIntegral.integral_smul,
       intervalIntegral.integral_smul]
     rfl
@@ -83382,7 +83433,7 @@ theorem dyson_hasDerivAt (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
 
 theorem dyson_differentiable (n : ℕ) (t : ℝ) : Differentiable ℂ (fun k => dyson M n k t) := by
   show Differentiable ℂ (fun k => ∑ j ∈ Finset.range (n + 1), k ^ j • coef M n j t)
-  exact Differentiable.sum (fun j _ => (differentiable_pow j).smul_const (coef M n j t))
+  exact Differentiable.fun_sum (fun j _ => (differentiable_pow j).smul_const (coef M n j t))
 
 /-- Primitive bound: a polynomially bounded continuous integrand has a primitive bounded by
     the integrated power, on both sides of zero. -/
@@ -83439,10 +83490,12 @@ theorem dyson_bound (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) 
           rw [mul_pow]
           ring
     refine (prim_bound _ _ n hb t).trans (le_of_eq ?_)
-    rw [Nat.factorial_succ]
-    push_cast
-    rw [mul_pow]
-    ring
+    rw [Nat.factorial_succ, Nat.cast_mul, mul_pow]
+    first
+    | ring1
+    | (push_cast; ring1)
+    | (field_simp; ring1)
+    | field_simp
 
 theorem bound_mono {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) (n : ℕ) :
     ‖(1 : Mat)‖ * (a ^ n / n !) ≤ ‖(1 : Mat)‖ * (b ^ n / n !) :=
@@ -83487,7 +83540,7 @@ theorem U_differentiable (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤
   intro k0
   have hMb0 : 0 ≤ Mb := (abs_nonneg (M 0)).trans (hMb 0)
   have hd : DifferentiableOn ℂ (fun k => ∑' n, dyson M n k t) (Metric.ball 0 (‖k0‖ + 1)) := by
-    refine differentiableOn_tsum_of_summable_norm
+    refine Complex.differentiableOn_tsum_of_summable_norm
       (bound_summable (((‖k0‖ + 1) * ‖Bm‖ + Mb * ‖Dm‖) * |t|))
       (fun n => (dyson_differentiable n t).differentiableOn) Metric.isOpen_ball ?_
     intro n k hk
@@ -83701,6 +83754,604 @@ end FHTN95EntireMonodromy
 #print axioms FHTN95EntireMonodromy.axis_differentiable
 #print axioms FHTN95EntireMonodromy.discC_real
 #print axioms FHTN95EntireMonodromy.axis_real
+
+/- N96. Analytic Hochstadt step, part 2: comparison with the free flow.
+   For complex momentum k the N95 monodromy U(k,t) is compared with the free flow
+   E(k,t) = diag(e^{-ikt}, e^{ikt}). In the interaction picture V = E(k,-t) U(k,t) one has
+   V' = N V with the off-diagonal oscillating matrix N(s) carrying M(s) e^{±2iks}. One
+   integration by parts in matrix form gives V(t) - 1 = Ñ(t) V(t) - ∫₀ᵗ Ñ N V with
+   Ñ(s) = ∫₀ˢ N, and a second (scalar) integration by parts, for a C¹ mass, gives
+   |∫₀ˢ M(r) e^{cr} dr| ≤ (2 Mb + s M1) e^{s |Re c|} / |c|. Proven: the exact interaction
+   picture equation, the matrix integration by parts identity, the oscillatory bound, and the
+   main estimate ‖E(k,-t) U(k,t) - 1‖ ≤ ε b + t ε a b with ε proportional to 1/|k|; as a
+   consequence |Δ(k) - cos(kT)| = O(e^{C |Im k|} / |k|) for the entire discriminant of N95.
+   Generic auxiliary results (integration by parts for a linear matrix ODE, oscillatory
+   integral bound) hold in every complete normed real algebra resp. for every C¹ function. -/
+namespace FHTN96FreeComparison
+open Set Filter FHTN95EntireMonodromy
+open scoped Matrix.Norms.L2Operator Topology
+
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unnecessarySeqFocus false
+
+section Abstract
+
+variable {A : Type*} [NormedRing A] [NormedAlgebra ℝ A] [CompleteSpace A]
+
+/-- Integration by parts for a linear ODE V' = N V with a primitive Ñ of N, Ñ(0) = 0. -/
+theorem ibp_identity {N V Nt : ℝ → A} (hN : Continuous N)
+    (hV : ∀ s, HasDerivAt V (N s * V s) s) (hNt : ∀ s, HasDerivAt Nt (N s) s)
+    (hNt0 : Nt 0 = 0) (t : ℝ) :
+    V t - V 0 = Nt t * V t - ∫ s in (0 : ℝ)..t, Nt s * (N s * V s) := by
+  have hVc : Continuous V := continuous_iff_continuousAt.2 fun s => (hV s).continuousAt
+  have hNV : Continuous fun s => N s * V s := hN.mul hVc
+  have h1 : ∫ s in (0 : ℝ)..t, N s * V s = V t - V 0 :=
+    intervalIntegral.integral_eq_sub_of_hasDerivAt (fun s _ => hV s)
+      (hNV.intervalIntegrable 0 t)
+  have h2 : ∫ s in (0 : ℝ)..t, Nt s * (N s * V s) =
+      Nt t * V t - Nt 0 * V 0 - ∫ s in (0 : ℝ)..t, N s * V s :=
+    intervalIntegral.integral_mul_deriv_eq_deriv_mul (fun s _ => hNt s) (fun s _ => hV s)
+      (hN.intervalIntegrable 0 t) (hNV.intervalIntegrable 0 t)
+  rw [hNt0, zero_mul, sub_zero, h1] at h2
+  rw [h2]
+  abel
+
+/-- Norm bound derived from the integration by parts identity. -/
+theorem ibp_bound {N V Nt : ℝ → A} (hN : Continuous N)
+    (hV : ∀ s, HasDerivAt V (N s * V s) s) (hNt : ∀ s, HasDerivAt Nt (N s) s)
+    (hNt0 : Nt 0 = 0) (hV0 : V 0 = 1) {t ε a b : ℝ} (ht : 0 ≤ t) (hε : 0 ≤ ε) (ha : 0 ≤ a)
+    (hNtb : ∀ s ∈ Icc 0 t, ‖Nt s‖ ≤ ε) (hNb : ∀ s ∈ Icc 0 t, ‖N s‖ ≤ a)
+    (hVb : ∀ s ∈ Icc 0 t, ‖V s‖ ≤ b) :
+    ‖V t - 1‖ ≤ ε * b + t * (ε * (a * b)) := by
+  have hid := ibp_identity hN hV hNt hNt0 t
+  rw [hV0] at hid
+  have htt : t ∈ Icc 0 t := ⟨ht, le_refl t⟩
+  have hint : ‖∫ s in (0 : ℝ)..t, Nt s * (N s * V s)‖ ≤ ε * (a * b) * |t - 0| := by
+    apply intervalIntegral.norm_integral_le_of_norm_le_const
+    intro s hs
+    have hs' : s ∈ Icc 0 t := by
+      rw [Set.uIoc_of_le ht] at hs
+      exact ⟨hs.1.le, hs.2⟩
+    calc ‖Nt s * (N s * V s)‖ ≤ ‖Nt s‖ * (‖N s‖ * ‖V s‖) :=
+          (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_left (norm_mul_le _ _) (norm_nonneg _))
+      _ ≤ ε * (a * b) :=
+          mul_le_mul (hNtb s hs') (mul_le_mul (hNb s hs') (hVb s hs') (norm_nonneg _) ha)
+            (mul_nonneg (norm_nonneg _) (norm_nonneg _)) hε
+  rw [sub_zero, abs_of_nonneg ht] at hint
+  rw [hid]
+  calc ‖Nt t * V t - ∫ s in (0 : ℝ)..t, Nt s * (N s * V s)‖
+      ≤ ‖Nt t * V t‖ + ‖∫ s in (0 : ℝ)..t, Nt s * (N s * V s)‖ := norm_sub_le _ _
+    _ ≤ ε * b + ε * (a * b) * t :=
+        add_le_add ((norm_mul_le _ _).trans
+          (mul_le_mul (hNtb t htt) (hVb t htt) (norm_nonneg _) hε)) hint
+    _ = ε * b + t * (ε * (a * b)) := by ring
+
+end Abstract
+
+section Oscillatory
+
+/-- Derivative of a complex exponential along the real line. -/
+theorem cexp_lin (c : ℂ) (t : ℝ) :
+    HasDerivAt (fun s : ℝ => Complex.exp ((s : ℂ) * c)) (c * Complex.exp ((t : ℂ) * c)) t := by
+  have h1 : HasDerivAt (fun w : ℂ => w * c) c (t : ℂ) := hasDerivAt_mul_const c
+  have h2 := (Complex.hasDerivAt_exp ((t : ℂ) * c)).comp (t : ℂ) h1
+  have h3 := h2.comp_ofReal
+  exact h3.congr_deriv (mul_comm _ _)
+
+theorem cexp_continuous (c : ℂ) : Continuous fun s : ℝ => Complex.exp ((s : ℂ) * c) :=
+  Complex.continuous_exp.comp (Complex.continuous_ofReal.mul continuous_const)
+
+/-- Growth of the exponential on [0, t]. -/
+theorem cexp_bound (c : ℂ) {s t : ℝ} (hs : 0 ≤ s) (hst : s ≤ t) :
+    ‖Complex.exp ((s : ℂ) * c)‖ ≤ Real.exp (t * |c.re|) := by
+  rw [Complex.norm_exp, Complex.re_ofReal_mul]
+  apply Real.exp_le_exp.2
+  calc s * c.re ≤ s * |c.re| := mul_le_mul_of_nonneg_left (le_abs_self _) hs
+    _ ≤ t * |c.re| := mul_le_mul_of_nonneg_right hst (abs_nonneg _)
+
+theorem one_le_growth (c : ℂ) {t : ℝ} (ht : 0 ≤ t) : 1 ≤ Real.exp (t * |c.re|) :=
+  Real.one_le_exp (mul_nonneg ht (abs_nonneg _))
+
+/-- Oscillatory integral of the mass. -/
+noncomputable def phi (M : ℝ → ℝ) (c : ℂ) (t : ℝ) : ℂ :=
+  ∫ s in (0 : ℝ)..t, (M s : ℂ) * Complex.exp ((s : ℂ) * c)
+
+theorem phi_integrand_continuous {M : ℝ → ℝ} (hMc : Continuous M) (c : ℂ) :
+    Continuous fun s : ℝ => (M s : ℂ) * Complex.exp ((s : ℂ) * c) :=
+  (Complex.continuous_ofReal.comp hMc).mul (cexp_continuous c)
+
+theorem phi_hasDerivAt {M : ℝ → ℝ} (hMc : Continuous M) (c : ℂ) (t : ℝ) :
+    HasDerivAt (phi M c) ((M t : ℂ) * Complex.exp ((t : ℂ) * c)) t :=
+  ((phi_integrand_continuous hMc c).integral_hasStrictDerivAt 0 t).hasDerivAt
+
+theorem phi_zero (M : ℝ → ℝ) (c : ℂ) : phi M c 0 = 0 := intervalIntegral.integral_same
+
+/-- Integration by parts in the oscillatory integral (M of class C¹). -/
+theorem phi_ibp {M M' : ℝ → ℝ} (hM : ∀ s, HasDerivAt M (M' s) s) (hM' : Continuous M')
+    {c : ℂ} (hc : c ≠ 0) (t : ℝ) :
+    phi M c t = (M t : ℂ) * (Complex.exp ((t : ℂ) * c) / c) -
+      (M 0 : ℂ) * (Complex.exp (((0 : ℝ) : ℂ) * c) / c) -
+      ∫ s in (0 : ℝ)..t, (M' s : ℂ) * (Complex.exp ((s : ℂ) * c) / c) := by
+  have hu : ∀ s ∈ uIcc (0 : ℝ) t, HasDerivAt (fun y => (M y : ℂ)) (M' s : ℂ) s :=
+    fun s _ => (hM s).ofReal_comp
+  have hv : ∀ s ∈ uIcc (0 : ℝ) t, HasDerivAt (fun y : ℝ => Complex.exp ((y : ℂ) * c) / c)
+      (Complex.exp ((s : ℂ) * c)) s := fun s _ =>
+    ((cexp_lin c s).div_const c).congr_deriv (mul_div_cancel_left₀ _ hc)
+  exact intervalIntegral.integral_mul_deriv_eq_deriv_mul hu hv
+    ((Complex.continuous_ofReal.comp hM').intervalIntegrable 0 t)
+    ((cexp_continuous c).intervalIntegrable 0 t)
+
+theorem term_bound {x Mb G : ℝ} (z c : ℂ) (hx : |x| ≤ Mb) (hz : ‖Complex.exp z‖ ≤ G) :
+    ‖(x : ℂ) * (Complex.exp z / c)‖ ≤ Mb * G / ‖c‖ := by
+  have hMb : 0 ≤ Mb := (abs_nonneg x).trans hx
+  rw [norm_mul, norm_div, Complex.norm_real, Real.norm_eq_abs, mul_div_assoc']
+  exact div_le_div_of_nonneg_right (mul_le_mul hx hz (norm_nonneg _) hMb) (norm_nonneg _)
+
+/-- Oscillatory bound: |∫₀ᵗ M e^{cs}| ≤ (2 Mb + t M1) e^{t |Re c|} / |c|. -/
+theorem phi_bound {M M' : ℝ → ℝ} (hM : ∀ s, HasDerivAt M (M' s) s) (hM' : Continuous M')
+    {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1) {c : ℂ} (hc : c ≠ 0)
+    {t : ℝ} (ht : 0 ≤ t) :
+    ‖phi M c t‖ ≤ (2 * Mb + t * M1) * Real.exp (t * |c.re|) / ‖c‖ := by
+  set G := Real.exp (t * |c.re|)
+  have e1 : ‖(M t : ℂ) * (Complex.exp ((t : ℂ) * c) / c)‖ ≤ Mb * G / ‖c‖ :=
+    term_bound _ _ (hMb t) (cexp_bound c ht (le_refl t))
+  have e2 : ‖(M 0 : ℂ) * (Complex.exp (((0 : ℝ) : ℂ) * c) / c)‖ ≤ Mb * G / ‖c‖ :=
+    term_bound _ _ (hMb 0) (cexp_bound c (le_refl 0) ht)
+  have e3 : ‖∫ s in (0 : ℝ)..t, (M' s : ℂ) * (Complex.exp ((s : ℂ) * c) / c)‖ ≤
+      M1 * G / ‖c‖ * |t - 0| := by
+    apply intervalIntegral.norm_integral_le_of_norm_le_const
+    intro s hs
+    rw [Set.uIoc_of_le ht] at hs
+    exact term_bound _ _ (hM1 s) (cexp_bound c hs.1.le hs.2)
+  rw [sub_zero, abs_of_nonneg ht] at e3
+  rw [phi_ibp hM hM' hc t]
+  calc ‖(M t : ℂ) * (Complex.exp ((t : ℂ) * c) / c) -
+          (M 0 : ℂ) * (Complex.exp (((0 : ℝ) : ℂ) * c) / c) -
+          ∫ s in (0 : ℝ)..t, (M' s : ℂ) * (Complex.exp ((s : ℂ) * c) / c)‖
+      ≤ ‖(M t : ℂ) * (Complex.exp ((t : ℂ) * c) / c)‖ +
+          ‖(M 0 : ℂ) * (Complex.exp (((0 : ℝ) : ℂ) * c) / c)‖ +
+          ‖∫ s in (0 : ℝ)..t, (M' s : ℂ) * (Complex.exp ((s : ℂ) * c) / c)‖ :=
+        (norm_sub_le _ _).trans (add_le_add (norm_sub_le _ _) le_rfl)
+    _ ≤ Mb * G / ‖c‖ + Mb * G / ‖c‖ + M1 * G / ‖c‖ * t := add_le_add (add_le_add e1 e2) e3
+    _ = (2 * Mb + t * M1) * G / ‖c‖ := by ring
+
+end Oscillatory
+
+section Matrices
+
+/-- Diagonal and off-diagonal 2×2 matrices. -/
+def dg (x y : ℂ) : Mat := !![x, 0; 0, y]
+
+def od (x y : ℂ) : Mat := !![0, x; y, 0]
+
+def eA : Mat := !![1, 0; 0, 0]
+def eD : Mat := !![0, 0; 0, 1]
+def eU : Mat := !![0, 1; 0, 0]
+def eL : Mat := !![0, 0; 1, 0]
+
+theorem dg_eq (x y : ℂ) : dg x y = x • eA + y • eD := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [dg, eA, eD]
+
+theorem od_eq (x y : ℂ) : od x y = x • eU + y • eL := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [od, eU, eL]
+
+theorem dg_one : dg 1 1 = 1 := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [dg]
+
+theorem dg_mul (x y x' y' : ℂ) : dg x y * dg x' y' = dg (x * x') (y * y') := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [dg, Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem dg_norm (x y : ℂ) : ‖dg x y‖ ≤ ‖x‖ * ‖eA‖ + ‖y‖ * ‖eD‖ := by
+  rw [dg_eq]
+  exact (norm_add_le _ _).trans (add_le_add (norm_smul_le _ _) (norm_smul_le _ _))
+
+theorem od_norm (x y : ℂ) : ‖od x y‖ ≤ ‖x‖ * ‖eU‖ + ‖y‖ * ‖eL‖ := by
+  rw [od_eq]
+  exact (norm_add_le _ _).trans (add_le_add (norm_smul_le _ _) (norm_smul_le _ _))
+
+theorem dg_hasDerivAt {f g : ℝ → ℂ} {f' g' : ℂ} {t : ℝ} (hf : HasDerivAt f f' t)
+    (hg : HasDerivAt g g' t) : HasDerivAt (fun s => dg (f s) (g s)) (dg f' g') t := by
+  have h := (hf.smul_const eA).add (hg.smul_const eD)
+  exact (h.congr_deriv (dg_eq f' g').symm).congr_of_eventuallyEq
+    (Filter.Eventually.of_forall fun s => dg_eq (f s) (g s))
+
+theorem od_hasDerivAt {f g : ℝ → ℂ} {f' g' : ℂ} {t : ℝ} (hf : HasDerivAt f f' t)
+    (hg : HasDerivAt g g' t) : HasDerivAt (fun s => od (f s) (g s)) (od f' g') t := by
+  have h := (hf.smul_const eU).add (hg.smul_const eL)
+  exact (h.congr_deriv (od_eq f' g').symm).congr_of_eventuallyEq
+    (Filter.Eventually.of_forall fun s => od_eq (f s) (g s))
+
+theorem od_continuous {f g : ℝ → ℂ} (hf : Continuous f) (hg : Continuous g) :
+    Continuous fun s => od (f s) (g s) := by
+  have h : Continuous fun s => f s • eU + g s • eL :=
+    (hf.smul continuous_const).add (hg.smul continuous_const)
+  have he : (fun s => od (f s) (g s)) = fun s => f s • eU + g s • eL :=
+    funext fun s => od_eq (f s) (g s)
+  rw [he]
+  exact h
+
+/-- Momentum part: d/dt diag(e^{ikt}, e^{-ikt}) = -diag(e^{ikt}, e^{-ikt}) (k B). -/
+theorem dg_Bm (k a b : ℂ) :
+    dg (Complex.I * k * a) (-(Complex.I * k) * b) = -(dg a b * (k • Bm)) := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [dg, Bm, Matrix.mul_apply, Fin.sum_univ_two] <;> ring1
+
+/-- Intertwining of the mass part with an oscillating off-diagonal matrix. -/
+theorem dg_intertwine (a b u w m : ℂ) (h1 : u * b = a) (h2 : w * a = b) :
+    dg a b * (m • Dm) = od (-Complex.I * (m * u)) (-Complex.I * (m * w)) * dg a b := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [dg, od, Dm, Matrix.mul_apply, Fin.sum_univ_two] <;>
+    first
+    | ring1
+    | linear_combination (Complex.I * m) * h1
+    | linear_combination (-(Complex.I * m)) * h1
+    | linear_combination (Complex.I * m) * h2
+    | linear_combination (-(Complex.I * m)) * h2
+
+end Matrices
+
+section Interaction
+
+variable {M : ℝ → ℝ}
+
+/-- Inverse free flow E(k,-t) = diag(e^{ikt}, e^{-ikt}). -/
+noncomputable def Einv (k : ℂ) (t : ℝ) : Mat :=
+  dg (Complex.exp ((t : ℂ) * (Complex.I * k))) (Complex.exp ((t : ℂ) * (-(Complex.I * k))))
+
+/-- Oscillating mass matrix of the interaction picture. -/
+noncomputable def Nmat (M : ℝ → ℝ) (k : ℂ) (t : ℝ) : Mat :=
+  od (-Complex.I * ((M t : ℂ) * Complex.exp ((t : ℂ) * (2 * Complex.I * k))))
+    (-Complex.I * ((M t : ℂ) * Complex.exp ((t : ℂ) * (-(2 * Complex.I * k)))))
+
+/-- Primitive of the oscillating mass matrix. -/
+noncomputable def Ntil (M : ℝ → ℝ) (k : ℂ) (t : ℝ) : Mat :=
+  od (-Complex.I * phi M (2 * Complex.I * k) t) (-Complex.I * phi M (-(2 * Complex.I * k)) t)
+
+/-- Interaction picture V = E(k,-t) U(k,t). -/
+noncomputable def V (M : ℝ → ℝ) (k : ℂ) (t : ℝ) : Mat := Einv k t * U M k t
+
+theorem Einv_zero (k : ℂ) : Einv k 0 = 1 := by
+  simp only [Einv, Complex.ofReal_zero, zero_mul, Complex.exp_zero]
+  exact dg_one
+
+theorem Einv_hasDerivAt (k : ℂ) (t : ℝ) :
+    HasDerivAt (Einv k) (-(Einv k t * (k • Bm))) t := by
+  have h := dg_hasDerivAt (cexp_lin (Complex.I * k) t) (cexp_lin (-(Complex.I * k)) t)
+  exact h.congr_deriv (dg_Bm k _ _)
+
+theorem Einv_intertwine (M : ℝ → ℝ) (k : ℂ) (t : ℝ) :
+    Einv k t * ((M t : ℂ) • Dm) = Nmat M k t * Einv k t := by
+  have h1 : Complex.exp ((t : ℂ) * (2 * Complex.I * k)) *
+      Complex.exp ((t : ℂ) * (-(Complex.I * k))) = Complex.exp ((t : ℂ) * (Complex.I * k)) := by
+    rw [← Complex.exp_add]
+    congr 1
+    ring
+  have h2 : Complex.exp ((t : ℂ) * (-(2 * Complex.I * k))) *
+      Complex.exp ((t : ℂ) * (Complex.I * k)) =
+        Complex.exp ((t : ℂ) * (-(Complex.I * k))) := by
+    rw [← Complex.exp_add]
+    congr 1
+    ring
+  exact dg_intertwine _ _ _ _ _ h1 h2
+
+theorem Nmat_continuous (hMc : Continuous M) (k : ℂ) : Continuous (Nmat M k) :=
+  od_continuous (continuous_const.mul (phi_integrand_continuous hMc (2 * Complex.I * k)))
+    (continuous_const.mul (phi_integrand_continuous hMc (-(2 * Complex.I * k))))
+
+theorem Ntil_hasDerivAt (hMc : Continuous M) (k : ℂ) (t : ℝ) :
+    HasDerivAt (Ntil M k) (Nmat M k t) t :=
+  od_hasDerivAt ((phi_hasDerivAt hMc (2 * Complex.I * k) t).const_mul (-Complex.I))
+    ((phi_hasDerivAt hMc (-(2 * Complex.I * k)) t).const_mul (-Complex.I))
+
+theorem Ntil_zero (M : ℝ → ℝ) (k : ℂ) : Ntil M k 0 = 0 := by
+  simp only [Ntil, phi_zero, mul_zero]
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [od]
+
+theorem V_zero (hMc : Continuous M) (k : ℂ) : V M k 0 = 1 := by
+  rw [V, Einv_zero, U_zero hMc, one_mul]
+
+/-- Interaction picture equation V' = N V (exact). -/
+theorem V_hasDerivAt (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (t : ℝ) :
+    HasDerivAt (V M k) (Nmat M k t * V M k t) t := by
+  have h := (Einv_hasDerivAt k t).mul (U_hasDerivAt hMc hMb k t)
+  have he : -(Einv k t * (k • Bm)) * U M k t + Einv k t * (genC k (M t) * U M k t) =
+      Nmat M k t * V M k t := by
+    have hg : genC k (M t) = k • Bm + (M t : ℂ) • Dm := rfl
+    rw [hg, add_mul, mul_add, ← mul_assoc (Einv k t) ((M t : ℂ) • Dm),
+      Einv_intertwine, ← mul_assoc (Einv k t) (k • Bm), neg_mul, V,
+      ← mul_assoc (Nmat M k t)]
+    abel
+  exact h.congr_deriv he
+
+/-- Norm of the oscillating entries. -/
+theorem osc_norm {x : ℝ} {Mb G : ℝ} (z : ℂ) (hx : |x| ≤ Mb) (hz : ‖Complex.exp z‖ ≤ G) :
+    ‖-Complex.I * ((x : ℂ) * Complex.exp z)‖ ≤ Mb * G := by
+  have hMb : 0 ≤ Mb := (abs_nonneg x).trans hx
+  rw [norm_mul, norm_neg, Complex.norm_I, one_mul, norm_mul, Complex.norm_real,
+    Real.norm_eq_abs]
+  exact mul_le_mul hx hz (norm_nonneg _) hMb
+
+theorem negI_norm (z : ℂ) : ‖-Complex.I * z‖ = ‖z‖ := by
+  rw [norm_mul, norm_neg, Complex.norm_I, one_mul]
+
+theorem re_neg_abs (c : ℂ) : |(-c).re| = |c.re| := by
+  rw [Complex.neg_re, abs_neg]
+
+theorem twoIk_re (k : ℂ) : |(2 * Complex.I * k).re| = 2 * |k.im| := by
+  have h : (2 * Complex.I * k).re = -(2 * k.im) := by
+    simp [Complex.mul_re]
+  rw [h, abs_neg, abs_mul, abs_two]
+
+theorem twoIk_norm (k : ℂ) : ‖2 * Complex.I * k‖ = 2 * ‖k‖ := by
+  rw [norm_mul, norm_mul, Complex.norm_I, mul_one, Complex.norm_two]
+
+theorem Ik_re (k : ℂ) : |(Complex.I * k).re| ≤ |(2 * Complex.I * k).re| := by
+  have h : (Complex.I * k).re = -k.im := by simp [Complex.mul_re]
+  rw [h, abs_neg, twoIk_re]
+  linarith [abs_nonneg k.im]
+
+/-- Bound for the interaction picture generator on [0, t]. -/
+theorem Nmat_bound {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) {s t : ℝ} (hs : 0 ≤ s)
+    (hst : s ≤ t) :
+    ‖Nmat M k s‖ ≤ (‖eU‖ + ‖eL‖) * (Mb * Real.exp (t * |(2 * Complex.I * k).re|)) := by
+  have e1 := osc_norm ((s : ℂ) * (2 * Complex.I * k)) (hMb s)
+    (cexp_bound (2 * Complex.I * k) hs hst)
+  have e2 := osc_norm ((s : ℂ) * (-(2 * Complex.I * k))) (hMb s)
+    (cexp_bound (-(2 * Complex.I * k)) hs hst)
+  rw [re_neg_abs] at e2
+  calc ‖Nmat M k s‖ ≤ _ := od_norm _ _
+    _ ≤ (Mb * Real.exp (t * |(2 * Complex.I * k).re|)) * ‖eU‖ +
+          (Mb * Real.exp (t * |(2 * Complex.I * k).re|)) * ‖eL‖ :=
+        add_le_add (mul_le_mul_of_nonneg_right e1 (norm_nonneg _))
+          (mul_le_mul_of_nonneg_right e2 (norm_nonneg _))
+    _ = (‖eU‖ + ‖eL‖) * (Mb * Real.exp (t * |(2 * Complex.I * k).re|)) := by ring
+
+/-- Bound for the primitive: proportional to 1/|k|. -/
+theorem Ntil_bound {M' : ℝ → ℝ} (hM : ∀ s, HasDerivAt M (M' s) s) (hM' : Continuous M')
+    {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1) {k : ℂ} (hk : k ≠ 0)
+    {s t : ℝ} (hs : 0 ≤ s) (hst : s ≤ t) (hM10 : 0 ≤ M1) :
+    ‖Ntil M k s‖ ≤ (‖eU‖ + ‖eL‖) *
+      ((2 * Mb + t * M1) * Real.exp (t * |(2 * Complex.I * k).re|) / ‖2 * Complex.I * k‖) := by
+  have hc : 2 * Complex.I * k ≠ 0 := mul_ne_zero (mul_ne_zero two_ne_zero Complex.I_ne_zero) hk
+  have hc' : -(2 * Complex.I * k) ≠ 0 := neg_ne_zero.2 hc
+  have hMb0 : 0 ≤ Mb := (abs_nonneg _).trans (hMb 0)
+  have hmono : ∀ c : ℂ, c ≠ 0 → ‖phi M c s‖ ≤
+      (2 * Mb + t * M1) * Real.exp (t * |c.re|) / ‖c‖ := by
+    intro c hc0
+    have h := phi_bound hM hM' hMb hM1 hc0 hs
+    refine h.trans (div_le_div_of_nonneg_right ?_ (norm_nonneg _))
+    apply mul_le_mul
+    · nlinarith [mul_le_mul_of_nonneg_right hst hM10]
+    · exact Real.exp_le_exp.2 (mul_le_mul_of_nonneg_right hst (abs_nonneg _))
+    · exact (Real.exp_pos _).le
+    · nlinarith [mul_nonneg (hs.trans hst) hM10, hMb0]
+  have e1 := hmono _ hc
+  have e2 := hmono _ hc'
+  rw [re_neg_abs, norm_neg] at e2
+  have e1' := (negI_norm (phi M (2 * Complex.I * k) s)).trans_le e1
+  have e2' := (negI_norm (phi M (-(2 * Complex.I * k)) s)).trans_le e2
+  calc ‖Ntil M k s‖ ≤ _ := od_norm _ _
+    _ ≤ ((2 * Mb + t * M1) * Real.exp (t * |(2 * Complex.I * k).re|) /
+            ‖2 * Complex.I * k‖) * ‖eU‖ +
+          ((2 * Mb + t * M1) * Real.exp (t * |(2 * Complex.I * k).re|) /
+            ‖2 * Complex.I * k‖) * ‖eL‖ :=
+        add_le_add (mul_le_mul_of_nonneg_right e1' (norm_nonneg _))
+          (mul_le_mul_of_nonneg_right e2' (norm_nonneg _))
+    _ = _ := by ring
+
+/-- Bound for the interaction picture solution on [0, t]. -/
+theorem V_bound (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) {s t : ℝ}
+    (hs : 0 ≤ s) (hst : s ≤ t) :
+    ‖V M k s‖ ≤ ((‖eA‖ + ‖eD‖) * Real.exp (t * |(2 * Complex.I * k).re|)) *
+      (‖(1 : Mat)‖ * Real.exp (Kc Mb k * t)) := by
+  have hK := Kc_nonneg hMb k
+  have hG : Real.exp (t * |(Complex.I * k).re|) ≤ Real.exp (t * |(2 * Complex.I * k).re|) :=
+    Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left (Ik_re k) (hs.trans hst))
+  have e1 := (cexp_bound (Complex.I * k) hs hst).trans hG
+  have e2' := cexp_bound (-(Complex.I * k)) hs hst
+  rw [re_neg_abs] at e2'
+  have e2 := e2'.trans hG
+  have hE : ‖Einv k s‖ ≤ (‖eA‖ + ‖eD‖) * Real.exp (t * |(2 * Complex.I * k).re|) := by
+    calc ‖Einv k s‖ ≤ _ := dg_norm _ _
+      _ ≤ Real.exp (t * |(2 * Complex.I * k).re|) * ‖eA‖ +
+            Real.exp (t * |(2 * Complex.I * k).re|) * ‖eD‖ :=
+          add_le_add (mul_le_mul_of_nonneg_right e1 (norm_nonneg _))
+            (mul_le_mul_of_nonneg_right e2 (norm_nonneg _))
+      _ = _ := by ring
+  have hU : ‖U M k s‖ ≤ ‖(1 : Mat)‖ * Real.exp (Kc Mb k * t) := by
+    refine (U_norm_le hMc hMb k s).trans (mul_le_mul_of_nonneg_left ?_ (norm_nonneg _))
+    rw [abs_of_nonneg hs]
+    exact Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left hst hK)
+  calc ‖V M k s‖ ≤ ‖Einv k s‖ * ‖U M k s‖ := norm_mul_le _ _
+    _ ≤ _ := mul_le_mul hE hU (norm_nonneg _)
+        (mul_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) (Real.exp_pos _).le)
+
+/-- Constants of the main estimate. -/
+noncomputable def epsC (Mb M1 : ℝ) (k : ℂ) (t : ℝ) : ℝ :=
+  (‖eU‖ + ‖eL‖) *
+    ((2 * Mb + t * M1) * Real.exp (t * |(2 * Complex.I * k).re|) / ‖2 * Complex.I * k‖)
+
+noncomputable def aC (Mb : ℝ) (k : ℂ) (t : ℝ) : ℝ :=
+  (‖eU‖ + ‖eL‖) * (Mb * Real.exp (t * |(2 * Complex.I * k).re|))
+
+noncomputable def bC (Mb : ℝ) (k : ℂ) (t : ℝ) : ℝ :=
+  ((‖eA‖ + ‖eD‖) * Real.exp (t * |(2 * Complex.I * k).re|)) *
+    (‖(1 : Mat)‖ * Real.exp (Kc Mb k * t))
+
+/-- Main comparison estimate with the free flow (M of class C¹, k ≠ 0). -/
+theorem free_comparison {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {k : ℂ} (hk : k ≠ 0) {t : ℝ} (ht : 0 ≤ t) :
+    ‖Einv k t * U M k t - 1‖ ≤
+      epsC Mb M1 k t * bC Mb k t + t * (epsC Mb M1 k t * (aC Mb k t * bC Mb k t)) := by
+  have hMb0 : 0 ≤ Mb := (abs_nonneg _).trans (hMb 0)
+  have hM10 : 0 ≤ M1 := (abs_nonneg _).trans (hM1 0)
+  have hε : 0 ≤ epsC Mb M1 k t := by
+    unfold epsC
+    refine mul_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) (div_nonneg ?_ (norm_nonneg _))
+    exact mul_nonneg (by nlinarith [mul_nonneg ht hM10]) (Real.exp_pos _).le
+  have ha : 0 ≤ aC Mb k t :=
+    mul_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) (mul_nonneg hMb0 (Real.exp_pos _).le)
+  exact ibp_bound (Nmat_continuous hMc k) (V_hasDerivAt hMc hMb k) (Ntil_hasDerivAt hMc k)
+    (Ntil_zero M k) (V_zero hMc k) ht hε ha
+    (fun s hs => Ntil_bound hM hM' hMb hM1 hk hs.1 hs.2 hM10)
+    (fun s hs => Nmat_bound hMb k hs.1 hs.2)
+    (fun s hs => V_bound hMc hMb k hs.1 hs.2)
+
+/-- The 1/|k| factor: ‖2ik‖ ε is independent of |k| up to the exponential weight. -/
+theorem epsC_mul_norm (Mb M1 : ℝ) {k : ℂ} (hk : k ≠ 0) (t : ℝ) :
+    epsC Mb M1 k t * (2 * ‖k‖) =
+      (‖eU‖ + ‖eL‖) * ((2 * Mb + t * M1) * Real.exp (t * (2 * |k.im|))) := by
+  have hk' : ‖k‖ ≠ 0 := norm_ne_zero_iff.2 hk
+  have h2 : (2 : ℝ) * ‖k‖ ≠ 0 := mul_ne_zero two_ne_zero hk'
+  unfold epsC
+  rw [twoIk_re, twoIk_norm, mul_assoc, div_mul_cancel₀ _ h2]
+
+/-- Free flow E(k,t) and the inverse relation. -/
+noncomputable def Efree (k : ℂ) (t : ℝ) : Mat := Einv k (-t)
+
+theorem Efree_mul_Einv (k : ℂ) (t : ℝ) : Efree k t * Einv k t = 1 := by
+  unfold Efree Einv
+  rw [dg_mul, ← Complex.exp_add, ← Complex.exp_add, ← dg_one]
+  congr 1
+  · rw [← Complex.exp_zero]
+    congr 1
+    push_cast
+    ring
+  · rw [← Complex.exp_zero]
+    congr 1
+    push_cast
+    ring
+
+/-- U = E(k,t) (1 + (V - 1)). -/
+theorem U_eq_free (k : ℂ) (t : ℝ) :
+    U M k t = Efree k t + Efree k t * (Einv k t * U M k t - 1) := by
+  rw [mul_sub, ← mul_assoc, Efree_mul_Einv, one_mul, mul_one]
+  abel
+
+/-- Comparison of the full monodromy with the free flow. -/
+theorem U_free_bound (k : ℂ) (t : ℝ) :
+    ‖U M k t - Efree k t‖ ≤ ‖Efree k t‖ * ‖Einv k t * U M k t - 1‖ := by
+  have h := U_eq_free (M := M) k t
+  have h' : U M k t - Efree k t = Efree k t * (Einv k t * U M k t - 1) :=
+    sub_eq_iff_eq_add'.2 h
+  rw [h']
+  exact norm_mul_le _ _
+
+theorem dg00 (x y : ℂ) : dg x y 0 0 = x := rfl
+
+theorem dg11 (x y : ℂ) : dg x y 1 1 = y := rfl
+
+/-- Free discriminant: (E₀₀ + E₁₁)/2 = cos(k t). -/
+theorem free_disc (k : ℂ) (t : ℝ) :
+    (Efree k t 0 0 + Efree k t 1 1) / 2 = Complex.cos (k * t) := by
+  have ha : Complex.exp (((-t : ℝ) : ℂ) * (Complex.I * k)) =
+      Complex.exp (-(k * t) * Complex.I) := by
+    congr 1
+    push_cast
+    ring
+  have hb : Complex.exp (((-t : ℝ) : ℂ) * (-(Complex.I * k))) =
+      Complex.exp (k * t * Complex.I) := by
+    congr 1
+    push_cast
+    ring
+  have h0 : Efree k t 0 0 = Complex.exp (((-t : ℝ) : ℂ) * (Complex.I * k)) := dg00 _ _
+  have h1 : Efree k t 1 1 = Complex.exp (((-t : ℝ) : ℂ) * (-(Complex.I * k))) := dg11 _ _
+  rw [h0, h1, ha, hb, Complex.cos, add_comm]
+
+/-- Entire discriminant versus cos(kT): the input for the zero count. -/
+theorem disc_free_bound {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {k : ℂ} (hk : k ≠ 0) {T : ℝ} (hT : 0 ≤ T) :
+    ‖discC M T k - Complex.cos (k * T)‖ ≤
+      ((‖entryC 0 0‖ + ‖entryC 1 1‖) / 2) * (‖Efree k T‖ *
+        (epsC Mb M1 k T * bC Mb k T + T * (epsC Mb M1 k T * (aC Mb k T * bC Mb k T)))) := by
+  set D := U M k T - Efree k T with hD
+  have hdisc : discC M T k - Complex.cos (k * T) = (entryC 0 0 D + entryC 1 1 D) / 2 := by
+    rw [← free_disc k T, discC]
+    show (U M k T 0 0 + U M k T 1 1) / 2 - (Efree k T 0 0 + Efree k T 1 1) / 2 =
+      (D 0 0 + D 1 1) / 2
+    rw [hD, Matrix.sub_apply, Matrix.sub_apply]
+    ring
+  have hDb : ‖D‖ ≤ ‖Efree k T‖ *
+      (epsC Mb M1 k T * bC Mb k T + T * (epsC Mb M1 k T * (aC Mb k T * bC Mb k T))) :=
+    (U_free_bound k T).trans
+      (mul_le_mul_of_nonneg_left (free_comparison hMc hM hM' hMb hM1 hk hT) (norm_nonneg _))
+  rw [hdisc, norm_div, Complex.norm_two]
+  have e : ‖entryC 0 0 D + entryC 1 1 D‖ ≤ (‖entryC 0 0‖ + ‖entryC 1 1‖) * ‖D‖ := by
+    calc ‖entryC 0 0 D + entryC 1 1 D‖ ≤ ‖entryC 0 0 D‖ + ‖entryC 1 1 D‖ := norm_add_le _ _
+      _ ≤ ‖entryC 0 0‖ * ‖D‖ + ‖entryC 1 1‖ * ‖D‖ :=
+          add_le_add ((entryC 0 0).le_opNorm D) ((entryC 1 1).le_opNorm D)
+      _ = _ := by ring
+  have e2 := e.trans (mul_le_mul_of_nonneg_left hDb
+    (add_nonneg (norm_nonneg _) (norm_nonneg _)))
+  calc ‖entryC 0 0 D + entryC 1 1 D‖ / 2 ≤ ((‖entryC 0 0‖ + ‖entryC 1 1‖) *
+        (‖Efree k T‖ * (epsC Mb M1 k T * bC Mb k T +
+          T * (epsC Mb M1 k T * (aC Mb k T * bC Mb k T))))) / 2 :=
+        div_le_div_of_nonneg_right e2 (by norm_num)
+    _ = _ := by ring
+
+end Interaction
+
+end FHTN96FreeComparison
+
+#print axioms FHTN96FreeComparison.ibp_identity
+#print axioms FHTN96FreeComparison.ibp_bound
+#print axioms FHTN96FreeComparison.cexp_lin
+#print axioms FHTN96FreeComparison.cexp_continuous
+#print axioms FHTN96FreeComparison.cexp_bound
+#print axioms FHTN96FreeComparison.one_le_growth
+#print axioms FHTN96FreeComparison.phi_integrand_continuous
+#print axioms FHTN96FreeComparison.phi_hasDerivAt
+#print axioms FHTN96FreeComparison.phi_zero
+#print axioms FHTN96FreeComparison.phi_ibp
+#print axioms FHTN96FreeComparison.term_bound
+#print axioms FHTN96FreeComparison.phi_bound
+#print axioms FHTN96FreeComparison.dg_eq
+#print axioms FHTN96FreeComparison.od_eq
+#print axioms FHTN96FreeComparison.dg_one
+#print axioms FHTN96FreeComparison.dg_mul
+#print axioms FHTN96FreeComparison.dg_norm
+#print axioms FHTN96FreeComparison.od_norm
+#print axioms FHTN96FreeComparison.dg_hasDerivAt
+#print axioms FHTN96FreeComparison.od_hasDerivAt
+#print axioms FHTN96FreeComparison.od_continuous
+#print axioms FHTN96FreeComparison.dg_Bm
+#print axioms FHTN96FreeComparison.dg_intertwine
+#print axioms FHTN96FreeComparison.Einv_zero
+#print axioms FHTN96FreeComparison.Einv_hasDerivAt
+#print axioms FHTN96FreeComparison.Einv_intertwine
+#print axioms FHTN96FreeComparison.Nmat_continuous
+#print axioms FHTN96FreeComparison.Ntil_hasDerivAt
+#print axioms FHTN96FreeComparison.Ntil_zero
+#print axioms FHTN96FreeComparison.V_zero
+#print axioms FHTN96FreeComparison.V_hasDerivAt
+#print axioms FHTN96FreeComparison.osc_norm
+#print axioms FHTN96FreeComparison.negI_norm
+#print axioms FHTN96FreeComparison.re_neg_abs
+#print axioms FHTN96FreeComparison.twoIk_re
+#print axioms FHTN96FreeComparison.twoIk_norm
+#print axioms FHTN96FreeComparison.Ik_re
+#print axioms FHTN96FreeComparison.Nmat_bound
+#print axioms FHTN96FreeComparison.Ntil_bound
+#print axioms FHTN96FreeComparison.V_bound
+#print axioms FHTN96FreeComparison.free_comparison
+#print axioms FHTN96FreeComparison.epsC_mul_norm
+#print axioms FHTN96FreeComparison.Efree_mul_Einv
+#print axioms FHTN96FreeComparison.U_eq_free
+#print axioms FHTN96FreeComparison.U_free_bound
+#print axioms FHTN96FreeComparison.dg00
+#print axioms FHTN96FreeComparison.dg11
+#print axioms FHTN96FreeComparison.free_disc
+#print axioms FHTN96FreeComparison.disc_free_bound
 
 end
 
