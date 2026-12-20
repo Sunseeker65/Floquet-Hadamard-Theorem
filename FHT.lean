@@ -78179,6 +78179,7 @@ end FHTN83DampingSource
    real double points at almost all resonances ⇒ polynomial invariant. -/
 namespace FHTN84AdmissibleDoublePoints
 open Set Filter
+open FHTLSeries FHTLFinite FHTLSymbol
 open scoped Matrix.Norms.L2Operator Topology
 
 /-- Non-scalar zeros of Im U₀₀ in windows beyond every index give obstructed windows
@@ -78255,7 +78256,8 @@ theorem admissible_double_points {M : ℝ → ℝ} {T : ℝ} (hM : Smooth M) (hT
     by_contra hcon
     push Not at hcon
     obtain ⟨S, _, hS, hno⟩ := bad_zeros_comeager hM G τ hτ F θ a b ha hcon
-    obtain ⟨l, hl0, hlS⟩ := hS.inter_open_nonempty (Ioi 0) isOpen_Ioi ⟨1, one_pos⟩
+    obtain ⟨l, hl0, hlS⟩ := hS.inter_open_nonempty (Ioi (0 : ℝ)) isOpen_Ioi
+      ⟨1, (one_pos : (0 : ℝ) < 1)⟩
     obtain ⟨ρ, hρ⟩ := hall l hl0
     exact hno l hlS hl0 ρ hρ
   obtain ⟨J, hJ⟩ := hJ
