@@ -82101,10 +82101,19 @@ theorem su_eq (A : Mat) (h : FHTN64GapFlip.SUForm A) : A = suMat (A 0 0) (A 0 1)
   obtain ⟨h11, h10⟩ := h
   exact Matrix.ext fun i j => by fin_cases i <;> fin_cases j <;> simp [suMat, h11, h10]
 
+/-- `star` on `ℂ` is complex conjugation. -/
+theorem star_eq_conj (z : ℂ) : star z = (starRingEnd ℂ) z := rfl
+
+/-- Entries of a product of `2 × 2` matrices. -/
+theorem mat_mul_entry (A B : Mat) (i j : Fin 2) : (A * B) i j = A i 0 * B 0 j + A i 1 * B 1 j := by
+  rw [Matrix.mul_apply, Fin.sum_univ_two]
+
+set_option linter.unusedSimpArgs false in
 theorem su_norm (a b : ℂ) (h : a * star a - b * -star b = 1) :
     a.re ^ 2 + a.im ^ 2 + b.re ^ 2 + b.im ^ 2 = 1 := by
   have e := congrArg Complex.re h
-  simp [Complex.mul_re, Complex.normSq_apply] at e
+  simp only [star_eq_conj, Complex.sub_re, Complex.mul_re, Complex.neg_re, Complex.neg_im,
+    Complex.conj_re, Complex.conj_im, Complex.one_re] at e
   linear_combination e
 
 theorem sq_sum_zero (a b c : ℝ) (h : a ^ 2 + b ^ 2 + c ^ 2 = 0) : a = 0 ∧ b = 0 ∧ c = 0 := by
@@ -82114,6 +82123,7 @@ theorem sq_sum_zero (a b c : ℝ) (h : a ^ 2 + b ^ 2 + c ^ 2 = 0) : a = 0 ∧ b 
   exact ⟨(pow_eq_zero_iff two_ne_zero).1 ha, (pow_eq_zero_iff two_ne_zero).1 hb,
     (pow_eq_zero_iff two_ne_zero).1 hc⟩
 
+set_option linter.unusedSimpArgs false in
 /-- Entries of the commutator with the Dirac generator. -/
 theorem lax_entries (k m : ℝ) (a b : ℂ) :
     ((FHTDiracFlow.generator k m * suMat a b - suMat a b * FHTDiracFlow.generator k m) 0 1).im =
@@ -82122,10 +82132,28 @@ theorem lax_entries (k m : ℝ) (a b : ℂ) :
         2 * k * b.im - 2 * m * a.im ∧
       ((FHTDiracFlow.generator k m * suMat a b - suMat a b * FHTDiracFlow.generator k m) 0 0).im =
         2 * m * b.re := by
-  refine ⟨?_, ?_, ?_⟩ <;>
-    simp [suMat, FHTDiracFlow.generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two,
-      Matrix.sub_apply, Complex.mul_re, Complex.mul_im] <;> ring
+  have g00 : FHTDiracFlow.generator k m 0 0 = ⟨0, -k⟩ := rfl
+  have g01 : FHTDiracFlow.generator k m 0 1 = ⟨-0, -m⟩ := rfl
+  have g10 : FHTDiracFlow.generator k m 1 0 = ⟨0, -m⟩ := rfl
+  have g11 : FHTDiracFlow.generator k m 1 1 = ⟨0, k⟩ := rfl
+  have s00 : suMat a b 0 0 = a := rfl
+  have s01 : suMat a b 0 1 = b := rfl
+  have s10 : suMat a b 1 0 = -star b := rfl
+  have s11 : suMat a b 1 1 = star a := rfl
+  simp only [Matrix.sub_apply, mat_mul_entry, g00, g01, g10, g11, s00, s01, s10, s11,
+    star_eq_conj]
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im, Complex.mul_re,
+      Complex.mul_im, Complex.neg_re, Complex.neg_im, Complex.conj_re, Complex.conj_im]
+    ring
+  · simp only [Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im, Complex.mul_re,
+      Complex.mul_im, Complex.neg_re, Complex.neg_im, Complex.conj_re, Complex.conj_im]
+    ring
+  · simp only [Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im, Complex.mul_re,
+      Complex.mul_im, Complex.neg_re, Complex.neg_im, Complex.conj_re, Complex.conj_im]
+    ring
 
+set_option linter.unusedSimpArgs false in
 /-- Entries of the commutator of an `SU(2)` matrix with a Bloch projector. -/
 theorem commutator_entries (a b : ℂ) (x y z : ℝ) :
     ((suMat a b * FHTProjector.proj x y z - FHTProjector.proj x y z * suMat a b) 0 0).re =
@@ -82134,9 +82162,26 @@ theorem commutator_entries (a b : ℂ) (x y z : ℝ) :
         a.im * y - b.re * z ∧
       ((suMat a b * FHTProjector.proj x y z - FHTProjector.proj x y z * suMat a b) 1 0).im =
         -a.im * x + b.im * z := by
-  refine ⟨?_, ?_, ?_⟩ <;>
-    simp [suMat, FHTProjector.proj, Matrix.mul_apply, Fin.sum_univ_two, Matrix.sub_apply,
-      Complex.mul_re, Complex.mul_im] <;> ring
+  have p00 : FHTProjector.proj x y z 0 0 = ⟨(1 + z) / 2, 0⟩ := rfl
+  have p01 : FHTProjector.proj x y z 0 1 = ⟨x / 2, -y / 2⟩ := rfl
+  have p10 : FHTProjector.proj x y z 1 0 = ⟨x / 2, y / 2⟩ := rfl
+  have p11 : FHTProjector.proj x y z 1 1 = ⟨(1 - z) / 2, 0⟩ := rfl
+  have s00 : suMat a b 0 0 = a := rfl
+  have s01 : suMat a b 0 1 = b := rfl
+  have s10 : suMat a b 1 0 = -star b := rfl
+  have s11 : suMat a b 1 1 = star a := rfl
+  simp only [Matrix.sub_apply, mat_mul_entry, p00, p01, p10, p11, s00, s01, s10, s11,
+    star_eq_conj]
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im, Complex.mul_re,
+      Complex.mul_im, Complex.neg_re, Complex.neg_im, Complex.conj_re, Complex.conj_im]
+    ring
+  · simp only [Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im, Complex.mul_re,
+      Complex.mul_im, Complex.neg_re, Complex.neg_im, Complex.conj_re, Complex.conj_im]
+    ring
+  · simp only [Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im, Complex.mul_re,
+      Complex.mul_im, Complex.neg_re, Complex.neg_im, Complex.conj_re, Complex.conj_im]
+    ring
 
 theorem commute_cross (a b : ℂ) (x y z : ℝ)
     (h : suMat a b * FHTProjector.proj x y z = FHTProjector.proj x y z * suMat a b) :
@@ -82200,20 +82245,37 @@ theorem axis_norm (F : FHTKClosure.FlowCertificate M T) (k t : ℝ) :
   simp only [ax, ay, az]
   linear_combination 4 * hn
 
+/-- Ring identity behind the Lax derivative. -/
+theorem lax_algebra {R : Type*} [Ring R] (G U W₀ V : R) :
+    G * U * W₀ * V + U * W₀ * -(V * G) = G * (U * W₀ * V) - U * W₀ * V * G := by
+  simp only [mul_neg, mul_assoc, sub_eq_add_neg]
+
+/-- Derivative of the adjoint flow. -/
+theorem U_star_hasDerivAt (F : FHTKClosure.FlowCertificate M T) (k t : ℝ) :
+    HasDerivAt (fun v => star (F.U k v 0))
+      (-(star (F.U k t 0) * FHTDiracFlow.generator k (M t))) t := by
+  have h : HasDerivAt (fun v => star (F.U k v 0))
+      (star (FHTDiracFlow.generator k (M t) * F.U k t 0)) t := (F.ode k t 0).star
+  refine h.congr_deriv ?_
+  rw [star_mul, FHTDiracFlow.generator_skew, mul_neg]
+
 /-- Lax equation for the based monodromy. -/
 theorem W_hasDerivAt (F : FHTKClosure.FlowCertificate M T) (k t : ℝ) :
     HasDerivAt (W F k)
       (FHTDiracFlow.generator k (M t) * W F k t - W F k t * FHTDiracFlow.generator k (M t)) t := by
-  have hU := F.ode k t 0
-  have hs : HasDerivAt (fun v => star (F.U k v 0))
-      (-(star (F.U k t 0) * FHTDiracFlow.generator k (M t))) t := by
-    simpa only [star_mul, FHTDiracFlow.generator_skew, mul_neg] using hU.star
-  have h2 := (hU.mul (hasDerivAt_const t (F.U k T 0))).mul hs
-  have h3 : HasDerivAt (W F k) _ t :=
+  have h1 : HasDerivAt (fun u => F.U k u 0 * F.U k T 0)
+      (FHTDiracFlow.generator k (M t) * F.U k t 0 * F.U k T 0) t :=
+    (F.ode k t 0).mul_const (F.U k T 0)
+  have h2 : HasDerivAt (fun u => F.U k u 0 * F.U k T 0 * star (F.U k u 0))
+      (FHTDiracFlow.generator k (M t) * F.U k t 0 * F.U k T 0 * star (F.U k t 0) +
+        F.U k t 0 * F.U k T 0 * -(star (F.U k t 0) * FHTDiracFlow.generator k (M t))) t :=
+    h1.mul (U_star_hasDerivAt F k t)
+  have h3 : HasDerivAt (W F k)
+      (FHTDiracFlow.generator k (M t) * F.U k t 0 * F.U k T 0 * star (F.U k t 0) +
+        F.U k t 0 * F.U k T 0 * -(star (F.U k t 0) * FHTDiracFlow.generator k (M t))) t :=
     h2.congr_of_eventuallyEq (Filter.Eventually.of_forall fun u => W_conj F k u)
   refine h3.congr_deriv ?_
-  rw [W_conj]
-  noncomm_ring
+  rw [W_conj, lax_algebra]
 
 /-- The axis components solve the Bloch equations exactly. -/
 theorem axis_bloch (F : FHTKClosure.FlowCertificate M T) (k : ℝ) :
@@ -82437,6 +82499,8 @@ end FHTN93HochstadtAxis
 #print axioms FHTN93HochstadtAxis.trace_invariant
 #print axioms FHTN93HochstadtAxis.re_invariant
 #print axioms FHTN93HochstadtAxis.su_eq
+#print axioms FHTN93HochstadtAxis.star_eq_conj
+#print axioms FHTN93HochstadtAxis.mat_mul_entry
 #print axioms FHTN93HochstadtAxis.su_norm
 #print axioms FHTN93HochstadtAxis.sq_sum_zero
 #print axioms FHTN93HochstadtAxis.lax_entries
@@ -82447,6 +82511,8 @@ end FHTN93HochstadtAxis
 #print axioms FHTN93HochstadtAxis.im_hasDerivAt
 #print axioms FHTN93HochstadtAxis.W_norm
 #print axioms FHTN93HochstadtAxis.axis_norm
+#print axioms FHTN93HochstadtAxis.lax_algebra
+#print axioms FHTN93HochstadtAxis.U_star_hasDerivAt
 #print axioms FHTN93HochstadtAxis.W_hasDerivAt
 #print axioms FHTN93HochstadtAxis.axis_bloch
 #print axioms FHTN93HochstadtAxis.axis_periodic
