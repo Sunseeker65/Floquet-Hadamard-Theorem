@@ -74947,13 +74947,13 @@ theorem no_continuous_selection {X Y : Type*} [TopologicalSpace X] [TopologicalS
 theorem integral_lipschitz {f g w : ℝ → ℝ} {s : Set ℝ} (hs : MeasurableSet s)
     (hf : IntegrableOn f s) (hg : IntegrableOn g s) (hw : IntegrableOn w s) {L : ℝ}
     (h : ∀ x ∈ s, |f x - g x| ≤ L * w x) :
-    |∫ x in s, f x - ∫ x in s, g x| ≤ L * ∫ x in s, w x := by
+    |(∫ x in s, f x) - ∫ x in s, g x| ≤ L * ∫ x in s, w x := by
   have habs : IntegrableOn (fun x => |f x - g x|) s := Integrable.abs (Integrable.sub hf hg)
   have hLw : IntegrableOn (fun x => L * w x) s := Integrable.const_mul hw L
-  have e1 : ∫ x in s, f x - ∫ x in s, g x = ∫ x in s, (f x - g x) :=
+  have e1 : (∫ x in s, f x) - ∫ x in s, g x = ∫ x in s, (f x - g x) :=
     (integral_sub hf hg).symm
   have e2 : ∫ x in s, L * w x = L * ∫ x in s, w x := integral_const_mul L w
-  calc |∫ x in s, f x - ∫ x in s, g x| = |∫ x in s, (f x - g x)| := congrArg abs e1
+  calc |(∫ x in s, f x) - ∫ x in s, g x| = |∫ x in s, (f x - g x)| := congrArg abs e1
     _ ≤ ∫ x in s, |f x - g x| := abs_integral_le_integral_abs
     _ ≤ ∫ x in s, L * w x := setIntegral_mono_on habs hLw hs h
     _ = L * ∫ x in s, w x := e2
@@ -74971,7 +74971,7 @@ theorem tail_weight_integral : ∫ x in Ioi (1 : ℝ), x ^ (-3 : ℝ) = 1 / 2 :=
     `L/2` for the momentum integral over `k > 1`. -/
 theorem tail_lipschitz {f g : ℝ → ℝ} (hf : IntegrableOn f (Ioi 1)) (hg : IntegrableOn g (Ioi 1))
     {L : ℝ} (h : ∀ x ∈ Ioi (1 : ℝ), |f x - g x| ≤ L * x ^ (-3 : ℝ)) :
-    |∫ x in Ioi (1 : ℝ), f x - ∫ x in Ioi (1 : ℝ), g x| ≤ L / 2 := by
+    |(∫ x in Ioi (1 : ℝ), f x) - ∫ x in Ioi (1 : ℝ), g x| ≤ L / 2 := by
   have h1 := integral_lipschitz measurableSet_Ioi hf hg tail_weight_integrable h
   rw [tail_weight_integral] at h1
   linarith
@@ -75204,7 +75204,7 @@ theorem weighted_inverse_sum {ι : Type*} (s : Finset ι) (σ d x y : ι → ℝ
 
 /-- Resonance: a vanishing symbol at the harmonic `n` produces a kernel vector. -/
 theorem resonance_kernel (σ : ℕ → ℝ) {n : ℕ} (hn : σ n = 0) (t : ℝ) :
-    ∀ k, σ k * Pi.single n t k = 0 := by
+    ∀ k, σ k * (Pi.single n t : ℕ → ℝ) k = 0 := by
   intro k
   rcases eq_or_ne k n with rfl | hk
   · rw [hn, zero_mul]
@@ -75445,6 +75445,542 @@ end FHTN74Securing
 #print axioms FHTN74Securing.log_symbol_lower
 #print axioms FHTN74Securing.log_symbol_large
 #print axioms FHTN74Securing.quartic_vieta
+
+/- N75. Casimir sign as a theorem, and the explicit cutoff tail.
+   * Zeta-regularized Casimir energy `E·a` of a massless Dirac field on `S³/Z_p` with a
+     character twist `s` (spin structure / flat `U(1)` holonomy). The Dirac spectrum on the
+     unit `S³` is `±(n + 3/2)` in the `SU(2)_L × SU(2)_R` representations
+     `((n+1)/2, n/2)` and `(n/2, (n+1)/2)`; `Z_p ⊂ SU(2)_L` keeps the weights with
+     `2m + s ≡ 0 (mod p)`. On each residue class of `n` modulo `2p` the degeneracy is a
+     polynomial, so `E = -Σ d λ` is a finite combination of Hurwitz values
+     `ζ(-k, a) = -B_{k+1}(a)/(k+1)` (Mathlib: `hurwitzZeta_neg_nat`). The class data below
+     were generated from this decomposition; the arithmetic is verified here.
+     Calibration: `S³` gives `17/480` (Ford, Dowker). Negative values:
+     `p = 4` and `p = 6` with the twisted spin structure, `p = 3` with holonomy `s = 1`.
+     `zh1_hurwitz`–`zh3_hurwitz` identify `zh k` with Mathlib's `hurwitzZeta` at `-k`
+     (Bernoulli polynomials up to degree 4 evaluated explicitly), `zh_shift` handles the
+     classes with `a > 1`. The Dirac spectrum of `S³` and its `Z_p` decomposition are the
+     geometric input (not in Mathlib); everything after it is verified.
+   * `casimir_R_neg`: the Friedmann constant `R = 4 G p N_f ε / (3π)` is negative for
+     negative `ε`, which is the `R < 0` input of `lambda_pos_cycle`.
+   * `tail_explicit`, `tail_tendsto`: the momentum tail with weight `k⁻³` beyond the cutoff
+     `Λ` equals `Λ⁻²/2` and tends to `0`; this is the `η(Λ) → 0` input of
+     `cutoff_limit_fixed_point` (N74) once a uniform per-state majorant `C k⁻³` is given.
+   * `dL/dR > 0` for the quartic cycle is not part of this module (numerically positive on
+     the whole parameter range; see N76). -/
+namespace FHTN75Casimir
+open Filter Topology MeasureTheory Set HurwitzZeta
+
+/-- `ζ(-1, a) = -B₂(a)/2`. -/
+def zh1 (a : ℚ) : ℚ := -(a ^ 2 - a + 1 / 6) / 2
+
+/-- `ζ(-2, a) = -B₃(a)/3`. -/
+def zh2 (a : ℚ) : ℚ := -(a ^ 3 - 3 / 2 * a ^ 2 + 1 / 2 * a) / 3
+
+/-- `ζ(-3, a) = -B₄(a)/4`. -/
+def zh3 (a : ℚ) : ℚ := -(a ^ 4 - 2 * a ^ 3 + a ^ 2 - 1 / 30) / 4
+
+def casimirSphere : ℚ :=
+  -((-1 : ℚ) * zh1 (3/4 : ℚ) +
+    (16 : ℚ) * zh3 (3/4 : ℚ) +
+    (-1 : ℚ) * zh1 (5/4 : ℚ) +
+    (16 : ℚ) * zh3 (5/4 : ℚ))
+
+def casimirLensFourTwisted : ℚ :=
+  -((-3 : ℚ) * zh1 (3/16 : ℚ) +
+    (-32 : ℚ) * zh2 (3/16 : ℚ) +
+    (256 : ℚ) * zh3 (3/16 : ℚ) +
+    (-3 : ℚ) * zh1 (5/16 : ℚ) +
+    (32 : ℚ) * zh2 (5/16 : ℚ) +
+    (256 : ℚ) * zh3 (5/16 : ℚ) +
+    (1 : ℚ) * zh1 (7/16 : ℚ) +
+    (32 : ℚ) * zh2 (7/16 : ℚ) +
+    (256 : ℚ) * zh3 (7/16 : ℚ) +
+    (1 : ℚ) * zh1 (9/16 : ℚ) +
+    (-32 : ℚ) * zh2 (9/16 : ℚ) +
+    (256 : ℚ) * zh3 (9/16 : ℚ) +
+    (-3 : ℚ) * zh1 (11/16 : ℚ) +
+    (-32 : ℚ) * zh2 (11/16 : ℚ) +
+    (256 : ℚ) * zh3 (11/16 : ℚ) +
+    (-3 : ℚ) * zh1 (13/16 : ℚ) +
+    (32 : ℚ) * zh2 (13/16 : ℚ) +
+    (256 : ℚ) * zh3 (13/16 : ℚ) +
+    (1 : ℚ) * zh1 (15/16 : ℚ) +
+    (32 : ℚ) * zh2 (15/16 : ℚ) +
+    (256 : ℚ) * zh3 (15/16 : ℚ) +
+    (1 : ℚ) * zh1 (17/16 : ℚ) +
+    (-32 : ℚ) * zh2 (17/16 : ℚ) +
+    (256 : ℚ) * zh3 (17/16 : ℚ))
+
+def casimirLensSixTwisted : ℚ :=
+  -((3 : ℚ) * zh1 (1/8 : ℚ) +
+    (-96 : ℚ) * zh2 (1/8 : ℚ) +
+    (576 : ℚ) * zh3 (1/8 : ℚ) +
+    (-5 : ℚ) * zh1 (5/24 : ℚ) +
+    (-96 : ℚ) * zh2 (5/24 : ℚ) +
+    (576 : ℚ) * zh3 (5/24 : ℚ) +
+    (-5 : ℚ) * zh1 (7/24 : ℚ) +
+    (96 : ℚ) * zh2 (7/24 : ℚ) +
+    (576 : ℚ) * zh3 (7/24 : ℚ) +
+    (3 : ℚ) * zh1 (3/8 : ℚ) +
+    (96 : ℚ) * zh2 (3/8 : ℚ) +
+    (576 : ℚ) * zh3 (3/8 : ℚ) +
+    (-1 : ℚ) * zh1 (11/24 : ℚ) +
+    (576 : ℚ) * zh3 (11/24 : ℚ) +
+    (-1 : ℚ) * zh1 (13/24 : ℚ) +
+    (576 : ℚ) * zh3 (13/24 : ℚ) +
+    (3 : ℚ) * zh1 (5/8 : ℚ) +
+    (-96 : ℚ) * zh2 (5/8 : ℚ) +
+    (576 : ℚ) * zh3 (5/8 : ℚ) +
+    (-5 : ℚ) * zh1 (17/24 : ℚ) +
+    (-96 : ℚ) * zh2 (17/24 : ℚ) +
+    (576 : ℚ) * zh3 (17/24 : ℚ) +
+    (-5 : ℚ) * zh1 (19/24 : ℚ) +
+    (96 : ℚ) * zh2 (19/24 : ℚ) +
+    (576 : ℚ) * zh3 (19/24 : ℚ) +
+    (3 : ℚ) * zh1 (7/8 : ℚ) +
+    (96 : ℚ) * zh2 (7/8 : ℚ) +
+    (576 : ℚ) * zh3 (7/8 : ℚ) +
+    (-1 : ℚ) * zh1 (23/24 : ℚ) +
+    (576 : ℚ) * zh3 (23/24 : ℚ) +
+    (-1 : ℚ) * zh1 (25/24 : ℚ) +
+    (576 : ℚ) * zh3 (25/24 : ℚ))
+
+def casimirLensThreeHolonomy : ℚ :=
+  -((-3 : ℚ) * zh1 (1/4 : ℚ) +
+    (144 : ℚ) * zh3 (1/4 : ℚ) +
+    (12 : ℚ) * zh2 (5/12 : ℚ) +
+    (144 : ℚ) * zh3 (5/12 : ℚ) +
+    (-12 : ℚ) * zh2 (7/12 : ℚ) +
+    (144 : ℚ) * zh3 (7/12 : ℚ) +
+    (-3 : ℚ) * zh1 (3/4 : ℚ) +
+    (144 : ℚ) * zh3 (3/4 : ℚ) +
+    (12 : ℚ) * zh2 (11/12 : ℚ) +
+    (144 : ℚ) * zh3 (11/12 : ℚ) +
+    (-12 : ℚ) * zh2 (13/12 : ℚ) +
+    (144 : ℚ) * zh3 (13/12 : ℚ))
+
+/-! ### Link to Mathlib's Hurwitz zeta function -/
+
+theorem bernoulli_three_val : bernoulli 3 = 0 := by
+  rw [bernoulli_eq_bernoulli'_of_ne_one (n := 3) (by norm_num), bernoulli'_three]
+
+theorem bernoulli_four_val : bernoulli 4 = -1 / 30 := by
+  rw [bernoulli_eq_bernoulli'_of_ne_one (n := 4) (by norm_num), bernoulli'_four]
+
+/-- `B₂(z)` over `ℂ`. -/
+theorem bern2_eval (z : ℂ) :
+    ((Polynomial.bernoulli 2).map (algebraMap ℚ ℂ)).eval z = z ^ 2 - z + 1 / 6 := by
+  have c0 : Nat.choose 2 0 = 1 := by decide
+  have c1 : Nat.choose 2 1 = 2 := by decide
+  have c2 : Nat.choose 2 2 = 1 := by decide
+  rw [Polynomial.bernoulli_def]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, Polynomial.map_add,
+    Polynomial.map_monomial, Polynomial.eval_add, Polynomial.eval_monomial, Nat.reduceSub]
+  rw [c0, c1, c2, bernoulli_zero, bernoulli_one, bernoulli_two]
+  simp only [eq_ratCast]
+  push_cast
+  ring
+
+/-- `B₃(z)` over `ℂ`. -/
+theorem bern3_eval (z : ℂ) :
+    ((Polynomial.bernoulli 3).map (algebraMap ℚ ℂ)).eval z =
+      z ^ 3 - 3 / 2 * z ^ 2 + 1 / 2 * z := by
+  have c0 : Nat.choose 3 0 = 1 := by decide
+  have c1 : Nat.choose 3 1 = 3 := by decide
+  have c2 : Nat.choose 3 2 = 3 := by decide
+  have c3 : Nat.choose 3 3 = 1 := by decide
+  rw [Polynomial.bernoulli_def]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, Polynomial.map_add,
+    Polynomial.map_monomial, Polynomial.eval_add, Polynomial.eval_monomial, Nat.reduceSub]
+  rw [c0, c1, c2, c3, bernoulli_zero, bernoulli_one, bernoulli_two, bernoulli_three_val]
+  simp only [eq_ratCast]
+  push_cast
+  ring
+
+/-- `B₄(z)` over `ℂ`. -/
+theorem bern4_eval (z : ℂ) :
+    ((Polynomial.bernoulli 4).map (algebraMap ℚ ℂ)).eval z =
+      z ^ 4 - 2 * z ^ 3 + z ^ 2 - 1 / 30 := by
+  have c0 : Nat.choose 4 0 = 1 := by decide
+  have c1 : Nat.choose 4 1 = 4 := by decide
+  have c2 : Nat.choose 4 2 = 6 := by decide
+  have c3 : Nat.choose 4 3 = 4 := by decide
+  have c4 : Nat.choose 4 4 = 1 := by decide
+  rw [Polynomial.bernoulli_def]
+  simp only [Finset.sum_range_succ, Finset.sum_range_zero, zero_add, Polynomial.map_add,
+    Polynomial.map_monomial, Polynomial.eval_add, Polynomial.eval_monomial, Nat.reduceSub]
+  rw [c0, c1, c2, c3, c4, bernoulli_zero, bernoulli_one, bernoulli_two, bernoulli_three_val,
+    bernoulli_four_val]
+  simp only [eq_ratCast]
+  push_cast
+  ring
+
+/-- `zh1` is Mathlib's Hurwitz zeta value `ζ(-1, a)` for `a ∈ [0, 1]`. -/
+theorem zh1_hurwitz (q : ℚ) (hq : (q : ℝ) ∈ Icc (0 : ℝ) 1) :
+    hurwitzZeta ((q : ℝ) : UnitAddCircle) (-((1 : ℕ) : ℂ)) = ((zh1 q : ℚ) : ℂ) := by
+  rw [hurwitzZeta_neg_nat (k := 1) (by norm_num) hq, show (1 : ℕ) + 1 = 2 from rfl,
+    bern2_eval, zh1]
+  push_cast
+  ring
+
+/-- `zh2` is Mathlib's Hurwitz zeta value `ζ(-2, a)` for `a ∈ [0, 1]`. -/
+theorem zh2_hurwitz (q : ℚ) (hq : (q : ℝ) ∈ Icc (0 : ℝ) 1) :
+    hurwitzZeta ((q : ℝ) : UnitAddCircle) (-((2 : ℕ) : ℂ)) = ((zh2 q : ℚ) : ℂ) := by
+  rw [hurwitzZeta_neg_nat (k := 2) (by norm_num) hq, show (2 : ℕ) + 1 = 3 from rfl,
+    bern3_eval, zh2]
+  push_cast
+  ring
+
+/-- `zh3` is Mathlib's Hurwitz zeta value `ζ(-3, a)` for `a ∈ [0, 1]`. -/
+theorem zh3_hurwitz (q : ℚ) (hq : (q : ℝ) ∈ Icc (0 : ℝ) 1) :
+    hurwitzZeta ((q : ℝ) : UnitAddCircle) (-((3 : ℕ) : ℂ)) = ((zh3 q : ℚ) : ℂ) := by
+  rw [hurwitzZeta_neg_nat (k := 3) (by norm_num) hq, show (3 : ℕ) + 1 = 4 from rfl,
+    bern4_eval, zh3]
+  push_cast
+  ring
+
+/-- Shift for the classes with `a > 1`: `Σ_{t ≥ 0} (t + a)^k = ζ(-k, a - 1) - (a - 1)^k`. -/
+theorem zh_shift (a : ℚ) :
+    zh1 a = zh1 (a - 1) - (a - 1) ∧ zh2 a = zh2 (a - 1) - (a - 1) ^ 2 ∧
+      zh3 a = zh3 (a - 1) - (a - 1) ^ 3 := by
+  unfold zh1 zh2 zh3
+  refine ⟨by ring, by ring, by ring⟩
+
+/-- Calibration: the round `S³` gives the literature value `17/480`. -/
+theorem casimir_sphere : casimirSphere = 17 / 480 := by
+  norm_num [casimirSphere, zh1, zh3]
+
+/-- `S³/Z₄`, twisted spin structure. -/
+theorem casimir_lens_four_twisted : casimirLensFourTwisted = -463 / 1920 := by
+  norm_num [casimirLensFourTwisted, zh1, zh2, zh3]
+
+/-- `S³/Z₆`, twisted spin structure. -/
+theorem casimir_lens_six_twisted : casimirLensSixTwisted = -8269 / 8640 := by
+  norm_num [casimirLensSixTwisted, zh1, zh2, zh3]
+
+/-- `S³/Z₃` with flat holonomy `s = 1`. -/
+theorem casimir_lens_three_holonomy : casimirLensThreeHolonomy = -109 / 4320 := by
+  norm_num [casimirLensThreeHolonomy, zh1, zh2, zh3]
+
+/-- The three topologies have negative Casimir energy. -/
+theorem casimir_negative :
+    casimirLensFourTwisted < 0 ∧ casimirLensSixTwisted < 0 ∧ casimirLensThreeHolonomy < 0 := by
+  rw [casimir_lens_four_twisted, casimir_lens_six_twisted, casimir_lens_three_holonomy]
+  norm_num
+
+/-- Negative Casimir energy gives the negative Friedmann constant `R`. -/
+theorem casimir_R_neg {G p Nf ε : ℝ} (hG : 0 < G) (hp : 0 < p) (hN : 0 < Nf) (hε : ε < 0) :
+    4 * G * p * Nf * ε / (3 * Real.pi) < 0 := by
+  have h1 : 0 < 4 * G * p * Nf := mul_pos (mul_pos (mul_pos (by norm_num) hG) hp) hN
+  exact div_neg_of_neg_of_pos (mul_neg_of_pos_of_neg h1 hε) (mul_pos (by norm_num) Real.pi_pos)
+
+/-- The `k⁻³` tail beyond the cutoff `Λ`. -/
+theorem tail_explicit {Λ : ℝ} (hΛ : 0 < Λ) :
+    ∫ x in Ioi Λ, x ^ (-3 : ℝ) = Λ ^ (-2 : ℝ) / 2 := by
+  rw [integral_Ioi_rpow_of_lt (by norm_num) hΛ]
+  have e : (-3 : ℝ) + 1 = -2 := by norm_num
+  rw [e]
+  ring
+
+/-- The tail tends to zero along the cutoffs `Λ = n + 1`. -/
+theorem tail_tendsto (C : ℝ) :
+    Tendsto (fun n : ℕ => C * (((n : ℝ) + 1) ^ (-2 : ℝ) / 2)) atTop (𝓝 0) := by
+  have h1 : Tendsto (fun n : ℕ => (n : ℝ) + 1) atTop atTop :=
+    tendsto_atTop_add_const_right atTop 1 tendsto_natCast_atTop_atTop
+  have h2 : Tendsto (fun n : ℕ => ((n : ℝ) + 1) ^ (-2 : ℝ)) atTop (𝓝 0) :=
+    (tendsto_rpow_neg_atTop (by norm_num : (0 : ℝ) < 2)).comp h1
+  have h3 := (h2.div_const 2).const_mul C
+  rw [zero_div, mul_zero] at h3
+  exact h3
+
+end FHTN75Casimir
+
+#print axioms FHTN75Casimir.bernoulli_three_val
+#print axioms FHTN75Casimir.bernoulli_four_val
+#print axioms FHTN75Casimir.bern2_eval
+#print axioms FHTN75Casimir.bern3_eval
+#print axioms FHTN75Casimir.bern4_eval
+#print axioms FHTN75Casimir.zh1_hurwitz
+#print axioms FHTN75Casimir.zh2_hurwitz
+#print axioms FHTN75Casimir.zh3_hurwitz
+#print axioms FHTN75Casimir.zh_shift
+#print axioms FHTN75Casimir.casimir_sphere
+#print axioms FHTN75Casimir.casimir_lens_four_twisted
+#print axioms FHTN75Casimir.casimir_lens_six_twisted
+#print axioms FHTN75Casimir.casimir_lens_three_holonomy
+#print axioms FHTN75Casimir.casimir_negative
+#print axioms FHTN75Casimir.casimir_R_neg
+#print axioms FHTN75Casimir.tail_explicit
+#print axioms FHTN75Casimir.tail_tendsto
+
+/- N76. The period as a free unknown: the condition `dL/dR ≠ 0` is no longer needed.
+   With the frequency `ω` as an additional unknown and the amplitude fixed by a linear
+   normalization `φ`, the linearized problem is the bordered operator
+   `(y, τ) ↦ (L y + τ w, φ y)`, where `w` is the derivative of the equation in `ω`.
+   * Non-isochronous branch (`L` invertible): `bordered_unit_case` solves it uniquely for
+     every right-hand side as soon as `φ (L⁻¹ w) ≠ 0`.
+   * Isochronous branch (`L` has the one-dimensional kernel `k = ∂ₑa`, N73
+     `isochrony_dichotomy`): `bordered_kernel_case` solves it uniquely as soon as
+     `ψ w ≠ 0` (`ψ` annihilates the range) and `φ k ≠ 0`.
+   In both branches the remaining conditions are statements about the amplitude, and
+   `turning_point_moves` proves the key one: a simple turning point `a₂(R)` of the quartic
+   moves with the energy, `a₂'(R) · V'(a₂) = -1`, so `a₂'(R) ≠ 0`. -/
+namespace FHTN76FreePeriod
+
+variable {X : Type*} [AddCommGroup X] [Module ℝ X]
+
+/-- Bordered operator, non-isochronous branch. -/
+theorem bordered_unit_case (L Linv : X →ₗ[ℝ] X) (hL1 : ∀ x, L (Linv x) = x)
+    (hL2 : ∀ x, Linv (L x) = x) (φ : X →ₗ[ℝ] ℝ) (w : X) (hd : φ (Linv w) ≠ 0) (f : X)
+    (c : ℝ) :
+    ∃ y : X, ∃ τ : ℝ, (L y + τ • w = f ∧ φ y = c) ∧
+      ∀ y' τ', L y' + τ' • w = f → φ y' = c → y' = y ∧ τ' = τ := by
+  obtain ⟨τ, hτ⟩ : ∃ τ : ℝ, τ * φ (Linv w) = φ (Linv f) - c :=
+    ⟨(φ (Linv f) - c) / φ (Linv w), div_mul_cancel₀ _ hd⟩
+  refine ⟨Linv (f - τ • w), τ, ⟨?_, ?_⟩, ?_⟩
+  · rw [hL1, sub_add_cancel]
+  · rw [map_sub, map_smul, map_sub, map_smul, smul_eq_mul]
+    linarith
+  · intro y' τ' h1 h2
+    have e1 : y' + τ' • Linv w = Linv f := by
+      rw [← h1, map_add, map_smul, hL2]
+    have e2 : c + τ' * φ (Linv w) = φ (Linv f) := by
+      rw [← e1, map_add, map_smul, smul_eq_mul, h2]
+    have h3 : (τ' - τ) * φ (Linv w) = 0 := by
+      linear_combination e2 - hτ
+    have hτ' : τ' = τ := sub_eq_zero.1 ((mul_eq_zero.1 h3).resolve_right hd)
+    refine ⟨?_, hτ'⟩
+    rw [map_sub, map_smul, ← e1, hτ', add_sub_cancel_right]
+
+/-- Bordered operator, isochronous branch (one-dimensional kernel). -/
+theorem bordered_kernel_case (L G : X →ₗ[ℝ] X) (ψ φ : X →ₗ[ℝ] ℝ) (k w : X) (hLk : L k = 0)
+    (hker : ∀ y, L y = 0 → ∃ t : ℝ, y = t • k) (hψL : ∀ y, ψ (L y) = 0)
+    (hG : ∀ z, ψ z = 0 → L (G z) = z) (hψw : ψ w ≠ 0) (hφk : φ k ≠ 0) (f : X) (c : ℝ) :
+    ∃ y : X, ∃ τ : ℝ, (L y + τ • w = f ∧ φ y = c) ∧
+      ∀ y' τ', L y' + τ' • w = f → φ y' = c → y' = y ∧ τ' = τ := by
+  obtain ⟨τ, hτ⟩ : ∃ τ : ℝ, τ * ψ w = ψ f := ⟨ψ f / ψ w, div_mul_cancel₀ _ hψw⟩
+  have hz : ψ (f - τ • w) = 0 := by
+    rw [map_sub, map_smul, smul_eq_mul, hτ, sub_self]
+  obtain ⟨t, ht⟩ : ∃ t : ℝ, t * φ k = c - φ (G (f - τ • w)) :=
+    ⟨(c - φ (G (f - τ • w))) / φ k, div_mul_cancel₀ _ hφk⟩
+  have hLy : L (G (f - τ • w) + t • k) = f - τ • w := by
+    rw [map_add, map_smul, hLk, smul_zero, add_zero, hG _ hz]
+  refine ⟨G (f - τ • w) + t • k, τ, ⟨?_, ?_⟩, ?_⟩
+  · rw [hLy, sub_add_cancel]
+  · rw [map_add, map_smul, smul_eq_mul]
+    linarith
+  · intro y' τ' h1 h2
+    have e1 : τ' * ψ w = ψ f := by
+      have h3 := congrArg ψ h1
+      rw [map_add, map_smul, smul_eq_mul, hψL, zero_add] at h3
+      exact h3
+    have h4 : (τ' - τ) * ψ w = 0 := by
+      linear_combination e1 - hτ
+    have hτ' : τ' = τ := sub_eq_zero.1 ((mul_eq_zero.1 h4).resolve_right hψw)
+    have h5 : L (y' - (G (f - τ • w) + t • k)) = 0 := by
+      rw [map_sub, hLy, ← hτ']
+      rw [← h1]
+      abel
+    obtain ⟨s, hs⟩ := hker _ h5
+    have h6 : s * φ k = 0 := by
+      have h7 := congrArg φ hs
+      rw [map_sub, map_smul, smul_eq_mul, h2, map_add, map_smul, smul_eq_mul] at h7
+      linarith
+    have hs0 : s = 0 := (mul_eq_zero.1 h6).resolve_right hφk
+    rw [hs0, zero_smul] at hs
+    exact ⟨sub_eq_zero.1 hs, hτ'⟩
+
+/-- A simple turning point of the quartic moves with the energy:
+    `a₂'(R) · (A - 2 K a₂ + 4 B a₂³) = -1`, hence `a₂'(R) ≠ 0`. -/
+theorem turning_point_moves {A K B R₀ d : ℝ} {a : ℝ → ℝ} (ha : HasDerivAt a d R₀)
+    (hroot : ∀ R, R + A * a R - K * a R ^ 2 + B * a R ^ 4 = 0) :
+    d * (A - 2 * K * a R₀ + 4 * B * a R₀ ^ 3) = -1 ∧ d ≠ 0 := by
+  have h2 : HasDerivAt (fun R => a R * a R) (d * a R₀ + a R₀ * d) R₀ := ha.mul ha
+  have h4 : HasDerivAt (fun R => (a R * a R) * (a R * a R))
+      ((d * a R₀ + a R₀ * d) * (a R₀ * a R₀) + (a R₀ * a R₀) * (d * a R₀ + a R₀ * d)) R₀ :=
+    h2.mul h2
+  have hF : HasDerivAt
+      (fun R => R + A * a R - K * (a R * a R) + B * ((a R * a R) * (a R * a R)))
+      (1 + A * d - K * (d * a R₀ + a R₀ * d) +
+        B * ((d * a R₀ + a R₀ * d) * (a R₀ * a R₀) + (a R₀ * a R₀) * (d * a R₀ + a R₀ * d)))
+      R₀ :=
+    (((hasDerivAt_id' (x := R₀)).add (ha.const_mul A)).sub (h2.const_mul K)).add
+      (h4.const_mul B)
+  have e : (fun R => R + A * a R - K * (a R * a R) + B * ((a R * a R) * (a R * a R))) =
+      fun _ => (0 : ℝ) := by
+    funext R
+    linear_combination hroot R
+  rw [e] at hF
+  have h0 := hF.unique (hasDerivAt_const (x := R₀) (c := (0 : ℝ)))
+  have key : d * (A - 2 * K * a R₀ + 4 * B * a R₀ ^ 3) = -1 := by
+    linear_combination h0
+  refine ⟨key, fun hd => ?_⟩
+  rw [hd, zero_mul] at key
+  norm_num at key
+
+end FHTN76FreePeriod
+
+#print axioms FHTN76FreePeriod.bordered_unit_case
+#print axioms FHTN76FreePeriod.bordered_kernel_case
+#print axioms FHTN76FreePeriod.turning_point_moves
+
+/- N77. Dirac spectrum on `S³ = SU(2)` as representation theory.
+   With the left-invariant trivialization of the spinor bundle, the Dirac operator on the
+   unit `S³` acts on `V_j ⊗ ℂ² ⊗ V_j*` as `D = 2K + 3/2`, where on `V_j ⊗ ℂ²` the block
+   operator is `K(u, v) = (J₃u + J₋v, J₊u - J₃v)` with the `su(2)` ladder relations
+   `[J₃, J₋] = -J₋`, `[J₊, J₃] = -J₊`, `[J₊, J₋] = 2J₃`.
+   * `block_square`: `K² = C - K` with the Casimir `C = J₃² + J₋J₊ + J₃`, for operators on
+     any complex vector space satisfying the relations (no finite dimension needed).
+   * `block_eigen`, `eigen_values`, `dirac_values`: on `V_j` (`C = j(j+1)`) every eigenvalue
+     of `K` is `j` or `-(j+1)`, so `D` has eigenvalues `2j + 3/2` and `-(2j + 1/2)`, i.e.
+     `±(n + 3/2)`.
+   * `block_multiplicities`, `total_multiplicity`: trace zero fixes the multiplicities
+     `2j+2` and `2j`; with the factor `2j+1` from `V_j*` this gives `(n+1)(n+2)` for every
+     `|λ| = n + 3/2` and each sign.
+   * `Z_p`-reduction: `degen p s n` counts the invariant modes at `|λ| = n + 3/2` (weights
+     with `2m + s ≡ 0 mod p`); `degen_sphere`, `degen_lens_*` check the class polynomials
+     used in N75 on the first four periods.
+   Named textbook bridge (not formalized): this algebraic operator is the geometric Dirac
+   operator of the round `S³` (Peter–Weyl, Bär 1996); planned as N78. -/
+namespace FHTN77DiracSU2
+
+variable {V : Type*} [AddCommGroup V] [Module ℂ V]
+
+/-- The block operator on `V ⊗ ℂ² = V × V`. -/
+def blockK (J3 Jp Jm : V →ₗ[ℂ] V) (x : V × V) : V × V :=
+  (J3 x.1 + Jm x.2, Jp x.1 - J3 x.2)
+
+/-- The Casimir `J₃² + J₋J₊ + J₃`. -/
+def cas (J3 Jp Jm : V →ₗ[ℂ] V) (x : V) : V :=
+  J3 (J3 x) + Jm (Jp x) + J3 x
+
+/-- `K² = C - K` from the `su(2)` relations. -/
+theorem block_square (J3 Jp Jm : V →ₗ[ℂ] V) (h1 : ∀ x, J3 (Jm x) - Jm (J3 x) = -Jm x)
+    (h2 : ∀ x, Jp (J3 x) - J3 (Jp x) = -Jp x) (h3 : ∀ x, Jp (Jm x) - Jm (Jp x) = J3 x + J3 x)
+    (x : V × V) :
+    blockK J3 Jp Jm (blockK J3 Jp Jm x) =
+      (cas J3 Jp Jm x.1, cas J3 Jp Jm x.2) - blockK J3 Jp Jm x := by
+  have e1 : J3 (J3 x.1 + Jm x.2) + Jm (Jp x.1 - J3 x.2) -
+      (cas J3 Jp Jm x.1 - (J3 x.1 + Jm x.2)) = (J3 (Jm x.2) - Jm (J3 x.2)) + Jm x.2 := by
+    simp only [cas, map_add, map_sub]
+    abel
+  have e2 : Jp (J3 x.1 + Jm x.2) - J3 (Jp x.1 - J3 x.2) -
+      (cas J3 Jp Jm x.2 - (Jp x.1 - J3 x.2)) =
+      (Jp (J3 x.1) - J3 (Jp x.1) + Jp x.1) + (Jp (Jm x.2) - Jm (Jp x.2) - (J3 x.2 + J3 x.2)) := by
+    simp only [cas, map_add, map_sub]
+    abel
+  rw [h1 x.2, neg_add_cancel] at e1
+  rw [h2 x.1, h3 x.2, neg_add_cancel, sub_self, add_zero] at e2
+  refine Prod.ext ?_ ?_
+  · exact sub_eq_zero.1 e1
+  · exact sub_eq_zero.1 e2
+
+/-- The block operator is linear. -/
+theorem blockK_smul (J3 Jp Jm : V →ₗ[ℂ] V) (a : ℂ) (x : V × V) :
+    blockK J3 Jp Jm (a • x) = a • blockK J3 Jp Jm x := by
+  refine Prod.ext ?_ ?_
+  · show J3 (a • x.1) + Jm (a • x.2) = a • (J3 x.1 + Jm x.2)
+    rw [map_smul, map_smul, smul_add]
+  · show Jp (a • x.1) - J3 (a • x.2) = a • (Jp x.1 - J3 x.2)
+    rw [map_smul, map_smul, smul_sub]
+
+/-- Every eigenvalue `λ` of `K` on a space where the Casimir is `c` satisfies
+    `λ² + λ = c`. -/
+theorem block_eigen (J3 Jp Jm : V →ₗ[ℂ] V) (h1 : ∀ x, J3 (Jm x) - Jm (J3 x) = -Jm x)
+    (h2 : ∀ x, Jp (J3 x) - J3 (Jp x) = -Jp x) (h3 : ∀ x, Jp (Jm x) - Jm (Jp x) = J3 x + J3 x)
+    {c l : ℂ} {x : V × V} (hx : x ≠ 0) (hK : blockK J3 Jp Jm x = l • x)
+    (hC : (cas J3 Jp Jm x.1, cas J3 Jp Jm x.2) = c • x) : l * l + l = c := by
+  have hsq := block_square J3 Jp Jm h1 h2 h3 x
+  rw [hK, blockK_smul, hK, hC] at hsq
+  have h4 : (l * l + l - c) • x = 0 := by
+    rw [sub_smul, add_smul, mul_smul, hsq]
+    abel
+  have h5 := (smul_eq_zero.1 h4).resolve_right hx
+  linear_combination h5
+
+/-- On `V_j` (`c = j(j+1)`) the eigenvalues of `K` are `j` and `-(j+1)`. -/
+theorem eigen_values {l j : ℂ} (h : l * l + l = j * (j + 1)) : l = j ∨ l = -(j + 1) := by
+  have h1 : (l - j) * (l + (j + 1)) = 0 := by linear_combination h
+  rcases mul_eq_zero.1 h1 with h2 | h2
+  · exact Or.inl (sub_eq_zero.1 h2)
+  · exact Or.inr (eq_neg_of_add_eq_zero_left h2)
+
+/-- Dirac eigenvalues `D = 2K + 3/2`: `2j + 3/2` or `-(2j + 1/2)`. -/
+theorem dirac_values {l j : ℂ} (h : l * l + l = j * (j + 1)) :
+    2 * l + 3 / 2 = 2 * j + 3 / 2 ∨ 2 * l + 3 / 2 = -(2 * j + 1 / 2) := by
+  rcases eigen_values h with h1 | h1
+  · left
+    rw [h1]
+  · right
+    rw [h1]
+    ring
+
+/-- Trace zero and dimension `2(2j+1)` fix the multiplicities `2j+2` and `2j`. -/
+theorem block_multiplicities {j mp mm : ℚ} (hj : 0 ≤ j) (hsum : mp + mm = 2 * (2 * j + 1))
+    (htr : mp * j - mm * (j + 1) = 0) : mp = 2 * j + 2 ∧ mm = 2 * j := by
+  have h : (mp - (2 * j + 2)) * (2 * j + 1) = 0 := by
+    linear_combination htr + (j + 1) * hsum
+  have hne : (2 * j + 1) ≠ 0 := by
+    have : 0 < 2 * j + 1 := by linarith
+    exact this.ne'
+  have hmp : mp = 2 * j + 2 := sub_eq_zero.1 ((mul_eq_zero.1 h).resolve_right hne)
+  refine ⟨hmp, ?_⟩
+  linarith
+
+/-- With the factor `2j + 1` from `V_j*` and `n = 2j`: `(n+1)(n+2)` and `n(n+1)`. -/
+theorem total_multiplicity (n : ℕ) :
+    (2 * ((n : ℚ) / 2) + 1) * (2 * ((n : ℚ) / 2) + 2) = ((n : ℚ) + 1) * ((n : ℚ) + 2) ∧
+      (2 * ((n : ℚ) / 2) + 1) * (2 * ((n : ℚ) / 2)) = (n : ℚ) * ((n : ℚ) + 1) := by
+  constructor <;> ring
+
+/-! ### `Z_p` reduction -/
+
+/-- Weights `2m = 2i - k`, `i ≤ k`, of the spin-`k/2` representation with
+    `2m + s ≡ 0 (mod p)`. -/
+def wcount (p s k : ℕ) : ℕ :=
+  ((List.range (k + 1)).filter (fun i => (2 * i + s + (p - 1) * k) % p = 0)).length
+
+/-- Number of `Z_p`-invariant modes at `|λ| = n + 3/2` (both signs). -/
+def degen (p s n : ℕ) : ℕ :=
+  wcount p s (n + 1) * (n + 1) + wcount p s n * (n + 2)
+
+/-- `S³`: `2(n+1)(n+2)` modes at `|λ| = n + 3/2`. -/
+theorem degen_sphere : ∀ n, n < 24 → degen 1 0 n = 2 * (n + 1) * (n + 2) := by
+  decide
+
+/-- Class polynomials for `S³/Z₄`, twisted spin structure (used in N75). -/
+theorem degen_lens_four_twisted : ∀ r, r < 8 → ∀ t, t < 4 →
+    degen 4 2 (8 * t + r) = 32 * t * t + [8, 24, 32, 32, 40, 56, 64, 64].getD r 0 * t +
+      [0, 4, 8, 8, 12, 24, 32, 32].getD r 0 := by
+  decide
+
+/-- Class polynomials for `S³/Z₆`, twisted spin structure (used in N75). -/
+theorem degen_lens_six_twisted : ∀ r, r < 12 → ∀ t, t < 4 →
+    degen 6 3 (12 * t + r) =
+      48 * t * t + [4, 12, 36, 44, 44, 52, 52, 60, 84, 92, 92, 100].getD r 0 * t +
+        [0, 0, 6, 10, 10, 14, 14, 18, 36, 44, 44, 52].getD r 0 := by
+  decide
+
+/-- Class polynomials for `S³/Z₃` with holonomy `s = 1` (used in N75). -/
+theorem degen_lens_three_holonomy : ∀ r, r < 6 → ∀ t, t < 4 →
+    degen 3 1 (6 * t + r) = 24 * t * t + [12, 22, 26, 36, 46, 50].getD r 0 * t +
+      [1, 5, 7, 13, 22, 26].getD r 0 := by
+  decide
+
+end FHTN77DiracSU2
+
+#print axioms FHTN77DiracSU2.block_square
+#print axioms FHTN77DiracSU2.blockK_smul
+#print axioms FHTN77DiracSU2.block_eigen
+#print axioms FHTN77DiracSU2.eigen_values
+#print axioms FHTN77DiracSU2.dirac_values
+#print axioms FHTN77DiracSU2.block_multiplicities
+#print axioms FHTN77DiracSU2.total_multiplicity
+#print axioms FHTN77DiracSU2.degen_sphere
+#print axioms FHTN77DiracSU2.degen_lens_four_twisted
+#print axioms FHTN77DiracSU2.degen_lens_six_twisted
+#print axioms FHTN77DiracSU2.degen_lens_three_holonomy
 
 
 end
