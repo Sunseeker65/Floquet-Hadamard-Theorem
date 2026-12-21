@@ -84465,10 +84465,24 @@ theorem cub_roots : ∃ a₁ a₂ : ℝ, 1 / 10 < a₁ ∧ a₁ < 1 / 5 ∧ 1 / 
   have hc : Continuous cub := by
     unfold cub
     fun_prop
+  have v1 : cub (1 / 5) < 0 := by
+    unfold cub
+    norm_num
+  have v2 : 0 < cub (1 / 10) := by
+    unfold cub
+    norm_num
+  have v3 : cub (1 / 2) < 0 := by
+    unfold cub
+    norm_num
+  have v4 : 0 < cub (3 / 5) := by
+    unfold cub
+    norm_num
+  have m1 : (0 : ℝ) ∈ Ioo (cub (1 / 5)) (cub (1 / 10)) := ⟨v1, v2⟩
+  have m2 : (0 : ℝ) ∈ Ioo (cub (1 / 2)) (cub (3 / 5)) := ⟨v3, v4⟩
   obtain ⟨a₁, ⟨h1, h2⟩, e1⟩ := intermediate_value_Ioo' (show (1 / 10 : ℝ) ≤ 1 / 5 by norm_num)
-    hc.continuousOn (Set.mem_Ioo.2 ⟨by norm_num [cub], by norm_num [cub]⟩)
+    hc.continuousOn m1
   obtain ⟨a₂, ⟨h3, h4⟩, e2⟩ := intermediate_value_Ioo (show (1 / 2 : ℝ) ≤ 3 / 5 by norm_num)
-    hc.continuousOn (Set.mem_Ioo.2 ⟨by norm_num [cub], by norm_num [cub]⟩)
+    hc.continuousOn m2
   exact ⟨a₁, a₂, h1, h2, h3, h4, e1, e2⟩
 
 /-- Two distinct roots of the cubic satisfy the quadratic relation. -/
@@ -84947,12 +84961,21 @@ theorem three_shift_coeff {b : ℝ → ℝ} {L S κ c : ℝ} (hb : Continuous b)
       ∫ t in (0 : ℝ)..L, (b (t + d) : ℂ) * ph κ t = ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t := by
     intro d hd
     have e1 : ∫ t in (0 : ℝ)..L, (b (t + d) : ℂ) * ph κ t =
-        ∫ t in (0 : ℝ)..L, (fun t => (b t : ℂ) * ph κ t) (t + d) :=
+        ∫ t in (0 : ℝ)..L, (b (t + d) : ℂ) * ph κ (t + d) :=
       intervalIntegral.integral_congr fun t _ => by
         show (b (t + d) : ℂ) * ph κ t = (b (t + d) : ℂ) * ph κ (t + d)
         rw [ph_add, hd, mul_one]
-    rw [e1, intervalIntegral.integral_comp_add_right, zero_add, add_comm L d,
-      hF.intervalIntegral_add_eq d 0, zero_add]
+    have e2 : ∫ t in (0 : ℝ)..L, (b (t + d) : ℂ) * ph κ (t + d) =
+        ∫ t in d..d + L, (b t : ℂ) * ph κ t := by
+      have h := intervalIntegral.integral_comp_add_right (a := 0) (b := L)
+        (fun t => (b t : ℂ) * ph κ t) d
+      rw [zero_add, add_comm L d] at h
+      exact h
+    have e3 : ∫ t in d..d + L, (b t : ℂ) * ph κ t = ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t := by
+      have h := hF.intervalIntegral_add_eq d 0
+      rw [zero_add] at h
+      exact h
+    exact e1.trans (e2.trans e3)
   have hcont : ∀ d : ℝ, Continuous fun t => (b (t + d) : ℂ) * ph κ t := fun d =>
     (Complex.continuous_ofReal.comp (hb.comp (continuous_id.add continuous_const))).mul
       (ph_continuous κ)
@@ -85189,10 +85212,27 @@ theorem energy_nonneg (M : ℝ → ℝ) (k : ℂ) (j : Fin 2) (t : ℝ) : 0 ≤ 
   exact add_nonneg (add_nonneg (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))
     (mul_self_nonneg _)) (mul_self_nonneg _)
 
-theorem energy_zero (hMc : Continuous M) (k : ℂ) (j : Fin 2) : energy M k j 0 = 1 := by
+theorem one00 : (1 : Mat) 0 0 = 1 := Matrix.one_apply_eq 0
+theorem one11 : (1 : Mat) 1 1 = 1 := Matrix.one_apply_eq 1
+theorem one01 : (1 : Mat) 0 1 = 0 := Matrix.one_apply_ne (by decide)
+theorem one10 : (1 : Mat) 1 0 = 0 := Matrix.one_apply_ne (by decide)
+
+theorem energy_zero0 (hMc : Continuous M) (k : ℂ) : energy M k 0 0 = 1 := by
   unfold energy ure uim
-  rw [U_zero hMc]
-  fin_cases j <;> simp
+  rw [U_zero hMc, one00, one10, Complex.one_re, Complex.one_im, Complex.zero_re,
+    Complex.zero_im]
+  norm_num
+
+theorem energy_zero1 (hMc : Continuous M) (k : ℂ) : energy M k 1 0 = 1 := by
+  unfold energy ure uim
+  rw [U_zero hMc, one01, one11, Complex.one_re, Complex.one_im, Complex.zero_re,
+    Complex.zero_im]
+  norm_num
+
+theorem energy_zero (hMc : Continuous M) (k : ℂ) (j : Fin 2) : energy M k j 0 = 1 := by
+  fin_cases j
+  · exact energy_zero0 hMc k
+  · exact energy_zero1 hMc k
 
 /-- Gronwall for the energy: E(t) ≤ E(0) e^{2|Im k| t}. -/
 theorem energy_le (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (j : Fin 2)
@@ -85536,8 +85576,9 @@ theorem poly_of_circle_bound {f : ℂ → ℂ} (hf : Differentiable ℂ f) {C : 
         exact (norm_nonneg _).trans hw
       exact le_of_mul_le_mul_right h0 hp
     have hmax : ‖f z‖ ≤ C * R ^ d := by
-      refine Complex.norm_le_of_forall_mem_frontier_norm_le Metric.isBounded_ball
-        hf.diffContOnCl (fun w hw => ?_) (subset_closure ?_)
+      refine Complex.norm_le_of_forall_mem_frontier_norm_le (U := Metric.ball (0 : ℂ) R)
+        Metric.isBounded_ball hf.diffContOnCl (fun w (hw : w ∈ frontier (Metric.ball (0 : ℂ) R)) => ?_)
+        (subset_closure ?_)
       · have hs := Metric.frontier_ball_subset_sphere hw
         rw [Metric.mem_sphere, dist_zero_right] at hs
         exact hR3 w hs
@@ -85574,6 +85615,12 @@ end FHTN98ExponentialType
 #print axioms FHTN98ExponentialType.uim_hasDerivAt
 #print axioms FHTN98ExponentialType.energy_hasDerivAt
 #print axioms FHTN98ExponentialType.energy_nonneg
+#print axioms FHTN98ExponentialType.one00
+#print axioms FHTN98ExponentialType.one11
+#print axioms FHTN98ExponentialType.one01
+#print axioms FHTN98ExponentialType.one10
+#print axioms FHTN98ExponentialType.energy_zero0
+#print axioms FHTN98ExponentialType.energy_zero1
 #print axioms FHTN98ExponentialType.energy_zero
 #print axioms FHTN98ExponentialType.energy_le
 #print axioms FHTN98ExponentialType.exp_sq
