@@ -82832,7 +82832,6 @@ theorem parseval_zero {g : ℝ → ℝ} (hg : Continuous g) (hper : ∀ t, g (t 
   have hI1 : ∫ x in (t₀ - Real.pi)..(t₀ + Real.pi), g x ^ 2 = 0 := by
     rw [← hI0]
     refine intervalIntegral.integral_congr fun x _ => ?_
-    beta_reduce
     rw [hfx, Complex.norm_real, Real.norm_eq_abs, sq_abs]
   have hpos : 0 < ∫ x in (t₀ - Real.pi)..(t₀ + Real.pi), g x ^ 2 := by
     rw [intervalIntegral.integral_pos_iff_support_of_nonneg_ae'
@@ -83402,12 +83401,12 @@ theorem dyson_succ (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
     rw [hcongr, intervalIntegral.integral_finsetSum
       (f := fun j s => k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))
       (fun j _ =>
-      (((hBc j).const_smul (k ^ (j + 1))).add ((hDc j).const_smul (k ^ j))).intervalIntegrable 0 t)]
+      ((continuous_const.smul (hBc j)).add (continuous_const.smul (hDc j))).intervalIntegrable 0 t)]
     refine Finset.sum_congr rfl (fun j _ => ?_)
     rw [intervalIntegral.integral_add (f := fun s => k ^ (j + 1) • (Bm * coef M n j s))
       (g := fun s => k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))
-      (((hBc j).const_smul _).intervalIntegrable 0 t)
-      (((hDc j).const_smul _).intervalIntegrable 0 t), intervalIntegral.integral_smul,
+      ((continuous_const.smul (hBc j)).intervalIntegrable 0 t)
+      ((continuous_const.smul (hDc j)).intervalIntegrable 0 t), intervalIntegral.integral_smul,
       intervalIntegral.integral_smul]
     rfl
   have hD : ∑ j ∈ Finset.range (n + 1), k ^ (j + 1) • dInt M n (j + 1) t + k ^ 0 • dInt M n 0 t =
@@ -83467,6 +83466,12 @@ theorem prim_bound (f : ℝ → Mat) (c : ℝ) (n : ℕ) (hb : ∀ s, ‖f s‖ 
     rw [intervalIntegral.integral_symm t 0, norm_neg, abs_of_nonpos ht, mul_div_assoc]
     exact h1
 
+/-- Factorial step of the Dyson bound. -/
+theorem fact_step (a K x : ℝ) (n : ℕ) :
+    a * K ^ (n + 1) / n ! * x ^ (n + 1) / (n + 1) = a * ((K * x) ^ (n + 1) / (n + 1)!) := by
+  rw [Nat.factorial_succ, Nat.cast_mul, Nat.cast_succ, mul_pow, div_mul_eq_mul_div, div_div,
+    mul_div_assoc' a, mul_comm (n ! : ℝ), mul_assoc a]
+
 /-- Dyson bound: ‖U_n(k,t)‖ ≤ ‖1‖ (K|t|)ⁿ/n!. -/
 theorem dyson_bound (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) :
     ∀ n t, ‖dyson M n k t‖ ≤ ‖(1 : Mat)‖ * ((Kc Mb k * |t|) ^ n / n !) := by
@@ -83489,13 +83494,7 @@ theorem dyson_bound (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) 
         _ = (‖(1 : Mat)‖ * Kc Mb k ^ (n + 1) / n !) * |s| ^ n := by
           rw [mul_pow]
           ring
-    refine (prim_bound _ _ n hb t).trans (le_of_eq ?_)
-    rw [Nat.factorial_succ, Nat.cast_mul, mul_pow]
-    first
-    | ring1
-    | (push_cast; ring1)
-    | (field_simp; ring1)
-    | field_simp
+    exact (prim_bound _ _ n hb t).trans (le_of_eq (fact_step _ _ _ n))
 
 theorem bound_mono {a b : ℝ} (ha : 0 ≤ a) (hab : a ≤ b) (n : ℕ) :
     ‖(1 : Mat)‖ * (a ^ n / n !) ≤ ‖(1 : Mat)‖ * (b ^ n / n !) :=
@@ -83734,6 +83733,7 @@ end FHTN95EntireMonodromy
 #print axioms FHTN95EntireMonodromy.dyson_hasDerivAt
 #print axioms FHTN95EntireMonodromy.dyson_differentiable
 #print axioms FHTN95EntireMonodromy.prim_bound
+#print axioms FHTN95EntireMonodromy.fact_step
 #print axioms FHTN95EntireMonodromy.dyson_bound
 #print axioms FHTN95EntireMonodromy.bound_mono
 #print axioms FHTN95EntireMonodromy.bound_summable
@@ -83878,9 +83878,17 @@ theorem phi_ibp {M M' : ℝ → ℝ} (hM : ∀ s, HasDerivAt M (M' s) s) (hM' : 
   have hv : ∀ s ∈ uIcc (0 : ℝ) t, HasDerivAt (fun y : ℝ => Complex.exp ((y : ℂ) * c) / c)
       (Complex.exp ((s : ℂ) * c)) s := fun s _ =>
     ((cexp_lin c s).div_const c).congr_deriv (mul_div_cancel_left₀ _ hc)
-  exact intervalIntegral.integral_mul_deriv_eq_deriv_mul hu hv
-    ((Complex.continuous_ofReal.comp hM').intervalIntegrable 0 t)
-    ((cexp_continuous c).intervalIntegrable 0 t)
+  have h : ∫ s in (0 : ℝ)..t, (M s : ℂ) * Complex.exp ((s : ℂ) * c) =
+      (M t : ℂ) * (Complex.exp ((t : ℂ) * c) / c) -
+        (M 0 : ℂ) * (Complex.exp (((0 : ℝ) : ℂ) * c) / c) -
+        ∫ s in (0 : ℝ)..t, (M' s : ℂ) * (Complex.exp ((s : ℂ) * c) / c) :=
+    intervalIntegral.integral_mul_deriv_eq_deriv_mul (a := 0) (b := t)
+      (u := fun y => (M y : ℂ)) (u' := fun y => (M' y : ℂ))
+      (v := fun y : ℝ => Complex.exp ((y : ℂ) * c) / c)
+      (v' := fun y : ℝ => Complex.exp ((y : ℂ) * c)) hu hv
+      ((Complex.continuous_ofReal.comp hM').intervalIntegrable 0 t)
+      ((cexp_continuous c).intervalIntegrable 0 t)
+  exact h
 
 theorem term_bound {x Mb G : ℝ} (z c : ℂ) (hx : |x| ≤ Mb) (hz : ‖Complex.exp z‖ ≤ G) :
     ‖(x : ℂ) * (Complex.exp z / c)‖ ≤ Mb * G / ‖c‖ := by
@@ -83980,7 +83988,7 @@ theorem dg_Bm (k a b : ℂ) :
     dg (Complex.I * k * a) (-(Complex.I * k) * b) = -(dg a b * (k • Bm)) := by
   ext i j
   fin_cases i <;> fin_cases j <;>
-    simp [dg, Bm, Matrix.mul_apply, Fin.sum_univ_two] <;> ring1
+    simp [dg, Bm] <;> ring1
 
 /-- Intertwining of the mass part with an oscillating off-diagonal matrix. -/
 theorem dg_intertwine (a b u w m : ℂ) (h1 : u * b = a) (h2 : w * a = b) :
