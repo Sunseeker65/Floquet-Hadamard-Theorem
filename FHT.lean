@@ -83380,46 +83380,92 @@ theorem dyson_continuous (hMc : Continuous M) (n : ℕ) (k : ℂ) : Continuous (
   show Continuous (fun t => ∑ j ∈ Finset.range (n + 1), k ^ j • coef M n j t)
   exact continuous_finsetSum _ (fun j _ => (coef_continuous hMc n j).const_smul (k ^ j))
 
-/-- The Dyson recursion in integral form. -/
-theorem dyson_succ (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
-    dyson M (n + 1) k t = ∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s := by
-  have hBc : ∀ j, Continuous (fun s => Bm * coef M n j s) := fun j =>
-    continuous_const.mul (coef_continuous hMc n j)
-  have hDc : ∀ j, Continuous (fun s => (M s : ℂ) • (Dm * coef M n j s)) := fun j =>
-    (Complex.continuous_ofReal.comp hMc).smul (continuous_const.mul (coef_continuous hMc n j))
-  have hpt : ∀ s, genC k (M s) * dyson M n k s = ∑ j ∈ Finset.range (n + 1),
+/-- Continuity of the two integrand pieces of the Dyson recursion. -/
+theorem bterm_cont (hMc : Continuous M) (n j : ℕ) (c : ℂ) :
+    Continuous (fun s => c • (Bm * coef M n j s)) :=
+  continuous_const.smul (continuous_const.mul (coef_continuous hMc n j))
+
+theorem dterm_cont (hMc : Continuous M) (n j : ℕ) (c : ℂ) :
+    Continuous (fun s => c • ((M s : ℂ) • (Dm * coef M n j s))) :=
+  continuous_const.smul
+    ((Complex.continuous_ofReal.comp hMc).smul (continuous_const.mul (coef_continuous hMc n j)))
+
+set_option maxHeartbeats 1000000 in
+/-- Integral of one summand of the Dyson recursion. -/
+theorem int_term (hMc : Continuous M) (n j : ℕ) (k : ℂ) (t : ℝ) :
+    (∫ s in (0 : ℝ)..t, (k ^ (j + 1) • (Bm * coef M n j s) +
+      k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))) =
+      k ^ (j + 1) • bInt M n j t + k ^ j • dInt M n j t := by
+  have h1 : (∫ s in (0 : ℝ)..t, (k ^ (j + 1) • (Bm * coef M n j s) +
+      k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))) =
+      (∫ s in (0 : ℝ)..t, k ^ (j + 1) • (Bm * coef M n j s)) +
+        ∫ s in (0 : ℝ)..t, k ^ j • ((M s : ℂ) • (Dm * coef M n j s)) :=
+    intervalIntegral.integral_add ((bterm_cont hMc n j (k ^ (j + 1))).intervalIntegrable 0 t)
+      ((dterm_cont hMc n j (k ^ j)).intervalIntegrable 0 t)
+  have h2 : (∫ s in (0 : ℝ)..t, k ^ (j + 1) • (Bm * coef M n j s)) =
+      k ^ (j + 1) • bInt M n j t :=
+    intervalIntegral.integral_smul _ _
+  have h3 : (∫ s in (0 : ℝ)..t, k ^ j • ((M s : ℂ) • (Dm * coef M n j s))) =
+      k ^ j • dInt M n j t :=
+    intervalIntegral.integral_smul _ _
+  rw [h1, h2, h3]
+
+set_option maxHeartbeats 1000000 in
+/-- Interchange of the finite sum and the integral in the Dyson recursion. -/
+theorem int_sum (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
+    (∫ s in (0 : ℝ)..t, ∑ j ∈ Finset.range (n + 1),
+      (k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))) =
+      ∑ j ∈ Finset.range (n + 1), ∫ s in (0 : ℝ)..t,
+        (k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s))) := by
+  have hI : ∀ j ∈ Finset.range (n + 1), IntervalIntegrable
+      (fun s => k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))
+      MeasureTheory.volume 0 t := fun j _ =>
+    ((bterm_cont hMc n j (k ^ (j + 1))).add (dterm_cont hMc n j (k ^ j))).intervalIntegrable 0 t
+  exact intervalIntegral.integral_finsetSum hI
+
+/-- Shift identity for the mass integrals. -/
+theorem dInt_shift (n : ℕ) (k : ℂ) (t : ℝ) :
+    ∑ j ∈ Finset.range (n + 1), k ^ (j + 1) • dInt M n (j + 1) t + k ^ 0 • dInt M n 0 t =
+      ∑ j ∈ Finset.range (n + 1), k ^ j • dInt M n j t := by
+  have e1 := Finset.sum_range_succ' (fun j => k ^ j • dInt M n j t) (n + 1)
+  have e2 := Finset.sum_range_succ (fun j => k ^ j • dInt M n j t) (n + 1)
+  rw [dInt_vanish, smul_zero, add_zero] at e2
+  rw [← e2, e1]
+
+/-- Coefficient split of the Dyson terms. -/
+theorem coef_split (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
+    ∑ j ∈ Finset.range (n + 1), k ^ (j + 1) • coef M (n + 1) (j + 1) t =
+      ∑ j ∈ Finset.range (n + 1), k ^ (j + 1) • bInt M n j t +
+        ∑ j ∈ Finset.range (n + 1), k ^ (j + 1) • dInt M n (j + 1) t := by
+  rw [← Finset.sum_add_distrib]
+  exact Finset.sum_congr rfl (fun j _ => by rw [coef_succ_succ hMc, smul_add])
+
+/-- Pointwise expansion of the Dyson integrand. -/
+theorem dyson_integrand (n : ℕ) (k : ℂ) (s : ℝ) :
+    genC k (M s) * dyson M n k s = ∑ j ∈ Finset.range (n + 1),
       (k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s))) := by
-    intro s
-    simp only [dyson, Finset.mul_sum]
-    exact Finset.sum_congr rfl (fun j _ => gen_term k (M s) (coef M n j s) j)
+  simp only [dyson, Finset.mul_sum]
+  exact Finset.sum_congr rfl (fun j _ => gen_term k (M s) (coef M n j s) j)
+
+set_option maxHeartbeats 1000000 in
+/-- The integrated recursion as a sum of the coefficient integrals. -/
+theorem dyson_rhs (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
+    (∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s) =
+      ∑ j ∈ Finset.range (n + 1), (k ^ (j + 1) • bInt M n j t + k ^ j • dInt M n j t) := by
   have hcongr : (∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s) =
       ∫ s in (0 : ℝ)..t, ∑ j ∈ Finset.range (n + 1),
         (k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s))) :=
-    intervalIntegral.integral_congr (fun s _ => hpt s)
-  have hR : (∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s) =
-      ∑ j ∈ Finset.range (n + 1), (k ^ (j + 1) • bInt M n j t + k ^ j • dInt M n j t) := by
-    rw [hcongr, intervalIntegral.integral_finsetSum
-      (f := fun j s => k ^ (j + 1) • (Bm * coef M n j s) + k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))
-      (fun j _ =>
-      ((continuous_const.smul (hBc j)).add (continuous_const.smul (hDc j))).intervalIntegrable 0 t)]
-    refine Finset.sum_congr rfl (fun j _ => ?_)
-    rw [intervalIntegral.integral_add (f := fun s => k ^ (j + 1) • (Bm * coef M n j s))
-      (g := fun s => k ^ j • ((M s : ℂ) • (Dm * coef M n j s)))
-      ((continuous_const.smul (hBc j)).intervalIntegrable 0 t)
-      ((continuous_const.smul (hDc j)).intervalIntegrable 0 t), intervalIntegral.integral_smul,
-      intervalIntegral.integral_smul]
-    rfl
-  have hD : ∑ j ∈ Finset.range (n + 1), k ^ (j + 1) • dInt M n (j + 1) t + k ^ 0 • dInt M n 0 t =
-      ∑ j ∈ Finset.range (n + 1), k ^ j • dInt M n j t := by
-    have e1 := Finset.sum_range_succ' (fun j => k ^ j • dInt M n j t) (n + 1)
-    have e2 := Finset.sum_range_succ (fun j => k ^ j • dInt M n j t) (n + 1)
-    rw [dInt_vanish, smul_zero, add_zero] at e2
-    rw [← e2, e1]
-  rw [hR]
+    intervalIntegral.integral_congr (fun s _ => dyson_integrand n k s)
+  rw [hcongr, int_sum hMc n k t]
+  exact Finset.sum_congr rfl (fun j _ => int_term hMc n j k t)
+
+set_option maxHeartbeats 1000000 in
+/-- The Dyson recursion in integral form. -/
+theorem dyson_succ (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
+    dyson M (n + 1) k t = ∫ s in (0 : ℝ)..t, genC k (M s) * dyson M n k s := by
+  rw [dyson_rhs hMc n k t, Finset.sum_add_distrib, ← dInt_shift n k t]
   show ∑ j ∈ Finset.range (n + 1 + 1), k ^ j • coef M (n + 1) j t = _
-  rw [Finset.sum_range_succ']
-  simp only [coef_succ_succ hMc, coef_succ_zero, smul_add, Finset.sum_add_distrib]
-  rw [add_assoc, hD]
+  rw [Finset.sum_range_succ', coef_split hMc n k t, coef_succ_zero, add_assoc]
 
 theorem dyson_hasDerivAt (hMc : Continuous M) (n : ℕ) (k : ℂ) (t : ℝ) :
     HasDerivAt (dyson M (n + 1) k) (genC k (M t) * dyson M n k t) t := by
@@ -83729,6 +83775,14 @@ end FHTN95EntireMonodromy
 #print axioms FHTN95EntireMonodromy.dInt_vanish
 #print axioms FHTN95EntireMonodromy.dyson_zero
 #print axioms FHTN95EntireMonodromy.dyson_continuous
+#print axioms FHTN95EntireMonodromy.bterm_cont
+#print axioms FHTN95EntireMonodromy.dterm_cont
+#print axioms FHTN95EntireMonodromy.int_term
+#print axioms FHTN95EntireMonodromy.int_sum
+#print axioms FHTN95EntireMonodromy.dInt_shift
+#print axioms FHTN95EntireMonodromy.coef_split
+#print axioms FHTN95EntireMonodromy.dyson_integrand
+#print axioms FHTN95EntireMonodromy.dyson_rhs
 #print axioms FHTN95EntireMonodromy.dyson_succ
 #print axioms FHTN95EntireMonodromy.dyson_hasDerivAt
 #print axioms FHTN95EntireMonodromy.dyson_differentiable
