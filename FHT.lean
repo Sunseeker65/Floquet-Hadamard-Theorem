@@ -83382,13 +83382,16 @@ theorem dyson_continuous (hMc : Continuous M) (n : ℕ) (k : ℂ) : Continuous (
 
 /-- Continuity of the two integrand pieces of the Dyson recursion. -/
 theorem bterm_cont (hMc : Continuous M) (n j : ℕ) (c : ℂ) :
-    Continuous (fun s => c • (Bm * coef M n j s)) :=
-  continuous_const.smul (continuous_const.mul (coef_continuous hMc n j))
+    Continuous (fun s => c • (Bm * coef M n j s)) := by
+  have h : Continuous (fun s => Bm * coef M n j s) :=
+    continuous_const.mul (coef_continuous hMc n j)
+  exact (continuous_const : Continuous fun _ : ℝ => c).smul h
 
 theorem dterm_cont (hMc : Continuous M) (n j : ℕ) (c : ℂ) :
-    Continuous (fun s => c • ((M s : ℂ) • (Dm * coef M n j s))) :=
-  continuous_const.smul
-    ((Complex.continuous_ofReal.comp hMc).smul (continuous_const.mul (coef_continuous hMc n j)))
+    Continuous (fun s => c • ((M s : ℂ) • (Dm * coef M n j s))) := by
+  have h : Continuous (fun s => (M s : ℂ) • (Dm * coef M n j s)) :=
+    (Complex.continuous_ofReal.comp hMc).smul (continuous_const.mul (coef_continuous hMc n j))
+  exact (continuous_const : Continuous fun _ : ℝ => c).smul h
 
 set_option maxHeartbeats 1000000 in
 /-- Integral of one summand of the Dyson recursion. -/
@@ -84414,6 +84417,1183 @@ end FHTN96FreeComparison
 #print axioms FHTN96FreeComparison.dg11
 #print axioms FHTN96FreeComparison.free_disc
 #print axioms FHTN96FreeComparison.disc_free_bound
+
+/- N97. Exceptional periods `L = 6πm` (conformal periods `2πj` with `3 ∣ j`): a full formal
+   negative theorem. The quartic `P(x) = x⁴ - 2x² + 10x/9 - 1/9 = (x - 1)(x³ + x² - x + 1/9)`
+   has roots `a₄ < 0 < a₁ < a₂ < a₃ = 1` and defines a Λ > 0 cycle with `B = 1`, `K = 2`,
+   `A = 10/9`, `R = -1/9`. Translation by the point `∞₊ - ∞₋` of the curve `y² = P(x)` is the
+   rational map `X(x, y) = (1 - x)/2 - y/(2(1 - x))`, `Y = x² - y - X²`. It maps solutions of
+   `x' = y, y' = F(x)` to solutions (exact polynomial certificates), is inverted by
+   `(x, y) ↦ X(X, -Y)`, and satisfies `X(x, y) + X(x, -y) = 1 - x`. By ODE uniqueness the orbit
+   obeys `a(t + S) = X(a, v)` for a shift `S`; hence `a(t + S) + a(t) + a(t - S) = 1`, so
+   `a(t + 3S) = a(t)` and `3S` is a multiple of the period. After rescaling the period to
+   `6πm`, the three-shift identity annihilates every integer Fourier coefficient, in particular
+   every S³ resonance coefficient `∫ a e^{i(2n+3)η}`. Proven: for every `m ≥ 1` there is a
+   Λ > 0 cycle of conformal period `6πm` with all resonance coefficients zero, and in every
+   S³ mode and for every mass the pair amplitude is only of second order,
+   `‖u₁(L)‖ ≤ (m a₂)² L²`. The first-order pair creation of N90/N94 therefore cannot be
+   extended to all exceptional periods: it fails for `j = 3, 6, 9, ...`. -/
+
+namespace FHTN97ExceptionalThree
+
+open Set MeasureTheory FHTN90SpherePairs FHTN91PeriodDerivative FHTN92ExceptionalPeriods
+  FHTN94ExceptionalOne
+
+/-- The exceptional quartic `P(x) = x⁴ - 2x² + 10x/9 - 1/9`. -/
+def Pc (x : ℝ) : ℝ := x ^ 4 - 2 * x ^ 2 + 10 / 9 * x - 1 / 9
+
+/-- Its force `P'(x)/2 = 5/9 - 2x + 2x³`. -/
+def Fc (x : ℝ) : ℝ := 5 / 9 - 2 * x + 2 * x ^ 3
+
+/-- The cubic factor: `P(x) = (x - 1) c(x)`. -/
+def cub (x : ℝ) : ℝ := x ^ 3 + x ^ 2 - x + 1 / 9
+
+/-- Translation by `∞₊ - ∞₋` on `y² = P(x)`: first coordinate. -/
+noncomputable def Xm (x y : ℝ) : ℝ := (1 - x) / 2 - y * (2 * (1 - x))⁻¹
+
+/-- Translation by `∞₊ - ∞₋` on `y² = P(x)`: second coordinate. -/
+noncomputable def Ym (x y : ℝ) : ℝ := x * x - y - Xm x y * Xm x y
+
+/-- Factorisation of the quartic. -/
+theorem pc_factor (x : ℝ) : Pc x = (x - 1) * cub x := by
+  unfold Pc cub
+  ring
+
+/-- The two positive roots of the cubic below `1`. -/
+theorem cub_roots : ∃ a₁ a₂ : ℝ, 1 / 10 < a₁ ∧ a₁ < 1 / 5 ∧ 1 / 2 < a₂ ∧ a₂ < 3 / 5 ∧
+    cub a₁ = 0 ∧ cub a₂ = 0 := by
+  have hc : Continuous cub := by
+    unfold cub
+    fun_prop
+  obtain ⟨a₁, ⟨h1, h2⟩, e1⟩ := intermediate_value_Ioo' (show (1 / 10 : ℝ) ≤ 1 / 5 by norm_num)
+    hc.continuousOn (Set.mem_Ioo.2 ⟨by norm_num [cub], by norm_num [cub]⟩)
+  obtain ⟨a₂, ⟨h3, h4⟩, e2⟩ := intermediate_value_Ioo (show (1 / 2 : ℝ) ≤ 3 / 5 by norm_num)
+    hc.continuousOn (Set.mem_Ioo.2 ⟨by norm_num [cub], by norm_num [cub]⟩)
+  exact ⟨a₁, a₂, h1, h2, h3, h4, e1, e2⟩
+
+/-- Two distinct roots of the cubic satisfy the quadratic relation. -/
+theorem root_sum {a₁ a₂ : ℝ} (h1 : cub a₁ = 0) (h2 : cub a₂ = 0) (hne : a₁ ≠ a₂) :
+    a₁ ^ 2 + a₁ * a₂ + a₂ ^ 2 + a₁ + a₂ - 1 = 0 := by
+  have h : (a₁ - a₂) * (a₁ ^ 2 + a₁ * a₂ + a₂ ^ 2 + a₁ + a₂ - 1) = 0 := by
+    unfold cub at h1 h2
+    linear_combination h1 - h2
+  exact (mul_eq_zero.1 h).resolve_left (sub_ne_zero.2 hne)
+
+/-- Vieta: the root parameters of the triple `(a₁, a₂, 1)` are `K = 2`, `A = 10/9`,
+    `R = -1/9`. -/
+theorem vieta_exceptional {a₁ a₂ : ℝ} (h1 : cub a₁ = 0) (h2 : cub a₂ = 0) (hne : a₁ ≠ a₂) :
+    rootK a₁ a₂ 1 1 = 2 ∧ rootA a₁ a₂ 1 1 = 10 / 9 ∧ rootR a₁ a₂ 1 1 = -(1 / 9) := by
+  have hd := root_sum h1 h2 hne
+  unfold cub at h1
+  unfold rootK rootA rootR
+  refine ⟨?_, ?_, ?_⟩
+  · linear_combination hd
+  · linear_combination (a₁ + 1) * hd - h1
+  · linear_combination (-a₁) * hd + h1
+
+/-- The vector field `(x, y) ↦ (y, F(x))` is Lipschitz on the strip `|x| ≤ 2`. -/
+theorem field_lipschitz :
+    LipschitzOnWith 26 (fun p : ℝ × ℝ => (p.2, Fc p.1)) {p : ℝ × ℝ | p.1 ∈ Icc (-2) 2} := by
+  apply LipschitzOnWith.of_dist_le_mul
+  intro p hp q hq
+  have hx : -2 ≤ p.1 ∧ p.1 ≤ 2 := hp
+  have hy : -2 ≤ q.1 ∧ q.1 ≤ 2 := hq
+  simp only [Prod.dist_eq, Real.dist_eq]
+  rw [NNReal.coe_ofNat]
+  have e : Fc p.1 - Fc q.1 = (p.1 - q.1) * (2 * (p.1 ^ 2 + p.1 * q.1 + q.1 ^ 2) - 2) := by
+    unfold Fc
+    ring
+  have hb : |2 * (p.1 ^ 2 + p.1 * q.1 + q.1 ^ 2) - 2| ≤ 26 := by
+    rw [abs_le]
+    have hp1 : 0 ≤ (2 - p.1) * (2 + p.1) := mul_nonneg (by linarith) (by linarith)
+    have hq1 : 0 ≤ (2 - q.1) * (2 + q.1) := mul_nonneg (by linarith) (by linarith)
+    constructor
+    · nlinarith [sq_nonneg (p.1 + q.1), sq_nonneg p.1, sq_nonneg q.1]
+    · nlinarith [sq_nonneg (p.1 - q.1)]
+  have hF : |Fc p.1 - Fc q.1| ≤ 26 * |p.1 - q.1| := by
+    have h := mul_le_mul_of_nonneg_left hb (abs_nonneg (p.1 - q.1))
+    rw [e, abs_mul]
+    linarith
+  have hm1 : |p.1 - q.1| ≤ max |p.1 - q.1| |p.2 - q.2| := le_max_left _ _
+  have hm2 : |p.2 - q.2| ≤ max |p.1 - q.1| |p.2 - q.2| := le_max_right _ _
+  have h0 : 0 ≤ max |p.1 - q.1| |p.2 - q.2| := le_trans (abs_nonneg _) hm1
+  apply max_le
+  · linarith
+  · linarith
+
+/-- Derivative of `(2(1 - a))⁻¹` along a solution. -/
+theorem inv_hasDerivAt {a v : ℝ → ℝ} {t : ℝ} (hda : HasDerivAt a (v t) t) (ha : a t < 1) :
+    HasDerivAt (fun s => (2 * (1 - a s))⁻¹) (2 * v t * ((2 * (1 - a t))⁻¹) ^ 2) t := by
+  have hD : 2 * (1 - a t) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (1 - a t)).ne'
+  have h0 := ((hda.const_sub 1).const_mul 2).inv hD
+  refine h0.congr_deriv ?_
+  rw [inv_pow, div_eq_mul_inv]
+  ring
+
+set_option maxHeartbeats 1000000 in
+/-- The translated point moves with velocity `Y`: first equation of the transported system. -/
+theorem xm_hasDerivAt {a v : ℝ → ℝ} {t : ℝ} (hda : HasDerivAt a (v t) t)
+    (hdv : HasDerivAt v (Fc (a t)) t) (hv : v t ^ 2 = Pc (a t)) (ha : a t < 1) :
+    HasDerivAt (fun s => Xm (a s) (v s)) (Ym (a t) (v t)) t := by
+  have hD : 2 * (1 - a t) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (1 - a t)).ne'
+  have hr : (2 * (1 - a t))⁻¹ * (2 * (1 - a t)) = 1 := inv_mul_cancel₀ hD
+  have h0 := ((hda.const_sub 1).div_const 2).sub (hdv.mul (inv_hasDerivAt hda ha))
+  refine h0.congr_deriv ?_
+  unfold Ym Xm
+  unfold Fc
+  unfold Pc at hv
+  linear_combination (a t ^ 3 * (2 * (1 - a t))⁻¹ / 2 + a t ^ 2 * (2 * (1 - a t))⁻¹ / 2 +
+    3 * a t ^ 2 / 4 - a t * (2 * (1 - a t))⁻¹ / 2 + a t / 2 + (2 * (1 - a t))⁻¹ / 18 -
+    v t / 2 - 1 / 4) * hr + (-((2 * (1 - a t))⁻¹ ^ 2)) * hv
+
+set_option maxHeartbeats 1000000 in
+/-- The translated point moves with acceleration `F(X)`: second equation. -/
+theorem ym_hasDerivAt {a v : ℝ → ℝ} {t : ℝ} (hda : HasDerivAt a (v t) t)
+    (hdv : HasDerivAt v (Fc (a t)) t) (hv : v t ^ 2 = Pc (a t)) (ha : a t < 1) :
+    HasDerivAt (fun s => Ym (a s) (v s)) (Fc (Xm (a t) (v t))) t := by
+  have hD : 2 * (1 - a t) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (1 - a t)).ne'
+  have hr : (2 * (1 - a t))⁻¹ * (2 * (1 - a t)) = 1 := inv_mul_cancel₀ hD
+  have hX := xm_hasDerivAt hda hdv hv ha
+  have h0 := ((hda.mul hda).sub hdv).sub (hX.mul hX)
+  refine h0.congr_deriv ?_
+  unfold Fc Ym Xm
+  unfold Pc at hv
+  linear_combination (a t ^ 3 + a t ^ 2 - a t * v t - a t - v t + 1 / 9) * hr +
+    (-2 * (2 * (1 - a t))⁻¹) * hv
+
+/-- On the oval the translated abscissa stays in `(-x, 1)`. -/
+theorem xm_bound {x y : ℝ} (hx0 : 0 < x) (hx1 : x < 1) (hy : y ^ 2 = Pc x) :
+    -x < Xm x y ∧ Xm x y < 1 := by
+  have hD : 0 < 2 * (1 - x) := by linarith
+  have hr : (2 * (1 - x))⁻¹ * (2 * (1 - x)) = 1 := inv_mul_cancel₀ hD.ne'
+  have hrpos : 0 < (2 * (1 - x))⁻¹ := inv_pos.2 hD
+  have hb : 0 ≤ 1 - x ^ 2 := by nlinarith [mul_pos hx0 (sub_pos.2 hx1)]
+  have hlt : y ^ 2 < (1 - x ^ 2) ^ 2 := by
+    have e : (1 - x ^ 2) ^ 2 - Pc x = 10 / 9 * (1 - x) := by
+      unfold Pc
+      ring
+    linarith
+  obtain ⟨hl, hu⟩ := abs_lt_of_sq_lt_sq' hlt hb
+  have e2 : (1 - x ^ 2) * (2 * (1 - x))⁻¹ = (1 + x) / 2 := by
+    linear_combination ((1 + x) / 2) * hr
+  have h1 : y * (2 * (1 - x))⁻¹ < (1 + x) / 2 := by
+    rw [← e2]
+    exact mul_lt_mul_of_pos_right hu hrpos
+  have h2 : -((1 + x) / 2) < y * (2 * (1 - x))⁻¹ := by
+    have h := mul_lt_mul_of_pos_right hl hrpos
+    rw [neg_mul, e2] at h
+    exact h
+  unfold Xm
+  constructor
+  · linarith
+  · linarith
+
+/-- Algebraic core of the involution. -/
+theorem xm_inv_core {x y X : ℝ} (hk : X * (2 * (1 - x)) = (1 - x) ^ 2 - y) (hX : 1 - X ≠ 0) :
+    (1 - X) / 2 - -(x * x - y - X * X) * (2 * (1 - X))⁻¹ = x := by
+  have hs : (2 * (1 - X))⁻¹ * (2 * (1 - X)) = 1 := inv_mul_cancel₀ (mul_ne_zero two_ne_zero hX)
+  linear_combination (X / 2 + x - 1 / 2) * hs + (-(2 * (1 - X))⁻¹) * hk
+
+/-- The translation is inverted by `(x, y) ↦ X(X, -Y)`. -/
+theorem xm_involution {x y : ℝ} (hx1 : x < 1) (hX : Xm x y < 1) :
+    Xm (Xm x y) (-Ym x y) = x := by
+  have hD : 2 * (1 - x) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (1 - x)).ne'
+  have hr : (2 * (1 - x))⁻¹ * (2 * (1 - x)) = 1 := inv_mul_cancel₀ hD
+  have hk : Xm x y * (2 * (1 - x)) = (1 - x) ^ 2 - y := by
+    unfold Xm
+    linear_combination (-y) * hr
+  exact xm_inv_core hk (sub_pos.2 hX).ne'
+
+/-- Forward and backward translates sum to `1 - x`. -/
+theorem xm_sum (x y : ℝ) : Xm x y + Xm x (-y) = 1 - x := by
+  unfold Xm
+  ring
+
+/-- Phase shift by whole periods (natural multiples). -/
+theorem theta_shift_nat {θ : ℝ → ℝ} {L : ℝ} (h : ∀ t, θ (t + L) = θ t + 2 * Real.pi) (n : ℕ) :
+    ∀ t, θ (t + n * L) = θ t + 2 * Real.pi * n := by
+  induction n with
+  | zero =>
+    intro t
+    simp
+  | succ k ih =>
+    intro t
+    rw [Nat.cast_succ, show t + ((k : ℝ) + 1) * L = t + k * L + L by ring, h, ih]
+    ring
+
+/-- Phase shift by whole periods (integer multiples). -/
+theorem theta_shift {θ : ℝ → ℝ} {L : ℝ} (h : ∀ t, θ (t + L) = θ t + 2 * Real.pi) (n : ℤ)
+    (t : ℝ) : θ (t + n * L) = θ t + 2 * Real.pi * n := by
+  obtain ⟨k, hk | hk⟩ : ∃ k : ℕ, n = k ∨ n = -k := ⟨n.natAbs, Int.natAbs_eq n⟩
+  · subst hk
+    rw [Int.cast_natCast]
+    exact theta_shift_nat h k t
+  · subst hk
+    rw [Int.cast_neg, Int.cast_natCast]
+    have e := theta_shift_nat h k (t + -(k : ℝ) * L)
+    rw [show t + -(k : ℝ) * L + (k : ℝ) * L = t by ring] at e
+    linarith
+
+/-- At the lower turning point the phase has `sin = -1`, `cos = 0`. -/
+theorem phase_bottom {a₁ a₂ x : ℝ} (h12 : a₁ < a₂) (hx : phasePos a₁ a₂ x = a₁) :
+    Real.sin x = -1 ∧ Real.cos x = 0 := by
+  have hne : a₂ - a₁ ≠ 0 := (sub_pos.2 h12).ne'
+  unfold phasePos at hx
+  have h' : (a₂ - a₁) * (Real.sin x + 1) = 0 := by linear_combination 2 * hx
+  have h'' := (mul_eq_zero.1 h').resolve_left hne
+  have hs : Real.sin x = -1 := by linarith
+  refine ⟨hs, ?_⟩
+  have h2 : Real.cos x ^ 2 = 0 := by
+    linear_combination Real.sin_sq_add_cos_sq x - (Real.sin x - 1) * hs
+  exact (pow_eq_zero_iff two_ne_zero).1 h2
+
+/-- ODE uniqueness: the orbit and its translate by `∞₊ - ∞₋` differ by a time shift. -/
+theorem orbit_translate {a v : ℝ → ℝ} {a₁ a₂ t₁ T : ℝ} (h0 : 0 < a₁) (h21 : a₂ < 1)
+    (hda : ∀ t, HasDerivAt a (v t) t) (hdv : ∀ t, HasDerivAt v (Fc (a t)) t)
+    (hv : ∀ t, v t ^ 2 = Pc (a t)) (hran : ∀ t, a t ∈ Icc a₁ a₂)
+    (hT1 : a T = Xm (a t₁) (v t₁)) (hT2 : v T = Ym (a t₁) (v t₁)) :
+    ∀ t, a (t + (T - t₁)) = Xm (a t) (v t) ∧ v (t + (T - t₁)) = Ym (a t) (v t) := by
+  have hlt : ∀ t, 0 < a t ∧ a t < 1 := fun t =>
+    ⟨by linarith [(hran t).1], by linarith [(hran t).2]⟩
+  have huniq := ODE_solution_unique_univ (v := fun _ p => (p.2, Fc p.1))
+    (s := fun _ => {p : ℝ × ℝ | p.1 ∈ Icc (-2) 2}) (K := 26) (t₀ := t₁)
+    (f := fun t => (Xm (a t) (v t), Ym (a t) (v t)))
+    (g := fun t => (a (t + (T - t₁)), v (t + (T - t₁))))
+    (fun _ => field_lipschitz)
+    (fun t => ⟨(xm_hasDerivAt (hda t) (hdv t) (hv t) (hlt t).2).prodMk
+        (ym_hasDerivAt (hda t) (hdv t) (hv t) (hlt t).2), by
+      show (-2 : ℝ) ≤ Xm (a t) (v t) ∧ Xm (a t) (v t) ≤ 2
+      have hb := xm_bound (hlt t).1 (hlt t).2 (hv t)
+      exact ⟨by linarith [hb.1, (hlt t).2], by linarith [hb.2]⟩⟩)
+    (fun t => ⟨(HasDerivAt.comp_add_const t (T - t₁) (hda (t + (T - t₁)))).prodMk
+        (HasDerivAt.comp_add_const t (T - t₁) (hdv (t + (T - t₁)))), by
+      show (-2 : ℝ) ≤ a (t + (T - t₁)) ∧ a (t + (T - t₁)) ≤ 2
+      have hb := hlt (t + (T - t₁))
+      exact ⟨by linarith [hb.1], by linarith [hb.2]⟩⟩)
+    (by
+      show (Xm (a t₁) (v t₁), Ym (a t₁) (v t₁)) = (a (t₁ + (T - t₁)), v (t₁ + (T - t₁)))
+      rw [show t₁ + (T - t₁) = T by ring, hT1, hT2])
+  intro t
+  have h := congrFun huniq t
+  exact ⟨(congrArg Prod.fst h).symm, (congrArg Prod.snd h).symm⟩
+
+/-- The three-shift identity `a(s + S) + a(s) + a(s - S) = 1`. -/
+theorem three_sum {a v : ℝ → ℝ} {S : ℝ} (hpos : ∀ t, 0 < a t) (hlt1 : ∀ t, a t < 1)
+    (hv : ∀ t, v t ^ 2 = Pc (a t))
+    (htr : ∀ t, a (t + S) = Xm (a t) (v t) ∧ v (t + S) = Ym (a t) (v t)) (s : ℝ) :
+    a (s + S) + a s + a (s - S) = 1 := by
+  obtain ⟨h1, h2⟩ := htr (s - S)
+  rw [sub_add_cancel] at h1 h2
+  have hb := xm_bound (hpos (s - S)) (hlt1 (s - S)) (hv (s - S))
+  have hinv := xm_involution (hlt1 (s - S)) hb.2
+  rw [← h1, ← h2] at hinv
+  have hsum := xm_sum (a s) (v s)
+  rw [(htr s).1]
+  linarith
+
+/-- The three-shift identity forces the period `3S`. -/
+theorem three_period {a : ℝ → ℝ} {S c : ℝ} (hsum : ∀ s, a (s + S) + a s + a (s - S) = c)
+    (u : ℝ) : a (u + 3 * S) = a u := by
+  have h1 := hsum (u + 2 * S)
+  have h2 := hsum (u + S)
+  rw [show u + 2 * S + S = u + 3 * S by ring, show u + 2 * S - S = u + S by ring] at h1
+  rw [show u + S + S = u + 2 * S by ring, show u + S - S = u by ring] at h2
+  linarith
+
+/-- A period of the canonical orbit is an integer multiple of `L`. -/
+theorem period_multiple {a₁ a₂ L S t₁ : ℝ} {θ : ℝ → ℝ} (h12 : a₁ < a₂) (hmono : StrictMono θ)
+    (hθper : ∀ t, θ (t + L) = θ t + 2 * Real.pi) (ht₁ : phasePos a₁ a₂ (θ t₁) = a₁)
+    (h3 : phasePos a₁ a₂ (θ (t₁ + 3 * S)) = phasePos a₁ a₂ (θ t₁)) :
+    ∃ n : ℤ, 3 * S = n * L := by
+  obtain ⟨hx, hcx⟩ := phase_bottom h12 ht₁
+  obtain ⟨hy, hcy⟩ := phase_bottom h12 (h3.trans ht₁)
+  have hc1 : Real.cos (θ (t₁ + 3 * S) - θ t₁) = 1 := by
+    rw [Real.cos_sub, hcx, hcy, hx, hy]
+    ring
+  obtain ⟨n, hn⟩ := (Real.cos_eq_one_iff _).1 hc1
+  refine ⟨n, ?_⟩
+  have e : θ (t₁ + 3 * S) = θ (t₁ + n * L) := by
+    rw [theta_shift hθper n t₁]
+    linear_combination -hn
+  have h := hmono.injective e
+  linarith
+
+/-- The base point `(X₀, Y₀) = ((1 - a₁)/2, a₁² - X₀²)` lies on the orbit, on the descending
+    branch. -/
+theorem base_point {a₁ a₂ X₀ L t₁ : ℝ} {θ : ℝ → ℝ} (h12 : a₁ < a₂) (hX1 : a₁ ≤ X₀)
+    (hX2 : X₀ ≤ a₂) (hθc : Continuous θ) (hθper : ∀ t, θ (t + L) = θ t + 2 * Real.pi)
+    (hL : 0 < L) (ht₁ : phasePos a₁ a₂ (θ t₁) = a₁) :
+    ∃ T, phasePos a₁ a₂ (θ T) = X₀ ∧ Real.cos (θ T) ≤ 0 := by
+  have hne : a₂ - a₁ ≠ 0 := (sub_pos.2 h12).ne'
+  have hd : 0 < a₂ - a₁ := sub_pos.2 h12
+  obtain ⟨hsin, hcos⟩ := phase_bottom h12 ht₁
+  obtain ⟨s₀, hs₀⟩ : ∃ s₀ : ℝ, s₀ = (2 * X₀ - a₁ - a₂) / (a₂ - a₁) := ⟨_, rfl⟩
+  have hs1 : -1 ≤ s₀ := by
+    rw [hs₀, le_div_iff₀ hd]
+    linarith
+  have hs2 : s₀ ≤ 1 := by
+    rw [hs₀, div_le_iff₀ hd]
+    linarith
+  obtain ⟨τ, hτ⟩ : ∃ τ : ℝ, τ = θ t₁ + ((Real.pi / 2 - Real.arcsin s₀) + Real.pi) := ⟨_, rfl⟩
+  have hτ1 : θ t₁ ≤ τ := by
+    rw [hτ]
+    linarith [Real.arcsin_le_pi_div_two s₀, Real.pi_pos]
+  have hτ2 : τ ≤ θ (t₁ + L) := by
+    rw [hθper, hτ]
+    linarith [Real.neg_pi_div_two_le_arcsin s₀]
+  obtain ⟨T, -, hT⟩ := intermediate_value_Icc (by linarith : t₁ ≤ t₁ + L) hθc.continuousOn
+    ⟨hτ1, hτ2⟩
+  have hsinb : Real.sin ((Real.pi / 2 - Real.arcsin s₀) + Real.pi) =
+      -Real.cos (Real.arcsin s₀) := by
+    rw [Real.sin_add_pi, Real.sin_pi_div_two_sub]
+  have hcosb : Real.cos ((Real.pi / 2 - Real.arcsin s₀) + Real.pi) = -s₀ := by
+    rw [Real.cos_add_pi, Real.cos_pi_div_two_sub, Real.sin_arcsin hs1 hs2]
+  have hsT : Real.sin (θ T) = s₀ := by
+    rw [hT, hτ, Real.sin_add, hsin, hcos, hcosb]
+    ring
+  have hcT : Real.cos (θ T) = -Real.cos (Real.arcsin s₀) := by
+    rw [hT, hτ, Real.cos_add, hsin, hcos, hsinb]
+    ring
+  have e : s₀ * (a₂ - a₁) = 2 * X₀ - a₁ - a₂ := by
+    rw [hs₀]
+    exact div_mul_cancel₀ _ hne
+  refine ⟨T, ?_, ?_⟩
+  · unfold phasePos
+    rw [hsT]
+    linear_combination e / 2
+  · rw [hcT]
+    linarith [Real.cos_arcsin_nonneg s₀]
+
+/-- **Shift of the exceptional orbit.** Along the canonical orbit of the triple `(a₁, a₂, 1)`
+    there is a shift `S` with `3S ∈ Lℤ` and `a(t + S) + a(t) + a(t - S) = 1`. -/
+theorem exceptional_shift {a₁ a₂ L t₁ : ℝ} {a v θ : ℝ → ℝ} (h0 : 0 < a₁) (h12 : a₁ < a₂)
+    (h23 : a₂ < 1) (hX1 : a₁ < (1 - a₁) / 2) (hX2 : (1 - a₁) / 2 ≤ a₂) (hc1 : cub a₁ = 0)
+    (hL : 0 < L) (hθd : ∀ t, HasDerivAt θ (Real.sqrt (cofW a₁ a₂ 1 1 (a t))) t)
+    (hθper : ∀ t, θ (t + L) = θ t + 2 * Real.pi)
+    (haθ : ∀ t, a t = phasePos a₁ a₂ (θ t))
+    (hvθ : ∀ t, v t = (a₂ - a₁) / 2 * Real.cos (θ t) * Real.sqrt (cofW a₁ a₂ 1 1 (a t)))
+    (hda : ∀ t, HasDerivAt a (v t) t) (hdv : ∀ t, HasDerivAt v (Fc (a t)) t)
+    (hv : ∀ t, v t ^ 2 = Pc (a t)) (hran : ∀ t, a t ∈ Icc a₁ a₂) (ht₁ : a t₁ = a₁) :
+    ∃ S : ℝ, (∃ n : ℤ, 3 * S = n * L) ∧ ∀ t, a (t + S) + a t + a (t - S) = 1 := by
+  have hpos : ∀ t, 0 < a t := fun t => by linarith [(hran t).1]
+  have hlt1 : ∀ t, a t < 1 := fun t => by linarith [(hran t).2]
+  have hWpos : ∀ t, 0 < cofW a₁ a₂ 1 1 (a t) := by
+    intro t
+    have hr := hran t
+    unfold cofW
+    exact mul_pos one_pos (mul_pos (by linarith [hr.2]) (by linarith [hr.1]))
+  have hmono : StrictMono θ := strictMono_of_deriv_pos fun t => by
+    rw [(hθd t).deriv]
+    exact Real.sqrt_pos.2 (hWpos t)
+  have hθc : Continuous θ := continuous_iff_continuousAt.2 fun t => (hθd t).continuousAt
+  have hv1 : v t₁ = 0 := by
+    have h := hv t₁
+    rw [ht₁, pc_factor, hc1, mul_zero] at h
+    exact (pow_eq_zero_iff two_ne_zero).1 h
+  have hbot : phasePos a₁ a₂ (θ t₁) = a₁ := by
+    rw [← haθ, ht₁]
+  obtain ⟨T, hTa, hTc⟩ := base_point h12 hX1.le hX2 hθc hθper hL hbot
+  have haT : a T = (1 - a₁) / 2 := by
+    rw [haθ]
+    exact hTa
+  have hvT0 : v T ≤ 0 := by
+    rw [hvθ]
+    have h := mul_nonneg (mul_nonneg (by linarith : (0 : ℝ) ≤ (a₂ - a₁) / 2)
+      (neg_nonneg.2 hTc)) (Real.sqrt_nonneg (cofW a₁ a₂ 1 1 (a T)))
+    have e : (a₂ - a₁) / 2 * Real.cos (θ T) * Real.sqrt (cofW a₁ a₂ 1 1 (a T)) =
+        -((a₂ - a₁) / 2 * -Real.cos (θ T) * Real.sqrt (cofW a₁ a₂ 1 1 (a T))) := by ring
+    rw [e]
+    exact neg_nonpos.2 h
+  have hY : (a₁ ^ 2 - ((1 - a₁) / 2) ^ 2) ^ 2 = Pc ((1 - a₁) / 2) := by
+    unfold cub at hc1
+    unfold Pc
+    linear_combination ((a₁ + 1) / 2) * hc1
+  have hYneg : a₁ ^ 2 - ((1 - a₁) / 2) ^ 2 < 0 := by
+    nlinarith [mul_pos (sub_pos.2 hX1) (by linarith : (0 : ℝ) < a₁ + (1 - a₁) / 2)]
+  have hvT : v T = a₁ ^ 2 - ((1 - a₁) / 2) ^ 2 := by
+    have h2 : v T ^ 2 = (a₁ ^ 2 - ((1 - a₁) / 2) ^ 2) ^ 2 := by rw [hv T, haT, hY]
+    have h3 : (v T - (a₁ ^ 2 - ((1 - a₁) / 2) ^ 2)) *
+        (v T + (a₁ ^ 2 - ((1 - a₁) / 2) ^ 2)) = 0 := by
+      linear_combination h2
+    rcases mul_eq_zero.1 h3 with h | h
+    · linarith
+    · linarith
+  have htr := orbit_translate (a := a) (v := v) (t₁ := t₁) (T := T) h0 h23 hda hdv hv hran
+    (by
+      rw [haT, ht₁, hv1]
+      unfold Xm
+      ring)
+    (by
+      rw [hvT, ht₁, hv1]
+      unfold Ym Xm
+      ring)
+  have hsum := three_sum hpos hlt1 hv htr
+  refine ⟨T - t₁, ?_, hsum⟩
+  have h3 := three_period hsum t₁
+  refine period_multiple h12 hmono hθper hbot ?_
+  rw [← haθ, ← haθ]
+  exact h3
+
+/-- **The exceptional cycle:** a Λ > 0 cycle (`B = 1`, roots `a₁ < a₂ < 1`) with a shift `S`,
+    `3S ∈ Lℤ`, obeying the three-shift identity. -/
+theorem exceptional_orbit : ∃ a₁ a₂ : ℝ, 0 < a₁ ∧ a₁ < a₂ ∧ a₂ < 1 ∧
+    ∃ a v : ℝ → ℝ, ∃ L S : ℝ, LambdaOrbit a₁ a₂ 1 1 a v L ∧ (∃ n : ℤ, 3 * S = n * L) ∧
+      ∀ t, a (t + S) + a t + a (t - S) = 1 := by
+  obtain ⟨a₁, a₂, h1l, h1u, h2l, h2u, hc1, hc2⟩ := cub_roots
+  have h0 : 0 < a₁ := by linarith
+  have h12 : a₁ < a₂ := by linarith
+  have h23 : a₂ < 1 := by linarith
+  obtain ⟨hK, hA, hR⟩ := vieta_exceptional hc1 hc2 h12.ne
+  obtain ⟨θ, L, hLpos, hθd, hθper, hLper, hda, hdv, hfr, hper, hran, t₁, t₂, ht₁, ht₂⟩ :=
+    lambda_clock (K := rootK a₁ a₂ 1 1) (A := rootA a₁ a₂ 1 1) (R := rootR a₁ a₂ 1 1)
+      h0 h12 h23 one_pos rfl rfl rfl
+  obtain ⟨S, hn, hsum⟩ := exceptional_shift (a := fun t => phasePos a₁ a₂ (θ t))
+    (v := fun t => (a₂ - a₁) / 2 * Real.cos (θ t) *
+      Real.sqrt (cofW a₁ a₂ 1 1 (phasePos a₁ a₂ (θ t))))
+    (θ := θ) (t₁ := t₁) h0 h12 h23 (by linarith) (by linarith) hc1 hLpos hθd hθper
+    (fun _ => rfl) (fun _ => rfl) hda
+    (fun t => (hdv t).congr_deriv (by
+      rw [hA, hK]
+      unfold Fc
+      ring))
+    (fun t => (hfr t).trans (by
+      rw [hR, hA, hK]
+      unfold Pc
+      ring)) hran ht₁
+  exact ⟨a₁, a₂, h0, h12, h23, fun t => phasePos a₁ a₂ (θ t),
+    fun t => (a₂ - a₁) / 2 * Real.cos (θ t) * Real.sqrt (cofW a₁ a₂ 1 1 (phasePos a₁ a₂ (θ t))),
+    L, S, ⟨hLpos, hda, hdv, hfr, hper, hran, ⟨t₁, t₂, ht₁, ht₂⟩, hLper⟩, hn, hsum⟩
+
+/-- Scaling of the clock period: `L(μa) = L(a)/μ`. -/
+theorem cyclePeriod_scale {a₁ a₂ a₃ B μ : ℝ} (hμ : 0 < μ) :
+    cyclePeriod (μ * a₁) (μ * a₂) (μ * a₃) B = cyclePeriod a₁ a₂ a₃ B / μ := by
+  have e : ∀ φ, cofW (μ * a₁) (μ * a₂) (μ * a₃) B (phasePos (μ * a₁) (μ * a₂) φ) =
+      μ ^ 2 * cofW a₁ a₂ a₃ B (phasePos a₁ a₂ φ) := by
+    intro φ
+    unfold cofW phasePos
+    ring
+  unfold cyclePeriod
+  simp only [e, Real.sqrt_mul (sq_nonneg μ), Real.sqrt_sq hμ.le, mul_inv]
+  rw [intervalIntegral.integral_const_mul, inv_mul_eq_div]
+
+/-- **Scaling of Λ > 0 orbits:** `t ↦ μ a(μt)` is the orbit of the roots `μ aᵢ` with period
+    `L/μ`. -/
+theorem orbit_scale {a₁ a₂ a₃ B L μ : ℝ} {a v : ℝ → ℝ} (hμ : 0 < μ)
+    (ho : LambdaOrbit a₁ a₂ a₃ B a v L) :
+    LambdaOrbit (μ * a₁) (μ * a₂) (μ * a₃) B (fun t => μ * a (μ * t))
+      (fun t => μ ^ 2 * v (μ * t)) (L / μ) := by
+  obtain ⟨hL, hda, hdv, hfr, hper, hran, ⟨t₁, t₂, h1, h2⟩, hLc⟩ := ho
+  have hlin : ∀ t, HasDerivAt (fun s => μ * s) μ t := fun t =>
+    ((hasDerivAt_id t).const_mul μ).congr_deriv (mul_one μ)
+  have hμL : ∀ t, μ * (t + L / μ) = μ * t + L := fun t => by
+    rw [mul_add, mul_comm μ (L / μ), div_mul_cancel₀ L hμ.ne']
+  refine ⟨div_pos hL hμ, fun t => ?_, fun t => ?_, fun t => ?_, fun t => ?_, fun t => ?_,
+    ⟨t₁ / μ, t₂ / μ, ?_, ?_⟩, ?_⟩
+  · show HasDerivAt (fun t => μ * a (μ * t)) (μ ^ 2 * v (μ * t)) t
+    have h := (HasDerivAt.comp (h₂ := a) (h := fun s => μ * s) t (hda (μ * t))
+      (hlin t)).const_mul μ
+    exact h.congr_deriv (by ring)
+  · show HasDerivAt (fun t => μ ^ 2 * v (μ * t))
+      (rootA (μ * a₁) (μ * a₂) (μ * a₃) B / 2 - rootK (μ * a₁) (μ * a₂) (μ * a₃) B *
+        (μ * a (μ * t)) + 2 * B * (μ * a (μ * t)) ^ 3) t
+    have h := (HasDerivAt.comp (h₂ := v) (h := fun s => μ * s) t (hdv (μ * t))
+      (hlin t)).const_mul (μ ^ 2)
+    refine h.congr_deriv ?_
+    unfold rootA rootK
+    ring
+  · show (μ ^ 2 * v (μ * t)) ^ 2 = rootR (μ * a₁) (μ * a₂) (μ * a₃) B +
+      rootA (μ * a₁) (μ * a₂) (μ * a₃) B * (μ * a (μ * t)) -
+        rootK (μ * a₁) (μ * a₂) (μ * a₃) B * (μ * a (μ * t)) ^ 2 + B * (μ * a (μ * t)) ^ 4
+    have h := hfr (μ * t)
+    unfold rootR rootA rootK at h ⊢
+    linear_combination μ ^ 4 * h
+  · show μ * a (μ * (t + L / μ)) = μ * a (μ * t)
+    rw [hμL, hper]
+  · show μ * a (μ * t) ∈ Icc (μ * a₁) (μ * a₂)
+    have h := hran (μ * t)
+    exact ⟨mul_le_mul_of_nonneg_left h.1 hμ.le, mul_le_mul_of_nonneg_left h.2 hμ.le⟩
+  · show μ * a (μ * (t₁ / μ)) = μ * a₁
+    rw [mul_comm μ (t₁ / μ), div_mul_cancel₀ t₁ hμ.ne', h1]
+  · show μ * a (μ * (t₂ / μ)) = μ * a₂
+    rw [mul_comm μ (t₂ / μ), div_mul_cancel₀ t₂ hμ.ne', h2]
+  · rw [cyclePeriod_scale hμ, ← hLc]
+
+/-- A nonzero frequency has zero mean over a resonant window. -/
+theorem ph_integral_zero {κ L : ℝ} (hκ : κ ≠ 0) (hL : ph κ L = 1) :
+    ∫ t in (0 : ℝ)..L, ph κ t = 0 := by
+  have hint : IntervalIntegrable (fun t => (κ : ℂ) * Complex.I * ph κ t) volume 0 L :=
+    (continuous_const.mul (ph_continuous κ)).intervalIntegrable _ _
+  have h := intervalIntegral.integral_eq_sub_of_hasDerivAt (fun t _ => ph_deriv κ t) hint
+  rw [intervalIntegral.integral_const_mul, hL, ph_zero, sub_self] at h
+  have hne : (κ : ℂ) * Complex.I ≠ 0 :=
+    mul_ne_zero (Complex.ofReal_ne_zero.2 hκ) Complex.I_ne_zero
+  exact (mul_eq_zero.1 h).resolve_left hne
+
+/-- **Three-shift annihilation:** if `b` is `L`-periodic, `b(t + S) + b(t) + b(t - S)` is
+    constant and both `L` and `S` are resonant for the frequency `κ ≠ 0`, then the Fourier
+    coefficient of `b` at `κ` vanishes. -/
+theorem three_shift_coeff {b : ℝ → ℝ} {L S κ c : ℝ} (hb : Continuous b)
+    (hper : ∀ t, b (t + L) = b t) (hsum : ∀ t, b (t + S) + b t + b (t - S) = c)
+    (hκ : κ ≠ 0) (hL : ph κ L = 1) (hS : ph κ S = 1) :
+    ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t = 0 := by
+  have hSn : ph κ (-S) = 1 := by
+    have h := ph_add κ (-S) S
+    rw [neg_add_cancel, ph_zero, hS, mul_one] at h
+    exact h.symm
+  have hF : Function.Periodic (fun t => (b t : ℂ) * ph κ t) L := fun t => by
+    show (b (t + L) : ℂ) * ph κ (t + L) = (b t : ℂ) * ph κ t
+    rw [hper, ph_add, hL, mul_one]
+  have hshift : ∀ d : ℝ, ph κ d = 1 →
+      ∫ t in (0 : ℝ)..L, (b (t + d) : ℂ) * ph κ t = ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t := by
+    intro d hd
+    have e1 : ∫ t in (0 : ℝ)..L, (b (t + d) : ℂ) * ph κ t =
+        ∫ t in (0 : ℝ)..L, (fun t => (b t : ℂ) * ph κ t) (t + d) :=
+      intervalIntegral.integral_congr fun t _ => by
+        show (b (t + d) : ℂ) * ph κ t = (b (t + d) : ℂ) * ph κ (t + d)
+        rw [ph_add, hd, mul_one]
+    rw [e1, intervalIntegral.integral_comp_add_right, zero_add, add_comm L d,
+      hF.intervalIntegral_add_eq d 0, zero_add]
+  have hcont : ∀ d : ℝ, Continuous fun t => (b (t + d) : ℂ) * ph κ t := fun d =>
+    (Complex.continuous_ofReal.comp (hb.comp (continuous_id.add continuous_const))).mul
+      (ph_continuous κ)
+  have i1 : ∫ t in (0 : ℝ)..L, ((b (t + S) : ℂ) * ph κ t + (b t : ℂ) * ph κ t) =
+      (∫ t in (0 : ℝ)..L, (b (t + S) : ℂ) * ph κ t) +
+        ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t :=
+    intervalIntegral.integral_add ((hcont S).intervalIntegrable 0 L)
+      ((cont_mul_ph hb κ).intervalIntegrable 0 L)
+  have i2 : ∫ t in (0 : ℝ)..L, ((b (t + S) : ℂ) * ph κ t + (b t : ℂ) * ph κ t +
+        (b (t + -S) : ℂ) * ph κ t) =
+      (∫ t in (0 : ℝ)..L, ((b (t + S) : ℂ) * ph κ t + (b t : ℂ) * ph κ t)) +
+        ∫ t in (0 : ℝ)..L, (b (t + -S) : ℂ) * ph κ t :=
+    intervalIntegral.integral_add (((hcont S).add (cont_mul_ph hb κ)).intervalIntegrable 0 L)
+      ((hcont (-S)).intervalIntegrable 0 L)
+  have i3 : ∫ t in (0 : ℝ)..L, ((b (t + S) + b t + b (t - S) : ℝ) : ℂ) * ph κ t =
+      ∫ t in (0 : ℝ)..L, ((b (t + S) : ℂ) * ph κ t + (b t : ℂ) * ph κ t +
+        (b (t + -S) : ℂ) * ph κ t) :=
+    intervalIntegral.integral_congr fun t _ => by
+      simp only [sub_eq_add_neg, Complex.ofReal_add]
+      ring
+  have i4 : ∫ t in (0 : ℝ)..L, ((b (t + S) + b t + b (t - S) : ℝ) : ℂ) * ph κ t =
+      ∫ t in (0 : ℝ)..L, (c : ℂ) * ph κ t :=
+    intervalIntegral.integral_congr fun t _ => by simp only [hsum]
+  have i5 : ∫ t in (0 : ℝ)..L, (c : ℂ) * ph κ t = (c : ℂ) * ∫ t in (0 : ℝ)..L, ph κ t :=
+    intervalIntegral.integral_const_mul _ _
+  have h3 : (∫ t in (0 : ℝ)..L, (b (t + S) : ℂ) * ph κ t) +
+      (∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t) +
+        (∫ t in (0 : ℝ)..L, (b (t + -S) : ℂ) * ph κ t) = 0 := by
+    rw [← i1, ← i2, ← i3, i4, i5, ph_integral_zero hκ hL, mul_zero]
+  rw [hshift S hS, hshift (-S) hSn] at h3
+  linear_combination h3 / 3
+
+/-- **Exceptional cycles at every period `6πm`.** For every `m ≥ 1` there is a Λ > 0 cycle
+    (`B = 1`) of conformal period `6πm` whose S³ resonance coefficients
+    `∫₀ᴸ a e^{i(2n+3)η} dη` all vanish. -/
+theorem lambda_six_pi_exceptional (m : ℕ) (hm : 0 < m) :
+    ∃ a₁ a₂ a₃ : ℝ, 0 < a₁ ∧ a₁ < a₂ ∧ a₂ < a₃ ∧ ∃ a v : ℝ → ℝ,
+      LambdaOrbit a₁ a₂ a₃ 1 a v (6 * Real.pi * m) ∧
+      ∀ n : ℕ, ∫ t in (0 : ℝ)..6 * Real.pi * m, (a t : ℂ) * ph (2 * ((n : ℝ) + 3 / 2)) t = 0 := by
+  obtain ⟨a₁, a₂, h0, h12, h23, a, v, L, S, ho, ⟨N, hN⟩, hsum⟩ := exceptional_orbit
+  have hL : 0 < L := ho.1
+  have hm' : (0 : ℝ) < m := Nat.cast_pos.2 hm
+  have hden0 : 0 < 6 * Real.pi * m := mul_pos (mul_pos (by norm_num) Real.pi_pos) hm'
+  have hden : 6 * Real.pi * m ≠ 0 := hden0.ne'
+  obtain ⟨μ, hμdef⟩ : ∃ μ : ℝ, μ = L / (6 * Real.pi * m) := ⟨_, rfl⟩
+  have hμ : 0 < μ := by
+    rw [hμdef]
+    exact div_pos hL hden0
+  have hLμ : L / μ = 6 * Real.pi * m := by
+    rw [div_eq_iff hμ.ne', hμdef, ← mul_div_assoc, eq_div_iff hden]
+    ring
+  have hSμ : S / μ = 2 * Real.pi * ((N * m : ℤ) : ℝ) := by
+    rw [div_eq_iff hμ.ne', hμdef, ← mul_div_assoc, eq_div_iff hden]
+    push_cast
+    linear_combination (2 * Real.pi * m) * hN
+  have hos := orbit_scale hμ ho
+  rw [hLμ] at hos
+  refine ⟨μ * a₁, μ * a₂, μ * 1, mul_pos hμ h0, mul_lt_mul_of_pos_left h12 hμ,
+    mul_lt_mul_of_pos_left h23 hμ, fun t => μ * a (μ * t), fun t => μ ^ 2 * v (μ * t), hos,
+    fun n => ?_⟩
+  have hb : Continuous fun t => μ * a (μ * t) :=
+    continuous_iff_continuousAt.2 fun t => (hos.2.1 t).continuousAt
+  have hsum' : ∀ t, μ * a (μ * (t + S / μ)) + μ * a (μ * t) + μ * a (μ * (t - S / μ)) = μ := by
+    intro t
+    have e1 : μ * (t + S / μ) = μ * t + S := by
+      rw [mul_add, mul_comm μ (S / μ), div_mul_cancel₀ S hμ.ne']
+    have e2 : μ * (t - S / μ) = μ * t - S := by
+      rw [mul_sub, mul_comm μ (S / μ), div_mul_cancel₀ S hμ.ne']
+    rw [e1, e2]
+    have h := hsum (μ * t)
+    linear_combination μ * h
+  have hκ : 2 * ((n : ℝ) + 3 / 2) ≠ 0 := by positivity
+  have hLr : ph (2 * ((n : ℝ) + 3 / 2)) (6 * Real.pi * m) = 1 := by
+    rw [ph_pow, exp_eq_one_of (k := 3 * m) (by push_cast; ring), one_pow]
+  have hSr : ph (2 * ((n : ℝ) + 3 / 2)) (S / μ) = 1 := by
+    rw [ph_pow, exp_eq_one_of hSμ, one_pow]
+  exact three_shift_coeff (b := fun t => μ * a (μ * t)) hb hos.2.2.2.2.1 hsum' hκ hLr hSr
+
+/-- **Negative theorem for the exceptional periods `L = 6πm`.** For every `m ≥ 1` there is a
+    Λ > 0 cycle of conformal period `6πm` on which, in every S³ mode `k = n + 3/2` and for every
+    mass `M > 0`, the pair amplitude is only of second order: `‖u₁(L)‖ ≤ (M a₂)² L²`. The
+    first-order (Born) pair creation of N90/N94 fails at these periods. -/
+theorem lambda_six_pi_suppressed (m : ℕ) (hm : 0 < m) :
+    ∃ a₁ a₂ a₃ : ℝ, 0 < a₁ ∧ a₁ < a₂ ∧ a₂ < a₃ ∧ ∃ a v : ℝ → ℝ,
+      LambdaOrbit a₁ a₂ a₃ 1 a v (6 * Real.pi * m) ∧
+      ∀ (n : ℕ) (M : ℝ), 0 < M → ∀ u₁ u₂ : ℝ → ℂ,
+        (∀ t, HasDerivAt u₁ (-Complex.I * ((((n : ℝ) + 3 / 2 : ℝ) : ℂ) * u₁ t +
+          ((M * a t : ℝ) : ℂ) * u₂ t)) t) →
+        (∀ t, HasDerivAt u₂ (-Complex.I * (-(((n : ℝ) + 3 / 2 : ℝ) : ℂ) * u₂ t +
+          ((M * a t : ℝ) : ℂ) * u₁ t)) t) →
+        u₁ 0 = 0 → u₂ 0 = 1 → ‖u₁ (6 * Real.pi * m)‖ ≤ (M * a₂) ^ 2 * (6 * Real.pi * m) ^ 2 := by
+  obtain ⟨a₁, a₂, a₃, h0, h12, h23, a, v, ho, hc⟩ := lambda_six_pi_exceptional m hm
+  refine ⟨a₁, a₂, a₃, h0, h12, h23, a, v, ho, fun n M hM u₁ u₂ hu1 hu2 h10 h20 => ?_⟩
+  obtain ⟨hL, hda, -, -, -, hran, -, -⟩ := ho
+  exact mode_suppressed hM hL.le (continuous_iff_continuousAt.2 fun t => (hda t).continuousAt)
+    (fun t => lt_of_lt_of_le h0 (hran t).1) (fun t => (hran t).2) hu1 hu2 h10 h20 (hc n)
+
+end FHTN97ExceptionalThree
+
+#print axioms FHTN97ExceptionalThree.pc_factor
+#print axioms FHTN97ExceptionalThree.cub_roots
+#print axioms FHTN97ExceptionalThree.root_sum
+#print axioms FHTN97ExceptionalThree.vieta_exceptional
+#print axioms FHTN97ExceptionalThree.field_lipschitz
+#print axioms FHTN97ExceptionalThree.inv_hasDerivAt
+#print axioms FHTN97ExceptionalThree.xm_hasDerivAt
+#print axioms FHTN97ExceptionalThree.ym_hasDerivAt
+#print axioms FHTN97ExceptionalThree.xm_bound
+#print axioms FHTN97ExceptionalThree.xm_inv_core
+#print axioms FHTN97ExceptionalThree.xm_involution
+#print axioms FHTN97ExceptionalThree.xm_sum
+#print axioms FHTN97ExceptionalThree.theta_shift_nat
+#print axioms FHTN97ExceptionalThree.theta_shift
+#print axioms FHTN97ExceptionalThree.phase_bottom
+#print axioms FHTN97ExceptionalThree.orbit_translate
+#print axioms FHTN97ExceptionalThree.three_sum
+#print axioms FHTN97ExceptionalThree.three_period
+#print axioms FHTN97ExceptionalThree.period_multiple
+#print axioms FHTN97ExceptionalThree.base_point
+#print axioms FHTN97ExceptionalThree.exceptional_shift
+#print axioms FHTN97ExceptionalThree.exceptional_orbit
+#print axioms FHTN97ExceptionalThree.cyclePeriod_scale
+#print axioms FHTN97ExceptionalThree.orbit_scale
+#print axioms FHTN97ExceptionalThree.ph_integral_zero
+#print axioms FHTN97ExceptionalThree.three_shift_coeff
+#print axioms FHTN97ExceptionalThree.lambda_six_pi_exceptional
+#print axioms FHTN97ExceptionalThree.lambda_six_pi_suppressed
+
+/- N98. Analytic Hochstadt step, part 3: exact exponential type and Liouville on circles.
+   (1) Energy estimate for complex momentum: for every column of the N95 monodromy,
+   E = |U₀ⱼ|² + |U₁ⱼ|² satisfies E' = 2 Im k (|U₀ⱼ|² - |U₁ⱼ|²) exactly (the mass term drops
+   out because D is skew-Hermitian), hence E(t) ≤ e^{2|Im k| t} and every entry obeys
+   |Uᵢⱼ(k,t)| ≤ e^{|Im k| t}. Consequently ‖U(k,t)‖ ≤ c e^{|Im k| t}, and the entire
+   discriminant and the monodromy axis are of exponential type |Im k| T (Cartwright type), with
+   no dependence on |Re k|.
+   (2) With this bound the N96 comparison becomes uniform in strips: for every h ≥ 0 there is
+   C with ‖E(k,-T) U(k,T) - 1‖ ≤ C/|k| and |Δ(k) - cos(kT)| ≤ C/|k| for all k ≠ 0 with
+   |Im k| ≤ h (C¹ mass).
+   (3) Liouville on circles: an entire function bounded by C Rᵈ on circles |z| = R that occur
+   in every range (r, 3r] is a polynomial of degree ≤ d (maximum modulus principle plus the
+   polynomial growth Liouville theorem of Mathlib). -/
+namespace FHTN98ExponentialType
+open Set Filter FHTN95EntireMonodromy FHTN96FreeComparison
+open scoped Matrix.Norms.L2Operator Topology
+
+section Entries
+
+theorem B00 : Bm 0 0 = -Complex.I := rfl
+theorem B01 : Bm 0 1 = 0 := rfl
+theorem B10 : Bm 1 0 = 0 := rfl
+theorem B11 : Bm 1 1 = Complex.I := rfl
+theorem D00 : Dm 0 0 = 0 := rfl
+theorem D01 : Dm 0 1 = -Complex.I := rfl
+theorem D10 : Dm 1 0 = -Complex.I := rfl
+theorem D11 : Dm 1 1 = 0 := rfl
+
+theorem gen_mul0 (k : ℂ) (m : ℝ) (A : Mat) (j : Fin 2) :
+    (genC k m * A) 0 j = -Complex.I * k * A 0 j - Complex.I * m * A 1 j := by
+  simp only [genC, Matrix.mul_apply, Fin.sum_univ_two, Matrix.add_apply, Matrix.smul_apply,
+    smul_eq_mul, B00, B01, D00, D01]
+  ring
+
+theorem gen_mul1 (k : ℂ) (m : ℝ) (A : Mat) (j : Fin 2) :
+    (genC k m * A) 1 j = -Complex.I * m * A 0 j + Complex.I * k * A 1 j := by
+  simp only [genC, Matrix.mul_apply, Fin.sum_univ_two, Matrix.add_apply, Matrix.smul_apply,
+    smul_eq_mul, B10, B11, D10, D11]
+  ring
+
+/-- The energy identity: the mass term drops out. -/
+theorem energy_identity (k u1 u2 : ℂ) (m : ℝ) :
+    u1.re * (-Complex.I * k * u1 - Complex.I * m * u2).re +
+      u1.im * (-Complex.I * k * u1 - Complex.I * m * u2).im +
+      u2.re * (-Complex.I * m * u1 + Complex.I * k * u2).re +
+      u2.im * (-Complex.I * m * u1 + Complex.I * k * u2).im =
+      k.im * (u1.re ^ 2 + u1.im ^ 2 - u2.re ^ 2 - u2.im ^ 2) := by
+  simp only [Complex.sub_re, Complex.sub_im, Complex.add_re, Complex.add_im, Complex.mul_re,
+    Complex.mul_im, Complex.neg_re, Complex.neg_im, Complex.I_re, Complex.I_im,
+    Complex.ofReal_re, Complex.ofReal_im]
+  ring
+
+theorem key_ineq (q A B : ℝ) (hA : 0 ≤ A) (hB : 0 ≤ B) :
+    2 * q * (A - B) ≤ 2 * |q| * (A + B) := by
+  have h1 := mul_nonneg (sub_nonneg.2 (le_abs_self q)) hA
+  have h2 := mul_nonneg (show 0 ≤ |q| + q by linarith [neg_abs_le q]) hB
+  nlinarith [h1, h2]
+
+end Entries
+
+section Energy
+
+variable {M : ℝ → ℝ}
+
+noncomputable def ure (M : ℝ → ℝ) (k : ℂ) (i j : Fin 2) (t : ℝ) : ℝ := (U M k t i j).re
+
+noncomputable def uim (M : ℝ → ℝ) (k : ℂ) (i j : Fin 2) (t : ℝ) : ℝ := (U M k t i j).im
+
+/-- Energy of the j-th column. -/
+noncomputable def energy (M : ℝ → ℝ) (k : ℂ) (j : Fin 2) (t : ℝ) : ℝ :=
+  ure M k 0 j t * ure M k 0 j t + uim M k 0 j t * uim M k 0 j t +
+    ure M k 1 j t * ure M k 1 j t + uim M k 1 j t * uim M k 1 j t
+
+theorem ure_hasDerivAt (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ)
+    (i j : Fin 2) (t : ℝ) :
+    HasDerivAt (ure M k i j) ((genC k (M t) * U M k t) i j).re t :=
+  FHTN61RenormWard.re_hasDerivAt
+    (FHTN61RenormWard.entry_hasDerivAt (U_hasDerivAt hMc hMb k t) i j)
+
+theorem uim_hasDerivAt (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ)
+    (i j : Fin 2) (t : ℝ) :
+    HasDerivAt (uim M k i j) ((genC k (M t) * U M k t) i j).im t :=
+  FHTN93HochstadtAxis.im_hasDerivAt
+    (FHTN61RenormWard.entry_hasDerivAt (U_hasDerivAt hMc hMb k t) i j)
+
+/-- Exact energy derivative. -/
+theorem energy_hasDerivAt (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ)
+    (j : Fin 2) (t : ℝ) :
+    HasDerivAt (energy M k j)
+      (2 * k.im * (ure M k 0 j t * ure M k 0 j t + uim M k 0 j t * uim M k 0 j t -
+        (ure M k 1 j t * ure M k 1 j t + uim M k 1 j t * uim M k 1 j t))) t := by
+  have ha := ure_hasDerivAt hMc hMb k 0 j t
+  have hb := uim_hasDerivAt hMc hMb k 0 j t
+  have hc := ure_hasDerivAt hMc hMb k 1 j t
+  have hd := uim_hasDerivAt hMc hMb k 1 j t
+  rw [gen_mul0] at ha hb
+  rw [gen_mul1] at hc hd
+  have h := (((ha.mul ha).add (hb.mul hb)).add (hc.mul hc)).add (hd.mul hd)
+  have e := energy_identity k (U M k t 0 j) (U M k t 1 j) (M t)
+  refine h.congr_deriv ?_
+  simp only [ure, uim]
+  linear_combination 2 * e
+
+theorem energy_nonneg (M : ℝ → ℝ) (k : ℂ) (j : Fin 2) (t : ℝ) : 0 ≤ energy M k j t := by
+  unfold energy
+  exact add_nonneg (add_nonneg (add_nonneg (mul_self_nonneg _) (mul_self_nonneg _))
+    (mul_self_nonneg _)) (mul_self_nonneg _)
+
+theorem energy_zero (hMc : Continuous M) (k : ℂ) (j : Fin 2) : energy M k j 0 = 1 := by
+  unfold energy ure uim
+  rw [U_zero hMc]
+  fin_cases j <;> simp
+
+/-- Gronwall for the energy: E(t) ≤ E(0) e^{2|Im k| t}. -/
+theorem energy_le (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (j : Fin 2)
+    {t : ℝ} (ht : 0 ≤ t) :
+    energy M k j t ≤ energy M k j 0 * Real.exp (2 * |k.im| * t) := by
+  have hG : ∀ s, HasDerivAt (fun s => energy M k j s * Real.exp (s * -(2 * |k.im|)))
+      ((2 * k.im * (ure M k 0 j s * ure M k 0 j s + uim M k 0 j s * uim M k 0 j s -
+        (ure M k 1 j s * ure M k 1 j s + uim M k 1 j s * uim M k 1 j s))) *
+          Real.exp (s * -(2 * |k.im|)) +
+        energy M k j s * (Real.exp (s * -(2 * |k.im|)) * -(2 * |k.im|))) s := fun s =>
+    (energy_hasDerivAt hMc hMb k j s).mul (hasDerivAt_mul_const (-(2 * |k.im|))).exp
+  have hcont : ContinuousOn (fun s => energy M k j s * Real.exp (s * -(2 * |k.im|))) (Ici 0) :=
+    fun s _ => (hG s).continuousAt.continuousWithinAt
+  have hdiff : DifferentiableOn ℝ (fun s => energy M k j s * Real.exp (s * -(2 * |k.im|)))
+      (interior (Ici 0)) := fun s _ => (hG s).differentiableAt.differentiableWithinAt
+  have hderiv : ∀ x ∈ interior (Ici (0 : ℝ)),
+      deriv (fun s => energy M k j s * Real.exp (s * -(2 * |k.im|))) x ≤ 0 := by
+    intro x _
+    rw [(hG x).deriv]
+    have hA : 0 ≤ ure M k 0 j x * ure M k 0 j x + uim M k 0 j x * uim M k 0 j x :=
+      add_nonneg (mul_self_nonneg _) (mul_self_nonneg _)
+    have hB : 0 ≤ ure M k 1 j x * ure M k 1 j x + uim M k 1 j x * uim M k 1 j x :=
+      add_nonneg (mul_self_nonneg _) (mul_self_nonneg _)
+    have hk := key_ineq k.im _ _ hA hB
+    have hE : energy M k j x = (ure M k 0 j x * ure M k 0 j x + uim M k 0 j x * uim M k 0 j x) +
+        (ure M k 1 j x * ure M k 1 j x + uim M k 1 j x * uim M k 1 j x) := by
+      unfold energy
+      ring
+    have he := Real.exp_pos (x * -(2 * |k.im|))
+    rw [hE]
+    nlinarith [mul_nonneg he.le (sub_nonneg.2 hk)]
+  have hanti := antitoneOn_of_deriv_nonpos (convex_Ici 0) hcont hdiff hderiv
+  have h' : energy M k j t * Real.exp (t * -(2 * |k.im|)) ≤
+      energy M k j 0 * Real.exp (0 * -(2 * |k.im|)) :=
+    hanti (Set.mem_Ici.2 le_rfl) (Set.mem_Ici.2 ht) ht
+  rw [zero_mul, Real.exp_zero, mul_one] at h'
+  have he12 : Real.exp (t * -(2 * |k.im|)) * Real.exp (2 * |k.im| * t) = 1 := by
+    rw [← Real.exp_add, ← Real.exp_zero]
+    congr 1
+    ring
+  calc energy M k j t
+      = energy M k j t * Real.exp (t * -(2 * |k.im|)) * Real.exp (2 * |k.im| * t) := by
+        rw [mul_assoc, he12, mul_one]
+    _ ≤ energy M k j 0 * Real.exp (2 * |k.im| * t) :=
+        mul_le_mul_of_nonneg_right h' (Real.exp_pos _).le
+
+theorem exp_sq (q t : ℝ) : Real.exp (2 * q * t) = Real.exp (q * t) ^ 2 := by
+  rw [sq, ← Real.exp_add]
+  congr 1
+  ring
+
+/-- Entry bounds |Uᵢⱼ(k,t)| ≤ e^{|Im k| t}. -/
+theorem entry_le0 (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (j : Fin 2)
+    {t : ℝ} (ht : 0 ≤ t) : ‖U M k t 0 j‖ ≤ Real.exp (|k.im| * t) := by
+  have hE := energy_le hMc hMb k j ht
+  rw [energy_zero hMc k j, one_mul, exp_sq] at hE
+  have hsq : ‖U M k t 0 j‖ ^ 2 ≤ energy M k j t := by
+    rw [Complex.sq_norm, Complex.normSq_apply]
+    unfold energy ure uim
+    nlinarith [mul_self_nonneg (U M k t 1 j).re, mul_self_nonneg (U M k t 1 j).im]
+  exact le_of_pow_le_pow_left₀ two_ne_zero (Real.exp_pos _).le (hsq.trans hE)
+
+theorem entry_le1 (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (j : Fin 2)
+    {t : ℝ} (ht : 0 ≤ t) : ‖U M k t 1 j‖ ≤ Real.exp (|k.im| * t) := by
+  have hE := energy_le hMc hMb k j ht
+  rw [energy_zero hMc k j, one_mul, exp_sq] at hE
+  have hsq : ‖U M k t 1 j‖ ^ 2 ≤ energy M k j t := by
+    rw [Complex.sq_norm, Complex.normSq_apply]
+    unfold energy ure uim
+    nlinarith [mul_self_nonneg (U M k t 0 j).re, mul_self_nonneg (U M k t 0 j).im]
+  exact le_of_pow_le_pow_left₀ two_ne_zero (Real.exp_pos _).le (hsq.trans hE)
+
+/-- Matrix decomposition into unit matrices. -/
+theorem mat_decomp (A : Mat) : A = A 0 0 • eA + A 0 1 • eU + A 1 0 • eL + A 1 1 • eD := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [eA, eU, eL, eD]
+
+noncomputable def cE : ℝ := ‖eA‖ + ‖eU‖ + ‖eL‖ + ‖eD‖
+
+theorem cE_nonneg : 0 ≤ cE :=
+  add_nonneg (add_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) (norm_nonneg _))
+    (norm_nonneg _)
+
+theorem mat_norm_le (A : Mat) {r : ℝ} (h00 : ‖A 0 0‖ ≤ r) (h01 : ‖A 0 1‖ ≤ r)
+    (h10 : ‖A 1 0‖ ≤ r) (h11 : ‖A 1 1‖ ≤ r) : ‖A‖ ≤ r * cE := by
+  rw [mat_decomp A]
+  calc ‖A 0 0 • eA + A 0 1 • eU + A 1 0 • eL + A 1 1 • eD‖
+      ≤ ‖A 0 0 • eA‖ + ‖A 0 1 • eU‖ + ‖A 1 0 • eL‖ + ‖A 1 1 • eD‖ :=
+        (norm_add_le _ _).trans (add_le_add ((norm_add_le _ _).trans
+          (add_le_add (norm_add_le _ _) le_rfl)) le_rfl)
+    _ ≤ ‖A 0 0‖ * ‖eA‖ + ‖A 0 1‖ * ‖eU‖ + ‖A 1 0‖ * ‖eL‖ + ‖A 1 1‖ * ‖eD‖ :=
+        add_le_add (add_le_add (add_le_add (norm_smul_le _ _) (norm_smul_le _ _))
+          (norm_smul_le _ _)) (norm_smul_le _ _)
+    _ ≤ r * ‖eA‖ + r * ‖eU‖ + r * ‖eL‖ + r * ‖eD‖ :=
+        add_le_add (add_le_add (add_le_add (mul_le_mul_of_nonneg_right h00 (norm_nonneg _))
+          (mul_le_mul_of_nonneg_right h01 (norm_nonneg _)))
+          (mul_le_mul_of_nonneg_right h10 (norm_nonneg _)))
+          (mul_le_mul_of_nonneg_right h11 (norm_nonneg _))
+    _ = r * cE := by
+        unfold cE
+        ring
+
+/-- Exact exponential type of the monodromy: ‖U(k,t)‖ ≤ e^{|Im k| t} c. -/
+theorem U_exp_type (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) {t : ℝ}
+    (ht : 0 ≤ t) : ‖U M k t‖ ≤ Real.exp (|k.im| * t) * cE :=
+  mat_norm_le _ (entry_le0 hMc hMb k 0 ht) (entry_le0 hMc hMb k 1 ht)
+    (entry_le1 hMc hMb k 0 ht) (entry_le1 hMc hMb k 1 ht)
+
+/-- Exponential type of the entire discriminant: |Δ(k)| ≤ e^{|Im k| T}. -/
+theorem discC_exp_type (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) {T : ℝ}
+    (hT : 0 ≤ T) : ‖discC M T k‖ ≤ Real.exp (|k.im| * T) := by
+  have h0 := entry_le0 hMc hMb k 0 hT
+  have h1 := entry_le1 hMc hMb k 1 hT
+  rw [discC, norm_div, Complex.norm_two]
+  calc ‖U M k T 0 0 + U M k T 1 1‖ / 2 ≤ (‖U M k T 0 0‖ + ‖U M k T 1 1‖) / 2 :=
+        div_le_div_of_nonneg_right (norm_add_le _ _) (by norm_num)
+    _ ≤ (Real.exp (|k.im| * T) + Real.exp (|k.im| * T)) / 2 :=
+        div_le_div_of_nonneg_right (add_le_add h0 h1) (by norm_num)
+    _ = Real.exp (|k.im| * T) := by ring
+
+/-- Exponential type of the entire monodromy axis. -/
+theorem axis_exp_type (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) {T : ℝ}
+    (hT : 0 ≤ T) :
+    ‖axP M T k‖ ≤ 2 * Real.exp (|k.im| * T) ∧ ‖axQ M T k‖ ≤ 2 * Real.exp (|k.im| * T) ∧
+      ‖axR M T k‖ ≤ 2 * Real.exp (|k.im| * T) := by
+  have h00 := entry_le0 hMc hMb k 0 hT
+  have h01 := entry_le0 hMc hMb k 1 hT
+  have h10 := entry_le1 hMc hMb k 0 hT
+  have h11 := entry_le1 hMc hMb k 1 hT
+  refine ⟨?_, ?_, ?_⟩
+  · rw [axP, negI_norm]
+    calc ‖U M k T 0 1 + U M k T 1 0‖ ≤ ‖U M k T 0 1‖ + ‖U M k T 1 0‖ := norm_add_le _ _
+      _ ≤ 2 * Real.exp (|k.im| * T) := by linarith
+  · rw [axQ]
+    calc ‖U M k T 0 1 - U M k T 1 0‖ ≤ ‖U M k T 0 1‖ + ‖U M k T 1 0‖ := norm_sub_le _ _
+      _ ≤ 2 * Real.exp (|k.im| * T) := by linarith
+  · rw [axR, negI_norm]
+    calc ‖U M k T 0 0 - U M k T 1 1‖ ≤ ‖U M k T 0 0‖ + ‖U M k T 1 1‖ := norm_sub_le _ _
+      _ ≤ 2 * Real.exp (|k.im| * T) := by linarith
+
+end Energy
+
+section Strip
+
+variable {M : ℝ → ℝ}
+
+theorem Einv_bound (k : ℂ) {s t : ℝ} (hs : 0 ≤ s) (hst : s ≤ t) :
+    ‖Einv k s‖ ≤ (‖eA‖ + ‖eD‖) * Real.exp (t * |(2 * Complex.I * k).re|) := by
+  have hG : Real.exp (t * |(Complex.I * k).re|) ≤ Real.exp (t * |(2 * Complex.I * k).re|) :=
+    Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left (Ik_re k) (hs.trans hst))
+  have e1 := (cexp_bound (Complex.I * k) hs hst).trans hG
+  have e2' := cexp_bound (-(Complex.I * k)) hs hst
+  rw [re_neg_abs] at e2'
+  have e2 := e2'.trans hG
+  calc ‖Einv k s‖ ≤ _ := dg_norm _ _
+    _ ≤ Real.exp (t * |(2 * Complex.I * k).re|) * ‖eA‖ +
+          Real.exp (t * |(2 * Complex.I * k).re|) * ‖eD‖ :=
+        add_le_add (mul_le_mul_of_nonneg_right e1 (norm_nonneg _))
+          (mul_le_mul_of_nonneg_right e2 (norm_nonneg _))
+    _ = _ := by ring
+
+noncomputable def bS (k : ℂ) (t : ℝ) : ℝ :=
+  ((‖eA‖ + ‖eD‖) * Real.exp (t * |(2 * Complex.I * k).re|)) * (Real.exp (|k.im| * t) * cE)
+
+/-- Sharp bound for the interaction picture on [0, t]. -/
+theorem V_bound_sharp (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) {s t : ℝ}
+    (hs : 0 ≤ s) (hst : s ≤ t) : ‖V M k s‖ ≤ bS k t := by
+  have hU : ‖U M k s‖ ≤ Real.exp (|k.im| * t) * cE :=
+    (U_exp_type hMc hMb k hs).trans (mul_le_mul_of_nonneg_right
+      (Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left hst (abs_nonneg _))) cE_nonneg)
+  calc ‖V M k s‖ ≤ ‖Einv k s‖ * ‖U M k s‖ := norm_mul_le _ _
+    _ ≤ bS k t := mul_le_mul (Einv_bound k hs hst) hU (norm_nonneg _)
+        (mul_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) (Real.exp_pos _).le)
+
+/-- Comparison with the free flow, with the sharp interaction bound. -/
+theorem free_comparison_sharp {M' : ℝ → ℝ} (hMc : Continuous M)
+    (hM : ∀ s, HasDerivAt M (M' s) s) (hM' : Continuous M') {Mb M1 : ℝ}
+    (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1) {k : ℂ} (hk : k ≠ 0) {t : ℝ}
+    (ht : 0 ≤ t) :
+    ‖Einv k t * U M k t - 1‖ ≤
+      epsC Mb M1 k t * bS k t + t * (epsC Mb M1 k t * (aC Mb k t * bS k t)) := by
+  have hMb0 : 0 ≤ Mb := (abs_nonneg _).trans (hMb 0)
+  have hM10 : 0 ≤ M1 := (abs_nonneg _).trans (hM1 0)
+  have hε : 0 ≤ epsC Mb M1 k t := by
+    unfold epsC
+    refine mul_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) (div_nonneg ?_ (norm_nonneg _))
+    exact mul_nonneg (by nlinarith [mul_nonneg ht hM10]) (Real.exp_pos _).le
+  have ha : 0 ≤ aC Mb k t :=
+    mul_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) (mul_nonneg hMb0 (Real.exp_pos _).le)
+  exact ibp_bound (Nmat_continuous hMc k) (V_hasDerivAt hMc hMb k) (Ntil_hasDerivAt hMc k)
+    (Ntil_zero M k) (V_zero hMc k) ht hε ha
+    (fun s hs => Ntil_bound hM hM' hMb hM1 hk hs.1 hs.2 hM10)
+    (fun s hs => Nmat_bound hMb k hs.1 hs.2)
+    (fun s hs => V_bound_sharp hMc hMb k hs.1 hs.2)
+
+/-- Strip constants. -/
+noncomputable def GS (h T : ℝ) : ℝ := Real.exp (T * (2 * h))
+
+noncomputable def QS (Mb h T : ℝ) : ℝ := (‖eU‖ + ‖eL‖) * (Mb * GS h T)
+
+noncomputable def RS (h T : ℝ) : ℝ := ((‖eA‖ + ‖eD‖) * GS h T) * (GS h T * cE)
+
+noncomputable def PS (Mb M1 h T : ℝ) : ℝ := (‖eU‖ + ‖eL‖) * ((2 * Mb + T * M1) * GS h T)
+
+theorem GS_nonneg (h T : ℝ) : 0 ≤ GS h T := (Real.exp_pos _).le
+
+theorem strip_growth {h T : ℝ} (hT : 0 ≤ T) {k : ℂ} (hkh : |k.im| ≤ h) :
+    Real.exp (T * |(2 * Complex.I * k).re|) ≤ GS h T := by
+  rw [twoIk_re]
+  exact Real.exp_le_exp.2 (mul_le_mul_of_nonneg_left (by linarith) hT)
+
+theorem strip_growth2 {h T : ℝ} (hh : 0 ≤ h) (hT : 0 ≤ T) {k : ℂ} (hkh : |k.im| ≤ h) :
+    Real.exp (|k.im| * T) ≤ GS h T := by
+  apply Real.exp_le_exp.2
+  nlinarith [mul_le_mul_of_nonneg_right hkh hT, mul_nonneg hh hT]
+
+/-- Uniform O(1/|k|) comparison in every horizontal strip. -/
+theorem strip_comparison {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {h T : ℝ} (hh : 0 ≤ h) (hT : 0 ≤ T) :
+    ∃ C : ℝ, ∀ k : ℂ, k ≠ 0 → |k.im| ≤ h → ‖Einv k T * U M k T - 1‖ ≤ C / ‖k‖ := by
+  have hMb0 : 0 ≤ Mb := (abs_nonneg _).trans (hMb 0)
+  have hM10 : 0 ≤ M1 := (abs_nonneg _).trans (hM1 0)
+  have hc0 : 0 ≤ 2 * Mb + T * M1 := by nlinarith [mul_nonneg hT hM10]
+  have hG0 := GS_nonneg h T
+  have hU0 : 0 ≤ ‖eU‖ + ‖eL‖ := add_nonneg (norm_nonneg _) (norm_nonneg _)
+  have hA0 : 0 ≤ ‖eA‖ + ‖eD‖ := add_nonneg (norm_nonneg _) (norm_nonneg _)
+  have hQ : 0 ≤ QS Mb h T := mul_nonneg hU0 (mul_nonneg hMb0 hG0)
+  refine ⟨(PS Mb M1 h T * RS h T + T * (PS Mb M1 h T * (QS Mb h T * RS h T))) / 2,
+    fun k hk hkh => ?_⟩
+  have hG1 := strip_growth hT hkh
+  have hG2 := strip_growth2 hh hT hkh
+  have hn : 0 < ‖2 * Complex.I * k‖ := by
+    rw [twoIk_norm]
+    have := norm_pos_iff.2 hk
+    linarith
+  have hE1 : 0 ≤ (‖eU‖ + ‖eL‖) * ((2 * Mb + T * M1) * GS h T / ‖2 * Complex.I * k‖) :=
+    mul_nonneg hU0 (div_nonneg (mul_nonneg hc0 hG0) hn.le)
+  have he : epsC Mb M1 k T ≤
+      (‖eU‖ + ‖eL‖) * ((2 * Mb + T * M1) * GS h T / ‖2 * Complex.I * k‖) := by
+    unfold epsC
+    exact mul_le_mul_of_nonneg_left (div_le_div_of_nonneg_right
+      (mul_le_mul_of_nonneg_left hG1 hc0) hn.le) hU0
+  have ha : aC Mb k T ≤ QS Mb h T := by
+    unfold aC QS
+    exact mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hG1 hMb0) hU0
+  have haC : 0 ≤ aC Mb k T :=
+    mul_nonneg hU0 (mul_nonneg hMb0 (Real.exp_pos _).le)
+  have hb : bS k T ≤ RS h T := by
+    unfold bS RS
+    exact mul_le_mul (mul_le_mul_of_nonneg_left hG1 hA0)
+      (mul_le_mul_of_nonneg_right hG2 cE_nonneg)
+      (mul_nonneg (Real.exp_pos _).le cE_nonneg) (mul_nonneg hA0 hG0)
+  have hbS : 0 ≤ bS k T :=
+    mul_nonneg (mul_nonneg hA0 (Real.exp_pos _).le) (mul_nonneg (Real.exp_pos _).le cE_nonneg)
+  have hmain := free_comparison_sharp hMc hM hM' hMb hM1 hk hT
+  calc ‖Einv k T * U M k T - 1‖
+      ≤ epsC Mb M1 k T * bS k T + T * (epsC Mb M1 k T * (aC Mb k T * bS k T)) := hmain
+    _ ≤ (‖eU‖ + ‖eL‖) * ((2 * Mb + T * M1) * GS h T / ‖2 * Complex.I * k‖) * RS h T +
+          T * ((‖eU‖ + ‖eL‖) * ((2 * Mb + T * M1) * GS h T / ‖2 * Complex.I * k‖) *
+            (QS Mb h T * RS h T)) :=
+        add_le_add (mul_le_mul he hb hbS hE1)
+          (mul_le_mul_of_nonneg_left (mul_le_mul he (mul_le_mul ha hb hbS hQ)
+            (mul_nonneg haC hbS) hE1) hT)
+    _ = (PS Mb M1 h T * RS h T + T * (PS Mb M1 h T * (QS Mb h T * RS h T))) / 2 / ‖k‖ := by
+        rw [twoIk_norm]
+        unfold PS
+        ring
+
+/-- Uniform O(1/|k|) comparison of the entire discriminant with cos(kT) in strips. -/
+theorem strip_disc {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {h T : ℝ} (hh : 0 ≤ h) (hT : 0 ≤ T) :
+    ∃ C : ℝ, ∀ k : ℂ, k ≠ 0 → |k.im| ≤ h → ‖discC M T k - Complex.cos (k * T)‖ ≤ C / ‖k‖ := by
+  obtain ⟨C, hC⟩ := strip_comparison hMc hM hM' hMb hM1 hh hT
+  have hA0 : 0 ≤ ‖eA‖ + ‖eD‖ := add_nonneg (norm_nonneg _) (norm_nonneg _)
+  have hKe : 0 ≤ (‖entryC 0 0‖ + ‖entryC 1 1‖) / 2 :=
+    div_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) (by norm_num)
+  refine ⟨(‖entryC 0 0‖ + ‖entryC 1 1‖) / 2 * (((‖eA‖ + ‖eD‖) * GS h T) * C),
+    fun k hk hkh => ?_⟩
+  have hEf : ‖Efree k T‖ ≤ (‖eA‖ + ‖eD‖) * GS h T := by
+    have hG := strip_growth hT hkh
+    have hz : ∀ z : ℂ, |z.re| ≤ |(2 * Complex.I * k).re| →
+        ‖Complex.exp (((-T : ℝ) : ℂ) * z)‖ ≤ Real.exp (T * |(2 * Complex.I * k).re|) := by
+      intro z hzr
+      rw [Complex.norm_exp, Complex.re_ofReal_mul]
+      apply Real.exp_le_exp.2
+      have h1 : -T * z.re ≤ T * |z.re| := by
+        nlinarith [neg_abs_le z.re, mul_le_mul_of_nonneg_left (neg_abs_le z.re) hT]
+      exact h1.trans (mul_le_mul_of_nonneg_left hzr hT)
+    have h1 := hz (Complex.I * k) (Ik_re k)
+    have h2 := hz (-(Complex.I * k)) (by rw [re_neg_abs]; exact Ik_re k)
+    calc ‖Efree k T‖ ≤ _ := dg_norm _ _
+      _ ≤ GS h T * ‖eA‖ + GS h T * ‖eD‖ :=
+          add_le_add (mul_le_mul_of_nonneg_right (h1.trans hG) (norm_nonneg _))
+            (mul_le_mul_of_nonneg_right (h2.trans hG) (norm_nonneg _))
+      _ = (‖eA‖ + ‖eD‖) * GS h T := by ring
+  have hV := hC k hk hkh
+  set D := U M k T - Efree k T with hD
+  have hdisc : discC M T k - Complex.cos (k * T) = (entryC 0 0 D + entryC 1 1 D) / 2 := by
+    rw [← free_disc k T, discC]
+    show (U M k T 0 0 + U M k T 1 1) / 2 - (Efree k T 0 0 + Efree k T 1 1) / 2 =
+      (D 0 0 + D 1 1) / 2
+    rw [hD, Matrix.sub_apply, Matrix.sub_apply]
+    ring
+  have hDb : ‖D‖ ≤ ((‖eA‖ + ‖eD‖) * GS h T) * (C / ‖k‖) :=
+    (U_free_bound k T).trans (mul_le_mul hEf hV (norm_nonneg _)
+      (mul_nonneg hA0 (GS_nonneg h T)))
+  have e : ‖entryC 0 0 D + entryC 1 1 D‖ ≤ (‖entryC 0 0‖ + ‖entryC 1 1‖) * ‖D‖ := by
+    calc ‖entryC 0 0 D + entryC 1 1 D‖ ≤ ‖entryC 0 0 D‖ + ‖entryC 1 1 D‖ := norm_add_le _ _
+      _ ≤ ‖entryC 0 0‖ * ‖D‖ + ‖entryC 1 1‖ * ‖D‖ :=
+          add_le_add ((entryC 0 0).le_opNorm D) ((entryC 1 1).le_opNorm D)
+      _ = _ := by ring
+  rw [hdisc, norm_div, Complex.norm_two]
+  calc ‖entryC 0 0 D + entryC 1 1 D‖ / 2 ≤ ((‖entryC 0 0‖ + ‖entryC 1 1‖) * ‖D‖) / 2 :=
+        div_le_div_of_nonneg_right e (by norm_num)
+    _ = (‖entryC 0 0‖ + ‖entryC 1 1‖) / 2 * ‖D‖ := by ring
+    _ ≤ (‖entryC 0 0‖ + ‖entryC 1 1‖) / 2 * (((‖eA‖ + ‖eD‖) * GS h T) * (C / ‖k‖)) :=
+        mul_le_mul_of_nonneg_left hDb hKe
+    _ = (‖entryC 0 0‖ + ‖entryC 1 1‖) / 2 * (((‖eA‖ + ‖eD‖) * GS h T) * C) / ‖k‖ := by ring
+
+end Strip
+
+section Liouville
+
+/-- Liouville on circles: an entire function bounded by C Rᵈ on circles |z| = R that occur in
+every range (r, 3r] (r ≥ 1) is a polynomial of degree at most d. -/
+theorem poly_of_circle_bound {f : ℂ → ℂ} (hf : Differentiable ℂ f) {C : ℝ} {d : ℕ}
+    (hcirc : ∀ r : ℝ, 1 ≤ r → ∃ R : ℝ, r < R ∧ R ≤ 3 * r ∧
+      ∀ w : ℂ, ‖w‖ = R → ‖f w‖ ≤ C * R ^ d) :
+    ∃ p : Polynomial ℂ, p.natDegree ≤ d ∧ f = p.eval := by
+  have hb : ∀ z : ℂ, 1 ≤ ‖z‖ → ‖f z‖ ≤ C * 3 ^ d * ‖z ^ d‖ := by
+    intro z hz
+    obtain ⟨R, hR1, hR2, hR3⟩ := hcirc ‖z‖ hz
+    have hR0 : 0 < R := by linarith
+    have hC : 0 ≤ C := by
+      have hw := hR3 (R : ℂ) (by rw [Complex.norm_real, Real.norm_eq_abs, abs_of_pos hR0])
+      have hp : 0 < R ^ d := pow_pos hR0 d
+      have h0 : 0 * R ^ d ≤ C * R ^ d := by
+        rw [zero_mul]
+        exact (norm_nonneg _).trans hw
+      exact le_of_mul_le_mul_right h0 hp
+    have hmax : ‖f z‖ ≤ C * R ^ d := by
+      refine Complex.norm_le_of_forall_mem_frontier_norm_le Metric.isBounded_ball
+        hf.diffContOnCl (fun w hw => ?_) (subset_closure ?_)
+      · have hs := Metric.frontier_ball_subset_sphere hw
+        rw [Metric.mem_sphere, dist_zero_right] at hs
+        exact hR3 w hs
+      · rw [Metric.mem_ball, dist_zero_right]
+        exact hR1
+    calc ‖f z‖ ≤ C * R ^ d := hmax
+      _ ≤ C * (3 * ‖z‖) ^ d :=
+          mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hR0.le hR2 d) hC
+      _ = C * 3 ^ d * ‖z ^ d‖ := by
+          rw [norm_pow, mul_pow]
+          ring
+  have hO : f =O[Bornology.cobounded ℂ] (fun z => z ^ d) := by
+    refine Asymptotics.IsBigO.of_bound (C * 3 ^ d) ?_
+    exact (tendsto_norm_cobounded_atTop.eventually_ge_atTop 1).mono fun z hz => hb z hz
+  exact hf.exists_eq_polynomial_eval_of_isBigO_pow hO
+
+end Liouville
+
+end FHTN98ExponentialType
+
+#print axioms FHTN98ExponentialType.B00
+#print axioms FHTN98ExponentialType.B01
+#print axioms FHTN98ExponentialType.B10
+#print axioms FHTN98ExponentialType.B11
+#print axioms FHTN98ExponentialType.D00
+#print axioms FHTN98ExponentialType.D01
+#print axioms FHTN98ExponentialType.D10
+#print axioms FHTN98ExponentialType.D11
+#print axioms FHTN98ExponentialType.gen_mul0
+#print axioms FHTN98ExponentialType.gen_mul1
+#print axioms FHTN98ExponentialType.energy_identity
+#print axioms FHTN98ExponentialType.key_ineq
+#print axioms FHTN98ExponentialType.ure_hasDerivAt
+#print axioms FHTN98ExponentialType.uim_hasDerivAt
+#print axioms FHTN98ExponentialType.energy_hasDerivAt
+#print axioms FHTN98ExponentialType.energy_nonneg
+#print axioms FHTN98ExponentialType.energy_zero
+#print axioms FHTN98ExponentialType.energy_le
+#print axioms FHTN98ExponentialType.exp_sq
+#print axioms FHTN98ExponentialType.entry_le0
+#print axioms FHTN98ExponentialType.entry_le1
+#print axioms FHTN98ExponentialType.mat_decomp
+#print axioms FHTN98ExponentialType.cE_nonneg
+#print axioms FHTN98ExponentialType.mat_norm_le
+#print axioms FHTN98ExponentialType.U_exp_type
+#print axioms FHTN98ExponentialType.discC_exp_type
+#print axioms FHTN98ExponentialType.axis_exp_type
+#print axioms FHTN98ExponentialType.Einv_bound
+#print axioms FHTN98ExponentialType.V_bound_sharp
+#print axioms FHTN98ExponentialType.free_comparison_sharp
+#print axioms FHTN98ExponentialType.GS_nonneg
+#print axioms FHTN98ExponentialType.strip_growth
+#print axioms FHTN98ExponentialType.strip_growth2
+#print axioms FHTN98ExponentialType.strip_comparison
+#print axioms FHTN98ExponentialType.strip_disc
+#print axioms FHTN98ExponentialType.poly_of_circle_bound
 
 end
 
