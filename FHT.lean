@@ -86053,7 +86053,7 @@ theorem gronwall_int {f : ℝ → ℝ} (hf : Continuous f) {a β T : ℝ} (hβ :
     have hp := mul_nonneg (mul_nonneg hβ he.le) (sub_nonneg.2 hle)
     have hid : β * f x * Real.exp (x * -β) +
         (a + β * ∫ s in (0 : ℝ)..x, f s) * (Real.exp (x * -β) * -β) =
-        -(β * Real.exp (x * -β) * (a + β * ∫ s in (0 : ℝ)..x, f s - f x)) := by
+        -(β * Real.exp (x * -β) * (a + β * (∫ s in (0 : ℝ)..x, f s) - f x)) := by
       ring
     rw [hid]
     exact neg_nonpos.2 hp
@@ -87691,7 +87691,613 @@ end FHTN101ExceptionalFour
 #print axioms FHTN101ExceptionalFour.lambda_eight_pi_exceptional
 #print axioms FHTN101ExceptionalFour.lambda_eight_pi_suppressed
 
-end
+
+/- N102. Exceptional cycles at every period `L = 10πm` (negative theorem, `j = 5`). The Tate
+   curve `y² + (1 - b)xy - by = x³ - bx²` with `b = -1/14` has the rational point `(0, 0)` of
+   order five. In the quartic model `V² = Q(X) = X⁴ - 562X² + 6272X - 15119` (roots
+   `a₁ ≈ 3.46`, `a₂ ≈ 11.86`, `13`, `B = 1`) translation by that point is the explicit map
+   `X ↦ (15 - X)/2 + (56 - V)/(2(15 - X))`, `V ↦ X² - V - X'²`. ODE uniqueness turns it into a
+   time shift `S` of the Λ > 0 orbit; the two identities
+   `(a(t + S) + a(t - S) - 15 + a(t))(15 - a(t)) = 56` and
+   `(a + 13)(15 - a(t + S))(15 - a(t - S)) = 56(30 - a(t + S) - a(t - S))` give the
+   five-shift identity `Σ_{k=-2}^{2} a(t + kS) = 43`, hence `5S ∈ Lℤ`. After scaling to
+   `L = 10πm` every S³ resonance coefficient vanishes: first-order pair creation fails. -/
+
+namespace FHTN102ExceptionalFive
+
+open Set MeasureTheory FHTN90SpherePairs FHTN91PeriodDerivative FHTN92ExceptionalPeriods
+  FHTN94ExceptionalOne FHTN97ExceptionalThree FHTN101ExceptionalFour
+
+/-- The order-five quartic `Q(X) = X⁴ - 562X² + 6272X - 15119`. -/
+def Q5 (x : ℝ) : ℝ := x ^ 4 - 562 * x ^ 2 + 6272 * x - 15119
+
+/-- Its force `Q'(X)/2 = 3136 - 562X + 2X³`. -/
+def F5 (x : ℝ) : ℝ := 3136 - 562 * x + 2 * x ^ 3
+
+/-- The cubic factor: `Q(X) = (X - 13) c(X)`. -/
+def C5 (x : ℝ) : ℝ := x ^ 3 + 13 * x ^ 2 - 393 * x + 1163
+
+/-- Translation by the 5-torsion point: first coordinate. -/
+noncomputable def X5 (x y : ℝ) : ℝ := (15 - x) / 2 + (56 - y) * (2 * (15 - x))⁻¹
+
+/-- Translation by the 5-torsion point: second coordinate. -/
+noncomputable def Y5 (x y : ℝ) : ℝ := x * x - y - X5 x y * X5 x y
+
+/-- Factorisation of the quartic. -/
+theorem q5_factor (x : ℝ) : Q5 x = (x - 13) * C5 x := by
+  unfold Q5 C5
+  ring
+
+/-- The two roots of the cubic in `(17/5, 7/2)` and `(59/5, 119/10)`. -/
+theorem c5_roots : ∃ a₁ a₂ : ℝ, 17 / 5 < a₁ ∧ a₁ < 7 / 2 ∧ 59 / 5 < a₂ ∧ a₂ < 119 / 10 ∧
+    C5 a₁ = 0 ∧ C5 a₂ = 0 := by
+  have hc : Continuous C5 := by
+    unfold C5
+    fun_prop
+  have v1 : C5 (7 / 2) < 0 := by
+    unfold C5
+    norm_num
+  have v2 : 0 < C5 (17 / 5) := by
+    unfold C5
+    norm_num
+  have v3 : C5 (59 / 5) < 0 := by
+    unfold C5
+    norm_num
+  have v4 : 0 < C5 (119 / 10) := by
+    unfold C5
+    norm_num
+  have m1 : (0 : ℝ) ∈ Ioo (C5 (7 / 2)) (C5 (17 / 5)) := ⟨v1, v2⟩
+  have m2 : (0 : ℝ) ∈ Ioo (C5 (59 / 5)) (C5 (119 / 10)) := ⟨v3, v4⟩
+  obtain ⟨a₁, ⟨h1, h2⟩, e1⟩ := intermediate_value_Ioo' (show (17 / 5 : ℝ) ≤ 7 / 2 by norm_num)
+    hc.continuousOn m1
+  obtain ⟨a₂, ⟨h3, h4⟩, e2⟩ := intermediate_value_Ioo (show (59 / 5 : ℝ) ≤ 119 / 10 by norm_num)
+    hc.continuousOn m2
+  exact ⟨a₁, a₂, h1, h2, h3, h4, e1, e2⟩
+
+/-- Two distinct roots of the cubic satisfy the quadratic relation. -/
+theorem c5_root_sum {a₁ a₂ : ℝ} (h1 : C5 a₁ = 0) (h2 : C5 a₂ = 0) (hne : a₁ ≠ a₂) :
+    a₁ ^ 2 + a₁ * a₂ + a₂ ^ 2 + 13 * a₁ + 13 * a₂ - 393 = 0 := by
+  have h : (a₁ - a₂) * (a₁ ^ 2 + a₁ * a₂ + a₂ ^ 2 + 13 * a₁ + 13 * a₂ - 393) = 0 := by
+    unfold C5 at h1 h2
+    linear_combination h1 - h2
+  exact (mul_eq_zero.1 h).resolve_left (sub_ne_zero.2 hne)
+
+/-- Vieta: the root parameters of the triple `(a₁, a₂, 13)` are `K = 562`, `A = 6272`,
+    `R = -15119`. -/
+theorem vieta_five {a₁ a₂ : ℝ} (h1 : C5 a₁ = 0) (h2 : C5 a₂ = 0) (hne : a₁ ≠ a₂) :
+    rootK a₁ a₂ 13 1 = 562 ∧ rootA a₁ a₂ 13 1 = 6272 ∧ rootR a₁ a₂ 13 1 = -15119 := by
+  have hd := c5_root_sum h1 h2 hne
+  unfold C5 at h1
+  unfold rootK rootA rootR
+  refine ⟨?_, ?_, ?_⟩
+  · linear_combination hd
+  · linear_combination (a₁ + 13) * hd - h1
+  · linear_combination (-13 * a₁) * hd + 13 * h1
+
+/-- The vector field `(x, y) ↦ (y, F(x))` is Lipschitz on the strip `0 ≤ x ≤ 15`. -/
+theorem five_lipschitz :
+    LipschitzOnWith 800 (fun p : ℝ × ℝ => (p.2, F5 p.1)) {p : ℝ × ℝ | p.1 ∈ Icc 0 15} := by
+  apply LipschitzOnWith.of_dist_le_mul
+  intro p hp q hq
+  have hx : 0 ≤ p.1 ∧ p.1 ≤ 15 := hp
+  have hy : 0 ≤ q.1 ∧ q.1 ≤ 15 := hq
+  simp only [Prod.dist_eq, Real.dist_eq]
+  rw [NNReal.coe_ofNat]
+  have e : F5 p.1 - F5 q.1 = (p.1 - q.1) * (2 * (p.1 ^ 2 + p.1 * q.1 + q.1 ^ 2) - 562) := by
+    unfold F5
+    ring
+  have hb : |2 * (p.1 ^ 2 + p.1 * q.1 + q.1 ^ 2) - 562| ≤ 800 := by
+    rw [abs_le]
+    have h1 : p.1 * p.1 ≤ 15 * 15 := mul_le_mul hx.2 hx.2 hx.1 (by norm_num)
+    have h2 : p.1 * q.1 ≤ 15 * 15 := mul_le_mul hx.2 hy.2 hy.1 (by norm_num)
+    have h3 : q.1 * q.1 ≤ 15 * 15 := mul_le_mul hy.2 hy.2 hy.1 (by norm_num)
+    have h4 : 0 ≤ p.1 * q.1 := mul_nonneg hx.1 hy.1
+    constructor
+    · nlinarith [sq_nonneg p.1, sq_nonneg q.1]
+    · nlinarith
+  have hF : |F5 p.1 - F5 q.1| ≤ 800 * |p.1 - q.1| := by
+    have h := mul_le_mul_of_nonneg_left hb (abs_nonneg (p.1 - q.1))
+    rw [e, abs_mul]
+    linarith
+  have hm1 : |p.1 - q.1| ≤ max |p.1 - q.1| |p.2 - q.2| := le_max_left _ _
+  have hm2 : |p.2 - q.2| ≤ max |p.1 - q.1| |p.2 - q.2| := le_max_right _ _
+  have h0 : 0 ≤ max |p.1 - q.1| |p.2 - q.2| := le_trans (abs_nonneg _) hm1
+  apply max_le
+  · linarith
+  · linarith
+
+/-- Derivative of `(2(15 - a))⁻¹` along a solution. -/
+theorem inv5_hasDerivAt {a v : ℝ → ℝ} {t : ℝ} (hda : HasDerivAt a (v t) t) (ha : a t < 15) :
+    HasDerivAt (fun s => (2 * (15 - a s))⁻¹) (2 * v t * ((2 * (15 - a t))⁻¹) ^ 2) t := by
+  have hD : 2 * (15 - a t) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (15 - a t)).ne'
+  have h0 := ((hda.const_sub 15).const_mul 2).inv hD
+  refine h0.congr_deriv ?_
+  rw [inv_pow, div_eq_mul_inv]
+  ring
+
+set_option maxHeartbeats 1000000 in
+/-- The translated point moves with velocity `Y`: first equation of the transported system. -/
+theorem x5_hasDerivAt {a v : ℝ → ℝ} {t : ℝ} (hda : HasDerivAt a (v t) t)
+    (hdv : HasDerivAt v (F5 (a t)) t) (hv : v t ^ 2 = Q5 (a t)) (ha : a t < 15) :
+    HasDerivAt (fun s => X5 (a s) (v s)) (Y5 (a t) (v t)) t := by
+  have hD : 2 * (15 - a t) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (15 - a t)).ne'
+  have hr : (2 * (15 - a t))⁻¹ * (2 * (15 - a t)) = 1 := inv_mul_cancel₀ hD
+  have h0 := ((hda.const_sub 15).div_const 2).add
+    ((hdv.const_sub 56).mul (inv5_hasDerivAt hda ha))
+  refine h0.congr_deriv ?_
+  unfold Y5 X5
+  unfold F5
+  unfold Q5 at hv
+  linear_combination (2 * (2 * (15 - a t))⁻¹ * a t ^ 3 + 30 * (2 * (15 - a t))⁻¹ * a t ^ 2 -
+    674 * (2 * (15 - a t))⁻¹ * a t + 2434 * (2 * (15 - a t))⁻¹ - 2 * v t + 3 * a t ^ 2 +
+    30 * a t - 225) / 4 * hr + (-((2 * (15 - a t))⁻¹ ^ 2)) * hv
+
+set_option maxHeartbeats 1000000 in
+/-- The translated point moves with acceleration `F(X)`: second equation. -/
+theorem y5_hasDerivAt {a v : ℝ → ℝ} {t : ℝ} (hda : HasDerivAt a (v t) t)
+    (hdv : HasDerivAt v (F5 (a t)) t) (hv : v t ^ 2 = Q5 (a t)) (ha : a t < 15) :
+    HasDerivAt (fun s => Y5 (a s) (v s)) (F5 (X5 (a t) (v t))) t := by
+  have hD : 2 * (15 - a t) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (15 - a t)).ne'
+  have hr : (2 * (15 - a t))⁻¹ * (2 * (15 - a t)) = 1 := inv_mul_cancel₀ hD
+  have hX := x5_hasDerivAt hda hdv hv ha
+  have h0 := ((hda.mul hda).sub hdv).sub (hX.mul hX)
+  refine h0.congr_deriv ?_
+  unfold F5 Y5 X5
+  unfold Q5 at hv
+  linear_combination (-(v t * a t) - 15 * v t + a t ^ 3 + 15 * a t ^ 2 - 281 * a t + 2057) * hr +
+    (-2 * (2 * (15 - a t))⁻¹) * hv
+
+/-- On the oval the translated abscissa stays in `(0, 15)`. -/
+theorem x5_bound {x y : ℝ} (hx0 : 0 < x) (hx1 : x < 13) (hy : y ^ 2 = Q5 x) :
+    0 < X5 x y ∧ X5 x y < 15 := by
+  have hD : 0 < 2 * (15 - x) := by linarith
+  have hr : (2 * (15 - x))⁻¹ * (2 * (15 - x)) = 1 := inv_mul_cancel₀ hD.ne'
+  have hrpos : 0 < (2 * (15 - x))⁻¹ := inv_pos.2 hD
+  have e1 : X5 x y = ((15 - x) ^ 2 + 56 - y) * (2 * (15 - x))⁻¹ := by
+    unfold X5
+    linear_combination (-(15 - x) / 2) * hr
+  have e2 : 15 - X5 x y = (169 - x ^ 2 + y) * (2 * (15 - x))⁻¹ := by
+    unfold X5
+    linear_combination (-(15 + x) / 2) * hr
+  have hb1 : 0 < (15 - x) ^ 2 + 56 := by positivity
+  have hlt1 : y ^ 2 < ((15 - x) ^ 2 + 56) ^ 2 := by
+    have e : ((15 - x) ^ 2 + 56) ^ 2 - Q5 x = 4 * (15 - x) * (15 * x ^ 2 - 281 * x + 1568) := by
+      unfold Q5
+      ring
+    have h1 : 0 < 15 * x ^ 2 - 281 * x + 1568 := by nlinarith [sq_nonneg (x - 281 / 30)]
+    have h2 : 0 < 4 * (15 - x) * (15 * x ^ 2 - 281 * x + 1568) :=
+      mul_pos (by linarith) h1
+    linarith
+  have hlt2 : y ^ 2 < (169 - x ^ 2) ^ 2 := by
+    have e : (169 - x ^ 2) ^ 2 - Q5 x = 224 * (13 - x) * (15 - x) := by
+      unfold Q5
+      ring
+    have h2 : 0 < 224 * (13 - x) * (15 - x) :=
+      mul_pos (mul_pos (by norm_num) (by linarith)) (by linarith)
+    linarith
+  have hb2 : 0 < 169 - x ^ 2 := by nlinarith
+  obtain ⟨-, hu⟩ := abs_lt_of_sq_lt_sq' hlt1 hb1.le
+  obtain ⟨hl, -⟩ := abs_lt_of_sq_lt_sq' hlt2 hb2.le
+  constructor
+  · rw [e1]
+    exact mul_pos (by linarith) hrpos
+  · have h : 0 < 15 - X5 x y := by
+      rw [e2]
+      exact mul_pos (by linarith) hrpos
+    linarith
+
+/-- The image of the lower turning point lies in `[4, 11]`. -/
+theorem x5_base {x : ℝ} (h1 : 17 / 5 < x) (h2 : x < 7 / 2) : 4 ≤ X5 x 0 ∧ X5 x 0 ≤ 11 := by
+  have hD : 0 < 2 * (15 - x) := by linarith
+  have hr : (2 * (15 - x))⁻¹ * (2 * (15 - x)) = 1 := inv_mul_cancel₀ hD.ne'
+  have e : X5 x 0 * (2 * (15 - x)) = (15 - x) ^ 2 + 56 := by
+    unfold X5
+    linear_combination 56 * hr
+  constructor
+  · have h : 4 * (2 * (15 - x)) < X5 x 0 * (2 * (15 - x)) := by
+      rw [e]
+      nlinarith [sq_nonneg (11 - x)]
+    exact (lt_of_mul_lt_mul_right h hD.le).le
+  · have h : X5 x 0 * (2 * (15 - x)) ≤ 11 * (2 * (15 - x)) := by
+      rw [e]
+      have hp : 0 < x * (8 - x) := mul_pos (by linarith) (by linarith)
+      nlinarith
+    exact le_of_mul_le_mul_right h hD
+
+/-- The image of the lower turning point lies on the curve. -/
+theorem y5_base {x : ℝ} (hx : x < 15) (hc : C5 x = 0) : Y5 x 0 ^ 2 = Q5 (X5 x 0) := by
+  have hD : 0 < 2 * (15 - x) := by linarith
+  have hr : (2 * (15 - x))⁻¹ * (2 * (15 - x)) = 1 := inv_mul_cancel₀ hD.ne'
+  unfold Y5 X5 Q5
+  unfold C5 at hc
+  linear_combination (2 * (56 * (2 * (15 - x))⁻¹ * x ^ 2 + 3136 * (2 * (15 - x))⁻¹ * x +
+    25032 * (2 * (15 - x))⁻¹ - 57 * x ^ 2 - 840 * x + 5097)) * hr +
+    ((448 * ((2 * (15 - x))⁻¹) ^ 2 - 232 * (2 * (15 - x))⁻¹ + x + 17) / 2) * hc
+
+/-- Algebraic core of the inversion. -/
+theorem x5_inv_core {x y X : ℝ} (hk : X * (2 * (15 - x)) = (15 - x) ^ 2 + 56 - y)
+    (hX : 15 - X ≠ 0) :
+    (15 - X) / 2 + (56 - -(x * x - y - X * X)) * (2 * (15 - X))⁻¹ = x := by
+  have hs : (2 * (15 - X))⁻¹ * (2 * (15 - X)) = 1 := inv_mul_cancel₀ (mul_ne_zero two_ne_zero hX)
+  linear_combination (X / 2 + x - 15 / 2) * hs + (-(2 * (15 - X))⁻¹) * hk
+
+/-- The translation is inverted by `(x, y) ↦ X(X, -Y)`. -/
+theorem x5_inverse {x y : ℝ} (hx : x < 15) (hX : X5 x y < 15) : X5 (X5 x y) (-Y5 x y) = x := by
+  have hD : 2 * (15 - x) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (15 - x)).ne'
+  have hr : (2 * (15 - x))⁻¹ * (2 * (15 - x)) = 1 := inv_mul_cancel₀ hD
+  have hk : X5 x y * (2 * (15 - x)) = (15 - x) ^ 2 + 56 - y := by
+    unfold X5
+    linear_combination (56 - y) * hr
+  exact x5_inv_core hk (sub_pos.2 hX).ne'
+
+/-- Forward and backward translates: `(X(x, y) + X(x, -y) - 15 + x)(15 - x) = 56`. -/
+theorem x5_pair (x y : ℝ) (hx : x < 15) : (X5 x y + X5 x (-y) - 15 + x) * (15 - x) = 56 := by
+  have hD : 2 * (15 - x) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (15 - x)).ne'
+  have hr : (2 * (15 - x))⁻¹ * (2 * (15 - x)) = 1 := inv_mul_cancel₀ hD
+  unfold X5
+  linear_combination 56 * hr
+
+/-- Reciprocal identity of the two translates on the curve. -/
+theorem x5_recip (x y : ℝ) (hx : x < 15) (hy : y ^ 2 = Q5 x) :
+    (x + 13) * ((15 - X5 x y) * (15 - X5 x (-y))) = 56 * ((15 - X5 x y) + (15 - X5 x (-y))) := by
+  have hD : 2 * (15 - x) ≠ 0 := (by linarith : (0 : ℝ) < 2 * (15 - x)).ne'
+  have hr : (2 * (15 - x))⁻¹ * (2 * (15 - x)) = 1 := inv_mul_cancel₀ hD
+  unfold X5
+  unfold Q5 at hy
+  linear_combination (2 * (2 * (15 - x))⁻¹ * y ^ 2 + 56 * (2 * (15 - x))⁻¹ * x ^ 3 +
+    840 * (2 * (15 - x))⁻¹ * x ^ 2 - 18872 * (2 * (15 - x))⁻¹ * x + 61880 * (2 * (15 - x))⁻¹ -
+    x ^ 3 - 43 * x ^ 2 - 391 * x + 435) / 4 * hr +
+    (-((2 * (15 - x))⁻¹ * (56 * (2 * (15 - x))⁻¹ - 1)) / 2) * hy
+
+/-- ODE uniqueness: the orbit and its translate by the 5-torsion point differ by a time
+    shift. -/
+theorem five_translate {a v : ℝ → ℝ} {a₁ a₂ t₁ T : ℝ} (h0 : 0 < a₁) (h2 : a₂ < 13)
+    (hda : ∀ t, HasDerivAt a (v t) t) (hdv : ∀ t, HasDerivAt v (F5 (a t)) t)
+    (hv : ∀ t, v t ^ 2 = Q5 (a t)) (hran : ∀ t, a t ∈ Icc a₁ a₂)
+    (hT1 : a T = X5 (a t₁) (v t₁)) (hT2 : v T = Y5 (a t₁) (v t₁)) :
+    ∀ t, a (t + (T - t₁)) = X5 (a t) (v t) ∧ v (t + (T - t₁)) = Y5 (a t) (v t) := by
+  have hlt : ∀ t, 0 < a t ∧ a t < 13 := fun t =>
+    ⟨by linarith [(hran t).1], by linarith [(hran t).2]⟩
+  have huniq := ODE_solution_unique_univ (v := fun _ p => (p.2, F5 p.1))
+    (s := fun _ => {p : ℝ × ℝ | p.1 ∈ Icc 0 15}) (K := 800) (t₀ := t₁)
+    (f := fun t => (X5 (a t) (v t), Y5 (a t) (v t)))
+    (g := fun t => (a (t + (T - t₁)), v (t + (T - t₁))))
+    (fun _ => five_lipschitz)
+    (fun t => ⟨(x5_hasDerivAt (hda t) (hdv t) (hv t) (by linarith [(hlt t).2])).prodMk
+        (y5_hasDerivAt (hda t) (hdv t) (hv t) (by linarith [(hlt t).2])), by
+      show (0 : ℝ) ≤ X5 (a t) (v t) ∧ X5 (a t) (v t) ≤ 15
+      have hb := x5_bound (hlt t).1 (hlt t).2 (hv t)
+      exact ⟨hb.1.le, hb.2.le⟩⟩)
+    (fun t => ⟨(HasDerivAt.comp_add_const t (T - t₁) (hda (t + (T - t₁)))).prodMk
+        (HasDerivAt.comp_add_const t (T - t₁) (hdv (t + (T - t₁)))), by
+      show (0 : ℝ) ≤ a (t + (T - t₁)) ∧ a (t + (T - t₁)) ≤ 15
+      have hb := hlt (t + (T - t₁))
+      exact ⟨by linarith [hb.1], by linarith [hb.2]⟩⟩)
+    (by
+      show (X5 (a t₁) (v t₁), Y5 (a t₁) (v t₁)) = (a (t₁ + (T - t₁)), v (t₁ + (T - t₁)))
+      rw [show t₁ + (T - t₁) = T by ring, hT1, hT2])
+  intro t
+  have h := congrFun huniq t
+  exact ⟨(congrArg Prod.fst h).symm, (congrArg Prod.snd h).symm⟩
+
+/-- The five-shift identity `Σ_{k=-2}^{2} a(s + kS) = 43`. -/
+theorem five_sum {a v : ℝ → ℝ} {S : ℝ} (hpos : ∀ t, 0 < a t) (hlt : ∀ t, a t < 13)
+    (hv : ∀ t, v t ^ 2 = Q5 (a t))
+    (htr : ∀ t, a (t + S) = X5 (a t) (v t) ∧ v (t + S) = Y5 (a t) (v t)) (s : ℝ) :
+    a s + a (s + 1 * S) + a (s + 2 * S) + a (s + -1 * S) + a (s + -2 * S) = 43 := by
+  have back : ∀ t, a (t + -1 * S) = X5 (a t) (-v t) := by
+    intro t
+    obtain ⟨h1, h2⟩ := htr (t + -1 * S)
+    rw [show t + -1 * S + S = t by ring] at h1 h2
+    have hb := x5_bound (hpos (t + -1 * S)) (hlt (t + -1 * S)) (hv (t + -1 * S))
+    have hinv := x5_inverse (by linarith [hlt (t + -1 * S)]) hb.2
+    rw [← h1, ← h2] at hinv
+    exact hinv.symm
+  have f1 : a (s + 1 * S) = X5 (a s) (v s) := by
+    have h := (htr s).1
+    rw [show s + S = s + 1 * S by ring] at h
+    exact h
+  have f2 : a (s + 2 * S) = X5 (a (s + 1 * S)) (v (s + 1 * S)) := by
+    have h := (htr (s + 1 * S)).1
+    rw [show s + 1 * S + S = s + 2 * S by ring] at h
+    exact h
+  have f0 : a s = X5 (a (s + -1 * S)) (v (s + -1 * S)) := by
+    have h := (htr (s + -1 * S)).1
+    rw [show s + -1 * S + S = s by ring] at h
+    exact h
+  have g0 : a s = X5 (a (s + 1 * S)) (-v (s + 1 * S)) := by
+    have h := back (s + 1 * S)
+    rw [show s + 1 * S + -1 * S = s by ring] at h
+    exact h
+  have g1 : a (s + -1 * S) = X5 (a s) (-v s) := back s
+  have g2 : a (s + -2 * S) = X5 (a (s + -1 * S)) (-v (s + -1 * S)) := by
+    have h := back (s + -1 * S)
+    rw [show s + -1 * S + -1 * S = s + -2 * S by ring] at h
+    exact h
+  have p1 := x5_pair (a (s + 1 * S)) (v (s + 1 * S)) (by linarith [hlt (s + 1 * S)])
+  rw [← f2, ← g0] at p1
+  have p2 := x5_pair (a (s + -1 * S)) (v (s + -1 * S)) (by linarith [hlt (s + -1 * S)])
+  rw [← f0, ← g2] at p2
+  have hc := x5_recip (a s) (v s) (by linarith [hlt s]) (hv s)
+  rw [← f1, ← g1] at hc
+  have hu1 : 0 < 15 - a (s + 1 * S) := by linarith [hlt (s + 1 * S)]
+  have hu2 : 0 < 15 - a (s + -1 * S) := by linarith [hlt (s + -1 * S)]
+  have key : (a s + a (s + 1 * S) + a (s + 2 * S) + a (s + -1 * S) + a (s + -2 * S) - 43) *
+      ((15 - a (s + 1 * S)) * (15 - a (s + -1 * S))) = 0 := by
+    linear_combination (15 - a (s + -1 * S)) * p1 + (15 - a (s + 1 * S)) * p2 - hc
+  have h := (mul_eq_zero.1 key).resolve_right (mul_pos hu1 hu2).ne'
+  linarith
+
+/-- The five-shift identity forces the period `5S`. -/
+theorem five_period {a : ℝ → ℝ} {S c : ℝ}
+    (hsum : ∀ s, a s + a (s + 1 * S) + a (s + 2 * S) + a (s + -1 * S) + a (s + -2 * S) = c)
+    (u : ℝ) : a (u + 5 * S) = a u := by
+  have h1 := hsum (u + 3 * S)
+  have h2 := hsum (u + 2 * S)
+  rw [show u + 3 * S + 1 * S = u + 4 * S by ring, show u + 3 * S + 2 * S = u + 5 * S by ring,
+    show u + 3 * S + -1 * S = u + 2 * S by ring, show u + 3 * S + -2 * S = u + 1 * S by ring]
+    at h1
+  rw [show u + 2 * S + 1 * S = u + 3 * S by ring, show u + 2 * S + 2 * S = u + 4 * S by ring,
+    show u + 2 * S + -1 * S = u + 1 * S by ring, show u + 2 * S + -2 * S = u by ring] at h2
+  linarith
+
+/-- **Shift of the order-five orbit.** Along the canonical orbit of the triple `(a₁, a₂, 13)`
+    there is a shift `S` with `5S ∈ Lℤ` and `Σ_{k=-2}^{2} a(t + kS) = 43`. -/
+theorem five_shift {a₁ a₂ L t₁ : ℝ} {a v θ : ℝ → ℝ} (h1l : 17 / 5 < a₁) (h1u : a₁ < 7 / 2)
+    (h2l : 59 / 5 < a₂) (h2u : a₂ < 119 / 10) (hc1 : C5 a₁ = 0)
+    (hL : 0 < L) (hθd : ∀ t, HasDerivAt θ (Real.sqrt (cofW a₁ a₂ 13 1 (a t))) t)
+    (hθper : ∀ t, θ (t + L) = θ t + 2 * Real.pi)
+    (haθ : ∀ t, a t = phasePos a₁ a₂ (θ t))
+    (hvθ : ∀ t, v t = (a₂ - a₁) / 2 * Real.cos (θ t) * Real.sqrt (cofW a₁ a₂ 13 1 (a t)))
+    (hda : ∀ t, HasDerivAt a (v t) t) (hdv : ∀ t, HasDerivAt v (F5 (a t)) t)
+    (hv : ∀ t, v t ^ 2 = Q5 (a t)) (hran : ∀ t, a t ∈ Icc a₁ a₂) (ht₁ : a t₁ = a₁) :
+    ∃ S : ℝ, (∃ n : ℤ, 5 * S = n * L) ∧
+      ∀ t, a t + a (t + 1 * S) + a (t + 2 * S) + a (t + -1 * S) + a (t + -2 * S) = 43 := by
+  have h0 : 0 < a₁ := by linarith
+  have h12 : a₁ < a₂ := by linarith
+  have h23 : a₂ < 13 := by linarith
+  have hpos : ∀ t, 0 < a t := fun t => by linarith [(hran t).1]
+  have hlt : ∀ t, a t < 13 := fun t => by linarith [(hran t).2]
+  have hWpos : ∀ t, 0 < cofW a₁ a₂ 13 1 (a t) := by
+    intro t
+    have hr := hran t
+    unfold cofW
+    exact mul_pos one_pos (mul_pos (by linarith [hr.2]) (by linarith [hr.1]))
+  have hmono : StrictMono θ := strictMono_of_deriv_pos fun t => by
+    rw [(hθd t).deriv]
+    exact Real.sqrt_pos.2 (hWpos t)
+  have hθc : Continuous θ := continuous_iff_continuousAt.2 fun t => (hθd t).continuousAt
+  have hv1 : v t₁ = 0 := by
+    have h := hv t₁
+    rw [ht₁, q5_factor, hc1, mul_zero] at h
+    exact (pow_eq_zero_iff two_ne_zero).1 h
+  have hbot : phasePos a₁ a₂ (θ t₁) = a₁ := by
+    rw [← haθ, ht₁]
+  have hXb := x5_base h1l h1u
+  obtain ⟨T, hTa, hTc⟩ := base_point (X₀ := X5 a₁ 0) h12 (by linarith [hXb.1])
+    (by linarith [hXb.2]) hθc hθper hL hbot
+  have haT : a T = X5 a₁ 0 := by
+    rw [haθ]
+    exact hTa
+  have hvT0 : v T ≤ 0 := by
+    rw [hvθ]
+    have h := mul_nonneg (mul_nonneg (by linarith : (0 : ℝ) ≤ (a₂ - a₁) / 2)
+      (neg_nonneg.2 hTc)) (Real.sqrt_nonneg (cofW a₁ a₂ 13 1 (a T)))
+    have e : (a₂ - a₁) / 2 * Real.cos (θ T) * Real.sqrt (cofW a₁ a₂ 13 1 (a T)) =
+        -((a₂ - a₁) / 2 * -Real.cos (θ T) * Real.sqrt (cofW a₁ a₂ 13 1 (a T))) := by ring
+    rw [e]
+    exact neg_nonpos.2 h
+  have hY := y5_base (by linarith) hc1
+  have hYneg : Y5 a₁ 0 < 0 := by
+    unfold Y5
+    have h := mul_pos (by linarith [hXb.1] : (0 : ℝ) < X5 a₁ 0 - a₁)
+      (by linarith [hXb.1] : (0 : ℝ) < X5 a₁ 0 + a₁)
+    nlinarith
+  have hvT : v T = Y5 a₁ 0 := by
+    have h2 : v T ^ 2 = Y5 a₁ 0 ^ 2 := by rw [hv T, haT, hY]
+    have h3 : (v T - Y5 a₁ 0) * (v T + Y5 a₁ 0) = 0 := by
+      linear_combination h2
+    rcases mul_eq_zero.1 h3 with h | h
+    · linarith
+    · linarith
+  have htr := five_translate (a := a) (v := v) (t₁ := t₁) (T := T) h0 h23 hda hdv hv hran
+    (by rw [haT, ht₁, hv1]) (by rw [hvT, ht₁, hv1])
+  have hsum := five_sum hpos hlt hv htr
+  refine ⟨T - t₁, ?_, hsum⟩
+  have h5 := five_period hsum t₁
+  obtain ⟨n, hn⟩ := period_multiple (S := 5 * (T - t₁) / 3) h12 hmono hθper hbot (by
+    rw [show t₁ + 3 * (5 * (T - t₁) / 3) = t₁ + 5 * (T - t₁) by ring, ← haθ, ← haθ]
+    exact h5)
+  exact ⟨n, by linear_combination hn⟩
+
+/-- **The order-five exceptional orbit:** a Λ > 0 cycle (`B = 1`, roots `a₁ < a₂ < 13`) with a
+    shift `S`, `5S ∈ Lℤ`, obeying the five-shift identity. -/
+theorem five_orbit : ∃ a₁ a₂ : ℝ, 0 < a₁ ∧ a₁ < a₂ ∧ a₂ < 13 ∧
+    ∃ a v : ℝ → ℝ, ∃ L S : ℝ, LambdaOrbit a₁ a₂ 13 1 a v L ∧ (∃ n : ℤ, 5 * S = n * L) ∧
+      ∀ t, a t + a (t + 1 * S) + a (t + 2 * S) + a (t + -1 * S) + a (t + -2 * S) = 43 := by
+  obtain ⟨a₁, a₂, h1l, h1u, h2l, h2u, hc1, hc2⟩ := c5_roots
+  have h0 : 0 < a₁ := by linarith
+  have h12 : a₁ < a₂ := by linarith
+  have h23 : a₂ < 13 := by linarith
+  obtain ⟨hK, hA, hR⟩ := vieta_five hc1 hc2 h12.ne
+  obtain ⟨θ, L, hLpos, hθd, hθper, hLper, hda, hdv, hfr, hper, hran, t₁, t₂, ht₁, ht₂⟩ :=
+    lambda_clock (K := rootK a₁ a₂ 13 1) (A := rootA a₁ a₂ 13 1) (R := rootR a₁ a₂ 13 1)
+      h0 h12 h23 one_pos rfl rfl rfl
+  obtain ⟨S, hn, hsum⟩ := five_shift (a := fun t => phasePos a₁ a₂ (θ t))
+    (v := fun t => (a₂ - a₁) / 2 * Real.cos (θ t) *
+      Real.sqrt (cofW a₁ a₂ 13 1 (phasePos a₁ a₂ (θ t))))
+    (θ := θ) (t₁ := t₁) h1l h1u h2l h2u hc1 hLpos hθd hθper
+    (fun _ => rfl) (fun _ => rfl) hda
+    (fun t => (hdv t).congr_deriv (by
+      rw [hA, hK]
+      unfold F5
+      ring))
+    (fun t => (hfr t).trans (by
+      rw [hR, hA, hK]
+      unfold Q5
+      ring)) hran ht₁
+  exact ⟨a₁, a₂, h0, h12, h23, fun t => phasePos a₁ a₂ (θ t),
+    fun t => (a₂ - a₁) / 2 * Real.cos (θ t) *
+      Real.sqrt (cofW a₁ a₂ 13 1 (phasePos a₁ a₂ (θ t))),
+    L, S, ⟨hLpos, hda, hdv, hfr, hper, hran, ⟨t₁, t₂, ht₁, ht₂⟩, hLper⟩, hn, hsum⟩
+
+/-- Adding a resonant shift of a periodic function adds its Fourier coefficient. -/
+theorem add_shift_integral {b g : ℝ → ℝ} {L d κ : ℝ} (hb : Continuous b) (hg : Continuous g)
+    (hper : ∀ t, b (t + L) = b t) (hL : ph κ L = 1) (hd : ph κ d = 1) :
+    ∫ t in (0 : ℝ)..L, ((g t + b (t + d) : ℝ) : ℂ) * ph κ t =
+      (∫ t in (0 : ℝ)..L, (g t : ℂ) * ph κ t) + ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t := by
+  have hbd : Continuous fun t => b (t + d) := hb.comp (continuous_id.add continuous_const)
+  have e1 : ∫ t in (0 : ℝ)..L, ((g t + b (t + d) : ℝ) : ℂ) * ph κ t =
+      ∫ t in (0 : ℝ)..L, ((g t : ℂ) * ph κ t + (b (t + d) : ℂ) * ph κ t) :=
+    intervalIntegral.integral_congr fun t _ => by
+      simp only [Complex.ofReal_add]
+      ring
+  have e2 : ∫ t in (0 : ℝ)..L, ((g t : ℂ) * ph κ t + (b (t + d) : ℂ) * ph κ t) =
+      (∫ t in (0 : ℝ)..L, (g t : ℂ) * ph κ t) + ∫ t in (0 : ℝ)..L, (b (t + d) : ℂ) * ph κ t :=
+    intervalIntegral.integral_add ((cont_mul_ph hg κ).intervalIntegrable _ _)
+      ((cont_mul_ph hbd κ).intervalIntegrable _ _)
+  have e3 : ∫ t in (0 : ℝ)..L, (b (t + d) : ℂ) * ph κ t =
+      ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t := res_shift_integral hper hL hd
+  linear_combination e1 + e2 + e3
+
+/-- **Five-shift annihilation:** if `b` is `L`-periodic, `b + Σᵢ b(· + dᵢ)` (four shifts) is
+    constant and `L` and all shifts are resonant for `κ ≠ 0`, then the Fourier coefficient of
+    `b` at `κ` vanishes. -/
+theorem five_shift_coeff {b : ℝ → ℝ} {L κ c d₁ d₂ d₃ d₄ : ℝ} (hb : Continuous b)
+    (hper : ∀ t, b (t + L) = b t)
+    (hsum : ∀ t, b t + b (t + d₁) + b (t + d₂) + b (t + d₃) + b (t + d₄) = c) (hκ : κ ≠ 0)
+    (hL : ph κ L = 1) (h1 : ph κ d₁ = 1) (h2 : ph κ d₂ = 1) (h3 : ph κ d₃ = 1)
+    (h4 : ph κ d₄ = 1) :
+    ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t = 0 := by
+  have hs : ∀ d : ℝ, Continuous fun t => b (t + d) := fun d =>
+    hb.comp (continuous_id.add continuous_const)
+  have c1 : Continuous fun t => b t + b (t + d₁) := hb.add (hs d₁)
+  have c2 : Continuous fun t => b t + b (t + d₁) + b (t + d₂) := c1.add (hs d₂)
+  have c3 : Continuous fun t => b t + b (t + d₁) + b (t + d₂) + b (t + d₃) := c2.add (hs d₃)
+  have E1 : ∫ t in (0 : ℝ)..L, ((b t + b (t + d₁) : ℝ) : ℂ) * ph κ t =
+      (∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t) + ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t :=
+    add_shift_integral (g := b) hb hb hper hL h1
+  have E2 : ∫ t in (0 : ℝ)..L, ((b t + b (t + d₁) + b (t + d₂) : ℝ) : ℂ) * ph κ t =
+      (∫ t in (0 : ℝ)..L, ((b t + b (t + d₁) : ℝ) : ℂ) * ph κ t) +
+        ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t :=
+    add_shift_integral (g := fun t => b t + b (t + d₁)) hb c1 hper hL h2
+  have E3 : ∫ t in (0 : ℝ)..L, ((b t + b (t + d₁) + b (t + d₂) + b (t + d₃) : ℝ) : ℂ) * ph κ t =
+      (∫ t in (0 : ℝ)..L, ((b t + b (t + d₁) + b (t + d₂) : ℝ) : ℂ) * ph κ t) +
+        ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t :=
+    add_shift_integral (g := fun t => b t + b (t + d₁) + b (t + d₂)) hb c2 hper hL h3
+  have E4 : ∫ t in (0 : ℝ)..L,
+      ((b t + b (t + d₁) + b (t + d₂) + b (t + d₃) + b (t + d₄) : ℝ) : ℂ) * ph κ t =
+      (∫ t in (0 : ℝ)..L, ((b t + b (t + d₁) + b (t + d₂) + b (t + d₃) : ℝ) : ℂ) * ph κ t) +
+        ∫ t in (0 : ℝ)..L, (b t : ℂ) * ph κ t :=
+    add_shift_integral (g := fun t => b t + b (t + d₁) + b (t + d₂) + b (t + d₃)) hb c3 hper
+      hL h4
+  have E5 : ∫ t in (0 : ℝ)..L,
+      ((b t + b (t + d₁) + b (t + d₂) + b (t + d₃) + b (t + d₄) : ℝ) : ℂ) * ph κ t =
+      ∫ t in (0 : ℝ)..L, (c : ℂ) * ph κ t :=
+    intervalIntegral.integral_congr fun t _ => by simp only [hsum]
+  have E6 : ∫ t in (0 : ℝ)..L, (c : ℂ) * ph κ t = (c : ℂ) * ∫ t in (0 : ℝ)..L, ph κ t :=
+    intervalIntegral.integral_const_mul _ _
+  have E7 : ∫ t in (0 : ℝ)..L, ph κ t = 0 := ph_integral_zero hκ hL
+  linear_combination (-(E1 + E2 + E3 + E4) + E5 + E6 + (c : ℂ) * E7) / 5
+
+/-- **Exceptional cycles at every period `10πm`.** For every `m ≥ 1` there is a Λ > 0 cycle
+    (`B = 1`) of conformal period `10πm` whose S³ resonance coefficients
+    `∫₀ᴸ a e^{i(2n+3)η} dη` all vanish. -/
+theorem lambda_ten_pi_exceptional (m : ℕ) (hm : 0 < m) :
+    ∃ a₁ a₂ a₃ : ℝ, 0 < a₁ ∧ a₁ < a₂ ∧ a₂ < a₃ ∧ ∃ a v : ℝ → ℝ,
+      LambdaOrbit a₁ a₂ a₃ 1 a v (10 * Real.pi * m) ∧
+      ∀ n : ℕ,
+        ∫ t in (0 : ℝ)..10 * Real.pi * m, (a t : ℂ) * ph (2 * ((n : ℝ) + 3 / 2)) t = 0 := by
+  obtain ⟨a₁, a₂, h0, h12, h23, a, v, L, S, ho, ⟨N, hN⟩, hsum⟩ := five_orbit
+  have hL : 0 < L := ho.1
+  have hm' : (0 : ℝ) < m := Nat.cast_pos.2 hm
+  have hden0 : 0 < 10 * Real.pi * m := mul_pos (mul_pos (by norm_num) Real.pi_pos) hm'
+  have hden : 10 * Real.pi * m ≠ 0 := hden0.ne'
+  obtain ⟨μ, hμdef⟩ : ∃ μ : ℝ, μ = L / (10 * Real.pi * m) := ⟨_, rfl⟩
+  have hμ : 0 < μ := by
+    rw [hμdef]
+    exact div_pos hL hden0
+  have hLμ : L / μ = 10 * Real.pi * m := by
+    rw [div_eq_iff hμ.ne', hμdef, ← mul_div_assoc, eq_div_iff hden]
+    ring
+  have hSμ : S / μ = 2 * Real.pi * ((N * m : ℤ) : ℝ) := by
+    rw [div_eq_iff hμ.ne', hμdef, ← mul_div_assoc, eq_div_iff hden]
+    push_cast
+    linear_combination (2 * Real.pi * m) * hN
+  have hos := orbit_scale hμ ho
+  rw [hLμ] at hos
+  refine ⟨μ * a₁, μ * a₂, μ * 13, mul_pos hμ h0, mul_lt_mul_of_pos_left h12 hμ,
+    mul_lt_mul_of_pos_left h23 hμ, fun t => μ * a (μ * t), fun t => μ ^ 2 * v (μ * t), hos,
+    fun n => ?_⟩
+  have hb : Continuous fun t => μ * a (μ * t) :=
+    continuous_iff_continuousAt.2 fun t => (hos.2.1 t).continuousAt
+  have ek : ∀ k t : ℝ, μ * (t + k * (S / μ)) = μ * t + k * S := fun k t => by
+    have e : μ * (t + k * (S / μ)) = μ * t + k * (S / μ * μ) := by ring
+    rw [e, div_mul_cancel₀ S hμ.ne']
+  have hsum' : ∀ t, μ * a (μ * t) + μ * a (μ * (t + 1 * (S / μ))) +
+      μ * a (μ * (t + 2 * (S / μ))) + μ * a (μ * (t + -1 * (S / μ))) +
+        μ * a (μ * (t + -2 * (S / μ))) = 43 * μ := by
+    intro t
+    rw [ek, ek, ek, ek]
+    have h := hsum (μ * t)
+    linear_combination μ * h
+  have hκ : 2 * ((n : ℝ) + 3 / 2) ≠ 0 := by positivity
+  have hLr : ph (2 * ((n : ℝ) + 3 / 2)) (10 * Real.pi * m) = 1 := by
+    rw [ph_pow, exp_eq_one_of (k := 5 * m) (by push_cast; ring), one_pow]
+  have hres : ∀ (k : ℝ) (z : ℤ), k = z → ph (2 * ((n : ℝ) + 3 / 2)) (k * (S / μ)) = 1 := by
+    intro k z hk
+    rw [ph_pow, exp_eq_one_of (k := z * (N * m)) (by rw [hk, hSμ]; push_cast; ring), one_pow]
+  exact five_shift_coeff (b := fun t => μ * a (μ * t)) hb hos.2.2.2.2.1 hsum' hκ hLr
+    (hres 1 1 (by norm_num)) (hres 2 2 (by norm_num)) (hres (-1) (-1) (by norm_num))
+    (hres (-2) (-2) (by norm_num))
+
+/-- **Negative theorem for the exceptional periods `L = 10πm`.** For every `m ≥ 1` there is a
+    Λ > 0 cycle of conformal period `10πm` on which, in every S³ mode `k = n + 3/2` and for
+    every mass `M > 0`, the pair amplitude is only of second order: `‖u₁(L)‖ ≤ (M a₂)² L²`.
+    The first-order (Born) pair creation of N90/N94 fails at these periods. -/
+theorem lambda_ten_pi_suppressed (m : ℕ) (hm : 0 < m) :
+    ∃ a₁ a₂ a₃ : ℝ, 0 < a₁ ∧ a₁ < a₂ ∧ a₂ < a₃ ∧ ∃ a v : ℝ → ℝ,
+      LambdaOrbit a₁ a₂ a₃ 1 a v (10 * Real.pi * m) ∧
+      ∀ (n : ℕ) (M : ℝ), 0 < M → ∀ u₁ u₂ : ℝ → ℂ,
+        (∀ t, HasDerivAt u₁ (-Complex.I * ((((n : ℝ) + 3 / 2 : ℝ) : ℂ) * u₁ t +
+          ((M * a t : ℝ) : ℂ) * u₂ t)) t) →
+        (∀ t, HasDerivAt u₂ (-Complex.I * (-(((n : ℝ) + 3 / 2 : ℝ) : ℂ) * u₂ t +
+          ((M * a t : ℝ) : ℂ) * u₁ t)) t) →
+        u₁ 0 = 0 → u₂ 0 = 1 →
+          ‖u₁ (10 * Real.pi * m)‖ ≤ (M * a₂) ^ 2 * (10 * Real.pi * m) ^ 2 := by
+  obtain ⟨a₁, a₂, a₃, h0, h12, h23, a, v, ho, hc⟩ := lambda_ten_pi_exceptional m hm
+  refine ⟨a₁, a₂, a₃, h0, h12, h23, a, v, ho, fun n M hM u₁ u₂ hu1 hu2 h10 h20 => ?_⟩
+  obtain ⟨hL, hda, -, -, -, hran, -, -⟩ := ho
+  exact mode_suppressed hM hL.le (continuous_iff_continuousAt.2 fun t => (hda t).continuousAt)
+    (fun t => lt_of_lt_of_le h0 (hran t).1) (fun t => (hran t).2) hu1 hu2 h10 h20 (hc n)
+
+end FHTN102ExceptionalFive
+
+#print axioms FHTN102ExceptionalFive.q5_factor
+#print axioms FHTN102ExceptionalFive.c5_roots
+#print axioms FHTN102ExceptionalFive.c5_root_sum
+#print axioms FHTN102ExceptionalFive.vieta_five
+#print axioms FHTN102ExceptionalFive.five_lipschitz
+#print axioms FHTN102ExceptionalFive.inv5_hasDerivAt
+#print axioms FHTN102ExceptionalFive.x5_hasDerivAt
+#print axioms FHTN102ExceptionalFive.y5_hasDerivAt
+#print axioms FHTN102ExceptionalFive.x5_bound
+#print axioms FHTN102ExceptionalFive.x5_base
+#print axioms FHTN102ExceptionalFive.y5_base
+#print axioms FHTN102ExceptionalFive.x5_inv_core
+#print axioms FHTN102ExceptionalFive.x5_inverse
+#print axioms FHTN102ExceptionalFive.x5_pair
+#print axioms FHTN102ExceptionalFive.x5_recip
+#print axioms FHTN102ExceptionalFive.five_translate
+#print axioms FHTN102ExceptionalFive.five_sum
+#print axioms FHTN102ExceptionalFive.five_period
+#print axioms FHTN102ExceptionalFive.five_shift
+#print axioms FHTN102ExceptionalFive.five_orbit
+#print axioms FHTN102ExceptionalFive.add_shift_integral
+#print axioms FHTN102ExceptionalFive.five_shift_coeff
+#print axioms FHTN102ExceptionalFive.lambda_ten_pi_exceptional
+#print axioms FHTN102ExceptionalFive.lambda_ten_pi_suppressed
 
 end
 
+end
