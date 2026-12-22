@@ -92166,6 +92166,2178 @@ end FHTN109LemniscateBridge
 #print axioms FHTN109LemniscateBridge.lemniscate_bridge
 #print axioms FHTN109LemniscateBridge.lemniscate_classification_closed
 
+/-! ## N120. Curvature of a four dimensional metric in coordinates
+
+All curvature quantities are defined from the metric g and its inverse N by
+partial derivatives: Christoffel symbols, Riemann tensor, Ricci tensor, scalar
+curvature, the Euler density E₄ = Riem² - 4 Ric² + R², the square of the Weyl
+tensor C² = Riem² - 2 Ric² + R²/3 and the wave operator. The sign convention is
+the one in which round spheres have positive scalar curvature. The metric may
+have any signature.
+
+The second half is pure algebra: for a curvature operator of the form
+D ∧ p (the conformally flat form) all invariants are given by the traces of p
+and p². For p = m x⊗y + k·1 with x·y = t one gets E₄ = 48 k (m t + 2k). -/
+namespace FHTN120Curvature
+open Filter
+open scoped Topology
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+/-- Coordinates of a four dimensional spacetime. -/
+abbrev Pt := Fin 4 → ℝ
+/-- Matrix valued functions, in particular metrics and inverse metrics. -/
+abbrev MF := Fin 4 → Fin 4 → Pt → ℝ
+/-- Matrices at one point. -/
+abbrev M2 := Fin 4 → Fin 4 → ℝ
+/-- Tensors with four indices at one point. -/
+abbrev M4 := Fin 4 → Fin 4 → Fin 4 → Fin 4 → ℝ
+
+/-- Smooth functions. -/
+abbrev Sm (f : Pt → ℝ) : Prop := ContDiff ℝ ((⊤ : ENat) : WithTop ENat) f
+
+/-- Partial derivative. -/
+noncomputable def pd (i : Fin 4) (f : Pt → ℝ) (x : Pt) : ℝ :=
+  fderiv ℝ f x (Pi.single i (1:ℝ))
+
+/-- Value of a matrix function at a point. -/
+abbrev evM (g : MF) (x : Pt) : M2 := fun a b => g a b x
+
+/-- Christoffel symbols with the first index lowered. -/
+noncomputable def chr (g : MF) (e b c : Fin 4) (x : Pt) : ℝ :=
+  (1/2) * (pd c (g e b) x + pd b (g e c) x - pd e (g b c) x)
+
+/-- Riemann tensor with lowered indices. -/
+noncomputable def riem (g N : MF) (a b c d : Fin 4) (x : Pt) : ℝ :=
+  (1/2) * (pd b (pd c (g a d)) x + pd a (pd d (g b c)) x - pd a (pd c (g b d)) x
+      - pd b (pd d (g a c)) x)
+    + ∑ e, ∑ f, N e f x * (chr g e b c x * chr g f a d x - chr g e b d x * chr g f a c x)
+
+/-- Raising the first pair of indices. -/
+def up (N : M2) (R : M4) : M4 := fun a b c d => ∑ e, ∑ f, N a e * N b f * R e f c d
+
+/-- Ricci tensor (mixed) of a curvature operator. -/
+def ricA (U : M4) (b d : Fin 4) : ℝ := ∑ a, U a b a d
+/-- Scalar curvature. -/
+def scaA (U : M4) : ℝ := ∑ b, ricA U b b
+/-- Square of the Riemann tensor. -/
+def kretA (U : M4) : ℝ := ∑ a, ∑ b, ∑ c, ∑ d, U a b c d * U c d a b
+/-- Square of the Ricci tensor. -/
+def ric2A (U : M4) : ℝ := ∑ b, ∑ d, ricA U b d * ricA U d b
+/-- Euler density in four dimensions. -/
+def eulA (U : M4) : ℝ := kretA U - 4 * ric2A U + scaA U ^ 2
+/-- Square of the Weyl tensor in four dimensions. -/
+def weylA (U : M4) : ℝ := kretA U - 2 * ric2A U + (1/3) * scaA U ^ 2
+
+/-- The curvature operator of the metric g with inverse N at the point x. -/
+noncomputable def curv (g N : MF) (x : Pt) : M4 :=
+  up (evM N x) (fun a b c d => riem g N a b c d x)
+/-- Scalar curvature of a metric. -/
+noncomputable def scal (g N : MF) (x : Pt) : ℝ := scaA (curv g N x)
+/-- Euler density of a metric. -/
+noncomputable def euler (g N : MF) (x : Pt) : ℝ := eulA (curv g N x)
+/-- Square of the Weyl tensor of a metric. -/
+noncomputable def weylSq (g N : MF) (x : Pt) : ℝ := weylA (curv g N x)
+
+/-- Wave operator of a metric on functions. -/
+noncomputable def boxG (g N : MF) (f : Pt → ℝ) (x : Pt) : ℝ :=
+  ∑ a, ∑ b, N a b x * (pd a (pd b f) x - ∑ e, ∑ h, N e h x * chr g h a b x * pd e f x)
+
+/-- Kronecker symbol. -/
+def D (a b : Fin 4) : ℝ := if a = b then 1 else 0
+
+/-- N is the inverse of the symmetric matrix G. -/
+structure InvPair (G N : M2) : Prop where
+  symG : ∀ a b, G a b = G b a
+  symN : ∀ a b, N a b = N b a
+  inv : ∀ a b, ∑ e, N a e * G e b = D a b
+
+/-- A smooth metric with smooth inverse. -/
+structure SmoothMetric (g N : MF) : Prop where
+  smg : ∀ a b, Sm (g a b)
+  smN : ∀ a b, Sm (N a b)
+  inv : ∀ x, InvPair (evM g x) (evM N x)
+
+/-! ### Calculus of smooth functions -/
+
+theorem sm_diff {f : Pt → ℝ} (hf : Sm f) (x : Pt) : DifferentiableAt ℝ f x :=
+  (contDiff_infty_iff_fderiv.mp hf).1 x
+
+theorem pd_smooth {f : Pt → ℝ} (hf : Sm f) (i : Fin 4) : Sm (pd i f) := by
+  have h : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fderiv ℝ f) :=
+    (contDiff_infty_iff_fderiv.mp hf).2
+  change ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+    (fun x : Pt => fderiv ℝ f x (Pi.single i (1:ℝ)))
+  exact h.clm_apply contDiff_const
+
+theorem sm_const (c : ℝ) : Sm (fun _ => c) := contDiff_const
+
+theorem sm_add {f g : Pt → ℝ} (hf : Sm f) (hg : Sm g) : Sm (fun x => f x + g x) :=
+  ContDiff.add hf hg
+
+theorem sm_sub {f g : Pt → ℝ} (hf : Sm f) (hg : Sm g) : Sm (fun x => f x - g x) :=
+  ContDiff.sub hf hg
+
+theorem sm_mul {f g : Pt → ℝ} (hf : Sm f) (hg : Sm g) : Sm (fun x => f x * g x) :=
+  ContDiff.mul hf hg
+
+theorem sm_sum {F : Fin 4 → Pt → ℝ} (h : ∀ i, Sm (F i)) : Sm (fun x => ∑ i, F i x) :=
+  ContDiff.sum (fun i _ => h i)
+
+theorem pd_mul {f g : Pt → ℝ} (hf : Sm f) (hg : Sm g) (i : Fin 4) (x : Pt) :
+    pd i (fun y => f y * g y) x = f x * pd i g x + g x * pd i f x := by
+  unfold pd
+  rw [fderiv_fun_mul (sm_diff hf x) (sm_diff hg x)]
+  rfl
+
+theorem pd_sub {f g : Pt → ℝ} (hf : Sm f) (hg : Sm g) (i : Fin 4) (x : Pt) :
+    pd i (fun y => f y - g y) x = pd i f x - pd i g x := by
+  unfold pd
+  rw [fderiv_fun_sub (sm_diff hf x) (sm_diff hg x)]
+  rfl
+
+theorem pd_const (c : ℝ) (i : Fin 4) (x : Pt) : pd i (fun _ => c) x = 0 := by
+  have h : HasFDerivAt (fun _ : Pt => c) (0 : Pt →L[ℝ] ℝ) x := hasFDerivAt_const c x
+  unfold pd
+  rw [h.fderiv]
+  rfl
+
+theorem pd_congr {f g : Pt → ℝ} {x : Pt} (h : f =ᶠ[𝓝 x] g) (i : Fin 4) :
+    pd i f x = pd i g x := by
+  unfold pd
+  rw [h.fderiv_eq]
+
+/-! ### Kronecker sums -/
+
+theorem D_self (a : Fin 4) : D a a = 1 := by simp [D]
+
+theorem D_symm (a b : Fin 4) : D a b = D b a := by
+  by_cases h : a = b
+  · rw [h]
+  · have h2 : ¬ b = a := fun e => h e.symm
+    simp [D, h, h2]
+
+theorem sumD_left (f : Fin 4 → ℝ) (b : Fin 4) : ∑ a, D b a * f a = f b := by
+  simp [D]
+
+theorem sumD_right (f : Fin 4 → ℝ) (b : Fin 4) : ∑ a, D a b * f a = f b := by
+  simp [D]
+
+theorem D_trace : ∑ a : Fin 4, D a a = 4 := by
+  simp [D]
+
+/-! ### Curvature operators of the form D ∧ p -/
+
+/-- The curvature operator δ ∧ p. -/
+def knU (p : M2) : M4 := fun a b c d =>
+  D a c * p b d + D b d * p a c - D a d * p b c - D b c * p a d
+
+/-- Trace. -/
+def tr (p : M2) : ℝ := ∑ a, p a a
+/-- Trace of the square. -/
+def tr2 (p : M2) : ℝ := ∑ b, ∑ c, p b c * p c b
+
+theorem ric_knU (p : M2) (b d : Fin 4) : ricA (knU p) b d = 2 * p b d + D b d * tr p := by
+  have h : ricA (knU p) b d = (∑ a, D a a) * p b d + D b d * (∑ a, p a a)
+      - (∑ a, D a d * p b a) - ∑ a, D b a * p a d := by
+    simp only [ricA, knU, Finset.sum_sub_distrib, Finset.sum_add_distrib, Finset.mul_sum,
+      Finset.sum_mul]
+  have e1 : ∑ a, D a d * p b a = p b d := sumD_right (fun a => p b a) d
+  have e2 : ∑ a, D b a * p a d = p b d := sumD_left (fun a => p a d) b
+  rw [h, D_trace, e1, e2]
+  unfold tr
+  ring
+
+theorem sca_knU (p : M2) : scaA (knU p) = 6 * tr p := by
+  have h : ∀ b, ricA (knU p) b b = 2 * p b b + tr p := by
+    intro b
+    rw [ric_knU, D_self, one_mul]
+  have h2 : scaA (knU p) = ∑ b, (2 * p b b + tr p) := Finset.sum_congr rfl fun b _ => h b
+  have h3 : tr p = p 0 0 + p 1 1 + p 2 2 + p 3 3 := Fin.sum_univ_four (fun a => p a a)
+  rw [h2, Fin.sum_univ_four, h3]
+  ring
+
+theorem ric2_knU (p : M2) : ric2A (knU p) = 4 * tr2 p + 8 * tr p ^ 2 := by
+  have h : ∀ b, ∑ d, ricA (knU p) b d * ricA (knU p) d b
+      = 4 * (∑ d, p b d * p d b) + 4 * tr p * p b b + tr p ^ 2 := by
+    intro b
+    have e1 : ∑ d, D b d * p d b = p b b := sumD_left (fun d => p d b) b
+    have e2 : ∑ d, D b d * p b d = p b b := sumD_left (fun d => p b d) b
+    have e3 : ∑ d, D b d * D b d = 1 := (sumD_left (fun d => D b d) b).trans (D_self b)
+    have e4 : ∑ d, ricA (knU p) b d * ricA (knU p) d b
+        = 4 * (∑ d, p b d * p d b) + 2 * tr p * (∑ d, D b d * p d b)
+          + 2 * tr p * (∑ d, D b d * p b d) + tr p ^ 2 * (∑ d, D b d * D b d) := by
+      simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun d _ => ?_
+      rw [ric_knU, ric_knU, D_symm d b]
+      ring
+    rw [e4, e1, e2, e3]
+    ring
+  have h2 : ric2A (knU p) = ∑ b, (4 * (∑ d, p b d * p d b) + 4 * tr p * p b b + tr p ^ 2) :=
+    Finset.sum_congr rfl fun b _ => h b
+  have h3 : ∑ b, (4 * (∑ d, p b d * p d b) + 4 * tr p * p b b + tr p ^ 2)
+      = 4 * tr2 p + 4 * tr p * tr p + ∑ _b : Fin 4, tr p ^ 2 := by
+    rw [Finset.sum_add_distrib, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
+    rfl
+  have h4 : ∑ _b : Fin 4, tr p ^ 2 = 4 * tr p ^ 2 := by
+    rw [Fin.sum_univ_four]
+    ring
+  rw [h2, h3, h4]
+  ring
+
+theorem knU_anti1 (p : M2) (a b c d : Fin 4) : knU p b a c d = - knU p a b c d := by
+  unfold knU
+  ring
+
+theorem knU_anti2 (p : M2) (a b c d : Fin 4) : knU p a b d c = - knU p a b c d := by
+  unfold knU
+  ring
+
+/-- Contraction of δ ∧ p with a curvature operator V only sees the Ricci tensor of V. -/
+theorem kret_contract (p : M2) (V : M4) (h1 : ∀ a b c d, V b a c d = - V a b c d)
+    (h2 : ∀ a b c d, V a b d c = - V a b c d) :
+    ∑ a, ∑ b, ∑ c, ∑ d, knU p a b c d * V c d a b = 4 * ∑ b, ∑ c, p b c * ricA V c b := by
+  have s : ∀ a b, ∑ c, ∑ d, knU p a b c d * V c d a b
+      = (∑ c, p b c * V a c a b) + (∑ c, p a c * V b c b a)
+        + (∑ c, p b c * V a c a b) + ∑ c, p a c * V b c b a := by
+    intro a b
+    have t1 : ∑ c, ∑ d, D a c * (p b d * V c d a b) = ∑ d, p b d * V a d a b := by
+      have e : ∀ c, ∑ d, D a c * (p b d * V c d a b) = D a c * ∑ d, p b d * V c d a b :=
+        fun c => (Finset.mul_sum _ _ _).symm
+      rw [Finset.sum_congr rfl fun c _ => e c]
+      exact sumD_left (fun c => ∑ d, p b d * V c d a b) a
+    have t2 : ∑ c, ∑ d, D b d * (p a c * V c d a b) = ∑ c, p a c * V b c b a := by
+      refine Finset.sum_congr rfl fun c _ => ?_
+      have e : ∑ d, D b d * (p a c * V c d a b) = p a c * V c b a b :=
+        sumD_left (fun d => p a c * V c d a b) b
+      rw [e, h1 b c a b, h2 b c a b]
+    have t3 : ∑ c, ∑ d, D a d * (p b c * V c d a b) = - ∑ c, p b c * V a c a b := by
+      rw [← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun c _ => ?_
+      have e : ∑ d, D a d * (p b c * V c d a b) = p b c * V c a a b :=
+        sumD_left (fun d => p b c * V c d a b) a
+      rw [e, h1 a c a b]
+      ring
+    have t4 : ∑ c, ∑ d, D b c * (p a d * V c d a b) = - ∑ c, p a c * V b c b a := by
+      have e : ∀ c, ∑ d, D b c * (p a d * V c d a b) = D b c * ∑ d, p a d * V c d a b :=
+        fun c => (Finset.mul_sum _ _ _).symm
+      have e2 : ∑ c, D b c * ∑ d, p a d * V c d a b = ∑ d, p a d * V b d a b :=
+        sumD_left (fun c => ∑ d, p a d * V c d a b) b
+      rw [Finset.sum_congr rfl fun c _ => e c, e2, ← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun d _ => ?_
+      rw [h2 b d a b]
+      ring
+    have t : ∑ c, ∑ d, knU p a b c d * V c d a b
+        = (∑ c, ∑ d, D a c * (p b d * V c d a b)) + (∑ c, ∑ d, D b d * (p a c * V c d a b))
+          - (∑ c, ∑ d, D a d * (p b c * V c d a b))
+          - ∑ c, ∑ d, D b c * (p a d * V c d a b) := by
+      simp only [← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun d _ => ?_
+      unfold knU
+      ring
+    rw [t, t1, t2, t3, t4]
+    ring
+  have hZ : ∑ a, ∑ b, ∑ c, p b c * V a c a b = ∑ b, ∑ c, p b c * ricA V c b := by
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun c _ => ?_
+    unfold ricA
+    rw [Finset.mul_sum]
+  have hZ2 : ∑ a, ∑ b, ∑ c, p a c * V b c b a = ∑ b, ∑ c, p b c * ricA V c b := by
+    rw [Finset.sum_comm]
+    exact hZ
+  have hs : ∑ a, ∑ b, ∑ c, ∑ d, knU p a b c d * V c d a b
+      = ∑ a, ∑ b, ((∑ c, p b c * V a c a b) + (∑ c, p a c * V b c b a)
+        + (∑ c, p b c * V a c a b) + ∑ c, p a c * V b c b a) :=
+    Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => s a b
+  rw [hs]
+  simp only [Finset.sum_add_distrib]
+  rw [hZ, hZ2]
+  ring
+
+theorem kret_knU (p : M2) : kretA (knU p) = 8 * tr2 p + 4 * tr p ^ 2 := by
+  have h : kretA (knU p) = 4 * ∑ b, ∑ c, p b c * ricA (knU p) c b :=
+    kret_contract p (knU p) (knU_anti1 p) (knU_anti2 p)
+  have h2 : ∀ b, ∑ c, p b c * ricA (knU p) c b = 2 * (∑ c, p b c * p c b) + tr p * p b b := by
+    intro b
+    have e1 : ∑ c, D c b * p b c = p b b := sumD_right (fun c => p b c) b
+    have e2 : ∑ c, p b c * ricA (knU p) c b
+        = 2 * (∑ c, p b c * p c b) + tr p * ∑ c, D c b * p b c := by
+      simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun c _ => ?_
+      rw [ric_knU]
+      ring
+    rw [e2, e1]
+  have h3 : ∑ b, ∑ c, p b c * ricA (knU p) c b = 2 * tr2 p + tr p * tr p := by
+    rw [Finset.sum_congr rfl fun b _ => h2 b, Finset.sum_add_distrib, ← Finset.mul_sum,
+      ← Finset.mul_sum]
+    rfl
+  rw [h, h3]
+  ring
+
+theorem eul_knU (p : M2) : eulA (knU p) = 8 * (tr p ^ 2 - tr2 p) := by
+  unfold eulA
+  rw [kret_knU, ric2_knU, sca_knU]
+  ring
+
+theorem weyl_knU (p : M2) : weylA (knU p) = 0 := by
+  unfold weylA
+  rw [kret_knU, ric2_knU, sca_knU]
+  ring
+
+/-- The matrix m x⊗y + k·1. -/
+def rk1 (m k : ℝ) (x y : Fin 4 → ℝ) : M2 := fun a b => m * (x a * y b) + k * D a b
+
+theorem tr_rk1 (m k : ℝ) (x y : Fin 4 → ℝ) :
+    tr (rk1 m k x y) = m * (∑ a, x a * y a) + 4 * k := by
+  have h : tr (rk1 m k x y) = m * (∑ a, x a * y a) + k * ∑ a : Fin 4, D a a := by
+    simp only [tr, rk1, Finset.mul_sum, ← Finset.sum_add_distrib]
+  rw [h, D_trace]
+  ring
+
+theorem tr2_rk1 (m k : ℝ) (x y : Fin 4 → ℝ) :
+    tr2 (rk1 m k x y)
+      = m ^ 2 * (∑ a, x a * y a) ^ 2 + 2 * m * k * (∑ a, x a * y a) + 4 * k ^ 2 := by
+  obtain ⟨t, ht⟩ : ∃ t : ℝ, t = ∑ a, x a * y a := ⟨_, rfl⟩
+  have h : ∀ b, ∑ c, rk1 m k x y b c * rk1 m k x y c b
+      = (m ^ 2 * t + 2 * m * k) * (x b * y b) + k ^ 2 * D b b := by
+    intro b
+    have e1 : ∑ c, D b c * y c = y b := sumD_left y b
+    have e2 : ∑ c, D b c * x c = x b := sumD_left x b
+    have e3 : ∑ c, D b c * D b c = D b b := sumD_left (fun c => D b c) b
+    have e4 : ∑ c, rk1 m k x y b c * rk1 m k x y c b
+        = m ^ 2 * (x b * y b) * (∑ c, x c * y c) + m * k * x b * (∑ c, D b c * y c)
+          + m * k * y b * (∑ c, D b c * x c) + k ^ 2 * ∑ c, D b c * D b c := by
+      simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun c _ => ?_
+      unfold rk1
+      rw [D_symm c b]
+      ring
+    rw [e4, e1, e2, e3, ← ht]
+    ring
+  have h2 : tr2 (rk1 m k x y)
+      = (m ^ 2 * t + 2 * m * k) * (∑ b, x b * y b) + k ^ 2 * ∑ b : Fin 4, D b b := by
+    have e : tr2 (rk1 m k x y)
+        = ∑ b, ((m ^ 2 * t + 2 * m * k) * (x b * y b) + k ^ 2 * D b b) :=
+      Finset.sum_congr rfl fun b _ => h b
+    rw [e, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
+  rw [h2, D_trace, ← ht]
+  ring
+
+theorem sca_rk1 (m k t : ℝ) (x y : Fin 4 → ℝ) (ht : ∑ a, x a * y a = t) :
+    scaA (knU (rk1 m k x y)) = 6 * (m * t + 4 * k) := by
+  rw [sca_knU, tr_rk1, ht]
+
+theorem eul_rk1 (m k t : ℝ) (x y : Fin 4 → ℝ) (ht : ∑ a, x a * y a = t) :
+    eulA (knU (rk1 m k x y)) = 48 * k * (m * t + 2 * k) := by
+  rw [eul_knU, tr_rk1, tr2_rk1, ht]
+  ring
+
+/-! ### Behaviour under multiples -/
+
+/-- Multiple of a curvature operator. -/
+def sc (r : ℝ) (U : M4) : M4 := fun a b c d => r * U a b c d
+
+theorem ric_sc (r : ℝ) (U : M4) (b d : Fin 4) : ricA (sc r U) b d = r * ricA U b d := by
+  simp only [ricA, sc, Finset.mul_sum]
+
+theorem sca_sc (r : ℝ) (U : M4) : scaA (sc r U) = r * scaA U := by
+  simp only [scaA, ric_sc, Finset.mul_sum]
+
+theorem ric2_sc (r : ℝ) (U : M4) : ric2A (sc r U) = r ^ 2 * ric2A U := by
+  simp only [ric2A, ric_sc, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun b _ => Finset.sum_congr rfl fun d _ => ?_
+  ring
+
+theorem kret_sc (r : ℝ) (U : M4) : kretA (sc r U) = r ^ 2 * kretA U := by
+  simp only [kretA, sc, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
+  refine Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun d _ => ?_
+  ring
+
+theorem eul_sc (r : ℝ) (U : M4) : eulA (sc r U) = r ^ 2 * eulA U := by
+  unfold eulA
+  rw [kret_sc, ric2_sc, sca_sc]
+  ring
+
+theorem weyl_sc (r : ℝ) (U : M4) : weylA (sc r U) = r ^ 2 * weylA U := by
+  unfold weylA
+  rw [kret_sc, ric2_sc, sca_sc]
+  ring
+
+/-! ### Smooth dependence on the point -/
+
+theorem sca_smooth {U : Pt → M4} (h : ∀ a b c d, Sm (fun x => U x a b c d)) :
+    Sm (fun x => scaA (U x)) := by
+  change Sm (fun x => ∑ b, ∑ a, U x a b a b)
+  exact sm_sum fun b => sm_sum fun a => h a b a b
+
+theorem kret_smooth {U : Pt → M4} (h : ∀ a b c d, Sm (fun x => U x a b c d)) :
+    Sm (fun x => kretA (U x)) := by
+  change Sm (fun x => ∑ a, ∑ b, ∑ c, ∑ d, U x a b c d * U x c d a b)
+  exact sm_sum fun a => sm_sum fun b => sm_sum fun c => sm_sum fun d =>
+    sm_mul (h a b c d) (h c d a b)
+
+theorem ric2_smooth {U : Pt → M4} (h : ∀ a b c d, Sm (fun x => U x a b c d)) :
+    Sm (fun x => ric2A (U x)) := by
+  change Sm (fun x => ∑ b, ∑ d, (∑ a, U x a b a d) * (∑ a, U x a d a b))
+  exact sm_sum fun b => sm_sum fun d =>
+    sm_mul (sm_sum fun a => h a b a d) (sm_sum fun a => h a d a b)
+
+theorem eul_smooth {U : Pt → M4} (h : ∀ a b c d, Sm (fun x => U x a b c d)) :
+    Sm (fun x => eulA (U x)) := by
+  have e : (fun x => eulA (U x))
+      = fun x => (kretA (U x) - 4 * ric2A (U x)) + scaA (U x) * scaA (U x) := by
+    funext x
+    unfold eulA
+    ring
+  rw [e]
+  exact sm_add (sm_sub (kret_smooth h) (sm_mul (sm_const 4) (ric2_smooth h)))
+    (sm_mul (sca_smooth h) (sca_smooth h))
+
+theorem weyl_smooth {U : Pt → M4} (h : ∀ a b c d, Sm (fun x => U x a b c d)) :
+    Sm (fun x => weylA (U x)) := by
+  have e : (fun x => weylA (U x))
+      = fun x => (kretA (U x) - 2 * ric2A (U x)) + (1/3) * (scaA (U x) * scaA (U x)) := by
+    funext x
+    unfold weylA
+    ring
+  rw [e]
+  exact sm_add (sm_sub (kret_smooth h) (sm_mul (sm_const 2) (ric2_smooth h)))
+    (sm_mul (sm_const (1/3)) (sm_mul (sca_smooth h) (sca_smooth h)))
+
+/-! ### Trace of the field equation -/
+
+/-- The trace of R_ab - (R/2) g_ab + Λ g_ab = κ T_ab is -R + 4Λ = κ tr T. -/
+theorem einstein_trace (U : M4) (T : M2) (Lam kap : ℝ)
+    (h : ∀ a b, ricA U a b - (1/2) * scaA U * D a b + Lam * D a b = kap * T a b) :
+    - scaA U + 4 * Lam = kap * tr T := by
+  have h1 : ∑ a, (ricA U a a - (1/2) * scaA U * D a a + Lam * D a a) = ∑ a, kap * T a a :=
+    Finset.sum_congr rfl fun a _ => h a a
+  rw [Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
+    ← Finset.mul_sum, D_trace] at h1
+  have h2 : scaA U = ∑ a, ricA U a a := rfl
+  have h3 : tr T = ∑ a, T a a := rfl
+  rw [← h2, ← h3] at h1
+  linarith
+
+end FHTN120Curvature
+
+#print axioms FHTN120Curvature.sm_diff
+#print axioms FHTN120Curvature.pd_smooth
+#print axioms FHTN120Curvature.sm_const
+#print axioms FHTN120Curvature.sm_add
+#print axioms FHTN120Curvature.sm_sub
+#print axioms FHTN120Curvature.sm_mul
+#print axioms FHTN120Curvature.sm_sum
+#print axioms FHTN120Curvature.pd_mul
+#print axioms FHTN120Curvature.pd_sub
+#print axioms FHTN120Curvature.pd_const
+#print axioms FHTN120Curvature.pd_congr
+#print axioms FHTN120Curvature.D_self
+#print axioms FHTN120Curvature.D_symm
+#print axioms FHTN120Curvature.sumD_left
+#print axioms FHTN120Curvature.sumD_right
+#print axioms FHTN120Curvature.D_trace
+#print axioms FHTN120Curvature.ric_knU
+#print axioms FHTN120Curvature.sca_knU
+#print axioms FHTN120Curvature.ric2_knU
+#print axioms FHTN120Curvature.knU_anti1
+#print axioms FHTN120Curvature.knU_anti2
+#print axioms FHTN120Curvature.kret_contract
+#print axioms FHTN120Curvature.kret_knU
+#print axioms FHTN120Curvature.eul_knU
+#print axioms FHTN120Curvature.weyl_knU
+#print axioms FHTN120Curvature.tr_rk1
+#print axioms FHTN120Curvature.tr2_rk1
+#print axioms FHTN120Curvature.sca_rk1
+#print axioms FHTN120Curvature.eul_rk1
+#print axioms FHTN120Curvature.ric_sc
+#print axioms FHTN120Curvature.sca_sc
+#print axioms FHTN120Curvature.ric2_sc
+#print axioms FHTN120Curvature.kret_sc
+#print axioms FHTN120Curvature.eul_sc
+#print axioms FHTN120Curvature.weyl_sc
+#print axioms FHTN120Curvature.sca_smooth
+#print axioms FHTN120Curvature.kret_smooth
+#print axioms FHTN120Curvature.ric2_smooth
+#print axioms FHTN120Curvature.eul_smooth
+#print axioms FHTN120Curvature.weyl_smooth
+#print axioms FHTN120Curvature.einstein_trace
+
+/-! ## N121. A regular conformal big bang has no Euler anomaly
+
+Let g = Ω² ĝ with ĝ and Ω smooth through the points with Ω = 0, and let the
+gradient of Ω be non-null there. Then, without any symmetry assumption,
+Ω⁸ E₄ → -24 ĝ(dΩ,dΩ)², while Ω⁸ C² → 0, Ω⁸ □R → 0 and Ω⁸ R → 0.
+Consequence: if the field equation with trace anomaly c C² - A E₄ + α □R holds
+on one side of the bang, then A = 0. -/
+namespace FHTN121AnomalyBang
+open Filter FHTN120Curvature
+open scoped Topology
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+/-- The conformal metric Ω² g. -/
+def cg (Om : Pt → ℝ) (g : MF) : MF := fun a b x => (Om x) ^ 2 * g a b x
+/-- Its inverse Ω⁻² N. -/
+noncomputable def cN (Om : Pt → ℝ) (N : MF) : MF := fun a b x => ((Om x)⁻¹) ^ 2 * N a b x
+
+/-- ∂(Ω² h) = Ω · dh. -/
+noncomputable def dh (Om h : Pt → ℝ) (c : Fin 4) (x : Pt) : ℝ :=
+  2 * pd c Om x * h x + Om x * pd c h x
+
+/-- Second derivative ∂_b ∂_c (Ω² h) in a form that is regular at Ω = 0. -/
+noncomputable def dd (Om h : Pt → ℝ) (b c : Fin 4) (x : Pt) : ℝ :=
+  Om x * pd b (dh Om h c) x + dh Om h c x * pd b Om x
+
+/-- Christoffel symbols of Ω² g divided by Ω. -/
+noncomputable def ch1 (Om : Pt → ℝ) (g : MF) (e b c : Fin 4) (x : Pt) : ℝ :=
+  (1/2) * (dh Om (g e b) c x + dh Om (g e c) b x - dh Om (g b c) e x)
+
+/-- Riemann tensor of Ω² g in a form that is regular at Ω = 0. -/
+noncomputable def Rhat (Om : Pt → ℝ) (g N : MF) (a b c d : Fin 4) (x : Pt) : ℝ :=
+  (1/2) * (dd Om (g a d) b c x + dd Om (g b c) a d x - dd Om (g b d) a c x
+      - dd Om (g a c) b d x)
+    + ∑ e, ∑ f, N e f x * (ch1 Om g e b c x * ch1 Om g f a d x
+        - ch1 Om g e b d x * ch1 Om g f a c x)
+
+/-- Rescaled curvature operator, smooth through Ω = 0. -/
+noncomputable def Uh (Om : Pt → ℝ) (g N : MF) (x : Pt) : M4 :=
+  up (evM N x) (fun a b c d => Rhat Om g N a b c d x)
+
+/-- The square of the gradient of Ω in the metric with inverse N. -/
+noncomputable def gradSq (N : MF) (Om : Pt → ℝ) (x : Pt) : ℝ :=
+  ∑ e, ∑ f, N e f x * (pd e Om x * pd f Om x)
+
+/-- Where Ω ≠ 0 the matrix Ω⁻² N really is the inverse of Ω² g. -/
+theorem conformal_inverse {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ} {x : Pt}
+    (hx : Om x ≠ 0) : InvPair (evM (cg Om g) x) (evM (cN Om N) x) := by
+  have hI := hm.inv x
+  have hq : (Om x)⁻¹ * Om x = 1 := inv_mul_cancel₀ hx
+  refine ⟨fun a b => ?_, fun a b => ?_, fun a b => ?_⟩
+  · have h : g a b x = g b a x := hI.symG a b
+    change (Om x) ^ 2 * g a b x = (Om x) ^ 2 * g b a x
+    rw [h]
+  · have h : N a b x = N b a x := hI.symN a b
+    change ((Om x)⁻¹) ^ 2 * N a b x = ((Om x)⁻¹) ^ 2 * N b a x
+    rw [h]
+  · have h : ∑ e, N a e x * g e b x = D a b := hI.inv a b
+    change ∑ e, ((Om x)⁻¹) ^ 2 * N a e x * ((Om x) ^ 2 * g e b x) = D a b
+    rw [← h]
+    refine Finset.sum_congr rfl fun e _ => ?_
+    have h2 : ((Om x)⁻¹) ^ 2 * N a e x * ((Om x) ^ 2 * g e b x)
+        = ((Om x)⁻¹ * Om x) ^ 2 * (N a e x * g e b x) := by ring
+    rw [h2, hq]
+    ring
+
+/-! ### Smoothness of the rescaled quantities -/
+
+theorem dh_smooth {Om h : Pt → ℝ} (hO : Sm Om) (hh : Sm h) (c : Fin 4) : Sm (dh Om h c) := by
+  change Sm (fun x => 2 * pd c Om x * h x + Om x * pd c h x)
+  exact sm_add (sm_mul (sm_mul (sm_const 2) (pd_smooth hO c)) hh)
+    (sm_mul hO (pd_smooth hh c))
+
+theorem dd_smooth {Om h : Pt → ℝ} (hO : Sm Om) (hh : Sm h) (b c : Fin 4) :
+    Sm (dd Om h b c) := by
+  change Sm (fun x => Om x * pd b (dh Om h c) x + dh Om h c x * pd b Om x)
+  exact sm_add (sm_mul hO (pd_smooth (dh_smooth hO hh c) b))
+    (sm_mul (dh_smooth hO hh c) (pd_smooth hO b))
+
+theorem ch1_smooth {Om : Pt → ℝ} {g : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b))
+    (e b c : Fin 4) : Sm (ch1 Om g e b c) := by
+  change Sm (fun x => (1/2) * (dh Om (g e b) c x + dh Om (g e c) b x - dh Om (g b c) e x))
+  exact sm_mul (sm_const (1/2)) (sm_sub (sm_add (dh_smooth hO (hg e b) c)
+    (dh_smooth hO (hg e c) b)) (dh_smooth hO (hg b c) e))
+
+theorem Rhat_smooth {Om : Pt → ℝ} {g N : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b))
+    (hN : ∀ a b, Sm (N a b)) (a b c d : Fin 4) : Sm (Rhat Om g N a b c d) := by
+  have h1 : Sm (fun x => (1/2) * (dd Om (g a d) b c x + dd Om (g b c) a d x
+      - dd Om (g b d) a c x - dd Om (g a c) b d x)) :=
+    sm_mul (sm_const (1/2)) (sm_sub (sm_sub (sm_add (dd_smooth hO (hg a d) b c)
+      (dd_smooth hO (hg b c) a d)) (dd_smooth hO (hg b d) a c)) (dd_smooth hO (hg a c) b d))
+  have h2 : Sm (fun x => ∑ e, ∑ f, N e f x * (ch1 Om g e b c x * ch1 Om g f a d x
+        - ch1 Om g e b d x * ch1 Om g f a c x)) :=
+    sm_sum fun e => sm_sum fun f => sm_mul (hN e f)
+      (sm_sub (sm_mul (ch1_smooth hO hg e b c) (ch1_smooth hO hg f a d))
+        (sm_mul (ch1_smooth hO hg e b d) (ch1_smooth hO hg f a c)))
+  exact sm_add h1 h2
+
+theorem Uh_smooth {Om : Pt → ℝ} {g N : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b))
+    (hN : ∀ a b, Sm (N a b)) (a b c d : Fin 4) : Sm (fun x => Uh Om g N x a b c d) := by
+  change Sm (fun x => ∑ e, ∑ f, N a e x * N b f x * Rhat Om g N e f c d x)
+  exact sm_sum fun e => sm_sum fun f =>
+    sm_mul (sm_mul (hN a e) (hN b f)) (Rhat_smooth hO hg hN e f c d)
+
+/-! ### Curvature of Ω² g away from Ω = 0 -/
+
+theorem pd_cg {Om : Pt → ℝ} {g : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b))
+    (a b c : Fin 4) : pd c (cg Om g a b) = fun x => Om x * dh Om (g a b) c x := by
+  funext x
+  have e : cg Om g a b = fun y => Om y * (Om y * g a b y) := by
+    funext y
+    change (Om y) ^ 2 * g a b y = _
+    ring
+  have h1 : pd c (fun y => Om y * (Om y * g a b y)) x
+      = Om x * pd c (fun y => Om y * g a b y) x + (Om x * g a b x) * pd c Om x :=
+    pd_mul hO (sm_mul hO (hg a b)) c x
+  have h2 : pd c (fun y => Om y * g a b y) x
+      = Om x * pd c (g a b) x + g a b x * pd c Om x := pd_mul hO (hg a b) c x
+  rw [e, h1, h2]
+  unfold dh
+  ring
+
+theorem pd2_cg {Om : Pt → ℝ} {g : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b))
+    (a b c d : Fin 4) (x : Pt) : pd d (pd c (cg Om g a b)) x = dd Om (g a b) d c x := by
+  rw [pd_cg hO hg a b c]
+  exact pd_mul hO (dh_smooth hO (hg a b) c) d x
+
+theorem chr_cg {Om : Pt → ℝ} {g : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b))
+    (e b c : Fin 4) (x : Pt) : chr (cg Om g) e b c x = Om x * ch1 Om g e b c x := by
+  have p : ∀ i j k, pd k (cg Om g i j) x = Om x * dh Om (g i j) k x := fun i j k =>
+    congrFun (pd_cg hO hg i j k) x
+  unfold chr ch1
+  rw [p e b c, p e c b, p b c e]
+  ring
+
+theorem rescale_aux (q w n c1 c2 c3 c4 : ℝ) (h : q * w = 1) :
+    q ^ 2 * n * ((w * c1) * (w * c2) - (w * c3) * (w * c4)) = n * (c1 * c2 - c3 * c4) := by
+  linear_combination (n * (c1 * c2 - c3 * c4) * (q * w + 1)) * h
+
+theorem riem_cg {Om : Pt → ℝ} {g N : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b)) {x : Pt}
+    (hx : Om x ≠ 0) (a b c d : Fin 4) :
+    riem (cg Om g) (cN Om N) a b c d x = Rhat Om g N a b c d x := by
+  have hq : (Om x)⁻¹ * Om x = 1 := inv_mul_cancel₀ hx
+  have hs : ∑ e, ∑ f, cN Om N e f x * (chr (cg Om g) e b c x * chr (cg Om g) f a d x
+        - chr (cg Om g) e b d x * chr (cg Om g) f a c x)
+      = ∑ e, ∑ f, N e f x * (ch1 Om g e b c x * ch1 Om g f a d x
+        - ch1 Om g e b d x * ch1 Om g f a c x) := by
+    refine Finset.sum_congr rfl fun e _ => Finset.sum_congr rfl fun f _ => ?_
+    rw [chr_cg hO hg e b c, chr_cg hO hg f a d, chr_cg hO hg e b d, chr_cg hO hg f a c]
+    exact rescale_aux _ _ _ _ _ _ _ hq
+  unfold riem Rhat
+  rw [hs, pd2_cg hO hg, pd2_cg hO hg, pd2_cg hO hg, pd2_cg hO hg]
+
+theorem curv_cg {Om : Pt → ℝ} {g N : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b)) {x : Pt}
+    (hx : Om x ≠ 0) :
+    curv (cg Om g) (cN Om N) x = sc (((Om x)⁻¹) ^ 4) (Uh Om g N x) := by
+  funext a b c d
+  change ∑ e, ∑ f, ((Om x)⁻¹) ^ 2 * N a e x * (((Om x)⁻¹) ^ 2 * N b f x)
+      * riem (cg Om g) (cN Om N) e f c d x
+    = ((Om x)⁻¹) ^ 4 * ∑ e, ∑ f, N a e x * N b f x * Rhat Om g N e f c d x
+  simp only [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun e _ => Finset.sum_congr rfl fun f _ => ?_
+  rw [riem_cg hO hg hx e f c d]
+  ring
+
+theorem scal_cg {Om : Pt → ℝ} {g N : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b)) {x : Pt}
+    (hx : Om x ≠ 0) :
+    scal (cg Om g) (cN Om N) x = ((Om x)⁻¹) ^ 4 * scaA (Uh Om g N x) := by
+  unfold scal
+  rw [curv_cg hO hg hx, sca_sc]
+
+theorem scal_scaled {Om : Pt → ℝ} {g N : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b)) {x : Pt}
+    (hx : Om x ≠ 0) :
+    (Om x) ^ 8 * scal (cg Om g) (cN Om N) x = (Om x) ^ 4 * scaA (Uh Om g N x) := by
+  have hq : (Om x) ^ 4 * ((Om x)⁻¹) ^ 4 = 1 := by
+    rw [← mul_pow, mul_inv_cancel₀ hx, one_pow]
+  rw [scal_cg hO hg hx]
+  linear_combination ((Om x) ^ 4 * scaA (Uh Om g N x)) * hq
+
+theorem euler_scaled {Om : Pt → ℝ} {g N : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b)) {x : Pt}
+    (hx : Om x ≠ 0) :
+    (Om x) ^ 8 * euler (cg Om g) (cN Om N) x = eulA (Uh Om g N x) := by
+  have hq : (Om x) ^ 8 * ((Om x)⁻¹) ^ 8 = 1 := by
+    rw [← mul_pow, mul_inv_cancel₀ hx, one_pow]
+  unfold euler
+  rw [curv_cg hO hg hx, eul_sc]
+  linear_combination eulA (Uh Om g N x) * hq
+
+theorem weyl_scaled {Om : Pt → ℝ} {g N : MF} (hO : Sm Om) (hg : ∀ a b, Sm (g a b)) {x : Pt}
+    (hx : Om x ≠ 0) :
+    (Om x) ^ 8 * weylSq (cg Om g) (cN Om N) x = weylA (Uh Om g N x) := by
+  have hq : (Om x) ^ 8 * ((Om x)⁻¹) ^ 8 = 1 := by
+    rw [← mul_pow, mul_inv_cancel₀ hx, one_pow]
+  unfold weylSq
+  rw [curv_cg hO hg hx, weyl_sc]
+  linear_combination weylA (Uh Om g N x) * hq
+
+/-! ### The wave operator on Ω⁻⁴ S -/
+
+theorem quot_aux (m : ℕ) (q w r F A B : ℝ) (h : q * w = 1) :
+    q ^ (m+1) * A + F * (r * q ^ m * (-q ^ 2) * B) = q ^ (m+2) * (w * A - r * F * B) := by
+  linear_combination (-(q ^ (m+1) * A)) * h
+
+theorem pd_quot {Om F : Pt → ℝ} (hO : Sm Om) (hF : Sm F) (m : ℕ) (r : ℝ)
+    (hr : ((m+1 : ℕ) : ℝ) = r) {x : Pt} (hx : Om x ≠ 0) (e : Fin 4) :
+    pd e (fun y => ((Om y)⁻¹) ^ (m+1) * F y) x
+      = ((Om x)⁻¹) ^ (m+2) * (Om x * pd e F x - r * F x * pd e Om x) := by
+  have h1 : HasDerivAt (fun s : ℝ => (s⁻¹) ^ (m+1))
+      (((m+1 : ℕ) : ℝ) * ((Om x)⁻¹) ^ (m+1-1) * (-((Om x) ^ 2)⁻¹)) (Om x) :=
+    (hasDerivAt_inv hx).pow (m+1)
+  have h2 : HasFDerivAt (fun y => ((Om y)⁻¹) ^ (m+1))
+      ((((m+1 : ℕ) : ℝ) * ((Om x)⁻¹) ^ (m+1-1) * (-((Om x) ^ 2)⁻¹)) • fderiv ℝ Om x) x :=
+    h1.comp_hasFDerivAt x (sm_diff hO x).hasFDerivAt
+  have h3 : HasFDerivAt (fun y => ((Om y)⁻¹) ^ (m+1) * F y)
+      (((Om x)⁻¹) ^ (m+1) • fderiv ℝ F x + F x •
+        ((((m+1 : ℕ) : ℝ) * ((Om x)⁻¹) ^ (m+1-1) * (-((Om x) ^ 2)⁻¹)) • fderiv ℝ Om x)) x :=
+    h2.mul (sm_diff hF x).hasFDerivAt
+  have h4 : pd e (fun y => ((Om y)⁻¹) ^ (m+1) * F y) x
+      = ((Om x)⁻¹) ^ (m+1) * pd e F x + F x *
+        ((((m+1 : ℕ) : ℝ) * ((Om x)⁻¹) ^ (m+1-1) * (-((Om x) ^ 2)⁻¹)) * pd e Om x) := by
+    unfold pd
+    rw [h3.fderiv]
+    rfl
+  have h5 : ((Om x) ^ 2)⁻¹ = ((Om x)⁻¹) ^ 2 := (inv_pow _ _).symm
+  rw [h4, Nat.add_sub_cancel, hr, h5]
+  exact quot_aux m _ _ r _ _ _ (inv_mul_cancel₀ hx)
+
+/-- Ω⁵ ∂_b (Ω⁻⁴ S). -/
+noncomputable def G1 (Om S : Pt → ℝ) (b : Fin 4) (x : Pt) : ℝ :=
+  Om x * pd b S x - 4 * S x * pd b Om x
+
+/-- Ω⁸ □(Ω⁻⁴ S) in a form that is regular at Ω = 0. -/
+noncomputable def Bh (Om S : Pt → ℝ) (g N : MF) (x : Pt) : ℝ :=
+  ∑ a, ∑ b, N a b x * ((Om x * pd a (G1 Om S b) x - 5 * G1 Om S b x * pd a Om x)
+    - ∑ e, ∑ h, N e h x * ch1 Om g h a b x * G1 Om S e x)
+
+theorem G1_smooth {Om S : Pt → ℝ} (hO : Sm Om) (hS : Sm S) (b : Fin 4) : Sm (G1 Om S b) := by
+  change Sm (fun x => Om x * pd b S x - 4 * S x * pd b Om x)
+  exact sm_sub (sm_mul hO (pd_smooth hS b)) (sm_mul (sm_mul (sm_const 4) hS) (pd_smooth hO b))
+
+theorem Bh_smooth {Om S : Pt → ℝ} {g N : MF} (hO : Sm Om) (hS : Sm S)
+    (hg : ∀ a b, Sm (g a b)) (hN : ∀ a b, Sm (N a b)) : Sm (Bh Om S g N) := by
+  change Sm (fun x => ∑ a, ∑ b, N a b x * ((Om x * pd a (G1 Om S b) x
+    - 5 * G1 Om S b x * pd a Om x) - ∑ e, ∑ h, N e h x * ch1 Om g h a b x * G1 Om S e x))
+  exact sm_sum fun a => sm_sum fun b => sm_mul (hN a b) (sm_sub
+    (sm_sub (sm_mul hO (pd_smooth (G1_smooth hO hS b) a))
+      (sm_mul (sm_mul (sm_const 5) (G1_smooth hO hS b)) (pd_smooth hO a)))
+    (sm_sum fun e => sm_sum fun h =>
+      sm_mul (sm_mul (hN e h) (ch1_smooth hO hg h a b)) (G1_smooth hO hS e)))
+
+/-- If S vanishes at a point with Ω = 0, the regular form of the wave operator vanishes. -/
+theorem Bh_zero {Om S : Pt → ℝ} {g N : MF} {p : Pt} (h0 : Om p = 0) (hS : S p = 0) :
+    Bh Om S g N p = 0 := by
+  have hG : ∀ b, G1 Om S b p = 0 := by
+    intro b
+    unfold G1
+    rw [h0, hS]
+    ring
+  unfold Bh
+  simp only [hG, h0, mul_zero, zero_mul, sub_zero, Finset.sum_const_zero]
+
+theorem box_scaled {Om S f : Pt → ℝ} {g N : MF} (hO : Sm Om) (hS : Sm S)
+    (hg : ∀ a b, Sm (g a b)) (hf : ∀ y, Om y ≠ 0 → f y = ((Om y)⁻¹) ^ 4 * S y) {x : Pt}
+    (hx : Om x ≠ 0) :
+    (Om x) ^ 8 * boxG (cg Om g) (cN Om N) f x = Bh Om S g N x := by
+  have hq : (Om x)⁻¹ * Om x = 1 := inv_mul_cancel₀ hx
+  have hq8 : (Om x) ^ 8 * ((Om x)⁻¹) ^ 8 = 1 := by
+    rw [← mul_pow, mul_inv_cancel₀ hx, one_pow]
+  have hev : ∀ y, Om y ≠ 0 → ∀ᶠ z in 𝓝 y, Om z ≠ 0 := fun y hy =>
+    (sm_diff hO y).continuousAt.eventually_ne hy
+  have h4 : ((3+1 : ℕ) : ℝ) = 4 := by norm_num
+  have h5 : ((4+1 : ℕ) : ℝ) = 5 := by norm_num
+  have p1 : ∀ b y, Om y ≠ 0 → pd b f y = ((Om y)⁻¹) ^ 5 * G1 Om S b y := by
+    intro b y hy
+    have e : f =ᶠ[𝓝 y] fun z => ((Om z)⁻¹) ^ 4 * S z := (hev y hy).mono fun z hz => hf z hz
+    rw [pd_congr e b]
+    exact pd_quot hO hS 3 4 h4 hy b
+  have p2 : ∀ a b, pd a (pd b f) x
+      = ((Om x)⁻¹) ^ 6 * (Om x * pd a (G1 Om S b) x - 5 * G1 Om S b x * pd a Om x) := by
+    intro a b
+    have e : pd b f =ᶠ[𝓝 x] fun z => ((Om z)⁻¹) ^ 5 * G1 Om S b z :=
+      (hev x hx).mono fun z hz => p1 b z hz
+    rw [pd_congr e a]
+    exact pd_quot hO (G1_smooth hO hS b) 4 5 h5 hx a
+  have p3 : ∀ a b, ∑ e, ∑ h, cN Om N e h x * chr (cg Om g) h a b x * pd e f x
+      = ((Om x)⁻¹) ^ 6 * ∑ e, ∑ h, N e h x * ch1 Om g h a b x * G1 Om S e x := by
+    intro a b
+    simp only [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun e _ => Finset.sum_congr rfl fun h _ => ?_
+    rw [chr_cg hO hg h a b, p1 e x hx]
+    change ((Om x)⁻¹) ^ 2 * N e h x * (Om x * ch1 Om g h a b x)
+      * (((Om x)⁻¹) ^ 5 * G1 Om S e x) = _
+    linear_combination (((Om x)⁻¹) ^ 6 * (N e h x * ch1 Om g h a b x * G1 Om S e x)) * hq
+  unfold boxG Bh
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [Finset.mul_sum]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  rw [p2 a b, p3 a b]
+  obtain ⟨X, hX⟩ : ∃ X : ℝ, X = ∑ e, ∑ h, N e h x * ch1 Om g h a b x * G1 Om S e x := ⟨_, rfl⟩
+  rw [← hX]
+  change (Om x) ^ 8 * (((Om x)⁻¹) ^ 2 * N a b x * _) = _
+  linear_combination (N a b x * ((Om x * pd a (G1 Om S b) x
+    - 5 * G1 Om S b x * pd a Om x) - X)) * hq8
+
+/-! ### Algebra at the bang -/
+
+/-- Christoffel symbols of Ω² g at the bang, divided by Ω. -/
+def alpha (G : M2) (u : Fin 4 → ℝ) (e b c : Fin 4) : ℝ := u c * G e b + u b * G e c - u e * G b c
+
+/-- Regular part of the curvature at the bang; h stands for Ω ∂∂Ω. -/
+def bangT (G N : M2) (u : Fin 4 → ℝ) (h : M2) : M4 := fun a b c d =>
+  (u b * u c + h b c) * G a d + (u a * u d + h a d) * G b c - (u a * u c + h a c) * G b d
+    - (u b * u d + h b d) * G a c
+    + ∑ e, ∑ f, N e f * (alpha G u e b c * alpha G u f a d - alpha G u e b d * alpha G u f a c)
+
+theorem contract_gg {G N : M2} (hI : InvPair G N) (a b : Fin 4) :
+    ∑ e, ∑ f, N e f * (G e b * G f a) = G a b := by
+  have h : ∀ e, ∑ f, N e f * (G e b * G f a) = D e a * G e b := by
+    intro e
+    rw [← hI.inv e a, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun f _ => ?_
+    ring
+  rw [Finset.sum_congr rfl fun e _ => h e]
+  exact sumD_right (fun e => G e b) a
+
+theorem contract_ug {G N : M2} (hI : InvPair G N) (u : Fin 4 → ℝ) (a : Fin 4) :
+    ∑ e, ∑ f, N e f * (u e * G f a) = u a := by
+  have h : ∀ e, ∑ f, N e f * (u e * G f a) = D e a * u e := by
+    intro e
+    rw [← hI.inv e a, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun f _ => ?_
+    ring
+  rw [Finset.sum_congr rfl fun e _ => h e]
+  exact sumD_right u a
+
+theorem contract_gu {G N : M2} (hI : InvPair G N) (u : Fin 4 → ℝ) (b : Fin 4) :
+    ∑ e, ∑ f, N e f * (G e b * u f) = u b := by
+  rw [Finset.sum_comm]
+  refine Eq.trans ?_ (contract_ug hI u b)
+  refine Finset.sum_congr rfl fun e _ => Finset.sum_congr rfl fun f _ => ?_
+  rw [hI.symN f e]
+  ring
+
+/-- Contraction of two Christoffel symbols at the bang. -/
+theorem contract_alpha {G N : M2} (hI : InvPair G N) (u : Fin 4 → ℝ) (s : ℝ)
+    (hs : ∑ e, ∑ f, N e f * (u e * u f) = s) (a b c d : Fin 4) :
+    ∑ e, ∑ f, N e f * (alpha G u e b c * alpha G u f a d)
+      = u c * u d * G a b + u c * u a * G d b - u c * G a d * u b
+        + u b * u d * G a c + u b * u a * G d c - u b * G a d * u c
+        - G b c * u d * u a - G b c * u a * u d + G b c * G a d * s := by
+  have h : ∑ e, ∑ f, N e f * (alpha G u e b c * alpha G u f a d)
+      = u c * u d * (∑ e, ∑ f, N e f * (G e b * G f a))
+        + u c * u a * (∑ e, ∑ f, N e f * (G e b * G f d))
+        - u c * G a d * (∑ e, ∑ f, N e f * (G e b * u f))
+        + u b * u d * (∑ e, ∑ f, N e f * (G e c * G f a))
+        + u b * u a * (∑ e, ∑ f, N e f * (G e c * G f d))
+        - u b * G a d * (∑ e, ∑ f, N e f * (G e c * u f))
+        - G b c * u d * (∑ e, ∑ f, N e f * (u e * G f a))
+        - G b c * u a * (∑ e, ∑ f, N e f * (u e * G f d))
+        + G b c * G a d * (∑ e, ∑ f, N e f * (u e * u f)) := by
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun e _ => Finset.sum_congr rfl fun f _ => ?_
+    unfold alpha
+    ring
+  rw [h, contract_gg hI a b, contract_gg hI d b, contract_gg hI a c, contract_gg hI d c,
+    contract_gu hI u b, contract_gu hI u c, contract_ug hI u a, contract_ug hI u d, hs]
+
+/-- At the bang the curvature is G ∧ P with P = 2 dΩ dΩ - (s/2) G - h. -/
+theorem bangT_eq {G N : M2} (hI : InvPair G N) (u : Fin 4 → ℝ) (h : M2) (s : ℝ)
+    (hs : ∑ e, ∑ f, N e f * (u e * u f) = s) (a b c d : Fin 4) :
+    bangT G N u h a b c d
+      = G a c * (2 * u b * u d - s/2 * G b d - h b d)
+        + G b d * (2 * u a * u c - s/2 * G a c - h a c)
+        - G a d * (2 * u b * u c - s/2 * G b c - h b c)
+        - G b c * (2 * u a * u d - s/2 * G a d - h a d) := by
+  have e1 := contract_alpha hI u s hs a b c d
+  have e2 := contract_alpha hI u s hs a b d c
+  have e3 : ∑ e, ∑ f, N e f * (alpha G u e b c * alpha G u f a d
+        - alpha G u e b d * alpha G u f a c)
+      = (∑ e, ∑ f, N e f * (alpha G u e b c * alpha G u f a d))
+        - ∑ e, ∑ f, N e f * (alpha G u e b d * alpha G u f a c) := by
+    simp only [mul_sub, Finset.sum_sub_distrib]
+  unfold bangT
+  rw [e3, e1, e2]
+  linear_combination (u c * u a) * hI.symG d b - (u d * u a) * hI.symG c b
+    + (u b * u a) * hI.symG d c
+
+theorem sum_prod4 (N : M2) (x y : Fin 4 → ℝ) (a b : Fin 4) :
+    ∑ e, ∑ f, N a e * N b f * (x e * y f) = (∑ e, N a e * x e) * ∑ f, N b f * y f := by
+  rw [Finset.sum_mul_sum]
+  refine Finset.sum_congr rfl fun e _ => Finset.sum_congr rfl fun f _ => ?_
+  ring
+
+/-- Raising indices turns G ∧ P into δ ∧ p. -/
+theorem up_wedge {G N : M2} (hI : InvPair G N) (P : M2) :
+    up N (fun a b c d => G a c * P b d + G b d * P a c - G a d * P b c - G b c * P a d)
+      = knU (fun a b => ∑ e, N a e * P e b) := by
+  funext a b c d
+  have h : up N (fun a b c d => G a c * P b d + G b d * P a c - G a d * P b c
+        - G b c * P a d) a b c d
+      = (∑ e, ∑ f, N a e * N b f * (G e c * P f d))
+        + (∑ e, ∑ f, N a e * N b f * (P e c * G f d))
+        - (∑ e, ∑ f, N a e * N b f * (G e d * P f c))
+        - ∑ e, ∑ f, N a e * N b f * (P e d * G f c) := by
+    simp only [up, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun e _ => Finset.sum_congr rfl fun f _ => ?_
+    ring
+  have h1 := sum_prod4 N (fun e => G e c) (fun f => P f d) a b
+  have h2 := sum_prod4 N (fun e => P e c) (fun f => G f d) a b
+  have h3 := sum_prod4 N (fun e => G e d) (fun f => P f c) a b
+  have h4 := sum_prod4 N (fun e => P e d) (fun f => G f c) a b
+  simp only [hI.inv] at h1 h2 h3 h4
+  rw [h, h1, h2, h3, h4]
+  simp only [knU]
+  ring
+
+/-- The raised curvature operator at the bang. -/
+theorem up_bangT {G N : M2} (hI : InvPair G N) (u : Fin 4 → ℝ) (h : M2) (s : ℝ)
+    (hs : ∑ e, ∑ f, N e f * (u e * u f) = s) :
+    up N (bangT G N u h)
+      = knU (fun a b => 2 * ((∑ e, N a e * u e) * u b) + (-(s/2)) * D a b
+          - ∑ e, N a e * h e b) := by
+  have e1 : bangT G N u h = fun a b c d =>
+      G a c * (2 * u b * u d - s/2 * G b d - h b d)
+        + G b d * (2 * u a * u c - s/2 * G a c - h a c)
+        - G a d * (2 * u b * u c - s/2 * G b c - h b c)
+        - G b c * (2 * u a * u d - s/2 * G a d - h a d) := by
+    funext a b c d
+    exact bangT_eq hI u h s hs a b c d
+  have e2 := up_wedge hI (fun a b => 2 * u a * u b - s/2 * G a b - h a b)
+  have e3 : (fun a b => ∑ e, N a e * (2 * u e * u b - s/2 * G e b - h e b))
+      = fun a b => 2 * ((∑ e, N a e * u e) * u b) + (-(s/2)) * D a b - ∑ e, N a e * h e b := by
+    funext a b
+    rw [← hI.inv a b, Finset.sum_mul]
+    simp only [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_sub_distrib]
+    refine Finset.sum_congr rfl fun e _ => ?_
+    ring
+  rw [e1]
+  exact e2.trans (congrArg knU e3)
+
+/-- Without second derivatives the operator at the bang is of rank one plus a multiple of 1. -/
+theorem up_bangT_zero {G N : M2} (hI : InvPair G N) (u : Fin 4 → ℝ) (s : ℝ)
+    (hs : ∑ e, ∑ f, N e f * (u e * u f) = s) :
+    up N (bangT G N u (fun _ _ => 0))
+      = knU (rk1 2 (-(s/2)) (fun a => ∑ e, N a e * u e) u) := by
+  rw [up_bangT hI u (fun _ _ => 0) s hs]
+  refine congrArg knU ?_
+  funext a b
+  simp only [rk1, mul_zero, Finset.sum_const_zero, sub_zero]
+
+/-! ### The rescaled curvature at the bang -/
+
+theorem dd_bang {Om : Pt → ℝ} {p : Pt} (h0 : Om p = 0) (h : Pt → ℝ) (b c : Fin 4) :
+    dd Om h b c p = 2 * (pd b Om p * pd c Om p) * h p := by
+  have e : dd Om h b c p = Om p * pd b (dh Om h c) p
+      + (2 * pd c Om p * h p + Om p * pd c h p) * pd b Om p := rfl
+  rw [e, h0]
+  ring
+
+theorem ch1_bang {Om : Pt → ℝ} {p : Pt} (h0 : Om p = 0) (g : MF) (e b c : Fin 4) :
+    ch1 Om g e b c p = alpha (evM g p) (fun i => pd i Om p) e b c := by
+  have e1 : ch1 Om g e b c p = (1/2) * ((2 * pd c Om p * g e b p + Om p * pd c (g e b) p)
+      + (2 * pd b Om p * g e c p + Om p * pd b (g e c) p)
+      - (2 * pd e Om p * g b c p + Om p * pd e (g b c) p)) := rfl
+  have e2 : alpha (evM g p) (fun i => pd i Om p) e b c
+      = pd c Om p * g e b p + pd b Om p * g e c p - pd e Om p * g b c p := rfl
+  rw [e1, e2, h0]
+  ring
+
+theorem Rhat_bang {Om : Pt → ℝ} {p : Pt} (h0 : Om p = 0) (g N : MF) (a b c d : Fin 4) :
+    Rhat Om g N a b c d p
+      = bangT (evM g p) (evM N p) (fun i => pd i Om p) (fun _ _ => 0) a b c d := by
+  have e2 : bangT (evM g p) (evM N p) (fun i => pd i Om p) (fun _ _ => 0) a b c d
+      = (pd b Om p * pd c Om p + 0) * g a d p + (pd a Om p * pd d Om p + 0) * g b c p
+        - (pd a Om p * pd c Om p + 0) * g b d p - (pd b Om p * pd d Om p + 0) * g a c p
+        + ∑ e, ∑ f, N e f p * (alpha (evM g p) (fun i => pd i Om p) e b c
+            * alpha (evM g p) (fun i => pd i Om p) f a d
+          - alpha (evM g p) (fun i => pd i Om p) e b d
+            * alpha (evM g p) (fun i => pd i Om p) f a c) := rfl
+  rw [e2]
+  unfold Rhat
+  simp only [dd_bang h0, ch1_bang h0]
+  ring
+
+/-- The rescaled curvature operator at the bang. -/
+theorem Uh_bang {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ} {p : Pt} (h0 : Om p = 0) :
+    Uh Om g N p = knU (rk1 2 (-(gradSq N Om p / 2))
+      (fun a => ∑ e, N a e p * pd e Om p) (fun i => pd i Om p)) := by
+  have e : (fun a b c d => Rhat Om g N a b c d p)
+      = bangT (evM g p) (evM N p) (fun i => pd i Om p) (fun _ _ => 0) := by
+    funext a b c d
+    exact Rhat_bang h0 g N a b c d
+  unfold Uh
+  rw [e]
+  exact up_bangT_zero (hm.inv p) (fun i => pd i Om p) (gradSq N Om p) rfl
+
+theorem raise_dot (N : MF) (Om : Pt → ℝ) (p : Pt) :
+    ∑ a, (∑ e, N a e p * pd e Om p) * pd a Om p = gradSq N Om p := by
+  unfold gradSq
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [Finset.sum_mul]
+  refine Finset.sum_congr rfl fun e _ => ?_
+  ring
+
+theorem scal_bang {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ} {p : Pt} (h0 : Om p = 0) :
+    scaA (Uh Om g N p) = 0 := by
+  rw [Uh_bang hm h0, sca_rk1 2 _ (gradSq N Om p) _ _ (raise_dot N Om p)]
+  ring
+
+theorem euler_bang {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ} {p : Pt} (h0 : Om p = 0) :
+    eulA (Uh Om g N p) = -24 * gradSq N Om p ^ 2 := by
+  rw [Uh_bang hm h0, eul_rk1 2 _ (gradSq N Om p) _ _ (raise_dot N Om p)]
+  ring
+
+theorem weyl_bang {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ} {p : Pt} (h0 : Om p = 0) :
+    weylA (Uh Om g N p) = 0 := by
+  rw [Uh_bang hm h0, weyl_knU]
+
+/-! ### Limits at the bang -/
+
+section Limits
+variable {g N : MF} {Om : Pt → ℝ} {p : Pt} {E : Set Pt}
+
+theorem sm_limit {f : Pt → ℝ} (hf : Sm f) (p : Pt) (E : Set Pt) :
+    Tendsto f (𝓝[E] p) (𝓝 (f p)) :=
+  (sm_diff hf p).continuousAt.tendsto.mono_left nhdsWithin_le_nhds
+
+/-- Universal strength of the Euler density at a regular bang. -/
+theorem euler_limit (hm : SmoothMetric g N) (hO : Sm Om) (h0 : Om p = 0)
+    (hE : ∀ x ∈ E, Om x ≠ 0) :
+    Tendsto (fun x => (Om x) ^ 8 * euler (cg Om g) (cN Om N) x) (𝓝[E] p)
+      (𝓝 (-24 * gradSq N Om p ^ 2)) := by
+  have h1 : Tendsto (fun x => eulA (Uh Om g N x)) (𝓝[E] p) (𝓝 (eulA (Uh Om g N p))) :=
+    sm_limit (eul_smooth (Uh_smooth hO hm.smg hm.smN)) p E
+  rw [euler_bang hm h0] at h1
+  refine h1.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with x hx
+  exact (euler_scaled hO hm.smg (hE x hx)).symm
+
+theorem weyl_limit (hm : SmoothMetric g N) (hO : Sm Om) (h0 : Om p = 0)
+    (hE : ∀ x ∈ E, Om x ≠ 0) :
+    Tendsto (fun x => (Om x) ^ 8 * weylSq (cg Om g) (cN Om N) x) (𝓝[E] p) (𝓝 0) := by
+  have h1 : Tendsto (fun x => weylA (Uh Om g N x)) (𝓝[E] p) (𝓝 (weylA (Uh Om g N p))) :=
+    sm_limit (weyl_smooth (Uh_smooth hO hm.smg hm.smN)) p E
+  rw [weyl_bang hm h0] at h1
+  refine h1.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with x hx
+  exact (weyl_scaled hO hm.smg (hE x hx)).symm
+
+theorem scal_limit (hm : SmoothMetric g N) (hO : Sm Om) (h0 : Om p = 0)
+    (hE : ∀ x ∈ E, Om x ≠ 0) :
+    Tendsto (fun x => (Om x) ^ 8 * scal (cg Om g) (cN Om N) x) (𝓝[E] p) (𝓝 0) := by
+  have hs : Sm (fun x => (Om x) ^ 4 * scaA (Uh Om g N x)) :=
+    sm_mul (ContDiff.pow hO 4) (sca_smooth (Uh_smooth hO hm.smg hm.smN))
+  have h1 : Tendsto (fun x => (Om x) ^ 4 * scaA (Uh Om g N x)) (𝓝[E] p)
+      (𝓝 ((Om p) ^ 4 * scaA (Uh Om g N p))) := sm_limit hs p E
+  rw [scal_bang hm h0, mul_zero] at h1
+  refine h1.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with x hx
+  exact (scal_scaled hO hm.smg (hE x hx)).symm
+
+/-- □R is weaker than the Euler density at a regular bang. -/
+theorem box_limit (hm : SmoothMetric g N) (hO : Sm Om) (h0 : Om p = 0)
+    (hE : ∀ x ∈ E, Om x ≠ 0) :
+    Tendsto (fun x => (Om x) ^ 8 * boxG (cg Om g) (cN Om N) (scal (cg Om g) (cN Om N)) x)
+      (𝓝[E] p) (𝓝 0) := by
+  have hS : Sm (fun x => scaA (Uh Om g N x)) := sca_smooth (Uh_smooth hO hm.smg hm.smN)
+  have hz : Bh Om (fun x => scaA (Uh Om g N x)) g N p = 0 := Bh_zero h0 (scal_bang hm h0)
+  have h1 : Tendsto (Bh Om (fun x => scaA (Uh Om g N x)) g N) (𝓝[E] p)
+      (𝓝 (Bh Om (fun x => scaA (Uh Om g N x)) g N p)) :=
+    sm_limit (Bh_smooth hO hS hm.smg hm.smN) p E
+  rw [hz] at h1
+  refine h1.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with x hx
+  exact (box_scaled hO hS hm.smg (fun y hy => scal_cg hO hm.smg hy) (hE x hx)).symm
+
+end Limits
+
+/-! ### The theorem -/
+
+/-- Anomalous trace c C² - A E₄ + α □R of the stress tensor in the metric g. -/
+noncomputable def anomaly (g N : MF) (c A al : ℝ) (x : Pt) : ℝ :=
+  c * weylSq g N x - A * euler g N x + al * boxG g N (scal g N) x
+
+/-- A regular conformal bang forces the Euler anomaly to vanish. The set E is any set of
+points with Ω ≠ 0 that accumulates at p; the trace equation is needed only there. The term
+tau is the trace of additional (for instance massive) matter; it only has to be weaker
+than Ω⁻⁸. -/
+theorem euler_anomaly_zero {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ} (hO : Sm Om)
+    {p : Pt} (h0 : Om p = 0) (hgrad : gradSq N Om p ≠ 0) {E : Set Pt} (hacc : (𝓝[E] p).NeBot)
+    (hE : ∀ x ∈ E, Om x ≠ 0) {kap Lam c A al : ℝ} (hk : kap ≠ 0) {tau : Pt → ℝ}
+    (htau : Tendsto (fun x => (Om x) ^ 8 * tau x) (𝓝[E] p) (𝓝 0))
+    (heq : ∀ x ∈ E, - scal (cg Om g) (cN Om N) x + 4 * Lam
+      = kap * (anomaly (cg Om g) (cN Om N) c A al x + tau x)) :
+    A = 0 := by
+  have := hacc
+  have l1 := scal_limit hm hO h0 hE
+  have l2 := weyl_limit hm hO h0 hE
+  have l3 := euler_limit hm hO h0 hE
+  have l4 := box_limit hm hO h0 hE
+  have l5 : Tendsto (fun x => (Om x) ^ 8) (𝓝[E] p) (𝓝 0) := by
+    have h : Tendsto (fun x => (Om x) ^ 8) (𝓝[E] p) (𝓝 ((Om p) ^ 8)) :=
+      sm_limit (ContDiff.pow hO 8 : Sm (fun x => (Om x) ^ 8)) p E
+    have e : (Om p) ^ 8 = 0 := by
+      rw [h0]
+      norm_num
+    rw [e] at h
+    exact h
+  have hL : Tendsto (fun x => kap * ((c * ((Om x) ^ 8 * weylSq (cg Om g) (cN Om N) x)
+        - A * ((Om x) ^ 8 * euler (cg Om g) (cN Om N) x)
+        + al * ((Om x) ^ 8 * boxG (cg Om g) (cN Om N) (scal (cg Om g) (cN Om N)) x))
+        + (Om x) ^ 8 * tau x)
+        + (Om x) ^ 8 * scal (cg Om g) (cN Om N) x - 4 * Lam * (Om x) ^ 8) (𝓝[E] p)
+      (𝓝 (kap * ((c * 0 - A * (-24 * gradSq N Om p ^ 2) + al * 0) + 0) + 0 - 4 * Lam * 0)) :=
+    (((((l2.const_mul c).sub (l3.const_mul A)).add (l4.const_mul al)).add htau).const_mul
+      kap |>.add l1).sub (l5.const_mul (4 * Lam))
+  have hZ : Tendsto (fun x => kap * ((c * ((Om x) ^ 8 * weylSq (cg Om g) (cN Om N) x)
+        - A * ((Om x) ^ 8 * euler (cg Om g) (cN Om N) x)
+        + al * ((Om x) ^ 8 * boxG (cg Om g) (cN Om N) (scal (cg Om g) (cN Om N)) x))
+        + (Om x) ^ 8 * tau x)
+        + (Om x) ^ 8 * scal (cg Om g) (cN Om N) x - 4 * Lam * (Om x) ^ 8) (𝓝[E] p) (𝓝 0) := by
+    refine (tendsto_const_nhds : Tendsto (fun _ : Pt => (0:ℝ)) (𝓝[E] p) (𝓝 0)).congr' ?_
+    filter_upwards [self_mem_nhdsWithin] with x hx
+    have h := heq x hx
+    unfold anomaly at h
+    linear_combination ((Om x) ^ 8) * h
+  have hu := tendsto_nhds_unique hL hZ
+  have h2 : kap * gradSq N Om p ^ 2 * A = 0 := by linarith
+  have h3 : kap * gradSq N Om p ^ 2 ≠ 0 := mul_ne_zero hk (pow_ne_zero 2 hgrad)
+  exact (mul_eq_zero.mp h2).resolve_left h3
+
+/-- Every zero of Ω with non-null gradient is reached from the region Ω > 0. -/
+theorem bang_accumulates {N : MF} {Om : Pt → ℝ} {p : Pt} (h0 : Om p = 0)
+    (hgrad : gradSq N Om p ≠ 0) : (𝓝[Om ⁻¹' Set.Ioi 0] p).NeBot := by
+  by_contra hn
+  have hb : 𝓝[Om ⁻¹' Set.Ioi 0] p = ⊥ := not_neBot.mp hn
+  have h1 : ∀ᶠ _x in 𝓝[Om ⁻¹' Set.Ioi 0] p, False := by
+    rw [hb]
+    exact eventually_bot
+  have h2 : ∀ᶠ x in 𝓝 p, x ∈ Om ⁻¹' Set.Ioi 0 → False := eventually_nhdsWithin_iff.mp h1
+  have h3 : IsLocalMax Om p := by
+    have h4 : ∀ᶠ x in 𝓝 p, Om x ≤ Om p := by
+      filter_upwards [h2] with x hx
+      rw [h0]
+      exact le_of_not_gt fun hpos => hx hpos
+    exact h4
+  have h5 : ∀ i, pd i Om p = 0 := by
+    intro i
+    unfold pd
+    rw [h3.fderiv_eq_zero]
+    rfl
+  apply hgrad
+  unfold gradSq
+  simp only [h5, mul_zero, Finset.sum_const_zero]
+
+/-- The big bang theorem. Let ĝ = g and Ω be smooth, Ω(p) = 0 with non-null gradient. If
+the Einstein equation G + Λ g = κ T of the metric Ω² g holds for Ω > 0 with a stress tensor
+of trace c C² - A E₄ + α □R + tau, then A = 0. No symmetry is assumed. -/
+theorem regular_bang_no_euler_anomaly {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ}
+    (hO : Sm Om) {p : Pt} (h0 : Om p = 0) (hgrad : gradSq N Om p ≠ 0)
+    {kap Lam c A al : ℝ} (hk : kap ≠ 0) {tau : Pt → ℝ}
+    (htau : Tendsto (fun x => (Om x) ^ 8 * tau x) (𝓝[Om ⁻¹' Set.Ioi 0] p) (𝓝 0))
+    {T : Pt → M2}
+    (hein : ∀ x, 0 < Om x → ∀ a b, ricA (curv (cg Om g) (cN Om N) x) a b
+      - (1/2) * scal (cg Om g) (cN Om N) x * D a b + Lam * D a b = kap * T x a b)
+    (htr : ∀ x, 0 < Om x → tr (T x) = anomaly (cg Om g) (cN Om N) c A al x + tau x) :
+    A = 0 := by
+  refine euler_anomaly_zero (E := Om ⁻¹' Set.Ioi 0) (Lam := Lam) (c := c) (al := al)
+    hm hO h0 hgrad (bang_accumulates h0 hgrad) ?_ hk htau ?_
+  · intro x hx
+    have hx2 : 0 < Om x := hx
+    exact hx2.ne'
+  · intro x hx
+    have hx2 : 0 < Om x := hx
+    rw [← htr x hx2]
+    exact einstein_trace (curv (cg Om g) (cN Om N) x) (T x) Lam kap (hein x hx2)
+
+/-- With nonzero Euler anomaly there is no regular conformal bang with non-null gradient. -/
+theorem no_regular_bang {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ}
+    (hO : Sm Om) {kap Lam c A al : ℝ} (hk : kap ≠ 0) (hA : A ≠ 0) {T : Pt → M2}
+    (hein : ∀ x, 0 < Om x → ∀ a b, ricA (curv (cg Om g) (cN Om N) x) a b
+      - (1/2) * scal (cg Om g) (cN Om N) x * D a b + Lam * D a b = kap * T x a b)
+    (htr : ∀ x, 0 < Om x → tr (T x) = anomaly (cg Om g) (cN Om N) c A al x) (p : Pt)
+    (h0 : Om p = 0) : gradSq N Om p = 0 := by
+  by_contra hgrad
+  refine hA (regular_bang_no_euler_anomaly (tau := fun _ => 0) (c := c) (al := al)
+    hm hO h0 hgrad hk ?_ hein ?_)
+  · simp only [mul_zero]
+    exact tendsto_const_nhds
+  · intro x hx
+    rw [htr x hx]
+    exact (add_zero _).symm
+
+/-! ### Which fields allow a regular bang -/
+
+/-- Euler coefficient of free conformal fields: n0 real scalars, nh Weyl fermions, n1 vectors
+and nd scalars of dimension zero (with fourth order equation). -/
+noncomputable def anomalyA (n0 nh n1 nd : ℕ) : ℝ :=
+  ((n0 : ℝ) + 11/2 * nh + 62 * n1 - 28 * nd) / (360 * (4 * Real.pi) ^ 2)
+
+theorem anomalyA_eq_zero_iff (n0 nh n1 nd : ℕ) :
+    anomalyA n0 nh n1 nd = 0 ↔ 2 * n0 + 11 * nh + 124 * n1 = 56 * nd := by
+  have hd : (360 * (4 * Real.pi) ^ 2 : ℝ) ≠ 0 :=
+    mul_ne_zero (by norm_num) (pow_ne_zero 2 (mul_ne_zero (by norm_num) Real.pi_ne_zero))
+  have hc : ((2 * n0 + 11 * nh + 124 * n1 : ℕ) : ℝ) = ((56 * nd : ℕ) : ℝ)
+      ↔ 2 * n0 + 11 * nh + 124 * n1 = 56 * nd := Nat.cast_inj
+  rw [← hc]
+  unfold anomalyA
+  rw [div_eq_zero_iff]
+  push_cast
+  constructor
+  · intro h
+    have h1 := h.resolve_right hd
+    linarith
+  · intro h
+    left
+    linarith
+
+/-- Ordinary (unitary) free conformal matter has a positive Euler anomaly. -/
+theorem anomalyA_pos (n0 nh n1 : ℕ) (h : 0 < n0 + nh + n1) : 0 < anomalyA n0 nh n1 0 := by
+  have hd : (0:ℝ) < 360 * (4 * Real.pi) ^ 2 :=
+    mul_pos (by norm_num) (pow_pos (mul_pos (by norm_num) Real.pi_pos) 2)
+  have h1 : (0:ℝ) < ((n0 + nh + n1 : ℕ) : ℝ) := Nat.cast_pos.mpr h
+  push_cast at h1
+  have a0 : (0:ℝ) ≤ (n0 : ℝ) := Nat.cast_nonneg n0
+  have a1 : (0:ℝ) ≤ (nh : ℝ) := Nat.cast_nonneg nh
+  have a2 : (0:ℝ) ≤ (n1 : ℝ) := Nat.cast_nonneg n1
+  unfold anomalyA
+  refine div_pos ?_ hd
+  push_cast
+  linarith
+
+/-- The standard model with right handed neutrinos (48 Weyl fermions, 12 vectors, no
+elementary Higgs) plus 36 scalars of dimension zero passes; with the four Higgs scalars no
+number of dimension zero scalars does. -/
+theorem standard_model_count :
+    anomalyA 0 48 12 36 = 0 ∧ ∀ nd : ℕ, anomalyA 4 48 12 nd ≠ 0 := by
+  refine ⟨(anomalyA_eq_zero_iff 0 48 12 36).mpr (by norm_num), fun nd h => ?_⟩
+  have h1 := (anomalyA_eq_zero_iff 4 48 12 nd).mp h
+  omega
+
+/-- Ordinary free conformal matter forbids a regular conformal bang with non-null gradient. -/
+theorem ordinary_matter_no_regular_bang {g N : MF} (hm : SmoothMetric g N) {Om : Pt → ℝ}
+    (hO : Sm Om) {kap Lam c al : ℝ} (hk : kap ≠ 0) (n0 nh n1 : ℕ) (hn : 0 < n0 + nh + n1)
+    {T : Pt → M2}
+    (hein : ∀ x, 0 < Om x → ∀ a b, ricA (curv (cg Om g) (cN Om N) x) a b
+      - (1/2) * scal (cg Om g) (cN Om N) x * D a b + Lam * D a b = kap * T x a b)
+    (htr : ∀ x, 0 < Om x →
+      tr (T x) = anomaly (cg Om g) (cN Om N) c (anomalyA n0 nh n1 0) al x) (p : Pt)
+    (h0 : Om p = 0) : gradSq N Om p = 0 :=
+  no_regular_bang hm hO hk (anomalyA_pos n0 nh n1 hn).ne' hein htr p h0
+
+end FHTN121AnomalyBang
+
+#print axioms FHTN121AnomalyBang.conformal_inverse
+#print axioms FHTN121AnomalyBang.dh_smooth
+#print axioms FHTN121AnomalyBang.dd_smooth
+#print axioms FHTN121AnomalyBang.ch1_smooth
+#print axioms FHTN121AnomalyBang.Rhat_smooth
+#print axioms FHTN121AnomalyBang.Uh_smooth
+#print axioms FHTN121AnomalyBang.pd_cg
+#print axioms FHTN121AnomalyBang.pd2_cg
+#print axioms FHTN121AnomalyBang.chr_cg
+#print axioms FHTN121AnomalyBang.rescale_aux
+#print axioms FHTN121AnomalyBang.riem_cg
+#print axioms FHTN121AnomalyBang.curv_cg
+#print axioms FHTN121AnomalyBang.scal_cg
+#print axioms FHTN121AnomalyBang.scal_scaled
+#print axioms FHTN121AnomalyBang.euler_scaled
+#print axioms FHTN121AnomalyBang.weyl_scaled
+#print axioms FHTN121AnomalyBang.quot_aux
+#print axioms FHTN121AnomalyBang.pd_quot
+#print axioms FHTN121AnomalyBang.G1_smooth
+#print axioms FHTN121AnomalyBang.Bh_smooth
+#print axioms FHTN121AnomalyBang.Bh_zero
+#print axioms FHTN121AnomalyBang.box_scaled
+#print axioms FHTN121AnomalyBang.contract_gg
+#print axioms FHTN121AnomalyBang.contract_ug
+#print axioms FHTN121AnomalyBang.contract_gu
+#print axioms FHTN121AnomalyBang.contract_alpha
+#print axioms FHTN121AnomalyBang.bangT_eq
+#print axioms FHTN121AnomalyBang.sum_prod4
+#print axioms FHTN121AnomalyBang.up_wedge
+#print axioms FHTN121AnomalyBang.up_bangT
+#print axioms FHTN121AnomalyBang.up_bangT_zero
+#print axioms FHTN121AnomalyBang.dd_bang
+#print axioms FHTN121AnomalyBang.ch1_bang
+#print axioms FHTN121AnomalyBang.Rhat_bang
+#print axioms FHTN121AnomalyBang.Uh_bang
+#print axioms FHTN121AnomalyBang.raise_dot
+#print axioms FHTN121AnomalyBang.scal_bang
+#print axioms FHTN121AnomalyBang.euler_bang
+#print axioms FHTN121AnomalyBang.weyl_bang
+#print axioms FHTN121AnomalyBang.sm_limit
+#print axioms FHTN121AnomalyBang.euler_limit
+#print axioms FHTN121AnomalyBang.weyl_limit
+#print axioms FHTN121AnomalyBang.scal_limit
+#print axioms FHTN121AnomalyBang.box_limit
+#print axioms FHTN121AnomalyBang.euler_anomaly_zero
+#print axioms FHTN121AnomalyBang.bang_accumulates
+#print axioms FHTN121AnomalyBang.regular_bang_no_euler_anomaly
+#print axioms FHTN121AnomalyBang.no_regular_bang
+#print axioms FHTN121AnomalyBang.anomalyA_eq_zero_iff
+#print axioms FHTN121AnomalyBang.anomalyA_pos
+#print axioms FHTN121AnomalyBang.standard_model_count
+#print axioms FHTN121AnomalyBang.ordinary_matter_no_regular_bang
+
+/-! ## N122. The homogeneous big bang: regular solutions exist exactly for A = 0
+
+First the curvature of the metric a(x₀)² η is computed from the general definitions of
+N120: R = 6 a''/a³, E₄ = 24 a'² (a a'' - a'²)/a⁸, C² = 0 and □f = -(a² f')'/a⁴. For spatial
+curvature K the corresponding formulas are definitions. Then, for every K, Λ, α and κ ≠ 0:
+the semiclassical Friedmann equations have a solution of class C⁴ in conformal time through
+a = 0 with a' ≠ 0 if and only if the Euler anomaly A vanishes. -/
+namespace FHTN122HomogeneousBang
+open Filter FHTN120Curvature FHTN121AnomalyBang
+open scoped Topology
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+/-- Scalar curvature of a(t)² (-dt² + unit metric of spatial curvature K). -/
+noncomputable def scalH (K : ℝ) (a : ℝ → ℝ) (t : ℝ) : ℝ :=
+  6 * (deriv (deriv a) t + K * a t) / (a t) ^ 3
+/-- Euler density of the same metric. -/
+noncomputable def eulerH (K : ℝ) (a : ℝ → ℝ) (t : ℝ) : ℝ :=
+  24 * ((deriv a t) ^ 2 + K * (a t) ^ 2) * (a t * deriv (deriv a) t - (deriv a t) ^ 2) / (a t) ^ 8
+/-- Wave operator of the same metric on functions of t. -/
+noncomputable def boxH (a f : ℝ → ℝ) (t : ℝ) : ℝ :=
+  -(deriv (fun s => (a s) ^ 2 * deriv f s) t) / (a t) ^ 4
+
+/-! ### Derivation of the flat formulas from the metric -/
+
+section Flat
+
+/-- Signs of the Minkowski metric. -/
+def sg (a : Fin 4) : ℝ := if a = 0 then -1 else 1
+/-- Minkowski metric. -/
+def eta (a b : Fin 4) : ℝ := D a b * sg a
+/-- Minkowski metric as a constant matrix function. -/
+def etaF : MF := fun a b _ => eta a b
+/-- Conformal factor depending on time only. -/
+def Om (a : ℝ → ℝ) (x : Pt) : ℝ := a (x 0)
+
+/-- Smooth functions of one variable. -/
+abbrev SmR (f : ℝ → ℝ) : Prop := ContDiff ℝ ((⊤ : ENat) : WithTop ENat) f
+
+theorem sg_sq (a : Fin 4) : sg a * sg a = 1 := by
+  by_cases h : a = 0
+  · simp [sg, h]
+  · simp [sg, h]
+
+theorem eta_symm (a b : Fin 4) : eta a b = eta b a := by
+  by_cases h : a = b
+  · rw [h]
+  · have h2 : ¬ b = a := fun e => h e.symm
+    simp [eta, D, h, h2]
+
+theorem eta_inv : InvPair eta eta := by
+  refine ⟨eta_symm, eta_symm, fun a b => ?_⟩
+  have h : ∑ e, D a e * (sg a * (D e b * sg e)) = sg a * (D a b * sg a) :=
+    sumD_left (fun e => sg a * (D e b * sg e)) a
+  have h2 : ∑ e, eta a e * eta e b = ∑ e, D a e * (sg a * (D e b * sg e)) := by
+    refine Finset.sum_congr rfl fun e _ => ?_
+    unfold eta
+    ring
+  rw [h2, h]
+  linear_combination D a b * sg_sq a
+
+theorem etaF_metric : SmoothMetric etaF etaF :=
+  ⟨fun a b => sm_const (eta a b), fun a b => sm_const (eta a b), fun _ => eta_inv⟩
+
+theorem smR_diff {f : ℝ → ℝ} (hf : SmR f) (t : ℝ) : HasDerivAt f (deriv f t) t :=
+  ((contDiff_infty_iff_deriv.mp hf).1 t).hasDerivAt
+
+theorem smR_deriv {f : ℝ → ℝ} (hf : SmR f) : SmR (deriv f) :=
+  (contDiff_infty_iff_deriv.mp hf).2
+
+theorem time_smooth {f : ℝ → ℝ} (hf : SmR f) : Sm (fun x => f (x 0)) := by
+  have h0 : Sm (fun x : Pt => x 0) := 
+    (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 4 => ℝ) 0).contDiff
+  exact ContDiff.comp hf h0
+
+theorem pd_time {f : ℝ → ℝ} (hf : SmR f) (i : Fin 4) (x : Pt) :
+    pd i (fun y => f (y 0)) x = deriv f (x 0) * D i 0 := by
+  have h0 : HasFDerivAt (fun y : Pt => y 0)
+      (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 4 => ℝ) 0) x := hasFDerivAt_apply 0 x
+  have h1 : HasFDerivAt (fun y : Pt => f (y 0))
+      (deriv f (x 0) • ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : Fin 4 => ℝ) 0) x :=
+    (smR_diff hf (x 0)).comp_hasFDerivAt x h0
+  have h2 : pd i (fun y => f (y 0)) x
+      = deriv f (x 0) * (Pi.single i (1:ℝ) : Pt) 0 := by
+    unfold pd
+    rw [h1.fderiv]
+    rfl
+  have h3 : (Pi.single i (1:ℝ) : Pt) 0 = D i 0 := by
+    by_cases h : i = 0
+    · rw [h, D_self, Pi.single_eq_same]
+    · have h4 : (0 : Fin 4) ≠ i := fun e => h e.symm
+      rw [Pi.single_eq_of_ne h4]
+      simp [D, h]
+  rw [h2, h3]
+
+theorem pd2_time {f : ℝ → ℝ} (hf : SmR f) (i j : Fin 4) (x : Pt) :
+    pd i (pd j (fun y => f (y 0))) x = deriv (deriv f) (x 0) * D i 0 * D j 0 := by
+  have e : pd j (fun y => f (y 0)) = fun y => deriv f (y 0) * D j 0 := by
+    funext y
+    exact pd_time hf j y
+  have h1 : pd i (fun y => deriv f (y 0) * D j 0) x
+      = deriv f (x 0) * pd i (fun _ => D j 0) x + D j 0 * pd i (fun y => deriv f (y 0)) x :=
+    pd_mul (time_smooth (smR_deriv hf)) (sm_const (D j 0)) i x
+  rw [e, h1, pd_const (D j 0) i x, pd_time (smR_deriv hf) i x]
+  ring
+
+theorem dh_const (O : Pt → ℝ) (k : ℝ) (c : Fin 4) (x : Pt) :
+    dh O (fun _ => k) c x = 2 * k * pd c O x := by
+  have e : dh O (fun _ => k) c x = 2 * pd c O x * k + O x * pd c (fun _ => k) x := rfl
+  rw [e, pd_const k c x]
+  ring
+
+theorem dd_const {O : Pt → ℝ} (hO : Sm O) (k : ℝ) (b c : Fin 4) (x : Pt) :
+    dd O (fun _ => k) b c x
+      = 2 * (pd b O x * pd c O x + O x * pd b (pd c O) x) * k := by
+  have e : dh O (fun _ => k) c = fun y => (2 * k) * pd c O y := by
+    funext y
+    exact dh_const O k c y
+  have h1 : pd b (fun y => (2 * k) * pd c O y) x
+      = (2 * k) * pd b (pd c O) x + pd c O x * pd b (fun _ => 2 * k) x :=
+    pd_mul (sm_const (2 * k)) (pd_smooth hO c) b x
+  unfold dd
+  rw [dh_const O k c x, e, h1, pd_const (2 * k) b x]
+  ring
+
+theorem ch1_const (O : Pt → ℝ) (G : M2) (e b c : Fin 4) (x : Pt) :
+    ch1 O (fun a b _ => G a b) e b c x = alpha G (fun i => pd i O x) e b c := by
+  have e1 : ch1 O (fun a b _ => G a b) e b c x = (1/2) * (dh O (fun _ => G e b) c x
+      + dh O (fun _ => G e c) b x - dh O (fun _ => G b c) e x) := rfl
+  have e2 : alpha G (fun i => pd i O x) e b c
+      = pd c O x * G e b + pd b O x * G e c - pd e O x * G b c := rfl
+  rw [e1, e2, dh_const, dh_const, dh_const]
+  ring
+
+/-- Curvature of a conformally flat metric. -/
+theorem Rhat_const {O : Pt → ℝ} (hO : Sm O) (G N : M2) (a b c d : Fin 4) (x : Pt) :
+    Rhat O (fun a b _ => G a b) (fun a b _ => N a b) a b c d x
+      = bangT G N (fun i => pd i O x) (fun i j => O x * pd i (pd j O) x) a b c d := by
+  have e1 : Rhat O (fun a b _ => G a b) (fun a b _ => N a b) a b c d x
+      = (1/2) * (dd O (fun _ => G a d) b c x + dd O (fun _ => G b c) a d x
+          - dd O (fun _ => G b d) a c x - dd O (fun _ => G a c) b d x)
+        + ∑ e, ∑ f, N e f * (ch1 O (fun a b _ => G a b) e b c x
+              * ch1 O (fun a b _ => G a b) f a d x
+            - ch1 O (fun a b _ => G a b) e b d x * ch1 O (fun a b _ => G a b) f a c x) := rfl
+  have e2 : bangT G N (fun i => pd i O x) (fun i j => O x * pd i (pd j O) x) a b c d
+      = (pd b O x * pd c O x + O x * pd b (pd c O) x) * G a d
+        + (pd a O x * pd d O x + O x * pd a (pd d O) x) * G b c
+        - (pd a O x * pd c O x + O x * pd a (pd c O) x) * G b d
+        - (pd b O x * pd d O x + O x * pd b (pd d O) x) * G a c
+        + ∑ e, ∑ f, N e f * (alpha G (fun i => pd i O x) e b c
+              * alpha G (fun i => pd i O x) f a d
+            - alpha G (fun i => pd i O x) e b d * alpha G (fun i => pd i O x) f a c) := rfl
+  rw [e1, e2]
+  simp only [dd_const hO, ch1_const]
+  ring
+
+theorem eta_time (a : Fin 4) : eta a 0 = - D a 0 := by
+  by_cases h : a = 0
+  · simp [eta, sg, h, D_self]
+  · simp [eta, D, h]
+
+theorem eta_raise (a : Fin 4) (r : ℝ) : ∑ e, eta a e * (r * D e 0) = - r * D a 0 := by
+  have h : ∑ e, D e 0 * (r * eta a e) = r * eta a 0 := sumD_right (fun e => r * eta a e) 0
+  have h2 : ∑ e, eta a e * (r * D e 0) = ∑ e, D e 0 * (r * eta a e) := by
+    refine Finset.sum_congr rfl fun e _ => ?_
+    ring
+  rw [h2, h, eta_time]
+  ring
+
+theorem D_time_sq : ∑ a : Fin 4, D a 0 * D a 0 = 1 := by
+  have h : ∑ a : Fin 4, D a 0 * D a 0 = D (0 : Fin 4) 0 := sumD_right (fun a => D a 0) 0
+  rw [h, D_self]
+
+/-- The rescaled curvature operator of a(x₀)² η. -/
+theorem Uh_time {a : ℝ → ℝ} (ha : SmR a) (x : Pt) :
+    Uh (Om a) etaF etaF x
+      = knU (rk1 (a (x 0) * deriv (deriv a) (x 0) - 2 * (deriv a (x 0)) ^ 2)
+          ((deriv a (x 0)) ^ 2 / 2) (fun i => D i 0) (fun i => D i 0)) := by
+  have hO : Sm (Om a) := time_smooth ha
+  have hu : ∀ i, pd i (Om a) x = deriv a (x 0) * D i 0 := fun i => pd_time ha i x
+  have hh : ∀ i j, Om a x * pd i (pd j (Om a)) x
+      = a (x 0) * deriv (deriv a) (x 0) * D j 0 * D i 0 := by
+    intro i j
+    have h1 : pd i (pd j (Om a)) x = deriv (deriv a) (x 0) * D i 0 * D j 0 :=
+      pd2_time ha i j x
+    have h2 : Om a x = a (x 0) := rfl
+    rw [h1, h2]
+    ring
+  have hR : (fun a1 b c d => Rhat (Om a) etaF etaF a1 b c d x)
+      = bangT eta eta (fun i => pd i (Om a) x) (fun i j => Om a x * pd i (pd j (Om a)) x) := by
+    funext a1 b c d
+    exact Rhat_const hO eta eta a1 b c d x
+  have hs : ∑ e, ∑ f, eta e f * (pd e (Om a) x * pd f (Om a) x) = -(deriv a (x 0)) ^ 2 := by
+    have h1 : ∀ e, ∑ f, eta e f * (pd e (Om a) x * pd f (Om a) x)
+        = (-(deriv a (x 0)) ^ 2) * (D e 0 * D e 0) := by
+      intro e
+      have h2 : ∑ f, eta e f * (pd e (Om a) x * pd f (Om a) x)
+          = ∑ f, eta e f * ((deriv a (x 0) ^ 2 * D e 0) * D f 0) := by
+        refine Finset.sum_congr rfl fun f _ => ?_
+        rw [hu e, hu f]
+        ring
+      rw [h2, eta_raise]
+      ring
+    rw [Finset.sum_congr rfl fun e _ => h1 e, ← Finset.mul_sum, D_time_sq, mul_one]
+  have hU : Uh (Om a) etaF etaF x = up eta (fun a1 b c d => Rhat (Om a) etaF etaF a1 b c d x) :=
+    rfl
+  rw [hU, hR, up_bangT eta_inv _ _ _ hs]
+  refine congrArg knU ?_
+  funext i j
+  have h1 : ∑ e, eta i e * pd e (Om a) x = - deriv a (x 0) * D i 0 := by
+    rw [← eta_raise i (deriv a (x 0))]
+    refine Finset.sum_congr rfl fun e _ => ?_
+    rw [hu e]
+  have h2 : ∑ e, eta i e * (Om a x * pd e (pd j (Om a)) x)
+      = - (a (x 0) * deriv (deriv a) (x 0) * D j 0) * D i 0 := by
+    rw [← eta_raise i (a (x 0) * deriv (deriv a) (x 0) * D j 0)]
+    refine Finset.sum_congr rfl fun e _ => ?_
+    rw [hh e j]
+  have h3 : rk1 (a (x 0) * deriv (deriv a) (x 0) - 2 * (deriv a (x 0)) ^ 2)
+          ((deriv a (x 0)) ^ 2 / 2) (fun i => D i 0) (fun i => D i 0) i j
+      = (a (x 0) * deriv (deriv a) (x 0) - 2 * (deriv a (x 0)) ^ 2) * (D i 0 * D j 0)
+        + (deriv a (x 0)) ^ 2 / 2 * D i j := rfl
+  rw [h3]
+  change 2 * ((∑ e, eta i e * pd e (Om a) x) * pd j (Om a) x)
+    + (-(-(deriv a (x 0)) ^ 2 / 2)) * D i j - ∑ e, eta i e * (Om a x * pd e (pd j (Om a)) x) = _
+  rw [h1, h2, hu j]
+  ring
+
+/-- R = 6 a''/a³ for the metric a(x₀)² η. -/
+theorem flat_scal {a : ℝ → ℝ} (ha : SmR a) {x : Pt} (hx : a (x 0) ≠ 0) :
+    scal (cg (Om a) etaF) (cN (Om a) etaF) x = scalH 0 a (x 0) := by
+  have h : scal (cg (Om a) etaF) (cN (Om a) etaF) x
+      = ((a (x 0))⁻¹) ^ 4 * scaA (Uh (Om a) etaF etaF x) :=
+    scal_cg (time_smooth ha) etaF_metric.smg hx
+  rw [h, Uh_time ha x, sca_rk1 _ _ 1 _ _ D_time_sq]
+  unfold scalH
+  rw [eq_div_iff (pow_ne_zero 3 hx)]
+  have hq : (a (x 0))⁻¹ * a (x 0) = 1 := inv_mul_cancel₀ hx
+  have hq4 : ((a (x 0))⁻¹) ^ 4 * (a (x 0)) ^ 4 = 1 := by
+    rw [← mul_pow, hq, one_pow]
+  linear_combination (6 * deriv (deriv a) (x 0)) * hq4
+
+/-- E₄ = 24 a'² (a a'' - a'²)/a⁸ for the metric a(x₀)² η. -/
+theorem flat_euler {a : ℝ → ℝ} (ha : SmR a) {x : Pt} (hx : a (x 0) ≠ 0) :
+    euler (cg (Om a) etaF) (cN (Om a) etaF) x = eulerH 0 a (x 0) := by
+  have h : (a (x 0)) ^ 8 * euler (cg (Om a) etaF) (cN (Om a) etaF) x
+      = eulA (Uh (Om a) etaF etaF x) :=
+    euler_scaled (time_smooth ha) etaF_metric.smg hx
+  rw [Uh_time ha x, eul_rk1 _ _ 1 _ _ D_time_sq] at h
+  unfold eulerH
+  rw [eq_div_iff (pow_ne_zero 8 hx)]
+  linear_combination h
+
+/-- The metric a(x₀)² η is conformally flat: C² = 0. -/
+theorem flat_weyl {a : ℝ → ℝ} (ha : SmR a) {x : Pt} (hx : a (x 0) ≠ 0) :
+    weylSq (cg (Om a) etaF) (cN (Om a) etaF) x = 0 := by
+  have h : (a (x 0)) ^ 8 * weylSq (cg (Om a) etaF) (cN (Om a) etaF) x
+      = weylA (Uh (Om a) etaF etaF x) :=
+    weyl_scaled (time_smooth ha) etaF_metric.smg hx
+  rw [Uh_time ha x, weyl_knU] at h
+  exact (mul_eq_zero.mp h).resolve_left (pow_ne_zero 8 hx)
+
+/-- □f = -(a² f')'/a⁴ for functions of time in the metric a(x₀)² η. -/
+theorem flat_box {a f : ℝ → ℝ} (ha : SmR a) (hf : SmR f) {x : Pt} (hx : a (x 0) ≠ 0) :
+    boxG (cg (Om a) etaF) (cN (Om a) etaF) (fun y => f (y 0)) x = boxH a f (x 0) := by
+  obtain ⟨w, hw⟩ : ∃ w : ℝ, w = a (x 0) := ⟨_, rfl⟩
+  obtain ⟨v, hv⟩ : ∃ v : ℝ, v = deriv a (x 0) := ⟨_, rfl⟩
+  obtain ⟨f1, hf1⟩ : ∃ f1 : ℝ, f1 = deriv f (x 0) := ⟨_, rfl⟩
+  obtain ⟨f2, hf2⟩ : ∃ f2 : ℝ, f2 = deriv (deriv f) (x 0) := ⟨_, rfl⟩
+  have hw0 : w ≠ 0 := by
+    rw [hw]
+    exact hx
+  have hO : Sm (Om a) := time_smooth ha
+  have hc : ∀ h i j, chr (cg (Om a) etaF) h i j x
+      = w * (v * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j)) := by
+    intro h i j
+    have h1 : chr (cg (Om a) etaF) h i j x = Om a x * ch1 (Om a) etaF h i j x :=
+      chr_cg hO etaF_metric.smg h i j x
+    have h2 : ch1 (Om a) etaF h i j x = alpha eta (fun k => pd k (Om a) x) h i j :=
+      ch1_const (Om a) eta h i j x
+    have h3 : ∀ k, pd k (Om a) x = v * D k 0 := by
+      intro k
+      rw [hv]
+      exact pd_time ha k x
+    have h4 : Om a x = w := hw.symm
+    rw [h1, h2, h4]
+    simp only [alpha, h3]
+    ring
+  have hN : ∀ i j, cN (Om a) etaF i j x = (w⁻¹) ^ 2 * eta i j := by
+    intro i j
+    rw [hw]
+    rfl
+  have hin : ∀ i j, ∑ e, ∑ h, cN (Om a) etaF e h x * chr (cg (Om a) etaF) h i j x
+        * pd e (fun y => f (y 0)) x
+      = - ((w⁻¹) ^ 2 * w * v * f1) * (D j 0 * eta 0 i + D i 0 * eta 0 j - eta i j) := by
+    intro i j
+    have h1 : ∀ e, ∑ h, cN (Om a) etaF e h x * chr (cg (Om a) etaF) h i j x
+          * pd e (fun y => f (y 0)) x
+        = D e 0 * (((w⁻¹) ^ 2 * w * v * f1) * ∑ h, eta e h
+            * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j)) := by
+      intro e
+      simp only [Finset.mul_sum]
+      refine Finset.sum_congr rfl fun h _ => ?_
+      rw [hN e h, hc h i j, pd_time hf e x, ← hf1]
+      ring
+    have h2 : ∑ e, D e 0 * (((w⁻¹) ^ 2 * w * v * f1) * ∑ h, eta e h
+            * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j))
+        = ((w⁻¹) ^ 2 * w * v * f1) * ∑ h, eta 0 h
+            * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j) :=
+      sumD_right (fun e => ((w⁻¹) ^ 2 * w * v * f1) * ∑ h, eta e h
+            * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j)) 0
+    have h3 : ∑ h, eta 0 h * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j)
+        = ∑ h, D 0 h * (sg 0 * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j)) := by
+      refine Finset.sum_congr rfl fun h _ => ?_
+      unfold eta
+      ring
+    have h4 : ∑ h, D 0 h * (sg 0 * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j))
+        = sg 0 * (D j 0 * eta 0 i + D i 0 * eta 0 j - D 0 0 * eta i j) :=
+      sumD_left (fun h => sg 0 * (D j 0 * eta h i + D i 0 * eta h j - D h 0 * eta i j)) 0
+    have h5 : sg 0 = -1 := by simp [sg]
+    rw [Finset.sum_congr rfl fun e _ => h1 e, h2, h3, h4, h5, D_self]
+    ring
+  have hL : boxG (cg (Om a) etaF) (cN (Om a) etaF) (fun y => f (y 0)) x
+      = - ((w⁻¹) ^ 2 * f2) - 2 * ((w⁻¹) ^ 4 * w * v * f1) := by
+    have h1 : ∀ i, ∑ j, cN (Om a) etaF i j x * (pd i (pd j (fun y => f (y 0))) x
+          - ∑ e, ∑ h, cN (Om a) etaF e h x * chr (cg (Om a) etaF) h i j x
+            * pd e (fun y => f (y 0)) x)
+        = (w⁻¹) ^ 2 * sg i * (f2 * D i 0 * D i 0 + ((w⁻¹) ^ 2 * w * v * f1)
+            * (D i 0 * eta 0 i + D i 0 * eta 0 i - eta i i)) := by
+      intro i
+      have h2 : ∑ j, D i j * ((w⁻¹) ^ 2 * sg i * (f2 * D i 0 * D j 0
+            + ((w⁻¹) ^ 2 * w * v * f1) * (D j 0 * eta 0 i + D i 0 * eta 0 j - eta i j)))
+          = (w⁻¹) ^ 2 * sg i * (f2 * D i 0 * D i 0 + ((w⁻¹) ^ 2 * w * v * f1)
+            * (D i 0 * eta 0 i + D i 0 * eta 0 i - eta i i)) :=
+        sumD_left (fun j => (w⁻¹) ^ 2 * sg i * (f2 * D i 0 * D j 0
+            + ((w⁻¹) ^ 2 * w * v * f1) * (D j 0 * eta 0 i + D i 0 * eta 0 j - eta i j))) i
+      rw [← h2]
+      refine Finset.sum_congr rfl fun j _ => ?_
+      have h3 : eta i j = D i j * sg i := rfl
+      rw [hin i j, hN i j, pd2_time hf i j x, ← hf2]
+      linear_combination ((w⁻¹) ^ 2 * (f2 * D i 0 * D j 0
+            + ((w⁻¹) ^ 2 * w * v * f1) * (D j 0 * eta 0 i + D i 0 * eta 0 j - eta i j))) * h3
+    unfold boxG
+    rw [Finset.sum_congr rfl fun i _ => h1 i, Fin.sum_univ_four]
+    have s0 : sg 0 = -1 := by simp [sg]
+    have s1 : sg 1 = 1 := by simp [sg]
+    have s2 : sg 2 = 1 := by simp [sg]
+    have s3 : sg 3 = 1 := by simp [sg]
+    have d1 : D (1 : Fin 4) 0 = 0 := by simp [D]
+    have d2 : D (2 : Fin 4) 0 = 0 := by simp [D]
+    have d3 : D (3 : Fin 4) 0 = 0 := by simp [D]
+    simp only [eta, s0, s1, s2, s3, d1, d2, d3, D_self]
+    ring
+  have h5 : HasDerivAt (fun s => (a s) ^ 2) (2 * a (x 0) * deriv a (x 0)) (x 0) := by
+    have h : HasDerivAt (fun s => a s * a s)
+        (deriv a (x 0) * a (x 0) + a (x 0) * deriv a (x 0)) (x 0) :=
+      (smR_diff ha (x 0)).mul (smR_diff ha (x 0))
+    have e : (fun s => (a s) ^ 2) = fun s => a s * a s := by
+      funext s
+      ring
+    rw [e]
+    exact h.congr_deriv (by ring)
+  have h6 : HasDerivAt (fun s => (a s) ^ 2 * deriv f s)
+      (2 * a (x 0) * deriv a (x 0) * deriv f (x 0) + (a (x 0)) ^ 2 * deriv (deriv f) (x 0))
+      (x 0) := h5.mul (smR_diff (smR_deriv hf) (x 0))
+  rw [hL]
+  unfold boxH
+  rw [h6.deriv, ← hw, ← hv, ← hf1, ← hf2, eq_div_iff (pow_ne_zero 4 hw0)]
+  have hq : w⁻¹ * w = 1 := inv_mul_cancel₀ hw0
+  have hq2 : (w⁻¹) ^ 2 * w ^ 2 = 1 := by
+    rw [← mul_pow, hq, one_pow]
+  have hq4 : (w⁻¹) ^ 4 * w ^ 4 = 1 := by
+    rw [← mul_pow, hq, one_pow]
+  linear_combination (-(f2 * w ^ 2)) * hq2 - (2 * w * v * f1) * hq4
+
+end Flat
+
+/-! ### The semiclassical Friedmann equations -/
+
+/-- Energy density of the Euler anomaly. -/
+noncomputable def rhoEuler (K : ℝ) (a : ℝ → ℝ) (t : ℝ) : ℝ :=
+  6 * ((deriv a t) ^ 2 + K * (a t) ^ 2) ^ 2 / (a t) ^ 8
+/-- Energy density belonging to the trace □R. -/
+noncomputable def rhoBox (K : ℝ) (a : ℝ → ℝ) (t : ℝ) : ℝ :=
+  -(1/6) * (-6 * deriv a t * deriv (scalH K a) t / (a t) ^ 3 - (scalH K a t) ^ 2 / 2
+    + 6 * scalH K a t * (a t * deriv (deriv a) t - (deriv a t) ^ 2) / (a t) ^ 4)
+
+/-- Energy equation and trace equation of G + Λ g = κ ⟨T⟩ with radiation constant E0. -/
+def Solves (K Lam kap A al E0 : ℝ) (a : ℝ → ℝ) (t : ℝ) : Prop :=
+  3 * ((deriv a t) ^ 2 + K * (a t) ^ 2) / (a t) ^ 4 - Lam
+      = kap * (E0 / (a t) ^ 4 + A * rhoEuler K a t + al * rhoBox K a t) ∧
+    - scalH K a t + 4 * Lam = kap * (- A * eulerH K a t + al * boxH a (scalH K a) t)
+
+/-- A regular bang: a is of class C⁴ around t = 0 (with derivatives a1, a2, a3, a4), vanishes
+at t = 0 only, and has nonzero slope there. -/
+structure RegularBang (a a1 a2 a3 a4 : ℝ → ℝ) (ep : ℝ) : Prop where
+  pos : 0 < ep
+  d1 : ∀ t ∈ Set.Ioo (-ep) ep, HasDerivAt a (a1 t) t
+  d2 : ∀ t ∈ Set.Ioo (-ep) ep, HasDerivAt a1 (a2 t) t
+  d3 : ∀ t ∈ Set.Ioo (-ep) ep, HasDerivAt a2 (a3 t) t
+  d4 : ∀ t ∈ Set.Ioo (-ep) ep, HasDerivAt a3 (a4 t) t
+  cont : ContinuousAt a4 0
+  zero : a 0 = 0
+  slope : a1 0 ≠ 0
+  ne : ∀ t ∈ Set.Ioo (-ep) ep, t ≠ 0 → a t ≠ 0
+
+section Necessity
+variable {a a1 a2 a3 a4 : ℝ → ℝ} {ep : ℝ}
+
+theorem bang_deriv (h : RegularBang a a1 a2 a3 a4 ep) {t : ℝ} (ht : t ∈ Set.Ioo (-ep) ep) :
+    deriv a =ᶠ[𝓝 t] a1 := by
+  filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs
+  exact (h.d1 s hs).deriv
+
+theorem bang_deriv2 (h : RegularBang a a1 a2 a3 a4 ep) {t : ℝ} (ht : t ∈ Set.Ioo (-ep) ep) :
+    deriv (deriv a) t = a2 t := by
+  rw [(bang_deriv h ht).deriv_eq]
+  exact (h.d2 t ht).deriv
+
+theorem bang_scal (h : RegularBang a a1 a2 a3 a4 ep) (K : ℝ) {t : ℝ}
+    (ht : t ∈ Set.Ioo (-ep) ep) : scalH K a t = 6 * (a2 t + K * a t) / (a t) ^ 3 := by
+  unfold scalH
+  rw [bang_deriv2 h ht]
+
+/-- Numerator of R'. -/
+def Nn (K : ℝ) (a a1 a2 a3 : ℝ → ℝ) (t : ℝ) : ℝ :=
+  (a3 t + K * a1 t) * a t - 3 * (a2 t + K * a t) * a1 t
+/-- Its derivative. -/
+def Nd (K : ℝ) (a a1 a2 a3 a4 : ℝ → ℝ) (t : ℝ) : ℝ :=
+  (a4 t + K * a2 t) * a t + (a3 t + K * a1 t) * a1 t
+    - 3 * ((a3 t + K * a1 t) * a1 t + (a2 t + K * a t) * a2 t)
+
+theorem bang_scal_deriv (h : RegularBang a a1 a2 a3 a4 ep) (K : ℝ) {t : ℝ}
+    (ht : t ∈ Set.Ioo (-ep) ep) (ha : a t ≠ 0) :
+    deriv (scalH K a) t = 6 * Nn K a a1 a2 a3 t / (a t) ^ 4 := by
+  have hn : HasDerivAt (fun s => 6 * (a2 s + K * a s)) (6 * (a3 t + K * a1 t)) t :=
+    ((h.d3 t ht).add ((h.d1 t ht).const_mul K)).const_mul 6
+  have h2 : HasDerivAt (fun s => a s * a s) (a1 t * a t + a t * a1 t) t :=
+    (h.d1 t ht).mul (h.d1 t ht)
+  have h3 : HasDerivAt (fun s => a s * a s * a s)
+      ((a1 t * a t + a t * a1 t) * a t + a t * a t * a1 t) t := h2.mul (h.d1 t ht)
+  have h4 : a t * a t * a t ≠ 0 := mul_ne_zero (mul_ne_zero ha ha) ha
+  have h5 : HasDerivAt (fun s => 6 * (a2 s + K * a s) / (a s * a s * a s))
+      ((6 * (a3 t + K * a1 t) * (a t * a t * a t) - 6 * (a2 t + K * a t)
+        * ((a1 t * a t + a t * a1 t) * a t + a t * a t * a1 t)) / (a t * a t * a t) ^ 2) t :=
+    hn.div h3 h4
+  have he : scalH K a =ᶠ[𝓝 t] fun s => 6 * (a2 s + K * a s) / (a s * a s * a s) := by
+    filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs
+    have e : (a s) ^ 3 = a s * a s * a s := by ring
+    rw [bang_scal h K hs, e]
+  rw [he.deriv_eq, h5.deriv, div_eq_div_iff (pow_ne_zero 2 h4) (pow_ne_zero 4 ha)]
+  unfold Nn
+  ring
+
+theorem bang_box (h : RegularBang a a1 a2 a3 a4 ep) (K : ℝ) {t : ℝ}
+    (ht : t ∈ Set.Ioo (-ep) ep) (ha : a t ≠ 0) :
+    boxH a (scalH K a) t * (a t) ^ 8
+      = -6 * a t * (Nd K a a1 a2 a3 a4 t * a t - 2 * Nn K a a1 a2 a3 t * a1 t) := by
+  have k1 : HasDerivAt (fun s => a3 s + K * a1 s) (a4 t + K * a2 t) t :=
+    (h.d4 t ht).add ((h.d2 t ht).const_mul K)
+  have k2 : HasDerivAt (fun s => a2 s + K * a s) (a3 t + K * a1 t) t :=
+    (h.d3 t ht).add ((h.d1 t ht).const_mul K)
+  have k3 : HasDerivAt (fun s => (a3 s + K * a1 s) * a s)
+      ((a4 t + K * a2 t) * a t + (a3 t + K * a1 t) * a1 t) t := k1.mul (h.d1 t ht)
+  have k4 : HasDerivAt (fun s => (a2 s + K * a s) * a1 s)
+      ((a3 t + K * a1 t) * a1 t + (a2 t + K * a t) * a2 t) t := k2.mul (h.d2 t ht)
+  have k5 : HasDerivAt (fun s => 3 * ((a2 s + K * a s) * a1 s))
+      (3 * ((a3 t + K * a1 t) * a1 t + (a2 t + K * a t) * a2 t)) t := k4.const_mul 3
+  have k6 : HasDerivAt (fun s => (a3 s + K * a1 s) * a s - 3 * ((a2 s + K * a s) * a1 s))
+      (Nd K a a1 a2 a3 a4 t) t := k3.sub k5
+  have k7 : HasDerivAt (fun s => 6 * ((a3 s + K * a1 s) * a s
+      - 3 * ((a2 s + K * a s) * a1 s))) (6 * Nd K a a1 a2 a3 a4 t) t := k6.const_mul 6
+  have h2 : HasDerivAt (fun s => a s * a s) (a1 t * a t + a t * a1 t) t :=
+    (h.d1 t ht).mul (h.d1 t ht)
+  have h4 : a t * a t ≠ 0 := mul_ne_zero ha ha
+  have k8 : HasDerivAt (fun s => 6 * ((a3 s + K * a1 s) * a s
+        - 3 * ((a2 s + K * a s) * a1 s)) / (a s * a s))
+      ((6 * Nd K a a1 a2 a3 a4 t * (a t * a t) - 6 * ((a3 t + K * a1 t) * a t
+        - 3 * ((a2 t + K * a t) * a1 t)) * (a1 t * a t + a t * a1 t)) / (a t * a t) ^ 2) t :=
+    k7.div h2 h4
+  have he : (fun s => (a s) ^ 2 * deriv (scalH K a) s) =ᶠ[𝓝 t]
+      fun s => 6 * ((a3 s + K * a1 s) * a s - 3 * ((a2 s + K * a s) * a1 s)) / (a s * a s) := by
+    filter_upwards [isOpen_Ioo.mem_nhds ht, (h.d1 t ht).continuousAt.eventually_ne ha]
+      with s hs hs0
+    rw [bang_scal_deriv h K hs hs0, mul_div_assoc', div_eq_div_iff (pow_ne_zero 4 hs0)
+      (mul_ne_zero hs0 hs0)]
+    unfold Nn
+    ring
+  have hb : boxH a (scalH K a) t = -(deriv (fun s => (a s) ^ 2 * deriv (scalH K a) s) t)
+      / (a t) ^ 4 := rfl
+  have hc : 6 * Nd K a a1 a2 a3 a4 t * (a t * a t) - 6 * ((a3 t + K * a1 t) * a t
+        - 3 * ((a2 t + K * a t) * a1 t)) * (a1 t * a t + a t * a1 t)
+      = 6 * a t * (Nd K a a1 a2 a3 a4 t * a t - 2 * Nn K a a1 a2 a3 t * a1 t) := by
+    unfold Nn
+    ring
+  rw [hb, he.deriv_eq, k8.deriv, hc]
+  obtain ⟨X, hX⟩ : ∃ X : ℝ, X = 6 * a t * (Nd K a a1 a2 a3 a4 t * a t
+      - 2 * Nn K a a1 a2 a3 t * a1 t) := ⟨_, rfl⟩
+  have hX2 : -6 * a t * (Nd K a a1 a2 a3 a4 t * a t - 2 * Nn K a a1 a2 a3 t * a1 t) = -X := by
+    rw [hX]
+    ring
+  rw [hX2, ← hX]
+  obtain ⟨Y, hY⟩ : ∃ Y : ℝ, Y = X / (a t * a t) ^ 2 := ⟨_, rfl⟩
+  have e1 : Y * (a t * a t) ^ 2 = X := by
+    rw [hY]
+    exact div_mul_cancel₀ _ (pow_ne_zero 2 h4)
+  have e2 : -Y / (a t) ^ 4 * (a t) ^ 4 = -Y := div_mul_cancel₀ _ (pow_ne_zero 4 ha)
+  rw [← hY]
+  linear_combination (a t) ^ 4 * e2 - e1
+
+theorem bang_scal_mul (h : RegularBang a a1 a2 a3 a4 ep) (K : ℝ) {t : ℝ}
+    (ht : t ∈ Set.Ioo (-ep) ep) (ha : a t ≠ 0) :
+    scalH K a t * (a t) ^ 8 = 6 * (a2 t + K * a t) * (a t) ^ 5 := by
+  rw [bang_scal h K ht, div_mul_eq_mul_div, div_eq_iff (pow_ne_zero 3 ha)]
+  ring
+
+theorem bang_euler_mul (h : RegularBang a a1 a2 a3 a4 ep) (K : ℝ) {t : ℝ}
+    (ht : t ∈ Set.Ioo (-ep) ep) (ha : a t ≠ 0) :
+    eulerH K a t * (a t) ^ 8
+      = 24 * ((a1 t) ^ 2 + K * (a t) ^ 2) * (a t * a2 t - (a1 t) ^ 2) := by
+  unfold eulerH
+  rw [bang_deriv2 h ht, (h.d1 t ht).deriv, div_mul_cancel₀ _ (pow_ne_zero 8 ha)]
+
+/-- The trace equation multiplied by a⁸ is regular at the bang. -/
+def Qt (K Lam kap A al : ℝ) (a a1 a2 a3 a4 : ℝ → ℝ) (t : ℝ) : ℝ :=
+  -(6 * (a2 t + K * a t) * (a t) ^ 5) + 4 * Lam * (a t) ^ 8
+    - kap * (- A * (24 * ((a1 t) ^ 2 + K * (a t) ^ 2) * (a t * a2 t - (a1 t) ^ 2))
+      + al * (-6 * a t * (Nd K a a1 a2 a3 a4 t * a t - 2 * Nn K a a1 a2 a3 t * a1 t)))
+
+theorem Qt_continuousAt (h : RegularBang a a1 a2 a3 a4 ep) (K Lam kap A al : ℝ) :
+    ContinuousAt (Qt K Lam kap A al a a1 a2 a3 a4) 0 := by
+  have h0 : (0:ℝ) ∈ Set.Ioo (-ep) ep := ⟨by linarith [h.pos], h.pos⟩
+  have c0 : ContinuousAt a 0 := (h.d1 0 h0).continuousAt
+  have c1 : ContinuousAt a1 0 := (h.d2 0 h0).continuousAt
+  have c2 : ContinuousAt a2 0 := (h.d3 0 h0).continuousAt
+  have c3 : ContinuousAt a3 0 := (h.d4 0 h0).continuousAt
+  have c4 : ContinuousAt a4 0 := h.cont
+  have k (r : ℝ) : ContinuousAt (fun _ : ℝ => r) 0 := continuousAt_const
+  have e2 : ContinuousAt (fun t => a2 t + K * a t) 0 := c2.add ((k K).mul c0)
+  have e3 : ContinuousAt (fun t => a3 t + K * a1 t) 0 := c3.add ((k K).mul c1)
+  have e4 : ContinuousAt (fun t => a4 t + K * a2 t) 0 := c4.add ((k K).mul c2)
+  have n1 : ContinuousAt (fun t => Nn K a a1 a2 a3 t) 0 :=
+    (e3.mul c0).sub (((k 3).mul e2).mul c1)
+  have n2 : ContinuousAt (fun t => Nd K a a1 a2 a3 a4 t) 0 :=
+    ((e4.mul c0).add (e3.mul c1)).sub ((k 3).mul ((e3.mul c1).add (e2.mul c2)))
+  have f1 : ContinuousAt (fun t => -(6 * (a2 t + K * a t) * (a t) ^ 5)) 0 :=
+    (((k 6).mul e2).mul (c0.pow 5)).neg
+  have f2 : ContinuousAt (fun t => 4 * Lam * (a t) ^ 8) 0 := (k (4 * Lam)).mul (c0.pow 8)
+  have f3 : ContinuousAt (fun t => - A * (24 * ((a1 t) ^ 2 + K * (a t) ^ 2)
+      * (a t * a2 t - (a1 t) ^ 2))) 0 :=
+    (k (-A)).mul (((k 24).mul ((c1.pow 2).add ((k K).mul (c0.pow 2)))).mul
+      ((c0.mul c2).sub (c1.pow 2)))
+  have f4 : ContinuousAt (fun t => al * (-6 * a t * (Nd K a a1 a2 a3 a4 t * a t
+      - 2 * Nn K a a1 a2 a3 t * a1 t))) 0 :=
+    (k al).mul (((k (-6)).mul c0).mul ((n2.mul c0).sub (((k 2).mul n1).mul c1)))
+  exact (f1.add f2).sub ((k kap).mul (f3.add f4))
+
+/-- Necessity: a regular bang on one side already forces A = 0. -/
+theorem homogeneous_bang_necessary (h : RegularBang a a1 a2 a3 a4 ep)
+    {K Lam kap A al : ℝ} (hk : kap ≠ 0)
+    (heq : ∀ t ∈ Set.Ioo 0 ep, - scalH K a t + 4 * Lam
+      = kap * (- A * eulerH K a t + al * boxH a (scalH K a) t)) : A = 0 := by
+  have hz : ∀ᶠ t in 𝓝[>] (0:ℝ), Qt K Lam kap A al a a1 a2 a3 a4 t = 0 := by
+    filter_upwards [Ioo_mem_nhdsGT h.pos] with t ht
+    have ht2 : t ∈ Set.Ioo (-ep) ep := ⟨by linarith [h.pos, ht.1], ht.2⟩
+    have ha : a t ≠ 0 := h.ne t ht2 ht.1.ne'
+    have e0 := heq t ht
+    have e1 := bang_scal_mul h K ht2 ha
+    have e2 := bang_euler_mul h K ht2 ha
+    have e3 := bang_box h K ht2 ha
+    unfold Qt
+    linear_combination (a t) ^ 8 * e0 + e1 - kap * A * e2 + kap * al * e3
+  have hc : Tendsto (Qt K Lam kap A al a a1 a2 a3 a4) (𝓝[>] (0:ℝ))
+      (𝓝 (Qt K Lam kap A al a a1 a2 a3 a4 0)) :=
+    (Qt_continuousAt h K Lam kap A al).tendsto.mono_left nhdsWithin_le_nhds
+  have hc0 : Tendsto (Qt K Lam kap A al a a1 a2 a3 a4) (𝓝[>] (0:ℝ)) (𝓝 0) :=
+    (tendsto_const_nhds : Tendsto (fun _ : ℝ => (0:ℝ)) (𝓝[>] (0:ℝ)) (𝓝 0)).congr'
+      (hz.mono fun _ ht => ht.symm)
+  have hu : Qt K Lam kap A al a a1 a2 a3 a4 0 = 0 := tendsto_nhds_unique hc hc0
+  have hv : Qt K Lam kap A al a a1 a2 a3 a4 0 = (-24 * kap * (a1 0) ^ 4) * A := by
+    unfold Qt
+    rw [h.zero]
+    ring
+  rw [hv] at hu
+  have hne : -24 * kap * (a1 0) ^ 4 ≠ 0 :=
+    mul_ne_zero (mul_ne_zero (by norm_num) hk) (pow_ne_zero 4 h.slope)
+  exact (mul_eq_zero.mp hu).resolve_left hne
+
+end Necessity
+
+/-! ### Existence for A = 0 -/
+
+/-- For every K and L there is a solution of a'² = 1 - K a² + L a⁴, a'' = -K a + 2 L a³
+through a = 0 with slope 1; it is a regular bang. -/
+theorem bang_exists (K L : ℝ) :
+    ∃ (a a1 a2 a3 a4 : ℝ → ℝ) (ep : ℝ), RegularBang a a1 a2 a3 a4 ep ∧ a1 0 = 1 ∧
+      ∀ t ∈ Set.Ioo (-ep) ep, a2 t = - K * a t + 2 * L * (a t) ^ 3 ∧
+        a3 t = (- K + 6 * L * (a t) ^ 2) * a1 t ∧
+        (a1 t) ^ 2 + K * (a t) ^ 2 - L * (a t) ^ 4 = 1 := by
+  have hF : ContDiff ℝ 1 (fun y : ℝ × ℝ => (y.2, - K * y.1 + 2 * L * y.1 ^ 3)) := by
+    fun_prop
+  have hF2 : ContDiffAt ℝ 1 (fun y : ℝ × ℝ => (y.2, - K * y.1 + 2 * L * y.1 ^ 3))
+      ((0:ℝ), (1:ℝ)) := hF.contDiffAt
+  obtain ⟨y, hy0, e, he, hy⟩ :=
+    hF2.exists_forall_mem_closedBall_exists_eq_forall_mem_Ioo_hasDerivAt₀ (0:ℝ)
+  obtain ⟨a, ha⟩ : ∃ a : ℝ → ℝ, a = fun t => (y t).1 := ⟨_, rfl⟩
+  obtain ⟨v, hv⟩ : ∃ v : ℝ → ℝ, v = fun t => (y t).2 := ⟨_, rfl⟩
+  have hI : ∀ t ∈ Set.Ioo (-e) e, t ∈ Set.Ioo (0 - e) (0 + e) := by
+    intro t ht
+    exact ⟨by linarith [ht.1], by linarith [ht.2]⟩
+  have da : ∀ t ∈ Set.Ioo (-e) e, HasDerivAt a (v t) t := by
+    intro t ht
+    rw [ha, hv]
+    exact (ContinuousLinearMap.fst ℝ ℝ ℝ).hasFDerivAt.comp_hasDerivAt t (hy t (hI t ht))
+  have dv : ∀ t ∈ Set.Ioo (-e) e, HasDerivAt v (- K * a t + 2 * L * (a t) ^ 3) t := by
+    intro t ht
+    rw [ha, hv]
+    exact (ContinuousLinearMap.snd ℝ ℝ ℝ).hasFDerivAt.comp_hasDerivAt t (hy t (hI t ht))
+  have a0 : a 0 = 0 := by
+    rw [ha]
+    change (y 0).1 = 0
+    rw [hy0]
+  have v0 : v 0 = 1 := by
+    rw [hv]
+    change (y 0).2 = 1
+    rw [hy0]
+  have h0 : (0:ℝ) ∈ Set.Ioo (-e) e := ⟨by linarith, he⟩
+  have dsq : ∀ t ∈ Set.Ioo (-e) e, HasDerivAt (fun s => a s * a s) (v t * a t + a t * v t) t :=
+    fun t ht => (da t ht).mul (da t ht)
+  have hcons : ∀ t ∈ Set.Ioo (-e) e, HasDerivAt
+      (fun s => v s * v s + K * (a s * a s) - L * ((a s * a s) * (a s * a s))) 0 t := by
+    intro t ht
+    have k1 : HasDerivAt (fun s => v s * v s) ((- K * a t + 2 * L * (a t) ^ 3) * v t
+        + v t * (- K * a t + 2 * L * (a t) ^ 3)) t := (dv t ht).mul (dv t ht)
+    have k2 : HasDerivAt (fun s => K * (a s * a s)) (K * (v t * a t + a t * v t)) t :=
+      (dsq t ht).const_mul K
+    have k3 : HasDerivAt (fun s => (a s * a s) * (a s * a s))
+        ((v t * a t + a t * v t) * (a t * a t) + (a t * a t) * (v t * a t + a t * v t)) t :=
+      (dsq t ht).mul (dsq t ht)
+    have k4 : HasDerivAt (fun s => L * ((a s * a s) * (a s * a s)))
+        (L * ((v t * a t + a t * v t) * (a t * a t) + (a t * a t) * (v t * a t + a t * v t))) t :=
+      k3.const_mul L
+    have k5 : HasDerivAt
+        (fun s => v s * v s + K * (a s * a s) - L * ((a s * a s) * (a s * a s)))
+        (((- K * a t + 2 * L * (a t) ^ 3) * v t + v t * (- K * a t + 2 * L * (a t) ^ 3))
+          + K * (v t * a t + a t * v t)
+          - L * ((v t * a t + a t * v t) * (a t * a t)
+            + (a t * a t) * (v t * a t + a t * v t))) t := (k1.add k2).sub k4
+    exact k5.congr_deriv (by ring)
+  have hone : ∀ t ∈ Set.Ioo (-e) e,
+      (v t) ^ 2 + K * (a t) ^ 2 - L * (a t) ^ 4 = 1 := by
+    intro t ht
+    have h1 : v t * v t + K * (a t * a t) - L * ((a t * a t) * (a t * a t))
+        = v 0 * v 0 + K * (a 0 * a 0) - L * ((a 0 * a 0) * (a 0 * a 0)) :=
+      isOpen_Ioo.is_const_of_deriv_eq_zero isPreconnected_Ioo
+        (f := fun s => v s * v s + K * (a s * a s) - L * ((a s * a s) * (a s * a s)))
+        (fun s hs => (hcons s hs).differentiableAt.differentiableWithinAt)
+        (fun s hs => (hcons s hs).deriv) ht h0
+    rw [a0, v0] at h1
+    linear_combination h1
+  have hne : ∀ᶠ t in 𝓝[≠] (0:ℝ), a t ≠ 0 := by
+    have hd := da 0 h0
+    rw [v0] at hd
+    exact hd.eventually_ne one_ne_zero
+  obtain ⟨r, hr, hr2⟩ := Metric.eventually_nhds_iff.mp (eventually_nhdsWithin_iff.mp hne)
+  obtain ⟨ep, hep⟩ : ∃ ep : ℝ, ep = min e r := ⟨_, rfl⟩
+  have hle1 : ep ≤ e := by
+    rw [hep]
+    exact min_le_left e r
+  have hle2 : ep ≤ r := by
+    rw [hep]
+    exact min_le_right e r
+  have hpos : 0 < ep := by
+    rw [hep]
+    exact lt_min he hr
+  have hsub : ∀ t ∈ Set.Ioo (-ep) ep, t ∈ Set.Ioo (-e) e := fun t ht =>
+    ⟨by linarith [ht.1], by linarith [ht.2]⟩
+  have d2 : ∀ t ∈ Set.Ioo (-e) e, HasDerivAt (fun s => - K * a s + 2 * L * (a s) ^ 3)
+      ((- K + 6 * L * (a t) ^ 2) * v t) t := by
+    intro t ht
+    have k1 : HasDerivAt (fun s => - K * a s) (- K * v t) t := (da t ht).const_mul (-K)
+    have k2 : HasDerivAt (fun s => (a s * a s) * a s)
+        ((v t * a t + a t * v t) * a t + (a t * a t) * v t) t := (dsq t ht).mul (da t ht)
+    have k3 : HasDerivAt (fun s => 2 * L * ((a s * a s) * a s))
+        (2 * L * ((v t * a t + a t * v t) * a t + (a t * a t) * v t)) t := k2.const_mul (2 * L)
+    have k4 : HasDerivAt (fun s => - K * a s + 2 * L * ((a s * a s) * a s))
+        (- K * v t + 2 * L * ((v t * a t + a t * v t) * a t + (a t * a t) * v t)) t := k1.add k3
+    have e1 : (fun s => - K * a s + 2 * L * (a s) ^ 3)
+        = fun s => - K * a s + 2 * L * ((a s * a s) * a s) := by
+      funext s
+      ring
+    rw [e1]
+    exact k4.congr_deriv (by ring)
+  have d3 : ∀ t ∈ Set.Ioo (-e) e, HasDerivAt (fun s => (- K + 6 * L * (a s) ^ 2) * v s)
+      (12 * L * (a t * v t) * v t
+        + (- K + 6 * L * (a t) ^ 2) * (- K * a t + 2 * L * (a t) ^ 3)) t := by
+    intro t ht
+    have k1 : HasDerivAt (fun s => 6 * L * (a s * a s)) (6 * L * (v t * a t + a t * v t)) t :=
+      (dsq t ht).const_mul (6 * L)
+    have k2 : HasDerivAt (fun s => - K + 6 * L * (a s * a s))
+        (6 * L * (v t * a t + a t * v t)) t := k1.const_add (-K)
+    have k3 : HasDerivAt (fun s => (- K + 6 * L * (a s * a s)) * v s)
+        (6 * L * (v t * a t + a t * v t) * v t
+          + (- K + 6 * L * (a t * a t)) * (- K * a t + 2 * L * (a t) ^ 3)) t := k2.mul (dv t ht)
+    have e1 : (fun s => (- K + 6 * L * (a s) ^ 2) * v s)
+        = fun s => (- K + 6 * L * (a s * a s)) * v s := by
+      funext s
+      ring
+    rw [e1]
+    exact k3.congr_deriv (by ring)
+  refine ⟨a, v, fun s => - K * a s + 2 * L * (a s) ^ 3,
+    fun s => (- K + 6 * L * (a s) ^ 2) * v s,
+    fun s => 12 * L * (a s * v s) * v s
+        + (- K + 6 * L * (a s) ^ 2) * (- K * a s + 2 * L * (a s) ^ 3), ep, ?_, v0, ?_⟩
+  · refine ⟨hpos, fun t ht => da t (hsub t ht), fun t ht => dv t (hsub t ht),
+      fun t ht => d2 t (hsub t ht), fun t ht => d3 t (hsub t ht), ?_, a0, ?_, ?_⟩
+    · have c0 : ContinuousAt a 0 := (da 0 h0).continuousAt
+      have c1 : ContinuousAt v 0 := (dv 0 h0).continuousAt
+      have k (r : ℝ) : ContinuousAt (fun _ : ℝ => r) 0 := continuousAt_const
+      exact (((k (12 * L)).mul (c0.mul c1)).mul c1).add
+        (((k (-K)).add ((k (6 * L)).mul (c0.pow 2))).mul
+          (((k (-K)).mul c0).add ((k (2 * L)).mul (c0.pow 3))))
+    · rw [v0]
+      exact one_ne_zero
+    · intro t ht ht0
+      have hd : dist t 0 < r := by
+        rw [Real.dist_eq, sub_zero]
+        exact lt_of_lt_of_le (abs_lt.mpr ⟨ht.1, ht.2⟩) hle2
+      exact hr2 hd ht0
+  · intro t ht
+    exact ⟨rfl, rfl, hone t (hsub t ht)⟩
+
+/-- Along these solutions the scalar curvature is constant and the equations hold on both
+sides of the bang for every coefficient α of □R. -/
+theorem bang_solves {K Lam kap al : ℝ} (hk : kap ≠ 0) {a a1 a2 a3 a4 : ℝ → ℝ} {ep : ℝ}
+    (h : RegularBang a a1 a2 a3 a4 ep)
+    (hs : ∀ t ∈ Set.Ioo (-ep) ep, a2 t = - K * a t + 2 * (Lam/3) * (a t) ^ 3 ∧
+        a3 t = (- K + 6 * (Lam/3) * (a t) ^ 2) * a1 t ∧
+        (a1 t) ^ 2 + K * (a t) ^ 2 - (Lam/3) * (a t) ^ 4 = 1)
+    {t : ℝ} (ht : t ∈ Set.Ioo (-ep) ep) (ht0 : t ≠ 0) :
+    Solves K Lam kap 0 al (3 / kap - 4 * al * Lam) a t := by
+  have hR : ∀ s ∈ Set.Ioo (-ep) ep, a s ≠ 0 → scalH K a s = 4 * Lam := by
+    intro s hs1 hs0
+    rw [bang_scal h K hs1, (hs s hs1).1, div_eq_iff (pow_ne_zero 3 hs0)]
+    ring
+  have hR1 : ∀ s ∈ Set.Ioo (-ep) ep, a s ≠ 0 → deriv (scalH K a) s = 0 := by
+    intro s hs1 hs0
+    have hn : Nn K a a1 a2 a3 s = 0 := by
+      unfold Nn
+      rw [(hs s hs1).1, (hs s hs1).2.1]
+      ring
+    rw [bang_scal_deriv h K hs1 hs0, hn, mul_zero, zero_div]
+  have ha : a t ≠ 0 := h.ne t ht ht0
+  have hB : boxH a (scalH K a) t = 0 := by
+    have he : (fun s => (a s) ^ 2 * deriv (scalH K a) s) =ᶠ[𝓝 t] fun _ => (0:ℝ) := by
+      filter_upwards [isOpen_Ioo.mem_nhds ht, (h.d1 t ht).continuousAt.eventually_ne ha]
+        with s hs1 hs0
+      rw [hR1 s hs1 hs0, mul_zero]
+    have hd : deriv (fun s => (a s) ^ 2 * deriv (scalH K a) s) t = 0 := by
+      rw [he.deriv_eq]
+      exact (hasDerivAt_const t (0:ℝ)).deriv
+    unfold boxH
+    rw [hd, neg_zero, zero_div]
+  have h1 := (hs t ht).2.2
+  have h2 := (hs t ht).1
+  unfold Solves
+  constructor
+  · have hr : rhoBox K a t * (a t) ^ 4 = 4 * Lam := by
+      have e1 : 6 * (4 * Lam) * (a t * a2 t - (a1 t) ^ 2) / (a t) ^ 4 * (a t) ^ 4
+          = 6 * (4 * Lam) * (a t * a2 t - (a1 t) ^ 2) := div_mul_cancel₀ _ (pow_ne_zero 4 ha)
+      unfold rhoBox
+      rw [hR1 t ht ha, hR t ht ha, bang_deriv2 h ht, (h.d1 t ht).deriv, mul_zero, zero_div]
+      linear_combination (-(1/6)) * e1 - (4 * Lam * a t) * h2 + (4 * Lam) * h1
+    have hkk : kap * (3 / kap) = 3 := by field_simp
+    have e2 : 3 * ((a1 t) ^ 2 + K * (a t) ^ 2) / (a t) ^ 4 * (a t) ^ 4
+        = 3 * ((a1 t) ^ 2 + K * (a t) ^ 2) := div_mul_cancel₀ _ (pow_ne_zero 4 ha)
+    have e3 : (3 / kap - 4 * al * Lam) / (a t) ^ 4 * (a t) ^ 4 = 3 / kap - 4 * al * Lam :=
+      div_mul_cancel₀ _ (pow_ne_zero 4 ha)
+    rw [(h.d1 t ht).deriv]
+    refine mul_right_cancel₀ (pow_ne_zero 4 ha) ?_
+    linear_combination e2 - kap * e3 - kap * al * hr + 3 * h1 - hkk
+  · rw [hR t ht ha, hB]
+    ring
+
+/-- Main theorem, homogeneous case: for every spatial curvature K, every cosmological constant
+Λ and every coefficient α of □R there is a regular bang solving the semiclassical Friedmann
+equations on both sides of a = 0 if and only if the Euler anomaly A vanishes. -/
+theorem homogeneous_bang_iff (K Lam kap A al : ℝ) (hk : kap ≠ 0) :
+    (∃ (a a1 a2 a3 a4 : ℝ → ℝ) (ep E0 : ℝ), RegularBang a a1 a2 a3 a4 ep ∧
+      ∀ t ∈ Set.Ioo (-ep) ep, t ≠ 0 → Solves K Lam kap A al E0 a t) ↔ A = 0 := by
+  constructor
+  · rintro ⟨a, a1, a2, a3, a4, ep, E0, h, hs⟩
+    refine homogeneous_bang_necessary (K := K) (Lam := Lam) (al := al) h hk fun t ht => ?_
+    have ht2 : t ∈ Set.Ioo (-ep) ep := ⟨by linarith [h.pos, ht.1], ht.2⟩
+    have hs2 := hs t ht2 ht.1.ne'
+    unfold Solves at hs2
+    exact hs2.2
+  · intro hA
+    obtain ⟨a, a1, a2, a3, a4, ep, h, _, hs⟩ := bang_exists K (Lam/3)
+    refine ⟨a, a1, a2, a3, a4, ep, 3 / kap - 4 * al * Lam, h, fun t ht ht0 => ?_⟩
+    rw [hA]
+    exact bang_solves hk h hs ht ht0
+
+/-- The radiation constant of these solutions is positive as long as (4/3) κ Λ α < 1. -/
+theorem radiation_constant_pos {Lam kap al : ℝ} (hk : 0 < kap)
+    (h : 4/3 * kap * Lam * al < 1) : 0 < 3 / kap - 4 * al * Lam := by
+  have h1 : 3 / kap - 4 * al * Lam = 3 * (1 - 4/3 * kap * Lam * al) / kap := by
+    rw [eq_div_iff hk.ne', sub_mul, div_mul_cancel₀ _ hk.ne']
+    ring
+  rw [h1]
+  exact div_pos (by linarith) hk
+
+/-- Ordinary free conformal matter allows no homogeneous regular bang, whatever K, Λ, α. -/
+theorem ordinary_matter_no_homogeneous_bang (K Lam kap al : ℝ) (hk : kap ≠ 0) (n0 nh n1 : ℕ)
+    (hn : 0 < n0 + nh + n1) :
+    ¬ ∃ (a a1 a2 a3 a4 : ℝ → ℝ) (ep E0 : ℝ), RegularBang a a1 a2 a3 a4 ep ∧
+      ∀ t ∈ Set.Ioo (-ep) ep, t ≠ 0 → Solves K Lam kap (anomalyA n0 nh n1 0) al E0 a t := by
+  intro h
+  exact (anomalyA_pos n0 nh n1 hn).ne' ((homogeneous_bang_iff K Lam kap _ al hk).mp h)
+
+end FHTN122HomogeneousBang
+
+#print axioms FHTN122HomogeneousBang.sg_sq
+#print axioms FHTN122HomogeneousBang.eta_symm
+#print axioms FHTN122HomogeneousBang.eta_inv
+#print axioms FHTN122HomogeneousBang.etaF_metric
+#print axioms FHTN122HomogeneousBang.smR_diff
+#print axioms FHTN122HomogeneousBang.smR_deriv
+#print axioms FHTN122HomogeneousBang.time_smooth
+#print axioms FHTN122HomogeneousBang.pd_time
+#print axioms FHTN122HomogeneousBang.pd2_time
+#print axioms FHTN122HomogeneousBang.dh_const
+#print axioms FHTN122HomogeneousBang.dd_const
+#print axioms FHTN122HomogeneousBang.ch1_const
+#print axioms FHTN122HomogeneousBang.Rhat_const
+#print axioms FHTN122HomogeneousBang.eta_time
+#print axioms FHTN122HomogeneousBang.eta_raise
+#print axioms FHTN122HomogeneousBang.D_time_sq
+#print axioms FHTN122HomogeneousBang.Uh_time
+#print axioms FHTN122HomogeneousBang.flat_scal
+#print axioms FHTN122HomogeneousBang.flat_euler
+#print axioms FHTN122HomogeneousBang.flat_weyl
+#print axioms FHTN122HomogeneousBang.flat_box
+#print axioms FHTN122HomogeneousBang.bang_deriv
+#print axioms FHTN122HomogeneousBang.bang_deriv2
+#print axioms FHTN122HomogeneousBang.bang_scal
+#print axioms FHTN122HomogeneousBang.bang_scal_deriv
+#print axioms FHTN122HomogeneousBang.bang_box
+#print axioms FHTN122HomogeneousBang.bang_scal_mul
+#print axioms FHTN122HomogeneousBang.bang_euler_mul
+#print axioms FHTN122HomogeneousBang.Qt_continuousAt
+#print axioms FHTN122HomogeneousBang.homogeneous_bang_necessary
+#print axioms FHTN122HomogeneousBang.bang_exists
+#print axioms FHTN122HomogeneousBang.bang_solves
+#print axioms FHTN122HomogeneousBang.homogeneous_bang_iff
+#print axioms FHTN122HomogeneousBang.radiation_constant_pos
+#print axioms FHTN122HomogeneousBang.ordinary_matter_no_homogeneous_bang
+
 end
 
 end
