@@ -18,6 +18,9 @@ env:
   FHT_COMMIT: c7fd24784ba5df473dd1438329b6dde743d5fbfa
   FHT_SHA256: 7eb9e0f5606693098e66d762415223c6fda0ea08de6f57150dd92e69e03dd996
   FHT_REPORTS: '7113'
+  # Of the 7113 audited names, 7088 are theorems and 25 are definitions.
+  FHT_THEOREMS: '7088'
+  FHT_DEFINITIONS: '25'
   MATHLIB_REV: fc4f59e577feb1a4956671bc04ac18aaaf8cd842
 
 jobs:
@@ -148,12 +151,12 @@ jobs:
           sha256sum fht-proof.ndjson | tee nanoda-report/export-sha256.txt
           wc -lc fht-proof.ndjson | tee nanoda-report/export-size.txt
 
-      - name: Confirm that every target is in the export as a theorem
+      - name: Confirm that every target is in the export
         shell: python
         run: |
-          import json
+          import json, os
           from pathlib import Path
-          names, theorems, axioms = {0: ''}, set(), set()
+          names, theorems, definitions, axioms = {0: ''}, set(), set(), set()
           with open('fht-proof.ndjson', encoding='utf-8') as f:
               for line in f:
                   if '"in":' in line:
@@ -164,20 +167,29 @@ jobs:
                       last = part['str'] if 'str' in o else str(part['i'])
                       pre = names[part['pre']]
                       names[o['in']] = f'{pre}.{last}' if pre else last
-                  elif '"thm":' in line[:4000] or '"axiom":' in line[:4000]:
+                  elif line.startswith(('{"thm":', '{"def":', '{"axiom":')):
                       o = json.loads(line)
                       if 'thm' in o:
                           theorems.add(names[o['thm']['name']])
-                      elif 'axiom' in o:
+                      elif 'def' in o:
+                          definitions.add(names[o['def']['name']])
+                      else:
                           axioms.add(names[o['axiom']['name']])
           targets = Path('nanoda-report/targets.txt').read_text().splitlines()
-          missing = [t for t in targets if t not in theorems]
-          summary = (f'Targets exported as theorems: {len(targets) - len(missing)} / {len(targets)}\n'
+          as_theorem = [t for t in targets if t in theorems]
+          as_definition = [t for t in targets if t in definitions]
+          missing = [t for t in targets if t not in theorems and t not in definitions]
+          summary = (f'Targets exported: {len(targets) - len(missing)} / {len(targets)}\n'
+                     f'Theorems: {len(as_theorem)}\n'
+                     f'Definitions: {len(as_definition)}\n'
                      f'Axioms in the export: {sorted(axioms)}\n')
-          Path('nanoda-report/export-check.txt').write_text(summary + ''.join(f'missing: {m}\n' for m in missing))
+          Path('nanoda-report/export-check.txt').write_text(summary + ''.join(f'definition: {d}\n' for d in as_definition)
+              + ''.join(f'missing: {m}\n' for m in missing))
           print(summary)
           if missing:
               raise SystemExit(f'Missing targets: {missing[:50]}')
+          if (len(as_theorem), len(as_definition)) != (int(os.environ['FHT_THEOREMS']), int(os.environ['FHT_DEFINITIONS'])):
+              raise SystemExit('Unexpected split between theorems and definitions')
 
       - name: Check proof terms with the independent Rust kernel
         shell: bash
