@@ -88887,10 +88887,8 @@ theorem qT_ne {T : ℝ} (hT : 0 < T) (j : ℤ) : ∀ z ∈ RectC T (cR T j), qT 
     obtain ⟨m, hm⟩ := Complex.sin_eq_zero_iff.1 hs
     have hm' : z * (T : ℂ) = (((m : ℝ) * Real.pi : ℝ) : ℂ) := by
       rw [hm]
-      first
-        | (push_cast; ring)
-        | push_cast
-        | norm_cast
+      push_cast
+      ring
     have hre : z.re * T = m * Real.pi := by
       have h := congrArg Complex.re hm'
       rwa [kT_re, Complex.ofReal_re] at h
@@ -89208,11 +89206,14 @@ theorem axis_shift_real (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ 
   obtain ⟨h11, h10⟩ := FHTN93HochstadtAxis.W_suForm G k t
   refine ⟨?_, ?_, ?_⟩
   · simp only [axP, hU, h10, FHTN93HochstadtAxis.ax]
-    apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im] <;> ring
+    apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im]
+    ring
   · simp only [axQ, hU, h10, FHTN93HochstadtAxis.ay]
-    apply Complex.ext <;> simp <;> ring
+    apply Complex.ext <;> simp
+    ring
   · simp only [axR, hU, h11, FHTN93HochstadtAxis.az]
-    apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im] <;> ring
+    apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im]
+    ring
 
 end Shift
 
@@ -89228,16 +89229,20 @@ theorem sxM_mul_sxM : sxM * sxM = 1 := by
   fin_cases i <;> fin_cases j <;> simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
 
 theorem sxc00 (A : Mat) : (sxM * A * sxM) 0 0 = A 1 1 := by
-  simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+  simp only [Matrix.mul_apply, Fin.sum_univ_two]
+  simp [sxM]
 
 theorem sxc01 (A : Mat) : (sxM * A * sxM) 0 1 = A 1 0 := by
-  simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+  simp only [Matrix.mul_apply, Fin.sum_univ_two]
+  simp [sxM]
 
 theorem sxc10 (A : Mat) : (sxM * A * sxM) 1 0 = A 0 1 := by
-  simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+  simp only [Matrix.mul_apply, Fin.sum_univ_two]
+  simp [sxM]
 
 theorem sxc11 (A : Mat) : (sxM * A * sxM) 1 1 = A 0 0 := by
-  simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+  simp only [Matrix.mul_apply, Fin.sum_univ_two]
+  simp [sxM]
 
 theorem sxM_genC (k : ℂ) (m : ℝ) : sxM * genC k m * sxM = genC (-k) m := by
   ext i j
@@ -89338,7 +89343,7 @@ section Admissible
 variable {M : ℝ → ℝ}
 
 /-- Admissibility of all torus lengths: every large real zero of Im U₀₀ is a double point. -/
-theorem admissible_scalar {T : ℝ} (hM : Smooth M) (G : FHTKClosure.FlowCertificate M T)
+theorem admissible_scalar {T : ℝ} (hM : FHTLSeries.Smooth M) (G : FHTKClosure.FlowCertificate M T)
     (τ : ℝ) (hτ : 0 < τ) (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
     (θ : FHTNTorusLattice.Shift)
     (hall : ∀ l : ℝ, 0 < l → ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
@@ -89643,7 +89648,6 @@ end FHTN105DoublePoints
 #print axioms FHTN105DoublePoints.double_point_rect
 #print axioms FHTN105DoublePoints.large_zeros
 
-
 /- N106. Analytic Hochstadt step, part 8: the axis quotient is a polynomial.
    F = 1 - Δ² (entire, N103) and A, B entire with |A|, |B| ≤ 2 e^{|Im k| T} that vanish at all
    real double points (for instance a base axis component and an axis component at base time t).
@@ -89847,7 +89851,7 @@ theorem small_data {F : ℂ → ℂ} (hF : Differentiable ℂ F) (hne : ∃ k, F
   have hfin := zeros_finite hF hne R
   choose nf hnf using fun z => local_order hF hne z
   refine ⟨hfin.toFinset, ∑ z ∈ hfin.toFinset, nf z, fun z hz hzR => ?_⟩
-  have hmem : z ∈ hfin.toFinset := hfin.mem_toFinset.2 (by rw [Set.mem_setOf_eq]; exact ⟨hz, hzR⟩)
+  have hmem : z ∈ hfin.toFinset := hfin.mem_toFinset.2 (show _ ∧ _ from ⟨hz, hzR⟩)
   exact ⟨hmem, nf z, Finset.single_le_sum (f := nf) (fun i _ => Nat.zero_le (nf i)) hmem, hnf z⟩
 
 /-- Local factorization of the numerator p · A · B at every zero of F. -/
@@ -90414,9 +90418,12 @@ theorem hasDerivAt_eval {P : ℝ → Polynomial ℝ} {D : ℕ} (hdeg : ∀ t, (P
 /-- Two real polynomials agreeing at infinitely many points are equal. -/
 theorem poly_eq_of_infinite {p q : Polynomial ℝ} (h : {k : ℝ | p.eval k = q.eval k}.Infinite) :
     p = q := by
-  have h0 : p - q = 0 := Polynomial.eq_zero_of_infinite_isRoot (p - q)
-    (h.mono fun k (hk : p.eval k = q.eval k) =>
-      show (p - q).eval k = 0 by rw [Polynomial.eval_sub, hk, sub_self])
+  have hsub : {k : ℝ | p.eval k = q.eval k} ⊆ {x : ℝ | Polynomial.IsRoot (p - q) x} :=
+    fun k hk => by
+      have hk' : p.eval k = q.eval k := hk
+      show (p - q).eval k = 0
+      rw [Polynomial.eval_sub, hk', sub_self]
+  have h0 : p - q = 0 := Polynomial.eq_zero_of_infinite_isRoot (p - q) (Set.Infinite.mono hsub h)
   exact sub_eq_zero.1 h0
 
 /-- A time derivative identity valid for infinitely many k holds for every k. -/
@@ -90426,7 +90433,8 @@ theorem deriv_extend {P : ℝ → Polynomial ℝ} {D : ℕ} (hdeg : ∀ t, (P t)
     (hV : ∀ k ∈ K0, HasDerivAt (fun u => (P u).eval k) (V.eval k) t) (k : ℝ) :
     HasDerivAt (fun u => (P u).eval k) (V.eval k) t := by
   have hpq : dPoly P D t = V :=
-    poly_eq_of_infinite (hK0.mono fun k hk => (hasDerivAt_eval hdeg hd k t).unique (hV k hk))
+    poly_eq_of_infinite
+      (Set.Infinite.mono (fun k hk => (hasDerivAt_eval hdeg hd k t).unique (hV k hk)) hK0)
   have h := hasDerivAt_eval hdeg hd k t
   rwa [hpq] at h
 
@@ -90865,8 +90873,8 @@ theorem coeff_CXmul (a : ℝ) (q : Polynomial ℝ) (j : ℕ) :
 theorem dPoly_eq {P : ℝ → Polynomial ℝ} {D : ℕ} (hdeg : ∀ t, (P t).natDegree ≤ D)
     (hd : ∀ i, Differentiable ℝ (fun t => (P t).coeff i)) (V : Polynomial ℝ) (t : ℝ)
     (hV : ∀ k, HasDerivAt (fun u => (P u).eval k) (V.eval k) t) : dPoly P D t = V :=
-  poly_eq_of_infinite (Set.infinite_univ.mono fun k _ =>
-    (hasDerivAt_eval hdeg hd k t).unique (hV k))
+  poly_eq_of_infinite (Set.Infinite.mono (fun k _ =>
+    (hasDerivAt_eval hdeg hd k t).unique (hV k)) Set.infinite_univ)
 
 theorem dPoly_coeff {P : ℝ → Polynomial ℝ} {D : ℕ} (hdeg : ∀ t, (P t).natDegree ≤ D) (t : ℝ)
     (j : ℕ) : (dPoly P D t).coeff j = deriv (fun u => (P u).coeff j) t := by
@@ -91097,7 +91105,7 @@ theorem admissible_integrable {M : ℝ → ℝ} {T : ℝ} (hM : FHTLSeries.Smoot
   have hinf : {x : ℝ | Fd M T x ≠ 0}.Infinite := by
     have h1 : (Set.Ioo (0 : ℝ) 1 \ {x : ℝ | Fd M T x = 0 ∧ ‖(x : ℂ)‖ ≤ 1}).Infinite :=
       (Set.Ioo_infinite (by norm_num)).sdiff hfin
-    refine h1.mono fun x hx => ?_
+    refine Set.Infinite.mono (fun x hx => ?_) h1
     show Fd M T x ≠ 0
     intro h0
     apply hx.2
