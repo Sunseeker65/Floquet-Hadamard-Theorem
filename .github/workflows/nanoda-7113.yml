@@ -1,0 +1,214 @@
+name: FHT 7113 - independent kernel verification (Nanoda)
+
+# Checks the frozen state FHT-7113 (commit c7fd247) with the independent Rust
+# kernel Nanoda. The commit, the checksum of FHT.lean, the number of reports and
+# the Mathlib revision are fixed below, so the branch this file lives on does
+# not matter. The run starts when this file itself is added or changed.
+on:
+  push:
+    branches: ['**']
+    paths:
+      - '.github/workflows/nanoda-7113.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FHT_COMMIT: c7fd24784ba5df473dd1438329b6dde743d5fbfa
+  FHT_SHA256: 7eb9e0f5606693098e66d762415223c6fda0ea08de6f57150dd92e69e03dd996
+  FHT_REPORTS: '7113'
+  MATHLIB_REV: fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+
+jobs:
+  nanoda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FHT_COMMIT }}
+          persist-credentials: false
+
+      - name: Confirm exact source and split it as in the reference run
+        shell: python
+        run: |
+          import hashlib, os, re, subprocess
+          from pathlib import Path
+          report = Path('nanoda-report')
+          report.mkdir(exist_ok=True)
+          root = Path('.fht-generated')
+          root.mkdir(exist_ok=True)
+          commit = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
+          raw = Path('FHT.lean').read_bytes()
+          digest = hashlib.sha256(raw).hexdigest()
+          if commit != os.environ['FHT_COMMIT'] or digest != os.environ['FHT_SHA256']:
+              raise SystemExit(f'Wrong source: commit {commit}, sha256 {digest}')
+          if Path('lean-toolchain').read_text().strip() != 'leanprover/lean4:v4.36.0':
+              raise SystemExit('Unexpected Lean toolchain')
+          # Same split as .github/workflows/lean-verification.yml.
+          source = raw.replace(b'\r\n', b'\n')
+          marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
+          if source.count(marker) != 1:
+              raise SystemExit('Expected exactly one FHT-CACHE-BOUNDARY marker')
+          core, active = source.split(marker)
+          (root / 'FHTCore.lean').write_bytes(core)
+          (root / 'FHTActive.lean').write_bytes(b'import FHTCore\n' + active)
+          names = [n.decode() for n in re.findall(rb'^#print axioms\s+(\S+)', source, re.M)]
+          if len(names) != int(os.environ['FHT_REPORTS']) or len(names) != len(set(names)):
+              raise SystemExit(f'Unexpected target list: {len(names)} names, {len(set(names))} distinct')
+          (report / 'targets.txt').write_text('\n'.join(names) + '\n')
+          (report / 'source.txt').write_text(f'commit {commit}\nsha256 {digest}  FHT.lean\n')
+          print(f'Confirmed commit {commit} and {len(names)} distinct export targets.')
+
+      - name: Initialize pinned Lean and Lake
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          if [ ! -f lake-manifest.json ]; then lake update; fi
+          python3 -c "import json, os; revs = {p['name']: p['rev'] for p in json.load(open('lake-manifest.json'))['packages']}; assert revs['mathlib'] == os.environ['MATHLIB_REV'], revs"
+          lean --version | tee nanoda-report/lean-version.txt
+          grep -F 'version 4.36.0' nanoda-report/lean-version.txt
+
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: true
+
+      - name: Add swap and record resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 16G /mnt/fht-swap || sudo dd if=/dev/zero of=/mnt/fht-swap bs=1M count=16384
+          sudo chmod 600 /mnt/fht-swap
+          sudo mkswap /mnt/fht-swap
+          sudo swapon /mnt/fht-swap
+          { free -h; df -h . /mnt; } | tee nanoda-report/resources.txt
+
+      # Same key as the reference workflow. The key contains the hash of the
+      # core text, so a hit is the compiled form of exactly this text.
+      - name: Restore compiled core
+        id: core
+        uses: actions/cache/restore@v4
+        with:
+          path: .fht-cache
+          key: fht-single-core-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'lakefile.toml', 'lake-manifest.json', '.fht-generated/FHTCore.lean') }}
+
+      - name: Compile core on cache miss (about 2 hours)
+        if: steps.core.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .fht-cache
+          /usr/bin/time -v lake env lean -o .fht-cache/FHTCore.olean .fht-generated/FHTCore.lean 2>&1 | tee nanoda-report/core-build.log
+
+      - name: Save compiled core
+        if: steps.core.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .fht-cache
+          key: ${{ steps.core.outputs.cache-primary-key }}
+
+      - name: Compile active part
+        shell: bash
+        env:
+          CORE_CACHE_HIT: ${{ steps.core.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          echo "Core restored from cache: ${CORE_CACHE_HIT:-false}" | tee nanoda-report/core-origin.txt
+          mkdir -p .fht-active
+          /usr/bin/time -v lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean -o .fht-active/FHTActive.olean .fht-generated/FHTActive.lean' 2>&1 | tee nanoda-report/active-build.log
+          sha256sum .fht-cache/FHTCore.olean .fht-active/FHTActive.olean | tee nanoda-report/olean-sha256.txt
+
+      - name: Export all targets and their dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$(lean --print-prefix)/bin"
+          export BIN
+          test -x "$BIN/leanexport"
+          test -x "$BIN/nanoda_bin"
+          sha256sum "$BIN/leanexport" "$BIN/nanoda_bin" | tee nanoda-report/checker-sha256.txt
+          # Without LEAN_ABORT_ON_PANIC the exporter would only print a message
+          # for an unknown name and still exit with status 0.
+          export LEAN_ABORT_ON_PANIC=1
+          /usr/bin/time -v -o nanoda-report/export-resources.txt lake env bash -c '
+            export LEAN_PATH="$PWD/.fht-active:$PWD/.fht-cache:${LEAN_PATH:-}"
+            mapfile -t targets < nanoda-report/targets.txt
+            exec "$BIN/leanexport" FHTActive -- "${targets[@]}"
+          ' > fht-proof.ndjson 2> nanoda-report/export.log || { cat nanoda-report/export.log; exit 1; }
+          if [ -s nanoda-report/export.log ]; then cat nanoda-report/export.log; exit 1; fi
+          sha256sum fht-proof.ndjson | tee nanoda-report/export-sha256.txt
+          wc -lc fht-proof.ndjson | tee nanoda-report/export-size.txt
+
+      - name: Confirm that every target is in the export as a theorem
+        shell: python
+        run: |
+          import json
+          from pathlib import Path
+          names, theorems, axioms = {0: ''}, set(), set()
+          with open('fht-proof.ndjson', encoding='utf-8') as f:
+              for line in f:
+                  if '"in":' in line:
+                      o = json.loads(line)
+                      if 'in' not in o:
+                          continue
+                      part = o.get('str') or o.get('num')
+                      last = part['str'] if 'str' in o else str(part['i'])
+                      pre = names[part['pre']]
+                      names[o['in']] = f'{pre}.{last}' if pre else last
+                  elif '"thm":' in line[:4000] or '"axiom":' in line[:4000]:
+                      o = json.loads(line)
+                      if 'thm' in o:
+                          theorems.add(names[o['thm']['name']])
+                      elif 'axiom' in o:
+                          axioms.add(names[o['axiom']['name']])
+          targets = Path('nanoda-report/targets.txt').read_text().splitlines()
+          missing = [t for t in targets if t not in theorems]
+          summary = (f'Targets exported as theorems: {len(targets) - len(missing)} / {len(targets)}\n'
+                     f'Axioms in the export: {sorted(axioms)}\n')
+          Path('nanoda-report/export-check.txt').write_text(summary + ''.join(f'missing: {m}\n' for m in missing))
+          print(summary)
+          if missing:
+              raise SystemExit(f'Missing targets: {missing[:50]}')
+
+      - name: Check proof terms with the independent Rust kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$(lean --print-prefix)/bin"
+          cat > nanoda-report/nanoda-config.json <<'JSON'
+          {
+            "export_file_path": "fht-proof.ndjson",
+            "use_stdin": false,
+            "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"],
+            "unpermitted_axiom_hard_error": true,
+            "nat_extension": true,
+            "string_extension": true,
+            "pp_to_stdout": true,
+            "print_success_message": true
+          }
+          JSON
+          /usr/bin/time -v -o nanoda-report/nanoda-resources.txt "$BIN/nanoda_bin" nanoda-report/nanoda-config.json 2>&1 | tee nanoda-report/nanoda.log
+          grep -E '^Checked [0-9]+ declarations with no (typechecker )?errors' nanoda-report/nanoda.log
+          printf 'PASS: Nanoda accepted all %s targets of FHT-7113 (commit %s) and their dependencies.\n' "$(wc -l < nanoda-report/targets.txt)" "$FHT_COMMIT" | tee nanoda-report/result.txt
+          { echo '### Nanoda'; cat nanoda-report/result.txt; echo; grep -E '^Checked' nanoda-report/nanoda.log; echo; cat nanoda-report/export-check.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Archive verification record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FHT-7113-Nanoda-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            nanoda-report/
+            lake-manifest.json
+          retention-days: 90
+          if-no-files-found: warn
+# FHT-NANODA-7113-END
