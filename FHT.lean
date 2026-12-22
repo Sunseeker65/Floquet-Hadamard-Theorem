@@ -103559,91 +103559,816 @@ end FHTN129AdiabaticMatch
 #print axioms FHTN129AdiabaticMatch.reference_available
 #print axioms FHTN129AdiabaticMatch.radiation_lambda_hadamard
 
-end
+/-! ## N130. Two interfering poles: the state in almost every box
+
+With dust the scale factor has two poles with opposite residues in every period, and the entry q
+of the transfer matrix vanishes near a discrete set of momenta. The trace argument of N127 is
+then not available. This module contains the part of the argument that does not depend on the
+differential equation:
+
+* `pair_gap`: the invariant line is controlled by q and, independently, by the gap p - s;
+* `half_period_form`: for a time-symmetric universe V = [[α, 2iβ], [2iγ, conj α]] with real β, γ,
+  so the invariant line solves a real quadratic equation (`line_real`);
+* `state_every_box`: if q and the gap are never small together, every box is allowed;
+* `box_exceptions`, `torus_count`: if the bad momenta lie in windows of summable size, then for
+  almost every size of the box only finitely many modes meet a window (Borel-Cantelli);
+* `state_almost_every_box`: the resulting state.
+
+HYPOTHESES, not proved here: the decay of the entry r and the windows. They are to be derived
+from the Dirac equation with two poles. -/
+namespace FHTN130TwoPoles
+open Set Filter MeasureTheory FHTN124PoleCrossing FHTN127DiracPassage
+open scoped Topology ComplexConjugate
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+section Algebra
+
+/-- The invariant line (1, x) solves a quadratic equation. -/
+theorem line_equation {V : Mat2} {x nu : ℂ} (h : PeriodicPair V 1 x nu) :
+    V 0 1 * x ^ 2 + (V 0 0 - V 1 1) * x - V 1 0 = 0 := by
+  linear_combination x * h.low0 - h.low1
+
+/-- One solution is bounded by q and by the gap p - s at the same time. -/
+theorem pair_gap {V : Mat2} (hdet : V 0 0 * V 1 1 - V 0 1 * V 1 0 = 1)
+    (h : V 0 1 ≠ 0 ∨ V 0 0 - V 1 1 ≠ 0) :
+    ∃ x nu : ℂ, PeriodicPair V 1 x nu ∧ ‖x‖ ^ 2 * ‖V 0 1‖ ≤ ‖V 1 0‖ ∧
+      ‖x‖ * ‖V 0 0 - V 1 1‖ ≤ 2 * ‖V 1 0‖ := by
+  have hx : ∃ x : ℂ, V 0 1 * x ^ 2 + (V 0 0 - V 1 1) * x - V 1 0 = 0 ∧
+      ‖x‖ ^ 2 * ‖V 0 1‖ ≤ ‖V 1 0‖ := by
+    by_cases hq : V 0 1 = 0
+    · have hne : V 0 0 - V 1 1 ≠ 0 := h.resolve_left (fun h1 => h1 hq)
+      refine ⟨V 1 0 / (V 0 0 - V 1 1), ?_, ?_⟩
+      · rw [hq, zero_mul, zero_add, mul_div_cancel₀ _ hne, sub_self]
+      · rw [hq, norm_zero, mul_zero]
+        exact norm_nonneg _
+    · obtain ⟨x, h1, h2⟩ := small_root (V 0 0) (V 0 1) (V 1 0) (V 1 1) hq
+      exact ⟨x, h1, (le_div_iff₀ (norm_pos_iff.2 hq)).1 h2⟩
+  obtain ⟨x, hx1, hx2⟩ := hx
+  refine ⟨x, V 0 0 + V 0 1 * x, pair_of_eigen hdet (Or.inl one_ne_zero) ?_ ?_, hx2, ?_⟩
+  · ring
+  · linear_combination -hx1
+  · have e : x * (V 0 0 - V 1 1) = V 1 0 - V 0 1 * x ^ 2 := by linear_combination hx1
+    have h1 : ‖x * (V 0 0 - V 1 1)‖ ≤ ‖V 1 0‖ + ‖V 0 1 * x ^ 2‖ := by
+      rw [e]
+      exact norm_sub_le _ _
+    rw [norm_mul, norm_mul, norm_pow] at h1
+    linarith
+
+/-- If q or the gap is at least eta, the line is close to the vacuum. -/
+theorem pair_separated {V : Mat2} (hdet : V 0 0 * V 1 1 - V 0 1 * V 1 0 = 1) {eta r : ℝ}
+    (he : 0 < eta) (hr : ‖V 1 0‖ ≤ r) (h : eta ≤ ‖V 0 1‖ ∨ eta ≤ ‖V 0 0 - V 1 1‖) :
+    ∃ x nu : ℂ, PeriodicPair V 1 x nu ∧ ‖x‖ ^ 2 ≤ r / eta + 4 * (r / eta) ^ 2 := by
+  have hne : V 0 1 ≠ 0 ∨ V 0 0 - V 1 1 ≠ 0 := by
+    rcases h with h | h
+    · exact Or.inl (norm_pos_iff.1 (he.trans_le h))
+    · exact Or.inr (norm_pos_iff.1 (he.trans_le h))
+  obtain ⟨x, nu, hP, h1, h2⟩ := pair_gap hdet hne
+  refine ⟨x, nu, hP, ?_⟩
+  have hr0 : 0 ≤ r := (norm_nonneg _).trans hr
+  have hd0 : 0 ≤ r / eta := div_nonneg hr0 he.le
+  rcases h with h | h
+  · have h3 : ‖x‖ ^ 2 * eta ≤ r :=
+      ((mul_le_mul_of_nonneg_left h (sq_nonneg _)).trans h1).trans hr
+    have h4 : ‖x‖ ^ 2 ≤ r / eta := (le_div_iff₀ he).2 h3
+    have h5 : 0 ≤ 4 * (r / eta) ^ 2 := mul_nonneg (by norm_num) (sq_nonneg _)
+    linarith
+  · have h3 : ‖x‖ * eta ≤ 2 * r := by
+      have h6 := mul_le_mul_of_nonneg_left h (norm_nonneg x)
+      linarith
+    have h4 : ‖x‖ ≤ 2 * r / eta := (le_div_iff₀ he).2 h3
+    have h5 : ‖x‖ ^ 2 ≤ (2 * r / eta) ^ 2 := pow_le_pow_left₀ (norm_nonneg _) h4 2
+    have h6 : (2 * r / eta) ^ 2 = 4 * (r / eta) ^ 2 := by
+      rw [mul_div_assoc, mul_pow]
+      norm_num
+    rw [h6] at h5
+    linarith
+
+/-- **No small denominators, every box.** If q and the gap are never below eta together at high
+momentum, then every mode with momentum c i / L ≥ K has a periodic pair near the vacuum, for
+every size L of the box, with bounds that do not depend on L. -/
+theorem state_every_box {ι : Type*} {V : ℝ → Mat2} {K : ℝ} {eta r : ℝ → ℝ}
+    (hdet : ∀ k, V k 0 0 * V k 1 1 - V k 0 1 * V k 1 0 = 1)
+    (he : ∀ k, K ≤ k → 0 < eta k) (hr : ∀ k, K ≤ k → ‖V k 1 0‖ ≤ r k)
+    (hsep : ∀ k, K ≤ k → eta k ≤ ‖V k 0 1‖ ∨ eta k ≤ ‖V k 0 0 - V k 1 1‖)
+    (c : ι → ℝ) (L : ℝ) :
+    ∃ u w nu : ι → ℂ, (∀ i, PeriodicPair (V (c i / L)) (u i) (w i) (nu i)) ∧
+      ∀ i, K ≤ c i / L → u i = 1 ∧
+        ‖w i‖ ^ 2 ≤ r (c i / L) / eta (c i / L) + 4 * (r (c i / L) / eta (c i / L)) ^ 2 := by
+  have h : ∀ i, ∃ u w nu : ℂ, PeriodicPair (V (c i / L)) u w nu ∧
+      (K ≤ c i / L → u = 1 ∧
+        ‖w‖ ^ 2 ≤ r (c i / L) / eta (c i / L) + 4 * (r (c i / L) / eta (c i / L)) ^ 2) := by
+    intro i
+    by_cases hi : K ≤ c i / L
+    · obtain ⟨x, nu, hP, hx⟩ :=
+        pair_separated (hdet (c i / L)) (he _ hi) (hr _ hi) (hsep _ hi)
+      exact ⟨1, x, nu, hP, fun _ => ⟨rfl, hx⟩⟩
+    · obtain ⟨u, w, nu, hP, _⟩ := pair_exists (hdet (c i / L))
+      exact ⟨u, w, nu, hP, fun h1 => absurd h1 hi⟩
+  choose u w nu hP hs using h
+  exact ⟨u, w, nu, hP, hs⟩
+
+end Algebra
+
+section Reflection
+
+/-- σ₂. -/
+def s2 : Mat2 := !![0, -Complex.I; Complex.I, 0]
+
+/-- σ₂ reverses the sign of the Dirac generator. For even M the function σ₂ ψ(-z) therefore
+solves the same equation as ψ. -/
+theorem gen_reverse (k : ℝ) (M : ℂ → ℂ) (z : ℂ) : s2 * gen k M z * s2 = -gen k M z := by
+  apply Matrix.ext
+  intro i j
+  rw [Matrix.neg_apply, Matrix.mul_apply, Fin.sum_univ_two, Matrix.mul_apply, Matrix.mul_apply,
+    Fin.sum_univ_two, Fin.sum_univ_two]
+  fin_cases i <;> fin_cases j
+  · change (0 * -(Complex.I * k) + -Complex.I * -(Complex.I * M z)) * 0
+      + (0 * -(Complex.I * M z) + -Complex.I * (Complex.I * k)) * Complex.I = - -(Complex.I * k)
+    linear_combination (-(Complex.I * k)) * Complex.I_mul_I
+  · change (0 * -(Complex.I * k) + -Complex.I * -(Complex.I * M z)) * -Complex.I
+      + (0 * -(Complex.I * M z) + -Complex.I * (Complex.I * k)) * 0 = - -(Complex.I * M z)
+    linear_combination (-(Complex.I * M z)) * Complex.I_mul_I
+  · change (Complex.I * -(Complex.I * k) + 0 * -(Complex.I * M z)) * 0
+      + (Complex.I * -(Complex.I * M z) + 0 * (Complex.I * k)) * Complex.I = - -(Complex.I * M z)
+    linear_combination (-(Complex.I * M z)) * Complex.I_mul_I
+  · change (Complex.I * -(Complex.I * k) + 0 * -(Complex.I * M z)) * -Complex.I
+      + (Complex.I * -(Complex.I * M z) + 0 * (Complex.I * k)) * 0 = -(Complex.I * k)
+    linear_combination (Complex.I * k) * Complex.I_mul_I
+
+/-- Transfer matrix of the reflected half period. -/
+def mirror (A : Mat2) : Mat2 :=
+  !![conj (A 1 1), -conj (A 0 1); -conj (A 1 0), conj (A 0 0)]
+
+theorem mirror_eq (A : Mat2) : mirror A = s2 * star A * s2 := by
+  apply Matrix.ext
+  intro i j
+  rw [Matrix.mul_apply, Fin.sum_univ_two, Matrix.mul_apply, Matrix.mul_apply,
+    Fin.sum_univ_two, Fin.sum_univ_two]
+  fin_cases i <;> fin_cases j
+  · change conj (A 1 1) = (0 * conj (A 0 0) + -Complex.I * conj (A 0 1)) * 0
+      + (0 * conj (A 1 0) + -Complex.I * conj (A 1 1)) * Complex.I
+    linear_combination (conj (A 1 1)) * Complex.I_mul_I
+  · change -conj (A 0 1) = (0 * conj (A 0 0) + -Complex.I * conj (A 0 1)) * -Complex.I
+      + (0 * conj (A 1 0) + -Complex.I * conj (A 1 1)) * 0
+    linear_combination (-conj (A 0 1)) * Complex.I_mul_I
+  · change -conj (A 1 0) = (Complex.I * conj (A 0 0) + 0 * conj (A 0 1)) * 0
+      + (Complex.I * conj (A 1 0) + 0 * conj (A 1 1)) * Complex.I
+    linear_combination (-conj (A 1 0)) * Complex.I_mul_I
+  · change conj (A 0 0) = (Complex.I * conj (A 0 0) + 0 * conj (A 0 1)) * -Complex.I
+      + (Complex.I * conj (A 1 0) + 0 * conj (A 1 1)) * 0
+    linear_combination (conj (A 0 0)) * Complex.I_mul_I
+
+/-- **Time-symmetric universe.** The transfer matrix of a full period, the reflected half period
+after the first one, has conjugate diagonal entries and imaginary off-diagonal entries. -/
+theorem half_period_form (A : Mat2) :
+    (mirror A * A) 1 1 = conj ((mirror A * A) 0 0) ∧
+    (mirror A * A) 0 1 = 2 * Complex.I * ((conj (A 1 1) * A 0 1).im : ℂ) ∧
+    (mirror A * A) 1 0 = 2 * Complex.I * ((conj (A 0 0) * A 1 0).im : ℂ) := by
+  have him : ∀ z : ℂ, 2 * Complex.I * (z.im : ℂ) = z - conj z := by
+    intro z
+    apply Complex.ext <;> simp <;> ring
+  have e00 : (mirror A * A) 0 0 = conj (A 1 1) * A 0 0 + -conj (A 0 1) * A 1 0 := by
+    rw [Matrix.mul_apply, Fin.sum_univ_two]
+    rfl
+  have e01 : (mirror A * A) 0 1 = conj (A 1 1) * A 0 1 + -conj (A 0 1) * A 1 1 := by
+    rw [Matrix.mul_apply, Fin.sum_univ_two]
+    rfl
+  have e10 : (mirror A * A) 1 0 = -conj (A 1 0) * A 0 0 + conj (A 0 0) * A 1 0 := by
+    rw [Matrix.mul_apply, Fin.sum_univ_two]
+    rfl
+  have e11 : (mirror A * A) 1 1 = -conj (A 1 0) * A 0 1 + conj (A 0 0) * A 1 1 := by
+    rw [Matrix.mul_apply, Fin.sum_univ_two]
+    rfl
+  refine ⟨?_, ?_, ?_⟩
+  · rw [e11, e00, map_add, map_mul, map_mul, map_neg, Complex.conj_conj, Complex.conj_conj]
+    ring
+  · rw [e01, him, map_mul, Complex.conj_conj]
+    ring
+  · rw [e10, him, map_mul, Complex.conj_conj]
+    ring
+
+/-- For a matrix of this form the invariant line solves an equation with real coefficients. -/
+theorem line_real {V : Mat2} {b g : ℝ} {x nu : ℂ} (h : PeriodicPair V 1 x nu)
+    (hd : V 1 1 = conj (V 0 0)) (hq : V 0 1 = 2 * Complex.I * (b : ℂ))
+    (hr : V 1 0 = 2 * Complex.I * (g : ℂ)) :
+    (b : ℂ) * x ^ 2 + ((V 0 0).im : ℂ) * x - (g : ℂ) = 0 := by
+  have h1 := line_equation h
+  have h2 : V 0 0 - V 1 1 = 2 * Complex.I * ((V 0 0).im : ℂ) := by
+    rw [hd]
+    apply Complex.ext <;> simp <;> ring
+  rw [h2, hq, hr] at h1
+  have h3 : (2 * Complex.I) * ((b : ℂ) * x ^ 2 + ((V 0 0).im : ℂ) * x - (g : ℂ)) = 0 := by
+    linear_combination h1
+  exact (mul_eq_zero.mp h3).resolve_left (mul_ne_zero two_ne_zero Complex.I_ne_zero)
+
+end Reflection
+
+section Boxes
+
+/-- Sizes L for which the momentum c / L meets a window lie in a short interval. -/
+theorem window_interval {c kap del L B : ℝ} (hL : 0 < L) (hLB : L ≤ B) (hk : 1 ≤ kap)
+    (h : |c / L - kap| ≤ del) :
+    L ∈ Icc (c / kap - del * B) (c / kap + del * B) := by
+  have hk0 : 0 < kap := one_pos.trans_le hk
+  have e : c / kap - L = L * (c / L - kap) / kap := by
+    field_simp
+  have h1 : |c / kap - L| ≤ del * B := by
+    rw [e, abs_div, abs_mul, abs_of_pos hL, abs_of_pos hk0]
+    have h2 : L * |c / L - kap| ≤ B * del :=
+      mul_le_mul hLB h (abs_nonneg _) (hL.le.trans hLB)
+    have h3 : 0 ≤ L * |c / L - kap| := mul_nonneg hL.le (abs_nonneg _)
+    have h4 : L * |c / L - kap| / kap ≤ L * |c / L - kap| := div_le_self h3 hk
+    linarith
+  have h5 := abs_le.1 h1
+  constructor
+  · linarith [h5.2]
+  · linarith [h5.1]
+
+/-- Only modes with bounded c meet a given window. -/
+theorem window_mode {c kap del L B : ℝ} (hL : 0 < L) (hLB : L ≤ B) (hk : 1 ≤ kap)
+    (hd : del ≤ 1) (h : |c / L - kap| ≤ del) : c ≤ (1 + kap) * B := by
+  have h1 := (abs_le.1 h).2
+  have h2 : c / L ≤ 1 + kap := by linarith
+  have h3 : c ≤ (1 + kap) * L := (div_le_iff₀ hL).1 h2
+  have h4 : (1 + kap) * L ≤ (1 + kap) * B := mul_le_mul_of_nonneg_left hLB (by linarith)
+  exact h3.trans h4
+
+/-- Bounded boxes: almost every L has only finitely many modes in the windows. -/
+theorem box_exceptions_bounded {ι : Type*} {c : ι → ℝ} {kap del : ℕ → ℝ} {A : ℝ} {d : ℕ}
+    (hA : 0 ≤ A) (hfin : ∀ R, {i | c i ≤ R}.Finite)
+    (hcount : ∀ R, 0 ≤ R → (({i | c i ≤ R}.ncard : ℕ) : ℝ) ≤ A * (1 + R) ^ d)
+    (hk : ∀ j, 1 ≤ kap j) (hd0 : ∀ j, 0 ≤ del j) (hd1 : ∀ j, del j ≤ 1)
+    (hsum : Summable fun j => del j * (1 + kap j) ^ d) {B : ℝ} (hB : 0 ≤ B) :
+    ∀ᵐ L : ℝ, 0 < L → L ≤ B → {i | ∃ j, |c i / L - kap j| ≤ del j}.Finite := by
+  obtain ⟨S, hS⟩ : ∃ S : ℕ → Finset ι, ∀ j, S j = (hfin ((1 + kap j) * B)).toFinset :=
+    ⟨fun j => (hfin ((1 + kap j) * B)).toFinset, fun _ => rfl⟩
+  have hmem : ∀ j i, i ∈ S j ↔ c i ≤ (1 + kap j) * B := by
+    intro j i
+    rw [hS, Set.Finite.mem_toFinset]
+    exact Iff.rfl
+  have hcard : ∀ j, ((S j).card : ℝ) ≤ A * (1 + (1 + kap j) * B) ^ d := by
+    intro j
+    have h1 := hcount ((1 + kap j) * B) (mul_nonneg (by linarith [hk j]) hB)
+    rw [Set.ncard_eq_toFinset_card _ (hfin ((1 + kap j) * B)), ← hS] at h1
+    exact h1
+  obtain ⟨E, hE⟩ : ∃ E : ℕ → Set ℝ, ∀ j, E j =
+      ⋃ i ∈ S j, Icc (c i / kap j - del j * B) (c i / kap j + del j * B) :=
+    ⟨fun j => ⋃ i ∈ S j, Icc (c i / kap j - del j * B) (c i / kap j + del j * B),
+      fun _ => rfl⟩
+  have hvol : ∀ j, volume (E j) ≤
+      ENNReal.ofReal (2 * B * A * (1 + B) ^ d * (del j * (1 + kap j) ^ d)) := by
+    intro j
+    have hkj := hk j
+    have hdj := hd0 j
+    have hw : 0 ≤ 2 * (del j * B) := mul_nonneg (by norm_num) (mul_nonneg hdj hB)
+    have h1 : ∀ i ∈ S j, volume (Icc (c i / kap j - del j * B) (c i / kap j + del j * B))
+        ≤ ENNReal.ofReal (2 * (del j * B)) := by
+      intro i _
+      rw [Real.volume_Icc]
+      apply ENNReal.ofReal_le_ofReal
+      linarith
+    have h2 : volume (E j) ≤ (S j).card • ENNReal.ofReal (2 * (del j * B)) := by
+      rw [hE]
+      exact (measure_biUnion_finset_le _ _).trans (Finset.sum_le_card_nsmul _ _ _ h1)
+    refine h2.trans ?_
+    rw [nsmul_eq_mul, ← ENNReal.ofReal_natCast, ← ENNReal.ofReal_mul (Nat.cast_nonneg _)]
+    apply ENNReal.ofReal_le_ofReal
+    have h3 : (1 + (1 + kap j) * B) ^ d ≤ ((1 + kap j) * (1 + B)) ^ d := by
+      apply pow_le_pow_left₀
+      · have h4 : 0 ≤ (1 + kap j) * B := mul_nonneg (by linarith) hB
+        linarith
+      · linarith
+    rw [mul_pow] at h3
+    have h5 : ((S j).card : ℝ) ≤ A * ((1 + kap j) ^ d * (1 + B) ^ d) :=
+      (hcard j).trans (mul_le_mul_of_nonneg_left h3 hA)
+    have h6 := mul_le_mul_of_nonneg_right h5 hw
+    refine h6.trans (le_of_eq ?_)
+    ring
+  have hne : ∑' j, volume (E j) ≠ ⊤ := by
+    have h1 : Summable fun j => 2 * B * A * (1 + B) ^ d * (del j * (1 + kap j) ^ d) :=
+      hsum.mul_left _
+    exact ne_top_of_le_ne_top h1.tsum_ofReal_ne_top (tsum_le_tsum hvol)
+  filter_upwards [ae_finite_setOfPred_mem hne] with L hfinL hL hLB
+  have hF : (⋃ j ∈ {j | L ∈ E j}, ((S j : Finset ι) : Set ι)).Finite :=
+    Set.Finite.biUnion hfinL fun j _ => (S j).finite_toSet
+  refine hF.subset ?_
+  rintro i ⟨j, hij⟩
+  have hiS : i ∈ S j := (hmem j i).2 (window_mode hL hLB (hk j) (hd1 j) hij)
+  have hLE : L ∈ E j := by
+    rw [hE]
+    exact Set.mem_iUnion₂.2 ⟨i, hiS, window_interval hL hLB (hk j) hij⟩
+  exact Set.mem_iUnion₂.2 ⟨j, hLE, Finset.mem_coe.2 hiS⟩
+
+/-- **Exceptional boxes form a null set.** For almost every L > 0 only finitely many modes
+c i / L lie in the union of the windows |k - kap j| ≤ del j. -/
+theorem box_exceptions {ι : Type*} {c : ι → ℝ} {kap del : ℕ → ℝ} {A : ℝ} {d : ℕ}
+    (hA : 0 ≤ A) (hfin : ∀ R, {i | c i ≤ R}.Finite)
+    (hcount : ∀ R, 0 ≤ R → (({i | c i ≤ R}.ncard : ℕ) : ℝ) ≤ A * (1 + R) ^ d)
+    (hk : ∀ j, 1 ≤ kap j) (hd0 : ∀ j, 0 ≤ del j) (hd1 : ∀ j, del j ≤ 1)
+    (hsum : Summable fun j => del j * (1 + kap j) ^ d) :
+    ∀ᵐ L : ℝ, 0 < L → {i | ∃ j, |c i / L - kap j| ≤ del j}.Finite := by
+  have h : ∀ᵐ L : ℝ, ∀ n : ℕ, 0 < L → L ≤ (n : ℝ) →
+      {i | ∃ j, |c i / L - kap j| ≤ del j}.Finite :=
+    ae_all_iff.2 fun n =>
+      box_exceptions_bounded hA hfin hcount hk hd0 hd1 hsum (Nat.cast_nonneg n)
+  filter_upwards [h] with L hL h0
+  obtain ⟨n, hn⟩ := exists_nat_ge L
+  exact hL n h0 hn
+
+/-- Momentum of the mode n of the flat torus of size 1, with spin structure shift sh. -/
+noncomputable def torusMomentum (sh : Fin 3 → ℝ) (n : Fin 3 → ℤ) : ℝ :=
+  2 * Real.pi * Real.sqrt (∑ i, ((n i : ℝ) + sh i) ^ 2)
+
+/-- Modes below R lie in a cube. -/
+theorem torus_cube {sh : Fin 3 → ℝ} (hsh : ∀ i, |sh i| ≤ 1) {R : ℝ} {n : Fin 3 → ℤ}
+    (h : torusMomentum sh n ≤ R) (i : Fin 3) : n i ∈ Finset.Icc (-⌊R + 1⌋) ⌊R + 1⌋ := by
+  have h1 : ((n i : ℝ) + sh i) ^ 2 ≤ ∑ l, ((n l : ℝ) + sh l) ^ 2 :=
+    Finset.single_le_sum (f := fun l => ((n l : ℝ) + sh l) ^ 2) (fun l _ => sq_nonneg _)
+      (Finset.mem_univ i)
+  have h2 : |(n i : ℝ) + sh i| ≤ Real.sqrt (∑ l, ((n l : ℝ) + sh l) ^ 2) := by
+    rw [← Real.sqrt_sq_eq_abs]
+    exact Real.sqrt_le_sqrt h1
+  have h3 : Real.sqrt (∑ l, ((n l : ℝ) + sh l) ^ 2) ≤ R := by
+    have h4 : (1:ℝ) ≤ 2 * Real.pi := by linarith [Real.pi_gt_three]
+    have h5 := mul_le_mul_of_nonneg_right h4
+      (Real.sqrt_nonneg (∑ l, ((n l : ℝ) + sh l) ^ 2))
+    rw [one_mul] at h5
+    exact h5.trans h
+  have h6 := abs_le.1 (h2.trans h3)
+  have h7 := abs_le.1 (hsh i)
+  rw [Finset.mem_Icc]
+  constructor
+  · have h8 : -n i ≤ ⌊R + 1⌋ := by
+      rw [Int.le_floor, Int.cast_neg]
+      linarith [h6.1, h7.2]
+    linarith
+  · rw [Int.le_floor]
+    linarith [h6.2, h7.1]
+
+/-- The flat torus has finitely many modes below R, at most 27 (1 + R)³ of them. -/
+theorem torus_count {sh : Fin 3 → ℝ} (hsh : ∀ i, |sh i| ≤ 1) :
+    (∀ R, {n | torusMomentum sh n ≤ R}.Finite) ∧
+    ∀ R, 0 ≤ R → (({n | torusMomentum sh n ≤ R}.ncard : ℕ) : ℝ) ≤ 27 * (1 + R) ^ 3 := by
+  have hsub : ∀ R, {n | torusMomentum sh n ≤ R} ⊆
+      ((Fintype.piFinset fun _ : Fin 3 => Finset.Icc (-⌊R + 1⌋) ⌊R + 1⌋ :
+        Finset (Fin 3 → ℤ)) : Set (Fin 3 → ℤ)) := by
+    intro R n hn
+    exact Finset.mem_coe.2 (Fintype.mem_piFinset.2 fun i => torus_cube hsh hn i)
+  refine ⟨fun R => (Finset.finite_toSet _).subset (hsub R), fun R hR => ?_⟩
+  have h1 := Set.ncard_le_ncard (hsub R) (Finset.finite_toSet _)
+  rw [Set.ncard_coe_finset, Fintype.card_piFinset, Finset.prod_const, Finset.card_univ,
+    Fintype.card_fin, Int.card_Icc] at h1
+  have hf0 : 0 ≤ ⌊R + 1⌋ := Int.floor_nonneg.2 (by linarith)
+  have hf1 : (⌊R + 1⌋ : ℝ) ≤ R + 1 := Int.floor_le _
+  have h2 : (((⌊R + 1⌋ + 1 - -⌊R + 1⌋).toNat : ℕ) : ℝ) = 2 * (⌊R + 1⌋ : ℝ) + 1 := by
+    have h3 : (((⌊R + 1⌋ + 1 - -⌊R + 1⌋).toNat : ℕ) : ℤ) = 2 * ⌊R + 1⌋ + 1 := by
+      rw [Int.toNat_of_nonneg (by linarith)]
+      ring
+    have h4 := congrArg (fun z : ℤ => (z : ℝ)) h3
+    simp only [Int.cast_natCast, Int.cast_add, Int.cast_mul, Int.cast_ofNat, Int.cast_one] at h4
+    exact h4
+  have h5 : (({n | torusMomentum sh n ≤ R}.ncard : ℕ) : ℝ) ≤
+      (((⌊R + 1⌋ + 1 - -⌊R + 1⌋).toNat : ℕ) : ℝ) ^ 3 := by
+    rw [← Nat.cast_pow]
+    exact Nat.cast_le.2 h1
+  rw [h2] at h5
+  have hf2 : (0:ℝ) ≤ (⌊R + 1⌋ : ℝ) := Int.cast_nonneg hf0
+  have h6 : (2 * (⌊R + 1⌋ : ℝ) + 1) ^ 3 ≤ (3 * (1 + R)) ^ 3 :=
+    pow_le_pow_left₀ (by linarith) (by linarith) 3
+  refine (h5.trans h6).trans (le_of_eq ?_)
+  ring
+
+end Boxes
+
+section State
+
+/-- **The state in almost every box.** V k is the transfer matrix of a period in the vacuum
+frame. Its entry r decays like exp (-2 s k), and q is at least exp (-s k) outside windows of
+summable size. Then for almost every L all modes have a periodic pair, and all but finitely
+many of them are exponentially close to the vacuum. -/
+theorem state_almost_every_box {ι : Type*} {V : ℝ → Mat2} {c : ι → ℝ} {kap del : ℕ → ℝ}
+    {A C K s : ℝ} {d : ℕ}
+    (hdet : ∀ k, V k 0 0 * V k 1 1 - V k 0 1 * V k 1 0 = 1)
+    (hr : ∀ k, K ≤ k → ‖V k 1 0‖ ≤ C * Real.exp (-(2 * s * k)))
+    (hq : ∀ k, K ≤ k → (∀ j, del j < |k - kap j|) → Real.exp (-(s * k)) ≤ ‖V k 0 1‖)
+    (hA : 0 ≤ A) (hfin : ∀ R, {i | c i ≤ R}.Finite)
+    (hcount : ∀ R, 0 ≤ R → (({i | c i ≤ R}.ncard : ℕ) : ℝ) ≤ A * (1 + R) ^ d)
+    (hk : ∀ j, 1 ≤ kap j) (hd0 : ∀ j, 0 ≤ del j) (hd1 : ∀ j, del j ≤ 1)
+    (hsum : Summable fun j => del j * (1 + kap j) ^ d) :
+    ∀ᵐ L : ℝ, 0 < L → ∃ u w nu : ι → ℂ,
+      (∀ i, PeriodicPair (V (c i / L)) (u i) (w i) (nu i)) ∧
+      ∀ᶠ i in cofinite, u i = 1 ∧ ‖w i‖ ^ 2 ≤ C * Real.exp (-(s * (c i / L))) := by
+  filter_upwards [box_exceptions hA hfin hcount hk hd0 hd1 hsum] with L hL h0
+  choose u w nu hP hs using fun i => pair_exists (hdet (c i / L))
+  refine ⟨u, w, nu, hP, ?_⟩
+  have hlow : ∀ᶠ i in cofinite, ¬ c i ≤ K * L := (hfin (K * L)).eventually_cofinite_notMem
+  have hwin : ∀ᶠ i in cofinite, ¬ ∃ j, |c i / L - kap j| ≤ del j :=
+    (hL h0).eventually_cofinite_notMem
+  filter_upwards [hlow, hwin] with i h1 h2
+  have hK : K ≤ c i / L := (le_div_iff₀ h0).2 (not_le.1 h1).le
+  have hq1 := hq _ hK fun j => not_le.1 fun h3 => h2 ⟨j, h3⟩
+  have he : 0 < Real.exp (-(s * (c i / L))) := Real.exp_pos _
+  have hq0 : 0 < ‖V (c i / L) 0 1‖ := he.trans_le hq1
+  obtain ⟨hu, hw⟩ := hs i (norm_pos_iff.1 hq0)
+  refine ⟨hu, hw.trans ((div_le_iff₀ hq0).2 ((hr _ hK).trans ?_))⟩
+  have hC : 0 ≤ C := by
+    have h3 := (norm_nonneg _).trans (hr _ hK)
+    exact (mul_nonneg_iff_of_pos_right (Real.exp_pos _)).1 h3
+  have e : Real.exp (-(2 * s * (c i / L)))
+      = Real.exp (-(s * (c i / L))) * Real.exp (-(s * (c i / L))) := by
+    rw [← Real.exp_add]
+    congr 1
+    ring
+  rw [e, ← mul_assoc]
+  exact mul_le_mul_of_nonneg_left hq1 (mul_nonneg hC he.le)
+
+/-- The same for the flat torus with any spin structure. -/
+theorem torus_state_almost_every_size {V : ℝ → Mat2} {kap del : ℕ → ℝ} {C K s : ℝ}
+    {sh : Fin 3 → ℝ} (hsh : ∀ i, |sh i| ≤ 1)
+    (hdet : ∀ k, V k 0 0 * V k 1 1 - V k 0 1 * V k 1 0 = 1)
+    (hr : ∀ k, K ≤ k → ‖V k 1 0‖ ≤ C * Real.exp (-(2 * s * k)))
+    (hq : ∀ k, K ≤ k → (∀ j, del j < |k - kap j|) → Real.exp (-(s * k)) ≤ ‖V k 0 1‖)
+    (hk : ∀ j, 1 ≤ kap j) (hd0 : ∀ j, 0 ≤ del j) (hd1 : ∀ j, del j ≤ 1)
+    (hsum : Summable fun j => del j * (1 + kap j) ^ 3) :
+    ∀ᵐ L : ℝ, 0 < L → ∃ u w nu : (Fin 3 → ℤ) → ℂ,
+      (∀ n, PeriodicPair (V (torusMomentum sh n / L)) (u n) (w n) (nu n)) ∧
+      ∀ᶠ n in cofinite, u n = 1 ∧
+        ‖w n‖ ^ 2 ≤ C * Real.exp (-(s * (torusMomentum sh n / L))) :=
+  state_almost_every_box hdet hr hq (by norm_num) (torus_count hsh).1 (torus_count hsh).2
+    hk hd0 hd1 hsum
+
+end State
+
+end FHTN130TwoPoles
+
+#print axioms FHTN130TwoPoles.line_equation
+#print axioms FHTN130TwoPoles.pair_gap
+#print axioms FHTN130TwoPoles.pair_separated
+#print axioms FHTN130TwoPoles.state_every_box
+#print axioms FHTN130TwoPoles.gen_reverse
+#print axioms FHTN130TwoPoles.mirror_eq
+#print axioms FHTN130TwoPoles.half_period_form
+#print axioms FHTN130TwoPoles.line_real
+#print axioms FHTN130TwoPoles.window_interval
+#print axioms FHTN130TwoPoles.window_mode
+#print axioms FHTN130TwoPoles.box_exceptions_bounded
+#print axioms FHTN130TwoPoles.box_exceptions
+#print axioms FHTN130TwoPoles.torus_cube
+#print axioms FHTN130TwoPoles.torus_count
+#print axioms FHTN130TwoPoles.state_almost_every_box
+#print axioms FHTN130TwoPoles.torus_state_almost_every_size
+
+/-! ## N131. Our universe with dust: the scale factor, and the bad momenta
+
+Two closed pieces of the programme "periodic state for a flat universe with radiation, dust and
+Λ > 0".
+
+* `dust_universe`: for 27 D⁴ > 256 lam C³ (our universe satisfies this by a factor of about
+  10⁹) the Friedmann equation is solved through all infinities by a = (r2 - r1 x²) / (1 - x²).
+  Here r1 < r2 < 0 are the roots of the right-hand side, and x is the scale factor of an
+  auxiliary universe WITHOUT real roots, to which N128 applies. The two poles of a in a period
+  are x = 1 and x = -1.
+* `state_of_spacing`: the windows of N130 follow from a single inequality for q, the spacing
+  c |k - k'| ≤ ‖q k‖ + ‖q k'‖ for neighbouring momenta.
+
+HYPOTHESES of `state_of_spacing`, not derived here from the Dirac equation with two poles: the
+exponential decay of r and the spacing inequality. -/
+namespace FHTN131DustUniverse
+open Set Filter MeasureTheory FHTN124PoleCrossing FHTN127DiracPassage FHTN128AnalyticScale
+  FHTN130TwoPoles
+open scoped Topology ComplexConjugate
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+section Scale
+
+/-- The scale factor in terms of the auxiliary variable. -/
+noncomputable def moeb (r1 r2 x : ℝ) : ℝ := (r2 - r1 * x ^ 2) / (1 - x ^ 2)
+
+/-- Right-hand side for the auxiliary variable, an even quartic polynomial; v and u are the
+coefficients of the remaining quadratic factor a² + u a + v. -/
+noncomputable def aux (l r1 r2 u v x : ℝ) : ℝ :=
+  quart (l / 4 * (r2 ^ 2 + u * r2 + v)) 0 (l / 4 * (-(2 * r1 * r2) - u * (r1 + r2) - 2 * v)) 0
+    (l / 4 * (r1 ^ 2 + u * r1 + v)) x
+
+/-- Factorization of the Friedmann polynomial at two different roots. -/
+theorem friedmann_factor {C D K l r1 r2 v : ℝ} (hne : r1 ≠ r2)
+    (h1 : quart C D (-K) 0 l r1 = 0) (h2 : quart C D (-K) 0 l r2 = 0)
+    (hv : l * v = l * (r1 ^ 2 + r1 * r2 + r2 ^ 2) - K) (a : ℝ) :
+    quart C D (-K) 0 l a = l * (a - r1) * (a - r2) * (a ^ 2 + (r1 + r2) * a + v) := by
+  unfold quart at h1 h2 ⊢
+  have h3 : r2 - r1 ≠ 0 := sub_ne_zero.2 (Ne.symm hne)
+  apply mul_left_cancel₀ h3
+  linear_combination (r2 - a) * h1 + (a - r1) * h2 - (r2 - r1) * (a - r1) * (a - r2) * hv
+
+/-- The auxiliary polynomial has no real root. -/
+theorem aux_pos {l r1 r2 u v : ℝ} (hl : 0 < l) (hne : r1 ≠ r2) (hd : u ^ 2 < 4 * v) (x : ℝ) :
+    0 < aux l r1 r2 u v x := by
+  obtain ⟨X, hX⟩ : ∃ X : ℝ, X = r2 - r1 * x ^ 2 := ⟨_, rfl⟩
+  obtain ⟨Y, hY⟩ : ∃ Y : ℝ, Y = 1 - x ^ 2 := ⟨_, rfl⟩
+  have e : aux l r1 r2 u v x
+      = l / 4 * ((X + u / 2 * Y) ^ 2 + (4 * v - u ^ 2) / 4 * Y ^ 2) := by
+    unfold aux quart
+    rw [hX, hY]
+    ring
+  rw [e]
+  refine mul_pos (by linarith) ?_
+  have hd1 : 0 < (4 * v - u ^ 2) / 4 := by linarith
+  by_cases h0 : Y = 0
+  · have hx : x ^ 2 = 1 := by linarith
+    have hX1 : X ≠ 0 := by
+      rw [hX, hx, mul_one]
+      exact sub_ne_zero.2 (Ne.symm hne)
+    rw [h0, mul_zero, add_zero]
+    have h1 : 0 < X ^ 2 := lt_of_le_of_ne (sq_nonneg X) (Ne.symm (pow_ne_zero 2 hX1))
+    have h2 : (4 * v - u ^ 2) / 4 * (0:ℝ) ^ 2 = 0 := by ring
+    rw [h2, add_zero]
+    exact h1
+  · have h1 : 0 < Y ^ 2 := lt_of_le_of_ne (sq_nonneg Y) (Ne.symm (pow_ne_zero 2 h0))
+    have h2 := mul_pos hd1 h1
+    have h3 := sq_nonneg (X + u / 2 * Y)
+    linarith
+
+/-- The leading coefficient of the auxiliary polynomial is positive. -/
+theorem aux_lead {l r1 u v : ℝ} (hl : 0 < l) (hd : u ^ 2 < 4 * v) :
+    0 < l / 4 * (r1 ^ 2 + u * r1 + v) := by
+  refine mul_pos (by linarith) ?_
+  have h := sq_nonneg (r1 + u / 2)
+  have e : r1 ^ 2 + u * r1 + v = (r1 + u / 2) ^ 2 + (4 * v - u ^ 2) / 4 := by ring
+  rw [e]
+  linarith
+
+/-- Change of variables: squared velocity of a. -/
+theorem moeb_square {l r1 r2 u v x : ℝ} (hx : 1 - x ^ 2 ≠ 0) :
+    (2 * x * (r2 - r1) / (1 - x ^ 2) ^ 2) ^ 2 * aux l r1 r2 u v x
+      = l * (moeb r1 r2 x - r1) * (moeb r1 r2 x - r2)
+        * (moeb r1 r2 x ^ 2 + u * moeb r1 r2 x + v) := by
+  unfold aux quart moeb
+  field_simp
+  ring
+
+/-- Change of variables: velocity of a. -/
+theorem moeb_deriv {r1 r2 g t : ℝ} {x : ℝ → ℝ} (hx : 1 - x t ^ 2 ≠ 0)
+    (h : HasDerivAt x g t) :
+    HasDerivAt (fun s => moeb r1 r2 (x s)) (2 * x t * (r2 - r1) / (1 - x t ^ 2) ^ 2 * g) t := by
+  have h1 : HasDerivAt (fun s => x s ^ 2) (2 * x t * g) t := by
+    have h2 : HasDerivAt (fun s => x s * x s) (g * x t + x t * g) t := h.fun_mul h
+    have e1 : (fun s => x s ^ 2) = fun s => x s * x s := by
+      funext s
+      ring
+    rw [e1]
+    exact h2.congr_deriv (by ring)
+  have h3 : HasDerivAt (fun s => r2 - r1 * x s ^ 2) (-(r1 * (2 * x t * g))) t :=
+    (h1.const_mul r1).const_sub r2
+  have h4 : HasDerivAt (fun s => 1 - x s ^ 2) (-(2 * x t * g)) t := h1.const_sub 1
+  have h5 : HasDerivAt (fun s => (r2 - r1 * x s ^ 2) / (1 - x s ^ 2))
+      ((-(r1 * (2 * x t * g)) * (1 - x t ^ 2) - (r2 - r1 * x t ^ 2) * -(2 * x t * g))
+        / (1 - x t ^ 2) ^ 2) t := h3.fun_div h4 hx
+  refine h5.congr_deriv ?_
+  rw [div_mul_eq_mul_div]
+  congr 1
+  ring
+
+/-- Far to the left the Friedmann polynomial is positive. -/
+theorem dust_far {C D l a : ℝ} (hC : 0 < C) (hD : 0 < D) (hl : 0 < l) (ha : a ≤ -(D / l + 1)) :
+    0 < quart C D 0 0 l a := by
+  obtain ⟨t, ht⟩ : ∃ t : ℝ, t = -a := ⟨_, rfl⟩
+  have hdl : 0 < D / l := div_pos hD hl
+  have h1 : D / l + 1 ≤ t := by linarith
+  have ht1 : 1 ≤ t := by linarith
+  have h2 : D + l ≤ l * t := by
+    have h3 := mul_le_mul_of_nonneg_left h1 hl.le
+    have e : l * (D / l + 1) = D + l := by
+      rw [mul_add, mul_div_cancel₀ _ hl.ne', mul_one]
+    linarith
+  have h4 : t ≤ t ^ 3 := by
+    have h5 : t ^ 1 ≤ t ^ 3 := pow_le_pow_right₀ ht1 (by norm_num)
+    rwa [pow_one] at h5
+  have h6 : D < l * t ^ 3 := by
+    have h7 := mul_le_mul_of_nonneg_left h4 hl.le
+    linarith
+  have h8 : 0 < t * (l * t ^ 3 - D) := mul_pos (by linarith) (by linarith)
+  have e : quart C D 0 0 l a = C + t * (l * t ^ 3 - D) := by
+    unfold quart
+    rw [ht]
+    ring
+  rw [e]
+  linarith
+
+theorem quart_continuous (c0 c1 c2 c3 c4 : ℝ) : Continuous (quart c0 c1 c2 c3 c4) := by
+  unfold quart
+  fun_prop
+
+/-- **Turning points.** With enough dust there are two negative roots. -/
+theorem dust_roots {C D l : ℝ} (hC : 0 < C) (hD : 0 < D) (hl : 0 < l)
+    (h : 256 * l * C ^ 3 < 27 * D ^ 4) :
+    ∃ r1 r2 : ℝ, r1 < r2 ∧ r2 < 0 ∧ quart C D 0 0 l r1 = 0 ∧ quart C D 0 0 l r2 = 0 := by
+  obtain ⟨b, hb0, hb⟩ := dust_breaks hC hD hl h
+  have hcont := quart_continuous C D 0 0 l
+  obtain ⟨w, hw⟩ : ∃ w : ℝ, w = -(D / l + 1) := ⟨_, rfl⟩
+  have hfw : 0 < quart C D 0 0 l w := dust_far hC hD hl hw.le
+  have hwb : w < b := by
+    by_contra h1
+    have h2 : b ≤ -(D / l + 1) := by
+      rw [← hw]
+      exact not_lt.1 h1
+    exact absurd (dust_far hC hD hl h2) (not_lt.2 hb.le)
+  have hf0 : 0 < quart C D 0 0 l 0 := by
+    have e : quart C D 0 0 l 0 = C := by
+      unfold quart
+      ring
+    rw [e]
+    exact hC
+  have i1 : (0:ℝ) ∈ Ioo (quart C D 0 0 l b) (quart C D 0 0 l w) := ⟨hb, hfw⟩
+  have i2 : (0:ℝ) ∈ Ioo (quart C D 0 0 l b) (quart C D 0 0 l 0) := ⟨hb, hf0⟩
+  obtain ⟨r1, hr1, e1⟩ := intermediate_value_Ioo' hwb.le hcont.continuousOn i1
+  obtain ⟨r2, hr2, e2⟩ := intermediate_value_Ioo hb0.le hcont.continuousOn i2
+  exact ⟨r1, r2, hr1.2.trans hr2.1, hr2.2, e1, e2⟩
+
+/-- **The scale factor of our universe.** Flat, radiation C, dust D, Λ = 3 l > 0, with
+27 D⁴ > 256 l C³. There are roots r1 < r2 < 0 and an auxiliary function x, meromorphic with one
+simple pole in each period and x 0 = 0, such that a = (r2 - r1 x²) / (1 - x²) solves
+a'² = C + D a + l a⁴ at every real time at which neither x nor a is infinite. -/
+theorem dust_universe {C D l : ℝ} (hC : 0 < C) (hD : 0 < D) (hl : 0 < l)
+    (h : 256 * l * C ^ 3 < 27 * D ^ 4) :
+    ∃ r1 r2 : ℝ, ∃ x : ℂ → ℂ, ∃ T p rho : ℝ, r1 < r2 ∧ r2 < 0 ∧
+      quart C D 0 0 l r1 = 0 ∧ quart C D 0 0 l r2 = 0 ∧ x 0 = 0 ∧
+      (∃ H : ℂ → ℂ, ∃ O : Set ℂ, ∃ ep : ℝ, Passage (fun w => ((1 : ℝ) : ℂ) * x w) H O 0 T ep p rho) ∧
+      ∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * T) → 1 - (x t).re ^ 2 ≠ 0 →
+        ∃ a' : ℝ, HasDerivAt (fun s : ℝ => moeb r1 r2 (x s).re) a' t ∧
+          a' ^ 2 = quart C D 0 0 l (moeb r1 r2 (x t).re) := by
+  obtain ⟨r1, r2, h12, hr2, e1, e2⟩ := dust_roots hC hD hl h
+  obtain ⟨u, hu⟩ : ∃ u : ℝ, u = r1 + r2 := ⟨_, rfl⟩
+  obtain ⟨v, hv⟩ : ∃ v : ℝ, v = r1 ^ 2 + r1 * r2 + r2 ^ 2 := ⟨_, rfl⟩
+  have hd : u ^ 2 < 4 * v := by
+    have h1 : 0 < (r2 - r1) ^ 2 := pow_pos (sub_pos.2 h12) 2
+    have h3 : 0 ≤ (r1 + r2) ^ 2 := sq_nonneg _
+    have e : 4 * v - u ^ 2 = (r2 - r1) ^ 2 + 2 * (r1 ^ 2 + r2 ^ 2) + 4 * (r1 * r2) := by
+      rw [hu, hv]
+      ring
+    have h4 : 2 * (r1 ^ 2 + r2 ^ 2) + 4 * (r1 * r2) = 2 * (r1 + r2) ^ 2 := by ring
+    linarith
+  have hpos : ∀ y, 0 < aux l r1 r2 u v y := aux_pos hl h12.ne hd
+  obtain ⟨x, T, p, hx0, hx, hP⟩ := friedmann_passage (aux_lead (r1 := r1) hl hd) hpos
+  refine ⟨r1, r2, x, T, p, _, h12, hr2, e1, e2, hx0, hP 1, ?_⟩
+  intro t ht hne
+  obtain ⟨hder, _⟩ := hx t ht
+  have hder2 := moeb_deriv (r1 := r1) (r2 := r2) (x := fun s : ℝ => (x s).re) hne hder
+  refine ⟨_, hder2, ?_⟩
+  have k1 : quart C D (-0) 0 l r1 = 0 := by
+    rw [neg_zero]
+    exact e1
+  have k2 : quart C D (-0) 0 l r2 = 0 := by
+    rw [neg_zero]
+    exact e2
+  have hv2 : l * v = l * (r1 ^ 2 + r1 * r2 + r2 ^ 2) - 0 := by
+    rw [hv, sub_zero]
+  have hF := friedmann_factor h12.ne k1 k2 hv2 (moeb r1 r2 (x t).re)
+  rw [neg_zero, ← hu] at hF
+  rw [hF, ← moeb_square hne, mul_pow]
+  have hs := Real.sq_sqrt (hpos (x t).re).le
+  exact congrArg (fun y => (2 * (x t).re * (r2 - r1) / (1 - (x t).re ^ 2) ^ 2) ^ 2 * y) hs
+
+end Scale
+
+section Windows
+
+/-- **Windows from spacing.** If two neighbouring momenta cannot both make f small, the momenta
+with f k < exp (-s k) lie in one short window per cell of length eta. -/
+theorem windows_exist {f : ℝ → ℝ} {K eta b s : ℝ} (hK : 1 ≤ K) (he : 0 < eta) (hb : 0 < b)
+    (hs : 0 < s) (hsp : ∀ k k', K ≤ k → K ≤ k' → |k - k'| ≤ eta → b * |k - k'| ≤ f k + f k') :
+    ∃ kap : ℕ → ℝ, (∀ m, 1 ≤ kap m) ∧ (∀ m : ℕ, kap m ≤ 1 + eta * ((m : ℝ) + 1)) ∧
+      ∀ k, K ≤ k → f k < Real.exp (-(s * k)) →
+        ∃ m : ℕ, |k - kap m| ≤ eta ∧ |k - kap m| ≤ 2 / b * Real.exp (-(s * eta * (m : ℝ))) := by
+  have h : ∀ m : ℕ, ∃ y : ℝ, 1 ≤ y ∧ y ≤ 1 + eta * ((m : ℝ) + 1) ∧
+      ∀ k, K ≤ k → eta * (m : ℝ) ≤ k → k ≤ eta * ((m : ℝ) + 1) → f k < Real.exp (-(s * k)) →
+        |k - y| ≤ eta ∧ |k - y| ≤ 2 / b * Real.exp (-(s * eta * (m : ℝ))) := by
+    intro m
+    have hm : (0:ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
+    by_cases hc : ∃ y, K ≤ y ∧ eta * (m : ℝ) ≤ y ∧ y ≤ eta * ((m : ℝ) + 1) ∧
+        f y < Real.exp (-(s * y))
+    · obtain ⟨y, y1, y2, y3, y4⟩ := hc
+      refine ⟨y, hK.trans y1, by linarith, ?_⟩
+      intro k k1 k2 k3 k4
+      have h1 : |k - y| ≤ eta := by
+        rw [abs_le]
+        constructor <;> linarith
+      have h2 := hsp k y k1 y1 h1
+      have h3 : ∀ z, eta * (m : ℝ) ≤ z →
+          Real.exp (-(s * z)) ≤ Real.exp (-(s * eta * (m : ℝ))) := by
+        intro z hz
+        apply Real.exp_le_exp.2
+        have h4 := mul_le_mul_of_nonneg_left hz hs.le
+        linarith
+      have h5 := h3 k k2
+      have h6 := h3 y y2
+      refine ⟨h1, ?_⟩
+      rw [div_mul_eq_mul_div, le_div_iff₀ hb]
+      linarith
+    · refine ⟨1, le_rfl, ?_, ?_⟩
+      · have h1 : 0 ≤ eta * ((m : ℝ) + 1) := mul_nonneg he.le (by linarith)
+        linarith
+      · intro k k1 k2 k3 k4
+        exact absurd ⟨k, k1, k2, k3, k4⟩ hc
+  choose kap h1 h2 h3 using h
+  refine ⟨kap, h1, h2, ?_⟩
+  intro k hk hf
+  have hk0 : 0 ≤ k / eta := div_nonneg (by linarith) he.le
+  refine ⟨⌊k / eta⌋₊, h3 _ k hk ?_ ?_ hf⟩
+  · have h4 := (le_div_iff₀ he).1 (Nat.floor_le hk0)
+    linarith
+  · have h4 := (div_lt_iff₀ he).1 (Nat.lt_floor_add_one (k / eta))
+    linarith
+
+/-- The windows are summable against every power of the momentum. -/
+theorem windows_summable {kap : ℕ → ℝ} {eta b s : ℝ} (he : 0 < eta) (he1 : eta ≤ 1)
+    (hb : 0 < b) (hs : 0 < s) (d : ℕ) (h1 : ∀ m, 1 ≤ kap m)
+    (h2 : ∀ m : ℕ, kap m ≤ 1 + eta * ((m : ℝ) + 1)) :
+    Summable fun m : ℕ =>
+      min 1 (2 / b * Real.exp (-(s * eta * (m : ℝ)))) * (1 + kap m) ^ d := by
+  have hr : 0 < s * eta := mul_pos hs he
+  have g1 : Summable fun n : ℕ => (n : ℝ) ^ d * Real.exp (-(s * eta) * n) :=
+    Real.summable_pow_mul_exp_neg_nat_mul d hr
+  have g2 : Summable fun n : ℕ =>
+      ((n + 1 : ℕ) : ℝ) ^ d * Real.exp (-(s * eta) * ((n + 1 : ℕ) : ℝ)) :=
+    (summable_nat_add_iff (f := fun n : ℕ => (n : ℝ) ^ d * Real.exp (-(s * eta) * n)) 1).2 g1
+  have g3 := g2.mul_left (2 / b * (3 ^ d * Real.exp (s * eta)))
+  have hb2 : 0 ≤ 2 / b := (div_pos two_pos hb).le
+  refine Summable.of_nonneg_of_le (fun m => ?_) (fun m => ?_) g3
+  · have h3 : 0 ≤ 1 + kap m := by linarith [h1 m]
+    exact mul_nonneg (le_min zero_le_one (mul_nonneg hb2 (Real.exp_pos _).le)) (pow_nonneg h3 d)
+  · have hm : (0:ℝ) ≤ (m : ℝ) := Nat.cast_nonneg m
+    have h3 : 0 ≤ 1 + kap m := by linarith [h1 m]
+    have h4 : 1 + kap m ≤ 3 * ((m : ℝ) + 1) := by
+      have h5 : eta * ((m : ℝ) + 1) ≤ 1 * ((m : ℝ) + 1) :=
+        mul_le_mul_of_nonneg_right he1 (by linarith)
+      linarith [h2 m]
+    have h6 : (1 + kap m) ^ d ≤ (3 * ((m : ℝ) + 1)) ^ d := pow_le_pow_left₀ h3 h4 d
+    have h7 : min 1 (2 / b * Real.exp (-(s * eta * (m : ℝ))))
+        ≤ 2 / b * Real.exp (-(s * eta * (m : ℝ))) := min_le_right _ _
+    have h8 := mul_le_mul h7 h6 (pow_nonneg h3 d) (mul_nonneg hb2 (Real.exp_pos _).le)
+    refine h8.trans (le_of_eq ?_)
+    have e : Real.exp (-(s * eta * (m : ℝ)))
+        = Real.exp (s * eta) * Real.exp (-(s * eta) * ((m + 1 : ℕ) : ℝ)) := by
+      rw [← Real.exp_add]
+      congr 1
+      rw [Nat.cast_add, Nat.cast_one]
+      ring
+    rw [e, mul_pow, Nat.cast_add, Nat.cast_one]
+    ring
+
+/-- **Two poles: periodic state in almost every box.** V k is the transfer matrix of a period in
+the vacuum frame. If its entry r decays exponentially and its entry q satisfies the spacing
+inequality, then for almost every size L of the flat torus, with any spin structure, all modes
+have a periodic pair and all but finitely many are exponentially close to the vacuum. -/
+theorem state_of_spacing {V : ℝ → Mat2} {C K s eta b : ℝ} {sh : Fin 3 → ℝ}
+    (hsh : ∀ i, |sh i| ≤ 1) (hs : 0 < s) (he : 0 < eta) (hb : 0 < b)
+    (hdet : ∀ k, V k 0 0 * V k 1 1 - V k 0 1 * V k 1 0 = 1)
+    (hr : ∀ k, K ≤ k → ‖V k 1 0‖ ≤ C * Real.exp (-(2 * s * k)))
+    (hsp : ∀ k k', K ≤ k → K ≤ k' → |k - k'| ≤ eta →
+      b * |k - k'| ≤ ‖V k 0 1‖ + ‖V k' 0 1‖) :
+    ∀ᵐ L : ℝ, 0 < L → ∃ u w nu : (Fin 3 → ℤ) → ℂ,
+      (∀ n, PeriodicPair (V (torusMomentum sh n / L)) (u n) (w n) (nu n)) ∧
+      ∀ᶠ n in cofinite, u n = 1 ∧
+        ‖w n‖ ^ 2 ≤ C * Real.exp (-(s * (torusMomentum sh n / L))) := by
+  have he2 : 0 < min eta 1 := lt_min he one_pos
+  obtain ⟨kap, h1, h2, h3⟩ := windows_exist (f := fun k => ‖V k 0 1‖) (K := max K 1)
+    (eta := min eta 1) (le_max_right K 1) he2 hb hs fun k k' hk hk' hkk =>
+      hsp k k' ((le_max_left K 1).trans hk) ((le_max_left K 1).trans hk')
+        (hkk.trans (min_le_left eta 1))
+  refine torus_state_almost_every_size (K := max K 1) (kap := kap)
+    (del := fun m : ℕ => min 1 (2 / b * Real.exp (-(s * min eta 1 * (m : ℝ))))) hsh hdet
+    (fun k hk => hr k ((le_max_left K 1).trans hk)) ?_ h1 ?_ (fun m => min_le_left _ _)
+    (windows_summable he2 (min_le_right eta 1) hb hs 3 h1 h2)
+  · intro k hk hall
+    by_contra hlt
+    obtain ⟨m, m1, m2⟩ := h3 k hk (not_le.1 hlt)
+    exact absurd (le_min (m1.trans (min_le_right eta 1)) m2) (not_le.2 (hall m))
+  · intro m
+    exact le_min zero_le_one (mul_nonneg (div_pos two_pos hb).le (Real.exp_pos _).le)
+
+end Windows
+
+end FHTN131DustUniverse
+
+#print axioms FHTN131DustUniverse.friedmann_factor
+#print axioms FHTN131DustUniverse.aux_pos
+#print axioms FHTN131DustUniverse.aux_lead
+#print axioms FHTN131DustUniverse.moeb_square
+#print axioms FHTN131DustUniverse.moeb_deriv
+#print axioms FHTN131DustUniverse.dust_far
+#print axioms FHTN131DustUniverse.quart_continuous
+#print axioms FHTN131DustUniverse.dust_roots
+#print axioms FHTN131DustUniverse.dust_universe
+#print axioms FHTN131DustUniverse.windows_exist
+#print axioms FHTN131DustUniverse.windows_summable
+#print axioms FHTN131DustUniverse.state_of_spacing
 
 end
 
-
-/-! Independent local Hadamard transfer: discrete weighted moments and smooth synthesis.
-No assertion of global unitarity across the pole is made. -/
-namespace FHTLocalHadamardClosure
-open FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier
-open scoped BigOperators Topology
-
-theorem weighted_rapid_bound {ι : Type*} (k f : ι → ℝ) (hk : ∀ m, 0 ≤ k m)
-    (hf : ∀ m, 0 ≤ f m) (hunit : ∀ m, f m ≤ 1)
-    (hrapid : ∀ p : ℕ, ∃ K C : ℝ, 1≤ K ∧ 0≤ C ∧ ∀ m, K < k m → f m ≤ C*(k m)⁻¹^p)
-    (d : ℕ) : ∃ C : ℝ, 0≤ C ∧ ∀ m, (1+k m)^d*f m ≤ C*((1+k m)⁻¹)^5 := by
-  obtain ⟨K,A,hK,hA,hR⟩ := hrapid (d+5)
-  let C := max ((1+K)^(d+5)) (A*(2:ℝ)^(d+5))
-  have hK0 : 0 ≤ K := by linarith
-  have hC : 0 ≤ C := (show 0 ≤ (1+K)^(d+5) by positivity).trans (le_max_left _ _)
-  refine ⟨C,hC,?_⟩
-  intro m
-  have hk0 := hk m
-  have hb : 0 < 1+k m := by linarith
-  have hprod : (1+k m)^(d+5)*f m ≤ C := by
-    by_cases h : K < k m
-    · have hk1 : 1 ≤ k m := hK.trans h.le
-      have hkpos : 0 < k m := by linarith
-      calc
-        _ ≤ (2*k m)^(d+5)*(A*(k m)⁻¹^(d+5)) :=
-          mul_le_mul (pow_le_pow_left₀ hb.le (by linarith) _) (hR m h) (hf m) (by positivity)
-        _ = A*(2:ℝ)^(d+5) := by
-          rw [mul_pow, inv_pow]
-          have hn : (k m)^(d+5) ≠ 0 := pow_ne_zero _ (ne_of_gt hkpos)
-          calc
-            _ = A*(2:ℝ)^(d+5)*((k m)^(d+5)*((k m)^(d+5))⁻¹) := by ring
-            _ = _ := by rw [mul_inv_cancel₀ hn,mul_one]
-        _ ≤ C := le_max_right _ _
-    · have hh : (1+k m)^(d+5) ≤ (1+K)^(d+5) := pow_le_pow_left₀ hb.le (by linarith [le_of_not_gt h]) _
-      calc
-        _ ≤ (1+K)^(d+5)*1 := mul_le_mul hh (hunit m) (hf m) (by positivity)
-        _ ≤ C := by rw [mul_one]; exact le_max_left _ _
-  have hmul := mul_le_mul_of_nonneg_right hprod (show 0 ≤ ((1+k m)⁻¹)^5 by positivity)
-  calc
-    (1+k m)^d*f m = ((1+k m)^(d+5)*f m)*((1+k m)⁻¹)^5 := by
-      rw [pow_add]
-      have hn : (1+k m)^5 ≠ 0 := pow_ne_zero _ (ne_of_gt hb)
-      rw [inv_pow]
-      calc
-        _ = (1+k m)^d*f m*1 := by ring
-        _ = (1+k m)^d*f m*((1+k m)^5*((1+k m)^5)⁻¹) := by rw [mul_inv_cancel₀ hn]
-        _ = _ := by ring
-    _ ≤ _ := hmul
-
-
-theorem sampled_all_moments (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1)
-    (l : ℝ) (hl : 0 < l) (f : Mode → ℝ)
-    (hf : ∀ j, 0 ≤ f j) (hu : ∀ j, f j ≤ 1)
-    (hr : ∀ p : ℕ, ∃ K C : ℝ, 1 ≤ K ∧ 0 ≤ C ∧
-      ∀ j, K < sampleK θ l j → f j ≤ C * (sampleK θ l j)⁻¹ ^ p)
-    (d : ℕ) : Summable (fun j => (1 + sampleK θ l j)^d * f j) := by
-  obtain ⟨B, _, h⟩ := weighted_rapid_bound (sampleK θ l) f
-    (sampleK_nonnegative θ l hl) hf hu hr d
-  exact Summable.of_nonneg_of_le
-    (fun j => mul_nonneg (pow_nonneg (add_nonneg zero_le_one (sampleK_nonnegative θ l hl j)) _) (hf j))
-    h ((FHTN18G.sampled_weight_summable θ hθ l hl).mul_left B)
-
--- The derivative bounds are explicit inputs; no geometric identification is assumed proved.
-theorem sampled_smooth_difference {X E : Type*} [NormedAddCommGroup X]
-    [NormedSpace ℝ X] [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
-    (θ : Shift) (hθ : ∀ j, |θ j| ≤ 1) (l : ℝ) (hl : 0 < l)
-    (f : Mode → ℝ) (u : Mode → X → E)
-    (hf : ∀ j, 0 ≤ f j) (hu : ∀ j, f j ≤ 1)
-    (hr : ∀ p : ℕ, ∃ K C : ℝ, 1 ≤ K ∧ 0 ≤ C ∧
-      ∀ j, K < sampleK θ l j → f j ≤ C * (sampleK θ l j)⁻¹ ^ p)
-    (hs : ∀ j, ContDiff ℝ (⊤ : ENat) (u j))
-    (hb : ∀ k : ℕ, ∃ d : ℕ, ∃ C : ℝ, 0 ≤ C ∧ ∀ j x,
-      ‖_root_.iteratedFDeriv ℝ k (u j) x‖ ≤ C * ((1 + sampleK θ l j)^d * f j)) :
-    ContDiff ℝ (⊤ : ENat) (fun x => ∑' j : Mode, u j x) := by
-  choose d C hC h using hb
-  exact contDiff_tsum (N := (⊤ : ENat)) hs
-    (fun k _ => (sampled_all_moments θ hθ l hl f hf hu hr (d k)).mul_left (C k))
-    (fun k j x _ => h k j x)
-
-end FHTLocalHadamardClosure
-
-#print axioms FHTLocalHadamardClosure.weighted_rapid_bound
-#print axioms FHTLocalHadamardClosure.sampled_all_moments
-#print axioms FHTLocalHadamardClosure.sampled_smooth_difference
+end
