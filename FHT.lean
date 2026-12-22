@@ -103567,7 +103567,7 @@ end
 /-! Independent local Hadamard transfer: discrete weighted moments and smooth synthesis.
 No assertion of global unitarity across the pole is made. -/
 namespace FHTLocalHadamardClosure
-open FHTNTorusLattice FHTNTorusSmooth
+open FHTNTorusLattice FHTNTorusSmooth FHTNTorusFourier
 open scoped BigOperators Topology
 
 theorem weighted_rapid_bound {ι : Type*} (k f : ι → ℝ) (hk : ∀ m, 0 ≤ k m)
