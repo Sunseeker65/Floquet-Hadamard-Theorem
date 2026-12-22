@@ -91195,6 +91195,971 @@ end FHTN108HochstadtNormalForm
 #print axioms FHTN108HochstadtNormalForm.admissible_integrable
 #print axioms FHTN108HochstadtNormalForm.admissible_integrable_closed
 
+
+/-! ## N109: The lemniscate bridge without literature
+
+The classification `FHTN68LemniscatePicard.lemniscate_classification` used the literature
+hypothesis `hbridge` (all torus lengths admissible ⇒ Picard condition at the pole, i.e.
+m = n √λ). With the end theorem of N108 (all lengths ⇒ normalized polynomial invariant) it
+suffices to show: a normalized polynomial invariant for M = m·a on a lemniscatic cycle forces
+m/√λ ∈ ℕ. This is pure algebra, without complex continuation:
+(1) The k-coefficients p_i, q_i, r_i of the invariant satisfy the coefficient recursion and the
+    conserved norm determines r_i algebraically from higher coefficients. Hence every
+    coefficient is g₁(a) + a'·g₂(a) with real polynomials g₁, g₂ (pairs), using a'² = W(a),
+    a'' = W₁(a). The pair is unique, since a nonzero pair cannot vanish on the orbit
+    (leading coefficient of W is negative).
+(2) Weights a ↦ 1, a' ↦ 2, k ↦ 1: the coefficient of k^(d−j) has weight ≤ j. Its top part
+    τ_j = coeff_j g₁ − β·coeff_(j−2) g₂ with β² = −λ obeys the Frobenius recursion of the
+    model pole M = μ/t (D raises the weight by one and multiplies τ by −β j; the mass
+    multiplies τ by m).
+(3) The recursion starts at (0, 0, 1) and alternates; it closes at the bottom only if
+    j² λ = 4 m² for an even j with 2 ≤ j ≤ d. Hence m = n √λ with n = j/2 ≥ 1. -/
+namespace FHTN109LemniscateBridge
+open Polynomial (X C)
+open FHTN107BlochPolynomials FHTN108HochstadtNormalForm
+
+/-- Pairs (g₁, g₂) stand for the function g₁(a) + a'·g₂(a) on the orbit. -/
+abbrev Pr := Polynomial ℝ × Polynomial ℝ
+
+/-- The Friedmann polynomial a'² = c0 − K a² − λ a⁴. -/
+noncomputable def Wq (c0 K lam : ℝ) : Polynomial ℝ := C c0 - C K * X ^ 2 - C lam * X ^ 4
+
+/-- The acceleration polynomial a'' = −K a − 2λ a³. -/
+noncomputable def W1q (K lam : ℝ) : Polynomial ℝ := -(C K * X + C lam * X ^ 3 + C lam * X ^ 3)
+
+/-- Evaluation of a pair along the orbit. -/
+def orbEv (a v : ℝ → ℝ) (g : Pr) (t : ℝ) : ℝ := g.1.eval (a t) + v t * g.2.eval (a t)
+
+/-- Product of pairs, using a'² = W(a). -/
+noncomputable def orbMul (W : Polynomial ℝ) (g h : Pr) : Pr :=
+  (g.1 * h.1 + W * (g.2 * h.2), g.1 * h.2 + g.2 * h.1)
+
+/-- Time derivative of pairs, using a'² = W(a) and a'' = W₁(a). -/
+noncomputable def orbD (W W1 : Polynomial ℝ) (g : Pr) : Pr :=
+  (W * Polynomial.derivative g.2 + W1 * g.2, Polynomial.derivative g.1)
+
+/-- Real multiple of a pair. -/
+noncomputable def orbSc (c : ℝ) (g : Pr) : Pr := (C c * g.1, C c * g.2)
+
+/-- The pair of the mass m·a. -/
+noncomputable def gMass (m : ℝ) : Pr := (C m * X, 0)
+
+section Pairs
+
+theorem orbEv_add (a v : ℝ → ℝ) (g h : Pr) (t : ℝ) :
+    orbEv a v (g + h) t = orbEv a v g t + orbEv a v h t := by
+  simp only [orbEv, Prod.fst_add, Prod.snd_add, Polynomial.eval_add]
+  ring
+
+theorem orbEv_sub (a v : ℝ → ℝ) (g h : Pr) (t : ℝ) :
+    orbEv a v (g - h) t = orbEv a v g t - orbEv a v h t := by
+  simp only [orbEv, Prod.fst_sub, Prod.snd_sub, Polynomial.eval_sub]
+  ring
+
+theorem orbEv_sc (a v : ℝ → ℝ) (c : ℝ) (g : Pr) (t : ℝ) :
+    orbEv a v (orbSc c g) t = c * orbEv a v g t := by
+  simp only [orbEv, orbSc, Polynomial.eval_mul, Polynomial.eval_C]
+  ring
+
+theorem orbEv_zero (a v : ℝ → ℝ) (t : ℝ) : orbEv a v 0 t = 0 := by
+  simp only [orbEv, Prod.fst_zero, Prod.snd_zero, Polynomial.eval_zero, mul_zero, add_zero]
+
+theorem orbEv_const (a v : ℝ → ℝ) (c t : ℝ) : orbEv a v (C c, 0) t = c := by
+  simp only [orbEv, Polynomial.eval_C, Polynomial.eval_zero, mul_zero, add_zero]
+
+theorem orbEv_mass (a v : ℝ → ℝ) (m t : ℝ) : orbEv a v (gMass m) t = m * a t := by
+  simp only [orbEv, gMass, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X,
+    Polynomial.eval_zero, mul_zero, add_zero]
+
+theorem orbEv_mul {a v : ℝ → ℝ} {W : Polynomial ℝ} (fr : ∀ t, v t ^ 2 = W.eval (a t))
+    (g h : Pr) (t : ℝ) : orbEv a v (orbMul W g h) t = orbEv a v g t * orbEv a v h t := by
+  simp only [orbEv, orbMul, Polynomial.eval_add, Polynomial.eval_mul]
+  linear_combination (-(g.2.eval (a t) * h.2.eval (a t))) * fr t
+
+theorem orbEv_deriv {a v : ℝ → ℝ} {W W1 : Polynomial ℝ} (da : ∀ t, HasDerivAt a (v t) t)
+    (dv : ∀ t, HasDerivAt v (W1.eval (a t)) t) (fr : ∀ t, v t ^ 2 = W.eval (a t))
+    (g : Pr) (t : ℝ) : HasDerivAt (orbEv a v g) (orbEv a v (orbD W W1 g) t) t := by
+  have h1 : HasDerivAt (fun s => g.1.eval (a s))
+      ((Polynomial.derivative g.1).eval (a t) * v t) t :=
+    (Polynomial.hasDerivAt g.1 (a t)).comp t (da t)
+  have h2 : HasDerivAt (fun s => g.2.eval (a s))
+      ((Polynomial.derivative g.2).eval (a t) * v t) t :=
+    (Polynomial.hasDerivAt g.2 (a t)).comp t (da t)
+  have h3 := h1.add ((dv t).mul h2)
+  have e : orbEv a v (orbD W W1 g) t = (Polynomial.derivative g.1).eval (a t) * v t +
+      (W1.eval (a t) * g.2.eval (a t) +
+        v t * ((Polynomial.derivative g.2).eval (a t) * v t)) := by
+    simp only [orbEv, orbD, Polynomial.eval_add, Polynomial.eval_mul]
+    linear_combination (-((Polynomial.derivative g.2).eval (a t))) * fr t
+  rw [e]
+  exact h3
+
+/-- A pair vanishing on the orbit is zero (W has negative leading coefficient). -/
+theorem orbEv_inj {a v : ℝ → ℝ} {W : Polynomial ℝ} (fr : ∀ t, v t ^ 2 = W.eval (a t))
+    (hr : (Set.range a).Infinite) (hW : {x : ℝ | W.eval x < 0}.Infinite) {g : Pr}
+    (h : ∀ t, orbEv a v g t = 0) : g = 0 := by
+  have hroot : ∀ t, (g.1 ^ 2 - W * g.2 ^ 2).eval (a t) = 0 := by
+    intro t
+    have ht := h t
+    simp only [orbEv] at ht
+    simp only [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_pow]
+    linear_combination (g.1.eval (a t) - v t * g.2.eval (a t)) * ht +
+      g.2.eval (a t) ^ 2 * fr t
+  have hz : g.1 ^ 2 - W * g.2 ^ 2 = 0 := by
+    apply Polynomial.eq_zero_of_infinite_isRoot
+    refine Set.Infinite.mono ?_ hr
+    rintro x ⟨t, rfl⟩
+    exact hroot t
+  have h2 : g.2 = 0 := by
+    by_contra hne
+    obtain ⟨x, hxW, hxr⟩ := (hW.sdiff (Polynomial.finite_setOfPred_isRoot hne)).nonempty
+    have hx : g.2.eval x ≠ 0 := hxr
+    have hxW' : W.eval x < 0 := hxW
+    have e := congrArg (Polynomial.eval x) hz
+    simp only [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_pow,
+      Polynomial.eval_zero] at e
+    have hp : 0 < g.2.eval x ^ 2 := lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 hx))
+    have hn := mul_neg_of_neg_of_pos hxW' hp
+    nlinarith [sq_nonneg (g.1.eval x)]
+  have h1 : g.1 = 0 := by
+    rw [h2] at hz
+    have h1' : g.1 ^ 2 = 0 := by
+      have e : g.1 ^ 2 - W * (0 : Polynomial ℝ) ^ 2 = g.1 ^ 2 := by ring
+      rw [← e]
+      exact hz
+    exact (pow_eq_zero_iff two_ne_zero).1 h1'
+  exact Prod.ext h1 h2
+
+theorem orbEv_eq {a v : ℝ → ℝ} {W : Polynomial ℝ} (fr : ∀ t, v t ^ 2 = W.eval (a t))
+    (hr : (Set.range a).Infinite) (hW : {x : ℝ | W.eval x < 0}.Infinite) {g h : Pr}
+    (e : ∀ t, orbEv a v g t = orbEv a v h t) : g = h := by
+  have h0 := orbEv_inj fr hr hW (g := g - h) (fun t => by rw [orbEv_sub, e t, sub_self])
+  exact sub_eq_zero.1 h0
+
+theorem deriv_pair {a v : ℝ → ℝ} {c0 K lam : ℝ} (da : ∀ t, HasDerivAt a (v t) t)
+    (dv : ∀ t, HasDerivAt v ((W1q K lam).eval (a t)) t)
+    (fr : ∀ t, v t ^ 2 = (Wq c0 K lam).eval (a t)) {f : ℝ → ℝ} {g : Pr}
+    (hf : ∀ t, f t = orbEv a v g t) {f' : ℝ → ℝ} (hd : ∀ t, HasDerivAt f (f' t) t) (t : ℝ) :
+    orbEv a v (orbD (Wq c0 K lam) (W1q K lam) g) t = f' t := by
+  have e : f = orbEv a v g := funext hf
+  have h1 := orbEv_deriv da dv fr g t
+  rw [← e] at h1
+  exact h1.unique (hd t)
+
+theorem Wq_eval (c0 K lam x : ℝ) : (Wq c0 K lam).eval x = c0 - K * x ^ 2 - lam * x ^ 4 := by
+  simp only [Wq, Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C,
+    Polynomial.eval_pow, Polynomial.eval_X]
+
+theorem W1q_eval (K lam x : ℝ) : (W1q K lam).eval x = -K * x - 2 * lam * x ^ 3 := by
+  simp only [W1q, Polynomial.eval_neg, Polynomial.eval_add, Polynomial.eval_mul,
+    Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
+  ring
+
+theorem Wq_neg (c0 K lam : ℝ) (hlam : 0 < lam) :
+    {x : ℝ | (Wq c0 K lam).eval x < 0}.Infinite := by
+  refine (Set.Ici_infinite ((|c0| + |K| + 1) / lam + 1)).mono fun x hx => ?_
+  have hx' : (|c0| + |K| + 1) / lam + 1 ≤ x := hx
+  show (Wq c0 K lam).eval x < 0
+  rw [Wq_eval]
+  have hq0 : 0 ≤ (|c0| + |K| + 1) / lam := by positivity
+  have h1 : 1 ≤ x := by linarith
+  have hx2 : 1 ≤ x ^ 2 := by nlinarith
+  have hxx : x ≤ x ^ 2 := by nlinarith
+  have hx3 : (|c0| + |K| + 1) / lam ≤ x ^ 2 := by linarith
+  have h4 : |c0| + |K| + 1 ≤ lam * x ^ 2 := by
+    have h5 := mul_le_mul_of_nonneg_left hx3 hlam.le
+    rwa [mul_div_cancel₀ _ hlam.ne'] at h5
+  have h6 := mul_le_mul_of_nonneg_right h4 (sq_nonneg x)
+  have hcx : |c0| * 1 ≤ |c0| * x ^ 2 := mul_le_mul_of_nonneg_left hx2 (abs_nonneg c0)
+  have hK : -K * x ^ 2 ≤ |K| * x ^ 2 := mul_le_mul_of_nonneg_right (neg_le_abs K) (sq_nonneg x)
+  have e4 : lam * x ^ 4 = lam * x ^ 2 * x ^ 2 := by ring
+  linarith [le_abs_self c0]
+
+theorem range_infinite {c0 K lam : ℝ} (b : LemScalar.RadiationCycle c0 K lam) :
+    (Set.range b.a).Infinite := by
+  have hc : Continuous b.a := continuous_iff_continuousAt.2 fun t => (b.da t).continuousAt
+  have hL : 0 < b.L / 2 := by linarith [b.L_pos]
+  have hpos : 0 < b.a (b.L / 2) := b.positive _ ⟨hL, by linarith [b.L_pos]⟩
+  have hsub : Set.Icc (b.a 0) (b.a (b.L / 2)) ⊆ Set.range b.a := fun x hx => by
+    obtain ⟨t, _, ht⟩ := intermediate_value_Icc hL.le hc.continuousOn hx
+    exact ⟨t, ht⟩
+  rw [b.a_zero] at hsub
+  exact (Set.Icc_infinite hpos).mono hsub
+
+end Pairs
+
+section Weights
+
+/-- Weight ≤ j: deg g₁ ≤ j and deg g₂ + 2 ≤ j (a has weight 1, a' weight 2). -/
+def Wgt (j : ℕ) (g : Pr) : Prop :=
+  g.1.natDegree ≤ j ∧ (X * (X * g.2)).natDegree ≤ j
+
+/-- Top part of weight j: coeff_j g₁ − β·coeff_(j−2) g₂. -/
+noncomputable def topc (β : ℂ) (j : ℕ) (g : Pr) : ℂ :=
+  (g.1.coeff j : ℂ) - β * ((X * (X * g.2)).coeff j : ℂ)
+
+theorem nd_X (q : Polynomial ℝ) : q.natDegree ≤ (X * q).natDegree := by
+  by_cases hq : q = 0
+  · simp [hq]
+  · rw [Polynomial.natDegree_X_mul hq]
+    omega
+
+theorem Wgt_mono {i j : ℕ} {g : Pr} (h : Wgt i g) (hij : i ≤ j) : Wgt j g :=
+  ⟨h.1.trans hij, h.2.trans hij⟩
+
+theorem Wgt_const (j : ℕ) (c : ℝ) : Wgt j (C c, 0) := by
+  refine ⟨?_, ?_⟩
+  · show (C c).natDegree ≤ j
+    rw [Polynomial.natDegree_C]
+    exact Nat.zero_le j
+  · show (X * (X * (0 : Polynomial ℝ))).natDegree ≤ j
+    rw [mul_zero, mul_zero, Polynomial.natDegree_zero]
+    exact Nat.zero_le j
+
+theorem Wgt_mass (m : ℝ) : Wgt 1 (gMass m) := by
+  refine ⟨?_, ?_⟩
+  · show (C m * X).natDegree ≤ 1
+    exact (Polynomial.natDegree_C_mul_le _ _).trans Polynomial.natDegree_X_le
+  · show (X * (X * (0 : Polynomial ℝ))).natDegree ≤ 1
+    rw [mul_zero, mul_zero, Polynomial.natDegree_zero]
+    exact Nat.zero_le 1
+
+theorem Wgt_add {j : ℕ} {g h : Pr} (hg : Wgt j g) (hh : Wgt j h) : Wgt j (g + h) := by
+  refine ⟨?_, ?_⟩
+  · rw [Prod.fst_add]
+    exact (Polynomial.natDegree_add_le _ _).trans (max_le hg.1 hh.1)
+  · have e : X * (X * (g + h).2) = X * (X * g.2) + X * (X * h.2) := by
+      rw [Prod.snd_add]
+      ring
+    rw [e]
+    exact (Polynomial.natDegree_add_le _ _).trans (max_le hg.2 hh.2)
+
+theorem Wgt_sc {j : ℕ} {g : Pr} (c : ℝ) (hg : Wgt j g) : Wgt j (orbSc c g) := by
+  refine ⟨?_, ?_⟩
+  · show (C c * g.1).natDegree ≤ j
+    exact (Polynomial.natDegree_C_mul_le c _).trans hg.1
+  · have e : X * (X * (orbSc c g).2) = C c * (X * (X * g.2)) := by
+      simp only [orbSc]
+      ring
+    rw [e]
+    exact (Polynomial.natDegree_C_mul_le c _).trans hg.2
+
+theorem Wgt_mul {i j : ℕ} {g h : Pr} (c0 K lam : ℝ) (hg : Wgt i g) (hh : Wgt j h) :
+    Wgt (i + j) (orbMul (Wq c0 K lam) g h) := by
+  have hg2 : g.2.natDegree ≤ i := ((nd_X _).trans (nd_X _)).trans hg.2
+  have hh2 : h.2.natDegree ≤ j := ((nd_X _).trans (nd_X _)).trans hh.2
+  refine ⟨?_, ?_⟩
+  · show (g.1 * h.1 + Wq c0 K lam * (g.2 * h.2)).natDegree ≤ i + j
+    have e : Wq c0 K lam * (g.2 * h.2) = C c0 * (g.2 * h.2) - C K * ((X * (X * g.2)) * h.2) -
+        C lam * ((X * (X * g.2)) * (X * (X * h.2))) := by
+      simp only [Wq]
+      ring
+    rw [e]
+    have a1 : (g.1 * h.1).natDegree ≤ i + j :=
+      Polynomial.natDegree_mul_le.trans (add_le_add hg.1 hh.1)
+    have a2 : (C c0 * (g.2 * h.2)).natDegree ≤ i + j :=
+      (Polynomial.natDegree_C_mul_le _ _).trans
+        (Polynomial.natDegree_mul_le.trans (add_le_add hg2 hh2))
+    have a3 : (C K * ((X * (X * g.2)) * h.2)).natDegree ≤ i + j :=
+      (Polynomial.natDegree_C_mul_le _ _).trans
+        (Polynomial.natDegree_mul_le.trans (add_le_add hg.2 hh2))
+    have a4 : (C lam * ((X * (X * g.2)) * (X * (X * h.2)))).natDegree ≤ i + j :=
+      (Polynomial.natDegree_C_mul_le _ _).trans
+        (Polynomial.natDegree_mul_le.trans (add_le_add hg.2 hh.2))
+    have a23 := (Polynomial.natDegree_sub_le _ _).trans (max_le a2 a3)
+    have a234 := (Polynomial.natDegree_sub_le _ _).trans (max_le a23 a4)
+    exact (Polynomial.natDegree_add_le _ _).trans (max_le a1 a234)
+  · show (X * (X * (g.1 * h.2 + g.2 * h.1))).natDegree ≤ i + j
+    have e : X * (X * (g.1 * h.2 + g.2 * h.1)) =
+        g.1 * (X * (X * h.2)) + (X * (X * g.2)) * h.1 := by ring
+    rw [e]
+    exact (Polynomial.natDegree_add_le _ _).trans (max_le
+      (Polynomial.natDegree_mul_le.trans (add_le_add hg.1 hh.2))
+      (Polynomial.natDegree_mul_le.trans (add_le_add hg.2 hh.1)))
+
+theorem coeff_X_deriv (p : Polynomial ℝ) (n : ℕ) :
+    (X * Polynomial.derivative p).coeff n = n * p.coeff n := by
+  cases n with
+  | zero => simp
+  | succ n =>
+    rw [Polynomial.coeff_X_mul, Polynomial.coeff_derivative]
+    push_cast
+    ring
+
+/-- The first component of the derivative at index j+1: only the top term λ X⁴ survives. -/
+theorem orbD1_coeff (c0 K lam : ℝ) {j : ℕ} {g : Pr} (hg : Wgt j g) :
+    ((orbD (Wq c0 K lam) (W1q K lam) g).1).coeff (j + 1) =
+      -lam * j * (X * (X * g.2)).coeff j := by
+  have hder : Polynomial.derivative (X * (X * g.2)) =
+      X * g.2 + X * g.2 + X * (X * Polynomial.derivative g.2) := by
+    simp only [Polynomial.derivative_mul, Polynomial.derivative_X]
+    ring
+  have e : (orbD (Wq c0 K lam) (W1q K lam) g).1 = C c0 * Polynomial.derivative g.2 -
+      C K * (Polynomial.derivative (X * (X * g.2)) - X * g.2 - X * g.2) -
+      C lam * (X * (X * Polynomial.derivative (X * (X * g.2))) - X * (X * (X * g.2)) -
+        X * (X * (X * g.2))) - C K * (X * g.2) -
+      C lam * (X * (X * (X * g.2))) - C lam * (X * (X * (X * g.2))) := by
+    simp only [orbD, Wq, W1q]
+    rw [hder]
+    ring
+  have hz : ∀ N, j < N → (X * (X * g.2)).coeff N = 0 := fun N hN =>
+    Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hg.2 hN)
+  have v1 : g.2.coeff j = 0 := by
+    have h0 := hz (j + 1 + 1) (by omega)
+    rwa [Polynomial.coeff_X_mul, Polynomial.coeff_X_mul] at h0
+  have v2 : (Polynomial.derivative g.2).coeff (j + 1) = 0 := by
+    rw [Polynomial.coeff_derivative]
+    have h0 := hz (j + 1 + 1 + 1 + 1) (by omega)
+    rw [Polynomial.coeff_X_mul, Polynomial.coeff_X_mul] at h0
+    rw [h0, zero_mul]
+  have v3 : (Polynomial.derivative (X * (X * g.2))).coeff (j + 1) = 0 := by
+    rw [Polynomial.coeff_derivative, hz (j + 1 + 1) (by omega), zero_mul]
+  rw [e]
+  simp only [Polynomial.coeff_sub, Polynomial.coeff_C_mul, Polynomial.coeff_X_mul]
+  rw [v1, v2, v3, coeff_X_deriv]
+  ring
+
+theorem orbD2_coeff (W W1 : Polynomial ℝ) (g : Pr) (j : ℕ) :
+    (X * (X * (orbD W W1 g).2)).coeff (j + 1) = j * g.1.coeff j := by
+  show (X * (X * Polynomial.derivative g.1)).coeff (j + 1) = j * g.1.coeff j
+  rw [Polynomial.coeff_X_mul, coeff_X_deriv]
+
+theorem Wgt_D (c0 K lam : ℝ) {j : ℕ} {g : Pr} (hg : Wgt j g) :
+    Wgt (j + 1) (orbD (Wq c0 K lam) (W1q K lam) g) := by
+  refine ⟨?_, ?_⟩
+  · rw [Polynomial.natDegree_le_iff_coeff_eq_zero]
+    intro N hN
+    obtain ⟨n, rfl⟩ : ∃ n, N = n + 1 := ⟨N - 1, by omega⟩
+    rw [orbD1_coeff c0 K lam (Wgt_mono hg (by omega : j ≤ n)),
+      Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt hg.2 (by omega : j < n)),
+      mul_zero]
+  · rw [Polynomial.natDegree_le_iff_coeff_eq_zero]
+    intro N hN
+    obtain ⟨n, rfl⟩ : ∃ n, N = n + 1 := ⟨N - 1, by omega⟩
+    rw [orbD2_coeff, Polynomial.coeff_eq_zero_of_natDegree_lt
+      (lt_of_le_of_lt hg.1 (by omega : j < n)), mul_zero]
+
+theorem topc_sub (β : ℂ) (j : ℕ) (g h : Pr) :
+    topc β j (g - h) = topc β j g - topc β j h := by
+  simp only [topc, Prod.fst_sub, Prod.snd_sub, mul_sub, Polynomial.coeff_sub]
+  push_cast
+  ring
+
+theorem topc_sc (β : ℂ) (j : ℕ) (c : ℝ) (g : Pr) :
+    topc β j (orbSc c g) = (c : ℂ) * topc β j g := by
+  have e : X * (X * (C c * g.2)) = C c * (X * (X * g.2)) := by ring
+  simp only [topc, orbSc, e, Polynomial.coeff_C_mul]
+  push_cast
+  ring
+
+theorem topc_zero (β : ℂ) (j : ℕ) : topc β j 0 = 0 := by
+  simp [topc]
+
+theorem topc_mass (W : Polynomial ℝ) (β : ℂ) (m : ℝ) (j : ℕ) (g : Pr) :
+    topc β (j + 1) (orbMul W (gMass m) g) = (m : ℂ) * topc β j g := by
+  have e1 : (orbMul W (gMass m) g).1 = C m * X * g.1 := by
+    simp only [orbMul, gMass]
+    ring
+  have e2 : X * (X * (orbMul W (gMass m) g).2) = C m * X * (X * (X * g.2)) := by
+    simp only [orbMul, gMass]
+    ring
+  unfold topc
+  rw [e1, e2, coeff_CXmul, coeff_CXmul]
+  push_cast
+  ring
+
+/-- The derivative multiplies the top part by −β j (model pole). -/
+theorem topc_D (c0 K lam : ℝ) (β : ℂ) (hβ : β ^ 2 = -(lam : ℂ)) {j : ℕ} {g : Pr}
+    (hg : Wgt j g) :
+    topc β (j + 1) (orbD (Wq c0 K lam) (W1q K lam) g) = -β * j * topc β j g := by
+  unfold topc
+  rw [orbD1_coeff c0 K lam hg, orbD2_coeff]
+  push_cast
+  linear_combination (-(j : ℂ) * ((X * (X * g.2)).coeff j : ℂ)) * hβ
+
+end Weights
+
+section Representation
+
+/-- f is represented on the orbit by a pair of weight ≤ w. -/
+def ORep (a v : ℝ → ℝ) (w : ℕ) (f : ℝ → ℝ) : Prop :=
+  ∃ g : Pr, Wgt w g ∧ ∀ t, f t = orbEv a v g t
+
+theorem orep_congr {a v : ℝ → ℝ} {w : ℕ} {f f' : ℝ → ℝ} (h : ORep a v w f)
+    (e : ∀ t, f t = f' t) : ORep a v w f' := by
+  obtain ⟨g, hg, hf⟩ := h
+  exact ⟨g, hg, fun t => (e t).symm.trans (hf t)⟩
+
+theorem orep_mono {a v : ℝ → ℝ} {w w' : ℕ} {f : ℝ → ℝ} (h : ORep a v w f) (hw : w ≤ w') :
+    ORep a v w' f := by
+  obtain ⟨g, hg, hf⟩ := h
+  exact ⟨g, Wgt_mono hg hw, hf⟩
+
+theorem orep_const (a v : ℝ → ℝ) (w : ℕ) (c : ℝ) : ORep a v w (fun _ => c) :=
+  ⟨(C c, 0), Wgt_const w c, fun t => (orbEv_const a v c t).symm⟩
+
+theorem orep_add {a v : ℝ → ℝ} {w : ℕ} {f f' : ℝ → ℝ} (h : ORep a v w f)
+    (h' : ORep a v w f') : ORep a v w (fun t => f t + f' t) := by
+  obtain ⟨g, hg, hf⟩ := h
+  obtain ⟨g', hg', hf'⟩ := h'
+  refine ⟨g + g', Wgt_add hg hg', fun t => ?_⟩
+  show f t + f' t = orbEv a v (g + g') t
+  rw [orbEv_add, ← hf t, ← hf' t]
+
+theorem orep_sc {a v : ℝ → ℝ} {w : ℕ} {f : ℝ → ℝ} (c : ℝ) (h : ORep a v w f) :
+    ORep a v w (fun t => c * f t) := by
+  obtain ⟨g, hg, hf⟩ := h
+  refine ⟨orbSc c g, Wgt_sc c hg, fun t => ?_⟩
+  show c * f t = orbEv a v (orbSc c g) t
+  rw [orbEv_sc, ← hf t]
+
+theorem orep_mul {a v : ℝ → ℝ} {c0 K lam : ℝ} (fr : ∀ t, v t ^ 2 = (Wq c0 K lam).eval (a t))
+    {i j : ℕ} {f f' : ℝ → ℝ} (h : ORep a v i f) (h' : ORep a v j f') :
+    ORep a v (i + j) (fun t => f t * f' t) := by
+  obtain ⟨g, hg, hf⟩ := h
+  obtain ⟨g', hg', hf'⟩ := h'
+  refine ⟨orbMul (Wq c0 K lam) g g', Wgt_mul c0 K lam hg hg', fun t => ?_⟩
+  show f t * f' t = orbEv a v (orbMul (Wq c0 K lam) g g') t
+  rw [orbEv_mul fr, ← hf t, ← hf' t]
+
+theorem orep_deriv {a v : ℝ → ℝ} {c0 K lam : ℝ} (da : ∀ t, HasDerivAt a (v t) t)
+    (dv : ∀ t, HasDerivAt v ((W1q K lam).eval (a t)) t)
+    (fr : ∀ t, v t ^ 2 = (Wq c0 K lam).eval (a t)) {w : ℕ} {f f' : ℝ → ℝ}
+    (h : ORep a v w f) (hd : ∀ t, HasDerivAt f (f' t) t) : ORep a v (w + 1) f' := by
+  obtain ⟨g, hg, hf⟩ := h
+  exact ⟨orbD (Wq c0 K lam) (W1q K lam) g, Wgt_D c0 K lam hg,
+    fun t => (deriv_pair da dv fr hf hd t).symm⟩
+
+theorem orep_sum {a v : ℝ → ℝ} {w : ℕ} {ι : Type*} [DecidableEq ι] (s : Finset ι)
+    (F : ι → ℝ → ℝ) (h : ∀ x ∈ s, ORep a v w (F x)) :
+    ORep a v w (fun t => ∑ x ∈ s, F x t) := by
+  revert h
+  refine Finset.induction_on s ?_ ?_
+  · intro _
+    exact orep_congr (orep_const a v w 0) (fun _ => by simp)
+  · intro x s hx ih h
+    have h1 := h x (Finset.mem_insert_self x s)
+    have h2 := ih (fun y hy => h y (Finset.mem_insert_of_mem hy))
+    refine orep_congr (orep_add h1 h2) (fun t => ?_)
+    show F x t + ∑ y ∈ s, F y t = ∑ y ∈ insert x s, F y t
+    rw [Finset.sum_insert hx]
+
+end Representation
+
+section Recursion
+
+/-- One term of the k-coefficient n of P² + Q² + R². -/
+def nterm (p q r : ℕ → ℝ → ℝ) (x : ℕ × ℕ) (t : ℝ) : ℝ :=
+  p x.1 t * p x.2 t + q x.1 t * q x.2 t + r x.1 t * r x.2 t
+
+/-- The coefficient system of a normalized invariant of degree d for the mass m·a. -/
+structure CSys (a : ℝ → ℝ) (m : ℝ) (d : ℕ) (p q r : ℕ → ℝ → ℝ) : Prop where
+  dp0 : ∀ t, HasDerivAt (p 0) 0 t
+  dp : ∀ i t, HasDerivAt (p (i + 1)) (-2 * q i t) t
+  dq0 : ∀ t, HasDerivAt (q 0) (-(2 * (m * a t) * r 0 t)) t
+  dq : ∀ i t, HasDerivAt (q (i + 1)) (2 * p i t - 2 * (m * a t) * r (i + 1) t) t
+  dr : ∀ i t, HasDerivAt (r i) (2 * (m * a t) * q i t) t
+  hi : ∀ i t, d < i → p i t = 0 ∧ q i t = 0 ∧ r i t = 0
+  top : ∀ t, r d t = 1
+  nrm : ∀ n, ∃ c : ℝ, ∀ t, ∑ x ∈ Finset.antidiagonal n, nterm p q r x t = c
+
+theorem csys_top {a : ℝ → ℝ} {m : ℝ} {d : ℕ} {p q r : ℕ → ℝ → ℝ} (S : CSys a m d p q r)
+    (t : ℝ) : p d t = 0 ∧ q d t = 0 := by
+  have hp0 : p (d + 1) = fun _ => 0 := funext fun u => (S.hi (d + 1) u (by omega)).1
+  have hq0 : q (d + 1) = fun _ => 0 := funext fun u => (S.hi (d + 1) u (by omega)).2.1
+  have hr0 : r (d + 1) t = 0 := (S.hi (d + 1) t (by omega)).2.2
+  have h1 := S.dp d t
+  rw [hp0] at h1
+  have h2 := S.dq d t
+  rw [hq0, hr0] at h2
+  have e1 := h1.unique (hasDerivAt_const t (0 : ℝ))
+  have e2 := h2.unique (hasDerivAt_const t (0 : ℝ))
+  constructor
+  · linarith
+  · linarith
+
+/-- Every coefficient is represented by a pair of weight d − i (downward induction). -/
+theorem csys_rep {a v : ℝ → ℝ} {c0 K lam m : ℝ} {d : ℕ} {p q r : ℕ → ℝ → ℝ}
+    (da : ∀ t, HasDerivAt a (v t) t) (dv : ∀ t, HasDerivAt v ((W1q K lam).eval (a t)) t)
+    (fr : ∀ t, v t ^ 2 = (Wq c0 K lam).eval (a t)) (S : CSys a m d p q r) :
+    ∀ s, s ≤ d → ∀ i, d - s ≤ i →
+      ORep a v (d - i) (p i) ∧ ORep a v (d - i) (q i) ∧ ORep a v (d - i) (r i) := by
+  have hz : ∀ i, d < i → ∀ w, ORep a v w (p i) ∧ ORep a v w (q i) ∧ ORep a v w (r i) :=
+    fun i hi w =>
+      ⟨orep_congr (orep_const a v w 0) (fun t => (S.hi i t hi).1.symm),
+       orep_congr (orep_const a v w 0) (fun t => (S.hi i t hi).2.1.symm),
+       orep_congr (orep_const a v w 0) (fun t => (S.hi i t hi).2.2.symm)⟩
+  have hM : ORep a v 1 (fun t => m * a t) :=
+    ⟨gMass m, Wgt_mass m, fun t => (orbEv_mass a v m t).symm⟩
+  intro s
+  induction s with
+  | zero =>
+    intro _ i hi
+    rcases Nat.lt_or_ge d i with h | h
+    · exact hz i h _
+    · have hid : i = d := by omega
+      subst hid
+      exact ⟨orep_congr (orep_const a v _ 0) (fun t => (csys_top S t).1.symm),
+        orep_congr (orep_const a v _ 0) (fun t => (csys_top S t).2.symm),
+        orep_congr (orep_const a v _ 1) (fun t => (S.top t).symm)⟩
+  | succ s ih =>
+    intro hs i hi
+    rcases Nat.lt_or_ge i (d - s) with h | h
+    · have hid : i + 1 = d - s := by omega
+      have hlt : i < d := by omega
+      obtain ⟨hp1, hq1, hr1⟩ := ih (by omega) (i + 1) (by omega)
+      have hq : ORep a v (d - i) (q i) := by
+        have h1 := orep_deriv da dv fr hp1 (S.dp i)
+        refine orep_mono (orep_congr (orep_sc (-1 / 2) h1) (fun t => ?_))
+          (by omega : d - (i + 1) + 1 ≤ d - i)
+        show (-1 / 2 : ℝ) * (-2 * q i t) = q i t
+        ring
+      have hp : ORep a v (d - i) (p i) := by
+        have h1 := orep_deriv da dv fr hq1 (S.dq i)
+        have h2 := orep_mul fr hM hr1
+        refine orep_mono (orep_congr (orep_add (orep_sc (1 / 2) h1)
+          (orep_mono h2 (by omega))) (fun t => ?_)) (by omega : d - (i + 1) + 1 ≤ d - i)
+        show (1 / 2 : ℝ) * (2 * p i t - 2 * (m * a t) * r (i + 1) t) +
+          m * a t * r (i + 1) t = p i t
+        ring
+      have hr : ORep a v (d - i) (r i) := by
+        obtain ⟨c, hc⟩ := S.nrm (i + d)
+        have hmem1 : (i, d) ∈ Finset.antidiagonal (i + d) := Finset.mem_antidiagonal.2 rfl
+        have hmem2 : (d, i) ∈ (Finset.antidiagonal (i + d)).erase (i, d) := by
+          refine Finset.mem_erase.2 ⟨fun he => ?_, Finset.mem_antidiagonal.2 ?_⟩
+          · exact absurd (Prod.mk.inj he).1 (by omega)
+          · show d + i = i + d
+            omega
+        have hsplit : ∀ t, r i t = (1 / 2) * (c - ∑ x ∈ ((Finset.antidiagonal (i + d)).erase
+            (i, d)).erase (d, i), nterm p q r x t) := by
+          intro t
+          have e1 : nterm p q r (i, d) t + ∑ x ∈ (Finset.antidiagonal (i + d)).erase (i, d),
+              nterm p q r x t = ∑ x ∈ Finset.antidiagonal (i + d), nterm p q r x t :=
+            Finset.add_sum_erase _ (fun x => nterm p q r x t) hmem1
+          have e2 : nterm p q r (d, i) t + ∑ x ∈ ((Finset.antidiagonal (i + d)).erase
+              (i, d)).erase (d, i), nterm p q r x t =
+              ∑ x ∈ (Finset.antidiagonal (i + d)).erase (i, d), nterm p q r x t :=
+            Finset.add_sum_erase _ (fun x => nterm p q r x t) hmem2
+          have n1 : nterm p q r (i, d) t = r i t := by
+            simp only [nterm, (csys_top S t).1, (csys_top S t).2, S.top t]
+            ring
+          have n2 : nterm p q r (d, i) t = r i t := by
+            simp only [nterm, (csys_top S t).1, (csys_top S t).2, S.top t]
+            ring
+          linarith [hc t]
+        have hsum : ORep a v (d - i) (fun t => ∑ x ∈ ((Finset.antidiagonal (i + d)).erase
+            (i, d)).erase (d, i), nterm p q r x t) := by
+          refine orep_sum _ (fun x t => nterm p q r x t) (fun x hx => ?_)
+          have hx2 := Finset.mem_erase.1 hx
+          have hx1 := Finset.mem_erase.1 hx2.2
+          have hxs : x.1 + x.2 = i + d := Finset.mem_antidiagonal.1 hx1.2
+          have hne1 : x ≠ (d, i) := hx2.1
+          have hne2 : x ≠ (i, d) := hx1.1
+          rcases Nat.lt_or_ge d x.1 with h1 | h1
+          · refine orep_congr (orep_const a v _ 0) (fun t => ?_)
+            show (0 : ℝ) = nterm p q r x t
+            simp only [nterm, (S.hi x.1 t h1).1, (S.hi x.1 t h1).2.1, (S.hi x.1 t h1).2.2]
+            ring
+          rcases Nat.lt_or_ge d x.2 with h2 | h2
+          · refine orep_congr (orep_const a v _ 0) (fun t => ?_)
+            show (0 : ℝ) = nterm p q r x t
+            simp only [nterm, (S.hi x.2 t h2).1, (S.hi x.2 t h2).2.1, (S.hi x.2 t h2).2.2]
+            ring
+          have hx1d : x.1 ≠ d := fun he => hne1 (Prod.ext he (by show x.2 = i; omega))
+          have hx2d : x.2 ≠ d := fun he => hne2 (Prod.ext (by show x.1 = i; omega) he)
+          obtain ⟨a1, b1, c1⟩ := ih (by omega) x.1 (by omega)
+          obtain ⟨a2, b2, c2⟩ := ih (by omega) x.2 (by omega)
+          have hw : d - x.1 + (d - x.2) ≤ d - i := by omega
+          refine orep_congr (orep_add (orep_add (orep_mono (orep_mul fr a1 a2) hw)
+            (orep_mono (orep_mul fr b1 b2) hw)) (orep_mono (orep_mul fr c1 c2) hw))
+            (fun t => ?_)
+          show p x.1 t * p x.2 t + q x.1 t * q x.2 t + r x.1 t * r x.2 t = nterm p q r x t
+          rfl
+        refine orep_congr (orep_sc (1 / 2) (orep_add (orep_const a v _ c)
+          (orep_sc (-1) hsum))) (fun t => ?_)
+        show (1 / 2 : ℝ) * (c + -1 * ∑ x ∈ ((Finset.antidiagonal (i + d)).erase
+          (i, d)).erase (d, i), nterm p q r x t) = r i t
+        rw [hsplit t]
+        ring
+      exact ⟨hp, hq, hr⟩
+    · exact ih (by omega) i h
+
+/-- Unique pairs for all coefficients, with the recursion as identities between pairs. -/
+theorem csys_pairs {a v : ℝ → ℝ} {c0 K lam m : ℝ} {d : ℕ} {p q r : ℕ → ℝ → ℝ}
+    (da : ∀ t, HasDerivAt a (v t) t) (dv : ∀ t, HasDerivAt v ((W1q K lam).eval (a t)) t)
+    (fr : ∀ t, v t ^ 2 = (Wq c0 K lam).eval (a t)) (hr : (Set.range a).Infinite)
+    (hlam : 0 < lam) (S : CSys a m d p q r) :
+    ∃ gp gq gr : ℕ → Pr,
+      (∀ i, Wgt (d - i) (gp i) ∧ Wgt (d - i) (gq i) ∧ Wgt (d - i) (gr i)) ∧
+      gp d = 0 ∧ gq d = 0 ∧ gr d = (C 1, 0) ∧
+      orbD (Wq c0 K lam) (W1q K lam) (gp 0) = 0 ∧
+      orbD (Wq c0 K lam) (W1q K lam) (gq 0) = orbSc (-2) (orbMul (Wq c0 K lam) (gMass m) (gr 0)) ∧
+      (∀ i, orbD (Wq c0 K lam) (W1q K lam) (gp (i + 1)) = orbSc (-2) (gq i)) ∧
+      (∀ i, orbD (Wq c0 K lam) (W1q K lam) (gq (i + 1)) =
+        orbSc 2 (gp i) - orbSc 2 (orbMul (Wq c0 K lam) (gMass m) (gr (i + 1)))) ∧
+      (∀ i, orbD (Wq c0 K lam) (W1q K lam) (gr i) =
+        orbSc 2 (orbMul (Wq c0 K lam) (gMass m) (gq i))) := by
+  have H := csys_rep da dv fr S d le_rfl
+  have Hp : ∀ i, ∃ g : Pr, Wgt (d - i) g ∧ ∀ t, p i t = orbEv a v g t :=
+    fun i => (H i (by omega)).1
+  have Hq : ∀ i, ∃ g : Pr, Wgt (d - i) g ∧ ∀ t, q i t = orbEv a v g t :=
+    fun i => (H i (by omega)).2.1
+  have Hr : ∀ i, ∃ g : Pr, Wgt (d - i) g ∧ ∀ t, r i t = orbEv a v g t :=
+    fun i => (H i (by omega)).2.2
+  choose gp hgp using Hp
+  choose gq hgq using Hq
+  choose gr hgr using Hr
+  have hW := Wq_neg c0 K lam hlam
+  have uq : ∀ {g h : Pr}, (∀ t, orbEv a v g t = orbEv a v h t) → g = h :=
+    fun e => orbEv_eq fr hr hW e
+  refine ⟨gp, gq, gr, fun i => ⟨(hgp i).1, (hgq i).1, (hgr i).1⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · exact uq fun t => by rw [← (hgp d).2 t, orbEv_zero, (csys_top S t).1]
+  · exact uq fun t => by rw [← (hgq d).2 t, orbEv_zero, (csys_top S t).2]
+  · exact uq fun t => by rw [← (hgr d).2 t, orbEv_const, S.top t]
+  · exact uq fun t => by rw [deriv_pair da dv fr (hgp 0).2 S.dp0 t, orbEv_zero]
+  · exact uq fun t => by
+      rw [deriv_pair da dv fr (hgq 0).2 S.dq0 t, orbEv_sc, orbEv_mul fr, orbEv_mass,
+        ← (hgr 0).2 t]
+      ring
+  · exact fun i => uq fun t => by
+      rw [deriv_pair da dv fr (hgp (i + 1)).2 (S.dp i) t, orbEv_sc, ← (hgq i).2 t]
+  · exact fun i => uq fun t => by
+      rw [deriv_pair da dv fr (hgq (i + 1)).2 (S.dq i) t, orbEv_sub, orbEv_sc, orbEv_sc,
+        orbEv_mul fr, orbEv_mass, ← (hgp i).2 t, ← (hgr (i + 1)).2 t]
+      ring
+  · exact fun i => uq fun t => by
+      rw [deriv_pair da dv fr (hgr i).2 (S.dr i) t, orbEv_sc, orbEv_mul fr, orbEv_mass,
+        ← (hgq i).2 t]
+      ring
+
+/-- The Frobenius recursion of the model pole closes only at an even resonance j² λ = 4 m². -/
+theorem seq_resonance (β : ℂ) (m lam : ℝ) (d : ℕ) (hβ : β ^ 2 = -(lam : ℂ)) (hlam : 0 < lam)
+    (hm : m ≠ 0) (A B Cc : ℕ → ℂ) (hA0 : A 0 = 0) (hC0 : Cc 0 = 1)
+    (e1 : ∀ j < d, -β * j * A j = -2 * B (j + 1))
+    (e2 : ∀ j < d, -β * j * B j = 2 * A (j + 1) - 2 * ((m : ℂ) * Cc j))
+    (e3 : ∀ j ≤ d, -β * j * Cc j = 2 * ((m : ℂ) * B j))
+    (b1 : -β * d * A d = 0) (b2 : -β * d * B d = -2 * ((m : ℂ) * Cc d)) :
+    ∃ j : ℕ, 2 ≤ j ∧ j ≤ d ∧ Even j ∧ lam * (j : ℝ) ^ 2 = 4 * m ^ 2 := by
+  have hβ0 : β ≠ 0 := by
+    intro h
+    rw [h] at hβ
+    have h0 : (lam : ℂ) = 0 := by linear_combination hβ
+    exact hlam.ne' (by exact_mod_cast h0)
+  have hmC : (m : ℂ) ≠ 0 := by exact_mod_cast hm
+  by_contra hcon
+  have hres : ∀ j : ℕ, 2 ≤ j → j ≤ d → Even j → lam * (j : ℝ) ^ 2 ≠ 4 * m ^ 2 :=
+    fun j h1 h2 h3 h4 => hcon ⟨j, h1, h2, h3, h4⟩
+  have key : ∀ j : ℕ, j ≤ d → Even j → 4 * (m : ℂ) ^ 2 - (lam : ℂ) * (j : ℂ) ^ 2 ≠ 0 := by
+    intro j hj hev h
+    have hr : 4 * m ^ 2 - lam * (j : ℝ) ^ 2 = 0 := by exact_mod_cast h
+    rcases Nat.lt_or_ge j 2 with hj2 | hj2
+    · have hj0 : j = 0 := by
+        obtain ⟨k, hk⟩ := hev
+        omega
+      subst hj0
+      have h00 : lam * ((0 : ℕ) : ℝ) ^ 2 = 0 := by simp
+      rw [h00, sub_zero] at hr
+      have hm2 : m ^ 2 = 0 := by linarith
+      exact hm ((pow_eq_zero_iff two_ne_zero).1 hm2)
+    · exact hres j hj2 hj hev (by linarith)
+  have claim : ∀ j, j ≤ d → (Even j → A j = 0 ∧ Cc j ≠ 0) ∧
+      (¬ Even j → A j ≠ 0 ∧ B j = 0 ∧ Cc j = 0) := by
+    intro j
+    induction j with
+    | zero =>
+      intro _
+      refine ⟨fun _ => ⟨hA0, by rw [hC0]; exact one_ne_zero⟩, fun h => absurd ⟨0, rfl⟩ h⟩
+    | succ j ih =>
+      intro hj
+      have hjd : j < d := by omega
+      obtain ⟨ihe, iho⟩ := ih hjd.le
+      have hj1 : (j : ℂ) + 1 ≠ 0 := by exact_mod_cast Nat.succ_ne_zero j
+      by_cases hev : Even j
+      · obtain ⟨hAj, hCj⟩ := ihe hev
+        have hodd : ¬ Even (j + 1) := by
+          rw [Nat.even_add_one]
+          exact not_not.2 hev
+        refine ⟨fun h => absurd h hodd, fun _ => ?_⟩
+        have hB1 : B (j + 1) = 0 := by
+          have h0 := e1 j hjd
+          rw [hAj, mul_zero] at h0
+          linear_combination (1 / 2 : ℂ) * h0
+        have hC1 : Cc (j + 1) = 0 := by
+          have h0 := e3 (j + 1) hj
+          rw [hB1, mul_zero, mul_zero] at h0
+          push_cast at h0
+          have hne : -β * ((j : ℂ) + 1) ≠ 0 := mul_ne_zero (neg_ne_zero.2 hβ0) hj1
+          exact (mul_eq_zero.1 h0).resolve_left hne
+        refine ⟨?_, hB1, hC1⟩
+        intro hA1
+        have h2 := e2 j hjd
+        have h3 := e3 j hjd.le
+        rw [hA1] at h2
+        have h4 : Cc j * (4 * (m : ℂ) ^ 2 - (lam : ℂ) * (j : ℂ) ^ 2) = 0 := by
+          linear_combination (2 * (m : ℂ)) * h2 + (-β * j) * h3 + (-(j : ℂ) ^ 2 * Cc j) * hβ
+        exact key j hjd.le hev ((mul_eq_zero.1 h4).resolve_left hCj)
+      · obtain ⟨hAj, hBj, hCj⟩ := iho hev
+        have hev1 : Even (j + 1) := Nat.even_add_one.2 hev
+        refine ⟨fun _ => ⟨?_, ?_⟩, fun h => absurd hev1 h⟩
+        · have h2 := e2 j hjd
+          rw [hBj, hCj] at h2
+          linear_combination (-1 / 2 : ℂ) * h2
+        · have hj0 : (j : ℂ) ≠ 0 := by
+            have hj0' : j ≠ 0 := fun h => hev (by rw [h]; exact ⟨0, rfl⟩)
+            exact_mod_cast hj0'
+          have hB1 : B (j + 1) ≠ 0 := by
+            intro hB
+            have h0 := e1 j hjd
+            rw [hB, mul_zero] at h0
+            exact mul_ne_zero (mul_ne_zero (neg_ne_zero.2 hβ0) hj0) hAj h0
+          intro hC
+          have h0 := e3 (j + 1) hj
+          rw [hC, mul_zero] at h0
+          exact mul_ne_zero two_ne_zero (mul_ne_zero hmC hB1) h0.symm
+  obtain ⟨he, ho⟩ := claim d le_rfl
+  by_cases hev : Even d
+  · obtain ⟨_, hCd⟩ := he hev
+    have h3 := e3 d le_rfl
+    have h4 : Cc d * (4 * (m : ℂ) ^ 2 - (lam : ℂ) * (d : ℂ) ^ 2) = 0 := by
+      linear_combination (2 * (m : ℂ)) * b2 + (-β * d) * h3 + (-(d : ℂ) ^ 2 * Cc d) * hβ
+    exact key d le_rfl hev ((mul_eq_zero.1 h4).resolve_left hCd)
+  · obtain ⟨hAd, _, _⟩ := ho hev
+    have hd0 : (d : ℂ) ≠ 0 := by
+      have hd0' : d ≠ 0 := fun h => hev (by rw [h]; exact ⟨0, rfl⟩)
+      exact_mod_cast hd0'
+    exact mul_ne_zero (mul_ne_zero (neg_ne_zero.2 hβ0) hd0) hAd b1
+
+/-- A coefficient system on a lemniscatic orbit forces an even resonance j² λ = 4 m². -/
+theorem lemniscate_resonance {a v : ℝ → ℝ} {c0 K lam m : ℝ} {d : ℕ} {p q r : ℕ → ℝ → ℝ}
+    (da : ∀ t, HasDerivAt a (v t) t) (dv : ∀ t, HasDerivAt v ((W1q K lam).eval (a t)) t)
+    (fr : ∀ t, v t ^ 2 = (Wq c0 K lam).eval (a t)) (hr : (Set.range a).Infinite)
+    (hlam : 0 < lam) (hm : m ≠ 0) (S : CSys a m d p q r) :
+    ∃ j : ℕ, 2 ≤ j ∧ j ≤ d ∧ Even j ∧ lam * (j : ℝ) ^ 2 = 4 * m ^ 2 := by
+  obtain ⟨gp, gq, gr, hW, hpd, _, hrd, b1, b2, i1, i2, i3⟩ := csys_pairs da dv fr hr hlam S
+  obtain ⟨β, hβ⟩ : ∃ β : ℂ, β ^ 2 = -(lam : ℂ) := by
+    refine ⟨-Complex.I * ((Real.sqrt lam : ℝ) : ℂ), ?_⟩
+    have hs : ((Real.sqrt lam : ℝ) : ℂ) ^ 2 = (lam : ℂ) := by
+      rw [← Complex.ofReal_pow, Real.sq_sqrt hlam.le]
+    have hI : Complex.I ^ 2 = -1 := Complex.I_sq
+    linear_combination ((Real.sqrt lam : ℝ) : ℂ) ^ 2 * hI - hs
+  have wtp : ∀ j ≤ d, Wgt j (gp (d - j)) := fun j hj => by
+    have h := (hW (d - j)).1
+    rwa [show d - (d - j) = j by omega] at h
+  have wtq : ∀ j ≤ d, Wgt j (gq (d - j)) := fun j hj => by
+    have h := (hW (d - j)).2.1
+    rwa [show d - (d - j) = j by omega] at h
+  have wtr : ∀ j ≤ d, Wgt j (gr (d - j)) := fun j hj => by
+    have h := (hW (d - j)).2.2
+    rwa [show d - (d - j) = j by omega] at h
+  have wp0 : Wgt d (gp 0) := by
+    have h := (hW 0).1
+    rwa [Nat.sub_zero] at h
+  have wq0 : Wgt d (gq 0) := by
+    have h := (hW 0).2.1
+    rwa [Nat.sub_zero] at h
+  refine seq_resonance β m lam d hβ hlam hm (fun j => topc β j (gp (d - j)))
+    (fun j => topc β j (gq (d - j))) (fun j => topc β j (gr (d - j))) ?_ ?_ ?_ ?_ ?_ ?_ ?_
+  · show topc β 0 (gp (d - 0)) = 0
+    rw [Nat.sub_zero, hpd, topc_zero]
+  · show topc β 0 (gr (d - 0)) = 1
+    rw [Nat.sub_zero, hrd]
+    simp [topc]
+  · intro j hj
+    show -β * j * topc β j (gp (d - j)) = -2 * topc β (j + 1) (gq (d - (j + 1)))
+    have h := congrArg (topc β (j + 1)) (i1 (d - (j + 1)))
+    rw [show d - (j + 1) + 1 = d - j by omega, topc_D c0 K lam β hβ (wtp j hj.le),
+      topc_sc] at h
+    push_cast at h
+    linear_combination h
+  · intro j hj
+    show -β * j * topc β j (gq (d - j)) =
+      2 * topc β (j + 1) (gp (d - (j + 1))) - 2 * ((m : ℂ) * topc β j (gr (d - j)))
+    have h := congrArg (topc β (j + 1)) (i2 (d - (j + 1)))
+    rw [show d - (j + 1) + 1 = d - j by omega, topc_D c0 K lam β hβ (wtq j hj.le),
+      topc_sub, topc_sc, topc_sc, topc_mass] at h
+    push_cast at h
+    linear_combination h
+  · intro j hj
+    show -β * j * topc β j (gr (d - j)) = 2 * ((m : ℂ) * topc β j (gq (d - j)))
+    have h := congrArg (topc β (j + 1)) (i3 (d - j))
+    rw [topc_D c0 K lam β hβ (wtr j hj), topc_sc, topc_mass] at h
+    push_cast at h
+    linear_combination h
+  · show -β * d * topc β d (gp (d - d)) = 0
+    rw [Nat.sub_self]
+    have h := congrArg (topc β (d + 1)) b1
+    rw [topc_D c0 K lam β hβ wp0, topc_zero] at h
+    exact h
+  · show -β * d * topc β d (gq (d - d)) = -2 * ((m : ℂ) * topc β d (gr (d - d)))
+    rw [Nat.sub_self]
+    have h := congrArg (topc β (d + 1)) b2
+    rw [topc_D c0 K lam β hβ wq0, topc_sc, topc_mass] at h
+    push_cast at h
+    linear_combination h
+
+end Recursion
+
+section Bridge
+
+/-- The coefficients of a normalized invariant for M = m·a form a coefficient system. -/
+theorem csys_of_normalized {M : ℝ → ℝ} {T : ℝ} {a : ℝ → ℝ} {m : ℝ} (hMa : ∀ t, M t = m * a t)
+    (I : FHTN66PolynomialDecay.NormalizedInvariant M T) :
+    CSys a m I.d (fun i t => (I.inv.P t).coeff i) (fun i t => (I.inv.Q t).coeff i)
+      (fun i t => (I.inv.R t).coeff i) := by
+  have hdiff : ∀ i, Differentiable ℝ (fun t => (I.inv.P t).coeff i) ∧
+      Differentiable ℝ (fun t => (I.inv.Q t).coeff i) ∧
+      Differentiable ℝ (fun t => (I.inv.R t).coeff i) :=
+    fun i => ⟨(I.coeff_smooth i).1.differentiable (by simp),
+      (I.coeff_smooth i).2.1.differentiable (by simp),
+      (I.coeff_smooth i).2.2.differentiable (by simp)⟩
+  have hdP : ∀ t, (I.inv.P t).natDegree ≤ I.d := fun t => (I.degree_le t).1
+  have hdQ : ∀ t, (I.inv.Q t).natDegree ≤ I.d := fun t => (I.degree_le t).2.1
+  have hdR : ∀ t, (I.inv.R t).natDegree ≤ I.d := fun t => (I.degree_le t).2.2
+  have hPeq : ∀ t, dPoly I.inv.P I.d t = C (-2) * X * I.inv.Q t := fun t =>
+    dPoly_eq hdP (fun i => (hdiff i).1) _ t fun k => by
+      rw [bl_evalP]
+      exact (I.inv.exact_bloch k t).1
+  have hQeq : ∀ t, dPoly I.inv.Q I.d t = C 2 * X * I.inv.P t - C (2 * M t) * I.inv.R t :=
+    fun t => dPoly_eq hdQ (fun i => (hdiff i).2.1) _ t fun k => by
+      rw [bl_evalQ]
+      exact (I.inv.exact_bloch k t).2.1
+  have hReq : ∀ t, dPoly I.inv.R I.d t = C (2 * M t) * I.inv.Q t := fun t =>
+    dPoly_eq hdR (fun i => (hdiff i).2.2) _ t fun k => by
+      rw [bl_evalR]
+      exact (I.inv.exact_bloch k t).2.2
+  refine ⟨fun t => ?_, fun i t => ?_, fun t => ?_, fun i t => ?_, fun i t => ?_,
+    fun i t hi => ?_, fun t => I.leading t, fun n => ?_⟩
+  · have h := ((hdiff 0).1 t).hasDerivAt
+    rw [← dPoly_coeff hdP t 0, hPeq t] at h
+    simp only [mul_assoc, Polynomial.coeff_C_mul, Polynomial.coeff_X_mul_zero, mul_zero] at h
+    exact h
+  · have h := ((hdiff (i + 1)).1 t).hasDerivAt
+    rw [← dPoly_coeff hdP t (i + 1), hPeq t, coeff_CXmul] at h
+    exact h
+  · have h := ((hdiff 0).2.1 t).hasDerivAt
+    rw [← dPoly_coeff hdQ t 0, hQeq t] at h
+    simp only [Polynomial.coeff_sub, mul_assoc, Polynomial.coeff_C_mul,
+      Polynomial.coeff_X_mul_zero, mul_zero, zero_sub, hMa] at h
+    exact h.congr_deriv (by ring)
+  · have h := ((hdiff (i + 1)).2.1 t).hasDerivAt
+    rw [← dPoly_coeff hdQ t (i + 1), hQeq t, Polynomial.coeff_sub, coeff_CXmul,
+      Polynomial.coeff_C_mul, hMa] at h
+    exact h
+  · have h := ((hdiff i).2.2 t).hasDerivAt
+    rw [← dPoly_coeff hdR t i, hReq t, Polynomial.coeff_C_mul, hMa] at h
+    exact h
+  · exact ⟨Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt (hdP t) hi),
+      Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt (hdQ t) hi),
+      Polynomial.coeff_eq_zero_of_natDegree_lt (lt_of_le_of_lt (hdR t) hi)⟩
+  · refine ⟨(I.inv.P 0 * I.inv.P 0 + I.inv.Q 0 * I.inv.Q 0 + I.inv.R 0 * I.inv.R 0).coeff n,
+      fun t => ?_⟩
+    have hN : I.inv.P t * I.inv.P t + I.inv.Q t * I.inv.Q t + I.inv.R t * I.inv.R t =
+        I.inv.P 0 * I.inv.P 0 + I.inv.Q 0 * I.inv.Q 0 + I.inv.R 0 * I.inv.R 0 := by
+      apply poly_eq_of_infinite
+      refine Set.Infinite.mono (fun k _ => ?_) Set.infinite_univ
+      have h := nrm_const I.inv.exact_bloch k t
+      simp only [nrm] at h
+      show (I.inv.P t * I.inv.P t + I.inv.Q t * I.inv.Q t + I.inv.R t * I.inv.R t).eval k =
+        (I.inv.P 0 * I.inv.P 0 + I.inv.Q 0 * I.inv.Q 0 + I.inv.R 0 * I.inv.R 0).eval k
+      simp only [Polynomial.eval_add, Polynomial.eval_mul]
+      linear_combination h
+    rw [← hN]
+    simp only [nterm, Polynomial.coeff_add, Polynomial.coeff_mul, Finset.sum_add_distrib]
+
+/-- A normalized invariant for the lemniscatic mass forces the Picard condition m = n √λ. -/
+theorem picard_of_normalized {c0 K lam : ℝ} (b : LemScalar.RadiationCycle c0 K lam) (m : ℝ)
+    (hm : 0 < m)
+    (I : FHTN66PolynomialDecay.NormalizedInvariant (fun t => m * b.a t) (2 * b.L)) :
+    FHTN68LemniscatePicard.PicardIndicial m lam := by
+  have S := csys_of_normalized (a := b.a) (m := m) (fun _ => rfl) I
+  have dv : ∀ t, HasDerivAt b.v ((W1q K lam).eval (b.a t)) t := fun t => by
+    rw [W1q_eval]
+    exact (b.dv t).congr_deriv (by ring)
+  have fr : ∀ t, b.v t ^ 2 = (Wq c0 K lam).eval (b.a t) := fun t => by
+    rw [Wq_eval]
+    exact b.friedmann t
+  obtain ⟨j, _, _, hev, hj⟩ :=
+    lemniscate_resonance b.da dv fr (range_infinite b) b.lam_pos hm.ne' S
+  obtain ⟨n, rfl⟩ := hev
+  have hsq : m ^ 2 = ((n : ℝ) * Real.sqrt lam) ^ 2 := by
+    rw [mul_pow, Real.sq_sqrt b.lam_pos.le]
+    push_cast at hj
+    linear_combination (-1 / 4 : ℝ) * hj
+  have hmn : m = (n : ℝ) * Real.sqrt lam := (sq_eq_sq₀ hm.le (by positivity)).1 hsq
+  exact (FHTN68LemniscatePicard.picard_iff lam m b.lam_pos hm.le).2 ⟨n, hmn⟩
+
+/-- The literature hypothesis hbridge of N68, now proved: all torus lengths admissible ⇒
+    Picard condition at the pole. -/
+theorem lemniscate_bridge {c0 K lam : ℝ} (b : LemScalar.RadiationCycle c0 K lam) (m τ : ℝ)
+    (hm : 0 < m) (hτ : 0 < τ) :
+    FHTN68LemniscatePicard.AllLengths (fun t => m * b.a t) (2 * b.L) τ →
+      FHTN68LemniscatePicard.PicardIndicial m lam := by
+  rintro ⟨G, F, hG⟩
+  obtain ⟨I⟩ := admissible_integrable (FHTN39Bridge.mass_smooth b m) (by linarith [b.L_pos])
+    (FHTN39Bridge.mass_periodic b m) G τ hτ F (fun _ => 0) (fun l _ => hG (fun _ => 0) l)
+  exact picard_of_normalized b m hm I
+
+/-- Classification of the lemniscatic universe, without literature: all torus side lengths
+    are admissible exactly when m = n √λ with n ≥ 1. -/
+theorem lemniscate_classification_closed {c0 K lam : ℝ} (b : LemScalar.RadiationCycle c0 K lam)
+    (m τ : ℝ) (hm : 0 < m) (hτ : 0 < τ) :
+    FHTN68LemniscatePicard.AllLengths (fun t => m * b.a t) (2 * b.L) τ ↔
+      ∃ n : ℕ, 0 < n ∧ m = n * Real.sqrt lam :=
+  FHTN68LemniscatePicard.lemniscate_classification b m τ hm hτ (lemniscate_bridge b m τ hm hτ)
+
+end Bridge
+
+end FHTN109LemniscateBridge
+
+#print axioms FHTN109LemniscateBridge.orbEv_add
+#print axioms FHTN109LemniscateBridge.orbEv_sub
+#print axioms FHTN109LemniscateBridge.orbEv_sc
+#print axioms FHTN109LemniscateBridge.orbEv_zero
+#print axioms FHTN109LemniscateBridge.orbEv_const
+#print axioms FHTN109LemniscateBridge.orbEv_mass
+#print axioms FHTN109LemniscateBridge.orbEv_mul
+#print axioms FHTN109LemniscateBridge.orbEv_deriv
+#print axioms FHTN109LemniscateBridge.orbEv_inj
+#print axioms FHTN109LemniscateBridge.orbEv_eq
+#print axioms FHTN109LemniscateBridge.deriv_pair
+#print axioms FHTN109LemniscateBridge.Wq_eval
+#print axioms FHTN109LemniscateBridge.W1q_eval
+#print axioms FHTN109LemniscateBridge.Wq_neg
+#print axioms FHTN109LemniscateBridge.range_infinite
+#print axioms FHTN109LemniscateBridge.nd_X
+#print axioms FHTN109LemniscateBridge.Wgt_mono
+#print axioms FHTN109LemniscateBridge.Wgt_const
+#print axioms FHTN109LemniscateBridge.Wgt_mass
+#print axioms FHTN109LemniscateBridge.Wgt_add
+#print axioms FHTN109LemniscateBridge.Wgt_sc
+#print axioms FHTN109LemniscateBridge.Wgt_mul
+#print axioms FHTN109LemniscateBridge.coeff_X_deriv
+#print axioms FHTN109LemniscateBridge.orbD1_coeff
+#print axioms FHTN109LemniscateBridge.orbD2_coeff
+#print axioms FHTN109LemniscateBridge.Wgt_D
+#print axioms FHTN109LemniscateBridge.topc_sub
+#print axioms FHTN109LemniscateBridge.topc_sc
+#print axioms FHTN109LemniscateBridge.topc_zero
+#print axioms FHTN109LemniscateBridge.topc_mass
+#print axioms FHTN109LemniscateBridge.topc_D
+#print axioms FHTN109LemniscateBridge.orep_congr
+#print axioms FHTN109LemniscateBridge.orep_mono
+#print axioms FHTN109LemniscateBridge.orep_const
+#print axioms FHTN109LemniscateBridge.orep_add
+#print axioms FHTN109LemniscateBridge.orep_sc
+#print axioms FHTN109LemniscateBridge.orep_mul
+#print axioms FHTN109LemniscateBridge.orep_deriv
+#print axioms FHTN109LemniscateBridge.orep_sum
+#print axioms FHTN109LemniscateBridge.csys_top
+#print axioms FHTN109LemniscateBridge.csys_rep
+#print axioms FHTN109LemniscateBridge.csys_pairs
+#print axioms FHTN109LemniscateBridge.seq_resonance
+#print axioms FHTN109LemniscateBridge.lemniscate_resonance
+#print axioms FHTN109LemniscateBridge.csys_of_normalized
+#print axioms FHTN109LemniscateBridge.picard_of_normalized
+#print axioms FHTN109LemniscateBridge.lemniscate_bridge
+#print axioms FHTN109LemniscateBridge.lemniscate_classification_closed
+
 end
 
 end
