@@ -88298,6 +88298,2895 @@ end FHTN102ExceptionalFive
 #print axioms FHTN102ExceptionalFive.lambda_ten_pi_exceptional
 #print axioms FHTN102ExceptionalFive.lambda_ten_pi_suppressed
 
+
+/- N103. Analytic Hochstadt step, part 5: lower bound for 1 - Δ² away from the resonances.
+   (1) Exact identity |sin(x + iy)|² = sin² x + sinh² y and the lower bound
+   |sin w| ≥ e^{|Im w|}/4 in the region |Im w| ≥ 1 or cos²(Re w) ≤ 1/4. This region is exactly
+   the complement of the open resonance rectangles |Re w - jπ| < π/2, |Im w| < 1, and it
+   contains the boundary of every square |Re w|, |Im w| ≤ (N + 1/2)π.
+   (2) With the sharp bound of N99, F(k) = 1 - Δ(k)² differs from sin²(kT) by at most
+   e^{2|Im k|T}/32 for large |k|; hence |F(k)| ≥ e^{2|Im k| T}/32 in that region,
+   every large zero of F lies in a resonance rectangle, and F is not identically zero. -/
+namespace FHTN103SineLowerBound
+open Set Filter FHTN95EntireMonodromy FHTN96FreeComparison FHTN99SharpComparison
+open scoped Matrix.Norms.L2Operator Topology
+
+section Sine
+
+theorem normSq_sin (w : ℂ) :
+    Complex.normSq (Complex.sin w) = Real.sin w.re ^ 2 + Real.sinh w.im ^ 2 := by
+  rw [Complex.sin_eq, ← Complex.ofReal_sin, ← Complex.ofReal_cosh, ← Complex.ofReal_cos,
+    ← Complex.ofReal_sinh, ← Complex.ofReal_mul, ← Complex.ofReal_mul,
+    Complex.normSq_add_mul_I]
+  linear_combination Real.sin w.re ^ 2 * Real.cosh_sq w.im +
+    Real.sinh w.im ^ 2 * Real.sin_sq_add_cos_sq w.re
+
+theorem norm_sin_sq (w : ℂ) :
+    ‖Complex.sin w‖ ^ 2 = Real.sin w.re ^ 2 + Real.sinh w.im ^ 2 := by
+  rw [Complex.sq_norm, normSq_sin]
+
+theorem cosh_abs_sq (y : ℝ) :
+    ((Real.exp |y| + Real.exp (-|y|)) / 2) ^ 2 = Real.sinh y ^ 2 + 1 := by
+  rw [← Real.cosh_eq, Real.cosh_abs]
+  exact Real.cosh_sq y
+
+theorem exp_abs_mul (y : ℝ) : Real.exp |y| * Real.exp (-|y|) = 1 := by
+  rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
+
+/-- Far from the real axis: |sin w| ≥ e^{|Im w|}/4. -/
+theorem sin_lower_im {w : ℂ} (hw : 1 ≤ |w.im|) : Real.exp |w.im| / 4 ≤ ‖Complex.sin w‖ := by
+  have hc := cosh_abs_sq w.im
+  have hab := exp_abs_mul w.im
+  have ha : 2 ≤ Real.exp |w.im| := by linarith [Real.add_one_le_exp |w.im|]
+  have h4 : 2 * 2 ≤ Real.exp |w.im| * Real.exp |w.im| :=
+    mul_le_mul ha ha (by norm_num) (by linarith)
+  have h1 : (Real.exp |w.im| / 4) ^ 2 ≤ ‖Complex.sin w‖ ^ 2 := by
+    rw [norm_sin_sq]
+    nlinarith [sq_nonneg (Real.sin w.re), sq_nonneg (Real.exp (-|w.im|))]
+  exact le_of_pow_le_pow_left₀ two_ne_zero (norm_nonneg _) h1
+
+/-- Where cos²(Re w) ≤ 1/4 (in particular on the lines cos(Re w) = 0):
+    |sin w| ≥ e^{|Im w|}/4. -/
+theorem sin_lower_cos {w : ℂ} (hw : Real.cos w.re ^ 2 ≤ 1 / 4) :
+    Real.exp |w.im| / 4 ≤ ‖Complex.sin w‖ := by
+  have hs : 3 / 4 ≤ Real.sin w.re ^ 2 := by linarith [Real.sin_sq_add_cos_sq w.re]
+  have hc := cosh_abs_sq w.im
+  have hab := exp_abs_mul w.im
+  have h1 : (Real.exp |w.im| / 4) ^ 2 ≤ ‖Complex.sin w‖ ^ 2 := by
+    rw [norm_sin_sq]
+    nlinarith [sq_nonneg (Real.exp (-|w.im|)), sq_nonneg (Real.exp |w.im|)]
+  exact le_of_pow_le_pow_left₀ two_ne_zero (norm_nonneg _) h1
+
+theorem sin_lower {w : ℂ} (hw : 1 ≤ |w.im| ∨ Real.cos w.re ^ 2 ≤ 1 / 4) :
+    Real.exp |w.im| / 4 ≤ ‖Complex.sin w‖ := by
+  rcases hw with h | h
+  · exact sin_lower_im h
+  · exact sin_lower_cos h
+
+end Sine
+
+section Lower
+
+variable {M : ℝ → ℝ}
+
+/-- The entire function F = 1 - Δ². -/
+noncomputable def Fd (M : ℝ → ℝ) (T : ℝ) (k : ℂ) : ℂ := 1 - discC M T k ^ 2
+
+theorem Fd_differentiable (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (T : ℝ) :
+    Differentiable ℂ (Fd M T) :=
+  (differentiable_const _).sub ((discC_differentiable hMc hMb T).pow 2)
+
+theorem Fd_sub_sin (M : ℝ → ℝ) (T : ℝ) (k : ℂ) :
+    Fd M T k - Complex.sin (k * T) ^ 2 = Complex.cos (k * T) ^ 2 - discC M T k ^ 2 := by
+  unfold Fd
+  linear_combination (-1 : ℂ) * Complex.sin_sq_add_cos_sq ((k : ℂ) * T)
+
+theorem kT_im (k : ℂ) (T : ℝ) : (k * T).im = k.im * T := Complex.im_mul_ofReal k T
+
+theorem kT_re (k : ℂ) (T : ℝ) : (k * T).re = k.re * T := Complex.re_mul_ofReal k T
+
+theorem coefU_nonneg {Mb M1 T : ℝ} (hMb : 0 ≤ Mb) (hM1 : 0 ≤ M1) (hT : 0 ≤ T) :
+    0 ≤ coefU Mb M1 T := by
+  unfold coefU
+  have h1 : 0 ≤ (2 * Mb + T * M1) / 2 :=
+    div_nonneg (add_nonneg (mul_nonneg zero_le_two hMb) (mul_nonneg hT hM1)) zero_le_two
+  exact mul_nonneg (mul_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) h1)
+    (Real.exp_pos _).le
+
+/-- Constant of the sharp discriminant bound. -/
+noncomputable def cS (Mb M1 T : ℝ) : ℝ := ((‖entryC 0 0‖ + ‖entryC 1 1‖) / 2) * coefU Mb M1 T
+
+theorem cS_nonneg {Mb M1 T : ℝ} (hMb : 0 ≤ Mb) (hM1 : 0 ≤ M1) (hT : 0 ≤ T) :
+    0 ≤ cS Mb M1 T :=
+  mul_nonneg (div_nonneg (add_nonneg (norm_nonneg _) (norm_nonneg _)) zero_le_two)
+    (coefU_nonneg hMb hM1 hT)
+
+set_option maxHeartbeats 1000000 in
+/-- Near sin²: |F(k) - sin²(kT)| ≤ |sin(kT)|²/8 outside the resonance rectangles. -/
+theorem Fd_near_sin {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 ≤ T) {k : ℂ} (hk : max 1 (384 * cS Mb M1 T) ≤ ‖k‖)
+    (hw : 1 ≤ |k.im| * T ∨ Real.cos (k.re * T) ^ 2 ≤ 1 / 4) :
+    ‖Fd M T k - Complex.sin (k * T) ^ 2‖ ≤ ‖Complex.sin (k * T) ^ 2‖ / 8 := by
+  have hk1 : 1 ≤ ‖k‖ := (le_max_left _ _).trans hk
+  have hk96 : 384 * cS Mb M1 T ≤ ‖k‖ := (le_max_right _ _).trans hk
+  have hkpos : 0 < ‖k‖ := by linarith
+  have hk0 : k ≠ 0 := norm_pos_iff.1 hkpos
+  have hE0 : 0 ≤ Real.exp (|k.im| * T) := (Real.exp_pos _).le
+  have hd := sharp_disc hMc hM hM' hMb hM1 hk0 hT
+  have hd' : ‖Complex.cos (k * T) - discC M T k‖ ≤ Real.exp (|k.im| * T) / 384 := by
+    rw [norm_sub_rev]
+    refine hd.trans ?_
+    have heq : ((‖entryC 0 0‖ + ‖entryC 1 1‖) / 2) *
+        (coefU Mb M1 T * Real.exp (|k.im| * T) / ‖k‖) =
+        cS Mb M1 T * Real.exp (|k.im| * T) / ‖k‖ := by
+      unfold cS
+      ring
+    rw [heq, div_le_iff₀ hkpos]
+    nlinarith [mul_le_mul_of_nonneg_left hk96 hE0]
+  have hD : ‖discC M T k‖ ≤ Real.exp (|k.im| * T) :=
+    FHTN98ExponentialType.discC_exp_type hMc hMb k hT
+  have hp : ‖Complex.cos (k * T) + discC M T k‖ ≤ 3 * Real.exp (|k.im| * T) := by
+    have h2 : Complex.cos (k * T) + discC M T k =
+        (Complex.cos (k * T) - discC M T k) + 2 * discC M T k := by ring
+    rw [h2]
+    calc ‖(Complex.cos (k * T) - discC M T k) + 2 * discC M T k‖
+        ≤ ‖Complex.cos (k * T) - discC M T k‖ + ‖2 * discC M T k‖ := norm_add_le _ _
+      _ = ‖Complex.cos (k * T) - discC M T k‖ + 2 * ‖discC M T k‖ := by
+          rw [norm_mul, Complex.norm_two]
+      _ ≤ 3 * Real.exp (|k.im| * T) := by linarith
+  have hprod : ‖Complex.cos (k * T) ^ 2 - discC M T k ^ 2‖ ≤
+      Real.exp (|k.im| * T) / 384 * (3 * Real.exp (|k.im| * T)) := by
+    have h3 : Complex.cos (k * T) ^ 2 - discC M T k ^ 2 =
+        (Complex.cos (k * T) - discC M T k) * (Complex.cos (k * T) + discC M T k) := by ring
+    rw [h3, norm_mul]
+    exact mul_le_mul hd' hp (norm_nonneg _) (by positivity)
+  have hs : Real.exp (|k.im| * T) / 4 ≤ ‖Complex.sin (k * T)‖ := by
+    have h := sin_lower (w := k * T)
+      (by rw [kT_im, kT_re, abs_mul, abs_of_nonneg hT]; exact hw)
+    rwa [kT_im, abs_mul, abs_of_nonneg hT] at h
+  have hs2 : (Real.exp (|k.im| * T) / 4) ^ 2 ≤ ‖Complex.sin (k * T) ^ 2‖ := by
+    rw [norm_pow]
+    exact pow_le_pow_left₀ (by positivity) hs 2
+  rw [Fd_sub_sin]
+  nlinarith [hs2, hprod]
+
+/-- Lower bound |1 - Δ(k)²| ≥ e^{2|Im k| T}/32 outside the resonance rectangles. -/
+theorem Fd_lower {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 ≤ T) {k : ℂ} (hk : max 1 (384 * cS Mb M1 T) ≤ ‖k‖)
+    (hw : 1 ≤ |k.im| * T ∨ Real.cos (k.re * T) ^ 2 ≤ 1 / 4) :
+    Real.exp (2 * (|k.im| * T)) / 32 ≤ ‖Fd M T k‖ := by
+  have hnear := Fd_near_sin hMc hM hM' hMb hM1 hT hk hw
+  have hs : Real.exp (|k.im| * T) / 4 ≤ ‖Complex.sin (k * T)‖ := by
+    have h := sin_lower (w := k * T)
+      (by rw [kT_im, kT_re, abs_mul, abs_of_nonneg hT]; exact hw)
+    rwa [kT_im, abs_mul, abs_of_nonneg hT] at h
+  have hs2 : (Real.exp (|k.im| * T) / 4) ^ 2 ≤ ‖Complex.sin (k * T) ^ 2‖ := by
+    rw [norm_pow]
+    exact pow_le_pow_left₀ (by positivity) hs 2
+  have htri : ‖Complex.sin (k * T) ^ 2‖ ≤
+      ‖Fd M T k‖ + ‖Fd M T k - Complex.sin (k * T) ^ 2‖ := by
+    have h := norm_sub_le (Fd M T k) (Fd M T k - Complex.sin (k * T) ^ 2)
+    rw [sub_sub_cancel] at h
+    exact h
+  have hexp : Real.exp (2 * (|k.im| * T)) = Real.exp (|k.im| * T) ^ 2 := by
+    rw [sq, ← Real.exp_add]
+    congr 1
+    ring
+  rw [hexp]
+  nlinarith [hs2, htri, hnear]
+
+/-- Every large zero of F lies in a resonance rectangle. -/
+theorem Fd_zero_loc {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 ≤ T) {k : ℂ} (hk : max 1 (384 * cS Mb M1 T) ≤ ‖k‖)
+    (h0 : Fd M T k = 0) : |k.im| * T < 1 ∧ 1 / 4 < Real.cos (k.re * T) ^ 2 := by
+  have key : ¬ (1 ≤ |k.im| * T ∨ Real.cos (k.re * T) ^ 2 ≤ 1 / 4) := by
+    intro hw
+    have hF := Fd_lower hMc hM hM' hMb hM1 hT hk hw
+    rw [h0, norm_zero] at hF
+    have hpos : 0 < Real.exp (2 * (|k.im| * T)) / 32 := by positivity
+    linarith
+  exact ⟨not_le.1 fun h => key (Or.inl h), not_le.1 fun h => key (Or.inr h)⟩
+
+/-- F is not identically zero. -/
+theorem Fd_exists_ne {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) : ∃ k, Fd M T k ≠ 0 := by
+  obtain ⟨y, hy⟩ : ∃ y : ℝ, y = max 1 (384 * cS Mb M1 T) + 1 / T := ⟨_, rfl⟩
+  have hT1 : 0 < 1 / T := by positivity
+  have hm : 1 ≤ max 1 (384 * cS Mb M1 T) := le_max_left _ _
+  have hypos : 0 < y := by linarith
+  have him : (Complex.I * (y : ℂ)).im = y := by simp
+  have hnorm : ‖Complex.I * (y : ℂ)‖ = y := by
+    rw [norm_mul, Complex.norm_I, one_mul, Complex.norm_real, Real.norm_eq_abs,
+      abs_of_pos hypos]
+  have hk : max 1 (384 * cS Mb M1 T) ≤ ‖Complex.I * (y : ℂ)‖ := by
+    rw [hnorm]
+    linarith
+  have hyT : y * T = max 1 (384 * cS Mb M1 T) * T + 1 := by
+    rw [hy, add_mul, one_div, inv_mul_cancel₀ hT.ne']
+  have hw : 1 ≤ |(Complex.I * (y : ℂ)).im| * T ∨
+      Real.cos ((Complex.I * (y : ℂ)).re * T) ^ 2 ≤ 1 / 4 := by
+    left
+    rw [him, abs_of_pos hypos, hyT]
+    nlinarith [mul_pos (by linarith : (0 : ℝ) < max 1 (384 * cS Mb M1 T)) hT]
+  refine ⟨Complex.I * (y : ℂ), fun h0 => ?_⟩
+  have hF := Fd_lower hMc hM hM' hMb hM1 hT.le hk hw
+  rw [h0, norm_zero] at hF
+  have hpos : 0 < Real.exp (2 * (|(Complex.I * (y : ℂ)).im| * T)) / 32 := by positivity
+  linarith
+
+end Lower
+
+end FHTN103SineLowerBound
+
+#print axioms FHTN103SineLowerBound.normSq_sin
+#print axioms FHTN103SineLowerBound.norm_sin_sq
+#print axioms FHTN103SineLowerBound.cosh_abs_sq
+#print axioms FHTN103SineLowerBound.exp_abs_mul
+#print axioms FHTN103SineLowerBound.sin_lower_im
+#print axioms FHTN103SineLowerBound.sin_lower_cos
+#print axioms FHTN103SineLowerBound.sin_lower
+#print axioms FHTN103SineLowerBound.Fd_differentiable
+#print axioms FHTN103SineLowerBound.Fd_sub_sin
+#print axioms FHTN103SineLowerBound.kT_im
+#print axioms FHTN103SineLowerBound.kT_re
+#print axioms FHTN103SineLowerBound.coefU_nonneg
+#print axioms FHTN103SineLowerBound.cS_nonneg
+#print axioms FHTN103SineLowerBound.Fd_near_sin
+#print axioms FHTN103SineLowerBound.Fd_lower
+#print axioms FHTN103SineLowerBound.Fd_zero_loc
+#print axioms FHTN103SineLowerBound.Fd_exists_ne
+
+/- N104. Analytic Hochstadt step, part 6: counting the zeros of 1 - Δ² near a resonance,
+   without Rouché and without the argument principle (neither is in Mathlib).
+   (1) Abstract maximum-principle replacement for Rouché: if g, h are entire, h ≠ 0 on the
+   closure of a bounded open set U and |g - h| ≤ |h|/2 on its frontier, then g ≠ 0 on the
+   closure of U (apply the maximum principle to g/h - 1).
+   (2) Double zeros: if f(a) = f'(a) = 0 then f(z) = (z - a)² · dslope (dslope f a) a z.
+   Comparing f/(z - a)² with (sin(zT)/(z - c))² on the frontier of the resonance rectangle
+   around c = jπ/T shows: in that rectangle the only zero of F = 1 - Δ² is a, and it has
+   order exactly two.
+   (3) A real zero of a function that is real and nonnegative on the real line has
+   vanishing complex derivative.
+   (4) Every large real zero of F lies within 1/(32T) of a resonance point jπ/T. -/
+namespace FHTN104DoubleZeroCount
+open Set Filter FHTN95EntireMonodromy FHTN96FreeComparison FHTN99SharpComparison
+  FHTN103SineLowerBound
+open scoped Matrix.Norms.L2Operator Topology
+
+section Abstract
+
+theorem re_negI_mul (w : ℂ) : (-Complex.I * w).re = w.im := by simp
+
+theorem dslope_entire {f : ℂ → ℂ} (hf : Differentiable ℂ f) (a : ℂ) :
+    Differentiable ℂ (dslope f a) := by
+  rw [← differentiableOn_univ] at hf ⊢
+  exact (Complex.differentiableOn_dslope Filter.univ_mem).2 hf
+
+/-- A double zero splits off a square factor. -/
+theorem double_factor {f : ℂ → ℂ} {a : ℂ} (h0 : f a = 0) (h1 : deriv f a = 0) (z : ℂ) :
+    f z = (z - a) ^ 2 * dslope (dslope f a) a z := by
+  have e1 := sub_smul_dslope f a z
+  have e2 := sub_smul_dslope (dslope f a) a z
+  rw [h0, sub_zero, smul_eq_mul] at e1
+  rw [dslope_same, h1, sub_zero, smul_eq_mul] at e2
+  linear_combination (-1 : ℂ) * e1 - (z - a) * e2
+
+/-- Maximum-principle replacement for Rouché's theorem. -/
+theorem ne_zero_of_frontier {U : Set ℂ} (hU : Bornology.IsBounded U) {g h : ℂ → ℂ}
+    (hg : Differentiable ℂ g) (hh : Differentiable ℂ h) (hh0 : ∀ z ∈ closure U, h z ≠ 0)
+    (hb : ∀ z ∈ frontier U, ‖g z - h z‖ ≤ ‖h z‖ / 2) : ∀ z ∈ closure U, g z ≠ 0 := by
+  intro z hz hgz
+  have hd : DiffContOnCl ℂ (fun w => g w / h w - 1) U := by
+    apply DifferentiableOn.diffContOnCl
+    intro w hw
+    exact (((hg w).div (hh w) (hh0 w hw)).sub_const 1).differentiableWithinAt
+  have hC : ∀ w ∈ frontier U, ‖g w / h w - 1‖ ≤ 1 / 2 := by
+    intro w hw
+    have hne := hh0 w (frontier_subset_closure hw)
+    have hpos : 0 < ‖h w‖ := norm_pos_iff.2 hne
+    have e : g w / h w - 1 = (g w - h w) / h w := by rw [sub_div, div_self hne]
+    rw [e, norm_div, div_le_iff₀ hpos]
+    linarith [hb w hw]
+  have hz' : ‖g z / h z - 1‖ ≤ 1 / 2 :=
+    Complex.norm_le_of_forall_mem_frontier_norm_le hU hd hC hz
+  rw [hgz, zero_div, zero_sub, norm_neg, norm_one] at hz'
+  norm_num at hz'
+
+/-- Uniqueness and exact order of a double zero inside a domain. -/
+theorem double_zero_unique {U : Set ℂ} (hU : Bornology.IsBounded U) {f q : ℂ → ℂ} {a : ℂ}
+    (hf : Differentiable ℂ f) (hq : Differentiable ℂ q) (h0 : f a = 0) (h1 : deriv f a = 0)
+    (hq0 : ∀ z ∈ closure U, q z ≠ 0)
+    (hb : ∀ z ∈ frontier U, ‖dslope (dslope f a) a z - q z ^ 2‖ ≤ ‖q z ^ 2‖ / 2) :
+    (∀ z ∈ closure U, f z = 0 → z = a) ∧ (a ∈ closure U → dslope (dslope f a) a a ≠ 0) := by
+  have hg : Differentiable ℂ (dslope (dslope f a) a) := dslope_entire (dslope_entire hf a) a
+  have hne := ne_zero_of_frontier hU hg (hq.pow 2) (fun z hz => pow_ne_zero 2 (hq0 z hz)) hb
+  refine ⟨fun z hz hfz => ?_, fun ha => hne a ha⟩
+  have h := double_factor h0 h1 z
+  rw [hfz] at h
+  rcases mul_eq_zero.1 h.symm with h2 | h2
+  · exact sub_eq_zero.1 ((pow_eq_zero_iff two_ne_zero).1 h2)
+  · exact absurd h2 (hne z hz)
+
+/-- Pointwise comparison: closeness of F to s² transfers to the reduced quotients. -/
+theorem ratio_bound {z a c F s g q : ℂ} (hF : F = (z - a) ^ 2 * g) (hs : s = (z - c) * q)
+    (hnear : ‖F - s ^ 2‖ ≤ ‖s ^ 2‖ / 8) (hδ : 32 * ‖a - c‖ ≤ ‖z - c‖) (hpos : 0 < ‖z - c‖) :
+    ‖g - q ^ 2‖ ≤ ‖q ^ 2‖ / 2 := by
+  have hδ0 : 0 ≤ ‖a - c‖ := norm_nonneg _
+  have hq0 : 0 ≤ ‖q ^ 2‖ := norm_nonneg _
+  have hB : ‖z - c‖ - ‖a - c‖ ≤ ‖z - a‖ := by
+    have h := norm_sub_norm_le (z - c) (a - c)
+    have e : (z - c) - (a - c) = z - a := by ring
+    rwa [e] at h
+  have hid : (z - a) ^ 2 * (g - q ^ 2) =
+      (F - s ^ 2) + ((a - c) * (2 * (z - c) - (a - c))) * q ^ 2 := by
+    rw [hF, hs]
+    ring
+  have hn1 : ‖(a - c) * (2 * (z - c) - (a - c))‖ ≤ ‖a - c‖ * (2 * ‖z - c‖ + ‖a - c‖) := by
+    rw [norm_mul]
+    apply mul_le_mul_of_nonneg_left _ hδ0
+    calc ‖2 * (z - c) - (a - c)‖ ≤ ‖2 * (z - c)‖ + ‖a - c‖ := norm_sub_le _ _
+      _ = 2 * ‖z - c‖ + ‖a - c‖ := by rw [norm_mul, Complex.norm_two]
+  have hs2 : ‖s ^ 2‖ = ‖z - c‖ ^ 2 * ‖q ^ 2‖ := by rw [hs, mul_pow, norm_mul, norm_pow]
+  have e1 : ‖(z - a) ^ 2 * (g - q ^ 2)‖ = ‖z - a‖ ^ 2 * ‖g - q ^ 2‖ := by
+    rw [norm_mul, norm_pow]
+  have e2 : ‖((a - c) * (2 * (z - c) - (a - c))) * q ^ 2‖ =
+      ‖(a - c) * (2 * (z - c) - (a - c))‖ * ‖q ^ 2‖ := norm_mul _ _
+  have hm := mul_le_mul_of_nonneg_right hn1 hq0
+  have hmain : ‖z - a‖ ^ 2 * ‖g - q ^ 2‖ ≤
+      ‖z - c‖ ^ 2 * ‖q ^ 2‖ / 8 + ‖a - c‖ * (2 * ‖z - c‖ + ‖a - c‖) * ‖q ^ 2‖ := by
+    calc ‖z - a‖ ^ 2 * ‖g - q ^ 2‖ = ‖(z - a) ^ 2 * (g - q ^ 2)‖ := e1.symm
+      _ = ‖(F - s ^ 2) + ((a - c) * (2 * (z - c) - (a - c))) * q ^ 2‖ := by rw [hid]
+      _ ≤ ‖F - s ^ 2‖ + ‖((a - c) * (2 * (z - c) - (a - c))) * q ^ 2‖ := norm_add_le _ _
+      _ ≤ ‖z - c‖ ^ 2 * ‖q ^ 2‖ / 8 + ‖a - c‖ * (2 * ‖z - c‖ + ‖a - c‖) * ‖q ^ 2‖ := by
+          rw [e2]
+          linarith
+  have hB' : 0 ≤ ‖z - c‖ - ‖a - c‖ := by linarith
+  have hBsq : (‖z - c‖ - ‖a - c‖) ^ 2 ≤ ‖z - a‖ ^ 2 := pow_le_pow_left₀ hB' hB 2
+  have hpoly : ‖z - c‖ ^ 2 / 8 + ‖a - c‖ * (2 * ‖z - c‖ + ‖a - c‖) ≤
+      (‖z - c‖ - ‖a - c‖) ^ 2 / 2 := by
+    nlinarith [mul_nonneg hpos.le (sub_nonneg.2 hδ), mul_nonneg hδ0 (sub_nonneg.2 hδ)]
+  have key : ‖z - c‖ ^ 2 * ‖q ^ 2‖ / 8 + ‖a - c‖ * (2 * ‖z - c‖ + ‖a - c‖) * ‖q ^ 2‖ ≤
+      ‖z - a‖ ^ 2 * (‖q ^ 2‖ / 2) := by
+    calc ‖z - c‖ ^ 2 * ‖q ^ 2‖ / 8 + ‖a - c‖ * (2 * ‖z - c‖ + ‖a - c‖) * ‖q ^ 2‖ =
+          (‖z - c‖ ^ 2 / 8 + ‖a - c‖ * (2 * ‖z - c‖ + ‖a - c‖)) * ‖q ^ 2‖ := by ring
+      _ ≤ ((‖z - c‖ - ‖a - c‖) ^ 2 / 2) * ‖q ^ 2‖ := mul_le_mul_of_nonneg_right hpoly hq0
+      _ ≤ (‖z - a‖ ^ 2 / 2) * ‖q ^ 2‖ := mul_le_mul_of_nonneg_right (by linarith) hq0
+      _ = ‖z - a‖ ^ 2 * (‖q ^ 2‖ / 2) := by ring
+  have hza : 0 < ‖z - a‖ := by linarith
+  have hBpos : 0 < ‖z - a‖ ^ 2 := pow_pos hza 2
+  exact le_of_mul_le_mul_left (hmain.trans key) hBpos
+
+/-- A function that is real and nonnegative on the real line has vanishing complex
+    derivative at each real zero. -/
+theorem deriv_zero_of_real_min {f : ℂ → ℂ} (hf : Differentiable ℂ f)
+    (hreal : ∀ x : ℝ, (f x).im = 0 ∧ 0 ≤ (f x).re) {x0 : ℝ} (h0 : f x0 = 0) :
+    deriv f x0 = 0 := by
+  have hd : HasDerivAt f (deriv f x0) (x0 : ℂ) := (hf (x0 : ℂ)).hasDerivAt
+  have hre : HasDerivAt (fun x : ℝ => (f x).re) (deriv f x0).re x0 := hd.real_of_complex
+  have hmin : IsLocalMin (fun x : ℝ => (f x).re) x0 :=
+    Filter.Eventually.of_forall (fun y => by
+      simp only [h0, Complex.zero_re]
+      exact (hreal y).2)
+  have hre0 := hmin.hasDerivAt_eq_zero hre
+  have him : HasDerivAt (fun x : ℝ => (-Complex.I * f x).re)
+      (-Complex.I * deriv f x0).re x0 := (hd.const_mul (-Complex.I)).real_of_complex
+  have hfun : (fun x : ℝ => (-Complex.I * f x).re) = fun _ => (0 : ℝ) := by
+    funext x
+    rw [re_negI_mul]
+    exact (hreal x).1
+  rw [hfun, re_negI_mul] at him
+  have him0 := him.unique (hasDerivAt_const (x0 : ℝ) (0 : ℝ))
+  apply Complex.ext
+  · rw [hre0, Complex.zero_re]
+  · rw [him0, Complex.zero_im]
+
+end Abstract
+
+section Rect
+
+/-- Resonance point jπ/T. -/
+noncomputable def cR (T : ℝ) (j : ℤ) : ℝ := j * Real.pi / T
+
+/-- Open resonance rectangle around c: |Re z - c| < π/(2T), |Im z| < 1/T. -/
+def Rect (T c : ℝ) : Set ℂ := {z : ℂ | |z.re - c| < Real.pi / (2 * T) ∧ |z.im| < 1 / T}
+
+/-- Its closed version. -/
+def RectC (T c : ℝ) : Set ℂ := {z : ℂ | |z.re - c| ≤ Real.pi / (2 * T) ∧ |z.im| ≤ 1 / T}
+
+theorem cRT {T : ℝ} (hT : T ≠ 0) (j : ℤ) : cR T j * T = j * Real.pi :=
+  div_mul_cancel₀ _ hT
+
+theorem rect_open (T c : ℝ) : IsOpen (Rect T c) := by
+  have h1 : Continuous fun z : ℂ => |z.re - c| :=
+    (Complex.continuous_re.sub continuous_const).abs
+  have h2 : Continuous fun z : ℂ => |z.im| := Complex.continuous_im.abs
+  have h3 : Continuous fun _ : ℂ => Real.pi / (2 * T) := continuous_const
+  have h4 : Continuous fun _ : ℂ => 1 / T := continuous_const
+  show IsOpen ({z : ℂ | |z.re - c| < Real.pi / (2 * T)} ∩ {z : ℂ | |z.im| < 1 / T})
+  exact (isOpen_lt h1 h3).inter (isOpen_lt h2 h4)
+
+theorem rectC_closed (T c : ℝ) : IsClosed (RectC T c) := by
+  have h1 : Continuous fun z : ℂ => |z.re - c| :=
+    (Complex.continuous_re.sub continuous_const).abs
+  have h2 : Continuous fun z : ℂ => |z.im| := Complex.continuous_im.abs
+  have h3 : Continuous fun _ : ℂ => Real.pi / (2 * T) := continuous_const
+  have h4 : Continuous fun _ : ℂ => 1 / T := continuous_const
+  show IsClosed ({z : ℂ | |z.re - c| ≤ Real.pi / (2 * T)} ∩ {z : ℂ | |z.im| ≤ 1 / T})
+  exact (isClosed_le h1 h3).inter (isClosed_le h2 h4)
+
+theorem closure_rect (T c : ℝ) : closure (Rect T c) ⊆ RectC T c :=
+  closure_minimal (fun _ hz => ⟨hz.1.le, hz.2.le⟩) (rectC_closed T c)
+
+theorem rect_bounded (T c : ℝ) : Bornology.IsBounded (Rect T c) := by
+  apply (Metric.isBounded_closedBall (x := (c : ℂ)) (r := Real.pi / (2 * T) + 1 / T)).subset
+  intro z hz
+  rw [Metric.mem_closedBall, dist_eq_norm]
+  calc ‖z - c‖ ≤ |(z - c).re| + |(z - c).im| := Complex.norm_le_abs_re_add_abs_im _
+    _ = |z.re - c| + |z.im| := by
+        rw [Complex.sub_re, Complex.sub_im, Complex.ofReal_re, Complex.ofReal_im, sub_zero]
+    _ ≤ Real.pi / (2 * T) + 1 / T := add_le_add hz.1.le hz.2.le
+
+/-- Frontier points of the rectangle lie on one of its four sides. -/
+theorem frontier_rect {T c : ℝ} {z : ℂ} (hz : z ∈ frontier (Rect T c)) :
+    z ∈ RectC T c ∧ (|z.re - c| = Real.pi / (2 * T) ∨ |z.im| = 1 / T) := by
+  rw [(rect_open T c).frontier_eq] at hz
+  obtain ⟨hcl, hn⟩ := hz
+  have hC := closure_rect T c hcl
+  refine ⟨hC, ?_⟩
+  by_contra hne
+  rw [not_or] at hne
+  exact hn ⟨lt_of_le_of_ne hC.1 hne.1, lt_of_le_of_ne hC.2 hne.2⟩
+
+theorem half_pi_mul {T : ℝ} (hT : T ≠ 0) : Real.pi / (2 * T) * T = Real.pi / 2 := by
+  rw [div_mul_eq_mul_div, mul_comm 2 T, ← div_div, mul_div_cancel_right₀ _ hT]
+
+/-- The frontier of a resonance rectangle lies in the region where |sin| is large. -/
+theorem frontier_good {T : ℝ} (hT : 0 < T) (j : ℤ) {z : ℂ}
+    (hz : z ∈ frontier (Rect T (cR T j))) :
+    1 ≤ |z.im| * T ∨ Real.cos (z.re * T) = 0 := by
+  have e : z.re * T = (z.re - cR T j) * T + j * Real.pi := by
+    rw [sub_mul, cRT hT.ne']
+    ring
+  have hpi2 : 0 ≤ Real.pi / (2 * T) := div_nonneg Real.pi_pos.le (by linarith)
+  rcases (frontier_rect hz).2 with h | h
+  · right
+    rw [Real.cos_eq_zero_iff]
+    rcases (abs_eq hpi2).1 h with h' | h'
+    · refine ⟨j, ?_⟩
+      rw [e, h', half_pi_mul hT.ne']
+      ring
+    · refine ⟨j - 1, ?_⟩
+      rw [e, h', neg_mul, half_pi_mul hT.ne']
+      push_cast
+      ring
+  · left
+    have e3 : |z.im| * T = 1 := by rw [h, one_div_mul_cancel hT.ne']
+    exact e3.ge
+
+theorem frontier_far {T c : ℝ} (hT : 0 < T) {z : ℂ} (hz : z ∈ frontier (Rect T c)) :
+    1 / T ≤ ‖z - c‖ := by
+  rcases (frontier_rect hz).2 with h | h
+  · have h2T : 0 < 2 * T := by linarith
+    have hle : 1 / T ≤ Real.pi / (2 * T) := by
+      rw [div_le_div_iff₀ hT h2T]
+      nlinarith [mul_pos hT (by linarith [Real.pi_gt_three] : (0 : ℝ) < Real.pi - 2)]
+    calc 1 / T ≤ Real.pi / (2 * T) := hle
+      _ = |z.re - c| := h.symm
+      _ = |(z - c).re| := by rw [Complex.sub_re, Complex.ofReal_re]
+      _ ≤ ‖z - c‖ := Complex.abs_re_le_norm _
+  · calc 1 / T = |z.im| := h.symm
+      _ = |(z - c).im| := by rw [Complex.sub_im, Complex.ofReal_im, sub_zero]
+      _ ≤ ‖z - c‖ := Complex.abs_im_le_norm _
+
+theorem rectC_norm {T c : ℝ} {z : ℂ} (hz : z ∈ RectC T c) :
+    |c| - Real.pi / (2 * T) ≤ ‖z‖ := by
+  have h1 := hz.1
+  have h2 := abs_sub_abs_le_abs_sub c z.re
+  rw [abs_sub_comm] at h2
+  have h3 := Complex.abs_re_le_norm z
+  linarith
+
+theorem near_center_mem {T c : ℝ} (hT : 0 < T) {a : ℂ} (ha : 32 * (‖a - c‖ * T) ≤ 1) :
+    a ∈ Rect T c := by
+  have hre : |a.re - c| ≤ ‖a - c‖ := by
+    have h := Complex.abs_re_le_norm (a - c)
+    rwa [Complex.sub_re, Complex.ofReal_re] at h
+  have him : |a.im| ≤ ‖a - c‖ := by
+    have h := Complex.abs_im_le_norm (a - c)
+    rwa [Complex.sub_im, Complex.ofReal_im, sub_zero] at h
+  have h1 := mul_le_mul_of_nonneg_right hre hT.le
+  have h2 := mul_le_mul_of_nonneg_right him hT.le
+  have h2T : 0 < 2 * T := by linarith
+  have hpi := Real.pi_gt_three
+  constructor
+  · rw [lt_div_iff₀ h2T]
+    linarith
+  · rw [lt_div_iff₀ hT]
+    linarith
+
+/-- Every point with |Im z| T < 1 and cos(Re z · T) ≠ 0 lies in some resonance rectangle. -/
+theorem zero_in_rect {T : ℝ} (hT : 0 < T) {z : ℂ} (h1 : |z.im| * T < 1)
+    (h2 : Real.cos (z.re * T) ≠ 0) : ∃ j : ℤ, z ∈ Rect T (cR T j) := by
+  have hpi := Real.pi_pos
+  obtain ⟨j, hj⟩ : ∃ j : ℤ, j = round (z.re * T / Real.pi) := ⟨_, rfl⟩
+  have hx : z.re * T = z.re * T / Real.pi * Real.pi := (div_mul_cancel₀ _ hpi.ne').symm
+  have hr : |z.re * T / Real.pi - j| ≤ 1 / 2 := by
+    rw [hj]
+    exact abs_sub_round _
+  have hne : |z.re * T / Real.pi - j| ≠ 1 / 2 := by
+    intro heq
+    apply h2
+    rw [Real.cos_eq_zero_iff]
+    rcases (abs_eq (by norm_num : (0 : ℝ) ≤ 1 / 2)).1 heq with h | h
+    · exact ⟨j, by linear_combination hx + Real.pi * h⟩
+    · refine ⟨j - 1, ?_⟩
+      push_cast
+      linear_combination hx + Real.pi * h
+  have hlt : |z.re * T / Real.pi - j| < 1 / 2 := lt_of_le_of_ne hr hne
+  have hpT : 0 < Real.pi / T := div_pos hpi hT
+  refine ⟨j, ?_, ?_⟩
+  · have hTi : T * T⁻¹ = 1 := mul_inv_cancel₀ hT.ne'
+    have hpii : Real.pi * Real.pi⁻¹ = 1 := mul_inv_cancel₀ hpi.ne'
+    have e : z.re - cR T j = (z.re * T / Real.pi - j) * (Real.pi / T) := by
+      unfold cR
+      linear_combination (-z.re * (Real.pi * Real.pi⁻¹)) * hTi - z.re * hpii
+    rw [e, abs_mul, abs_of_pos hpT]
+    calc |z.re * T / Real.pi - j| * (Real.pi / T) < 1 / 2 * (Real.pi / T) :=
+          mul_lt_mul_of_pos_right hlt hpT
+      _ = Real.pi / (2 * T) := by rw [div_mul_div_comm, one_mul]
+  · rw [lt_div_iff₀ hT]
+    exact h1
+
+end Rect
+
+section Sine
+
+/-- The reduced sine factor q with sin(zT) = (z - c) q(z). -/
+noncomputable def qT (T c : ℝ) : ℂ → ℂ := dslope (fun z : ℂ => Complex.sin (z * T)) (c : ℂ)
+
+theorem center_mul {T : ℝ} (hT : T ≠ 0) (j : ℤ) :
+    ((cR T j : ℝ) : ℂ) * (T : ℂ) = (((j : ℝ) * Real.pi : ℝ) : ℂ) := by
+  rw [← Complex.ofReal_mul, cRT hT]
+
+theorem sin_center {T : ℝ} (hT : T ≠ 0) (j : ℤ) :
+    Complex.sin (((cR T j : ℝ) : ℂ) * (T : ℂ)) = 0 := by
+  rw [center_mul hT, ← Complex.ofReal_sin, Real.sin_int_mul_pi, Complex.ofReal_zero]
+
+theorem qT_factor {T : ℝ} (hT : T ≠ 0) (j : ℤ) (z : ℂ) :
+    Complex.sin (z * T) = (z - (cR T j : ℂ)) * qT T (cR T j) z := by
+  have h := sub_smul_dslope (fun w : ℂ => Complex.sin (w * T)) (cR T j : ℂ) z
+  simp only [smul_eq_mul] at h
+  rw [sin_center hT, sub_zero] at h
+  exact h.symm
+
+theorem qT_differentiable (T c : ℝ) : Differentiable ℂ (qT T c) :=
+  dslope_entire ((differentiable_id.mul_const (T : ℂ)).csin) _
+
+/-- The reduced sine factor has no zero in the closed resonance rectangle. -/
+theorem qT_ne {T : ℝ} (hT : 0 < T) (j : ℤ) : ∀ z ∈ RectC T (cR T j), qT T (cR T j) z ≠ 0 := by
+  intro z hz hq
+  by_cases hzc : z = (cR T j : ℂ)
+  · rw [hzc] at hq
+    have hd : HasDerivAt (fun w : ℂ => Complex.sin (w * T))
+        (Complex.cos ((cR T j : ℂ) * T) * T) (cR T j : ℂ) :=
+      (hasDerivAt_mul_const (T : ℂ)).csin
+    unfold qT at hq
+    rw [dslope_same, hd.deriv, center_mul hT.ne', ← Complex.ofReal_cos] at hq
+    rcases mul_eq_zero.1 hq with h | h
+    · have h' : Real.cos ((j : ℝ) * Real.pi) = 0 := by exact_mod_cast h
+      have hsc := Real.sin_sq_add_cos_sq ((j : ℝ) * Real.pi)
+      rw [Real.sin_int_mul_pi, h'] at hsc
+      norm_num at hsc
+    · exact hT.ne' (by exact_mod_cast h)
+  · have hs := qT_factor hT.ne' j z
+    rw [hq, mul_zero] at hs
+    obtain ⟨m, hm⟩ := Complex.sin_eq_zero_iff.1 hs
+    have hm' : z * (T : ℂ) = (((m : ℝ) * Real.pi : ℝ) : ℂ) := by
+      rw [hm]
+      first
+        | (push_cast; ring)
+        | push_cast
+        | norm_cast
+    have hre : z.re * T = m * Real.pi := by
+      have h := congrArg Complex.re hm'
+      rwa [kT_re, Complex.ofReal_re] at h
+    have him : z.im * T = 0 := by
+      have h := congrArg Complex.im hm'
+      rwa [kT_im, Complex.ofReal_im] at h
+    have hzim : z.im = 0 := by
+      rcases mul_eq_zero.1 him with h | h
+      · exact h
+      · exact absurd h hT.ne'
+    have hpT : 0 < Real.pi / T := div_pos Real.pi_pos hT
+    have hzre : z.re = m * Real.pi / T := by
+      rw [eq_div_iff hT.ne']
+      exact hre
+    have e : z.re - cR T j = ((m : ℝ) - j) * (Real.pi / T) := by
+      rw [hzre]
+      unfold cR
+      ring
+    have hc := hz.1
+    rw [e, abs_mul, abs_of_pos hpT] at hc
+    have hmj : |(m : ℝ) - j| ≤ 1 / 2 := by
+      have h2 : Real.pi / (2 * T) = 1 / 2 * (Real.pi / T) := by rw [div_mul_div_comm, one_mul]
+      rw [h2] at hc
+      exact le_of_mul_le_mul_right hc hpT
+    have hint : m = j := by
+      have h1 : |((m - j : ℤ) : ℝ)| < 1 := by
+        push_cast
+        linarith
+      have h2 : |m - j| < 1 := by exact_mod_cast h1
+      have h3 := Int.abs_lt_one_iff.1 h2
+      omega
+    rw [hint, sub_self, zero_mul] at e
+    apply hzc
+    apply Complex.ext
+    · rw [Complex.ofReal_re]
+      linarith
+    · rw [Complex.ofReal_im]
+      exact hzim
+
+/-- Jordan's inequality in absolute form: 2|y| ≤ π |sin y| for |y| ≤ π/2. -/
+theorem jordan_abs {y : ℝ} (hy : |y| ≤ Real.pi / 2) : 2 * |y| ≤ Real.pi * |Real.sin y| := by
+  have hpi := Real.pi_pos
+  have hc : 0 ≤ 2 / Real.pi := div_nonneg zero_le_two hpi.le
+  rcases le_total 0 y with h | h
+  · have h1 := Real.mul_le_sin h (by rwa [abs_of_nonneg h] at hy)
+    have h2 : 0 ≤ Real.sin y := le_trans (mul_nonneg hc h) h1
+    rw [abs_of_nonneg h, abs_of_nonneg h2]
+    rw [div_mul_eq_mul_div, div_le_iff₀ hpi] at h1
+    linarith
+  · have hn : 0 ≤ -y := neg_nonneg.2 h
+    have h1 := Real.mul_le_sin hn (by rwa [abs_of_nonpos h] at hy)
+    rw [Real.sin_neg] at h1
+    have h2 : 0 ≤ -Real.sin y := le_trans (mul_nonneg hc hn) h1
+    rw [abs_of_nonpos h, abs_of_nonpos (by linarith : Real.sin y ≤ 0)]
+    rw [div_mul_eq_mul_div, div_le_iff₀ hpi] at h1
+    linarith
+
+end Sine
+
+section Count
+
+variable {M : ℝ → ℝ}
+
+set_option maxHeartbeats 1000000 in
+/-- Global comparison of F with sin² for |k| ≥ cS: |F - sin²(kT)| ≤ 3 cS e^{2|Im k|T}/|k|. -/
+theorem Fd_sin_global {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 ≤ T) {k : ℂ} (hk0 : k ≠ 0) (hk : cS Mb M1 T ≤ ‖k‖) :
+    ‖Fd M T k - Complex.sin (k * T) ^ 2‖ ≤
+      3 * cS Mb M1 T * Real.exp (|k.im| * T) ^ 2 / ‖k‖ := by
+  have hkpos : 0 < ‖k‖ := norm_pos_iff.2 hk0
+  have hE := Real.exp_pos (|k.im| * T)
+  have hd := sharp_disc hMc hM hM' hMb hM1 hk0 hT
+  have hd' : ‖Complex.cos (k * T) - discC M T k‖ ≤
+      cS Mb M1 T * Real.exp (|k.im| * T) / ‖k‖ := by
+    rw [norm_sub_rev]
+    refine hd.trans (le_of_eq ?_)
+    unfold cS
+    ring
+  have hcs : cS Mb M1 T * Real.exp (|k.im| * T) / ‖k‖ ≤ Real.exp (|k.im| * T) := by
+    rw [div_le_iff₀ hkpos]
+    nlinarith [mul_le_mul_of_nonneg_right hk hE.le]
+  have hD : ‖discC M T k‖ ≤ Real.exp (|k.im| * T) :=
+    FHTN98ExponentialType.discC_exp_type hMc hMb k hT
+  have hp : ‖Complex.cos (k * T) + discC M T k‖ ≤ 3 * Real.exp (|k.im| * T) := by
+    have h2 : Complex.cos (k * T) + discC M T k =
+        (Complex.cos (k * T) - discC M T k) + 2 * discC M T k := by ring
+    rw [h2]
+    calc ‖(Complex.cos (k * T) - discC M T k) + 2 * discC M T k‖
+        ≤ ‖Complex.cos (k * T) - discC M T k‖ + ‖2 * discC M T k‖ := norm_add_le _ _
+      _ = ‖Complex.cos (k * T) - discC M T k‖ + 2 * ‖discC M T k‖ := by
+          rw [norm_mul, Complex.norm_two]
+      _ ≤ 3 * Real.exp (|k.im| * T) := by linarith
+  have hprod : ‖Complex.cos (k * T) ^ 2 - discC M T k ^ 2‖ ≤
+      cS Mb M1 T * Real.exp (|k.im| * T) / ‖k‖ * (3 * Real.exp (|k.im| * T)) := by
+    have h3 : Complex.cos (k * T) ^ 2 - discC M T k ^ 2 =
+        (Complex.cos (k * T) - discC M T k) * (Complex.cos (k * T) + discC M T k) := by ring
+    rw [h3, norm_mul]
+    exact mul_le_mul hd' hp (norm_nonneg _) (le_trans (norm_nonneg _) hd')
+  rw [Fd_sub_sin]
+  calc ‖Complex.cos (k * T) ^ 2 - discC M T k ^ 2‖
+      ≤ cS Mb M1 T * Real.exp (|k.im| * T) / ‖k‖ * (3 * Real.exp (|k.im| * T)) := hprod
+    _ = 3 * cS Mb M1 T * Real.exp (|k.im| * T) ^ 2 / ‖k‖ := by ring
+
+set_option maxHeartbeats 1000000 in
+/-- Every large real zero of F lies within 1/(32T) of its resonance point. -/
+theorem real_zero_near {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) {x : ℝ} (hx : max 1 (7680 * cS Mb M1 T) ≤ |x|)
+    (h0 : Fd M T x = 0) (j : ℤ) (hj : |x * T - j * Real.pi| ≤ Real.pi / 2) :
+    32 * (|x - cR T j| * T) ≤ 1 := by
+  have hMb0 : 0 ≤ Mb := (abs_nonneg _).trans (hMb 0)
+  have hM10 : 0 ≤ M1 := (abs_nonneg _).trans (hM1 0)
+  have hcS := cS_nonneg hMb0 hM10 hT.le
+  have hx1 : 1 ≤ |x| := (le_max_left _ _).trans hx
+  have hxc : 7680 * cS Mb M1 T ≤ |x| := (le_max_right _ _).trans hx
+  have hxpos : 0 < |x| := by linarith
+  have hk0 : (x : ℂ) ≠ 0 := by
+    intro h
+    rw [Complex.ofReal_eq_zero] at h
+    rw [h, abs_zero] at hx1
+    linarith
+  have hnorm : ‖(x : ℂ)‖ = |x| := by rw [Complex.norm_real, Real.norm_eq_abs]
+  have hkc : cS Mb M1 T ≤ ‖(x : ℂ)‖ := by
+    rw [hnorm]
+    linarith
+  have hg := Fd_sin_global hMc hM hM' hMb hM1 hT.le hk0 hkc
+  rw [h0, zero_sub, norm_neg, Complex.ofReal_im, abs_zero, zero_mul, Real.exp_zero, one_pow,
+    mul_one, hnorm] at hg
+  have hsr : Complex.sin ((x : ℂ) * (T : ℂ)) = ((Real.sin (x * T) : ℝ) : ℂ) := by
+    rw [← Complex.ofReal_mul, Complex.ofReal_sin]
+  have hs2 : Real.sin (x * T) ^ 2 ≤ 3 * cS Mb M1 T / |x| := by
+    rw [hsr, ← Complex.ofReal_pow, Complex.norm_real, Real.norm_eq_abs,
+      abs_of_nonneg (sq_nonneg _)] at hg
+    exact hg
+  have hsmall : Real.sin (x * T) ^ 2 ≤ 1 / 2560 := by
+    rw [le_div_iff₀ hxpos] at hs2
+    by_contra hlt
+    have hlt' : 1 / 2560 < Real.sin (x * T) ^ 2 := not_le.1 hlt
+    have h3 := mul_lt_mul_of_pos_right hlt' hxpos
+    linarith
+  have hsy : Real.sin (x * T) ^ 2 = Real.sin (x * T - j * Real.pi) ^ 2 := by
+    have h1 := Real.sin_add (x * T - j * Real.pi) (j * Real.pi)
+    rw [sub_add_cancel, Real.sin_int_mul_pi, mul_zero, add_zero] at h1
+    have h2 : Real.cos ((j : ℝ) * Real.pi) ^ 2 = 1 := by
+      have h4 := Real.sin_sq_add_cos_sq ((j : ℝ) * Real.pi)
+      rw [Real.sin_int_mul_pi] at h4
+      linarith
+    rw [h1, mul_pow, h2, mul_one]
+  rw [hsy] at hsmall
+  have hJ := jordan_abs hj
+  have hJ2 : (2 * |x * T - j * Real.pi|) ^ 2 ≤
+      (Real.pi * |Real.sin (x * T - j * Real.pi)|) ^ 2 :=
+    pow_le_pow_left₀ (mul_nonneg zero_le_two (abs_nonneg _)) hJ 2
+  have e1 : (Real.pi * |Real.sin (x * T - j * Real.pi)|) ^ 2 =
+      Real.pi ^ 2 * Real.sin (x * T - j * Real.pi) ^ 2 := by rw [mul_pow, sq_abs]
+  have e2 : (2 * |x * T - j * Real.pi|) ^ 2 = 4 * |x * T - j * Real.pi| ^ 2 := by ring
+  rw [e1, e2] at hJ2
+  have h3 : Real.pi ^ 2 * Real.sin (x * T - j * Real.pi) ^ 2 ≤ Real.pi ^ 2 * (1 / 2560) :=
+    mul_le_mul_of_nonneg_left hsmall (sq_nonneg _)
+  have hpi2 : Real.pi ^ 2 < 10 := by nlinarith [Real.pi_lt_d2, Real.pi_pos]
+  have hfin : 32 * |x * T - j * Real.pi| ≤ 1 := by
+    nlinarith [abs_nonneg (x * T - j * Real.pi)]
+  have e0 : (x - cR T j) * T = x * T - j * Real.pi := by rw [sub_mul, cRT hT.ne']
+  have e : |x - cR T j| * T = |x * T - j * Real.pi| := by
+    calc |x - cR T j| * T = |x - cR T j| * |T| := by rw [abs_of_pos hT]
+      _ = |(x - cR T j) * T| := (abs_mul _ _).symm
+      _ = |x * T - j * Real.pi| := by rw [e0]
+  rw [e]
+  exact hfin
+
+set_option maxHeartbeats 1000000 in
+/-- Frontier comparison of the reduced quotients F/(z - a)² and (sin(zT)/(z - c))². -/
+theorem Fd_frontier {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) (j : ℤ)
+    (hj : max 1 (384 * cS Mb M1 T) + Real.pi / (2 * T) ≤ |cR T j|) {a : ℂ}
+    (h0 : Fd M T a = 0) (h1 : deriv (Fd M T) a = 0) (ha : 32 * (‖a - (cR T j : ℂ)‖ * T) ≤ 1)
+    {z : ℂ} (hz : z ∈ frontier (Rect T (cR T j))) :
+    ‖dslope (dslope (Fd M T) a) a z - qT T (cR T j) z ^ 2‖ ≤ ‖qT T (cR T j) z ^ 2‖ / 2 := by
+  have hfar := frontier_far hT hz
+  have hT1 : 0 < 1 / T := div_pos one_pos hT
+  have hpos : 0 < ‖z - (cR T j : ℂ)‖ := lt_of_lt_of_le hT1 hfar
+  have hδ : 32 * ‖a - (cR T j : ℂ)‖ ≤ ‖z - (cR T j : ℂ)‖ := by
+    have h32 : 32 * ‖a - (cR T j : ℂ)‖ ≤ 1 / T := by
+      rw [le_div_iff₀ hT]
+      linarith
+    linarith
+  have hzC := closure_rect T _ (frontier_subset_closure hz)
+  have hnorm : max 1 (384 * cS Mb M1 T) ≤ ‖z‖ := by
+    have h := rectC_norm hzC
+    linarith
+  have hgood : 1 ≤ |z.im| * T ∨ Real.cos (z.re * T) ^ 2 ≤ 1 / 4 := by
+    rcases frontier_good hT j hz with h | h
+    · exact Or.inl h
+    · right
+      rw [h]
+      norm_num
+  have hnear := Fd_near_sin hMc hM hM' hMb hM1 hT.le hnorm hgood
+  exact ratio_bound (double_factor h0 h1 z) (qT_factor hT.ne' j z) hnear hδ hpos
+
+/-- Exact zero count in a far resonance rectangle: a double zero a of F near the resonance
+    point is the only zero of F in the closed rectangle, and its order is exactly two. -/
+theorem Fd_double_zero {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) (j : ℤ)
+    (hj : max 1 (384 * cS Mb M1 T) + Real.pi / (2 * T) ≤ |cR T j|) {a : ℂ}
+    (h0 : Fd M T a = 0) (h1 : deriv (Fd M T) a = 0) (ha : 32 * (‖a - (cR T j : ℂ)‖ * T) ≤ 1) :
+    (∀ z ∈ closure (Rect T (cR T j)), Fd M T z = 0 → z = a) ∧
+      dslope (dslope (Fd M T) a) a a ≠ 0 := by
+  have hq0 : ∀ z ∈ closure (Rect T (cR T j)), qT T (cR T j) z ≠ 0 :=
+    fun z hz => qT_ne hT j z (closure_rect T _ hz)
+  have hmain := double_zero_unique (rect_bounded T _) (Fd_differentiable hMc hMb T)
+    (qT_differentiable T _) h0 h1 hq0
+    (fun z hz => Fd_frontier hMc hM hM' hMb hM1 hT j hj h0 h1 ha hz)
+  exact ⟨hmain.1, hmain.2 (subset_closure (near_center_mem hT ha))⟩
+
+end Count
+
+end FHTN104DoubleZeroCount
+
+#print axioms FHTN104DoubleZeroCount.re_negI_mul
+#print axioms FHTN104DoubleZeroCount.dslope_entire
+#print axioms FHTN104DoubleZeroCount.double_factor
+#print axioms FHTN104DoubleZeroCount.ne_zero_of_frontier
+#print axioms FHTN104DoubleZeroCount.double_zero_unique
+#print axioms FHTN104DoubleZeroCount.ratio_bound
+#print axioms FHTN104DoubleZeroCount.deriv_zero_of_real_min
+#print axioms FHTN104DoubleZeroCount.cRT
+#print axioms FHTN104DoubleZeroCount.rect_open
+#print axioms FHTN104DoubleZeroCount.rectC_closed
+#print axioms FHTN104DoubleZeroCount.closure_rect
+#print axioms FHTN104DoubleZeroCount.rect_bounded
+#print axioms FHTN104DoubleZeroCount.frontier_rect
+#print axioms FHTN104DoubleZeroCount.half_pi_mul
+#print axioms FHTN104DoubleZeroCount.frontier_good
+#print axioms FHTN104DoubleZeroCount.frontier_far
+#print axioms FHTN104DoubleZeroCount.rectC_norm
+#print axioms FHTN104DoubleZeroCount.near_center_mem
+#print axioms FHTN104DoubleZeroCount.zero_in_rect
+#print axioms FHTN104DoubleZeroCount.center_mul
+#print axioms FHTN104DoubleZeroCount.sin_center
+#print axioms FHTN104DoubleZeroCount.qT_factor
+#print axioms FHTN104DoubleZeroCount.qT_differentiable
+#print axioms FHTN104DoubleZeroCount.qT_ne
+#print axioms FHTN104DoubleZeroCount.jordan_abs
+#print axioms FHTN104DoubleZeroCount.Fd_sin_global
+#print axioms FHTN104DoubleZeroCount.real_zero_near
+#print axioms FHTN104DoubleZeroCount.Fd_frontier
+#print axioms FHTN104DoubleZeroCount.Fd_double_zero
+
+/- N105. Analytic Hochstadt step, part 7: a real double point in every far resonance rectangle.
+   (1) Shifted masses: the entire monodromy of M(· + t) restricted to real k is the based
+   monodromy W(k, t) of N93, so its axis is the N93 axis at base time t.
+   (2) Symmetry k ↦ -k: U(-k, t) = σₓ U(k, t) σₓ for every complex k (ODE uniqueness), hence
+   F(-k) = F(k) and double points come in pairs ±x.
+   (3) On the real line F = 1 - Δ² is real and nonnegative, and F(x) = 0 at real double points.
+   (4) Admissibility of all torus lengths makes every large real zero of Im U₀₀ a double point.
+   (5) The sharp comparison of N99 gives a sign change of Im U₀₀ ≈ -sin(kT) across every far
+   resonance, hence a real double point x within 1/(32T) of jπ/T, and by N104 every zero of F
+   of large modulus is such a real double point of order exactly two. -/
+namespace FHTN105DoublePoints
+open Set Filter FHTN95EntireMonodromy FHTN96FreeComparison FHTN99SharpComparison
+  FHTN103SineLowerBound FHTN104DoubleZeroCount
+open scoped Matrix.Norms.L2Operator Topology
+
+section Shift
+
+variable {M : ℝ → ℝ}
+
+/-- The mass seen from base time t. -/
+def shiftM (M : ℝ → ℝ) (t : ℝ) : ℝ → ℝ := fun s => M (s + t)
+
+theorem shiftM_continuous (hMc : Continuous M) (t : ℝ) : Continuous (shiftM M t) :=
+  hMc.comp (continuous_id.add continuous_const)
+
+theorem shiftM_bound {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (t : ℝ) : ∀ s, |shiftM M t s| ≤ Mb :=
+  fun s => hMb (s + t)
+
+/-- Uniqueness for the linear matrix ODE X' = A X with bounded A. -/
+theorem flow_unique {A : ℝ → Mat} {K : ℝ} (hK0 : 0 ≤ K) (hK : ∀ s, ‖A s‖ ≤ K)
+    {X Y : ℝ → Mat} (hX : ∀ s, HasDerivAt X (A s * X s) s)
+    (hY : ∀ s, HasDerivAt Y (A s * Y s) s) (s0 : ℝ) (h0 : X s0 = Y s0) : X = Y :=
+  FHTContinuation.global_unique A X Y ⟨K, hK0⟩ hK hX hY s0 h0
+
+/-- For real momentum the entire flow of the shifted mass is the physical flow based at t. -/
+theorem shift_flow (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (G : FHTKClosure.FlowCertificate M T) (k t s : ℝ) :
+    U (shiftM M t) (k : ℂ) s = G.U k (s + t) t := by
+  have hY : ∀ s, HasDerivAt (fun u => G.U k (u + t) t)
+      (genC (k : ℂ) (shiftM M t s) * G.U k (s + t) t) s := by
+    intro s
+    have h1 := HasDerivAt.comp_add_const s t (G.ode k (s + t) t)
+    rw [← genC_real] at h1
+    exact h1
+  have h := flow_unique (A := fun s => genC (k : ℂ) (shiftM M t s))
+    (Kc_nonneg (shiftM_bound hMb t) (k : ℂ)) (genC_le (shiftM_bound hMb t) (k : ℂ))
+    (X := U (shiftM M t) (k : ℂ)) (Y := fun u => G.U k (u + t) t)
+    (fun s => U_hasDerivAt (shiftM_continuous hMc t) (shiftM_bound hMb t) (k : ℂ) s) hY 0
+    (by
+      show U (shiftM M t) (k : ℂ) 0 = G.U k (0 + t) t
+      rw [U_zero (shiftM_continuous hMc t), zero_add, G.initial])
+  exact congrFun h s
+
+/-- On the real line the entire axis of the shifted mass is the N93 axis at base time t. -/
+theorem axis_shift_real (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (G : FHTKClosure.FlowCertificate M T) (k t : ℝ) :
+    axP (shiftM M t) T (k : ℂ) = (FHTN93HochstadtAxis.ax G k t : ℂ) ∧
+      axQ (shiftM M t) T (k : ℂ) = (FHTN93HochstadtAxis.ay G k t : ℂ) ∧
+      axR (shiftM M t) T (k : ℂ) = (FHTN93HochstadtAxis.az G k t : ℂ) := by
+  have hU : U (shiftM M t) (k : ℂ) T = FHTN93HochstadtAxis.W G k t := by
+    rw [shift_flow hMc hMb G k t T]
+    show G.U k (T + t) t = G.U k (t + T) t
+    rw [add_comm]
+  obtain ⟨h11, h10⟩ := FHTN93HochstadtAxis.W_suForm G k t
+  refine ⟨?_, ?_, ?_⟩
+  · simp only [axP, hU, h10, FHTN93HochstadtAxis.ax]
+    apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im] <;> ring
+  · simp only [axQ, hU, h10, FHTN93HochstadtAxis.ay]
+    apply Complex.ext <;> simp <;> ring
+  · simp only [axR, hU, h11, FHTN93HochstadtAxis.az]
+    apply Complex.ext <;> simp [Complex.mul_re, Complex.mul_im] <;> ring
+
+end Shift
+
+section Symmetry
+
+variable {M : ℝ → ℝ}
+
+/-- The Pauli matrix σₓ. -/
+def sxM : Mat := !![0, 1; 1, 0]
+
+theorem sxM_mul_sxM : sxM * sxM = 1 := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem sxc00 (A : Mat) : (sxM * A * sxM) 0 0 = A 1 1 := by
+  simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem sxc01 (A : Mat) : (sxM * A * sxM) 0 1 = A 1 0 := by
+  simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem sxc10 (A : Mat) : (sxM * A * sxM) 1 0 = A 0 1 := by
+  simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem sxc11 (A : Mat) : (sxM * A * sxM) 1 1 = A 0 0 := by
+  simp [sxM, Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem sxM_genC (k : ℂ) (m : ℝ) : sxM * genC k m * sxM = genC (-k) m := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [sxM, genC, Bm, Dm, Matrix.mul_apply, Fin.sum_univ_two]
+
+/-- Symmetry k ↦ -k of the entire flow: U(-k, s) = σₓ U(k, s) σₓ. -/
+theorem U_neg (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (k : ℂ) (s : ℝ) :
+    U M (-k) s = sxM * U M k s * sxM := by
+  have hY : ∀ s, HasDerivAt (fun u => sxM * U M k u * sxM)
+      (genC (-k) (M s) * (sxM * U M k s * sxM)) s := by
+    intro s
+    have h1 := ((U_hasDerivAt hMc hMb k s).const_mul sxM).mul_const sxM
+    refine h1.congr_deriv ?_
+    rw [← sxM_genC k (M s)]
+    simp only [mul_assoc]
+    rw [← mul_assoc sxM sxM (U M k s * sxM), sxM_mul_sxM, one_mul]
+  have h := flow_unique (A := fun s => genC (-k) (M s)) (Kc_nonneg hMb (-k)) (genC_le hMb (-k))
+    (X := U M (-k)) (Y := fun u => sxM * U M k u * sxM)
+    (fun s => U_hasDerivAt hMc hMb (-k) s) hY 0
+    (by
+      show U M (-k) 0 = sxM * U M k 0 * sxM
+      rw [U_zero hMc, U_zero hMc, mul_one, sxM_mul_sxM])
+  exact congrFun h s
+
+theorem discC_neg (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (T : ℝ) (k : ℂ) :
+    discC M T (-k) = discC M T k := by
+  unfold discC
+  rw [U_neg hMc hMb k T, sxc00, sxc11, add_comm]
+
+theorem Fd_neg (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (T : ℝ) (k : ℂ) :
+    Fd M T (-k) = Fd M T k := by
+  unfold Fd
+  rw [discC_neg hMc hMb T k]
+
+/-- Double points come in pairs ±x. -/
+theorem scalar_neg (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (G : FHTKClosure.FlowCertificate M T) {x : ℝ}
+    (h : FHTN64GapFlip.IsScalar (G.U x T 0)) : FHTN64GapFlip.IsScalar (G.U (-x) T 0) := by
+  have e1 : G.U (-x) T 0 = sxM * G.U x T 0 * sxM := by
+    rw [← U_eq_flow hMc hMb G (-x) T, ← U_eq_flow hMc hMb G x T, Complex.ofReal_neg,
+      U_neg hMc hMb]
+  obtain ⟨h10, h01, h00⟩ := h
+  rw [e1]
+  refine ⟨?_, ?_, ?_⟩
+  · rw [sxc10]
+    exact h01
+  · rw [sxc01]
+    exact h10
+  · rw [sxc00, sxc11]
+    exact h00.symm
+
+end Symmetry
+
+section Real
+
+variable {M : ℝ → ℝ}
+
+theorem disc_sq_le {T : ℝ} (G : FHTKClosure.FlowCertificate M T) (x : ℝ) :
+    FHTN93HochstadtAxis.disc G x ^ 2 ≤ 1 := by
+  have hn := FHTN93HochstadtAxis.W_norm G x 0
+  rw [FHTN93HochstadtAxis.re_invariant G x 0] at hn
+  nlinarith [sq_nonneg ((FHTN93HochstadtAxis.W G x 0 0 0).im),
+    sq_nonneg ((FHTN93HochstadtAxis.W G x 0 0 1).re),
+    sq_nonneg ((FHTN93HochstadtAxis.W G x 0 0 1).im)]
+
+theorem Fd_real (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (G : FHTKClosure.FlowCertificate M T) (x : ℝ) :
+    Fd M T x = ((1 - FHTN93HochstadtAxis.disc G x ^ 2 : ℝ) : ℂ) := by
+  unfold Fd
+  rw [discC_real hMc hMb G x, Complex.ofReal_sub, Complex.ofReal_one, Complex.ofReal_pow]
+
+/-- F is real and nonnegative on the real line. -/
+theorem Fd_real_nonneg (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (G : FHTKClosure.FlowCertificate M T) (x : ℝ) :
+    (Fd M T x).im = 0 ∧ 0 ≤ (Fd M T x).re := by
+  rw [Fd_real hMc hMb G x, Complex.ofReal_im, Complex.ofReal_re]
+  exact ⟨rfl, by linarith [disc_sq_le G x]⟩
+
+/-- A real double point is a zero of F with vanishing derivative. -/
+theorem Fd_zero_of_scalar (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (G : FHTKClosure.FlowCertificate M T) {x : ℝ}
+    (h : FHTN64GapFlip.IsScalar (G.U x T 0)) :
+    Fd M T x = 0 ∧ deriv (Fd M T) x = 0 := by
+  have hd : FHTN93HochstadtAxis.disc G x ^ 2 = 1 := by
+    apply (FHTN93HochstadtAxis.double_point_disc G x 0).1
+    rw [FHTN93HochstadtAxis.W_zero]
+    exact h
+  have h0 : Fd M T x = 0 := by
+    rw [Fd_real hMc hMb G x, hd, sub_self, Complex.ofReal_zero]
+  exact ⟨h0, deriv_zero_of_real_min (Fd_differentiable hMc hMb T)
+    (Fd_real_nonneg hMc hMb G) h0⟩
+
+end Real
+
+section Admissible
+
+variable {M : ℝ → ℝ}
+
+/-- Admissibility of all torus lengths: every large real zero of Im U₀₀ is a double point. -/
+theorem admissible_scalar {T : ℝ} (hM : Smooth M) (G : FHTKClosure.FlowCertificate M T)
+    (τ : ℝ) (hτ : 0 < τ) (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift)
+    (hall : ∀ l : ℝ, 0 < l → ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+        (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ) :
+    ∃ K : ℝ, ∀ x : ℝ, K < x → (G.U x T 0 0 0).im = 0 →
+      FHTN64GapFlip.IsScalar (G.U x T 0) := by
+  by_contra hcon
+  have hbad : ∀ K : ℝ, ∃ x : ℝ, K < x ∧ (G.U x T 0 0 0).im = 0 ∧
+      ¬ FHTN64GapFlip.IsScalar (G.U x T 0) := by
+    intro K
+    by_contra h
+    apply hcon
+    refine ⟨K, fun x hx him => ?_⟩
+    by_contra hns
+    exact h ⟨x, hx, him, hns⟩
+  choose xs hxs using hbad
+  have ha : Tendsto (fun n : ℕ => xs n) atTop atTop :=
+    tendsto_atTop_mono (fun n => (hxs n).1.le) tendsto_natCast_atTop_atTop
+  have hbad' : ∀ J : ℕ, ∃ j ≥ J, ∃ k ∈ Icc (xs j) (xs j), (G.U k T 0 0 0).im = 0 ∧
+      ¬ FHTN64GapFlip.IsScalar (G.U k T 0) :=
+    fun J => ⟨J, le_rfl, xs J, ⟨le_rfl, le_rfl⟩, (hxs J).2.1, (hxs J).2.2⟩
+  obtain ⟨S, _, hS, hno⟩ := FHTN84AdmissibleDoublePoints.bad_zeros_comeager hM G τ hτ F θ
+    (fun n : ℕ => xs n) (fun n : ℕ => xs n) ha hbad'
+  obtain ⟨l, hl0, hlS⟩ := hS.inter_open_nonempty (Ioi (0 : ℝ)) isOpen_Ioi
+    ⟨1, (one_pos : (0 : ℝ) < 1)⟩
+  obtain ⟨ρ, hρ⟩ := hall l hl0
+  exact hno l hlS hl0 ρ hρ
+
+end Admissible
+
+section Sign
+
+variable {M : ℝ → ℝ}
+
+theorem efree00_im (x T : ℝ) : (Efree (x : ℂ) T 0 0).im = -Real.sin (x * T) := by
+  have e1 : Efree (x : ℂ) T 0 0 = Complex.exp (((-T : ℝ) : ℂ) * (Complex.I * (x : ℂ))) := rfl
+  have e2 : ((-T : ℝ) : ℂ) * (Complex.I * (x : ℂ)) = (((-(x * T)) : ℝ) : ℂ) * Complex.I := by
+    push_cast
+    ring
+  rw [e1, e2, Complex.exp_ofReal_mul_I_im, Real.sin_neg]
+
+set_option maxHeartbeats 1000000 in
+/-- On the real line Im U₀₀(k) = -sin(kT) + O(1/k) with the explicit N99 constant. -/
+theorem im_near {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 ≤ T) {x : ℝ} (hx : x ≠ 0) :
+    |(U M (x : ℂ) T 0 0).im + Real.sin (x * T)| ≤ ‖entryC 0 0‖ * coefU Mb M1 T / |x| := by
+  have hk : (x : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 hx
+  have h := sharp_U hMc hM hM' hMb hM1 hk hT
+  rw [Complex.ofReal_im, abs_zero, zero_mul, Real.exp_zero, mul_one, Complex.norm_real,
+    Real.norm_eq_abs] at h
+  have he : ‖(U M (x : ℂ) T - Efree (x : ℂ) T) 0 0‖ ≤
+      ‖entryC 0 0‖ * ‖U M (x : ℂ) T - Efree (x : ℂ) T‖ :=
+    (entryC 0 0).le_opNorm _
+  have hsub : ((U M (x : ℂ) T - Efree (x : ℂ) T) 0 0).im =
+      (U M (x : ℂ) T 0 0).im + Real.sin (x * T) := by
+    rw [Matrix.sub_apply, Complex.sub_im, efree00_im]
+    ring
+  have him : |((U M (x : ℂ) T - Efree (x : ℂ) T) 0 0).im| ≤
+      ‖(U M (x : ℂ) T - Efree (x : ℂ) T) 0 0‖ := Complex.abs_im_le_norm _
+  rw [hsub] at him
+  have hE := norm_nonneg (entryC 0 0)
+  calc |(U M (x : ℂ) T 0 0).im + Real.sin (x * T)|
+      ≤ ‖entryC 0 0‖ * ‖U M (x : ℂ) T - Efree (x : ℂ) T‖ := him.trans he
+    _ ≤ ‖entryC 0 0‖ * (coefU Mb M1 T / |x|) := mul_le_mul_of_nonneg_left h hE
+    _ = ‖entryC 0 0‖ * coefU Mb M1 T / |x| := by ring
+
+set_option maxHeartbeats 1000000 in
+/-- Sign change of Im U₀₀ across a far resonance: a real zero within |kT - jπ| ≤ π/2. -/
+theorem resonance_zero {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) (m : ℤ)
+    (hm : max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) + Real.pi / (2 * T) ≤ |cR T m|) :
+    ∃ x : ℝ, |x * T - m * Real.pi| ≤ Real.pi / 2 ∧ (U M (x : ℂ) T 0 0).im = 0 := by
+  have hpi := Real.pi_pos
+  have h2T : 0 < 2 * T := by linarith
+  have hh : 0 ≤ Real.pi / (2 * T) := (div_pos hpi h2T).le
+  have hm1 : 1 ≤ max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) := le_max_left _ _
+  have hm2 : 2 * (‖entryC 0 0‖ * coefU Mb M1 T) ≤ max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) :=
+    le_max_right _ _
+  -- the two edge points
+  obtain ⟨xl, hxl⟩ : ∃ xl : ℝ, xl = cR T m - Real.pi / (2 * T) := ⟨_, rfl⟩
+  obtain ⟨xr, hxr⟩ : ∃ xr : ℝ, xr = cR T m + Real.pi / (2 * T) := ⟨_, rfl⟩
+  have hlT : xl * T = m * Real.pi - Real.pi / 2 := by
+    rw [hxl, sub_mul, cRT hT.ne', half_pi_mul hT.ne']
+  have hrT : xr * T = m * Real.pi + Real.pi / 2 := by
+    rw [hxr, add_mul, cRT hT.ne', half_pi_mul hT.ne']
+  have hlx : max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) ≤ |xl| := by
+    have h := abs_sub_abs_le_abs_sub (cR T m) (Real.pi / (2 * T))
+    rw [abs_of_nonneg hh, ← hxl] at h
+    linarith
+  have hrx : max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) ≤ |xr| := by
+    have h := abs_sub_abs_le_abs_sub (cR T m) (-(Real.pi / (2 * T)))
+    rw [abs_neg, abs_of_nonneg hh, sub_neg_eq_add, ← hxr] at h
+    linarith
+  have herr : ∀ y : ℝ, max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) ≤ |y| →
+      |(U M (y : ℂ) T 0 0).im + Real.sin (y * T)| ≤ 1 / 2 := by
+    intro y hy
+    have hy0 : 0 < |y| := by linarith
+    have hy1 : y ≠ 0 := abs_pos.1 hy0
+    refine (im_near hMc hM hM' hMb hM1 hT.le hy1).trans ?_
+    rw [div_le_iff₀ hy0]
+    linarith
+  have hc2 : Real.cos (m * Real.pi) ^ 2 = 1 := by
+    have h := Real.sin_sq_add_cos_sq ((m : ℝ) * Real.pi)
+    rw [Real.sin_int_mul_pi] at h
+    linarith
+  have hsl : Real.sin (xl * T) = -Real.cos (m * Real.pi) := by
+    rw [hlT, Real.sin_sub_pi_div_two]
+  have hsr : Real.sin (xr * T) = Real.cos (m * Real.pi) := by
+    rw [hrT, Real.sin_add_pi_div_two]
+  have hl := abs_le.1 (herr xl hlx)
+  have hr := abs_le.1 (herr xr hrx)
+  rw [hsl] at hl
+  rw [hsr] at hr
+  have hlr : xl ≤ xr := by rw [hxl, hxr]; linarith
+  have hcont : ContinuousOn (fun y : ℝ => (U M (y : ℂ) T 0 0).im) (Icc xl xr) :=
+    (Complex.continuous_im.comp ((entry_differentiable hMc hMb T 0 0).continuous.comp
+      Complex.continuous_ofReal)).continuousOn
+  have hfac : (Real.cos (m * Real.pi) - 1) * (Real.cos (m * Real.pi) + 1) = 0 := by
+    linear_combination hc2
+  have hzero : ∃ y ∈ Icc xl xr, (U M (y : ℂ) T 0 0).im = 0 := by
+    rcases mul_eq_zero.1 hfac with h | h
+    · have hc : Real.cos (m * Real.pi) = 1 := by linarith
+      rw [hc] at hl hr
+      obtain ⟨y, hy, hfy⟩ := intermediate_value_Icc' hlr hcont
+        (⟨by linarith, by linarith⟩ : (0 : ℝ) ∈ Icc ((U M (xr : ℂ) T 0 0).im)
+          ((U M (xl : ℂ) T 0 0).im))
+      exact ⟨y, hy, hfy⟩
+    · have hc : Real.cos (m * Real.pi) = -1 := by linarith
+      rw [hc] at hl hr
+      obtain ⟨y, hy, hfy⟩ := intermediate_value_Icc hlr hcont
+        (⟨by linarith, by linarith⟩ : (0 : ℝ) ∈ Icc ((U M (xl : ℂ) T 0 0).im)
+          ((U M (xr : ℂ) T 0 0).im))
+      exact ⟨y, hy, hfy⟩
+  obtain ⟨y, hy, hfy⟩ := hzero
+  refine ⟨y, ?_, hfy⟩
+  have h1 := mul_le_mul_of_nonneg_right hy.1 hT.le
+  have h2 := mul_le_mul_of_nonneg_right hy.2 hT.le
+  rw [hlT] at h1
+  rw [hrT] at h2
+  rw [abs_le]
+  constructor <;> linarith
+
+end Sign
+
+section Count
+
+variable {M : ℝ → ℝ}
+
+theorem cR_neg (T : ℝ) (m : ℤ) : cR T (-m) = -cR T m := by
+  unfold cR
+  push_cast
+  ring
+
+set_option maxHeartbeats 1000000 in
+/-- A real double point near the positive far resonances. -/
+theorem double_point_pos {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) (G : FHTKClosure.FlowCertificate M T) {K : ℝ}
+    (hK : ∀ x : ℝ, K < x → (G.U x T 0 0 0).im = 0 → FHTN64GapFlip.IsScalar (G.U x T 0))
+    (m : ℤ) (hpos : 0 ≤ cR T m)
+    (hm : max 1 (7680 * cS Mb M1 T) + max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) + |K| +
+      Real.pi / (2 * T) ≤ cR T m) :
+    ∃ x : ℝ, FHTN64GapFlip.IsScalar (G.U x T 0) ∧
+      32 * (‖(x : ℂ) - (cR T m : ℂ)‖ * T) ≤ 1 := by
+  have h1 : (1 : ℝ) ≤ max 1 (7680 * cS Mb M1 T) := le_max_left _ _
+  have h2 : (1 : ℝ) ≤ max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) := le_max_left _ _
+  have hK0 := abs_nonneg K
+  have hKK := le_abs_self K
+  have hcm : |cR T m| = cR T m := abs_of_nonneg hpos
+  obtain ⟨x, hxw, hx0⟩ := resonance_zero hMc hM hM' hMb hM1 hT m (by rw [hcm]; linarith)
+  -- x lies above cR - π/(2T)
+  have hxlow : cR T m - Real.pi / (2 * T) ≤ x := by
+    have h := (abs_le.1 hxw).1
+    have e1 : (cR T m - Real.pi / (2 * T)) * T = m * Real.pi - Real.pi / 2 := by
+      rw [sub_mul, cRT hT.ne', half_pi_mul hT.ne']
+    have h3 : (cR T m - Real.pi / (2 * T)) * T ≤ x * T := by rw [e1]; linarith
+    exact le_of_mul_le_mul_right h3 hT
+  have hxK : K < x := by linarith
+  have hxim : (G.U x T 0 0 0).im = 0 := by
+    rw [← U_eq_flow hMc hMb G x T]
+    exact hx0
+  have hs := hK x hxK hxim
+  obtain ⟨hF0, _⟩ := Fd_zero_of_scalar hMc hMb G hs
+  have hxbig : max 1 (7680 * cS Mb M1 T) ≤ |x| := by
+    have hxp : 0 ≤ x := by linarith
+    rw [abs_of_nonneg hxp]
+    linarith
+  have hnear := real_zero_near hMc hM hM' hMb hM1 hT hxbig hF0 m hxw
+  refine ⟨x, hs, ?_⟩
+  rw [← Complex.ofReal_sub, Complex.norm_real, Real.norm_eq_abs]
+  exact hnear
+
+set_option maxHeartbeats 1000000 in
+/-- A real double point near every far resonance (both signs). -/
+theorem double_point_rect {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) (G : FHTKClosure.FlowCertificate M T) {K : ℝ}
+    (hK : ∀ x : ℝ, K < x → (G.U x T 0 0 0).im = 0 → FHTN64GapFlip.IsScalar (G.U x T 0))
+    (m : ℤ)
+    (hm : max 1 (7680 * cS Mb M1 T) + max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) + |K| +
+      Real.pi / (2 * T) ≤ |cR T m|) :
+    ∃ x : ℝ, FHTN64GapFlip.IsScalar (G.U x T 0) ∧ Fd M T x = 0 ∧ deriv (Fd M T) x = 0 ∧
+      32 * (‖(x : ℂ) - (cR T m : ℂ)‖ * T) ≤ 1 := by
+  rcases le_total 0 (cR T m) with hpos | hneg
+  · rw [abs_of_nonneg hpos] at hm
+    obtain ⟨x, hs, hd⟩ := double_point_pos hMc hM hM' hMb hM1 hT G hK m hpos hm
+    obtain ⟨h0, h1⟩ := Fd_zero_of_scalar hMc hMb G hs
+    exact ⟨x, hs, h0, h1, hd⟩
+  · rw [abs_of_nonpos hneg] at hm
+    have hpos' : 0 ≤ cR T (-m) := by rw [cR_neg]; linarith
+    have hm' : max 1 (7680 * cS Mb M1 T) + max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) + |K| +
+        Real.pi / (2 * T) ≤ cR T (-m) := by rw [cR_neg]; exact hm
+    obtain ⟨x, hs, hd⟩ := double_point_pos hMc hM hM' hMb hM1 hT G hK (-m) hpos' hm'
+    have hs' := scalar_neg hMc hMb G hs
+    obtain ⟨h0, h1⟩ := Fd_zero_of_scalar hMc hMb G hs'
+    refine ⟨-x, hs', h0, h1, ?_⟩
+    have e : ((-x : ℝ) : ℂ) - (cR T m : ℂ) = -((x : ℂ) - (cR T (-m) : ℂ)) := by
+      rw [cR_neg]
+      push_cast
+      ring
+    rw [e, norm_neg]
+    exact hd
+
+set_option maxHeartbeats 1000000 in
+/-- Every zero of F of large modulus is a real double point of order exactly two. -/
+theorem large_zeros {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) (G : FHTKClosure.FlowCertificate M T) {K : ℝ}
+    (hK : ∀ x : ℝ, K < x → (G.U x T 0 0 0).im = 0 → FHTN64GapFlip.IsScalar (G.U x T 0)) :
+    ∃ R0 : ℝ, 0 < R0 ∧ ∀ z : ℂ, R0 ≤ ‖z‖ → Fd M T z = 0 →
+      ∃ x : ℝ, z = x ∧ FHTN64GapFlip.IsScalar (G.U x T 0) ∧ deriv (Fd M T) z = 0 ∧
+        dslope (dslope (Fd M T) z) z z ≠ 0 := by
+  have hpi := Real.pi_pos
+  have h2T : 0 < 2 * T := by linarith
+  have hh : 0 ≤ Real.pi / (2 * T) := (div_pos hpi h2T).le
+  have hT1 : 0 < 1 / T := div_pos one_pos hT
+  obtain ⟨R1, hR1⟩ : ∃ R1 : ℝ, R1 = max 1 (7680 * cS Mb M1 T) +
+      max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) + |K| + max 1 (384 * cS Mb M1 T) +
+        Real.pi / (2 * T) := ⟨_, rfl⟩
+  have hK0 := abs_nonneg K
+  have ha1 : (1 : ℝ) ≤ max 1 (7680 * cS Mb M1 T) := le_max_left _ _
+  have ha2 : (1 : ℝ) ≤ max 1 (2 * (‖entryC 0 0‖ * coefU Mb M1 T)) := le_max_left _ _
+  have ha3 : (1 : ℝ) ≤ max 1 (384 * cS Mb M1 T) := le_max_left _ _
+  refine ⟨R1 + (Real.pi / (2 * T) + 1 / T), by linarith, fun z hz hFz => ?_⟩
+  have hz384 : max 1 (384 * cS Mb M1 T) ≤ ‖z‖ := by linarith
+  obtain ⟨hzim, hzcos⟩ := Fd_zero_loc hMc hM hM' hMb hM1 hT.le hz384 hFz
+  have hcos : Real.cos (z.re * T) ≠ 0 := by
+    intro h
+    rw [h] at hzcos
+    norm_num at hzcos
+  obtain ⟨m, hzm⟩ := zero_in_rect hT hzim hcos
+  -- the resonance is far out
+  have hcm : ‖z‖ - (Real.pi / (2 * T) + 1 / T) ≤ |cR T m| := by
+    have h1 := Complex.norm_le_abs_re_add_abs_im z
+    have h2 := abs_sub_abs_le_abs_sub z.re (cR T m)
+    have h3 := hzm.1
+    have h4 := hzm.2
+    linarith
+  have hfar : R1 ≤ |cR T m| := by linarith
+  obtain ⟨x, hs, hF0, hF1, hd⟩ := double_point_rect hMc hM hM' hMb hM1 hT G hK m (by linarith)
+  have hj : max 1 (384 * cS Mb M1 T) + Real.pi / (2 * T) ≤ |cR T m| := by linarith
+  obtain ⟨huniq, hord⟩ := Fd_double_zero hMc hM hM' hMb hM1 hT m hj hF0 hF1 hd
+  have hzx : z = x := huniq z (subset_closure hzm) hFz
+  refine ⟨x, hzx, hs, ?_, ?_⟩
+  · rw [hzx]
+    exact hF1
+  · rw [hzx]
+    exact hord
+
+end Count
+
+end FHTN105DoublePoints
+
+#print axioms FHTN105DoublePoints.shiftM_continuous
+#print axioms FHTN105DoublePoints.shiftM_bound
+#print axioms FHTN105DoublePoints.flow_unique
+#print axioms FHTN105DoublePoints.shift_flow
+#print axioms FHTN105DoublePoints.axis_shift_real
+#print axioms FHTN105DoublePoints.sxM_mul_sxM
+#print axioms FHTN105DoublePoints.sxc00
+#print axioms FHTN105DoublePoints.sxc01
+#print axioms FHTN105DoublePoints.sxc10
+#print axioms FHTN105DoublePoints.sxc11
+#print axioms FHTN105DoublePoints.sxM_genC
+#print axioms FHTN105DoublePoints.U_neg
+#print axioms FHTN105DoublePoints.discC_neg
+#print axioms FHTN105DoublePoints.Fd_neg
+#print axioms FHTN105DoublePoints.scalar_neg
+#print axioms FHTN105DoublePoints.disc_sq_le
+#print axioms FHTN105DoublePoints.Fd_real
+#print axioms FHTN105DoublePoints.Fd_real_nonneg
+#print axioms FHTN105DoublePoints.Fd_zero_of_scalar
+#print axioms FHTN105DoublePoints.admissible_scalar
+#print axioms FHTN105DoublePoints.efree00_im
+#print axioms FHTN105DoublePoints.im_near
+#print axioms FHTN105DoublePoints.resonance_zero
+#print axioms FHTN105DoublePoints.cR_neg
+#print axioms FHTN105DoublePoints.double_point_pos
+#print axioms FHTN105DoublePoints.double_point_rect
+#print axioms FHTN105DoublePoints.large_zeros
+
+
+/- N106. Analytic Hochstadt step, part 8: the axis quotient is a polynomial.
+   F = 1 - Δ² (entire, N103) and A, B entire with |A|, |B| ≤ 2 e^{|Im k| T} that vanish at all
+   real double points (for instance a base axis component and an axis component at base time t).
+   (1) Removable singularities without residues: wherever F and the numerator share a local
+   factor (w - c)ⁿ, the quotient extends holomorphically (Riemann's theorem in Mathlib).
+   (2) Zeros of F in a disc are finite (identity theorem), each of finite order; one fixed
+   polynomial p(w) = Π ((w - z)(w - z̄))^m, real on the real line, absorbs all small zeros.
+   (3) Large zeros are real double points of order exactly two (N105), where A and B vanish.
+   (4) On the circles |w| = R with R T = (N + 1/2) π the lower bound of N103 applies, so
+   p A B / F grows at most like R^D; Liouville on circles (N98) gives a polynomial P with
+   F · P = p · A · B everywhere. The polynomial p depends on M and T only, not on A, B or t. -/
+namespace FHTN106EntireQuotient
+open Filter FHTN95EntireMonodromy FHTN98ExponentialType FHTN99SharpComparison
+  FHTN103SineLowerBound FHTN104DoubleZeroCount FHTN105DoublePoints
+open scoped Topology
+
+section Factor
+
+/-- The fixed polynomial factor, real on the real line. -/
+noncomputable def pFun (S : Finset ℂ) (m : ℕ) (w : ℂ) : ℂ :=
+  ∏ y ∈ S, ((w - y) * (w - (starRingEnd ℂ) y)) ^ m
+
+theorem pFun_def (S : Finset ℂ) (m : ℕ) (w : ℂ) :
+    pFun S m w = ∏ y ∈ S, ((w - y) * (w - (starRingEnd ℂ) y)) ^ m := rfl
+
+theorem pFun_differentiable (S : Finset ℂ) (m : ℕ) : Differentiable ℂ (pFun S m) :=
+  Differentiable.fun_finsetProd (f := fun y w => ((w - y) * (w - (starRingEnd ℂ) y)) ^ m)
+    fun y _ => ((differentiable_id.sub_const y).mul (differentiable_id.sub_const _)).pow m
+
+/-- On the real line every factor is |x - y|², so p is real there. -/
+theorem pFun_real (S : Finset ℂ) (m : ℕ) (x : ℝ) :
+    pFun S m x = ((∏ y ∈ S, Complex.normSq ((x : ℂ) - y) ^ m : ℝ) : ℂ) := by
+  rw [pFun_def, Complex.ofReal_prod]
+  refine Finset.prod_congr rfl fun y _ => ?_
+  rw [Complex.ofReal_pow, ← Complex.mul_conj, map_sub, Complex.conj_ofReal]
+
+theorem prod_pow_split (a b P : ℂ) {m n : ℕ} (h : n ≤ m) :
+    (a * b) ^ m * P = a ^ n * (a ^ (m - n) * b ^ m * P) := by
+  rw [mul_pow, ← pow_mul_pow_sub a h]
+  ring
+
+/-- The factor at a point of S splits off (w - z)ⁿ for every n ≤ m. -/
+theorem pFun_split (S : Finset ℂ) (m : ℕ) {z : ℂ} (hz : z ∈ S) {n : ℕ} (hn : n ≤ m) (w : ℂ) :
+    pFun S m w = (w - z) ^ n * ((w - z) ^ (m - n) * (w - (starRingEnd ℂ) z) ^ m *
+      pFun (S.erase z) m w) := by
+  have e1 : pFun S m w = ((w - z) * (w - (starRingEnd ℂ) z)) ^ m * pFun (S.erase z) m w :=
+    (Finset.mul_prod_erase S (fun y => ((w - y) * (w - (starRingEnd ℂ) y)) ^ m) hz).symm
+  rw [e1]
+  exact prod_pow_split _ _ _ hn
+
+/-- Polynomial growth of the factor. -/
+theorem pFun_bound (S : Finset ℂ) (m : ℕ) {w : ℂ} (hw : ∀ y ∈ S, ‖y‖ ≤ ‖w‖) :
+    ‖pFun S m w‖ ≤ 2 ^ (2 * m * S.card) * ‖w‖ ^ (2 * m * S.card) := by
+  rw [← mul_pow, pow_mul, pow_mul, pFun_def, norm_prod, ← Finset.prod_const]
+  refine Finset.prod_le_prod₀ (fun y _ => norm_nonneg _) fun y hy => ?_
+  have h1 : ‖w - y‖ ≤ 2 * ‖w‖ := (norm_sub_le _ _).trans (by linarith [hw y hy])
+  have h2 : ‖w - (starRingEnd ℂ) y‖ ≤ 2 * ‖w‖ :=
+    (norm_sub_le _ _).trans (by rw [Complex.norm_conj]; linarith [hw y hy])
+  rw [norm_pow]
+  refine pow_le_pow_left₀ (norm_nonneg _) ?_ m
+  rw [norm_mul, sq]
+  exact mul_le_mul h1 h2 (norm_nonneg _) (by linarith [norm_nonneg w])
+
+end Factor
+
+section Removable
+
+open Classical in
+/-- The quotient N / F, completed at the zeros of F by the limit. -/
+noncomputable def remQ (F N : ℂ → ℂ) (w : ℂ) : ℂ :=
+  if F w = 0 then limUnder (𝓝[≠] w) (fun u => N u / F u) else N w / F w
+
+theorem remQ_of_ne {F N : ℂ → ℂ} {w : ℂ} (hw : F w ≠ 0) : remQ F N w = N w / F w := by
+  simp [remQ, hw]
+
+theorem remQ_of_eq {F N : ℂ → ℂ} {w : ℂ} (hw : F w = 0) :
+    remQ F N w = limUnder (𝓝[≠] w) (fun u => N u / F u) := by
+  simp [remQ, hw]
+
+/-- A common local factor (w - c)ⁿ makes the quotient bounded near c. -/
+theorem loc_bound {F N g h : ℂ → ℂ} {c : ℂ} {n : ℕ} {r : ℝ} (hr : 0 < r)
+    (hgc : ContinuousAt g c) (hhc : ContinuousAt h c) (hg : g c ≠ 0)
+    (hfac : ∀ w ∈ Metric.ball c r, F w = (w - c) ^ n * g w ∧ N w = (w - c) ^ n * h w) :
+    ∃ ρ > 0, (∀ u ∈ Metric.ball c ρ, u ≠ c → F u ≠ 0) ∧
+      BddAbove (norm ∘ (fun u => N u / F u) '' (Metric.ball c ρ \ {c})) := by
+  have hg0 : 0 < ‖g c‖ := norm_pos_iff.2 hg
+  obtain ⟨δ1, hδ1, hd1⟩ := Metric.continuousAt_iff.1 hgc (‖g c‖ / 2) (half_pos hg0)
+  obtain ⟨δ2, hδ2, hd2⟩ := Metric.continuousAt_iff.1 hhc 1 one_pos
+  have hρ : 0 < min r (min δ1 δ2) := lt_min hr (lt_min hδ1 hδ2)
+  have key : ∀ u ∈ Metric.ball c (min r (min δ1 δ2)),
+      ‖g c‖ / 2 < ‖g u‖ ∧ ‖h u‖ ≤ ‖h c‖ + 1 ∧ u ∈ Metric.ball c r := by
+    intro u hu
+    rw [Metric.mem_ball] at hu
+    have hu1 : dist u c < δ1 := hu.trans_le ((min_le_right _ _).trans (min_le_left _ _))
+    have hu2 : dist u c < δ2 := hu.trans_le ((min_le_right _ _).trans (min_le_right _ _))
+    have hu3 : dist u c < r := hu.trans_le (min_le_left _ _)
+    have e1 := hd1 hu1
+    have e2 := hd2 hu2
+    rw [dist_eq_norm] at e1 e2
+    have f1 := norm_sub_norm_le (g c) (g u)
+    rw [norm_sub_rev] at f1
+    have f2 := norm_sub_norm_le (h u) (h c)
+    exact ⟨by linarith, by linarith, Metric.mem_ball.2 hu3⟩
+  refine ⟨min r (min δ1 δ2), hρ, fun u hu huc => ?_, ⟨(‖h c‖ + 1) / (‖g c‖ / 2), ?_⟩⟩
+  · obtain ⟨k1, -, k3⟩ := key u hu
+    rw [(hfac u k3).1]
+    exact mul_ne_zero (pow_ne_zero n (sub_ne_zero.2 huc))
+      (norm_pos_iff.1 (lt_trans (half_pos hg0) k1))
+  · rintro _ ⟨u, ⟨hu, huc⟩, rfl⟩
+    have huc' : u ≠ c := fun e => huc (Set.mem_singleton_iff.2 e)
+    obtain ⟨k1, k2, k3⟩ := key u hu
+    have hpow : (u - c) ^ n ≠ 0 := pow_ne_zero n (sub_ne_zero.2 huc')
+    have hq : N u / F u = h u / g u := by
+      rw [(hfac u k3).1, (hfac u k3).2]
+      exact mul_div_mul_left (h u) (g u) hpow
+    show ‖N u / F u‖ ≤ (‖h c‖ + 1) / (‖g c‖ / 2)
+    rw [hq, norm_div]
+    exact div_le_div₀ (by linarith [norm_nonneg (h c)]) k2 (half_pos hg0) k1.le
+
+/-- Removable singularities: if at every zero of F the numerator carries the same local factor,
+    the completed quotient is entire and F · q = N everywhere. -/
+theorem quotient_entire {F N : ℂ → ℂ} (hF : Differentiable ℂ F) (hN : Differentiable ℂ N)
+    (hloc : ∀ c, F c = 0 → ∃ n : ℕ, ∃ r > 0, ∃ g h : ℂ → ℂ, ContinuousAt g c ∧
+      ContinuousAt h c ∧ g c ≠ 0 ∧
+        ∀ w ∈ Metric.ball c r, F w = (w - c) ^ n * g w ∧ N w = (w - c) ^ n * h w) :
+    Differentiable ℂ (remQ F N) ∧ ∀ w, F w * remQ F N w = N w := by
+  refine ⟨fun c => ?_, fun w => ?_⟩
+  · by_cases hc : F c = 0
+    · obtain ⟨n, r, hr, g, h, hgc, hhc, hg, hfac⟩ := hloc c hc
+      obtain ⟨ρ, hρ, hne, hbdd⟩ := loc_bound hr hgc hhc hg hfac
+      have hd : DifferentiableOn ℂ (fun u => N u / F u) (Metric.ball c ρ \ {c}) :=
+        fun u hu => ((hN u).div (hF u)
+          (hne u hu.1 fun e => hu.2 (Set.mem_singleton_iff.2 e))).differentiableWithinAt
+      have hup := Complex.differentiableOn_update_limUnder_of_bddAbove
+        (Metric.ball_mem_nhds c hρ) hd hbdd
+      have heq : remQ F N =ᶠ[𝓝 c]
+          Function.update (fun u => N u / F u) c (limUnder (𝓝[≠] c) fun u => N u / F u) := by
+        filter_upwards [Metric.ball_mem_nhds c hρ] with u hu
+        by_cases huc : u = c
+        · subst huc
+          rw [Function.update_self, remQ_of_eq hc]
+        · rw [Function.update_of_ne huc, remQ_of_ne (hne u hu huc)]
+      exact (hup.differentiableAt (Metric.ball_mem_nhds c hρ)).congr_of_eventuallyEq heq
+    · have hev : ∀ᶠ u in 𝓝 c, F u ≠ 0 := (hF c).continuousAt.eventually_ne hc
+      have heq : remQ F N =ᶠ[𝓝 c] fun u => N u / F u := hev.mono fun u hu => remQ_of_ne hu
+      exact ((hN c).div (hF c) hc).congr_of_eventuallyEq heq
+  · by_cases hw : F w = 0
+    · obtain ⟨n, r, hr, g, h, -, -, hg, hfac⟩ := hloc w hw
+      have e := hfac w (Metric.mem_ball_self hr)
+      rw [sub_self] at e
+      have hn : n ≠ 0 := by
+        rintro rfl
+        rw [pow_zero, one_mul] at e
+        exact hg (e.1.symm.trans hw)
+      rw [hw, zero_mul, e.2, zero_pow hn, zero_mul]
+    · rw [remQ_of_ne hw]
+      exact mul_div_cancel₀ (N w) hw
+
+end Removable
+
+section Zeros
+
+/-- A nonzero entire function has only finitely many zeros in a disc. -/
+theorem zeros_finite {F : ℂ → ℂ} (hF : Differentiable ℂ F) (hne : ∃ k, F k ≠ 0) (R : ℝ) :
+    {z : ℂ | F z = 0 ∧ ‖z‖ ≤ R}.Finite := by
+  by_contra hinf
+  have hsub : {z : ℂ | F z = 0 ∧ ‖z‖ ≤ R} ⊆ Metric.closedBall (0 : ℂ) R := fun z hz => by
+    rw [Metric.mem_closedBall, dist_zero_right]
+    exact hz.2
+  obtain ⟨x, -, hx⟩ :=
+    Set.Infinite.exists_accPt_of_subset_isCompact hinf (isCompact_closedBall (0 : ℂ) R) hsub
+  have hfreq : ∃ᶠ z in 𝓝[≠] x, F z = 0 := by
+    rw [frequently_nhdsWithin_iff]
+    exact (accPt_iff_frequently.1 hx).mono fun y hy => ⟨hy.2.1, hy.1⟩
+  have han : AnalyticOnNhd ℂ F Set.univ := fun z _ => hF.analyticAt z
+  have hzero := han.eqOn_zero_of_preconnected_of_frequently_eq_zero isPreconnected_univ
+    (Set.mem_univ x) hfreq
+  obtain ⟨k, hk⟩ := hne
+  exact hk (hzero (Set.mem_univ k))
+
+/-- Local order: a nonzero entire function is (w - z)ⁿ times a function not vanishing at z. -/
+theorem local_order {F : ℂ → ℂ} (hF : Differentiable ℂ F) (hne : ∃ k, F k ≠ 0) (z : ℂ) :
+    ∃ n : ℕ, ∃ r > 0, ∃ g : ℂ → ℂ, ContinuousAt g z ∧ g z ≠ 0 ∧
+      ∀ w ∈ Metric.ball z r, F w = (w - z) ^ n * g w := by
+  have han : ∀ z₀, AnalyticAt ℂ F z₀ := fun z₀ => hF.analyticAt z₀
+  have htop : analyticOrderAt F z ≠ ⊤ := by
+    intro h
+    obtain ⟨k, hk⟩ := hne
+    have h0 := (AnalyticOnNhd.analyticOrderAt_eq_top_iff_eq_zero z han).1 h
+    exact hk (congrFun h0 k)
+  obtain ⟨n, hn⟩ := ENat.ne_top_iff_exists.1 htop
+  obtain ⟨g, hga, hgz, hev⟩ := (han z).analyticOrderAt_eq_natCast.1 hn.symm
+  obtain ⟨r, hr, hball⟩ := Metric.eventually_nhds_iff_ball.1 hev
+  exact ⟨n, r, hr, g, hga.continuousAt, hgz, fun w hw => by rw [hball w hw, smul_eq_mul]⟩
+
+/-- All small zeros at once: a finite set S and a common order bound m. -/
+theorem small_data {F : ℂ → ℂ} (hF : Differentiable ℂ F) (hne : ∃ k, F k ≠ 0) (R : ℝ) :
+    ∃ (S : Finset ℂ) (m : ℕ), ∀ z, F z = 0 → ‖z‖ ≤ R → z ∈ S ∧ ∃ n, n ≤ m ∧ ∃ r > 0,
+      ∃ g : ℂ → ℂ, ContinuousAt g z ∧ g z ≠ 0 ∧
+        ∀ w ∈ Metric.ball z r, F w = (w - z) ^ n * g w := by
+  have hfin := zeros_finite hF hne R
+  choose nf hnf using fun z => local_order hF hne z
+  refine ⟨hfin.toFinset, ∑ z ∈ hfin.toFinset, nf z, fun z hz hzR => ?_⟩
+  have hmem : z ∈ hfin.toFinset := hfin.mem_toFinset.2 (by rw [Set.mem_setOf_eq]; exact ⟨hz, hzR⟩)
+  exact ⟨hmem, nf z, Finset.single_le_sum (f := nf) (fun i _ => Nat.zero_le (nf i)) hmem, hnf z⟩
+
+/-- Local factorization of the numerator p · A · B at every zero of F. -/
+theorem numerator_local {F A B : ℂ → ℂ} (hF : Differentiable ℂ F) (hA : Differentiable ℂ A)
+    (hB : Differentiable ℂ B) {S : Finset ℂ} {m : ℕ} {R0 : ℝ}
+    (hsmall : ∀ z, F z = 0 → ‖z‖ ≤ R0 → z ∈ S ∧ ∃ n, n ≤ m ∧ ∃ r > 0, ∃ g : ℂ → ℂ,
+      ContinuousAt g z ∧ g z ≠ 0 ∧ ∀ w ∈ Metric.ball z r, F w = (w - z) ^ n * g w)
+    (hlarge : ∀ z, R0 ≤ ‖z‖ → F z = 0 →
+      deriv F z = 0 ∧ dslope (dslope F z) z z ≠ 0 ∧ A z = 0 ∧ B z = 0) :
+    ∀ c, F c = 0 → ∃ n : ℕ, ∃ r > 0, ∃ g h : ℂ → ℂ, ContinuousAt g c ∧ ContinuousAt h c ∧
+      g c ≠ 0 ∧ ∀ w ∈ Metric.ball c r,
+        F w = (w - c) ^ n * g w ∧ pFun S m w * (A w * B w) = (w - c) ^ n * h w := by
+  intro c hc
+  rcases lt_or_ge ‖c‖ R0 with hcR | hcR
+  · obtain ⟨hcS, n, hnm, r, hr, g, hgc, hg, hfac⟩ := hsmall c hc hcR.le
+    have hc1 : Continuous (fun w : ℂ => (w - c) ^ (m - n)) :=
+      (continuous_id.sub continuous_const).pow _
+    have hc2 : Continuous (fun w : ℂ => (w - (starRingEnd ℂ) c) ^ m) :=
+      (continuous_id.sub continuous_const).pow _
+    have hc3 : Continuous (fun w => (w - c) ^ (m - n) * (w - (starRingEnd ℂ) c) ^ m *
+        pFun (S.erase c) m w * (A w * B w)) :=
+      ((hc1.mul hc2).mul (pFun_differentiable (S.erase c) m).continuous).mul
+        (hA.continuous.mul hB.continuous)
+    refine ⟨n, r, hr, g, fun w => (w - c) ^ (m - n) * (w - (starRingEnd ℂ) c) ^ m *
+      pFun (S.erase c) m w * (A w * B w), hgc, hc3.continuousAt, hg,
+      fun w hw => ⟨hfac w hw, ?_⟩⟩
+    show pFun S m w * (A w * B w) = (w - c) ^ n * ((w - c) ^ (m - n) *
+      (w - (starRingEnd ℂ) c) ^ m * pFun (S.erase c) m w * (A w * B w))
+    rw [pFun_split S m hcS hnm w]
+    ring
+  · obtain ⟨hd, hdd, hA0, hB0⟩ := hlarge c hcR hc
+    have hgd : Differentiable ℂ (dslope (dslope F c) c) := dslope_entire (dslope_entire hF c) c
+    have hhd : Differentiable ℂ (fun w => pFun S m w * (dslope A c w * dslope B c w)) :=
+      (pFun_differentiable S m).mul ((dslope_entire hA c).mul (dslope_entire hB c))
+    refine ⟨2, 1, one_pos, dslope (dslope F c) c,
+      fun w => pFun S m w * (dslope A c w * dslope B c w), hgd.continuous.continuousAt,
+      hhd.continuous.continuousAt, hdd, fun w _ => ⟨double_factor hc hd w, ?_⟩⟩
+    show pFun S m w * (A w * B w) = (w - c) ^ 2 * (pFun S m w * (dslope A c w * dslope B c w))
+    have eA : A w = (w - c) * dslope A c w := by
+      have e := sub_smul_dslope A c w
+      rw [hA0, sub_zero, smul_eq_mul] at e
+      exact e.symm
+    have eB : B w = (w - c) * dslope B c w := by
+      have e := sub_smul_dslope B c w
+      rw [hB0, sub_zero, smul_eq_mul] at e
+      exact e.symm
+    rw [eA, eB]
+    ring
+
+end Zeros
+
+section Circles
+
+/-- On the circles R T = (N + 1/2) π (with R T ≥ 2) every point lies in the good region
+    of N103. -/
+theorem good_circle {T R : ℝ} (hT : 0 < T) (N : ℕ) (hR : R * T = N * Real.pi + Real.pi / 2)
+    (h2 : 2 ≤ R * T) {w : ℂ} (hw : ‖w‖ = R) :
+    1 ≤ |w.im| * T ∨ Real.cos (w.re * T) ^ 2 ≤ 1 / 4 := by
+  rcases le_or_gt 1 (|w.im| * T) with h | h
+  · exact Or.inl h
+  right
+  have hn : w.re ^ 2 + w.im ^ 2 = R ^ 2 := by
+    rw [← hw, Complex.sq_norm, Complex.normSq_apply]
+    ring
+  have hn' : |w.re| ^ 2 + |w.im| ^ 2 = R ^ 2 := by
+    rw [sq_abs, sq_abs]
+    exact hn
+  have hxR : |w.re| ≤ R := by
+    rw [← hw]
+    exact Complex.abs_re_le_norm w
+  have hRx0 : 0 ≤ R - |w.re| := by linarith
+  have hδ1 : (R - |w.re|) * R ≤ |w.im| ^ 2 := by
+    nlinarith [mul_nonneg (abs_nonneg w.re) hRx0]
+  obtain ⟨δ, hδ⟩ : ∃ δ : ℝ, δ = (R - |w.re|) * T := ⟨_, rfl⟩
+  have hδ0 : 0 ≤ δ := by
+    rw [hδ]
+    exact mul_nonneg hRx0 hT.le
+  have hyT : |w.im| ^ 2 * T ^ 2 < 1 := by
+    nlinarith [mul_nonneg (abs_nonneg w.im) hT.le]
+  have e : δ * (R * T) = (R - |w.re|) * R * T ^ 2 := by
+    rw [hδ]
+    ring
+  have hle : (R - |w.re|) * R * T ^ 2 ≤ |w.im| ^ 2 * T ^ 2 :=
+    mul_le_mul_of_nonneg_right hδ1 (sq_nonneg T)
+  have hm : δ * 2 ≤ δ * (R * T) := mul_le_mul_of_nonneg_left h2 hδ0
+  have hδh : δ < 1 / 2 := by linarith
+  have hx : |w.re| * T = (N * Real.pi - δ) + Real.pi / 2 := by linear_combination hR + hδ
+  have hcos : Real.cos (|w.re| * T) = Real.cos (N * Real.pi) * Real.sin δ := by
+    rw [hx, Real.cos_add_pi_div_two, Real.sin_sub, Real.sin_nat_mul_pi]
+    ring
+  have hc0 : Real.cos (w.re * T) = Real.cos (|w.re| * T) := by
+    rw [← Real.cos_abs (w.re * T), abs_mul, abs_of_pos hT]
+  have hs0 : 0 ≤ Real.sin δ :=
+    Real.sin_nonneg_of_nonneg_of_le_pi hδ0 (by linarith [Real.pi_gt_three])
+  have hs1 : Real.sin δ ≤ δ := Real.sin_le hδ0
+  have hs2 : Real.sin δ ^ 2 ≤ 1 / 4 := by nlinarith
+  have hcN : Real.cos (N * Real.pi) ^ 2 ≤ 1 := Real.cos_sq_le_one _
+  rw [hc0, hcos, mul_pow]
+  calc Real.cos (N * Real.pi) ^ 2 * Real.sin δ ^ 2 ≤ 1 * Real.sin δ ^ 2 :=
+        mul_le_mul_of_nonneg_right hcN (sq_nonneg _)
+    _ ≤ 1 / 4 := by linarith
+
+/-- Good circles exist in every range (r, 3r] once r ≥ 3/T. -/
+theorem circle_exists {T : ℝ} (hT : 0 < T) {r : ℝ} (hr : 3 / T ≤ r) :
+    ∃ N : ℕ, ∃ R : ℝ, r < R ∧ R ≤ 3 * r ∧ R * T = N * Real.pi + Real.pi / 2 := by
+  have hpi := Real.pi_pos
+  have hrT : 3 ≤ r * T := by
+    have := mul_le_mul_of_nonneg_right hr hT.le
+    rwa [div_mul_cancel₀ (3 : ℝ) hT.ne'] at this
+  obtain ⟨N, hN⟩ : ∃ N : ℕ, N = ⌈r * T / Real.pi⌉₊ := ⟨_, rfl⟩
+  have h1 : r * T / Real.pi ≤ N := by
+    rw [hN]
+    exact Nat.le_ceil _
+  have h2 : (N : ℝ) < r * T / Real.pi + 1 := by
+    rw [hN]
+    exact Nat.ceil_lt_add_one (div_nonneg (by linarith) hpi.le)
+  have h1' : r * T ≤ N * Real.pi := by
+    have := mul_le_mul_of_nonneg_right h1 hpi.le
+    rwa [div_mul_cancel₀ _ hpi.ne'] at this
+  have h2' : N * Real.pi < r * T + Real.pi := by
+    have := mul_lt_mul_of_pos_right h2 hpi
+    rwa [add_mul, one_mul, div_mul_cancel₀ _ hpi.ne'] at this
+  refine ⟨N, (N * Real.pi + Real.pi / 2) / T, ?_, ?_, div_mul_cancel₀ _ hT.ne'⟩
+  · rw [lt_div_iff₀ hT]
+    linarith
+  · rw [div_le_iff₀ hT]
+    linarith [Real.pi_le_four]
+
+/-- Liouville on the good circles (small radii by compactness). -/
+theorem quotient_poly {q : ℂ → ℂ} (hq : Differentiable ℂ q) {T : ℝ} (hT : 0 < T) {C r0 : ℝ}
+    {D : ℕ} (hcirc : ∀ N : ℕ, ∀ R : ℝ, r0 ≤ R → R * T = N * Real.pi + Real.pi / 2 →
+      ∀ w : ℂ, ‖w‖ = R → ‖q w‖ ≤ C * R ^ D) :
+    ∃ P : Polynomial ℂ, P.natDegree ≤ D ∧ q = P.eval := by
+  have h3T : 0 < 3 / T := div_pos (by norm_num) hT
+  obtain ⟨r1, hr1⟩ : ∃ r1 : ℝ, r1 = max (3 / T) r0 + 1 := ⟨_, rfl⟩
+  have hm1 : 3 / T ≤ max (3 / T) r0 := le_max_left _ _
+  have hm2 : r0 ≤ max (3 / T) r0 := le_max_right _ _
+  obtain ⟨Cq, hCq⟩ := (isCompact_closedBall (0 : ℂ) (3 * r1)).exists_bound_of_continuousOn
+    hq.continuous.continuousOn
+  have hC1 : C ≤ max C (max Cq 0) := le_max_left _ _
+  have hC2 : Cq ≤ max C (max Cq 0) := (le_max_left Cq 0).trans (le_max_right _ _)
+  have hC3 : 0 ≤ max C (max Cq 0) := (le_max_right Cq 0).trans (le_max_right _ _)
+  refine FHTN98ExponentialType.poly_of_circle_bound hq (C := max C (max Cq 0)) fun r hr => ?_
+  rcases lt_or_ge r r1 with hlt | hge
+  · refine ⟨2 * r, by linarith, by linarith, fun w hw => ?_⟩
+    have hwb : w ∈ Metric.closedBall (0 : ℂ) (3 * r1) := by
+      rw [Metric.mem_closedBall, dist_zero_right, hw]
+      linarith
+    have h1 : (1 : ℝ) ≤ (2 * r) ^ D := one_le_pow₀ (by linarith)
+    calc ‖q w‖ ≤ Cq := hCq w hwb
+      _ ≤ max C (max Cq 0) := hC2
+      _ ≤ max C (max Cq 0) * (2 * r) ^ D := le_mul_of_one_le_right hC3 h1
+  · have h3 : 3 / T ≤ r := by linarith
+    obtain ⟨N, R, hrR, hR3, hRT⟩ := circle_exists hT h3
+    refine ⟨R, hrR, hR3, fun w hw => ?_⟩
+    have hR0 : 0 ≤ R := by linarith
+    calc ‖q w‖ ≤ C * R ^ D := hcirc N R (by linarith) hRT w hw
+      _ ≤ max C (max Cq 0) * R ^ D := mul_le_mul_of_nonneg_right hC1 (pow_nonneg hR0 D)
+
+/-- The bound on one good circle: |q| ≤ 128 · 2ᴰ · Rᴰ. -/
+theorem circle_bound {F A B q : ℂ → ℂ} {S : Finset ℂ} {m : ℕ} {T R : ℝ} {w : ℂ} (hR : 0 ≤ R)
+    (hw : ‖w‖ = R) (hS : ∀ y ∈ S, ‖y‖ ≤ ‖w‖) (hAb : ‖A w‖ ≤ 2 * Real.exp (|w.im| * T))
+    (hBb : ‖B w‖ ≤ 2 * Real.exp (|w.im| * T))
+    (hlow : Real.exp (2 * (|w.im| * T)) / 32 ≤ ‖F w‖)
+    (hq : F w * q w = pFun S m w * (A w * B w)) :
+    ‖q w‖ ≤ 128 * 2 ^ (2 * m * S.card) * R ^ (2 * m * S.card) := by
+  obtain ⟨E, hE⟩ : ∃ E : ℝ, E = Real.exp (|w.im| * T) := ⟨_, rfl⟩
+  have hEpos : 0 < E := by
+    rw [hE]
+    exact Real.exp_pos _
+  have hE2 : Real.exp (2 * (|w.im| * T)) = E ^ 2 := by
+    rw [hE, sq, ← Real.exp_add]
+    congr 1
+    ring
+  rw [hE2] at hlow
+  rw [← hE] at hAb hBb
+  have hpb := pFun_bound S m hS
+  rw [hw] at hpb
+  have hnorm : ‖F w‖ * ‖q w‖ = ‖pFun S m w‖ * (‖A w‖ * ‖B w‖) := by
+    have h := congrArg norm hq
+    rw [norm_mul, norm_mul, norm_mul] at h
+    exact h
+  have hAB : ‖A w‖ * ‖B w‖ ≤ 4 * E ^ 2 := by
+    have := mul_le_mul hAb hBb (norm_nonneg _) (by linarith)
+    linarith
+  have hNb : ‖pFun S m w‖ * (‖A w‖ * ‖B w‖) ≤
+      2 ^ (2 * m * S.card) * R ^ (2 * m * S.card) * (4 * E ^ 2) :=
+    mul_le_mul hpb hAB (mul_nonneg (norm_nonneg _) (norm_nonneg _))
+      (mul_nonneg (pow_nonneg (by norm_num) _) (pow_nonneg hR _))
+  have h1 : E ^ 2 / 32 * ‖q w‖ ≤ ‖F w‖ * ‖q w‖ := mul_le_mul_of_nonneg_right hlow (norm_nonneg _)
+  have h2 : ‖q w‖ * E ^ 2 ≤ 128 * 2 ^ (2 * m * S.card) * R ^ (2 * m * S.card) * E ^ 2 := by
+    linarith
+  exact le_of_mul_le_mul_right h2 (pow_pos hEpos 2)
+
+end Circles
+
+section Quotient
+
+variable {M : ℝ → ℝ}
+
+/-- Main theorem of N106: one fixed polynomial p (depending on M and T only) such that for every
+    pair of entire functions A, B of exponential type T vanishing at the real double points,
+    p · A · B = F · P for a polynomial P of degree at most 2 m |S|. -/
+theorem entire_quotient {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) (G : FHTKClosure.FlowCertificate M T) {K : ℝ}
+    (hK : ∀ x : ℝ, K < x → (G.U x T 0 0 0).im = 0 → FHTN64GapFlip.IsScalar (G.U x T 0)) :
+    ∃ (S : Finset ℂ) (m : ℕ), ∀ A B : ℂ → ℂ, Differentiable ℂ A → Differentiable ℂ B →
+      (∀ k : ℂ, ‖A k‖ ≤ 2 * Real.exp (|k.im| * T)) →
+      (∀ k : ℂ, ‖B k‖ ≤ 2 * Real.exp (|k.im| * T)) →
+      (∀ x : ℝ, FHTN64GapFlip.IsScalar (G.U x T 0) → A x = 0) →
+      (∀ x : ℝ, FHTN64GapFlip.IsScalar (G.U x T 0) → B x = 0) →
+      ∃ P : Polynomial ℂ, P.natDegree ≤ 2 * m * S.card ∧
+        ∀ w, Fd M T w * P.eval w = pFun S m w * (A w * B w) := by
+  have hF := Fd_differentiable hMc hMb T
+  have hne := Fd_exists_ne hMc hM hM' hMb hM1 hT
+  obtain ⟨R0, -, hlarge0⟩ := large_zeros hMc hM hM' hMb hM1 hT G hK
+  obtain ⟨S, m, hsmall⟩ := small_data hF hne R0
+  refine ⟨S, m, fun A B hA hB hAb hBb hAv hBv => ?_⟩
+  have hN : Differentiable ℂ (fun w => pFun S m w * (A w * B w)) :=
+    (pFun_differentiable S m).mul (hA.mul hB)
+  have hlarge : ∀ z, R0 ≤ ‖z‖ → Fd M T z = 0 →
+      deriv (Fd M T) z = 0 ∧ dslope (dslope (Fd M T) z) z z ≠ 0 ∧ A z = 0 ∧ B z = 0 := by
+    intro z hz h0
+    obtain ⟨x, rfl, hsc, hd, hdd⟩ := hlarge0 z hz h0
+    exact ⟨hd, hdd, hAv x hsc, hBv x hsc⟩
+  have hloc := numerator_local hF hA hB hsmall hlarge
+  obtain ⟨hqd, hqeq⟩ := quotient_entire hF hN hloc
+  obtain ⟨r0, hr0⟩ : ∃ r0 : ℝ, r0 = max 1 (384 * cS Mb M1 T) + 2 / T + ∑ y ∈ S, ‖y‖ :=
+    ⟨_, rfl⟩
+  have hsum : 0 ≤ ∑ y ∈ S, ‖y‖ := Finset.sum_nonneg fun y _ => norm_nonneg y
+  have h2T : 0 < 2 / T := div_pos two_pos hT
+  have hm1 : (1 : ℝ) ≤ max 1 (384 * cS Mb M1 T) := le_max_left _ _
+  have hcirc : ∀ N : ℕ, ∀ R : ℝ, r0 ≤ R → R * T = N * Real.pi + Real.pi / 2 →
+      ∀ w : ℂ, ‖w‖ = R → ‖remQ (Fd M T) (fun w => pFun S m w * (A w * B w)) w‖ ≤
+        128 * 2 ^ (2 * m * S.card) * R ^ (2 * m * S.card) := by
+    intro N R hR hRT w hw
+    have hk : max 1 (384 * cS Mb M1 T) ≤ ‖w‖ := by
+      rw [hw]
+      linarith
+    have hR2 : 2 / T ≤ R := by linarith
+    have h2 : 2 ≤ R * T := by
+      have := mul_le_mul_of_nonneg_right hR2 hT.le
+      rwa [div_mul_cancel₀ (2 : ℝ) hT.ne'] at this
+    have hlow := Fd_lower hMc hM hM' hMb hM1 hT.le hk (good_circle hT N hRT h2 hw)
+    have hS : ∀ y ∈ S, ‖y‖ ≤ ‖w‖ := by
+      intro y hy
+      have h1 : ‖y‖ ≤ ∑ x ∈ S, ‖x‖ :=
+        Finset.single_le_sum (f := fun y : ℂ => ‖y‖) (fun i _ => norm_nonneg i) hy
+      rw [hw]
+      linarith
+    exact circle_bound (by linarith) hw hS (hAb w) (hBb w) hlow (hqeq w)
+  obtain ⟨P, hPd, hPeq⟩ := quotient_poly hqd hT hcirc
+  refine ⟨P, hPd, fun w => ?_⟩
+  have e : P.eval w = remQ (Fd M T) (fun w => pFun S m w * (A w * B w)) w := by
+    rw [hPeq]
+  rw [e]
+  exact hqeq w
+
+/-- The base axis components satisfy the hypotheses of the main theorem. -/
+theorem axes_ok (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ} (hT : 0 ≤ T)
+    (G : FHTKClosure.FlowCertificate M T) :
+    ∀ X ∈ ({axP M T, axQ M T, axR M T} : Set (ℂ → ℂ)), Differentiable ℂ X ∧
+      (∀ k : ℂ, ‖X k‖ ≤ 2 * Real.exp (|k.im| * T)) ∧
+      ∀ x : ℝ, FHTN64GapFlip.IsScalar (G.U x T 0) → X x = 0 := by
+  have hd := axis_differentiable hMc hMb T
+  intro X hX
+  rcases hX with rfl | rfl | rfl
+  · exact ⟨hd.1, fun k => (axis_exp_type hMc hMb k hT).1, fun x hx => by
+      rw [(axis_real hMc hMb G x).1, (FHTN93HochstadtAxis.axis_vanishes G x hx 0).1,
+        Complex.ofReal_zero]⟩
+  · exact ⟨hd.2.1, fun k => (axis_exp_type hMc hMb k hT).2.1, fun x hx => by
+      rw [(axis_real hMc hMb G x).2.1, (FHTN93HochstadtAxis.axis_vanishes G x hx 0).2.1,
+        Complex.ofReal_zero]⟩
+  · exact ⟨hd.2.2, fun k => (axis_exp_type hMc hMb k hT).2.2, fun x hx => by
+      rw [(axis_real hMc hMb G x).2.2, (FHTN93HochstadtAxis.axis_vanishes G x hx 0).2.2,
+        Complex.ofReal_zero]⟩
+
+/-- The axis components at base time t (shifted mass) satisfy the same hypotheses. -/
+theorem axes_shift_ok (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (hT : 0 ≤ T) (G : FHTKClosure.FlowCertificate M T) (t : ℝ) :
+    ∀ X ∈ ({axP (shiftM M t) T, axQ (shiftM M t) T, axR (shiftM M t) T} : Set (ℂ → ℂ)),
+      Differentiable ℂ X ∧ (∀ k : ℂ, ‖X k‖ ≤ 2 * Real.exp (|k.im| * T)) ∧
+      ∀ x : ℝ, FHTN64GapFlip.IsScalar (G.U x T 0) → X x = 0 := by
+  have hc := shiftM_continuous hMc t
+  have hb := shiftM_bound hMb t
+  have hd := axis_differentiable hc hb T
+  intro X hX
+  rcases hX with rfl | rfl | rfl
+  · exact ⟨hd.1, fun k => (axis_exp_type hc hb k hT).1, fun x hx => by
+      rw [(axis_shift_real hMc hMb G x t).1, (FHTN93HochstadtAxis.axis_vanishes G x hx t).1,
+        Complex.ofReal_zero]⟩
+  · exact ⟨hd.2.1, fun k => (axis_exp_type hc hb k hT).2.1, fun x hx => by
+      rw [(axis_shift_real hMc hMb G x t).2.1, (FHTN93HochstadtAxis.axis_vanishes G x hx t).2.1,
+        Complex.ofReal_zero]⟩
+  · exact ⟨hd.2.2, fun k => (axis_exp_type hc hb k hT).2.2, fun x hx => by
+      rw [(axis_shift_real hMc hMb G x t).2.2, (FHTN93HochstadtAxis.axis_vanishes G x hx t).2.2,
+        Complex.ofReal_zero]⟩
+
+/-- Axis quotients: with one fixed p, every product (base axis component) × (axis component at
+    base time t) is F times a polynomial of degree ≤ 2 m |S|, uniformly in t. -/
+theorem axis_quotients {M' : ℝ → ℝ} (hMc : Continuous M) (hM : ∀ s, HasDerivAt M (M' s) s)
+    (hM' : Continuous M') {Mb M1 : ℝ} (hMb : ∀ s, |M s| ≤ Mb) (hM1 : ∀ s, |M' s| ≤ M1)
+    {T : ℝ} (hT : 0 < T) (G : FHTKClosure.FlowCertificate M T) {K : ℝ}
+    (hK : ∀ x : ℝ, K < x → (G.U x T 0 0 0).im = 0 → FHTN64GapFlip.IsScalar (G.U x T 0)) :
+    ∃ (S : Finset ℂ) (m : ℕ), ∀ A ∈ ({axP M T, axQ M T, axR M T} : Set (ℂ → ℂ)), ∀ t : ℝ,
+      ∀ B ∈ ({axP (shiftM M t) T, axQ (shiftM M t) T, axR (shiftM M t) T} : Set (ℂ → ℂ)),
+        ∃ P : Polynomial ℂ, P.natDegree ≤ 2 * m * S.card ∧
+          ∀ w, Fd M T w * P.eval w = pFun S m w * (A w * B w) := by
+  obtain ⟨S, m, h⟩ := entire_quotient hMc hM hM' hMb hM1 hT G hK
+  refine ⟨S, m, fun A hA t B hB => ?_⟩
+  obtain ⟨a1, a2, a3⟩ := axes_ok hMc hMb hT.le G A hA
+  obtain ⟨b1, b2, b3⟩ := axes_shift_ok hMc hMb hT.le G t B hB
+  exact h A B a1 b1 a2 b2 a3 b3
+
+end Quotient
+
+end FHTN106EntireQuotient
+
+#print axioms FHTN106EntireQuotient.pFun_def
+#print axioms FHTN106EntireQuotient.pFun_differentiable
+#print axioms FHTN106EntireQuotient.pFun_real
+#print axioms FHTN106EntireQuotient.prod_pow_split
+#print axioms FHTN106EntireQuotient.pFun_split
+#print axioms FHTN106EntireQuotient.pFun_bound
+#print axioms FHTN106EntireQuotient.remQ_of_ne
+#print axioms FHTN106EntireQuotient.remQ_of_eq
+#print axioms FHTN106EntireQuotient.loc_bound
+#print axioms FHTN106EntireQuotient.quotient_entire
+#print axioms FHTN106EntireQuotient.zeros_finite
+#print axioms FHTN106EntireQuotient.local_order
+#print axioms FHTN106EntireQuotient.small_data
+#print axioms FHTN106EntireQuotient.numerator_local
+#print axioms FHTN106EntireQuotient.good_circle
+#print axioms FHTN106EntireQuotient.circle_exists
+#print axioms FHTN106EntireQuotient.quotient_poly
+#print axioms FHTN106EntireQuotient.circle_bound
+#print axioms FHTN106EntireQuotient.entire_quotient
+#print axioms FHTN106EntireQuotient.axes_ok
+#print axioms FHTN106EntireQuotient.axes_shift_ok
+#print axioms FHTN106EntireQuotient.axis_quotients
+
+/- N107. Analytic Hochstadt step, part 9: real polynomial Bloch families.
+   (1) Bootstrap: a Bloch solution for a smooth mass is smooth, so the N93 axis is smooth in time.
+   (2) From the entire quotients of N106 (F · P = p · A · B, B the axis at base time t) the
+   values at real points with F ≠ 0 are c(x) · axis(x, t) with one real factor
+   c = p · a₀ / (1 - Δ²) independent of t.
+   (3) Lagrange interpolation in D + 1 such nodes gives real polynomial families whose
+   coefficients are smooth and periodic in t and which equal c(k) · axis(k, t) at every real k
+   with F(k) ≠ 0 (uniqueness of interpolation, real parts of the complex quotients).
+   (4) The Bloch equations hold for infinitely many k, hence (identity of polynomials in k for
+   the time derivative) for every real k. At a real point with F ≠ 0, p ≠ 0, a₀ ≠ 0 the norm
+   P² + Q² + R² = 4 c² (1 - Δ²) is positive. -/
+namespace FHTN107BlochPolynomials
+open Filter FHTN95EntireMonodromy FHTN103SineLowerBound FHTN105DoublePoints
+  FHTN106EntireQuotient
+
+section Smooth
+
+variable {M : ℝ → ℝ}
+
+theorem bloch_contDiff (hM : FHTLSeries.Smooth M) {k : ℝ} {x y z : ℝ → ℝ}
+    (h : FHTN93HochstadtAxis.IsBloch M k x y z) (n : ℕ) :
+    ContDiff ℝ n x ∧ ContDiff ℝ n y ∧ ContDiff ℝ n z := by
+  induction n with
+  | zero =>
+    exact ⟨contDiff_zero.mpr (continuous_iff_continuousAt.mpr fun t => (h t).1.continuousAt),
+      contDiff_zero.mpr (continuous_iff_continuousAt.mpr fun t => (h t).2.1.continuousAt),
+      contDiff_zero.mpr (continuous_iff_continuousAt.mpr fun t => (h t).2.2.continuousAt)⟩
+  | succ n ih =>
+    have hMn : ContDiff ℝ n M := contDiff_infty.1 hM n
+    have hdx : deriv x = fun t => -2 * k * y t := funext fun t => (h t).1.deriv
+    have hdy : deriv y = fun t => 2 * k * x t - 2 * M t * z t := funext fun t => (h t).2.1.deriv
+    have hdz : deriv z = fun t => 2 * M t * y t := funext fun t => (h t).2.2.deriv
+    refine ⟨?_, ?_, ?_⟩
+    · push_cast
+      apply contDiff_succ_iff_deriv.mpr
+      refine ⟨fun t => (h t).1.differentiableAt, by simp, ?_⟩
+      rw [hdx]
+      exact contDiff_const.mul ih.2.1
+    · push_cast
+      apply contDiff_succ_iff_deriv.mpr
+      refine ⟨fun t => (h t).2.1.differentiableAt, by simp, ?_⟩
+      rw [hdy]
+      exact (contDiff_const.mul ih.1).sub ((contDiff_const.mul hMn).mul ih.2.2)
+    · push_cast
+      apply contDiff_succ_iff_deriv.mpr
+      refine ⟨fun t => (h t).2.2.differentiableAt, by simp, ?_⟩
+      rw [hdz]
+      exact (contDiff_const.mul hMn).mul ih.2.1
+
+/-- Bloch solutions of a smooth mass are smooth. -/
+theorem bloch_smooth (hM : FHTLSeries.Smooth M) {k : ℝ} {x y z : ℝ → ℝ}
+    (h : FHTN93HochstadtAxis.IsBloch M k x y z) :
+    FHTLSeries.Smooth x ∧ FHTLSeries.Smooth y ∧ FHTLSeries.Smooth z :=
+  ⟨contDiff_infty.2 fun n => (bloch_contDiff hM h n).1,
+    contDiff_infty.2 fun n => (bloch_contDiff hM h n).2.1,
+    contDiff_infty.2 fun n => (bloch_contDiff hM h n).2.2⟩
+
+/-- The N93 axis is smooth in time. -/
+theorem axis_smooth (hM : FHTLSeries.Smooth M) {T : ℝ} (G : FHTKClosure.FlowCertificate M T)
+    (k : ℝ) :
+    FHTLSeries.Smooth (FHTN93HochstadtAxis.ax G k) ∧
+      FHTLSeries.Smooth (FHTN93HochstadtAxis.ay G k) ∧
+      FHTLSeries.Smooth (FHTN93HochstadtAxis.az G k) :=
+  bloch_smooth hM (FHTN93HochstadtAxis.axis_bloch G k)
+
+end Smooth
+
+section Values
+
+variable {M : ℝ → ℝ}
+
+/-- The polynomial factor of N106 on the real line. -/
+noncomputable def prR (S : Finset ℂ) (m : ℕ) (x : ℝ) : ℝ :=
+  ∏ y ∈ S, Complex.normSq ((x : ℂ) - y) ^ m
+
+theorem pFun_prR (S : Finset ℂ) (m : ℕ) (x : ℝ) : pFun S m x = (prR S m x : ℂ) :=
+  pFun_real S m x
+
+/-- The time-independent real factor c = p a₀ / (1 - Δ²). -/
+noncomputable def cFac {T : ℝ} (G : FHTKClosure.FlowCertificate M T) (S : Finset ℂ) (m : ℕ)
+    (a0 : ℝ → ℝ) (x : ℝ) : ℝ :=
+  prR S m x * a0 x / (1 - FHTN93HochstadtAxis.disc G x ^ 2)
+
+/-- Values of an entire quotient at a real point where F does not vanish. -/
+theorem value_eq (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (G : FHTKClosure.FlowCertificate M T) {S : Finset ℂ} {m : ℕ} {A B : ℂ → ℂ}
+    {PP : Polynomial ℂ} (x : ℝ) {a b : ℝ} (hA : A x = a) (hB : B x = b) (hne : Fd M T x ≠ 0)
+    (hPP : Fd M T x * PP.eval (x : ℂ) = pFun S m x * (A x * B x)) :
+    PP.eval (x : ℂ) =
+      ((prR S m x * (a * b) / (1 - FHTN93HochstadtAxis.disc G x ^ 2) : ℝ) : ℂ) := by
+  have hF := Fd_real hMc hMb G x
+  have hf : (1 - FHTN93HochstadtAxis.disc G x ^ 2 : ℝ) ≠ 0 := by
+    intro h
+    apply hne
+    rw [hF, h, Complex.ofReal_zero]
+  have hfc : ((1 - FHTN93HochstadtAxis.disc G x ^ 2 : ℝ) : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 hf
+  rw [pFun_prR, hA, hB, hF] at hPP
+  rw [Complex.ofReal_div, Complex.ofReal_mul, Complex.ofReal_mul, eq_div_iff hfc]
+  linear_combination hPP
+
+end Values
+
+section RealPoly
+
+/-- Real part of a complex polynomial of degree at most D, coefficientwise. -/
+noncomputable def rePoly (p : Polynomial ℂ) (D : ℕ) : Polynomial ℝ :=
+  ∑ i ∈ Finset.range (D + 1), Polynomial.C (p.coeff i).re * Polynomial.X ^ i
+
+theorem rePoly_eval {p : Polynomial ℂ} {D : ℕ} (hp : p.natDegree ≤ D) (x : ℝ) :
+    (rePoly p D).eval x = (p.eval (x : ℂ)).re := by
+  rw [rePoly, Polynomial.eval_finsetSum, Polynomial.eval_eq_sum_range' (n := D + 1) (by omega),
+    Complex.re_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X,
+    ← Complex.ofReal_pow, Complex.re_mul_ofReal]
+
+theorem rePoly_coeff_zero {p : Polynomial ℂ} {D n : ℕ} (hn : D + 1 ≤ n) :
+    (rePoly p D).coeff n = 0 := by
+  rw [rePoly, Polynomial.finsetSum_coeff]
+  refine Finset.sum_eq_zero fun i hi => ?_
+  have hi' : i < D + 1 := Finset.mem_range.1 hi
+  have hne : n ≠ i := by omega
+  rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
+  simp [hne]
+
+theorem rePoly_degree_lt (p : Polynomial ℂ) (D : ℕ) : (rePoly p D).degree < ↑(D + 1) :=
+  (Polynomial.degree_lt_iff_coeff_zero _ _).2 fun _ hn => rePoly_coeff_zero hn
+
+theorem natDeg_of_degree_lt {p : Polynomial ℝ} {D : ℕ} (h : p.degree < ↑(D + 1)) :
+    p.natDegree ≤ D :=
+  Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun N hN =>
+    (Polynomial.degree_lt_iff_coeff_zero p (D + 1)).1 h N (by omega)
+
+end RealPoly
+
+section Interpolation
+
+/-- The interpolated family through the nodes s with values c(x) b(x, t). -/
+noncomputable def fam (s : Finset ℝ) (c : ℝ → ℝ) (b : ℝ → ℝ → ℝ) (t : ℝ) : Polynomial ℝ :=
+  Lagrange.interpolate s id (fun x => c x * b x t)
+
+theorem fam_natDegree {s : Finset ℝ} {D : ℕ} (hcard : s.card = D + 1) (c : ℝ → ℝ)
+    (b : ℝ → ℝ → ℝ) (t : ℝ) : (fam s c b t).natDegree ≤ D := by
+  have h := Lagrange.degree_interpolate_lt (r := fun x => c x * b x t) (Set.injOn_id (s : Set ℝ))
+  rw [hcard] at h
+  exact natDeg_of_degree_lt h
+
+theorem interp_coeff (s : Finset ℝ) (r : ℝ → ℝ) (n : ℕ) :
+    (Lagrange.interpolate s id r).coeff n =
+      ∑ i ∈ s, r i * (Lagrange.basis s id i).coeff n := by
+  rw [Lagrange.interpolate_apply, Polynomial.finsetSum_coeff]
+  exact Finset.sum_congr rfl fun i _ => Polynomial.coeff_C_mul _
+
+theorem fam_smooth (s : Finset ℝ) (c : ℝ → ℝ) {b : ℝ → ℝ → ℝ}
+    (hb : ∀ x, FHTLSeries.Smooth (b x)) (n : ℕ) :
+    FHTLSeries.Smooth (fun t => (fam s c b t).coeff n) := by
+  have e : (fun t => (fam s c b t).coeff n) =
+      fun t => ∑ i ∈ s, (c i * b i t) * (Lagrange.basis s id i).coeff n :=
+    funext fun t => interp_coeff s _ n
+  rw [e]
+  exact FHTLSeries.smooth_sum s (fun i t => (c i * b i t) * (Lagrange.basis s id i).coeff n)
+    fun i _ => (contDiff_const.mul (hb i)).mul contDiff_const
+
+theorem fam_periodic (s : Finset ℝ) (c : ℝ → ℝ) {b : ℝ → ℝ → ℝ} {T : ℝ}
+    (hb : ∀ x, Function.Periodic (b x) T) : Function.Periodic (fam s c b) T := by
+  intro t
+  have e : (fun x => c x * b x (t + T)) = fun x => c x * b x t :=
+    funext fun x => by rw [hb x t]
+  show Lagrange.interpolate s id (fun x => c x * b x (t + T)) =
+    Lagrange.interpolate s id (fun x => c x * b x t)
+  rw [e]
+
+variable {M : ℝ → ℝ}
+
+/-- The interpolated family takes the value c(x) b(x) at every real x with F(x) ≠ 0. -/
+theorem fam_eval (hMc : Continuous M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb) {T : ℝ}
+    (G : FHTKClosure.FlowCertificate M T) {S : Finset ℂ} {m D : ℕ} {A : ℂ → ℂ} {a0 : ℝ → ℝ}
+    (ha0 : ∀ x : ℝ, A x = a0 x) {s : Finset ℝ} (hcard : s.card = D + 1)
+    (hs : ∀ x ∈ s, Fd M T x ≠ 0) {B : ℂ → ℂ} {b : ℝ → ℝ} (hb : ∀ x : ℝ, B x = b x)
+    (hPP : ∃ P : Polynomial ℂ, P.natDegree ≤ D ∧
+      ∀ w, Fd M T w * P.eval w = pFun S m w * (A w * B w))
+    {x : ℝ} (hx : Fd M T x ≠ 0) :
+    (Lagrange.interpolate s id (fun y => cFac G S m a0 y * b y)).eval x = cFac G S m a0 x * b x := by
+  obtain ⟨PP, hPd, hPP⟩ := hPP
+  have hval : ∀ y : ℝ, Fd M T y ≠ 0 → (rePoly PP D).eval y = cFac G S m a0 y * b y := by
+    intro y hy
+    rw [rePoly_eval hPd y, value_eq hMc hMb G y (ha0 y) (hb y) hy (hPP y), Complex.ofReal_re,
+      cFac]
+    ring
+  have hdeg : (rePoly PP D).degree < ↑s.card := by
+    rw [hcard]
+    exact rePoly_degree_lt PP D
+  have heq : rePoly PP D = Lagrange.interpolate s id (fun y => cFac G S m a0 y * b y) :=
+    Lagrange.eq_interpolate_of_eval_eq (r := fun y => cFac G S m a0 y * b y)
+      (Set.injOn_id (s : Set ℝ)) hdeg (fun y hy => hval y (hs y hy))
+  rw [← heq]
+  exact hval x hx
+
+end Interpolation
+
+section Extend
+
+/-- The time derivative of the coefficients, as a polynomial in k. -/
+noncomputable def dPoly (P : ℝ → Polynomial ℝ) (D : ℕ) (t : ℝ) : Polynomial ℝ :=
+  ∑ i ∈ Finset.range (D + 1),
+    Polynomial.C (deriv (fun u => (P u).coeff i) t) * Polynomial.X ^ i
+
+theorem hasDerivAt_eval {P : ℝ → Polynomial ℝ} {D : ℕ} (hdeg : ∀ t, (P t).natDegree ≤ D)
+    (hd : ∀ i, Differentiable ℝ (fun t => (P t).coeff i)) (k t : ℝ) :
+    HasDerivAt (fun u => (P u).eval k) ((dPoly P D t).eval k) t := by
+  have e : (fun u => (P u).eval k) =
+      fun u => ∑ i ∈ Finset.range (D + 1), (P u).coeff i * k ^ i :=
+    funext fun u => Polynomial.eval_eq_sum_range' (by have := hdeg u; omega) k
+  have e2 : (dPoly P D t).eval k =
+      ∑ i ∈ Finset.range (D + 1), deriv (fun u => (P u).coeff i) t * k ^ i := by
+    rw [dPoly, Polynomial.eval_finsetSum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow, Polynomial.eval_X]
+  rw [e, e2]
+  exact HasDerivAt.fun_sum fun i _ => ((hd i) t).hasDerivAt.mul_const (k ^ i)
+
+/-- Two real polynomials agreeing at infinitely many points are equal. -/
+theorem poly_eq_of_infinite {p q : Polynomial ℝ} (h : {k : ℝ | p.eval k = q.eval k}.Infinite) :
+    p = q := by
+  have h0 : p - q = 0 := Polynomial.eq_zero_of_infinite_isRoot (p - q)
+    (h.mono fun k (hk : p.eval k = q.eval k) =>
+      show (p - q).eval k = 0 by rw [Polynomial.eval_sub, hk, sub_self])
+  exact sub_eq_zero.1 h0
+
+/-- A time derivative identity valid for infinitely many k holds for every k. -/
+theorem deriv_extend {P : ℝ → Polynomial ℝ} {D : ℕ} (hdeg : ∀ t, (P t).natDegree ≤ D)
+    (hd : ∀ i, Differentiable ℝ (fun t => (P t).coeff i)) {K0 : Set ℝ} (hK0 : K0.Infinite)
+    (V : Polynomial ℝ) (t : ℝ)
+    (hV : ∀ k ∈ K0, HasDerivAt (fun u => (P u).eval k) (V.eval k) t) (k : ℝ) :
+    HasDerivAt (fun u => (P u).eval k) (V.eval k) t := by
+  have hpq : dPoly P D t = V :=
+    poly_eq_of_infinite (hK0.mono fun k hk => (hasDerivAt_eval hdeg hd k t).unique (hV k hk))
+  have h := hasDerivAt_eval hdeg hd k t
+  rwa [hpq] at h
+
+/-- Bloch equations for infinitely many momenta extend to all momenta. -/
+theorem bloch_extend {M : ℝ → ℝ} {P Q R : ℝ → Polynomial ℝ} {D : ℕ}
+    (hdeg : ∀ t, (P t).natDegree ≤ D ∧ (Q t).natDegree ≤ D ∧ (R t).natDegree ≤ D)
+    (hd : ∀ i, Differentiable ℝ (fun t => (P t).coeff i) ∧
+      Differentiable ℝ (fun t => (Q t).coeff i) ∧ Differentiable ℝ (fun t => (R t).coeff i))
+    {K0 : Set ℝ} (hK0 : K0.Infinite)
+    (hb : ∀ k ∈ K0, ∀ t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+      HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+      HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t) :
+    ∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+      HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+      HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t := by
+  intro k t
+  have e1 : ∀ k, (Polynomial.C (-2) * Polynomial.X * Q t).eval k = -2 * k * (Q t).eval k :=
+    fun k => by simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
+  have e2 : ∀ k, (Polynomial.C 2 * Polynomial.X * P t - Polynomial.C (2 * M t) * R t).eval k =
+      2 * k * (P t).eval k - 2 * M t * (R t).eval k :=
+    fun k => by
+      simp only [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
+  have e3 : ∀ k, (Polynomial.C (2 * M t) * Q t).eval k = 2 * M t * (Q t).eval k :=
+    fun k => by simp only [Polynomial.eval_mul, Polynomial.eval_C]
+  have h1 := deriv_extend (fun t => (hdeg t).1) (fun i => (hd i).1) hK0
+    (Polynomial.C (-2) * Polynomial.X * Q t) t
+    (fun k hk => by rw [e1]; exact (hb k hk t).1) k
+  have h2 := deriv_extend (fun t => (hdeg t).2.1) (fun i => (hd i).2.1) hK0
+    (Polynomial.C 2 * Polynomial.X * P t - Polynomial.C (2 * M t) * R t) t
+    (fun k hk => by rw [e2]; exact (hb k hk t).2.1) k
+  have h3 := deriv_extend (fun t => (hdeg t).2.2) (fun i => (hd i).2.2) hK0
+    (Polynomial.C (2 * M t) * Q t) t
+    (fun k hk => by rw [e3]; exact (hb k hk t).2.2) k
+  rw [e1] at h1
+  rw [e2] at h2
+  rw [e3] at h3
+  exact ⟨h1, h2, h3⟩
+
+end Extend
+
+section Family
+
+variable {M : ℝ → ℝ}
+
+/-- Main theorem of N107: real polynomial Bloch families with smooth periodic coefficients,
+    exact Bloch equations at every real momentum, and positive norm at one point. -/
+theorem bloch_polynomials (hM : FHTLSeries.Smooth M) {Mb : ℝ} (hMb : ∀ s, |M s| ≤ Mb)
+    {T : ℝ} (G : FHTKClosure.FlowCertificate M T) {S : Finset ℂ} {m D : ℕ} {A : ℂ → ℂ}
+    {a0 : ℝ → ℝ} (ha0 : ∀ x : ℝ, A x = a0 x)
+    (hq : ∀ t : ℝ, ∀ B ∈ ({axP (shiftM M t) T, axQ (shiftM M t) T, axR (shiftM M t) T} :
+      Set (ℂ → ℂ)), ∃ P : Polynomial ℂ, P.natDegree ≤ D ∧
+        ∀ w, Fd M T w * P.eval w = pFun S m w * (A w * B w))
+    (hinf : {x : ℝ | Fd M T x ≠ 0}.Infinite) {x0 : ℝ} (hx0 : Fd M T x0 ≠ 0)
+    (hp0 : prR S m x0 ≠ 0) (ha00 : a0 x0 ≠ 0) :
+    ∃ P Q R : ℝ → Polynomial ℝ,
+      (∀ t, (P t).natDegree ≤ D ∧ (Q t).natDegree ≤ D ∧ (R t).natDegree ≤ D) ∧
+      (∀ i, FHTLSeries.Smooth (fun t => (P t).coeff i) ∧
+        FHTLSeries.Smooth (fun t => (Q t).coeff i) ∧
+        FHTLSeries.Smooth (fun t => (R t).coeff i)) ∧
+      Function.Periodic P T ∧ Function.Periodic Q T ∧ Function.Periodic R T ∧
+      (∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+        HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+        HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t) ∧
+      0 < (P 0).eval x0 ^ 2 + (Q 0).eval x0 ^ 2 + (R 0).eval x0 ^ 2 := by
+  have hMc : Continuous M := hM.continuous
+  obtain ⟨s, hsub, hcard⟩ := hinf.exists_subset_card_eq (D + 1)
+  have hs : ∀ x ∈ s, Fd M T x ≠ 0 := fun x hx => hsub hx
+  have hgood : ∀ k : ℝ, Fd M T k ≠ 0 → ∀ t : ℝ,
+      (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ax G) t).eval k =
+        cFac G S m a0 k * FHTN93HochstadtAxis.ax G k t ∧
+      (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G) t).eval k =
+        cFac G S m a0 k * FHTN93HochstadtAxis.ay G k t ∧
+      (fam s (cFac G S m a0) (FHTN93HochstadtAxis.az G) t).eval k =
+        cFac G S m a0 k * FHTN93HochstadtAxis.az G k t := by
+    intro k hk t
+    refine ⟨fam_eval hMc hMb G ha0 hcard hs (B := axP (shiftM M t) T)
+        (b := fun y => FHTN93HochstadtAxis.ax G y t)
+        (fun y => (axis_shift_real hMc hMb G y t).1) (hq t _ (Set.mem_insert _ _)) hk,
+      fam_eval hMc hMb G ha0 hcard hs (B := axQ (shiftM M t) T)
+        (b := fun y => FHTN93HochstadtAxis.ay G y t)
+        (fun y => (axis_shift_real hMc hMb G y t).2.1)
+        (hq t _ (Set.mem_insert_of_mem _ (Set.mem_insert _ _))) hk,
+      fam_eval hMc hMb G ha0 hcard hs (B := axR (shiftM M t) T)
+        (b := fun y => FHTN93HochstadtAxis.az G y t)
+        (fun y => (axis_shift_real hMc hMb G y t).2.2)
+        (hq t _ (Set.mem_insert_of_mem _ (Set.mem_insert_of_mem _ (Set.mem_singleton _)))) hk⟩
+  have hdeg : ∀ t, (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ax G) t).natDegree ≤ D ∧
+      (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G) t).natDegree ≤ D ∧
+      (fam s (cFac G S m a0) (FHTN93HochstadtAxis.az G) t).natDegree ≤ D := fun t =>
+    ⟨fam_natDegree hcard _ _ t, fam_natDegree hcard _ _ t, fam_natDegree hcard _ _ t⟩
+  have hsm : ∀ i, FHTLSeries.Smooth
+        (fun t => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ax G) t).coeff i) ∧
+      FHTLSeries.Smooth
+        (fun t => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G) t).coeff i) ∧
+      FHTLSeries.Smooth
+        (fun t => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.az G) t).coeff i) := fun i =>
+    ⟨fam_smooth s _ (fun x => (axis_smooth hM G x).1) i,
+      fam_smooth s _ (fun x => (axis_smooth hM G x).2.1) i,
+      fam_smooth s _ (fun x => (axis_smooth hM G x).2.2) i⟩
+  have hbK : ∀ k ∈ {x : ℝ | Fd M T x ≠ 0}, ∀ t,
+      HasDerivAt (fun u => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ax G) u).eval k)
+        (-2*k*(fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G) t).eval k) t ∧
+      HasDerivAt (fun u => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G) u).eval k)
+        (2*k*(fam s (cFac G S m a0) (FHTN93HochstadtAxis.ax G) t).eval k -
+          2*M t*(fam s (cFac G S m a0) (FHTN93HochstadtAxis.az G) t).eval k) t ∧
+      HasDerivAt (fun u => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.az G) u).eval k)
+        (2*M t*(fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G) t).eval k) t := by
+    intro k hk t
+    have hk' : Fd M T k ≠ 0 := hk
+    have e1 : (fun u => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ax G) u).eval k) =
+        fun u => cFac G S m a0 k * FHTN93HochstadtAxis.ax G k u :=
+      funext fun u => (hgood k hk' u).1
+    have e2 : (fun u => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G) u).eval k) =
+        fun u => cFac G S m a0 k * FHTN93HochstadtAxis.ay G k u :=
+      funext fun u => (hgood k hk' u).2.1
+    have e3 : (fun u => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.az G) u).eval k) =
+        fun u => cFac G S m a0 k * FHTN93HochstadtAxis.az G k u :=
+      funext fun u => (hgood k hk' u).2.2
+    obtain ⟨h1, h2, h3⟩ := FHTN93HochstadtAxis.bloch_smul (cFac G S m a0 k)
+      (FHTN93HochstadtAxis.axis_bloch G k) t
+    obtain ⟨g1, g2, g3⟩ := hgood k hk' t
+    refine ⟨?_, ?_, ?_⟩
+    · rw [e1, g2]
+      exact h1
+    · rw [e2, g1, g3]
+      exact h2
+    · rw [e3, g2]
+      exact h3
+  have hdiff : ∀ i, Differentiable ℝ
+        (fun t => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ax G) t).coeff i) ∧
+      Differentiable ℝ
+        (fun t => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G) t).coeff i) ∧
+      Differentiable ℝ
+        (fun t => (fam s (cFac G S m a0) (FHTN93HochstadtAxis.az G) t).coeff i) := fun i =>
+    ⟨(hsm i).1.differentiable (by simp), (hsm i).2.1.differentiable (by simp),
+      (hsm i).2.2.differentiable (by simp)⟩
+  refine ⟨fam s (cFac G S m a0) (FHTN93HochstadtAxis.ax G),
+    fam s (cFac G S m a0) (FHTN93HochstadtAxis.ay G),
+    fam s (cFac G S m a0) (FHTN93HochstadtAxis.az G), hdeg, hsm,
+    fam_periodic s _ fun x => (FHTN93HochstadtAxis.axis_periodic G x).1,
+    fam_periodic s _ fun x => (FHTN93HochstadtAxis.axis_periodic G x).2.1,
+    fam_periodic s _ fun x => (FHTN93HochstadtAxis.axis_periodic G x).2.2,
+    bloch_extend hdeg hdiff hinf hbK, ?_⟩
+  obtain ⟨v1, v2, v3⟩ := hgood x0 hx0 0
+  have hn := FHTN93HochstadtAxis.axis_norm G x0 0
+  have hF := Fd_real hMc hMb G x0
+  have hf : (1 - FHTN93HochstadtAxis.disc G x0 ^ 2 : ℝ) ≠ 0 := by
+    intro h
+    apply hx0
+    rw [hF, h, Complex.ofReal_zero]
+  have hc : cFac G S m a0 x0 ≠ 0 := by
+    unfold cFac
+    exact div_ne_zero (mul_ne_zero hp0 ha00) hf
+  have hpos : 0 < FHTN93HochstadtAxis.ax G x0 0 ^ 2 + FHTN93HochstadtAxis.ay G x0 0 ^ 2 +
+      FHTN93HochstadtAxis.az G x0 0 ^ 2 :=
+    lt_of_le_of_ne (by positivity) fun h => hf (by linarith)
+  rw [v1, v2, v3]
+  have e : (cFac G S m a0 x0 * FHTN93HochstadtAxis.ax G x0 0) ^ 2 +
+      (cFac G S m a0 x0 * FHTN93HochstadtAxis.ay G x0 0) ^ 2 +
+      (cFac G S m a0 x0 * FHTN93HochstadtAxis.az G x0 0) ^ 2 =
+      cFac G S m a0 x0 ^ 2 * (FHTN93HochstadtAxis.ax G x0 0 ^ 2 +
+        FHTN93HochstadtAxis.ay G x0 0 ^ 2 + FHTN93HochstadtAxis.az G x0 0 ^ 2) := by
+    ring
+  rw [e]
+  exact mul_pos (lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 hc))) hpos
+
+end Family
+
+end FHTN107BlochPolynomials
+
+#print axioms FHTN107BlochPolynomials.bloch_contDiff
+#print axioms FHTN107BlochPolynomials.bloch_smooth
+#print axioms FHTN107BlochPolynomials.axis_smooth
+#print axioms FHTN107BlochPolynomials.pFun_prR
+#print axioms FHTN107BlochPolynomials.value_eq
+#print axioms FHTN107BlochPolynomials.rePoly_eval
+#print axioms FHTN107BlochPolynomials.rePoly_coeff_zero
+#print axioms FHTN107BlochPolynomials.rePoly_degree_lt
+#print axioms FHTN107BlochPolynomials.natDeg_of_degree_lt
+#print axioms FHTN107BlochPolynomials.fam_natDegree
+#print axioms FHTN107BlochPolynomials.interp_coeff
+#print axioms FHTN107BlochPolynomials.fam_smooth
+#print axioms FHTN107BlochPolynomials.fam_periodic
+#print axioms FHTN107BlochPolynomials.fam_eval
+#print axioms FHTN107BlochPolynomials.hasDerivAt_eval
+#print axioms FHTN107BlochPolynomials.poly_eq_of_infinite
+#print axioms FHTN107BlochPolynomials.deriv_extend
+#print axioms FHTN107BlochPolynomials.bloch_extend
+#print axioms FHTN107BlochPolynomials.bloch_polynomials
+
+/- N108. Analytic Hochstadt step, part 10: normal form and the end theorem.
+   (1) The Bloch norm P² + Q² + R² is constant in time at every momentum.
+   (2) A real momentum where the norm vanishes is a common root of all three families at all
+   times; dividing by (X - k₁) keeps smoothness (explicit synthetic division), periodicity
+   and the Bloch equations (first off k₁, then everywhere by N107) and lowers the degree.
+   Induction on the degree gives a family with nowhere vanishing norm.
+   (3) Leading coefficients: the Bloch equations force P_d = Q_d = 0 and R_d constant ≠ 0 at
+   the top index d; dividing by R_d gives the normal form of N66.
+   (4) End theorem: admissibility of all torus lengths implies a normalized polynomial
+   invariant. This proves the hypothesis hlit of
+   FHTN84AdmissibleDoublePoints.admissible_integrable_of_literature, without literature. -/
+namespace FHTN108HochstadtNormalForm
+open Filter FHTN95EntireMonodromy FHTN103SineLowerBound FHTN105DoublePoints
+  FHTN106EntireQuotient FHTN107BlochPolynomials
+
+/-- A real polynomial Bloch family of degree at most D with smooth periodic coefficients. -/
+structure BlochFamily (M : ℝ → ℝ) (T : ℝ) (D : ℕ) (P Q R : ℝ → Polynomial ℝ) : Prop where
+  deg : ∀ t, (P t).natDegree ≤ D ∧ (Q t).natDegree ≤ D ∧ (R t).natDegree ≤ D
+  smooth : ∀ i, FHTLSeries.Smooth (fun t => (P t).coeff i) ∧
+    FHTLSeries.Smooth (fun t => (Q t).coeff i) ∧ FHTLSeries.Smooth (fun t => (R t).coeff i)
+  perP : Function.Periodic P T
+  perQ : Function.Periodic Q T
+  perR : Function.Periodic R T
+  bloch : ∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+    HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+    HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t
+
+/-- The Bloch norm. -/
+def nrm (P Q R : ℝ → Polynomial ℝ) (k t : ℝ) : ℝ :=
+  (P t).eval k ^ 2 + (Q t).eval k ^ 2 + (R t).eval k ^ 2
+
+section Norm
+
+theorem nrm_nonneg (P Q R : ℝ → Polynomial ℝ) (k t : ℝ) : 0 ≤ nrm P Q R k t := by
+  unfold nrm
+  positivity
+
+/-- The Bloch norm is conserved. -/
+theorem nrm_const {M : ℝ → ℝ} {P Q R : ℝ → Polynomial ℝ}
+    (hb : ∀ k t, HasDerivAt (fun u => (P u).eval k) (-2*k*(Q t).eval k) t ∧
+      HasDerivAt (fun u => (Q u).eval k) (2*k*(P t).eval k-2*M t*(R t).eval k) t ∧
+      HasDerivAt (fun u => (R u).eval k) (2*M t*(Q t).eval k) t) (k t : ℝ) :
+    nrm P Q R k t = nrm P Q R k 0 := by
+  have hN : ∀ u, HasDerivAt (fun u => nrm P Q R k u) 0 u := by
+    intro u
+    obtain ⟨h1, h2, h3⟩ := hb k u
+    have e : (fun u => nrm P Q R k u) = fun u => (P u).eval k * (P u).eval k +
+        (Q u).eval k * (Q u).eval k + (R u).eval k * (R u).eval k :=
+      funext fun u => by simp only [nrm, sq]
+    rw [e]
+    exact (((h1.mul h1).add (h2.mul h2)).add (h3.mul h3)).congr_deriv (by ring)
+  exact is_const_of_deriv_eq_zero (fun u => (hN u).differentiableAt) (fun u => (hN u).deriv) t 0
+
+theorem zero_of_nrm {P Q R : ℝ → Polynomial ℝ} {k t : ℝ} (h : nrm P Q R k t = 0) :
+    (P t).eval k = 0 ∧ (Q t).eval k = 0 ∧ (R t).eval k = 0 := by
+  unfold nrm at h
+  have a1 := sq_nonneg ((P t).eval k)
+  have a2 := sq_nonneg ((Q t).eval k)
+  have a3 := sq_nonneg ((R t).eval k)
+  have h1 : (P t).eval k ^ 2 = 0 := by linarith
+  have h2 : (Q t).eval k ^ 2 = 0 := by linarith
+  have h3 : (R t).eval k ^ 2 = 0 := by linarith
+  exact ⟨(pow_eq_zero_iff two_ne_zero).1 h1, (pow_eq_zero_iff two_ne_zero).1 h2,
+    (pow_eq_zero_iff two_ne_zero).1 h3⟩
+
+theorem eval_const_deg {p : Polynomial ℝ} (hp : p.natDegree ≤ 0) (k k' : ℝ) :
+    p.eval k = p.eval k' := by
+  rw [Polynomial.eq_C_of_natDegree_le_zero hp, Polynomial.eval_C, Polynomial.eval_C]
+
+end Norm
+
+section Division
+
+/-- Division by the linear factor X - a. -/
+noncomputable def divX (a : ℝ) (p : Polynomial ℝ) : Polynomial ℝ :=
+  p /ₘ (Polynomial.X - Polynomial.C a)
+
+theorem divX_coeff (p : Polynomial ℝ) (a : ℝ) {D : ℕ} (hp : p.natDegree ≤ D) (n : ℕ) :
+    (divX a p).coeff n = ∑ i ∈ Finset.Icc (n + 1) D, a ^ (i - (n + 1)) * p.coeff i := by
+  rw [divX, Polynomial.coeff_divByMonic_X_sub_C]
+  apply Finset.sum_subset (Finset.Icc_subset_Icc_right hp)
+  intro i hi hni
+  have hlt : p.natDegree < i := by
+    rw [Finset.mem_Icc] at hi hni
+    omega
+  rw [Polynomial.coeff_eq_zero_of_natDegree_lt hlt, mul_zero]
+
+theorem divX_eval {p : Polynomial ℝ} {a : ℝ} (h : p.eval a = 0) (k : ℝ) :
+    (k - a) * (divX a p).eval k = p.eval k := by
+  have e := Polynomial.mul_divByMonic_eq_iff_isRoot.2 h
+  conv_rhs => rw [← e]
+  rw [divX, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_C]
+
+theorem divX_natDegree {p : Polynomial ℝ} {D : ℕ} (hp : p.natDegree ≤ D + 1) (a : ℝ) :
+    (divX a p).natDegree ≤ D := by
+  rw [divX, Polynomial.natDegree_divByMonic p (Polynomial.monic_X_sub_C a),
+    Polynomial.natDegree_X_sub_C]
+  omega
+
+/-- One division step at a common real root of the Bloch norm. -/
+theorem divide_step {M : ℝ → ℝ} {T : ℝ} {D : ℕ} {P Q R : ℝ → Polynomial ℝ}
+    (h : BlochFamily M T (D + 1) P Q R) {k1 : ℝ} (hk1 : nrm P Q R k1 0 = 0) :
+    BlochFamily M T D (fun t => divX k1 (P t)) (fun t => divX k1 (Q t))
+        (fun t => divX k1 (R t)) ∧
+      ∀ k t, (k - k1) ^ 2 * nrm (fun t => divX k1 (P t)) (fun t => divX k1 (Q t))
+        (fun t => divX k1 (R t)) k t = nrm P Q R k t := by
+  have hroot : ∀ t, (P t).eval k1 = 0 ∧ (Q t).eval k1 = 0 ∧ (R t).eval k1 = 0 := fun t =>
+    zero_of_nrm (by rw [nrm_const h.bloch k1 t]; exact hk1)
+  have hev : ∀ t k, (k - k1) * (divX k1 (P t)).eval k = (P t).eval k ∧
+      (k - k1) * (divX k1 (Q t)).eval k = (Q t).eval k ∧
+      (k - k1) * (divX k1 (R t)).eval k = (R t).eval k := fun t k =>
+    ⟨divX_eval (hroot t).1 k, divX_eval (hroot t).2.1 k, divX_eval (hroot t).2.2 k⟩
+  have hdeg : ∀ t, (divX k1 (P t)).natDegree ≤ D ∧ (divX k1 (Q t)).natDegree ≤ D ∧
+      (divX k1 (R t)).natDegree ≤ D := fun t =>
+    ⟨divX_natDegree (h.deg t).1 k1, divX_natDegree (h.deg t).2.1 k1,
+      divX_natDegree (h.deg t).2.2 k1⟩
+  have key : ∀ (F : ℝ → Polynomial ℝ), (∀ t, (F t).natDegree ≤ D + 1) →
+      (∀ j, FHTLSeries.Smooth (fun t => (F t).coeff j)) →
+      ∀ i, FHTLSeries.Smooth (fun t => (divX k1 (F t)).coeff i) := by
+    intro F hF hFs i
+    have e : (fun t => (divX k1 (F t)).coeff i) =
+        fun t => ∑ j ∈ Finset.Icc (i + 1) (D + 1), k1 ^ (j - (i + 1)) * (F t).coeff j :=
+      funext fun t => divX_coeff (F t) k1 (hF t) i
+    rw [e]
+    exact FHTLSeries.smooth_sum _ (fun j t => k1 ^ (j - (i + 1)) * (F t).coeff j)
+      fun j _ => contDiff_const.mul (hFs j)
+  have hsm : ∀ i, FHTLSeries.Smooth (fun t => (divX k1 (P t)).coeff i) ∧
+      FHTLSeries.Smooth (fun t => (divX k1 (Q t)).coeff i) ∧
+      FHTLSeries.Smooth (fun t => (divX k1 (R t)).coeff i) := fun i =>
+    ⟨key P (fun t => (h.deg t).1) (fun j => (h.smooth j).1) i,
+      key Q (fun t => (h.deg t).2.1) (fun j => (h.smooth j).2.1) i,
+      key R (fun t => (h.deg t).2.2) (fun j => (h.smooth j).2.2) i⟩
+  have hdiff : ∀ i, Differentiable ℝ (fun t => (divX k1 (P t)).coeff i) ∧
+      Differentiable ℝ (fun t => (divX k1 (Q t)).coeff i) ∧
+      Differentiable ℝ (fun t => (divX k1 (R t)).coeff i) := fun i =>
+    ⟨(hsm i).1.differentiable (by simp), (hsm i).2.1.differentiable (by simp),
+      (hsm i).2.2.differentiable (by simp)⟩
+  have hb : ∀ k ∈ ({k1}ᶜ : Set ℝ), ∀ t,
+      HasDerivAt (fun u => (divX k1 (P u)).eval k) (-2*k*(divX k1 (Q t)).eval k) t ∧
+      HasDerivAt (fun u => (divX k1 (Q u)).eval k)
+        (2*k*(divX k1 (P t)).eval k-2*M t*(divX k1 (R t)).eval k) t ∧
+      HasDerivAt (fun u => (divX k1 (R u)).eval k) (2*M t*(divX k1 (Q t)).eval k) t := by
+    intro k hk t
+    have hk' : k - k1 ≠ 0 := sub_ne_zero.2 hk
+    have scale : ∀ (F : ℝ → Polynomial ℝ), (∀ u, (k - k1) * (divX k1 (F u)).eval k = (F u).eval k) →
+        ∀ u, (divX k1 (F u)).eval k = (k - k1)⁻¹ * (F u).eval k := by
+      intro F hF u
+      rw [← hF u, ← mul_assoc, inv_mul_cancel₀ hk', one_mul]
+    have sP := scale P fun u => (hev u k).1
+    have sQ := scale Q fun u => (hev u k).2.1
+    have sR := scale R fun u => (hev u k).2.2
+    have eP : (fun u => (divX k1 (P u)).eval k) = fun u => (k - k1)⁻¹ * (P u).eval k :=
+      funext sP
+    have eQ : (fun u => (divX k1 (Q u)).eval k) = fun u => (k - k1)⁻¹ * (Q u).eval k :=
+      funext sQ
+    have eR : (fun u => (divX k1 (R u)).eval k) = fun u => (k - k1)⁻¹ * (R u).eval k :=
+      funext sR
+    obtain ⟨h1, h2, h3⟩ := h.bloch k t
+    refine ⟨?_, ?_, ?_⟩
+    · rw [eP, sQ t]
+      exact (h1.const_mul _).congr_deriv (by ring)
+    · rw [eQ, sP t, sR t]
+      exact (h2.const_mul _).congr_deriv (by ring)
+    · rw [eR, sQ t]
+      exact (h3.const_mul _).congr_deriv (by ring)
+  have hinf : ({k1}ᶜ : Set ℝ).Infinite := (Set.finite_singleton k1).infinite_compl
+  refine ⟨⟨hdeg, hsm, fun t => ?_, fun t => ?_, fun t => ?_, bloch_extend hdeg hdiff hinf hb⟩,
+    fun k t => ?_⟩
+  · show divX k1 (P (t + T)) = divX k1 (P t)
+    rw [h.perP t]
+  · show divX k1 (Q (t + T)) = divX k1 (Q t)
+    rw [h.perQ t]
+  · show divX k1 (R (t + T)) = divX k1 (R t)
+    rw [h.perR t]
+  · obtain ⟨a1, a2, a3⟩ := hev t k
+    show (k - k1) ^ 2 * ((divX k1 (P t)).eval k ^ 2 + (divX k1 (Q t)).eval k ^ 2 +
+      (divX k1 (R t)).eval k ^ 2) = (P t).eval k ^ 2 + (Q t).eval k ^ 2 + (R t).eval k ^ 2
+    rw [← a1, ← a2, ← a3]
+    ring
+
+/-- Degree zero: a common root of the norm forces the norm to vanish identically. -/
+theorem const_case {M : ℝ → ℝ} {T : ℝ} {P Q R : ℝ → Polynomial ℝ}
+    (h : BlochFamily M T 0 P Q R) {k1 : ℝ} (hk1 : nrm P Q R k1 0 = 0) (k t : ℝ) :
+    nrm P Q R k t = 0 := by
+  have e1 := eval_const_deg (h.deg t).1 k k1
+  have e2 := eval_const_deg (h.deg t).2.1 k k1
+  have e3 := eval_const_deg (h.deg t).2.2 k k1
+  have h0 : nrm P Q R k1 t = 0 := by rw [nrm_const h.bloch k1 t]; exact hk1
+  unfold nrm at h0 ⊢
+  rw [e1, e2, e3]
+  exact h0
+
+/-- Removing all common real roots: a Bloch family with nowhere vanishing norm. -/
+theorem positive_family {M : ℝ → ℝ} {T : ℝ} : ∀ (D : ℕ) (P Q R : ℝ → Polynomial ℝ),
+    BlochFamily M T D P Q R → (∃ k0, 0 < nrm P Q R k0 0) →
+      ∃ (D' : ℕ) (P' Q' R' : ℝ → Polynomial ℝ), BlochFamily M T D' P' Q' R' ∧
+        ∀ k t, 0 < nrm P' Q' R' k t := by
+  intro D
+  induction D with
+  | zero =>
+    rintro P Q R h ⟨k0, hk0⟩
+    refine ⟨0, P, Q, R, h, fun k t => ?_⟩
+    rw [nrm_const h.bloch k t]
+    by_contra hneg
+    have h0 : nrm P Q R k 0 = 0 := le_antisymm (not_lt.1 hneg) (nrm_nonneg P Q R k 0)
+    have := const_case h h0 k0 0
+    linarith
+  | succ D ih =>
+    rintro P Q R h ⟨k0, hk0⟩
+    by_cases hz : ∃ k1, nrm P Q R k1 0 = 0
+    · obtain ⟨k1, hk1⟩ := hz
+      obtain ⟨h', hrel⟩ := divide_step h hk1
+      refine ih _ _ _ h' ⟨k0, ?_⟩
+      have e := hrel k0 0
+      by_contra hneg
+      have hle := not_lt.1 hneg
+      have hsq := sq_nonneg (k0 - k1)
+      have hm := mul_le_mul_of_nonneg_left hle hsq
+      linarith
+    · have hz' : ∀ k, nrm P Q R k 0 ≠ 0 := fun k hk => hz ⟨k, hk⟩
+      refine ⟨D + 1, P, Q, R, h, fun k t => ?_⟩
+      rw [nrm_const h.bloch k t]
+      exact lt_of_le_of_ne (nrm_nonneg P Q R k 0) (Ne.symm (hz' k))
+
+end Division
+
+section Leading
+
+theorem bl_evalP (Q : Polynomial ℝ) (k : ℝ) :
+    (Polynomial.C (-2) * Polynomial.X * Q).eval k = -2 * k * Q.eval k := by
+  simp only [Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
+
+theorem bl_evalQ (P R : Polynomial ℝ) (m k : ℝ) :
+    (Polynomial.C 2 * Polynomial.X * P - Polynomial.C (2 * m) * R).eval k =
+      2 * k * P.eval k - 2 * m * R.eval k := by
+  simp only [Polynomial.eval_sub, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_X]
+
+theorem bl_evalR (Q : Polynomial ℝ) (m k : ℝ) :
+    (Polynomial.C (2 * m) * Q).eval k = 2 * m * Q.eval k := by
+  simp only [Polynomial.eval_mul, Polynomial.eval_C]
+
+theorem coeff_CXmul (a : ℝ) (q : Polynomial ℝ) (j : ℕ) :
+    (Polynomial.C a * Polynomial.X * q).coeff (j + 1) = a * q.coeff j := by
+  rw [mul_assoc, Polynomial.coeff_C_mul, Polynomial.coeff_X_mul]
+
+theorem dPoly_eq {P : ℝ → Polynomial ℝ} {D : ℕ} (hdeg : ∀ t, (P t).natDegree ≤ D)
+    (hd : ∀ i, Differentiable ℝ (fun t => (P t).coeff i)) (V : Polynomial ℝ) (t : ℝ)
+    (hV : ∀ k, HasDerivAt (fun u => (P u).eval k) (V.eval k) t) : dPoly P D t = V :=
+  poly_eq_of_infinite (Set.infinite_univ.mono fun k _ =>
+    (hasDerivAt_eval hdeg hd k t).unique (hV k))
+
+theorem dPoly_coeff {P : ℝ → Polynomial ℝ} {D : ℕ} (hdeg : ∀ t, (P t).natDegree ≤ D) (t : ℝ)
+    (j : ℕ) : (dPoly P D t).coeff j = deriv (fun u => (P u).coeff j) t := by
+  rw [dPoly, Polynomial.finsetSum_coeff]
+  by_cases hj : j ≤ D
+  · rw [Finset.sum_eq_single j]
+    · rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow_self, mul_one]
+    · intro i _ hij
+      rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
+      simp [Ne.symm hij]
+    · intro hj'
+      exact absurd (Finset.mem_range.2 (by omega)) hj'
+  · have h0 : (fun u => (P u).coeff j) = fun _ => 0 :=
+      funext fun u => Polynomial.coeff_eq_zero_of_natDegree_lt (by have := hdeg u; omega)
+    rw [h0, deriv_const]
+    refine Finset.sum_eq_zero fun i hi => ?_
+    have hi' := Finset.mem_range.1 hi
+    have hne : j ≠ i := by omega
+    rw [Polynomial.coeff_C_mul, Polynomial.coeff_X_pow]
+    simp [hne]
+
+/-- At the top index the Bloch equations force P_d = Q_d = 0 and R_d constant. -/
+theorem leading_relations {M : ℝ → ℝ} {T : ℝ} {D : ℕ} {P Q R : ℝ → Polynomial ℝ}
+    (h : BlochFamily M T D P Q R) {d : ℕ}
+    (hz : ∀ t j, d < j → (P t).coeff j = 0 ∧ (Q t).coeff j = 0 ∧ (R t).coeff j = 0) :
+    (∀ t, (P t).coeff d = 0 ∧ (Q t).coeff d = 0) ∧ ∀ t, (R t).coeff d = (R 0).coeff d := by
+  have hdiff : ∀ i, Differentiable ℝ (fun t => (P t).coeff i) ∧
+      Differentiable ℝ (fun t => (Q t).coeff i) ∧ Differentiable ℝ (fun t => (R t).coeff i) :=
+    fun i => ⟨(h.smooth i).1.differentiable (by simp), (h.smooth i).2.1.differentiable (by simp),
+      (h.smooth i).2.2.differentiable (by simp)⟩
+  have hPeq : ∀ t, dPoly P D t = Polynomial.C (-2) * Polynomial.X * Q t := fun t =>
+    dPoly_eq (fun t => (h.deg t).1) (fun i => (hdiff i).1) _ t fun k => by
+      rw [bl_evalP]
+      exact (h.bloch k t).1
+  have hQeq : ∀ t, dPoly Q D t =
+      Polynomial.C 2 * Polynomial.X * P t - Polynomial.C (2 * M t) * R t := fun t =>
+    dPoly_eq (fun t => (h.deg t).2.1) (fun i => (hdiff i).2.1) _ t fun k => by
+      rw [bl_evalQ]
+      exact (h.bloch k t).2.1
+  have hReq : ∀ t, dPoly R D t = Polynomial.C (2 * M t) * Q t := fun t =>
+    dPoly_eq (fun t => (h.deg t).2.2) (fun i => (hdiff i).2.2) _ t fun k => by
+      rw [bl_evalR]
+      exact (h.bloch k t).2.2
+  have zP : (fun u => (P u).coeff (d + 1)) = fun _ => 0 :=
+    funext fun u => (hz u (d + 1) (by omega)).1
+  have zQ : (fun u => (Q u).coeff (d + 1)) = fun _ => 0 :=
+    funext fun u => (hz u (d + 1) (by omega)).2.1
+  have hQd : ∀ t, (Q t).coeff d = 0 := by
+    intro t
+    have c1 : (dPoly P D t).coeff (d + 1) =
+        (Polynomial.C (-2) * Polynomial.X * Q t).coeff (d + 1) := by rw [hPeq t]
+    rw [dPoly_coeff (fun t => (h.deg t).1) t (d + 1), coeff_CXmul, zP, deriv_const] at c1
+    linarith
+  have hPd : ∀ t, (P t).coeff d = 0 := by
+    intro t
+    have c1 : (dPoly Q D t).coeff (d + 1) =
+        (Polynomial.C 2 * Polynomial.X * P t - Polynomial.C (2 * M t) * R t).coeff (d + 1) := by
+      rw [hQeq t]
+    rw [dPoly_coeff (fun t => (h.deg t).2.1) t (d + 1), Polynomial.coeff_sub, coeff_CXmul,
+      Polynomial.coeff_C_mul, zQ, deriv_const, (hz t (d + 1) (by omega)).2.2, mul_zero,
+      sub_zero] at c1
+    linarith
+  have hRd : ∀ t, deriv (fun u => (R u).coeff d) t = 0 := by
+    intro t
+    have c1 : (dPoly R D t).coeff d = (Polynomial.C (2 * M t) * Q t).coeff d := by rw [hReq t]
+    rw [dPoly_coeff (fun t => (h.deg t).2.2) t d, Polynomial.coeff_C_mul, hQd t, mul_zero] at c1
+    exact c1
+  exact ⟨fun t => ⟨hPd t, hQd t⟩, fun t => is_const_of_deriv_eq_zero (hdiff d).2.2 hRd t 0⟩
+
+/-- Normal form: a Bloch family with nowhere vanishing norm gives a normalized invariant. -/
+theorem to_normalized {M : ℝ → ℝ} {T : ℝ} (G : FHTKClosure.FlowCertificate M T) {D : ℕ}
+    {P Q R : ℝ → Polynomial ℝ} (h : BlochFamily M T D P Q R)
+    (hpos : ∀ k t, 0 < nrm P Q R k t) :
+    Nonempty (FHTN66PolynomialDecay.NormalizedInvariant M T) := by
+  classical
+  obtain ⟨J, hJ⟩ : ∃ J : Finset ℕ, J = (Finset.range (D + 1)).filter
+      (fun i => ∃ t, (P t).coeff i ≠ 0 ∨ (Q t).coeff i ≠ 0 ∨ (R t).coeff i ≠ 0) := ⟨_, rfl⟩
+  have h0 : (P 0).coeff 0 ≠ 0 ∨ (Q 0).coeff 0 ≠ 0 ∨ (R 0).coeff 0 ≠ 0 := by
+    have hp := hpos 0 0
+    unfold nrm at hp
+    rw [← Polynomial.coeff_zero_eq_eval_zero, ← Polynomial.coeff_zero_eq_eval_zero,
+      ← Polynomial.coeff_zero_eq_eval_zero] at hp
+    by_contra hc
+    simp only [not_or, not_not] at hc
+    rw [hc.1, hc.2.1, hc.2.2] at hp
+    norm_num at hp
+  have hJ0 : 0 ∈ J := by
+    rw [hJ, Finset.mem_filter]
+    exact ⟨Finset.mem_range.2 (by omega), 0, h0⟩
+  obtain ⟨d, hdJ, hdmax⟩ : ∃ d ∈ J, ∀ j ∈ J, j ≤ d :=
+    ⟨J.max' ⟨0, hJ0⟩, J.max'_mem _, fun j hj => J.le_max' j hj⟩
+  have hz : ∀ t j, d < j → (P t).coeff j = 0 ∧ (Q t).coeff j = 0 ∧ (R t).coeff j = 0 := by
+    intro t j hj
+    by_cases hjD : j ≤ D
+    · have hjJ : j ∉ J := fun hjJ => absurd (hdmax j hjJ) (by omega)
+      have hno : ¬ ∃ t, (P t).coeff j ≠ 0 ∨ (Q t).coeff j ≠ 0 ∨ (R t).coeff j ≠ 0 := by
+        intro hex
+        apply hjJ
+        rw [hJ, Finset.mem_filter]
+        exact ⟨Finset.mem_range.2 (by omega), hex⟩
+      refine ⟨?_, ?_, ?_⟩
+      · by_contra hc
+        exact hno ⟨t, Or.inl hc⟩
+      · by_contra hc
+        exact hno ⟨t, Or.inr (Or.inl hc)⟩
+      · by_contra hc
+        exact hno ⟨t, Or.inr (Or.inr hc)⟩
+    · exact ⟨Polynomial.coeff_eq_zero_of_natDegree_lt (by have := (h.deg t).1; omega),
+        Polynomial.coeff_eq_zero_of_natDegree_lt (by have := (h.deg t).2.1; omega),
+        Polynomial.coeff_eq_zero_of_natDegree_lt (by have := (h.deg t).2.2; omega)⟩
+  obtain ⟨hPQ, hRc⟩ := leading_relations h hz
+  have hκ : (R 0).coeff d ≠ 0 := by
+    rw [hJ, Finset.mem_filter] at hdJ
+    obtain ⟨t1, ht1⟩ := hdJ.2
+    rcases ht1 with h1 | h1 | h1
+    · exact absurd (hPQ t1).1 h1
+    · exact absurd (hPQ t1).2 h1
+    · rwa [hRc t1] at h1
+  refine ⟨{ inv := { P := fun t => Polynomial.C ((R 0).coeff d)⁻¹ * P t,
+                     Q := fun t => Polynomial.C ((R 0).coeff d)⁻¹ * Q t,
+                     R := fun t => Polynomial.C ((R 0).coeff d)⁻¹ * R t,
+                     flow := G,
+                     positive_norm := ?_,
+                     periodic_P := ?_,
+                     periodic_Q := ?_,
+                     periodic_R := ?_,
+                     exact_bloch := ?_ },
+             d := d,
+             degree_le := ?_,
+             leading := ?_,
+             coeff_smooth := ?_ }⟩
+  · intro t k
+    show 0 < ((Polynomial.C ((R 0).coeff d)⁻¹ * P t).eval k) ^ 2 +
+      ((Polynomial.C ((R 0).coeff d)⁻¹ * Q t).eval k) ^ 2 +
+      ((Polynomial.C ((R 0).coeff d)⁻¹ * R t).eval k) ^ 2
+    rw [Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_mul, Polynomial.eval_C]
+    have e : (((R 0).coeff d)⁻¹ * (P t).eval k) ^ 2 + (((R 0).coeff d)⁻¹ * (Q t).eval k) ^ 2 +
+        (((R 0).coeff d)⁻¹ * (R t).eval k) ^ 2 = ((R 0).coeff d)⁻¹ ^ 2 * nrm P Q R k t := by
+      unfold nrm
+      ring
+    rw [e]
+    exact mul_pos (lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 (inv_ne_zero hκ))))
+      (hpos k t)
+  · intro t
+    show Polynomial.C ((R 0).coeff d)⁻¹ * P (t + T) = Polynomial.C ((R 0).coeff d)⁻¹ * P t
+    rw [h.perP t]
+  · intro t
+    show Polynomial.C ((R 0).coeff d)⁻¹ * Q (t + T) = Polynomial.C ((R 0).coeff d)⁻¹ * Q t
+    rw [h.perQ t]
+  · intro t
+    show Polynomial.C ((R 0).coeff d)⁻¹ * R (t + T) = Polynomial.C ((R 0).coeff d)⁻¹ * R t
+    rw [h.perR t]
+  · intro k t
+    obtain ⟨h1, h2, h3⟩ := h.bloch k t
+    show HasDerivAt (fun u => (Polynomial.C ((R 0).coeff d)⁻¹ * P u).eval k)
+        (-2*k*(Polynomial.C ((R 0).coeff d)⁻¹ * Q t).eval k) t ∧
+      HasDerivAt (fun u => (Polynomial.C ((R 0).coeff d)⁻¹ * Q u).eval k)
+        (2*k*(Polynomial.C ((R 0).coeff d)⁻¹ * P t).eval k -
+          2*M t*(Polynomial.C ((R 0).coeff d)⁻¹ * R t).eval k) t ∧
+      HasDerivAt (fun u => (Polynomial.C ((R 0).coeff d)⁻¹ * R u).eval k)
+        (2*M t*(Polynomial.C ((R 0).coeff d)⁻¹ * Q t).eval k) t
+    simp only [Polynomial.eval_mul, Polynomial.eval_C]
+    exact ⟨(h1.const_mul _).congr_deriv (by ring), (h2.const_mul _).congr_deriv (by ring),
+      (h3.const_mul _).congr_deriv (by ring)⟩
+  · intro t
+    show (Polynomial.C ((R 0).coeff d)⁻¹ * P t).natDegree ≤ d ∧
+      (Polynomial.C ((R 0).coeff d)⁻¹ * Q t).natDegree ≤ d ∧
+      (Polynomial.C ((R 0).coeff d)⁻¹ * R t).natDegree ≤ d
+    refine ⟨Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun N hN => ?_,
+      Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun N hN => ?_,
+      Polynomial.natDegree_le_iff_coeff_eq_zero.2 fun N hN => ?_⟩
+    · rw [Polynomial.coeff_C_mul, (hz t N hN).1, mul_zero]
+    · rw [Polynomial.coeff_C_mul, (hz t N hN).2.1, mul_zero]
+    · rw [Polynomial.coeff_C_mul, (hz t N hN).2.2, mul_zero]
+  · intro t
+    show (Polynomial.C ((R 0).coeff d)⁻¹ * R t).coeff d = 1
+    rw [Polynomial.coeff_C_mul, hRc t]
+    exact inv_mul_cancel₀ hκ
+  · intro i
+    show FHTLSeries.Smooth (fun t => (Polynomial.C ((R 0).coeff d)⁻¹ * P t).coeff i) ∧
+      FHTLSeries.Smooth (fun t => (Polynomial.C ((R 0).coeff d)⁻¹ * Q t).coeff i) ∧
+      FHTLSeries.Smooth (fun t => (Polynomial.C ((R 0).coeff d)⁻¹ * R t).coeff i)
+    simp only [Polynomial.coeff_C_mul]
+    exact ⟨contDiff_const.mul (h.smooth i).1, contDiff_const.mul (h.smooth i).2.1,
+      contDiff_const.mul (h.smooth i).2.2⟩
+
+end Leading
+
+section EndTheorem
+
+theorem periodic_bound {f : ℝ → ℝ} (hc : Continuous f) {T : ℝ} (hp : Function.Periodic f T)
+    (hT : 0 < T) : ∃ B, ∀ s, |f s| ≤ B := by
+  obtain ⟨B, hB⟩ := (isCompact_Icc (a := (0 : ℝ)) (b := T)).exists_bound_of_continuousOn
+    hc.continuousOn
+  refine ⟨B, fun s => ?_⟩
+  obtain ⟨y, hy, hfy⟩ := hp.exists_mem_Ico₀ hT s
+  rw [hfy, ← Real.norm_eq_abs]
+  exact hB y (Set.Ico_subset_Icc_self hy)
+
+theorem derivM_periodic {f : ℝ → ℝ} {T : ℝ} (hp : Function.Periodic f T) :
+    Function.Periodic (deriv f) T := by
+  intro s
+  have e : (fun x => f (x + T)) = f := funext hp
+  rw [← deriv_comp_add_const, e]
+
+/-- End theorem (Hochstadt step, fully proved): if every torus length is admissible, the mass
+    is integrable, i.e. it carries a normalized polynomial Bloch invariant. -/
+theorem admissible_integrable {M : ℝ → ℝ} {T : ℝ} (hM : FHTLSeries.Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (G : FHTKClosure.FlowCertificate M T) (τ : ℝ) (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift)
+    (hall : ∀ l : ℝ, 0 < l → ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+        (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ) :
+    Nonempty (FHTN66PolynomialDecay.NormalizedInvariant M T) := by
+  have hMc : Continuous M := hM.continuous
+  have hMd : ∀ s, HasDerivAt M (deriv M s) s := fun s =>
+    (hM.differentiable (by simp) s).hasDerivAt
+  have hM' : Continuous (deriv M) := (FHTLSeries.smooth_deriv hM).continuous
+  obtain ⟨Mb, hMb⟩ := periodic_bound hMc hp hT
+  obtain ⟨M1, hM1⟩ := periodic_bound hM' (derivM_periodic hp) hT
+  obtain ⟨K, hK⟩ := admissible_scalar hM G τ hτ F θ hall
+  obtain ⟨S, m, hq⟩ := axis_quotients hMc hMd hM' hMb hM1 hT G hK
+  have hF := Fd_differentiable hMc hMb T
+  have hne := Fd_exists_ne hMc hMd hM' hMb hM1 hT
+  have hfin : {x : ℝ | Fd M T x = 0 ∧ ‖(x : ℂ)‖ ≤ 1}.Finite :=
+    (zeros_finite hF hne 1).preimage Complex.ofReal_injective.injOn
+  have hinf : {x : ℝ | Fd M T x ≠ 0}.Infinite := by
+    have h1 : (Set.Ioo (0 : ℝ) 1 \ {x : ℝ | Fd M T x = 0 ∧ ‖(x : ℂ)‖ ≤ 1}).Infinite :=
+      (Set.Ioo_infinite (by norm_num)).sdiff hfin
+    refine h1.mono fun x hx => ?_
+    show Fd M T x ≠ 0
+    intro h0
+    apply hx.2
+    refine ⟨h0, ?_⟩
+    rw [Complex.norm_real, Real.norm_eq_abs, abs_of_pos hx.1.1]
+    exact hx.1.2.le
+  have hfinS : {x : ℝ | (x : ℂ) ∈ S}.Finite :=
+    S.finite_toSet.preimage Complex.ofReal_injective.injOn
+  obtain ⟨x0, hx0⟩ := (hinf.sdiff hfinS).nonempty
+  have hx0F : Fd M T x0 ≠ 0 := hx0.1
+  have hx0S : (x0 : ℂ) ∉ S := hx0.2
+  have hp0 : prR S m x0 ≠ 0 := by
+    unfold prR
+    refine Finset.prod_ne_zero_iff.2 fun y hy => pow_ne_zero _ ?_
+    intro h0
+    apply hx0S
+    have h1 : (x0 : ℂ) - y = 0 := Complex.normSq_eq_zero.1 h0
+    rw [sub_eq_zero.1 h1]
+    exact hy
+  have hn := FHTN93HochstadtAxis.axis_norm G x0 0
+  have hFr := Fd_real hMc hMb G x0
+  have hf : (1 - FHTN93HochstadtAxis.disc G x0 ^ 2 : ℝ) ≠ 0 := by
+    intro h
+    apply hx0F
+    rw [hFr, h, Complex.ofReal_zero]
+  have hax : FHTN93HochstadtAxis.ax G x0 0 ≠ 0 ∨ FHTN93HochstadtAxis.ay G x0 0 ≠ 0 ∨
+      FHTN93HochstadtAxis.az G x0 0 ≠ 0 := by
+    by_contra hc
+    simp only [not_or, not_not] at hc
+    rw [hc.1, hc.2.1, hc.2.2] at hn
+    apply hf
+    linarith
+  have finish : ∀ A ∈ ({axP M T, axQ M T, axR M T} : Set (ℂ → ℂ)), ∀ a0 : ℝ → ℝ,
+      (∀ x : ℝ, A x = a0 x) → a0 x0 ≠ 0 →
+        Nonempty (FHTN66PolynomialDecay.NormalizedInvariant M T) := by
+    intro A hA a0 ha0 ha00
+    obtain ⟨P, Q, R, hdeg, hsm, hpP, hpQ, hpR, hb, hpos⟩ :=
+      bloch_polynomials hM hMb G ha0 (hq A hA) hinf hx0F hp0 ha00
+    obtain ⟨D', P', Q', R', hfam, hposall⟩ :=
+      positive_family _ P Q R ⟨hdeg, hsm, hpP, hpQ, hpR, hb⟩ ⟨x0, hpos⟩
+    exact to_normalized G hfam hposall
+  rcases hax with h | h | h
+  · exact finish (axP M T) (Set.mem_insert _ _) (fun x => FHTN93HochstadtAxis.ax G x 0)
+      (fun x => (axis_real hMc hMb G x).1) h
+  · exact finish (axQ M T) (Set.mem_insert_of_mem _ (Set.mem_insert _ _))
+      (fun x => FHTN93HochstadtAxis.ay G x 0) (fun x => (axis_real hMc hMb G x).2.1) h
+  · exact finish (axR M T) (Set.mem_insert_of_mem _ (Set.mem_insert_of_mem _
+      (Set.mem_singleton _))) (fun x => FHTN93HochstadtAxis.az G x 0)
+      (fun x => (axis_real hMc hMb G x).2.2) h
+
+/-- The literature hypothesis of N84 is now a theorem: the circle closes without literature. -/
+theorem admissible_integrable_closed {M : ℝ → ℝ} {T : ℝ} (hM : FHTLSeries.Smooth M)
+    (hT : 0 < T) (hp : Function.Periodic M T) (G : FHTKClosure.FlowCertificate M T) (τ : ℝ)
+    (hτ : 0 < τ) (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (θ : FHTNTorusLattice.Shift)
+    (hall : ∀ l : ℝ, 0 < l → ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+        (FHTLReference.reference F) (FHTNTorusLattice.modeC θ) l ρ) :
+    Nonempty (FHTN66PolynomialDecay.NormalizedInvariant M T) :=
+  FHTN84AdmissibleDoublePoints.admissible_integrable_of_literature hM hT hp G τ hτ F θ
+    (fun _ => admissible_integrable hM hT hp G τ hτ F θ hall) hall
+
+end EndTheorem
+
+end FHTN108HochstadtNormalForm
+
+#print axioms FHTN108HochstadtNormalForm.nrm_nonneg
+#print axioms FHTN108HochstadtNormalForm.nrm_const
+#print axioms FHTN108HochstadtNormalForm.zero_of_nrm
+#print axioms FHTN108HochstadtNormalForm.eval_const_deg
+#print axioms FHTN108HochstadtNormalForm.divX_coeff
+#print axioms FHTN108HochstadtNormalForm.divX_eval
+#print axioms FHTN108HochstadtNormalForm.divX_natDegree
+#print axioms FHTN108HochstadtNormalForm.divide_step
+#print axioms FHTN108HochstadtNormalForm.const_case
+#print axioms FHTN108HochstadtNormalForm.positive_family
+#print axioms FHTN108HochstadtNormalForm.bl_evalP
+#print axioms FHTN108HochstadtNormalForm.bl_evalQ
+#print axioms FHTN108HochstadtNormalForm.bl_evalR
+#print axioms FHTN108HochstadtNormalForm.coeff_CXmul
+#print axioms FHTN108HochstadtNormalForm.dPoly_eq
+#print axioms FHTN108HochstadtNormalForm.dPoly_coeff
+#print axioms FHTN108HochstadtNormalForm.leading_relations
+#print axioms FHTN108HochstadtNormalForm.to_normalized
+#print axioms FHTN108HochstadtNormalForm.periodic_bound
+#print axioms FHTN108HochstadtNormalForm.derivM_periodic
+#print axioms FHTN108HochstadtNormalForm.admissible_integrable
+#print axioms FHTN108HochstadtNormalForm.admissible_integrable_closed
+
 end
 
 end
