@@ -102640,13 +102640,13 @@ theorem line_distance {a b c d : ℂ} (h1 : 0 < Complex.normSq a + Complex.normS
   rw [herm_norm e00 e01 e10 e11]
   have hbr : be.re = i * (a.re * b.re + a.im * b.im) - j * (c.re * d.re + c.im * d.im) := by
     rw [hbe]
-    simp only [Complex.sub_re, Complex.re_ofReal_mul, Complex.mul_re, Complex.conj_re,
-      Complex.conj_im]
+    simp only [Complex.sub_re, Complex.mul_re, Complex.mul_im, Complex.conj_re,
+      Complex.conj_im, Complex.ofReal_re, Complex.ofReal_im]
     ring
   have hbi : be.im = i * (a.im * b.re - a.re * b.im) - j * (c.im * d.re - c.re * d.im) := by
     rw [hbe]
-    simp only [Complex.sub_im, Complex.im_ofReal_mul, Complex.mul_im, Complex.conj_re,
-      Complex.conj_im]
+    simp only [Complex.sub_im, Complex.mul_re, Complex.mul_im, Complex.conj_re,
+      Complex.conj_im, Complex.ofReal_re, Complex.ofReal_im]
     ring
   have hdet : Complex.normSq (a * d - b * c)
       = (a.re * d.re - a.im * d.im - (b.re * c.re - b.im * c.im)) ^ 2
@@ -102735,9 +102735,11 @@ theorem projector_line {x y z c : ℝ} (hc : 0 < c) (hz : 0 < z + c)
       linear_combination (-y) * his
   · rw [p11, a3]
     apply Complex.ext
-    · simp only [Complex.re_ofReal_mul, Complex.mul_re, Complex.conj_re, Complex.conj_im, wr, wi]
+    · simp only [Complex.mul_re, Complex.mul_im, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im, wr, wi]
       linear_combination (z - c) * his - (i * (z - c)) * hs + i * hsq + (-(1 / 2 : ℝ)) * q1
-    · simp only [Complex.im_ofReal_mul, Complex.mul_im, Complex.conj_re, Complex.conj_im, wr, wi]
+    · simp only [Complex.mul_re, Complex.mul_im, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im, wr, wi]
       ring
 
 theorem vacuum_entries : FHTLReference.vacuum 0 0 = 1 ∧ FHTLReference.vacuum 0 1 = 0 ∧
