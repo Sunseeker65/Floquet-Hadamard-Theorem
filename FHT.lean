@@ -108441,7 +108441,7 @@ def R10 (e m m1 m2 m3 : ℂ) : ℂ :=
     Complex.I * e ^ 4 * m ^ 2 * (3 * m ^ 3 + 2 * m2) / 32
 
 /-- Defect identities: every term of order `k¹, k⁰, k⁻¹, k⁻²` cancels exactly (`K e = 1`). -/
-theorem defect00 (K e m m1 m2 : ℂ) (hKe : K * e = 1) :
+theorem defect00 (K e m m1 m2 : ℂ) (_hKe : K * e = 1) :
     D00 e m m1 - Complex.I * Om K e m * T00 e m + Complex.I * K * T00 e m +
       Complex.I * m * T10 e m m1 m2 = R00 e m m2 := by
   simp only [D00, Om, T00, T10, R00]
@@ -108463,7 +108463,7 @@ theorem defect10 (K e m m1 m2 m3 : ℂ) (hKe : K * e = 1) :
     (Complex.I * (3 * e ^ 2 * m ^ 3 + 2 * e ^ 2 * m2 + 4 * e * Complex.I * m1 - 8 * m) / 8) * hKe +
       (e * m1 * (e ^ 2 * m ^ 2 + 4) / 8) * Complex.I_sq
 
-theorem defect11 (K e m m1 m2 : ℂ) (hKe : K * e = 1) :
+theorem defect11 (K e m m1 m2 : ℂ) (_hKe : K * e = 1) :
     D00 e m m1 + Complex.I * Om K e m * T00 e m + Complex.I * m * T01 e m m1 m2 -
       Complex.I * K * T00 e m = -R00 e m m2 := by
   simp only [D00, Om, T00, T01, R00]
@@ -108884,7 +108884,7 @@ theorem floquet_column (k : ℝ) (hk : 1 ≤ k) (M M1 M2 M3 θ : ℝ → ℝ) (K
     _ ≤ rho B / k ^ 3 * cE * L * ‖eA‖ := mul_le_mul_of_nonneg_right hmain (norm_nonneg _)
 
 /-- `F₀` agrees with its order-`k⁻²` truncation up to `(3B³/16 + B/8)/k³`. -/
-theorem sF_trunc (k : ℝ) (hk : 1 ≤ k) (M M1 M2 : ℝ → ℝ) {B : ℝ} (hB : 0 ≤ B) (t : ℝ)
+theorem sF_trunc (k : ℝ) (hk : 1 ≤ k) (M M1 M2 : ℝ → ℝ) {B : ℝ} (_hB : 0 ≤ B) (t : ℝ)
     (h0 : |M t| ≤ B) (h2 : |M2 t| ≤ B) :
     ‖sF k M M1 M2 t - sF2 k M M1 t‖ ≤ (3 * B ^ 3 / 16 + B / 8) / k ^ 3 * ‖eL‖ := by
   have hk0 : 0 < k := lt_of_lt_of_le one_pos hk
@@ -109272,7 +109272,7 @@ def S10 (e m m1 m2 m3 m4 : ℂ) : ℂ :=
     (P5 m m1 m2 m4 * e ^ 4 / 32 + (-(P6 m m2 * e ^ 6 / 128))) * Complex.I
 
 /-- Defect identities: all orders `k¹ … k⁻³` cancel (`K e = 1`). -/
-theorem defect4_00 (K e m m1 m2 m3 : ℂ) (hKe : K * e = 1) :
+theorem defect4_00 (K e m m1 m2 m3 : ℂ) (_hKe : K * e = 1) :
     D00 e m m1 - Complex.I * Om4 K e m m2 * T00 e m + Complex.I * K * T00 e m +
       Complex.I * m * U10 e m m1 m2 m3 = S00 e m m1 m2 m3 := by
   simp only [D00, Om4, T00, U10, T10, S00, P1, P2]
@@ -109299,7 +109299,7 @@ theorem defect4_10 (K e m m1 m2 m3 m4 : ℂ) (hKe : K * e = 1) :
     (e * (11 * e ^ 2 * m ^ 2 * m1 + 2 * e ^ 2 * m3 - 8 * m1) *
       (e ^ 4 * m ^ 4 + e ^ 4 * m * m2 - 4 * e ^ 2 * m ^ 2 - 16) / 256) * Complex.I_sq
 
-theorem defect4_11 (K e m m1 m2 m3 : ℂ) (hKe : K * e = 1) :
+theorem defect4_11 (K e m m1 m2 m3 : ℂ) (_hKe : K * e = 1) :
     D00 e m m1 + Complex.I * Om4 K e m m2 * T00 e m + Complex.I * m * U01 e m m1 m2 m3 -
       Complex.I * K * T00 e m = S11 e m m1 m2 m3 := by
   simp only [D00, Om4, T00, U01, T01, S11, P1, P2]
@@ -110291,7 +110291,6 @@ theorem scalar_of_pair (U : Mat) (hu : star U * U = 1)
     ring
   have hX1 : star x1 = -U 0 1 * star v0 + (U 0 0 - l') * star v1 := by
     rw [hx1, star_add, star_mul', star_mul', star_sub, sc, sd, hst]
-    ring
   have hsZ := proj_scalar (U 0 0) (U 0 1) (U 1 0) (U 1 1) l l' g v0 v1 (star v0) (star v1) x0 x1
     (star x0) (star x1) hs hp hd hg hx0 hx1 hX0 hX1
   -- sizes
@@ -110467,6 +110466,369 @@ end FHTN147ModeScalar
 #print axioms FHTN147ModeScalar.floquet_pair_S3
 #print axioms FHTN147ModeScalar.scalar_of_pair
 #print axioms FHTN147ModeScalar.floquet_scalar_S3
+
+/- N148 (E3d, part 1). Renormalized scalar density summed over all Dirac modes on `S³`.
+   Mode `n` has `k = n + 3/2` and degeneracy proportional to `(n+1)(n+2) ≤ k²`. With the per-mode
+   bound of N147, `|S_n - S_n^ad| ≤ C/k⁴`, the weighted sum converges absolutely:
+   * `deg_le`, `mode_term_le`: `(n+1)(n+2)|f n| ≤ C/(n+1)²`;
+   * `mode_summable`, `mode_sum_bound`, `mode_tail`: convergence, `|Σ| ≤ C Σ 1/(n+1)²`, tail → 0;
+   * `phase4_exists`: the phase of N146 exists (no phase hypothesis needed);
+   * `renorm_scalar_S3`: for `L = (2q+1)π`, `BL < 1`, `M` periodic `C⁴`, `‖M‖_{C⁴} ≤ B`, there are
+     Floquet states `P_n` of all modes with summable renormalized scalar density, bound
+     `scalarConst(B, L) · Σ 1/(n+1)²`, and tails tending to `0` (input for the cutoff limit N74).
+   The continuity/bound data `hc`, `hK` only define the evolution of each mode. -/
+namespace FHTN148ModeSum
+
+open Filter Topology
+open FHTDiracFlow (Mat generator evolution)
+open FHTN59Adiabatic (adiabaticX)
+open FHTN61RenormWard (stateScalar)
+open FHTN146ModeStress (rho4)
+open FHTN147ModeScalar (floqProj scalarConst floquet_scalar_S3)
+open scoped Matrix.Norms.L2Operator NNReal
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+/-- The Floquet state of the multiplier `l`: an orthogonal rank-one projector with `UP = lP`. -/
+def IsFloq (U P : Mat) (l : ℂ) : Prop :=
+  P * P = P ∧ star P = P ∧ U * P = l • P ∧ P 0 0 + P 1 1 = 1
+
+theorem deg_le (n : ℕ) : ((n : ℝ) + 1) * ((n : ℝ) + 2) ≤ ((n : ℝ) + 3 / 2) ^ 2 := by
+  have e : ((n : ℝ) + 3 / 2) ^ 2 - ((n : ℝ) + 1) * ((n : ℝ) + 2) = 1 / 4 := by ring
+  linarith
+
+theorem mode_term_le {C : ℝ} (f : ℕ → ℝ) (hf : ∀ n, |f n| ≤ C / ((n : ℝ) + 3 / 2) ^ 4) (n : ℕ) :
+    ‖((n : ℝ) + 1) * ((n : ℝ) + 2) * f n‖ ≤ C / ((n : ℝ) + 1) ^ 2 := by
+  have hn := Nat.cast_nonneg (α := ℝ) n
+  have hk : 0 < (n : ℝ) + 3 / 2 := by linarith
+  have ha : 0 < (n : ℝ) + 1 := by linarith
+  have hdeg : 0 ≤ ((n : ℝ) + 1) * ((n : ℝ) + 2) := by positivity
+  have hC : 0 ≤ C := by
+    by_contra hnot
+    have hneg := not_le.1 hnot
+    have h1 : C / ((n : ℝ) + 3 / 2) ^ 4 < 0 := div_neg_of_neg_of_pos hneg (by positivity)
+    linarith [abs_nonneg (f n), hf n]
+  have hq : 0 ≤ C / ((n : ℝ) + 3 / 2) ^ 4 := div_nonneg hC (by positivity)
+  have e : ((n : ℝ) + 3 / 2) ^ 2 * (C / ((n : ℝ) + 3 / 2) ^ 4) = C / ((n : ℝ) + 3 / 2) ^ 2 := by
+    rw [← mul_div_assoc, div_eq_div_iff (by positivity) (by positivity)]
+    ring
+  have hsq : ((n : ℝ) + 1) ^ 2 ≤ ((n : ℝ) + 3 / 2) ^ 2 := by nlinarith
+  rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg hdeg]
+  calc ((n : ℝ) + 1) * ((n : ℝ) + 2) * |f n|
+      ≤ ((n : ℝ) + 1) * ((n : ℝ) + 2) * (C / ((n : ℝ) + 3 / 2) ^ 4) :=
+        mul_le_mul_of_nonneg_left (hf n) hdeg
+    _ ≤ ((n : ℝ) + 3 / 2) ^ 2 * (C / ((n : ℝ) + 3 / 2) ^ 4) :=
+        mul_le_mul_of_nonneg_right (deg_le n) hq
+    _ = C / ((n : ℝ) + 3 / 2) ^ 2 := e
+    _ ≤ C / ((n : ℝ) + 1) ^ 2 := div_le_div_of_nonneg_left hC (by positivity) hsq
+
+theorem inv_sq_summable (C : ℝ) : Summable (fun n : ℕ => C / ((n : ℝ) + 1) ^ 2) := by
+  have h : Summable (fun j : ℕ => 1 / (j : ℝ) ^ 2) := Real.summable_one_div_nat_pow.mpr (by norm_num)
+  have hs := ((summable_nat_add_iff 1).2 h).mul_left C
+  refine hs.congr (fun n => ?_)
+  simp only [Nat.cast_add, Nat.cast_one]
+  ring
+
+theorem mode_summable {C : ℝ} (f : ℕ → ℝ) (hf : ∀ n, |f n| ≤ C / ((n : ℝ) + 3 / 2) ^ 4) :
+    Summable (fun n : ℕ => ((n : ℝ) + 1) * ((n : ℝ) + 2) * f n) :=
+  Summable.of_norm_bounded (inv_sq_summable C) (mode_term_le f hf)
+
+theorem mode_sum_bound {C : ℝ} (f : ℕ → ℝ) (hf : ∀ n, |f n| ≤ C / ((n : ℝ) + 3 / 2) ^ 4) :
+    |∑' n : ℕ, ((n : ℝ) + 1) * ((n : ℝ) + 2) * f n| ≤ C * ∑' n : ℕ, 1 / ((n : ℝ) + 1) ^ 2 := by
+  have hs := (mode_summable f hf).norm
+  have hle : ∑' n : ℕ, ‖((n : ℝ) + 1) * ((n : ℝ) + 2) * f n‖ ≤
+      ∑' n : ℕ, C / ((n : ℝ) + 1) ^ 2 :=
+    Summable.tsum_le_tsum (mode_term_le f hf) hs (inv_sq_summable C)
+  have e : ∑' n : ℕ, C / ((n : ℝ) + 1) ^ 2 = C * ∑' n : ℕ, 1 / ((n : ℝ) + 1) ^ 2 := by
+    rw [← tsum_mul_left]
+    refine tsum_congr fun n => ?_
+    ring
+  rw [← Real.norm_eq_abs, ← e]
+  exact (norm_tsum_le_tsum_norm hs).trans hle
+
+theorem mode_tail (g : ℕ → ℝ) :
+    Tendsto (fun N : ℕ => ∑' n : ℕ, g (n + N)) atTop (𝓝 0) :=
+  tendsto_sum_nat_add g
+
+/-- The order-4 phase of N146 exists for continuous `M`, `M''`. -/
+theorem phase4_exists (k : ℝ) {M M2 : ℝ → ℝ} (hM : Continuous M) (hM2 : Continuous M2) :
+    ∃ θ : ℝ → ℝ, θ 0 = 0 ∧ ∀ t, HasDerivAt θ
+      (k + M t ^ 2 / (2 * k) - (M t ^ 4 + M t * M2 t) / (8 * k ^ 3)) t := by
+  have hf : Continuous fun s : ℝ =>
+      k + M s ^ 2 / (2 * k) - (M s ^ 4 + M s * M2 s) / (8 * k ^ 3) := by fun_prop
+  refine ⟨fun t => ∫ s in (0 : ℝ)..t,
+    (k + M s ^ 2 / (2 * k) - (M s ^ 4 + M s * M2 s) / (8 * k ^ 3)), by simp, fun t => ?_⟩
+  exact (hf.integral_hasStrictDerivAt 0 t).hasDerivAt
+
+/-- Renormalized scalar density of the Floquet vacuum on `S³`, summed over all modes. -/
+theorem renorm_scalar_S3 (q : ℕ) (M M1 M2 M3 M4 : ℝ → ℝ) (K : ℕ → ℝ≥0)
+    (hc : ∀ n : ℕ, Continuous fun t => generator ((n : ℝ) + 3 / 2) (M t))
+    (hK : ∀ (n : ℕ) t, ‖generator ((n : ℝ) + 3 / 2) (M t)‖ ≤ K n)
+    (hM : ∀ t, HasDerivAt M (M1 t) t) (hM1 : ∀ t, HasDerivAt M1 (M2 t) t)
+    (hM2 : ∀ t, HasDerivAt M2 (M3 t) t) (hM3 : ∀ t, HasDerivAt M3 (M4 t) t)
+    {B : ℝ} (hB : 0 ≤ B)
+    (hb : ∀ t, |M t| ≤ B ∧ |M1 t| ≤ B ∧ |M2 t| ≤ B ∧ |M3 t| ≤ B ∧ |M4 t| ≤ B)
+    (hBL : B * ((2 * q + 1) * Real.pi) < 1)
+    (hp0 : M ((2 * q + 1) * Real.pi) = M 0) (hp1 : M1 ((2 * q + 1) * Real.pi) = M1 0)
+    (hp2 : M2 ((2 * q + 1) * Real.pi) = M2 0) (hp3 : M3 ((2 * q + 1) * Real.pi) = M3 0) :
+    ∃ l l' : ℕ → ℂ, (∀ n, l n * l' n = 1 ∧ star (l n) = l' n ∧ l n ≠ l' n ∧
+        IsFloq (evolution ((n : ℝ) + 3 / 2) M (K n) (hc n) (hK n) ((2 * q + 1) * Real.pi) 0)
+          (floqProj (evolution ((n : ℝ) + 3 / 2) M (K n) (hc n) (hK n) ((2 * q + 1) * Real.pi) 0)
+            (l n) (l' n)) (l n)) ∧
+      Summable (fun n : ℕ => ((n : ℝ) + 1) * ((n : ℝ) + 2) *
+        (stateScalar (floqProj (evolution ((n : ℝ) + 3 / 2) M (K n) (hc n) (hK n)
+          ((2 * q + 1) * Real.pi) 0) (l n) (l' n)) - adiabaticX ((n : ℝ) + 3 / 2) (M 0) (M2 0))) ∧
+      |∑' n : ℕ, ((n : ℝ) + 1) * ((n : ℝ) + 2) *
+        (stateScalar (floqProj (evolution ((n : ℝ) + 3 / 2) M (K n) (hc n) (hK n)
+          ((2 * q + 1) * Real.pi) 0) (l n) (l' n)) - adiabaticX ((n : ℝ) + 3 / 2) (M 0) (M2 0))| ≤
+        scalarConst B ((2 * q + 1) * Real.pi) * ∑' n : ℕ, 1 / ((n : ℝ) + 1) ^ 2 ∧
+      Tendsto (fun N : ℕ => ∑' n : ℕ, (((n + N : ℕ) : ℝ) + 1) * (((n + N : ℕ) : ℝ) + 2) *
+        (stateScalar (floqProj (evolution (((n + N : ℕ) : ℝ) + 3 / 2) M (K (n + N)) (hc (n + N))
+          (hK (n + N)) ((2 * q + 1) * Real.pi) 0) (l (n + N)) (l' (n + N))) -
+          adiabaticX (((n + N : ℕ) : ℝ) + 3 / 2) (M 0) (M2 0))) atTop (𝓝 0) := by
+  have hMc : Continuous M := continuous_iff_continuousAt.2 fun t => (hM t).continuousAt
+  have hM2c : Continuous M2 := continuous_iff_continuousAt.2 fun t => (hM2 t).continuousAt
+  have h : ∀ n : ℕ, ∃ l l' : ℂ, l * l' = 1 ∧ star l = l' ∧ l ≠ l' ∧
+      IsFloq (evolution ((n : ℝ) + 3 / 2) M (K n) (hc n) (hK n) ((2 * q + 1) * Real.pi) 0)
+        (floqProj (evolution ((n : ℝ) + 3 / 2) M (K n) (hc n) (hK n) ((2 * q + 1) * Real.pi) 0)
+          l l') l ∧
+      |stateScalar (floqProj (evolution ((n : ℝ) + 3 / 2) M (K n) (hc n) (hK n)
+          ((2 * q + 1) * Real.pi) 0) l l') - adiabaticX ((n : ℝ) + 3 / 2) (M 0) (M2 0)| ≤
+        scalarConst B ((2 * q + 1) * Real.pi) / ((n : ℝ) + 3 / 2) ^ 4 := by
+    intro n
+    obtain ⟨θ, hθ0, hθ⟩ := phase4_exists ((n : ℝ) + 3 / 2) hMc hM2c
+    obtain ⟨l, l', h1, h2, h3, h4, h5, h6, h7, h8⟩ := floquet_scalar_S3 n q M M1 M2 M3 M4 θ (K n)
+      (hc n) (hK n) hM hM1 hM2 hM3 hθ hB hb hBL hθ0 hp0 hp1 hp2 hp3
+    exact ⟨l, l', h1, h2, h3, ⟨h4, h5, h6, h7⟩, h8⟩
+  choose l l' hl using h
+  set f : ℕ → ℝ := fun n => stateScalar (floqProj (evolution ((n : ℝ) + 3 / 2) M (K n) (hc n)
+    (hK n) ((2 * q + 1) * Real.pi) 0) (l n) (l' n)) - adiabaticX ((n : ℝ) + 3 / 2) (M 0) (M2 0)
+    with hfdef
+  have hf : ∀ n, |f n| ≤ scalarConst B ((2 * q + 1) * Real.pi) / ((n : ℝ) + 3 / 2) ^ 4 :=
+    fun n => (hl n).2.2.2.2
+  refine ⟨l, l', fun n => ⟨(hl n).1, (hl n).2.1, (hl n).2.2.1, (hl n).2.2.2.1⟩,
+    mode_summable f hf, mode_sum_bound f hf,
+    mode_tail (fun n => ((n : ℝ) + 1) * ((n : ℝ) + 2) * f n)⟩
+
+end FHTN148ModeSum
+
+#print axioms FHTN148ModeSum.deg_le
+#print axioms FHTN148ModeSum.mode_term_le
+#print axioms FHTN148ModeSum.inv_sq_summable
+#print axioms FHTN148ModeSum.mode_summable
+#print axioms FHTN148ModeSum.mode_sum_bound
+#print axioms FHTN148ModeSum.mode_tail
+#print axioms FHTN148ModeSum.phase4_exists
+#print axioms FHTN148ModeSum.renorm_scalar_S3
+
+/- N149 (E3e, part 1). Lipschitz building blocks in the mass profile, uniform in the momentum.
+   * `evolution_lipschitz`: `‖U[M'](t) - U[M](t)‖ ≤ ‖g₀₁‖ · sup|M' - M| · t` for every `k`;
+   * `sqrt_lip`, `mult_lip`: the multipliers `c ± i√(1 - c²)` are Lipschitz in `c` on `|c| ≤ c₀ < 1`;
+   * `entry_re_lip`: `|Re U₀₀ - Re V₀₀| ≤ entryConst ‖U - V‖`;
+   * `proj_lip`: the Floquet projector `(l - l')⁻¹(U - l')` is Lipschitz in `(U, l, l')` with
+     constants `1/Γ`, `2/Γ²`, `Γ` the gap;
+   * `scalar_lip`: `|stateScalar P - stateScalar Q| ≤ entryConst ‖P - Q‖`.
+   Missing for the Lipschitz bound of the `O(k⁻⁴)` remainder (planned N170): Duhamel identity for
+   the superadiabatic defect, Lipschitz of `F₀`, `E` in `M ∈ C⁴`, and a fixed branch of the vacuum
+   multiplier (unique for small `B`). See drafts/e4_mass_plan.md, section 4. -/
+namespace FHTN149MassLipschitzModes
+
+open FHTDiracFlow (Mat generator evolution evolution_ode evolution_initial evolution_unitary
+  generator_skew unitary_norm_one)
+open FHTN145Superadiabatic (defect_comparison lpl lmi norm_re_im norm_sub_le_two)
+open FHTN147ModeScalar (floqProj)
+open FHTN60RenormStress (entryConst entry_le)
+open FHTN61RenormWard (stateScalar stateScalar_sub stateScalar_bound)
+open scoped Matrix.Norms.L2Operator NNReal
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+/-- The mode evolution is Lipschitz in the mass profile, uniformly in the momentum `k`. -/
+theorem evolution_lipschitz (k : ℝ) (M M' : ℝ → ℝ) (K K' : ℝ≥0)
+    (hc : Continuous fun t => generator k (M t)) (hK : ∀ t, ‖generator k (M t)‖ ≤ K)
+    (hc' : Continuous fun t => generator k (M' t)) (hK' : ∀ t, ‖generator k (M' t)‖ ≤ K')
+    {δ t : ℝ} (ht : 0 ≤ t) (hδ : ∀ r, |M' r - M r| ≤ δ) :
+    ‖evolution k M' K' hc' hK' t 0 - evolution k M K hc hK t 0‖ ≤ ‖generator 0 1‖ * δ * t := by
+  have hW : ∀ r, HasDerivAt (fun u => evolution k M' K' hc' hK' u 0)
+      (generator k (M r) * evolution k M' K' hc' hK' r 0 +
+        ((M' r - M r) • generator 0 1) * evolution k M' K' hc' hK' r 0) r := by
+    intro r
+    have e := evolution_ode k M' K' hc' hK' r 0
+    rw [FHTN70MassLipschitz.generator_mass_shift k (M r) (M' r), add_mul] at e
+    exact e
+  have hE : ∀ r, ‖((M' r - M r) • generator 0 1) * evolution k M' K' hc' hK' r 0‖ ≤
+      ‖generator 0 1‖ * δ := by
+    intro r
+    have hu1 := unitary_norm_one _ (evolution_unitary k M' K' hc' hK' r 0)
+    calc ‖((M' r - M r) • generator 0 1) * evolution k M' K' hc' hK' r 0‖
+        ≤ ‖(M' r - M r) • generator 0 1‖ * ‖evolution k M' K' hc' hK' r 0‖ := norm_mul_le _ _
+      _ = |M' r - M r| * ‖generator 0 1‖ := by rw [hu1, mul_one, norm_smul, Real.norm_eq_abs]
+      _ ≤ δ * ‖generator 0 1‖ := mul_le_mul_of_nonneg_right (hδ r) (norm_nonneg _)
+      _ = ‖generator 0 1‖ * δ := mul_comm _ _
+  have h := defect_comparison (fun r => generator k (M r)) (fun r => evolution k M K hc hK r 0)
+    (fun r => evolution k M' K' hc' hK' r 0)
+    (fun r => ((M' r - M r) • generator 0 1) * evolution k M' K' hc' hK' r 0) ht
+    (fun r => evolution_ode k M K hc hK r 0) hW (fun r => generator_skew k (M r))
+    (fun r => evolution_unitary k M K hc hK r 0)
+    (fun r => mul_eq_one_comm.1 (evolution_unitary k M K hc hK r 0))
+    (evolution_initial k M K hc hK 0) hE
+  rw [evolution_initial, mul_one] at h
+  exact h
+
+theorem sqrt_lip {c d c0 : ℝ} (hc0 : c0 < 1) (hc : |c| ≤ c0) (hd : |d| ≤ c0) :
+    |Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2)| ≤ |c - d| / Real.sqrt (1 - c0 ^ 2) := by
+  have hc00 : 0 ≤ c0 := (abs_nonneg c).trans hc
+  have hcc : c ^ 2 ≤ c0 ^ 2 := by
+    rw [← sq_abs c]
+    exact pow_le_pow_left₀ (abs_nonneg c) hc 2
+  have hdd : d ^ 2 ≤ c0 ^ 2 := by
+    rw [← sq_abs d]
+    exact pow_le_pow_left₀ (abs_nonneg d) hd 2
+  have h01 : c0 ^ 2 < 1 := by nlinarith
+  have hs0 : 0 < Real.sqrt (1 - c0 ^ 2) := Real.sqrt_pos.mpr (by linarith)
+  have ha : Real.sqrt (1 - c0 ^ 2) ≤ Real.sqrt (1 - c ^ 2) := Real.sqrt_le_sqrt (by linarith)
+  have hb : Real.sqrt (1 - c0 ^ 2) ≤ Real.sqrt (1 - d ^ 2) := Real.sqrt_le_sqrt (by linarith)
+  have ha2 : Real.sqrt (1 - c ^ 2) ^ 2 = 1 - c ^ 2 := Real.sq_sqrt (by linarith)
+  have hb2 : Real.sqrt (1 - d ^ 2) ^ 2 = 1 - d ^ 2 := Real.sq_sqrt (by linarith)
+  have key : (Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2)) *
+      (Real.sqrt (1 - c ^ 2) + Real.sqrt (1 - d ^ 2)) = (d - c) * (d + c) := by
+    have e : (Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2)) *
+        (Real.sqrt (1 - c ^ 2) + Real.sqrt (1 - d ^ 2)) =
+        Real.sqrt (1 - c ^ 2) ^ 2 - Real.sqrt (1 - d ^ 2) ^ 2 := by ring
+    rw [e, ha2, hb2]
+    ring
+  have hpos : 0 < Real.sqrt (1 - c ^ 2) + Real.sqrt (1 - d ^ 2) := by linarith
+  have h1 : |Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2)| *
+      (Real.sqrt (1 - c ^ 2) + Real.sqrt (1 - d ^ 2)) = |c - d| * |d + c| := by
+    have e := congrArg abs key
+    rw [abs_mul, abs_mul, abs_of_pos hpos, abs_sub_comm d c] at e
+    exact e
+  have h2 : |d + c| ≤ 2 := by
+    have := abs_add_le d c
+    linarith
+  have m1 := mul_le_mul_of_nonneg_left (show 2 * Real.sqrt (1 - c0 ^ 2) ≤
+    Real.sqrt (1 - c ^ 2) + Real.sqrt (1 - d ^ 2) by linarith)
+    (abs_nonneg (Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2)))
+  have m2 := mul_le_mul_of_nonneg_left h2 (abs_nonneg (c - d))
+  rw [le_div_iff₀ hs0]
+  linarith
+
+theorem mult_lip {c d c0 : ℝ} (hc0 : c0 < 1) (hc : |c| ≤ c0) (hd : |d| ≤ c0) :
+    ‖lpl c - lpl d‖ ≤ |c - d| * (1 + (Real.sqrt (1 - c0 ^ 2))⁻¹) ∧
+      ‖lmi c - lmi d‖ ≤ |c - d| * (1 + (Real.sqrt (1 - c0 ^ 2))⁻¹) := by
+  have hs := sqrt_lip hc0 hc hd
+  have e1 : lpl c - lpl d = ((c - d : ℝ) : ℂ) +
+      ((Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2) : ℝ) : ℂ) * Complex.I := by
+    unfold lpl
+    push_cast
+    ring
+  have e2 : lmi c - lmi d = ((c - d : ℝ) : ℂ) +
+      ((-(Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2)) : ℝ) : ℂ) * Complex.I := by
+    unfold lmi
+    push_cast
+    ring
+  have hr : |c - d| * (1 + (Real.sqrt (1 - c0 ^ 2))⁻¹) =
+      |c - d| + |c - d| / Real.sqrt (1 - c0 ^ 2) := by
+    rw [div_eq_mul_inv]
+    ring
+  constructor
+  · rw [e1, hr]
+    have := norm_re_im (c - d) (Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2))
+    linarith
+  · rw [e2, hr]
+    have := norm_re_im (c - d) (-(Real.sqrt (1 - c ^ 2) - Real.sqrt (1 - d ^ 2)))
+    rw [abs_neg] at this
+    linarith
+
+theorem entry_re_lip (U V : Mat) : |(U 0 0).re - (V 0 0).re| ≤ entryConst * ‖U - V‖ := by
+  have h1 : (U 0 0).re - (V 0 0).re = ((U - V) 0 0).re := by
+    rw [Matrix.sub_apply, Complex.sub_re]
+  have h2 := Complex.abs_re_le_norm ((U - V) 0 0)
+  have h3 := entry_le 0 0 (U - V)
+  have n2 := norm_nonneg (FHTDiracFlow.entryCLM 1 1)
+  have n3 := norm_nonneg (FHTDiracFlow.entryCLM 0 1)
+  have n4 := norm_nonneg (FHTDiracFlow.entryCLM 1 0)
+  have h4 : ‖FHTDiracFlow.entryCLM 0 0‖ * ‖U - V‖ ≤ entryConst * ‖U - V‖ := by
+    refine mul_le_mul_of_nonneg_right ?_ (norm_nonneg _)
+    unfold entryConst
+    linarith
+  rw [h1]
+  linarith
+
+/-- Lipschitz bound for the Floquet projector in the monodromy and both multipliers. -/
+theorem proj_lip (U V : Mat) (hV : star V * V = 1) (a a' b b' : ℂ) (hb' : ‖b'‖ = 1)
+    {Γ : ℝ} (hΓ : 0 < Γ) (hga : Γ ≤ ‖a - a'‖) (hgb : Γ ≤ ‖b - b'‖) :
+    ‖floqProj U a a' - floqProj V b b'‖ ≤
+      Γ⁻¹ * (‖U - V‖ + ‖a' - b'‖) + Γ⁻¹ * Γ⁻¹ * (‖a - b‖ + ‖a' - b'‖) * 2 := by
+  have hna : a - a' ≠ 0 := by
+    intro h
+    rw [h, norm_zero] at hga
+    linarith
+  have hnb : b - b' ≠ 0 := by
+    intro h
+    rw [h, norm_zero] at hgb
+    linarith
+  obtain ⟨g, hgd⟩ : ∃ g : ℂ, g = (a - a')⁻¹ := ⟨_, rfl⟩
+  obtain ⟨h, hhd⟩ : ∃ h : ℂ, h = (b - b')⁻¹ := ⟨_, rfl⟩
+  have hg1 : g * (a - a') = 1 := by
+    rw [hgd]
+    exact inv_mul_cancel₀ hna
+  have hh1 : h * (b - b') = 1 := by
+    rw [hhd]
+    exact inv_mul_cancel₀ hnb
+  have hgn : ‖g‖ ≤ Γ⁻¹ := by
+    rw [hgd, norm_inv]
+    exact inv_anti₀ hΓ hga
+  have hhn : ‖h‖ ≤ Γ⁻¹ := by
+    rw [hhd, norm_inv]
+    exact inv_anti₀ hΓ hgb
+  have hΓi : 0 ≤ Γ⁻¹ := inv_nonneg.mpr hΓ.le
+  have e : floqProj U a a' - floqProj V b b' =
+      g • ((U - V) - (a' - b') • (1 : Mat)) + (g - h) • (V - b' • 1) := by
+    unfold floqProj
+    rw [← hgd, ← hhd]
+    module
+  have egh : g - h = g * h * ((b - a) - (b' - a')) := by
+    linear_combination (-g) * hh1 + h * hg1
+  have hX : ‖(U - V) - (a' - b') • (1 : Mat)‖ ≤ ‖U - V‖ + ‖a' - b'‖ := by
+    have u := norm_sub_le (U - V) ((a' - b') • (1 : Mat))
+    rw [norm_smul, norm_one, mul_one] at u
+    exact u
+  have hY := norm_sub_le_two V hV b' hb'
+  have hD : ‖(b - a) - (b' - a')‖ ≤ ‖a - b‖ + ‖a' - b'‖ := by
+    have u := norm_sub_le (b - a) (b' - a')
+    rw [norm_sub_rev b a, norm_sub_rev b' a'] at u
+    exact u
+  have hgh : ‖g - h‖ ≤ Γ⁻¹ * Γ⁻¹ * (‖a - b‖ + ‖a' - b'‖) := by
+    rw [egh, norm_mul, norm_mul]
+    exact mul_le_mul (mul_le_mul hgn hhn (norm_nonneg _) hΓi) hD (norm_nonneg _)
+      (mul_nonneg hΓi hΓi)
+  rw [e]
+  have u := norm_add_le (g • ((U - V) - (a' - b') • (1 : Mat))) ((g - h) • (V - b' • 1))
+  rw [norm_smul, norm_smul] at u
+  have t1 := mul_le_mul hgn hX (norm_nonneg _) hΓi
+  have t2 := mul_le_mul hgh hY (norm_nonneg _)
+    (mul_nonneg (mul_nonneg hΓi hΓi) (by positivity))
+  linarith
+
+theorem scalar_lip (P Q : Mat) : |stateScalar P - stateScalar Q| ≤ entryConst * ‖P - Q‖ := by
+  rw [stateScalar_sub]
+  exact stateScalar_bound (P - Q)
+
+end FHTN149MassLipschitzModes
+
+#print axioms FHTN149MassLipschitzModes.evolution_lipschitz
+#print axioms FHTN149MassLipschitzModes.sqrt_lip
+#print axioms FHTN149MassLipschitzModes.mult_lip
+#print axioms FHTN149MassLipschitzModes.entry_re_lip
+#print axioms FHTN149MassLipschitzModes.proj_lip
+#print axioms FHTN149MassLipschitzModes.scalar_lip
 
 end
 
