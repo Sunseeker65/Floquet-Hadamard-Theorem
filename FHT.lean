@@ -98497,6 +98497,7 @@ theorem dyson_terms {D : Set ℂ} (hD : Convex ℝ D) (ho : IsOpen D) (z0 : ℂ)
   rw [hYs]
   exact hP _ (hT _ (hdiff n))
 
+omit [CompleteSpace E] in
 /-- Factorial estimate of the Dyson terms. -/
 theorem dyson_bound {D : Set ℂ} (hD : Convex ℝ D) {z0 : ℂ} (hz0 : z0 ∈ D)
     (T : ℂ → E →L[ℂ] E) {C : ℝ} (hC0 : 0 ≤ C) (hC : ∀ z ∈ D, ∀ v, ‖T z v‖ ≤ C * ‖v‖)
@@ -98885,6 +98886,7 @@ theorem side_frame [CompleteSpace 𝔸] (hfin : ∀ x y : 𝔸, x * y = 1 → y 
     rw [e]
     exact (norm_sub_le _ _).trans (add_le_add (P.bR z hz.1) (P.bR z0 hz0.1))
 
+omit [NormedAlgebra ℂ 𝔸] in
 theorem mid_cancel {x y : 𝔸} (w z : 𝔸) (h : x * y = 1) : (w * x) * (y * z) = w * z := by
   rw [mul_assoc, ← mul_assoc x, h, one_mul]
 
@@ -100694,9 +100696,9 @@ theorem latticeFreq_axis (b : ι → V) (v : V) (i : ι) (n : ℕ) :
     latticeFreq b v (fun j => if j = i then (n : ℤ) else 0) = ‖(n : ℝ) • b i + v‖ := by
   have h : ∑ j, (((if j = i then (n : ℤ) else 0 : ℤ)) : ℝ) • b j = (n : ℝ) • b i := by
     rw [Finset.sum_eq_single i]
-    · rw [if_pos rfl, Int.cast_natCast]
+    · rw [ite_eq_left rfl, Int.cast_natCast]
     · intro j _ hj
-      rw [if_neg hj, Int.cast_zero, zero_smul]
+      rw [ite_eq_right hj, Int.cast_zero, zero_smul]
     · intro hi
       exact absurd (Finset.mem_univ i) hi
   show ‖∑ j, (((if j = i then (n : ℤ) else 0 : ℤ)) : ℝ) • b j + v‖ = ‖(n : ℝ) • b i + v‖
@@ -101032,6 +101034,2528 @@ end FHTN152OneShape
 #print axioms FHTN152OneShape.one_shape_gives_all
 #print axioms FHTN152OneShape.integrable_iff_one_lattice
 #print axioms FHTN152OneShape.integrable_iff_one_weyl_space
+
+/-! ## N128. The scale factor in the complex plane
+
+N127 assumes that the mass function M = m a is holomorphic near the real axis except for one
+simple pole per period (`Passage`). Here this is proved for the Friedmann equation
+
+  a'² = c0 + c1 a + c2 a² + c3 a³ + c4 a⁴ =: F(a),   c4 = Λ/3 > 0,   F(a) > 0 for all real a.
+
+Method: a = tan Θ, Θ' = √Q(Θ), Q = cos⁴ F(tan) a trigonometric polynomial without real zeros.
+The clock τ = ∫ dθ/√Q is holomorphic on a strip, Re τ' > 0 makes it injective, and Θ is its
+inverse. Radiation with Λ > 0 and curvature K < 2 √(C Λ/3) is a special case, in particular
+every flat or open universe with radiation (`radiation_quartic`).
+
+The hypothesis F > 0 on the whole real line is sharp for this method: dust (c1 = D > 0) is
+covered only for small D. `dust_breaks` records the opposite case: for K = 0 and
+27 D⁴ > 256 (Λ/3) C³ the function F has a negative zero, the continued scale factor turns
+round there, and the theorem with one pole per period does not apply. -/
+namespace FHTN128AnalyticScale
+open Set Filter FHTN125ComplexTransport FHTN127DiracPassage
+open scoped Topology ComplexConjugate
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+section Strip
+
+/-- Horizontal strip around the real axis. -/
+def Strip (d : ℝ) : Set ℂ := {z | |z.im| < d}
+
+theorem strip_open (d : ℝ) : IsOpen (Strip d) := by
+  have h : Continuous fun z : ℂ => |z.im| := Complex.continuous_im.abs
+  exact isOpen_lt h continuous_const
+
+theorem strip_convex (d : ℝ) : Convex ℝ (Strip d) := by
+  intro x hx y hy a b ha hb hab
+  have hx1 : |x.im| < d := hx
+  have hy1 : |y.im| < d := hy
+  change |(a • x + b • y).im| < d
+  have e : (a • x + b • y).im = a * x.im + b * y.im := by
+    rw [Complex.add_im, Complex.real_smul, Complex.real_smul, Complex.im_ofReal_mul,
+      Complex.im_ofReal_mul]
+  rw [e]
+  have h1 := abs_lt.1 hx1
+  have h2 := abs_lt.1 hy1
+  have h3 := convex_Ioo (-d) d (show x.im ∈ Ioo (-d) d from h1) (show y.im ∈ Ioo (-d) d from h2)
+    ha hb hab
+  exact abs_lt.2 h3
+
+theorem strip_real {d : ℝ} (hd : 0 < d) (x : ℝ) : (x : ℂ) ∈ Strip d := by
+  change |(x : ℂ).im| < d
+  rw [Complex.ofReal_im, abs_zero]
+  exact hd
+
+theorem strip_shift {d : ℝ} {z : ℂ} (hz : z ∈ Strip d) (x : ℝ) : z + x ∈ Strip d := by
+  change |(z + x).im| < d
+  rw [Complex.add_im, Complex.ofReal_im, add_zero]
+  exact hz
+
+theorem strip_conj {d : ℝ} {z : ℂ} (hz : z ∈ Strip d) : conj z ∈ Strip d := by
+  change |(conj z).im| < d
+  rw [Complex.conj_im, abs_neg]
+  exact hz
+
+/-- A continuous π-periodic function that is positive on the real axis is positive on a strip. -/
+theorem strip_positive {f : ℂ → ℝ} (hf : Continuous f) (hp : ∀ z, f (z + Real.pi) = f z)
+    (hpos : ∀ x : ℝ, 0 < f x) : ∃ d : ℝ, 0 < d ∧ ∀ z ∈ Strip d, 0 < f z := by
+  have hK : IsCompact ((fun x : ℝ => (x : ℂ)) '' Icc 0 Real.pi) :=
+    isCompact_Icc.image Complex.continuous_ofReal
+  have hU : IsOpen {z : ℂ | 0 < f z} := isOpen_lt continuous_const hf
+  have hsub : (fun x : ℝ => (x : ℂ)) '' Icc 0 Real.pi ⊆ {z : ℂ | 0 < f z} := by
+    rintro _ ⟨x, -, rfl⟩
+    exact hpos x
+  obtain ⟨d, hd, hth⟩ := hK.exists_thickening_subset_open hU hsub
+  refine ⟨d, hd, fun z hz => ?_⟩
+  have hP : Function.Periodic (fun x : ℝ => f (x + (z.im : ℂ) * Complex.I)) Real.pi := by
+    intro x
+    change f (((x + Real.pi : ℝ) : ℂ) + (z.im : ℂ) * Complex.I) = f (x + (z.im : ℂ) * Complex.I)
+    have e : ((x + Real.pi : ℝ) : ℂ) + (z.im : ℂ) * Complex.I
+        = (x + (z.im : ℂ) * Complex.I) + Real.pi := by
+      rw [Complex.ofReal_add]
+      ring
+    rw [e, hp]
+  obtain ⟨y, hy, hxy⟩ := hP.exists_mem_Ico₀ Real.pi_pos z.re
+  have hxy2 : f ((z.re : ℂ) + (z.im : ℂ) * Complex.I) = f (y + (z.im : ℂ) * Complex.I) := hxy
+  rw [Complex.re_add_im] at hxy2
+  rw [hxy2]
+  have hm : (y : ℂ) + (z.im : ℂ) * Complex.I ∈
+      Metric.thickening d ((fun x : ℝ => (x : ℂ)) '' Icc 0 Real.pi) := by
+    refine Metric.mem_thickening_iff.2 ⟨(y : ℂ), ⟨y, Ico_subset_Icc_self hy, rfl⟩, ?_⟩
+    rw [dist_eq_norm, add_sub_cancel_left, norm_mul, Complex.norm_I, mul_one,
+      Complex.norm_real, Real.norm_eq_abs]
+    exact hz
+  exact hth hm
+
+end Strip
+
+section ClockSection
+
+/-- A holomorphic clock on a strip: τ' = g with Re g > 0, g periodic and real on the axis. -/
+structure Clock (g τ : ℂ → ℂ) (d : ℝ) : Prop where
+  dpos : 0 < d
+  der : ∀ z ∈ Strip d, HasDerivAt τ (g z) z
+  re : ∀ z ∈ Strip d, 0 < (g z).re
+  zero : τ 0 = 0
+  per : ∀ z ∈ Strip d, g (z + Real.pi) = g z
+  sym : ∀ z ∈ Strip d, g (conj z) = conj (g z)
+
+variable {g τ : ℂ → ℂ} {d : ℝ}
+
+theorem clock_monotone (C : Clock g τ d) {a b : ℂ} (ha : a ∈ Strip d) (hb : b ∈ Strip d)
+    (hab : a ≠ b) : 0 < ((τ b - τ a) / (b - a)).re := by
+  have hne : b - a ≠ 0 := sub_ne_zero.2 (Ne.symm hab)
+  have hd : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun s : ℝ => (τ (seg a b (s : ℂ)) / (b - a)).re)
+      (g (seg a b (t : ℂ))).re t := by
+    intro t ht
+    have h1 : HasDerivAt (fun s : ℝ => τ (seg a b (s : ℂ)))
+        ((b - a) • g (seg a b (t : ℂ))) t :=
+      real_deriv (comp_seg (C.der _ (seg_mem (strip_convex d) ha hb ht)))
+    have h2 : HasDerivAt (fun s : ℝ => τ (seg a b (s : ℂ)) / (b - a))
+        ((b - a) • g (seg a b (t : ℂ)) / (b - a)) t := h1.div_const (b - a)
+    have e : (b - a) • g (seg a b (t : ℂ)) / (b - a) = g (seg a b (t : ℂ)) := by
+      rw [smul_eq_mul, mul_div_cancel_left₀ _ hne]
+    rw [e] at h2
+    exact Complex.reCLM.hasFDerivAt.comp_hasDerivAt t h2
+  have hm : StrictMonoOn (fun s : ℝ => (τ (seg a b (s : ℂ)) / (b - a)).re) (Icc (0:ℝ) 1) := by
+    refine strictMonoOn_of_deriv_pos (convex_Icc 0 1)
+      (fun t ht => (hd t ht).continuousAt.continuousWithinAt) (fun t ht => ?_)
+    have ht' := interior_subset ht
+    rw [(hd t ht').deriv]
+    exact C.re _ (seg_mem (strip_convex d) ha hb ht')
+  have h3 : (τ (seg a b ((0:ℝ) : ℂ)) / (b - a)).re < (τ (seg a b ((1:ℝ) : ℂ)) / (b - a)).re :=
+    hm (left_mem_Icc.2 zero_le_one) (right_mem_Icc.2 zero_le_one) zero_lt_one
+  rw [Complex.ofReal_zero, Complex.ofReal_one, seg_zero, seg_one] at h3
+  rw [sub_div, Complex.sub_re]
+  linarith
+
+theorem clock_injective (C : Clock g τ d) : InjOn τ (Strip d) := by
+  intro a ha b hb h
+  by_contra hab
+  have h1 := clock_monotone C ha hb hab
+  rw [h, sub_self, zero_div, Complex.zero_re] at h1
+  exact lt_irrefl _ h1
+
+theorem clock_conj (C : Clock g τ d) {z : ℂ} (hz : z ∈ Strip d) :
+    τ (conj z) = conj (τ z) := by
+  have h0 : (0 : ℂ) ∈ Strip d := by
+    have h := strip_real C.dpos 0
+    rw [Complex.ofReal_zero] at h
+    exact h
+  have key : conj (τ (conj (seg 0 z 1))) - τ (seg 0 z 1)
+      = conj (τ (conj (seg 0 z 0))) - τ (seg 0 z 0) := by
+    refine const_on_unit (f := fun s => conj (τ (conj (seg 0 z s))) - τ (seg 0 z s))
+      fun t ht => ?_
+    have hm := seg_mem (strip_convex d) h0 hz ht
+    have hm2 := strip_conj hm
+    have h1 : HasDerivAt (fun w => conj (τ (conj w))) (conj (g (conj (seg 0 z (t : ℂ)))))
+        (conj (conj (seg 0 z (t : ℂ)))) := (C.der _ hm2).star_conj
+    rw [Complex.conj_conj, C.sym _ hm, Complex.conj_conj] at h1
+    have h2 : HasDerivAt (fun w => conj (τ (conj w)) - τ w)
+        (g (seg 0 z (t : ℂ)) - g (seg 0 z (t : ℂ))) (seg 0 z (t : ℂ)) :=
+      h1.fun_sub (C.der _ hm)
+    rw [sub_self] at h2
+    have h3 := comp_seg (F := fun w => conj (τ (conj w)) - τ w) h2
+    rw [smul_zero] at h3
+    exact h3
+  rw [seg_one, seg_zero, map_zero, C.zero, map_zero, sub_zero, sub_eq_zero] at key
+  rw [← key, Complex.conj_conj]
+
+theorem clock_shift (C : Clock g τ d) {z : ℂ} (hz : z ∈ Strip d) :
+    τ (z + Real.pi) = τ z + τ Real.pi := by
+  have h0 : (0 : ℂ) ∈ Strip d := by
+    have h := strip_real C.dpos 0
+    rw [Complex.ofReal_zero] at h
+    exact h
+  have key : τ (seg 0 z 1 + Real.pi) - τ (seg 0 z 1)
+      = τ (seg 0 z 0 + Real.pi) - τ (seg 0 z 0) := by
+    refine const_on_unit (f := fun s => τ (seg 0 z s + Real.pi) - τ (seg 0 z s))
+      fun t ht => ?_
+    have hm := seg_mem (strip_convex d) h0 hz ht
+    have h1 : HasDerivAt (fun w => τ (w + Real.pi)) (g (seg 0 z (t : ℂ) + Real.pi))
+        (seg 0 z (t : ℂ)) := (C.der _ (strip_shift hm Real.pi)).comp_add_const _ _
+    rw [C.per _ hm] at h1
+    have h2 : HasDerivAt (fun w => τ (w + Real.pi) - τ w)
+        (g (seg 0 z (t : ℂ)) - g (seg 0 z (t : ℂ))) (seg 0 z (t : ℂ)) :=
+      h1.fun_sub (C.der _ hm)
+    rw [sub_self] at h2
+    have h3 := comp_seg (F := fun w => τ (w + Real.pi) - τ w) h2
+    rw [smul_zero] at h3
+    exact h3
+  rw [seg_one, seg_zero, C.zero, zero_add, sub_zero] at key
+  linear_combination key
+
+/-- On the real axis the clock is real. -/
+theorem clock_real (C : Clock g τ d) (x : ℝ) : τ x = (((τ x).re : ℝ) : ℂ) := by
+  have h := clock_conj C (strip_real C.dpos x)
+  rw [Complex.conj_ofReal] at h
+  exact (Complex.conj_eq_iff_re.1 h.symm).symm
+
+theorem clock_lt (C : Clock g τ d) {x y : ℝ} (hxy : x < y) : (τ x).re < (τ y).re := by
+  have hne : (x : ℂ) ≠ (y : ℂ) := fun h => hxy.ne (Complex.ofReal_injective h)
+  have h := clock_monotone C (strip_real C.dpos x) (strip_real C.dpos y) hne
+  have e : (τ y - τ x) / ((y : ℂ) - x) = ((((τ y).re - (τ x).re) / (y - x) : ℝ) : ℂ) := by
+    rw [Complex.ofReal_div, Complex.ofReal_sub, Complex.ofReal_sub, ← clock_real C x,
+      ← clock_real C y]
+  rw [e, Complex.ofReal_re] at h
+  have h2 := (div_pos_iff_of_pos_right (sub_pos.2 hxy)).1 h
+  linarith
+
+/-- The inverse of the clock. -/
+noncomputable def inv (τ : ℂ → ℂ) (d : ℝ) : ℂ → ℂ := Function.invFunOn τ (Strip d)
+
+theorem inv_left (C : Clock g τ d) {z : ℂ} (hz : z ∈ Strip d) : inv τ d (τ z) = z :=
+  (clock_injective C).leftInvOn_invFunOn hz
+
+theorem clock_ne (C : Clock g τ d) {z : ℂ} (hz : z ∈ Strip d) : g z ≠ 0 := by
+  intro h
+  have h1 := C.re z hz
+  rw [h, Complex.zero_re] at h1
+  exact lt_irrefl _ h1
+
+theorem clock_nhds (C : Clock g τ d) {z : ℂ} (hz : z ∈ Strip d) :
+    Filter.map τ (𝓝 z) = 𝓝 (τ z) := by
+  have hn := (strip_open d).mem_nhds hz
+  have h1 : DifferentiableOn ℂ τ (Strip d) := fun w hw =>
+    (C.der w hw).differentiableAt.differentiableWithinAt
+  have h2 : HasStrictDerivAt τ (deriv τ z) z := (h1.analyticAt hn).hasStrictDerivAt
+  rw [(C.der z hz).deriv] at h2
+  exact h2.map_nhds_eq (clock_ne C hz)
+
+theorem image_open (C : Clock g τ d) : IsOpen (τ '' Strip d) := by
+  rw [isOpen_iff_mem_nhds]
+  rintro _ ⟨z, hz, rfl⟩
+  rw [← clock_nhds C hz]
+  exact image_mem_map ((strip_open d).mem_nhds hz)
+
+theorem inv_continuous (C : Clock g τ d) {z : ℂ} (hz : z ∈ Strip d) :
+    ContinuousAt (inv τ d) (τ z) := by
+  change Tendsto (inv τ d) (𝓝 (τ z)) (𝓝 (inv τ d (τ z)))
+  rw [inv_left C hz, ← clock_nhds C hz, tendsto_map'_iff]
+  have h1 : (inv τ d ∘ τ) =ᶠ[𝓝 z] id := by
+    filter_upwards [(strip_open d).mem_nhds hz] with w hw
+    exact inv_left C hw
+  exact (tendsto_congr' h1).2 tendsto_id
+
+theorem inv_deriv (C : Clock g τ d) {z : ℂ} (hz : z ∈ Strip d) :
+    HasDerivAt (inv τ d) (g z)⁻¹ (τ z) := by
+  have h1 : HasDerivAt τ (g z) (inv τ d (τ z)) := by
+    rw [inv_left C hz]
+    exact C.der z hz
+  refine HasDerivAt.of_local_left_inverse (inv_continuous C hz) h1 (clock_ne C hz) ?_
+  filter_upwards [(image_open C).mem_nhds (mem_image_of_mem τ hz)] with y hy
+  obtain ⟨w, hw, rfl⟩ := hy
+  rw [inv_left C hw]
+
+/-- The scale factor: tan Θ on the image of the strip, 0 elsewhere. -/
+noncomputable def scale (τ : ℂ → ℂ) (d : ℝ) : ℂ → ℂ :=
+  (τ '' Strip d).indicator fun w => Complex.sin (inv τ d w) / Complex.cos (inv τ d w)
+
+theorem scale_at (C : Clock g τ d) {z : ℂ} (hz : z ∈ Strip d) :
+    scale τ d (τ z) = Complex.sin z / Complex.cos z := by
+  unfold scale
+  rw [Set.indicator_of_mem (mem_image_of_mem τ hz), inv_left C hz]
+
+theorem scale_out {w : ℂ} (hw : w ∉ τ '' Strip d) : scale τ d w = 0 :=
+  Set.indicator_of_notMem hw _
+
+theorem image_shift (C : Clock g τ d) (w : ℂ) :
+    w + τ Real.pi ∈ τ '' Strip d ↔ w ∈ τ '' Strip d := by
+  constructor
+  · rintro ⟨z, hz, h⟩
+    have hz2 : z + ((-Real.pi : ℝ) : ℂ) ∈ Strip d := strip_shift hz _
+    refine ⟨z + ((-Real.pi : ℝ) : ℂ), hz2, ?_⟩
+    have h1 := clock_shift C hz2
+    have e : z + ((-Real.pi : ℝ) : ℂ) + Real.pi = z := by
+      rw [Complex.ofReal_neg]
+      ring
+    rw [e, h] at h1
+    exact (add_right_cancel h1).symm
+  · rintro ⟨z, hz, rfl⟩
+    exact ⟨z + Real.pi, strip_shift hz _, clock_shift C hz⟩
+
+theorem image_conj (C : Clock g τ d) (w : ℂ) : conj w ∈ τ '' Strip d ↔ w ∈ τ '' Strip d := by
+  have h1 : ∀ v : ℂ, v ∈ τ '' Strip d → conj v ∈ τ '' Strip d := by
+    rintro _ ⟨z, hz, rfl⟩
+    exact ⟨conj z, strip_conj hz, clock_conj C hz⟩
+  refine ⟨fun h => ?_, h1 w⟩
+  have h2 := h1 _ h
+  rw [Complex.conj_conj] at h2
+  exact h2
+
+theorem scale_period (C : Clock g τ d) (w : ℂ) : scale τ d (w + τ Real.pi) = scale τ d w := by
+  by_cases hw : w ∈ τ '' Strip d
+  · obtain ⟨z, hz, rfl⟩ := hw
+    rw [← clock_shift C hz, scale_at C (strip_shift hz _), scale_at C hz, Complex.sin_add_pi,
+      Complex.cos_add_pi, neg_div_neg_eq]
+  · rw [scale_out hw, scale_out fun h => hw ((image_shift C w).1 h)]
+
+theorem scale_conj (C : Clock g τ d) (w : ℂ) : scale τ d (conj w) = conj (scale τ d w) := by
+  by_cases hw : w ∈ τ '' Strip d
+  · obtain ⟨z, hz, rfl⟩ := hw
+    rw [← clock_conj C hz, scale_at C (strip_conj hz), scale_at C hz, Complex.sin_conj,
+      Complex.cos_conj, map_div₀]
+  · rw [scale_out hw, scale_out fun h => hw ((image_conj C w).1 h), map_zero]
+
+/-- Domain around one period. -/
+def Dom (τ : ℂ → ℂ) (d : ℝ) : Set ℂ :=
+  τ '' (Strip d ∩ {z | -(Real.pi / 2) < z.re ∧ z.re < 3 * (Real.pi / 2)})
+
+theorem dom_open (C : Clock g τ d) : IsOpen (Dom τ d) := by
+  have h1 : IsOpen (Strip d ∩ {z : ℂ | -(Real.pi / 2) < z.re ∧ z.re < 3 * (Real.pi / 2)}) :=
+    (strip_open d).inter ((isOpen_lt continuous_const Complex.continuous_re).inter
+      (isOpen_lt Complex.continuous_re continuous_const))
+  rw [isOpen_iff_mem_nhds]
+  rintro _ ⟨z, hz, rfl⟩
+  rw [← clock_nhds C hz.1]
+  exact image_mem_map (h1.mem_nhds hz)
+
+theorem half_mem (C : Clock g τ d) : ((Real.pi / 2 : ℝ) : ℂ) ∈
+    Strip d ∩ {z : ℂ | -(Real.pi / 2) < z.re ∧ z.re < 3 * (Real.pi / 2)} := by
+  refine ⟨strip_real C.dpos _, ?_⟩
+  change -(Real.pi / 2) < ((Real.pi / 2 : ℝ) : ℂ).re ∧
+    ((Real.pi / 2 : ℝ) : ℂ).re < 3 * (Real.pi / 2)
+  rw [Complex.ofReal_re]
+  have := Real.pi_pos
+  constructor <;> linarith
+
+/-- The only zero of cos in the vertical strip (-π/2, 3π/2) is π/2. -/
+theorem cos_zero_unique {z : ℂ} (h1 : -(Real.pi / 2) < z.re) (h2 : z.re < 3 * (Real.pi / 2))
+    (h : Complex.cos z = 0) : z = ((Real.pi / 2 : ℝ) : ℂ) := by
+  obtain ⟨n, hn⟩ := Complex.cos_eq_zero_iff.1 h
+  have e : z = (((2 * (n : ℝ) + 1) * Real.pi / 2 : ℝ) : ℂ) := by
+    rw [hn, Complex.ofReal_div, Complex.ofReal_mul, Complex.ofReal_add, Complex.ofReal_mul,
+      Complex.ofReal_intCast, Complex.ofReal_one, Complex.ofReal_ofNat]
+  rw [e, Complex.ofReal_re] at h1 h2
+  have hpi := Real.pi_pos
+  have h3 : (-1 : ℝ) < n := by
+    by_contra hc
+    have hc2 := mul_le_mul_of_nonneg_right (not_lt.1 hc) hpi.le
+    linarith
+  have h4 : (n : ℝ) < 1 := by
+    by_contra hc
+    have hc2 := mul_le_mul_of_nonneg_right (not_lt.1 hc) hpi.le
+    linarith
+  have h5 : -1 < n := by exact_mod_cast h3
+  have h6 : n < 1 := by exact_mod_cast h4
+  have h7 : n = 0 := by omega
+  rw [e, h7]
+  congr 1
+  rw [Int.cast_zero]
+  ring
+
+/-- **One simple pole.** Local form of the scale factor on the domain `Dom`: residue
+-g(π/2) at the point τ(π/2), holomorphic otherwise. -/
+theorem scale_form (C : Clock g τ d) (m : ℝ) :
+    ∃ h : ℂ → ℂ, DifferentiableOn ℂ h (Dom τ d) ∧
+      ∀ w ∈ Dom τ d, w ≠ τ ((Real.pi / 2 : ℝ) : ℂ) →
+        m * scale τ d w = -(m * g ((Real.pi / 2 : ℝ) : ℂ)) / (w - τ ((Real.pi / 2 : ℝ) : ℂ))
+          + h w := by
+  obtain ⟨P, hP⟩ : ∃ P : ℂ, P = τ ((Real.pi / 2 : ℝ) : ℂ) := ⟨_, rfl⟩
+  have hhalf := half_mem C
+  have hPd : P ∈ Dom τ d := by
+    rw [hP]
+    exact mem_image_of_mem τ hhalf
+  have hPn : Dom τ d ∈ 𝓝 P := (dom_open C).mem_nhds hPd
+  have hdi : ∀ w ∈ Dom τ d, DifferentiableAt ℂ (inv τ d) w := by
+    rintro _ ⟨z, hz, rfl⟩
+    exact (inv_deriv C hz.1).differentiableAt
+  have hu : DifferentiableOn ℂ (fun w => Complex.cos (inv τ d w)) (Dom τ d) := fun w hw =>
+    ((hdi w hw).hasDerivAt.ccos).differentiableAt.differentiableWithinAt
+  have hv : DifferentiableOn ℂ (fun w => Complex.sin (inv τ d w)) (Dom τ d) := fun w hw =>
+    ((hdi w hw).hasDerivAt.csin).differentiableAt.differentiableWithinAt
+  have hiP : inv τ d P = ((Real.pi / 2 : ℝ) : ℂ) := by
+    rw [hP]
+    exact inv_left C hhalf.1
+  have hcP : Complex.cos ((Real.pi / 2 : ℝ) : ℂ) = 0 := by
+    rw [← Complex.ofReal_cos, Real.cos_pi_div_two, Complex.ofReal_zero]
+  have hsP : Complex.sin ((Real.pi / 2 : ℝ) : ℂ) = 1 := by
+    rw [← Complex.ofReal_sin, Real.sin_pi_div_two, Complex.ofReal_one]
+  have hgne := clock_ne C hhalf.1
+  have hduP : deriv (fun w => Complex.cos (inv τ d w)) P = -(g ((Real.pi / 2 : ℝ) : ℂ))⁻¹ := by
+    have h1 : HasDerivAt (inv τ d) (g ((Real.pi / 2 : ℝ) : ℂ))⁻¹ P := by
+      rw [hP]
+      exact inv_deriv C hhalf.1
+    have h2 : HasDerivAt (fun w => Complex.cos (inv τ d w))
+        (-Complex.sin (inv τ d P) * (g ((Real.pi / 2 : ℝ) : ℂ))⁻¹) P := h1.ccos
+    rw [h2.deriv, hiP, hsP]
+    ring
+  obtain ⟨q, hq⟩ : ∃ q : ℂ → ℂ, q = dslope (fun w => Complex.cos (inv τ d w)) P := ⟨_, rfl⟩
+  have hqd : DifferentiableOn ℂ q (Dom τ d) := by
+    rw [hq]
+    exact (Complex.differentiableOn_dslope hPn).2 hu
+  have hqP : q P = -(g ((Real.pi / 2 : ℝ) : ℂ))⁻¹ := by
+    rw [hq, dslope_same, hduP]
+  have hqu : ∀ w, (w - P) * q w = Complex.cos (inv τ d w) := by
+    intro w
+    have h1 := sub_smul_dslope (fun w => Complex.cos (inv τ d w)) P w
+    have h2 : (w - P) * dslope (fun w => Complex.cos (inv τ d w)) P w
+        = Complex.cos (inv τ d w) - Complex.cos (inv τ d P) := h1
+    rw [hiP, hcP, sub_zero] at h2
+    rw [hq]
+    exact h2
+  have hcne : ∀ w ∈ Dom τ d, w ≠ P → Complex.cos (inv τ d w) ≠ 0 := by
+    rintro _ ⟨z, hz, rfl⟩ hne h0
+    rw [inv_left C hz.1] at h0
+    apply hne
+    rw [hP, cos_zero_unique hz.2.1 hz.2.2 h0]
+  have hqne : ∀ w ∈ Dom τ d, q w ≠ 0 := by
+    intro w hw h0
+    by_cases hwP : w = P
+    · rw [hwP, hqP] at h0
+      exact neg_ne_zero.2 (inv_ne_zero hgne) h0
+    · have h1 := hqu w
+      rw [h0, mul_zero] at h1
+      exact hcne w hw hwP h1.symm
+  obtain ⟨N, hN⟩ : ∃ N : ℂ → ℂ, N = fun w => m * Complex.sin (inv τ d w) / q w := ⟨_, rfl⟩
+  have hNd : DifferentiableOn ℂ N (Dom τ d) := by
+    rw [hN]
+    exact (hv.const_mul (m : ℂ)).fun_div hqd hqne
+  have hNP : N P = -(m * g ((Real.pi / 2 : ℝ) : ℂ)) := by
+    have h1 : N P = m * Complex.sin (inv τ d P) / q P := by rw [hN]
+    rw [h1, hiP, hsP, hqP, mul_one, div_neg, div_inv_eq_mul]
+  refine ⟨dslope N P, (Complex.differentiableOn_dslope hPn).2 hNd, fun w hw hne => ?_⟩
+  rw [← hP] at hne ⊢
+  have hw0 : w - P ≠ 0 := sub_ne_zero.2 hne
+  have h1 : (w - P) * dslope N P w = N w - N P := sub_smul_dslope N P w
+  have h2 : N w = m * Complex.sin (inv τ d w) / q w := by rw [hN]
+  have h3 : scale τ d w = Complex.sin (inv τ d w) / Complex.cos (inv τ d w) := by
+    obtain ⟨z, hz, rfl⟩ := hw
+    rw [scale_at C hz.1, inv_left C hz.1]
+  have h4 : m * scale τ d w = N w / (w - P) := by
+    rw [h3, ← hqu w, h2, div_div, mul_comm (q w), mul_div_assoc]
+  have h5 : N w = N P + (w - P) * dslope N P w := by linear_combination -h1
+  rw [h4, h5, add_div, mul_div_cancel_left₀ _ hw0, hNP]
+
+/-- Every holomorphic clock gives a mass function that satisfies all hypotheses of N127. -/
+theorem clock_passage (C : Clock g τ d) (m : ℝ) :
+    ∃ h : ℂ → ℂ, ∃ ep : ℝ, Passage (fun w => m * scale τ d w) h (Dom τ d) 0 (τ Real.pi).re ep
+      (τ ((Real.pi / 2 : ℝ) : ℂ)).re (-(m * (g ((Real.pi / 2 : ℝ) : ℂ)).re)) := by
+  obtain ⟨h, hd, hf⟩ := scale_form C m
+  have hpi := Real.pi_pos
+  have hz : (τ ((0:ℝ) : ℂ)).re = 0 := by rw [Complex.ofReal_zero, C.zero, Complex.zero_re]
+  have hl : 0 < (τ ((Real.pi / 2 : ℝ) : ℂ)).re := by
+    have h1 := clock_lt C (half_pos hpi)
+    rw [hz] at h1
+    exact h1
+  have hr : (τ ((Real.pi / 2 : ℝ) : ℂ)).re < (τ Real.pi).re :=
+    clock_lt C (by linarith : Real.pi / 2 < Real.pi)
+  have hcont : ContinuousOn (fun x : ℝ => (τ x).re) (Icc 0 Real.pi) := by
+    intro x _
+    have h1 := real_deriv (C.der _ (strip_real C.dpos x))
+    exact (Complex.continuous_re.continuousAt.comp
+      (f := fun s : ℝ => τ (s : ℂ)) h1.continuousAt).continuousWithinAt
+  have hcover : (fun x : ℝ => (x : ℂ)) '' Icc 0 (τ Real.pi).re ⊆ Dom τ d := by
+    rintro _ ⟨y, hy, rfl⟩
+    have h1 : y ∈ Icc (τ ((0:ℝ) : ℂ)).re (τ Real.pi).re := by
+      rw [hz]
+      exact hy
+    obtain ⟨x, hx, hxy⟩ := intermediate_value_Icc hpi.le hcont h1
+    have hxy2 : (τ x).re = y := hxy
+    refine ⟨(x : ℂ), ⟨strip_real C.dpos x, ?_⟩, ?_⟩
+    · change -(Real.pi / 2) < (x : ℂ).re ∧ (x : ℂ).re < 3 * (Real.pi / 2)
+      rw [Complex.ofReal_re]
+      constructor
+      · linarith [hx.1]
+      · linarith [hx.2]
+    · rw [clock_real C x, hxy2]
+  have hK : IsCompact ((fun x : ℝ => (x : ℂ)) '' Icc 0 (τ Real.pi).re) :=
+    isCompact_Icc.image Complex.continuous_ofReal
+  obtain ⟨e, he, hth⟩ := hK.exists_thickening_subset_open (dom_open C) hcover
+  have hrhalf := clock_real C (Real.pi / 2)
+  have hgr : g ((Real.pi / 2 : ℝ) : ℂ) = (((g ((Real.pi / 2 : ℝ) : ℂ)).re : ℝ) : ℂ) := by
+    have h1 := C.sym _ (strip_real C.dpos (Real.pi / 2))
+    rw [Complex.conj_ofReal] at h1
+    exact (Complex.conj_eq_iff_re.1 h1.symm).symm
+  refine ⟨h, e / 2,
+    { ep_pos := half_pos he
+      left := hl
+      right := by
+        rw [zero_add]
+        exact hr
+      opn := dom_open C
+      box := fun z hzb => ?_
+      holo := hd
+      form := fun z hzO hne => ?_
+      per := fun z => ?_
+      real := fun z => ?_ }⟩
+  · have hb := Complex.mem_reProdIm.1 hzb
+    rw [zero_add] at hb
+    refine hth (Metric.mem_thickening_iff.2 ⟨(z.re : ℂ), ⟨z.re, hb.1, rfl⟩, ?_⟩)
+    have e1 : z - (z.re : ℂ) = (z.im : ℂ) * Complex.I := by
+      have h1 := Complex.re_add_im z
+      linear_combination -h1
+    rw [dist_eq_norm, e1, norm_mul, Complex.norm_I, mul_one, Complex.norm_real,
+      Real.norm_eq_abs]
+    have h2 : |z.im| ≤ e / 2 := abs_le.2 hb.2
+    linarith
+  · rw [← hrhalf] at hne ⊢
+    have h1 := hf z hzO hne
+    rw [Complex.ofReal_neg, Complex.ofReal_mul, ← hgr]
+    exact h1
+  · change m * scale τ d (z + (((τ Real.pi).re : ℝ) : ℂ)) = m * scale τ d z
+    rw [← clock_real C Real.pi, scale_period C]
+  · change m * scale τ d (conj z) = conj (m * scale τ d z)
+    rw [scale_conj C, map_mul, Complex.conj_ofReal]
+
+end ClockSection
+
+section Friedmann
+
+/-- Right hand side of the Friedmann equation. -/
+def quart (c0 c1 c2 c3 c4 a : ℝ) : ℝ := c0 + c1 * a + c2 * a ^ 2 + c3 * a ^ 3 + c4 * a ^ 4
+
+/-- cos⁴ F(tan) on the real axis. -/
+noncomputable def qR (c0 c1 c2 c3 c4 x : ℝ) : ℝ :=
+  c0 * Real.cos x ^ 4 + c1 * (Real.sin x * Real.cos x ^ 3) +
+    c2 * (Real.sin x ^ 2 * Real.cos x ^ 2) + c3 * (Real.sin x ^ 3 * Real.cos x) +
+    c4 * Real.sin x ^ 4
+
+/-- cos⁴ F(tan) in the complex plane. -/
+noncomputable def qC (c0 c1 c2 c3 c4 : ℝ) (z : ℂ) : ℂ :=
+  c0 * Complex.cos z ^ 4 + c1 * (Complex.sin z * Complex.cos z ^ 3) +
+    c2 * (Complex.sin z ^ 2 * Complex.cos z ^ 2) + c3 * (Complex.sin z ^ 3 * Complex.cos z) +
+    c4 * Complex.sin z ^ 4
+
+/-- The speed 1/√Q of the clock. -/
+noncomputable def gC (c0 c1 c2 c3 c4 : ℝ) (z : ℂ) : ℂ :=
+  Complex.exp (-(Complex.log (qC c0 c1 c2 c3 c4 z) / 2))
+
+variable {c0 c1 c2 c3 c4 : ℝ}
+
+theorem qC_real (x : ℝ) : qC c0 c1 c2 c3 c4 x = ((qR c0 c1 c2 c3 c4 x : ℝ) : ℂ) := by
+  unfold qC qR
+  simp only [Complex.ofReal_add, Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_cos,
+    Complex.ofReal_sin]
+
+theorem qR_eq {x : ℝ} (h : Real.cos x ≠ 0) :
+    qR c0 c1 c2 c3 c4 x = (Real.cos x ^ 2) ^ 2 * quart c0 c1 c2 c3 c4 (Real.tan x) := by
+  have hs : Real.sin x = Real.tan x * Real.cos x := (Real.tan_mul_cos h).symm
+  unfold qR quart
+  rw [hs]
+  ring
+
+theorem qR_pole {x : ℝ} (h : Real.cos x = 0) : qR c0 c1 c2 c3 c4 x = c4 := by
+  have h1 := FHTN123ForeverExpanding.sin_sq_of_pole h
+  have h2 : Real.sin x ^ 4 = (Real.sin x ^ 2) ^ 2 := by ring
+  unfold qR
+  rw [h2, h1, h]
+  ring
+
+theorem qR_pos (h4 : 0 < c4) (hF : ∀ a, 0 < quart c0 c1 c2 c3 c4 a) (x : ℝ) :
+    0 < qR c0 c1 c2 c3 c4 x := by
+  by_cases h : Real.cos x = 0
+  · rw [qR_pole h]
+    exact h4
+  · rw [qR_eq h]
+    exact mul_pos (pow_pos (lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 h))) 2) (hF _)
+
+theorem qC_period (z : ℂ) : qC c0 c1 c2 c3 c4 (z + Real.pi) = qC c0 c1 c2 c3 c4 z := by
+  unfold qC
+  rw [Complex.cos_add_pi, Complex.sin_add_pi]
+  ring
+
+theorem qC_conj (z : ℂ) : qC c0 c1 c2 c3 c4 (conj z) = conj (qC c0 c1 c2 c3 c4 z) := by
+  unfold qC
+  simp only [map_add, map_mul, map_pow, Complex.conj_ofReal, Complex.cos_conj, Complex.sin_conj]
+
+theorem qC_differentiable : Differentiable ℂ (qC c0 c1 c2 c3 c4) := by
+  unfold qC
+  fun_prop
+
+theorem gC_re {z : ℂ} (h : 0 < (qC c0 c1 c2 c3 c4 z).re) : 0 < (gC c0 c1 c2 c3 c4 z).re := by
+  have h1 : |(qC c0 c1 c2 c3 c4 z).arg| < Real.pi / 2 :=
+    Complex.abs_arg_lt_pi_div_two_iff.2 (Or.inl h)
+  have h2 := abs_lt.1 h1
+  unfold gC
+  rw [Complex.exp_re]
+  refine mul_pos (Real.exp_pos _) (Real.cos_pos_of_mem_Ioo ?_)
+  have e : (-(Complex.log (qC c0 c1 c2 c3 c4 z) / 2)).im
+      = -((qC c0 c1 c2 c3 c4 z).arg / 2) := by
+    have e2 : Complex.log (qC c0 c1 c2 c3 c4 z) / 2
+        = (((1 / 2 : ℝ)) : ℂ) * Complex.log (qC c0 c1 c2 c3 c4 z) := by
+      rw [Complex.ofReal_div, Complex.ofReal_one, Complex.ofReal_ofNat]
+      ring
+    rw [Complex.neg_im, e2, Complex.im_ofReal_mul, Complex.log_im]
+    ring
+  rw [e]
+  have hpi := Real.pi_pos
+  constructor
+  · linarith [h2.2]
+  · linarith [h2.1]
+
+/-- On the real axis the speed is 1/√Q. -/
+theorem gC_real {x : ℝ} (h : 0 < qR c0 c1 c2 c3 c4 x) :
+    gC c0 c1 c2 c3 c4 x = (((Real.sqrt (qR c0 c1 c2 c3 c4 x))⁻¹ : ℝ) : ℂ) := by
+  unfold gC
+  have h1 : Real.exp (Real.log (qR c0 c1 c2 c3 c4 x) / 2) = Real.sqrt (qR c0 c1 c2 c3 c4 x) := by
+    rw [Real.exp_half, Real.exp_log h]
+  have h2 : -(Complex.log ((qR c0 c1 c2 c3 c4 x : ℝ) : ℂ) / 2)
+      = ((-(Real.log (qR c0 c1 c2 c3 c4 x) / 2) : ℝ) : ℂ) := by
+    rw [Complex.ofReal_neg, Complex.ofReal_div, Complex.ofReal_log h.le, Complex.ofReal_ofNat]
+  rw [qC_real, h2, ← Complex.ofReal_exp, Real.exp_neg, h1]
+
+/-- **The clock exists.** -/
+theorem clock_exists (h4 : 0 < c4) (hF : ∀ a, 0 < quart c0 c1 c2 c3 c4 a) :
+    ∃ τ : ℂ → ℂ, ∃ d : ℝ, Clock (gC c0 c1 c2 c3 c4) τ d := by
+  have hcont : Continuous fun z : ℂ => (qC c0 c1 c2 c3 c4 z).re :=
+    Complex.continuous_re.comp qC_differentiable.continuous
+  obtain ⟨d, hd, hpos⟩ := strip_positive hcont
+    (fun z => by rw [qC_period])
+    (fun x => by
+      rw [qC_real, Complex.ofReal_re]
+      exact qR_pos h4 hF x)
+  have hgd : DifferentiableOn ℂ (gC c0 c1 c2 c3 c4) (Strip d) := by
+    intro z hz
+    have h1 : qC c0 c1 c2 c3 c4 z ∈ Complex.slitPlane :=
+      Complex.mem_slitPlane_iff.2 (Or.inl (hpos z hz))
+    have h2 : DifferentiableAt ℂ (fun w => Complex.log (qC c0 c1 c2 c3 c4 w)) z :=
+      (qC_differentiable z).clog h1
+    have h3 : DifferentiableAt ℂ (fun w => -(Complex.log (qC c0 c1 c2 c3 c4 w) / 2)) z :=
+      (h2.div_const 2).fun_neg
+    have h5 : DifferentiableAt ℂ (gC c0 c1 c2 c3 c4) z := h3.cexp
+    exact h5.differentiableWithinAt
+  obtain ⟨τ, h0, hτ⟩ := primitive_exists (strip_convex d) (strip_open d) hgd 0
+  refine ⟨τ, d,
+    { dpos := hd
+      der := hτ
+      re := fun z hz => gC_re (hpos z hz)
+      zero := h0
+      per := fun z _ => ?_
+      sym := fun z hz => ?_ }⟩
+  · unfold gC
+    rw [qC_period]
+  · have h1 : (qC c0 c1 c2 c3 c4 z).arg ≠ Real.pi :=
+      Complex.slitPlane_arg_ne_pi (Complex.mem_slitPlane_iff.2 (Or.inl (hpos z hz)))
+    unfold gC
+    have h2 : conj (2 : ℂ) = 2 := Complex.conj_ofNat 2
+    rw [qC_conj, Complex.log_conj _ h1, ← Complex.exp_conj, map_neg, map_div₀, h2]
+
+/-- Every real time is reached by the clock. -/
+theorem clock_surjective {g τ : ℂ → ℂ} {d : ℝ} (C : Clock g τ d) (t : ℝ) :
+    ∃ x : ℝ, τ x = t := by
+  have hcont : Continuous fun x : ℝ => (τ x).re := by
+    refine continuous_iff_continuousAt.2 fun x => ?_
+    have h1 := real_deriv (C.der _ (strip_real C.dpos x))
+    exact Complex.continuous_re.continuousAt.comp (f := fun s : ℝ => τ (s : ℂ)) h1.continuousAt
+  have hT : 0 < (τ Real.pi).re := by
+    have h1 := clock_lt C Real.pi_pos
+    rw [Complex.ofReal_zero, C.zero, Complex.zero_re] at h1
+    exact h1
+  have hP : Function.Periodic (fun x : ℝ => (τ x).re - (τ Real.pi).re / Real.pi * x)
+      Real.pi := by
+    intro x
+    change (τ ((x + Real.pi : ℝ) : ℂ)).re - (τ Real.pi).re / Real.pi * (x + Real.pi)
+      = (τ x).re - (τ Real.pi).re / Real.pi * x
+    have e : (τ Real.pi).re / Real.pi * Real.pi = (τ Real.pi).re :=
+      div_mul_cancel₀ _ Real.pi_pos.ne'
+    rw [Complex.ofReal_add, clock_shift C (strip_real C.dpos x), Complex.add_re]
+    linear_combination -e
+  obtain ⟨n, hn⟩ := exists_nat_ge (|t| / (τ Real.pi).re)
+  have hn2 : |t| ≤ n * (τ Real.pi).re := (div_le_iff₀ hT).1 hn
+  have ht := abs_le.1 hn2
+  have e0 : (τ ((0 : ℝ) : ℂ)).re = 0 := by rw [Complex.ofReal_zero, C.zero, Complex.zero_re]
+  have e1 : (τ (((n : ℝ) * Real.pi : ℝ) : ℂ)).re = n * (τ Real.pi).re := by
+    have h1 := hP.nat_mul n 0
+    have h2 : (τ ((0 + (n : ℝ) * Real.pi : ℝ) : ℂ)).re
+        - (τ Real.pi).re / Real.pi * (0 + n * Real.pi)
+        = (τ ((0 : ℝ) : ℂ)).re - (τ Real.pi).re / Real.pi * 0 := h1
+    have e : (τ Real.pi).re / Real.pi * Real.pi = (τ Real.pi).re :=
+      div_mul_cancel₀ _ Real.pi_pos.ne'
+    rw [zero_add, e0] at h2
+    linear_combination h2 + n * e
+  have e2 : (τ ((-((n : ℝ) * Real.pi) : ℝ) : ℂ)).re = -(n * (τ Real.pi).re) := by
+    have h1 := hP.nat_mul n (-((n : ℝ) * Real.pi))
+    have h2 : (τ ((-((n : ℝ) * Real.pi) + (n : ℝ) * Real.pi : ℝ) : ℂ)).re
+        - (τ Real.pi).re / Real.pi * (-((n : ℝ) * Real.pi) + n * Real.pi)
+        = (τ ((-((n : ℝ) * Real.pi) : ℝ) : ℂ)).re
+          - (τ Real.pi).re / Real.pi * (-((n : ℝ) * Real.pi)) := h1
+    have e : (τ Real.pi).re / Real.pi * Real.pi = (τ Real.pi).re :=
+      div_mul_cancel₀ _ Real.pi_pos.ne'
+    rw [neg_add_cancel, e0] at h2
+    linear_combination -h2 - n * e
+  have hle : -((n : ℝ) * Real.pi) ≤ (n : ℝ) * Real.pi := by
+    have h1 : 0 ≤ (n : ℝ) * Real.pi := mul_nonneg (Nat.cast_nonneg n) Real.pi_pos.le
+    linarith
+  have h1 : t ∈ Icc (τ ((-((n : ℝ) * Real.pi) : ℝ) : ℂ)).re
+      (τ (((n : ℝ) * Real.pi : ℝ) : ℂ)).re := by
+    rw [e1, e2]
+    exact ht
+  obtain ⟨x, -, hx⟩ := intermediate_value_Icc hle hcont.continuousOn h1
+  have hx2 : (τ x).re = t := hx
+  exact ⟨x, by rw [clock_real C x, hx2]⟩
+
+/-- **The scale factor solves the Friedmann equation** a' = √F(a) at every real time that is
+not a pole, and is real there. -/
+theorem scale_friedmann {τ : ℂ → ℂ} {d : ℝ} (C : Clock (gC c0 c1 c2 c3 c4) τ d) (h4 : 0 < c4)
+    (hF : ∀ a, 0 < quart c0 c1 c2 c3 c4 a) {t : ℝ}
+    (ht : ∀ n : ℤ, t ≠ (τ ((Real.pi / 2 : ℝ) : ℂ)).re + n * (τ Real.pi).re) :
+    HasDerivAt (fun s : ℝ => (scale τ d s).re)
+        (Real.sqrt (quart c0 c1 c2 c3 c4 (scale τ d t).re)) t ∧
+      scale τ d t = (((scale τ d t).re : ℝ) : ℂ) := by
+  obtain ⟨x, hx⟩ := clock_surjective C t
+  have hxS := strip_real C.dpos x
+  have hc : Real.cos x ≠ 0 := by
+    intro h
+    obtain ⟨n, hn⟩ := Real.cos_eq_zero_iff.1 h
+    have hP : Function.Periodic (fun y : ℝ => (τ y).re - (τ Real.pi).re / Real.pi * y)
+        Real.pi := by
+      intro y
+      change (τ ((y + Real.pi : ℝ) : ℂ)).re - (τ Real.pi).re / Real.pi * (y + Real.pi)
+        = (τ y).re - (τ Real.pi).re / Real.pi * y
+      have e : (τ Real.pi).re / Real.pi * Real.pi = (τ Real.pi).re :=
+        div_mul_cancel₀ _ Real.pi_pos.ne'
+      rw [Complex.ofReal_add, clock_shift C (strip_real C.dpos y), Complex.add_re]
+      linear_combination -e
+    have h1 := hP.int_mul n (Real.pi / 2)
+    have h2 : (τ ((Real.pi / 2 + (n : ℝ) * Real.pi : ℝ) : ℂ)).re
+        - (τ Real.pi).re / Real.pi * (Real.pi / 2 + n * Real.pi)
+        = (τ ((Real.pi / 2 : ℝ) : ℂ)).re - (τ Real.pi).re / Real.pi * (Real.pi / 2) := h1
+    have e : (τ Real.pi).re / Real.pi * Real.pi = (τ Real.pi).re :=
+      div_mul_cancel₀ _ Real.pi_pos.ne'
+    have e3 : x = Real.pi / 2 + (n : ℝ) * Real.pi := by
+      rw [hn]
+      ring
+    have h3 : (τ x).re = t := by rw [hx, Complex.ofReal_re]
+    apply ht n
+    rw [← h3, e3]
+    linear_combination h2 + n * e
+  have hcC : Complex.cos (x : ℂ) ≠ 0 := by
+    rw [← Complex.ofReal_cos]
+    exact fun h => hc (Complex.ofReal_injective h)
+  have hval : scale τ d t = ((Real.tan x : ℝ) : ℂ) := by
+    rw [← hx, scale_at C hxS, Real.tan_eq_sin_div_cos, Complex.ofReal_div, Complex.ofReal_sin,
+      Complex.ofReal_cos]
+  have hre : (scale τ d t).re = Real.tan x := by rw [hval, Complex.ofReal_re]
+  have hq := qR_pos h4 hF x
+  have hqs : Real.sqrt (qR c0 c1 c2 c3 c4 x)
+      = Real.cos x ^ 2 * Real.sqrt (quart c0 c1 c2 c3 c4 (Real.tan x)) := by
+    rw [qR_eq hc, Real.sqrt_mul (sq_nonneg _), Real.sqrt_sq (sq_nonneg _)]
+  refine ⟨?_, by rw [hre, hval]⟩
+  have h1 : HasDerivAt (inv τ d) (gC c0 c1 c2 c3 c4 x)⁻¹ (t : ℂ) := by
+    rw [← hx]
+    exact inv_deriv C hxS
+  have hix : inv τ d t = x := by
+    rw [← hx]
+    exact inv_left C hxS
+  have h2 : HasDerivAt (fun w => Complex.sin (inv τ d w) / Complex.cos (inv τ d w))
+      ((Complex.cos (inv τ d t) * (gC c0 c1 c2 c3 c4 x)⁻¹ * Complex.cos (inv τ d t)
+        - Complex.sin (inv τ d t) * (-Complex.sin (inv τ d t) * (gC c0 c1 c2 c3 c4 x)⁻¹))
+        / Complex.cos (inv τ d t) ^ 2) (t : ℂ) :=
+    HasDerivAt.fun_div h1.csin h1.ccos (by
+      rw [hix]
+      exact hcC)
+  have hmem : τ '' Strip d ∈ 𝓝 (t : ℂ) := by
+    rw [← hx]
+    exact (image_open C).mem_nhds (mem_image_of_mem τ hxS)
+  have hev : scale τ d =ᶠ[𝓝 (t : ℂ)]
+      fun w => Complex.sin (inv τ d w) / Complex.cos (inv τ d w) := by
+    filter_upwards [hmem] with w hw
+    exact Set.indicator_of_mem hw _
+  have h3 := real_deriv (h2.congr_of_eventuallyEq hev)
+  have h5 : HasDerivAt (fun s : ℝ => (scale τ d s).re)
+      ((Complex.cos (inv τ d t) * (gC c0 c1 c2 c3 c4 x)⁻¹ * Complex.cos (inv τ d t)
+        - Complex.sin (inv τ d t) * (-Complex.sin (inv τ d t) * (gC c0 c1 c2 c3 c4 x)⁻¹))
+        / Complex.cos (inv τ d t) ^ 2).re t :=
+    Complex.reCLM.hasFDerivAt.comp_hasDerivAt t h3
+  refine h5.congr_deriv ?_
+  have e1 : (gC c0 c1 c2 c3 c4 x)⁻¹ = ((Real.sqrt (qR c0 c1 c2 c3 c4 x) : ℝ) : ℂ) := by
+    rw [gC_real hq, Complex.ofReal_inv, inv_inv]
+  have e2 : (Complex.cos (inv τ d t) * (gC c0 c1 c2 c3 c4 x)⁻¹ * Complex.cos (inv τ d t)
+        - Complex.sin (inv τ d t) * (-Complex.sin (inv τ d t) * (gC c0 c1 c2 c3 c4 x)⁻¹))
+        / Complex.cos (inv τ d t) ^ 2
+      = ((Real.sqrt (quart c0 c1 c2 c3 c4 (Real.tan x)) : ℝ) : ℂ) := by
+    rw [hix, e1, hqs, Complex.ofReal_mul, Complex.ofReal_pow, Complex.ofReal_cos,
+      div_eq_iff (pow_ne_zero 2 hcC)]
+    linear_combination (Complex.cos (x : ℂ) ^ 2 *
+      ((Real.sqrt (quart c0 c1 c2 c3 c4 (Real.tan x)) : ℝ) : ℂ)) *
+        Complex.sin_sq_add_cos_sq (x : ℂ)
+  rw [e2, Complex.ofReal_re, hre]
+
+/-- **Main theorem.** For every quartic Friedmann equation with F > 0 on the real line and
+Λ > 0 there is a scale factor a, meromorphic near the real axis, real on it, with a(0) = 0 and
+a' = √F(a) away from the poles, such that for every particle mass m the function m a satisfies
+all hypotheses of N127 with residue -m/√c4. -/
+theorem friedmann_passage (h4 : 0 < c4) (hF : ∀ a, 0 < quart c0 c1 c2 c3 c4 a) :
+    ∃ a : ℂ → ℂ, ∃ T p : ℝ, a 0 = 0 ∧
+      (∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * T) →
+        HasDerivAt (fun s : ℝ => (a s).re) (Real.sqrt (quart c0 c1 c2 c3 c4 (a t).re)) t ∧
+          a t = (((a t).re : ℝ) : ℂ)) ∧
+      ∀ m : ℝ, ∃ h : ℂ → ℂ, ∃ O : Set ℂ, ∃ ep : ℝ,
+        Passage (fun w => m * a w) h O 0 T ep p (-(m * (Real.sqrt c4)⁻¹)) := by
+  obtain ⟨τ, d, C⟩ := clock_exists h4 hF
+  refine ⟨scale τ d, (τ Real.pi).re, (τ ((Real.pi / 2 : ℝ) : ℂ)).re, ?_,
+    fun t ht => scale_friedmann C h4 hF ht, fun m => ?_⟩
+  · have h1 := scale_at C (strip_real C.dpos 0)
+    rw [Complex.ofReal_zero, C.zero, Complex.sin_zero, zero_div] at h1
+    exact h1
+  · obtain ⟨h, ep, hP⟩ := clock_passage C m
+    refine ⟨h, Dom τ d, ep, ?_⟩
+    have e : (gC c0 c1 c2 c3 c4 ((Real.pi / 2 : ℝ) : ℂ)).re = (Real.sqrt c4)⁻¹ := by
+      rw [gC_real (qR_pos h4 hF _), Complex.ofReal_re, qR_pole Real.cos_pi_div_two]
+    rw [e] at hP
+    exact hP
+
+/-- Radiation (constant C), curvature K and Λ = 3 lam > 0. -/
+theorem radiation_quartic {C K lam : ℝ} (hC : 0 < C) (hl : 0 < lam)
+    (hK : K < 2 * Real.sqrt (C * lam)) (a : ℝ) : 0 < quart C 0 (-K) 0 lam a := by
+  have h1 := Real.sq_sqrt (mul_pos hC hl).le
+  have h0 := Real.sqrt_pos.2 (mul_pos hC hl)
+  obtain ⟨s, hs⟩ : ∃ s : ℝ, s = Real.sqrt (C * lam) := ⟨_, rfl⟩
+  rw [← hs] at h1 h0 hK
+  unfold quart
+  have e : lam * (C + 0 * a + -K * a ^ 2 + 0 * a ^ 3 + lam * a ^ 4)
+      = (s - lam * a ^ 2) ^ 2 + lam * a ^ 2 * (2 * s - K) := by
+    linear_combination -h1
+  have h2 : 0 < lam * (C + 0 * a + -K * a ^ 2 + 0 * a ^ 3 + lam * a ^ 4) := by
+    rw [e]
+    by_cases ha : a = 0
+    · rw [ha]
+      have e2 : (s - lam * (0:ℝ) ^ 2) ^ 2 + lam * (0:ℝ) ^ 2 * (2 * s - K) = s ^ 2 := by ring
+      rw [e2]
+      exact pow_pos h0 2
+    · have h3 : 0 < a ^ 2 := lt_of_le_of_ne (sq_nonneg a) (Ne.symm (pow_ne_zero 2 ha))
+      have h4 := mul_pos (mul_pos hl h3) (sub_pos.2 hK)
+      linarith [sq_nonneg (s - lam * a ^ 2)]
+  exact pos_of_mul_pos_right h2 hl.le
+
+/-- **Periodic state across a = ∞ for a universe with radiation and Λ > 0**, flat, open or
+weakly closed: no assumption on the mass function is left. For every particle mass m ≠ 0 all
+modes with k ≥ K0 have, with constants independent of k and of the size of the box, a pair of
+invariant lines exponentially close to the analytic vacuum. -/
+theorem radiation_lambda_state {C K lam m : ℝ} (hC : 0 < C) (hl : 0 < lam)
+    (hK : K < 2 * Real.sqrt (C * lam)) (hm : m ≠ 0) :
+    ∃ a : ℂ → ℂ, ∃ T p ep : ℝ, 0 < ep ∧ 0 < p ∧ p < T ∧ a 0 = 0 ∧
+      (∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * T) →
+        HasDerivAt (fun s : ℝ => (a s).re)
+          (Real.sqrt (quart C 0 (-K) 0 lam (a t).re)) t ∧ a t = (((a t).re : ℝ) : ℂ)) ∧
+      ∃ K0 C0 : ℝ, ∀ k : ℝ, K0 ≤ k → ∃ S H U U' x nu,
+        LowerPath (gen k fun w => m * a w) 0 T ep S H U ∧
+        UpperPath (gen k fun w => m * a w) 0 T ep U' ∧ star U * U' = 1 ∧
+        star (vac S) * vac S = 1 ∧
+        FHTN124PoleCrossing.PeriodicPair (star (vac S) * U * vac S) 1 x nu ∧
+        ‖x‖ ^ 2 ≤ C0 * Real.exp (-(2 * ep * k)) := by
+  obtain ⟨a, T, p, h0, hfr, hall⟩ := friedmann_passage hl (radiation_quartic hC hl hK)
+  obtain ⟨h, O, ep, P⟩ := hall m
+  have hrho : -(m * (Real.sqrt lam)⁻¹) ≠ 0 :=
+    neg_ne_zero.2 (mul_ne_zero hm (inv_ne_zero (Real.sqrt_pos.2 hl).ne'))
+  have hr := P.right
+  rw [zero_add] at hr
+  exact ⟨a, T, p, ep, P.ep_pos, P.left, hr, h0, hfr, periodic_state_across_infinity P hrho⟩
+
+/-- **Dust.** For a flat universe with radiation C, dust D and Λ = 3 lam the hypothesis F > 0
+fails as soon as 27 D⁴ > 256 lam C³: F takes a negative value at a negative a. -/
+theorem dust_breaks {C D lam : ℝ} (hC : 0 < C) (hD : 0 < D) (hl : 0 < lam)
+    (h : 256 * lam * C ^ 3 < 27 * D ^ 4) : ∃ a : ℝ, a < 0 ∧ quart C D 0 0 lam a < 0 := by
+  refine ⟨-(4 * C / (3 * D)), ?_, ?_⟩
+  · have h1 : 0 < 4 * C / (3 * D) := div_pos (by linarith) (by linarith)
+    linarith
+  · obtain ⟨u, hu⟩ : ∃ u : ℝ, u = 4 * C / (3 * D) := ⟨_, rfl⟩
+    rw [← hu]
+    have h1 : u * (3 * D) = 4 * C := by
+      rw [hu]
+      exact div_mul_cancel₀ _ (by positivity)
+    have e : quart C D 0 0 lam (-u) = -(C / 3) + lam * u ^ 4 := by
+      unfold quart
+      linear_combination (-(1 / 3 : ℝ)) * h1
+    rw [e]
+    have h2 : 0 < 81 * D ^ 4 := by positivity
+    have h3 : (81 * D ^ 4) * (lam * u ^ 4) = 256 * lam * C ^ 4 := by
+      have e3 : (81 * D ^ 4) * (lam * u ^ 4) = lam * (u * (3 * D)) ^ 4 := by ring
+      rw [e3, h1]
+      ring
+    have h5 : C * (256 * lam * C ^ 3) < C * (27 * D ^ 4) := mul_lt_mul_of_pos_left h hC
+    have h6 : (81 * D ^ 4) * (lam * u ^ 4) < (81 * D ^ 4) * (C / 3) := by
+      rw [h3]
+      linarith
+    have h7 := lt_of_mul_lt_mul_left h6 h2.le
+    linarith
+
+end Friedmann
+
+end FHTN128AnalyticScale
+
+#print axioms FHTN128AnalyticScale.strip_open
+#print axioms FHTN128AnalyticScale.strip_convex
+#print axioms FHTN128AnalyticScale.strip_real
+#print axioms FHTN128AnalyticScale.strip_shift
+#print axioms FHTN128AnalyticScale.strip_conj
+#print axioms FHTN128AnalyticScale.strip_positive
+#print axioms FHTN128AnalyticScale.clock_monotone
+#print axioms FHTN128AnalyticScale.clock_injective
+#print axioms FHTN128AnalyticScale.clock_conj
+#print axioms FHTN128AnalyticScale.clock_shift
+#print axioms FHTN128AnalyticScale.clock_real
+#print axioms FHTN128AnalyticScale.clock_lt
+#print axioms FHTN128AnalyticScale.inv_left
+#print axioms FHTN128AnalyticScale.clock_ne
+#print axioms FHTN128AnalyticScale.clock_nhds
+#print axioms FHTN128AnalyticScale.image_open
+#print axioms FHTN128AnalyticScale.inv_continuous
+#print axioms FHTN128AnalyticScale.inv_deriv
+#print axioms FHTN128AnalyticScale.scale_at
+#print axioms FHTN128AnalyticScale.scale_out
+#print axioms FHTN128AnalyticScale.image_shift
+#print axioms FHTN128AnalyticScale.image_conj
+#print axioms FHTN128AnalyticScale.scale_period
+#print axioms FHTN128AnalyticScale.scale_conj
+#print axioms FHTN128AnalyticScale.dom_open
+#print axioms FHTN128AnalyticScale.half_mem
+#print axioms FHTN128AnalyticScale.cos_zero_unique
+#print axioms FHTN128AnalyticScale.scale_form
+#print axioms FHTN128AnalyticScale.clock_passage
+#print axioms FHTN128AnalyticScale.qC_real
+#print axioms FHTN128AnalyticScale.qR_eq
+#print axioms FHTN128AnalyticScale.qR_pole
+#print axioms FHTN128AnalyticScale.qR_pos
+#print axioms FHTN128AnalyticScale.qC_period
+#print axioms FHTN128AnalyticScale.qC_conj
+#print axioms FHTN128AnalyticScale.qC_differentiable
+#print axioms FHTN128AnalyticScale.gC_re
+#print axioms FHTN128AnalyticScale.gC_real
+#print axioms FHTN128AnalyticScale.clock_exists
+#print axioms FHTN128AnalyticScale.clock_surjective
+#print axioms FHTN128AnalyticScale.scale_friedmann
+#print axioms FHTN128AnalyticScale.friedmann_passage
+#print axioms FHTN128AnalyticScale.radiation_quartic
+#print axioms FHTN128AnalyticScale.radiation_lambda_state
+#print axioms FHTN128AnalyticScale.dust_breaks
+
+/-! ## N129. The vacuum at the pole is the reference vacuum of the FHT, to all orders
+
+N127 compares the periodic state with the analytic vacuum `vac S` (initial data of the solution
+that is free and decaying at the edge of the strip). Here this vacuum is compared with the
+adiabatic projector `FHTLSeries.projector L n k` and with `FHTLReference.reference`, the
+reference vacuum of the whole FHT programme. L is any smooth real mass function that agrees
+with M near the matching time e0.
+
+Method: the adiabatic series is continued into the complex plane by its own recursion. Its
+sum X satisfies X' = [A, X] + O(k^{-n}) exactly. For the vacuum solution ψ the defect
+(X - c) ψ, c² = X(e0)², points in the direction that decays on the way from the edge of the
+strip to the real axis; it is therefore O(k^{-n}).
+
+Result (`vacuum_matches`, `reference_matches`): the difference is smaller than any power of the
+momentum, uniformly in the size of the box. -/
+namespace FHTN129AdiabaticMatch
+open Set Filter FHTN125ComplexTransport FHTN126PoleCircuit FHTN127DiracPassage
+open scoped Topology ComplexConjugate Matrix.Norms.L2Operator
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+
+section Coefficients
+
+/-- Complex coefficient triple. -/
+abbrev Tri := (ℂ → ℂ) × (ℂ → ℂ) × (ℂ → ℂ)
+
+/-- Bilinear product of two triples. -/
+def dotT (a b : Tri) (t : ℂ) : ℂ := a.1 t * b.1 t + a.2.1 t * b.2.1 t + a.2.2 t * b.2.2 t
+
+/-- The recursion of `FHTLSeries.coeff` with complex derivatives. -/
+noncomputable def coeffC (M : ℂ → ℂ) : (n : ℕ) → Tri
+  | 0 => (fun _ => 0, fun _ => 0, fun _ => 1)
+  | n+1 =>
+    (fun t => (deriv (coeffC M n).2.1 t + 2 * M t * (coeffC M n).2.2 t) / 2,
+     fun t => -deriv (coeffC M n).1 t / 2,
+     fun t => -(∑ i : Fin n, dotT (coeffC M (i.val+1)) (coeffC M (n-i.val)) t) / 2)
+termination_by n => n
+decreasing_by all_goals omega
+
+noncomputable def kx (M : ℂ → ℂ) (n : ℕ) : ℂ → ℂ := (coeffC M n).1
+noncomputable def ky (M : ℂ → ℂ) (n : ℕ) : ℂ → ℂ := (coeffC M n).2.1
+noncomputable def kz (M : ℂ → ℂ) (n : ℕ) : ℂ → ℂ := (coeffC M n).2.2
+
+theorem initialC (M : ℂ → ℂ) :
+    kx M 0 = (fun _ => 0) ∧ ky M 0 = (fun _ => 0) ∧ kz M 0 = (fun _ => 1) := by
+  simp [kx, ky, kz, coeffC]
+
+theorem recurrenceC (M : ℂ → ℂ) (n : ℕ) (t : ℂ) :
+    kx M (n+1) t = (deriv (ky M n) t + 2 * M t * kz M n t) / 2 ∧
+    ky M (n+1) t = -deriv (kx M n) t / 2 ∧
+    kz M (n+1) t = -(∑ i ∈ Finset.range n, dotT (coeffC M (i+1)) (coeffC M (n-i)) t) / 2 := by
+  have hx : kx M (n+1) t = (deriv (ky M n) t + 2 * M t * kz M n t) / 2 := by
+    unfold kx ky kz
+    rw [coeffC]
+  have hy : ky M (n+1) t = -deriv (kx M n) t / 2 := by
+    unfold kx ky
+    rw [coeffC]
+  refine ⟨hx, hy, ?_⟩
+  unfold kz
+  rw [coeffC]
+  change -(∑ i : Fin n, dotT (coeffC M (i.val+1)) (coeffC M (n-i.val)) t) / 2 = _
+  rw [Fin.sum_univ_eq_sum_range (fun i => dotT (coeffC M (i+1)) (coeffC M (n-i)) t) n]
+
+variable {M : ℂ → ℂ} {D : Set ℂ}
+
+theorem coeffC_holo (ho : IsOpen D) (hM : DifferentiableOn ℂ M D) (n : ℕ) :
+    DifferentiableOn ℂ (kx M n) D ∧ DifferentiableOn ℂ (ky M n) D ∧
+      DifferentiableOn ℂ (kz M n) D := by
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    cases n with
+    | zero =>
+      obtain ⟨hx, hy, hz⟩ := initialC M
+      rw [hx, hy, hz]
+      exact ⟨differentiableOn_const _, differentiableOn_const _, differentiableOn_const _⟩
+    | succ n =>
+      obtain ⟨hx, hy, hz⟩ := ih n (by omega)
+      have hd : DifferentiableOn ℂ (fun t => ∑ i ∈ Finset.range n,
+          dotT (coeffC M (i+1)) (coeffC M (n-i)) t) D := by
+        refine DifferentiableOn.fun_sum fun i hi => ?_
+        have hi' := Finset.mem_range.mp hi
+        obtain ⟨a, b, c⟩ := ih (i+1) (by omega)
+        obtain ⟨d, e, f⟩ := ih (n-i) (by omega)
+        exact ((a.fun_mul d).fun_add (b.fun_mul e)).fun_add (c.fun_mul f)
+      have e1 : kx M (n+1) = fun t => (deriv (ky M n) t + 2 * M t * kz M n t) / 2 :=
+        funext fun t => (recurrenceC M n t).1
+      have e2 : ky M (n+1) = fun t => -deriv (kx M n) t / 2 :=
+        funext fun t => (recurrenceC M n t).2.1
+      have e3 : kz M (n+1) = fun t => -(∑ i ∈ Finset.range n,
+          dotT (coeffC M (i+1)) (coeffC M (n-i)) t) / 2 :=
+        funext fun t => (recurrenceC M n t).2.2
+      rw [e1, e2, e3]
+      exact ⟨((hy.deriv ho).fun_add ((hM.const_mul (2:ℂ)).fun_mul hz)).div_const 2,
+        ((hx.deriv ho).fun_neg).div_const 2, hd.fun_neg.div_const 2⟩
+
+/-- Complex and real derivatives agree along the real axis. -/
+theorem deriv_match (ho : IsOpen D) {e0 : ℝ} (he : (e0 : ℂ) ∈ D) {f : ℂ → ℂ} {g : ℝ → ℝ}
+    (hf : DifferentiableOn ℂ f D) (hg : Differentiable ℝ g)
+    (h : ∀ᶠ t : ℝ in 𝓝 e0, f t = ((g t : ℝ) : ℂ)) :
+    ∀ᶠ t : ℝ in 𝓝 e0, deriv f t = ((deriv g t : ℝ) : ℂ) := by
+  have h1 : ∀ᶠ t : ℝ in 𝓝 e0, (t : ℂ) ∈ D :=
+    Complex.continuous_ofReal.continuousAt.eventually (ho.mem_nhds he)
+  filter_upwards [h1, h.eventually_nhds] with t ht hgt
+  have h2 : HasDerivAt (fun s : ℝ => f (s : ℂ)) (deriv f t) t :=
+    real_deriv ((hf _ ht).differentiableAt (ho.mem_nhds ht)).hasDerivAt
+  have h3 : HasDerivAt (fun s : ℝ => ((g s : ℝ) : ℂ)) ((deriv g t : ℝ) : ℂ) t :=
+    (hg t).hasDerivAt.ofReal_comp
+  have h4 : HasDerivAt (fun s : ℝ => f (s : ℂ)) ((deriv g t : ℝ) : ℂ) t :=
+    h3.congr_of_eventuallyEq hgt
+  exact h2.unique h4
+
+/-- On the real axis the complex coefficients are the real ones. -/
+theorem coeff_match (ho : IsOpen D) (hM : DifferentiableOn ℂ M D) {e0 : ℝ} (he : (e0 : ℂ) ∈ D)
+    {L : ℝ → ℝ} (hL : FHTLSeries.Smooth L) (hg : ∀ᶠ t : ℝ in 𝓝 e0, M t = ((L t : ℝ) : ℂ))
+    (n : ℕ) :
+    (∀ᶠ t : ℝ in 𝓝 e0, kx M n t = ((FHTLSeries.cx L n t : ℝ) : ℂ)) ∧
+    (∀ᶠ t : ℝ in 𝓝 e0, ky M n t = ((FHTLSeries.cy L n t : ℝ) : ℂ)) ∧
+    (∀ᶠ t : ℝ in 𝓝 e0, kz M n t = ((FHTLSeries.cz L n t : ℝ) : ℂ)) := by
+  induction n using Nat.strong_induction_on with
+  | _ n ih =>
+    cases n with
+    | zero =>
+      obtain ⟨hx, hy, hz⟩ := initialC M
+      obtain ⟨gx, gy, gz⟩ := FHTLSeries.initial L
+      rw [hx, hy, hz, gx, gy, gz]
+      exact ⟨Eventually.of_forall fun _ => Complex.ofReal_zero.symm,
+        Eventually.of_forall fun _ => Complex.ofReal_zero.symm,
+        Eventually.of_forall fun _ => Complex.ofReal_one.symm⟩
+    | succ n =>
+      obtain ⟨hx, hy, hz⟩ := ih n (by omega)
+      obtain ⟨ax, ay, -⟩ := coeffC_holo ho hM n
+      obtain ⟨bx, bz, -⟩ := FHTLSeries.smooth_coeff L hL n
+      have dx := deriv_match ho he ax (bx.differentiable (by simp)) hx
+      have dy := deriv_match ho he ay (bz.differentiable (by simp)) hy
+      have hs : ∀ᶠ t : ℝ in 𝓝 e0, ∀ i : Fin n,
+          dotT (coeffC M (i.val+1)) (coeffC M (n-i.val)) t
+            = ((FHTLSeries.dot (FHTLSeries.coeff L (i.val+1)) (FHTLSeries.coeff L (n-i.val)) t
+              : ℝ) : ℂ) := by
+        refine eventually_all.2 fun i => ?_
+        have hi := i.isLt
+        obtain ⟨a, b, c⟩ := ih (i.val+1) (by omega)
+        obtain ⟨d, e, f⟩ := ih (n-i.val) (by omega)
+        filter_upwards [a, b, c, d, e, f] with t a1 b1 c1 d1 e1 f1
+        change kx M (i.val+1) t * kx M (n-i.val) t + ky M (i.val+1) t * ky M (n-i.val) t
+            + kz M (i.val+1) t * kz M (n-i.val) t
+          = ((FHTLSeries.cx L (i.val+1) t * FHTLSeries.cx L (n-i.val) t
+            + FHTLSeries.cy L (i.val+1) t * FHTLSeries.cy L (n-i.val) t
+            + FHTLSeries.cz L (i.val+1) t * FHTLSeries.cz L (n-i.val) t : ℝ) : ℂ)
+        rw [a1, b1, c1, d1, e1, f1]
+        simp only [Complex.ofReal_add, Complex.ofReal_mul]
+      refine ⟨?_, ?_, ?_⟩
+      · filter_upwards [dy, hz, hg] with t h1 h2 h3
+        rw [(recurrenceC M n t).1, (FHTLSeries.recurrence L n t).1, h1, h2, h3]
+        simp only [Complex.ofReal_div, Complex.ofReal_add, Complex.ofReal_mul,
+          Complex.ofReal_ofNat]
+      · filter_upwards [dx] with t h1
+        rw [(recurrenceC M n t).2.1, (FHTLSeries.recurrence L n t).2.1, h1]
+        simp only [Complex.ofReal_div, Complex.ofReal_neg, Complex.ofReal_ofNat]
+      · filter_upwards [hs] with t h1
+        rw [(recurrenceC M n t).2.2, (FHTLSeries.recurrence L n t).2.2]
+        have h2 : (∑ i ∈ Finset.range n, dotT (coeffC M (i+1)) (coeffC M (n-i)) t)
+            = ((∑ i ∈ Finset.range n, FHTLSeries.dot (FHTLSeries.coeff L (i+1))
+              (FHTLSeries.coeff L (n-i)) t : ℝ) : ℂ) := by
+          rw [Complex.ofReal_sum]
+          exact Finset.sum_congr rfl fun i hi => h1 ⟨i, Finset.mem_range.1 hi⟩
+        rw [h2]
+        simp only [Complex.ofReal_div, Complex.ofReal_neg, Complex.ofReal_ofNat]
+
+/-- The third equation of the recursion, continued from the real axis by the identity theorem. -/
+theorem longitudinalC (ho : IsOpen D) (hD : Convex ℝ D) (hM : DifferentiableOn ℂ M D) {e0 : ℝ}
+    (he : (e0 : ℂ) ∈ D) {L : ℝ → ℝ} (hL : FHTLSeries.Smooth L)
+    (hg : ∀ᶠ t : ℝ in 𝓝 e0, M t = ((L t : ℝ) : ℂ)) (n : ℕ) :
+    ∀ z ∈ D, deriv (kz M n) z = 2 * M z * ky M n z := by
+  obtain ⟨-, ay, az⟩ := coeffC_holo ho hM n
+  obtain ⟨-, hy, hz⟩ := coeff_match ho hM he hL hg n
+  obtain ⟨-, -, bz⟩ := FHTLSeries.smooth_coeff L hL n
+  have dz := deriv_match ho he az (bz.differentiable (by simp)) hz
+  have hE : DifferentiableOn ℂ (fun z => deriv (kz M n) z - 2 * M z * ky M n z) D :=
+    (az.deriv ho).fun_sub ((hM.const_mul (2:ℂ)).fun_mul ay)
+  have h0 : ∀ᶠ t : ℝ in 𝓝 e0,
+      (fun z => deriv (kz M n) z - 2 * M z * ky M n z) ((fun s : ℝ => (s : ℂ)) t) = 0 := by
+    filter_upwards [dz, hy, hg] with t h1 h2 h3
+    change deriv (kz M n) t - 2 * M t * ky M n t = 0
+    rw [h1, h2, h3]
+    have h4 := FHTLSeries.longitudinal L hL n t
+    have h5 : ((deriv (FHTLSeries.cz L n) t - 2 * L t * FHTLSeries.cy L n t : ℝ) : ℂ) = 0 := by
+      rw [h4, Complex.ofReal_zero]
+    simp only [Complex.ofReal_sub, Complex.ofReal_mul, Complex.ofReal_ofNat] at h5
+    exact h5
+  have hT : Tendsto (fun s : ℝ => (s : ℂ)) (𝓝[≠] e0) (𝓝[≠] (e0 : ℂ)) := by
+    refine tendsto_nhdsWithin_of_tendsto_nhds_of_eventually_within _
+      ((Complex.continuous_ofReal.tendsto e0).mono_left nhdsWithin_le_nhds) ?_
+    filter_upwards [self_mem_nhdsWithin] with s hs
+    exact fun h => hs (Complex.ofReal_injective h)
+  have hfr := hT.frequently (p := fun z => deriv (kz M n) z - 2 * M z * ky M n z = 0)
+    (h0.filter_mono nhdsWithin_le_nhds).frequently
+  have hall := (hE.analyticOnNhd ho).eqOn_zero_of_preconnected_of_frequently_eq_zero
+    hD.isPreconnected he hfr
+  intro z hz'
+  have h6 : deriv (kz M n) z - 2 * M z * ky M n z = 0 := hall hz'
+  linear_combination h6
+
+end Coefficients
+
+section Series
+
+/-- Partial sum of a power series in z = 1/k. -/
+def ser (z : ℂ) (a : ℕ → ℂ) (n : ℕ) : ℂ := ∑ i ∈ Finset.range n, a i * z ^ i
+
+theorem ser_succ (z : ℂ) (a : ℕ → ℂ) (n : ℕ) : ser z a (n+1) = ser z a n + a n * z ^ n :=
+  Finset.sum_range_succ _ _
+
+/-- Telescoping of the recursion: only the last term survives. -/
+theorem ser_tail {k z : ℂ} (hk : k * z = 1) (a b : ℕ → ℂ) (hb : b 0 = 0)
+    (h : ∀ i, a i + 2 * b (i+1) = 0) (n : ℕ) :
+    ser z a (n+1) + 2 * k * ser z b (n+1) = z ^ n * a n := by
+  induction n with
+  | zero =>
+    rw [ser_succ, ser_succ, hb]
+    unfold ser
+    rw [Finset.sum_range_zero, Finset.sum_range_zero]
+    ring
+  | succ n ih =>
+    rw [ser_succ z a (n+1), ser_succ z b (n+1), pow_succ]
+    linear_combination ih + z ^ n * h n + 2 * b (n+1) * z ^ n * hk
+
+theorem ser_bound {z : ℂ} (hz : ‖z‖ ≤ 1) (a : ℕ → ℂ) {B : ℝ} (n : ℕ) (hB0 : 0 ≤ B)
+    (hB : ∀ i, i ≤ n → ‖a i‖ ≤ B) : ‖ser z a (n+1) - a 0‖ ≤ n * B * ‖z‖ := by
+  induction n with
+  | zero =>
+    unfold ser
+    rw [Finset.sum_range_one, pow_zero, mul_one, sub_self, norm_zero, Nat.cast_zero, zero_mul,
+      zero_mul]
+  | succ n ih =>
+    have h1 := ih fun i hi => hB i (by omega)
+    have h2 : ‖a (n+1) * z ^ (n+1)‖ ≤ B * ‖z‖ := by
+      rw [norm_mul, norm_pow]
+      have h3 : ‖z‖ ^ (n+1) ≤ ‖z‖ := by
+        rw [pow_succ]
+        exact mul_le_of_le_one_left (norm_nonneg _) (pow_le_one₀ (norm_nonneg _) hz)
+      exact mul_le_mul (hB (n+1) le_rfl) h3 (pow_nonneg (norm_nonneg _) _) hB0
+    have e : ser z a (n+1+1) - a 0 = (ser z a (n+1) - a 0) + a (n+1) * z ^ (n+1) := by
+      rw [ser_succ z a (n+1)]
+      ring
+    rw [e]
+    refine (norm_add_le _ _).trans ?_
+    rw [Nat.cast_add, Nat.cast_one]
+    linarith
+
+theorem ser_deriv {D : Set ℂ} (ho : IsOpen D) {f : ℕ → ℂ → ℂ}
+    (hf : ∀ i, DifferentiableOn ℂ (f i) D) (z : ℂ) (n : ℕ) {w : ℂ} (hw : w ∈ D) :
+    HasDerivAt (fun v => ser z (fun i => f i v) n) (ser z (fun i => deriv (f i) w) n) w := by
+  unfold ser
+  exact HasDerivAt.fun_sum fun i _ =>
+    (((hf i) w hw).differentiableAt (ho.mem_nhds hw)).hasDerivAt.mul_const (z ^ i)
+
+end Series
+
+section Defect
+variable {M : ℂ → ℂ} {D : Set ℂ}
+
+/-- The three components of the continued adiabatic axis. -/
+noncomputable def SX (M : ℂ → ℂ) (n : ℕ) (z w : ℂ) : ℂ := ser z (fun i => kx M i w) (n+1)
+noncomputable def SY (M : ℂ → ℂ) (n : ℕ) (z w : ℂ) : ℂ := ser z (fun i => ky M i w) (n+1)
+noncomputable def SZ (M : ℂ → ℂ) (n : ℕ) (z w : ℂ) : ℂ := ser z (fun i => kz M i w) (n+1)
+
+/-- The two residual coefficients. -/
+noncomputable def ra (M : ℂ → ℂ) (n : ℕ) (w : ℂ) : ℂ := deriv (kx M n) w
+noncomputable def rb (M : ℂ → ℂ) (n : ℕ) (w : ℂ) : ℂ := deriv (ky M n) w + 2 * M w * kz M n w
+
+/-- The Bloch equation of the continued axis, with the exact residual. -/
+theorem axis_deriv (ho : IsOpen D) (hM : DifferentiableOn ℂ M D)
+    (hlong : ∀ j, ∀ w ∈ D, deriv (kz M j) w = 2 * M w * ky M j w)
+    {k z : ℂ} (hk : k * z = 1) (n : ℕ) {w : ℂ} (hw : w ∈ D) :
+    HasDerivAt (SX M n z) (-(2 * k * SY M n z w) + z ^ n * ra M n w) w ∧
+    HasDerivAt (SY M n z) (2 * k * SX M n z w - 2 * M w * SZ M n z w + z ^ n * rb M n w) w ∧
+    HasDerivAt (SZ M n z) (2 * M w * SY M n z w) w := by
+  obtain ⟨ix, iy, -⟩ := initialC M
+  have h1 := ser_deriv ho (fun i => (coeffC_holo ho hM i).1) z (n+1) hw
+  have h2 := ser_deriv ho (fun i => (coeffC_holo ho hM i).2.1) z (n+1) hw
+  have h3 := ser_deriv ho (fun i => (coeffC_holo ho hM i).2.2) z (n+1) hw
+  refine ⟨h1.congr_deriv ?_, h2.congr_deriv ?_, h3.congr_deriv ?_⟩
+  · have t : ser z (fun i => deriv (kx M i) w) (n+1) + 2 * k * ser z (fun i => ky M i w) (n+1)
+        = z ^ n * deriv (kx M n) w := by
+      refine ser_tail hk (fun i => deriv (kx M i) w) (fun i => ky M i w) ?_ (fun i => ?_) n
+      · change ky M 0 w = 0
+        rw [iy]
+      · change deriv (kx M i) w + 2 * ky M (i+1) w = 0
+        rw [(recurrenceC M i w).2.1]
+        ring
+    unfold SY ra
+    linear_combination t
+  · have t : ser z (fun i => deriv (ky M i) w + 2 * M w * kz M i w) (n+1)
+        + 2 * k * ser z (fun i => -kx M i w) (n+1)
+        = z ^ n * (deriv (ky M n) w + 2 * M w * kz M n w) := by
+      refine ser_tail hk (fun i => deriv (ky M i) w + 2 * M w * kz M i w)
+        (fun i => -kx M i w) ?_ (fun i => ?_) n
+      · change -kx M 0 w = 0
+        rw [ix, neg_zero]
+      · change deriv (ky M i) w + 2 * M w * kz M i w + 2 * -kx M (i+1) w = 0
+        rw [(recurrenceC M i w).1]
+        ring
+    have e1 : ser z (fun i => deriv (ky M i) w + 2 * M w * kz M i w) (n+1)
+        = ser z (fun i => deriv (ky M i) w) (n+1)
+          + 2 * M w * ser z (fun i => kz M i w) (n+1) := by
+      unfold ser
+      rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    have e2 : ser z (fun i => -kx M i w) (n+1) = -ser z (fun i => kx M i w) (n+1) := by
+      unfold ser
+      rw [← Finset.sum_neg_distrib]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    rw [e1, e2] at t
+    unfold SX SZ rb
+    linear_combination t
+  · unfold SY ser
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    change deriv (kz M i) w * z ^ i = 2 * M w * (ky M i w * z ^ i)
+    rw [hlong i w hw]
+    ring
+
+/-- Second component of the defect (X - c) ψ. -/
+theorem defect_deriv {X Y Z P Q : ℂ → ℂ} {k m r1 r2 u c : ℂ} {t : ℂ}
+    (hX : HasDerivAt X (u * (-(2 * k * Y t) + r1)) t)
+    (hY : HasDerivAt Y (u * (2 * k * X t - 2 * m * Z t + r2)) t)
+    (hZ : HasDerivAt Z (u * (2 * m * Y t)) t)
+    (hP : HasDerivAt P (u * (-(Complex.I * k) * P t + -(Complex.I * m) * Q t)) t)
+    (hQ : HasDerivAt Q (u * (-(Complex.I * m) * P t + Complex.I * k * Q t)) t) :
+    HasDerivAt (fun s => (X s + Complex.I * Y s) * P s - (Z s + c) * Q s)
+      (u * (-(Complex.I * m) * ((Z t - c) * P t + (X t - Complex.I * Y t) * Q t)
+        + Complex.I * k * ((X t + Complex.I * Y t) * P t - (Z t + c) * Q t)
+        + (r1 + Complex.I * r2) * P t)) t := by
+  have h1 : HasDerivAt (fun s => X s + Complex.I * Y s)
+      (u * (-(2 * k * Y t) + r1) + Complex.I * (u * (2 * k * X t - 2 * m * Z t + r2))) t :=
+    hX.fun_add (hY.const_mul Complex.I)
+  have h2 : HasDerivAt (fun s => Z s + c) (u * (2 * m * Y t)) t := hZ.add_const c
+  have h3 := (h1.fun_mul hP).fun_sub (h2.fun_mul hQ)
+  refine h3.congr_deriv ?_
+  linear_combination (-(2 * u * Y t * (k * P t + m * Q t))) * Complex.I_mul_I
+
+end Defect
+
+section Estimate
+
+theorem inner_le (x w : ℂ) : x.re * w.re + x.im * w.im ≤ ‖x‖ * ‖w‖ := by
+  have h1 := Complex.re_le_norm (conj x * w)
+  rw [norm_mul, Complex.norm_conj, Complex.mul_re, Complex.conj_re, Complex.conj_im] at h1
+  linarith
+
+theorem normSq_sq (x : ℂ) : Complex.normSq x = ‖x‖ ^ 2 := Complex.normSq_eq_norm_sq x
+
+/-- Growth of |y|² - |x|² on the way down, with the full norm on the right. -/
+theorem axis_growth {x y x' y' m : ℂ} {k ep C : ℝ} (hep : 0 ≤ ep) (hm : ‖m‖ ≤ C)
+    (hx : x' = ((-ep : ℝ) : ℂ) * ((k : ℂ) * x + m * y))
+    (hy : y' = ((ep : ℝ) : ℂ) * ((k : ℂ) * y - m * x)) :
+    2 * ep * (k - C) * (Complex.normSq x + Complex.normSq y)
+      ≤ 2 * (y.re * y'.re + y.im * y'.im) - 2 * (x.re * x'.re + x.im * x'.im) := by
+  have a1 : x'.re = -ep * (k * x.re + (m.re * y.re - m.im * y.im)) := by
+    rw [hx, Complex.re_ofReal_mul, Complex.add_re, Complex.re_ofReal_mul, Complex.mul_re]
+  have a2 : x'.im = -ep * (k * x.im + (m.re * y.im + m.im * y.re)) := by
+    rw [hx, Complex.im_ofReal_mul, Complex.add_im, Complex.im_ofReal_mul, Complex.mul_im]
+  have a3 : y'.re = ep * (k * y.re - (m.re * x.re - m.im * x.im)) := by
+    rw [hy, Complex.re_ofReal_mul, Complex.sub_re, Complex.re_ofReal_mul, Complex.mul_re]
+  have a4 : y'.im = ep * (k * y.im - (m.re * x.im + m.im * x.re)) := by
+    rw [hy, Complex.im_ofReal_mul, Complex.sub_im, Complex.im_ofReal_mul, Complex.mul_im]
+  have hmi := abs_le.1 ((Complex.abs_im_le_norm m).trans hm)
+  obtain ⟨w, hw⟩ : ∃ w : ℝ, w = x.im * y.re - x.re * y.im := ⟨_, rfl⟩
+  obtain ⟨N, hN⟩ : ∃ N : ℝ, N = x.re ^ 2 + x.im ^ 2 + (y.re ^ 2 + y.im ^ 2) := ⟨_, rfl⟩
+  have w1 : 2 * w ≤ N := by
+    rw [hw, hN]
+    nlinarith [sq_nonneg (x.im - y.re), sq_nonneg (x.re + y.im)]
+  have w2 : -(2 * w) ≤ N := by
+    rw [hw, hN]
+    nlinarith [sq_nonneg (x.im + y.re), sq_nonneg (x.re - y.im)]
+  have w3 : 0 ≤ C * N + 2 * m.im * w := by
+    have c1 := mul_nonneg (by linarith [hmi.1] : 0 ≤ C + m.im) (by linarith : 0 ≤ N + 2 * w)
+    have c2 := mul_nonneg (by linarith [hmi.2] : 0 ≤ C - m.im) (by linarith : 0 ≤ N - 2 * w)
+    nlinarith
+  have w5 := mul_nonneg (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hep) w3
+  rw [a1, a2, a3, a4, Complex.normSq_apply, Complex.normSq_apply]
+  rw [hw, hN] at w5
+  linarith
+
+/-- The first component of the defect is controlled by the second one. -/
+theorem first_defect {X Y Z P Q : ℂ} {c b g : ℝ} (hc : 0 ≤ c) (hX : ‖X‖ ≤ b) (hY : ‖Y‖ ≤ b)
+    (hZ : ‖Z - 1‖ ≤ 1 / 2) (hq : ‖X ^ 2 + Y ^ 2 + Z ^ 2 - (c : ℂ) ^ 2‖ ≤ g) :
+    ‖(Z - c) * P + (X - Complex.I * Y) * Q‖
+      ≤ 4 * b * ‖(X + Complex.I * Y) * P - (Z + c) * Q‖ + 2 * g * ‖P‖ := by
+  obtain ⟨d1, h1⟩ : ∃ d : ℂ, d = (Z - c) * P + (X - Complex.I * Y) * Q := ⟨_, rfl⟩
+  obtain ⟨d2, h2⟩ : ∃ d : ℂ, d = (X + Complex.I * Y) * P - (Z + c) * Q := ⟨_, rfl⟩
+  rw [← h1, ← h2]
+  have e : (Z + c) * d1 = (X ^ 2 + Y ^ 2 + Z ^ 2 - (c : ℂ) ^ 2) * P
+      - (X - Complex.I * Y) * d2 := by
+    rw [h1, h2]
+    linear_combination (-(Y ^ 2 * P)) * Complex.I_mul_I
+  have hlow : 1 / 2 ≤ ‖Z + c‖ := by
+    have h3 := (Complex.abs_re_le_norm (Z - 1)).trans hZ
+    rw [Complex.sub_re, Complex.one_re] at h3
+    have h4 := (abs_le.1 h3).1
+    have h5 := Complex.re_le_norm (Z + c)
+    rw [Complex.add_re, Complex.ofReal_re] at h5
+    linarith
+  have hXY : ‖X - Complex.I * Y‖ ≤ 2 * b := by
+    have h3 := norm_sub_le X (Complex.I * Y)
+    rw [norm_mul, Complex.norm_I, one_mul] at h3
+    linarith
+  have h6 : ‖Z + c‖ * ‖d1‖ ≤ g * ‖P‖ + 2 * b * ‖d2‖ := by
+    rw [← norm_mul, e]
+    refine (norm_sub_le _ _).trans (add_le_add ?_ ?_)
+    · rw [norm_mul]
+      exact mul_le_mul_of_nonneg_right hq (norm_nonneg _)
+    · rw [norm_mul]
+      exact mul_le_mul_of_nonneg_right hXY (norm_nonneg _)
+  have h7 := mul_le_mul_of_nonneg_right hlow (norm_nonneg d1)
+  linarith
+
+/-- Differential inequality for the defect. -/
+theorem defect_growth {A p q W k C E ep D2 Dh : ℝ} (hep : 0 ≤ ep) (hk3 : 3 ≤ k)
+    (hC : 2 * C ≤ k) (hA : 0 ≤ A) (hW : W ≤ A + E * p)
+    (h2 : 2 * ep * (k * A ^ 2 - A * W) ≤ D2) (hh : 2 * ep * (k - C) * (p ^ 2 + q ^ 2) ≤ Dh) :
+    ep * k * (A ^ 2 - E ^ 2 * (p ^ 2 - q ^ 2)) ≤ D2 + E ^ 2 * Dh := by
+  have h3 : A * W ≤ A * (A + E * p) := mul_le_mul_of_nonneg_left hW hA
+  have h4 := mul_le_mul_of_nonneg_left h3 (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hep)
+  have h5 := mul_le_mul_of_nonneg_left hh (sq_nonneg E)
+  have h6 : 0 ≤ ep * ((k - 3) * A ^ 2 + (A - E * p) ^ 2 + E ^ 2 * ((3 * k - 2 * C - 1) * p ^ 2
+      + (k - 2 * C) * q ^ 2)) := by
+    refine mul_nonneg hep (add_nonneg (add_nonneg (mul_nonneg (by linarith) (sq_nonneg _))
+      (sq_nonneg _)) (mul_nonneg (sq_nonneg _) (add_nonneg (mul_nonneg (by linarith)
+        (sq_nonneg _)) (mul_nonneg (by linarith) (sq_nonneg _)))))
+  linarith
+
+/-- **Size of the defect at the matching time.** Functions along the segment from the matching
+time (parameter 0) down to the edge of the strip (parameter 1), where the solution is (1, 0). -/
+theorem defect_estimate {X Y Z P Q m r1 r2 : ℂ → ℂ} {k ep C b g r c E : ℝ} (hep : 0 ≤ ep)
+    (hk3 : 3 ≤ k) (hCk : 2 * C ≤ k) (hC0 : 0 ≤ C) (hb0 : 0 ≤ b) (hb : b ≤ 1 / 2)
+    (hbC : 4 * b * C ≤ 1) (hc : 0 ≤ c) (hE : E = 2 * C * g + r)
+    (hX : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt X (((-ep : ℝ) : ℂ) * Complex.I *
+      (-(2 * k * Y (t : ℂ)) + r1 (t : ℂ))) (t : ℂ))
+    (hY : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt Y (((-ep : ℝ) : ℂ) * Complex.I *
+      (2 * k * X (t : ℂ) - 2 * m (t : ℂ) * Z (t : ℂ) + r2 (t : ℂ))) (t : ℂ))
+    (hZ : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt Z (((-ep : ℝ) : ℂ) * Complex.I *
+      (2 * m (t : ℂ) * Y (t : ℂ))) (t : ℂ))
+    (hP : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt P (((-ep : ℝ) : ℂ) * Complex.I *
+      (-(Complex.I * k) * P (t : ℂ) + -(Complex.I * m (t : ℂ)) * Q (t : ℂ))) (t : ℂ))
+    (hQ : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt Q (((-ep : ℝ) : ℂ) * Complex.I *
+      (-(Complex.I * m (t : ℂ)) * P (t : ℂ) + Complex.I * k * Q (t : ℂ))) (t : ℂ))
+    (bm : ∀ t ∈ Icc (0:ℝ) 1, ‖m (t : ℂ)‖ ≤ C)
+    (bX : ∀ t ∈ Icc (0:ℝ) 1, ‖X (t : ℂ)‖ ≤ b) (bY : ∀ t ∈ Icc (0:ℝ) 1, ‖Y (t : ℂ)‖ ≤ b)
+    (bZ : ∀ t ∈ Icc (0:ℝ) 1, ‖Z (t : ℂ) - 1‖ ≤ 1 / 2)
+    (bq : ∀ t ∈ Icc (0:ℝ) 1,
+      ‖X (t : ℂ) ^ 2 + Y (t : ℂ) ^ 2 + Z (t : ℂ) ^ 2 - (c : ℂ) ^ 2‖ ≤ g)
+    (br : ∀ t ∈ Icc (0:ℝ) 1, ‖r1 (t : ℂ) + Complex.I * r2 (t : ℂ)‖ ≤ r)
+    (hP1 : P 1 = 1) (hQ1 : Q 1 = 0) :
+    ‖(X 0 + Complex.I * Y 0) * P 0 - (Z 0 + c) * Q 0‖ ^ 2
+      ≤ (E ^ 2 + Real.exp (-(ep * k))) * ‖P 0‖ ^ 2 := by
+  obtain ⟨d2, hd2⟩ : ∃ d : ℂ → ℂ,
+    d = fun s => (X s + Complex.I * Y s) * P s - (Z s + c) * Q s := ⟨_, rfl⟩
+  have hder : ∀ t ∈ Icc (0:ℝ) 1, ∃ Dg Dh : ℝ,
+      HasDerivAt (fun s : ℝ => Complex.normSq (d2 (s : ℂ)) - E ^ 2 *
+        (Complex.normSq (P (s : ℂ)) - Complex.normSq (Q (s : ℂ)))) Dg t ∧
+      ep * k * (Complex.normSq (d2 (t : ℂ)) - E ^ 2 *
+        (Complex.normSq (P (t : ℂ)) - Complex.normSq (Q (t : ℂ)))) ≤ Dg ∧
+      HasDerivAt (fun s : ℝ => -(Complex.normSq (P (s : ℂ)) - Complex.normSq (Q (s : ℂ)))) Dh t ∧
+      0 ≤ Dh := by
+    intro t ht
+    obtain ⟨d1, hd1⟩ : ∃ d : ℂ, d = (Z (t : ℂ) - c) * P (t : ℂ)
+      + (X (t : ℂ) - Complex.I * Y (t : ℂ)) * Q (t : ℂ) := ⟨_, rfl⟩
+    have e2 : d2 (t : ℂ) = (X (t : ℂ) + Complex.I * Y (t : ℂ)) * P (t : ℂ)
+        - (Z (t : ℂ) + c) * Q (t : ℂ) := by rw [hd2]
+    obtain ⟨W, hW⟩ : ∃ W : ℂ, W = m (t : ℂ) * d1
+      + Complex.I * ((r1 (t : ℂ) + Complex.I * r2 (t : ℂ)) * P (t : ℂ)) := ⟨_, rfl⟩
+    have h1 : HasDerivAt d2 (((ep : ℝ) : ℂ) * ((k : ℂ) * d2 (t : ℂ) - W)) (t : ℂ) := by
+      have h0 := defect_deriv (c := (c : ℂ)) (hX t ht) (hY t ht) (hZ t ht) (hP t ht) (hQ t ht)
+      rw [← hd2] at h0
+      refine h0.congr_deriv ?_
+      rw [hW, ← hd1, ← e2, Complex.ofReal_neg]
+      linear_combination ((ep : ℂ) * (m (t : ℂ) * d1 - k * d2 (t : ℂ))) * Complex.I_mul_I
+    have hd1b : ‖d1‖ ≤ 4 * b * ‖d2 (t : ℂ)‖ + 2 * g * ‖P (t : ℂ)‖ := by
+      rw [hd1, e2]
+      exact first_defect hc (bX t ht) (bY t ht) (bZ t ht) (bq t ht)
+    have hWb : ‖W‖ ≤ ‖d2 (t : ℂ)‖ + E * ‖P (t : ℂ)‖ := by
+      have q1 : ‖m (t : ℂ) * d1‖ ≤ C * (4 * b * ‖d2 (t : ℂ)‖ + 2 * g * ‖P (t : ℂ)‖) := by
+        rw [norm_mul]
+        exact mul_le_mul (bm t ht) hd1b (norm_nonneg _) hC0
+      have q2 : ‖Complex.I * ((r1 (t : ℂ) + Complex.I * r2 (t : ℂ)) * P (t : ℂ))‖
+          ≤ r * ‖P (t : ℂ)‖ := by
+        rw [norm_mul, Complex.norm_I, one_mul, norm_mul]
+        exact mul_le_mul_of_nonneg_right (br t ht) (norm_nonneg _)
+      have q3 := mul_le_mul_of_nonneg_right hbC (norm_nonneg (d2 (t : ℂ)))
+      have q4 := norm_add_le (m (t : ℂ) * d1)
+        (Complex.I * ((r1 (t : ℂ) + Complex.I * r2 (t : ℂ)) * P (t : ℂ)))
+      rw [← hW] at q4
+      rw [hE]
+      linarith
+    have s2 := sq_deriv h1
+    have hD2 : 2 * ep * (k * ‖d2 (t : ℂ)‖ ^ 2 - ‖d2 (t : ℂ)‖ * ‖W‖) ≤
+        2 * ((d2 (t : ℂ)).re * (((ep : ℝ) : ℂ) * ((k : ℂ) * d2 (t : ℂ) - W)).re +
+          (d2 (t : ℂ)).im * (((ep : ℝ) : ℂ) * ((k : ℂ) * d2 (t : ℂ) - W)).im) := by
+      have q1 := mul_le_mul_of_nonneg_left (inner_le (d2 (t : ℂ)) W)
+        (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hep)
+      rw [Complex.re_ofReal_mul, Complex.im_ofReal_mul, Complex.sub_re, Complex.sub_im,
+        Complex.re_ofReal_mul, Complex.im_ofReal_mul, ← normSq_sq, Complex.normSq_apply]
+      linarith
+    have sP := sq_deriv (hP t ht)
+    have sQ := sq_deriv (hQ t ht)
+    have hgr := axis_growth (x := P (t : ℂ)) (y := Q (t : ℂ)) (k := k) hep (bm t ht)
+      (x' := ((-ep : ℝ) : ℂ) * Complex.I *
+        (-(Complex.I * k) * P (t : ℂ) + -(Complex.I * m (t : ℂ)) * Q (t : ℂ)))
+      (y' := ((-ep : ℝ) : ℂ) * Complex.I *
+        (-(Complex.I * m (t : ℂ)) * P (t : ℂ) + Complex.I * k * Q (t : ℂ)))
+      (by
+        linear_combination (-(((-ep : ℝ) : ℂ) * ((k : ℂ) * P (t : ℂ) + m (t : ℂ) * Q (t : ℂ)))) *
+          Complex.I_mul_I)
+      (by
+        rw [Complex.ofReal_neg]
+        linear_combination (-((ep : ℂ) * ((k : ℂ) * Q (t : ℂ) - m (t : ℂ) * P (t : ℂ)))) *
+          Complex.I_mul_I)
+    have hNn : 0 ≤ Complex.normSq (P (t : ℂ)) + Complex.normSq (Q (t : ℂ)) :=
+      add_nonneg (Complex.normSq_nonneg _) (Complex.normSq_nonneg _)
+    refine ⟨_, _, s2.fun_sub ((sP.fun_sub sQ).const_mul (E ^ 2)), ?_, (sP.fun_sub sQ).fun_neg, ?_⟩
+    · rw [normSq_sq, normSq_sq] at hgr
+      have h5 := defect_growth (W := ‖W‖) hep hk3 hCk (norm_nonneg _) hWb hD2 hgr
+      rw [normSq_sq, normSq_sq, normSq_sq]
+      linarith
+    · have h6 : 0 ≤ 2 * ep * (k - C) := mul_nonneg (by linarith) (by linarith)
+      have h7 := mul_nonneg h6 hNn
+      linarith
+  choose! Dg Dh a1 a2 a3 a4 using hder
+  have k1 := exp_compare (f := fun s : ℝ => Complex.normSq (d2 (s : ℂ)) - E ^ 2 *
+    (Complex.normSq (P (s : ℂ)) - Complex.normSq (Q (s : ℂ)))) a1 a2
+  have k2 := exp_compare (a := 0)
+    (f := fun s : ℝ => -(Complex.normSq (P (s : ℂ)) - Complex.normSq (Q (s : ℂ)))) a3
+    (fun t ht => by
+      rw [zero_mul]
+      exact a4 t ht)
+  have k1' : (Complex.normSq (d2 ((0:ℝ) : ℂ)) - E ^ 2 * (Complex.normSq (P ((0:ℝ) : ℂ))
+      - Complex.normSq (Q ((0:ℝ) : ℂ)))) * Real.exp (ep * k) ≤
+      Complex.normSq (d2 ((1:ℝ) : ℂ)) - E ^ 2 * (Complex.normSq (P ((1:ℝ) : ℂ))
+      - Complex.normSq (Q ((1:ℝ) : ℂ))) := k1
+  have k2' : -(Complex.normSq (P ((0:ℝ) : ℂ)) - Complex.normSq (Q ((0:ℝ) : ℂ))) * Real.exp 0 ≤
+      -(Complex.normSq (P ((1:ℝ) : ℂ)) - Complex.normSq (Q ((1:ℝ) : ℂ))) := k2
+  have hone := right_mem_Icc.2 (zero_le_one : (0:ℝ) ≤ 1)
+  have b1 : Complex.normSq (d2 ((1:ℝ) : ℂ)) ≤ 1 := by
+    have e : d2 ((1:ℝ) : ℂ) = X ((1:ℝ) : ℂ) + Complex.I * Y ((1:ℝ) : ℂ) := by
+      rw [hd2]
+      change (X ((1:ℝ) : ℂ) + Complex.I * Y ((1:ℝ) : ℂ)) * P ((1:ℝ) : ℂ)
+        - (Z ((1:ℝ) : ℂ) + c) * Q ((1:ℝ) : ℂ) = _
+      rw [Complex.ofReal_one, hP1, hQ1]
+      ring
+    have h1 : ‖X ((1:ℝ) : ℂ) + Complex.I * Y ((1:ℝ) : ℂ)‖ ≤ 1 := by
+      refine (norm_add_le _ _).trans ?_
+      rw [norm_mul, Complex.norm_I, one_mul]
+      linarith [bX 1 hone, bY 1 hone]
+    rw [e, normSq_sq]
+    exact pow_le_one₀ (norm_nonneg _) h1
+  rw [Complex.ofReal_one] at k1' k2' b1
+  rw [Complex.ofReal_zero, hP1, hQ1, map_one, map_zero, sub_zero, mul_one] at k1'
+  rw [Complex.ofReal_zero, hP1, hQ1, map_one, map_zero, sub_zero, Real.exp_zero, mul_one] at k2'
+  have hQn := Complex.normSq_nonneg (Q 0)
+  have hxi : Real.exp (ep * k) * Real.exp (-(ep * k)) = 1 := by
+    rw [← Real.exp_add, add_neg_cancel, Real.exp_zero]
+  have b2 := mul_le_mul_of_nonneg_right k1' (Real.exp_pos (-(ep * k))).le
+  rw [mul_assoc, hxi, mul_one] at b2
+  have b3 : (Complex.normSq (d2 1) - E ^ 2) * Real.exp (-(ep * k)) ≤ 1 * Real.exp (-(ep * k)) :=
+    mul_le_mul_of_nonneg_right (by linarith [sq_nonneg E]) (Real.exp_pos _).le
+  have b4 : E ^ 2 * (Complex.normSq (P 0) - Complex.normSq (Q 0)) ≤ E ^ 2 * Complex.normSq (P 0) :=
+    mul_le_mul_of_nonneg_left (by linarith) (sq_nonneg E)
+  have b5 : 1 * Real.exp (-(ep * k)) ≤ Complex.normSq (P 0) * Real.exp (-(ep * k)) :=
+    mul_le_mul_of_nonneg_right (by linarith) (Real.exp_pos _).le
+  have e0 : d2 0 = (X 0 + Complex.I * Y 0) * P 0 - (Z 0 + c) * Q 0 := by rw [hd2]
+  rw [← e0, ← normSq_sq, ← normSq_sq]
+  linarith
+
+end Estimate
+
+section Lines
+
+theorem mat_ext2 {A B : Mat2} (h00 : A 0 0 = B 0 0) (h01 : A 0 1 = B 0 1) (h10 : A 1 0 = B 1 0)
+    (h11 : A 1 1 = B 1 1) : A = B := by
+  have h : ∀ i j, A i j = B i j :=
+    Fin.forall_fin_two.2 ⟨Fin.forall_fin_two.2 ⟨h00, h01⟩, Fin.forall_fin_two.2 ⟨h10, h11⟩⟩
+  exact Matrix.ext h
+
+/-- Norm of a Hermitian matrix with trace zero. -/
+theorem herm_norm {D : Mat2} {al : ℝ} {be : ℂ} (h00 : D 0 0 = (al : ℂ)) (h01 : D 0 1 = be)
+    (h10 : D 1 0 = conj be) (h11 : D 1 1 = -(al : ℂ)) :
+    ‖D‖ ^ 2 = al ^ 2 + Complex.normSq be := by
+  obtain ⟨v, hv⟩ : ∃ v : ℝ, v = al ^ 2 + Complex.normSq be := ⟨_, rfl⟩
+  have hvc : (v : ℂ) = (al : ℂ) * al + be * conj be := by
+    rw [hv, Complex.ofReal_add, Complex.ofReal_pow, Complex.mul_conj]
+    ring
+  have o01 : (1 : Mat2) 0 1 = 0 := Matrix.one_apply_ne (by decide)
+  have o10 : (1 : Mat2) 1 0 = 0 := Matrix.one_apply_ne (by decide)
+  have o00 : (1 : Mat2) 0 0 = 1 := Matrix.one_apply_eq 0
+  have o11 : (1 : Mat2) 1 1 = 1 := Matrix.one_apply_eq 1
+  have he : star D * D = (v : ℂ) • (1 : Mat2) := by
+    refine mat_ext2 ?_ ?_ ?_ ?_
+    · rw [Matrix.mul_apply, Fin.sum_univ_two]
+      change conj (D 0 0) * D 0 0 + conj (D 1 0) * D 1 0 = (v : ℂ) * (1 : Mat2) 0 0
+      rw [h00, h10, o00, hvc, Complex.conj_ofReal, Complex.conj_conj]
+      ring
+    · rw [Matrix.mul_apply, Fin.sum_univ_two]
+      change conj (D 0 0) * D 0 1 + conj (D 1 0) * D 1 1 = (v : ℂ) * (1 : Mat2) 0 1
+      rw [h00, h01, h10, h11, o01, Complex.conj_ofReal, Complex.conj_conj]
+      ring
+    · rw [Matrix.mul_apply, Fin.sum_univ_two]
+      change conj (D 0 1) * D 0 0 + conj (D 1 1) * D 1 0 = (v : ℂ) * (1 : Mat2) 1 0
+      rw [h00, h01, h10, h11, o10, map_neg, Complex.conj_ofReal]
+      ring
+    · rw [Matrix.mul_apply, Fin.sum_univ_two]
+      change conj (D 0 1) * D 0 1 + conj (D 1 1) * D 1 1 = (v : ℂ) * (1 : Mat2) 1 1
+      rw [h01, h11, o11, hvc, map_neg, Complex.conj_ofReal]
+      ring
+  have hv0 : 0 ≤ v := by
+    rw [hv]
+    exact add_nonneg (sq_nonneg _) (Complex.normSq_nonneg _)
+  have hh := CStarRing.norm_star_mul_self (x := D)
+  rw [he, norm_smul, norm_one, mul_one, Complex.norm_real, Real.norm_eq_abs, abs_of_nonneg hv0,
+    hv] at hh
+  rw [hh, sq]
+
+/-- Orthogonal projector onto the line spanned by (a, b). -/
+noncomputable def line (a b : ℂ) : Mat2 :=
+  (((Complex.normSq a + Complex.normSq b)⁻¹ : ℝ) : ℂ) •
+    !![a * conj a, a * conj b; b * conj a, b * conj b]
+
+theorem line_entries (a b : ℂ) :
+    line a b 0 0 = (((Complex.normSq a + Complex.normSq b)⁻¹ : ℝ) : ℂ) * (a * conj a) ∧
+    line a b 0 1 = (((Complex.normSq a + Complex.normSq b)⁻¹ : ℝ) : ℂ) * (a * conj b) ∧
+    line a b 1 0 = (((Complex.normSq a + Complex.normSq b)⁻¹ : ℝ) : ℂ) * (b * conj a) ∧
+    line a b 1 1 = (((Complex.normSq a + Complex.normSq b)⁻¹ : ℝ) : ℂ) * (b * conj b) :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+/-- Distance of two lines: the sine of the angle between them. -/
+theorem line_distance {a b c d : ℂ} (h1 : 0 < Complex.normSq a + Complex.normSq b)
+    (h2 : 0 < Complex.normSq c + Complex.normSq d) :
+    ‖line a b - line c d‖ ^ 2 = Complex.normSq (a * d - b * c) /
+      ((Complex.normSq a + Complex.normSq b) * (Complex.normSq c + Complex.normSq d)) := by
+  obtain ⟨a0, a1, a2, a3⟩ := line_entries a b
+  obtain ⟨c0, c1, c2, c3⟩ := line_entries c d
+  obtain ⟨i, hi⟩ : ∃ i : ℝ, i = (Complex.normSq a + Complex.normSq b)⁻¹ := ⟨_, rfl⟩
+  obtain ⟨j, hj⟩ : ∃ j : ℝ, j = (Complex.normSq c + Complex.normSq d)⁻¹ := ⟨_, rfl⟩
+  have i1 : i * (Complex.normSq a + Complex.normSq b) = 1 := by
+    rw [hi]
+    exact inv_mul_cancel₀ h1.ne'
+  have j1 : j * (Complex.normSq c + Complex.normSq d) = 1 := by
+    rw [hj]
+    exact inv_mul_cancel₀ h2.ne'
+  rw [← hi] at a0 a1 a2 a3
+  rw [← hj] at c0 c1 c2 c3
+  obtain ⟨be, hbe⟩ : ∃ be : ℂ, be = (i : ℂ) * (a * conj b) - (j : ℂ) * (c * conj d) := ⟨_, rfl⟩
+  have i1c : (i : ℂ) * (a * conj a + b * conj b) = 1 := by
+    rw [Complex.mul_conj, Complex.mul_conj, ← Complex.ofReal_add, ← Complex.ofReal_mul, i1,
+      Complex.ofReal_one]
+  have j1c : (j : ℂ) * (c * conj c + d * conj d) = 1 := by
+    rw [Complex.mul_conj, Complex.mul_conj, ← Complex.ofReal_add, ← Complex.ofReal_mul, j1,
+      Complex.ofReal_one]
+  have e00 : (line a b - line c d) 0 0
+      = ((i * Complex.normSq a - j * Complex.normSq c : ℝ) : ℂ) := by
+    rw [Matrix.sub_apply, a0, c0, Complex.mul_conj, Complex.mul_conj, Complex.ofReal_sub,
+      Complex.ofReal_mul, Complex.ofReal_mul]
+  have e01 : (line a b - line c d) 0 1 = be := by rw [Matrix.sub_apply, a1, c1, hbe]
+  have e10 : (line a b - line c d) 1 0 = conj be := by
+    rw [Matrix.sub_apply, a2, c2, hbe, map_sub, map_mul, map_mul, map_mul, map_mul,
+      Complex.conj_ofReal, Complex.conj_ofReal, Complex.conj_conj, Complex.conj_conj]
+    ring
+  have e11 : (line a b - line c d) 1 1
+      = -((i * Complex.normSq a - j * Complex.normSq c : ℝ) : ℂ) := by
+    rw [Matrix.sub_apply, a3, c3, Complex.ofReal_sub, Complex.ofReal_mul, Complex.ofReal_mul,
+      ← Complex.mul_conj, ← Complex.mul_conj]
+    linear_combination i1c - j1c
+  rw [herm_norm e00 e01 e10 e11]
+  have hbr : be.re = i * (a.re * b.re + a.im * b.im) - j * (c.re * d.re + c.im * d.im) := by
+    rw [hbe]
+    simp only [Complex.sub_re, Complex.re_ofReal_mul, Complex.mul_re, Complex.conj_re,
+      Complex.conj_im]
+    ring
+  have hbi : be.im = i * (a.im * b.re - a.re * b.im) - j * (c.im * d.re - c.re * d.im) := by
+    rw [hbe]
+    simp only [Complex.sub_im, Complex.im_ofReal_mul, Complex.mul_im, Complex.conj_re,
+      Complex.conj_im]
+    ring
+  have hdet : Complex.normSq (a * d - b * c)
+      = (a.re * d.re - a.im * d.im - (b.re * c.re - b.im * c.im)) ^ 2
+        + (a.re * d.im + a.im * d.re - (b.re * c.im + b.im * c.re)) ^ 2 := by
+    rw [Complex.normSq_apply, Complex.sub_re, Complex.sub_im, Complex.mul_re, Complex.mul_re,
+      Complex.mul_im, Complex.mul_im]
+    ring
+  have hal : (i * Complex.normSq a - j * Complex.normSq c) ^ 2
+      = -((i * Complex.normSq a - j * Complex.normSq c) *
+        (i * Complex.normSq b - j * Complex.normSq d)) := by
+    linear_combination (i * Complex.normSq a - j * Complex.normSq c) * (i1 - j1)
+  have hmain : (i * Complex.normSq a - j * Complex.normSq c) ^ 2 + Complex.normSq be
+      = i * j * Complex.normSq (a * d - b * c) := by
+    rw [hal, hdet, Complex.normSq_apply be, hbr, hbi, Complex.normSq_apply a,
+      Complex.normSq_apply b, Complex.normSq_apply c, Complex.normSq_apply d]
+    ring
+  rw [hmain, hi, hj, div_eq_mul_inv, mul_inv]
+  ring
+
+/-- A normalized axis as the line of the vector (z + c, x + i y). -/
+theorem projector_line {x y z c : ℝ} (hc : 0 < c) (hz : 0 < z + c)
+    (hsq : c ^ 2 = x ^ 2 + y ^ 2 + z ^ 2) :
+    FHTProjector.proj (x / c) (y / c) (z / c)
+      = line ((z + c : ℝ) : ℂ) ((x : ℂ) + Complex.I * y) := by
+  obtain ⟨w, hw⟩ : ∃ w : ℂ, w = (x : ℂ) + Complex.I * y := ⟨_, rfl⟩
+  have wr : w.re = x := by
+    rw [hw, Complex.add_re, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_re,
+      Complex.ofReal_im, Complex.I_re, Complex.I_im]
+    ring
+  have wi : w.im = y := by
+    rw [hw, Complex.add_im, Complex.mul_im, Complex.ofReal_im, Complex.ofReal_re,
+      Complex.ofReal_im, Complex.I_re, Complex.I_im]
+    ring
+  rw [← hw]
+  obtain ⟨s, hs⟩ : ∃ s : ℝ, s = z + c := ⟨_, rfl⟩
+  rw [← hs] at hz ⊢
+  obtain ⟨a0, a1, a2, a3⟩ := line_entries ((s : ℝ) : ℂ) w
+  obtain ⟨i, hi⟩ : ∃ i : ℝ, i = (Complex.normSq ((s : ℝ) : ℂ) + Complex.normSq w)⁻¹ := ⟨_, rfl⟩
+  rw [← hi] at a0 a1 a2 a3
+  have hN : Complex.normSq ((s : ℝ) : ℂ) + Complex.normSq w = 2 * c * s := by
+    rw [Complex.normSq_ofReal, Complex.normSq_apply, wr, wi, hs]
+    linear_combination -hsq
+  have hN0 : 2 * c * s ≠ 0 := (mul_pos (mul_pos two_pos hc) hz).ne'
+  have i1 : i * (2 * c * s) = 1 := by
+    rw [hi, hN]
+    exact inv_mul_cancel₀ hN0
+  obtain ⟨q, hq⟩ : ∃ q : ℝ, q = c⁻¹ := ⟨_, rfl⟩
+  have q1 : c * q = 1 := by
+    rw [hq]
+    exact mul_inv_cancel₀ hc.ne'
+  have his : i * s = q / 2 := by
+    linear_combination (q / 2) * i1 - (i * s) * q1
+  rw [div_eq_mul_inv x c, div_eq_mul_inv y c, div_eq_mul_inv z c, ← hq]
+  have p00 : FHTProjector.proj (x * q) (y * q) (z * q) 0 0 = ⟨(1 + z * q) / 2, 0⟩ := by
+    first | rfl | simp [FHTProjector.proj]
+  have p01 : FHTProjector.proj (x * q) (y * q) (z * q) 0 1 = ⟨x * q / 2, -(y * q) / 2⟩ := by
+    first | rfl | simp [FHTProjector.proj]
+  have p10 : FHTProjector.proj (x * q) (y * q) (z * q) 1 0 = ⟨x * q / 2, y * q / 2⟩ := by
+    first | rfl | simp [FHTProjector.proj]
+  have p11 : FHTProjector.proj (x * q) (y * q) (z * q) 1 1 = ⟨(1 - z * q) / 2, 0⟩ := by
+    first | rfl | simp [FHTProjector.proj]
+  refine mat_ext2 ?_ ?_ ?_ ?_
+  · rw [p00, a0]
+    apply Complex.ext
+    · simp only [Complex.re_ofReal_mul, Complex.mul_re, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im]
+      linear_combination (-s) * his - (q / 2) * hs - (1 / 2 : ℝ) * q1
+    · simp only [Complex.im_ofReal_mul, Complex.mul_im, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im]
+      ring
+  · rw [p01, a1]
+    apply Complex.ext
+    · simp only [Complex.re_ofReal_mul, Complex.mul_re, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im, wr, wi]
+      linear_combination (-x) * his
+    · simp only [Complex.im_ofReal_mul, Complex.mul_im, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im, wr, wi]
+      linear_combination y * his
+  · rw [p10, a2]
+    apply Complex.ext
+    · simp only [Complex.re_ofReal_mul, Complex.mul_re, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im, wr, wi]
+      linear_combination (-x) * his
+    · simp only [Complex.im_ofReal_mul, Complex.mul_im, Complex.conj_re, Complex.conj_im,
+        Complex.ofReal_re, Complex.ofReal_im, wr, wi]
+      linear_combination (-y) * his
+  · rw [p11, a3]
+    apply Complex.ext
+    · simp only [Complex.re_ofReal_mul, Complex.mul_re, Complex.conj_re, Complex.conj_im, wr, wi]
+      linear_combination (z - c) * his - (i * (z - c)) * hs + i * hsq + (-(1 / 2 : ℝ)) * q1
+    · simp only [Complex.im_ofReal_mul, Complex.mul_im, Complex.conj_re, Complex.conj_im, wr, wi]
+      ring
+
+theorem vacuum_entries : FHTLReference.vacuum 0 0 = 1 ∧ FHTLReference.vacuum 0 1 = 0 ∧
+    FHTLReference.vacuum 1 0 = 0 ∧ FHTLReference.vacuum 1 1 = 0 := by
+  have p00 : FHTLReference.vacuum 0 0 = ⟨(1 + 1) / 2, 0⟩ := rfl
+  have p01 : FHTLReference.vacuum 0 1 = ⟨0 / 2, -0 / 2⟩ := rfl
+  have p10 : FHTLReference.vacuum 1 0 = ⟨0 / 2, 0 / 2⟩ := rfl
+  have p11 : FHTLReference.vacuum 1 1 = ⟨(1 - 1) / 2, 0⟩ := rfl
+  rw [p00, p01, p10, p11]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> apply Complex.ext <;> norm_num
+
+theorem vacuum_eq_line : FHTLReference.vacuum = line 1 0 := by
+  obtain ⟨v0, v1, v2, v3⟩ := vacuum_entries
+  obtain ⟨a0, a1, a2, a3⟩ := line_entries 1 0
+  have h : (Complex.normSq 1 + Complex.normSq 0)⁻¹ = (1:ℝ) := by
+    rw [map_one, map_zero, add_zero, inv_one]
+  rw [h, Complex.ofReal_one] at a0 a1 a2 a3
+  refine mat_ext2 ?_ ?_ ?_ ?_
+  · rw [v0, a0, map_one]
+    ring
+  · rw [v1, a1, map_zero]
+    ring
+  · rw [v2, a2]
+    ring
+  · rw [v3, a3]
+    ring
+
+/-- The analytic vacuum as a projector: the line of the first column of the frame. -/
+theorem vacuum_line {S : Mat2} (hN : 0 < rowSq S) :
+    vac S * FHTLReference.vacuum * star (vac S) = line (S 1 1) (-S 1 0) := by
+  obtain ⟨v0, v1, v2, v3⟩ := vacuum_entries
+  obtain ⟨a0, a1, a2, a3⟩ := line_entries (S 1 1) (-S 1 0)
+  obtain ⟨c, hc⟩ : ∃ c : ℝ, c = (Real.sqrt (rowSq S))⁻¹ := ⟨_, rfl⟩
+  have hcc : (Complex.normSq (S 1 1) + Complex.normSq (-S 1 0))⁻¹ = c * c := by
+    rw [Complex.normSq_neg, add_comm, hc, ← mul_inv, Real.mul_self_sqrt hN.le]
+    rfl
+  rw [hcc, Complex.ofReal_mul] at a0 a1 a2 a3
+  have hV : vac S = (c : ℂ) • vac0 S := by
+    unfold vac
+    rw [← hc]
+  have key : ∀ i j : Fin 2, (vac S * FHTLReference.vacuum * star (vac S)) i j
+      = vac S i 0 * conj (vac S j 0) := by
+    intro i j
+    rw [Matrix.mul_apply, Fin.sum_univ_two, Matrix.mul_apply, Matrix.mul_apply,
+      Fin.sum_univ_two, Fin.sum_univ_two, v0, v1, v2, v3]
+    change (vac S i 0 * 1 + vac S i 1 * 0) * conj (vac S j 0)
+      + (vac S i 0 * 0 + vac S i 1 * 0) * conj (vac S j 1) = _
+    ring
+  have w0 : vac S 0 0 = (c : ℂ) * S 1 1 := by
+    rw [hV]
+    rfl
+  have w1 : vac S 1 0 = (c : ℂ) * -S 1 0 := by
+    rw [hV]
+    rfl
+  refine mat_ext2 ?_ ?_ ?_ ?_
+  · rw [key, a0, w0, map_mul, Complex.conj_ofReal]
+    ring
+  · rw [key, a1, w0, w1, map_mul, Complex.conj_ofReal]
+    ring
+  · rw [key, a2, w0, w1, map_mul, Complex.conj_ofReal]
+    ring
+  · rw [key, a3, w1, map_mul, Complex.conj_ofReal]
+    ring
+
+end Lines
+
+section Match
+variable {M h : ℂ → ℂ} {O : Set ℂ} {e0 T ep p rho : ℝ}
+
+/-- A convex region around the first side of the box in which M is holomorphic. -/
+theorem path_region (P : Passage M h O e0 T ep p rho) :
+    ∃ D : Set ℂ, IsOpen D ∧ Convex ℝ D ∧ DifferentiableOn ℂ M D ∧ (e0 : ℂ) ∈ D ∧
+      pt e0 (-ep) ∈ D := by
+  obtain ⟨B, Hb, R, hconv, hopn, hBO, hbox, -, -⟩ := box_nbhd P
+  have hep := P.ep_pos
+  have hl := P.left
+  have hr := P.right
+  have hd : 0 < (p - e0) / 2 := by linarith
+  have hd2 : (p - e0) / 2 < p - e0 := by linarith
+  have m1 : pt e0 (-ep) ∈ B := hbox (pt_box le_rfl (by linarith) le_rfl (by linarith))
+  have mL : pt e0 0 ∈ B := hbox (pt_box le_rfl (by linarith) (by linarith) hep.le)
+  have hside : ∀ y : ℝ, pt e0 y ∈ B → pt e0 y ∈ Side B p (-1) ((p - e0) / 2) := by
+    intro y hy
+    refine ⟨hy, ?_⟩
+    change (p - e0) / 2 < ((pt e0 y - p) * -1).re
+    rw [dir_left]
+    exact hd2
+  refine ⟨Side B p (-1) ((p - e0) / 2), side_open hopn _ _ _, side_convex hconv _ _ _, ?_,
+    hside 0 mL, hside (-ep) m1⟩
+  have hne : ∀ z ∈ Side B p (-1) ((p - e0) / 2), z - p ≠ 0 := fun z hz =>
+    side_ne (lt_trans hd hz.2)
+  have h1 : DifferentiableOn ℂ (fun z => rho / (z - p) + h z) (Side B p (-1) ((p - e0) / 2)) :=
+    ((differentiableOn_const _).fun_div (differentiableOn_id.sub_const _) hne).fun_add
+      (P.holo.mono fun z hz => hBO hz.1)
+  exact h1.congr fun z hz => P.form z (hBO hz.1) (sub_ne_zero.1 (hne z hz))
+
+theorem uniform_bound {f : ℕ → ℂ → ℂ} {D K : Set ℂ} (hf : ∀ i, ContinuousOn (f i) D)
+    (hK : IsCompact K) (hKD : K ⊆ D) (n : ℕ) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ i, i ≤ n → ∀ w ∈ K, ‖f i w‖ ≤ B := by
+  induction n with
+  | zero =>
+    obtain ⟨C, hC⟩ := hK.exists_bound_of_continuousOn ((hf 0).mono hKD)
+    refine ⟨max C 0, le_max_right _ _, fun i hi w hw => ?_⟩
+    rw [Nat.le_zero.1 hi]
+    exact (hC w hw).trans (le_max_left _ _)
+  | succ n ih =>
+    obtain ⟨B, hB0, hB⟩ := ih
+    obtain ⟨C, hC⟩ := hK.exists_bound_of_continuousOn ((hf (n+1)).mono hKD)
+    refine ⟨max B C, hB0.trans (le_max_left _ _), fun i hi w hw => ?_⟩
+    rcases Nat.lt_or_ge i (n+1) with h1 | h1
+    · exact (hB i (by omega) w hw).trans (le_max_left _ _)
+    · rw [le_antisymm hi h1]
+      exact (hC w hw).trans (le_max_right _ _)
+
+variable {D : Set ℂ}
+
+/-- At the matching time the continued series is the real one. -/
+theorem series_match (ho : IsOpen D) (hM : DifferentiableOn ℂ M D) (he : (e0 : ℂ) ∈ D)
+    {L : ℝ → ℝ} (hL : FHTLSeries.Smooth L) (hg : ∀ᶠ t : ℝ in 𝓝 e0, M t = ((L t : ℝ) : ℂ))
+    (n : ℕ) (r : ℝ) :
+    SX M n ((r : ℝ) : ℂ) e0 = ((FHTLFinite.sx L n r e0 : ℝ) : ℂ) ∧
+    SY M n ((r : ℝ) : ℂ) e0 = ((FHTLFinite.sy L n r e0 : ℝ) : ℂ) ∧
+    SZ M n ((r : ℝ) : ℂ) e0 = ((FHTLFinite.sz L n r e0 : ℝ) : ℂ) := by
+  have hs : ∀ (f : ℕ → ℂ) (g : ℕ → ℝ), (∀ i, f i = ((g i : ℝ) : ℂ)) → ∀ N : ℕ,
+      ser ((r : ℝ) : ℂ) f N = ((FHTLFinite.series r g N : ℝ) : ℂ) := by
+    intro f g hfg N
+    induction N with
+    | zero =>
+      change (0:ℂ) = ((0:ℝ) : ℂ)
+      rw [Complex.ofReal_zero]
+    | succ N ih =>
+      rw [ser_succ, ih, hfg N]
+      change _ = ((FHTLFinite.series r g N + g N * r ^ N : ℝ) : ℂ)
+      rw [Complex.ofReal_add, Complex.ofReal_mul, Complex.ofReal_pow]
+  refine ⟨?_, ?_, ?_⟩
+  · exact hs _ (fun i => FHTLSeries.cx L i e0)
+      (fun i => (coeff_match ho hM he hL hg i).1.self_of_nhds) (n+1)
+  · exact hs _ (fun i => FHTLSeries.cy L i e0)
+      (fun i => (coeff_match ho hM he hL hg i).2.1.self_of_nhds) (n+1)
+  · exact hs _ (fun i => FHTLSeries.cz L i e0)
+      (fun i => (coeff_match ho hM he hL hg i).2.2.self_of_nhds) (n+1)
+
+/-- All bounds needed along the segment, uniform in the momentum. -/
+theorem axis_bounds (ho : IsOpen D) (hD : Convex ℝ D) (hM : DifferentiableOn ℂ M D)
+    (he : (e0 : ℂ) ∈ D) {b : ℂ} (hb : b ∈ D) {L : ℝ → ℝ} (hL : FHTLSeries.Smooth L)
+    (hg : ∀ᶠ t : ℝ in 𝓝 e0, M t = ((L t : ℝ) : ℂ)) (n : ℕ) :
+    ∃ B : ℝ, 0 ≤ B ∧ ∀ k : ℝ, 1 ≤ k → ∀ z : ℂ, z = ((k⁻¹ : ℝ) : ℂ) → ∀ t ∈ Icc (0:ℝ) 1,
+      ‖M (seg e0 b (t : ℂ))‖ ≤ B ∧ ‖SX M n z (seg e0 b (t : ℂ))‖ ≤ B * k⁻¹ ∧
+      ‖SY M n z (seg e0 b (t : ℂ))‖ ≤ B * k⁻¹ ∧ ‖SZ M n z (seg e0 b (t : ℂ)) - 1‖ ≤ B * k⁻¹ ∧
+      ‖z ^ n * ra M n (seg e0 b (t : ℂ)) + Complex.I * (z ^ n * rb M n (seg e0 b (t : ℂ)))‖
+        ≤ B * k⁻¹ ^ n ∧
+      ‖SX M n z (seg e0 b (t : ℂ)) ^ 2 + SY M n z (seg e0 b (t : ℂ)) ^ 2
+        + SZ M n z (seg e0 b (t : ℂ)) ^ 2 - (SX M n z e0 ^ 2 + SY M n z e0 ^ 2 + SZ M n z e0 ^ 2)‖
+        ≤ B * k⁻¹ ^ n := by
+  obtain ⟨K, hKdef⟩ : ∃ K : Set ℂ, K = (fun t : ℝ => seg (e0 : ℂ) b (t : ℂ)) '' Icc (0:ℝ) 1 :=
+    ⟨_, rfl⟩
+  have hcont : Continuous fun t : ℝ => seg (e0 : ℂ) b (t : ℂ) := by
+    unfold seg
+    fun_prop
+  have hK : IsCompact K := by
+    rw [hKdef]
+    exact isCompact_Icc.image hcont
+  have hKD : K ⊆ D := by
+    rw [hKdef]
+    rintro w ⟨t, ht, rfl⟩
+    exact seg_mem hD he hb ht
+  have hKm : ∀ t ∈ Icc (0:ℝ) 1, seg (e0 : ℂ) b (t : ℂ) ∈ K := by
+    intro t ht
+    rw [hKdef]
+    exact ⟨t, ht, rfl⟩
+  have hc := coeffC_holo ho hM
+  obtain ⟨B0, p0, q0⟩ := uniform_bound (f := fun _ => M) (fun _ => hM.continuousOn) hK hKD 0
+  obtain ⟨B1, p1, q1⟩ := uniform_bound (f := kx M) (fun i => (hc i).1.continuousOn) hK hKD n
+  obtain ⟨B2, p2, q2⟩ := uniform_bound (f := ky M) (fun i => (hc i).2.1.continuousOn) hK hKD n
+  obtain ⟨B3, p3, q3⟩ := uniform_bound (f := kz M) (fun i => (hc i).2.2.continuousOn) hK hKD n
+  have cra : ContinuousOn (ra M n) D := ((hc n).1.deriv ho).continuousOn
+  have crb : ContinuousOn (rb M n) D :=
+    (((hc n).2.1.deriv ho).fun_add ((hM.const_mul (2:ℂ)).fun_mul (hc n).2.2)).continuousOn
+  obtain ⟨B4, p4, q4⟩ := uniform_bound (f := fun _ => ra M n) (fun _ => cra) hK hKD 0
+  obtain ⟨B5, p5, q5⟩ := uniform_bound (f := fun _ => rb M n) (fun _ => crb) hK hKD 0
+  obtain ⟨A, hA⟩ : ∃ A : ℝ, A = B0 + B1 + B2 + B3 + B4 + B5 := ⟨_, rfl⟩
+  have hA0 : 0 ≤ A := by linarith
+  have hn0 : (0:ℝ) ≤ n := Nat.cast_nonneg n
+  obtain ⟨l, hl⟩ : ∃ l : ℝ, l = ‖b - (e0 : ℂ)‖ := ⟨_, rfl⟩
+  have hl0 : 0 ≤ l := by
+    rw [hl]
+    exact norm_nonneg _
+  have hnA : 0 ≤ n * A := mul_nonneg hn0 hA0
+  have hQ0 : 0 ≤ n * A * A * l := mul_nonneg (mul_nonneg hnA hA0) hl0
+  refine ⟨n * A + 2 * A + 4 * (n * A * A * l), by linarith, fun k hk z hz => ?_⟩
+  have hk0 : 0 < k := by linarith
+  have hki : 0 < k⁻¹ := inv_pos.2 hk0
+  have hki1 : k⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk
+  have hzn : ‖z‖ = k⁻¹ := by
+    rw [hz, Complex.norm_real, Real.norm_eq_abs, abs_of_pos hki]
+  have hz1 : ‖z‖ ≤ 1 := by
+    rw [hzn]
+    exact hki1
+  have hkz : (k : ℂ) * z = 1 := by
+    rw [hz, ← Complex.ofReal_mul, mul_inv_cancel₀ hk0.ne', Complex.ofReal_one]
+  have hkn : 0 ≤ k⁻¹ ^ n := pow_nonneg hki.le n
+  obtain ⟨ix, iy, iz⟩ := initialC M
+  have bX : ∀ w ∈ K, ‖SX M n z w‖ ≤ n * A * k⁻¹ := by
+    intro w hw
+    have h1 := ser_bound hz1 (fun i => kx M i w) n hA0
+      (fun i hi => (q1 i hi w hw).trans (by linarith))
+    have h2 : kx M 0 w = 0 := by rw [ix]
+    have h3 : ‖SX M n z w - kx M 0 w‖ ≤ n * A * ‖z‖ := h1
+    rw [h2, sub_zero, hzn] at h3
+    exact h3
+  have bY : ∀ w ∈ K, ‖SY M n z w‖ ≤ n * A * k⁻¹ := by
+    intro w hw
+    have h1 := ser_bound hz1 (fun i => ky M i w) n hA0
+      (fun i hi => (q2 i hi w hw).trans (by linarith))
+    have h2 : ky M 0 w = 0 := by rw [iy]
+    have h3 : ‖SY M n z w - ky M 0 w‖ ≤ n * A * ‖z‖ := h1
+    rw [h2, sub_zero, hzn] at h3
+    exact h3
+  have bZ : ∀ w ∈ K, ‖SZ M n z w - 1‖ ≤ n * A * k⁻¹ := by
+    intro w hw
+    have h1 := ser_bound hz1 (fun i => kz M i w) n hA0
+      (fun i hi => (q3 i hi w hw).trans (by linarith))
+    have h2 : kz M 0 w = 1 := by rw [iz]
+    have h3 : ‖SZ M n z w - kz M 0 w‖ ≤ n * A * ‖z‖ := h1
+    rw [h2, hzn] at h3
+    exact h3
+  have ba : ∀ w ∈ K, ‖ra M n w‖ ≤ A := fun w hw => (q4 0 le_rfl w hw).trans (by linarith)
+  have bb : ∀ w ∈ K, ‖rb M n w‖ ≤ A := fun w hw => (q5 0 le_rfl w hw).trans (by linarith)
+  have hpn : ‖z ^ n‖ = k⁻¹ ^ n := by rw [norm_pow, hzn]
+  -- the square of the axis is almost constant
+  have hQ : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun s : ℝ => SX M n z (seg e0 b (s : ℂ)) ^ 2
+      + SY M n z (seg e0 b (s : ℂ)) ^ 2 + SZ M n z (seg e0 b (s : ℂ)) ^ 2)
+      (2 * z ^ n * (SX M n z (seg e0 b (t : ℂ)) * ra M n (seg e0 b (t : ℂ))
+        + SY M n z (seg e0 b (t : ℂ)) * rb M n (seg e0 b (t : ℂ))) * (b - e0)) t := by
+    intro t ht
+    have hw : seg (e0 : ℂ) b (t : ℂ) ∈ D := hKD (hKm t ht)
+    obtain ⟨d1, d2, d3⟩ := axis_deriv ho hM (longitudinalC ho hD hM he hL hg) hkz n hw
+    have f1 : HasDerivAt (fun w => SX M n z w * SX M n z w + SY M n z w * SY M n z w
+        + SZ M n z w * SZ M n z w) _ (seg (e0 : ℂ) b (t : ℂ)) :=
+      ((d1.fun_mul d1).fun_add (d2.fun_mul d2)).fun_add (d3.fun_mul d3)
+    have f2 := HasDerivAt.comp (h := fun s : ℂ => seg (e0 : ℂ) b s) (t : ℂ) f1
+      (seg_deriv (e0 : ℂ) b (t : ℂ))
+    have f3 : HasDerivAt (fun s : ℂ => SX M n z (seg e0 b s) * SX M n z (seg e0 b s)
+        + SY M n z (seg e0 b s) * SY M n z (seg e0 b s)
+        + SZ M n z (seg e0 b s) * SZ M n z (seg e0 b s)) _ (t : ℂ) := f2
+    have f4 := real_deriv f3
+    have e : (fun s : ℝ => SX M n z (seg e0 b (s : ℂ)) ^ 2
+        + SY M n z (seg e0 b (s : ℂ)) ^ 2 + SZ M n z (seg e0 b (s : ℂ)) ^ 2)
+        = fun s : ℝ => SX M n z (seg e0 b (s : ℂ)) * SX M n z (seg e0 b (s : ℂ))
+        + SY M n z (seg e0 b (s : ℂ)) * SY M n z (seg e0 b (s : ℂ))
+        + SZ M n z (seg e0 b (s : ℂ)) * SZ M n z (seg e0 b (s : ℂ)) :=
+      by
+        funext s
+        ring
+    rw [e]
+    refine f4.congr_deriv ?_
+    ring
+  have hQb : ∀ t ∈ Ico (0:ℝ) 1, ‖2 * z ^ n * (SX M n z (seg e0 b (t : ℂ)) *
+      ra M n (seg e0 b (t : ℂ)) + SY M n z (seg e0 b (t : ℂ)) * rb M n (seg e0 b (t : ℂ)))
+      * (b - e0)‖ ≤ 4 * (n * A * A * l) * k⁻¹ ^ n := by
+    intro t ht
+    have hw := hKm t (Ico_subset_Icc_self ht)
+    have hs : ∀ w ∈ K, ‖SX M n z w‖ ≤ n * A ∧ ‖SY M n z w‖ ≤ n * A := by
+      intro w hw'
+      have h1 := mul_le_mul_of_nonneg_left hki1 hnA
+      rw [mul_one] at h1
+      exact ⟨(bX w hw').trans h1, (bY w hw').trans h1⟩
+    have h1 : ‖SX M n z (seg e0 b (t : ℂ)) * ra M n (seg e0 b (t : ℂ))
+        + SY M n z (seg e0 b (t : ℂ)) * rb M n (seg e0 b (t : ℂ))‖ ≤ n * A * A + n * A * A := by
+      refine (norm_add_le _ _).trans (add_le_add ?_ ?_)
+      · rw [norm_mul]
+        exact mul_le_mul (hs _ hw).1 (ba _ hw) (norm_nonneg _) hnA
+      · rw [norm_mul]
+        exact mul_le_mul (hs _ hw).2 (bb _ hw) (norm_nonneg _) hnA
+    have h2 : ‖(2:ℂ)‖ = 2 := Complex.norm_ofNat 2
+    rw [norm_mul, norm_mul, norm_mul, h2, hpn, ← hl]
+    have h3 := mul_le_mul_of_nonneg_left h1 (mul_nonneg (by norm_num : (0:ℝ) ≤ 2) hkn)
+    have h4 := mul_le_mul_of_nonneg_right h3 hl0
+    linarith
+  have hQm := norm_image_sub_le_of_norm_deriv_le_segment'
+    (fun t ht => (hQ t ht).hasDerivWithinAt) hQb
+  intro t ht
+  have hw := hKm t ht
+  have hle : n * A * k⁻¹ ≤ (n * A + 2 * A + 4 * (n * A * A * l)) * k⁻¹ :=
+    mul_le_mul_of_nonneg_right (by linarith) hki.le
+  refine ⟨(q0 0 le_rfl _ hw).trans (by linarith), (bX _ hw).trans hle, (bY _ hw).trans hle,
+    (bZ _ hw).trans hle, ?_, ?_⟩
+  · have h1 : ‖z ^ n * ra M n (seg e0 b (t : ℂ))
+        + Complex.I * (z ^ n * rb M n (seg e0 b (t : ℂ)))‖ ≤ k⁻¹ ^ n * A + k⁻¹ ^ n * A := by
+      refine (norm_add_le _ _).trans (add_le_add ?_ ?_)
+      · rw [norm_mul, hpn]
+        exact mul_le_mul_of_nonneg_left (ba _ hw) hkn
+      · rw [norm_mul, Complex.norm_I, one_mul, norm_mul, hpn]
+        exact mul_le_mul_of_nonneg_left (bb _ hw) hkn
+    have h2 : 2 * A * k⁻¹ ^ n ≤ (n * A + 2 * A + 4 * (n * A * A * l)) * k⁻¹ ^ n :=
+      mul_le_mul_of_nonneg_right (by linarith) hkn
+    linarith
+  · have h1 := hQm t ht
+    have h1' : ‖SX M n z (seg e0 b (t : ℂ)) ^ 2 + SY M n z (seg e0 b (t : ℂ)) ^ 2
+        + SZ M n z (seg e0 b (t : ℂ)) ^ 2 - (SX M n z (seg e0 b ((0:ℝ) : ℂ)) ^ 2
+          + SY M n z (seg e0 b ((0:ℝ) : ℂ)) ^ 2 + SZ M n z (seg e0 b ((0:ℝ) : ℂ)) ^ 2)‖
+        ≤ 4 * (n * A * A * l) * k⁻¹ ^ n * (t - 0) := h1
+    rw [Complex.ofReal_zero, seg_zero, sub_zero] at h1'
+    have h2 : 4 * (n * A * A * l) * k⁻¹ ^ n * t ≤ 4 * (n * A * A * l) * k⁻¹ ^ n * 1 :=
+      mul_le_mul_of_nonneg_left ht.2 (mul_nonneg (by linarith) hkn)
+    have h3 : 4 * (n * A * A * l) * k⁻¹ ^ n
+        ≤ (n * A + 2 * A + 4 * (n * A * A * l)) * k⁻¹ ^ n :=
+      mul_le_mul_of_nonneg_right (by linarith) hkn
+    linarith
+
+/-- For large momenta the vacuum vector is an eigenvector of the adiabatic axis, up to an error
+smaller than any power of the momentum. -/
+theorem defect_small (P : Passage M h O e0 T ep p rho) {L : ℝ → ℝ} (hL : FHTLSeries.Smooth L)
+    (hg : ∀ᶠ t : ℝ in 𝓝 e0, M t = ((L t : ℝ) : ℂ)) (n : ℕ) :
+    ∃ K C : ℝ, 1 ≤ C ∧ 1 ≤ K ∧ ∀ k : ℝ, K ≤ k →
+      (1 / 2 : ℝ) ≤ FHTLFinite.sz L n k⁻¹ e0 ∧ ∀ S H U, LowerPath (gen k M) e0 T ep S H U →
+      ‖((FHTLFinite.sx L n k⁻¹ e0 : ℝ) + Complex.I * (FHTLFinite.sy L n k⁻¹ e0 : ℝ)) * S 1 1
+        - ((FHTLFinite.sz L n k⁻¹ e0 : ℝ) + (FHTLFinite.rad L n k⁻¹ e0 : ℝ)) * (-S 1 0)‖ ^ 2
+        ≤ C * (k⁻¹ ^ n) ^ 2 * ‖S 1 1‖ ^ 2 := by
+  obtain ⟨D, ho, hD, hM, he, hb⟩ := path_region P
+  obtain ⟨B, hB0, hB⟩ := axis_bounds ho hD hM he hb hL hg n
+  have hep := P.ep_pos
+  have hdec := state_rapid_decay (C := 1) (half_pos hep) (2 * n)
+  obtain ⟨K1, hK1⟩ := eventually_atTop.1 (hdec.eventually_lt_const (one_pos : (0:ℝ) < 1))
+  have hBB : 0 ≤ B * B := mul_nonneg hB0 hB0
+  refine ⟨max K1 (3 + 2 * B + 4 * (B * B)), (2 * B * B + B) ^ 2 + 1,
+    by linarith [sq_nonneg (2 * B * B + B)], le_trans (by linarith) (le_max_right _ _),
+    fun k hk => ?_⟩
+  have k1 : K1 ≤ k := (le_max_left _ _).trans hk
+  have k2 : 3 + 2 * B + 4 * (B * B) ≤ k := (le_max_right _ _).trans hk
+  have hk0 : 0 < k := by linarith
+  have hki : 0 < k⁻¹ := inv_pos.2 hk0
+  have hkk : k * k⁻¹ = 1 := mul_inv_cancel₀ hk0.ne'
+  obtain ⟨z, hz⟩ : ∃ z : ℂ, z = ((k⁻¹ : ℝ) : ℂ) := ⟨_, rfl⟩
+  have hkz : (k : ℂ) * z = 1 := by
+    rw [hz, ← Complex.ofReal_mul, hkk, Complex.ofReal_one]
+  have hall := hB k (by linarith) z hz
+  obtain ⟨mx, my, mz⟩ := series_match ho hM he hL hg n k⁻¹
+  rw [← hz] at mx my mz
+  have b1 : B * k⁻¹ ≤ 1 / 2 := by
+    have h1 := mul_le_mul_of_nonneg_right (by linarith : 2 * B ≤ k) hki.le
+    rw [hkk] at h1
+    linarith
+  have b2 : 4 * (B * k⁻¹) * B ≤ 1 := by
+    have h1 := mul_le_mul_of_nonneg_right (by linarith : 4 * (B * B) ≤ k) hki.le
+    rw [hkk] at h1
+    linarith
+  have hszr : (1 / 2 : ℝ) ≤ FHTLFinite.sz L n k⁻¹ e0 := by
+    have h1 := (hall 0 (left_mem_Icc.2 zero_le_one)).2.2.2.1.trans b1
+    rw [Complex.ofReal_zero, seg_zero, mz, ← Complex.ofReal_one, ← Complex.ofReal_sub,
+      Complex.norm_real, Real.norm_eq_abs] at h1
+    linarith [(abs_le.1 h1).1]
+  refine ⟨hszr, fun S H U hU => ?_⟩
+  have hrad := FHTLFinite.radius_lower L n k⁻¹ e0 hszr
+  obtain ⟨c, hc⟩ : ∃ c : ℝ, c = FHTLFinite.rad L n k⁻¹ e0 := ⟨_, rfl⟩
+  have hc0 : 0 ≤ c := by
+    rw [hc]
+    linarith
+  have hc2 : c ^ 2 = FHTLFinite.sx L n k⁻¹ e0 ^ 2 + FHTLFinite.sy L n k⁻¹ e0 ^ 2
+      + FHTLFinite.sz L n k⁻¹ e0 ^ 2 := by
+    rw [hc]
+    change Real.sqrt (FHTLFinite.sx L n k⁻¹ e0 ^ 2 + FHTLFinite.sy L n k⁻¹ e0 ^ 2
+      + FHTLFinite.sz L n k⁻¹ e0 ^ 2) ^ 2 = _
+    exact Real.sq_sqrt (by positivity)
+  have hcc : SX M n z e0 ^ 2 + SY M n z e0 ^ 2 + SZ M n z e0 ^ 2 = (c : ℂ) ^ 2 := by
+    have e : ((c ^ 2 : ℝ) : ℂ) = ((FHTLFinite.sx L n k⁻¹ e0 ^ 2 + FHTLFinite.sy L n k⁻¹ e0 ^ 2
+        + FHTLFinite.sz L n k⁻¹ e0 ^ 2 : ℝ) : ℂ) := by rw [hc2]
+    simp only [Complex.ofReal_pow, Complex.ofReal_add] at e
+    rw [mx, my, mz]
+    exact e.symm
+  rw [hcc] at hall
+  have hdet := tr_det hU.down
+  obtain ⟨Φ, h0, h1, hd⟩ := hU.down
+  obtain ⟨b, hbdef⟩ : ∃ b : ℂ, b = pt e0 (-ep) := ⟨_, rfl⟩
+  rw [← hbdef] at hall hb hd
+  have hdir : b - (e0 : ℂ) = ((-ep : ℝ) : ℂ) * Complex.I := by
+    rw [hbdef]
+    exact pt_down e0 ep
+  have hd' : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt Φ ((b - (e0 : ℂ)) •
+      (gen k M (seg (e0 : ℂ) b (t : ℂ)) * Φ (t : ℂ))) (t : ℂ) := hd
+  have hax : ∀ t ∈ Icc (0:ℝ) 1,
+      HasDerivAt (SX M n z) (-(2 * k * SY M n z (seg e0 b (t : ℂ)))
+        + z ^ n * ra M n (seg e0 b (t : ℂ))) (seg e0 b (t : ℂ)) ∧
+      HasDerivAt (SY M n z) (2 * k * SX M n z (seg e0 b (t : ℂ))
+        - 2 * M (seg e0 b (t : ℂ)) * SZ M n z (seg e0 b (t : ℂ))
+        + z ^ n * rb M n (seg e0 b (t : ℂ))) (seg e0 b (t : ℂ)) ∧
+      HasDerivAt (SZ M n z) (2 * M (seg e0 b (t : ℂ)) * SY M n z (seg e0 b (t : ℂ)))
+        (seg e0 b (t : ℂ)) := fun t ht =>
+    axis_deriv ho hM (longitudinalC ho hD hM he hL hg) hkz n (seg_mem hD he hb ht)
+  have hX : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun s : ℂ => SX M n z (seg e0 b s))
+      (((-ep : ℝ) : ℂ) * Complex.I * (-(2 * k * SY M n z (seg e0 b (t : ℂ)))
+        + z ^ n * ra M n (seg e0 b (t : ℂ)))) (t : ℂ) := by
+    intro t ht
+    have f := HasDerivAt.comp (h := fun s : ℂ => seg (e0 : ℂ) b s) (t : ℂ) (hax t ht).1
+      (seg_deriv (e0 : ℂ) b (t : ℂ))
+    refine f.congr_deriv ?_
+    rw [hdir]
+    ring
+  have hY : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun s : ℂ => SY M n z (seg e0 b s))
+      (((-ep : ℝ) : ℂ) * Complex.I * (2 * k * SX M n z (seg e0 b (t : ℂ))
+        - 2 * M (seg e0 b (t : ℂ)) * SZ M n z (seg e0 b (t : ℂ))
+        + z ^ n * rb M n (seg e0 b (t : ℂ)))) (t : ℂ) := by
+    intro t ht
+    have f := HasDerivAt.comp (h := fun s : ℂ => seg (e0 : ℂ) b s) (t : ℂ) (hax t ht).2.1
+      (seg_deriv (e0 : ℂ) b (t : ℂ))
+    refine f.congr_deriv ?_
+    rw [hdir]
+    ring
+  have hZ : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt (fun s : ℂ => SZ M n z (seg e0 b s))
+      (((-ep : ℝ) : ℂ) * Complex.I * (2 * M (seg e0 b (t : ℂ)) * SY M n z (seg e0 b (t : ℂ))))
+      (t : ℂ) := by
+    intro t ht
+    have f := HasDerivAt.comp (h := fun s : ℂ => seg (e0 : ℂ) b s) (t : ℂ) (hax t ht).2.2
+      (seg_deriv (e0 : ℂ) b (t : ℂ))
+    refine f.congr_deriv ?_
+    rw [hdir]
+    ring
+  have hPd : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt
+      (fun s : ℂ => Φ s 0 0 * S 1 1 + Φ s 0 1 * (-S 1 0))
+      (((-ep : ℝ) : ℂ) * Complex.I * (-(Complex.I * k) *
+        (Φ (t : ℂ) 0 0 * S 1 1 + Φ (t : ℂ) 0 1 * (-S 1 0))
+        + -(Complex.I * M (seg e0 b (t : ℂ))) *
+          (Φ (t : ℂ) 1 0 * S 1 1 + Φ (t : ℂ) 1 1 * (-S 1 0)))) (t : ℂ) := by
+    intro t ht
+    have g0 := (tr_entry (hd' t ht) 0).1
+    have g1 := (tr_entry (hd' t ht) 1).1
+    refine ((g0.mul_const (S 1 1)).fun_add (g1.mul_const (-S 1 0))).congr_deriv ?_
+    rw [hdir]
+    ring
+  have hQd : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt
+      (fun s : ℂ => Φ s 1 0 * S 1 1 + Φ s 1 1 * (-S 1 0))
+      (((-ep : ℝ) : ℂ) * Complex.I * (-(Complex.I * M (seg e0 b (t : ℂ))) *
+        (Φ (t : ℂ) 0 0 * S 1 1 + Φ (t : ℂ) 0 1 * (-S 1 0))
+        + Complex.I * k * (Φ (t : ℂ) 1 0 * S 1 1 + Φ (t : ℂ) 1 1 * (-S 1 0)))) (t : ℂ) := by
+    intro t ht
+    have g0 := (tr_entry (hd' t ht) 0).2
+    have g1 := (tr_entry (hd' t ht) 1).2
+    refine ((g0.mul_const (S 1 1)).fun_add (g1.mul_const (-S 1 0))).congr_deriv ?_
+    rw [hdir]
+    ring
+  have hP1 : (fun s : ℂ => Φ s 0 0 * S 1 1 + Φ s 0 1 * (-S 1 0)) 1 = 1 := by
+    change Φ 1 0 0 * S 1 1 + Φ 1 0 1 * (-S 1 0) = 1
+    rw [h1]
+    linear_combination hdet
+  have hQ1 : (fun s : ℂ => Φ s 1 0 * S 1 1 + Φ s 1 1 * (-S 1 0)) 1 = 0 := by
+    change Φ 1 1 0 * S 1 1 + Φ 1 1 1 * (-S 1 0) = 0
+    rw [h1]
+    ring
+  have key := defect_estimate (X := fun s : ℂ => SX M n z (seg e0 b s))
+    (Y := fun s : ℂ => SY M n z (seg e0 b s)) (Z := fun s : ℂ => SZ M n z (seg e0 b s))
+    (P := fun s : ℂ => Φ s 0 0 * S 1 1 + Φ s 0 1 * (-S 1 0))
+    (Q := fun s : ℂ => Φ s 1 0 * S 1 1 + Φ s 1 1 * (-S 1 0))
+    (m := fun s : ℂ => M (seg e0 b s)) (r1 := fun s : ℂ => z ^ n * ra M n (seg e0 b s))
+    (r2 := fun s : ℂ => z ^ n * rb M n (seg e0 b s)) (k := k) (ep := ep) (C := B)
+    (b := B * k⁻¹) (g := B * k⁻¹ ^ n) (r := B * k⁻¹ ^ n) (c := c)
+    (E := 2 * B * (B * k⁻¹ ^ n) + B * k⁻¹ ^ n) hep.le (by linarith) (by linarith) hB0
+    (mul_nonneg hB0 hki.le) b1 b2 hc0 rfl hX hY hZ hPd hQd (fun t ht => (hall t ht).1)
+    (fun t ht => (hall t ht).2.1) (fun t ht => (hall t ht).2.2.1)
+    (fun t ht => (hall t ht).2.2.2.1.trans b1) (fun t ht => (hall t ht).2.2.2.2.2)
+    (fun t ht => (hall t ht).2.2.2.2.1) hP1 hQ1
+  have key2 : ‖(SX M n z (seg e0 b 0) + Complex.I * SY M n z (seg e0 b 0)) *
+      (Φ 0 0 0 * S 1 1 + Φ 0 0 1 * (-S 1 0)) - (SZ M n z (seg e0 b 0) + c) *
+      (Φ 0 1 0 * S 1 1 + Φ 0 1 1 * (-S 1 0))‖ ^ 2 ≤
+      ((2 * B * (B * k⁻¹ ^ n) + B * k⁻¹ ^ n) ^ 2 + Real.exp (-(ep * k))) *
+        ‖Φ 0 0 0 * S 1 1 + Φ 0 0 1 * (-S 1 0)‖ ^ 2 := key
+  have o01 : (1 : Mat2) 0 1 = 0 := Matrix.one_apply_ne (by decide)
+  have o10 : (1 : Mat2) 1 0 = 0 := Matrix.one_apply_ne (by decide)
+  have o00 : (1 : Mat2) 0 0 = 1 := Matrix.one_apply_eq 0
+  have o11 : (1 : Mat2) 1 1 = 1 := Matrix.one_apply_eq 1
+  rw [seg_zero, h0, o00, o01, o10, o11, mx, my, mz, one_mul, zero_mul, one_mul, zero_mul, add_zero,
+    zero_add] at key2
+  rw [← hc]
+  refine key2.trans (mul_le_mul_of_nonneg_right ?_ (sq_nonneg _))
+  have hex : Real.exp (-(ep * k)) ≤ (k⁻¹ ^ n) ^ 2 := by
+    have h2 : k ^ (2 * n) * (1 * Real.exp (-(2 * (ep / 2) * k))) < 1 := hK1 k k1
+    have e1 : 2 * (ep / 2) * k = ep * k := by ring
+    rw [e1, one_mul] at h2
+    have h3 : 0 ≤ (k⁻¹) ^ (2 * n) := pow_nonneg hki.le _
+    have h4 := mul_le_mul_of_nonneg_left h2.le h3
+    have e2 : (k⁻¹) ^ (2 * n) * (k ^ (2 * n) * Real.exp (-(ep * k))) = Real.exp (-(ep * k)) := by
+      rw [← mul_assoc, ← mul_pow, inv_mul_cancel₀ hk0.ne', one_pow, one_mul]
+    rw [e2, mul_one] at h4
+    have e3 : (k⁻¹) ^ (2 * n) = (k⁻¹ ^ n) ^ 2 := by
+      rw [← pow_mul, mul_comm]
+    rw [← e3]
+    exact h4
+  linarith
+
+/-- **The vacuum at the pole is an adiabatic vacuum of infinite order.** For every order n the
+analytic vacuum differs from the adiabatic projector of the real mass function L by at most
+C k⁻ⁿ, with C independent of k and of the size of the box. -/
+theorem vacuum_matches (P : Passage M h O e0 T ep p rho) {L : ℝ → ℝ} (hL : FHTLSeries.Smooth L)
+    (hg : ∀ᶠ t : ℝ in 𝓝 e0, M t = ((L t : ℝ) : ℂ)) (n : ℕ) :
+    ∃ K C : ℝ, 0 ≤ C ∧ ∀ k : ℝ, K ≤ k → ∀ S H U, LowerPath (gen k M) e0 T ep S H U →
+      ‖vac S * FHTLReference.vacuum * star (vac S) - FHTLFinite.projector L n k e0‖
+        ≤ C * k⁻¹ ^ n := by
+  obtain ⟨K, C, hC1, hK1, hall⟩ := defect_small P hL hg n
+  obtain ⟨C0, hC0⟩ := transfer_bounds P
+  refine ⟨max K C0, C, by linarith, fun k hk S H U hU => ?_⟩
+  obtain ⟨hsz, hdef⟩ := hall k ((le_max_left _ _).trans hk)
+  have hd := hdef S H U hU
+  have hS : 0 < Complex.normSq (S 1 1) :=
+    lt_of_lt_of_le (Real.exp_pos _) (hC0 k ((le_max_right _ _).trans hk) S H U hU).1
+  have hk0 : 0 < k := lt_of_lt_of_le one_pos (hK1.trans ((le_max_left _ _).trans hk))
+  have hkn : 0 ≤ k⁻¹ ^ n := pow_nonneg (inv_pos.2 hk0).le n
+  have hrow : 0 < rowSq S := by
+    unfold rowSq
+    linarith [Complex.normSq_nonneg (S 1 0)]
+  have hrad := FHTLFinite.radius_lower L n k⁻¹ e0 hsz
+  obtain ⟨x, hx⟩ : ∃ x : ℝ, x = FHTLFinite.sx L n k⁻¹ e0 := ⟨_, rfl⟩
+  obtain ⟨y, hy⟩ : ∃ y : ℝ, y = FHTLFinite.sy L n k⁻¹ e0 := ⟨_, rfl⟩
+  obtain ⟨z, hz⟩ : ∃ z : ℝ, z = FHTLFinite.sz L n k⁻¹ e0 := ⟨_, rfl⟩
+  obtain ⟨c, hc⟩ : ∃ c : ℝ, c = FHTLFinite.rad L n k⁻¹ e0 := ⟨_, rfl⟩
+  have hc2 : c ^ 2 = x ^ 2 + y ^ 2 + z ^ 2 := by
+    rw [hc, hx, hy, hz]
+    change Real.sqrt (FHTLFinite.sx L n k⁻¹ e0 ^ 2 + FHTLFinite.sy L n k⁻¹ e0 ^ 2
+      + FHTLFinite.sz L n k⁻¹ e0 ^ 2) ^ 2 = _
+    exact Real.sq_sqrt (by positivity)
+  have hpr : FHTLFinite.projector L n k e0 = FHTProjector.proj (x / c) (y / c) (z / c) := by
+    rw [hc, hx, hy, hz]
+    rfl
+  rw [← hx, ← hy, ← hz, ← hc] at hd
+  rw [← hz] at hsz
+  rw [← hc] at hrad
+  have hc0 : 0 < c := by linarith
+  have hs1 : 1 ≤ z + c := by linarith
+  rw [hpr, projector_line hc0 (by linarith) hc2, vacuum_line hrow]
+  obtain ⟨w, hw⟩ : ∃ w : ℂ, w = (x : ℂ) + Complex.I * y := ⟨_, rfl⟩
+  rw [← hw, ← Complex.ofReal_add] at hd
+  rw [← hw]
+  obtain ⟨s, hs⟩ : ∃ s : ℝ, s = z + c := ⟨_, rfl⟩
+  rw [← hs] at hd hs1 ⊢
+  have n1 : Complex.normSq (S 1 1) ≤ Complex.normSq (S 1 1) + Complex.normSq (-S 1 0) := by
+    linarith [Complex.normSq_nonneg (-S 1 0)]
+  have n2 : 1 ≤ Complex.normSq ((s : ℝ) : ℂ) + Complex.normSq w := by
+    rw [Complex.normSq_ofReal]
+    have h1 := mul_le_mul hs1 hs1 zero_le_one (by linarith : 0 ≤ s)
+    linarith [Complex.normSq_nonneg w]
+  have hdist := line_distance (lt_of_lt_of_le hS n1) (lt_of_lt_of_le one_pos n2)
+  have e : S 1 1 * w - -S 1 0 * ((s : ℝ) : ℂ) = w * S 1 1 - ((s : ℝ) : ℂ) * (-S 1 0) := by ring
+  rw [e, Complex.normSq_eq_norm_sq (w * S 1 1 - ((s : ℝ) : ℂ) * (-S 1 0))] at hdist
+  have hsq : ‖line (S 1 1) (-S 1 0) - line ((s : ℝ) : ℂ) w‖ ^ 2 ≤ C * (k⁻¹ ^ n) ^ 2 := by
+    rw [hdist, div_le_iff₀ (mul_pos (lt_of_lt_of_le hS n1) (lt_of_lt_of_le one_pos n2))]
+    have hCk : 0 ≤ C * (k⁻¹ ^ n) ^ 2 := mul_nonneg (by linarith) (sq_nonneg _)
+    have h1 : ‖S 1 1‖ ^ 2 ≤ (Complex.normSq (S 1 1) + Complex.normSq (-S 1 0)) *
+        (Complex.normSq ((s : ℝ) : ℂ) + Complex.normSq w) := by
+      rw [← Complex.normSq_eq_norm_sq]
+      have h2 := mul_le_mul n1 n2 zero_le_one (hS.le.trans n1)
+      rw [mul_one] at h2
+      exact h2
+    exact hd.trans (mul_le_mul_of_nonneg_left h1 hCk)
+  refine le_of_sq_le_sq (hsq.trans ?_) (mul_nonneg (by linarith) hkn)
+  have h3 := mul_le_mul_of_nonneg_right hC1 (by linarith : 0 ≤ C)
+  have h4 := mul_le_mul_of_nonneg_right h3 (sq_nonneg (k⁻¹ ^ n))
+  linarith
+
+end Match
+
+section State
+variable {M h : ℂ → ℂ} {O : Set ℂ} {T ep p rho : ℝ}
+
+/-- **Comparison with the reference vacuum of the FHT.** -/
+theorem reference_matches (P : Passage M h O 0 T ep p rho) {L : ℝ → ℝ}
+    (hL : FHTLSeries.Smooth L) (hg : ∀ᶠ t : ℝ in 𝓝 0, M t = ((L t : ℝ) : ℂ)) {τ : ℝ} (hτ : 0 < τ)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass L τ) 0) (n : ℕ) :
+    ∃ K C : ℝ, 0 ≤ C ∧ ∀ k : ℝ, K ≤ k → ∀ S H U, LowerPath (gen k M) 0 T ep S H U →
+      ‖vac S * FHTLReference.vacuum * star (vac S) - FHTLReference.reference F k‖
+        ≤ C * k⁻¹ ^ n := by
+  obtain ⟨K, C, hC, h1⟩ := vacuum_matches P hL hg n
+  obtain ⟨e, C', -, hC', h2⟩ := FHTLReference.reference_estimate L hL τ hτ F n
+  refine ⟨max K e⁻¹, C + C', add_nonneg hC hC', fun k hk S H U hU => ?_⟩
+  have a1 := h1 k ((le_max_left _ _).trans hk) S H U hU
+  have a2 := h2 k ((le_max_right _ _).trans hk)
+  have a3 := norm_sub_le_norm_sub_add_norm_sub
+    (vac S * FHTLReference.vacuum * star (vac S)) (FHTLFinite.projector L n k 0)
+    (FHTLReference.reference F k)
+  rw [norm_sub_rev (FHTLFinite.projector L n k 0)] at a3
+  linarith
+
+/-- The state of one mode: projector onto the invariant line W (1, x). -/
+noncomputable def state (S : Mat2) (x : ℂ) : Mat2 := vac S * line 1 x * star (vac S)
+
+/-- After one period the state returns to itself up to the multiplier. -/
+theorem state_invariant {S U : Mat2} {x nu : ℂ} (hW : star (vac S) * vac S = 1)
+    (hp : FHTN124PoleCrossing.PeriodicPair (star (vac S) * U * vac S) 1 x nu) :
+    U * state S x = nu • state S x := by
+  have hW2 : vac S * star (vac S) = 1 := mat_fin _ _ hW
+  obtain ⟨V, hV⟩ : ∃ V : Mat2, V = star (vac S) * U * vac S := ⟨_, rfl⟩
+  rw [← hV] at hp
+  have h0 := hp.low0
+  have h1 := hp.low1
+  obtain ⟨a0, a1, a2, a3⟩ := line_entries 1 x
+  have hl : V * line 1 x = nu • line 1 x := by
+    refine mat_ext2 ?_ ?_ ?_ ?_
+    · rw [Matrix.mul_apply, Fin.sum_univ_two, Matrix.smul_apply, smul_eq_mul, a0, a2]
+      linear_combination ((((Complex.normSq 1 + Complex.normSq x)⁻¹ : ℝ) : ℂ) * conj 1) * h0
+    · rw [Matrix.mul_apply, Fin.sum_univ_two, Matrix.smul_apply, smul_eq_mul, a1, a3]
+      linear_combination ((((Complex.normSq 1 + Complex.normSq x)⁻¹ : ℝ) : ℂ) * conj x) * h0
+    · rw [Matrix.mul_apply, Fin.sum_univ_two, Matrix.smul_apply, smul_eq_mul, a0, a2]
+      linear_combination ((((Complex.normSq 1 + Complex.normSq x)⁻¹ : ℝ) : ℂ) * conj 1) * h1
+    · rw [Matrix.mul_apply, Fin.sum_univ_two, Matrix.smul_apply, smul_eq_mul, a1, a3]
+      linear_combination ((((Complex.normSq 1 + Complex.normSq x)⁻¹ : ℝ) : ℂ) * conj x) * h1
+  have hUV : U * vac S = vac S * V := by
+    rw [hV, mul_assoc (star (vac S)), ← mul_assoc (vac S), hW2, one_mul]
+  unfold state
+  rw [← mul_assoc, ← mul_assoc, hUV, mul_assoc (vac S) V, hl, mul_smul_comm, smul_mul_assoc]
+
+theorem state_near_vacuum {S : Mat2} (x : ℂ) (hW : star (vac S) * vac S = 1) :
+    ‖state S x - vac S * FHTLReference.vacuum * star (vac S)‖ ≤ ‖x‖ := by
+  have hW2 : vac S * star (vac S) = 1 := mat_fin _ _ hW
+  have e : state S x - vac S * FHTLReference.vacuum * star (vac S)
+      = star (star (vac S)) * (line 1 x - line 1 0) * star (vac S) := by
+    unfold state
+    rw [star_star, vacuum_eq_line, mul_sub, sub_mul]
+  have h1 : ‖star (star (vac S)) * (line 1 x - line 1 0) * star (vac S)‖
+      = ‖line 1 x - line 1 0‖ :=
+    FHTLReference.conjugate_norm (star (vac S)) _ (by rw [star_star, hW2])
+      (by rw [star_star, hW])
+  rw [e, h1]
+  have hx := Complex.normSq_nonneg x
+  have n1 : 0 < Complex.normSq 1 + Complex.normSq x := by
+    rw [map_one]
+    linarith
+  have n2 : 0 < Complex.normSq (1:ℂ) + Complex.normSq (0:ℂ) := by
+    rw [map_one, map_zero, add_zero]
+    exact one_pos
+  have h2 := line_distance n1 n2
+  have e2 : (1:ℂ) * 0 - x * 1 = -x := by ring
+  rw [e2, Complex.normSq_neg, map_one, map_zero, add_zero, mul_one] at h2
+  refine le_of_sq_le_sq ?_ (norm_nonneg _)
+  rw [h2, ← Complex.normSq_eq_norm_sq, div_le_iff₀ (by linarith)]
+  linarith [mul_nonneg hx hx]
+
+/-- **Periodic Hadamard state across a = ∞, mode by mode.** One choice of invariant lines, made
+for all momenta k ≥ K0, agrees with the reference vacuum of the FHT faster than any power of k. -/
+theorem periodic_state_matches (P : Passage M h O 0 T ep p rho) (hrho : rho ≠ 0) :
+    ∃ K0 : ℝ, ∃ S H U U' : ℝ → Mat2, ∃ x nu : ℝ → ℂ,
+      (∀ k : ℝ, K0 ≤ k → LowerPath (gen k M) 0 T ep (S k) (H k) (U k) ∧
+        UpperPath (gen k M) 0 T ep (U' k) ∧ star (U k) * U' k = 1 ∧
+        star (vac (S k)) * vac (S k) = 1 ∧
+        FHTN124PoleCrossing.PeriodicPair (star (vac (S k)) * U k * vac (S k)) 1 (x k) (nu k) ∧
+        U k * state (S k) (x k) = nu k • state (S k) (x k)) ∧
+      ∀ L : ℝ → ℝ, FHTLSeries.Smooth L → (∀ᶠ t : ℝ in 𝓝 0, M t = ((L t : ℝ) : ℂ)) →
+        ∀ τ : ℝ, 0 < τ → ∀ F : FHTKClosure.FlowCertificate (FHTLReference.auxMass L τ) 0,
+        ∀ n : ℕ, ∃ K C : ℝ, ∀ k : ℝ, K ≤ k →
+          ‖state (S k) (x k) - FHTLReference.reference F k‖ ≤ C * k⁻¹ ^ n := by
+  obtain ⟨K0, C0, hall⟩ := periodic_state_across_infinity P hrho
+  choose! S H U U' x nu h1 h2 h3 h4 h5 h6 using hall
+  refine ⟨K0, S, H, U, U', x, nu, fun k hk => ⟨h1 k hk, h2 k hk, h3 k hk, h4 k hk, h5 k hk,
+    state_invariant (h4 k hk) (h5 k hk)⟩, fun L hL hg τ hτ F n => ?_⟩
+  obtain ⟨K1, C1, hC1, hm⟩ := reference_matches P hL hg hτ F n
+  have hdec := state_rapid_decay (C := C0) P.ep_pos (2 * n)
+  obtain ⟨K2, hK2⟩ := eventually_atTop.1 (hdec.eventually_lt_const (one_pos : (0:ℝ) < 1))
+  refine ⟨max (max K0 K1) (max K2 1), 1 + C1, fun k hk => ?_⟩
+  have k0 : K0 ≤ k := ((le_max_left _ _).trans (le_max_left _ _)).trans hk
+  have k1 : K1 ≤ k := ((le_max_right _ _).trans (le_max_left _ _)).trans hk
+  have k2 : K2 ≤ k := ((le_max_left _ _).trans (le_max_right _ _)).trans hk
+  have k3 : 1 ≤ k := ((le_max_right _ _).trans (le_max_right _ _)).trans hk
+  have hk0 : 0 < k := lt_of_lt_of_le one_pos k3
+  have hki : 0 < k⁻¹ := inv_pos.2 hk0
+  have a1 := hm k k1 (S k) (H k) (U k) (h1 k k0)
+  have a2 := state_near_vacuum (x k) (h4 k k0)
+  have a3 : ‖x k‖ ≤ k⁻¹ ^ n := by
+    refine le_of_sq_le_sq ?_ (pow_nonneg hki.le n)
+    have b1 : k ^ (2 * n) * (C0 * Real.exp (-(2 * ep * k))) < 1 := hK2 k k2
+    have b2 := mul_le_mul_of_nonneg_left b1.le (pow_nonneg hki.le (2 * n))
+    have e2 : (k⁻¹) ^ (2 * n) * (k ^ (2 * n) * (C0 * Real.exp (-(2 * ep * k))))
+        = C0 * Real.exp (-(2 * ep * k)) := by
+      rw [← mul_assoc, ← mul_pow, inv_mul_cancel₀ hk0.ne', one_pow, one_mul]
+    have e3 : (k⁻¹) ^ (2 * n) = (k⁻¹ ^ n) ^ 2 := by
+      rw [← pow_mul, mul_comm]
+    rw [e2, mul_one, e3] at b2
+    exact (h6 k k0).trans b2
+  have a4 := norm_sub_le_norm_sub_add_norm_sub (state (S k) (x k))
+    (vac (S k) * FHTLReference.vacuum * star (vac (S k))) (FHTLReference.reference F k)
+  rw [add_mul, one_mul]
+  linarith
+
+/-- A smooth, bounded real mass function that agrees with M near the matching time exists, and so
+does its reference vacuum. The theorem above is therefore never empty. -/
+theorem reference_available (P : Passage M h O 0 T ep p rho) :
+    ∃ L : ℝ → ℝ, FHTLSeries.Smooth L ∧ (∀ᶠ t : ℝ in 𝓝 0, M t = ((L t : ℝ) : ℂ)) ∧
+      Nonempty (FHTKClosure.FlowCertificate (FHTLReference.auxMass L 1) 0) := by
+  obtain ⟨D, ho, -, hM, he, -⟩ := path_region P
+  have hpre : IsOpen {t : ℝ | (t : ℂ) ∈ D} := ho.preimage Complex.continuous_ofReal
+  obtain ⟨r, hr, hball⟩ := Metric.isOpen_iff.1 hpre 0 he
+  obtain ⟨f, hf⟩ : ∃ f : ContDiffBump (0:ℝ), f.rOut = r / 2 :=
+    ⟨⟨r / 4, r / 2, by linarith, by linarith⟩, rfl⟩
+  have hsm : ∀ t : ℝ, (t : ℂ) ∈ D →
+      ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun s : ℝ => (M (s : ℂ)).re) t := by
+    intro t ht
+    have g1 : ContDiffAt ℂ ((⊤ : ENat) : WithTop ENat) M (t : ℂ) :=
+      (hM.analyticAt (ho.mem_nhds ht)).contDiffAt
+    have g2 : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) M (t : ℂ) := g1.restrict_scalars ℝ
+    have g3 : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun s : ℝ => (s : ℂ)) t :=
+      Complex.ofRealCLM.contDiff.contDiffAt
+    have g4 : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (M ∘ fun s : ℝ => (s : ℂ)) t :=
+      ContDiffAt.comp (g := M) (f := fun s : ℝ => (s : ℂ)) t g2 g3
+    have g5 : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun w : ℂ => w.re) (M (t : ℂ)) :=
+      Complex.reCLM.contDiff.contDiffAt
+    exact ContDiffAt.comp (g := fun w : ℂ => w.re) (f := M ∘ fun s : ℝ => (s : ℂ)) t g5 g4
+  have hL : FHTLSeries.Smooth (fun t : ℝ => f t * (M (t : ℂ)).re) := by
+    refine contDiff_iff_contDiffAt.2 fun t => ?_
+    rcases lt_or_ge |t| r with h1 | h1
+    · have hb : t ∈ Metric.ball (0:ℝ) r := by
+        rw [Metric.mem_ball, Real.dist_eq, sub_zero]
+        exact h1
+      have ht : (t : ℂ) ∈ D := hball hb
+      have hfs : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun s : ℝ => f s) t :=
+        f.contDiff.contDiffAt
+      exact hfs.mul (hsm t ht)
+    · have h2 : ∀ᶠ s : ℝ in 𝓝 t, r / 2 < |s| :=
+        continuous_abs.continuousAt.eventually (lt_mem_nhds (by linarith))
+      have h3 : (fun s : ℝ => f s * (M (s : ℂ)).re) =ᶠ[𝓝 t] fun _ => (0:ℝ) := by
+        filter_upwards [h2] with s hs
+        have h4 : f s = 0 := by
+          refine f.zero_of_le_dist ?_
+          rw [hf, Real.dist_eq, sub_zero]
+          exact hs.le
+        rw [h4, zero_mul]
+      exact contDiffAt_const.congr_of_eventuallyEq h3
+  have hgerm : ∀ᶠ t : ℝ in 𝓝 0, M t = ((f t * (M (t : ℂ)).re : ℝ) : ℂ) := by
+    filter_upwards [f.eventuallyEq_one] with t ht
+    have h1 : f t = 1 := ht
+    have h2 : conj (M (t : ℂ)) = M (t : ℂ) := by rw [← P.real, Complex.conj_ofReal]
+    rw [h1, one_mul]
+    exact (Complex.conj_eq_iff_re.1 h2).symm
+  have hcs : HasCompactSupport (fun t : ℝ => f t * (M (t : ℂ)).re) := f.hasCompactSupport.mul_right
+  obtain ⟨B, hB⟩ := hL.continuous.bounded_above_of_compact_support hcs
+  refine ⟨_, hL, hgerm, FHTLReference.bounded_flow _ B ((norm_nonneg _).trans (hB 0))
+    (FHTLReference.aux_bound _ 1 B fun t => ?_) (FHTLReference.aux_smooth _ 1 hL).continuous⟩
+  rw [← Real.norm_eq_abs]
+  exact hB t
+
+end State
+
+section Universe
+
+/-- **FHT for an expanding universe with Λ > 0.** Radiation C > 0, curvature K (flat, open or
+weakly closed) and Λ = 3 lam > 0. The scale factor solves the Friedmann equation, is periodic in
+conformal time and passes through a = 0 (smoothly) and a = ∞ (one pole per period). For every
+particle mass m ≠ 0 the modes with k ≥ K0 have a periodic state, and this state agrees with the
+reference vacuum of the FHT faster than any power of k. No assumption on the mass function is
+left; K0 and all constants are independent of the size of the box. -/
+theorem radiation_lambda_hadamard {C K lam m : ℝ} (hC : 0 < C) (hl : 0 < lam)
+    (hK : K < 2 * Real.sqrt (C * lam)) (hm : m ≠ 0) :
+    ∃ a : ℂ → ℂ, ∃ T p ep : ℝ, 0 < ep ∧ 0 < p ∧ p < T ∧ a 0 = 0 ∧
+      (∀ z, a (z + T) = a z) ∧
+      (∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * T) →
+        HasDerivAt (fun s : ℝ => (a s).re)
+          (Real.sqrt (FHTN128AnalyticScale.quart C 0 (-K) 0 lam (a t).re)) t ∧
+          a t = (((a t).re : ℝ) : ℂ)) ∧
+      (∃ L : ℝ → ℝ, FHTLSeries.Smooth L ∧ (∀ᶠ t : ℝ in 𝓝 0, m * a t = ((L t : ℝ) : ℂ)) ∧
+        Nonempty (FHTKClosure.FlowCertificate (FHTLReference.auxMass L 1) 0)) ∧
+      ∃ K0 : ℝ, ∃ S H U U' : ℝ → Mat2, ∃ x nu : ℝ → ℂ,
+        (∀ k : ℝ, K0 ≤ k → LowerPath (gen k fun w => m * a w) 0 T ep (S k) (H k) (U k) ∧
+          UpperPath (gen k fun w => m * a w) 0 T ep (U' k) ∧ star (U k) * U' k = 1 ∧
+          star (vac (S k)) * vac (S k) = 1 ∧
+          FHTN124PoleCrossing.PeriodicPair (star (vac (S k)) * U k * vac (S k)) 1 (x k) (nu k) ∧
+          U k * state (S k) (x k) = nu k • state (S k) (x k)) ∧
+        ∀ L : ℝ → ℝ, FHTLSeries.Smooth L → (∀ᶠ t : ℝ in 𝓝 0, m * a t = ((L t : ℝ) : ℂ)) →
+          ∀ τ : ℝ, 0 < τ → ∀ F : FHTKClosure.FlowCertificate (FHTLReference.auxMass L τ) 0,
+          ∀ n : ℕ, ∃ K1 C1 : ℝ, ∀ k : ℝ, K1 ≤ k →
+            ‖state (S k) (x k) - FHTLReference.reference F k‖ ≤ C1 * k⁻¹ ^ n := by
+  obtain ⟨a, T, p, h0, hfr, hall⟩ := FHTN128AnalyticScale.friedmann_passage hl
+    (FHTN128AnalyticScale.radiation_quartic hC hl hK)
+  obtain ⟨h, O, ep, P⟩ := hall m
+  have hrho : -(m * (Real.sqrt lam)⁻¹) ≠ 0 :=
+    neg_ne_zero.2 (mul_ne_zero hm (inv_ne_zero (Real.sqrt_pos.2 hl).ne'))
+  have hr := P.right
+  rw [zero_add] at hr
+  have hper : ∀ z, a (z + T) = a z := fun z =>
+    mul_left_cancel₀ (Complex.ofReal_ne_zero.2 hm) (P.per z)
+  exact ⟨a, T, p, ep, P.ep_pos, P.left, hr, h0, hper, hfr, reference_available P,
+    periodic_state_matches P hrho⟩
+
+end Universe
+
+end FHTN129AdiabaticMatch
+
+#print axioms FHTN129AdiabaticMatch.initialC
+#print axioms FHTN129AdiabaticMatch.recurrenceC
+#print axioms FHTN129AdiabaticMatch.coeffC_holo
+#print axioms FHTN129AdiabaticMatch.deriv_match
+#print axioms FHTN129AdiabaticMatch.coeff_match
+#print axioms FHTN129AdiabaticMatch.longitudinalC
+#print axioms FHTN129AdiabaticMatch.ser_succ
+#print axioms FHTN129AdiabaticMatch.ser_tail
+#print axioms FHTN129AdiabaticMatch.ser_bound
+#print axioms FHTN129AdiabaticMatch.ser_deriv
+#print axioms FHTN129AdiabaticMatch.axis_deriv
+#print axioms FHTN129AdiabaticMatch.defect_deriv
+#print axioms FHTN129AdiabaticMatch.inner_le
+#print axioms FHTN129AdiabaticMatch.normSq_sq
+#print axioms FHTN129AdiabaticMatch.axis_growth
+#print axioms FHTN129AdiabaticMatch.first_defect
+#print axioms FHTN129AdiabaticMatch.defect_growth
+#print axioms FHTN129AdiabaticMatch.defect_estimate
+#print axioms FHTN129AdiabaticMatch.mat_ext2
+#print axioms FHTN129AdiabaticMatch.herm_norm
+#print axioms FHTN129AdiabaticMatch.line_entries
+#print axioms FHTN129AdiabaticMatch.line_distance
+#print axioms FHTN129AdiabaticMatch.projector_line
+#print axioms FHTN129AdiabaticMatch.vacuum_entries
+#print axioms FHTN129AdiabaticMatch.vacuum_eq_line
+#print axioms FHTN129AdiabaticMatch.vacuum_line
+#print axioms FHTN129AdiabaticMatch.path_region
+#print axioms FHTN129AdiabaticMatch.uniform_bound
+#print axioms FHTN129AdiabaticMatch.series_match
+#print axioms FHTN129AdiabaticMatch.axis_bounds
+#print axioms FHTN129AdiabaticMatch.defect_small
+#print axioms FHTN129AdiabaticMatch.vacuum_matches
+#print axioms FHTN129AdiabaticMatch.reference_matches
+#print axioms FHTN129AdiabaticMatch.state_invariant
+#print axioms FHTN129AdiabaticMatch.state_near_vacuum
+#print axioms FHTN129AdiabaticMatch.periodic_state_matches
+#print axioms FHTN129AdiabaticMatch.reference_available
+#print axioms FHTN129AdiabaticMatch.radiation_lambda_hadamard
 
 end
 
