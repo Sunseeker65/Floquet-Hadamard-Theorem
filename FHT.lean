@@ -101887,7 +101887,7 @@ theorem radiation_lambda_state {C K lam m : ℝ} (hC : 0 < C) (hl : 0 < lam)
 
 /-- **Dust.** For a flat universe with radiation C, dust D and Λ = 3 lam the hypothesis F > 0
 fails as soon as 27 D⁴ > 256 lam C³: F takes a negative value at a negative a. -/
-theorem dust_breaks {C D lam : ℝ} (hC : 0 < C) (hD : 0 < D) (hl : 0 < lam)
+theorem dust_breaks {C D lam : ℝ} (hC : 0 < C) (hD : 0 < D) (_hl : 0 < lam)
     (h : 256 * lam * C ^ 3 < 27 * D ^ 4) : ∃ a : ℝ, a < 0 ∧ quart C D 0 0 lam a < 0 := by
   refine ⟨-(4 * C / (3 * D)), ?_, ?_⟩
   · have h1 : 0 < 4 * C / (3 * D) := div_pos (by linarith) (by linarith)
@@ -101979,7 +101979,7 @@ strip to the real axis; it is therefore O(k^{-n}).
 Result (`vacuum_matches`, `reference_matches`): the difference is smaller than any power of the
 momentum, uniformly in the size of the box. -/
 namespace FHTN129AdiabaticMatch
-open Set Filter FHTN125ComplexTransport FHTN126PoleCircuit FHTN127DiracPassage
+open Set Filter FHTN124PoleCrossing FHTN125ComplexTransport FHTN126PoleCircuit FHTN127DiracPassage
 open scoped Topology ComplexConjugate Matrix.Norms.L2Operator
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
@@ -102400,7 +102400,7 @@ theorem defect_growth {A p q W k C E ep D2 Dh : ℝ} (hep : 0 ≤ ep) (hk3 : 3 �
 /-- **Size of the defect at the matching time.** Functions along the segment from the matching
 time (parameter 0) down to the edge of the strip (parameter 1), where the solution is (1, 0). -/
 theorem defect_estimate {X Y Z P Q m r1 r2 : ℂ → ℂ} {k ep C b g r c E : ℝ} (hep : 0 ≤ ep)
-    (hk3 : 3 ≤ k) (hCk : 2 * C ≤ k) (hC0 : 0 ≤ C) (hb0 : 0 ≤ b) (hb : b ≤ 1 / 2)
+    (hk3 : 3 ≤ k) (hCk : 2 * C ≤ k) (hC0 : 0 ≤ C) (_hb0 : 0 ≤ b) (hb : b ≤ 1 / 2)
     (hbC : 4 * b * C ≤ 1) (hc : 0 ≤ c) (hE : E = 2 * C * g + r)
     (hX : ∀ t ∈ Icc (0:ℝ) 1, HasDerivAt X (((-ep : ℝ) : ℂ) * Complex.I *
       (-(2 * k * Y (t : ℂ)) + r1 (t : ℂ))) (t : ℂ))
