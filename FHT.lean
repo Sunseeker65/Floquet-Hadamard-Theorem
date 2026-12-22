@@ -91661,7 +91661,7 @@ structure CSys (a : ℝ → ℝ) (m : ℝ) (d : ℕ) (p q r : ℕ → ℝ → �
   dr : ∀ i t, HasDerivAt (r i) (2 * (m * a t) * q i t) t
   hi : ∀ i t, d < i → p i t = 0 ∧ q i t = 0 ∧ r i t = 0
   top : ∀ t, r d t = 1
-  nrm : ∀ n, ∃ c : ℝ, ∀ t, ∑ x ∈ Finset.antidiagonal n, nterm p q r x t = c
+  nrm : ∀ n : ℕ, ∃ c : ℝ, ∀ t : ℝ, ∑ x ∈ Finset.antidiagonal n, nterm p q r x t = c
 
 theorem csys_top {a : ℝ → ℝ} {m : ℝ} {d : ℕ} {p q r : ℕ → ℝ → ℝ} (S : CSys a m d p q r)
     (t : ℝ) : p d t = 0 ∧ q d t = 0 := by
