@@ -91661,7 +91661,8 @@ structure CSys (a : ℝ → ℝ) (m : ℝ) (d : ℕ) (p q r : ℕ → ℝ → �
   dr : ∀ i t, HasDerivAt (r i) (2 * (m * a t) * q i t) t
   hi : ∀ i t, d < i → p i t = 0 ∧ q i t = 0 ∧ r i t = 0
   top : ∀ t, r d t = 1
-  nrm : ∀ n : ℕ, ∃ c : ℝ, ∀ t : ℝ, ∑ x ∈ Finset.antidiagonal n, nterm p q r x t = c
+  nrm : ∀ n : ℕ, ∃ c : ℝ, ∀ t : ℝ,
+    ∑ k ∈ Finset.range (n + 1), nterm p q r (k, n - k) t = c
 
 theorem csys_top {a : ℝ → ℝ} {m : ℝ} {d : ℕ} {p q r : ℕ → ℝ → ℝ} (S : CSys a m d p q r)
     (t : ℝ) : p d t = 0 ∧ q d t = 0 := by
@@ -91724,61 +91725,62 @@ theorem csys_rep {a v : ℝ → ℝ} {c0 K lam m : ℝ} {d : ℕ} {p q r : ℕ �
         ring
       have hr : ORep a v (d - i) (r i) := by
         obtain ⟨c, hc⟩ := S.nrm (i + d)
-        have hmem1 : (i, d) ∈ Finset.antidiagonal (i + d) := Finset.mem_antidiagonal.2 rfl
-        have hmem2 : (d, i) ∈ (Finset.antidiagonal (i + d)).erase (i, d) := by
-          refine Finset.mem_erase.2 ⟨fun he => ?_, Finset.mem_antidiagonal.2 ?_⟩
-          · exact absurd (Prod.mk.inj he).1 (by omega)
-          · show d + i = i + d
-            omega
-        have hsplit : ∀ t, r i t = (1 / 2) * (c - ∑ x ∈ ((Finset.antidiagonal (i + d)).erase
-            (i, d)).erase (d, i), nterm p q r x t) := by
+        have hmem1 : i ∈ Finset.range (i + d + 1) := Finset.mem_range.2 (by omega)
+        have hmem2 : d ∈ (Finset.range (i + d + 1)).erase i :=
+          Finset.mem_erase.2 ⟨by omega, Finset.mem_range.2 (by omega)⟩
+        have hsplit : ∀ t, r i t = (1 / 2) * (c - ∑ k ∈ ((Finset.range (i + d + 1)).erase i).erase d,
+            nterm p q r (k, i + d - k) t) := by
           intro t
-          have e1 : nterm p q r (i, d) t + ∑ x ∈ (Finset.antidiagonal (i + d)).erase (i, d),
-              nterm p q r x t = ∑ x ∈ Finset.antidiagonal (i + d), nterm p q r x t :=
-            Finset.add_sum_erase _ (fun x => nterm p q r x t) hmem1
-          have e2 : nterm p q r (d, i) t + ∑ x ∈ ((Finset.antidiagonal (i + d)).erase
-              (i, d)).erase (d, i), nterm p q r x t =
-              ∑ x ∈ (Finset.antidiagonal (i + d)).erase (i, d), nterm p q r x t :=
-            Finset.add_sum_erase _ (fun x => nterm p q r x t) hmem2
-          have n1 : nterm p q r (i, d) t = r i t := by
+          have e1 : nterm p q r (i, i + d - i) t + ∑ k ∈ (Finset.range (i + d + 1)).erase i,
+              nterm p q r (k, i + d - k) t =
+              ∑ k ∈ Finset.range (i + d + 1), nterm p q r (k, i + d - k) t :=
+            Finset.add_sum_erase _ (fun k => nterm p q r (k, i + d - k) t) hmem1
+          have e2 : nterm p q r (d, i + d - d) t + ∑ k ∈ ((Finset.range (i + d + 1)).erase i).erase d,
+              nterm p q r (k, i + d - k) t =
+              ∑ k ∈ (Finset.range (i + d + 1)).erase i, nterm p q r (k, i + d - k) t :=
+            Finset.add_sum_erase _ (fun k => nterm p q r (k, i + d - k) t) hmem2
+          have n1 : nterm p q r (i, i + d - i) t = r i t := by
+            rw [show i + d - i = d by omega]
             simp only [nterm, (csys_top S t).1, (csys_top S t).2, S.top t]
             ring
-          have n2 : nterm p q r (d, i) t = r i t := by
+          have n2 : nterm p q r (d, i + d - d) t = r i t := by
+            rw [show i + d - d = i by omega]
             simp only [nterm, (csys_top S t).1, (csys_top S t).2, S.top t]
             ring
-          linarith [hc t]
-        have hsum : ORep a v (d - i) (fun t => ∑ x ∈ ((Finset.antidiagonal (i + d)).erase
-            (i, d)).erase (d, i), nterm p q r x t) := by
-          refine orep_sum _ (fun x t => nterm p q r x t) (fun x hx => ?_)
-          have hx2 := Finset.mem_erase.1 hx
+          have hct := hc t
+          linarith
+        have hsum : ORep a v (d - i) (fun t => ∑ k ∈ ((Finset.range (i + d + 1)).erase i).erase d,
+            nterm p q r (k, i + d - k) t) := by
+          refine orep_sum _ (fun k t => nterm p q r (k, i + d - k) t) (fun k hk => ?_)
+          have hx2 := Finset.mem_erase.1 hk
           have hx1 := Finset.mem_erase.1 hx2.2
-          have hxs : x.1 + x.2 = i + d := Finset.mem_antidiagonal.1 hx1.2
-          have hne1 : x ≠ (d, i) := hx2.1
-          have hne2 : x ≠ (i, d) := hx1.1
-          rcases Nat.lt_or_ge d x.1 with h1 | h1
+          have hkr : k < i + d + 1 := Finset.mem_range.1 hx1.2
+          have hne1 : k ≠ d := hx2.1
+          have hne2 : k ≠ i := hx1.1
+          rcases Nat.lt_or_ge d k with h1 | h1
           · refine orep_congr (orep_const a v _ 0) (fun t => ?_)
-            show (0 : ℝ) = nterm p q r x t
-            simp only [nterm, (S.hi x.1 t h1).1, (S.hi x.1 t h1).2.1, (S.hi x.1 t h1).2.2]
+            show (0 : ℝ) = nterm p q r (k, i + d - k) t
+            simp only [nterm, (S.hi k t h1).1, (S.hi k t h1).2.1, (S.hi k t h1).2.2]
             ring
-          rcases Nat.lt_or_ge d x.2 with h2 | h2
+          rcases Nat.lt_or_ge d (i + d - k) with h2 | h2
           · refine orep_congr (orep_const a v _ 0) (fun t => ?_)
-            show (0 : ℝ) = nterm p q r x t
-            simp only [nterm, (S.hi x.2 t h2).1, (S.hi x.2 t h2).2.1, (S.hi x.2 t h2).2.2]
+            show (0 : ℝ) = nterm p q r (k, i + d - k) t
+            simp only [nterm, (S.hi (i + d - k) t h2).1, (S.hi (i + d - k) t h2).2.1,
+              (S.hi (i + d - k) t h2).2.2]
             ring
-          have hx1d : x.1 ≠ d := fun he => hne1 (Prod.ext he (by show x.2 = i; omega))
-          have hx2d : x.2 ≠ d := fun he => hne2 (Prod.ext (by show x.1 = i; omega) he)
-          obtain ⟨a1, b1, c1⟩ := ih (by omega) x.1 (by omega)
-          obtain ⟨a2, b2, c2⟩ := ih (by omega) x.2 (by omega)
-          have hw : d - x.1 + (d - x.2) ≤ d - i := by omega
+          obtain ⟨a1, b1, c1⟩ := ih (by omega) k (by omega)
+          obtain ⟨a2, b2, c2⟩ := ih (by omega) (i + d - k) (by omega)
+          have hw : d - k + (d - (i + d - k)) ≤ d - i := by omega
           refine orep_congr (orep_add (orep_add (orep_mono (orep_mul fr a1 a2) hw)
             (orep_mono (orep_mul fr b1 b2) hw)) (orep_mono (orep_mul fr c1 c2) hw))
             (fun t => ?_)
-          show p x.1 t * p x.2 t + q x.1 t * q x.2 t + r x.1 t * r x.2 t = nterm p q r x t
+          show p k t * p (i + d - k) t + q k t * q (i + d - k) t + r k t * r (i + d - k) t =
+            nterm p q r (k, i + d - k) t
           rfl
         refine orep_congr (orep_sc (1 / 2) (orep_add (orep_const a v _ c)
           (orep_sc (-1) hsum))) (fun t => ?_)
-        show (1 / 2 : ℝ) * (c + -1 * ∑ x ∈ ((Finset.antidiagonal (i + d)).erase
-          (i, d)).erase (d, i), nterm p q r x t) = r i t
+        show (1 / 2 : ℝ) * (c + -1 * ∑ k ∈ ((Finset.range (i + d + 1)).erase i).erase d,
+          nterm p q r (k, i + d - k) t) = r i t
         rw [hsplit t]
         ring
       exact ⟨hp, hq, hr⟩
@@ -92063,8 +92065,12 @@ theorem csys_of_normalized {M : ℝ → ℝ} {T : ℝ} {a : ℝ → ℝ} {m : �
         (I.inv.P 0 * I.inv.P 0 + I.inv.Q 0 * I.inv.Q 0 + I.inv.R 0 * I.inv.R 0).eval k
       simp only [Polynomial.eval_add, Polynomial.eval_mul]
       linear_combination h
-    rw [← hN]
-    simp only [nterm, Polynomial.coeff_add, Polynomial.coeff_mul, Finset.sum_add_distrib]
+    rw [← hN, Polynomial.coeff_add, Polynomial.coeff_add, Polynomial.coeff_mul,
+      Polynomial.coeff_mul, Polynomial.coeff_mul, Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk,
+      Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk,
+      Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk, ← Finset.sum_add_distrib,
+      ← Finset.sum_add_distrib]
+    rfl
 
 /-- A normalized invariant for the lemniscatic mass forces the Picard condition m = n √λ. -/
 theorem picard_of_normalized {c0 K lam : ℝ} (b : LemScalar.RadiationCycle c0 K lam) (m : ℝ)
