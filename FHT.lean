@@ -116288,29 +116288,133 @@ theorem D_trace (θ : ℝ → ℝ) (L : ℝ) :
   push_cast
   ring
 
+theorem cont_mul {f g : ℝ → ℂ} (hf : Continuous f) (hg : Continuous g) :
+    Continuous fun t : ℝ => f t * g t := hf.mul hg
+
+theorem cont_add {f g : ℝ → ℂ} (hf : Continuous f) (hg : Continuous g) :
+    Continuous fun t : ℝ => f t + g t := hf.add hg
+
+theorem cont_cmul (c : ℂ) {f : ℝ → ℂ} (hf : Continuous f) :
+    Continuous fun t : ℝ => c * f t := cont_mul (continuous_const (y := c)) hf
+
+theorem cont_mulc (c : ℂ) {f : ℝ → ℂ} (hf : Continuous f) :
+    Continuous fun t : ℝ => f t * c := cont_mul hf (continuous_const (y := c))
+
+theorem cont_divc (c : ℂ) {f : ℝ → ℂ} (hf : Continuous f) :
+    Continuous fun t : ℝ => f t / c := hf.div_const c
+
+theorem cont_neg {f : ℝ → ℂ} (hf : Continuous f) : Continuous fun t : ℝ => -f t := hf.neg
+
+theorem P1_cont {a b d : ℝ → ℂ} (ha : Continuous a) (hb : Continuous b) (hd : Continuous d) :
+    Continuous fun t : ℝ => P1 (a t) (b t) (d t) := by
+  have h : Continuous fun t : ℝ => a t * (11 * (a t * a t * b t) + 2 * d t) :=
+    cont_mul ha (cont_add (cont_cmul 11 (cont_mul (cont_mul ha ha) hb)) (cont_cmul 2 hd))
+  have e : ∀ t : ℝ, a t * (11 * (a t * a t * b t) + 2 * d t) =
+      P1 (a t) (b t) (d t) := by
+    intro t
+    unfold P1
+    ring
+  exact h.congr e
+
+theorem P2_cont {a c : ℝ → ℂ} (ha : Continuous a) (hc : Continuous c) :
+    Continuous fun t : ℝ => P2 (a t) (c t) := by
+  have h : Continuous fun t : ℝ => a t * a t * a t * (a t * a t * a t + c t) :=
+    cont_mul (cont_mul (cont_mul ha ha) ha) (cont_add (cont_mul (cont_mul ha ha) ha) hc)
+  have e : ∀ t : ℝ, a t * a t * a t * (a t * a t * a t + c t) =
+      P2 (a t) (c t) := by
+    intro t
+    unfold P2
+    ring
+  exact h.congr e
+
+theorem P3_cont {a b c d : ℝ → ℂ} (ha : Continuous a) (hb : Continuous b) (hc : Continuous c) (hd : Continuous d) :
+    Continuous fun t : ℝ => P3 (a t) (b t) (c t) (d t) := by
+  have h : Continuous fun t : ℝ => a t * (13 * (a t * a t * a t * b t) + 2 * (a t * d t) + 2 * (b t * c t)) :=
+    cont_mul ha (cont_add (cont_add (cont_cmul 13 (cont_mul (cont_mul (cont_mul ha ha) ha) hb))
+      (cont_cmul 2 (cont_mul ha hd))) (cont_cmul 2 (cont_mul hb hc)))
+  have e : ∀ t : ℝ, a t * (13 * (a t * a t * a t * b t) + 2 * (a t * d t) + 2 * (b t * c t)) =
+      P3 (a t) (b t) (c t) (d t) := by
+    intro t
+    unfold P3
+    ring
+  exact h.congr e
+
+theorem P4_cont {a b c d : ℝ → ℂ} (ha : Continuous a) (hb : Continuous b) (hc : Continuous c) (hd : Continuous d) :
+    Continuous fun t : ℝ => P4 (a t) (b t) (c t) (d t) := by
+  have h : Continuous fun t : ℝ => a t * (11 * (a t * a t * b t) + 2 * d t) * (a t * a t * a t + c t) :=
+    cont_mul (cont_mul ha (cont_add (cont_cmul 11 (cont_mul (cont_mul ha ha) hb)) (cont_cmul 2 hd)))
+      (cont_add (cont_mul (cont_mul ha ha) ha) hc)
+  have e : ∀ t : ℝ, a t * (11 * (a t * a t * b t) + 2 * d t) * (a t * a t * a t + c t) =
+      P4 (a t) (b t) (c t) (d t) := by
+    intro t
+    unfold P4
+    ring
+  exact h.congr e
+
+theorem P5_cont {a b c f : ℝ → ℂ} (ha : Continuous a) (hb : Continuous b) (hc : Continuous c) (hf : Continuous f) :
+    Continuous fun t : ℝ => P5 (a t) (b t) (c t) (f t) := by
+  have h : Continuous fun t : ℝ => 5 * (a t * a t * a t * a t * a t) + 15 * (a t * a t * c t) + 22 * (a t * b t * b t) + 2 * f t :=
+    cont_add (cont_add (cont_add (cont_cmul 5 (cont_mul (cont_mul (cont_mul (cont_mul ha ha) ha) ha) ha))
+      (cont_cmul 15 (cont_mul (cont_mul ha ha) hc))) (cont_cmul 22 (cont_mul (cont_mul ha hb) hb)))
+      (cont_cmul 2 hf)
+  have e : ∀ t : ℝ, 5 * (a t * a t * a t * a t * a t) + 15 * (a t * a t * c t) + 22 * (a t * b t * b t) + 2 * f t =
+      P5 (a t) (b t) (c t) (f t) := by
+    intro t
+    unfold P5
+    ring
+  exact h.congr e
+
+theorem P6_cont {a c : ℝ → ℂ} (ha : Continuous a) (hc : Continuous c) :
+    Continuous fun t : ℝ => P6 (a t) (c t) := by
+  have h : Continuous fun t : ℝ => a t * (a t * a t * a t + c t) * (3 * (a t * a t * a t) + 2 * c t) :=
+    cont_mul (cont_mul ha (cont_add (cont_mul (cont_mul ha ha) ha) hc))
+      (cont_add (cont_cmul 3 (cont_mul (cont_mul ha ha) ha)) (cont_cmul 2 hc))
+  have e : ∀ t : ℝ, a t * (a t * a t * a t + c t) * (3 * (a t * a t * a t) + 2 * c t) =
+      P6 (a t) (c t) := by
+    intro t
+    unfold P6
+    ring
+  exact h.congr e
+
 theorem S00_cont (e : ℂ) {a b c d : ℝ → ℂ} (ha : Continuous a) (hb : Continuous b)
     (hc : Continuous c) (hd : Continuous d) :
     Continuous fun t : ℝ => S00 e (a t) (b t) (c t) (d t) := by
-  unfold S00 P1 P2
-  fun_prop
+  have h : Continuous fun t : ℝ =>
+      -(P1 (a t) (b t) (d t) * e ^ 4 / 32) + (-(P2 (a t) (c t) * e ^ 5 / 64)) * Complex.I :=
+    cont_add (cont_neg (cont_divc 32 (cont_mulc (e ^ 4) (P1_cont ha hb hd))))
+      (cont_mulc Complex.I (cont_neg (cont_divc 64 (cont_mulc (e ^ 5) (P2_cont ha hc)))))
+  exact h
 
 theorem S11_cont (e : ℂ) {a b c d : ℝ → ℂ} (ha : Continuous a) (hb : Continuous b)
     (hc : Continuous c) (hd : Continuous d) :
     Continuous fun t : ℝ => S11 e (a t) (b t) (c t) (d t) := by
-  unfold S11 P1 P2
-  fun_prop
+  have h : Continuous fun t : ℝ =>
+      -(P1 (a t) (b t) (d t) * e ^ 4 / 32) + (P2 (a t) (c t) * e ^ 5 / 64) * Complex.I :=
+    cont_add (cont_neg (cont_divc 32 (cont_mulc (e ^ 4) (P1_cont ha hb hd))))
+      (cont_mulc Complex.I (cont_divc 64 (cont_mulc (e ^ 5) (P2_cont ha hc))))
+  exact h
 
 theorem S01_cont (e : ℂ) {a b c d f : ℝ → ℂ} (ha : Continuous a) (hb : Continuous b)
     (hc : Continuous c) (hd : Continuous d) (hf : Continuous f) :
     Continuous fun t : ℝ => S01 e (a t) (b t) (c t) (d t) (f t) := by
-  unfold S01 P3 P4 P5 P6
-  fun_prop
+  have h : Continuous fun t : ℝ =>
+      -(P3 (a t) (b t) (c t) (d t) * e ^ 5 / 64) + P4 (a t) (b t) (c t) (d t) * e ^ 7 / 256 +
+        (P5 (a t) (b t) (c t) (f t) * e ^ 4 / 32 + (-(P6 (a t) (c t) * e ^ 6 / 128))) * Complex.I :=
+    cont_add (cont_add (cont_neg (cont_divc 64 (cont_mulc (e ^ 5) (P3_cont ha hb hc hd))))
+      (cont_divc 256 (cont_mulc (e ^ 7) (P4_cont ha hb hc hd)))) (cont_mulc Complex.I (cont_add (cont_divc 32 (cont_mulc (e ^ 4) (P5_cont ha hb hc hf)))
+        (cont_neg (cont_divc 128 (cont_mulc (e ^ 6) (P6_cont ha hc))))))
+  exact h
 
 theorem S10_cont (e : ℂ) {a b c d f : ℝ → ℂ} (ha : Continuous a) (hb : Continuous b)
     (hc : Continuous c) (hd : Continuous d) (hf : Continuous f) :
     Continuous fun t : ℝ => S10 e (a t) (b t) (c t) (d t) (f t) := by
-  unfold S10 P3 P4 P5 P6
-  fun_prop
+  have h : Continuous fun t : ℝ =>
+      P3 (a t) (b t) (c t) (d t) * e ^ 5 / 64 + (-(P4 (a t) (b t) (c t) (d t) * e ^ 7 / 256)) +
+        (P5 (a t) (b t) (c t) (f t) * e ^ 4 / 32 + (-(P6 (a t) (c t) * e ^ 6 / 128))) * Complex.I :=
+    cont_add (cont_add (cont_divc 64 (cont_mulc (e ^ 5) (P3_cont ha hb hc hd)))
+      (cont_neg (cont_divc 256 (cont_mulc (e ^ 7) (P4_cont ha hb hc hd))))) (cont_mulc Complex.I (cont_add (cont_divc 32 (cont_mulc (e ^ 4) (P5_cont ha hb hc hf)))
+        (cont_neg (cont_divc 128 (cont_mulc (e ^ 6) (P6_cont ha hc))))))
+  exact h
 
 theorem sE4_continuous (k : ℝ) {M M1 M2 M3 M4 θ : ℝ → ℝ} (hM : ∀ t, HasDerivAt M (M1 t) t)
     (hM1 : ∀ t, HasDerivAt M1 (M2 t) t) (hM2 : ∀ t, HasDerivAt M2 (M3 t) t)
@@ -116456,6 +116560,18 @@ end FHTN179MonodromyRemainder
 #print axioms FHTN179MonodromyRemainder.phm_zero
 #print axioms FHTN179MonodromyRemainder.periodic_W
 #print axioms FHTN179MonodromyRemainder.D_trace
+#print axioms FHTN179MonodromyRemainder.cont_mul
+#print axioms FHTN179MonodromyRemainder.cont_add
+#print axioms FHTN179MonodromyRemainder.cont_cmul
+#print axioms FHTN179MonodromyRemainder.cont_mulc
+#print axioms FHTN179MonodromyRemainder.cont_divc
+#print axioms FHTN179MonodromyRemainder.cont_neg
+#print axioms FHTN179MonodromyRemainder.P1_cont
+#print axioms FHTN179MonodromyRemainder.P2_cont
+#print axioms FHTN179MonodromyRemainder.P3_cont
+#print axioms FHTN179MonodromyRemainder.P4_cont
+#print axioms FHTN179MonodromyRemainder.P5_cont
+#print axioms FHTN179MonodromyRemainder.P6_cont
 #print axioms FHTN179MonodromyRemainder.S00_cont
 #print axioms FHTN179MonodromyRemainder.S11_cont
 #print axioms FHTN179MonodromyRemainder.S01_cont
@@ -117558,6 +117674,8 @@ open FHTN177PairLipschitz (Kv KX)
 open FHTN183ModeFacts (rR ρb θb c0)
 open FHTN184ModeLipschitz (dN dR ρd δa s0 ub ud Fb dF ξd dX dg Γd pairBound)
 
+open scoped Matrix.Norms.L2Operator
+
 set_option maxHeartbeats 4000000
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
@@ -117565,22 +117683,22 @@ set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 
 def Ar (B L : ℝ) : ℝ := rho4 B * cE * L
-def Ab (B L : ℝ) : ℝ := 4 * (entryConst * Ar B L * 2)
+def Abr (B L : ℝ) : ℝ := 4 * (entryConst * Ar B L * 2)
 def AR (B L : ℝ) : ℝ :=
   ‖generator 0 1‖ * L * (rho4 B * cE * L) +
     (‖generator 0 1‖ * L * (rho4 B * cE) + (lipS0 B + lipS1 B) * cE) * L +
     rho4 B * (Kθ B * L) * cE * L
 def Ad (B L : ℝ) : ℝ := 4 * (entryConst * AR B L * 2 + entryConst * Ar B L * Kv B) +
-  2 * (Ab B L * KPhi B)
+  2 * (Abr B L * KPhi B)
 def Aa (B L : ℝ) : ℝ := Kθ B * L
-def C0 (B L : ℝ) : ℝ := θb B L + Ab B L
+def C0 (B L : ℝ) : ℝ := θb B L + Abr B L
 noncomputable def S (B L : ℝ) : ℝ := Real.sqrt (1 - C0 B L ^ 2)
-noncomputable def Au (B L : ℝ) : ℝ := Ab B L / S B L
+noncomputable def Au (B L : ℝ) : ℝ := Abr B L / S B L
 noncomputable def Aud (B L : ℝ) : ℝ :=
-  (2 * Ad B L + Ab B L * (2 * Aa B L + Ad B L) * 2) / (2 * S B L ^ 3)
-noncomputable def Aξ (B L : ℝ) : ℝ := (Ab B L + Au B L) * Fb + Ar B L * ‖eA‖
+  (2 * Ad B L + Abr B L * (2 * Aa B L + Ad B L) * 2) / (2 * S B L ^ 3)
+noncomputable def Aξ (B L : ℝ) : ℝ := (Abr B L + Au B L) * Fb + Ar B L * ‖eA‖
 noncomputable def AX (B L : ℝ) : ℝ :=
-  (Ad B L + Aud B L) * Fb + (Ab B L + Au B L) * (Kv B * cE * ‖eA‖) + AR B L * ‖eA‖
+  (Ad B L + Aud B L) * Fb + (Abr B L + Au B L) * (Kv B * cE * ‖eA‖) + AR B L * ‖eA‖
 noncomputable def Ag (B L : ℝ) : ℝ := (Aa B L + Ad B L) / S B L / (2 * S B L ^ 2)
 noncomputable def G (B L : ℝ) : ℝ := (2 * S B L)⁻¹
 
@@ -117606,13 +117724,13 @@ theorem rhoN_nonneg {B : ℝ} (hB : 0 ≤ B) : 0 ≤ rhoN B := by
 theorem c0_le {B L k : ℝ} (hk : 1 ≤ k) (hB : 0 ≤ B) (hL : 0 ≤ L) : c0 B L k ≤ C0 B L := by
   have hk4 : 1 ≤ k ^ 4 := one_le_pow₀ hk
   have hw1 : (k ^ 4)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk4
-  have hAb : 0 ≤ Ab B L := by
-    unfold Ab Ar
+  have hAb : 0 ≤ Abr B L := by
+    unfold Abr Ar
     have := mul_nonneg FHTN60RenormStress.entryConst_nonneg (mul_nonneg (mul_nonneg (rho4_nonneg hB)
       FHTN98ExponentialType.cE_nonneg) hL)
     linarith
-  have e : ρb B L k = Ab B L * (k ^ 4)⁻¹ := by
-    unfold ρb rR Ab Ar
+  have e : ρb B L k = Abr B L * (k ^ 4)⁻¹ := by
+    unfold ρb rR Abr Ar
     ring
   unfold c0 C0
   rw [e]
@@ -117641,7 +117759,7 @@ theorem base_nonneg {B : ℝ} (hB : 0 ≤ B) :
 
 /-- Signs of the constants that do not contain the gap. -/
 theorem const_nonneg {B L : ℝ} (hB : 0 ≤ B) (hL : 0 ≤ L) :
-    0 ≤ Ar B L ∧ 0 ≤ Ab B L ∧ 0 ≤ AR B L ∧ 0 ≤ Ad B L ∧ 0 ≤ Aa B L ∧ 0 ≤ C0 B L := by
+    0 ≤ Ar B L ∧ 0 ≤ Abr B L ∧ 0 ≤ AR B L ∧ 0 ≤ Ad B L ∧ 0 ≤ Aa B L ∧ 0 ≤ C0 B L := by
   obtain ⟨hl, hKθ, hKv, hKP, -, -⟩ := base_nonneg hB
   have hr4 := rho4_nonneg hB
   have hcE := FHTN98ExponentialType.cE_nonneg
@@ -117650,8 +117768,8 @@ theorem const_nonneg {B L : ℝ} (hB : 0 ≤ B) (hL : 0 ≤ L) :
   have hAr : 0 ≤ Ar B L := by
     unfold Ar
     exact mul_nonneg (mul_nonneg hr4 hcE) hL
-  have hAb : 0 ≤ Ab B L := by
-    unfold Ab
+  have hAb : 0 ≤ Abr B L := by
+    unfold Abr
     exact mul_nonneg zero_le_four (mul_nonneg (mul_nonneg hEC hAr) zero_le_two)
   have hAR : 0 ≤ AR B L := by
     unfold AR
@@ -117721,8 +117839,8 @@ theorem rR_eq (B L : ℝ) {k w : ℝ} (hw : w = (k ^ 4)⁻¹) : rR B L k = Ar B 
   rw [hw]
   ring
 
-theorem rhob_eq (B L : ℝ) {k w : ℝ} (hw : w = (k ^ 4)⁻¹) : ρb B L k = Ab B L * w := by
-  unfold ρb Ab
+theorem rhob_eq (B L : ℝ) {k w : ℝ} (hw : w = (k ^ 4)⁻¹) : ρb B L k = Abr B L * w := by
+  unfold ρb Abr
   rw [rR_eq B L hw]
   ring
 
@@ -117829,7 +117947,7 @@ theorem decay_ub {B L k w : ℝ} (hk : 1 ≤ k) (hB : 0 ≤ B) (hL : 0 ≤ L) (h
     exact div_nonneg hρb0 (hS.le.trans hSs)
   · unfold ub Au
     calc ρb B L k / s0 B L k ≤ ρb B L k / S B L := div_le_div_of_nonneg_left hρb0 hS hSs
-      _ = Ab B L / S B L * w := by
+      _ = Abr B L / S B L * w := by
         rw [rhob_eq B L hw]
         ring
 
@@ -117914,7 +118032,7 @@ theorem decay_vec {B L k d w : ℝ} (hk : 1 ≤ k) (hB : 0 ≤ B) (hL : 0 ≤ L)
     rw [erR]
     exact mul_nonneg hAr hw0
   have hs0 : 0 < s0 B L k := lt_of_lt_of_le hS hSs
-  have hsum : ρb B L k + ub B L k ≤ (Ab B L + Au B L) * w := by linarith only [eρb, hub]
+  have hsum : ρb B L k + ub B L k ≤ (Abr B L + Au B L) * w := by linarith only [eρb, hub]
   refine ⟨?_, ?_, ?_, ?_, hdg.1, hdg.2, ?_, ?_⟩
   · unfold ξd
     exact add_nonneg (mul_nonneg (add_nonneg hρb0 hub0) hFb) (mul_nonneg hrR0 heA)
@@ -117929,7 +118047,7 @@ theorem decay_vec {B L k d w : ℝ} (hk : 1 ≤ k) (hB : 0 ≤ B) (hL : 0 ≤ L)
     have t2 := mul_le_mul_of_nonneg_right hsum hdF0
     have t3 := mul_le_mul_of_nonneg_right hdR heA
     have e : AX B L * d * w = (Ad B L * d * w + Aud B L * d * w) * Fb +
-        (Ab B L + Au B L) * w * dF B d + AR B L * d * w * ‖eA‖ := by
+        (Abr B L + Au B L) * w * dF B d + AR B L * d * w * ‖eA‖ := by
       unfold AX dF
       ring
     rw [e]
@@ -118042,8 +118160,8 @@ open FHTN174DefectLipschitz (Ld)
 open FHTN182VacuumBranch (lV lW)
 open FHTN183ModeFacts (rR ρb θb c0)
 open FHTN184ModeLipschitz (s0 ub Fb ξd Γd pairBound mode_lip)
-open FHTN185ModeDecay (Ar Ab C0 Cpair c0_le pair_decay)
-open scoped NNReal
+open FHTN185ModeDecay (Ar Abr C0 Cpair c0_le pair_decay)
+open scoped Matrix.Norms.L2Operator NNReal
 
 set_option maxHeartbeats 4000000
 set_option linter.unusedSimpArgs false
@@ -118119,11 +118237,11 @@ theorem small_all {B L k : ℝ} (hB : 0 ≤ B) (hL : Real.pi ≤ L) (hk : 1 ≤ 
     have := mul_le_mul_of_nonneg_left hr4L hcE
     linarith
   have hAr0 : 0 ≤ Ar B L := by unfold Ar; exact mul_nonneg (mul_nonneg hr4 hcE) hL0
-  have hAb : Ab B L ≤ 24 * entryConst * cE * (B * L) := by
-    unfold Ab
+  have hAb : Abr B L ≤ 24 * entryConst * cE * (B * L) := by
+    unfold Abr
     have := mul_le_mul_of_nonneg_left hAr hEC
     linarith
-  have hAb0 : 0 ≤ Ab B L := by unfold Ab; have := mul_nonneg hEC hAr0; linarith
+  have hAb0 : 0 ≤ Abr B L := by unfold Abr; have := mul_nonneg hEC hAr0; linarith
   have hθ := theta_le hB hB1 hL0
   have hC0 : C0 B L ≤ 1 / 2 := by unfold C0; linarith
   have hc0 : c0 B L k ≤ C0 B L := c0_le hk hB hL0
@@ -118160,9 +118278,9 @@ theorem small_all {B L k : ℝ} (hB : 0 ≤ B) (hL : Real.pi ≤ L) (hk : 1 ≤ 
   have hΓ0 : 0 ≤ (Γd B L k)⁻¹ := by unfold Γd; exact inv_nonneg.mpr (by linarith)
   have hw0 : 0 ≤ (k ^ 4)⁻¹ := inv_nonneg.mpr (by linarith)
   have hw1 : (k ^ 4)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk4
-  have eρb : ρb B L k = Ab B L * (k ^ 4)⁻¹ := by unfold ρb rR Ab Ar; ring
+  have eρb : ρb B L k = Abr B L * (k ^ 4)⁻¹ := by unfold ρb rR Abr Ar; ring
   have erR : rR B L k = Ar B L * (k ^ 4)⁻¹ := by unfold rR Ar; ring
-  have hρb : ρb B L k ≤ Ab B L := by rw [eρb]; exact mul_le_of_le_one_right hAb0 hw1
+  have hρb : ρb B L k ≤ Abr B L := by rw [eρb]; exact mul_le_of_le_one_right hAb0 hw1
   have hρb0 : 0 ≤ ρb B L k := by rw [eρb]; exact mul_nonneg hAb0 hw0
   have hrR : rR B L k ≤ Ar B L := by rw [erR]; exact mul_le_of_le_one_right hAr0 hw1
   have hub : ub B L k ≤ 2 * ρb B L k := by
@@ -118271,7 +118389,7 @@ open FHTN174DefectLipschitz (Ld)
 open FHTN182VacuumBranch (lV lW)
 open FHTN185ModeDecay (Cpair)
 open FHTN186UniformSmallness (Kstar mode_uniform)
-open scoped NNReal
+open scoped Matrix.Norms.L2Operator NNReal
 
 set_option maxHeartbeats 4000000
 set_option linter.unusedSimpArgs false
@@ -118286,7 +118404,7 @@ def Dm (k L : ℝ) (U : Mat) (m0 m2 : ℝ) : ℝ :=
 
 /-- Free evolution of one mode over `[0, L]`. -/
 def U0 (k L : ℝ) : Mat :=
-  evolution k (fun _ => 0) ‖generator k 0‖₊ continuous_const (fun _ => (coe_nnnorm _).ge) L 0
+  evolution k (fun _ => 0) ‖generator k 0‖₊ continuous_const (fun _ => (coe_nnNorm _).ge) L 0
 
 theorem ld_zero {x x' X D : ℝ} (h : Ld x x' X D) : Ld x 0 X X :=
   ⟨h.1, by rw [abs_zero]; exact h.2.2.2, by rw [sub_zero]; exact h.1, h.2.2.2⟩
@@ -118347,7 +118465,7 @@ theorem mode_vac (n q : ℕ) (M M1 M2 M3 M4 : ℝ → ℝ) (K : ℝ≥0)
   have z : ∀ t : ℝ, HasDerivAt (fun _ : ℝ => (0 : ℝ)) 0 t := fun t => hasDerivAt_const t 0
   have h := mode_step n q M M1 M2 M3 M4 (fun _ => 0) (fun _ => 0) (fun _ => 0) (fun _ => 0)
     (fun _ => 0) K ‖generator ((n : ℝ) + 3 / 2) 0‖₊ hc hK continuous_const
-    (fun _ => (coe_nnnorm _).ge) hM hM1 hM2 hM3 hc4 z z z z continuous_const hBL h0 h1 h2 h3 h4
+    (fun _ => (coe_nnNorm _).ge) hM hM1 hM2 hM3 hc4 z z z z continuous_const hBL h0 h1 h2 h3 h4
     hp0 hp1 hp2 hp3 rfl rfl rfl rfl
   unfold U0
   exact h
@@ -118803,8 +118921,9 @@ theorem radial_lipschitz {f f' : ℝ → E} {R c : ℝ} (hc : 0 ≤ c)
     have g2 := g.trans (mul_le_mul_of_nonneg_left e (norm_nonneg (f r1)))
     exact (hb r ⟨hr.1, hr.2.trans h1.2⟩).trans (mul_le_mul_of_nonneg_left g2 hc)
   intro x hx y hy
-  exact Convex.norm_image_sub_le_of_norm_hasDerivWithin_le (f := f) (f' := f')
-    (fun t ht => (hd t ⟨ht.1, ht.2.trans h1.2⟩).hasDerivWithinAt) hbd (convex_Ioo 0 r1) hy hx
+  have hdw : ∀ t ∈ Ioo 0 r1, HasDerivWithinAt f (f' t) (Ioo 0 r1) t := fun t ht =>
+    (hd t ⟨ht.1, ht.2.trans h1.2⟩).hasDerivWithinAt
+  exact Convex.norm_image_sub_le_of_norm_hasDerivWithin_le hdw hbd (convex_Ioo 0 r1) hy hx
 
 theorem radial_limit [CompleteSpace E] {f f' : ℝ → E} {R c : ℝ} (hR : 0 < R) (hc : 0 ≤ c)
     (hd : ∀ r ∈ Ioo 0 R, HasDerivAt f (f' r) r) (hb : ∀ r ∈ Ioo 0 R, ‖f' r‖ ≤ c * ‖f r‖) :
@@ -118856,6 +118975,7 @@ theorem arc_close {g g' : ℝ → E} {κ : ℝ} (hκ : 0 ≤ κ)
   have h4 := h1.trans (mul_le_mul_of_nonneg_left (Real.exp_le_exp.2 h2) (norm_nonneg (g 0)))
   exact (hb t ⟨ht.1, ht.2.le⟩).trans (mul_le_mul_of_nonneg_left h4 hκ)
 
+omit [NormedSpace ℝ E] in
 theorem same_limit {f0 f1 : ℝ → E} {R b : ℝ} (hR : 0 < R) {L : E}
     (h0 : Tendsto f0 (𝓝[>] 0) (𝓝 L))
     (h : ∀ r ∈ Ioo 0 R, ‖f1 r - f0 r‖ ≤ b * r * (‖f0 r‖ * Real.exp (b * r))) :
@@ -120337,6 +120457,643 @@ end FHTN165PoleExample
 #print axioms FHTN165PoleExample.half_slit
 #print axioms FHTN165PoleExample.example_solution
 #print axioms FHTN165PoleExample.example_not_mirror
+
+/- N188 (E4, part 1). The weighted Wiener algebra `ℓ¹_s(ℤ)` of Fourier coefficients.
+   For `s : ℕ` the weight is `wt s j = (1 + |j|)^s`; `f : ℤ → ℂ` is admissible if
+   `Σ wt s j ‖f j‖ < ∞`, with norm `nrm s f = Σ' wt s j ‖f j‖`.
+   * `wt_add`: the weight is submultiplicative, `wt s (i + j) ≤ wt s i · wt s j`;
+   * `coeff_le`, `adm_mono`, `nrm_mono`, `adm_add`, `nrm_add`: basic facts;
+   * `symbol_bound`: a Fourier multiplier with `‖m j‖ ≤ C (1 + |j|)^r` maps `ℓ¹_{s+r}` to `ℓ¹_s`
+     with norm `≤ C` (derivatives cost one weight each);
+   * `conv_bound`: the convolution (product of the periodic functions) is admissible and
+     `nrm s (f * g) ≤ nrm s f · nrm s g` (Banach algebra inequality). -/
+namespace FHTN188WienerAlgebra
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+
+/-- Weight `(1 + |j|)^s`. -/
+noncomputable def wt (s : ℕ) (j : ℤ) : ℝ := (1 + |(j : ℝ)|) ^ s
+
+theorem base_ge (j : ℤ) : 1 ≤ 1 + |(j : ℝ)| := by
+  have := abs_nonneg (j : ℝ)
+  linarith
+
+theorem one_le_wt (s : ℕ) (j : ℤ) : 1 ≤ wt s j := by
+  unfold wt
+  exact one_le_pow₀ (base_ge j)
+
+theorem wt_pos (s : ℕ) (j : ℤ) : 0 < wt s j := lt_of_lt_of_le one_pos (one_le_wt s j)
+
+theorem wt_mono {s t : ℕ} (hst : s ≤ t) (j : ℤ) : wt s j ≤ wt t j := by
+  unfold wt
+  exact pow_le_pow_right₀ (base_ge j) hst
+
+theorem wt_add (s : ℕ) (i j : ℤ) : wt s (i + j) ≤ wt s i * wt s j := by
+  unfold wt
+  rw [← mul_pow]
+  have hi := abs_nonneg (i : ℝ)
+  have hj := abs_nonneg (j : ℝ)
+  have h1 : |((i + j : ℤ) : ℝ)| ≤ |(i : ℝ)| + |(j : ℝ)| := by
+    rw [Int.cast_add]
+    exact abs_add_le _ _
+  have h2 : 1 + |((i + j : ℤ) : ℝ)| ≤ (1 + |(i : ℝ)|) * (1 + |(j : ℝ)|) := by
+    nlinarith [mul_nonneg hi hj]
+  have h0 : 0 ≤ 1 + |((i + j : ℤ) : ℝ)| := by
+    have := abs_nonneg ((i + j : ℤ) : ℝ)
+    linarith
+  exact pow_le_pow_left₀ h0 h2 s
+
+theorem wt_shift (s r : ℕ) (j : ℤ) : wt (s + r) j = wt s j * (1 + |(j : ℝ)|) ^ r := by
+  unfold wt
+  rw [pow_add]
+
+/-- Admissible coefficient families. -/
+def Adm (s : ℕ) (f : ℤ → ℂ) : Prop := Summable fun j => wt s j * ‖f j‖
+
+/-- The norm of `ℓ¹_s`. -/
+noncomputable def nrm (s : ℕ) (f : ℤ → ℂ) : ℝ := ∑' j, wt s j * ‖f j‖
+
+theorem term_nonneg (s : ℕ) (f : ℤ → ℂ) (j : ℤ) : 0 ≤ wt s j * ‖f j‖ :=
+  mul_nonneg (wt_pos s j).le (norm_nonneg _)
+
+theorem nrm_nonneg (s : ℕ) (f : ℤ → ℂ) : 0 ≤ nrm s f := by
+  unfold nrm
+  exact tsum_nonneg fun j => term_nonneg s f j
+
+theorem coeff_le {s : ℕ} {f : ℤ → ℂ} (hf : Adm s f) (j : ℤ) : ‖f j‖ ≤ nrm s f := by
+  have hf' : Summable fun j => wt s j * ‖f j‖ := hf
+  have h1 : ‖f j‖ ≤ wt s j * ‖f j‖ := le_mul_of_one_le_left (norm_nonneg _) (one_le_wt s j)
+  have h2 : ∑ i ∈ ({j} : Finset ℤ), wt s i * ‖f i‖ ≤ nrm s f :=
+    hf'.sum_le_tsum {j} (fun i _ => term_nonneg s f i)
+  rw [Finset.sum_singleton] at h2
+  exact h1.trans h2
+
+theorem adm_mono {s t : ℕ} (hst : s ≤ t) {f : ℤ → ℂ} (hf : Adm t f) : Adm s f := by
+  have hf' : Summable fun j => wt t j * ‖f j‖ := hf
+  unfold Adm
+  exact Summable.of_nonneg_of_le (fun j => term_nonneg s f j)
+    (fun j => mul_le_mul_of_nonneg_right (wt_mono hst j) (norm_nonneg _)) hf'
+
+theorem nrm_mono {s t : ℕ} (hst : s ≤ t) {f : ℤ → ℂ} (hf : Adm t f) : nrm s f ≤ nrm t f := by
+  have hf' : Summable fun j => wt t j * ‖f j‖ := hf
+  have hs : Summable fun j => wt s j * ‖f j‖ := adm_mono hst hf
+  unfold nrm
+  exact Summable.tsum_le_tsum (fun j => mul_le_mul_of_nonneg_right (wt_mono hst j) (norm_nonneg _))
+    hs hf'
+
+theorem adm_add {s : ℕ} {f g : ℤ → ℂ} (hf : Adm s f) (hg : Adm s g) :
+    Adm s (fun j => f j + g j) ∧ nrm s (fun j => f j + g j) ≤ nrm s f + nrm s g := by
+  have hf' : Summable fun j => wt s j * ‖f j‖ := hf
+  have hg' : Summable fun j => wt s j * ‖g j‖ := hg
+  have hle : ∀ j, wt s j * ‖f j + g j‖ ≤ wt s j * ‖f j‖ + wt s j * ‖g j‖ := by
+    intro j
+    rw [← mul_add]
+    exact mul_le_mul_of_nonneg_left (norm_add_le _ _) (wt_pos s j).le
+  have hsum : Summable fun j => wt s j * ‖f j‖ + wt s j * ‖g j‖ := hf'.add hg'
+  have hadm : Summable fun j => wt s j * ‖f j + g j‖ :=
+    Summable.of_nonneg_of_le (fun j => mul_nonneg (wt_pos s j).le (norm_nonneg _)) hle hsum
+  refine ⟨hadm, ?_⟩
+  unfold nrm
+  calc ∑' j, wt s j * ‖f j + g j‖ ≤ ∑' j, (wt s j * ‖f j‖ + wt s j * ‖g j‖) :=
+        Summable.tsum_le_tsum hle hadm hsum
+    _ = ∑' j, wt s j * ‖f j‖ + ∑' j, wt s j * ‖g j‖ := hf'.tsum_add hg'
+
+/-- A multiplier of order `r` maps `ℓ¹_{s+r}` to `ℓ¹_s` with norm at most `C`. -/
+theorem symbol_bound {s r : ℕ} {C : ℝ} (m : ℤ → ℂ) (hm : ∀ j, ‖m j‖ ≤ C * (1 + |(j : ℝ)|) ^ r)
+    {f : ℤ → ℂ} (hf : Adm (s + r) f) :
+    Adm s (fun j => m j * f j) ∧ nrm s (fun j => m j * f j) ≤ C * nrm (s + r) f := by
+  have hf' : Summable fun j => wt (s + r) j * ‖f j‖ := hf
+  have hle : ∀ j, wt s j * ‖m j * f j‖ ≤ C * (wt (s + r) j * ‖f j‖) := by
+    intro j
+    rw [norm_mul, wt_shift]
+    have h1 := mul_le_mul_of_nonneg_right (hm j) (norm_nonneg (f j))
+    have h2 := mul_le_mul_of_nonneg_left h1 (wt_pos s j).le
+    calc wt s j * (‖m j‖ * ‖f j‖) ≤ wt s j * (C * (1 + |(j : ℝ)|) ^ r * ‖f j‖) := h2
+      _ = C * (wt s j * (1 + |(j : ℝ)|) ^ r * ‖f j‖) := by ring
+  have hsum : Summable fun j => C * (wt (s + r) j * ‖f j‖) := hf'.mul_left C
+  have hadm : Summable fun j => wt s j * ‖m j * f j‖ :=
+    Summable.of_nonneg_of_le (fun j => mul_nonneg (wt_pos s j).le (norm_nonneg _)) hle hsum
+  refine ⟨hadm, ?_⟩
+  unfold nrm
+  calc ∑' j, wt s j * ‖m j * f j‖ ≤ ∑' j, C * (wt (s + r) j * ‖f j‖) :=
+        Summable.tsum_le_tsum hle hadm hsum
+    _ = C * ∑' j, wt (s + r) j * ‖f j‖ := tsum_mul_left
+
+/-- Convolution of coefficient families (product of the periodic functions). -/
+noncomputable def conv (f g : ℤ → ℂ) (n : ℤ) : ℂ := ∑' j, f j * g (n - j)
+
+/-- The reindexing `(n, j) ↦ (j, n - j)` of `ℤ × ℤ`. -/
+def shear : ℤ × ℤ ≃ ℤ × ℤ where
+  toFun p := (p.2, p.1 - p.2)
+  invFun q := (q.1 + q.2, q.1)
+  left_inv p := by
+    show (p.2 + (p.1 - p.2), p.2) = p
+    ext
+    · show p.2 + (p.1 - p.2) = p.1
+      ring
+    · rfl
+  right_inv q := by
+    show (q.1, q.1 + q.2 - q.1) = q
+    ext
+    · rfl
+    · show q.1 + q.2 - q.1 = q.2
+      ring
+
+theorem conv_bound {s : ℕ} {f g : ℤ → ℂ} (hf : Adm s f) (hg : Adm s g) :
+    Adm s (conv f g) ∧ nrm s (conv f g) ≤ nrm s f * nrm s g := by
+  have hf' : Summable fun j => wt s j * ‖f j‖ := hf
+  have hg' : Summable fun j => wt s j * ‖g j‖ := hg
+  have hfn : Summable fun j => ‖wt s j * ‖f j‖‖ :=
+    hf'.congr (fun j => (Real.norm_of_nonneg (term_nonneg s f j)).symm)
+  have hgn : Summable fun j => ‖wt s j * ‖g j‖‖ :=
+    hg'.congr (fun j => (Real.norm_of_nonneg (term_nonneg s g j)).symm)
+  have hF : Summable fun p : ℤ × ℤ => (wt s p.1 * ‖f p.1‖) * (wt s p.2 * ‖g p.2‖) :=
+    summable_mul_of_summable_norm hfn hgn
+  have hT : Summable fun p : ℤ × ℤ =>
+      (wt s p.2 * ‖f p.2‖) * (wt s (p.1 - p.2) * ‖g (p.1 - p.2)‖) :=
+    (shear.summable_iff (f := fun p : ℤ × ℤ => (wt s p.1 * ‖f p.1‖) * (wt s p.2 * ‖g p.2‖))).mpr hF
+  have hTsum : ∑' p : ℤ × ℤ, (wt s p.2 * ‖f p.2‖) * (wt s (p.1 - p.2) * ‖g (p.1 - p.2)‖) =
+      (∑' j, wt s j * ‖f j‖) * ∑' j, wt s j * ‖g j‖ := by
+    exact (shear.tsum_eq (fun p : ℤ × ℤ => (wt s p.1 * ‖f p.1‖) * (wt s p.2 * ‖g p.2‖))).trans
+      (tsum_mul_tsum_of_summable_norm hfn hgn).symm
+  have hrow : ∀ n : ℤ, Summable fun j => (wt s j * ‖f j‖) * (wt s (n - j) * ‖g (n - j)‖) :=
+    fun n => hT.prod_factor n
+  have hfib : HasSum (fun n : ℤ => ∑' j, (wt s j * ‖f j‖) * (wt s (n - j) * ‖g (n - j)‖))
+      (∑' p : ℤ × ℤ, (wt s p.2 * ‖f p.2‖) * (wt s (p.1 - p.2) * ‖g (p.1 - p.2)‖)) :=
+    hT.hasSum.prod_fiberwise (fun n => (hrow n).hasSum)
+  have hpt : ∀ n, wt s n * ‖conv f g n‖ ≤
+      ∑' j, (wt s j * ‖f j‖) * (wt s (n - j) * ‖g (n - j)‖) := by
+    intro n
+    have hle1 : ∀ j, ‖f j‖ * ‖g (n - j)‖ ≤ (wt s j * ‖f j‖) * (wt s (n - j) * ‖g (n - j)‖) := by
+      intro j
+      exact mul_le_mul (le_mul_of_one_le_left (norm_nonneg _) (one_le_wt s j))
+        (le_mul_of_one_le_left (norm_nonneg _) (one_le_wt s (n - j))) (norm_nonneg _)
+        (term_nonneg s f j)
+    have hs2 : Summable fun j => ‖f j‖ * ‖g (n - j)‖ :=
+      Summable.of_nonneg_of_le (fun j => mul_nonneg (norm_nonneg _) (norm_nonneg _)) hle1 (hrow n)
+    have hs1 : Summable fun j => ‖f j * g (n - j)‖ :=
+      hs2.congr (fun j => (norm_mul _ _).symm)
+    have hconv : ‖conv f g n‖ ≤ ∑' j, ‖f j‖ * ‖g (n - j)‖ := by
+      unfold conv
+      refine (norm_tsum_le_tsum_norm hs1).trans (le_of_eq ?_)
+      exact tsum_congr (fun j => norm_mul _ _)
+    have hwt : ∀ j, wt s n * (‖f j‖ * ‖g (n - j)‖) ≤
+        (wt s j * ‖f j‖) * (wt s (n - j) * ‖g (n - j)‖) := by
+      intro j
+      have h := wt_add s j (n - j)
+      rw [show j + (n - j) = n by ring] at h
+      have hp : 0 ≤ ‖f j‖ * ‖g (n - j)‖ := mul_nonneg (norm_nonneg _) (norm_nonneg _)
+      calc wt s n * (‖f j‖ * ‖g (n - j)‖) ≤ (wt s j * wt s (n - j)) * (‖f j‖ * ‖g (n - j)‖) :=
+            mul_le_mul_of_nonneg_right h hp
+        _ = (wt s j * ‖f j‖) * (wt s (n - j) * ‖g (n - j)‖) := by ring
+    calc wt s n * ‖conv f g n‖ ≤ wt s n * ∑' j, ‖f j‖ * ‖g (n - j)‖ :=
+          mul_le_mul_of_nonneg_left hconv (wt_pos s n).le
+      _ = ∑' j, wt s n * (‖f j‖ * ‖g (n - j)‖) := tsum_mul_left.symm
+      _ ≤ ∑' j, (wt s j * ‖f j‖) * (wt s (n - j) * ‖g (n - j)‖) :=
+          Summable.tsum_le_tsum hwt (hs2.mul_left _) (hrow n)
+  have hadm : Summable fun n => wt s n * ‖conv f g n‖ :=
+    Summable.of_nonneg_of_le (fun n => term_nonneg s (conv f g) n) hpt hfib.summable
+  refine ⟨hadm, ?_⟩
+  unfold nrm
+  calc ∑' n, wt s n * ‖conv f g n‖ ≤
+        ∑' n, ∑' j, (wt s j * ‖f j‖) * (wt s (n - j) * ‖g (n - j)‖) :=
+        Summable.tsum_le_tsum hpt hadm hfib.summable
+    _ = ∑' p : ℤ × ℤ, (wt s p.2 * ‖f p.2‖) * (wt s (p.1 - p.2) * ‖g (p.1 - p.2)‖) :=
+        hfib.tsum_eq
+    _ = (∑' j, wt s j * ‖f j‖) * ∑' j, wt s j * ‖g j‖ := hTsum
+
+end FHTN188WienerAlgebra
+
+#print axioms FHTN188WienerAlgebra.base_ge
+#print axioms FHTN188WienerAlgebra.one_le_wt
+#print axioms FHTN188WienerAlgebra.wt_pos
+#print axioms FHTN188WienerAlgebra.wt_mono
+#print axioms FHTN188WienerAlgebra.wt_add
+#print axioms FHTN188WienerAlgebra.wt_shift
+#print axioms FHTN188WienerAlgebra.term_nonneg
+#print axioms FHTN188WienerAlgebra.nrm_nonneg
+#print axioms FHTN188WienerAlgebra.coeff_le
+#print axioms FHTN188WienerAlgebra.adm_mono
+#print axioms FHTN188WienerAlgebra.nrm_mono
+#print axioms FHTN188WienerAlgebra.adm_add
+#print axioms FHTN188WienerAlgebra.symbol_bound
+#print axioms FHTN188WienerAlgebra.conv_bound
+
+/- N194 (E4, part 2: symbols for the remainder `R`, first part). Paper proof of the remainder bound:
+   e4_mass_plan.md §10.6/§11.1 and Doc D6yBQ69Mkf2fAmvrkjiead. Mode `k = n + 3/2`, period
+   `L = (2q+1)π`, `c = 1/(2q+1)`, frequencies `ω_j = 2 j c`. The per-mode fixed point
+   `u = 2 G_k(M √(1 - |u|²))`, `G_k = (D - 2k)⁻¹`, needs only these scalar facts:
+   * `odd_ne_zero`, `gap`: parity, `|ω_j - (2n+3)| ≥ c` for every `j`, `n`, `q`;
+   * `resolvent_le`: the symbol of `G_k` is bounded by `1/c`;
+   * `two_k_identity`: `2k/(ω - 2k) = ω/(ω - 2k) - 1` (the identity `2k G_k = G_k D - 1`);
+   * `quad_majorant`, `quad_sum`: `Σ_n (ω - (2n+3))⁻² ≤ 1/c² + Σ_{z ≠ 0} z⁻²`, uniformly in `ω`
+     (any constant works; the Doc uses `3/c²`);
+   * `majorant_step`: the scalar majorant map `p ↦ 2μ(2 - √(1 - p²))` keeps `[0, 13/50]` for
+     `0 ≤ μ ≤ 1/8` (so `‖Φ‖ ≤ (13/50) c` in the Doc).
+   The fixed point and the four remainder terms follow in the next part. -/
+namespace FHTN194RestSymbols
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+
+theorem odd_ne_zero (j : ℤ) (q n : ℕ) : 2 * j - (2 * (q : ℤ) + 1) * (2 * (n : ℤ) + 3) ≠ 0 := by
+  intro h
+  have e : (2 * (q : ℤ) + 1) * (2 * (n : ℤ) + 3) =
+      2 * (2 * ((q : ℤ) * (n : ℤ)) + 3 * (q : ℤ) + (n : ℤ) + 1) + 1 := by ring
+  rw [e] at h
+  generalize (q : ℤ) * (n : ℤ) = t at h
+  omega
+
+theorem gap (j : ℤ) (q n : ℕ) {c : ℝ} (hc : c * (2 * (q : ℝ) + 1) = 1) (hc0 : 0 < c) :
+    c ≤ |2 * (j : ℝ) * c - (2 * (n : ℝ) + 3)| := by
+  have hx : (1 : ℝ) ≤ |((2 * j - (2 * (q : ℤ) + 1) * (2 * (n : ℤ) + 3) : ℤ) : ℝ)| := by
+    have := Int.one_le_abs (odd_ne_zero j q n)
+    exact_mod_cast this
+  have ecast : ((2 * j - (2 * (q : ℤ) + 1) * (2 * (n : ℤ) + 3) : ℤ) : ℝ) =
+      2 * (j : ℝ) - (2 * (q : ℝ) + 1) * (2 * (n : ℝ) + 3) := by
+    push_cast
+    ring
+  rw [ecast] at hx
+  have e : 2 * (j : ℝ) * c - (2 * (n : ℝ) + 3) =
+      c * (2 * (j : ℝ) - (2 * (q : ℝ) + 1) * (2 * (n : ℝ) + 3)) := by
+    linear_combination (2 * (n : ℝ) + 3) * hc
+  rw [e, abs_mul, abs_of_pos hc0]
+  calc c = c * 1 := (mul_one c).symm
+    _ ≤ c * |2 * (j : ℝ) - (2 * (q : ℝ) + 1) * (2 * (n : ℝ) + 3)| :=
+        mul_le_mul_of_nonneg_left hx hc0.le
+
+theorem resolvent_le {c x : ℝ} (hc : 0 < c) (hx : c ≤ |x|) : |1 / x| ≤ 1 / c := by
+  rw [abs_div, abs_one]
+  exact one_div_le_one_div_of_le hc hx
+
+theorem two_k_identity {ω κ : ℝ} (h : ω - κ ≠ 0) : κ / (ω - κ) = ω / (ω - κ) - 1 := by
+  rw [div_sub_one h]
+  congr 1
+  ring
+
+theorem sq_le_of_abs {a b : ℝ} (ha : 0 ≤ a) (h : a ≤ |b|) : a ^ 2 ≤ b ^ 2 := by
+  have := pow_le_pow_left₀ ha h 2
+  rwa [sq_abs] at this
+
+/-- Pointwise majorant: with `m = ⌊(ω - 2)/2⌋`, the term `n` is at most `g (n - m)`,
+    `g z = z⁻² + (1/c² if z = 0)`. -/
+theorem quad_majorant {c ω : ℝ} (hc : 0 < c) (h : ∀ n : ℕ, c ≤ |ω - (2 * (n : ℝ) + 3)|) (n : ℕ) :
+    1 / (ω - (2 * (n : ℝ) + 3)) ^ 2 ≤
+      1 / (((n : ℤ) - ⌊(ω - 2) / 2⌋ : ℤ) : ℝ) ^ 2 +
+        (if ((n : ℤ) - ⌊(ω - 2) / 2⌋ : ℤ) = 0 then 1 / c ^ 2 else 0) := by
+  have hm1 : ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ) ≤ (ω - 2) / 2 := Int.floor_le _
+  have hm2 : (ω - 2) / 2 < ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ) + 1 := Int.lt_floor_add_one _
+  have hcx := h n
+  split_ifs with hz
+  · rw [hz]
+    have h0 : (((0 : ℤ) : ℝ)) = 0 := Int.cast_zero
+    rw [h0]
+    have hsq := sq_le_of_abs hc.le hcx
+    have : 1 / (ω - (2 * (n : ℝ) + 3)) ^ 2 ≤ 1 / c ^ 2 :=
+      one_div_le_one_div_of_le (pow_pos hc 2) hsq
+    have e0 : (1 : ℝ) / (0 : ℝ) ^ 2 = 0 := by norm_num
+    rw [e0]
+    linarith
+  · have hzr : ((((n : ℤ) - ⌊(ω - 2) / 2⌋ : ℤ)) : ℝ) = (n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ) := by
+      push_cast
+      ring
+    have hz1 : (1 : ℝ) ≤ |((((n : ℤ) - ⌊(ω - 2) / 2⌋ : ℤ)) : ℝ)| := by
+      have := Int.one_le_abs hz
+      exact_mod_cast this
+    rw [hzr] at hz1 ⊢
+    -- |x + 2z| ≤ 1 with x = ω - (2n+3), z = n - m
+    have hy : |(ω - (2 * (n : ℝ) + 3)) + 2 * ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ))| ≤ 1 := by
+      rw [abs_le]
+      constructor <;> linarith
+    have h2z : |2 * ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ))| ≤
+        |(ω - (2 * (n : ℝ) + 3)) + 2 * ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ))| +
+          |ω - (2 * (n : ℝ) + 3)| := by
+      have e : 2 * ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ)) =
+          ((ω - (2 * (n : ℝ) + 3)) + 2 * ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ))) +
+            -(ω - (2 * (n : ℝ) + 3)) := by ring
+      rw [e]
+      refine (abs_add_le _ _).trans (le_of_eq ?_)
+      rw [abs_neg]
+    rw [abs_mul, abs_two] at h2z
+    have hzx : |(n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ)| ≤ |ω - (2 * (n : ℝ) + 3)| := by linarith
+    have hsq := sq_le_of_abs (abs_nonneg _) hzx
+    rw [sq_abs] at hsq
+    have hpos : 0 < ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ)) ^ 2 := by
+      have h1 := sq_le_of_abs zero_le_one hz1
+      rw [one_pow] at h1
+      linarith
+    have := one_div_le_one_div_of_le hpos hsq
+    linarith
+
+theorem quad_sum {c ω : ℝ} (hc : 0 < c) (h : ∀ n : ℕ, c ≤ |ω - (2 * (n : ℝ) + 3)|) :
+    Summable (fun n : ℕ => 1 / (ω - (2 * (n : ℝ) + 3)) ^ 2) ∧
+      ∑' n : ℕ, 1 / (ω - (2 * (n : ℝ) + 3)) ^ 2 ≤ 1 / c ^ 2 + ∑' z : ℤ, 1 / (z : ℝ) ^ 2 := by
+  have hZ : Summable (fun z : ℤ => 1 / (z : ℝ) ^ 2) := Real.summable_one_div_int_pow.mpr (by norm_num)
+  have hI : HasSum (fun z : ℤ => if z = 0 then 1 / c ^ 2 else 0) (1 / c ^ 2) := hasSum_ite_eq 0 _
+  have hg : Summable (fun z : ℤ => 1 / (z : ℝ) ^ 2 + (if z = 0 then 1 / c ^ 2 else 0)) :=
+    hZ.add hI.summable
+  have hg0 : ∀ z : ℤ, 0 ≤ 1 / (z : ℝ) ^ 2 + (if z = 0 then 1 / c ^ 2 else 0) := by
+    intro z
+    have h1 : 0 ≤ 1 / (z : ℝ) ^ 2 := by positivity
+    have h2 : 0 ≤ (if z = 0 then 1 / c ^ 2 else (0 : ℝ)) := by
+      split_ifs
+      · positivity
+      · exact le_refl 0
+    linarith
+  have hi : Function.Injective (fun n : ℕ => ((n : ℤ) - ⌊(ω - 2) / 2⌋ : ℤ)) := by
+    intro a b hab
+    have : (a : ℤ) = (b : ℤ) := by simpa using hab
+    exact_mod_cast this
+  have hmaj := quad_majorant hc h
+  have hS : Summable (fun n : ℕ => 1 / (ω - (2 * (n : ℝ) + 3)) ^ 2) :=
+    Summable.of_nonneg_of_le (fun n => by positivity) hmaj (hg.comp_injective hi)
+  refine ⟨hS, ?_⟩
+  have hle := hS.tsum_le_tsum_of_inj (fun n : ℕ => ((n : ℤ) - ⌊(ω - 2) / 2⌋ : ℤ)) hi
+    (fun z _ => hg0 z) hmaj hg
+  have htot : ∑' z : ℤ, (1 / (z : ℝ) ^ 2 + (if z = 0 then 1 / c ^ 2 else 0)) =
+      ∑' z : ℤ, 1 / (z : ℝ) ^ 2 + 1 / c ^ 2 := by
+    rw [hZ.tsum_add hI.summable, hI.tsum_eq]
+  linarith
+
+theorem majorant_step {μ p : ℝ} (hμ0 : 0 ≤ μ) (hμ : μ ≤ 1 / 8) (hp0 : 0 ≤ p) (hp : p ≤ 13 / 50) :
+    0 ≤ 2 * μ * (2 - Real.sqrt (1 - p ^ 2)) ∧ 2 * μ * (2 - Real.sqrt (1 - p ^ 2)) ≤ 13 / 50 := by
+  have hpp : p * p ≤ 13 / 50 * (13 / 50) := mul_le_mul hp hp hp0 (by norm_num)
+  have h1 : (24 / 25 : ℝ) ^ 2 ≤ 1 - p ^ 2 := by
+    have e : (24 / 25 : ℝ) ^ 2 = 576 / 625 := by norm_num
+    rw [e, sq p]
+    linarith
+  have hs : 24 / 25 ≤ Real.sqrt (1 - p ^ 2) :=
+    calc (24 / 25 : ℝ) = Real.sqrt ((24 / 25) ^ 2) := (Real.sqrt_sq (by norm_num)).symm
+      _ ≤ Real.sqrt (1 - p ^ 2) := Real.sqrt_le_sqrt h1
+  have hs1 : Real.sqrt (1 - p ^ 2) ≤ 1 := by
+    have h2 : 1 - p ^ 2 ≤ 1 := by
+      have := sq_nonneg p
+      linarith
+    calc Real.sqrt (1 - p ^ 2) ≤ Real.sqrt 1 := Real.sqrt_le_sqrt h2
+      _ = 1 := Real.sqrt_one
+  constructor
+  · exact mul_nonneg (by linarith) (by linarith)
+  · have h3 : 2 - Real.sqrt (1 - p ^ 2) ≤ 26 / 25 := by linarith
+    have h4 := mul_le_mul_of_nonneg_left h3 (by linarith : (0 : ℝ) ≤ 2 * μ)
+    linarith
+
+end FHTN194RestSymbols
+
+#print axioms FHTN194RestSymbols.odd_ne_zero
+#print axioms FHTN194RestSymbols.gap
+#print axioms FHTN194RestSymbols.resolvent_le
+#print axioms FHTN194RestSymbols.two_k_identity
+#print axioms FHTN194RestSymbols.sq_le_of_abs
+#print axioms FHTN194RestSymbols.quad_majorant
+#print axioms FHTN194RestSymbols.quad_sum
+#print axioms FHTN194RestSymbols.majorant_step
+
+/- N194 part 2 (E4): the per-mode fixed point and the constants of the remainder bound.
+   Paper proof: Doc D6yBQ69Mkf2fAmvrkjiead, e4_mass_plan.md §10.6, §11.1. Notation of N194 part 1.
+   * `ball_fixed_point`: a self-map of the closed ball of radius `r` in a Banach space that is
+     `q`-Lipschitz there (`q < 1`) has exactly one fixed point in the ball. Applied per mode to
+     `u ↦ 2 G_k(M √(1 - |u|²))` in `ℓ¹_s` with `r = p c`;
+   * `contraction_const`: its Lipschitz constant `(2/c)‖M‖ p/√(1-p²)` is `≤ 7/100` for
+     `‖M‖ ≤ c/8`, `p ≤ 13/50` (scalar form `μ = ‖M‖/c`); `sqrt_lip` is the square root step;
+   * `majorant_mono`, `iterate_bound`, `iterate_mono`: the iteration `p_{n+1} = 2μ(2 - √(1-p_n²))`
+     from `0` increases and stays in `[0, 13/50]` (so the smallest majorant solution exists);
+   * `fixed_point_dep`: fixed points of two maps differ by at most `δ/(1-q)`;
+   * `norm_pow_le`, `pow_sub_le`: in a normed algebra `‖x^(n+1) - y^(n+1)‖ ≤ (n+1) μ^n ‖x - y‖`;
+   * `majorant_lip_term`, `lip_constant`: `(n+1) μ^n ≤ (2μ)^(n+1)/μ`, hence a majorant
+     `r(μ) ≤ 15 c⁻³ μ³` of degree `≥ 3` has slope `≤ r(2μ)/μ = 120 c⁻³ μ²`;
+   * `remainder_constant`: the four terms `3.3 c⁻³ + 6.5 c⁻² + 0.2 c⁻¹ + 4 c⁻¹ ≤ 15 c⁻³` (`c ≤ 1`);
+   * `mode_sum_bound`: the sum over modes of terms with summable bounds converges, norm `≤ Σ` bounds.
+   Uses `FHTN71FixedPoint.contraction_fixed_point`. -/
+namespace FHTN194RestFixedPoint
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+
+theorem ball_fixed_point {X : Type*} [NormedAddCommGroup X] [CompleteSpace X] (T : X → X)
+    {r q : ℝ} (hr : 0 ≤ r) (hq0 : 0 ≤ q) (hq : q < 1)
+    (hmaps : ∀ u, ‖u‖ ≤ r → ‖T u‖ ≤ r)
+    (hlip : ∀ u v, ‖u‖ ≤ r → ‖v‖ ≤ r → ‖T u - T v‖ ≤ q * ‖u - v‖) :
+    ∃ u, ‖u‖ ≤ r ∧ T u = u ∧ ∀ v, ‖v‖ ≤ r → T v = v → v = u := by
+  have hcl : IsClosed (Metric.closedBall (0 : X) r) := Metric.isClosed_closedBall
+  have : CompleteSpace (Metric.closedBall (0 : X) r) :=
+    completeSpace_coe_iff_isComplete.2 hcl.isComplete
+  have hmem : ∀ u : X, u ∈ Metric.closedBall (0 : X) r ↔ ‖u‖ ≤ r := fun u => mem_closedBall_zero_iff
+  have : Nonempty (Metric.closedBall (0 : X) r) := ⟨⟨0, (hmem 0).2 (by rw [norm_zero]; exact hr)⟩⟩
+  let Φ : Metric.closedBall (0 : X) r → Metric.closedBall (0 : X) r :=
+    fun x => ⟨T x.1, (hmem _).2 (hmaps x.1 ((hmem _).1 x.2))⟩
+  have hΦ : ∀ x y, dist (Φ x) (Φ y) ≤ q * dist x y := by
+    intro x y
+    show dist (T x.1) (T y.1) ≤ q * dist x.1 y.1
+    rw [dist_eq_norm, dist_eq_norm]
+    exact hlip x.1 y.1 ((hmem _).1 x.2) ((hmem _).1 y.2)
+  obtain ⟨x, hx, huniq, -⟩ := FHTN71FixedPoint.contraction_fixed_point Φ hq0 hq hΦ
+  refine ⟨x.1, (hmem _).1 x.2, congrArg Subtype.val hx, ?_⟩
+  intro v hv hTv
+  have hfix : Φ ⟨v, (hmem v).2 hv⟩ = ⟨v, (hmem v).2 hv⟩ := Subtype.ext hTv
+  exact congrArg Subtype.val (huniq _ hfix)
+
+theorem fixed_point_dep {X : Type*} [NormedAddCommGroup X] (T T' : X → X) {r q δ : ℝ}
+    (hq : q < 1) (hlip : ∀ u v, ‖u‖ ≤ r → ‖v‖ ≤ r → ‖T u - T v‖ ≤ q * ‖u - v‖)
+    {u u' : X} (hu : ‖u‖ ≤ r) (hu' : ‖u'‖ ≤ r) (hTu : T u = u) (hTu' : T' u' = u')
+    (hδ : ‖T u' - T' u'‖ ≤ δ) : ‖u - u'‖ ≤ δ / (1 - q) := by
+  have e : u - u' = (T u - T u') + (T u' - T' u') := by
+    rw [hTu, hTu']
+    abel
+  have h1 : ‖u - u'‖ ≤ q * ‖u - u'‖ + δ := by
+    rw [e]
+    refine (norm_add_le _ _).trans ?_
+    rw [← e]
+    have h2 := hlip u u' hu hu'
+    linarith
+  rw [le_div_iff₀ (by linarith)]
+  have e2 : ‖u - u'‖ * (1 - q) = ‖u - u'‖ - q * ‖u - u'‖ := by ring
+  rw [e2]
+  linarith
+
+theorem sqrt_lip {m x y : ℝ} (hm : 0 < m) (hx : m ^ 2 ≤ x) (hy : m ^ 2 ≤ y) :
+    |Real.sqrt x - Real.sqrt y| ≤ |x - y| / (2 * m) := by
+  have hsx : m ≤ Real.sqrt x := by
+    calc m = Real.sqrt (m ^ 2) := (Real.sqrt_sq hm.le).symm
+      _ ≤ Real.sqrt x := Real.sqrt_le_sqrt hx
+  have hsy : m ≤ Real.sqrt y := by
+    calc m = Real.sqrt (m ^ 2) := (Real.sqrt_sq hm.le).symm
+      _ ≤ Real.sqrt y := Real.sqrt_le_sqrt hy
+  have hx0 : 0 ≤ x := le_trans (sq_nonneg m) hx
+  have hy0 : 0 ≤ y := le_trans (sq_nonneg m) hy
+  have e : x - y = (Real.sqrt x - Real.sqrt y) * (Real.sqrt x + Real.sqrt y) := by
+    have h1 := Real.sq_sqrt hx0
+    have h2 := Real.sq_sqrt hy0
+    linear_combination -h1 + h2
+  have hpos : 0 < Real.sqrt x + Real.sqrt y := by linarith
+  rw [le_div_iff₀ (by linarith), e, abs_mul, abs_of_pos hpos]
+  exact mul_le_mul_of_nonneg_left (by linarith) (abs_nonneg _)
+
+theorem sqrt_ge {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 13 / 50) : 24 / 25 ≤ Real.sqrt (1 - p ^ 2) := by
+  have hpp : p * p ≤ 13 / 50 * (13 / 50) := mul_le_mul hp hp hp0 (by norm_num)
+  have h1 : (24 / 25 : ℝ) ^ 2 ≤ 1 - p ^ 2 := by
+    have e : (24 / 25 : ℝ) ^ 2 = 576 / 625 := by norm_num
+    rw [e, sq p]
+    linarith
+  calc (24 / 25 : ℝ) = Real.sqrt ((24 / 25) ^ 2) := (Real.sqrt_sq (by norm_num)).symm
+    _ ≤ Real.sqrt (1 - p ^ 2) := Real.sqrt_le_sqrt h1
+
+theorem contraction_const {μ p : ℝ} (hμ0 : 0 ≤ μ) (hμ : μ ≤ 1 / 8) (hp0 : 0 ≤ p)
+    (hp : p ≤ 13 / 50) : 2 * μ * p / Real.sqrt (1 - p ^ 2) ≤ 7 / 100 := by
+  have hs := sqrt_ge hp0 hp
+  have hspos : 0 < Real.sqrt (1 - p ^ 2) := by linarith
+  rw [div_le_iff₀ hspos]
+  have h1 : μ * p ≤ 1 / 8 * (13 / 50) := mul_le_mul hμ hp hp0 (by norm_num)
+  have h2 : 7 / 100 * (24 / 25) ≤ 7 / 100 * Real.sqrt (1 - p ^ 2) :=
+    mul_le_mul_of_nonneg_left hs (by norm_num)
+  have e : 2 * μ * p = 2 * (μ * p) := by ring
+  rw [e]
+  linarith
+
+/-- The scalar majorant map. -/
+noncomputable def maj (μ p : ℝ) : ℝ := 2 * μ * (2 - Real.sqrt (1 - p ^ 2))
+
+theorem majorant_mono {μ p p' : ℝ} (hμ0 : 0 ≤ μ) (hp0 : 0 ≤ p) (hpp : p ≤ p') :
+    maj μ p ≤ maj μ p' := by
+  unfold maj
+  have hsq : p ^ 2 ≤ p' ^ 2 := pow_le_pow_left₀ hp0 hpp 2
+  have hs : Real.sqrt (1 - p' ^ 2) ≤ Real.sqrt (1 - p ^ 2) := Real.sqrt_le_sqrt (by linarith)
+  have h2 : 2 - Real.sqrt (1 - p ^ 2) ≤ 2 - Real.sqrt (1 - p' ^ 2) := by linarith
+  exact mul_le_mul_of_nonneg_left h2 (by linarith)
+
+theorem maj_range {μ p : ℝ} (hμ0 : 0 ≤ μ) (hμ : μ ≤ 1 / 8) (hp0 : 0 ≤ p) (hp : p ≤ 13 / 50) :
+    0 ≤ maj μ p ∧ maj μ p ≤ 13 / 50 := by
+  unfold maj
+  have hs := sqrt_ge hp0 hp
+  have hs1 : Real.sqrt (1 - p ^ 2) ≤ 1 := by
+    have h2 : 1 - p ^ 2 ≤ 1 := by
+      have := sq_nonneg p
+      linarith
+    calc Real.sqrt (1 - p ^ 2) ≤ Real.sqrt 1 := Real.sqrt_le_sqrt h2
+      _ = 1 := Real.sqrt_one
+  constructor
+  · exact mul_nonneg (by linarith) (by linarith)
+  · have h3 : 2 - Real.sqrt (1 - p ^ 2) ≤ 26 / 25 := by linarith
+    have h4 := mul_le_mul_of_nonneg_left h3 (by linarith : (0 : ℝ) ≤ 2 * μ)
+    linarith
+
+theorem iterate_bound {μ : ℝ} (hμ0 : 0 ≤ μ) (hμ : μ ≤ 1 / 8) (n : ℕ) :
+    0 ≤ (maj μ)^[n] 0 ∧ (maj μ)^[n] 0 ≤ 13 / 50 := by
+  induction n with
+  | zero =>
+    show (0 : ℝ) ≤ 0 ∧ (0 : ℝ) ≤ 13 / 50
+    constructor <;> norm_num
+  | succ n ih =>
+    rw [Function.iterate_succ_apply']
+    exact maj_range hμ0 hμ ih.1 ih.2
+
+theorem iterate_mono {μ : ℝ} (hμ0 : 0 ≤ μ) (hμ : μ ≤ 1 / 8) (n : ℕ) :
+    (maj μ)^[n] 0 ≤ (maj μ)^[n + 1] 0 := by
+  induction n with
+  | zero =>
+    show (0 : ℝ) ≤ maj μ 0
+    exact (maj_range hμ0 hμ (le_refl 0) (by norm_num)).1
+  | succ n ih =>
+    rw [Function.iterate_succ_apply' (maj μ) n, Function.iterate_succ_apply' (maj μ) (n + 1)]
+    exact majorant_mono hμ0 (iterate_bound hμ0 hμ n).1 ih
+
+theorem norm_pow_le {A : Type*} [NormedRing A] [NormOneClass A] {x : A} {μ : ℝ} (hx : ‖x‖ ≤ μ)
+    (n : ℕ) : ‖x ^ n‖ ≤ μ ^ n := by
+  have hμ : 0 ≤ μ := le_trans (norm_nonneg x) hx
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [pow_succ, pow_succ]
+    calc ‖x ^ n * x‖ ≤ ‖x ^ n‖ * ‖x‖ := norm_mul_le _ _
+      _ ≤ μ ^ n * μ := mul_le_mul ih hx (norm_nonneg _) (pow_nonneg hμ n)
+
+theorem pow_sub_le {A : Type*} [NormedRing A] [NormOneClass A] {x y : A} {μ : ℝ}
+    (hx : ‖x‖ ≤ μ) (hy : ‖y‖ ≤ μ) (n : ℕ) :
+    ‖x ^ (n + 1) - y ^ (n + 1)‖ ≤ ((n : ℝ) + 1) * μ ^ n * ‖x - y‖ := by
+  have hμ : 0 ≤ μ := le_trans (norm_nonneg x) hx
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    have e : x ^ (n + 1 + 1) - y ^ (n + 1 + 1) = x ^ (n + 1) * (x - y) + (x ^ (n + 1) - y ^ (n + 1)) * y := by
+      rw [pow_succ x (n + 1), pow_succ y (n + 1), mul_sub, sub_mul]
+      abel
+    rw [e]
+    have h1 : ‖x ^ (n + 1) * (x - y)‖ ≤ μ ^ (n + 1) * ‖x - y‖ :=
+      (norm_mul_le _ _).trans (mul_le_mul_of_nonneg_right (norm_pow_le hx (n + 1)) (norm_nonneg _))
+    have h2 : ‖(x ^ (n + 1) - y ^ (n + 1)) * y‖ ≤ ((n : ℝ) + 1) * μ ^ n * ‖x - y‖ * μ :=
+      (norm_mul_le _ _).trans (mul_le_mul ih hy (norm_nonneg _)
+        (mul_nonneg (mul_nonneg (by positivity) (pow_nonneg hμ n)) (norm_nonneg _)))
+    have e2 : ((n : ℝ) + 1) * μ ^ n * ‖x - y‖ * μ = ((n : ℝ) + 1) * μ ^ (n + 1) * ‖x - y‖ := by
+      rw [pow_succ]
+      ring
+    rw [e2] at h2
+    have e3 : (((n + 1 : ℕ) : ℝ) + 1) * μ ^ (n + 1) * ‖x - y‖ =
+        μ ^ (n + 1) * ‖x - y‖ + ((n : ℝ) + 1) * μ ^ (n + 1) * ‖x - y‖ := by
+      push_cast
+      ring
+    rw [e3]
+    exact (norm_add_le _ _).trans (add_le_add h1 h2)
+
+theorem succ_le_two_pow (n : ℕ) : (n : ℝ) + 1 ≤ 2 ^ (n + 1) := by
+  induction n with
+  | zero => norm_num
+  | succ n ih =>
+    have h1 : (1 : ℝ) ≤ 2 ^ (n + 1) := one_le_pow₀ (by norm_num)
+    rw [pow_succ]
+    push_cast
+    linarith
+
+theorem majorant_lip_term {μ : ℝ} (hμ : 0 ≤ μ) (n : ℕ) :
+    ((n : ℝ) + 1) * μ ^ n * μ ≤ (2 * μ) ^ (n + 1) := by
+  rw [mul_pow, mul_assoc, ← pow_succ]
+  exact mul_le_mul_of_nonneg_right (succ_le_two_pow n) (pow_nonneg hμ _)
+
+theorem lip_constant {c μ : ℝ} (hc : 0 < c) (hμ : 0 < μ) :
+    15 / c ^ 3 * (2 * μ) ^ 3 / μ = 120 / c ^ 3 * μ ^ 2 := by
+  rw [div_eq_iff hμ.ne']
+  ring
+
+theorem remainder_constant {t : ℝ} (ht : 1 ≤ t) :
+    33 / 10 * t ^ 3 + 65 / 10 * t ^ 2 + 2 / 10 * t + 4 * t ≤ 15 * t ^ 3 := by
+  have h0 : 0 ≤ t := by linarith
+  have h1 : t * 1 ≤ t * t := mul_le_mul_of_nonneg_left ht h0
+  have h2 : t ^ 2 * 1 ≤ t ^ 2 * t := mul_le_mul_of_nonneg_left ht (sq_nonneg t)
+  linarith
+
+theorem mode_sum_bound {X : Type*} [NormedAddCommGroup X] [CompleteSpace X] (r : ℕ → X)
+    (a : ℕ → ℝ) (ha : Summable a) (hr : ∀ n, ‖r n‖ ≤ a n) :
+    Summable r ∧ ‖∑' n, r n‖ ≤ ∑' n, a n := by
+  have hn : Summable fun n => ‖r n‖ := Summable.of_nonneg_of_le (fun n => norm_nonneg _) hr ha
+  exact ⟨Summable.of_norm_bounded ha hr,
+    (norm_tsum_le_tsum_norm hn).trans (Summable.tsum_le_tsum hr hn ha)⟩
+
+end FHTN194RestFixedPoint
+
+#print axioms FHTN194RestFixedPoint.ball_fixed_point
+#print axioms FHTN194RestFixedPoint.fixed_point_dep
+#print axioms FHTN194RestFixedPoint.sqrt_lip
+#print axioms FHTN194RestFixedPoint.sqrt_ge
+#print axioms FHTN194RestFixedPoint.contraction_const
+#print axioms FHTN194RestFixedPoint.majorant_mono
+#print axioms FHTN194RestFixedPoint.maj_range
+#print axioms FHTN194RestFixedPoint.iterate_bound
+#print axioms FHTN194RestFixedPoint.iterate_mono
+#print axioms FHTN194RestFixedPoint.norm_pow_le
+#print axioms FHTN194RestFixedPoint.pow_sub_le
+#print axioms FHTN194RestFixedPoint.succ_le_two_pow
+#print axioms FHTN194RestFixedPoint.majorant_lip_term
+#print axioms FHTN194RestFixedPoint.lip_constant
+#print axioms FHTN194RestFixedPoint.remainder_constant
+#print axioms FHTN194RestFixedPoint.mode_sum_bound
 
 end
 
