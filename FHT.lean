@@ -141691,9 +141691,30 @@ theorem term_eq {ω : ℝ} (hω : 0 ≤ ω) (n : ℕ) (hne : mm n - ω ≠ 0) :
   have hmk : mm n ≠ 0 := hm.ne'
   have hkk : kk n ≠ 0 := hk.ne'
   unfold piTerm chiRen zterm cterm vterm
-  rw [mm_eq] at hmw hd hmk ⊢
-  field_simp
-  ring
+  have alg : ∀ K W : ℝ, K ≠ 0 → 2 * K + W ≠ 0 → W ^ 2 - (2 * K) ^ 2 ≠ 0 → 4 * K ^ 2 - W ^ 2 ≠ 0 →
+      (K ^ 2 - 1 / 4) * (-W ^ 4 / (4 * K ^ 3 * (4 * K ^ 2 - W ^ 2))) =
+        -W ^ 2 * (1 / (16 * K ^ 3)) + (W ^ 2 - 1) / 4 *
+          (2 * W / (W ^ 2 - (2 * K) ^ 2) + (2 / (2 * K) - 2 / (2 * K + W))) := by
+    intro K W h1 h2 h3 h4
+    have k2 : 2 * K ≠ 0 := mul_ne_zero two_ne_zero h1
+    have k3 : K ^ 3 ≠ 0 := pow_ne_zero 3 h1
+    have n1 : 4 * K ^ 3 * (4 * K ^ 2 - W ^ 2) ≠ 0 := mul_ne_zero (mul_ne_zero four_ne_zero k3) h4
+    have n2 : 16 * K ^ 3 ≠ 0 := mul_ne_zero (by norm_num) k3
+    have n3 : K * (4 * K ^ 2 - W ^ 2) ≠ 0 := mul_ne_zero h1 h4
+    have s : 2 * W / (W ^ 2 - (2 * K) ^ 2) + (2 / (2 * K) - 2 / (2 * K + W)) =
+        -W ^ 2 / (K * (4 * K ^ 2 - W ^ 2)) := by
+      rw [div_sub_div _ _ k2 h2, div_add_div _ _ h3 (mul_ne_zero k2 h2),
+        div_eq_div_iff (mul_ne_zero h3 (mul_ne_zero k2 h2)) n3]
+      ring
+    have l1 : (K ^ 2 - 1 / 4) * (-W ^ 4 / (4 * K ^ 3 * (4 * K ^ 2 - W ^ 2))) =
+        (K ^ 2 - 1 / 4) * (-W ^ 4) / (4 * K ^ 3 * (4 * K ^ 2 - W ^ 2)) := (mul_div_assoc _ _ _).symm
+    have l2 : -W ^ 2 * (1 / (16 * K ^ 3)) = -W ^ 2 / (16 * K ^ 3) := mul_one_div _ _
+    have l3 : (W ^ 2 - 1) / 4 * (-W ^ 2 / (K * (4 * K ^ 2 - W ^ 2))) =
+        (W ^ 2 - 1) / 4 * (-W ^ 2) / (K * (4 * K ^ 2 - W ^ 2)) := (mul_div_assoc _ _ _).symm
+    rw [s, l1, l2, l3, div_add_div _ _ n2 n3, div_eq_div_iff n1 (mul_ne_zero n2 n3)]
+    ring
+  rw [mm_eq] at hmw hd ⊢
+  exact alg (kk n) ω hkk hmw hd hd2
 
 theorem inv_sq_summ : Summable fun n : ℕ => 1 / ((n : ℝ) + 1) ^ 2 := by
   have h := (summable_nat_add_iff 1).mpr
@@ -141745,6 +141766,8 @@ theorem vterm_le {ω : ℝ} (hω : 0 ≤ ω) (n : ℕ) : vterm ω n ≤ ω / 2 *
     have e : 2 * ((n : ℝ) + 1) * (2 * ((n : ℝ) + 1)) = 4 * ((n : ℝ) + 1) ^ 2 := by ring
     linarith
   have e2 : ω / 2 * (1 / ((n : ℝ) + 1) ^ 2) = 2 * ω / (4 * ((n : ℝ) + 1) ^ 2) := by
+    have q2 : 2 * ((n : ℝ) + 1) ^ 2 ≠ 0 := by positivity
+    rw [div_mul_div_comm, mul_one, div_eq_div_iff q2 hp.ne']
     ring
   rw [vterm_eq hω, e2]
   exact div_le_div_of_nonneg_left (by linarith) hp hle
@@ -147596,6 +147619,1015 @@ end FHTN233BorderedInverse
 #print axioms FHTN233BorderedInverse.cycle_lift
 #print axioms FHTN233BorderedInverse.cycle_inverse
 #print axioms FHTN233BorderedInverse.odd_inverse
+
+/- N195b0 (E4, Materierest, Gewichte): the true matter sum carries the spectral weights
+   `w_n = deg(n)/k²` with `0 ≤ w_n ≤ 1` (S³: `w_n = 1 - 1/(4k²)`; any `S³/Γ` with `deg ≤ k²`).
+   Because N194l/N194n/N195a bound sums of NORMS, the weighted sum inherits summability and the
+   Lipschitz bound with the same constant. -/
+namespace FHTN195b0Weights
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+variable {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+
+theorem wnorm_le {w : ℕ → ℝ} (hw0 : ∀ n, 0 ≤ w n) (hw1 : ∀ n, w n ≤ 1) (v : E) (n : ℕ) :
+    ‖w n • v‖ ≤ ‖v‖ := by
+  rw [norm_smul, Real.norm_of_nonneg (hw0 n)]
+  exact mul_le_of_le_one_left (norm_nonneg _) (hw1 n)
+
+theorem wsumm {w : ℕ → ℝ} (hw0 : ∀ n, 0 ≤ w n) (hw1 : ∀ n, w n ≤ 1) {f : ℕ → E}
+    (hf : Summable fun n => ‖f n‖) : Summable fun n => ‖w n • f n‖ :=
+  Summable.of_nonneg_of_le (fun n => norm_nonneg _) (fun n => wnorm_le hw0 hw1 (f n) n) hf
+
+/-- The weighted sum is bounded by the unweighted sum of norms. -/
+theorem wsum_bound {w : ℕ → ℝ} (hw0 : ∀ n, 0 ≤ w n) (hw1 : ∀ n, w n ≤ 1) {f : ℕ → E}
+    (hf : Summable fun n => ‖f n‖) : ‖∑' n, w n • f n‖ ≤ ∑' n, ‖f n‖ :=
+  (norm_tsum_le_tsum_norm (wsumm hw0 hw1 hf)).trans
+    (Summable.tsum_le_tsum (fun n => wnorm_le hw0 hw1 (f n) n) (wsumm hw0 hw1 hf) hf)
+
+/-- Lipschitz bounds stated through sums of norms of differences pass to weighted sums. -/
+theorem wsum_lip {w : ℕ → ℝ} (hw0 : ∀ n, 0 ≤ w n) (hw1 : ∀ n, w n ≤ 1) {f g : ℕ → E} {C : ℝ}
+    (hf : Summable fun n => ‖f n‖) (hg : Summable fun n => ‖g n‖)
+    (h : ∀ K, ∑ k ∈ Finset.range K, ‖f k - g k‖ ≤ C) :
+    ‖∑' n, w n • f n - ∑' n, w n • g n‖ ≤ C := by
+  have hs : Summable fun n => ‖f n - g n‖ :=
+    summable_of_sum_range_le (fun n => norm_nonneg _) h
+  have e : ∑' n, (w n • f n - w n • g n) = ∑' n, w n • f n - ∑' n, w n • g n :=
+    ((Summable.of_norm (wsumm hw0 hw1 hf)).hasSum.sub
+      (Summable.of_norm (wsumm hw0 hw1 hg)).hasSum).tsum_eq
+  rw [← e]
+  have hb : ∀ n, ‖w n • f n - w n • g n‖ ≤ ‖f n - g n‖ := fun n => by
+    rw [← smul_sub]
+    exact wnorm_le hw0 hw1 _ n
+  have hs2 : Summable fun n => ‖w n • f n - w n • g n‖ :=
+    Summable.of_nonneg_of_le (fun n => norm_nonneg _) hb hs
+  exact (norm_tsum_le_tsum_norm hs2).trans ((Summable.tsum_le_tsum hb hs2 hs).trans
+    (Real.tsum_le_of_sum_range_le (fun n => norm_nonneg _) h))
+
+/-- The S³ weights `1 - 1/(4k²)`, `k = n + 3/2`, lie in `[0,1]`. -/
+theorem s3_weight (n : ℕ) :
+    0 ≤ 1 - 1 / (4 * ((n : ℝ) + 3 / 2) ^ 2) ∧ 1 - 1 / (4 * ((n : ℝ) + 3 / 2) ^ 2) ≤ 1 := by
+  have hk : (3 / 2 : ℝ) ≤ (n : ℝ) + 3 / 2 := by
+    have := Nat.cast_nonneg (α := ℝ) n
+    linarith
+  have h9 : (9 : ℝ) ≤ 4 * ((n : ℝ) + 3 / 2) ^ 2 := by
+    have a := mul_le_mul hk hk (by norm_num) (by linarith)
+    have e : ((n : ℝ) + 3 / 2) ^ 2 = ((n : ℝ) + 3 / 2) * ((n : ℝ) + 3 / 2) := sq _
+    rw [e]
+    linarith
+  have hp : (0 : ℝ) < 4 * ((n : ℝ) + 3 / 2) ^ 2 := by linarith
+  have h1 : 1 / (4 * ((n : ℝ) + 3 / 2) ^ 2) ≤ 1 := by
+    rw [div_le_one hp]
+    linarith
+  have h0 : 0 ≤ 1 / (4 * ((n : ℝ) + 3 / 2) ^ 2) := (one_div_pos.mpr hp).le
+  exact ⟨by linarith, by linarith⟩
+
+end FHTN195b0Weights
+
+#print axioms FHTN195b0Weights.wnorm_le
+#print axioms FHTN195b0Weights.wsumm
+#print axioms FHTN195b0Weights.wsum_bound
+#print axioms FHTN195b0Weights.wsum_lip
+#print axioms FHTN195b0Weights.s3_weight
+
+/- N195b1 (E4, Identifikation, Teil 1): evaluation of the mode fixed point.
+   `evA` is bounded by 1, sends the conjugation `cjA` to complex conjugation, and the second
+   component of the mode fixed point `x = tmap(x)` (N194d) becomes the Bloch sphere constraint:
+     `U = evA u`, `W = evA w`:   `‖U‖² + (1 + W)² = 1`,   i.e. `|u|² + z² = 1` with `z = -(1 + w)`. -/
+namespace FHTN195b1ModeEvaluation
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN230Evaluation FHTN194dModeFixedPoint FHTN194pConcreteModes
+
+variable {s : ℕ} {L : ℝ}
+
+/-- Evaluation is bounded by the norm. -/
+theorem evA_le (t : ℝ) (g : Alg s) : ‖evA s L t g‖ ≤ ‖g‖ := by
+  have hn : ‖evL s L t‖ ≤ 1 := LinearMap.mkContinuous_norm_le _ zero_le_one _
+  have h1 : ‖evL s L t g‖ ≤ ‖evL s L t‖ * ‖g‖ := (evL s L t).le_opNorm g
+  have h2 : ‖evL s L t‖ * ‖g‖ ≤ 1 * ‖g‖ := mul_le_mul_of_nonneg_right hn (norm_nonneg _)
+  have e : evA s L t g = evL s L t g := rfl
+  rw [e]
+  linarith
+
+/-- Evaluation turns the conjugation of coefficients into complex conjugation. -/
+theorem evA_cj (t : ℝ) (v : Alg s) :
+    evA s L t (cjA s v) = (starRingEnd ℂ) (evA s L t v) := by
+  rw [evA_apply, evA_apply]
+  have e3 : (starRingEnd ℂ) (ser L (wcoef s v) t) =
+      ∑' j, (starRingEnd ℂ) (wcoef s v j * chr L j t) := Complex.conj_tsum _
+  rw [e3]
+  have e4 : ∑' j : ℤ, (starRingEnd ℂ) (wcoef s v (-j) * chr L (-j) t) =
+      ∑' j, (starRingEnd ℂ) (wcoef s v j * chr L j t) :=
+    (Equiv.neg ℤ).tsum_eq fun j => (starRingEnd ℂ) (wcoef s v j * chr L j t)
+  rw [← e4]
+  unfold ser
+  refine tsum_congr fun j => ?_
+  rw [cjA_coef, map_mul, chr_conj, neg_neg]
+
+/-- `evA (v · cj v) = |evA v|²`. -/
+theorem evA_normSq (t : ℝ) (v : Alg s) :
+    evA s L t (v * cjA s v) = ((Complex.normSq (evA s L t v) : ℝ) : ℂ) := by
+  rw [map_mul, evA_cj, Complex.mul_conj]
+
+/-- The second fixed-point equation is the Bloch sphere constraint. -/
+theorem sphere_eval (t : ℝ) {G : Alg s →L[ℝ] Alg s} {M : Alg s} {x : Alg s × Alg s}
+    (hfix : tmap G (cjA s) M x = x) :
+    ((Complex.normSq (evA s L t x.1) : ℝ) : ℂ) + (1 + evA s L t x.2) ^ 2 = 1 := by
+  have h2 : -((1 / 2 : ℝ) • (x.1 * cjA s x.1 + x.2 * x.2)) = x.2 := congrArg Prod.snd hfix
+  have h3 : evA s L t (-((1 / 2 : ℝ) • (x.1 * cjA s x.1 + x.2 * x.2))) = evA s L t x.2 := by
+    rw [h2]
+  rw [map_neg, map_smul, map_add, evA_normSq, map_mul, Complex.real_smul] at h3
+  push_cast at h3
+  linear_combination (-2 : ℂ) * h3
+
+end FHTN195b1ModeEvaluation
+
+#print axioms FHTN195b1ModeEvaluation.evA_le
+#print axioms FHTN195b1ModeEvaluation.evA_cj
+#print axioms FHTN195b1ModeEvaluation.evA_normSq
+#print axioms FHTN195b1ModeEvaluation.sphere_eval
+
+/- N195b2 (E4, Identifikation, Teil 2): the first fixed-point equation of a mode, evaluated, is the
+   Bloch equation. With `L = (2q+1)π` the frequencies of N230 and N194p agree, and for
+   `u = 2 G_n v` the function `U(t) = evA u` satisfies
+     `U' = 2i·V + i·κ_n·U`,   `V = evA v`;
+   for the fixed point `v = M(1 + w)`, `κ_n = 2k`, `z = -(1 + W)`:  `U' = 2ikU - 2iMz`. -/
+namespace FHTN195b2ModeBloch
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN230Evaluation FHTN194dModeFixedPoint FHTN194pConcreteModes
+
+/-- The frequencies of N230 at `L = (2q+1)π` are those of N194p. -/
+theorem om_match (q : ℕ) (j : ℤ) :
+    FHTN230Evaluation.om ((2 * (q : ℝ) + 1) * Real.pi) j = FHTN194pConcreteModes.om q j := by
+  unfold FHTN230Evaluation.om FHTN194pConcreteModes.om cq
+  have h1 : (2 * (q : ℝ) + 1) ≠ 0 := (den_pos q).ne'
+  have h2 : Real.pi ≠ 0 := Real.pi_ne_zero
+  field_simp
+  try ring
+
+theorem u_coef (s q n : ℕ) (v : Alg s) (j : ℤ) :
+    wcoef s ((2 : ℝ) • Gk s q n v : Alg s) j = 2 * ((gs q n j : ℝ) : ℂ) * wcoef s v j := by
+  refine (FHTN197eWinv.wcoef_rsmul s 2 (Gk s q n v) j).trans ?_
+  rw [Gk_coef]
+  push_cast
+  ring
+
+/-- The derivative of the evaluated resolvent: `U' = 2iV + iκU`. -/
+theorem mode_deriv (s q n : ℕ) (v : Alg s) (t : ℝ) :
+    HasDerivAt (fun τ => evA s ((2 * (q : ℝ) + 1) * Real.pi) τ ((2 : ℝ) • Gk s q n v))
+      (2 * Complex.I * evA s ((2 * (q : ℝ) + 1) * Real.pi) t v +
+        Complex.I * ((kap n : ℝ) : ℂ) *
+          evA s ((2 * (q : ℝ) + 1) * Real.pi) t ((2 : ℝ) • Gk s q n v)) t := by
+  set L := (2 * (q : ℝ) + 1) * Real.pi with hL
+  set u : Alg s := (2 : ℝ) • Gk s q n v with hu
+  have hf := wcoef_summ s u
+  have hd : dco L (wcoef s u) =
+      fun j => 2 * Complex.I * wcoef s v j + Complex.I * ((kap n : ℝ) : ℂ) * wcoef s u j := by
+    funext j
+    unfold dco
+    rw [hu, u_coef, hL, om_match]
+    linear_combination (2 * Complex.I * wcoef s v j) * hs_eqC q n j
+  have hg : Summable fun j => ‖dco L (wcoef s u) j‖ := by
+    rw [hd]
+    show Summable fun j =>
+      ‖2 * Complex.I * wcoef s v j + Complex.I * ((kap n : ℝ) : ℂ) * wcoef s u j‖
+    refine Summable.of_nonneg_of_le (fun j => norm_nonneg _) (fun j => (norm_add_le _ _).trans
+      (le_of_eq (by rw [norm_mul (2 * Complex.I) (wcoef s v j),
+        norm_mul (Complex.I * ((kap n : ℝ) : ℂ)) (wcoef s u j)])))
+      (((wcoef_summ s v).mul_left ‖2 * Complex.I‖).add
+        ((wcoef_summ s u).mul_left ‖Complex.I * ((kap n : ℝ) : ℂ)‖))
+  have k := d_ser hf hg t
+  have s1 : Summable fun j => wcoef s v j * chr L j t :=
+    Summable.of_norm_bounded (wcoef_summ s v) fun j => (ser_term _ t j).le
+  have s2 : Summable fun j => wcoef s u j * chr L j t :=
+    Summable.of_norm_bounded (wcoef_summ s u) fun j => (ser_term _ t j).le
+  have e : ser L (dco L (wcoef s u)) t =
+      2 * Complex.I * evA s L t v + Complex.I * ((kap n : ℝ) : ℂ) * evA s L t u := by
+    rw [evA_apply, evA_apply, hd]
+    unfold ser
+    rw [← ((s1.hasSum.mul_left (2 * Complex.I)).add
+      (s2.hasSum.mul_left (Complex.I * ((kap n : ℝ) : ℂ)))).tsum_eq]
+    exact tsum_congr fun j => by beta_reduce; ring
+  rw [e] at k
+  exact k
+
+/-- For the mode fixed point, `V = evA M · (1 + W)`. -/
+theorem source_eval (s : ℕ) (L t : ℝ) (M w : Alg s) :
+    evA s L t (M * (1 + w)) = evA s L t M * (1 + evA s L t w) := by
+  rw [map_mul, map_add, map_one]
+
+/-- The Bloch equation of the evaluated fixed point: `U' = iκU + 2iM(1+W)`. -/
+theorem mode_bloch (s q n : ℕ) {M : Alg s} {x : Alg s × Alg s}
+    (hfix : tmap (Gk s q n) (cjA s) M x = x) (t : ℝ) :
+    HasDerivAt (fun τ => evA s ((2 * (q : ℝ) + 1) * Real.pi) τ x.1)
+      (Complex.I * ((kap n : ℝ) : ℂ) * evA s ((2 * (q : ℝ) + 1) * Real.pi) t x.1 +
+        2 * Complex.I * (evA s ((2 * (q : ℝ) + 1) * Real.pi) t M *
+          (1 + evA s ((2 * (q : ℝ) + 1) * Real.pi) t x.2))) t := by
+  have h1 : (2 : ℝ) • Gk s q n (M * (1 + x.2)) = x.1 := congrArg Prod.fst hfix
+  have k := mode_deriv s q n (M * (1 + x.2)) t
+  rw [h1, source_eval] at k
+  convert k using 1
+  ring
+
+end FHTN195b2ModeBloch
+
+#print axioms FHTN195b2ModeBloch.om_match
+#print axioms FHTN195b2ModeBloch.u_coef
+#print axioms FHTN195b2ModeBloch.mode_deriv
+#print axioms FHTN195b2ModeBloch.source_eval
+#print axioms FHTN195b2ModeBloch.mode_bloch
+
+/- N195b3 (E4, Identifikation, Teil 3): reality of the evaluated mode fixed point.
+   For a real mass (`cjA M = M`) the evaluation `evA M` is real. The evaluated `W` solves
+   `W² + 2W + |U|² = 0` with real `|U|²`; as soon as `‖W‖ < 1` it is the small root and hence real
+   (its conjugate is a root too, and `(W - W̄)(W + W̄ + 2) = 0` with `|W + W̄ + 2| ≥ 2 - 2‖W‖ > 0`).
+   So `z = -(1 + W)` is real and the evaluated pair is a genuine Bloch vector. -/
+namespace FHTN195b3ModeReal
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN230Evaluation FHTN194dModeFixedPoint FHTN194pConcreteModes
+open FHTN195b1ModeEvaluation
+
+/-- A small root of `W² + 2W + r = 0` with real `r` is real. -/
+theorem small_root_real {W : ℂ} {r : ℝ} (h : W ^ 2 + 2 * W + (r : ℂ) = 0) (hW : ‖W‖ < 1) :
+    (starRingEnd ℂ) W = W := by
+  have hc : (starRingEnd ℂ) W ^ 2 + 2 * (starRingEnd ℂ) W + (r : ℂ) = 0 := by
+    have k := congrArg (starRingEnd ℂ) h
+    rw [map_zero, map_add, map_add, map_pow, map_mul, Complex.conj_ofReal] at k
+    have e2 : (starRingEnd ℂ) (2 : ℂ) = 2 := map_ofNat _ 2
+    rw [e2] at k
+    exact k
+  have hf : (W - (starRingEnd ℂ) W) * (W + (starRingEnd ℂ) W + 2) = 0 := by
+    linear_combination h - hc
+  have hn : W + (starRingEnd ℂ) W + 2 ≠ 0 := by
+    intro h0
+    have e : (2 : ℂ) = -(W + (starRingEnd ℂ) W) := by linear_combination h0
+    have a1 : ‖(2 : ℂ)‖ = 2 := by norm_num
+    have a2 : ‖-(W + (starRingEnd ℂ) W)‖ ≤ ‖W‖ + ‖W‖ := by
+      rw [norm_neg]
+      refine (norm_add_le _ _).trans (le_of_eq ?_)
+      rw [Complex.norm_conj]
+    rw [e] at a1
+    linarith
+  have hz := (mul_eq_zero.1 hf).resolve_right hn
+  linear_combination -hz
+
+/-- A real mass evaluates to real values. -/
+theorem mass_real {s : ℕ} {L : ℝ} (t : ℝ) {M : Alg s} (hM : cjA s M = M) :
+    (starRingEnd ℂ) (evA s L t M) = evA s L t M := by
+  rw [← evA_cj, hM]
+
+/-- The evaluated `W` of a mode fixed point is real once it is small. -/
+theorem w_real {s : ℕ} {L : ℝ} (t : ℝ) {G : Alg s →L[ℝ] Alg s} {M : Alg s} {x : Alg s × Alg s}
+    (hfix : tmap G (cjA s) M x = x) (hw : ‖x.2‖ < 1) :
+    (starRingEnd ℂ) (evA s L t x.2) = evA s L t x.2 := by
+  have h := sphere_eval (L := L) t hfix
+  refine small_root_real (r := Complex.normSq (evA s L t x.1)) ?_ ((evA_le t x.2).trans_lt hw)
+  linear_combination h
+
+end FHTN195b3ModeReal
+
+#print axioms FHTN195b3ModeReal.small_root_real
+#print axioms FHTN195b3ModeReal.mass_real
+#print axioms FHTN195b3ModeReal.w_real
+
+/- N195b4 (E4, Identifikation, Teil 4): the z-equation of the evaluated mode.
+   Real form: `a = Re U`, `b = Im U`, `μ = M` (real), `Z = -√(1 - a² - b²) = -(1 + W)`.
+   From `a' = -κb`, `b' = κa + 2μ√(1 - a² - b²)` (= Bloch equation with `z = Z`) follows
+     `Z' = 2μ b`,   i.e. `z' = 2M·Im u`,
+   so `(U, Z)` solves the full Bloch system. The bridge lemmas take these real equations from
+   `mode_bloch`, `w_real`, `mass_real` and `sphere_eval`. -/
+namespace FHTN195b4ModeZ
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN230Evaluation FHTN194dModeFixedPoint FHTN194pConcreteModes
+open FHTN195b1ModeEvaluation FHTN195b2ModeBloch FHTN195b3ModeReal
+
+/-- The z-equation from the two equations for `u` and the sphere. -/
+theorem z_deriv {a b μ : ℝ → ℝ} {a1 b1 : ℝ → ℝ} {κ t : ℝ} (ha : HasDerivAt a (a1 t) t)
+    (hb : HasDerivAt b (b1 t) t) (ea : a1 t = -κ * b t)
+    (eb : b1 t = κ * a t + 2 * μ t * Real.sqrt (1 - a t ^ 2 - b t ^ 2))
+    (hp : 0 < 1 - a t ^ 2 - b t ^ 2) :
+    HasDerivAt (fun τ => -Real.sqrt (1 - a τ ^ 2 - b τ ^ 2)) (2 * μ t * b t) t := by
+  have hf : HasDerivAt (fun τ => 1 - a τ ^ 2 - b τ ^ 2)
+      (0 - 2 * a t * a1 t - 2 * b t * b1 t) t := by
+    have h1 := (ha.pow 2)
+    have h2 := (hb.pow 2)
+    have h3 := ((hasDerivAt_const t (1 : ℝ)).sub h1).sub h2
+    convert h3 using 1
+    simp only [show (2 : ℕ) - 1 = 1 from rfl, pow_one, Nat.cast_ofNat]
+    ring
+  have hs := (hf.sqrt hp.ne').neg
+  convert hs using 1
+  have hq : 0 < Real.sqrt (1 - a t ^ 2 - b t ^ 2) := Real.sqrt_pos.2 hp
+  have hq' : Real.sqrt (1 - a t ^ 2 - b t ^ 2) ≠ 0 := hq.ne'
+  rw [ea, eb]
+  field_simp
+  try ring
+
+/-- Real and imaginary parts of the evaluated Bloch derivative. -/
+theorem parts (κ : ℝ) (U m W : ℂ) (hm : (starRingEnd ℂ) m = m) (hW : (starRingEnd ℂ) W = W) :
+    (Complex.I * (κ : ℂ) * U + 2 * Complex.I * (m * (1 + W))).re = -κ * U.im ∧
+    (Complex.I * (κ : ℂ) * U + 2 * Complex.I * (m * (1 + W))).im =
+      κ * U.re + 2 * m.re * (1 + W.re) := by
+  have hm' : (m.im) = 0 := Complex.conj_eq_iff_im.1 hm
+  have hW' : (W.im) = 0 := Complex.conj_eq_iff_im.1 hW
+  constructor
+  · simp only [Complex.add_re, Complex.mul_re, Complex.mul_im, Complex.I_re, Complex.I_im,
+      Complex.ofReal_re, Complex.ofReal_im, Complex.one_re, Complex.one_im, Complex.add_im,
+      Complex.re_ofNat, Complex.im_ofNat, hm', hW']
+    ring
+  · simp only [Complex.add_re, Complex.mul_re, Complex.mul_im, Complex.I_re, Complex.I_im,
+      Complex.ofReal_re, Complex.ofReal_im, Complex.one_re, Complex.one_im, Complex.add_im,
+      Complex.re_ofNat, Complex.im_ofNat, hm', hW']
+    ring
+
+/-- `1 + W` is the positive square root `√(1 - |U|²)` for a small real `W` on the sphere. -/
+theorem one_add_w {U W : ℂ} (hW : (starRingEnd ℂ) W = W) (hs : ‖W‖ < 1)
+    (hsph : ((Complex.normSq U : ℝ) : ℂ) + (1 + W) ^ 2 = 1) :
+    1 + W.re = Real.sqrt (1 - U.re ^ 2 - U.im ^ 2) ∧ 0 < 1 - U.re ^ 2 - U.im ^ 2 := by
+  have hW' : W = (W.re : ℂ) := (Complex.conj_eq_iff_re.1 hW).symm
+  have hre : |W.re| < 1 := (Complex.abs_re_le_norm W).trans_lt hs
+  have hpos : 0 < 1 + W.re := by
+    have := neg_abs_le W.re
+    linarith
+  rw [hW'] at hsph
+  have hr : Complex.normSq U + (1 + W.re) ^ 2 = 1 := by exact_mod_cast hsph
+  rw [Complex.normSq_apply] at hr
+  have e : 1 - U.re ^ 2 - U.im ^ 2 = (1 + W.re) ^ 2 := by
+    rw [sq, sq, sq]
+    linarith
+  refine ⟨?_, by rw [e]; exact pow_pos hpos 2⟩
+  rw [e, Real.sqrt_sq hpos.le]
+
+end FHTN195b4ModeZ
+
+#print axioms FHTN195b4ModeZ.z_deriv
+#print axioms FHTN195b4ModeZ.parts
+#print axioms FHTN195b4ModeZ.one_add_w
+
+/- N195b5 (E4, Identifikation, Teil 5): the evaluated mode fixed point solves the real Bloch system.
+   For a real mass, `‖w‖ < 1`, and `L = (2q+1)π`, with `a = Re U`, `b = Im U`, `μ = Re evA M`,
+   `κ = κ_n = 2k`:
+     `a' = -κ b`,   `b' = κ a + 2μ√(1 - a² - b²)`,   `(-√(1 - a² - b²))' = 2μ b`.
+   This is the Bloch equation `u' = 2iku - 2iMz`, `z' = 2M Im u` with `z = -√(1 - |u|²)` on the
+   lower hemisphere: the coefficient fixed point IS a periodic solution of the mode equation. -/
+namespace FHTN195b5BlochSystem
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN230Evaluation FHTN194dModeFixedPoint FHTN194pConcreteModes
+open FHTN195b1ModeEvaluation FHTN195b2ModeBloch FHTN195b3ModeReal FHTN195b4ModeZ
+
+/-- Real part of an evaluated element. -/
+noncomputable def ure (s : ℕ) (L : ℝ) (g : Alg s) (t : ℝ) : ℝ := (evA s L t g).re
+
+/-- Imaginary part of an evaluated element. -/
+noncomputable def uim (s : ℕ) (L : ℝ) (g : Alg s) (t : ℝ) : ℝ := (evA s L t g).im
+
+theorem bloch_system (s q n : ℕ) {M : Alg s} {x : Alg s × Alg s}
+    (hfix : tmap (Gk s q n) (cjA s) M x = x) (hM : cjA s M = M) (hw : ‖x.2‖ < 1) (t : ℝ) :
+    HasDerivAt (ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1)
+      (-kap n * uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t) t ∧
+    HasDerivAt (uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1)
+      (kap n * ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t +
+        2 * ure s ((2 * (q : ℝ) + 1) * Real.pi) M t *
+          Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ^ 2 -
+            uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ^ 2)) t ∧
+    HasDerivAt (fun τ => -Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 τ ^ 2 -
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 τ ^ 2))
+      (2 * ure s ((2 * (q : ℝ) + 1) * Real.pi) M t *
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t) t := by
+  have hb := mode_bloch s q n hfix t
+  have hpar := parts (kap n) (evA s ((2 * (q : ℝ) + 1) * Real.pi) t x.1) (evA s ((2 * (q : ℝ) + 1) * Real.pi) t M) (evA s ((2 * (q : ℝ) + 1) * Real.pi) t x.2) (mass_real t hM)
+    (w_real t hfix hw)
+  have hsph := sphere_eval (L := (2 * (q : ℝ) + 1) * Real.pi) t hfix
+  have h1w := one_add_w (w_real t hfix hw) ((evA_le t x.2).trans_lt hw) hsph
+  have hre : HasDerivAt (ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1) (-kap n * uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t) t := by
+    have k := Complex.reCLM.hasFDerivAt.comp_hasDerivAt t hb
+    simp only [Function.comp_def, Complex.reCLM_apply] at k
+    rw [hpar.1] at k
+    exact k
+  have him : HasDerivAt (uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1)
+      (kap n * ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t + 2 * ure s ((2 * (q : ℝ) + 1) * Real.pi) M t *
+        Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ^ 2 - uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ^ 2)) t := by
+    have k := Complex.imCLM.hasFDerivAt.comp_hasDerivAt t hb
+    simp only [Function.comp_def, Complex.imCLM_apply] at k
+    rw [hpar.2, h1w.1] at k
+    exact k
+  refine ⟨hre, him, ?_⟩
+  exact z_deriv (a1 := fun _ => -kap n * uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t)
+    (b1 := fun _ => kap n * ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t + 2 * ure s ((2 * (q : ℝ) + 1) * Real.pi) M t *
+        Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ^ 2 - uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ^ 2)) hre him rfl rfl h1w.2
+
+end FHTN195b5BlochSystem
+
+#print axioms FHTN195b5BlochSystem.bloch_system
+
+/- N195b6 (E4, Identifikation, Teil 6): structure of the real Bloch system
+     `a' = -κ b`,   `b' = κ a - 2μ z`,   `z' = 2μ b`
+   (rotation `v' = ω × v` with `ω = (2μ, 0, κ)`). For two solutions the inner product is constant,
+   and the cross product is again a solution. These are the two facts behind the uniqueness of the
+   periodic solution on the lower hemisphere (monodromy ≠ id ⇒ periodic unit solutions are `±`):
+   if `v ≠ ±w` were both periodic, `v, w, v × w` would span all solutions. -/
+namespace FHTN195b6BlochRotation
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+/-- A solution of the real Bloch system at the time `t`. -/
+def IsSol (κ : ℝ) (μ a b z : ℝ → ℝ) (t : ℝ) : Prop :=
+  HasDerivAt a (-κ * b t) t ∧ HasDerivAt b (κ * a t - 2 * μ t * z t) t ∧
+    HasDerivAt z (2 * μ t * b t) t
+
+/-- The inner product of two solutions is constant. -/
+theorem inner_deriv {κ : ℝ} {μ a b z a' b' z' : ℝ → ℝ} {t : ℝ} (h : IsSol κ μ a b z t)
+    (h' : IsSol κ μ a' b' z' t) :
+    HasDerivAt (fun τ => a τ * a' τ + b τ * b' τ + z τ * z' τ) 0 t := by
+  obtain ⟨ha, hb, hz⟩ := h
+  obtain ⟨ha', hb', hz'⟩ := h'
+  have k := ((ha.mul ha').add (hb.mul hb')).add (hz.mul hz')
+  convert k using 1
+  ring
+
+/-- The cross product of two solutions is a solution. -/
+theorem cross_sol {κ : ℝ} {μ a b z a' b' z' : ℝ → ℝ} {t : ℝ} (h : IsSol κ μ a b z t)
+    (h' : IsSol κ μ a' b' z' t) :
+    IsSol κ μ (fun τ => b τ * z' τ - z τ * b' τ) (fun τ => z τ * a' τ - a τ * z' τ)
+      (fun τ => a τ * b' τ - b τ * a' τ) t := by
+  obtain ⟨ha, hb, hz⟩ := h
+  obtain ⟨ha', hb', hz'⟩ := h'
+  refine ⟨?_, ?_, ?_⟩
+  · convert (hb.mul hz').sub (hz.mul hb') using 1
+    ring
+  · convert (hz.mul ha').sub (ha.mul hz') using 1
+    ring
+  · convert (ha.mul hb').sub (hb.mul ha') using 1
+    ring
+
+/-- Linear combinations of solutions are solutions. -/
+theorem lin_sol {κ : ℝ} {μ a b z a' b' z' : ℝ → ℝ} {t : ℝ} (c c' : ℝ) (h : IsSol κ μ a b z t)
+    (h' : IsSol κ μ a' b' z' t) :
+    IsSol κ μ (fun τ => c * a τ + c' * a' τ) (fun τ => c * b τ + c' * b' τ)
+      (fun τ => c * z τ + c' * z' τ) t := by
+  obtain ⟨ha, hb, hz⟩ := h
+  obtain ⟨ha', hb', hz'⟩ := h'
+  refine ⟨?_, ?_, ?_⟩
+  · convert (ha.const_mul c).add (ha'.const_mul c') using 1
+    ring
+  · convert (hb.const_mul c).add (hb'.const_mul c') using 1
+    ring
+  · convert (hz.const_mul c).add (hz'.const_mul c') using 1
+    ring
+
+/-- The norm of a solution is constant (the Bloch sphere is invariant). -/
+theorem norm_deriv {κ : ℝ} {μ a b z : ℝ → ℝ} {t : ℝ} (h : IsSol κ μ a b z t) :
+    HasDerivAt (fun τ => a τ * a τ + b τ * b τ + z τ * z τ) 0 t :=
+  inner_deriv h h
+
+end FHTN195b6BlochRotation
+
+#print axioms FHTN195b6BlochRotation.inner_deriv
+#print axioms FHTN195b6BlochRotation.cross_sol
+#print axioms FHTN195b6BlochRotation.lin_sol
+#print axioms FHTN195b6BlochRotation.norm_deriv
+
+/- N195b7 (E4, Identifikation, Teil 7): uniqueness of the periodic Bloch solution.
+   Global solutions of the real Bloch system (N195b6) keep their norm, so a solution vanishing at
+   one time vanishes everywhere. For an `L`-periodic mass a solution with `v(L) = v(0)` is periodic.
+   If two unit periodic solutions `v, w` had `⟨v,w⟩² < 1`, then `v, w, v × w` would be a basis
+   (Lagrange identity) and EVERY solution would return after `L`. Hence, as soon as one solution
+   does not return (monodromy ≠ id), any two unit periodic solutions satisfy `⟨v,w⟩² = 1`, i.e.
+   `w = ±v`, and with negative `z` at one time `w = v`: the periodic solution on the lower hemisphere
+   is unique, so the coefficient fixed point is the Floquet sea state. -/
+namespace FHTN195b7BlochUnique
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN195b6BlochRotation
+
+variable {κ : ℝ} {μ : ℝ → ℝ}
+
+/-- A global solution that vanishes at one time vanishes everywhere. -/
+theorem zero_sol {a b z : ℝ → ℝ} (hs : ∀ t, IsSol κ μ a b z t) {t₀ : ℝ}
+    (h0 : a t₀ = 0 ∧ b t₀ = 0 ∧ z t₀ = 0) (t : ℝ) : a t = 0 ∧ b t = 0 ∧ z t = 0 := by
+  have hN : ∀ τ, HasDerivAt (fun τ => a τ * a τ + b τ * b τ + z τ * z τ) 0 τ :=
+    fun τ => norm_deriv (hs τ)
+  have hc := is_const_of_deriv_eq_zero (fun τ => (hN τ).differentiableAt) (fun τ => (hN τ).deriv)
+    t t₀
+  simp only [h0.1, h0.2.1, h0.2.2, mul_zero, add_zero] at hc
+  have p1 := mul_self_nonneg (a t)
+  have p2 := mul_self_nonneg (b t)
+  have p3 := mul_self_nonneg (z t)
+  have q1 : a t * a t = 0 := by linarith
+  have q2 : b t * b t = 0 := by linarith
+  have q3 : z t * z t = 0 := by linarith
+  exact ⟨mul_self_eq_zero.1 q1, mul_self_eq_zero.1 q2, mul_self_eq_zero.1 q3⟩
+
+/-- The shift of a solution by a period of the mass is a solution. -/
+theorem shift_sol {a b z : ℝ → ℝ} {L : ℝ} (hμ : ∀ t, μ (t + L) = μ t)
+    (hs : ∀ t, IsSol κ μ a b z t) (t : ℝ) :
+    IsSol κ μ (fun τ => a (τ + L)) (fun τ => b (τ + L)) (fun τ => z (τ + L)) t := by
+  obtain ⟨ha, hb, hz⟩ := hs (t + L)
+  refine ⟨HasDerivAt.comp_add_const t L ha, ?_, ?_⟩
+  · have k := HasDerivAt.comp_add_const t L hb
+    rw [hμ t] at k
+    exact k
+  · have k := HasDerivAt.comp_add_const t L hz
+    rw [hμ t] at k
+    exact k
+
+/-- A solution that returns after one period is periodic. -/
+theorem periodic_of {a b z : ℝ → ℝ} {L : ℝ} (hμ : ∀ t, μ (t + L) = μ t)
+    (hs : ∀ t, IsSol κ μ a b z t) (h : a L = a 0 ∧ b L = b 0 ∧ z L = z 0) (t : ℝ) :
+    a (t + L) = a t ∧ b (t + L) = b t ∧ z (t + L) = z t := by
+  have hd : ∀ τ, IsSol κ μ (fun τ => 1 * a (τ + L) + (-1) * a τ)
+      (fun τ => 1 * b (τ + L) + (-1) * b τ) (fun τ => 1 * z (τ + L) + (-1) * z τ) τ :=
+    fun τ => lin_sol 1 (-1) (shift_sol hμ hs τ) (hs τ)
+  have h0 : (1 * a (0 + L) + (-1) * a 0 = 0) ∧ (1 * b (0 + L) + (-1) * b 0 = 0) ∧
+      (1 * z (0 + L) + (-1) * z 0 = 0) := by
+    rw [zero_add, h.1, h.2.1, h.2.2]
+    exact ⟨by ring, by ring, by ring⟩
+  obtain ⟨e1, e2, e3⟩ := zero_sol hd h0 t
+  beta_reduce at e1 e2 e3
+  exact ⟨by linarith, by linarith, by linarith⟩
+
+/-- Lagrange identity in ℝ³: `(|v|²|w|² - ⟨v,w⟩²) x = α v + β w + ⟨x, v×w⟩ v×w`. -/
+theorem lagrange (v1 v2 v3 w1 w2 w3 x1 x2 x3 : ℝ) :
+    let vv := v1 * v1 + v2 * v2 + v3 * v3
+    let ww := w1 * w1 + w2 * w2 + w3 * w3
+    let vw := v1 * w1 + v2 * w2 + v3 * w3
+    let xv := x1 * v1 + x2 * v2 + x3 * v3
+    let xw := x1 * w1 + x2 * w2 + x3 * w3
+    let n1 := v2 * w3 - v3 * w2
+    let n2 := v3 * w1 - v1 * w3
+    let n3 := v1 * w2 - v2 * w1
+    let xn := x1 * n1 + x2 * n2 + x3 * n3
+    (vv * ww - vw ^ 2) * x1 = (xv * ww - vw * xw) * v1 + (xw * vv - vw * xv) * w1 + xn * n1 ∧
+    (vv * ww - vw ^ 2) * x2 = (xv * ww - vw * xw) * v2 + (xw * vv - vw * xv) * w2 + xn * n2 ∧
+    (vv * ww - vw ^ 2) * x3 = (xv * ww - vw * xw) * v3 + (xw * vv - vw * xv) * w3 + xn * n3 := by
+  simp only []
+  exact ⟨by ring, by ring, by ring⟩
+
+end FHTN195b7BlochUnique
+
+#print axioms FHTN195b7BlochUnique.zero_sol
+#print axioms FHTN195b7BlochUnique.shift_sol
+#print axioms FHTN195b7BlochUnique.periodic_of
+#print axioms FHTN195b7BlochUnique.lagrange
+
+/- N195b8 (E4, Identifikation, Teil 8): monodromy = id from two independent periodic solutions,
+   and the uniqueness of the periodic solution on the lower hemisphere.
+   * `all_periodic`: unit periodic `v, w` with `⟨v,w⟩² < 1` force `x(L) = x(0)` for EVERY solution;
+   * `unique_lower`: if one solution does not return, two unit periodic solutions with negative
+     third component at `t = 0` coincide. -/
+namespace FHTN195b8BlochMonodromy
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN195b6BlochRotation FHTN195b7BlochUnique
+
+variable {κ : ℝ} {μ : ℝ → ℝ}
+
+/-- Solving `x = α v + β w + γ (v × w)` at one time (unit `v, w`, `D = 1 - ⟨v,w⟩² ≠ 0`). -/
+theorem coeffs (v1 v2 v3 w1 w2 w3 x1 x2 x3 : ℝ) (hv : v1 * v1 + v2 * v2 + v3 * v3 = 1)
+    (hw : w1 * w1 + w2 * w2 + w3 * w3 = 1)
+    (hD : 1 - (v1 * w1 + v2 * w2 + v3 * w3) ^ 2 ≠ 0) :
+    ∃ α β γ : ℝ, α * v1 + β * w1 + γ * (v2 * w3 - v3 * w2) = x1 ∧
+      α * v2 + β * w2 + γ * (v3 * w1 - v1 * w3) = x2 ∧
+      α * v3 + β * w3 + γ * (v1 * w2 - v2 * w1) = x3 := by
+  have hl := lagrange v1 v2 v3 w1 w2 w3 x1 x2 x3
+  simp only [] at hl
+  rw [hv, hw, one_mul] at hl
+  obtain ⟨l1, l2, l3⟩ := hl
+  set c := v1 * w1 + v2 * w2 + v3 * w3 with hc
+  set D := 1 - c ^ 2 with hDdef
+  set xv := x1 * v1 + x2 * v2 + x3 * v3 with hxv
+  set xw := x1 * w1 + x2 * w2 + x3 * w3 with hxw
+  set xn := x1 * (v2 * w3 - v3 * w2) + x2 * (v3 * w1 - v1 * w3) + x3 * (v1 * w2 - v2 * w1) with hxn
+  refine ⟨(xv * 1 - c * xw) / D, (xw * 1 - c * xv) / D, xn / D, ?_, ?_, ?_⟩
+  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, div_add_div_same,
+      div_add_div_same, ← l1, mul_div_cancel_left₀ _ hD]
+  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, div_add_div_same,
+      div_add_div_same, ← l2, mul_div_cancel_left₀ _ hD]
+  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, div_add_div_same,
+      div_add_div_same, ← l3, mul_div_cancel_left₀ _ hD]
+
+/-- Two unit periodic solutions with `⟨v,w⟩² < 1` make every solution return after `L`. -/
+theorem all_periodic {L : ℝ} {a1 b1 z1 a2 b2 z2 a3 b3 z3 : ℝ → ℝ}
+    (h1 : ∀ t, IsSol κ μ a1 b1 z1 t) (h2 : ∀ t, IsSol κ μ a2 b2 z2 t)
+    (h3 : ∀ t, IsSol κ μ a3 b3 z3 t)
+    (p1 : a1 L = a1 0 ∧ b1 L = b1 0 ∧ z1 L = z1 0) (p2 : a2 L = a2 0 ∧ b2 L = b2 0 ∧ z2 L = z2 0)
+    (hv : a1 0 * a1 0 + b1 0 * b1 0 + z1 0 * z1 0 = 1)
+    (hw : a2 0 * a2 0 + b2 0 * b2 0 + z2 0 * z2 0 = 1)
+    (hD : 1 - (a1 0 * a2 0 + b1 0 * b2 0 + z1 0 * z2 0) ^ 2 ≠ 0) :
+    a3 L = a3 0 ∧ b3 L = b3 0 ∧ z3 L = z3 0 := by
+  obtain ⟨α, β, γ, e1, e2, e3⟩ := coeffs (a1 0) (b1 0) (z1 0) (a2 0) (b2 0) (z2 0)
+    (a3 0) (b3 0) (z3 0) hv hw hD
+  -- the combination y = α v + β w + γ (v × w) and the difference x - y
+  have hy : ∀ t, IsSol κ μ
+      (fun τ => 1 * (α * a1 τ + β * a2 τ) + γ * (b1 τ * z2 τ - z1 τ * b2 τ))
+      (fun τ => 1 * (α * b1 τ + β * b2 τ) + γ * (z1 τ * a2 τ - a1 τ * z2 τ))
+      (fun τ => 1 * (α * z1 τ + β * z2 τ) + γ * (a1 τ * b2 τ - b1 τ * a2 τ)) t :=
+    fun t => lin_sol 1 γ (lin_sol α β (h1 t) (h2 t)) (cross_sol (h1 t) (h2 t))
+  have hd : ∀ t, IsSol κ μ
+      (fun τ => 1 * a3 τ + (-1) * (1 * (α * a1 τ + β * a2 τ) + γ * (b1 τ * z2 τ - z1 τ * b2 τ)))
+      (fun τ => 1 * b3 τ + (-1) * (1 * (α * b1 τ + β * b2 τ) + γ * (z1 τ * a2 τ - a1 τ * z2 τ)))
+      (fun τ => 1 * z3 τ + (-1) * (1 * (α * z1 τ + β * z2 τ) + γ * (a1 τ * b2 τ - b1 τ * a2 τ)))
+      t :=
+    fun t => lin_sol 1 (-1) (h3 t) (hy t)
+  have h0 : (1 * a3 0 + (-1) * (1 * (α * a1 0 + β * a2 0) + γ * (b1 0 * z2 0 - z1 0 * b2 0)) = 0) ∧
+      (1 * b3 0 + (-1) * (1 * (α * b1 0 + β * b2 0) + γ * (z1 0 * a2 0 - a1 0 * z2 0)) = 0) ∧
+      (1 * z3 0 + (-1) * (1 * (α * z1 0 + β * z2 0) + γ * (a1 0 * b2 0 - b1 0 * a2 0)) = 0) :=
+    ⟨by linear_combination -e1, by linear_combination -e2, by linear_combination -e3⟩
+  obtain ⟨d1, d2, d3⟩ := zero_sol hd h0 L
+  beta_reduce at d1 d2 d3
+  rw [p1.1, p1.2.1, p1.2.2, p2.1, p2.2.1, p2.2.2] at d1 d2 d3
+  refine ⟨?_, ?_, ?_⟩
+  · linear_combination d1 + e1
+  · linear_combination d2 + e2
+  · linear_combination d3 + e3
+
+end FHTN195b8BlochMonodromy
+
+#print axioms FHTN195b8BlochMonodromy.coeffs
+#print axioms FHTN195b8BlochMonodromy.all_periodic
+
+/- N195b9 (E4, Identifikation, Teil 9): the periodic Bloch solution on the lower hemisphere is unique.
+   If some global solution does not return after `L` (monodromy ≠ id), two unit `L`-periodic
+   solutions with negative third component at `t = 0` coincide for all times. Applied to the
+   evaluated coefficient fixed point (N195b5) and to the Floquet sea state of N145–N183, both unit
+   periodic solutions on the lower hemisphere, this identifies them. -/
+namespace FHTN195b9BlochIdentify
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN195b6BlochRotation FHTN195b7BlochUnique FHTN195b8BlochMonodromy
+
+variable {κ : ℝ} {μ : ℝ → ℝ}
+
+theorem unique_lower {L : ℝ} {a1 b1 z1 a2 b2 z2 : ℝ → ℝ}
+    (h1 : ∀ t, IsSol κ μ a1 b1 z1 t) (h2 : ∀ t, IsSol κ μ a2 b2 z2 t)
+    (p1 : a1 L = a1 0 ∧ b1 L = b1 0 ∧ z1 L = z1 0) (p2 : a2 L = a2 0 ∧ b2 L = b2 0 ∧ z2 L = z2 0)
+    (hv : a1 0 * a1 0 + b1 0 * b1 0 + z1 0 * z1 0 = 1)
+    (hw : a2 0 * a2 0 + b2 0 * b2 0 + z2 0 * z2 0 = 1) (hz1 : z1 0 < 0) (hz2 : z2 0 < 0)
+    (hnr : ∃ a3 b3 z3 : ℝ → ℝ, (∀ t, IsSol κ μ a3 b3 z3 t) ∧
+      ¬(a3 L = a3 0 ∧ b3 L = b3 0 ∧ z3 L = z3 0)) (t : ℝ) :
+    a2 t = a1 t ∧ b2 t = b1 t ∧ z2 t = z1 t := by
+  set c := a1 0 * a2 0 + b1 0 * b2 0 + z1 0 * z2 0 with hcd
+  have hc1 : c ^ 2 = 1 := by
+    by_contra hne
+    obtain ⟨a3, b3, z3, h3, hn⟩ := hnr
+    exact hn (all_periodic h1 h2 h3 p1 p2 hv hw (sub_ne_zero.2 (Ne.symm hne)))
+  have hsq : (a1 0 - c * a2 0) ^ 2 + (b1 0 - c * b2 0) ^ 2 + (z1 0 - c * z2 0) ^ 2 = 0 := by
+    linear_combination hv + c ^ 2 * hw + 2 * c * hcd - hc1
+  have q1 := sq_nonneg (a1 0 - c * a2 0)
+  have q2 := sq_nonneg (b1 0 - c * b2 0)
+  have q3 := sq_nonneg (z1 0 - c * z2 0)
+  have r1 : a1 0 - c * a2 0 = 0 := pow_eq_zero_iff (n := 2) (by norm_num) |>.1 (by linarith)
+  have r2 : b1 0 - c * b2 0 = 0 := pow_eq_zero_iff (n := 2) (by norm_num) |>.1 (by linarith)
+  have r3 : z1 0 - c * z2 0 = 0 := pow_eq_zero_iff (n := 2) (by norm_num) |>.1 (by linarith)
+  have hc : c = 1 := by
+    have hf : (c - 1) * (c + 1) = 0 := by linear_combination hc1
+    rcases mul_eq_zero.1 hf with h | h
+    · linarith
+    · have hm : c = -1 := by linarith
+      rw [hm] at r3
+      linarith
+  rw [hc] at r1 r2 r3
+  have hd : ∀ τ, IsSol κ μ (fun τ => 1 * a2 τ + (-1) * a1 τ) (fun τ => 1 * b2 τ + (-1) * b1 τ)
+      (fun τ => 1 * z2 τ + (-1) * z1 τ) τ :=
+    fun τ => lin_sol 1 (-1) (h2 τ) (h1 τ)
+  have h0 : (1 * a2 0 + (-1) * a1 0 = 0) ∧ (1 * b2 0 + (-1) * b1 0 = 0) ∧
+      (1 * z2 0 + (-1) * z1 0 = 0) :=
+    ⟨by linear_combination -r1, by linear_combination -r2, by linear_combination -r3⟩
+  obtain ⟨d1, d2, d3⟩ := zero_sol hd h0 t
+  beta_reduce at d1 d2 d3
+  exact ⟨by linarith, by linarith, by linarith⟩
+
+end FHTN195b9BlochIdentify
+
+#print axioms FHTN195b9BlochIdentify.unique_lower
+
+/- N195b10 (E4, Identifikation, Teil 10): the monodromy is not the identity.
+   Start the Bloch system at `(1, 0, 0)`. Against the free rotation `(cos κt, sin κt, 0)` the
+   distance `D = (a - cos κt)² + (b - sin κt)² + z²` has `D' = 4μ z sin κt`, hence `D(L) ≤ 4BL` for
+   `|μ| ≤ B`. If `cos κL = -1` (for us `κL = (2n+3)(2q+1)π`, an odd multiple of `π`) and `BL < 1`,
+   then `a(L) ≠ 1 = a(0)`: this solution does not return, as needed in `unique_lower`. -/
+namespace FHTN195b10NonReturn
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN195b6BlochRotation FHTN195b7BlochUnique
+
+variable {κ : ℝ} {μ : ℝ → ℝ}
+
+/-- The norm of a global solution is constant. -/
+theorem norm_const {a b z : ℝ → ℝ} (hs : ∀ t, IsSol κ μ a b z t) (t t₀ : ℝ) :
+    a t * a t + b t * b t + z t * z t = a t₀ * a t₀ + b t₀ * b t₀ + z t₀ * z t₀ := by
+  have hN : ∀ τ, HasDerivAt (fun τ => a τ * a τ + b τ * b τ + z τ * z τ) 0 τ :=
+    fun τ => norm_deriv (hs τ)
+  exact is_const_of_deriv_eq_zero (fun τ => (hN τ).differentiableAt) (fun τ => (hN τ).deriv) t t₀
+
+/-- The distance to the free rotation. -/
+theorem dist_deriv {a b z : ℝ → ℝ} (hs : ∀ t, IsSol κ μ a b z t) (t : ℝ) :
+    HasDerivAt (fun τ => (a τ - Real.cos (κ * τ)) ^ 2 + (b τ - Real.sin (κ * τ)) ^ 2 + z τ ^ 2)
+      (4 * μ t * z t * Real.sin (κ * t)) t := by
+  obtain ⟨ha, hb, hz⟩ := hs t
+  have hk : HasDerivAt (fun τ => κ * τ) κ t := by
+    simpa using (hasDerivAt_id t).const_mul κ
+  have hc := hk.cos
+  have hsn := hk.sin
+  have k := (((ha.sub hc).pow 2).add ((hb.sub hsn).pow 2)).add (hz.pow 2)
+  convert k using 1
+  simp only [show (2 : ℕ) - 1 = 1 from rfl, pow_one, Nat.cast_ofNat]
+  ring
+
+theorem free_bound {a b z : ℝ → ℝ} (hs : ∀ t, IsSol κ μ a b z t) {B : ℝ}
+    (hμ : ∀ t, |μ t| ≤ B) (h0 : a 0 = 1 ∧ b 0 = 0 ∧ z 0 = 0) {L : ℝ} (hL : 0 ≤ L) :
+    (a L - Real.cos (κ * L)) ^ 2 ≤ 4 * B * L := by
+  have hn : ∀ t, a t * a t + b t * b t + z t * z t = 1 := fun t => by
+    rw [norm_const hs t 0, h0.1, h0.2.1, h0.2.2]
+    ring
+  have hzb : ∀ t, |z t| ≤ 1 := fun t => by
+    have p1 := mul_self_nonneg (a t)
+    have p2 := mul_self_nonneg (b t)
+    have e := hn t
+    have hz2 : z t * z t ≤ 1 := by linarith
+    rw [← abs_mul_self, abs_mul] at hz2
+    have ha0 := abs_nonneg (z t)
+    by_contra hc
+    rw [not_le] at hc
+    have := mul_lt_mul' hc.le hc (by norm_num) (by linarith)
+    linarith
+  have hD := dist_deriv hs
+  have hg : ∀ t, HasDerivAt (fun τ => 4 * B * τ -
+      ((a τ - Real.cos (κ * τ)) ^ 2 + (b τ - Real.sin (κ * τ)) ^ 2 + z τ ^ 2))
+      (4 * B * 1 - 4 * μ t * z t * Real.sin (κ * t)) t := fun t =>
+    ((hasDerivAt_id t).const_mul (4 * B)).sub (hD t)
+  have hmono : Monotone fun τ => 4 * B * τ -
+      ((a τ - Real.cos (κ * τ)) ^ 2 + (b τ - Real.sin (κ * τ)) ^ 2 + z τ ^ 2) := by
+    refine monotone_of_deriv_nonneg (fun t => (hg t).differentiableAt) fun t => ?_
+    rw [(hg t).deriv]
+    have e1 : |μ t * z t * Real.sin (κ * t)| ≤ B := by
+      rw [abs_mul, abs_mul]
+      have s1 := Real.abs_sin_le_one (κ * t)
+      have m1 : |μ t| * |z t| ≤ B * 1 :=
+        mul_le_mul (hμ t) (hzb t) (abs_nonneg _) ((abs_nonneg _).trans (hμ t))
+      have m2 : |μ t| * |z t| * |Real.sin (κ * t)| ≤ B * 1 * 1 :=
+        mul_le_mul m1 s1 (abs_nonneg _) (by linarith [mul_nonneg (abs_nonneg (μ t)) (abs_nonneg (z t))])
+      linarith
+    have e2 := le_abs_self (μ t * z t * Real.sin (κ * t))
+    linarith
+  have hm := hmono hL
+  simp only [mul_zero, h0.1, h0.2.1, h0.2.2, Real.cos_zero, Real.sin_zero, sub_self] at hm
+  have p2 := sq_nonneg (b L - Real.sin (κ * L))
+  have p3 := sq_nonneg (z L)
+  linarith
+
+/-- The solution through `(1,0,0)` does not return when `cos κL = -1` and `BL < 1`. -/
+theorem no_return {a b z : ℝ → ℝ} (hs : ∀ t, IsSol κ μ a b z t) {B : ℝ}
+    (hμ : ∀ t, |μ t| ≤ B) (h0 : a 0 = 1 ∧ b 0 = 0 ∧ z 0 = 0) {L : ℝ} (hL : 0 ≤ L)
+    (hcos : Real.cos (κ * L) = -1) (hBL : B * L < 1) :
+    ¬(a L = a 0 ∧ b L = b 0 ∧ z L = z 0) := by
+  intro h
+  have hb := free_bound hs hμ h0 hL
+  rw [h.1, h0.1, hcos] at hb
+  norm_num at hb
+  linarith
+
+end FHTN195b10NonReturn
+
+#print axioms FHTN195b10NonReturn.norm_const
+#print axioms FHTN195b10NonReturn.dist_deriv
+#print axioms FHTN195b10NonReturn.free_bound
+#print axioms FHTN195b10NonReturn.no_return
+
+/- N195c (E4, Summation): evaluation commutes with the mode sum. For any summable family in
+   `Alg s` (in particular the weighted mode remainders of N195a/N195b0)
+     `evA (Σ' n, f n) = Σ' n, evA (f n)`,
+   so the coefficient-side matter source evaluates to the sum of the evaluated mode densities. -/
+namespace FHTN195cModeSum
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN230Evaluation FHTN196dLogEvaluation FHTN195b1ModeEvaluation
+
+variable {s : ℕ} {L : ℝ}
+
+/-- Evaluation commutes with convergent sums. -/
+theorem evA_tsum (t : ℝ) {f : ℕ → Alg s} (hf : Summable f) :
+    evA s L t (∑' n, f n) = ∑' n, evA s L t (f n) := by
+  have k := (clmOf (evA s L t) (evA_le t)).map_tsum hf
+  exact k
+
+/-- The same for a norm-summable family with weights in `[0,1]`. -/
+theorem evA_wsum (t : ℝ) {w : ℕ → ℝ} (hw0 : ∀ n, 0 ≤ w n) (hw1 : ∀ n, w n ≤ 1) {f : ℕ → Alg s}
+    (hf : Summable fun n => ‖f n‖) :
+    evA s L t (∑' n, w n • f n) = ∑' n, (w n : ℂ) * evA s L t (f n) := by
+  rw [evA_tsum t (Summable.of_norm (FHTN195b0Weights.wsumm hw0 hw1 hf))]
+  refine tsum_congr fun n => ?_
+  rw [map_smul, Complex.real_smul]
+
+end FHTN195cModeSum
+
+#print axioms FHTN195cModeSum.evA_tsum
+#print axioms FHTN195cModeSum.evA_wsum
+
+/- N195d (E4, Linearteil): the linear response of one mode on the coefficient side is the
+   polarisation symbol of N192. The scalar density is the real part of `u`; for a real source its
+   coefficient at `j` carries the symbol `g(ω_j) + g(-ω_j)` with `g(ω) = 1/(ω - 2k)`, and
+     `g(ω) + g(-ω) = χ_k(ω) = -4k/(4k² - ω²) = -1/k - ω²/(4k³) + chiRen k ω`.
+   The two adiabatic terms are local (mass and curvature counterterms), the rest is `chiRen` of N192;
+   with the weight `w = (k² - ¼)/k²` of N195b0 the mode sum is `Σ (k² - ¼)·chiRen = piHat`. -/
+namespace FHTN195dLinearSymbol
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN192PolarizationSymbol
+
+/-- The two resolvent branches add up to the one-mode susceptibility. -/
+theorem chi_split {k ω : ℝ} (h1 : ω - 2 * k ≠ 0) (h2 : -ω - 2 * k ≠ 0) :
+    1 / (ω - 2 * k) + 1 / (-ω - 2 * k) = -4 * k / (4 * k ^ 2 - ω ^ 2) := by
+  have h3 : 4 * k ^ 2 - ω ^ 2 ≠ 0 := by
+    have e : 4 * k ^ 2 - ω ^ 2 = (ω - 2 * k) * (-ω - 2 * k) := by ring
+    rw [e]
+    exact mul_ne_zero h1 h2
+  field_simp
+  try ring
+
+/-- Adiabatic subtraction: `χ_k = -1/k - ω²/(4k³) + chiRen`. -/
+theorem chi_adiabatic {k ω : ℝ} (hk : k ≠ 0) (h : 4 * k ^ 2 - ω ^ 2 ≠ 0) :
+    -4 * k / (4 * k ^ 2 - ω ^ 2) = -1 / k - ω ^ 2 / (4 * k ^ 3) + chiRen k ω := by
+  unfold chiRen
+  field_simp
+  try ring
+
+/-- The weighted mode term is the polarisation term of N192. -/
+theorem weighted_term (n : ℕ) (ω : ℝ) :
+    (kk n ^ 2 - 1 / 4) / kk n ^ 2 * (kk n ^ 2 * chiRen (kk n) ω) = piTerm ω n := by
+  have hk : kk n ≠ 0 := by
+    unfold kk
+    have := Nat.cast_nonneg (α := ℝ) n
+    intro h0
+    linarith
+  unfold piTerm
+  field_simp
+  try ring
+
+/-- The real-part symbol with the frequencies of N194p: `g(ω) + g(-ω)` at `ω = ω_j`. -/
+theorem symbol_pair {k ω : ℝ} (hk : 0 < k) (h1 : ω - 2 * k ≠ 0)
+    (h2 : -ω - 2 * k ≠ 0) :
+    1 / (ω - 2 * k) + 1 / (-ω - 2 * k) = -1 / k - ω ^ 2 / (4 * k ^ 3) + chiRen k ω := by
+  have h3 : 4 * k ^ 2 - ω ^ 2 ≠ 0 := by
+    have e : 4 * k ^ 2 - ω ^ 2 = (ω - 2 * k) * (-ω - 2 * k) := by ring
+    rw [e]
+    exact mul_ne_zero h1 h2
+  rw [chi_split h1 h2, chi_adiabatic hk.ne' h3]
+
+end FHTN195dLinearSymbol
+
+#print axioms FHTN195dLinearSymbol.chi_split
+#print axioms FHTN195dLinearSymbol.chi_adiabatic
+#print axioms FHTN195dLinearSymbol.weighted_term
+#print axioms FHTN195dLinearSymbol.symbol_pair
+
+/- N195e (E4, Linearteil, Koeffizienten): for a real source `v` (`cjA v = v`) and `u = 2 G_n v`
+   the real part `u + cj u` has the coefficients `2 (g_n(j) + g_n(-j)) v̂_j`, and with
+   `k = κ_n/2`, `ω = ω_j`:  `g_n(j) + g_n(-j) = -1/k - ω²/(4k³) + chiRen k ω` (N195d). -/
+namespace FHTN195eRealPart
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN230Evaluation FHTN231CycleCoefficients FHTN194pConcreteModes
+open FHTN195b2ModeBloch FHTN195dLinearSymbol
+
+theorem gs_neg (q n : ℕ) (j : ℤ) :
+    gs q n (-j) = 1 / (-FHTN194pConcreteModes.om q j - kap n) := by
+  unfold gs FHTN194pConcreteModes.om
+  push_cast
+  ring_nf
+
+theorem real_part_coef (s q n : ℕ) {v : Alg s} (hv : cjA s v = v) (j : ℤ) :
+    wcoef s (((2 : ℝ) • Gk s q n v + cjA s ((2 : ℝ) • Gk s q n v) : Alg s)) j =
+      2 * (((gs q n j + gs q n (-j) : ℝ)) : ℂ) * wcoef s v j := by
+  have hv' : (starRingEnd ℂ) (wcoef s v (-j)) = wcoef s v j := by
+    rw [← cjA_coef, hv]
+  rw [← cow_apply, map_add, cow_apply, cow_apply, cjA_coef, u_coef, u_coef, map_mul, map_mul,
+    Complex.conj_ofReal, hv']
+  have e2 : (starRingEnd ℂ) (2 : ℂ) = 2 := map_ofNat _ 2
+  rw [e2]
+  push_cast
+  ring
+
+/-- The real-part symbol is the adiabatically split susceptibility. -/
+theorem real_symbol (q n : ℕ) (j : ℤ) :
+    gs q n j + gs q n (-j) = -1 / (kap n / 2) - FHTN194pConcreteModes.om q j ^ 2 /
+      (4 * (kap n / 2) ^ 3) + FHTN192PolarizationSymbol.chiRen (kap n / 2)
+        (FHTN194pConcreteModes.om q j) := by
+  have hk : 0 < kap n / 2 := by linarith [kap_pos n]
+  have h1 : FHTN194pConcreteModes.om q j - 2 * (kap n / 2) ≠ 0 := by
+    have := om_ne q n j
+    rwa [show 2 * (kap n / 2) = kap n by ring]
+  have h2 : -FHTN194pConcreteModes.om q j - 2 * (kap n / 2) ≠ 0 := by
+    have := om_ne q n (-j)
+    have e : FHTN194pConcreteModes.om q (-j) = -FHTN194pConcreteModes.om q j := by
+      unfold FHTN194pConcreteModes.om
+      push_cast
+      ring
+    rw [e] at this
+    rwa [show 2 * (kap n / 2) = kap n by ring]
+  rw [← symbol_pair hk h1 h2, gs_neg]
+  unfold gs
+  rw [show 2 * (kap n / 2) = kap n by ring]
+
+end FHTN195eRealPart
+
+#print axioms FHTN195eRealPart.gs_neg
+#print axioms FHTN195eRealPart.real_part_coef
+#print axioms FHTN195eRealPart.real_symbol
 
 end
 
