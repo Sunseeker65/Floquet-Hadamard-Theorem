@@ -118545,7 +118545,7 @@ theorem scalar_lip_S3 (q : ℕ) (M M1 M2 M3 M4 M' M1' M2' M3' M4' : ℝ → ℝ)
         (U0 ((n : ℝ) + 3 / 2) ((2 * q + 1) * Real.pi)) 0 0| ≤
       Cpair B ((2 * q + 1) * Real.pi) * B / ((n : ℝ) + 3 / 2) ^ 4 := by
     intro n
-    rw [div_eq_mul_inv]
+    refine le_of_le_of_eq ?_ (div_eq_mul_inv _ _).symm
     exact mode_vac n q M M1 M2 M3 M4 (K n) (hc n) (hK n) hM hM1 hM2 hM3 hc4 hBL
       (fun t => ld_zero (h0 t)) (fun t => ld_zero (h1 t)) (fun t => ld_zero (h2 t))
       (fun t => ld_zero (h3 t)) (fun t => ld_zero (h4 t)) hp0 hp1 hp2 hp3
@@ -118556,7 +118556,7 @@ theorem scalar_lip_S3 (q : ℕ) (M M1 M2 M3 M4 M' M1' M2' M3' M4' : ℝ → ℝ)
         (U0 ((n : ℝ) + 3 / 2) ((2 * q + 1) * Real.pi)) 0 0| ≤
       Cpair B ((2 * q + 1) * Real.pi) * B / ((n : ℝ) + 3 / 2) ^ 4 := by
     intro n
-    rw [div_eq_mul_inv]
+    refine le_of_le_of_eq ?_ (div_eq_mul_inv _ _).symm
     exact mode_vac n q M' M1' M2' M3' M4' (K' n) (hc' n) (hK' n) hM' hM1' hM2' hM3' hc4' hBL
       (fun t => ld_zero_snd (h0 t)) (fun t => ld_zero_snd (h1 t)) (fun t => ld_zero_snd (h2 t))
       (fun t => ld_zero_snd (h3 t)) (fun t => ld_zero_snd (h4 t)) hp0' hp1' hp2' hp3'
@@ -118567,7 +118567,7 @@ theorem scalar_lip_S3 (q : ℕ) (M M1 M2 M3 M4 M' M1' M2' M3' M4' : ℝ → ℝ)
           (M' 0) (M2' 0)| ≤
       Cpair B ((2 * q + 1) * Real.pi) * d / ((n : ℝ) + 3 / 2) ^ 4 := by
     intro n
-    rw [div_eq_mul_inv]
+    refine le_of_le_of_eq ?_ (div_eq_mul_inv _ _).symm
     exact mode_step n q M M1 M2 M3 M4 M' M1' M2' M3' M4' (K n) (K' n) (hc n) (hK n) (hc' n)
       (hK' n) hM hM1 hM2 hM3 hc4 hM' hM1' hM2' hM3' hc4' hBL h0 h1 h2 h3 h4 hp0 hp1 hp2 hp3
       hp0' hp1' hp2' hp3'
@@ -120778,9 +120778,10 @@ theorem quad_majorant {c ω : ℝ} (hc : 0 < c) (h : ∀ n : ℕ, c ≤ |ω - (2
       have e : 2 * ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ)) =
           ((ω - (2 * (n : ℝ) + 3)) + 2 * ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ))) +
             -(ω - (2 * (n : ℝ) + 3)) := by ring
-      rw [e]
-      refine (abs_add_le _ _).trans (le_of_eq ?_)
-      rw [abs_neg]
+      have ht := abs_add_le ((ω - (2 * (n : ℝ) + 3)) + 2 * ((n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ)))
+        (-(ω - (2 * (n : ℝ) + 3)))
+      rw [← e, abs_neg] at ht
+      exact ht
     rw [abs_mul, abs_two] at h2z
     have hzx : |(n : ℝ) - ((⌊(ω - 2) / 2⌋ : ℤ) : ℝ)| ≤ |ω - (2 * (n : ℝ) + 3)| := by linarith
     have hsq := sq_le_of_abs (abs_nonneg _) hzx
@@ -121094,6 +121095,535 @@ end FHTN194RestFixedPoint
 #print axioms FHTN194RestFixedPoint.lip_constant
 #print axioms FHTN194RestFixedPoint.remainder_constant
 #print axioms FHTN194RestFixedPoint.mode_sum_bound
+
+/- N198 (E4): remainders of the self-consistent equation as Lipschitz maps on small balls.
+   Paper: e4_mass_plan.md §12.1. The gravitational remainder is `N(h) = E(a₀+h) - E(a₀) - L₀ h`.
+   * `remainder_hasFDeriv`, `remainder_zero`, `remainder_lip`: for any map `F` with derivative `F'`
+     on the ball and `‖F'(x₀+h) - L‖ ≤ M ‖h‖` (Lipschitz derivative), the remainder
+     `G h = F(x₀+h) - F x₀ - L h` vanishes at `0` and is `M ρ`-Lipschitz on the ball of radius `ρ`.
+     This is the hypothesis `K_G ρ` of `FHTN199Closure.small_mass_closure` with `K_G = M` (= 2C_N);
+   * `lip_add`: Lipschitz constants of the gravitational and matter parts add;
+   * `unit_perturb`: in a complete normed ring, `‖a⁻¹‖ ≤ α`, `‖h‖ ≤ 1/(2α)` give an inverse of
+     `a + h` with norm `≤ 2α` (the bound `‖(a₀+th)⁻¹‖ ≤ 2α` of §12.1). -/
+namespace FHTN198GravRemainder
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+section Remainder
+
+variable {X Y : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X] [NormedAddCommGroup Y]
+  [NormedSpace ℝ Y]
+
+/-- The Taylor remainder of `F` at `x₀` after the linear part `L`. -/
+def rem (F : X → Y) (x₀ : X) (L : X →L[ℝ] Y) (h : X) : Y := F (x₀ + h) - F x₀ - L h
+
+theorem remainder_zero (F : X → Y) (x₀ : X) (L : X →L[ℝ] Y) : rem F x₀ L 0 = 0 := by
+  unfold rem
+  rw [add_zero, sub_self, map_zero, sub_zero]
+
+theorem remainder_hasFDeriv (F : X → Y) (F' : X → X →L[ℝ] Y) (x₀ : X) (L : X →L[ℝ] Y) (h : X)
+    (hF : HasFDerivAt F (F' (x₀ + h)) (x₀ + h)) :
+    HasFDerivAt (rem F x₀ L) (F' (x₀ + h) - L) h := by
+  have h1 : HasFDerivAt (fun y : X => x₀ + y) (ContinuousLinearMap.id ℝ X) h :=
+    (hasFDerivAt_id h).const_add x₀
+  have h2 : HasFDerivAt (fun y : X => F (x₀ + y)) ((F' (x₀ + h)).comp (ContinuousLinearMap.id ℝ X)) h := by
+    have h0 : HasFDerivAt F (F' (x₀ + h)) ((fun y : X => x₀ + y) h) := hF
+    exact h0.comp h h1
+  rw [ContinuousLinearMap.comp_id] at h2
+  have h3 := (h2.sub_const (F x₀)).sub L.hasFDerivAt
+  exact h3
+
+theorem remainder_lip (F : X → Y) (F' : X → X →L[ℝ] Y) (x₀ : X) (L : X →L[ℝ] Y) {ρ M : ℝ}
+    (hM : 0 ≤ M) (hF : ∀ h : X, ‖h‖ ≤ ρ → HasFDerivAt F (F' (x₀ + h)) (x₀ + h))
+    (hD : ∀ h : X, ‖h‖ ≤ ρ → ‖F' (x₀ + h) - L‖ ≤ M * ‖h‖) (h h' : X) (hh : ‖h‖ ≤ ρ)
+    (hh' : ‖h'‖ ≤ ρ) : ‖rem F x₀ L h - rem F x₀ L h'‖ ≤ M * ρ * ‖h - h'‖ := by
+  have hmem : ∀ y : X, y ∈ Metric.closedBall (0 : X) ρ ↔ ‖y‖ ≤ ρ := fun y => mem_closedBall_zero_iff
+  have hder : ∀ y ∈ Metric.closedBall (0 : X) ρ,
+      HasFDerivWithinAt (rem F x₀ L) (F' (x₀ + y) - L) (Metric.closedBall (0 : X) ρ) y :=
+    fun y hy => (remainder_hasFDeriv F F' x₀ L y (hF y ((hmem y).1 hy))).hasFDerivWithinAt
+  have hbound : ∀ y ∈ Metric.closedBall (0 : X) ρ, ‖F' (x₀ + y) - L‖ ≤ M * ρ := by
+    intro y hy
+    exact (hD y ((hmem y).1 hy)).trans (mul_le_mul_of_nonneg_left ((hmem y).1 hy) hM)
+  exact (convex_closedBall (0 : X) ρ).norm_image_sub_le_of_norm_hasFDerivWithin_le hder hbound
+    ((hmem h').2 hh') ((hmem h).2 hh)
+
+theorem lip_add (N₁ N₂ : X → Y) {ρ ℓ₁ ℓ₂ : ℝ}
+    (h₁ : ∀ x x', ‖x‖ ≤ ρ → ‖x'‖ ≤ ρ → ‖N₁ x - N₁ x'‖ ≤ ℓ₁ * ‖x - x'‖)
+    (h₂ : ∀ x x', ‖x‖ ≤ ρ → ‖x'‖ ≤ ρ → ‖N₂ x - N₂ x'‖ ≤ ℓ₂ * ‖x - x'‖) (x x' : X)
+    (hx : ‖x‖ ≤ ρ) (hx' : ‖x'‖ ≤ ρ) :
+    ‖(N₁ x + N₂ x) - (N₁ x' + N₂ x')‖ ≤ (ℓ₁ + ℓ₂) * ‖x - x'‖ := by
+  have e : (N₁ x + N₂ x) - (N₁ x' + N₂ x') = (N₁ x - N₁ x') + (N₂ x - N₂ x') := by abel
+  rw [e, add_mul]
+  exact (norm_add_le _ _).trans (add_le_add (h₁ x x' hx hx') (h₂ x x' hx hx'))
+
+/-- The matter part `κ m R[m (a₀ + h)]` inherits the Lipschitz bound `120 c⁻³ μ²` of N194 with
+    `μ = m (A₀ + ρ)`; the constant is `120 κ c⁻³ (A₀ + ρ)² m⁴`. -/
+theorem matter_lip (Rm : X → Y) (a₀ : X) {c κ m A₀ ρ : ℝ} (hκ : 0 ≤ κ) (hm : 0 ≤ m)
+    (ha₀ : ‖a₀‖ ≤ A₀)
+    (hR : ∀ M M' : X, ‖M‖ ≤ m * (A₀ + ρ) → ‖M'‖ ≤ m * (A₀ + ρ) →
+      ‖Rm M - Rm M'‖ ≤ 120 / c ^ 3 * (m * (A₀ + ρ)) ^ 2 * ‖M - M'‖)
+    (h h' : X) (hh : ‖h‖ ≤ ρ) (hh' : ‖h'‖ ≤ ρ) :
+    ‖(κ * m) • Rm (m • (a₀ + h)) - (κ * m) • Rm (m • (a₀ + h'))‖ ≤
+      120 * κ / c ^ 3 * (A₀ + ρ) ^ 2 * m ^ 4 * ‖h - h'‖ := by
+  have hb : ∀ y : X, ‖y‖ ≤ ρ → ‖m • (a₀ + y)‖ ≤ m * (A₀ + ρ) := by
+    intro y hy
+    rw [norm_smul, Real.norm_of_nonneg hm]
+    exact mul_le_mul_of_nonneg_left ((norm_add_le _ _).trans (add_le_add ha₀ hy)) hm
+  have hd : m • (a₀ + h) - m • (a₀ + h') = m • (h - h') := by
+    rw [← smul_sub]
+    congr 1
+    abel
+  have h1 := hR _ _ (hb h hh) (hb h' hh')
+  rw [hd, norm_smul, Real.norm_of_nonneg hm] at h1
+  rw [← smul_sub, norm_smul, Real.norm_of_nonneg (mul_nonneg hκ hm)]
+  have h2 := mul_le_mul_of_nonneg_left h1 (mul_nonneg hκ hm)
+  have e : κ * m * (120 / c ^ 3 * (m * (A₀ + ρ)) ^ 2 * (m * ‖h - h'‖)) =
+      120 * κ / c ^ 3 * (A₀ + ρ) ^ 2 * m ^ 4 * ‖h - h'‖ := by ring
+  rw [e] at h2
+  exact h2
+
+end Remainder
+
+section Inverse
+
+variable {R : Type*} [NormedRing R] [CompleteSpace R]
+
+theorem geom_inv_le (t : R) (ht : ‖t‖ ≤ 1 / 2) (h1 : ‖(1 : R)‖ ≤ 1) :
+    ‖∑' n : ℕ, t ^ n‖ ≤ 2 := by
+  have hlt : ‖t‖ < 1 := by linarith
+  have h := tsum_geometric_le_of_norm_lt_one t hlt
+  have hpos : 0 < 1 - ‖t‖ := by linarith
+  have h2 : (1 - ‖t‖)⁻¹ ≤ 2 := by
+    rw [inv_le_comm₀ hpos (by norm_num)]
+    have e : (2 : ℝ)⁻¹ = 1 / 2 := by norm_num
+    rw [e]
+    linarith
+  linarith
+
+theorem unit_perturb (a ainv h : R) (hl : ainv * a = 1) (hr : a * ainv = 1) {α : ℝ}
+    (hα : ‖ainv‖ ≤ α) (hh : α * ‖h‖ ≤ 1 / 2) (h1 : ‖(1 : R)‖ ≤ 1) :
+    ∃ b : R, b * (a + h) = 1 ∧ (a + h) * b = 1 ∧ ‖b‖ ≤ 2 * α := by
+  have ht : ‖-(ainv * h)‖ ≤ 1 / 2 := by
+    rw [norm_neg]
+    have hm := norm_mul_le ainv h
+    have h2 : ‖ainv‖ * ‖h‖ ≤ α * ‖h‖ := mul_le_mul_of_nonneg_right hα (norm_nonneg h)
+    linarith
+  have hlt : ‖-(ainv * h)‖ < 1 := by linarith
+  let u := Units.oneSub (-(ainv * h)) hlt
+  have hu : (u : R) = 1 + ainv * h := by
+    show 1 - -(ainv * h) = 1 + ainv * h
+    rw [sub_neg_eq_add]
+  have hfac : a + h = a * (u : R) := by
+    rw [hu, mul_add, mul_one, ← mul_assoc, hr, one_mul]
+  refine ⟨(↑u⁻¹ : R) * ainv, ?_, ?_, ?_⟩
+  · rw [hfac, mul_assoc, ← mul_assoc ainv, hl, one_mul, Units.inv_mul]
+  · rw [hfac, mul_assoc, ← mul_assoc (u : R), Units.mul_inv, one_mul, hr]
+  · have hinv : ‖(↑u⁻¹ : R)‖ ≤ 2 := geom_inv_le (-(ainv * h)) ht h1
+    have hα0 : 0 ≤ α := le_trans (norm_nonneg _) hα
+    calc ‖(↑u⁻¹ : R) * ainv‖ ≤ ‖(↑u⁻¹ : R)‖ * ‖ainv‖ := norm_mul_le _ _
+      _ ≤ 2 * α := mul_le_mul hinv hα (norm_nonneg _) (by norm_num)
+
+end Inverse
+
+end FHTN198GravRemainder
+
+#print axioms FHTN198GravRemainder.remainder_zero
+#print axioms FHTN198GravRemainder.remainder_hasFDeriv
+#print axioms FHTN198GravRemainder.remainder_lip
+#print axioms FHTN198GravRemainder.lip_add
+#print axioms FHTN198GravRemainder.matter_lip
+#print axioms FHTN198GravRemainder.geom_inv_le
+#print axioms FHTN198GravRemainder.unit_perturb
+
+/- N197c (E4): the right correction `W = 1 + ε p₀⁻¹ Λ` is invertible, from approximate inverses.
+   Paper: e4_mass_plan.md §11.7 (frozen inverse `b_t = 1/(p₀ + t)`): there are operators `V`, `V'` with
+   `W V = 1 + ε F₁`, `V' W = 1 + ε F₂`, `‖F_i‖ ≤ β`. For `ε β ≤ 1/2`:
+   * `neumann_unit`: `1 + ε F` is a unit of the operator algebra, inverse norm `≤ 2`;
+   * `right_inverse`, `left_inverse`, `two_sided`: `W` has a two-sided inverse `Winv = V (1 + εF₁)⁻¹`;
+   * `winv_bound`: `‖Winv z‖ ≤ 2 v ‖z‖` when `‖V z‖ ≤ v ‖z‖`; this is the hypothesis `ω = 2v` of
+     `FHTN199Closure.small_mass_closure`. -/
+namespace FHTN197cFrozenInverse
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+variable {X : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X] [CompleteSpace X]
+
+theorem small_norm {ε β : ℝ} (F : X →L[ℝ] X) (hε : 0 ≤ ε) (hF : ‖F‖ ≤ β) (hεβ : ε * β ≤ 1 / 2) :
+    ‖-(ε • F)‖ ≤ 1 / 2 := by
+  rw [norm_neg, norm_smul, Real.norm_of_nonneg hε]
+  exact (mul_le_mul_of_nonneg_left hF hε).trans hεβ
+
+theorem neumann_unit {ε β : ℝ} (F : X →L[ℝ] X) (hε : 0 ≤ ε) (hF : ‖F‖ ≤ β)
+    (hεβ : ε * β ≤ 1 / 2) :
+    ∃ u : (X →L[ℝ] X)ˣ, (u : X →L[ℝ] X) = 1 + ε • F ∧ ‖(↑u⁻¹ : X →L[ℝ] X)‖ ≤ 2 := by
+  have ht := small_norm F hε hF hεβ
+  have hlt : ‖-(ε • F)‖ < 1 := by linarith
+  refine ⟨Units.oneSub (-(ε • F)) hlt, ?_, ?_⟩
+  · show 1 - -(ε • F) = 1 + ε • F
+    rw [sub_neg_eq_add]
+  · exact FHTN198GravRemainder.geom_inv_le (-(ε • F)) ht ContinuousLinearMap.norm_id_le
+
+theorem two_sided (W V V' : X →L[ℝ] X) (F₁ F₂ : X →L[ℝ] X) {ε β : ℝ} (hε : 0 ≤ ε)
+    (hF₁ : ‖F₁‖ ≤ β) (hF₂ : ‖F₂‖ ≤ β) (hεβ : ε * β ≤ 1 / 2) (hR : W * V = 1 + ε • F₁)
+    (hL : V' * W = 1 + ε • F₂) :
+    ∃ Winv : X →L[ℝ] X, W * Winv = 1 ∧ Winv * W = 1 ∧ ‖Winv‖ ≤ 2 * ‖V‖ := by
+  obtain ⟨u, hu, hu2⟩ := neumann_unit F₁ hε hF₁ hεβ
+  obtain ⟨u', hu', -⟩ := neumann_unit F₂ hε hF₂ hεβ
+  have hright : W * (V * ↑u⁻¹) = 1 := by
+    rw [← mul_assoc, hR, ← hu, Units.mul_inv]
+  have hleft : (↑u'⁻¹ * V') * W = 1 := by
+    rw [mul_assoc, hL, ← hu', Units.inv_mul]
+  have heq : ↑u'⁻¹ * V' = V * ↑u⁻¹ := by
+    calc ↑u'⁻¹ * V' = (↑u'⁻¹ * V') * (W * (V * ↑u⁻¹)) := by rw [hright, mul_one]
+      _ = ((↑u'⁻¹ * V') * W) * (V * ↑u⁻¹) := (mul_assoc _ _ _).symm
+      _ = V * ↑u⁻¹ := by rw [hleft, one_mul]
+  refine ⟨V * ↑u⁻¹, hright, ?_, ?_⟩
+  · rw [← heq]
+    exact hleft
+  · calc ‖V * ↑u⁻¹‖ ≤ ‖V‖ * ‖(↑u⁻¹ : X →L[ℝ] X)‖ := norm_mul_le _ _
+      _ ≤ ‖V‖ * 2 := mul_le_mul_of_nonneg_left hu2 (norm_nonneg _)
+      _ = 2 * ‖V‖ := by ring
+
+theorem apply_of_mul_eq_one (A B : X →L[ℝ] X) (h : A * B = 1) (z : X) : A (B z) = z := by
+  have h1 : (A * B) z = (1 : X →L[ℝ] X) z := by rw [h]
+  exact h1
+
+theorem winv_bound (W V V' : X →L[ℝ] X) (F₁ F₂ : X →L[ℝ] X) {ε β v : ℝ} (hε : 0 ≤ ε)
+    (hF₁ : ‖F₁‖ ≤ β) (hF₂ : ‖F₂‖ ≤ β) (hεβ : ε * β ≤ 1 / 2) (hR : W * V = 1 + ε • F₁)
+    (hL : V' * W = 1 + ε • F₂) (hv0 : 0 ≤ v) (hv : ∀ z, ‖V z‖ ≤ v * ‖z‖) :
+    ∃ Winv : X →L[ℝ] X, (∀ z, W (Winv z) = z) ∧ (∀ z, Winv (W z) = z) ∧
+      ∀ z, ‖Winv z‖ ≤ 2 * v * ‖z‖ := by
+  obtain ⟨Winv, h1, h2, h3⟩ := two_sided W V V' F₁ F₂ hε hF₁ hF₂ hεβ hR hL
+  have hV : ‖V‖ ≤ v := ContinuousLinearMap.opNorm_le_bound V hv0 hv
+  refine ⟨Winv, apply_of_mul_eq_one W Winv h1, apply_of_mul_eq_one Winv W h2, fun z => ?_⟩
+  calc ‖Winv z‖ ≤ ‖Winv‖ * ‖z‖ := Winv.le_opNorm z
+    _ ≤ 2 * v * ‖z‖ := mul_le_mul_of_nonneg_right (h3.trans (by linarith)) (norm_nonneg _)
+
+end FHTN197cFrozenInverse
+
+#print axioms FHTN197cFrozenInverse.small_norm
+#print axioms FHTN197cFrozenInverse.neumann_unit
+#print axioms FHTN197cFrozenInverse.two_sided
+#print axioms FHTN197cFrozenInverse.apply_of_mul_eq_one
+#print axioms FHTN197cFrozenInverse.winv_bound
+
+/- N199 (E4, closure). The self-consistent small universe with mass as one abstract fixed point.
+   Paper: e4_mass_plan.md §12.3. Unknown `x = (h, α_A)` (even correction of the cycle and the dust
+   shift), spaces `X` (unknown), `Z` (after the right correction `W = 1 + ε p₀⁻¹Λ`), `Y` (data).
+   The linearized, bordered equation around the anomaly cycle `a₀` reads
+       `B (W x) + ε E x = ε q + Nl x`,      `ε = κ m²`,
+   * `B`: bordered operator `𝔅(v, α) = (L₀ v - α, G_a(a₀(0), 0) v(0))`, inverse bounded by `Γ`
+     (invertible ⇔ `dL/dA|_R ≠ 0`, N197);
+   * `W`: right correction, inverse bounded by `ω` (frozen inverse, N197c; `ω = 2` for `εβ ≤ 1/2`);
+   * `E`: the bounded rest of the linear operator (commutator, `Π̂_b`, `Lg'`), bound `C_E`;
+   * `q`: the source `Π̂ a₀ + Lg[a₀]`, bound `Q`;
+   * `Nl`: gravitational remainder `N(h)` (N198) plus matter remainder `κ m R[m a]` (N194),
+     Lipschitz on the ball of radius `ρ` with constant `K_G ρ + K_M m²`.
+   `closure_fixed_point` solves the abstract equation; `small_mass_closure` gives the theorem:
+   there is an explicit `m₀ > 0` such that for `0 < m ≤ m₀` there is exactly one solution in the ball
+   and `‖x‖ ≤ 4 Γ κ Q m²`. Every ingredient is a named hypothesis with its constant. -/
+namespace FHTN199Closure
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+theorem norm_sub_smul_le {Y : Type*} [NormedAddCommGroup Y] [NormedSpace ℝ Y] {ε : ℝ} (hε : 0 ≤ ε)
+    (u v : Y) : ‖u - ε • v‖ ≤ ‖u‖ + ε * ‖v‖ := by
+  refine (norm_sub_le _ _).trans (le_of_eq ?_)
+  rw [norm_smul, Real.norm_of_nonneg hε]
+
+section Abstract
+
+variable {X Z Y : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X] [NormedAddCommGroup Z]
+  [NormedSpace ℝ Z] [CompleteSpace Z] [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+
+/-- The fixed-point map in the corrected variable `z = W x`. -/
+noncomputable def clMap (Binv : Y →L[ℝ] Z) (Winv : Z →L[ℝ] X) (E : X →L[ℝ] Y) (q : Y) (Nl : X → Y)
+    (ε : ℝ) (z : Z) : Z :=
+  Binv (ε • q + Nl (Winv z) - ε • E (Winv z))
+
+theorem clMap_diff (Binv : Y →L[ℝ] Z) (Winv : Z →L[ℝ] X) (E : X →L[ℝ] Y) (q : Y) (Nl : X → Y)
+    (ε : ℝ) (z z' : Z) :
+    clMap Binv Winv E q Nl ε z - clMap Binv Winv E q Nl ε z' =
+      Binv ((Nl (Winv z) - Nl (Winv z')) - ε • E (Winv z - Winv z')) := by
+  unfold clMap
+  rw [← map_sub Binv]
+  refine congrArg (fun y : Y => Binv y) ?_
+  rw [map_sub E, smul_sub]
+  abel
+
+theorem clMap_zero (Binv : Y →L[ℝ] Z) (Winv : Z →L[ℝ] X) (E : X →L[ℝ] Y) (q : Y) (Nl : X → Y)
+    (hN0 : Nl 0 = 0) (ε : ℝ) : clMap Binv Winv E q Nl ε 0 = Binv (ε • q) := by
+  unfold clMap
+  rw [map_zero Winv, hN0, map_zero E, smul_zero, add_zero, sub_zero]
+
+theorem clMap_lip (Binv : Y →L[ℝ] Z) (Winv : Z →L[ℝ] X) (E : X →L[ℝ] Y) (q : Y) (Nl : X → Y)
+    {Γ ω CE ε ℓ r : ℝ} (hΓ : ∀ y, ‖Binv y‖ ≤ Γ * ‖y‖) (hω : ∀ z, ‖Winv z‖ ≤ ω * ‖z‖)
+    (hE : ∀ x, ‖E x‖ ≤ CE * ‖x‖) (hε : 0 ≤ ε) (hΓ0 : 0 ≤ Γ) (hCE : 0 ≤ CE) (hℓ : 0 ≤ ℓ)
+    (hNlip : ∀ x x', ‖x‖ ≤ ω * r → ‖x'‖ ≤ ω * r → ‖Nl x - Nl x'‖ ≤ ℓ * ‖x - x'‖)
+    (hsmall : Γ * (ε * CE + ℓ) * ω ≤ 1 / 2) (hω0 : 0 ≤ ω) (z z' : Z) (hz : ‖z‖ ≤ r)
+    (hz' : ‖z'‖ ≤ r) :
+    ‖clMap Binv Winv E q Nl ε z - clMap Binv Winv E q Nl ε z'‖ ≤ 1 / 2 * ‖z - z'‖ := by
+  rw [clMap_diff]
+  have ha : ‖Winv z‖ ≤ ω * r :=
+    (hω z).trans (mul_le_mul_of_nonneg_left hz hω0)
+  have ha' : ‖Winv z'‖ ≤ ω * r :=
+    (hω z').trans (mul_le_mul_of_nonneg_left hz' hω0)
+  have hd : ‖Winv z - Winv z'‖ ≤ ω * ‖z - z'‖ := by
+    rw [← map_sub Winv]
+    exact hω (z - z')
+  have h1 : ‖Nl (Winv z) - Nl (Winv z')‖ ≤ ℓ * ‖Winv z - Winv z'‖ := hNlip _ _ ha ha'
+  have h2 : ‖E (Winv z - Winv z')‖ ≤ CE * ‖Winv z - Winv z'‖ := hE _
+  have h3 : ‖(Nl (Winv z) - Nl (Winv z')) - ε • E (Winv z - Winv z')‖ ≤
+      (ε * CE + ℓ) * ‖Winv z - Winv z'‖ := by
+    have h4 := norm_sub_smul_le hε (Nl (Winv z) - Nl (Winv z')) (E (Winv z - Winv z'))
+    have h5 := mul_le_mul_of_nonneg_left h2 hε
+    have e : (ε * CE + ℓ) * ‖Winv z - Winv z'‖ =
+        ℓ * ‖Winv z - Winv z'‖ + ε * (CE * ‖Winv z - Winv z'‖) := by ring
+    rw [e]
+    linarith
+  have hK : 0 ≤ ε * CE + ℓ := by
+    have := mul_nonneg hε hCE
+    linarith
+  have h6 : (ε * CE + ℓ) * ‖Winv z - Winv z'‖ ≤ (ε * CE + ℓ) * (ω * ‖z - z'‖) :=
+    mul_le_mul_of_nonneg_left hd hK
+  have h7 := hΓ ((Nl (Winv z) - Nl (Winv z')) - ε • E (Winv z - Winv z'))
+  have h8 : Γ * ‖(Nl (Winv z) - Nl (Winv z')) - ε • E (Winv z - Winv z')‖ ≤
+      Γ * ((ε * CE + ℓ) * (ω * ‖z - z'‖)) :=
+    mul_le_mul_of_nonneg_left (h3.trans h6) hΓ0
+  have h9 : Γ * ((ε * CE + ℓ) * (ω * ‖z - z'‖)) ≤ 1 / 2 * ‖z - z'‖ := by
+    have e : Γ * ((ε * CE + ℓ) * (ω * ‖z - z'‖)) = (Γ * (ε * CE + ℓ) * ω) * ‖z - z'‖ := by ring
+    rw [e]
+    exact mul_le_mul_of_nonneg_right hsmall (norm_nonneg _)
+  linarith
+
+theorem clMap_ball (Binv : Y →L[ℝ] Z) (Winv : Z →L[ℝ] X) (E : X →L[ℝ] Y) (q : Y) (Nl : X → Y)
+    (hN0 : Nl 0 = 0) {Γ ω CE ε ℓ r Q : ℝ} (hΓ : ∀ y, ‖Binv y‖ ≤ Γ * ‖y‖)
+    (hω : ∀ z, ‖Winv z‖ ≤ ω * ‖z‖) (hE : ∀ x, ‖E x‖ ≤ CE * ‖x‖) (hq : ‖q‖ ≤ Q) (hε : 0 ≤ ε)
+    (hΓ0 : 0 ≤ Γ) (hCE : 0 ≤ CE) (hℓ : 0 ≤ ℓ) (hr : 0 ≤ r)
+    (hNlip : ∀ x x', ‖x‖ ≤ ω * r → ‖x'‖ ≤ ω * r → ‖Nl x - Nl x'‖ ≤ ℓ * ‖x - x'‖)
+    (hsmall : Γ * (ε * CE + ℓ) * ω ≤ 1 / 2) (hω0 : 0 ≤ ω) (z : Z) (hz : ‖z‖ ≤ r) :
+    ‖clMap Binv Winv E q Nl ε z‖ ≤ 1 / 2 * ‖z‖ + Γ * (ε * Q) := by
+  have h0 : ‖(0 : Z)‖ ≤ r := by
+    rw [norm_zero]
+    exact hr
+  have hl := clMap_lip Binv Winv E q Nl hΓ hω hE hε hΓ0 hCE hℓ hNlip hsmall hω0 z 0 hz h0
+  rw [sub_zero] at hl
+  have hT0 : ‖clMap Binv Winv E q Nl ε 0‖ ≤ Γ * (ε * Q) := by
+    rw [clMap_zero Binv Winv E q Nl hN0]
+    refine (hΓ _).trans (mul_le_mul_of_nonneg_left ?_ hΓ0)
+    rw [norm_smul, Real.norm_of_nonneg hε]
+    exact mul_le_mul_of_nonneg_left hq hε
+  have e : clMap Binv Winv E q Nl ε z =
+      (clMap Binv Winv E q Nl ε z - clMap Binv Winv E q Nl ε 0) + clMap Binv Winv E q Nl ε 0 := by
+    abel
+  rw [e]
+  exact (norm_add_le _ _).trans (add_le_add hl hT0)
+
+/-- Abstract closure: the corrected bordered equation has exactly one solution in the ball. -/
+theorem closure_fixed_point (B : Z →L[ℝ] Y) (Binv : Y →L[ℝ] Z) (hB1 : ∀ y, B (Binv y) = y)
+    (hB2 : ∀ z, Binv (B z) = z) (W : X →L[ℝ] Z) (Winv : Z →L[ℝ] X) (hW1 : ∀ z, W (Winv z) = z)
+    (hW2 : ∀ x, Winv (W x) = x) (E : X →L[ℝ] Y) (q : Y) (Nl : X → Y) (hN0 : Nl 0 = 0)
+    {Γ ω CE ε ℓ r Q : ℝ} (hΓ : ∀ y, ‖Binv y‖ ≤ Γ * ‖y‖) (hω : ∀ z, ‖Winv z‖ ≤ ω * ‖z‖)
+    (hE : ∀ x, ‖E x‖ ≤ CE * ‖x‖) (hq : ‖q‖ ≤ Q) (hε : 0 ≤ ε) (hΓ0 : 0 ≤ Γ) (hCE : 0 ≤ CE)
+    (hℓ : 0 ≤ ℓ) (hω0 : 0 ≤ ω)
+    (hNlip : ∀ x x', ‖x‖ ≤ ω * r → ‖x'‖ ≤ ω * r → ‖Nl x - Nl x'‖ ≤ ℓ * ‖x - x'‖)
+    (hsmall : Γ * (ε * CE + ℓ) * ω ≤ 1 / 2) (hrad : 2 * (Γ * (ε * Q)) ≤ r) :
+    ∃ x, B (W x) + ε • E x = ε • q + Nl x ∧ ‖W x‖ ≤ 2 * (Γ * (ε * Q)) ∧
+      ∀ x', ‖W x'‖ ≤ r → B (W x') + ε • E x' = ε • q + Nl x' → x' = x := by
+  have hQ : 0 ≤ Γ * (ε * Q) := by
+    have := norm_nonneg q
+    exact mul_nonneg hΓ0 (mul_nonneg hε (by linarith))
+  have hr : 0 ≤ r := by linarith
+  obtain ⟨z, hz, hTz, huniq⟩ := FHTN194RestFixedPoint.ball_fixed_point
+    (clMap Binv Winv E q Nl ε) hr (by norm_num : (0 : ℝ) ≤ 1 / 2) (by norm_num : (1 / 2 : ℝ) < 1)
+    (fun u hu => by
+      have h := clMap_ball Binv Winv E q Nl hN0 hΓ hω hE hq hε hΓ0 hCE hℓ hr hNlip hsmall hω0 u hu
+      linarith)
+    (fun u v hu hv => clMap_lip Binv Winv E q Nl hΓ hω hE hε hΓ0 hCE hℓ hNlip hsmall hω0 u v hu hv)
+  have hsol : ∀ x : X, clMap Binv Winv E q Nl ε (W x) = W x →
+      B (W x) + ε • E x = ε • q + Nl x := by
+    intro x hx
+    have h1 : B (clMap Binv Winv E q Nl ε (W x)) = ε • q + Nl x - ε • E x := by
+      unfold clMap
+      rw [hB1, hW2]
+    rw [hx] at h1
+    rw [h1]
+    abel
+  have hfix : ∀ x : X, B (W x) + ε • E x = ε • q + Nl x →
+      clMap Binv Winv E q Nl ε (W x) = W x := by
+    intro x hx
+    unfold clMap
+    rw [hW2]
+    have e : ε • q + Nl x - ε • E x = B (W x) := by
+      rw [← hx]
+      abel
+    rw [e, hB2]
+  refine ⟨Winv z, ?_, ?_, ?_⟩
+  · apply hsol
+    rw [hW1]
+    exact hTz
+  · rw [hW1]
+    have h := clMap_ball Binv Winv E q Nl hN0 hΓ hω hE hq hε hΓ0 hCE hℓ hr hNlip hsmall hω0 z hz
+    rw [hTz] at h
+    linarith
+  · intro x' hx' heq
+    have h1 : W x' = z := huniq (W x') hx' (hfix x' heq)
+    rw [← h1, hW2]
+
+end Abstract
+
+section SmallMass
+
+variable {X Z Y : Type*} [NormedAddCommGroup X] [NormedSpace ℝ X] [NormedAddCommGroup Z]
+  [NormedSpace ℝ Z] [CompleteSpace Z] [NormedAddCommGroup Y] [NormedSpace ℝ Y]
+
+/-- The combined smallness constant. -/
+noncomputable def Kone (κ CE KG KM Γ Q ω : ℝ) : ℝ := κ * CE + 2 * KG * ω * Γ * κ * Q + KM
+
+/-- Explicit admissible mass bound. -/
+noncomputable def mzero (κ CE KG KM Γ Q ω ρ₀ mW : ℝ) : ℝ :=
+  min (min 1 mW) (1 / (1 + 2 * Γ * ω * Kone κ CE KG KM Γ Q ω + 2 * ω * Γ * κ * Q / ρ₀))
+
+theorem kone_nonneg {κ CE KG KM Γ Q ω : ℝ} (hκ : 0 ≤ κ) (hCE : 0 ≤ CE) (hKG : 0 ≤ KG)
+    (hKM : 0 ≤ KM) (hΓ : 0 ≤ Γ) (hQ : 0 ≤ Q) (hω : 0 ≤ ω) :
+    0 ≤ 2 * Γ * ω * Kone κ CE KG KM Γ Q ω := by
+  unfold Kone
+  have h2 : (0 : ℝ) ≤ 2 := by norm_num
+  exact mul_nonneg (mul_nonneg (mul_nonneg h2 hΓ) hω) (add_nonneg (add_nonneg (mul_nonneg hκ hCE)
+    (mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg h2 hKG) hω) hΓ) hκ) hQ)) hKM)
+
+theorem rate_nonneg {κ Γ Q ω ρ₀ : ℝ} (hκ : 0 ≤ κ) (hΓ : 0 ≤ Γ) (hQ : 0 ≤ Q) (hω : 0 ≤ ω)
+    (hρ : 0 < ρ₀) : 0 ≤ 2 * ω * Γ * κ * Q / ρ₀ := by
+  have h2 : (0 : ℝ) ≤ 2 := by norm_num
+  exact div_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg h2 hω) hΓ) hκ) hQ) hρ.le
+
+theorem mzero_pos {κ CE KG KM Γ Q ω ρ₀ mW : ℝ} (hκ : 0 ≤ κ) (hCE : 0 ≤ CE) (hKG : 0 ≤ KG)
+    (hKM : 0 ≤ KM) (hΓ : 0 ≤ Γ) (hQ : 0 ≤ Q) (hω : 0 ≤ ω) (hρ : 0 < ρ₀) (hmW : 0 < mW) :
+    0 < mzero κ CE KG KM Γ Q ω ρ₀ mW := by
+  have h1 := kone_nonneg (KG := KG) hκ hCE hKG hKM hΓ hQ hω
+  have h2 := rate_nonneg hκ hΓ hQ hω hρ
+  unfold mzero
+  apply lt_min (lt_min one_pos hmW)
+  apply div_pos one_pos
+  linarith
+
+theorem rate_le {a b m : ℝ} (ha : 0 ≤ a) (hb : 0 ≤ b) (hm0 : 0 ≤ m)
+    (hm : m ≤ 1 / (1 + a + b)) : a * m ≤ 1 ∧ b * m ≤ 1 := by
+  have hpos : 0 < 1 + a + b := by linarith
+  rw [le_div_iff₀ hpos] at hm
+  constructor
+  · have := mul_nonneg hb hm0
+    nlinarith
+  · have := mul_nonneg ha hm0
+    nlinarith
+
+theorem small_conditions {κ CE KG KM Γ Q ω ρ₀ mW m : ℝ} (hκ : 0 ≤ κ) (hCE : 0 ≤ CE)
+    (hKG : 0 ≤ KG) (hKM : 0 ≤ KM) (hΓ : 0 ≤ Γ) (hQ : 0 ≤ Q) (hω : 0 ≤ ω) (hρ : 0 < ρ₀)
+    (hm0 : 0 < m) (hm : m ≤ mzero κ CE KG KM Γ Q ω ρ₀ mW) :
+    m ≤ 1 ∧ m ≤ mW ∧
+      Γ * (κ * m ^ 2 * CE + (KG * (ω * (2 * (Γ * (κ * m ^ 2 * Q)))) + KM * m ^ 2)) * ω ≤ 1 / 2 ∧
+      ω * (2 * (Γ * (κ * m ^ 2 * Q))) ≤ ρ₀ := by
+  unfold mzero at hm
+  have hm1 : m ≤ 1 := (hm.trans (min_le_left _ _)).trans (min_le_left _ _)
+  have hmW : m ≤ mW := (hm.trans (min_le_left _ _)).trans (min_le_right _ _)
+  have hm3 := hm.trans (min_le_right _ _)
+  have ha := kone_nonneg (KG := KG) hκ hCE hKG hKM hΓ hQ hω
+  have hb := rate_nonneg hκ hΓ hQ hω hρ
+  obtain ⟨h1, h2⟩ := rate_le ha hb hm0.le hm3
+  have hsq : m ^ 2 ≤ m := by nlinarith
+  refine ⟨hm1, hmW, ?_, ?_⟩
+  · have e : Γ * (κ * m ^ 2 * CE + (KG * (ω * (2 * (Γ * (κ * m ^ 2 * Q)))) + KM * m ^ 2)) * ω =
+        (2 * Γ * ω * Kone κ CE KG KM Γ Q ω) * m ^ 2 / 2 := by
+      unfold Kone
+      ring
+    rw [e]
+    have h3 : (2 * Γ * ω * Kone κ CE KG KM Γ Q ω) * m ^ 2 ≤
+        (2 * Γ * ω * Kone κ CE KG KM Γ Q ω) * m :=
+      mul_le_mul_of_nonneg_left hsq ha
+    linarith
+  · have h3 : (2 * ω * Γ * κ * Q / ρ₀) * m ^ 2 ≤ (2 * ω * Γ * κ * Q / ρ₀) * m :=
+      mul_le_mul_of_nonneg_left hsq hb
+    have h4 : (2 * ω * Γ * κ * Q / ρ₀) * m ^ 2 ≤ 1 := h3.trans h2
+    have e : (2 * ω * Γ * κ * Q / ρ₀) * m ^ 2 = (ω * (2 * (Γ * (κ * m ^ 2 * Q)))) / ρ₀ := by ring
+    rw [e, div_le_iff₀ hρ, one_mul] at h4
+    exact h4
+
+/-- MAIN THEOREM (abstract form of §12.3). For every small mass the self-consistent equation has
+    exactly one solution near the massless anomaly cycle, and the correction is `O(κ m²)`. -/
+theorem small_mass_closure (B : Z →L[ℝ] Y) (Binv : Y →L[ℝ] Z) (hB1 : ∀ y, B (Binv y) = y)
+    (hB2 : ∀ z, Binv (B z) = z) {Γ : ℝ} (hΓ0 : 0 ≤ Γ) (hΓ : ∀ y, ‖Binv y‖ ≤ Γ * ‖y‖)
+    (W : ℝ → X →L[ℝ] Z) (Winv : ℝ → Z →L[ℝ] X) (hW1 : ∀ m z, W m (Winv m z) = z)
+    (hW2 : ∀ m x, Winv m (W m x) = x) {ω mW : ℝ} (hω0 : 0 ≤ ω) (hmW : 0 < mW)
+    (hω : ∀ m, 0 < m → m ≤ mW → ∀ z, ‖Winv m z‖ ≤ ω * ‖z‖)
+    (E : ℝ → X →L[ℝ] Y) {CE : ℝ} (hCE : 0 ≤ CE) (hE : ∀ m x, ‖E m x‖ ≤ CE * ‖x‖)
+    (q : ℝ → Y) {Q : ℝ} (hq : ∀ m, ‖q m‖ ≤ Q)
+    (Nl : ℝ → X → Y) (hN0 : ∀ m, Nl m 0 = 0) {KG KM ρ₀ : ℝ} (hKG : 0 ≤ KG) (hKM : 0 ≤ KM)
+    (hρ₀ : 0 < ρ₀)
+    (hNlip : ∀ m, 0 < m → m ≤ 1 → ∀ ρ, 0 ≤ ρ → ρ ≤ ρ₀ → ∀ x x', ‖x‖ ≤ ρ → ‖x'‖ ≤ ρ →
+      ‖Nl m x - Nl m x'‖ ≤ (KG * ρ + KM * m ^ 2) * ‖x - x'‖)
+    {κ : ℝ} (hκ : 0 ≤ κ) :
+    ∃ m₀ : ℝ, m₀ > 0 ∧ ∀ m : ℝ, 0 < m → m ≤ m₀ → ∃ x,
+      B (W m x) + (κ * m ^ 2) • E m x = (κ * m ^ 2) • q m + Nl m x ∧
+      ‖W m x‖ ≤ 2 * (Γ * (κ * m ^ 2 * Q)) ∧ ‖x‖ ≤ 2 * ω * Γ * κ * Q * m ^ 2 ∧
+      ∀ x', ‖W m x'‖ ≤ 2 * (Γ * (κ * m ^ 2 * Q)) →
+        B (W m x') + (κ * m ^ 2) • E m x' = (κ * m ^ 2) • q m + Nl m x' → x' = x := by
+  have hQ : 0 ≤ Q := le_trans (norm_nonneg _) (hq 0)
+  refine ⟨mzero κ CE KG KM Γ Q ω ρ₀ mW, mzero_pos hκ hCE hKG hKM hΓ0 hQ hω0 hρ₀ hmW, ?_⟩
+  intro m hm0 hm
+  obtain ⟨hm1, hmW', hsmall, hrad⟩ := small_conditions hκ hCE hKG hKM hΓ0 hQ hω0 hρ₀ hm0 hm
+  have hε : 0 ≤ κ * m ^ 2 := mul_nonneg hκ (sq_nonneg m)
+  have hr0 : 0 ≤ 2 * (Γ * (κ * m ^ 2 * Q)) :=
+    mul_nonneg (by norm_num) (mul_nonneg hΓ0 (mul_nonneg hε hQ))
+  have hr1 : 0 ≤ ω * (2 * (Γ * (κ * m ^ 2 * Q))) := mul_nonneg hω0 hr0
+  have hlip : ∀ x x', ‖x‖ ≤ ω * (2 * (Γ * (κ * m ^ 2 * Q))) →
+      ‖x'‖ ≤ ω * (2 * (Γ * (κ * m ^ 2 * Q))) →
+      ‖Nl m x - Nl m x'‖ ≤ (KG * (ω * (2 * (Γ * (κ * m ^ 2 * Q)))) + KM * m ^ 2) * ‖x - x'‖ :=
+    fun x x' hx hx' => hNlip m hm0 hm1 _ hr1 hrad x x' hx hx'
+  have hℓ : 0 ≤ KG * (ω * (2 * (Γ * (κ * m ^ 2 * Q)))) + KM * m ^ 2 :=
+    add_nonneg (mul_nonneg hKG hr1) (mul_nonneg hKM (sq_nonneg m))
+  obtain ⟨x, hx, hWx, huniq⟩ := closure_fixed_point B Binv hB1 hB2 (W m) (Winv m) (hW1 m) (hW2 m)
+    (E m) (q m) (Nl m) (hN0 m) hΓ (hω m hm0 hmW') (hE m) (hq m) hε hΓ0 hCE hℓ hω0 hlip hsmall
+    (le_refl _)
+  refine ⟨x, hx, hWx, ?_, huniq⟩
+  have h1 : ‖x‖ ≤ ω * ‖W m x‖ := by
+    have h := hω m hm0 hmW' (W m x)
+    rwa [hW2] at h
+  have h2 : ω * ‖W m x‖ ≤ ω * (2 * (Γ * (κ * m ^ 2 * Q))) := mul_le_mul_of_nonneg_left hWx hω0
+  have e : 2 * ω * Γ * κ * Q * m ^ 2 = ω * (2 * (Γ * (κ * m ^ 2 * Q))) := by ring
+  rw [e]
+  linarith
+
+end SmallMass
+
+end FHTN199Closure
+
+#print axioms FHTN199Closure.norm_sub_smul_le
+#print axioms FHTN199Closure.clMap_diff
+#print axioms FHTN199Closure.clMap_zero
+#print axioms FHTN199Closure.clMap_lip
+#print axioms FHTN199Closure.clMap_ball
+#print axioms FHTN199Closure.closure_fixed_point
+#print axioms FHTN199Closure.kone_nonneg
+#print axioms FHTN199Closure.rate_nonneg
+#print axioms FHTN199Closure.mzero_pos
+#print axioms FHTN199Closure.rate_le
+#print axioms FHTN199Closure.small_conditions
+#print axioms FHTN199Closure.small_mass_closure
 
 end
 
