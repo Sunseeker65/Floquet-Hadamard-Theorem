@@ -125288,10 +125288,10 @@ theorem d_blocks (S : LateMode m e p H H1 H2 x y z) {t : ℝ} (ht : t ∈ Ioo 0 
   have b : HasDerivAt (fun s : ℝ => p s * p s * (qq m (p s) * qq m (p s))) _ t := pp.mul q2
   have G : HasDerivAt (fun s : ℝ => H1 s - H s * H s +
       3 * (H s * H s) * (p s * p s * (qq m (p s) * qq m (p s)))) _ t :=
-    ((S.dH1 t ht).sub hh).add ((hh.const_mul 3).mul b)
+    ((S.dH1 t ht).fun_sub hh).fun_add ((hh.const_mul 3).fun_mul b)
   refine ⟨?_, ?_, ?_, ?_⟩
   · have h : HasDerivAt (fun s : ℝ => m * p s * (qq m (p s) * qq m (p s) * qq m (p s)) *
-        H s / 2) _ t := ((mp.mul q3).mul dH).div_const 2
+        H s / 2) _ t := ((mp.fun_mul q3).fun_mul dH).div_const 2
     have ef : (fun s : ℝ => g1 m (p s) (qq m (p s)) (H s)) =
         fun s : ℝ => m * p s * (qq m (p s) * qq m (p s) * qq m (p s)) * H s / 2 := by
       funext s
@@ -125306,7 +125306,7 @@ theorem d_blocks (S : LateMode m e p H H1 H2 x y z) {t : ℝ} (ht : t ∈ Ioo 0 
   · have h : HasDerivAt (fun s : ℝ => m * p s * (qq m (p s) * qq m (p s) *
         (qq m (p s) * qq m (p s))) / 4 * (H1 s - H s * H s +
         3 * (H s * H s) * (p s * p s * (qq m (p s) * qq m (p s))))) _ t :=
-      ((mp.mul q4).div_const 4).mul G
+      ((mp.fun_mul q4).div_const 4).fun_mul G
     have ef : (fun s : ℝ => c2 m (p s) (qq m (p s)) (H s) (H1 s)) =
         fun s : ℝ => m * p s * (qq m (p s) * qq m (p s) * (qq m (p s) * qq m (p s))) / 4 *
           (H1 s - H s * H s + 3 * (H s * H s) * (p s * p s * (qq m (p s) * qq m (p s)))) := by
@@ -125479,7 +125479,11 @@ theorem late_bound {C h0 K c1 : ℝ} (S : LateMode m e p H H1 H2 x y z) (hC : 0 
     intro s hs
     have hs2 : s ∈ Icc 0 e := ⟨hs.1.le, hs.2.le⟩
     have a1 : HasDerivAt (fun r : ℝ => p r + m) (-(H s * p s)) s := (S.dp s hs).add_const m
-    have a2 : HasDerivAt (fun r : ℝ => (p r + m)⁻¹) _ s := a1.fun_inv (pm s hs2).ne'
+    have a2 : HasDerivAt (fun r : ℝ => (p r + m)⁻¹)
+        (H s * p s * ((p s + m)⁻¹ * (p s + m)⁻¹)) s := by
+      refine (a1.fun_inv (pm s hs2).ne').congr_deriv ?_
+      try beta_reduce
+      rw [neg_neg, div_eq_mul_inv, sq, mul_inv]
     have a3 : HasDerivAt (fun r : ℝ => (p r + m)⁻¹ * (p r + m)⁻¹) _ s := a2.mul a2
     have a4 : HasDerivAt (fun r : ℝ => (p r + m)⁻¹ * (p r + m)⁻¹ * (p r + m)⁻¹) _ s := a3.mul a2
     have a5 : HasDerivAt (fun r : ℝ => κ * ((p r + m)⁻¹ * (p r + m)⁻¹ * (p r + m)⁻¹)) _ s :=
@@ -130133,6 +130137,7 @@ theorem memory_fixed_point {A : (ℝ → ℝ) → Prop} {F : (ℝ → ℝ) → �
     refine ⟨fun n => 2 * R * ((L * T) ^ n / (n.factorial : ℝ)),
       (Real.summable_pow_div_factorial (L * T)).mul_left (2 * R), fun n t ht => ?_⟩
     refine (hL n t ht).trans ?_
+    try beta_reduce
     have p1 := pow_le_pow_left₀ ht.1 ht.2 n
     have p2 := mul_le_mul_of_nonneg_left p1 (pow_nonneg L0 n)
     have f0 : (0 : ℝ) < (n.factorial : ℝ) := Nat.cast_pos.2 (Nat.factorial_pos n)
@@ -130755,6 +130760,69 @@ section Existence
 variable {δ : Type*} [Fintype δ] {θ : Shift} {l c c0 κ : ℝ} {mass : δ → ℝ}
   {v0 : δ → Mode → Fin 3 → ℝ} {v : (ℝ → ℝ) → δ → Mode → ℝ → Fin 3 → ℝ}
 
+/-- The Volterra estimate for one mode along two paths. -/
+theorem one_volterra {R T K : ℝ} (hc : 0 < c) (hR : 0 ≤ R)
+    (hk : ∀ n, 0 < sampleK θ l n) (B : BangData θ l c c0 mass v0)
+    (hv : ∀ g : ℝ → ℝ, Continuous g → ∀ j n, v g j n 0 = v0 j n ∧
+      ∀ (t : ℝ) (i : Fin 3), HasDerivAt (fun s : ℝ => v g j n s i)
+        (rot (sampleK θ l n) 1 (mass j * scl c g t) (v g j n t) i) t)
+    (hK : K = pathK c R T) (k1 : 1 ≤ K) (k4 : R ≤ K) {g f D b : ℝ → ℝ} (cg : Continuous g)
+    (cf : Continuous f) (bg : ∀ s, 0 ≤ s → |g s| ≤ R) (bf : ∀ s, 0 ≤ s → |f s| ≤ R)
+    (D0 : D 0 = 0) (dD : ∀ t, HasDerivAt D (b t) t) (b0 : ∀ t, 0 ≤ t → 0 ≤ b t) {t : ℝ}
+    (ht : t ∈ Icc 0 T) (h : ∀ r ∈ Icc 0 t, |g r - f r| ≤ b r) (j : δ) (n : Mode) :
+    Pr (pairConst (|mass j| * K) c0 (1 + T) *
+        ((sampleK θ l n)⁻¹ ^ 4 + (sampleK θ l n)⁻¹ ^ 5)) (D t)
+      (rest (sampleK θ l n) (mass j * scl c g t) (mass j * vel c g t) (v g j n t 0) (v g j n t 2))
+      (rest (sampleK θ l n) (mass j * scl c f t) (mass j * vel c f t) (v f j n t 0)
+        (v f j n t 2)) := by
+  obtain ⟨Dt, P⟩ := path_volterra (T := T) hc.le hR cg cf bg bf D0 dD b0 ht h
+  rw [← hK] at P
+  have S := family_mode hk B.unit hv cg t j n
+  have S2 := family_mode hk B.unit hv cf t j n
+  have ig := (hv g cg j n).1
+  have jf := (hv f cf j n).1
+  have mj := abs_nonneg (mass j)
+  have top : ∀ u : ℝ → ℝ, (∀ s, 0 ≤ s → |u s| ≤ R) → ∀ s ∈ Ioo 0 t,
+      |mass j * u s| ≤ |mass j| * K := by
+    intro u bu s hs
+    rw [abs_mul]
+    exact mul_le_mul_of_nonneg_left ((bu s hs.1.le).trans k4) mj
+  have a1 : ContinuousOn D (Icc 0 t) := by
+    intro s _
+    exact (dD s).continuousAt.continuousWithinAt
+  have a2 : ∀ s ∈ Ioo 0 t, HasDerivAt D (b s) s := fun s _ => dD s
+  have a3 : ∀ s ∈ Ioo 0 t, 0 ≤ b s := fun s hs => b0 s hs.1.le
+  have a4 : ∀ s ∈ Icc 0 t, Pr (|mass j| * K) (D t) (mass j * scl c g s) (mass j * scl c f s) :=
+    fun s hs => pr_scale (P s hs).1 (le_refl |mass j|)
+  have a5 : ∀ s ∈ Icc 0 t, Pr (|mass j| * K) (D t) (mass j * vel c g s) (mass j * vel c f s) :=
+    fun s hs => pr_scale (P s hs).2.1 (le_refl |mass j|)
+  have a6 : Pr (|mass j| * K) (D t) (mass j * acc g t) (mass j * acc f t) :=
+    pr_scale (P t ⟨ht.1, le_refl _⟩).2.2 (le_refl |mass j|)
+  have a9 : ∀ s ∈ Ioo 0 t, |mass j * g s - mass j * f s| ≤ |mass j| * K * b s := by
+    intro s hs
+    rw [← mul_sub, abs_mul, mul_assoc]
+    refine mul_le_mul_of_nonneg_left ((h s ⟨hs.1.le, hs.2.le⟩).trans ?_) mj
+    have m := mul_le_mul_of_nonneg_right k1 (b0 s hs.1.le)
+    rw [one_mul] at m
+    exact m
+  have i0 : mass j * scl c g 0 = mass j * scl c f 0 := by rw [scl_zero, scl_zero]
+  have i1 : mass j * vel c g 0 = mass j * vel c f 0 := by rw [vel_zero, vel_zero]
+  have i2 : mass j * acc g 0 = mass j * acc f 0 := by rw [acc_zero, acc_zero]
+  have ix : v g j n 0 0 = v f j n 0 0 := by rw [ig, jf]
+  have iy : v g j n 0 1 = v f j n 0 1 := by rw [ig, jf]
+  have iz : v g j n 0 2 = v f j n 0 2 := by rw [ig, jf]
+  have st : Real.sqrt (size
+      (XX (sampleK θ l n)⁻¹ (mass j * scl c g 0) (mass j * acc g 0) (v g j n 0 0))
+      (YY (sampleK θ l n)⁻¹ (mass j * vel c g 0) (v g j n 0 1))
+      (TT (sampleK θ l n)⁻¹ (mass j * scl c g 0) (v g j n 0 2))) ≤
+        c0 * (sampleK θ l n)⁻¹ ^ 3 := by
+    rw [scl_zero, acc_zero, vel_zero, mul_zero, ig]
+    exact B.start j n
+  have key := mode_volterra (K := |mass j| * K) (c0 := c0) (T := T) (D := D) (δ := b) S S2
+    ht.1 ht.2 B.start0 a1 a2 a3 D0 Dt a4 a5 a6 (top g bg) (top f bf) a9 i0 i1 i2 ix iy iz st
+  exact key
+
+set_option maxHeartbeats 4000000 in
 /-- **The energy of all modes has a finite memory constant** on every bounded time interval. -/
 theorem total_volterra {R T : ℝ} (hθ : ∀ i, |θ i| ≤ 1) (hl : 0 < l) (hc : 0 < c) (hR : 0 ≤ R)
     (hT : 0 ≤ T) (hk : ∀ n, 0 < sampleK θ l n) (B : BangData θ l c c0 mass v0)
@@ -130785,49 +130853,8 @@ theorem total_volterra {R T : ℝ} (hθ : ∀ i, |θ i| ≤ 1) (hl : 0 < l) (hc 
         (rest (sampleK θ l n) (mass j * scl c f t) (mass j * vel c f t) (v f j n t 0)
           (v f j n t 2)) := by
     intro g f cg cf bg bf D b D0 dD b0 t ht h j n
-    obtain ⟨Dt, P⟩ := path_volterra (T := T) hc.le hR cg cf bg bf D0 dD b0 ht h
-    rw [← hK] at P
-    have S := family_mode hk B.unit hv cg t j n
-    have S2 := family_mode hk B.unit hv cf t j n
-    have ig := (hv g cg j n).1
-    have jf := (hv f cf j n).1
-    have mj := abs_nonneg (mass j)
-    have top : ∀ u : ℝ → ℝ, (∀ s, 0 ≤ s → |u s| ≤ R) → ∀ s ∈ Ioo 0 t,
-        |mass j * u s| ≤ |mass j| * K := by
-      intro u bu s hs
-      rw [abs_mul]
-      exact mul_le_mul_of_nonneg_left ((bu s hs.1.le).trans k4) mj
     rw [hQ]
-    refine mode_volterra (T := T) (δ := b) S S2 ht.1 ht.2 B.start0
-      (fun s _ => (dD s).continuousAt.continuousWithinAt) (fun s _ => dD s)
-      (fun s hs => b0 s hs.1.le) D0 Dt (fun s hs => pr_scale (P s hs).1 (le_refl |mass j|))
-      (fun s hs => pr_scale (P s hs).2.1 (le_refl |mass j|))
-      (pr_scale (P t ⟨ht.1, le_refl _⟩).2.2 (le_refl |mass j|)) (top g bg) (top f bf)
-      (fun s hs => ?_) ?_ ?_ ?_ ?_ ?_ ?_ ?_
-    · change |mass j * g s - mass j * f s| ≤ |mass j| * K * b s
-      rw [← mul_sub, abs_mul, mul_assoc]
-      refine mul_le_mul_of_nonneg_left ((h s ⟨hs.1.le, hs.2.le⟩).trans ?_) mj
-      have m := mul_le_mul_of_nonneg_right k1 (b0 s hs.1.le)
-      rw [one_mul] at m
-      exact m
-    · change mass j * scl c g 0 = mass j * scl c f 0
-      rw [scl_zero, scl_zero]
-    · change mass j * vel c g 0 = mass j * vel c f 0
-      rw [vel_zero, vel_zero]
-    · change mass j * acc g 0 = mass j * acc f 0
-      rw [acc_zero, acc_zero]
-    · change v g j n 0 0 = v f j n 0 0
-      rw [ig, jf]
-    · change v g j n 0 1 = v f j n 0 1
-      rw [ig, jf]
-    · change v g j n 0 2 = v f j n 0 2
-      rw [ig, jf]
-    · change Real.sqrt (size
-        (XX (sampleK θ l n)⁻¹ (mass j * scl c g 0) (mass j * acc g 0) (v g j n 0 0))
-        (YY (sampleK θ l n)⁻¹ (mass j * vel c g 0) (v g j n 0 1))
-        (TT (sampleK θ l n)⁻¹ (mass j * scl c g 0) (v g j n 0 2))) ≤ c0 * (sampleK θ l n)⁻¹ ^ 3
-      rw [scl_zero, acc_zero, vel_zero, mul_zero, ig]
-      exact B.start j n
+    exact one_volterra hc hR hk B hv hK k1 k4 cg cf bg bf D0 dD b0 ht h j n
   have self : ∀ g : ℝ → ℝ, Continuous g → (∀ s, 0 ≤ s → |g s| ≤ R) → ∀ t ∈ Icc 0 T,
       ∀ (j : δ) (n : Mode), |rest (sampleK θ l n) (mass j * scl c g t) (mass j * vel c g t)
         (v g j n t 0) (v g j n t 2)| ≤
@@ -131099,6 +131126,7 @@ end FHTN215GlobalTruncated
 #print axioms FHTN215GlobalTruncated.bloch_unique
 #print axioms FHTN215GlobalTruncated.same_path
 #print axioms FHTN215GlobalTruncated.cont_Ici
+#print axioms FHTN215GlobalTruncated.one_volterra
 #print axioms FHTN215GlobalTruncated.total_volterra
 #print axioms FHTN215GlobalTruncated.same_data
 #print axioms FHTN215GlobalTruncated.global_truncated
@@ -132661,7 +132689,7 @@ theorem half_cycle_exists (S : Setting α Gn C0 C1 C2 L θ l c c0 mass v0 v h h0
   have hh := S.hh
   have hc := S.hc
   have b0 : 0 < c / 2 * h := lt_trans S.hη S.η2
-  obtain ⟨A, hA⟩ : ∃ A : ℕ → ℝ, A = fun n => c + 2 + (n : ℝ) := ⟨_, rfl⟩
+  obtain ⟨A, hA⟩ : ∃ A : ℕ → ℝ, A = fun n : ℕ => c + 2 + (n : ℝ) := ⟨_, rfl⟩
   have eA : ∀ n, A n = c + 2 + (n : ℝ) := fun n => by rw [hA]
   have A1 : ∀ n, c + 1 < A n := by
     intro n
@@ -133172,7 +133200,8 @@ theorem regular_decay {α m K N e : ℝ} {a p q g W : ℝ → ℝ} (hα : α ≠
     rw [e3]
     refine (abs_add_le _ _).trans ((add_le_add ((abs_add_le _ _).trans (add_le_add s1 s2))
       s3).trans ?_)
-    have t2 : t * t ≤ 1 := mul_le_one₀ (ht.2.trans e1) ht.1.le (ht.2.trans e1)
+    have t2 : t * t ≤ 1 :=
+      (mul_le_of_le_one_left ht.1.le (ht.2.trans e1)).trans (ht.2.trans e1)
     have t3 : 0 ≤ t * t := mul_self_nonneg t
     have u2 : 1 ≤ 2 - Real.log t := by linarith [lg t ht]
     have r1 : t * t * (t * t) ≤ t * t * (2 - Real.log t) :=
@@ -134484,8 +134513,10 @@ theorem bangVector_sharp {k : ℝ} (hk : 0 < k) (c1 : ℝ) :
   · have h1 : 1 < |c1| * (k⁻¹ * k⁻¹) / 2 := by
       by_contra hn
       apply h
-      have g := pow_le_pow_left₀ (abs_nonneg (c1 * (k⁻¹ * k⁻¹) / 2))
-        (by rw [e0]; exact not_lt.1 hn) 2
+      have g0 : |c1 * (k⁻¹ * k⁻¹) / 2| ≤ 1 := by
+        rw [e0]
+        exact not_lt.1 hn
+      have g := pow_le_pow_left₀ (abs_nonneg (c1 * (k⁻¹ * k⁻¹) / 2)) g0 2
       rw [sq_abs, one_pow] at g
       exact g
     have es : size (XX k⁻¹ 0 0 0) (YY k⁻¹ c1 0) (TT k⁻¹ 0 (-1)) =
@@ -138403,7 +138434,7 @@ theorem ssum_good (s : ℕ) {B ρ μ : ℝ} {m : ℤ → ℝ} (hB : 0 ≤ B) (h�
     (hmμ : nrmR s m ≤ μ) (n : ℕ) : SGood s B μ (ssum B ρ m n) := by
   induction n with
   | zero => exact sgood_zero s hB
-  | succ n ih => exact sgood_step s hB hρ hμ hs (maj_good s hρ hμ hs hm0 hm hmμ n) ih
+  | succ n ih => exact sgood_step (m := m) s hB hρ hμ hs (maj_good s hρ hμ hs hm0 hm hmμ n) ih
 
 section Summed
 
