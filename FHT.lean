@@ -110877,7 +110877,7 @@ theorem remainder_lip (U U' E E' : ℝ → Mat) {t u ε e : ℝ} (ht : 0 ≤ t)
     (hi : IntervalIntegrable (fun s => star (U s) * E s) MeasureTheory.volume 0 t)
     (hi' : IntervalIntegrable (fun s => star (U' s) * E' s) MeasureTheory.volume 0 t)
     (hUd : ∀ s ∈ Set.Icc 0 t, ‖U' s - U s‖ ≤ u) (hE : ∀ s ∈ Set.Icc 0 t, ‖E' s‖ ≤ ε)
-    (hEd : ∀ s ∈ Set.Icc 0 t, ‖E' s - E s‖ ≤ e) (hu0 : 0 ≤ u) (hε : 0 ≤ ε) :
+    (hEd : ∀ s ∈ Set.Icc 0 t, ‖E' s - E s‖ ≤ e) (hu0 : 0 ≤ u) (_hε : 0 ≤ ε) :
     ‖U' t * (∫ s in (0 : ℝ)..t, star (U' s) * E' s) -
         U t * ∫ s in (0 : ℝ)..t, star (U s) * E s‖ ≤ u * (ε * t) + (u * ε + e) * t := by
   have mem : ∀ s ∈ Ι (0 : ℝ) t, s ∈ Set.Icc 0 t := by
@@ -111860,10 +111860,7 @@ theorem rate_lip {k B d m m2 m' m2' : ℝ} (hk : 1 ≤ k) (h0 : Ld m m' B d) (h2
     unfold Kθ
     ring
   rw [e2]
-  exact abs_sub_le_iff.mpr ⟨by linarith [le_abs_self ((m * m - m' * m') * (k⁻¹ / 2)),
-    neg_abs_le ((m * m * (m * m) + m * m2 - (m' * m' * (m' * m') + m' * m2')) * (k⁻¹ ^ 3 / 8))],
-    by linarith [neg_abs_le ((m * m - m' * m') * (k⁻¹ / 2)),
-      le_abs_self ((m * m * (m * m) + m * m2 - (m' * m' * (m' * m') + m' * m2')) * (k⁻¹ ^ 3 / 8))]⟩
+  exact (abs_sub _ _).trans (add_le_add t1 t2)
 
 theorem phase_lip {θ θ' f f' : ℝ → ℝ} {C : ℝ} (hθ : ∀ t, HasDerivAt θ (f t) t)
     (hθ' : ∀ t, HasDerivAt θ' (f' t) t) (h0 : θ 0 = θ' 0) (hC : ∀ t, |f t - f' t| ≤ C) (t : ℝ) :
@@ -112327,9 +112324,10 @@ theorem gate_analytic (P : TwoGate M h O tau ep p rho) {x : ℝ} (h0 : 0 ≤ x) 
   have hU : IsOpen (O ∩ {z : ℂ | z ≠ (p : ℂ)}) := P.opn.inter isOpen_ne
   have hm : (x : ℂ) ∈ O ∩ {z : ℂ | z ≠ (p : ℂ)} :=
     ⟨hx, fun e => h1.ne (Complex.ofReal_injective e)⟩
+  have hne : ∀ z ∈ O ∩ {z : ℂ | z ≠ (p : ℂ)}, z - p ≠ 0 := fun z hz => sub_ne_zero.2 hz.2
   have h2 : DifferentiableOn ℂ (fun z => rho / (z - p) + h z) (O ∩ {z : ℂ | z ≠ (p : ℂ)}) :=
-    ((differentiableOn_const _).fun_div (differentiableOn_id.sub_const _)
-      (fun z hz => sub_ne_zero.2 hz.2)).fun_add (P.holo.mono inter_subset_left)
+    ((differentiableOn_const _).fun_div (differentiableOn_id.sub_const _) hne).fun_add
+      (P.holo.mono inter_subset_left)
   have h3 : DifferentiableOn ℂ M (O ∩ {z : ℂ | z ≠ (p : ℂ)}) :=
     h2.congr fun z hz => P.form z hz.1 hz.2
   exact h3.analyticAt (hU.mem_nhds hm)
@@ -112395,7 +112393,8 @@ theorem gate_real (P : TwoGate M h O tau ep p rho) {t : ℝ}
     fun_prop
   have e4 : (fun z : ℂ => z - n • ((2 * tau : ℝ) : ℂ)) (t : ℂ) = (s : ℂ) := by
     change (t : ℂ) - n • ((2 * tau : ℝ) : ℂ) = (s : ℂ)
-    rw [hs, zsmul_eq_mul, Complex.ofReal_sub, Complex.ofReal_mul, Complex.ofReal_intCast]
+    rw [hs, zsmul_eq_mul, Complex.ofReal_sub, Complex.ofReal_mul (n : ℝ) (2 * tau),
+      Complex.ofReal_intCast]
   have g2 : AnalyticAt ℂ (M ∘ fun z : ℂ => z - n • ((2 * tau : ℝ) : ℂ)) (t : ℂ) :=
     AnalyticAt.comp_of_eq g hf e4
   have hper : Function.Periodic M ((2 * tau : ℝ) : ℂ) := P.per
@@ -112847,7 +112846,7 @@ theorem state_difference_smooth (F : FHTKClosure.FlowCertificate M T)
     (hr : RapidDefect θ l Δ) (i j : FHTNKernel.S) :
     ContDiff ℝ (⊤ : ENat) (fun x : X => ∑' m : Mode, spinMode F Δ θ l i j m x) :=
   FHTN136LocalHadamard.sampled_smooth_difference θ hθ l hl (fun m => ‖Δ m‖)
-    (spinMode F Δ θ l i j) (fun m => norm_nonneg _) hu hr
+    (spinMode F Δ θ l i j) (fun _ => norm_nonneg _) hu hr
     (fun m => spinMode_smooth F Δ θ l hl hM i j m)
     (fun k => spinMode_grows F Δ θ l hl hM hT hp i j k)
 
@@ -112952,7 +112951,7 @@ theorem fill_measurable (hl : 0 < l) (P : Mode → FHTMResonance.Mat)
   rw [e]
   exact (sample_embedding hl).measurable_extend measurable_from_top (hR i j)
 
-theorem entry_mul_measurable {A B : Momentum → FHTMResonance.Mat}
+theorem entry_mul_measurable {α : Type*} [MeasurableSpace α] {A B : α → FHTMResonance.Mat}
     (hA : ∀ i j, Measurable fun k => A k i j) (hB : ∀ i j, Measurable fun k => B k i j)
     (i j : Fin 2) : Measurable fun k => (A k * B k) i j := by
   have e : (fun k => (A k * B k) i j)
@@ -112983,41 +112982,94 @@ theorem flow_star_measurable (F : FHTKClosure.FlowCertificate N T) (t : ℝ) (i 
   ((FHTDiracFlow.entryCLM i j).continuous.comp
     ((F.momentum_continuous t 0).comp continuous_norm).star).measurable
 
+/-- One entry of the flow, jointly in time and momentum. -/
+theorem flow_entry_joint (F : FHTKClosure.FlowCertificate N T) (i j : Fin 2) :
+    Measurable fun z : ℝ × Momentum => F.U ‖z.2‖ z.1 0 i j := by
+  have hU : ∀ k : Momentum, Continuous fun t : ℝ => F.U ‖k‖ t 0 := fun k =>
+    continuous_iff_continuousAt.mpr fun t => (F.ode ‖k‖ t 0).continuousAt
+  have hc : ∀ k : Momentum, Continuous fun t : ℝ => F.U ‖k‖ t 0 i j := by
+    intro k
+    have h := (FHTDiracFlow.entryCLM i j).continuous.comp (hU k)
+    exact h
+  have hm : ∀ t : ℝ, Measurable fun k : Momentum => F.U ‖k‖ t 0 i j := fun t =>
+    flow_entry_measurable F t i j
+  have h := measurable_uncurry_of_continuous_of_measurable
+    (u := fun (t : ℝ) (k : Momentum) => F.U ‖k‖ t 0 i j) hc hm
+  exact h
+
+theorem flow_star_joint (F : FHTKClosure.FlowCertificate N T) (i j : Fin 2) :
+    Measurable fun z : ℝ × Momentum => star (F.U ‖z.2‖ z.1 0) i j := by
+  have hs : Measurable fun w : ℂ => star w := continuous_star.measurable
+  have h := hs.comp (flow_entry_joint F j i)
+  exact h
+
+/-- One entry of the two-by-two block of the density, jointly in both times and the momentum. -/
+theorem block_measurable (F : FHTKClosure.FlowCertificate N T)
+    {Q : Momentum → FHTMResonance.Mat} (hQ : ∀ i j, Measurable fun k => Q k i j) (u v : Fin 2) :
+    Measurable fun z : FHTN3JointMomentum.Domain =>
+      (F.U ‖z.2‖ z.1.1 0 * Q z.2 * star (F.U ‖z.2‖ z.1.2 0)) u v := by
+  have p1 : Measurable fun z : FHTN3JointMomentum.Domain => ((z.1.1, z.2) : ℝ × Momentum) :=
+    measurable_fst.fst.prodMk measurable_snd
+  have p2 : Measurable fun z : FHTN3JointMomentum.Domain => ((z.1.2, z.2) : ℝ × Momentum) :=
+    measurable_fst.snd.prodMk measurable_snd
+  have p3 : Measurable fun z : FHTN3JointMomentum.Domain => (z.2 : Momentum) := measurable_snd
+  have hA : ∀ i j, Measurable fun z : FHTN3JointMomentum.Domain => F.U ‖z.2‖ z.1.1 0 i j := by
+    intro i j
+    have h := (flow_entry_joint F i j).comp p1
+    exact h
+  have hB : ∀ i j, Measurable fun z : FHTN3JointMomentum.Domain => Q z.2 i j := by
+    intro i j
+    have h := (hQ i j).comp p3
+    exact h
+  have hC : ∀ i j, Measurable fun z : FHTN3JointMomentum.Domain =>
+      star (F.U ‖z.2‖ z.1.2 0) i j := by
+    intro i j
+    have h := (flow_star_joint F i j).comp p2
+    exact h
+  have hAB : ∀ i j, Measurable fun z : FHTN3JointMomentum.Domain =>
+      (F.U ‖z.2‖ z.1.1 0 * Q z.2) i j :=
+    entry_mul_measurable (A := fun z : FHTN3JointMomentum.Domain => F.U ‖z.2‖ z.1.1 0)
+      (B := fun z : FHTN3JointMomentum.Domain => Q z.2) hA hB
+  exact entry_mul_measurable
+    (A := fun z : FHTN3JointMomentum.Domain => F.U ‖z.2‖ z.1.1 0 * Q z.2)
+    (B := fun z : FHTN3JointMomentum.Domain => star (F.U ‖z.2‖ z.1.2 0)) hAB hC u v
+
+theorem density_entry_measurable (F : FHTKClosure.FlowCertificate N T)
+    {Q : Momentum → FHTMResonance.Mat} (hQ : ∀ i j, Measurable fun k => Q k i j)
+    (i j : FHTNKernel.S) :
+    Measurable fun z : FHTN3JointMomentum.Domain => density F Q z i j := by
+  have p3 : Measurable fun z : FHTN3JointMomentum.Domain => (z.2 : Momentum) := measurable_snd
+  have hd : Measurable fun z : FHTN3JointMomentum.Domain => FHTNKernel.direction z.2 := by
+    have h := FHTNKernel.direction_measurable.comp p3
+    exact h
+  have hk : ∀ u v : Fin 2, Measurable fun z : FHTN3JointMomentum.Domain =>
+      FHTNKernel.coeff i j u v (FHTNKernel.direction z.2) := by
+    intro u v
+    have h := (FHTNKernel.coeff_continuous i j u v).measurable.comp hd
+    exact h
+  have hv : ∀ u v : Fin 2, Measurable fun z : FHTN3JointMomentum.Domain =>
+      FHTNKernel.coeff i j u v (FHTNKernel.direction z.2) *
+        (F.U ‖z.2‖ z.1.1 0 * Q z.2 * star (F.U ‖z.2‖ z.1.2 0)) u v := by
+    intro u v
+    have h := (hk u v).mul (block_measurable F hQ u v)
+    exact h
+  have e : (fun z : FHTN3JointMomentum.Domain => density F Q z i j) = fun z =>
+      ∑ u : Fin 2, ∑ v : Fin 2, FHTNKernel.coeff i j u v (FHTNKernel.direction z.2) *
+        (F.U ‖z.2‖ z.1.1 0 * Q z.2 * star (F.U ‖z.2‖ z.1.2 0)) u v := by
+    funext z
+    exact FHTNKernel.physical_entry (FHTNKernel.direction z.2) _ i j
+  rw [e]
+  simp only [Fin.sum_univ_two]
+  exact ((hv 0 0).add (hv 0 1)).add ((hv 1 0).add (hv 1 1))
+
 theorem density_measurable (F : FHTKClosure.FlowCertificate N T)
     {Q : Momentum → FHTMResonance.Mat} (hQ : ∀ i j, Measurable fun k => Q k i j) :
     Measurable (density F Q) := by
-  have hU : ∀ k : Momentum, Continuous fun t : ℝ => F.U ‖k‖ t 0 := fun k =>
-    continuous_iff_continuousAt.mpr fun t => (F.ode ‖k‖ t 0).continuousAt
-  have hc : ∀ k : Momentum, Continuous fun ts : ℝ × ℝ => density F Q (ts, k) := by
-    intro k
-    exact (FHTNPhysical.physicalCLM (FHTNKernel.direction k).1 (FHTNKernel.direction k).2.1
-      (FHTNKernel.direction k).2.2).continuous.comp
-      ((((hU k).comp continuous_fst).mul continuous_const).mul ((hU k).comp continuous_snd).star)
-  have hm : ∀ ts : ℝ × ℝ, Measurable fun k : Momentum => density F Q (ts, k) := by
-    intro ts
-    have hA := entry_mul_measurable
-      (entry_mul_measurable (flow_entry_measurable F ts.1) hQ) (flow_star_measurable F ts.2)
-    apply Measurable.of_eval
-    intro i
-    apply Measurable.of_eval
-    intro j
-    change Measurable fun k : Momentum => density F Q (ts, k) i j
-    have e : (fun k : Momentum => density F Q (ts, k) i j) = fun k =>
-        ∑ u : Fin 2, ∑ v : Fin 2, FHTNKernel.coeff i j u v (FHTNKernel.direction k) *
-          (F.U ‖k‖ ts.1 0 * Q k * star (F.U ‖k‖ ts.2 0)) u v := by
-      funext k
-      exact FHTNKernel.physical_entry (FHTNKernel.direction k) _ i j
-    rw [e]
-    simp only [Fin.sum_univ_two]
-    have hv : ∀ u v : Fin 2, Measurable fun k : Momentum =>
-        FHTNKernel.coeff i j u v (FHTNKernel.direction k) *
-          (F.U ‖k‖ ts.1 0 * Q k * star (F.U ‖k‖ ts.2 0)) u v := fun u v =>
-      ((FHTNKernel.coeff_continuous i j u v).measurable.comp FHTNKernel.direction_measurable).mul
-        (hA u v)
-    exact ((hv 0 0).add (hv 0 1)).add ((hv 1 0).add (hv 1 1))
-  have h : Measurable (Function.uncurry fun (ts : ℝ × ℝ) (k : Momentum) => density F Q (ts, k)) :=
-    measurable_uncurry_of_continuous_of_measurable hc hm
-  exact h
+  apply Measurable.of_eval
+  intro i
+  apply Measurable.of_eval
+  intro j
+  exact density_entry_measurable F hQ i j
 
 theorem density_bound (F : FHTKClosure.FlowCertificate N T) {Q : Momentum → FHTMResonance.Mat}
     (hQ : ∀ k, Q k * Q k = Q k ∧ star (Q k) = Q k) (z : FHTN3JointMomentum.Domain) :
@@ -113052,6 +113104,17 @@ theorem density_bound (F : FHTKClosure.FlowCertificate N T) {Q : Momentum → FH
   exact (hu _).le
 
 end Density
+
+/-- Sampling a measurable density on the lattice of the torus. -/
+theorem sampled_measurable (θ : Shift) (l : ℝ) (A : FHTN3JointMomentum.Domain → Matrix4)
+    (hA : Measurable A) :
+    Measurable fun z : PSpace × Mode => plainMode A z.1 (sampleVector θ l z.2) := by
+  have hs : Measurable (sampleVector θ l : Mode → Momentum) := measurable_from_top
+  have hS : Measurable fun z : PSpace × Mode =>
+      ((z.1, sampleVector θ l z.2) : PSpace × Momentum) :=
+    measurable_fst.prodMk (hs.comp measurable_snd)
+  have h := (plainMode_measurable A hA).comp hS
+  exact h
 
 section State
 variable {N : ℝ → ℝ} {T τ : ℝ} (G : GeneralCertificate N T τ)
@@ -113112,11 +113175,11 @@ noncomputable def deltaMode (p : PSpace) (m : Mode) : Matrix4 :=
 
 include hl in
 theorem deltaMode_measurable :
-    Measurable (fun z : PSpace × Mode => deltaMode G θ l P z.1 z.2) :=
-  (plainMode_measurable _ ((modeDensity_measurable G θ l hl P).sub
-    (FHTN3JointMomentum.reference_measurable_joint G))).comp
-    (measurable_fst.prodMk ((show Measurable (sampleVector θ l) from measurable_from_top).comp
-      measurable_snd))
+    Measurable (fun z : PSpace × Mode => deltaMode G θ l P z.1 z.2) := by
+  have ha : Measurable (modeDensity G θ l P - FHTN3JointMomentum.referenceDensity G) :=
+    (modeDensity_measurable G θ l hl P).sub (FHTN3JointMomentum.reference_measurable_joint G)
+  have h := sampled_measurable θ l _ ha
+  exact h
 
 include hl in
 theorem deltaMode_entry (p : PSpace) (m : Mode) (i j : FHTNKernel.S) :
@@ -113565,8 +113628,13 @@ end FHTN139UniverseState
 #print axioms FHTN139StateWavefront.entry_mul_measurable
 #print axioms FHTN139StateWavefront.flow_entry_measurable
 #print axioms FHTN139StateWavefront.flow_star_measurable
+#print axioms FHTN139StateWavefront.flow_entry_joint
+#print axioms FHTN139StateWavefront.flow_star_joint
+#print axioms FHTN139StateWavefront.block_measurable
+#print axioms FHTN139StateWavefront.density_entry_measurable
 #print axioms FHTN139StateWavefront.density_measurable
 #print axioms FHTN139StateWavefront.density_bound
+#print axioms FHTN139StateWavefront.sampled_measurable
 #print axioms FHTN139StateWavefront.ground_measurable
 #print axioms FHTN139StateWavefront.ground_projection
 #print axioms FHTN139StateWavefront.reference_density
@@ -113622,6 +113690,29 @@ structure Field (f : ℝ → E → E) : Prop where
   cont : ∀ x, Continuous fun t => f t x
   lip : ∀ A R : ℝ, ∃ K : ℝ≥0, ∀ t ∈ Icc (-A) A, LipschitzOnWith K (f t) (closedBall 0 R)
   bound : ∀ A : ℝ, ∃ L : ℝ≥0, ∀ t ∈ Icc (-A) A, ∀ x, ‖f t x‖ ≤ L
+
+theorem slice_continuous {X : Type*} [NormedAddCommGroup X] {f : ℝ → X → X}
+    (h : Continuous fun p : ℝ × X => f p.1 p.2) (x : X) : Continuous fun t => f t x := by
+  have h1 : Continuous fun t : ℝ => ((t, x) : ℝ × X) := continuous_id.prodMk continuous_const
+  have h2 := h.comp h1
+  exact h2
+
+theorem slice_lipschitz [ProperSpace E] {f : ℝ → E → E}
+    (h : ContDiff ℝ 1 fun p : ℝ × E => f p.1 p.2) (A R : ℝ) :
+    ∃ K : ℝ≥0, ∀ t ∈ Icc (-A) A, LipschitzOnWith K (f t) (closedBall 0 R) := by
+  have hs : ContDiffOn ℝ 1 (fun p : ℝ × E => f p.1 p.2) (Icc (-A) A ×ˢ closedBall (0 : E) R) :=
+    h.contDiffOn
+  obtain ⟨K, hK⟩ := hs.exists_lipschitzOnWith one_ne_zero
+    ((convex_Icc _ _).prod (convex_closedBall _ _)) (isCompact_Icc.prod (isCompact_closedBall _ _))
+  refine ⟨K, fun t ht => LipschitzOnWith.of_dist_le_mul fun x hx y hy => ?_⟩
+  have h1 : dist (f t x) (f t y) ≤ K * dist ((t, x) : ℝ × E) (t, y) :=
+    hK.dist_le_mul (t, x) ⟨ht, hx⟩ (t, y) ⟨ht, hy⟩
+  have e : dist ((t, x) : ℝ × E) (t, y) = dist x y := by
+    rw [Prod.dist_eq]
+    change max (dist t t) (dist x y) = dist x y
+    rw [dist_self, max_eq_right dist_nonneg]
+  rw [e] at h1
+  exact h1
 
 theorem flow_unique {f : ℝ → E → E} (hf : Field f) {X Y : ℝ → E} {A : ℝ}
     (hX : ∀ t ∈ Ioo (-A) A, HasDerivAt X (f t (X t)) t)
@@ -113945,8 +114036,11 @@ theorem trunc_ball {P : Cosmos ι} (hP : Good P) (V : ι → Fin 3 → ℝ) (i :
 theorem fld_smooth {P : Cosmos ι} (hP : Good P) :
     ContDiff ℝ 1 fun p : ℝ × (ι → Fin 3 → ℝ) => fld P p.1 p.2 := by
   have ha : ContDiff ℝ 1 fun p : ℝ × (ι → Fin 3 → ℝ) => p.1 := contDiff_fst
+  have hp2 : ContDiff ℝ 1 fun p : ℝ × (ι → Fin 3 → ℝ) => p.2 := contDiff_snd
+  have hv0 : ∀ i : ι, ContDiff ℝ 1 fun p : ℝ × (ι → Fin 3 → ℝ) => p.2 i :=
+    fun i => contDiff_pi.1 hp2 i
   have hv : ∀ (i : ι) (j : Fin 3), ContDiff ℝ 1 fun p : ℝ × (ι → Fin 3 → ℝ) => p.2 i j :=
-    fun i j => (contDiff_apply_apply ℝ ℝ i j).comp contDiff_snd
+    fun i j => contDiff_pi.1 (hv0 i) j
   have hs : ∀ i : ι, ContDiff ℝ 1 fun p : ℝ × (ι → Fin 3 → ℝ) => sq3 (p.2 i) := fun i =>
     (((hv i 0).mul (hv i 0)).add ((hv i 1).mul (hv i 1))).add ((hv i 2).mul (hv i 2))
   have hc : ∀ i : ι, ContDiff ℝ 1 fun p : ℝ × (ι → Fin 3 → ℝ) => cut (P.pur i) (p.2 i) := by
@@ -114056,22 +114150,10 @@ theorem fld_bound {P : Cosmos ι} (hP : Good P) (A : ℝ) :
   exact Finset.single_le_sum (f := fun i => 2 * |P.mom i| + 2 * |P.mass i| * |A|)
     (fun i _ => hterm i) (Finset.mem_univ i)
 
-theorem fld_field {P : Cosmos ι} (hP : Good P) : Field (fld P) := by
-  have hs := fld_smooth hP
-  refine ⟨fun x => ?_, fun A R => ?_, fld_bound hP⟩
-  · have h : Continuous fun t : ℝ => ((t, x) : ℝ × (ι → Fin 3 → ℝ)) := by fun_prop
-    exact hs.continuous.comp h
-  · obtain ⟨K, hK⟩ := (hs.contDiffOn (s := Icc (-A) A ×ˢ closedBall (0 : ι → Fin 3 → ℝ) R)
-      ).exists_lipschitzOnWith one_ne_zero ((convex_Icc _ _).prod (convex_closedBall _ _))
-      (isCompact_Icc.prod (isCompact_closedBall _ _))
-    refine ⟨K, fun t ht => LipschitzOnWith.of_dist_le_mul fun x hx y hy => ?_⟩
-    have h := hK.dist_le_mul (t, x) ⟨ht, hx⟩ (t, y) ⟨ht, hy⟩
-    have e : dist ((t, x) : ℝ × (ι → Fin 3 → ℝ)) (t, y) = dist x y := by
-      rw [Prod.dist_eq]
-      change max (dist t t) (dist x y) = dist x y
-      rw [dist_self, max_eq_right dist_nonneg]
-    rw [e] at h
-    exact h
+theorem fld_field {P : Cosmos ι} (hP : Good P) : Field (fld P) where
+  cont := slice_continuous (f := fld P) (fld_smooth hP).continuous
+  lip := slice_lipschitz (f := fld P) (fld_smooth hP)
+  bound := fld_bound hP
 
 /-- A solution of the coupled system as a function of the scale factor a. -/
 structure Matter (P : Cosmos ι) (V0 : ι → Fin 3 → ℝ) (V : ℝ → ι → Fin 3 → ℝ) : Prop where
@@ -114260,6 +114342,8 @@ end Dirac
 
 end FHTN160MatterFlow
 
+#print axioms FHTN160MatterFlow.slice_continuous
+#print axioms FHTN160MatterFlow.slice_lipschitz
 #print axioms FHTN160MatterFlow.flow_unique
 #print axioms FHTN160MatterFlow.flow_window
 #print axioms FHTN160MatterFlow.global_flow
@@ -114751,7 +114835,7 @@ theorem om_ge_k (k m a : ℝ) : |k| ≤ om k m a := by
   have h := mul_nonneg (sq_nonneg m) (sq_nonneg a)
   linarith
 
-theorem om_ge_m {m a : ℝ} (hm : 0 ≤ m) (ha : 0 < a) (k : ℝ) : m * a ≤ om k m a := by
+theorem om_ge_m {m a : ℝ} (_hm : 0 ≤ m) (_ha : 0 < a) (k : ℝ) : m * a ≤ om k m a := by
   refine (le_abs_self _).trans (Real.abs_le_sqrt ?_)
   rw [mul_pow]
   linarith [sq_nonneg k]
@@ -114835,11 +114919,13 @@ theorem om_fifth {k m : ℝ} (hk : k ≠ 0) (hm : 0 ≤ m) :
   have e : a ^ 3 * (3 * m ^ 4 * k ^ 2 * a * (om k m a)⁻¹ ^ 5)
       = 3 * ((m * a) ^ 2 * (om k m a)⁻¹ ^ 2 *
         (a ^ 2 * (m ^ 2 * k ^ 2 * (om k m a)⁻¹ ^ 3))) := by ring
+  change |a ^ 3 * (3 * m ^ 4 * k ^ 2 * a * (om k m a)⁻¹ ^ 5)| ≤ 3 * M
   rw [e, abs_mul, abs_mul, abs_of_pos (by norm_num : (0:ℝ) < 3), abs_of_nonneg h2]
   have h4 := mul_le_mul_of_nonneg_right h3
     (abs_nonneg (a ^ 2 * (m ^ 2 * k ^ 2 * (om k m a)⁻¹ ^ 3)))
-  have h5 := ha.1
-  linarith
+  have h5 : |a ^ 2 * (m ^ 2 * k ^ 2 * (om k m a)⁻¹ ^ 3)| ≤ M := ha.1
+  rw [one_mul] at h4
+  exact mul_le_mul_of_nonneg_left (h4.trans h5) (by norm_num)
 
 /-! ### Derivatives of inverse powers -/
 
