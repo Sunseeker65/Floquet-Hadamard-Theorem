@@ -147951,7 +147951,7 @@ theorem z_deriv {a b μ : ℝ → ℝ} {a1 b1 : ℝ → ℝ} {κ t : ℝ} (ha : 
     have h3 := ((hasDerivAt_const t (1 : ℝ)).sub h1).sub h2
     convert h3 using 1
     simp only [show (2 : ℕ) - 1 = 1 from rfl, pow_one, Nat.cast_ofNat]
-    ring
+    try ring
   have hs := (hf.sqrt hp.ne').neg
   convert hs using 1
   have hq : 0 < Real.sqrt (1 - a t ^ 2 - b t ^ 2) := Real.sqrt_pos.2 hp
@@ -148261,12 +148261,15 @@ theorem coeffs (v1 v2 v3 w1 w2 w3 x1 x2 x3 : ℝ) (hv : v1 * v1 + v2 * v2 + v3 *
   set xw := x1 * w1 + x2 * w2 + x3 * w3 with hxw
   set xn := x1 * (v2 * w3 - v3 * w2) + x2 * (v3 * w1 - v1 * w3) + x3 * (v1 * w2 - v2 * w1) with hxn
   refine ⟨(xv * 1 - c * xw) / D, (xw * 1 - c * xv) / D, xn / D, ?_, ?_, ?_⟩
-  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, div_add_div_same,
-      div_add_div_same, ← l1, mul_div_cancel_left₀ _ hD]
-  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, div_add_div_same,
-      div_add_div_same, ← l2, mul_div_cancel_left₀ _ hD]
-  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, div_add_div_same,
-      div_add_div_same, ← l3, mul_div_cancel_left₀ _ hD]
+  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div, ← add_div,
+      div_eq_iff hD]
+    linarith [l1]
+  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div, ← add_div,
+      div_eq_iff hD]
+    linarith [l2]
+  · rw [div_mul_eq_mul_div, div_mul_eq_mul_div, div_mul_eq_mul_div, ← add_div, ← add_div,
+      div_eq_iff hD]
+    linarith [l3]
 
 /-- Two unit periodic solutions with `⟨v,w⟩² < 1` make every solution return after `L`. -/
 theorem all_periodic {L : ℝ} {a1 b1 z1 a2 b2 z2 a3 b3 z3 : ℝ → ℝ}
@@ -148405,7 +148408,8 @@ theorem dist_deriv {a b z : ℝ → ℝ} (hs : ∀ t, IsSol κ μ a b z t) (t : 
   have hsn := hk.sin
   have k := (((ha.sub hc).pow 2).add ((hb.sub hsn).pow 2)).add (hz.pow 2)
   convert k using 1
-  simp only [show (2 : ℕ) - 1 = 1 from rfl, pow_one, Nat.cast_ofNat]
+  simp only [show (2 : ℕ) - 1 = 1 from rfl, pow_one, Nat.cast_ofNat,
+    Pi.add_apply, Pi.sub_apply, Pi.pow_apply]
   ring
 
 theorem free_bound {a b z : ℝ → ℝ} (hs : ∀ t, IsSol κ μ a b z t) {B : ℝ}
@@ -148529,8 +148533,8 @@ theorem chi_split {k ω : ℝ} (h1 : ω - 2 * k ≠ 0) (h2 : -ω - 2 * k ≠ 0) 
     have e : 4 * k ^ 2 - ω ^ 2 = (ω - 2 * k) * (-ω - 2 * k) := by ring
     rw [e]
     exact mul_ne_zero h1 h2
-  field_simp
-  try ring
+  rw [div_add_div _ _ h1 h2, div_eq_div_iff (mul_ne_zero h1 h2) h3]
+  ring
 
 /-- Adiabatic subtraction: `χ_k = -1/k - ω²/(4k³) + chiRen`. -/
 theorem chi_adiabatic {k ω : ℝ} (hk : k ≠ 0) (h : 4 * k ^ 2 - ω ^ 2 ≠ 0) :
