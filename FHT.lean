@@ -150637,7 +150637,8 @@ theorem stress_mixed (h : Dirac α β) (p : Fin 3 → ℝ) (a a1 M : ℝ) (c : �
       rw [Complex.add_re, Complex.star_def, Complex.conj_re]
     have s3 : (2 * ((p i : ℝ) : ℂ) * (N : ℂ)).re = 2 * p i * N := by
       have s4 : 2 * ((p i : ℝ) : ℂ) * (N : ℂ) = ((2 * p i * N : ℝ) : ℂ) := by
-        push_cast <;> rfl
+        push_cast
+        rfl
       rw [s4, Complex.ofReal_re]
     rw [s1, s3] at s2
     linear_combination (-1 / 2 : ℝ) * s2
@@ -151583,7 +151584,7 @@ theorem diff0 {p p' z v : Alg s} {ε : ℝ} (hu : IsUnit p) (hP : ∀ j, wcoef (
 /-- `z' − v' = ε (Q' Λv + Q (Λv)')`. -/
 theorem diff1 {p p' z v Q1 : Alg s} {ε : ℝ} (hu : IsUnit p)
     (hP : ∀ j, wcoef (s + 2) p' j = wcoef s p j)
-    (hQ1 : wcoef s Q1 = dco L (wcoef s (Ring.inverse p)))
+    (hQ1 : wcoef s Q1 = dco L (wcoef s (Ring.inverse p : Alg s)))
     (hid : ∀ n, conv (wcoef (s + 2) p') (wcoef (s + 2) v) n +
         ((ε * FHTN197fDecay.Lam n : ℝ) : ℂ) * wcoef (s + 2) v n =
       conv (wcoef (s + 2) p') (wcoef (s + 2) z) n) :
@@ -151603,7 +151604,7 @@ noncomputable def Ec (p r1 r0 P1 P2 Q1 : Alg s) (L : ℝ) (v : Alg s) : Alg s :=
 theorem absorb_elem {p p' r1 r0 P1 P2 Q1 z v : Alg s} {ε : ℝ} (hu : IsUnit p)
     (hP : ∀ j, wcoef (s + 2) p' j = wcoef s p j)
     (hP1 : wcoef s P1 = dco L (wcoef s p)) (hP2 : wcoef s P2 = dco L (dco L (wcoef s p)))
-    (hQ1 : wcoef s Q1 = dco L (wcoef s (Ring.inverse p)))
+    (hQ1 : wcoef s Q1 = dco L (wcoef s (Ring.inverse p : Alg s)))
     (hid : ∀ n, conv (wcoef (s + 2) p') (wcoef (s + 2) v) n +
         ((ε * FHTN197fDecay.Lam n : ℝ) : ℂ) * wcoef (s + 2) v n =
       conv (wcoef (s + 2) p') (wcoef (s + 2) z) n) (n : ℤ) :
@@ -152019,7 +152020,7 @@ theorem bg_r0 (hL : 0 < L) {s s' : ℕ} {x : Alg s} {x' : Alg s'} (U : Lift s L 
 
 theorem bg_inv (hL : 0 < L) {s s' : ℕ} {x : Alg s} {x' : Alg s'} (U : Lift s L a a1 a2 x)
     (U' : Lift s' L a a1 a2 x') (hu : IsUnit (pB s L c K x)) (hu' : IsUnit (pB s' L c K x')) :
-    wcoef s (Ring.inverse (pB s L c K x)) = wcoef s' (Ring.inverse (pB s' L c K x')) :=
+    wcoef s (Ring.inverse (pB s L c K x) : Alg s) = wcoef s' (Ring.inverse (pB s' L c K x') : Alg s') :=
   coef_eq_of_ev hL fun t => by
     rw [ev_inverse s L t hu, ev_inverse s' L t hu']
     unfold pB
@@ -152070,18 +152071,18 @@ theorem derivative_elements (hL : 0 < L) {s : ℕ} {x : Alg s} {x' : Alg (s + 2)
     (∀ j, wcoef (s + 2) (pB (s + 2) L c K x') j = wcoef s (pB s L c K x) j) ∧
     wcoef s (J1 s L (pB (s + 2) L c K x')) = dco L (wcoef s (pB s L c K x)) ∧
     wcoef s (J2 s L (pB (s + 2) L c K x')) = dco L (dco L (wcoef s (pB s L c K x))) ∧
-    wcoef s (J1 s L (Ring.inverse (pB (s + 2) L c K x'))) =
-      dco L (wcoef s (Ring.inverse (pB s L c K x))) ∧
+    wcoef s (J1 s L (Ring.inverse (pB (s + 2) L c K x') : Alg (s + 2))) =
+      dco L (wcoef s (Ring.inverse (pB s L c K x) : Alg s)) ∧
     Ring.inverse (pB s L c K x) ∈ Ev s ∧
     r0B s L c K B x - J2 s L (pB (s + 2) L c K x') ∈ Ev s ∧
     OddA s L (r1B s L c K x - (2 : ℂ) • J1 s L (pB (s + 2) L c K x')) ∧
-    OddA s L (J1 s L (Ring.inverse (pB (s + 2) L c K x'))) := by
+    OddA s L (J1 s L (Ring.inverse (pB (s + 2) L c K x') : Alg (s + 2))) := by
   have ep : wcoef (s + 2) (pB (s + 2) L c K x') = wcoef s (pB s L c K x) := (bg_p hL U U').symm
-  have ei : wcoef (s + 2) (Ring.inverse (pB (s + 2) L c K x')) =
-      wcoef s (Ring.inverse (pB s L c K x)) := (bg_inv hL U U' hu hu').symm
+  have ei : wcoef (s + 2) (Ring.inverse (pB (s + 2) L c K x') : Alg (s + 2)) =
+      wcoef s (Ring.inverse (pB s L c K x) : Alg s) := (bg_inv hL U U' hu hu').symm
   have hp' : (pB (s + 2) L c K x' : Alg s) ∈ Ev s :=
     FHTN199c2fLinearInput.ev_level (pB_ev hL U')
-  have hi' : (Ring.inverse (pB (s + 2) L c K x') : Alg s) ∈ Ev s :=
+  have hi' : ((Ring.inverse (pB (s + 2) L c K x') : Alg (s + 2)) : Alg s) ∈ Ev s :=
     FHTN199c2fLinearInput.ev_level (FHTN199c2dFrozenEven.inverse_ev (pB_ev hL U'))
   refine ⟨fun j => by rw [ep], ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [FHTN199c3dAbsorptionElem.e1, ep]
@@ -152206,13 +152207,13 @@ theorem winv_family (w : ℕ) (p : Alg (w + 1)) (p₀ : Alg w)
       mul_le_mul_of_nonneg_left k hε
     linarith
   refine ⟨hB, hF, u, hu1, hu2, hlt, fun z n => ?_⟩
-  rw [winvOp_apply]
   have hid : ∀ t, 0 ≤ t → ∀ ν, (∑' μ, wcoef w p₀ μ * coefb (w + 1) p t (ν - μ)) +
       (t : ℂ) * coefb (w + 1) p t ν = if ν = 0 then 1 else 0 := fun t ht' ν => by
     simp only [hP0]
     exact coef_identity (w + 1) p (hu t ht') ν
-  exact winv_identity w p₀ (coefb (w + 1) p) FHTN197fDecay.Lam ε hB hF u hu1 (le_refl _) hβ0 ht
+  have key := winv_identity w p₀ (coefb (w + 1) p) FHTN197fDecay.Lam ε hB hF u hu1 (le_refl _) hβ0 ht
     (fun t ht' ν => coef_le (w + 1) p hC t ht' ν) hid z n
+  exact key
 
 end FHTN199c3hFrozenFamily
 
@@ -152221,8 +152222,961 @@ end FHTN199c3hFrozenFamily
 #print axioms FHTN199c3hFrozenFamily.pB_symbol_pos
 #print axioms FHTN199c3hFrozenFamily.winv_family
 
+/- N199c3i (E4, Identifikation Teil i): the gravitational term and its remainder stay real and even.
+   `egrav x ∈ Ev s` for every `x ∈ Ev s` (no unit assumption: `Ring.inverse` maps `Ev` into `Ev`,
+   N199c2d), because `a, a'', a⁻¹` are even, `a'` is odd and enters only squared. -/
+namespace FHTN199c3iGravEven
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN198bGravSmooth FHTN230Evaluation FHTN231CycleCoefficients FHTN199c3eAbsorptionOp
+
+variable {s : ℕ} {L : ℝ}
+
+/-- Odd times odd is even. -/
+theorem odd_mul_ev (hL : 0 < L) {g h : Alg s} (hg : OddA s L g) (hh : OddA s L h) : g * h ∈ Ev s := by
+  refine mem_of_ev (L := L) hL (fun t => ?_) (fun t => ?_)
+  · rw [map_mul, map_mul, (hg t).1, (hh t).1]
+  · rw [map_mul, map_mul, (hg t).2, (hh t).2]
+    ring
+
+theorem one_ev (hL : 0 < L) : (1 : Alg s) ∈ Ev s := FHTN233BorderedInverse.one_mem_ev hL
+
+theorem two_ev (hL : 0 < L) : (2 : Alg s) ∈ Ev s := by
+  rw [← one_add_one_eq_two]
+  exact (Ev s).add_mem (one_ev hL) (one_ev hL)
+
+theorem alg_ev (hL : 0 < L) (A : ℝ) : algebraMap ℝ (Alg s) A ∈ Ev s := by
+  rw [Algebra.algebraMap_eq_smul_one]
+  exact (Ev s).smul_mem A (one_ev hL)
+
+theorem mul_ev {g h : Alg s} (hg : g ∈ Ev s) (hh : h ∈ Ev s) : g * h ∈ Ev s :=
+  FHTN196hEvenLog.ev_mul hg hh
+
+theorem pow_ev (hL : 0 < L) {g : Alg s} (hg : g ∈ Ev s) (n : ℕ) : g ^ n ∈ Ev s :=
+  FHTN196hEvenLog.pow_in (Ev s) (one_ev hL) (fun _ _ hx hy => mul_ev hx hy) hg n
+
+/-- **The gravitational term is real and even.** -/
+theorem egrav_ev (hL : 0 < L) (c K B A : ℝ) {x : Alg s} (hx : x ∈ Ev s) :
+    egrav c K B A (J0 s) (J1 s L) (J2 s L) x ∈ Ev s := by
+  have h0 : J0 s x ∈ Ev s := J0_mem.2 hx
+  have h2 : J2 s L x ∈ Ev s := J2_mem (L := L) hx
+  have hi : Ring.inverse (J0 s x) ∈ Ev s := FHTN199c2dFrozenEven.inverse_ev h0
+  have h1 : OddA s L (J1 s L x) := fun t => ev1_symm (L := L) hx t
+  have hsq : J1 s L x ^ 2 ∈ Ev s := by
+    rw [sq]
+    exact odd_mul_ev hL h1 h1
+  have hq : J1 s L x ^ 2 + K • J0 s x ^ 2 ∈ Ev s :=
+    (Ev s).add_mem hsq ((Ev s).smul_mem K (pow_ev hL h0 2))
+  unfold egrav pcoef gcoef
+  refine (Ev s).add_mem (mul_ev ((Ev s).sub_mem (two_ev hL)
+    ((Ev s).smul_mem _ (mul_ev hq (pow_ev hL hi 4)))) h2) ?_
+  refine (Ev s).sub_mem ((Ev s).sub_mem ((Ev s).add_mem ((Ev s).sub_mem
+    ((Ev s).smul_mem _ h0) ((Ev s).smul_mem _ (mul_ev hq (pow_ev hL hi 3))))
+    ((Ev s).smul_mem _ (mul_ev (pow_ev hL hq 2) (pow_ev hL hi 5))))
+    ((Ev s).smul_mem _ (pow_ev hL h0 3))) (alg_ev hL A)
+
+/-- The Taylor remainder of the gravitational term is real and even. -/
+theorem rem_ev (hL : 0 < L) (c K B A : ℝ) {x₀ h : Alg s} (hx₀ : x₀ ∈ Ev s) (hh : h ∈ Ev s)
+    (hD : fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ h ∈ Ev s) :
+    FHTN198GravRemainder.rem (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀
+      (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀) h ∈ Ev s := by
+  unfold FHTN198GravRemainder.rem
+  exact (Ev s).sub_mem ((Ev s).sub_mem (egrav_ev hL c K B A ((Ev s).add_mem hx₀ hh))
+    (egrav_ev hL c K B A hx₀)) hD
+
+end FHTN199c3iGravEven
+
+#print axioms FHTN199c3iGravEven.odd_mul_ev
+#print axioms FHTN199c3iGravEven.one_ev
+#print axioms FHTN199c3iGravEven.two_ev
+#print axioms FHTN199c3iGravEven.alg_ev
+#print axioms FHTN199c3iGravEven.mul_ev
+#print axioms FHTN199c3iGravEven.pow_ev
+#print axioms FHTN199c3iGravEven.egrav_ev
+#print axioms FHTN199c3iGravEven.rem_ev
+
+/- N199c3j (E4, Identifikation Teil j): the closure equation of N199b with the CONCRETE inputs is
+   equivalent to the physical bordered system for `v = Winv z`:
+     (1) trace equation, coefficientwise:
+         `E_{A+α}(a₀ + h) = κm² (Π_log(a₀ + h) + Π_b(a₀ + h) + S_mat(h))`,
+         with `Π_log` the log principal part (symbol `ω²Λ`, written `−(Λ·)''`);
+     (2) first integral at the turning point: `gint_{A+α}(a(0)) − κm² e(h) = gint_A(a₀(0))`.
+   Inputs: `E = −Ec − Π_b` and the border functional `ell`, `q = (q₁ + Π_b a₀ + S_mat 0, e 0)`,
+   `Nl = (ε(S_mat h − S_mat 0) − rem h, ε(e h − e 0) − rem2)`. -/
+namespace FHTN199c3jPhysicalSystem
+
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN198bGravSmooth FHTN230Evaluation FHTN231CycleCoefficients FHTN233BorderedInverse
+open FHTN199c3bAbsorptionTools FHTN199c3dAbsorptionElem FHTN199c3eAbsorptionOp FHTN199c3fBorderRow
+
+variable {s : ℕ}
+
+theorem wcoef_neg (s : ℕ) (g : Sp) (j : ℤ) : wcoef s (-g) j = -wcoef s g j := by
+  unfold wcoef
+  show (-(g j)) / (wt s j : ℂ) = -(g j / (wt s j : ℂ))
+  exact neg_div _ _
+
+/-- The value at the turning point. -/
+noncomputable def hz0 (s : ℕ) (L : ℝ) (h : Alg s) : ℝ := (evA s L 0 (J0 s h)).re
+
+/-- The border functional `x ↦ −g₀ Re (Q Λx)(0)`. -/
+noncomputable def ell (s : ℕ) (L : ℝ) (Q : Alg s) (g0 : ℝ) : Ev s →L[ℝ] ℝ :=
+  -g0 • (Complex.reCLM.comp (((evL s L 0).restrictScalars ℝ).comp
+    ((ContinuousLinearMap.mul ℝ (Alg s) Q).comp ((JL0 s).comp (Ev s).subtypeL))))
+
+theorem ell_apply (s : ℕ) (L : ℝ) (Q : Alg s) (g0 : ℝ) (x : Ev s) :
+    ell s L Q g0 x = -g0 * (evA s L 0 (Q * JL0 s (x : Alg s))).re := by
+  unfold ell
+  rfl
+
+/-- The nonlocal polarization operator of N196a on the algebra `Alg s`. -/
+noncomputable def PiA (s q : ℕ) : Alg s →L[ℝ] Alg s :=
+  (FHTN196aPolarizationOperator.PiB q).restrictScalars ℝ
+
+/-- The first slot of the linear input. -/
+noncomputable def E1 (q : ℕ) (p r1 r0 P1 P2 Q1 : Alg s) (L : ℝ) : Alg s →L[ℝ] Alg s :=
+  -EcOp p r1 r0 P1 P2 Q1 L - PiA s q
+
+/-- The linear input `E` on `Ev s × ℝ`. -/
+noncomputable def Eop (q : ℕ) (p r1 r0 P1 P2 Q1 : Alg s) (L g0 : ℝ)
+    (hE : ∀ x ∈ Ev s, E1 q p r1 r0 P1 P2 Q1 L x ∈ Ev s) : Ev s × ℝ →L[ℝ] Ev s × ℝ :=
+  ((((E1 q p r1 r0 P1 P2 Q1 L).comp (Ev s).subtypeL).codRestrict (Ev s) fun x => hE x x.2).comp
+    (ContinuousLinearMap.fst ℝ (Ev s) ℝ)).prod
+    ((ell s L (Ring.inverse p) g0).comp (ContinuousLinearMap.fst ℝ (Ev s) ℝ))
+
+theorem Eop_fst (q : ℕ) (p r1 r0 P1 P2 Q1 : Alg s) (L g0 : ℝ) (hE) (z : Ev s × ℝ) :
+    ((Eop q p r1 r0 P1 P2 Q1 L g0 hE z).1 : Alg s) = E1 q p r1 r0 P1 P2 Q1 L (z.1 : Alg s) := rfl
+
+theorem Eop_snd (q : ℕ) (p r1 r0 P1 P2 Q1 : Alg s) (L g0 : ℝ) (hE) (z : Ev s × ℝ) :
+    (Eop q p r1 r0 P1 P2 Q1 L g0 hE z).2 = ell s L (Ring.inverse p) g0 z.1 := rfl
+
+/-- The physical bordered system for the unknown `(h, α)`. -/
+def PhysEq (s : ℕ) (L c K B A a0 ε : ℝ) (q : ℕ) (x₀ : Alg s) (Smat : Alg s → Alg s)
+    (e : Alg s → ℝ) (h : Alg s) (α : ℝ) : Prop :=
+  (∀ n, wcoef s (egrav c K B (A + α) (J0 s) (J1 s L) (J2 s L) (x₀ + h) : Alg s) n =
+    (ε : ℂ) * (-dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) (x₀ + h) i)) n +
+      wcoef s (PiA s q (x₀ + h)) n + wcoef s (Smat h) n)) ∧
+  gint K B (A + α) (a0 + hz0 s L h) - ε * e h = gint K B A a0
+
+/-- **Slot 1 as a coefficient identity.** -/
+theorem slot1 {L c K B A ε : ℝ} {q : ℕ} {x₀ p' P1 P2 Q1 q1 : Alg s} {Smat : Alg s → Alg s}
+    (hu0 : IsUnit (J0 s x₀)) (hg : egrav c K B A (J0 s) (J1 s L) (J2 s L) x₀ = 0)
+    (hu : IsUnit (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀))))
+    (hP : ∀ j, wcoef (s + 2) p' j = wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s) j)
+    (hP1 : wcoef s P1 = dco L (wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s)))
+    (hP2 : wcoef s P2 =
+      dco L (dco L (wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s))))
+    (hQ1 : wcoef s Q1 =
+      dco L (wcoef s (Ring.inverse (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀))) : Alg s)))
+    (hq1 : ∀ n, wcoef s q1 n =
+      -dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) x₀ i)) n)
+    {z v : Alg s} {α : ℝ}
+    (hid : ∀ n, conv (wcoef (s + 2) p') (wcoef (s + 2) v) n +
+        ((ε * FHTN197fDecay.Lam n : ℝ) : ℂ) * wcoef (s + 2) v n =
+      conv (wcoef (s + 2) p') (wcoef (s + 2) z) n) (n : ℤ) :
+    wcoef s ((fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ z - α • (1 : Alg s)) +
+        ε • E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L v -
+        (ε • (q1 + PiA s q x₀ + Smat 0) +
+          (ε • (Smat v - Smat 0) -
+            FHTN198GravRemainder.rem (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀
+              (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀) v))) n =
+      wcoef s (egrav c K B (A + α) (J0 s) (J1 s L) (J2 s L) (x₀ + v) : Alg s) n -
+        (ε : ℂ) * (-dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) (x₀ + v) i)) n +
+          wcoef s (PiA s q (x₀ + v)) n + wcoef s (Smat v) n) := by
+  have hab := absorb_elem (L := L) (r1 := rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+    (r0 := rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) hu hP hP1 hP2 hQ1 hid n
+  have ca : ∀ a b : Alg s, wcoef s (a + b : Alg s) n = wcoef s a n + wcoef s b n := fun a b =>
+    wcoef_add s a b n
+  have cs : ∀ a b : Alg s, wcoef s (a - b : Alg s) n = wcoef s a n - wcoef s b n := fun a b =>
+    FHTN199c3dAbsorptionElem.wcoef_sub s a b n
+  have cn : ∀ a : Alg s, wcoef s (-a : Alg s) n = -wcoef s a n := fun a =>
+    FHTN199c3jPhysicalSystem.wcoef_neg s a n
+  have cr : ∀ (t : ℝ) (a : Alg s), wcoef s (t • a : Alg s) n = (t : ℂ) * wcoef s a n := fun t a =>
+    FHTN197gFrozenUniform.alg_rsmul s t a n
+  have hab2 : wcoef s (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ z) n =
+      wcoef s (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ v) n +
+        (ε : ℂ) * dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) v i)) n +
+        (ε : ℂ) * wcoef s (Ec (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L v) n := by
+    rw [fderiv_egrav c K B A (J0 s) (J1 s L) (J2 s L) hu0 z,
+      fderiv_egrav c K B A (J0 s) (J1 s L) (J2 s L) hu0 v]
+    exact hab
+  have hE1 : E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+      (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+      (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L v =
+      -(Ec (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L v) -
+        (PiA s q v : Alg s) := rfl
+  have hPi : (PiA s q (x₀ + v) : Alg s) = PiA s q x₀ + PiA s q v :=
+    map_add _ _ _
+  have hf : (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) (x₀ + v) i) =
+      fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) x₀ i +
+        ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) v i := funext fun i => by
+    have k : wcoef (s + 2) (x₀ + v) i = wcoef (s + 2) x₀ i + wcoef (s + 2) v i :=
+      wcoef_add (s + 2) x₀ v i
+    rw [k, mul_add]
+  have hdd : dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) (x₀ + v) i)) n =
+      dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) x₀ i)) n +
+      dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) v i)) n := by
+    rw [hf]
+    simp only [dco]
+    ring
+  rw [egrav_bordered c K B A α (J0 s) (J1 s L) (J2 s L) hg v, hdd, hE1, hPi]
+  simp only [ca, cs, cn, cr]
+  rw [hq1 n]
+  linear_combination hab2
+
+/-- **Slot 2 as an identity.** -/
+theorem slot2 {L c K B A a0 ε : ℝ} {Q z v : Alg s} {e : Alg s → ℝ} (ha0 : a0 ≠ 0) (α : ℝ)
+    (hdiff : J0 s z - J0 s v = ε • (Q * JL0 s v)) :
+    (gcoef c K B A a0 0 a0⁻¹ * hz0 s L z - a0 * α) +
+        ε * (-(gcoef c K B A a0 0 a0⁻¹) * (evA s L 0 (Q * JL0 s v)).re) -
+        (ε * e 0 + (ε * (e v - e 0) - rem2 K B a0 (hz0 s L v) α)) =
+      (gint K B (A + α) (a0 + hz0 s L v) - ε * e v) - gint K B A a0 := by
+  have e1 : evA s L 0 (J0 s z) - evA s L 0 (J0 s v) = (ε : ℂ) * evA s L 0 (Q * JL0 s v) := by
+    rw [← map_sub, hdiff, map_smul, Complex.real_smul]
+  have e2 := congrArg Complex.re e1
+  rw [Complex.sub_re, Complex.re_ofReal_mul] at e2
+  have k : hz0 s L z = hz0 s L v + ε * (evA s L 0 (Q * JL0 s v)).re := by
+    unfold hz0
+    linarith
+  rw [border_linear c K B A a0 (hz0 s L v) α ha0, k]
+  ring
+
+/-- **Identification**: closure equation with the concrete inputs ⇔ physical system for `v`. -/
+theorem phys_iff {L c K B A a0 ε : ℝ} {q : ℕ} {x₀ p' P1 P2 Q1 q1 : Alg s}
+    {Smat : Alg s → Alg s} {e : Alg s → ℝ} (Bop : Ev s × ℝ →L[ℝ] Ev s × ℝ)
+    (hB1 : ∀ z, ((Bop z).1 : Alg s) =
+      fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (z.1 : Alg s) - z.2 • (1 : Alg s))
+    (hB2 : ∀ z, (Bop z).2 =
+      gcoef c K B A a0 0 a0⁻¹ * (evA s L 0 (J0 s (z.1 : Alg s))).re - a0 * z.2)
+    (ha0 : a0 ≠ 0) (hu0 : IsUnit (J0 s x₀)) (hg : egrav c K B A (J0 s) (J1 s L) (J2 s L) x₀ = 0)
+    (hu : IsUnit (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀))))
+    (hP : ∀ j, wcoef (s + 2) p' j = wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s) j)
+    (hP1 : wcoef s P1 = dco L (wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s)))
+    (hP2 : wcoef s P2 =
+      dco L (dco L (wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s))))
+    (hQ1 : wcoef s Q1 =
+      dco L (wcoef s (Ring.inverse (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀))) : Alg s)))
+    (hq1 : ∀ n, wcoef s q1 n =
+      -dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) x₀ i)) n)
+    (hE : ∀ x ∈ Ev s, E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L x ∈ Ev s)
+    (hqm : q1 + PiA s q x₀ + Smat 0 ∈ Ev s)
+    (hNm : ∀ w : Ev s × ℝ, ε • (Smat (w.1 : Alg s) - Smat 0) -
+      FHTN198GravRemainder.rem (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀
+        (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀) (w.1 : Alg s) ∈ Ev s)
+    (z v : Ev s × ℝ) (hv2 : v.2 = z.2)
+    (hid : ∀ n, conv (wcoef (s + 2) p') (wcoef (s + 2) (v.1 : Alg s)) n +
+        ((ε * FHTN197fDecay.Lam n : ℝ) : ℂ) * wcoef (s + 2) (v.1 : Alg s) n =
+      conv (wcoef (s + 2) p') (wcoef (s + 2) (z.1 : Alg s)) n) :
+    Bop z + ε • Eop q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L
+          (gcoef c K B A a0 0 a0⁻¹) hE v =
+        ε • ((⟨_, hqm⟩ : Ev s), e 0) +
+          ((⟨_, hNm v⟩ : Ev s), ε * (e (v.1 : Alg s) - e 0) - rem2 K B a0 (hz0 s L (v.1 : Alg s)) v.2) ↔
+      PhysEq s L c K B A a0 ε q x₀ Smat e (v.1 : Alg s) v.2 := by
+  have hdiff := diff0 (L := L) hu hP hid
+  have key1 : ∀ n, wcoef s ((fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (z.1 : Alg s) -
+        v.2 • (1 : Alg s)) + ε • E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L
+          (v.1 : Alg s) -
+        (ε • (q1 + PiA s q x₀ + Smat 0) +
+          (ε • (Smat (v.1 : Alg s) - Smat 0) -
+            FHTN198GravRemainder.rem (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀
+              (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀) (v.1 : Alg s)))) n =
+      wcoef s (egrav c K B (A + v.2) (J0 s) (J1 s L) (J2 s L) (x₀ + (v.1 : Alg s)) : Alg s) n -
+        (ε : ℂ) * (-dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) *
+            wcoef (s + 2) (x₀ + (v.1 : Alg s)) i)) n +
+          wcoef s (PiA s q (x₀ + (v.1 : Alg s))) n +
+          wcoef s (Smat (v.1 : Alg s)) n) :=
+    fun n => slot1 hu0 hg hu hP hP1 hP2 hQ1 hq1 hid n
+  have key2 := slot2 (L := L) (c := c) (K := K) (B := B) (A := A) (e := e) ha0 v.2 hdiff
+  have b := hB1 z
+  rw [← hv2] at b
+  have k0 : ∀ n, wcoef s (0 : Alg s) n = 0 := fun n => by
+    show (0 : ℂ) / ((wt s n : ℝ) : ℂ) = 0
+    rw [zero_div]
+  have hz : hz0 s L (z.1 : Alg s) = (evA s L 0 (J0 s (z.1 : Alg s))).re := rfl
+  rw [hz] at key2
+  unfold PhysEq
+  constructor
+  · intro h
+    have H1 : (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (z.1 : Alg s) -
+        v.2 • (1 : Alg s)) + ε • E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L (v.1 : Alg s) =
+        ε • (q1 + PiA s q x₀ + Smat 0) +
+        (ε • (Smat (v.1 : Alg s) - Smat 0) -
+          FHTN198GravRemainder.rem (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀
+            (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀) (v.1 : Alg s)) :=
+      (congrArg (fun w : Alg s => w + ε • E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L (v.1 : Alg s)) b).symm.trans
+        (congrArg (fun y : Ev s × ℝ => (y.1 : Alg s)) h)
+    have H2 : (Bop z).2 + ε * ell s L (Ring.inverse (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))) (gcoef c K B A a0 0 a0⁻¹) v.1 =
+        ε * e 0 + (ε * (e (v.1 : Alg s) - e 0) - rem2 K B a0 (hz0 s L (v.1 : Alg s)) v.2) :=
+      congrArg Prod.snd h
+    rw [hB2, ell_apply, ← hv2] at H2
+    refine ⟨fun n => ?_, ?_⟩
+    · have k := key1 n
+      rw [H1, sub_self, k0] at k
+      exact sub_eq_zero.1 k.symm
+    · linarith
+  · rintro ⟨h1, h2⟩
+    have H1 : (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (z.1 : Alg s) -
+        v.2 • (1 : Alg s)) + ε • E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L (v.1 : Alg s) =
+        ε • (q1 + PiA s q x₀ + Smat 0) +
+        (ε • (Smat (v.1 : Alg s) - Smat 0) -
+          FHTN198GravRemainder.rem (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀
+            (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀) (v.1 : Alg s)) := by
+      refine sub_eq_zero.1 (ext_wcoef s _ _ fun n => ?_)
+      refine (key1 n).trans ?_
+      rw [h1 n, sub_self]
+      exact (k0 n).symm
+    have H2 : (Bop z).2 + ε * ell s L (Ring.inverse (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))) (gcoef c K B A a0 0 a0⁻¹) v.1 =
+        ε * e 0 + (ε * (e (v.1 : Alg s) - e 0) - rem2 K B a0 (hz0 s L (v.1 : Alg s)) v.2) := by
+      rw [hB2, ell_apply, ← hv2]
+      linarith
+    refine Prod.ext (Subtype.ext ?_) ?_
+    · exact (congrArg (fun w : Alg s => w + ε • E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L (v.1 : Alg s)) b).trans H1
+    · exact H2
+
+end FHTN199c3jPhysicalSystem
+
+#print axioms FHTN199c3jPhysicalSystem.wcoef_neg
+#print axioms FHTN199c3jPhysicalSystem.ell_apply
+#print axioms FHTN199c3jPhysicalSystem.Eop_fst
+#print axioms FHTN199c3jPhysicalSystem.Eop_snd
+#print axioms FHTN199c3jPhysicalSystem.slot1
+#print axioms FHTN199c3jPhysicalSystem.slot2
+#print axioms FHTN199c3jPhysicalSystem.phys_iff
+
+/- N199c3k (E4, Teil k): the nonlinearity of the closure equation, assembled from the gravity
+   remainder `R` (quadratic), the matter part `S_m` and energy `e_m` (Lipschitz uniformly in `m`)
+   and the border remainder `rem2` (quadratic), satisfies the hypothesis `hNlip` of
+   `small_mass_closure_z`: `‖Nl x − Nl x'‖ ≤ (KG ρ + KM m²) ‖x − x'‖` on the ball of radius `ρ`. -/
+namespace FHTN199c3kNonlinearity
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+
+open FHTN199c3fBorderRow
+
+variable {V W : Type*} [NormedAddCommGroup V] [NormedSpace ℝ V] [NormedAddCommGroup W]
+  [NormedSpace ℝ W]
+
+/-- The nonlinearity `Nl_m (x, α)`. -/
+noncomputable def NlG (κ : ℝ) (S : ℝ → V → W) (R : V → W) (e : ℝ → V → ℝ) (h0 : V →L[ℝ] ℝ)
+    (K B a0 m : ℝ) (v : V × ℝ) : W × ℝ :=
+  ((κ * m ^ 2) • (S m v.1 - S m 0) - R v.1,
+    (κ * m ^ 2) * (e m v.1 - e m 0) - rem2 K B a0 (h0 v.1) v.2)
+
+theorem NlG_zero (κ : ℝ) (S : ℝ → V → W) (R : V → W) (e : ℝ → V → ℝ) (h0 : V →L[ℝ] ℝ)
+    (K B a0 m : ℝ) (hR : R 0 = 0) : NlG κ S R e h0 K B a0 m 0 = 0 := by
+  unfold NlG
+  simp only [Prod.fst_zero, Prod.snd_zero, map_zero, rem2_zero, hR, sub_self, smul_zero,
+    mul_zero, Prod.mk_zero_zero]
+
+/-- The border slot. -/
+theorem border_slot {K B a0 Ch ρ : ℝ} (h0 : V →L[ℝ] ℝ) (hCh0 : 0 ≤ Ch)
+    (hCh : ∀ x, |h0 x| ≤ Ch * ‖x‖) (hρ : 0 ≤ ρ) (hρ1 : (Ch + 1) * ρ ≤ 1) {v v' : V × ℝ}
+    (hv : ‖v‖ ≤ ρ) (hv' : ‖v'‖ ≤ ρ) :
+    |rem2 K B a0 (h0 v.1) v.2 - rem2 K B a0 (h0 v'.1) v'.2| ≤
+      C2 K B a0 * (Ch + 1) ^ 2 * ρ * ‖v - v'‖ := by
+  have n1 : ‖v.1‖ ≤ ρ := (norm_fst_le v).trans hv
+  have n1' : ‖v'.1‖ ≤ ρ := (norm_fst_le v').trans hv'
+  have n2 : ‖v.2‖ ≤ ρ := (norm_snd_le v).trans hv
+  have n2' : ‖v'.2‖ ≤ ρ := (norm_snd_le v').trans hv'
+  have d1 : ‖v.1 - v'.1‖ ≤ ‖v - v'‖ := norm_fst_le (v - v')
+  have d2 : ‖v.2 - v'.2‖ ≤ ‖v - v'‖ := norm_snd_le (v - v')
+  have hC1 : 0 ≤ Ch + 1 := by linarith
+  have hr0 : 0 ≤ (Ch + 1) * ρ := mul_nonneg hC1 hρ
+  have hr : ∀ x : V, ‖x‖ ≤ ρ → |h0 x| ≤ (Ch + 1) * ρ := fun x hx => by
+    have a1 := hCh x
+    have a2 : Ch * ‖x‖ ≤ Ch * ρ := mul_le_mul_of_nonneg_left hx hCh0
+    have a3 : (Ch + 1) * ρ = Ch * ρ + ρ := by ring
+    linarith
+  have ra : ∀ a : ℝ, ‖a‖ ≤ ρ → |a| ≤ (Ch + 1) * ρ := fun a ha => by
+    rw [Real.norm_eq_abs] at ha
+    have a3 : (Ch + 1) * ρ = Ch * ρ + ρ := by ring
+    have a4 : 0 ≤ Ch * ρ := mul_nonneg hCh0 hρ
+    linarith
+  have key := rem2_lip (K := K) (B := B) (a0 := a0) hr0 hρ1 (hr _ n1) (hr _ n1') (ra _ n2) (ra _ n2')
+  have m1 : |h0 v.1 - h0 v'.1| ≤ (Ch + 1) * ‖v - v'‖ := by
+    rw [← map_sub h0 v.1 v'.1]
+    have a1 := hCh (v.1 - v'.1)
+    have a2 : Ch * ‖v.1 - v'.1‖ ≤ Ch * ‖v - v'‖ := mul_le_mul_of_nonneg_left d1 hCh0
+    have a3 : (Ch + 1) * ‖v - v'‖ = Ch * ‖v - v'‖ + ‖v - v'‖ := by ring
+    have a4 : 0 ≤ ‖v - v'‖ := norm_nonneg _
+    linarith
+  have m2 : |v.2 - v'.2| ≤ (Ch + 1) * ‖v - v'‖ := by
+    rw [← Real.norm_eq_abs]
+    have a3 : (Ch + 1) * ‖v - v'‖ = Ch * ‖v - v'‖ + ‖v - v'‖ := by ring
+    have a4 : 0 ≤ Ch * ‖v - v'‖ := mul_nonneg hCh0 (norm_nonneg _)
+    linarith
+  have hmax : max |h0 v.1 - h0 v'.1| |v.2 - v'.2| ≤ (Ch + 1) * ‖v - v'‖ := max_le m1 m2
+  have hC2 : 0 ≤ C2 K B a0 := by
+    unfold C2
+    positivity
+  have hcr : 0 ≤ C2 K B a0 * ((Ch + 1) * ρ) := mul_nonneg hC2 hr0
+  calc |rem2 K B a0 (h0 v.1) v.2 - rem2 K B a0 (h0 v'.1) v'.2|
+      ≤ C2 K B a0 * ((Ch + 1) * ρ) * max |h0 v.1 - h0 v'.1| |v.2 - v'.2| := key
+    _ ≤ C2 K B a0 * ((Ch + 1) * ρ) * ((Ch + 1) * ‖v - v'‖) := mul_le_mul_of_nonneg_left hmax hcr
+    _ = C2 K B a0 * (Ch + 1) ^ 2 * ρ * ‖v - v'‖ := by ring
+
+/-- **The nonlinearity is a contraction-type Lipschitz map on small balls.** -/
+theorem NlG_lip {κ K B a0 Ch M CS Ce ρ₁ : ℝ} (S : ℝ → V → W) (R : V → W) (e : ℝ → V → ℝ)
+    (h0 : V →L[ℝ] ℝ) (hκ : 0 ≤ κ) (hCh0 : 0 ≤ Ch) (hCh : ∀ x, |h0 x| ≤ Ch * ‖x‖)
+    (hM : 0 ≤ M) (hR : ∀ ρ, ρ ≤ ρ₁ → ∀ x x' : V, ‖x‖ ≤ ρ → ‖x'‖ ≤ ρ →
+      ‖R x - R x'‖ ≤ M * ρ * ‖x - x'‖)
+    (hCS : 0 ≤ CS) (hS : ∀ m x x', ‖S m x - S m x'‖ ≤ CS * ‖x - x'‖)
+    (hCe : 0 ≤ Ce) (he : ∀ m x x', |e m x - e m x'| ≤ Ce * ‖x - x'‖)
+    (m ρ : ℝ) (hρ : 0 ≤ ρ) (hρ₁ : ρ ≤ ρ₁) (hρ1 : (Ch + 1) * ρ ≤ 1) (v v' : V × ℝ)
+    (hv : ‖v‖ ≤ ρ) (hv' : ‖v'‖ ≤ ρ) :
+    ‖NlG κ S R e h0 K B a0 m v - NlG κ S R e h0 K B a0 m v'‖ ≤
+      ((M + C2 K B a0 * (Ch + 1) ^ 2) * ρ + κ * (CS + Ce) * m ^ 2) * ‖v - v'‖ := by
+  have n1 : ‖v.1‖ ≤ ρ := (norm_fst_le v).trans hv
+  have n1' : ‖v'.1‖ ≤ ρ := (norm_fst_le v').trans hv'
+  have d1 : ‖v.1 - v'.1‖ ≤ ‖v - v'‖ := norm_fst_le (v - v')
+  have hε : 0 ≤ κ * m ^ 2 := mul_nonneg hκ (sq_nonneg m)
+  have hd : 0 ≤ ‖v - v'‖ := norm_nonneg _
+  have hC2 : 0 ≤ C2 K B a0 := by
+    unfold C2
+    positivity
+  have hb := border_slot (K := K) (B := B) (a0 := a0) h0 hCh0 hCh hρ hρ1 hv hv'
+  have hRl := hR ρ hρ₁ v.1 v'.1 n1 n1'
+  have hSl := hS m v.1 v'.1
+  have hel := he m v.1 v'.1
+  -- products as plain facts for linarith
+  have p1 : M * ρ * ‖v.1 - v'.1‖ ≤ M * ρ * ‖v - v'‖ :=
+    mul_le_mul_of_nonneg_left d1 (mul_nonneg hM hρ)
+  have p2 : κ * m ^ 2 * (CS * ‖v.1 - v'.1‖) ≤ κ * m ^ 2 * (CS * ‖v - v'‖) :=
+    mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left d1 hCS) hε
+  have p3 : κ * m ^ 2 * (Ce * ‖v.1 - v'.1‖) ≤ κ * m ^ 2 * (Ce * ‖v - v'‖) :=
+    mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left d1 hCe) hε
+  have q2 : κ * m ^ 2 * ‖S m v.1 - S m v'.1‖ ≤ κ * m ^ 2 * (CS * ‖v.1 - v'.1‖) :=
+    mul_le_mul_of_nonneg_left hSl hε
+  have q3 : κ * m ^ 2 * |e m v.1 - e m v'.1| ≤ κ * m ^ 2 * (Ce * ‖v.1 - v'.1‖) :=
+    mul_le_mul_of_nonneg_left hel hε
+  have r1 : 0 ≤ C2 K B a0 * (Ch + 1) ^ 2 * ρ * ‖v - v'‖ :=
+    mul_nonneg (mul_nonneg (mul_nonneg hC2 (sq_nonneg _)) hρ) hd
+  have r2 : 0 ≤ κ * m ^ 2 * (Ce * ‖v - v'‖) := mul_nonneg hε (mul_nonneg hCe hd)
+  have r3 : 0 ≤ M * ρ * ‖v - v'‖ := mul_nonneg (mul_nonneg hM hρ) hd
+  have r4 : 0 ≤ κ * m ^ 2 * (CS * ‖v - v'‖) := mul_nonneg hε (mul_nonneg hCS hd)
+  have eq : ((M + C2 K B a0 * (Ch + 1) ^ 2) * ρ + κ * (CS + Ce) * m ^ 2) * ‖v - v'‖ =
+      M * ρ * ‖v - v'‖ + C2 K B a0 * (Ch + 1) ^ 2 * ρ * ‖v - v'‖ +
+        κ * m ^ 2 * (CS * ‖v - v'‖) + κ * m ^ 2 * (Ce * ‖v - v'‖) := by ring
+  rw [eq]
+  unfold NlG
+  rw [Prod.mk_sub_mk]
+  refine norm_prod_le_iff.2 ⟨?_, ?_⟩
+  · have e1 : (κ * m ^ 2) • (S m v.1 - S m 0) - R v.1 - ((κ * m ^ 2) • (S m v'.1 - S m 0) - R v'.1) =
+        (κ * m ^ 2) • (S m v.1 - S m v'.1) - (R v.1 - R v'.1) := by
+      rw [smul_sub, smul_sub, smul_sub]
+      abel
+    rw [e1]
+    have t1 := norm_sub_le ((κ * m ^ 2) • (S m v.1 - S m v'.1)) (R v.1 - R v'.1)
+    have t2 : ‖(κ * m ^ 2) • (S m v.1 - S m v'.1)‖ = κ * m ^ 2 * ‖S m v.1 - S m v'.1‖ := by
+      rw [norm_smul, Real.norm_of_nonneg hε]
+    linarith
+  · rw [Real.norm_eq_abs]
+    have e2 : κ * m ^ 2 * (e m v.1 - e m 0) - rem2 K B a0 (h0 v.1) v.2 -
+        (κ * m ^ 2 * (e m v'.1 - e m 0) - rem2 K B a0 (h0 v'.1) v'.2) =
+        κ * m ^ 2 * (e m v.1 - e m v'.1) -
+          (rem2 K B a0 (h0 v.1) v.2 - rem2 K B a0 (h0 v'.1) v'.2) := by ring
+    rw [e2]
+    have t1 := abs_sub (κ * m ^ 2 * (e m v.1 - e m v'.1))
+      (rem2 K B a0 (h0 v.1) v.2 - rem2 K B a0 (h0 v'.1) v'.2)
+    have t2 : |κ * m ^ 2 * (e m v.1 - e m v'.1)| = κ * m ^ 2 * |e m v.1 - e m v'.1| := by
+      rw [abs_mul, abs_of_nonneg hε]
+    linarith
+
+/-- **The hypothesis `hNlip` of `small_mass_closure_z`**, with explicit `KG`, `KM`, `ρ₀`. -/
+theorem NlG_hyp {κ K B a0 Ch M CS Ce ρ₁ : ℝ} (S : ℝ → V → W) (R : V → W) (e : ℝ → V → ℝ)
+    (h0 : V →L[ℝ] ℝ) (hκ : 0 ≤ κ) (hCh0 : 0 ≤ Ch) (hCh : ∀ x, |h0 x| ≤ Ch * ‖x‖)
+    (hM : 0 ≤ M) (hρ₁ : 0 < ρ₁) (hR : ∀ ρ, ρ ≤ ρ₁ → ∀ x x' : V, ‖x‖ ≤ ρ → ‖x'‖ ≤ ρ →
+      ‖R x - R x'‖ ≤ M * ρ * ‖x - x'‖)
+    (hCS : 0 ≤ CS) (hS : ∀ m x x', ‖S m x - S m x'‖ ≤ CS * ‖x - x'‖)
+    (hCe : 0 ≤ Ce) (he : ∀ m x x', |e m x - e m x'| ≤ Ce * ‖x - x'‖) :
+    0 ≤ M + C2 K B a0 * (Ch + 1) ^ 2 ∧ 0 ≤ κ * (CS + Ce) ∧ 0 < min ρ₁ (1 / (Ch + 1)) ∧
+    ∀ m : ℝ, 0 < m → m ≤ 1 → ∀ ρ, 0 ≤ ρ → ρ ≤ min ρ₁ (1 / (Ch + 1)) → ∀ v v' : V × ℝ,
+      ‖v‖ ≤ ρ → ‖v'‖ ≤ ρ →
+      ‖NlG κ S R e h0 K B a0 m v - NlG κ S R e h0 K B a0 m v'‖ ≤
+        ((M + C2 K B a0 * (Ch + 1) ^ 2) * ρ + κ * (CS + Ce) * m ^ 2) * ‖v - v'‖ := by
+  have hC2 : 0 ≤ C2 K B a0 := by
+    unfold C2
+    positivity
+  have hC1 : 0 < Ch + 1 := by linarith
+  refine ⟨add_nonneg hM (mul_nonneg hC2 (sq_nonneg _)), mul_nonneg hκ (add_nonneg hCS hCe),
+    lt_min hρ₁ (one_div_pos.2 hC1), ?_⟩
+  intro m _ _ ρ hρ hρm v v' hv hv'
+  have hρa : ρ ≤ ρ₁ := hρm.trans (min_le_left _ _)
+  have hρb : ρ ≤ 1 / (Ch + 1) := hρm.trans (min_le_right _ _)
+  have hρ1 : (Ch + 1) * ρ ≤ 1 := by
+    have := mul_le_mul_of_nonneg_left hρb hC1.le
+    rw [mul_one_div_cancel hC1.ne'] at this
+    exact this
+  exact NlG_lip S R e h0 hκ hCh0 hCh hM hR hCS hS hCe he m ρ hρ hρa hρ1 v v' hv hv'
+
+end FHTN199c3kNonlinearity
+
+#print axioms FHTN199c3kNonlinearity.NlG_zero
+#print axioms FHTN199c3kNonlinearity.border_slot
+#print axioms FHTN199c3kNonlinearity.NlG_lip
+#print axioms FHTN199c3kNonlinearity.NlG_hyp
+
+/- N199c3l (E4, Teil l): the generic final theorem. All inputs of `small_mass_closure_z` are
+   built from concrete objects: `Winv` from a frozen-inverse family `Wf`, `E = Eop`,
+   `q = (q₁ + Π_b a₀ + S_mat 0, e 0)`, `Nl = NlG` (N199c3k). The solution of the closure equation
+   is then, via `phys_iff` (N199c3j), a solution of the PHYSICAL bordered system:
+   trace equation with log principal part + first integral at the turning point,
+   with `‖h‖, |α| = O(m²)`. -/
+namespace FHTN199c3lPhysicalClosure
+
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN198bGravSmooth FHTN230Evaluation FHTN231CycleCoefficients FHTN233BorderedInverse
+open FHTN199c3bAbsorptionTools FHTN199c3dAbsorptionElem FHTN199c3eAbsorptionOp FHTN199c3fBorderRow
+open FHTN199c3jPhysicalSystem FHTN199c3kNonlinearity
+
+variable {s : ℕ}
+
+/-- `Wf` lifted to `Ev s × ℝ`: `(x, α) ↦ (Wf x, α)`. -/
+noncomputable def WvOp (W : Alg s →L[ℝ] Alg s) (hW : ∀ x ∈ Ev s, W x ∈ Ev s) :
+    Ev s × ℝ →L[ℝ] Ev s × ℝ :=
+  (((W.comp (Ev s).subtypeL).codRestrict (Ev s) fun x => hW x x.2).comp
+    (ContinuousLinearMap.fst ℝ (Ev s) ℝ)).prod (ContinuousLinearMap.snd ℝ (Ev s) ℝ)
+
+theorem WvOp_fst (W : Alg s →L[ℝ] Alg s) (hW : ∀ x ∈ Ev s, W x ∈ Ev s) (z : Ev s × ℝ) :
+    ((WvOp W hW z).1 : Alg s) = W (z.1 : Alg s) := rfl
+
+theorem WvOp_snd (W : Alg s →L[ℝ] Alg s) (hW : ∀ x ∈ Ev s, W x ∈ Ev s) (z : Ev s × ℝ) :
+    (WvOp W hW z).2 = z.2 := rfl
+
+theorem WvOp_bound {ω : ℝ} (W : Alg s →L[ℝ] Alg s) (hW : ∀ x ∈ Ev s, W x ∈ Ev s)
+    (hb : ∀ z, ‖W z‖ ≤ ω * ‖z‖) (z : Ev s × ℝ) : ‖WvOp W hW z‖ ≤ max ω 1 * ‖z‖ := by
+  have hd : 0 ≤ ‖z‖ := norm_nonneg _
+  refine norm_prod_le_iff.2 ⟨?_, ?_⟩
+  · have e1 : ‖(WvOp W hW z).1‖ = ‖W (z.1 : Alg s)‖ := rfl
+    have e2 : ‖((z.1 : Ev s) : Alg s)‖ = ‖z.1‖ := rfl
+    have a1 := hb (z.1 : Alg s)
+    rw [e2] at a1
+    have a2 : ω * ‖z.1‖ ≤ max ω 1 * ‖z.1‖ :=
+      mul_le_mul_of_nonneg_right (le_max_left _ _) (norm_nonneg _)
+    have a3 : max ω 1 * ‖z.1‖ ≤ max ω 1 * ‖z‖ :=
+      mul_le_mul_of_nonneg_left (norm_fst_le z) ((zero_le_one' ℝ).trans (le_max_right _ _))
+    rw [e1]
+    linarith
+  · rw [WvOp_snd]
+    have a1 : ‖z.2‖ ≤ ‖z‖ := norm_snd_le z
+    have a2 : ‖z‖ ≤ max ω 1 * ‖z‖ := le_mul_of_one_le_left hd (le_max_right _ _)
+    linarith
+
+/-- The value at the turning point as a continuous functional on `Ev s`. -/
+noncomputable def h0op (s : ℕ) (L : ℝ) : Ev s →L[ℝ] ℝ :=
+  Complex.reCLM.comp (((evL s L 0).restrictScalars ℝ).comp ((J0 s).comp (Ev s).subtypeL))
+
+theorem h0op_apply (s : ℕ) (L : ℝ) (x : Ev s) : h0op s L x = hz0 s L (x : Alg s) := rfl
+
+theorem h0op_le (s : ℕ) (L : ℝ) (x : Ev s) : |h0op s L x| ≤ ‖h0op s L‖ * ‖x‖ := by
+  rw [← Real.norm_eq_abs]
+  exact (h0op s L).le_opNorm x
+
+/-- **Generic final theorem: the small universe with mass solves the physical system.** -/
+theorem physical_closure {L c K B A a0 κ : ℝ} {q : ℕ} {x₀ p' P1 P2 Q1 q1 : Alg s}
+    {Smat : Alg s → Alg s} {e : Alg s → ℝ}
+    (Bop G : Ev s × ℝ →L[ℝ] Ev s × ℝ) {Γ : ℝ} (hΓ0 : 0 ≤ Γ)
+    (hB1 : ∀ z, ((Bop z).1 : Alg s) =
+      fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (z.1 : Alg s) - z.2 • (1 : Alg s))
+    (hB2 : ∀ z, (Bop z).2 =
+      gcoef c K B A a0 0 a0⁻¹ * (evA s L 0 (J0 s (z.1 : Alg s))).re - a0 * z.2)
+    (h1 : ∀ y, Bop (G y) = y) (h2 : ∀ z, G (Bop z) = z) (hΓ : ∀ y, ‖G y‖ ≤ Γ * ‖y‖)
+    (ha0 : a0 ≠ 0) (hu0 : IsUnit (J0 s x₀)) (hg : egrav c K B A (J0 s) (J1 s L) (J2 s L) x₀ = 0)
+    (hu : IsUnit (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀))))
+    (hP : ∀ j, wcoef (s + 2) p' j = wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s) j)
+    (hP1 : wcoef s P1 = dco L (wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s)))
+    (hP2 : wcoef s P2 =
+      dco L (dco L (wcoef s (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)) : Alg s))))
+    (hQ1 : wcoef s Q1 =
+      dco L (wcoef s (Ring.inverse (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀))) : Alg s)))
+    (hq1 : ∀ n, wcoef s q1 n =
+      -dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) x₀ i)) n)
+    (hE : ∀ x ∈ Ev s, E1 q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+          (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L x ∈ Ev s)
+    (hqm : q1 + PiA s q x₀ + Smat 0 ∈ Ev s)
+    (hRev : ∀ x ∈ Ev s, FHTN198GravRemainder.rem (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀
+        (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀) x ∈ Ev s)
+    (hSev : ∀ x ∈ Ev s, Smat x ∈ Ev s)
+    {CS Ce : ℝ} (hCS : 0 ≤ CS) (hS : ∀ x x', ‖Smat x - Smat x'‖ ≤ CS * ‖x - x'‖)
+    (hCe : 0 ≤ Ce) (he : ∀ x x', |e x - e x'| ≤ Ce * ‖x - x'‖)
+    (Wf : ℝ → Alg s →L[ℝ] Alg s) (hWev : ∀ m, ∀ x ∈ Ev s, Wf m x ∈ Ev s) {ω mW : ℝ} (hω0 : 0 ≤ ω)
+    (hmW : 0 < mW) (hWb : ∀ m z, ‖Wf m z‖ ≤ ω * ‖z‖)
+    (hWid : ∀ m, 0 < m → m ≤ mW → ∀ (z : Alg s) (n : ℤ),
+      conv (wcoef (s + 2) p') (wcoef (s + 2) (Wf m z)) n +
+          ((κ * m ^ 2 * FHTN197fDecay.Lam n : ℝ) : ℂ) * wcoef (s + 2) (Wf m z) n =
+        conv (wcoef (s + 2) p') (wcoef (s + 2) z) n)
+    (hκ : 0 ≤ κ) :
+    ∃ m₀ > 0, ∃ C ≥ 0, ∀ m, 0 < m → m ≤ m₀ → ∃ (h : Alg s) (α : ℝ), h ∈ Ev s ∧
+      PhysEq s L c K B A a0 (κ * m ^ 2) q x₀ Smat e h α ∧ ‖h‖ ≤ C * m ^ 2 ∧ |α| ≤ C * m ^ 2 := by
+  have hcs : CompleteSpace (Ev s) := (Ev_closed s).completeSpace_coe
+  -- the gravity remainder, restricted to `Ev s`
+  obtain ⟨hr0, ρ₁, hρ₁, M, hM, hRl⟩ := grav_remainder c K B A (J0 s) (J1 s L) (J2 s L) hu0
+  set Rf : Alg s → Alg s := FHTN198GravRemainder.rem (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀
+    (fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀) with hRf
+  let R : Ev s → Ev s := fun x => ⟨Rf x, hRev x x.2⟩
+  let S : ℝ → Ev s → Ev s := fun _ x => ⟨Smat x, hSev x x.2⟩
+  let ee : ℝ → Ev s → ℝ := fun _ x => e x
+  have hR00 : Rf 0 = 0 := hr0
+  have hR0 : R 0 = 0 := Subtype.ext hR00
+  have hRlip : ∀ ρ, ρ ≤ ρ₁ → ∀ x x' : Ev s, ‖x‖ ≤ ρ → ‖x'‖ ≤ ρ →
+      ‖R x - R x'‖ ≤ M * ρ * ‖x - x'‖ := fun ρ hρ x x' hx hx' =>
+    hRl ρ hρ (x : Alg s) (x' : Alg s) hx hx'
+  have hSlip : ∀ m (x x' : Ev s), ‖S m x - S m x'‖ ≤ CS * ‖x - x'‖ := fun m x x' =>
+    hS (x : Alg s) (x' : Alg s)
+  have helip : ∀ m (x x' : Ev s), |ee m x - ee m x'| ≤ Ce * ‖x - x'‖ := fun m x x' =>
+    he (x : Alg s) (x' : Alg s)
+  obtain ⟨hKG, hKM, hρ₀, hNlip⟩ := NlG_hyp (K := K) (B := B) (a0 := a0) (Ch := ‖h0op s L‖) S R ee (h0op s L) hκ
+    (norm_nonneg _) (h0op_le s L) hM hρ₁ hRlip hCS hSlip hCe helip
+  -- the inputs
+  let Eo := Eop q (pcoef c K (J0 s x₀) (J1 s L x₀) (Ring.inverse (J0 s x₀)))
+    (rone c K (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀)))
+    (rzero c K B (J0 s x₀) (J1 s L x₀) (J2 s L x₀) (Ring.inverse (J0 s x₀))) P1 P2 Q1 L
+    (gcoef c K B A a0 0 a0⁻¹) hE
+  let qv : Ev s × ℝ := ((⟨_, hqm⟩ : Ev s), e 0)
+  let Winv : ℝ → Ev s × ℝ →L[ℝ] Ev s × ℝ := fun m => WvOp (Wf m) (hWev m)
+  have hω' : ∀ m, 0 < m → m ≤ mW → ∀ z, ‖Winv m z‖ ≤ max ω 1 * ‖z‖ := fun m _ _ z =>
+    WvOp_bound (Wf m) (hWev m) (hWb m) z
+  have hEo : ∀ (m : ℝ) (x : Ev s × ℝ), ‖(fun _ : ℝ => Eo) m x‖ ≤ ‖Eo‖ * ‖x‖ := fun m x =>
+    Eo.le_opNorm x
+  have hqv : ∀ m : ℝ, ‖(fun _ : ℝ => qv) m‖ ≤ ‖qv‖ := fun m => le_refl _
+  have hN0 : ∀ m, NlG κ S R ee (h0op s L) K B a0 m 0 = 0 := fun m =>
+    NlG_zero κ S R ee (h0op s L) K B a0 m hR0
+  obtain ⟨m₀, hm₀, hsol⟩ := FHTN199bClosureZ.small_mass_closure_z Bop G h1 h2 hΓ0 hΓ Winv
+    ((zero_le_one' ℝ).trans (le_max_right ω 1)) hmW hω' (fun _ => Eo) (norm_nonneg Eo) hEo
+    (fun _ => qv) hqv (NlG κ S R ee (h0op s L) K B a0) hN0 hKG hKM hρ₀ hNlip hκ
+  have hω1 : 0 ≤ max ω 1 := (zero_le_one' ℝ).trans (le_max_right ω 1)
+  have hC0 : 0 ≤ 2 * max ω 1 * Γ * κ * ‖qv‖ :=
+    mul_nonneg (mul_nonneg (mul_nonneg (mul_nonneg (by norm_num) hω1) hΓ0) hκ) (norm_nonneg _)
+  refine ⟨min m₀ mW, lt_min hm₀ hmW, 2 * max ω 1 * Γ * κ * ‖qv‖, hC0, ?_⟩
+  intro m hm hmm
+  have hm1 : m ≤ m₀ := hmm.trans (min_le_left _ _)
+  have hm2 : m ≤ mW := hmm.trans (min_le_right _ _)
+  obtain ⟨z, hz, -, hvb, -⟩ := hsol m hm hm1
+  set v := Winv m z with hv
+  have hv2 : v.2 = z.2 := rfl
+  have hid : ∀ n, conv (wcoef (s + 2) p') (wcoef (s + 2) (v.1 : Alg s)) n +
+      ((κ * m ^ 2 * FHTN197fDecay.Lam n : ℝ) : ℂ) * wcoef (s + 2) (v.1 : Alg s) n =
+      conv (wcoef (s + 2) p') (wcoef (s + 2) (z.1 : Alg s)) n := hWid m hm hm2 (z.1 : Alg s)
+  have hNm : ∀ w : Ev s × ℝ, (κ * m ^ 2) • (Smat (w.1 : Alg s) - Smat 0) - Rf (w.1 : Alg s) ∈ Ev s :=
+    fun w => (Ev s).sub_mem ((Ev s).smul_mem _ ((Ev s).sub_mem (hSev _ w.1.2)
+      (hSev 0 (Ev s).zero_mem))) (hRev _ w.1.2)
+  have hiff := phys_iff (ε := κ * m ^ 2) (Smat := Smat) (e := e) Bop hB1 hB2 ha0 hu0 hg hu hP hP1 hP2 hQ1 hq1 hE
+    hqm hNm z v hv2 hid
+  have hN : NlG κ S R ee (h0op s L) K B a0 m v =
+      ((⟨_, hNm v⟩ : Ev s), κ * m ^ 2 * (e (v.1 : Alg s) - e 0) -
+        rem2 K B a0 (hz0 s L (v.1 : Alg s)) v.2) := Prod.ext (Subtype.ext rfl) rfl
+  have hz' := hz
+  rw [hN] at hz'
+  have hphys := hiff.1 hz'
+  have hv1 : ‖v.1‖ ≤ ‖v‖ := norm_fst_le v
+  have hva : ‖v.2‖ ≤ ‖v‖ := norm_snd_le v
+  refine ⟨(v.1 : Alg s), v.2, v.1.2, hphys, ?_, ?_⟩
+  · have e1 : ‖(v.1 : Alg s)‖ = ‖v.1‖ := rfl
+    rw [e1]
+    linarith
+  · rw [← Real.norm_eq_abs]
+    linarith
+
+end FHTN199c3lPhysicalClosure
+
+#print axioms FHTN199c3lPhysicalClosure.WvOp_fst
+#print axioms FHTN199c3lPhysicalClosure.WvOp_snd
+#print axioms FHTN199c3lPhysicalClosure.WvOp_bound
+#print axioms FHTN199c3lPhysicalClosure.h0op_apply
+#print axioms FHTN199c3lPhysicalClosure.h0op_le
+#print axioms FHTN199c3lPhysicalClosure.physical_closure
+
+/- N199c3m (E4, Teil m): the frozen-inverse family `Wf` with all properties required by
+   `physical_closure` (N199c3l), built from `winv_family` (N199c3h): parity (via `winv_ev`),
+   the uniform bound `2 β ‖p₀‖` and the identity for every `0 < m ≤ m_W`. -/
+namespace FHTN199c3mFrozenInput
+
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN197dFrozenKernel FHTN197eWinv FHTN197gFrozenUniform FHTN230Evaluation
+open FHTN231CycleCoefficients FHTN199c2eWinvInput FHTN199c3hFrozenFamily
+
+variable {s : ℕ}
+
+theorem small_eps {κ β m : ℝ} (hκ : 0 ≤ κ) (hβ : 0 ≤ β) (hm : 0 < m)
+    (hmW : m ≤ 1 / (2 * (κ * β + 1))) : 0 ≤ κ * m ^ 2 ∧ κ * m ^ 2 * β ≤ 1 / 2 := by
+  have hk : 0 ≤ κ * β := mul_nonneg hκ hβ
+  have hd : 0 < 2 * (κ * β + 1) := by linarith
+  have hm1 : m ≤ 1 := by
+    have : 1 / (2 * (κ * β + 1)) ≤ 1 := by
+      rw [div_le_one hd]
+      linarith
+    linarith
+  have hsq : m ^ 2 ≤ m := by
+    have a := mul_le_mul_of_nonneg_left hm1 hm.le
+    calc m ^ 2 = m * m := sq m
+      _ ≤ m * 1 := a
+      _ = m := mul_one m
+  refine ⟨mul_nonneg hκ (sq_nonneg m), ?_⟩
+  have e1 : κ * m ^ 2 * β = κ * β * m ^ 2 := by ring
+  have a1 : κ * β * m ^ 2 ≤ κ * β * m := mul_le_mul_of_nonneg_left hsq hk
+  have a2 : κ * β * m ≤ κ * β * (1 / (2 * (κ * β + 1))) := mul_le_mul_of_nonneg_left hmW hk
+  have a3 : κ * β * (1 / (2 * (κ * β + 1))) ≤ 1 / 2 := by
+    rw [mul_one_div, div_le_iff₀ hd]
+    linarith
+  rw [e1]
+  linarith
+
+/-- **The frozen-inverse input** for `physical_closure`. -/
+theorem frozen_input (p : Alg (s + 2 + 1)) (p' : Alg (s + 2))
+    (hP0 : ∀ j, wcoef (s + 2) p' j = wcoef (s + 2 + 1) p j)
+    (hpos : ∀ z : ℂ, ‖z‖ = 1 → 0 < (∑' j, wcoef (s + 2 + 1) p j * z ^ j).re)
+    (hp : p ∈ Ev (s + 2 + 1)) (hp' : p' ∈ Ev (s + 2)) {κ : ℝ} (hκ : 0 ≤ κ) :
+    ∃ (Wf : ℝ → Alg s →L[ℝ] Alg s) (ω mW : ℝ), (∀ m, ∀ x ∈ Ev s, Wf m x ∈ Ev s) ∧ 0 ≤ ω ∧
+      0 < mW ∧ (∀ m z, ‖Wf m z‖ ≤ ω * ‖z‖) ∧
+      ∀ m, 0 < m → m ≤ mW → ∀ (z : Alg s) (n : ℤ),
+        conv (wcoef (s + 2) p') (wcoef (s + 2) (Wf m z)) n +
+            ((κ * m ^ 2 * FHTN197fDecay.Lam n : ℝ) : ℂ) * wcoef (s + 2) (Wf m z) n =
+          conv (wcoef (s + 2) p') (wcoef (s + 2) z) n := by
+  obtain ⟨β, hβ0, hfam⟩ := winv_family (s + 2) p p' hP0 hpos
+  have hd : 0 < 2 * (κ * β + 1) := by
+    have := mul_nonneg hκ hβ0
+    linarith
+  have h2 : (0 : ℝ) ≤ 2 := by norm_num
+  have hω : 0 ≤ 2 * β * ‖p'‖ := mul_nonneg (mul_nonneg h2 hβ0) (norm_nonneg _)
+  have key : ∀ m : ℝ, ∃ W : Alg s →L[ℝ] Alg s, (∀ x ∈ Ev s, W x ∈ Ev s) ∧
+      (∀ z : Alg s, ‖W z‖ ≤ 2 * β * ‖p'‖ * ‖z‖) ∧
+      (0 < m → m ≤ 1 / (2 * (κ * β + 1)) → ∀ (z : Alg s) (n : ℤ),
+        conv (wcoef (s + 2) p') (wcoef (s + 2) (W z)) n +
+            ((κ * m ^ 2 * FHTN197fDecay.Lam n : ℝ) : ℂ) * wcoef (s + 2) (W z) n =
+          conv (wcoef (s + 2) p') (wcoef (s + 2) z) n) := by
+    intro m
+    by_cases h : 0 ≤ κ * m ^ 2 ∧ κ * m ^ 2 * β ≤ 1 / 2
+    · obtain ⟨hB, hF, u, hu, hu2, hlt, hid⟩ := hfam (κ * m ^ 2) h.1 h.2
+      refine ⟨winvOp p' (coefb (s + 2 + 1) p) FHTN197fDecay.Lam (κ * m ^ 2) hB u,
+        fun x hx => ?_, fun z => ?_, fun _ _ z n => hid z n⟩
+      · have hx2 : (x : Alg (s + 2)) ∈ Ev (s + 2) := FHTN199c2fLinearInput.ev_level hx
+        have hm := FHTN199c2cWinvEv.winv_ev hB hF u hu hlt hp'
+          (FHTN199c2dFrozenEven.coefb_real hp) (FHTN199c2dFrozenEven.coefb_even hp)
+          FHTN196cPolarizationEven.lam_neg hx2
+        exact FHTN199c2fLinearInput.ev_level hm
+      · exact FHTN199c2eWinvInput.winvOp_bound p' _ _ _ hB u hu2 z
+    · refine ⟨0, fun x _ => (Ev s).zero_mem, fun z => ?_, fun hm hmW => ?_⟩
+      · have e : (0 : Alg s →L[ℝ] Alg s) z = 0 := rfl
+        rw [e, norm_zero]
+        exact mul_nonneg hω (norm_nonneg _)
+      · exact absurd (small_eps hκ hβ0 hm hmW) h
+  choose Wf hW1 hW2 hW3 using key
+  exact ⟨Wf, 2 * β * ‖p'‖, 1 / (2 * (κ * β + 1)), hW1, hω, one_div_pos.2 hd, hW2, hW3⟩
+
+end FHTN199c3mFrozenInput
+
+#print axioms FHTN199c3mFrozenInput.small_eps
+#print axioms FHTN199c3mFrozenInput.frozen_input
+
+/- N199c3n (E4, Schlusssatz N199c3): THE SMALL UNIVERSE WITH MASS, physical form.
+   Example Z₄ (twisted spin structure), K = c = 1, R = −463/11, a₂ = 16, period L = (2q+1)π for
+   every large q. For every matter input `S_mat` (Ev-preserving, Lipschitz) and energy `e`
+   (Lipschitz), every polarization index `qp` and every `κ ≥ 0` there is `m₀ > 0` such that for all
+   `0 < m ≤ m₀` the bordered PHYSICAL system has an even solution `(h, α)`:
+     trace equation `E_{A+α}(a₀+h) = κm² (Π_log + Π_b + S_mat)` coefficientwise, and
+     first integral at the turning point `gint_{A+α}(a(0)) − κm² e(h) = gint_A(a₀(0))`,
+   with `‖h‖, |α| ≤ C m²`. No further hypotheses on the background: ellipticity, invertibility
+   of the bordered operator, the frozen inverse and all parities are proved. -/
+namespace FHTN199c3nSmallUniverseMass
+
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN198bGravSmooth FHTN140AnomalyCycle FHTN226CycleVariation
+open FHTN227CycleShear FHTN228SeparatrixShear FHTN229CycleLinear FHTN230Evaluation
+open FHTN231CycleCoefficients FHTN232Fredholm FHTN233BorderedInverse
+open FHTN199c0BorderedPair FHTN199c0bParity FHTN199c1SmallUniverse
+open FHTN199c3bAbsorptionTools FHTN199c3dAbsorptionElem FHTN199c3eAbsorptionOp
+open FHTN199c3gBackground FHTN199c3hFrozenFamily FHTN199c3jPhysicalSystem
+
+/-- The periodic background solution, as a `Lift`, with its bordered inverse. -/
+theorem cycle_inverse_lift {c K A R B a1 a2 a3 a4 T L : ℝ} {θ : ℝ → ℝ}
+    (C : Cyc c K A R B a1 a2 a3 a4)
+    (P : Phase (rad a1 a2) (spf c K A R B a1 a2 a3 a4) (spd1 c K A R B a1 a2 a3 a4) θ T L)
+    (hL : 0 < L) (hper : ∀ t, θ (t + L) = θ t + 2 * Real.pi)
+    (hJ : acc1 (qrate c K A R B a1 a2 a3 a4) θ L ≠ 0) (s : ℕ) :
+    ∃ x₀ : Alg s, Lift s L (orb a1 a2 θ) (fun t => spd (rad a1 a2) (spf c K A R B a1 a2 a3 a4) (θ t))
+      (fun t => app (rad a1 a2) (spf c K A R B a1 a2 a3 a4) (spd1 c K A R B a1 a2 a3 a4) (θ t)) x₀ ∧
+      egrav c K B A (J0 s) (J1 s L) (J2 s L) x₀ = 0 ∧
+      (∀ x ∈ Ev s, fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ x ∈ Ev s) ∧
+      ∃ G : Ev s × ℝ →L[ℝ] Ev s × ℝ, InvB s L c K B A (orb a1 a2 θ 0) x₀ G := by
+  obtain ⟨x₀, hx0, he, hu, hg, G, hG⟩ := cycle_inverse C P hL hper hJ s
+  obtain ⟨x₁, U⟩ := cycle_lift C P hL hper s
+  have hz : J0 s (x₀ - x₁) = 0 :=
+    ev_unique s hL (J0 s (x₀ - x₁)) fun t => by rw [map_sub, map_sub, he t, U.e0 t, sub_self]
+  have heq : x₀ = x₁ := sub_eq_zero.1 (J0_inj hz)
+  rw [← heq] at U
+  exact ⟨x₀, U, hg, fun x hx => fderiv_mem hL U hx, G, hG⟩
+
+/-- `pB` is a unit along the cycle (ellipticity). -/
+theorem pB_unit {c K A R B a1 a2 a3 a4 L : ℝ} {θ : ℝ → ℝ} {s : ℕ} (hL : 0 < L)
+    (C : Cyc c K A R B a1 a2 a3 a4) {a2f : ℝ → ℝ} {x : Alg s}
+    (U : Lift s L (orb a1 a2 θ) (fun t => spd (rad a1 a2) (spf c K A R B a1 a2 a3 a4) (θ t)) a2f x) :
+    IsUnit (pB s L c K x) :=
+  unit_of_ev hL _ fun t => by
+    unfold pB
+    rw [lift_p c K U t]
+    exact Complex.ofReal_ne_zero.2 (pcoef_orb_pos C (θ t)).ne'
+
+/-- The log source `q₁ = −(Λ a₀)''` as an element (from a lift at weight `s + 2`). -/
+theorem source_coef {L : ℝ} (hL : 0 < L) {s : ℕ} {a a1 a2 : ℝ → ℝ} {x₀ : Alg s}
+    {x₄ : Alg (s + 2)} (U : Lift s L a a1 a2 x₀) (U4 : Lift (s + 2) L a a1 a2 x₄) (n : ℤ) :
+    wcoef s (-JL0 s (J2 (s + 2) L x₄)) n =
+      -dco L (dco L (fun i => ((FHTN197fDecay.Lam i : ℝ) : ℂ) * wcoef (s + 2) x₀ i)) n := by
+  have h0 : wcoef s (J0 s x₀) = wcoef (s + 2) (J0 (s + 2) x₄) :=
+    coef_eq_of_ev hL fun t => by rw [U.e0 t, U4.e0 t]
+  have hx : wcoef (s + 2) x₀ = wcoef (s + 2 + 2) x₄ :=
+    (FHTN199c3dAbsorptionElem.e0 s x₀).symm.trans (h0.trans (FHTN199c3dAbsorptionElem.e0 (s + 2) x₄))
+  have hneg : wcoef s (-JL0 s (J2 (s + 2) L x₄)) n = -wcoef s (JL0 s (J2 (s + 2) L x₄)) n :=
+    FHTN199c3jPhysicalSystem.wcoef_neg s _ n
+  rw [hneg, JL0_wcoef, FHTN199c3dAbsorptionElem.e2 (s + 2) L x₄, hx]
+  simp only [dco]
+  ring
+
+theorem source_ev {L : ℝ} {s : ℕ} {a a1 a2 : ℝ → ℝ} {x₄ : Alg (s + 2)}
+    (U4 : Lift (s + 2) L a a1 a2 x₄) : -JL0 s (J2 (s + 2) L x₄) ∈ Ev s := by
+  have h4 : (x₄ : Alg (s + 2)) ∈ Ev (s + 2) := U4.mem
+  have h2 : (J2 (s + 2) L x₄ : Alg (s + 2)) ∈ Ev (s + 2) := J2_mem (L := L) h4
+  have h2s : (J2 (s + 2) L x₄ : Alg s) ∈ Ev s := FHTN199c2fLinearInput.ev_level h2
+  exact (Ev s).neg_mem (JL0_ev h2s)
+
+/-- **Schlusssatz N199c3: the small universe with mass exists (physical form).** -/
+theorem small_universe_mass_physical : ∃ q₀ : ℕ, ∀ q : ℕ, q₀ ≤ q →
+    ∃ (A B a1 a3 a4 T : ℝ) (θ : ℝ → ℝ),
+    Cyc 1 1 A (-463 / 11) B a1 16 a3 a4 ∧
+    Phase (rad a1 16) (spf 1 1 A (-463 / 11) B a1 16 a3 a4)
+      (spd1 1 1 A (-463 / 11) B a1 16 a3 a4) θ T ((2 * q + 1) * Real.pi) ∧
+    ∀ s : ℕ, ∃ x₀ ∈ Ev s,
+      (∀ t, evA s ((2 * q + 1) * Real.pi) t (J0 s x₀) = ((orb a1 16 θ t : ℝ) : ℂ)) ∧
+      egrav 1 1 B A (J0 s) (J1 s ((2 * q + 1) * Real.pi)) (J2 s ((2 * q + 1) * Real.pi)) x₀ = 0 ∧
+      ∀ (qp : ℕ) (Smat : Alg s → Alg s) (e : Alg s → ℝ) (CS Ce κ : ℝ),
+        (∀ x ∈ Ev s, Smat x ∈ Ev s) → 0 ≤ CS → (∀ x x', ‖Smat x - Smat x'‖ ≤ CS * ‖x - x'‖) →
+        0 ≤ Ce → (∀ x x', |e x - e x'| ≤ Ce * ‖x - x'‖) → 0 ≤ κ →
+        ∃ m₀ > 0, ∃ C ≥ 0, ∀ m, 0 < m → m ≤ m₀ → ∃ (h : Alg s) (α : ℝ), h ∈ Ev s ∧
+          PhysEq s ((2 * q + 1) * Real.pi) 1 1 B A (orb a1 16 θ 0) (κ * m ^ 2) qp x₀ Smat e h α ∧
+          ‖h‖ ≤ C * m ^ 2 ∧ |α| ≤ C * m ^ 2 := by
+  obtain ⟨q₀, h⟩ := odd_cycles
+  refine ⟨q₀, fun q hq => ?_⟩
+  obtain ⟨A, B, a1, a3, a4, T, θ, C, P, hper, -, hJ⟩ := h q hq
+  have hL : (0 : ℝ) < (2 * q + 1) * Real.pi := mul_pos (by positivity) Real.pi_pos
+  refine ⟨A, B, a1, a3, a4, T, θ, C, P, fun s => ?_⟩
+  obtain ⟨x₀, U, hg, hpar, G, hG⟩ := cycle_inverse_lift C P hL hper hJ.ne s
+  obtain ⟨x₂, U2⟩ := cycle_lift C P hL hper (s + 2)
+  obtain ⟨x₃, U3⟩ := cycle_lift C P hL hper (s + 2 + 1)
+  obtain ⟨x₄, U4⟩ := cycle_lift C P hL hper (s + 2)
+  refine ⟨x₀, U.mem, U.e0, hg, ?_⟩
+  intro qp Smat e CS Ce κ hSev hCS hS hCe he hκ
+  -- bordered operator
+  obtain ⟨Bop, h1, h2⟩ := bordered_pair hL hG (fun x => hpar x x.2)
+  obtain ⟨Γ, hΓ0, hΓ⟩ := inv_bound hG
+  have hB1 := fun z => (bop_formula hL hG hpar h1 z).1
+  have hB2 := fun z => (bop_formula hL hG hpar h1 z).2
+  have ha0 : orb a1 16 θ 0 ≠ 0 := (orb_pos C 0).ne'
+  -- background elements
+  have hu := pB_unit hL C U
+  have hu2 := pB_unit hL C U2
+  obtain ⟨hP, hP1, hP2, hQ1, hQ, hA0, hA1, hQo⟩ :=
+    derivative_elements (B := B) hL U U2 hu hu2
+  -- the linear input preserves parity
+  have hE1 : ∀ (p r1 r0 P1 P2 Q1 x : Alg s), E1 qp p r1 r0 P1 P2 Q1 ((2 * q + 1) * Real.pi) x =
+      -(Ec p r1 r0 P1 P2 Q1 ((2 * q + 1) * Real.pi) x) - PiA s qp x := fun _ _ _ _ _ _ _ => rfl
+  have hPi : ∀ x ∈ Ev s, PiA s qp x ∈ Ev s := fun x hx =>
+    FHTN199c2fLinearInput.PiB_ev_same qp s hx
+  have hE : ∀ x ∈ Ev s, E1 qp (pB s ((2 * q + 1) * Real.pi) 1 1 x₀)
+      (r1B s ((2 * q + 1) * Real.pi) 1 1 x₀) (r0B s ((2 * q + 1) * Real.pi) 1 1 B x₀)
+      (J1 s ((2 * q + 1) * Real.pi) (pB (s + 2) ((2 * q + 1) * Real.pi) 1 1 x₂))
+      (J2 s ((2 * q + 1) * Real.pi) (pB (s + 2) ((2 * q + 1) * Real.pi) 1 1 x₂))
+      (J1 s ((2 * q + 1) * Real.pi) (Ring.inverse (pB (s + 2) ((2 * q + 1) * Real.pi) 1 1 x₂) : Alg (s + 2)))
+      ((2 * q + 1) * Real.pi) x ∈ Ev s := fun x hx => by
+    rw [hE1]
+    exact (Ev s).sub_mem ((Ev s).neg_mem (Ec_ev hL hQ hA0 hA1 hQo hx)) (hPi x hx)
+  -- the source vector
+  have hqm : -JL0 s (J2 (s + 2) ((2 * q + 1) * Real.pi) x₄) + PiA s qp x₀ + Smat 0 ∈ Ev s :=
+    (Ev s).add_mem ((Ev s).add_mem (source_ev U4)
+      (hPi x₀ U.mem)) (hSev 0 (Ev s).zero_mem)
+  -- the gravity remainder preserves parity
+  have hRev := fun x (hx : x ∈ Ev s) =>
+    FHTN199c3iGravEven.rem_ev hL 1 1 B A U.mem hx (hpar x hx)
+  -- the frozen inverse family
+  obtain ⟨Wf, ω, mW, hWev, hω0, hmW, hWb, hWid⟩ :=
+    FHTN199c3mFrozenInput.frozen_input (pB (s + 2 + 1) ((2 * q + 1) * Real.pi) 1 1 x₃)
+      (pB (s + 2) ((2 * q + 1) * Real.pi) 1 1 x₂) (fun j => congrFun (bg_p hL U2 U3) j)
+      (fun z hz => pB_symbol_pos hL C U3 hz) (pB_ev hL U3) (pB_ev hL U2) hκ
+  exact FHTN199c3lPhysicalClosure.physical_closure Bop G hΓ0 hB1 hB2 h1 h2 hΓ ha0 U.unit hg hu
+    hP hP1 hP2 hQ1 (source_coef hL U U4) hE hqm hRev hSev hCS hS hCe he Wf hWev hω0 hmW hWb
+    hWid hκ
+
+end FHTN199c3nSmallUniverseMass
+
+#print axioms FHTN199c3nSmallUniverseMass.cycle_inverse_lift
+#print axioms FHTN199c3nSmallUniverseMass.pB_unit
+#print axioms FHTN199c3nSmallUniverseMass.source_coef
+#print axioms FHTN199c3nSmallUniverseMass.source_ev
+#print axioms FHTN199c3nSmallUniverseMass.small_universe_mass_physical
+
 namespace FHTN237BoxKernel
 open Set Filter MeasureTheory Asymptotics FHTNTorusLattice
+open FHTNTorusFourier (sampleK)
 open scoped Topology BigOperators
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
@@ -152445,7 +153399,8 @@ theorem Th_small (θ : Shift) (hl : 0 < l) : ∃ C r : ℝ, 0 < r ∧ r ≤ 1 �
     rw [hX]
     exact hsub ⟨s0, su⟩
   have e1 : ((1 / (cc l * s) ^ 2) ^ 3)⁻¹ = (cc l * s) ^ 6 := by
-    simp only [one_div, inv_pow, inv_inv] <;> ring
+    simp only [one_div, inv_pow, inv_inv]
+    ring
   have p : 0 < (cc l * s) ^ 6 := pow_pos (mul_pos hc s0) 6
   rw [e1, Real.norm_eq_abs, Real.norm_eq_abs, abs_of_pos p] at b
   have e2 : Th θ l s - kap l * s⁻¹ ^ 3 = kap l * s⁻¹ ^ 3 * (X - 1) := by
@@ -152542,6 +153497,7 @@ end FHTN237BoxKernel
 
 namespace FHTN238CovariantCutoff
 open Set Filter MeasureTheory Asymptotics FHTNTorusLattice FHTN237BoxKernel
+open FHTNTorusFourier (sampleK)
 open scoped Topology BigOperators Interval
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
@@ -152678,8 +153634,8 @@ theorem tail_limit (K : Kern Θ κ) (W : Weight w) : ∃ G : ℝ, Tendsto
     refine b4.trans ?_
     rw [b5]
     exact mul_le_of_le_one_right C0 hs1.2
-  have i2 : IntegrableOn g (Icc r 1) :=
-    (cg.mono fun s hs => r0.trans_le hs.1).integrableOn_Icc
+  have sub1 : Icc r 1 ⊆ Ioi (0 : ℝ) := fun s hs => r0.trans_le hs.1
+  have i2 : IntegrableOn g (Icc r 1) := (cg.mono sub1).integrableOn_Icc
   have i3 : IntegrableOn g (uIcc 0 1) := by
     rw [uIcc_of_le zero_le_one, integrableOn_Icc_iff_integrableOn_Ioc]
     refine (i1.union i2).mono_set fun s hs => ?_
@@ -152785,7 +153741,8 @@ theorem ge_whole {k : ℝ} (hk : 0 < k) :
   have h : ∫ s in Ioi (0 : ℝ), ge k s = Real.sqrt (Real.pi / k ^ 2) / 2 :=
     integral_gaussian_Ioi (k ^ 2)
   rw [h, Real.sqrt_div Real.pi_pos.le, Real.sqrt_sq hk.le]
-  field_simp <;> ring
+  field_simp
+  try ring
 
 theorem ge_integrable {k : ℝ} (hk : 0 < k) (σ : ℝ) : IntegrableOn (ge k) (Ioi σ) :=
   (integrable_exp_neg_mul_sq (pow_pos hk 2)).integrableOn
@@ -153162,6 +154119,7 @@ namespace FHTN239FriedmannStress
 open Set Filter FHTNTorusLattice FHTN234DiracStress FHTN235FieldStress FHTN236BoxState
 open FHTN237BoxKernel FHTN238CovariantCutoff FHTN164SmoothBang FHTN200ModeRemainder
 open FHTN202DiracBang FHTN207MirrorCycle
+open FHTNTorusFourier (sampleK)
 open scoped Topology BigOperators Matrix.Norms.L2Operator
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
@@ -153549,6 +154507,7 @@ end FHTN239FriedmannStress
 namespace FHTN240DiracAnomaly
 open Set Filter FHTNTorusLattice FHTN164SmoothBang FHTN201LocalVacuum
 open FHTN202DiracBang FHTN207MirrorCycle FHTN239FriedmannStress
+open FHTNTorusFourier (sampleK)
 open scoped Topology BigOperators
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
@@ -153996,6 +154955,7 @@ end FHTN240DiracAnomaly
 namespace FHTN241BoxVacuum
 open Set Filter MeasureTheory Asymptotics FHTNTorusLattice FHTN201LocalVacuum
 open FHTN237BoxKernel FHTN238CovariantCutoff
+open FHTNTorusFourier (sampleK)
 open scoped Topology BigOperators Interval
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
@@ -154457,6 +155417,7 @@ namespace FHTN242DarkEnergy
 open Set Filter MeasureTheory FHTNTorusLattice FHTN164SmoothBang FHTN200ModeRemainder
 open FHTN201LocalVacuum FHTN202DiracBang FHTN207MirrorCycle FHTN211LateDensity
 open FHTN237BoxKernel FHTN238CovariantCutoff FHTN239FriedmannStress FHTN241BoxVacuum
+open FHTNTorusFourier (sampleK)
 open scoped Topology BigOperators
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
