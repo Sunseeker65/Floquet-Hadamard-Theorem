@@ -148633,6 +148633,2440 @@ end FHTN195eRealPart
 #print axioms FHTN195eRealPart.real_part_coef
 #print axioms FHTN195eRealPart.real_symbol
 
+/- N195f (E4, Identifikation, Teil 11): the Bloch vector of a Dirac-evolved spinor solves the real
+   Bloch system. Spinor `ψ = (p, r)`, `p = p₁ + i p₂`, `r = r₁ + i r₂`, `iψ' = (kσ_z + Mσ_x)ψ`:
+     `p₁' = k p₂ + M r₂`, `p₂' = -(k p₁ + M r₁)`, `r₁' = M p₂ - k r₂`, `r₂' = -(M p₁ - k r₁)`.
+   Bloch vector `a = 2(p₁r₁ + p₂r₂)`, `b = 2(p₁r₂ - p₂r₁)`, `z = p₁² + p₂² - r₁² - r₂²`:
+   it solves `IsSol (2k) M` of N195b6. This gives global solutions (from the Dirac evolution of
+   N144/N145) and the Floquet sea state as solutions of the Bloch system. -/
+namespace FHTN195fSpinorBloch
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN195b6BlochRotation
+
+theorem spinor_bloch {k : ℝ} {M p1 p2 r1 r2 : ℝ → ℝ} {t : ℝ}
+    (h1 : HasDerivAt p1 (k * p2 t + M t * r2 t) t) (h2 : HasDerivAt p2 (-(k * p1 t + M t * r1 t)) t)
+    (h3 : HasDerivAt r1 (M t * p2 t - k * r2 t) t) (h4 : HasDerivAt r2 (-(M t * p1 t - k * r1 t)) t) :
+    IsSol (2 * k) M (fun τ => 2 * (p1 τ * r1 τ + p2 τ * r2 τ))
+      (fun τ => 2 * (p1 τ * r2 τ - p2 τ * r1 τ))
+      (fun τ => p1 τ * p1 τ + p2 τ * p2 τ - r1 τ * r1 τ - r2 τ * r2 τ) t := by
+  refine ⟨?_, ?_, ?_⟩
+  · refine (((h1.mul h3).add (h2.mul h4)).const_mul 2).congr_deriv ?_
+    try beta_reduce
+    ring
+  · refine (((h1.mul h4).sub (h2.mul h3)).const_mul 2).congr_deriv ?_
+    try beta_reduce
+    ring
+  · refine ((((h1.mul h1).add (h2.mul h2)).sub (h3.mul h3)).sub (h4.mul h4)).congr_deriv ?_
+    try beta_reduce
+    ring
+
+end FHTN195fSpinorBloch
+
+#print axioms FHTN195fSpinorBloch.spinor_bloch
+
+/- N195g (E4): the spinor `(1/√2, 1/√2)` has Bloch vector `(1, 0, 0)` (start of the non-returning
+   solution of N195b10 via `spinor_bloch`, N195f). -/
+namespace FHTN195gStartVector
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+theorem start_vector :
+    2 * (Real.sqrt 2⁻¹ * Real.sqrt 2⁻¹ + 0 * 0) = 1 ∧ 2 * (Real.sqrt 2⁻¹ * 0 - 0 * Real.sqrt 2⁻¹) = 0 ∧
+      Real.sqrt 2⁻¹ * Real.sqrt 2⁻¹ + 0 * 0 - Real.sqrt 2⁻¹ * Real.sqrt 2⁻¹ - 0 * 0 = 0 := by
+  have h : Real.sqrt 2⁻¹ * Real.sqrt 2⁻¹ = 2⁻¹ := Real.mul_self_sqrt (by norm_num)
+  refine ⟨?_, by ring, by ring⟩
+  rw [mul_zero, add_zero, h]
+  norm_num
+
+end FHTN195gStartVector
+
+#print axioms FHTN195gStartVector.start_vector
+
+/- N195h (E4, Identifikation, Teil 12): global Bloch solutions from the Dirac evolution of a mode.
+   `U(u) = evolution k M K hc hK u 0` (N-flow `FHTDiracFlow`, generator `-i(kσ_z + Mσ_x)`).
+   For the spinor `ψ = U·(1,1)`, `p = U₀₀ + U₀₁`, `r = U₁₀ + U₁₁`, the real components satisfy the
+   hypotheses of `spinor_bloch` (N195f) at every time, so the Bloch vector of `ψ` is a GLOBAL solution
+   of `IsSol (2k) M`, starting at `(2, 0, 0)` (half of it starts at `(1,0,0)`). -/
+namespace FHTN195hEvolutionBloch
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open scoped Matrix.Norms.L2Operator NNReal
+open FHTDiracFlow FHTN195b6BlochRotation FHTN195fSpinorBloch
+
+variable (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0) (hc : Continuous (fun t => generator k (M t)))
+  (hK : ∀ t, ‖generator k (M t)‖ ≤ K)
+
+/-- First spinor component `p = U₀₀ + U₀₁`. -/
+noncomputable def pc (u : ℝ) : ℂ := evolution k M K hc hK u 0 0 0 + evolution k M K hc hK u 0 0 1
+
+/-- Second spinor component `r = U₁₀ + U₁₁`. -/
+noncomputable def rc (u : ℝ) : ℂ := evolution k M K hc hK u 0 1 0 + evolution k M K hc hK u 0 1 1
+
+theorem pc_deriv (t : ℝ) :
+    HasDerivAt (pc k M K hc hK)
+      (-Complex.I * (k * pc k M K hc hK t + M t * rc k M K hc hK t)) t := by
+  have h0 := evolution_entry_derivative k M K hc hK t 0 0 0
+  have h1 := evolution_entry_derivative k M K hc hK t 0 0 1
+  refine (h0.add h1).congr_deriv ?_
+  unfold pc rc
+  apply Complex.ext <;> simp [generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two,
+    Complex.mul_re, Complex.mul_im] <;> try ring
+
+theorem rc_deriv (t : ℝ) :
+    HasDerivAt (rc k M K hc hK)
+      (-Complex.I * (M t * pc k M K hc hK t - k * rc k M K hc hK t)) t := by
+  have h0 := evolution_entry_derivative k M K hc hK t 0 1 0
+  have h1 := evolution_entry_derivative k M K hc hK t 0 1 1
+  refine (h0.add h1).congr_deriv ?_
+  unfold pc rc
+  apply Complex.ext <;> simp [generator, FHTProjector.mono, Matrix.mul_apply, Fin.sum_univ_two,
+    Complex.mul_re, Complex.mul_im] <;> try ring
+
+theorem re_deriv {f : ℝ → ℂ} {f' : ℂ} {t : ℝ} (h : HasDerivAt f f' t) :
+    HasDerivAt (fun u => (f u).re) f'.re t :=
+  Complex.reCLM.hasFDerivAt.comp_hasDerivAt t h
+
+theorem im_deriv {f : ℝ → ℂ} {f' : ℂ} {t : ℝ} (h : HasDerivAt f f' t) :
+    HasDerivAt (fun u => (f u).im) f'.im t :=
+  Complex.imCLM.hasFDerivAt.comp_hasDerivAt t h
+
+/-- The Bloch vector of the evolved spinor is a global solution. -/
+theorem evolution_sol (t : ℝ) :
+    IsSol (2 * k) M
+      (fun τ => 2 * ((pc k M K hc hK τ).re * (rc k M K hc hK τ).re +
+        (pc k M K hc hK τ).im * (rc k M K hc hK τ).im))
+      (fun τ => 2 * ((pc k M K hc hK τ).re * (rc k M K hc hK τ).im -
+        (pc k M K hc hK τ).im * (rc k M K hc hK τ).re))
+      (fun τ => (pc k M K hc hK τ).re * (pc k M K hc hK τ).re +
+        (pc k M K hc hK τ).im * (pc k M K hc hK τ).im -
+        (rc k M K hc hK τ).re * (rc k M K hc hK τ).re -
+        (rc k M K hc hK τ).im * (rc k M K hc hK τ).im) t := by
+  have hp := pc_deriv k M K hc hK t
+  have hr := rc_deriv k M K hc hK t
+  refine spinor_bloch (k := k) (M := M) (p1 := fun u => (pc k M K hc hK u).re)
+    (p2 := fun u => (pc k M K hc hK u).im) (r1 := fun u => (rc k M K hc hK u).re)
+    (r2 := fun u => (rc k M K hc hK u).im) ?_ ?_ ?_ ?_
+  · refine (re_deriv hp).congr_deriv ?_
+    simp [Complex.mul_re, Complex.mul_im]
+    try ring
+  · refine (im_deriv hp).congr_deriv ?_
+    simp [Complex.mul_re, Complex.mul_im]
+    try ring
+  · refine (re_deriv hr).congr_deriv ?_
+    simp [Complex.mul_re, Complex.mul_im]
+    try ring
+  · refine (im_deriv hr).congr_deriv ?_
+    simp [Complex.mul_re, Complex.mul_im]
+    try ring
+
+/-- Initial values: `U(0) = 1`, so `p(0) = r(0) = 1`. -/
+theorem initial : pc k M K hc hK 0 = 1 ∧ rc k M K hc hK 0 = 1 := by
+  unfold pc rc
+  rw [evolution_initial]
+  simp [Matrix.one_apply]
+
+end FHTN195hEvolutionBloch
+
+#print axioms FHTN195hEvolutionBloch.pc_deriv
+#print axioms FHTN195hEvolutionBloch.rc_deriv
+#print axioms FHTN195hEvolutionBloch.re_deriv
+#print axioms FHTN195hEvolutionBloch.im_deriv
+#print axioms FHTN195hEvolutionBloch.evolution_sol
+#print axioms FHTN195hEvolutionBloch.initial
+
+/- N195i (E4, Identifikation, Schluss): the coefficient fixed point of a mode is THE periodic Bloch
+   solution on the lower hemisphere (the Floquet sea state of that mode).
+   * `chr_period`, `ev_period`: evaluations are `L`-periodic;
+   * `half_sol`: half the Bloch vector of the evolved spinor is a global solution through `(1,0,0)`;
+   * `sea_unique`: for `|μ| ≤ B`, `BL < 1`, `cos(κL) = -1`, every unit `L`-periodic Bloch solution
+     with `z(0) < 0` coincides with the evaluated coefficient fixed point. -/
+namespace FHTN195iSeaIdentification
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open scoped Matrix.Norms.L2Operator NNReal
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN230Evaluation FHTN194dModeFixedPoint FHTN194pConcreteModes
+open FHTN195b6BlochRotation FHTN195b7BlochUnique FHTN195b9BlochIdentify FHTN195b10NonReturn
+open FHTN195b5BlochSystem FHTN195hEvolutionBloch
+
+theorem chr_period {L : ℝ} (hL : L ≠ 0) (j : ℤ) (t : ℝ) :
+    chr L j (t + L) = chr L j t := by
+  unfold chr FHTN230Evaluation.om
+  have hLc : (L : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 hL
+  have e : ((2 * Real.pi / L * j * (t + L) : ℝ) : ℂ) * Complex.I =
+      ((2 * Real.pi / L * j * t : ℝ) : ℂ) * Complex.I + (j : ℂ) * (2 * Real.pi * Complex.I) := by
+    have r : 2 * Real.pi / L * j * (t + L) = 2 * Real.pi / L * j * t + j * (2 * Real.pi) := by
+      have r1 : 2 * Real.pi / L * L = 2 * Real.pi := div_mul_cancel₀ _ hL
+      linear_combination (j : ℝ) * r1
+    rw [r]
+    push_cast
+    ring
+  rw [e, Complex.exp_add, Complex.exp_int_mul_two_pi_mul_I, mul_one]
+
+theorem ev_period {s : ℕ} {L : ℝ} (hL : L ≠ 0) (g : Alg s) (t : ℝ) :
+    evA s L (t + L) g = evA s L t g := by
+  rw [evA_apply, evA_apply]
+  unfold ser
+  exact tsum_congr fun j => by rw [chr_period hL]
+
+theorem len_ne (q : ℕ) : (2 * (q : ℝ) + 1) * Real.pi ≠ 0 :=
+  mul_ne_zero (den_pos q).ne' Real.pi_ne_zero
+
+/-- Half the Bloch vector of the evolved spinor: a global solution through `(1, 0, 0)`. -/
+theorem half_sol (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0) (hc : Continuous (fun t => generator k (M t)))
+    (hK : ∀ t, ‖generator k (M t)‖ ≤ K) (t : ℝ) :
+    IsSol (2 * k) M
+      (fun τ => 1 / 2 * (2 * ((pc k M K hc hK τ).re * (rc k M K hc hK τ).re +
+        (pc k M K hc hK τ).im * (rc k M K hc hK τ).im)) + 0 * (2 * ((pc k M K hc hK τ).re *
+        (rc k M K hc hK τ).re + (pc k M K hc hK τ).im * (rc k M K hc hK τ).im)))
+      (fun τ => 1 / 2 * (2 * ((pc k M K hc hK τ).re * (rc k M K hc hK τ).im -
+        (pc k M K hc hK τ).im * (rc k M K hc hK τ).re)) + 0 * (2 * ((pc k M K hc hK τ).re *
+        (rc k M K hc hK τ).im - (pc k M K hc hK τ).im * (rc k M K hc hK τ).re)))
+      (fun τ => 1 / 2 * ((pc k M K hc hK τ).re * (pc k M K hc hK τ).re +
+        (pc k M K hc hK τ).im * (pc k M K hc hK τ).im -
+        (rc k M K hc hK τ).re * (rc k M K hc hK τ).re -
+        (rc k M K hc hK τ).im * (rc k M K hc hK τ).im) + 0 * ((pc k M K hc hK τ).re *
+        (pc k M K hc hK τ).re + (pc k M K hc hK τ).im * (pc k M K hc hK τ).im -
+        (rc k M K hc hK τ).re * (rc k M K hc hK τ).re -
+        (rc k M K hc hK τ).im * (rc k M K hc hK τ).im)) t :=
+  lin_sol (1 / 2) 0 (evolution_sol k M K hc hK t) (evolution_sol k M K hc hK t)
+
+/-- There is a global solution that does not return after `L`. -/
+theorem exists_no_return (k : ℝ) (M : ℝ → ℝ) (K : ℝ≥0)
+    (hc : Continuous (fun t => generator k (M t))) (hK : ∀ t, ‖generator k (M t)‖ ≤ K)
+    {B L : ℝ} (hμ : ∀ t, |M t| ≤ B) (hL : 0 ≤ L) (hcos : Real.cos (2 * k * L) = -1)
+    (hBL : B * L < 1) :
+    ∃ a3 b3 z3 : ℝ → ℝ, (∀ t, IsSol (2 * k) M a3 b3 z3 t) ∧
+      ¬(a3 L = a3 0 ∧ b3 L = b3 0 ∧ z3 L = z3 0) := by
+  refine ⟨_, _, _, half_sol k M K hc hK, ?_⟩
+  refine no_return (half_sol k M K hc hK) hμ ?_ hL hcos hBL
+  obtain ⟨hp, hr⟩ := initial k M K hc hK
+  simp only [hp, hr, Complex.one_re, Complex.one_im]
+  norm_num
+
+/-- The evaluated coefficient fixed point is the unique unit periodic Bloch solution on the lower
+    hemisphere: any other such solution coincides with it. -/
+theorem sea_unique (s q n : ℕ) {Mc : Alg s} {x : Alg s × Alg s}
+    (hfix : tmap (Gk s q n) (cjA s) Mc x = x) (hM : cjA s Mc = Mc) (hw : ‖x.2‖ < 1)
+    (K : ℝ≥0)
+    (hc : Continuous (fun t => generator (kap n / 2) (ure s ((2 * (q : ℝ) + 1) * Real.pi) Mc t)))
+    (hK : ∀ t, ‖generator (kap n / 2) (ure s ((2 * (q : ℝ) + 1) * Real.pi) Mc t)‖ ≤ K)
+    {B : ℝ} (hμ : ∀ t, |ure s ((2 * (q : ℝ) + 1) * Real.pi) Mc t| ≤ B)
+    (hcos : Real.cos (kap n * ((2 * (q : ℝ) + 1) * Real.pi)) = -1)
+    (hBL : B * ((2 * (q : ℝ) + 1) * Real.pi) < 1)
+    {a2 b2 z2 : ℝ → ℝ}
+    (h2 : ∀ t, IsSol (kap n) (ure s ((2 * (q : ℝ) + 1) * Real.pi) Mc) a2 b2 z2 t)
+    (p2 : a2 ((2 * (q : ℝ) + 1) * Real.pi) = a2 0 ∧ b2 ((2 * (q : ℝ) + 1) * Real.pi) = b2 0 ∧
+      z2 ((2 * (q : ℝ) + 1) * Real.pi) = z2 0)
+    (hw2 : a2 0 * a2 0 + b2 0 * b2 0 + z2 0 * z2 0 = 1) (hz2 : z2 0 < 0) (t : ℝ) :
+    a2 t = ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ∧
+      b2 t = uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ∧
+      z2 t = -Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ^ 2 -
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 t ^ 2) := by
+  have hL0 : 0 ≤ (2 * (q : ℝ) + 1) * Real.pi := (mul_pos (den_pos q) Real.pi_pos).le
+  -- the coefficient fixed point as a global solution
+  have hpos : ∀ τ, 0 < 1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 τ ^ 2 -
+      uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 τ ^ 2 := fun τ =>
+    (FHTN195b4ModeZ.one_add_w (FHTN195b3ModeReal.w_real (L := (2 * (q : ℝ) + 1) * Real.pi) τ hfix hw)
+      ((FHTN195b1ModeEvaluation.evA_le (L := (2 * (q : ℝ) + 1) * Real.pi) τ x.2).trans_lt hw)
+      (FHTN195b1ModeEvaluation.sphere_eval (L := (2 * (q : ℝ) + 1) * Real.pi) τ hfix)).2
+  have h1 : ∀ τ, IsSol (kap n) (ure s ((2 * (q : ℝ) + 1) * Real.pi) Mc)
+      (ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1) (uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1)
+      (fun τ => -Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 τ ^ 2 -
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 τ ^ 2)) τ := fun τ => by
+    obtain ⟨ha, hb, hz⟩ := bloch_system s q n hfix hM hw τ
+    refine ⟨ha, hb.congr_deriv (by beta_reduce; ring), hz⟩
+  have hper : ∀ g : Alg s, evA s ((2 * (q : ℝ) + 1) * Real.pi) ((2 * (q : ℝ) + 1) * Real.pi) g =
+      evA s ((2 * (q : ℝ) + 1) * Real.pi) 0 g := fun g => by
+    have := ev_period (len_ne q) g 0
+    rwa [zero_add] at this
+  have p1 : ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 ((2 * (q : ℝ) + 1) * Real.pi) =
+        ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ∧
+      uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 ((2 * (q : ℝ) + 1) * Real.pi) =
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ∧
+      -Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 ((2 * (q : ℝ) + 1) * Real.pi) ^ 2 -
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 ((2 * (q : ℝ) + 1) * Real.pi) ^ 2) =
+      -Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ^ 2 -
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ^ 2) := by
+    unfold ure uim
+    rw [hper x.1]
+    exact ⟨rfl, rfl, rfl⟩
+  have hv : ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 * ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 +
+      uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 * uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 +
+      (-Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ^ 2 -
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ^ 2)) *
+      (-Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ^ 2 -
+        uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ^ 2)) = 1 := by
+    rw [neg_mul_neg, Real.mul_self_sqrt (hpos 0).le]
+    ring
+  have hz1 : -Real.sqrt (1 - ure s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ^ 2 -
+      uim s ((2 * (q : ℝ) + 1) * Real.pi) x.1 0 ^ 2) < 0 :=
+    neg_neg_of_pos (Real.sqrt_pos.2 (hpos 0))
+  -- a solution that does not return
+  have hk2 : 2 * (kap n / 2) = kap n := by ring
+  have hnr := exists_no_return (kap n / 2) (ure s ((2 * (q : ℝ) + 1) * Real.pi) Mc) K hc hK hμ hL0
+    (by rw [hk2]; exact hcos) hBL
+  rw [hk2] at hnr
+  exact unique_lower h1 h2 p1 p2 hv hw2 hz1 hz2 hnr t
+
+end FHTN195iSeaIdentification
+
+#print axioms FHTN195iSeaIdentification.chr_period
+#print axioms FHTN195iSeaIdentification.ev_period
+#print axioms FHTN195iSeaIdentification.len_ne
+#print axioms FHTN195iSeaIdentification.half_sol
+#print axioms FHTN195iSeaIdentification.exists_no_return
+#print axioms FHTN195iSeaIdentification.sea_unique
+
+/- N195j (E4): the two remaining scalar facts for the identification.
+   * `cos_odd`: `cos((2n+3)(2q+1)π) = -1` — the non-return condition of `sea_unique` holds for every
+     mode at every good period `L = (2q+1)π`, without any assumption.
+   * `ren_linear`: after the adiabatic subtraction of the local orders `-1/k` (mass) and `-ω²/(4k³)`
+     (curvature/log), the weighted linear response of mode `n` is exactly `piTerm` of N192. -/
+namespace FHTN195jModeFacts
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN192PolarizationSymbol FHTN195dLinearSymbol
+
+theorem cos_odd (n q : ℕ) :
+    Real.cos ((2 * (n : ℝ) + 3) * ((2 * (q : ℝ) + 1) * Real.pi)) = -1 := by
+  have e : (2 * (n : ℝ) + 3) * ((2 * (q : ℝ) + 1) * Real.pi) =
+      (((2 * n + 3) * (2 * q + 1) : ℕ) : ℝ) * Real.pi := by
+    push_cast
+    ring
+  rw [e, Real.cos_nat_mul_pi]
+  have ho : Odd ((2 * n + 3) * (2 * q + 1)) :=
+    Nat.odd_mul.2 ⟨⟨n + 1, by ring⟩, ⟨q, by ring⟩⟩
+  exact ho.neg_one_pow
+
+theorem ren_linear (n : ℕ) (ω : ℝ) (h : 4 * kk n ^ 2 - ω ^ 2 ≠ 0) :
+    (kk n ^ 2 - 1 / 4) / kk n ^ 2 *
+      (kk n ^ 2 * (-4 * kk n / (4 * kk n ^ 2 - ω ^ 2) + 1 / kk n + ω ^ 2 / (4 * kk n ^ 3))) =
+      piTerm ω n := by
+  have hk : kk n ≠ 0 := by
+    unfold kk
+    have := Nat.cast_nonneg (α := ℝ) n
+    intro h0
+    linarith
+  rw [chi_adiabatic hk h]
+  have e : -1 / kk n - ω ^ 2 / (4 * kk n ^ 3) + chiRen (kk n) ω + 1 / kk n +
+      ω ^ 2 / (4 * kk n ^ 3) = chiRen (kk n) ω := by ring
+  rw [e]
+  exact weighted_term n ω
+
+end FHTN195jModeFacts
+
+#print axioms FHTN195jModeFacts.cos_odd
+#print axioms FHTN195jModeFacts.ren_linear
+
+/- N199c0 (E4, Schluss, Teil 0): the bordered operator as a two-sided inverse pair.
+   From `InvB` (N233) and the parity of the linearised gravitational operator on `Ev s` the map `G`
+   is bijective, hence (open mapping) a continuous linear equivalence; `B := G⁻¹` gives the
+   hypotheses `hB1`, `hB2` of `small_mass_closure_z` (N199b) with `Binv = G`.
+   Named hypothesis `hpar`: `fderiv egrav x₀` maps `Ev s` into `Ev s` (shown inside N233
+   `cycle_inverse` via `lift_mem`, not yet exported as a statement). -/
+namespace FHTN199c0BorderedPair
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN198bGravSmooth FHTN230Evaluation FHTN231CycleCoefficients
+open FHTN233BorderedInverse
+
+variable {s : ℕ} {L c K B A a0 : ℝ} {x₀ : Alg s}
+
+theorem bordered_pair (hL : 0 < L) {G : Ev s × ℝ →L[ℝ] Ev s × ℝ}
+    (h : InvB s L c K B A a0 x₀ G)
+    (hpar : ∀ x : Ev s,
+      fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (x : Alg s) ∈ Ev s) :
+    ∃ Bop : Ev s × ℝ →L[ℝ] Ev s × ℝ, (∀ y, Bop (G y) = y) ∧ ∀ z, G (Bop z) = z := by
+  have hcs : CompleteSpace (Ev s) := FHTN232Fredholm.Ev_complete s
+  have hinj : Function.Injective G := by
+    intro y y' hyy
+    have k1 := (h.2 y)
+    have k2 := (h.2 y')
+    rw [hyy] at k1
+    have e1 : (y.1 : Alg s) = (y'.1 : Alg s) := k1.1.symm.trans k2.1
+    have e2 : y.2 = y'.2 := k1.2.symm.trans k2.2
+    exact Prod.ext (Subtype.ext e1) e2
+  have hsurj : Function.Surjective G := by
+    intro z
+    have hm : fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (z.1 : Alg s) -
+        z.2 • (1 : Alg s) ∈ Ev s :=
+      (Ev s).sub_mem (hpar z.1) ((Ev s).smul_mem _ (one_mem_ev hL))
+    refine ⟨(⟨_, hm⟩, gcoef c K B A a0 0 a0⁻¹ * (evA s L 0 (J0 s (z.1 : Alg s))).re - a0 * z.2), ?_⟩
+    exact h.1 z.1 z.2 ⟨_, hm⟩ rfl
+  have g1 : G.ker = ⊥ := LinearMap.ker_eq_bot.2 hinj
+  have g2 : G.range = ⊤ := LinearMap.range_eq_top.2 hsurj
+  exact ⟨(ContinuousLinearEquiv.ofBijective G g1 g2).symm.toContinuousLinearMap,
+    fun y => ContinuousLinearEquiv.ofBijective_symm_apply_apply G g1 g2 y,
+    fun z => ContinuousLinearEquiv.ofBijective_apply_symm_apply G g1 g2 z⟩
+
+end FHTN199c0BorderedPair
+
+#print axioms FHTN199c0BorderedPair.bordered_pair
+
+/- N199c0b (E4, Schluss, Teil 0b): the parity hypothesis `hpar` of N199c0, proved.
+   * `fderiv_mem`: for a lifted background (`Lift`, N233) the linearised gravitational operator
+     `fderiv egrav x₀ = p J2 + r₁ J1 + r₀ J0` maps `Ev s` into `Ev s` (N233 `lift_mem`);
+   * `cycle_inverse_par`: N233 `cycle_inverse` together with this parity (the background of
+     `cycle_inverse` is the lifted cycle: `J0` is injective and `evA` separates points);
+   * `odd_inverse_par`: the Z₄ statement N233 `odd_inverse` with the parity. -/
+namespace FHTN199c0bParity
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN198bGravSmooth FHTN140AnomalyCycle FHTN226CycleVariation
+open FHTN227CycleShear FHTN228SeparatrixShear FHTN229CycleLinear FHTN230Evaluation
+open FHTN231CycleCoefficients FHTN232Fredholm FHTN233BorderedInverse
+
+theorem fderiv_mem {s : ℕ} {L c K B A : ℝ} {a a1 a2 : ℝ → ℝ} {x₀ : Alg s} (hL : 0 < L)
+    (U : Lift s L a a1 a2 x₀) {x : Alg s} (hx : x ∈ Ev s) :
+    fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ x ∈ Ev s := by
+  rw [fderiv_egrav c K B A (J0 s) (J1 s L) (J2 s L) U.unit x]
+  obtain ⟨m1, m2, m3, m4⟩ := lift_mem hL U (lift_p c K U) (lift_r1 c K U) (lift_r0 c K B U) hx
+  exact (Ev s).add_mem ((Ev s).add_mem m2 m3) m4
+
+theorem cycle_inverse_par {c K A R B a1 a2 a3 a4 T L : ℝ} {θ : ℝ → ℝ}
+    (C : Cyc c K A R B a1 a2 a3 a4)
+    (P : Phase (rad a1 a2) (spf c K A R B a1 a2 a3 a4) (spd1 c K A R B a1 a2 a3 a4) θ T L)
+    (hL : 0 < L) (hper : ∀ t, θ (t + L) = θ t + 2 * Real.pi)
+    (hJ : acc1 (qrate c K A R B a1 a2 a3 a4) θ L ≠ 0) (s : ℕ) :
+    ∃ x₀ ∈ Ev s, (∀ t, evA s L t (J0 s x₀) = ((orb a1 a2 θ t : ℝ) : ℂ)) ∧ IsUnit (J0 s x₀) ∧
+      egrav c K B A (J0 s) (J1 s L) (J2 s L) x₀ = 0 ∧
+      (∀ x ∈ Ev s, fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ x ∈ Ev s) ∧
+        ∃ G : Ev s × ℝ →L[ℝ] Ev s × ℝ, InvB s L c K B A (orb a1 a2 θ 0) x₀ G := by
+  obtain ⟨x₀, hx0, he, hu, hg, G, hG⟩ := cycle_inverse C P hL hper hJ s
+  obtain ⟨x₁, U⟩ := cycle_lift C P hL hper s
+  have hz : J0 s (x₀ - x₁) = 0 :=
+    ev_unique s hL (J0 s (x₀ - x₁)) fun t => by rw [map_sub, map_sub, he t, U.e0 t, sub_self]
+  have heq : x₀ = x₁ := sub_eq_zero.1 (J0_inj hz)
+  refine ⟨x₀, hx0, he, hu, hg, fun x hx => ?_, G, hG⟩
+  rw [heq]
+  exact fderiv_mem hL U hx
+
+theorem odd_inverse_par : ∃ q₀ : ℕ, ∀ q : ℕ, q₀ ≤ q → ∃ (A B a1 a3 a4 T : ℝ) (θ : ℝ → ℝ),
+    Cyc 1 1 A (-463 / 11) B a1 16 a3 a4 ∧
+    Phase (rad a1 16) (spf 1 1 A (-463 / 11) B a1 16 a3 a4)
+      (spd1 1 1 A (-463 / 11) B a1 16 a3 a4) θ T ((2 * q + 1) * Real.pi) ∧
+    ∀ s : ℕ, ∃ x₀ ∈ Ev s,
+      (∀ t, evA s ((2 * q + 1) * Real.pi) t (J0 s x₀) = ((orb a1 16 θ t : ℝ) : ℂ)) ∧
+      IsUnit (J0 s x₀) ∧
+      egrav 1 1 B A (J0 s) (J1 s ((2 * q + 1) * Real.pi)) (J2 s ((2 * q + 1) * Real.pi)) x₀ = 0 ∧
+      (∀ x ∈ Ev s, fderiv ℝ (egrav 1 1 B A (J0 s) (J1 s ((2 * q + 1) * Real.pi))
+        (J2 s ((2 * q + 1) * Real.pi))) x₀ x ∈ Ev s) ∧
+      ∃ G : Ev s × ℝ →L[ℝ] Ev s × ℝ,
+        InvB s ((2 * q + 1) * Real.pi) 1 1 B A (orb a1 16 θ 0) x₀ G := by
+  obtain ⟨q₀, h⟩ := odd_cycles
+  refine ⟨q₀, fun q hq => ?_⟩
+  obtain ⟨A, B, a1, a3, a4, T, θ, C, P, hper, -, hJ⟩ := h q hq
+  have hL : (0 : ℝ) < (2 * q + 1) * Real.pi := mul_pos (by positivity) Real.pi_pos
+  exact ⟨A, B, a1, a3, a4, T, θ, C, P, fun s => cycle_inverse_par C P hL hper hJ.ne s⟩
+
+end FHTN199c0bParity
+
+#print axioms FHTN199c0bParity.fderiv_mem
+#print axioms FHTN199c0bParity.cycle_inverse_par
+#print axioms FHTN199c0bParity.odd_inverse_par
+
+/- N199c1 (E4, Schluss, Teil 1): the closure of the small universe with mass, with the background
+   cycle and the bordered inverse fully discharged (Block D + N199c0/N199c0b).
+   For the Z₄ data and every good period `L = (2q+1)π`, `q ≥ q₀`, and every weight `s`:
+   the cycle `x₀ ∈ Ev s` solves `egrav x₀ = 0`, the bordered linearisation
+     `Bop (x, r) = (L₀ x - r, G_a v(0) - a₀(0) r)`
+   is a bounded bijection with bounded inverse `G`, and for ANY corrected variable map `Winv`,
+   linear part `E`, source `q` and nonlinearity `Nl` with the bounds of N199b the equation
+     `Bop z + κm² E(Winv z) = κm² q + Nl(Winv z)`
+   has, for every `0 < m ≤ m₀`, exactly one small solution. The remaining inputs (bounds on
+   `Winv`, `E`, `q`, `Nl`) are the hypotheses listed in the statement; they are supplied by
+   N197c–g (Winv), N196a/N195d–e (E), N196g lg_bound (q), N198b + N196g + N195a/N195b0 (Nl). -/
+namespace FHTN199c1SmallUniverse
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN189eWiener FHTN198bGravSmooth FHTN140AnomalyCycle FHTN226CycleVariation
+open FHTN227CycleShear FHTN228SeparatrixShear FHTN229CycleLinear FHTN230Evaluation
+open FHTN231CycleCoefficients FHTN232Fredholm FHTN233BorderedInverse
+open FHTN199c0BorderedPair FHTN199c0bParity
+
+/-- The bordered linearisation, identified on every element. -/
+theorem bop_formula {s : ℕ} {L c K B A a0 : ℝ} {x₀ : Alg s} {G Bop : Ev s × ℝ →L[ℝ] Ev s × ℝ}
+    (hL : 0 < L) (h : InvB s L c K B A a0 x₀ G)
+    (hpar : ∀ x ∈ Ev s, fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ x ∈ Ev s)
+    (h1 : ∀ y, Bop (G y) = y) (z : Ev s × ℝ) :
+    ((Bop z).1 : Alg s) = fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (z.1 : Alg s) -
+        z.2 • (1 : Alg s) ∧
+      (Bop z).2 = gcoef c K B A a0 0 a0⁻¹ * (evA s L 0 (J0 s (z.1 : Alg s))).re - a0 * z.2 := by
+  have hm : fderiv ℝ (egrav c K B A (J0 s) (J1 s L) (J2 s L)) x₀ (z.1 : Alg s) -
+      z.2 • (1 : Alg s) ∈ Ev s :=
+    (Ev s).sub_mem (hpar _ z.1.2) ((Ev s).smul_mem _ (one_mem_ev hL))
+  have hG := h.1 z.1 z.2 ⟨_, hm⟩ rfl
+  have e : Bop z = (⟨_, hm⟩, gcoef c K B A a0 0 a0⁻¹ * (evA s L 0 (J0 s (z.1 : Alg s))).re -
+      a0 * z.2) :=
+    ((h1 _).symm.trans (congrArg Bop hG)).symm
+  rw [e]
+  exact ⟨rfl, rfl⟩
+
+theorem small_universe_mass : ∃ q₀ : ℕ, ∀ q : ℕ, q₀ ≤ q → ∃ (A B a1 a3 a4 T : ℝ) (θ : ℝ → ℝ),
+    Cyc 1 1 A (-463 / 11) B a1 16 a3 a4 ∧
+    Phase (rad a1 16) (spf 1 1 A (-463 / 11) B a1 16 a3 a4)
+      (spd1 1 1 A (-463 / 11) B a1 16 a3 a4) θ T ((2 * q + 1) * Real.pi) ∧
+    ∀ s : ℕ, ∃ x₀ ∈ Ev s,
+      (∀ t, evA s ((2 * q + 1) * Real.pi) t (J0 s x₀) = ((orb a1 16 θ t : ℝ) : ℂ)) ∧
+      IsUnit (J0 s x₀) ∧
+      egrav 1 1 B A (J0 s) (J1 s ((2 * q + 1) * Real.pi)) (J2 s ((2 * q + 1) * Real.pi)) x₀ = 0 ∧
+      ∃ (Bop G : Ev s × ℝ →L[ℝ] Ev s × ℝ) (Γ : ℝ), 0 ≤ Γ ∧
+        (∀ z, ((Bop z).1 : Alg s) = fderiv ℝ (egrav 1 1 B A (J0 s) (J1 s ((2 * q + 1) * Real.pi))
+          (J2 s ((2 * q + 1) * Real.pi))) x₀ (z.1 : Alg s) - z.2 • (1 : Alg s)) ∧
+        (∀ y, Bop (G y) = y) ∧ (∀ z, G (Bop z) = z) ∧ (∀ y, ‖G y‖ ≤ Γ * ‖y‖) ∧
+        ∀ (X : Type) [NormedAddCommGroup X] [NormedSpace ℝ X]
+          (Winv : ℝ → (Ev s × ℝ) →L[ℝ] X) (ω mW : ℝ), 0 ≤ ω → 0 < mW →
+          (∀ m, 0 < m → m ≤ mW → ∀ z, ‖Winv m z‖ ≤ ω * ‖z‖) →
+          ∀ (E : ℝ → X →L[ℝ] Ev s × ℝ) (CE : ℝ), 0 ≤ CE → (∀ m x, ‖E m x‖ ≤ CE * ‖x‖) →
+          ∀ (qs : ℝ → Ev s × ℝ) (Q : ℝ), (∀ m, ‖qs m‖ ≤ Q) →
+          ∀ (Nl : ℝ → X → Ev s × ℝ), (∀ m, Nl m 0 = 0) →
+          ∀ (KG KM ρ₀ : ℝ), 0 ≤ KG → 0 ≤ KM → 0 < ρ₀ →
+          (∀ m, 0 < m → m ≤ 1 → ∀ ρ, 0 ≤ ρ → ρ ≤ ρ₀ → ∀ x x', ‖x‖ ≤ ρ → ‖x'‖ ≤ ρ →
+            ‖Nl m x - Nl m x'‖ ≤ (KG * ρ + KM * m ^ 2) * ‖x - x'‖) →
+          ∀ κ : ℝ, 0 ≤ κ →
+          ∃ m₀ : ℝ, m₀ > 0 ∧ ∀ m : ℝ, 0 < m → m ≤ m₀ → ∃ z : Ev s × ℝ,
+            Bop z + (κ * m ^ 2) • E m (Winv m z) = (κ * m ^ 2) • qs m + Nl m (Winv m z) ∧
+            ‖z‖ ≤ 2 * (Γ * (κ * m ^ 2 * Q)) ∧
+            ∀ z', ‖z'‖ ≤ 2 * (Γ * (κ * m ^ 2 * Q)) →
+              Bop z' + (κ * m ^ 2) • E m (Winv m z') = (κ * m ^ 2) • qs m + Nl m (Winv m z') →
+              z' = z := by
+  obtain ⟨q₀, h⟩ := odd_inverse_par
+  refine ⟨q₀, fun q hq => ?_⟩
+  obtain ⟨A, B, a1, a3, a4, T, θ, C, P, hs⟩ := h q hq
+  refine ⟨A, B, a1, a3, a4, T, θ, C, P, fun s => ?_⟩
+  obtain ⟨x₀, hx0, he, hu, hg, hpar, G, hG⟩ := hs s
+  have hL : (0 : ℝ) < (2 * q + 1) * Real.pi := mul_pos (by positivity) Real.pi_pos
+  have hcs : CompleteSpace (Ev s) := Ev_complete s
+  obtain ⟨Bop, h1, h2⟩ := bordered_pair hL hG (fun x => hpar x x.2)
+  obtain ⟨Γ, hΓ0, hΓ⟩ := inv_bound hG
+  refine ⟨x₀, hx0, he, hu, hg, Bop, G, Γ, hΓ0, fun z => (bop_formula hL hG hpar h1 z).1, h1, h2,
+    hΓ, ?_⟩
+  intro X _ _ Winv ω mW hω0 hmW hω E CE hCE hE qs Q hq' Nl hN0 KG KM ρ₀ hKG hKM hρ₀ hNlip κ hκ
+  obtain ⟨m₀, hm₀, hsol⟩ := FHTN199bClosureZ.small_mass_closure_z Bop G h1 h2 hΓ0 hΓ Winv hω0 hmW
+    hω E hCE hE qs hq' Nl hN0 hKG hKM hρ₀ hNlip hκ
+  refine ⟨m₀, hm₀, fun m hm hmm => ?_⟩
+  obtain ⟨z, hz, hzb, -, hu'⟩ := hsol m hm hmm
+  exact ⟨z, hz, hzb, hu'⟩
+
+end FHTN199c1SmallUniverse
+
+#print axioms FHTN199c1SmallUniverse.bop_formula
+#print axioms FHTN199c1SmallUniverse.small_universe_mass
+
+/- N199c2a (E4, Schluss, Eingänge, Teil a): operators on `Alg s` that preserve the real even
+   elements give operators on the space `Ev s × ℝ` of the closure (second slot = border parameter),
+   with the bound `max ω 1`. Used for `Winv` (N197e) and the linear part `E`. -/
+namespace FHTN199c2aEvLift
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN230Evaluation FHTN231CycleCoefficients
+
+variable {s : ℕ}
+
+/-- Restriction of an `Ev`-preserving operator, identity on the border slot. -/
+noncomputable def evLift (W : Alg s →L[ℝ] Alg s) (hW : ∀ x ∈ Ev s, W x ∈ Ev s) :
+    Ev s × ℝ →L[ℝ] Ev s × ℝ :=
+  ((W.comp (Ev s).subtypeL).codRestrict (Ev s) fun x => hW x x.2).prodMap
+    (ContinuousLinearMap.id ℝ ℝ)
+
+theorem evLift_fst (W : Alg s →L[ℝ] Alg s) (hW : ∀ x ∈ Ev s, W x ∈ Ev s) (z : Ev s × ℝ) :
+    ((evLift W hW z).1 : Alg s) = W (z.1 : Alg s) := rfl
+
+theorem evLift_snd (W : Alg s →L[ℝ] Alg s) (hW : ∀ x ∈ Ev s, W x ∈ Ev s) (z : Ev s × ℝ) :
+    (evLift W hW z).2 = z.2 := rfl
+
+theorem evLift_bound (W : Alg s →L[ℝ] Alg s) (hW : ∀ x ∈ Ev s, W x ∈ Ev s) {ω : ℝ}
+    (hω : ∀ x, ‖W x‖ ≤ ω * ‖x‖) (z : Ev s × ℝ) :
+    ‖evLift W hW z‖ ≤ max ω 1 * ‖z‖ := by
+  have hm0 : 0 ≤ max ω 1 := le_trans zero_le_one (le_max_right _ _)
+  rw [Prod.norm_def, Prod.norm_def]
+  refine max_le ?_ ?_
+  · have k1 : ‖(evLift W hW z).1‖ = ‖W (z.1 : Alg s)‖ := rfl
+    rw [k1]
+    have k2 : ‖(z.1 : Alg s)‖ = ‖z.1‖ := rfl
+    calc ‖W (z.1 : Alg s)‖ ≤ ω * ‖z.1‖ := by rw [← k2]; exact hω _
+      _ ≤ max ω 1 * ‖z.1‖ := mul_le_mul_of_nonneg_right (le_max_left _ _) (norm_nonneg _)
+      _ ≤ max ω 1 * max ‖z.1‖ ‖z.2‖ := mul_le_mul_of_nonneg_left (le_max_left _ _) hm0
+  · rw [evLift_snd]
+    calc ‖z.2‖ = 1 * ‖z.2‖ := (one_mul _).symm
+      _ ≤ max ω 1 * ‖z.2‖ := mul_le_mul_of_nonneg_right (le_max_right _ _) (norm_nonneg _)
+      _ ≤ max ω 1 * max ‖z.1‖ ‖z.2‖ := mul_le_mul_of_nonneg_left (le_max_right _ _) hm0
+
+/-- An `Ev`-valued linear part acting on the first slot only. -/
+noncomputable def evFirst (E : Alg s →L[ℝ] Alg s) (hE : ∀ x ∈ Ev s, E x ∈ Ev s) :
+    Ev s × ℝ →L[ℝ] Ev s × ℝ :=
+  (((E.comp (Ev s).subtypeL).codRestrict (Ev s) fun x => hE x x.2).comp
+    (ContinuousLinearMap.fst ℝ (Ev s) ℝ)).prod 0
+
+theorem evFirst_bound (E : Alg s →L[ℝ] Alg s) (hE : ∀ x ∈ Ev s, E x ∈ Ev s) {C : ℝ} (hC0 : 0 ≤ C)
+    (hC : ∀ x, ‖E x‖ ≤ C * ‖x‖) (z : Ev s × ℝ) : ‖evFirst E hE z‖ ≤ C * ‖z‖ := by
+  rw [Prod.norm_def]
+  refine max_le ?_ ?_
+  · have k1 : ‖(evFirst E hE z).1‖ = ‖E (z.1 : Alg s)‖ := rfl
+    rw [k1]
+    have k2 : ‖(z.1 : Alg s)‖ = ‖z.1‖ := rfl
+    calc ‖E (z.1 : Alg s)‖ ≤ C * ‖z.1‖ := by rw [← k2]; exact hC _
+      _ ≤ C * ‖z‖ := mul_le_mul_of_nonneg_left (norm_fst_le z) hC0
+  · have k3 : (evFirst E hE z).2 = 0 := rfl
+    rw [k3, norm_zero]
+    exact mul_nonneg hC0 (norm_nonneg _)
+
+end FHTN199c2aEvLift
+
+#print axioms FHTN199c2aEvLift.evLift_fst
+#print axioms FHTN199c2aEvLift.evLift_snd
+#print axioms FHTN199c2aEvLift.evLift_bound
+#print axioms FHTN199c2aEvLift.evFirst_bound
+
+/- N199c2b (E4, Schluss, Eingänge, Teil b): the frozen inverse `Winv z = Bw(u⁻¹(p₀ z))` of N197e
+   preserves the real even elements. Ingredients:
+   * `ker_ev`: a kernel operator whose kernel is real and symmetric (`K(-n,-j) = K(n,j)`) preserves `Ev`;
+   * `Bk_sym`, `Fk_sym`: the frozen kernels are real and symmetric if `b_t` is real and even and `Λ`
+     is even;
+   * `neumann_ev`: the inverse of `1 + εF` (`‖εF‖ < 1`) preserves every closed subspace that `F`
+     preserves (Neumann series);
+   * `winv_ev`: the summary for `Winv`. -/
+namespace FHTN199c2bWinvEven
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN197dFrozenKernel FHTN197eWinv FHTN230Evaluation FHTN231CycleCoefficients
+
+variable {s : ℕ}
+
+/-- Real symmetric kernels preserve the real even elements. -/
+theorem ker_ev (K : ℤ → ℤ → ℂ) {β : ℝ} (hK : ColBound (wker s K) β)
+    (hr : ∀ n j, (starRingEnd ℂ) (K n j) = K n j) (he : ∀ n j, K (-n) (-j) = K n j)
+    {g : Alg s} (hg : g ∈ Ev s) :
+    ((kerOp (wker s K) hK).restrictScalars ℝ g : Alg s) ∈ Ev s := by
+  rw [mem_Ev]
+  intro n
+  have hw : ∀ m, wcoef s ((kerOp (wker s K) hK).restrictScalars ℝ g : Alg s) m =
+      applyK K (wcoef s g) m := fun m => wker_wcoef s K hK g m
+  rw [hw, hw]
+  unfold applyK
+  constructor
+  · rw [Complex.conj_tsum]
+    refine tsum_congr fun j => ?_
+    rw [map_mul, hr, (mem_Ev.1 hg j).1]
+  · rw [← (Equiv.neg ℤ).tsum_eq fun j => K n j * wcoef s g j]
+    refine tsum_congr fun j => ?_
+    show K (-n) j * wcoef s g j = K n (-j) * wcoef s g (-j)
+    have e := he n (-j)
+    rw [neg_neg] at e
+    rw [e, (mem_Ev.1 hg j).2]
+
+theorem Bk_sym {b : ℝ → ℤ → ℂ} {Λ : ℤ → ℝ} {ε : ℝ} (hbr : ∀ t ν, (starRingEnd ℂ) (b t ν) = b t ν)
+    (hbe : ∀ t ν, b t (-ν) = b t ν) (hΛ : ∀ ω, Λ (-ω) = Λ ω) :
+    (∀ n j, (starRingEnd ℂ) (Bk b Λ ε n j) = Bk b Λ ε n j) ∧
+      ∀ n j, Bk b Λ ε (-n) (-j) = Bk b Λ ε n j := by
+  refine ⟨fun n j => by unfold Bk; exact hbr _ _, fun n j => ?_⟩
+  unfold Bk
+  rw [hΛ, show -n - -j = -(n - j) by ring, hbe]
+
+theorem Fk_sym {b : ℝ → ℤ → ℂ} {Λ : ℤ → ℝ} {ε : ℝ} (hbr : ∀ t ν, (starRingEnd ℂ) (b t ν) = b t ν)
+    (hbe : ∀ t ν, b t (-ν) = b t ν) (hΛ : ∀ ω, Λ (-ω) = Λ ω) :
+    (∀ n j, (starRingEnd ℂ) (Fk b Λ ε n j) = Fk b Λ ε n j) ∧
+      ∀ n j, Fk b Λ ε (-n) (-j) = Fk b Λ ε n j := by
+  refine ⟨fun n j => ?_, fun n j => ?_⟩
+  · unfold Fk
+    rw [map_mul, Complex.conj_ofReal, hbr]
+  · unfold Fk
+    rw [hΛ, hΛ, show -n - -j = -(n - j) by ring, hbe]
+
+theorem tsum_mem_sub {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] (S : Submodule ℝ E)
+    (hS : IsClosed (S : Set E)) {f : ℕ → E} (hf : Summable f) (h : ∀ n, f n ∈ S) :
+    ∑' n, f n ∈ S :=
+  hS.mem_of_tendsto hf.hasSum.tendsto_sum_nat
+    (Filter.Eventually.of_forall fun N => Submodule.sum_mem S fun n _ => h n)
+
+/-- The Neumann inverse preserves closed invariant subspaces. -/
+theorem neumann_ev {E : Type*} [NormedAddCommGroup E] [NormedSpace ℝ E] [CompleteSpace E]
+    (S : Submodule ℝ E) (hS : IsClosed (S : Set E)) (F : E →L[ℝ] E) (hF : ∀ x ∈ S, F x ∈ S)
+    {ε : ℝ} (u : (E →L[ℝ] E)ˣ) (hu : (u : E →L[ℝ] E) = 1 + ε • F) (hlt : ‖-(ε • F)‖ < 1)
+    {x : E} (hx : x ∈ S) : (↑u⁻¹ : E →L[ℝ] E) x ∈ S := by
+  have hT : ∀ y ∈ S, (-(ε • F)) y ∈ S := fun y hy => by
+    show -(ε • F y) ∈ S
+    exact S.neg_mem (S.smul_mem ε (hF y hy))
+  have hpow : ∀ n : ℕ, ∀ y ∈ S, ((-(ε • F)) ^ n) y ∈ S := by
+    intro n
+    induction n with
+    | zero => intro y hy; rw [pow_zero]; exact hy
+    | succ n ih =>
+      intro y hy
+      rw [pow_succ]
+      show ((-(ε • F)) ^ n) ((-(ε • F)) y) ∈ S
+      exact ih _ (hT y hy)
+  have hs : Summable fun n : ℕ => (-(ε • F)) ^ n := summable_geometric_of_norm_lt_one hlt
+  have hT1 : (∑' n : ℕ, (-(ε • F)) ^ n) * (u : E →L[ℝ] E) = 1 := by
+    rw [hu, ← sub_neg_eq_add]
+    exact geom_series_mul_neg (-(ε • F)) hlt
+  have he : (↑u⁻¹ : E →L[ℝ] E) = ∑' n : ℕ, (-(ε • F)) ^ n := Units.inv_eq_of_mul_eq_one_left hT1
+  rw [he]
+  have hm := (ContinuousLinearMap.apply ℝ E x).map_tsum hs
+  simp only [ContinuousLinearMap.apply_apply] at hm
+  rw [hm]
+  exact tsum_mem_sub S hS ((ContinuousLinearMap.apply ℝ E x).summable hs) fun n => hpow n x hx
+
+end FHTN199c2bWinvEven
+
+#print axioms FHTN199c2bWinvEven.ker_ev
+#print axioms FHTN199c2bWinvEven.Bk_sym
+#print axioms FHTN199c2bWinvEven.Fk_sym
+#print axioms FHTN199c2bWinvEven.tsum_mem_sub
+#print axioms FHTN199c2bWinvEven.neumann_ev
+
+/- N199c2c (E4, Schluss, Eingänge, Teil c): `Winv z = Bw(u⁻¹(p₀ z))` (N197e) maps `Ev s` into `Ev s`
+   when `p₀ ∈ Ev s`, `b_t` is real and even and `Λ` is even. -/
+namespace FHTN199c2cWinvEv
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN197dFrozenKernel FHTN197eWinv FHTN230Evaluation FHTN231CycleCoefficients
+open FHTN199c2bWinvEven
+
+/-- The real even elements as a real subspace of `Sp`, with the same carrier as `Ev s`. -/
+def EvSp (s : ℕ) : Submodule ℝ Sp where
+  carrier := {g | ∀ j, (starRingEnd ℂ) (wcoef s g j) = wcoef s g j ∧ wcoef s g (-j) = wcoef s g j}
+  zero_mem' := (Ev s).zero_mem
+  add_mem' := fun {f g} hf hg j => by
+    refine ⟨?_, ?_⟩
+    · rw [wcoef_add, map_add, (hf j).1, (hg j).1]
+    · rw [wcoef_add, wcoef_add, (hf j).2, (hg j).2]
+  smul_mem' := fun r g hg j => by
+    refine ⟨?_, ?_⟩
+    · rw [wcoef_rsmul, map_mul, Complex.conj_ofReal, (hg j).1]
+    · rw [wcoef_rsmul, wcoef_rsmul, (hg j).2]
+
+theorem winv_ev {s : ℕ} {p₀ : Alg s} {b : ℝ → ℤ → ℂ} {Λ : ℤ → ℝ} {ε b₁ β : ℝ}
+    (hB : ColBound (wker s (Bk b Λ ε)) b₁) (hF : ColBound (wker s (Fk b Λ ε)) β)
+    (u : (Sp →L[ℝ] Sp)ˣ) (hu : (u : Sp →L[ℝ] Sp) = 1 + ε • Fw s b Λ ε hF)
+    (hlt : ‖-(ε • Fw s b Λ ε hF)‖ < 1) (hp : p₀ ∈ Ev s)
+    (hbr : ∀ t ν, (starRingEnd ℂ) (b t ν) = b t ν) (hbe : ∀ t ν, b t (-ν) = b t ν)
+    (hΛ : ∀ ω, Λ (-ω) = Λ ω) {z : Alg s} (hz : z ∈ Ev s) :
+    (Bw s b Λ ε hB ((↑u⁻¹ : Sp →L[ℝ] Sp) (Pw s p₀ z)) : Alg s) ∈ Ev s := by
+  have hP : (Pw s p₀ z : Alg s) ∈ Ev s := FHTN196hEvenLog.ev_mul hp hz
+  have hFev : ∀ x ∈ EvSp s, Fw s b Λ ε hF x ∈ EvSp s :=
+    fun x hx => ker_ev (Fk b Λ ε) hF (Fk_sym hbr hbe hΛ).1 (Fk_sym hbr hbe hΛ).2 hx
+  have hU : (↑u⁻¹ : Sp →L[ℝ] Sp) (Pw s p₀ z) ∈ EvSp s :=
+    neumann_ev (EvSp s) (Ev_closed s) (Fw s b Λ ε hF) hFev u hu hlt hP
+  exact ker_ev (Bk b Λ ε) hB (Bk_sym hbr hbe hΛ).1 (Bk_sym hbr hbe hΛ).2 hU
+
+end FHTN199c2cWinvEv
+
+#print axioms FHTN199c2cWinvEv.winv_ev
+
+/- N199c2d (E4, Schluss, Eingänge, Teil d): the frozen inverses `b_t = 1/(p₀ + t)` (N197g `coefb`)
+   are real and even whenever `p₀` is real and even, for every real `t`. Hence the symmetry
+   hypotheses of N199c2c (`hbr`, `hbe`) hold for the concrete `b`.
+   * `inverse_ev`: `Ring.inverse` maps `Ev s` into itself (evaluation homomorphisms; non-units give
+     `0 ∈ Ev s`);
+   * `shift_ev`: `p + t ∈ Ev s`;
+   * `coefb_real`, `coefb_even`: the coefficient symmetries. -/
+namespace FHTN199c2dFrozenEven
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN230Evaluation FHTN231CycleCoefficients FHTN197gFrozenUniform
+
+variable {s : ℕ}
+
+theorem inverse_ev {x : Alg s} (hx : x ∈ Ev s) : Ring.inverse x ∈ Ev s := by
+  by_cases hu : IsUnit x
+  · have hxy : x * Ring.inverse x = 1 := Ring.mul_inverse_cancel x hu
+    have hev : ∀ t, evA s 1 t x * evA s 1 t (Ring.inverse x) = 1 := fun t => by
+      rw [← map_mul, hxy, map_one]
+    have hne : ∀ t, evA s 1 t x ≠ 0 := fun t h => by
+      have k := hev t
+      rw [h, zero_mul] at k
+      exact zero_ne_one k
+    refine mem_of_ev (L := 1) one_pos (fun t => ?_) (fun t => ?_)
+    · have k := congrArg (starRingEnd ℂ) (hev t)
+      rw [map_mul, map_one, ev_conj (L := 1) hx t] at k
+      exact mul_left_cancel₀ (hne t) (k.trans (hev t).symm)
+    · have k := hev (-t)
+      rw [ev_even (L := 1) hx t] at k
+      exact mul_left_cancel₀ (hne t) (k.trans (hev t).symm)
+  · rw [Ring.inverse_non_unit x hu]
+    exact (Ev s).zero_mem
+
+theorem shift_ev {p : Alg s} (hp : p ∈ Ev s) (t : ℝ) : shiftq p t ∈ Ev s :=
+  (Ev s).add_mem hp ((Ev s).smul_mem t FHTN196hEvenLog.ev_one)
+
+theorem coefb_real {p : Alg s} (hp : p ∈ Ev s) (t : ℝ) (ν : ℤ) :
+    (starRingEnd ℂ) (coefb s p t ν) = coefb s p t ν :=
+  (mem_Ev.1 (inverse_ev (shift_ev hp t)) ν).1
+
+theorem coefb_even {p : Alg s} (hp : p ∈ Ev s) (t : ℝ) (ν : ℤ) :
+    coefb s p t (-ν) = coefb s p t ν :=
+  (mem_Ev.1 (inverse_ev (shift_ev hp t)) ν).2
+
+end FHTN199c2dFrozenEven
+
+#print axioms FHTN199c2dFrozenEven.inverse_ev
+#print axioms FHTN199c2dFrozenEven.shift_ev
+#print axioms FHTN199c2dFrozenEven.coefb_real
+#print axioms FHTN199c2dFrozenEven.coefb_even
+
+/- N199c2e (E4, Schluss, Eingänge, Teil e): the concrete frozen inverse of N197e as an operator on
+   the closure space `Ev s × ℝ`. With `b = coefb` (N197g) and `p₀ ∈ Ev s`, `Λ` even:
+   * `winvOp`: `z ↦ Bw(u⁻¹(p₀ z))` as a real operator on `Alg s`;
+   * `winvOp_ev`: it preserves `Ev s` (N199c2c, N199c2d);
+   * `winvOp_bound`: `‖winvOp z‖ ≤ 2 b₁ ‖p₀‖ ‖z‖` (N197e);
+   * `winv_input`: the operator `evLift winvOp` on `Ev s × ℝ`, with its first-slot formula and the
+     bound `max (2 b₁ ‖p₀‖) 1` — the `Winv` input of N199c1 (constant in `m`). -/
+namespace FHTN199c2eWinvInput
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN197dFrozenKernel FHTN197eWinv FHTN197gFrozenUniform FHTN230Evaluation
+open FHTN231CycleCoefficients FHTN199c2aEvLift
+
+variable {s : ℕ}
+
+/-- The frozen inverse `z ↦ Bw(u⁻¹(p₀ z))`. -/
+noncomputable def winvOp (p₀ : Sp) (b : ℝ → ℤ → ℂ) (Λ : ℤ → ℝ) (ε : ℝ) {b₁ : ℝ}
+    (hB : ColBound (wker s (Bk b Λ ε)) b₁) (u : (Sp →L[ℝ] Sp)ˣ) : Sp →L[ℝ] Sp :=
+  (Bw s b Λ ε hB).comp (((↑u⁻¹ : Sp →L[ℝ] Sp)).comp (Pw s p₀))
+
+theorem winvOp_apply (p₀ : Sp) (b : ℝ → ℤ → ℂ) (Λ : ℤ → ℝ) (ε : ℝ) {b₁ : ℝ}
+    (hB : ColBound (wker s (Bk b Λ ε)) b₁) (u : (Sp →L[ℝ] Sp)ˣ) (z : Sp) :
+    winvOp p₀ b Λ ε hB u z = Bw s b Λ ε hB ((↑u⁻¹ : Sp →L[ℝ] Sp) (Pw s p₀ z)) := rfl
+
+theorem winvOp_ev {p₀ : Alg s} {Λ : ℤ → ℝ} {ε b₁ β : ℝ}
+    (hB : ColBound (wker s (Bk (coefb s p₀) Λ ε)) b₁)
+    (hF : ColBound (wker s (Fk (coefb s p₀) Λ ε)) β) (u : (Sp →L[ℝ] Sp)ˣ)
+    (hu : (u : Sp →L[ℝ] Sp) = 1 + ε • Fw s (coefb s p₀) Λ ε hF)
+    (hlt : ‖-(ε • Fw s (coefb s p₀) Λ ε hF)‖ < 1) (hp : p₀ ∈ Ev s) (hΛ : ∀ ω, Λ (-ω) = Λ ω) :
+    ∀ x ∈ Ev s, winvOp p₀ (coefb s p₀) Λ ε hB u x ∈ Ev s := fun x hx =>
+  FHTN199c2cWinvEv.winv_ev hB hF u hu hlt hp (FHTN199c2dFrozenEven.coefb_real hp)
+    (FHTN199c2dFrozenEven.coefb_even hp) hΛ hx
+
+theorem winvOp_bound (p₀ : Sp) (b : ℝ → ℤ → ℂ) (Λ : ℤ → ℝ) (ε : ℝ) {b₁ : ℝ}
+    (hB : ColBound (wker s (Bk b Λ ε)) b₁) (u : (Sp →L[ℝ] Sp)ˣ)
+    (hu2 : ‖(↑u⁻¹ : Sp →L[ℝ] Sp)‖ ≤ 2) (z : Sp) :
+    ‖winvOp p₀ b Λ ε hB u z‖ ≤ 2 * b₁ * ‖p₀‖ * ‖z‖ :=
+  winv_bound s p₀ b Λ ε hB u hu2 z
+
+theorem winv_input {p₀ : Alg s} {Λ : ℤ → ℝ} {ε b₁ β : ℝ}
+    (hB : ColBound (wker s (Bk (coefb s p₀) Λ ε)) b₁)
+    (hF : ColBound (wker s (Fk (coefb s p₀) Λ ε)) β) (u : (Sp →L[ℝ] Sp)ˣ)
+    (hu : (u : Sp →L[ℝ] Sp) = 1 + ε • Fw s (coefb s p₀) Λ ε hF)
+    (hlt : ‖-(ε • Fw s (coefb s p₀) Λ ε hF)‖ < 1) (hu2 : ‖(↑u⁻¹ : Sp →L[ℝ] Sp)‖ ≤ 2)
+    (hp : p₀ ∈ Ev s) (hΛ : ∀ ω, Λ (-ω) = Λ ω) :
+    ∃ W : Ev s × ℝ →L[ℝ] Ev s × ℝ,
+      (∀ z, ((W z).1 : Alg s) =
+        Bw s (coefb s p₀) Λ ε hB ((↑u⁻¹ : Sp →L[ℝ] Sp) (Pw s p₀ (z.1 : Alg s)))) ∧
+      (∀ z, (W z).2 = z.2) ∧
+      ∀ z, ‖W z‖ ≤ max (2 * b₁ * ‖p₀‖) 1 * ‖z‖ := by
+  have hW := winvOp_ev hB hF u hu hlt hp hΛ
+  refine ⟨evLift (winvOp p₀ (coefb s p₀) Λ ε hB u) hW, fun z => rfl, fun z => rfl, fun z => ?_⟩
+  exact evLift_bound _ hW (fun x => winvOp_bound p₀ (coefb s p₀) Λ ε hB u hu2 x) z
+
+end FHTN199c2eWinvInput
+
+#print axioms FHTN199c2eWinvInput.winvOp_apply
+#print axioms FHTN199c2eWinvInput.winvOp_ev
+#print axioms FHTN199c2eWinvInput.winvOp_bound
+#print axioms FHTN199c2eWinvInput.winv_input
+
+/- N199c2f (E4, Schluss, Eingänge, Teil f): the real even elements do not depend on the weight level,
+   `Ev s = Ev s'` (the weights are real, positive and even in `j`). Hence the response operator
+   `PiB q` (N196a, N196c) preserves `Ev s` and gives the linear input `E` on `Ev s × ℝ` with
+   `CE = 20 q + 56`. -/
+namespace FHTN199c2fLinearInput
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN230Evaluation FHTN231CycleCoefficients FHTN199c2aEvLift
+
+theorem wt_neg (s : ℕ) (j : ℤ) : wt s (-j) = wt s j := by
+  unfold wt
+  rw [Int.cast_neg, abs_neg]
+
+theorem wcoef_level (s s' : ℕ) (g : Sp) (j : ℤ) :
+    wcoef s' g j = wcoef s g j * ((wt s j / wt s' j : ℝ) : ℂ) := by
+  have h1 : ((wt s j : ℝ) : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 (wt_pos s j).ne'
+  have h2 : ((wt s' j : ℝ) : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 (wt_pos s' j).ne'
+  unfold wcoef
+  rw [Complex.ofReal_div]
+  exact (div_mul_div_cancel₀ h1).symm
+
+theorem ev_level {s s' : ℕ} {g : Sp} (hg : (g : Alg s) ∈ Ev s) : (g : Alg s') ∈ Ev s' := by
+  refine mem_Ev.2 fun j => ?_
+  obtain ⟨h1, h2⟩ := mem_Ev.1 hg j
+  rw [wcoef_level s s' g j, wcoef_level s s' g (-j), wt_neg, wt_neg]
+  refine ⟨?_, by rw [h2]⟩
+  rw [map_mul, Complex.conj_ofReal, h1]
+
+theorem PiB_ev_same (q s : ℕ) {g : Sp} (hg : (g : Alg s) ∈ Ev s) : (FHTN196aPolarizationOperator.PiB q g : Alg s) ∈ Ev s :=
+  FHTN196cPolarizationEven.PiB_ev q s (ev_level hg)
+
+theorem linear_input (q s : ℕ) :
+    ∃ E : Ev s × ℝ →L[ℝ] Ev s × ℝ,
+      (∀ z, ((E z).1 : Alg s) = FHTN196aPolarizationOperator.PiB q (z.1 : Alg s)) ∧ (∀ z, (E z).2 = 0) ∧
+      ∀ z, ‖E z‖ ≤ (20 * (q : ℝ) + 56) * ‖z‖ := by
+  have hE : ∀ x ∈ Ev s, ((FHTN196aPolarizationOperator.PiB q).restrictScalars ℝ x : Alg s) ∈ Ev s :=
+    fun x hx => PiB_ev_same q s hx
+  have hC0 : (0 : ℝ) ≤ 20 * (q : ℝ) + 56 := by positivity
+  refine ⟨evFirst ((FHTN196aPolarizationOperator.PiB q).restrictScalars ℝ) hE, fun z => rfl, fun z => rfl, fun z => ?_⟩
+  exact evFirst_bound _ hE hC0 (fun x => FHTN196aPolarizationOperator.PiB_bound q x) z
+
+end FHTN199c2fLinearInput
+
+#print axioms FHTN199c2fLinearInput.wt_neg
+#print axioms FHTN199c2fLinearInput.wcoef_level
+#print axioms FHTN199c2fLinearInput.ev_level
+#print axioms FHTN199c2fLinearInput.PiB_ev_same
+#print axioms FHTN199c2fLinearInput.linear_input
+
+namespace FHTN234DiracStress
+open Set Filter
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+/-! ### Energy, momentum and pressure of one Dirac mode
+
+The four component Dirac matrices enter only through their algebra. The state of a mode is given by
+the three real functions x, y, z of N200, and its energy, its stress and its scalar density are
+traces that are computed here from the algebra alone. -/
+
+section Algebra
+
+variable {R : Type*} [Ring R] [Algebra ℂ R] {A B N : R}
+
+/-- Three elements that multiply like the Pauli matrices. -/
+structure Pauli (A B N : R) : Prop where
+  aa : A * A = 1
+  bb : B * B = 1
+  nn : N * N = 1
+  ab : A * B = Complex.I • N
+  ba : B * A = -(Complex.I • N)
+  bn : B * N = Complex.I • A
+  nb : N * B = -(Complex.I • A)
+  na : N * A = Complex.I • B
+  an : A * N = -(Complex.I • B)
+
+theorem pauli_of_pair (h1 : A * A = 1) (h2 : B * B = 1) (h3 : B * A = -(A * B)) :
+    Pauli A B (-(Complex.I • (A * B))) := by
+  have p1 : A * (A * B) = B := by rw [← mul_assoc, h1, one_mul]
+  have p2 : A * B * A = -B := by rw [mul_assoc, h3, mul_neg, p1]
+  have p3 : B * (A * B) = -A := by rw [← mul_assoc, h3, neg_mul, mul_assoc, h2, mul_one]
+  have p4 : A * B * B = A := by rw [mul_assoc, h2, mul_one]
+  have p5 : A * B * (A * B) = -1 := by rw [← mul_assoc, p2, neg_mul, h2]
+  have q : Complex.I • (Complex.I • (A * B)) = -(A * B) := by
+    rw [smul_smul, Complex.I_mul_I, neg_smul, one_smul]
+  refine ⟨h1, h2, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [neg_mul_neg, smul_mul_assoc, mul_smul_comm, p5, smul_smul, Complex.I_mul_I, neg_smul,
+      one_smul, neg_neg]
+  · rw [smul_neg, q, neg_neg]
+  · rw [h3, smul_neg, q, neg_neg]
+  · rw [mul_neg, mul_smul_comm, p3, smul_neg, neg_neg]
+  · rw [neg_mul, smul_mul_assoc, p4]
+  · rw [neg_mul, smul_mul_assoc, p2, smul_neg, neg_neg]
+  · rw [mul_neg, mul_smul_comm, p1]
+
+/-- The state of a mode with polarisation (x, y, z). -/
+noncomputable def cov (A B N : R) (x y z : ℝ) : R :=
+  (1 / 2 : ℂ) • (1 + (z : ℂ) • A + (x : ℂ) • B + (y : ℂ) • N)
+
+/-- The Hamiltonian of a mode with momentum k and mass M. -/
+noncomputable def ham (A B : R) (k M : ℝ) : R := (k : ℂ) • A + (M : ℂ) • B
+
+/-- On the unit sphere the state is a projection. -/
+theorem cov_square (h : Pauli A B N) {x y z : ℝ} (hs : x * x + y * y + z * z = 1) :
+    cov A B N x y z * cov A B N x y z = cov A B N x y z := by
+  have e : cov A B N x y z * cov A B N x y z = cov A B N x y z +
+      (((x : ℂ) * x + (y : ℂ) * y + (z : ℂ) * z - 1) / 4) • (1 : R) := by
+    unfold cov
+    simp only [mul_add, add_mul, smul_mul_assoc, mul_smul_comm, one_mul, mul_one, h.aa, h.bb,
+      h.nn, h.ab, h.ba, h.bn, h.nb, h.na, h.an]
+    module
+  have h2 : (x : ℂ) * x + (y : ℂ) * y + (z : ℂ) * z = 1 := by exact_mod_cast hs
+  rw [e, h2, sub_self, zero_div, zero_smul, add_zero]
+
+/-- The commutator with the Hamiltonian is the precession of the polarisation. -/
+theorem commutator (h : Pauli A B N) (k M x y z : ℝ) :
+    ham A B k M * cov A B N x y z - cov A B N x y z * ham A B k M =
+      Complex.I • ((1 / 2 : ℂ) • ((2 * (M : ℂ) * (y : ℂ)) • A + (-(2 * (k : ℂ) * (y : ℂ))) • B +
+        (2 * (k : ℂ) * (x : ℂ) - 2 * (M : ℂ) * (z : ℂ)) • N)) := by
+  unfold cov ham
+  simp only [mul_add, add_mul, smul_mul_assoc, mul_smul_comm, one_mul, mul_one, h.aa, h.bb,
+    h.nn, h.ab, h.ba, h.bn, h.nb, h.na, h.an]
+  module
+
+end Algebra
+
+section Evolution
+
+variable {E : Type*} [NormedRing E] [NormedAlgebra ℂ E] {A B N : E}
+
+/-- **The Bloch equations of N200 are the Dirac equation.** The state obeys the equation
+i P' = H P - P H. -/
+theorem cov_deriv (h : Pauli A B N) {k M : ℝ} {x y z : ℝ → ℝ} {t : ℝ}
+    (hx : HasDerivAt x (-(2 * k * y t)) t)
+    (hy : HasDerivAt y (2 * k * x t - 2 * M * z t) t) (hz : HasDerivAt z (2 * M * y t) t) :
+    HasDerivAt (fun s : ℝ => cov A B N (x s) (y s) (z s))
+      (-(Complex.I • (ham A B k M * cov A B N (x t) (y t) (z t) -
+        cov A B N (x t) (y t) (z t) * ham A B k M))) t := by
+  have h1 : HasDerivAt (fun s : ℝ => ((z s : ℝ) : ℂ) • A) (((2 * M * y t : ℝ) : ℂ) • A) t :=
+    hz.ofReal_comp.smul_const A
+  have h2 : HasDerivAt (fun s : ℝ => ((x s : ℝ) : ℂ) • B) (((-(2 * k * y t) : ℝ) : ℂ) • B) t :=
+    hx.ofReal_comp.smul_const B
+  have h3 : HasDerivAt (fun s : ℝ => ((y s : ℝ) : ℂ) • N)
+      (((2 * k * x t - 2 * M * z t : ℝ) : ℂ) • N) t := hy.ofReal_comp.smul_const N
+  have h4 : HasDerivAt (fun s : ℝ => 1 + ((z s : ℝ) : ℂ) • A + ((x s : ℝ) : ℂ) • B +
+      ((y s : ℝ) : ℂ) • N) (((2 * M * y t : ℝ) : ℂ) • A + ((-(2 * k * y t) : ℝ) : ℂ) • B +
+        ((2 * k * x t - 2 * M * z t : ℝ) : ℂ) • N) t := ((h1.const_add 1).fun_add h2).fun_add h3
+  have h5 : HasDerivAt (fun s : ℝ => cov A B N (x s) (y s) (z s))
+      ((1 / 2 : ℂ) • (((2 * M * y t : ℝ) : ℂ) • A + ((-(2 * k * y t) : ℝ) : ℂ) • B +
+        ((2 * k * x t - 2 * M * z t : ℝ) : ℂ) • N)) t := h4.fun_const_smul (1 / 2 : ℂ)
+  refine h5.congr_deriv ?_
+  rw [commutator h, smul_smul, Complex.I_mul_I, neg_smul, one_smul, neg_neg]
+  push_cast <;> first | rfl | module
+
+end Evolution
+
+/-! ### Dirac matrices -/
+
+/-- Four spin components. -/
+abbrev Spin := Fin 2 ⊕ Fin 2
+
+abbrev D4 := Matrix Spin Spin ℂ
+
+/-- The Dirac matrices α₁, α₂, α₃, β. -/
+structure Dirac (α : Fin 3 → D4) (β : D4) : Prop where
+  sq : ∀ i, α i * α i = 1
+  sqb : β * β = 1
+  pair : ∀ i j, i ≠ j → α i * α j = -(α j * α i)
+  ab : ∀ i, α i * β = -(β * α i)
+  herm : ∀ i, (α i).conjTranspose = α i
+  hermb : β.conjTranspose = β
+
+/-- The matrix v₁ α₁ + v₂ α₂ + v₃ α₃. -/
+noncomputable def dir (α : Fin 3 → D4) (v : Fin 3 → ℝ) : D4 := ∑ i, ((v i : ℝ) : ℂ) • α i
+
+noncomputable def nor (α : Fin 3 → D4) (β : D4) (v : Fin 3 → ℝ) : D4 :=
+  -(Complex.I • (dir α v * β))
+
+/-- The state of the two helicities of momentum direction v. -/
+noncomputable def state (α : Fin 3 → D4) (β : D4) (v : Fin 3 → ℝ) (x y z : ℝ) : D4 :=
+  cov (dir α v) β (nor α β v) x y z
+
+theorem trace_unit : Matrix.trace (1 : D4) = 4 := by
+  rw [Matrix.trace_one]
+  norm_num [Fintype.card_sum, Fintype.card_fin]
+
+theorem trace_anti {X Y : D4} (h : X * Y = -(Y * X)) (hy : Y * Y = 1) : Matrix.trace X = 0 := by
+  have e : Matrix.trace X = -Matrix.trace X := by
+    calc Matrix.trace X = Matrix.trace (X * Y * Y) := by rw [mul_assoc, hy, mul_one]
+      _ = -Matrix.trace (Y * X * Y) := by rw [h, neg_mul, Matrix.trace_neg]
+      _ = -Matrix.trace X := by
+        rw [Matrix.trace_mul_comm (Y * X) Y, ← mul_assoc, hy, one_mul]
+  linear_combination (1 / 2 : ℂ) * e
+
+section Traces
+
+variable {α : Fin 3 → D4} {β : D4}
+
+theorem beta_alpha (h : Dirac α β) (i : Fin 3) : β * α i = -(α i * β) := by
+  rw [h.ab i, neg_neg]
+
+theorem trace_alpha (h : Dirac α β) (i : Fin 3) : Matrix.trace (α i) = 0 :=
+  trace_anti (h.ab i) h.sqb
+
+theorem trace_beta (h : Dirac α β) : Matrix.trace β = 0 :=
+  trace_anti (beta_alpha h 0) (h.sq 0)
+
+theorem trace_alpha_beta (h : Dirac α β) (i : Fin 3) : Matrix.trace (α i * β) = 0 := by
+  have e : β * (α i * β) = -α i := by rw [h.ab i, mul_neg, ← mul_assoc, h.sqb, one_mul]
+  refine trace_anti ?_ h.sqb
+  rw [e, mul_assoc, h.sqb, mul_one, neg_neg]
+
+theorem trace_two (h : Dirac α β) (i j : Fin 3) :
+    Matrix.trace (α i * α j) = if i = j then 4 else 0 := by
+  split_ifs with e
+  · rw [← e, h.sq i, trace_unit]
+  · have q := congrArg Matrix.trace (h.pair i j e)
+    rw [Matrix.trace_neg, Matrix.trace_mul_comm (α j) (α i)] at q
+    linear_combination (1 / 2 : ℂ) * q
+
+theorem triple (h : Dirac α β) {i j l : Fin 3} (li : l ≠ i) (lj : l ≠ j) :
+    α i * α j * β * α l = -(α l * (α i * α j * β)) := by
+  calc α i * α j * β * α l = α i * α j * (β * α l) := mul_assoc _ _ _
+    _ = -(α i * (α j * α l) * β) := by
+      rw [beta_alpha h l]
+      noncomm_ring
+    _ = α i * α l * (α j * β) := by
+      rw [h.pair j l lj.symm]
+      noncomm_ring
+    _ = -(α l * (α i * α j * β)) := by
+      rw [h.pair i l li.symm]
+      noncomm_ring
+
+/-- In four dimensions the third space direction makes this trace vanish. -/
+theorem trace_three (h : Dirac α β) (i j : Fin 3) : Matrix.trace (α i * α j * β) = 0 := by
+  obtain ⟨l, h1, h2⟩ := (by decide : ∀ i j : Fin 3, ∃ l : Fin 3, l ≠ i ∧ l ≠ j) i j
+  exact trace_anti (triple h h1 h2) (h.sq l)
+
+theorem trace_alpha_dir (h : Dirac α β) (i : Fin 3) (v : Fin 3 → ℝ) :
+    Matrix.trace (α i * dir α v) = 4 * ((v i : ℝ) : ℂ) := by
+  unfold dir
+  rw [Finset.mul_sum, Matrix.trace_sum]
+  simp only [mul_smul_comm, Matrix.trace_smul, trace_two h, smul_eq_mul, mul_ite, mul_zero,
+    Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
+  ring
+
+theorem trace_alpha_dir_beta (h : Dirac α β) (i : Fin 3) (v : Fin 3 → ℝ) :
+    Matrix.trace (α i * (dir α v * β)) = 0 := by
+  unfold dir
+  rw [Finset.sum_mul, Finset.mul_sum, Matrix.trace_sum]
+  refine Finset.sum_eq_zero fun j _ => ?_
+  rw [smul_mul_assoc, mul_smul_comm, Matrix.trace_smul, ← mul_assoc, trace_three h, smul_zero]
+
+theorem trace_dir (h : Dirac α β) (v : Fin 3 → ℝ) : Matrix.trace (dir α v) = 0 := by
+  unfold dir
+  rw [Matrix.trace_sum]
+  refine Finset.sum_eq_zero fun j _ => ?_
+  rw [Matrix.trace_smul, trace_alpha h, smul_zero]
+
+theorem trace_nor (h : Dirac α β) (v : Fin 3 → ℝ) : Matrix.trace (nor α β v) = 0 := by
+  have e : Matrix.trace (dir α v * β) = 0 := by
+    unfold dir
+    rw [Finset.sum_mul, Matrix.trace_sum]
+    refine Finset.sum_eq_zero fun j _ => ?_
+    rw [smul_mul_assoc, Matrix.trace_smul, trace_alpha_beta h, smul_zero]
+  unfold nor
+  rw [Matrix.trace_neg, Matrix.trace_smul, e, smul_zero, neg_zero]
+
+theorem dir_square (h : Dirac α β) {v : Fin 3 → ℝ} (hv : ∑ i, v i ^ 2 = 1) :
+    dir α v * dir α v = 1 := by
+  have h1 := h.pair 1 0 (by decide)
+  have h2 := h.pair 2 0 (by decide)
+  have h3 := h.pair 2 1 (by decide)
+  have e : dir α v * dir α v = (((v 0 : ℝ) : ℂ) * ((v 0 : ℝ) : ℂ) +
+      ((v 1 : ℝ) : ℂ) * ((v 1 : ℝ) : ℂ) + ((v 2 : ℝ) : ℂ) * ((v 2 : ℝ) : ℂ)) • (1 : D4) := by
+    unfold dir
+    simp only [Fin.sum_univ_three, mul_add, add_mul, smul_mul_assoc, mul_smul_comm, h.sq, h1, h2,
+      h3]
+    module
+  have q : v 0 * v 0 + v 1 * v 1 + v 2 * v 2 = 1 := by
+    rw [Fin.sum_univ_three] at hv
+    linear_combination hv
+  have q2 : ((v 0 : ℝ) : ℂ) * ((v 0 : ℝ) : ℂ) + ((v 1 : ℝ) : ℂ) * ((v 1 : ℝ) : ℂ) +
+      ((v 2 : ℝ) : ℂ) * ((v 2 : ℝ) : ℂ) = 1 := by exact_mod_cast q
+  rw [e, q2, one_smul]
+
+theorem beta_dir (h : Dirac α β) (v : Fin 3 → ℝ) : β * dir α v = -(dir α v * β) := by
+  unfold dir
+  rw [Finset.mul_sum, Finset.sum_mul, ← Finset.sum_neg_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [mul_smul_comm, smul_mul_assoc, beta_alpha h, smul_neg]
+
+/-- The Dirac algebra contains the Pauli algebra of every momentum direction. -/
+theorem pauli (h : Dirac α β) {v : Fin 3 → ℝ} (hv : ∑ i, v i ^ 2 = 1) :
+    Pauli (dir α v) β (nor α β v) :=
+  pauli_of_pair (dir_square h hv) h.sqb (beta_dir h v)
+
+theorem trace_state (O : D4) (v : Fin 3 → ℝ) (x y z : ℝ) :
+    Matrix.trace (O * state α β v x y z) = (1 / 2 : ℂ) * (Matrix.trace O +
+      (z : ℂ) * Matrix.trace (O * dir α v) + (x : ℂ) * Matrix.trace (O * β) +
+        (y : ℂ) * Matrix.trace (O * nor α β v)) := by
+  unfold state cov
+  rw [mul_smul_comm, Matrix.trace_smul, mul_add, mul_add, mul_add, mul_one, Matrix.trace_add,
+    Matrix.trace_add, Matrix.trace_add, mul_smul_comm, mul_smul_comm, mul_smul_comm,
+    Matrix.trace_smul, Matrix.trace_smul, Matrix.trace_smul, smul_eq_mul, smul_eq_mul, smul_eq_mul,
+    smul_eq_mul]
+
+/-- The current of a mode. -/
+theorem trace_alpha_state (h : Dirac α β) (i : Fin 3) (v : Fin 3 → ℝ) (x y z : ℝ) :
+    Matrix.trace (α i * state α β v x y z) = 2 * (z : ℂ) * ((v i : ℝ) : ℂ) := by
+  have e : Matrix.trace (α i * nor α β v) = 0 := by
+    unfold nor
+    rw [mul_neg, mul_smul_comm, Matrix.trace_neg, Matrix.trace_smul, trace_alpha_dir_beta h,
+      smul_zero, neg_zero]
+  rw [trace_state, trace_alpha h, trace_alpha_dir h, trace_alpha_beta h, e]
+  ring
+
+/-- The scalar density of a mode is 2 x. -/
+theorem trace_beta_state (h : Dirac α β) {v : Fin 3 → ℝ} (hv : ∑ i, v i ^ 2 = 1) (x y z : ℝ) :
+    Matrix.trace (β * state α β v x y z) = 2 * (x : ℂ) := by
+  have P := pauli h hv
+  rw [trace_state, trace_beta h, P.ba, h.sqb, P.bn, Matrix.trace_neg, Matrix.trace_smul,
+    Matrix.trace_smul, trace_nor h, trace_dir h, trace_unit, smul_zero, neg_zero]
+  ring
+
+theorem trace_dir_state (h : Dirac α β) {v : Fin 3 → ℝ} (hv : ∑ i, v i ^ 2 = 1) (x y z : ℝ) :
+    Matrix.trace (dir α v * state α β v x y z) = 2 * (z : ℂ) := by
+  have P := pauli h hv
+  rw [trace_state, trace_dir h, P.aa, P.ab, P.an, Matrix.trace_neg, Matrix.trace_smul,
+    Matrix.trace_smul, trace_nor h, trace_beta h, trace_unit, smul_zero, neg_zero]
+  ring
+
+/-- Two helicities. -/
+theorem trace_state_one (h : Dirac α β) (v : Fin 3 → ℝ) (x y z : ℝ) :
+    Matrix.trace (state α β v x y z) = 2 := by
+  have e := trace_state (α := α) (β := β) 1 v x y z
+  rw [one_mul, one_mul, one_mul, one_mul, trace_unit, trace_dir h, trace_beta h, trace_nor h] at e
+  rw [e]
+  ring
+
+/-- **The energy of a mode** is 2 (k z + M x). The factor 2 counts the helicities. -/
+theorem energy_trace (h : Dirac α β) {v : Fin 3 → ℝ} (hv : ∑ i, v i ^ 2 = 1) (k M x y z : ℝ) :
+    Matrix.trace (ham (dir α v) β k M * state α β v x y z) =
+      ((2 * (k * z + M * x) : ℝ) : ℂ) := by
+  unfold ham
+  rw [add_mul, smul_mul_assoc, smul_mul_assoc, Matrix.trace_add, Matrix.trace_smul,
+    Matrix.trace_smul, trace_dir_state h hv, trace_beta_state h hv, smul_eq_mul, smul_eq_mul]
+  push_cast
+  ring
+
+theorem star_real (r : ℝ) : star ((r : ℝ) : ℂ) = ((r : ℝ) : ℂ) := Complex.conj_ofReal r
+
+theorem dir_herm (h : Dirac α β) (v : Fin 3 → ℝ) : (dir α v).conjTranspose = dir α v := by
+  unfold dir
+  rw [Matrix.conjTranspose_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [Matrix.conjTranspose_smul, h.herm i, star_real]
+
+theorem nor_herm (h : Dirac α β) (v : Fin 3 → ℝ) :
+    (nor α β v).conjTranspose = nor α β v := by
+  unfold nor
+  rw [Matrix.conjTranspose_neg, Matrix.conjTranspose_smul, Matrix.conjTranspose_mul, h.hermb,
+    dir_herm h, beta_dir h, Complex.star_def, Complex.conj_I, neg_smul, smul_neg, neg_neg]
+
+theorem state_herm (h : Dirac α β) (v : Fin 3 → ℝ) (x y z : ℝ) :
+    (state α β v x y z).conjTranspose = state α β v x y z := by
+  have e : star (1 / 2 : ℂ) = 1 / 2 := by
+    have q : (1 / 2 : ℂ) = ((1 / 2 : ℝ) : ℂ) := by norm_num
+    rw [q]
+    exact star_real _
+  unfold state cov
+  rw [Matrix.conjTranspose_smul, Matrix.conjTranspose_add, Matrix.conjTranspose_add,
+    Matrix.conjTranspose_add, Matrix.conjTranspose_smul, Matrix.conjTranspose_smul,
+    Matrix.conjTranspose_smul, Matrix.conjTranspose_one, dir_herm h, nor_herm h, h.hermb, e,
+    star_real, star_real, star_real]
+
+theorem ham_herm (h : Dirac α β) (v : Fin 3 → ℝ) (k M : ℝ) :
+    (ham (dir α v) β k M).conjTranspose = ham (dir α v) β k M := by
+  unfold ham
+  rw [Matrix.conjTranspose_add, Matrix.conjTranspose_smul, Matrix.conjTranspose_smul,
+    dir_herm h, h.hermb, star_real, star_real]
+
+end Traces
+
+/-! ### The matrices exist -/
+
+abbrev M2 := Matrix (Fin 2) (Fin 2) ℂ
+
+def s1 : M2 := !![0, 1; 1, 0]
+noncomputable def s2 : M2 := !![0, -Complex.I; Complex.I, 0]
+def s3 : M2 := !![1, 0; 0, -1]
+
+noncomputable def sig : Fin 3 → M2
+  | 0 => s1
+  | 1 => s2
+  | 2 => s3
+
+theorem s1_sq : s1 * s1 = 1 := by
+  unfold s1
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem s2_sq : s2 * s2 = 1 := by
+  unfold s2
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem s3_sq : s3 * s3 = 1 := by
+  unfold s3
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem s12 : s1 * s2 = -(s2 * s1) := by
+  unfold s1 s2
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem s13 : s1 * s3 = -(s3 * s1) := by
+  unfold s1 s3
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem s23 : s2 * s3 = -(s3 * s2) := by
+  unfold s2 s3
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two]
+
+theorem sig_sq : ∀ i, sig i * sig i = 1
+  | 0 => s1_sq
+  | 1 => s2_sq
+  | 2 => s3_sq
+
+theorem swap_sign {X Y : M2} (h : X * Y = -(Y * X)) : Y * X = -(X * Y) := by rw [h, neg_neg]
+
+theorem sig_pair : ∀ i j, i ≠ j → sig i * sig j = -(sig j * sig i)
+  | 0, 0, h => absurd rfl h
+  | 1, 1, h => absurd rfl h
+  | 2, 2, h => absurd rfl h
+  | 0, 1, _ => s12
+  | 1, 0, _ => swap_sign s12
+  | 0, 2, _ => s13
+  | 2, 0, _ => swap_sign s13
+  | 1, 2, _ => s23
+  | 2, 1, _ => swap_sign s23
+
+theorem s1_herm : s1.conjTranspose = s1 := by
+  unfold s1
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.conjTranspose_apply]
+
+theorem s2_herm : s2.conjTranspose = s2 := by
+  unfold s2
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.conjTranspose_apply]
+
+theorem s3_herm : s3.conjTranspose = s3 := by
+  unfold s3
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.conjTranspose_apply]
+
+theorem sig_herm : ∀ i, (sig i).conjTranspose = sig i
+  | 0 => s1_herm
+  | 1 => s2_herm
+  | 2 => s3_herm
+
+/-- The Weyl representation. -/
+noncomputable def weylA (i : Fin 3) : D4 := Matrix.fromBlocks (sig i) 0 0 (-sig i)
+def weylB : D4 := Matrix.fromBlocks 0 1 1 0
+
+/-- **Dirac matrices exist**, so the theorems below are not empty. -/
+theorem weyl : Dirac weylA weylB := by
+  refine ⟨fun i => ?_, ?_, fun i j hij => ?_, fun i => ?_, fun i => ?_, ?_⟩
+  · unfold weylA
+    rw [Matrix.fromBlocks_multiply, ← Matrix.fromBlocks_one, neg_mul_neg, sig_sq i]
+    simp only [mul_zero, zero_mul, add_zero, zero_add]
+  · unfold weylB
+    rw [Matrix.fromBlocks_multiply, ← Matrix.fromBlocks_one]
+    simp only [mul_zero, zero_mul, add_zero, zero_add, mul_one]
+  · unfold weylA
+    rw [Matrix.fromBlocks_multiply, Matrix.fromBlocks_multiply, Matrix.fromBlocks_neg, neg_mul_neg,
+      neg_mul_neg, sig_pair i j hij]
+    simp only [mul_zero, zero_mul, add_zero, zero_add, neg_zero]
+  · unfold weylA weylB
+    rw [Matrix.fromBlocks_multiply, Matrix.fromBlocks_multiply, Matrix.fromBlocks_neg]
+    simp only [mul_zero, zero_mul, add_zero, zero_add, neg_zero, mul_one, one_mul, neg_neg]
+  · unfold weylA
+    rw [Matrix.fromBlocks_conjTranspose, Matrix.conjTranspose_neg, sig_herm i,
+      Matrix.conjTranspose_zero]
+  · unfold weylB
+    rw [Matrix.fromBlocks_conjTranspose, Matrix.conjTranspose_one, Matrix.conjTranspose_zero]
+
+end FHTN234DiracStress
+
+#print axioms FHTN234DiracStress.pauli_of_pair
+#print axioms FHTN234DiracStress.cov_square
+#print axioms FHTN234DiracStress.commutator
+#print axioms FHTN234DiracStress.cov_deriv
+#print axioms FHTN234DiracStress.trace_unit
+#print axioms FHTN234DiracStress.trace_anti
+#print axioms FHTN234DiracStress.beta_alpha
+#print axioms FHTN234DiracStress.trace_alpha
+#print axioms FHTN234DiracStress.trace_beta
+#print axioms FHTN234DiracStress.trace_alpha_beta
+#print axioms FHTN234DiracStress.trace_two
+#print axioms FHTN234DiracStress.triple
+#print axioms FHTN234DiracStress.trace_three
+#print axioms FHTN234DiracStress.trace_alpha_dir
+#print axioms FHTN234DiracStress.trace_alpha_dir_beta
+#print axioms FHTN234DiracStress.trace_dir
+#print axioms FHTN234DiracStress.trace_nor
+#print axioms FHTN234DiracStress.dir_square
+#print axioms FHTN234DiracStress.beta_dir
+#print axioms FHTN234DiracStress.pauli
+#print axioms FHTN234DiracStress.trace_state
+#print axioms FHTN234DiracStress.trace_alpha_state
+#print axioms FHTN234DiracStress.trace_beta_state
+#print axioms FHTN234DiracStress.trace_dir_state
+#print axioms FHTN234DiracStress.trace_state_one
+#print axioms FHTN234DiracStress.energy_trace
+#print axioms FHTN234DiracStress.star_real
+#print axioms FHTN234DiracStress.dir_herm
+#print axioms FHTN234DiracStress.nor_herm
+#print axioms FHTN234DiracStress.state_herm
+#print axioms FHTN234DiracStress.ham_herm
+#print axioms FHTN234DiracStress.s1_sq
+#print axioms FHTN234DiracStress.s2_sq
+#print axioms FHTN234DiracStress.s3_sq
+#print axioms FHTN234DiracStress.s12
+#print axioms FHTN234DiracStress.s13
+#print axioms FHTN234DiracStress.s23
+#print axioms FHTN234DiracStress.sig_sq
+#print axioms FHTN234DiracStress.swap_sign
+#print axioms FHTN234DiracStress.sig_pair
+#print axioms FHTN234DiracStress.s1_herm
+#print axioms FHTN234DiracStress.s2_herm
+#print axioms FHTN234DiracStress.s3_herm
+#print axioms FHTN234DiracStress.sig_herm
+#print axioms FHTN234DiracStress.weyl
+
+namespace FHTN235FieldStress
+open Set Filter FHTN234DiracStress
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+/-! ### The Dirac field in the flat expanding universe
+
+The metric is a² (dt² - dx²) in conformal time t. The spin connection is computed from the metric,
+the Dirac equation with this connection is reduced to the mode equation, and the
+symmetrised energy-momentum tensor of a mode is computed from its definition. -/
+
+/-- Space-time index: `none` is conformal time, `some i` is the i-th direction of space. -/
+abbrev Idx := Option (Fin 3)
+
+/-- Derivative of the metric a² (dt² - dx²); the first index is the direction of differentiation. -/
+noncomputable def dmet (a a1 : ℝ) : Idx → Idx → Idx → ℝ
+  | none, none, none => 2 * a * a1
+  | none, some i, some j => if i = j then -(2 * a * a1) else 0
+  | none, none, some _ => 0
+  | none, some _, none => 0
+  | some _, _, _ => 0
+
+/-- The metric. -/
+noncomputable def met (a : ℝ) : Idx → Idx → ℝ
+  | none, none => a ^ 2
+  | some i, some j => if i = j then -(a ^ 2) else 0
+  | none, some _ => 0
+  | some _, none => 0
+
+theorem met_deriv {a : ℝ → ℝ} {a1 t : ℝ} (h : HasDerivAt a a1 t) :
+    ∀ m n : Idx, HasDerivAt (fun s : ℝ => met (a s) m n) (dmet (a t) a1 none m n) t := by
+  have h2 : HasDerivAt (fun s : ℝ => a s ^ 2) (2 * a t * a1) t := by
+    have k := h.fun_mul h
+    have e : (fun s : ℝ => a s ^ 2) = fun s : ℝ => a s * a s := funext fun s => pow_two (a s)
+    rw [e]
+    exact k.congr_deriv (by ring)
+  intro m n
+  rcases m with _ | i <;> rcases n with _ | j
+  · exact h2
+  · exact hasDerivAt_const t (0 : ℝ)
+  · exact hasDerivAt_const t (0 : ℝ)
+  · show HasDerivAt (fun s : ℝ => if i = j then -(a s ^ 2) else 0)
+      (if i = j then -(2 * a t * a1) else 0) t
+    split_ifs
+    · exact h2.fun_neg
+    · exact hasDerivAt_const t (0 : ℝ)
+
+/-- Diagonal of the inverse metric. -/
+noncomputable def ginv (a : ℝ) : Idx → ℝ
+  | none => (a ^ 2)⁻¹
+  | some _ => -(a ^ 2)⁻¹
+
+/-- The Christoffel symbols of the metric, from their definition. -/
+noncomputable def chr (a a1 : ℝ) (n m l : Idx) : ℝ :=
+  ginv a n / 2 * (dmet a a1 m n l + dmet a a1 l n m - dmet a a1 n m l)
+
+section Christoffel
+
+variable {a a1 : ℝ}
+
+theorem chr_ttt (ha : a ≠ 0) : chr a a1 none none none = a1 / a := by
+  show (a ^ 2)⁻¹ / 2 * (2 * a * a1 + 2 * a * a1 - 2 * a * a1) = a1 / a
+  field_simp
+  try ring
+
+theorem chr_tts (j : Fin 3) : chr a a1 none none (some j) = 0 := by
+  show (a ^ 2)⁻¹ / 2 * (0 + 0 - 0) = 0
+  ring
+
+theorem chr_tst (i : Fin 3) : chr a a1 none (some i) none = 0 := by
+  show (a ^ 2)⁻¹ / 2 * (0 + 0 - 0) = 0
+  ring
+
+theorem chr_tss (ha : a ≠ 0) (i j : Fin 3) :
+    chr a a1 none (some i) (some j) = if i = j then a1 / a else 0 := by
+  show (a ^ 2)⁻¹ / 2 * (0 + 0 - if i = j then -(2 * a * a1) else 0) = _
+  split_ifs
+  · field_simp
+    try ring
+  · ring
+
+theorem chr_stt (j : Fin 3) : chr a a1 (some j) none none = 0 := by
+  show -(a ^ 2)⁻¹ / 2 * (0 + 0 - 0) = 0
+  ring
+
+theorem chr_sts (ha : a ≠ 0) (j l : Fin 3) :
+    chr a a1 (some j) none (some l) = if j = l then a1 / a else 0 := by
+  show -(a ^ 2)⁻¹ / 2 * ((if j = l then -(2 * a * a1) else 0) + 0 - 0) = _
+  split_ifs
+  · field_simp
+    try ring
+  · ring
+
+theorem chr_sst (ha : a ≠ 0) (j i : Fin 3) :
+    chr a a1 (some j) (some i) none = if j = i then a1 / a else 0 := by
+  show -(a ^ 2)⁻¹ / 2 * (0 + (if j = i then -(2 * a * a1) else 0) - 0) = _
+  split_ifs
+  · field_simp
+    try ring
+  · ring
+
+theorem chr_sss (j i l : Fin 3) : chr a a1 (some j) (some i) (some l) = 0 := by
+  show -(a ^ 2)⁻¹ / 2 * (0 + 0 - 0) = 0
+  ring
+
+end Christoffel
+
+/-- The matrices γ⁰ = β and γⁱ = β αᵢ. -/
+noncomputable def frame (α : Fin 3 → D4) (β : D4) : Idx → D4
+  | none => β
+  | some i => β * α i
+
+/-- Curved Dirac matrices with upper index. -/
+noncomputable def gamU (α : Fin 3 → D4) (β : D4) (a : ℝ) (m : Idx) : D4 :=
+  ((a : ℂ)⁻¹) • frame α β m
+
+/-- Curved Dirac matrices with lower index. -/
+noncomputable def gamL (α : Fin 3 → D4) (β : D4) (a : ℝ) : Idx → D4
+  | none => (a : ℂ) • β
+  | some i => -((a : ℂ) • (β * α i))
+
+/-- The spin connection. -/
+noncomputable def spin (α : Fin 3 → D4) (a a1 : ℝ) : Idx → D4
+  | none => 0
+  | some i => ((a1 : ℂ) / a / 2) • α i
+
+/-- Coordinate derivative of the curved Dirac matrices. -/
+noncomputable def dgam (α : Fin 3 → D4) (β : D4) (a a1 : ℝ) : Idx → Idx → D4
+  | none, n => (-((a1 : ℂ) / a * (a : ℂ)⁻¹)) • frame α β n
+  | some _, _ => 0
+
+theorem gam_deriv {α : Fin 3 → D4} {β : D4} {a : ℝ → ℝ} {a1 t : ℝ} (h : HasDerivAt a a1 t)
+    (ha : a t ≠ 0) (n : Idx) :
+    HasDerivAt (fun s : ℝ => gamU α β (a s) n) (dgam α β (a t) a1 none n) t := by
+  have h1 : HasDerivAt (fun s : ℝ => (a s)⁻¹) (-(a1 / a t * (a t)⁻¹)) t := by
+    refine (h.fun_inv ha).congr_deriv ?_
+    field_simp <;> ring
+  have h2 : HasDerivAt (fun s : ℝ => (((a s)⁻¹ : ℝ) : ℂ) • frame α β n)
+      (((-(a1 / a t * (a t)⁻¹) : ℝ) : ℂ) • frame α β n) t := h1.ofReal_comp.smul_const _
+  have e1 : (fun s : ℝ => gamU α β (a s) n) =
+      fun s : ℝ => (((a s)⁻¹ : ℝ) : ℂ) • frame α β n := by
+    funext s
+    rw [Complex.ofReal_inv]
+    rfl
+  have e2 : ((-(a1 / a t * (a t)⁻¹) : ℝ) : ℂ) = -((a1 : ℂ) / (a t : ℂ) * (a t : ℂ)⁻¹) := by
+    push_cast <;> rfl
+  rw [e1]
+  rw [e2] at h2
+  exact h2
+
+theorem pick (i : Fin 3) (c : ℝ) (f : Fin 3 → D4) :
+    ∑ j, (((if i = j then c else 0 : ℝ)) : ℂ) • f j = (c : ℂ) • f i := by
+  rw [Finset.sum_eq_single i]
+  · simp
+  · intro j _ hj
+    simp [Ne.symm hj]
+  · intro h
+    exact absurd (Finset.mem_univ i) h
+
+section Spin
+
+variable {α : Fin 3 → D4} {β : D4}
+
+theorem frame_move (h : Dirac α β) (i j : Fin 3) :
+    α i * (β * α j) = -(β * (α i * α j)) := by
+  rw [← mul_assoc, h.ab, neg_mul, mul_assoc]
+
+/-- **The spin connection belongs to the metric.** With the Christoffel symbols of the metric and
+Γᵢ = (a'/2a) αᵢ all covariant derivatives of the Dirac matrices vanish. This fixes the
+connection, no convention is assumed. -/
+theorem spin_connection (h : Dirac α β) {a a1 : ℝ} (ha : a ≠ 0) (m n : Idx) :
+    dgam α β a a1 m n + ∑ l, ((chr a a1 n m l : ℝ) : ℂ) • gamU α β a l +
+      (spin α a a1 m * gamU α β a n - gamU α β a n * spin α a a1 m) = 0 := by
+  rw [Fintype.sum_option]
+  rcases m with _ | i <;> rcases n with _ | j
+  · simp only [chr_ttt ha, chr_tts, Complex.ofReal_zero, zero_smul, Finset.sum_const_zero,
+      add_zero, dgam, spin, gamU, frame, zero_mul, mul_zero, sub_zero, Complex.ofReal_div]
+    module
+  · simp only [chr_stt, chr_sts ha, pick, Complex.ofReal_zero, zero_smul, zero_add, dgam, spin,
+      gamU, frame, zero_mul, mul_zero, sub_zero, add_zero, Complex.ofReal_div]
+    module
+  · simp only [chr_tst, chr_tss ha, pick, Complex.ofReal_zero, zero_smul, zero_add, dgam, spin,
+      gamU, frame, Complex.ofReal_div, smul_mul_assoc, mul_smul_comm, h.ab]
+    module
+  · simp only [chr_sst ha, chr_sss, Complex.ofReal_zero, zero_smul, Finset.sum_const_zero,
+      add_zero, zero_add, dgam, spin, gamU, frame, smul_mul_assoc, mul_smul_comm,
+      frame_move h, mul_assoc]
+    split_ifs with e
+    · subst e
+      simp only [h.sq, mul_one, Complex.ofReal_div]
+      module
+    · simp only [h.pair i j (Ne.symm e), Complex.ofReal_zero, mul_neg]
+      module
+
+/-- The curved Dirac matrices generate the inverse metric. -/
+theorem clifford_metric (h : Dirac α β) (a : ℝ) (m : Idx) :
+    gamU α β a m * gamU α β a m = ((ginv a m : ℝ) : ℂ) • (1 : D4) := by
+  unfold gamU
+  rw [smul_mul_assoc, mul_smul_comm, smul_smul]
+  rcases m with _ | i
+  · show ((a : ℂ)⁻¹ * (a : ℂ)⁻¹) • (β * β) = (((a ^ 2)⁻¹ : ℝ) : ℂ) • (1 : D4)
+    rw [h.sqb]
+    congr 1
+    push_cast
+    ring
+  · show ((a : ℂ)⁻¹ * (a : ℂ)⁻¹) • (β * α i * (β * α i)) = ((-(a ^ 2)⁻¹ : ℝ) : ℂ) • (1 : D4)
+    have e : β * α i * (β * α i) = -1 := by
+      rw [mul_assoc, frame_move h, h.sq, mul_one, mul_neg, h.sqb]
+    rw [e, smul_neg, ← neg_smul]
+    congr 1
+    push_cast
+    ring
+
+/-! ### The field -/
+
+/-- The factor a^(-3/2). -/
+noncomputable def amp (a : ℝ) : ℝ := a ^ (-(3 / 2) : ℝ)
+
+theorem amp_sq {a : ℝ} (ha : 0 < a) : amp a * amp a = (a ^ 3)⁻¹ := by
+  unfold amp
+  have e : (-(3 / 2) : ℝ) + (-(3 / 2) : ℝ) = -((3 : ℕ) : ℝ) := by norm_num
+  rw [← Real.rpow_add ha, e, Real.rpow_neg ha.le, Real.rpow_natCast]
+
+theorem amp_deriv {a : ℝ → ℝ} {a1 t : ℝ} (h : HasDerivAt a a1 t) (ha : 0 < a t) :
+    HasDerivAt (fun s : ℝ => amp (a s)) (-(3 / 2 * (a1 / a t)) * amp (a t)) t := by
+  have h1 := h.rpow_const (p := (-(3 / 2) : ℝ)) (Or.inl ha.ne')
+  refine h1.congr_deriv ?_
+  rw [Real.rpow_sub_one ha.ne']
+  unfold amp
+  ring
+
+noncomputable def phase (p x : Fin 3 → ℝ) : ℂ :=
+  Complex.exp (Complex.I * ((∑ i, p i * x i : ℝ) : ℂ))
+
+theorem phase_norm (p x : Fin 3 → ℝ) : Complex.normSq (phase p x) = 1 := by
+  have h : ‖phase p x‖ = 1 := by
+    unfold phase
+    rw [mul_comm]
+    exact Complex.norm_exp_ofReal_mul_I _
+  rw [Complex.normSq_eq_norm_sq, h, one_pow]
+
+/-- A plane wave of the Dirac field with spin state U. The columns of U are independent
+solutions. -/
+noncomputable def field (p : Fin 3 → ℝ) (a : ℝ → ℝ) (U : ℝ → D4) (t : ℝ) (x : Fin 3 → ℝ) : D4 :=
+  (((amp (a t) : ℝ) : ℂ) * phase p x) • U t
+
+theorem field_time {p : Fin 3 → ℝ} {a : ℝ → ℝ} {U : ℝ → D4} {a1 t : ℝ} {dU : D4}
+    (h : HasDerivAt a a1 t) (ha : 0 < a t) (hU : HasDerivAt U dU t) (x : Fin 3 → ℝ) :
+    HasDerivAt (fun s : ℝ => field p a U s x)
+      ((((amp (a t) : ℝ) : ℂ) * phase p x) • (dU - (3 * ((a1 : ℂ) / a t / 2)) • U t)) t := by
+  have h1 : HasDerivAt (fun s : ℝ => ((amp (a s) : ℝ) : ℂ) * phase p x)
+      (((-(3 / 2 * (a1 / a t)) * amp (a t) : ℝ) : ℂ) * phase p x) t :=
+    (amp_deriv h ha).ofReal_comp.mul_const _
+  have h2 := h1.fun_smul hU
+  refine h2.congr_deriv ?_
+  push_cast
+  module
+
+theorem phase_line (p x v : Fin 3 → ℝ) (r : ℝ) :
+    ∑ i, p i * (x i + r * v i) = ∑ i, p i * x i + r * ∑ i, p i * v i := by
+  rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  ring
+
+/-- Derivative of the wave in the direction v of space. -/
+theorem field_space (p : Fin 3 → ℝ) (a : ℝ → ℝ) (U : ℝ → D4) (t : ℝ) (x v : Fin 3 → ℝ) :
+    HasDerivAt (fun r : ℝ => field p a U t (fun i => x i + r * v i))
+      ((((amp (a t) : ℝ) : ℂ) * phase p x) •
+        ((Complex.I * ((∑ i, p i * v i : ℝ) : ℂ)) • U t)) 0 := by
+  obtain ⟨q, hq⟩ : ∃ q : ℝ, q = ∑ i, p i * v i := ⟨_, rfl⟩
+  obtain ⟨s, hs⟩ : ∃ s : ℝ, s = ∑ i, p i * x i := ⟨_, rfl⟩
+  have h0 : HasDerivAt (fun r : ℝ => s + r * q) q 0 := by
+    have h := ((hasDerivAt_id (0 : ℝ)).mul_const q).const_add s
+    rw [one_mul] at h
+    exact h
+  have h1 : HasDerivAt (fun r : ℝ => Complex.I * ((s + r * q : ℝ) : ℂ)) (Complex.I * (q : ℂ)) 0 :=
+    h0.ofReal_comp.const_mul Complex.I
+  have h2 := h1.cexp
+  have h3 := (h2.const_mul ((amp (a t) : ℝ) : ℂ)).smul_const (U t)
+  have e : (fun r : ℝ => field p a U t (fun i => x i + r * v i)) =
+      fun r : ℝ => (((amp (a t) : ℝ) : ℂ) *
+        Complex.exp (Complex.I * ((s + r * q : ℝ) : ℂ))) • U t := by
+    funext r
+    show (((amp (a t) : ℝ) : ℂ) * Complex.exp (Complex.I *
+      ((∑ i, p i * (x i + r * v i) : ℝ) : ℂ))) • U t = _
+    rw [phase_line, ← hq, ← hs]
+  rw [e]
+  refine h3.congr_deriv ?_
+  try beta_reduce
+  unfold phase
+  rw [← hq, ← hs, zero_mul, add_zero, smul_smul]
+  congr 1
+  ring
+
+/-- The covariant derivatives of the wave c U. The first part is the coordinate derivative of
+`field_time` and `field_space`, the second part is the spin connection. -/
+noncomputable def cd (α : Fin 3 → D4) (p : Fin 3 → ℝ) (a a1 : ℝ) (c : ℂ) (U dU : D4) : Idx → D4
+  | none => c • (dU - (3 * ((a1 : ℂ) / a / 2)) • U) + spin α a a1 none * (c • U)
+  | some i => c • ((Complex.I * ((p i : ℝ) : ℂ)) • U) + spin α a a1 (some i) * (c • U)
+
+theorem space_term (h : Dirac α β) (p : Fin 3 → ℝ) (a a1 : ℝ) (c : ℂ) (U dU : D4) (i : Fin 3) :
+    gamU α β a (some i) * cd α p a a1 c U dU (some i) = (c * (a : ℂ)⁻¹) •
+      ((Complex.I * ((p i : ℝ) : ℂ)) • (β * (α i * U)) + ((a1 : ℂ) / a / 2) • (β * U)) := by
+  have s : α i * (α i * U) = U := by rw [← mul_assoc, h.sq, one_mul]
+  simp only [gamU, frame, cd, spin, mul_add, smul_mul_assoc, mul_smul_comm, mul_assoc, s]
+  module
+
+theorem space_rotated (h : Dirac α β) (p : Fin 3 → ℝ) (a a1 : ℝ) (c : ℂ) (U dU : D4)
+    (i : Fin 3) :
+    Complex.I • (gamU α β a (some i) * cd α p a a1 c U dU (some i)) = (c * (a : ℂ)⁻¹) •
+      (-(((p i : ℝ) : ℂ) • (β * (α i * U))) + (Complex.I * ((a1 : ℂ) / a / 2)) • (β * U)) := by
+  have s : ∀ (r : ℂ) (X : D4), Complex.I • ((Complex.I * r) • X) = -(r • X) := fun r X => by
+    rw [smul_smul, ← mul_assoc, Complex.I_mul_I, neg_one_mul, neg_smul]
+  rw [space_term h, smul_comm, smul_add, s, smul_smul Complex.I]
+
+/-- **The Dirac equation of the expanding universe is the mode equation.** The connection terms
+cancel exactly against the factor a^(-3/2), and what remains is i U' = (p·α + m a β) U. -/
+theorem dirac_mode (h : Dirac α β) (p : Fin 3 → ℝ) {a : ℝ} (a1 m : ℝ) {c : ℂ} (U dU : D4)
+    (ha : a ≠ 0) (hc : c ≠ 0) :
+    Complex.I • ∑ l, gamU α β a l * cd α p a a1 c U dU l = (m : ℂ) • (c • U) ↔
+      Complex.I • dU = ham (dir α p) β 1 (m * a) * U := by
+  have ha2 : (a : ℂ) ≠ 0 := Complex.ofReal_ne_zero.2 ha
+  have bb : ∀ X : D4, β * (β * X) = X := fun X => by rw [← mul_assoc, h.sqb, one_mul]
+  have hm : (m : ℂ) = (a : ℂ)⁻¹ * ((m : ℂ) * (a : ℂ)) := by
+    rw [mul_comm (m : ℂ) (a : ℂ), inv_mul_cancel_left₀ ha2]
+  have hm2 : (m : ℂ) • (c • U) = ((a : ℂ)⁻¹ * ((m : ℂ) * (a : ℂ))) • (c • U) := by rw [← hm]
+  have key : Complex.I • (∑ l, gamU α β a l * cd α p a a1 c U dU l) - (m : ℂ) • (c • U) =
+      (c * (a : ℂ)⁻¹) • (β * (Complex.I • dU - ham (dir α p) β 1 (m * a) * U)) := by
+    have e0 : gamU α β a none * cd α p a a1 c U dU none =
+        (c * (a : ℂ)⁻¹) • (β * dU - (3 * ((a1 : ℂ) / a / 2)) • (β * U)) := by
+      simp only [gamU, frame, cd, spin, zero_mul, add_zero, mul_sub, smul_mul_assoc,
+        mul_smul_comm]
+      module
+    rw [Fintype.sum_option, Fin.sum_univ_three, smul_add, smul_add, smul_add, e0,
+      space_rotated h, space_rotated h, space_rotated h, hm2]
+    simp only [ham, dir, Fin.sum_univ_three, mul_sub, add_mul, mul_add, smul_mul_assoc,
+      mul_smul_comm, bb, Complex.ofReal_one, one_smul, Complex.ofReal_mul]
+    module
+  have hca : c * (a : ℂ)⁻¹ ≠ 0 := mul_ne_zero hc (inv_ne_zero ha2)
+  constructor
+  · intro e
+    rw [e, sub_self] at key
+    have k2 : β * (Complex.I • dU - ham (dir α p) β 1 (m * a) * U) = 0 :=
+      (smul_eq_zero.1 key.symm).resolve_left hca
+    have k3 := bb (Complex.I • dU - ham (dir α p) β 1 (m * a) * U)
+    rw [k2, mul_zero] at k3
+    exact sub_eq_zero.1 k3.symm
+  · intro e
+    rw [e, sub_self, mul_zero, smul_zero] at key
+    exact sub_eq_zero.1 key
+
+/-! ### The energy-momentum tensor -/
+
+/-- The symmetrised energy-momentum tensor
+(i/4) (ψ̄ γ_m D_n ψ + ψ̄ γ_n D_m ψ) + complex conjugate, summed over the columns of ψ. -/
+noncomputable def stress (α : Fin 3 → D4) (β : D4) (a : ℝ) (Ψ : D4) (D : Idx → D4) (m n : Idx) :
+    ℝ :=
+  -(1 / 2) * (Matrix.trace (Ψ.conjTranspose *
+    (β * (gamL α β a m * D n + gamL α β a n * D m)))).im
+
+theorem low_time (h : Dirac α β) (a : ℝ) (X : D4) :
+    β * (gamL α β a none * X) = (a : ℂ) • X := by
+  show β * ((a : ℂ) • β * X) = _
+  rw [smul_mul_assoc, mul_smul_comm, ← mul_assoc, h.sqb, one_mul]
+
+theorem low_space (h : Dirac α β) (a : ℝ) (i : Fin 3) (X : D4) :
+    β * (gamL α β a (some i) * X) = -((a : ℂ) • (α i * X)) := by
+  show β * (-((a : ℂ) • (β * α i)) * X) = _
+  rw [neg_mul, mul_neg, smul_mul_assoc, mul_smul_comm, mul_assoc β (α i) X, ← mul_assoc β β,
+    h.sqb, one_mul]
+
+theorem trace_scaled (c : ℂ) (U X : D4) :
+    Matrix.trace ((c • U).conjTranspose * (c • X)) =
+      ((Complex.normSq c : ℝ) : ℂ) * Matrix.trace (U.conjTranspose * X) := by
+  rw [Matrix.conjTranspose_smul, smul_mul_assoc, mul_smul_comm, Matrix.trace_smul,
+    Matrix.trace_smul, smul_eq_mul, smul_eq_mul, Complex.normSq_eq_conj_mul_self, mul_assoc] <;>
+    rfl
+
+/-- Expectation values of hermitian matrices are real. -/
+theorem real_form {O : D4} (hO : O.conjTranspose = O) (U : D4) :
+    (((Matrix.trace (U.conjTranspose * (O * U))).re : ℝ) : ℂ) =
+      Matrix.trace (U.conjTranspose * (O * U)) := by
+  have e : star (Matrix.trace (U.conjTranspose * (O * U))) =
+      Matrix.trace (U.conjTranspose * (O * U)) := by
+    rw [← Matrix.trace_conjTranspose, Matrix.conjTranspose_mul, Matrix.conjTranspose_mul, hO,
+      Matrix.conjTranspose_conjTranspose, mul_assoc]
+  exact Complex.conj_eq_iff_re.1 e
+
+theorem im_form (r s : ℝ) : (((r : ℝ) : ℂ) + ((s : ℝ) : ℂ) * Complex.I).im = s := by
+  simp
+
+theorem from_mode {U dU H : D4} (e : Complex.I • dU = H * U) :
+    dU = -(Complex.I • (H * U)) := by
+  rw [← e, smul_smul, Complex.I_mul_I, neg_smul, one_smul, neg_neg]
+
+/-- Energy density of a wave, still as a trace. -/
+theorem stress_time (h : Dirac α β) (p : Fin 3 → ℝ) (a a1 : ℝ) (c : ℂ) {U dU H : D4}
+    (hH : H.conjTranspose = H) (e : Complex.I • dU = H * U) :
+    stress α β a (c • U) (cd α p a a1 c U dU) none none =
+      a * Complex.normSq c * (Matrix.trace (U.conjTranspose * (H * U))).re := by
+  obtain ⟨n, hn⟩ : ∃ n : ℝ, n = Complex.normSq c := ⟨_, rfl⟩
+  have r1 := real_form hH U
+  have r2 := real_form (O := 1) Matrix.conjTranspose_one U
+  rw [one_mul] at r2
+  obtain ⟨T, hT⟩ : ∃ T : ℝ, T = (Matrix.trace (U.conjTranspose * (H * U))).re := ⟨_, rfl⟩
+  obtain ⟨N, hN⟩ : ∃ N : ℝ, N = (Matrix.trace (U.conjTranspose * U)).re := ⟨_, rfl⟩
+  rw [← hT] at r1
+  rw [← hN] at r2
+  have q : β * (gamL α β a none * cd α p a a1 c U dU none +
+      gamL α β a none * cd α p a a1 c U dU none) = c • (((2 : ℂ) * (a : ℂ)) •
+        (-(Complex.I • (H * U)) - (3 * ((a1 : ℂ) / a / 2)) • U)) := by
+    rw [mul_add, low_time h, ← from_mode e]
+    simp only [cd, spin, zero_mul, add_zero]
+    module
+  unfold stress
+  rw [q, trace_scaled, mul_smul_comm, mul_sub, mul_neg, mul_smul_comm, mul_smul_comm,
+    Matrix.trace_smul, Matrix.trace_sub, Matrix.trace_neg, Matrix.trace_smul, Matrix.trace_smul,
+    ← hT, ← r1, ← r2, ← hn]
+  have f : (n : ℂ) * ((2 * (a : ℂ)) • (-(Complex.I • (T : ℂ)) -
+      (3 * ((a1 : ℂ) / a / 2)) • (N : ℂ))) =
+      ((-(n * (2 * a) * (3 * (a1 / a / 2)) * N) : ℝ) : ℂ) +
+        ((-(2 * a * n * T) : ℝ) : ℂ) * Complex.I := by
+    simp only [smul_eq_mul]
+    push_cast
+    ring
+  rw [f, im_form]
+  ring
+
+/-- Stress of a wave, still as a trace. The spin connection drops out by symmetry. -/
+theorem stress_space (h : Dirac α β) (p : Fin 3 → ℝ) (a a1 : ℝ) (c : ℂ) (U dU : D4)
+    (i j : Fin 3) :
+    stress α β a (c • U) (cd α p a a1 c U dU) (some i) (some j) =
+      a * Complex.normSq c * ((p j * (Matrix.trace (U.conjTranspose * (α i * U))).re +
+        p i * (Matrix.trace (U.conjTranspose * (α j * U))).re) / 2) := by
+  obtain ⟨n, hn⟩ : ∃ n : ℝ, n = Complex.normSq c := ⟨_, rfl⟩
+  have hs : (α i * α j + α j * α i).conjTranspose = α i * α j + α j * α i := by
+    rw [Matrix.conjTranspose_add, Matrix.conjTranspose_mul, Matrix.conjTranspose_mul, h.herm,
+      h.herm, add_comm]
+  have r1 := real_form (h.herm i) U
+  have r2 := real_form (h.herm j) U
+  have r3 := real_form hs U
+  obtain ⟨A, hA⟩ : ∃ A : ℝ, A = (Matrix.trace (U.conjTranspose * (α i * U))).re := ⟨_, rfl⟩
+  obtain ⟨B, hB⟩ : ∃ B : ℝ, B = (Matrix.trace (U.conjTranspose * (α j * U))).re := ⟨_, rfl⟩
+  obtain ⟨S, hS⟩ : ∃ S : ℝ, S =
+    (Matrix.trace (U.conjTranspose * ((α i * α j + α j * α i) * U))).re := ⟨_, rfl⟩
+  rw [← hA] at r1
+  rw [← hB] at r2
+  rw [← hS] at r3
+  have q : β * (gamL α β a (some i) * cd α p a a1 c U dU (some j) +
+      gamL α β a (some j) * cd α p a a1 c U dU (some i)) = c • ((-(a : ℂ)) •
+        ((Complex.I * ((p j : ℝ) : ℂ)) • (α i * U) + (Complex.I * ((p i : ℝ) : ℂ)) • (α j * U) +
+          ((a1 : ℂ) / a / 2) • ((α i * α j + α j * α i) * U))) := by
+    rw [mul_add, low_space h, low_space h]
+    simp only [cd, spin, mul_add, add_mul, smul_mul_assoc, mul_smul_comm, mul_assoc]
+    module
+  unfold stress
+  rw [q, trace_scaled, mul_smul_comm, mul_add, mul_add, mul_smul_comm, mul_smul_comm,
+    mul_smul_comm, Matrix.trace_smul, Matrix.trace_add, Matrix.trace_add, Matrix.trace_smul,
+    Matrix.trace_smul, Matrix.trace_smul, ← hA, ← hB, ← r1, ← r2, ← r3, ← hn]
+  have f : (n : ℂ) * ((-(a : ℂ)) • ((Complex.I * ((p j : ℝ) : ℂ)) • (A : ℂ) +
+      (Complex.I * ((p i : ℝ) : ℂ)) • (B : ℂ) + ((a1 : ℂ) / a / 2) • (S : ℂ))) =
+      ((-(n * a * (a1 / a / 2) * S) : ℝ) : ℂ) +
+        ((-(a * n * (p j * A + p i * B)) : ℝ) : ℂ) * Complex.I := by
+    simp only [smul_eq_mul]
+    push_cast
+    ring
+  rw [f, im_form]
+  ring
+
+theorem dir_anti (h : Dirac α β) (i : Fin 3) (p : Fin 3 → ℝ) :
+    α i * dir α p + dir α p * α i = (2 * ((p i : ℝ) : ℂ)) • (1 : D4) := by
+  unfold dir
+  rw [Finset.mul_sum, Finset.sum_mul, ← Finset.sum_add_distrib, Finset.sum_eq_single i]
+  · rw [mul_smul_comm, smul_mul_assoc, h.sq]
+    module
+  · intro j _ hj
+    rw [mul_smul_comm, smul_mul_assoc, h.pair i j (Ne.symm hj), smul_neg, neg_add_cancel]
+  · intro e
+    exact absurd (Finset.mem_univ i) e
+
+theorem ham_anti (h : Dirac α β) (i : Fin 3) (p : Fin 3 → ℝ) (M : ℝ) :
+    α i * ham (dir α p) β 1 M + ham (dir α p) β 1 M * α i = (2 * ((p i : ℝ) : ℂ)) • (1 : D4) := by
+  rw [← dir_anti h i p]
+  unfold ham
+  simp only [mul_add, add_mul, mul_smul_comm, smul_mul_assoc, h.ab, Complex.ofReal_one, one_smul]
+  module
+
+/-- Momentum density of a wave: it is the momentum times the density. -/
+theorem stress_mixed (h : Dirac α β) (p : Fin 3 → ℝ) (a a1 M : ℝ) (c : ℂ) {U dU : D4}
+    (e : Complex.I • dU = ham (dir α p) β 1 M * U) (i : Fin 3) :
+    stress α β a (c • U) (cd α p a a1 c U dU) none (some i) =
+      -(a * Complex.normSq c * (p i * (Matrix.trace (U.conjTranspose * U)).re)) := by
+  obtain ⟨n, hn⟩ : ∃ n : ℝ, n = Complex.normSq c := ⟨_, rfl⟩
+  obtain ⟨H, hH⟩ : ∃ H : D4, H = ham (dir α p) β 1 M := ⟨_, rfl⟩
+  have hs : H.conjTranspose = H := by
+    rw [hH]
+    exact ham_herm h p 1 M
+  have ht := ham_anti h i p M
+  rw [← hH] at e ht
+  obtain ⟨Q, hQ⟩ : ∃ Q : ℂ, Q = Matrix.trace (U.conjTranspose * (α i * (H * U))) := ⟨_, rfl⟩
+  have r1 := real_form (h.herm i) U
+  have r2 := real_form (O := 1) Matrix.conjTranspose_one U
+  rw [one_mul] at r2
+  obtain ⟨A, hA⟩ : ∃ A : ℝ, A = (Matrix.trace (U.conjTranspose * (α i * U))).re := ⟨_, rfl⟩
+  obtain ⟨N, hN⟩ : ∃ N : ℝ, N = (Matrix.trace (U.conjTranspose * U)).re := ⟨_, rfl⟩
+  rw [← hA] at r1
+  rw [← hN] at r2
+  have hq : star Q = Matrix.trace (U.conjTranspose * (H * (α i * U))) := by
+    rw [hQ, ← Matrix.trace_conjTranspose, Matrix.conjTranspose_mul, Matrix.conjTranspose_mul,
+      Matrix.conjTranspose_mul, hs, h.herm, Matrix.conjTranspose_conjTranspose, mul_assoc,
+      mul_assoc]
+  have hre : Q.re = p i * N := by
+    have s1 : Q + star Q = 2 * ((p i : ℝ) : ℂ) * (N : ℂ) := by
+      rw [hq, hQ, ← Matrix.trace_add, ← mul_add, ← mul_assoc (α i) H U, ← mul_assoc H (α i) U,
+        ← add_mul, ht, smul_mul_assoc, one_mul, mul_smul_comm, Matrix.trace_smul, ← r2,
+        smul_eq_mul]
+    have s2 : (Q + star Q).re = Q.re + Q.re := by
+      rw [Complex.add_re, Complex.star_def, Complex.conj_re]
+    have s3 : (2 * ((p i : ℝ) : ℂ) * (N : ℂ)).re = 2 * p i * N := by
+      have s4 : 2 * ((p i : ℝ) : ℂ) * (N : ℂ) = ((2 * p i * N : ℝ) : ℂ) := by
+        push_cast <;> rfl
+      rw [s4, Complex.ofReal_re]
+    rw [s1, s3] at s2
+    linear_combination (-1 / 2 : ℝ) * s2
+  have q : β * (gamL α β a none * cd α p a a1 c U dU (some i) +
+      gamL α β a (some i) * cd α p a a1 c U dU none) = c • ((a : ℂ) •
+        ((Complex.I * ((p i : ℝ) : ℂ)) • U + Complex.I • (α i * (H * U)) +
+          (4 * ((a1 : ℂ) / a / 2)) • (α i * U))) := by
+    rw [mul_add, low_time h, low_space h, from_mode e]
+    simp only [cd, spin, zero_mul, add_zero, mul_sub, mul_neg, smul_mul_assoc, mul_smul_comm]
+    module
+  unfold stress
+  rw [q, trace_scaled, mul_smul_comm, mul_add, mul_add, mul_smul_comm, mul_smul_comm,
+    mul_smul_comm, Matrix.trace_smul, Matrix.trace_add, Matrix.trace_add, Matrix.trace_smul,
+    Matrix.trace_smul, Matrix.trace_smul, ← r1, ← r2, ← hQ, ← hn, Complex.ofReal_re]
+  have f : (n : ℂ) * ((a : ℂ) • ((Complex.I * ((p i : ℝ) : ℂ)) • (N : ℂ) + Complex.I • Q +
+      (4 * ((a1 : ℂ) / a / 2)) • (A : ℂ))) =
+      ((n * a * (4 * (a1 / a / 2) * A - Q.im) : ℝ) : ℂ) +
+        ((n * a * (p i * N + Q.re) : ℝ) : ℂ) * Complex.I := by
+    simp only [smul_eq_mul]
+    push_cast
+    linear_combination ((n : ℂ) * (a : ℂ) * Complex.I) * (Complex.re_add_im Q).symm +
+      ((n : ℂ) * (a : ℂ) * (Q.im : ℂ)) * Complex.I_mul_I
+  rw [f, im_form, hre]
+  ring
+
+end Spin
+
+end FHTN235FieldStress
+
+#print axioms FHTN235FieldStress.met_deriv
+#print axioms FHTN235FieldStress.chr_ttt
+#print axioms FHTN235FieldStress.chr_tts
+#print axioms FHTN235FieldStress.chr_tst
+#print axioms FHTN235FieldStress.chr_tss
+#print axioms FHTN235FieldStress.chr_stt
+#print axioms FHTN235FieldStress.chr_sts
+#print axioms FHTN235FieldStress.chr_sst
+#print axioms FHTN235FieldStress.chr_sss
+#print axioms FHTN235FieldStress.gam_deriv
+#print axioms FHTN235FieldStress.pick
+#print axioms FHTN235FieldStress.frame_move
+#print axioms FHTN235FieldStress.spin_connection
+#print axioms FHTN235FieldStress.clifford_metric
+#print axioms FHTN235FieldStress.amp_sq
+#print axioms FHTN235FieldStress.amp_deriv
+#print axioms FHTN235FieldStress.phase_norm
+#print axioms FHTN235FieldStress.field_time
+#print axioms FHTN235FieldStress.phase_line
+#print axioms FHTN235FieldStress.field_space
+#print axioms FHTN235FieldStress.space_term
+#print axioms FHTN235FieldStress.space_rotated
+#print axioms FHTN235FieldStress.dirac_mode
+#print axioms FHTN235FieldStress.low_time
+#print axioms FHTN235FieldStress.low_space
+#print axioms FHTN235FieldStress.trace_scaled
+#print axioms FHTN235FieldStress.real_form
+#print axioms FHTN235FieldStress.im_form
+#print axioms FHTN235FieldStress.from_mode
+#print axioms FHTN235FieldStress.stress_time
+#print axioms FHTN235FieldStress.stress_space
+#print axioms FHTN235FieldStress.dir_anti
+#print axioms FHTN235FieldStress.ham_anti
+#print axioms FHTN235FieldStress.stress_mixed
+
+namespace FHTN236BoxState
+open Set Filter FHTN234DiracStress FHTN235FieldStress FHTNTorusLattice
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+
+/-! ### Every state (x, y, z) of N200 is a state of the Dirac field -/
+
+theorem linear_flow {A : ℝ → D4} {e : ℝ} (he : 0 ≤ e) (hA : ContinuousOn A (Icc 0 e)) :
+    ∃ W : ℝ → D4, W 0 = 1 ∧ ∀ t ∈ Icc 0 e, HasDerivAt W (A t * W t) t := by
+  have hcomp : CompleteSpace D4 := FiniteDimensional.complete ℂ D4
+  obtain ⟨C, hC⟩ := isCompact_Icc.exists_bound_of_continuousOn hA
+  have hc : Continuous fun t : ℝ => A ((projIcc 0 e he t : Icc (0 : ℝ) e) : ℝ) :=
+    hA.comp_continuous (continuous_subtype_val.comp continuous_projIcc)
+      fun t => (projIcc 0 e he t).2
+  obtain ⟨W, h0, hW⟩ := FHTContinuation.global_exists
+    (fun t : ℝ => A ((projIcc 0 e he t : Icc (0 : ℝ) e) : ℝ)) (Real.toNNReal C) hc
+    (fun t => (hC _ (projIcc 0 e he t).2).trans (Real.le_coe_toNNReal C)) 0 1
+  refine ⟨W, h0, fun t ht => ?_⟩
+  have e1 : ((projIcc 0 e he t : Icc (0 : ℝ) e) : ℝ) = t := by rw [projIcc_of_mem he ht]
+  have h : HasDerivAt W (A ((projIcc 0 e he t : Icc (0 : ℝ) e) : ℝ) * W t) t := hW t
+  rw [e1] at h
+  exact h
+
+theorem const_box {f : ℝ → D4} {e : ℝ} (hf : ContinuousOn f (Icc 0 e))
+    (hd : ∀ t ∈ Ioo 0 e, HasDerivAt f 0 t) : ∀ t ∈ Icc 0 e, f t = f 0 := by
+  intro t ht
+  rcases ht.1.eq_or_lt with h | h
+  · rw [← h]
+  have k : ∀ s ∈ Ioo 0 t, f t = f s := by
+    intro s hs
+    have hc : ContinuousOn f (Icc s t) := hf.mono (Icc_subset_Icc hs.1.le ht.2)
+    exact constant_of_has_deriv_right_zero hc
+      (fun r hr => (hd r ⟨hs.1.trans_le hr.1, hr.2.trans_le ht.2⟩).hasDerivWithinAt) t
+      ⟨hs.2.le, le_refl t⟩
+  have he : 0 < e := h.trans_le ht.2
+  have l0 : Tendsto f (𝓝[Icc 0 e] 0) (𝓝 (f 0)) := hf 0 ⟨le_refl 0, he.le⟩
+  have l1 : Tendsto f (𝓝[>] 0) (𝓝 (f 0)) := l0.mono_left (nhdsWithin_le_iff.2
+    (mem_of_superset (Ioo_mem_nhdsGT he) Ioo_subset_Icc_self))
+  have l2 : Tendsto f (𝓝[>] 0) (𝓝 (f t)) := by
+    refine tendsto_const_nhds.congr' ?_
+    filter_upwards [Ioo_mem_nhdsGT h] with s hs
+    exact k s hs
+  exact tendsto_nhds_unique l2 l1
+
+section Mode
+
+variable {α : Fin 3 → D4} {β : D4}
+
+theorem state_continuous (v : Fin 3 → ℝ) {x y z : ℝ → ℝ} {s : Set ℝ} (hx : ContinuousOn x s)
+    (hy : ContinuousOn y s) (hz : ContinuousOn z s) :
+    ContinuousOn (fun t : ℝ => state α β v (x t) (y t) (z t)) s := by
+  have g : ∀ (f : ℝ → ℝ) (X : D4), ContinuousOn f s →
+      ContinuousOn (fun t : ℝ => ((f t : ℝ) : ℂ) • X) s := fun f X hf =>
+    (Complex.continuous_ofReal.comp_continuousOn hf).smul continuousOn_const
+  have h : ContinuousOn (fun t : ℝ => (1 / 2 : ℂ) • ((1 : D4) + ((z t : ℝ) : ℂ) • dir α v +
+      ((x t : ℝ) : ℂ) • β + ((y t : ℝ) : ℂ) • nor α β v)) s :=
+    (((continuousOn_const.add (g z _ hz)).add (g x _ hx)).add (g y _ hy)).const_smul _
+  exact h
+
+/-- **The state of N200 is the state of a Dirac field.** For every solution (x, y, z) of the
+Bloch equations on the unit sphere there is a matrix U of solutions of the mode equation
+i U' = H U with U U* equal to the state for all times. -/
+theorem state_is_field (h : Dirac α β) {v : Fin 3 → ℝ} (hv : ∑ i, v i ^ 2 = 1) {k e : ℝ}
+    (he : 0 ≤ e) {M x y z : ℝ → ℝ} (cM : ContinuousOn M (Icc 0 e)) (cx : ContinuousOn x (Icc 0 e))
+    (cy : ContinuousOn y (Icc 0 e)) (cz : ContinuousOn z (Icc 0 e))
+    (dx : ∀ t ∈ Ioo 0 e, HasDerivAt x (-(2 * k * y t)) t)
+    (dy : ∀ t ∈ Ioo 0 e, HasDerivAt y (2 * k * x t - 2 * M t * z t) t)
+    (dz : ∀ t ∈ Ioo 0 e, HasDerivAt z (2 * M t * y t) t)
+    (sphere : x 0 * x 0 + y 0 * y 0 + z 0 * z 0 = 1) :
+    ∃ U dU : ℝ → D4, ∀ t ∈ Icc 0 e, HasDerivAt U (dU t) t ∧
+      Complex.I • dU t = ham (dir α v) β k (M t) * U t ∧
+        U t * (U t).conjTranspose = state α β v (x t) (y t) (z t) := by
+  obtain ⟨H, hH⟩ : ∃ H : ℝ → D4, ∀ t, H t = ham (dir α v) β k (M t) := ⟨_, fun _ => rfl⟩
+  obtain ⟨A, hA⟩ : ∃ A : ℝ → D4, ∀ t, A t = -(Complex.I • H t) := ⟨_, fun _ => rfl⟩
+  obtain ⟨P, hP⟩ : ∃ P : ℝ → D4, ∀ t, P t = state α β v (x t) (y t) (z t) := ⟨_, fun _ => rfl⟩
+  have cH : ContinuousOn H (Icc 0 e) := by
+    have c : ContinuousOn (fun t : ℝ => ((k : ℝ) : ℂ) • dir α v + ((M t : ℝ) : ℂ) • β)
+        (Icc 0 e) := continuousOn_const.add
+      ((Complex.continuous_ofReal.comp_continuousOn cM).smul continuousOn_const)
+    exact c.congr fun t _ => hH t
+  have cA : ContinuousOn A (Icc 0 e) := ((cH.const_smul Complex.I).neg).congr fun t _ => hA t
+  have cP : ContinuousOn P (Icc 0 e) := (state_continuous v cx cy cz).congr fun t _ => hP t
+  have sk : ∀ t, star (A t) = -(A t) := by
+    intro t
+    rw [hA, star_neg, star_smul, Matrix.star_eq_conjTranspose, hH, ham_herm h, Complex.star_def,
+      Complex.conj_I, neg_smul]
+  obtain ⟨W, W0, hW⟩ := linear_flow he cA
+  have hs : ∀ t ∈ Icc 0 e, HasDerivAt (fun s : ℝ => star (W s)) (-(star (W t) * A t)) t := by
+    intro t ht
+    have d := (hW t ht).star
+    rw [star_mul, sk, mul_neg] at d
+    exact d
+  have cW : ContinuousOn W (Icc 0 e) := fun t ht => (hW t ht).continuousAt.continuousWithinAt
+  have cS : ContinuousOn (fun s : ℝ => star (W s)) (Icc 0 e) := fun t ht =>
+    (hs t ht).continuousAt.continuousWithinAt
+  have unit : ∀ t ∈ Icc 0 e, star (W t) * W t = 1 := by
+    intro t ht
+    have q := const_box (f := fun s : ℝ => star (W s) * W s) (cS.mul cW) (fun r hr => by
+      have r1 : r ∈ Icc 0 e := Ioo_subset_Icc_self hr
+      refine ((hs r r1).fun_mul (hW r r1)).congr_deriv ?_
+      try beta_reduce
+      noncomm_ring) t ht
+    have q0 : star (W t) * W t = star (W 0) * W 0 := q
+    rw [q0, W0, star_one, one_mul]
+  have unit2 : ∀ t ∈ Icc 0 e, W t * star (W t) = 1 := fun t ht => mul_eq_one_comm.1 (unit t ht)
+  have hPd : ∀ t ∈ Ioo 0 e, HasDerivAt P (A t * P t - P t * A t) t := by
+    intro t ht
+    have d : HasDerivAt (fun s : ℝ => state α β v (x s) (y s) (z s))
+        (-(Complex.I • (ham (dir α v) β k (M t) * state α β v (x t) (y t) (z t) -
+          state α β v (x t) (y t) (z t) * ham (dir α v) β k (M t)))) t :=
+      cov_deriv (pauli h hv) (dx t ht) (dy t ht) (dz t ht)
+    have e1 : P = fun s : ℝ => state α β v (x s) (y s) (z s) := funext hP
+    rw [← hH, ← hP, ← e1] at d
+    refine d.congr_deriv ?_
+    rw [hA]
+    simp only [neg_mul, mul_neg, smul_mul_assoc, mul_smul_comm]
+    module
+  have pull : ∀ t ∈ Icc 0 e, star (W t) * P t * W t = P 0 := by
+    intro t ht
+    have q := const_box (f := fun s : ℝ => star (W s) * P s * W s) ((cS.mul cP).mul cW)
+      (fun r hr => by
+        have r1 : r ∈ Icc 0 e := Ioo_subset_Icc_self hr
+        refine (((hs r r1).fun_mul (hPd r hr)).fun_mul (hW r r1)).congr_deriv ?_
+        try beta_reduce
+        noncomm_ring) t ht
+    have q0 : star (W t) * P t * W t = star (W 0) * P 0 * W 0 := q
+    rw [q0, W0, star_one, one_mul, mul_one]
+  have P0 : P 0 * P 0 = P 0 := by
+    rw [hP]
+    exact cov_square (pauli h hv) sphere
+  have Ph : star (P 0) = P 0 := by
+    rw [hP]
+    exact state_herm h v _ _ _
+  refine ⟨fun t => W t * P 0, fun t => A t * W t * P 0, fun t ht => ⟨?_, ?_, ?_⟩⟩
+  · exact (hW t ht).mul_const (P 0)
+  · show Complex.I • (A t * W t * P 0) = ham (dir α v) β k (M t) * (W t * P 0)
+    rw [← hH, hA]
+    simp only [neg_mul, smul_mul_assoc, smul_neg, smul_smul, Complex.I_mul_I, neg_smul, one_smul,
+      neg_neg, mul_assoc]
+  · show W t * P 0 * star (W t * P 0) = _
+    rw [star_mul, Ph, ← hP]
+    calc W t * P 0 * (P 0 * star (W t)) = W t * (P 0 * P 0) * star (W t) := by noncomm_ring
+      _ = W t * (star (W t) * P t * W t) * star (W t) := by rw [P0, pull t ht]
+      _ = W t * star (W t) * P t * (W t * star (W t)) := by noncomm_ring
+      _ = P t := by rw [unit2 t ht, one_mul, mul_one]
+
+/-! ### Energy density, stress and momentum density of a mode -/
+
+theorem ham_scale (p v : Fin 3 → ℝ) (k M : ℝ) (hp : ∀ i, p i = k * v i) :
+    ham (dir α p) β 1 M = ham (dir α v) β k M := by
+  have e : dir α p = (k : ℂ) • dir α v := by
+    unfold dir
+    rw [Finset.smul_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [hp i, Complex.ofReal_mul, smul_smul]
+  unfold ham
+  rw [e, Complex.ofReal_one, one_smul]
+
+theorem trace_turn (O U : D4) : Matrix.trace (U.conjTranspose * (O * U)) =
+    Matrix.trace (O * (U * U.conjTranspose)) := by
+  rw [Matrix.trace_mul_comm, mul_assoc]
+
+theorem wave_factor {a : ℝ} (ha : 0 < a) (p x : Fin 3 → ℝ) :
+    Complex.normSq (((amp a : ℝ) : ℂ) * phase p x) = (a ^ 3)⁻¹ := by
+  rw [Complex.normSq_mul, Complex.normSq_ofReal, phase_norm, mul_one, amp_sq ha]
+
+/-- **The energy-momentum tensor of a mode in the state (x, y, z).** Energy density, stress and
+momentum density in the frame of the comoving observer, from the definition of the symmetrised
+tensor of the Dirac field in the expanding universe. -/
+theorem mode_density (h : Dirac α β) {v p : Fin 3 → ℝ} (hv : ∑ i, v i ^ 2 = 1) {k : ℝ}
+    (hp : ∀ i, p i = k * v i) {a : ℝ} (ha : 0 < a) (a1 M : ℝ) (r : Fin 3 → ℝ) {U dU : D4}
+    {x y z : ℝ} (hd : Complex.I • dU = ham (dir α v) β k M * U)
+    (hU : U * U.conjTranspose = state α β v x y z) :
+    stress α β a ((((amp a : ℝ) : ℂ) * phase p r) • U)
+        (cd α p a a1 (((amp a : ℝ) : ℂ) * phase p r) U dU) none none / a ^ 2 =
+      2 * (k * z + M * x) / a ^ 4 ∧
+    (∀ i j, stress α β a ((((amp a : ℝ) : ℂ) * phase p r) • U)
+        (cd α p a a1 (((amp a : ℝ) : ℂ) * phase p r) U dU) (some i) (some j) / a ^ 2 =
+      2 * z * k * (v i * v j) / a ^ 4) ∧
+    ∀ i, stress α β a ((((amp a : ℝ) : ℂ) * phase p r) • U)
+        (cd α p a a1 (((amp a : ℝ) : ℂ) * phase p r) U dU) none (some i) / a ^ 2 =
+      -(2 * k * v i / a ^ 4) := by
+  have ha0 : a ≠ 0 := ha.ne'
+  have hd2 : Complex.I • dU = ham (dir α p) β 1 M * U := by rw [ham_scale p v k M hp, hd]
+  have w := wave_factor ha p r
+  have t1 : (Matrix.trace (U.conjTranspose * (ham (dir α v) β k M * U))).re =
+      2 * (k * z + M * x) := by
+    rw [trace_turn, hU, energy_trace h hv, Complex.ofReal_re]
+  have t2 : ∀ i, (Matrix.trace (U.conjTranspose * (α i * U))).re = 2 * z * v i := by
+    intro i
+    have e : 2 * (z : ℂ) * ((v i : ℝ) : ℂ) = ((2 * z * v i : ℝ) : ℂ) := by
+      push_cast <;> rfl
+    rw [trace_turn, hU, trace_alpha_state h, e, Complex.ofReal_re]
+  have t3 : (Matrix.trace (U.conjTranspose * U)).re = 2 := by
+    have e : (2 : ℂ) = ((2 : ℝ) : ℂ) := by norm_num
+    rw [Matrix.trace_mul_comm, hU, trace_state_one h, e, Complex.ofReal_re]
+  refine ⟨?_, fun i j => ?_, fun i => ?_⟩
+  · rw [stress_time h p a a1 _ (ham_herm h v k M) hd, w, t1]
+    field_simp
+    try ring
+  · rw [stress_space h, w, t2, t2, hp i, hp j]
+    field_simp
+    try ring
+  · rw [stress_mixed h p a a1 M _ hd2, w, t3, hp i]
+    field_simp
+    try ring
+
+/-- The scalar density ψ̄ψ of a mode. -/
+theorem mode_scalar (h : Dirac α β) {v : Fin 3 → ℝ} (hv : ∑ i, v i ^ 2 = 1) {a : ℝ} (ha : 0 < a)
+    (p r : Fin 3 → ℝ) {U : D4} {x y z : ℝ} (hU : U * U.conjTranspose = state α β v x y z) :
+    (Matrix.trace (((((amp a : ℝ) : ℂ) * phase p r) • U).conjTranspose *
+      (β * ((((amp a : ℝ) : ℂ) * phase p r) • U)))).re = 2 * x / a ^ 3 := by
+  have e : (((a ^ 3)⁻¹ : ℝ) : ℂ) * (2 * (x : ℂ)) = (((a ^ 3)⁻¹ * (2 * x) : ℝ) : ℂ) := by
+    push_cast <;> rfl
+  rw [mul_smul_comm, trace_scaled, wave_factor ha, trace_turn, hU, trace_beta_state h hv, e,
+    Complex.ofReal_re]
+  ring
+
+end Mode
+
+/-! ### Isotropy
+
+The box has the symmetry of the cube. For a spin shift with equal components c/2, c an integer,
+reflections and permutations of the coordinates map the momentum lattice to itself. -/
+
+/-- The reflection of the i-th momentum. -/
+def flipm (c : ℤ) (i : Fin 3) (n : Mode) : Mode := fun j => if j = i then -(n j) - c else n j
+
+theorem flip_flip (c : ℤ) (i : Fin 3) (n : Mode) : flipm c i (flipm c i n) = n := by
+  funext j
+  simp only [flipm]
+  split_ifs <;> ring
+
+theorem flip_same (c : ℤ) (i : Fin 3) (n : Mode) : flipm c i n i = -(n i) - c := by
+  simp [flipm]
+
+theorem flip_other (c : ℤ) {i j : Fin 3} (h : j ≠ i) (n : Mode) : flipm c i n j = n j := by
+  simp [flipm, h]
+
+def swapm (i j : Fin 3) (n : Mode) : Mode := fun l => n (Equiv.swap i j l)
+
+theorem swap_swap (i j : Fin 3) (n : Mode) : swapm i j (swapm i j n) = n := by
+  funext l
+  unfold swapm
+  rw [Equiv.swap_apply_self]
+
+/-- The momentum component in units of 2π/l. -/
+noncomputable def mom (c : ℤ) (n : Mode) (i : Fin 3) : ℝ := (n i : ℝ) + (c : ℝ) / 2
+
+theorem mom_flip (c : ℤ) (i : Fin 3) (n : Mode) : mom c (flipm c i n) i = -mom c n i := by
+  unfold mom
+  rw [flip_same]
+  push_cast
+  ring
+
+theorem mom_flip_other (c : ℤ) {i j : Fin 3} (h : j ≠ i) (n : Mode) :
+    mom c (flipm c i n) j = mom c n j := by
+  unfold mom
+  rw [flip_other c h]
+
+/-- A set of momenta and a weight with the symmetry of the cube. For the state of the universe
+the weight depends only on the length of the momentum. -/
+structure Cubic (c : ℤ) (S : Finset Mode) (f : Mode → ℝ) : Prop where
+  flipS : ∀ i n, n ∈ S → flipm c i n ∈ S
+  swapS : ∀ i j n, n ∈ S → swapm i j n ∈ S
+  flipf : ∀ i n, f (flipm c i n) = f n
+  swapf : ∀ i j n, f (swapm i j n) = f n
+
+section Isotropy
+
+variable {c : ℤ} {S : Finset Mode} {f : Mode → ℝ}
+
+theorem sum_flip (C : Cubic c S f) (i : Fin 3) (g : Mode → ℝ) :
+    ∑ n ∈ S, g (flipm c i n) = ∑ n ∈ S, g n :=
+  Finset.sum_bij' (fun n _ => flipm c i n) (fun n _ => flipm c i n) (fun n h => C.flipS i n h)
+    (fun n h => C.flipS i n h) (fun n _ => flip_flip c i n) (fun n _ => flip_flip c i n)
+    (fun n _ => rfl)
+
+theorem sum_swap (C : Cubic c S f) (i j : Fin 3) (g : Mode → ℝ) :
+    ∑ n ∈ S, g (swapm i j n) = ∑ n ∈ S, g n :=
+  Finset.sum_bij' (fun n _ => swapm i j n) (fun n _ => swapm i j n) (fun n h => C.swapS i j n h)
+    (fun n h => C.swapS i j n h) (fun n _ => swap_swap i j n) (fun n _ => swap_swap i j n)
+    (fun n _ => rfl)
+
+/-- The momentum density of the box vanishes. -/
+theorem momentum_zero (C : Cubic c S f) (i : Fin 3) : ∑ n ∈ S, f n * mom c n i = 0 := by
+  have h : ∑ n ∈ S, f (flipm c i n) * mom c (flipm c i n) i = ∑ n ∈ S, f n * mom c n i :=
+    sum_flip C i fun n => f n * mom c n i
+  have e : ∑ n ∈ S, f (flipm c i n) * mom c (flipm c i n) i = -∑ n ∈ S, f n * mom c n i := by
+    rw [← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun n _ => ?_
+    rw [C.flipf, mom_flip]
+    ring
+  rw [e] at h
+  linarith
+
+/-- The shear stresses vanish. -/
+theorem shear_zero (C : Cubic c S f) {i j : Fin 3} (hij : i ≠ j) :
+    ∑ n ∈ S, f n * (mom c n i * mom c n j) = 0 := by
+  have h : ∑ n ∈ S, f (flipm c i n) * (mom c (flipm c i n) i * mom c (flipm c i n) j) =
+      ∑ n ∈ S, f n * (mom c n i * mom c n j) :=
+    sum_flip C i fun n => f n * (mom c n i * mom c n j)
+  have e : ∑ n ∈ S, f (flipm c i n) * (mom c (flipm c i n) i * mom c (flipm c i n) j) =
+      -∑ n ∈ S, f n * (mom c n i * mom c n j) := by
+    rw [← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun n _ => ?_
+    rw [C.flipf, mom_flip, mom_flip_other c hij.symm]
+    ring
+  rw [e] at h
+  linarith
+
+theorem pressure_same (C : Cubic c S f) (i j : Fin 3) :
+    ∑ n ∈ S, f n * mom c n i ^ 2 = ∑ n ∈ S, f n * mom c n j ^ 2 := by
+  refine Eq.trans ?_ (sum_swap C i j fun n => f n * mom c n j ^ 2)
+  refine Finset.sum_congr rfl fun n _ => ?_
+  have e : mom c (swapm i j n) j = mom c n i := by
+    unfold mom swapm
+    rw [Equiv.swap_apply_right]
+  show f n * mom c n i ^ 2 = f (swapm i j n) * mom c (swapm i j n) j ^ 2
+  rw [C.swapf, e]
+
+/-- **The stress of the box is isotropic.** The pressure is one third of the trace. -/
+theorem stress_isotropic (C : Cubic c S f) (i j : Fin 3) :
+    ∑ n ∈ S, f n * (mom c n i * mom c n j) =
+      if i = j then (∑ n ∈ S, f n * ∑ l, mom c n l ^ 2) / 3 else 0 := by
+  split_ifs with e
+  · subst e
+    have h0 := pressure_same C 0 i
+    have h1 := pressure_same C 1 i
+    have h2 := pressure_same C 2 i
+    have q : ∑ n ∈ S, f n * ∑ l, mom c n l ^ 2 = ∑ n ∈ S, f n * mom c n 0 ^ 2 +
+        ∑ n ∈ S, f n * mom c n 1 ^ 2 + ∑ n ∈ S, f n * mom c n 2 ^ 2 := by
+      rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun n _ => ?_
+      rw [Fin.sum_univ_three]
+      ring
+    have q2 : ∑ n ∈ S, f n * (mom c n i * mom c n i) = ∑ n ∈ S, f n * mom c n i ^ 2 :=
+      Finset.sum_congr rfl fun n _ => by ring
+    rw [q, q2, h0, h1, h2]
+    ring
+  · exact shear_zero C e
+
+end Isotropy
+
+end FHTN236BoxState
+
+#print axioms FHTN236BoxState.linear_flow
+#print axioms FHTN236BoxState.const_box
+#print axioms FHTN236BoxState.state_continuous
+#print axioms FHTN236BoxState.state_is_field
+#print axioms FHTN236BoxState.ham_scale
+#print axioms FHTN236BoxState.trace_turn
+#print axioms FHTN236BoxState.wave_factor
+#print axioms FHTN236BoxState.mode_density
+#print axioms FHTN236BoxState.mode_scalar
+#print axioms FHTN236BoxState.flip_flip
+#print axioms FHTN236BoxState.flip_same
+#print axioms FHTN236BoxState.flip_other
+#print axioms FHTN236BoxState.swap_swap
+#print axioms FHTN236BoxState.mom_flip
+#print axioms FHTN236BoxState.mom_flip_other
+#print axioms FHTN236BoxState.sum_flip
+#print axioms FHTN236BoxState.sum_swap
+#print axioms FHTN236BoxState.momentum_zero
+#print axioms FHTN236BoxState.shear_zero
+#print axioms FHTN236BoxState.pressure_same
+#print axioms FHTN236BoxState.stress_isotropic
+
 end
 
 end
