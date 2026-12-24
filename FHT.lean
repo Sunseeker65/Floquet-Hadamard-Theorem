@@ -173516,8 +173516,8 @@ theorem source_bound {Gn C0 C1 C2 C4 l : ℝ} {θ : Shift} {mass : δ → ℝ} {
       bangD Gn C0 C1 C2 C4 l θ mass A κ c0 * P ^ 7 := by
   have q0 : 1 ≤ P ^ 7 := one_le_pow₀ hP
   have P0 : 0 ≤ P := zero_le_one.trans hP
-  have t0 : |C0 * 1| ≤ |C0| * 1 * P ^ 7 := part_bound (by rw [abs_one]) q0
-  have t1 : |C1 * |a|| ≤ |C1| * A * P ^ 7 := part_bound (by
+  have t0 : |C0 * 1| ≤ |C0| * 1 * P ^ 7 := part_bound (le_of_eq abs_one) q0
+  have t1 : abs (C1 * abs a) ≤ abs C1 * A * P ^ 7 := part_bound (by
     rw [abs_abs, abs_of_pos ha]
     exact hA) q0
   have t2 : |C2 * a ^ 2| ≤ |C2| * A ^ 2 * P ^ 7 := part_bound (by
