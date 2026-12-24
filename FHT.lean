@@ -168221,21 +168221,44 @@ section Box
 
 variable {θ : Shift} {l : ℝ}
 
+set_option maxHeartbeats 4000000 in
 /-- Sum over the box as a product of three sums. -/
 theorem triple_sum {f0 f1 f2 : ℤ → ℂ} (s0 : Summable fun m : ℤ => ‖f0 m‖)
     (s1 : Summable fun m : ℤ => ‖f1 m‖) (s2 : Summable fun m : ℤ => ‖f2 m‖) :
     ∑' n : Mode, (f0 (n 0) * (f1 (n 1) * f2 (n 2))).re =
       ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)).re := by
-  have h1 : HasSum (fun p : ℤ × ℤ => f1 p.1 * f2 p.2) ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m) :=
-    s1.of_norm.hasSum.mul s2.of_norm.hasSum (summable_mul_of_summable_norm s1 s2)
-  have h2 : HasSum (fun q : ℤ × (ℤ × ℤ) => f0 q.1 * (f1 q.2.1 * f2 q.2.2))
+  obtain ⟨G, hG⟩ : ∃ G : ℤ × ℤ → ℂ, G = fun p : ℤ × ℤ => f1 p.1 * f2 p.2 := ⟨_, rfl⟩
+  have gp : ∀ p : ℤ × ℤ, G p = f1 p.1 * f2 p.2 := fun p => by rw [hG]
+  have m1 : Summable fun p : ℤ × ℤ => ‖f1 p.1 * f2 p.2‖ :=
+    Summable.mul_norm (f := f1) (g := f2) s1 s2
+  have n1 : Summable fun p : ℤ × ℤ => ‖G p‖ := by
+    rw [hG]
+    exact m1
+  have h0 : HasSum G ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m) := by
+    rw [hG]
+    exact HasSum.mul (f := f1) (g := f2) s1.of_norm.hasSum s2.of_norm.hasSum m1.of_norm
+  have m2 : Summable fun q : ℤ × (ℤ × ℤ) => ‖f0 q.1 * G q.2‖ :=
+    Summable.mul_norm (f := f0) (g := G) s0 n1
+  have h2 : HasSum (fun q : ℤ × (ℤ × ℤ) => f0 q.1 * G q.2)
       ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)) :=
-    s0.of_norm.hasSum.mul h1 (summable_mul_of_summable_norm s0 (s1.mul_norm s2))
-  have h3 : HasSum (fun n : Mode => f0 (n 0) * (f1 (n 1) * f2 (n 2)))
-      ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)) := triple.hasSum_iff.1 h2
-  have h4 : HasSum (fun n : Mode => (f0 (n 0) * (f1 (n 1) * f2 (n 2))).re)
-      ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)).re := Complex.reCLM.hasSum h3
-  exact h4.tsum_eq
+    HasSum.mul (f := f0) (g := G) s0.of_norm.hasSum h0 m2.of_norm
+  obtain ⟨F, hF⟩ : ∃ F : Mode → ℂ, ∀ n : Mode, F n = f0 (n 0) * (f1 (n 1) * f2 (n 2)) :=
+    ⟨fun n : Mode => f0 (n 0) * (f1 (n 1) * f2 (n 2)), fun _ => rfl⟩
+  have k0 : ∀ q : ℤ × (ℤ × ℤ), (triple q) 0 = q.1 := fun _ => rfl
+  have k1 : ∀ q : ℤ × (ℤ × ℤ), (triple q) 1 = q.2.1 := fun _ => rfl
+  have k2 : ∀ q : ℤ × (ℤ × ℤ), (triple q) 2 = q.2.2 := fun _ => rfl
+  have c : F ∘ triple = fun q : ℤ × (ℤ × ℤ) => f0 q.1 * G q.2 := by
+    funext q
+    rw [Function.comp_apply, hF, k0, k1, k2, gp]
+  have h3 : HasSum F ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)) := by
+    refine (Equiv.hasSum_iff triple).1 ?_
+    rw [c]
+    exact h2
+  have h4 := (Complex.hasSum_re h3).tsum_eq
+  have e : ∑' n : Mode, (f0 (n 0) * (f1 (n 1) * f2 (n 2))).re = ∑' n : Mode, (F n).re :=
+    tsum_congr fun n => by rw [hF]
+  rw [e]
+  exact h4
 
 set_option maxHeartbeats 4000000 in
 /-- Product of the three directions. -/
@@ -168246,7 +168269,10 @@ theorem Tw_poisson (hl : 0 < l) (e : Fin 3 → ℝ) (r : ℝ) {s : ℝ} (hs : 0 
           ∑' m : ℤ, im (θ 2) ((cc l * s) ^ 2) (r * e 2 * l⁻¹) m)).re := by
   have hr : 0 < cc l * s := mul_pos (cc_pos hl) hs
   have ht : 0 < (cc l * s) ^ 2 := pow_pos hr 2
-  have e4 := triple_sum (ph_summable (θ 0) (r * e 0 * l⁻¹) ht)
+  have e4 := triple_sum (f0 := ph (θ 0) ((cc l * s) ^ 2) (r * e 0 * l⁻¹))
+    (f1 := ph (θ 1) ((cc l * s) ^ 2) (r * e 1 * l⁻¹))
+    (f2 := ph (θ 2) ((cc l * s) ^ 2) (r * e 2 * l⁻¹))
+    (ph_summable (θ 0) (r * e 0 * l⁻¹) ht)
     (ph_summable (θ 1) (r * e 1 * l⁻¹) ht) (ph_summable (θ 2) (r * e 2 * l⁻¹) ht)
   have e1 : (∑' n : Mode, (ph (θ 0) ((cc l * s) ^ 2) (r * e 0 * l⁻¹) (n 0) *
       (ph (θ 1) ((cc l * s) ^ 2) (r * e 1 * l⁻¹) (n 1) *
