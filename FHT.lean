@@ -166751,7 +166751,8 @@ theorem pole_integral {r : ℝ} (hr : 0 < r) :
 /-! ### The logarithm -/
 
 theorem log_part {r : ℝ} (hr : 0 < r) : IntegrableOn (fun s : ℝ => s⁻¹ * nq r s) (Ioc 0 1) := by
-  have b := ((pole_integral hr).1.mono_set (Ioc_subset_Ioi_self (b := (1 : ℝ))))
+  have sub1 : Ioc (0 : ℝ) 1 ⊆ Ioi 0 := fun x hx => hx.1
+  have b := (pole_integral hr).1.mono_set sub1
   have c : ContinuousOn (fun s : ℝ => s⁻¹ * nq r s) (Ioc 0 1) :=
     (inv_cont.mul (nq_cont r)).mono Ioc_subset_Ioi_self
   refine Integrable.mono' b (c.aestronglyMeasurable measurableSet_Ioc) ?_
@@ -167214,13 +167215,13 @@ theorem mass_kernels : ∃ c1 c2 : ℝ, ∀ M : ℝ, 0 < M →
     linear_combination (∫ s in Ioi (0 : ℝ), s⁻¹ * ge 1 s * nq (M * r) s) * q
   refine ⟨fun r hr => ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · have h := (scale_integrable hM (I1 (M * r) (mul_pos hM hr))).const_mul (M ^ 3)
-    exact h.congr_fun (fun s _ => (f1 r s).symm) measurableSet_Ioi
+    exact IntegrableOn.congr_fun h (fun s _ => (f1 r s).symm) measurableSet_Ioi
   · have h := (scale_integrable hM (I2 (M * r) (mul_pos hM hr))).const_mul M
-    exact h.congr_fun (fun s _ => (f2 r s).symm) measurableSet_Ioi
+    exact IntegrableOn.congr_fun h (fun s _ => (f2 r s).symm) measurableSet_Ioi
   · have h := (scale_integrable hM I3).const_mul M⁻¹
-    exact h.congr_fun (fun s _ => (f3 s).symm) measurableSet_Ioi
+    exact IntegrableOn.congr_fun h (fun s _ => (f3 s).symm) measurableSet_Ioi
   · have h := (scale_integrable hM I4).const_mul (M⁻¹ ^ 3)
-    exact h.congr_fun (fun s _ => (f4 s).symm) measurableSet_Ioi
+    exact IntegrableOn.congr_fun h (fun s _ => (f4 s).symm) measurableSet_Ioi
   · have h := ((h1.comp (mass_limit hM)).const_mul (M ^ 2)).add_const (M ^ 2 * Real.log M)
     have e : M ^ 2 * c1 + M ^ 2 * Real.log M = M ^ 2 * (c1 + Real.log M) := by ring
     rw [e] at h
@@ -167301,6 +167302,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option maxRecDepth 32768
 
 /-! ### Two points of the expanding space
 
@@ -168092,7 +168094,7 @@ theorem image_small {τ : ℝ} (h0 : 0 < τ) (h1 : τ ≤ 1) {v : ℝ} (hv : 1 �
     linarith
   have x0 : 0 ≤ τ⁻¹ / 2 := by linarith
   have a2 : (τ⁻¹ / 2) ^ 3 / ((3 : ℕ).factorial : ℝ) ≤ Real.exp (τ⁻¹ / 2) :=
-    Real.pow_div_factorial_le_exp x0 3
+    Real.pow_div_factorial_le_exp _ x0 3
   have a3 : ((3 : ℕ).factorial : ℝ) = 6 := by norm_num [Nat.factorial]
   rw [a3] at a2
   have a4 : Real.exp (τ⁻¹ / 2) * Real.exp (-(τ⁻¹ / 2)) = 1 := by
@@ -168219,6 +168221,23 @@ section Box
 
 variable {θ : Shift} {l : ℝ}
 
+/-- Sum over the box as a product of three sums. -/
+theorem triple_sum {f0 f1 f2 : ℤ → ℂ} (s0 : Summable fun m : ℤ => ‖f0 m‖)
+    (s1 : Summable fun m : ℤ => ‖f1 m‖) (s2 : Summable fun m : ℤ => ‖f2 m‖) :
+    ∑' n : Mode, (f0 (n 0) * (f1 (n 1) * f2 (n 2))).re =
+      ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)).re := by
+  have h1 : HasSum (fun p : ℤ × ℤ => f1 p.1 * f2 p.2) ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m) :=
+    s1.of_norm.hasSum.mul s2.of_norm.hasSum (summable_mul_of_summable_norm s1 s2)
+  have h2 : HasSum (fun q : ℤ × (ℤ × ℤ) => f0 q.1 * (f1 q.2.1 * f2 q.2.2))
+      ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)) :=
+    s0.of_norm.hasSum.mul h1 (summable_mul_of_summable_norm s0 (s1.mul_norm s2))
+  have h3 : HasSum (fun n : Mode => f0 (n 0) * (f1 (n 1) * f2 (n 2)))
+      ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)) := triple.hasSum_iff.1 h2
+  have h4 : HasSum (fun n : Mode => (f0 (n 0) * (f1 (n 1) * f2 (n 2))).re)
+      ((∑' m : ℤ, f0 m) * ((∑' m : ℤ, f1 m) * ∑' m : ℤ, f2 m)).re := Complex.reCLM.hasSum h3
+  exact h4.tsum_eq
+
+set_option maxHeartbeats 4000000 in
 /-- Product of the three directions. -/
 theorem Tw_poisson (hl : 0 < l) (e : Fin 3 → ℝ) (r : ℝ) {s : ℝ} (hs : 0 < s) :
     Tw θ l e r s = kap l * s⁻¹ ^ 3 *
@@ -168227,34 +168246,17 @@ theorem Tw_poisson (hl : 0 < l) (e : Fin 3 → ℝ) (r : ℝ) {s : ℝ} (hs : 0 
           ∑' m : ℤ, im (θ 2) ((cc l * s) ^ 2) (r * e 2 * l⁻¹) m)).re := by
   have hr : 0 < cc l * s := mul_pos (cc_pos hl) hs
   have ht : 0 < (cc l * s) ^ 2 := pow_pos hr 2
-  obtain ⟨f, hf⟩ : ∃ f : Fin 3 → ℤ → ℂ,
-    f = fun i => ph (θ i) ((cc l * s) ^ 2) (r * e i * l⁻¹) := ⟨_, rfl⟩
-  have sn : ∀ i, Summable fun m : ℤ => ‖f i m‖ := fun i => by
-    rw [hf]
-    exact ph_summable _ _ ht
-  have h1 : HasSum (fun p : ℤ × ℤ => f 1 p.1 * f 2 p.2) ((∑' m, f 1 m) * ∑' m, f 2 m) :=
-    (sn 1).of_norm.hasSum.mul (sn 2).of_norm.hasSum (summable_mul_of_summable_norm (sn 1) (sn 2))
-  have h2 : HasSum (fun q : ℤ × (ℤ × ℤ) => f 0 q.1 * (f 1 q.2.1 * f 2 q.2.2))
-      ((∑' m, f 0 m) * ((∑' m, f 1 m) * ∑' m, f 2 m)) :=
-    (sn 0).of_norm.hasSum.mul h1 (summable_mul_of_summable_norm (sn 0)
-      ((sn 1).mul_norm (sn 2)))
-  have h3 : HasSum (fun n : Mode => f 0 (n 0) * (f 1 (n 1) * f 2 (n 2)))
-      ((∑' m, f 0 m) * ((∑' m, f 1 m) * ∑' m, f 2 m)) := triple.hasSum_iff.1 h2
-  have h4 : HasSum (fun n : Mode => (f 0 (n 0) * (f 1 (n 1) * f 2 (n 2))).re)
-      ((∑' m, f 0 m) * ((∑' m, f 1 m) * ∑' m, f 2 m)).re := Complex.reCLM.hasSum h3
-  have e1 : (fun n : Mode => (f 0 (n 0) * (f 1 (n 1) * f 2 (n 2))).re) =
-      fun n : Mode => ge (sampleK θ l n) s * Real.cos (pd θ l e r n) := by
-    funext n
-    rw [hf]
-    show (ph (θ 0) ((cc l * s) ^ 2) (r * e 0 * l⁻¹) (n 0) *
+  have e4 := triple_sum (ph_summable (θ 0) (r * e 0 * l⁻¹) ht)
+    (ph_summable (θ 1) (r * e 1 * l⁻¹) ht) (ph_summable (θ 2) (r * e 2 * l⁻¹) ht)
+  have e1 : (∑' n : Mode, (ph (θ 0) ((cc l * s) ^ 2) (r * e 0 * l⁻¹) (n 0) *
       (ph (θ 1) ((cc l * s) ^ 2) (r * e 1 * l⁻¹) (n 1) *
-        ph (θ 2) ((cc l * s) ^ 2) (r * e 2 * l⁻¹) (n 2))).re = _
+        ph (θ 2) ((cc l * s) ^ 2) (r * e 2 * l⁻¹) (n 2))).re) = Tw θ l e r s := by
+    unfold Tw
+    refine tsum_congr fun n => ?_
     rw [triple_product, phase_re]
-  rw [e1] at h4
-  have e2 : ∀ i, ∑' m, f i m = (((cc l * s)⁻¹ : ℝ) : ℂ) *
-      ∑' m : ℤ, im (θ i) ((cc l * s) ^ 2) (r * e i * l⁻¹) m := fun i => by
-    rw [hf]
-    exact ph_turn (θ i) (r * e i * l⁻¹) hr
+  have t0 := ph_turn (θ 0) (r * e 0 * l⁻¹) hr
+  have t1 := ph_turn (θ 1) (r * e 1 * l⁻¹) hr
+  have t2 := ph_turn (θ 2) (r * e 2 * l⁻¹) hr
   obtain ⟨P0, hP0⟩ : ∃ P : ℂ, P = ∑' m : ℤ, im (θ 0) ((cc l * s) ^ 2) (r * e 0 * l⁻¹) m := ⟨_, rfl⟩
   obtain ⟨P1, hP1⟩ : ∃ P : ℂ, P = ∑' m : ℤ, im (θ 1) ((cc l * s) ^ 2) (r * e 1 * l⁻¹) m := ⟨_, rfl⟩
   obtain ⟨P2, hP2⟩ : ∃ P : ℂ, P = ∑' m : ℤ, im (θ 2) ((cc l * s) ^ 2) (r * e 2 * l⁻¹) m := ⟨_, rfl⟩
@@ -168265,8 +168267,10 @@ theorem Tw_poisson (hl : 0 < l) (e : Fin 3 → ℝ) (r : ℝ) {s : ℝ} (hs : 0 
       rw [← mul_pow, ← mul_inv]
     rw [k, Complex.ofReal_pow]
     ring
-  have e4 := h4.tsum_eq
-  rw [e2 0, e2 1, e2 2, ← hP0, ← hP1, ← hP2, e3, Complex.re_ofReal_mul] at e4
+  rw [← hP0] at t0
+  rw [← hP1] at t1
+  rw [← hP2] at t2
+  rw [e1, t0, t1, t2, e3, Complex.re_ofReal_mul] at e4
   rw [← hP0, ← hP1, ← hP2]
   exact e4
 
@@ -168503,6 +168507,7 @@ end FHTN261BoxPoints
 #print axioms FHTN261BoxPoints.ph_split
 #print axioms FHTN261BoxPoints.triple_product
 #print axioms FHTN261BoxPoints.phase_re
+#print axioms FHTN261BoxPoints.triple_sum
 #print axioms FHTN261BoxPoints.Tw_poisson
 #print axioms FHTN261BoxPoints.product_near
 #print axioms FHTN261BoxPoints.cc_quarter
@@ -168670,7 +168675,7 @@ theorem weight_integrable {M : ℝ} (hM : 0 < M) (M1 M2 : ℝ) :
   have h := (((I 0).const_mul (-M)).add ((I 2).const_mul (M2 / 2))).add
     (((I 4).const_mul (-((2 * M ^ 2 * M2 + 5 * M * M1 ^ 2) / 6))).add
       ((I 6).const_mul (M ^ 3 * M1 ^ 2 / 3)))
-  refine h.congr_fun (fun s _ => ?_) measurableSet_Ioi
+  refine IntegrableOn.congr_fun h (fun s _ => ?_) measurableSet_Ioi
   show -M * (s ^ 0 * ge M s) + M2 / 2 * (s ^ 2 * ge M s) +
     (-((2 * M ^ 2 * M2 + 5 * M * M1 ^ 2) / 6) * (s ^ 4 * ge M s) +
       M ^ 3 * M1 ^ 2 / 3 * (s ^ 6 * ge M s)) = pol M M1 M2 s * ge M s
@@ -169288,7 +169293,8 @@ theorem free_close {n : ℕ} (W : Weight fun s : ℝ => s ^ n) : ∃ ρ c : ℝ,
       (Ioc 0 ρ) := Integrable.mono' c1 ((cN r).aestronglyMeasurable measurableSet_Ioc)
     ((ae_restrict_iff' measurableSet_Ioc).2 (Eventually.of_forall (bN r hr.1.le hr.2.le)))
   have j2 : IntegrableOn (fun s : ℝ => s ^ n * (s⁻¹ ^ 3 * nq r s)) (Ioc 0 ρ) := by
-    have P := (pole_integral hr.1).1.mono_set (Ioc_subset_Ioi_self (b := ρ))
+    have sub1 : Ioc (0 : ℝ) ρ ⊆ Ioi 0 := fun x hx => hx.1
+    have P := (pole_integral hr.1).1.mono_set sub1
     have cP : ContinuousOn (fun s : ℝ => s ^ n * (s⁻¹ ^ 3 * nq r s)) (Ioc 0 ρ) :=
       ((continuous_pow n).continuousOn.mul ((inv_cont.pow 3).mul (nq_cont r))).mono
         Ioc_subset_Ioi_self
@@ -169926,12 +169932,12 @@ noncomputable def extM {mass : δ → ℝ} (x : Massive mass → Mode → ℝ �
 theorem extM_massive {mass : δ → ℝ} (x : Massive mass → Mode → ℝ → ℝ) (v : ℝ) {j : δ}
     (h : mass j ≠ 0) (n : Mode) (t : ℝ) : extM x v j n t = x ⟨j, h⟩ n t := by
   unfold extM
-  rw [dif_pos h]
+  rw [dite_eq_left h]
 
 theorem extM_massless {mass : δ → ℝ} (x : Massive mass → Mode → ℝ → ℝ) (v : ℝ) {j : δ}
     (h : ¬mass j ≠ 0) (n : Mode) (t : ℝ) : extM x v j n t = v := by
   unfold extM
-  rw [dif_neg h]
+  rw [dite_eq_right h]
 
 /-- A sum over all fields whose massless terms vanish is the sum over the massive fields. -/
 theorem sum_massive {mass : δ → ℝ} (f : δ → ℝ) (hf : ∀ j, ¬mass j ≠ 0 → f j = 0) :
@@ -169965,10 +169971,10 @@ theorem balance_iff {α Gn C0 C1 C2 C4 l : ℝ} {θ : Shift} {mass : δ → ℝ}
     rw [sum_massive (mass := mass) _ ?_]
     · refine Finset.sum_congr rfl fun j _ => ?_
       have hj : mass j.1 ≠ 0 := j.2
-      congr 1 <;> funext n <;> first | exact dif_pos hj | rw [dif_pos hj]
+      congr 1 <;> funext n <;> first | exact dite_eq_left hj | rw [dite_eq_left hj]
     · intro j hj
       have h0 : mass j = 0 := not_not.1 hj
-      simp only [dif_neg hj]
+      simp only [dite_eq_right hj]
       unfold modeSum
       have e : ∀ n : Mode, rest (sampleK θ l n) (mass j * a) (mass j * a1) 0 (-1) = 0 := fun n => by
         rw [h0]
@@ -170643,7 +170649,12 @@ theorem anom_apriori (hα : 0 < α) (h6 : α ≤ 1 / 1000000) (hG : 0 ≤ Gn) (h
       (fun j n => z j n t)| ≤ 1 := by
     have p : 0 ≤ 21 * uQa An α Gn C0 C1 C2 P l θ mass (a t) (H t) (H1 t) (H2 t) (fun j n => x j n t)
         (fun j n => z j n t) ^ 2 / α := div_nonneg (mul_nonneg (by norm_num) (sq_nonneg _)) hα.le
-    unfold err at k3
+    have k3b : err α (uN Gn P l θ mass (a t)⁻¹) (uv Gn P l θ mass (a t) - An * H t ^ 2)
+        (w t - 2 * (An * (H t * H1 t)))
+        (uQa An α Gn C0 C1 C2 P l θ mass (a t) (H t) (H1 t) (H2 t) (fun j n => x j n t)
+          (fun j n => z j n t)) ≤ 1 / 1000 := k3
+    have nn2 : 0 ≤ uN Gn P l θ mass (a t)⁻¹ := nn
+    unfold err at k3b
     linarith [abs_nonneg (w t - 2 * (An * (H t * H1 t))),
       abs_nonneg (uv Gn P l θ mass (a t) - An * H t ^ 2)]
   obtain ⟨-, -, i3, i4⟩ := inst t ht (k1.trans (by norm_num)) (k2.trans (by norm_num)) qe
@@ -172052,10 +172063,10 @@ theorem matter_massive {Gn l a H : ℝ} {θ : Shift} {mass : δ → ℝ} (x z : 
     rw [sum_massive (mass := mass) _ ?_]
     · refine Finset.sum_congr rfl fun j _ => ?_
       have hj : mass j.1 ≠ 0 := j.2
-      congr 1 <;> funext n <;> first | exact dif_pos hj | rw [dif_pos hj]
+      congr 1 <;> funext n <;> first | exact dite_eq_left hj | rw [dite_eq_left hj]
     · intro j hj
       have h0 : mass j = 0 := not_not.1 hj
-      simp only [dif_neg hj]
+      simp only [dite_eq_right hj]
       unfold modeSum
       have e : ∀ n : Mode,
           rest (sampleK θ l n) (mass j * a) (mass j * (a ^ 2 * H)) 0 (-1) = 0 := fun n => by
