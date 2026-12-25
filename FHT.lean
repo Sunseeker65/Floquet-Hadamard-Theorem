@@ -61611,7 +61611,6 @@ end FHTN35H
 #print axioms FHTN35H.scale_field_difference
 
 
--- FHT-CACHE-BOUNDARY: active research follows
 
 noncomputable section
 
@@ -105176,6 +105175,11 @@ end FHTN132PhaseSpacing
 #print axioms FHTN132PhaseSpacing.ratio_spacing
 #print axioms FHTN132PhaseSpacing.half_entries
 
+-- FHT-CACHE-BOUNDARY: active research follows
+
+noncomputable section
+section
+
 /-! ## N133. Half a period with one pole
 
 A time-symmetric universe with dust has two poles in each period, but only one in each half. This
@@ -148647,6 +148651,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN195b6BlochRotation
 
@@ -148681,6 +148686,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 theorem start_vector :
     2 * (Real.sqrt 2⁻¹ * Real.sqrt 2⁻¹ + 0 * 0) = 1 ∧ 2 * (Real.sqrt 2⁻¹ * 0 - 0 * Real.sqrt 2⁻¹) = 0 ∧
@@ -148707,6 +148713,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open scoped Matrix.Norms.L2Operator NNReal
 open FHTDiracFlow FHTN195b6BlochRotation FHTN195fSpinorBloch
@@ -148806,6 +148813,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open scoped Matrix.Norms.L2Operator NNReal
 open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
@@ -148956,6 +148964,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN192PolarizationSymbol FHTN195dLinearSymbol
 
@@ -149004,6 +149013,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN189eWiener FHTN198bGravSmooth FHTN230Evaluation FHTN231CycleCoefficients
@@ -149056,6 +149066,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN189eWiener FHTN198bGravSmooth FHTN140AnomalyCycle FHTN226CycleVariation
@@ -149130,6 +149141,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN189eWiener FHTN198bGravSmooth FHTN140AnomalyCycle FHTN226CycleVariation
@@ -149217,6 +149229,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients
@@ -149294,6 +149307,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN197dFrozenKernel FHTN197eWinv FHTN230Evaluation FHTN231CycleCoefficients
@@ -149394,6 +149408,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN197dFrozenKernel FHTN197eWinv FHTN230Evaluation FHTN231CycleCoefficients
@@ -149445,6 +149460,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN197gFrozenUniform
@@ -149503,6 +149519,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN197dFrozenKernel FHTN197eWinv FHTN197gFrozenUniform FHTN230Evaluation
@@ -149568,6 +149585,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN199c2aEvLift
@@ -149621,6 +149639,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Energy, momentum and pressure of one Dirac mode
 
@@ -150117,6 +150136,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The Dirac field in the flat expanding universe
 
@@ -150721,6 +150741,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Every state (x, y, z) of N200 is a state of the Dirac field -/
 
@@ -151112,6 +151133,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Abstract
 
@@ -151199,6 +151221,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation
@@ -151338,6 +151361,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN230Evaluation FHTN199c3bAbsorptionTools
 
@@ -151503,6 +151527,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN197gFrozenUniform FHTN199c3bAbsorptionTools FHTN199c3cAbsorptionCoef
@@ -151684,6 +151709,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN199c3bAbsorptionTools FHTN199c3dAbsorptionElem
@@ -151819,6 +151845,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN198bGravSmooth
 
@@ -151956,6 +151983,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN229CycleLinear FHTN230Evaluation FHTN231CycleCoefficients
@@ -152126,6 +152154,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN197dFrozenKernel FHTN197eWinv FHTN197gFrozenUniform
@@ -152235,6 +152264,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN230Evaluation FHTN231CycleCoefficients FHTN199c3eAbsorptionOp
@@ -152320,6 +152350,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN229CycleLinear FHTN230Evaluation FHTN231CycleCoefficients FHTN233BorderedInverse
@@ -152591,6 +152622,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 
 open FHTN199c3fBorderRow
@@ -152772,6 +152804,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN229CycleLinear FHTN230Evaluation FHTN231CycleCoefficients FHTN233BorderedInverse
@@ -152949,6 +152982,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189bKernel FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN197dFrozenKernel FHTN197eWinv FHTN197gFrozenUniform FHTN230Evaluation
@@ -153044,6 +153078,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN189eWiener FHTN198bGravSmooth FHTN140AnomalyCycle FHTN226CycleVariation
@@ -153251,6 +153286,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 
 open FHTN199c3fBorderRow FHTN199c3kNonlinearity
@@ -153374,6 +153410,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN229CycleLinear FHTN230Evaluation FHTN231CycleCoefficients FHTN233BorderedInverse
@@ -153518,6 +153555,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN189eWiener FHTN140AnomalyCycle FHTN226CycleVariation FHTN227CycleShear FHTN229CycleLinear FHTN230Evaluation
@@ -153659,6 +153697,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN194pConcreteModes FHTN194dModeFixedPoint
@@ -153840,6 +153879,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN194pConcreteModes FHTN194dModeFixedPoint
@@ -154297,6 +154337,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN229CycleLinear FHTN230Evaluation FHTN231CycleCoefficients FHTN233BorderedInverse
@@ -154456,6 +154497,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN229CycleLinear FHTN230Evaluation FHTN231CycleCoefficients FHTN233BorderedInverse
@@ -154584,6 +154626,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 
 /-- The renormalized energy of a mode at the turning point. -/
@@ -154778,6 +154821,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN194pConcreteModes FHTN195b1ModeEvaluation FHTN195b2ModeBloch
@@ -155045,6 +155089,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN194pConcreteModes FHTN194dModeFixedPoint FHTN195aRemainderSum
@@ -155178,6 +155223,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN199c5aModeEnergy
 
@@ -155346,6 +155392,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN199c5aModeEnergy FHTN199c5dEnvelope
 
@@ -155576,6 +155623,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN199c5aModeEnergy FHTN199c5dEnvelope FHTN199c5eScaledEnvelope
 
@@ -155667,6 +155715,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN194pConcreteModes FHTN194eModeSum FHTN195aRemainderSum
@@ -155989,6 +156038,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN199c5aModeEnergy FHTN199c5dEnvelope FHTN199c5eScaledEnvelope
 
@@ -156131,6 +156181,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN194pConcreteModes FHTN194eModeSum FHTN195aRemainderSum
@@ -156690,6 +156741,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN229CycleLinear FHTN230Evaluation FHTN231CycleCoefficients FHTN233BorderedInverse
@@ -157006,6 +157058,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open Set Filter FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN189eWiener FHTN198bGravSmooth FHTN140AnomalyCycle FHTN226CycleVariation
@@ -157178,6 +157231,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN194pConcreteModes FHTN194eModeSum
@@ -157288,6 +157342,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation FHTN231CycleCoefficients FHTN194pConcreteModes FHTN194eModeSum
@@ -157490,6 +157545,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN198bGravSmooth FHTN230Evaluation FHTN231CycleCoefficients FHTN229CycleLinear
@@ -157738,6 +157794,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The Gaussian sum over the momenta of the box
 
@@ -158059,6 +158116,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Integrals over long proper distances
 
@@ -158681,6 +158739,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The regularised energy of one Dirac field -/
 
@@ -159069,6 +159128,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The adiabatic series of the Dirac equation up to the fourth order
 
@@ -159517,6 +159577,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The Gaussian without its first three terms -/
 
@@ -159979,6 +160040,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The vacuum energy of one mode -/
 
@@ -160515,6 +160577,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Energy of one mode above the filled sea, without any subtraction -/
 
@@ -161055,6 +161118,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### One instant, all constants as numbers. The unit of the expansion rate is √(Λ/3) = 1. -/
 
@@ -161422,6 +161486,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The classical energy as a box -/
 
@@ -161634,6 +161699,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Sums over all modes that can be differentiated in time -/
 
@@ -161871,6 +161937,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Continuity of the weighted terms -/
 
@@ -162198,6 +162265,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The bounds of N206 with constants that follow the actual path -/
 
@@ -162736,6 +162804,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The Newton term of the box as a function of the scale factor -/
 
@@ -163061,6 +163130,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### One mode and one field -/
 
@@ -163641,6 +163711,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Universe
 
@@ -164118,6 +164189,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The theta function with a number as error bound -/
 
@@ -164829,6 +164901,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### A path with prescribed data at time 1
 
@@ -165204,6 +165277,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- Growth at a bounded rate. -/
 theorem grow_le {a H : ℝ → ℝ} {K e : ℝ} (da : ∀ t ∈ Icc 0 e, HasDerivAt a (a t * H t) t)
@@ -165683,6 +165757,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Two clocks of the same path -/
 
@@ -166083,6 +166158,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The adiabatic state of today
 
@@ -166497,6 +166573,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The numbers of the box
 
@@ -167015,6 +167092,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The factor of two points at the distance r
 
@@ -167761,6 +167839,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 set_option maxRecDepth 32768
 
 /-! ### Two points of the expanding space
@@ -168174,6 +168253,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The adiabatic vacuum as a function of the distance
 
@@ -168447,6 +168527,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Poisson summation with a phase
 
@@ -169019,6 +169100,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Every order of the adiabatic vacuum is an integral of the heat kernel -/
 
@@ -169552,6 +169634,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The sums of 1/k and 1/k³ for two different points
 
@@ -169921,6 +170004,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The Hadamard energy
 
@@ -170398,6 +170482,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The vacuum of a massless mode has no remaining energy. -/
 theorem rest_massless (k a a1 : ℝ) : rest k (0 * a) (0 * a1) 0 (-1) = 0 := by
@@ -170597,6 +170682,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The late universe without the assumption A = 0
 
@@ -171176,6 +171262,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The equation for the third derivative with the anomaly -/
 
@@ -171434,6 +171521,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Fields
 
@@ -172199,6 +172287,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Universe
 
@@ -172507,6 +172596,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### A flat universe on the way back to the bang
 
@@ -173124,6 +173214,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The trap of the anomaly
 
@@ -173338,6 +173429,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The exponent of the bang
 
@@ -173644,6 +173736,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Universe
 
@@ -174043,6 +174136,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The complete equation solved for the third derivative, on the way back -/
 
@@ -174450,6 +174544,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Values of p -/
 
@@ -175207,6 +175302,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### States of all modes near the instantaneous vacuum -/
 
@@ -175551,6 +175647,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The logarithm of the scale factor -/
 
@@ -176045,6 +176142,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### An exact energy for the way from today back to the bang
 
@@ -176364,6 +176462,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### From today down to the early radiation era
 
@@ -177093,6 +177192,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The trap: once the expansion slows down early enough, there is no way back -/
 
@@ -177370,6 +177470,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Forward in time: with a positive anomaly many universes run away
 
@@ -177476,6 +177577,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### A Dirac mode in the frame of its slow vacuum
 
@@ -177738,6 +177840,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### One energy for the geometry and the excited modes
 
@@ -178344,6 +178447,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The force of the geometry on one mode
 
@@ -178833,6 +178937,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### All modes up to a cutoff
 
@@ -179180,6 +179285,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### From today down to the early radiation era, with all modes up to a cutoff
 
@@ -179615,6 +179721,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The bridge with modes -/
 
@@ -180242,6 +180349,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 variable {δ : Type*} [Fintype δ]
 
@@ -180343,6 +180451,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- An odd function vanishes at 0. -/
 theorem odd_zero {f : ℝ → ℝ} (hf : ∀ t, f (-t) = -f t) : f 0 = 0 := by
@@ -180403,6 +180512,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- **No zero mode ⇔ the spin shift is not integral in some direction.** -/
 theorem zero_mode_iff (θ : Shift) {l : ℝ} (hl : 0 < l) :
@@ -180477,6 +180587,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- **Radiation solves the R² part exactly**: for a linear scale factor the R² term vanishes. -/
 theorem num_linear (a a1 : ℝ) : num a a1 0 0 = 0 := by
@@ -180539,6 +180650,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The energy of the damped oscillator changes by friction and source. -/
 theorem osc_energy_deriv {x v : ℝ → ℝ} {t H μ f : ℝ} (dx : HasDerivAt x (v t) t)
@@ -180624,6 +180736,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The squared corrected deviation from the vacuum. -/
 noncomputable def wsq (x y z P Q γ : ℝ → ℝ) (s : ℝ) : ℝ :=
@@ -180744,6 +180857,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 noncomputable def om (k : ℝ) (M : ℝ → ℝ) (s : ℝ) : ℝ := Real.sqrt (k * k + M s * M s)
 noncomputable def Pm (k : ℝ) (M : ℝ → ℝ) (s : ℝ) : ℝ := M s / om k M s
@@ -180938,6 +181052,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 theorem om_ge {k : ℝ} (hk : 0 < k) (M : ℝ → ℝ) (s : ℝ) : k ≤ om k M s := by
   have h1 : Real.sqrt (k * k) ≤ om k M s := by
@@ -181053,6 +181168,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 theorem usq_nonneg (k : ℝ) (x y z M : ℝ → ℝ) (s : ℝ) : 0 ≤ usq k x y z M s := by
   unfold usq
@@ -181151,6 +181267,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 theorem gam_mass {k m : ℝ} (hk : 0 < k) (hm : 0 < m) (a a1 : ℝ → ℝ) (s : ℝ) :
     |gam k (fun r => m * a r) (fun r => m * a1 r) s| ≤ m * |a1 s| / (2 * (k * k)) := by
@@ -181273,6 +181390,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 theorem exp_one_mul : Real.exp 1 * Real.exp (-1) = 1 := by
   rw [← Real.exp_add]; norm_num
@@ -181633,6 +181751,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The vacuum of the box is −M⁴ log M/(8π²) + A4 M⁴ + A2 M² up to E, for every M > 0. -/
 def VacProp (θ : Shift) (l A4 A2 E : ℝ) : Prop :=
@@ -181801,6 +181920,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Can the expansion of a flat universe stand still?
 
@@ -182214,6 +182334,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The expansion does not fade away to a static universe
 
@@ -182756,6 +182877,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### An explicit lower bound for the ground energy of our universe -/
 
@@ -182822,6 +182944,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 theorem sx_form (m p q H H1 : ℝ) : sx m p q H H1 = m * q ^ 3 * ((p * q) ^ 2 *
     GG (p * p * (q * q)) H H1 / 4 + (m * q) ^ 2 * (p * q) ^ 2 * H ^ 2 / 8) := by
@@ -183085,6 +183208,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- √(X² + Y² + T²/4) ≤ |X| + |Y| + |T|/2. -/
 theorem sqrt_size_le (X Y T : ℝ) :
@@ -183285,6 +183409,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- |u − γŷ|² for today's state of the mode with momentum p. -/
 noncomputable def devSq (m H H1 p : ℝ) : ℝ :=
@@ -183416,6 +183541,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The remaining source stays small on the bridge
 
@@ -183804,6 +183930,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Below the end of the bridge, with all modes
 
@@ -183838,7 +183965,7 @@ theorem mode_shift {m k : ℝ} {x y z : ℝ → ℝ} (S : Back e a p p1 p2)
   refine ⟨X.kpos, fun t ht => HasDerivAt.comp_const_add s t (X.dx _ (mem t ht)),
     fun t ht => HasDerivAt.comp_const_add s t (X.dy _ (mem t ht)),
     fun t ht => HasDerivAt.comp_const_add s t (X.dz _ (mem t ht)), ?_⟩
-  exact sphere_all (back_sol S X) (mem 0 ⟨le_refl _, sub_nonneg.2 hse⟩)
+  exact FHTN200ModeRemainder.sphere_all (back_sol S X) (mem 0 ⟨le_refl _, sub_nonneg.2 hse⟩)
 
 end Shift
 
@@ -183929,7 +184056,7 @@ theorem mode_trap (S : Back e a p p1 p2) (X : BackMode m k e a x y z) (hm : 0 �
   have z0 : (0 : ℝ) ∈ Icc 0 t := ⟨le_refl _, ht.1⟩
   have tt : t ∈ Icc 0 t := ⟨ht.1, le_refl _⟩
   have sp : ∀ s ∈ Icc 0 t, x s * x s + y s * y s + z s * z s = 1 := fun s hs =>
-    sphere_all (back_sol T XT) hs
+    FHTN200ModeRemainder.sphere_all (back_sol T XT) hs
   have O := fun (s : ℝ) (hs : s ∈ Icc 0 t) => order S q0 ht h2 hs
   have A0 := T.scale 0 z0
   have At := T.scale t tt
@@ -183969,7 +184096,7 @@ theorem mode_trap (S : Back e a p p1 p2) (X : BackMode m k e a x y z) (hm : 0 �
         (2 * a 0 * (2 * (p s * p1 s)) -
           (2 * (a s * (p s * p1 s)) - a s * (p s * p s) * (p s * p s))) s := fun s hs =>
       ((dp2 s hs).const_mul (2 * a 0)).fun_sub (dap s hs)
-    have key := FHTN300ModeExcitation.mode_excitation (k := k) (m := m) hk hm'
+    have key := FHTN300ExcitationPackage.mode_excitation (k := k) (m := m) hk hm'
       (x := fun s => x (-s)) (y := fun s => -y (-s)) (z := fun s => z (-s)) (a := fun s => a (-s))
       (a1 := fun s => a (-s) * (p (-s) * p (-s)))
       (a2 := fun s => -(2 * (a (-s) * (p (-s) * p1 (-s))) -
@@ -184364,6 +184491,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The whole way back, as far as the universe exists
 
@@ -184609,6 +184737,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Fields
 
@@ -185009,6 +185138,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- Bound of the drive. -/
 noncomputable def uvDr (m P Q1 Q2 : ℝ) : ℝ :=
@@ -185251,12 +185381,12 @@ theorem uv_stat {k μ M : ℝ} (hk : 1 ≤ k) (hμ : 0 ≤ μ) (hM : |M| ≤ μ)
   have q0 : 0 < k⁻¹ := inv_pos.2 k0
   have q1 : k⁻¹ ≤ 1 := inv_le_one_of_one_le₀ hk
   obtain ⟨q, eq⟩ : ∃ q : ℝ, q = k⁻¹ := ⟨_, rfl⟩
-  obtain ⟨w, ew⟩ : ∃ w : ℝ, w = om M k := ⟨_, rfl⟩
+  obtain ⟨w, ew⟩ : ∃ w : ℝ, w = FHTN201LocalVacuum.om M k := ⟨_, rfl⟩
   have hw2 : w * w = k * k + M * M := by
-    rw [ew]; unfold om
+    rw [ew]; unfold FHTN201LocalVacuum.om
     exact Real.mul_self_sqrt (add_nonneg (mul_self_nonneg k) (mul_self_nonneg M))
   have hwk : k ≤ w := by
-    rw [ew]; unfold om
+    rw [ew]; unfold FHTN201LocalVacuum.om
     calc k = Real.sqrt (k * k) := (Real.sqrt_mul_self k0.le).symm
       _ ≤ Real.sqrt (k * k + M * M) := Real.sqrt_le_sqrt (by have := mul_self_nonneg M; linarith)
   have es : FHTN242DarkEnergy.stat k M = -w + k + M ^ 2 * q / 2 - M ^ 4 * q ^ 3 / 8 := by
@@ -185387,6 +185517,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 variable {θ : Shift} {l : ℝ}
 
@@ -185401,7 +185532,12 @@ theorem low_finite (hl : 0 < l) (K : ℝ) : Set.Finite {n : Mode | sampleK θ l 
   have h2 : K ≤ K' := by rw [hK']; exact le_max_left K 1
   have hs := (low_sum (θ := θ) hl h1 (B := 1) zero_le_one
     (F := fun n => if sampleK θ l n ≤ K' then (1 : ℝ) else 0)
-    (fun n => by try dsimp only; split_ifs <;> norm_num) (fun n hn => by try dsimp only; split_ifs <;> norm_num)
+    (fun n => by
+      try dsimp only
+      split_ifs <;> norm_num)
+    (fun n hn => by
+      try dsimp only
+      split_ifs <;> norm_num)
     (fun n hn => by
       have h : ¬ sampleK θ l n ≤ K' := not_le.2 hn
       try dsimp only
@@ -185417,7 +185553,7 @@ theorem low_finite (hl : 0 < l) (K : ℝ) : Set.Finite {n : Mode | sampleK θ l 
 
 theorem low_finset (hl : 0 < l) (K : ℝ) :
     ∃ S : Finset Mode, ∀ n, n ∈ S ↔ sampleK θ l n ≤ K :=
-  ⟨(low_finite hl K).toFinset, fun n => by rw [Set.Finite.mem_toFinset, Set.mem_setOf_eq]⟩
+  ⟨(low_finite hl K).toFinset, fun n => by rw [Set.Finite.mem_toFinset, Set.mem_ofPred_eq]⟩
 
 /-- A summable function is a finite sum below K2 plus its tail above K2. -/
 theorem split_tsum {K2 : ℝ} {f : Mode → ℝ} (hf : Summable f) (S : Finset Mode)
@@ -185501,7 +185637,7 @@ theorem cloud_weak (hl : 0 < l) {K K2 Gn : ℝ} (hK : 1 ≤ K) (J : ℕ) (hJ : K
       Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_left M (sq_nonneg _)
     rw [e, mul_assoc]
     refine mul_le_mul_of_nonneg_left ?_ G0
-    rw [← Finset.sum_mul] at b
+    rw [Finset.sum_mul]
     exact b
   · -- low modes, momenta
     have e : ∑ i ∈ Finset.univ ×ˢ Lm, 2 * sampleK θ l i.2 =
@@ -185568,6 +185704,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The remaining source of a Mix, as the difference of the two sides. -/
 noncomputable def rem {ι : Type*} (α An C0 C1 C2 C4 κ0 g1 G : ℝ) (L H : Finset ι) (m k : ι → ℝ)
@@ -185625,7 +185762,7 @@ theorem mix_of_universe (U : BangUniverse An α Gn C0 C1 C2 C4 l θ mass e a p p
     (h4 : 0 ≤ C4 + shift4 Gn A4 mass) (hGn : 0 ≤ Gn) (hl : 0 < l) (hk : ∀ n, 0 < sampleK θ l n)
     (hg : gRun Gn mass ≤ 1 / 10) (ha0 : a 0 ≤ 1) (Lm Hm : Finset Mode) :
     Mix α An C0 C1 (C2 + shift2 Gn A2 mass) (C4 + shift4 Gn A4 mass) (kapZ Gn l θ mass Lm Hm)
-      (gRun Gn mass) (2 * Gn / l ^ 3) ((Finset.univ : Finset δ) ×ˢ Lm)
+      (gRun Gn mass) (2 * Gn / l ^ 3) e ((Finset.univ : Finset δ) ×ˢ Lm)
       ((Finset.univ : Finset δ) ×ˢ Hm) (fun i : δ × Mode => mass i.1)
       (fun i : δ × Mode => sampleK θ l i.2) a p p1 p2
       (remU α An C0 C1 C2 C4 Gn l A4 A2 θ mass Lm Hm a p p2 x z)
@@ -185653,7 +185790,7 @@ theorem rest_lift {k m A V x z : ℝ} (hk : 0 < k) :
     rest k (m * A) (m * V) x z =
       lift k m A x z + FHTN242DarkEnergy.stat k (m * A) - m ^ 2 * V ^ 2 / 8 * k⁻¹ ^ 3 := by
   rw [lift_sum hk]
-  have hw : FHTN314ModeFrame.wf k (m * A) = om (m * A) k := rfl
+  have hw : FHTN314ModeFrame.wf k (m * A) = FHTN201LocalVacuum.om (m * A) k := rfl
   rw [hw]
   unfold rest FHTN242DarkEnergy.stat
   ring
@@ -185756,7 +185893,10 @@ theorem rem_le (U : BangUniverse An α Gn C0 C1 C2 C4 l θ mass e a p p1 p2 x y 
       (D + statD μ) * ∑' n : Mode,
         (if K2 < sampleK θ l n then ((sampleK θ l n)⁻¹) ^ 4 else 0) := by
     intro j
-    have h := tsum_of_norm_bounded ((tw.mul_left (D + statD μ)).hasSum) (fun n => by
+    have h := tsum_of_norm_bounded (f := fun n => if K2 < sampleK θ l n then
+        rest (sampleK θ l n) (mass j * a t) (mass j * v1 (a t) (p t)) (x j n t) (z j n t) -
+          FHTN242DarkEnergy.stat (sampleK θ l n) (mass j * a t) else 0)
+        ((tw.mul_left (D + statD μ)).hasSum) (fun n => by
       try beta_reduce
       by_cases h : K2 < sampleK θ l n
       · rw [ite_eq_left h, ite_eq_left h, Real.norm_eq_abs]
@@ -185910,6 +186050,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### From the trap to the bang
 
@@ -186463,6 +186604,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### From today to the bang with all Dirac modes
 
@@ -186922,6 +187064,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The numbers of our universe on the way back to the bang
 
@@ -187457,7 +187600,7 @@ theorem rest_number {D : ℝ} (hc : (Fintype.card δ : ℝ) ≤ 100) (G0 : 0 ≤
   obtain ⟨v0, v3⟩ := vac_six
   obtain ⟨t0, t1⟩ := tail_six
   have c0 : (0 : ℝ) ≤ (Fintype.card δ : ℝ) := Nat.cast_nonneg _
-  have tp : 0 < topK := zero_lt_one.trans_le top_big.1
+  have tp : 0 < topK := lt_of_lt_of_le (zero_lt_one : (0 : ℝ) < 1) top_big.1
   have i0 : 0 ≤ topK⁻¹ := inv_nonneg.2 tp.le
   have sd0 : 0 ≤ statD (10 ^ 45) := by
     unfold statD
@@ -187651,6 +187794,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The backward rate of today. -/
 noncomputable def qB (h h1 : ℝ) : ℝ := -(h1 + h ^ 2) / (2 * Real.sqrt h)
@@ -188554,6 +188698,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Our universe from the bang to a = ∞
 
@@ -189127,6 +189272,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 open Set Filter FHTNTorusLattice
 open FHTNTorusFourier (sampleK)
 open FHTN164SmoothBang (num)
@@ -189453,6 +189599,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- A function with f(0) = 0 whose derivative is O(tⁿ) is O(tⁿ⁺¹). -/
 theorem slope_bound {f f' : ℝ → ℝ} {e C t : ℝ} (n : ℕ) (C0 : 0 ≤ C)
@@ -189734,6 +189881,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Bang
 
@@ -189941,6 +190089,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The coefficient of the logarithm in the curvature: Gn Σ m² / (48 π² α). -/
 noncomputable def curvatureCoef {δ : Type*} [Fintype δ] (α Gn : ℝ) (mass : δ → ℝ) : ℝ :=
@@ -190211,6 +190360,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Functions on [0, e] that extend with n derivatives -/
 
@@ -190543,6 +190693,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Passage
 
@@ -191024,6 +191175,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The exponent determines the anomaly -/
 
@@ -191348,6 +191500,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Functions of one phase -/
 
@@ -191889,6 +192042,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Dark energy that changes with time
 
@@ -192288,6 +192442,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### A density that becomes negative forces the expansion to turn around
 
@@ -192883,6 +193038,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Solutions with a given profile of the dark energy exist
 
@@ -193440,6 +193596,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### One instant of an expansion with a density that changes
 
@@ -193750,6 +193907,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The expansion with a density that changes, for all times -/
 
@@ -194103,6 +194261,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The modes when the expansion rate may become small -/
 
@@ -194353,6 +194512,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The universe with a density of dark energy that changes -/
 
@@ -194959,6 +195119,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The equation for the third derivative with dark energy that changes -/
 
@@ -195111,6 +195272,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 section Fields
 
@@ -195968,6 +196130,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Dark energy that falls -/
 
@@ -196426,6 +196589,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Functions that have to become infinite in finite time
 
@@ -196601,6 +196765,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Every uniform universe with radiation has the same kind of bang
 
@@ -197114,6 +197279,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The expansion never stops on the way back
 
@@ -197409,6 +197575,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### For every start there is a universe, and it has the bang of the anomaly
 
@@ -197938,6 +198105,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The action of a power law bang
 
@@ -198253,6 +198421,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Smooth exactly for An = 0
 
@@ -198548,6 +198717,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The integral of an odd function over a symmetric interval. -/
 theorem odd_zero {g : ℝ → ℝ} (b : ℝ) (h : ∀ s, g (-s) = -g s) : ∫ s in (-b)..b, g s = 0 := by
@@ -198805,6 +198975,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The end of the quarter wave. -/
 noncomputable def qw : ℝ := Real.pi / 2
@@ -199282,6 +199453,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The scaled momentum of the mode with number j. -/
 noncomputable def od (j : ℕ) : ℝ := 2 * (j : ℝ) + 1
@@ -199428,6 +199600,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The lattice point number m in the direction 2θ. -/
 noncomputable def steer (θ : Shift) (m : ℤ) : Mode := fun i => if θ i = 0 then 0 else m
@@ -199542,6 +199715,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The difference of two solutions, with the scaled mass m and its derivatives m1, m2. -/
 structure Answer (n ε β η : ℝ) (m m1 m2 X Y Z : ℝ → ℝ) : Prop where
@@ -199915,6 +200089,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The back reaction: no reaction without change, and a Lipschitz bound for small changes. -/
 structure Reaction (δ r : ℝ) (w : ℕ → ℕ → ℝ) (a : ℕ → ℕ → ℝ → ℝ) : Prop where
@@ -200104,6 +200279,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-- The integral of cos(2ms) over the quarter wave. -/
 theorem cosine_even {m : ℤ} (hm : m ≠ 0) :
@@ -200329,6 +200505,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### The start vectors -/
 
@@ -200863,6 +201040,7 @@ set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
 set_option linter.unusedVariables false
 set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
 
 /-! ### Functions that can be steered -/
 
