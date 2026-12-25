@@ -238157,6 +238157,1476 @@ end FHTN491Price
 #print axioms FHTN491Price.price_of_smoothness
 #print axioms FHTN491Price.finite_speed_costs
 
+/- N500: Power sums and masses.
+
+   A rough bang of free Dirac fields reveals the sums Σ m², Σ m⁴, Σ m⁶, …, one after the other
+   (drafts/e45). This module is the algebra behind that ladder.
+
+   1. The first N power sums of the squares fix N masses completely, with multiplicity
+      (`masses_from_powers`).
+   2. No fixed number of power sums is enough for all lists: for every K there are two lists of
+      masses with equal sums of m^0, m², …, m^(2K) and different sums of m^(2K+2)
+      (`twins_every_step`). The smallest example with three fields is 5, 6, 11 against 1, 9, 10.
+   3. For an irrational bang exponent n, no power of the state falls together with a power of the
+      masses (`no_mimic`).
+
+   The module uses Mathlib only. -/
+namespace FHTN500PowerSums
+open scoped BigOperators
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Power sums fix the list -/
+
+/-- The elementary symmetric functions of the numbers f 0, …, f (N - 1). -/
+noncomputable def sym {N : ℕ} (f : Fin N → ℝ) (k : ℕ) : ℝ :=
+  ((Finset.univ : Finset (Fin N)).val.map f).esymm k
+
+/-- Newton's identities for real numbers. -/
+theorem newton {N : ℕ} (f : Fin N → ℝ) (k : ℕ) :
+    (k : ℝ) * sym f k = (-1) ^ (k + 1) *
+      ∑ a ∈ (Finset.HasAntidiagonal.antidiagonal k).filter (fun a : ℕ × ℕ => a.1 < k),
+        (-1) ^ a.1 * sym f a.1 * ∑ i, f i ^ a.2 := by
+  have h := congrArg (MvPolynomial.aeval (R := ℝ) f) (MvPolynomial.mul_esymm_eq_sum (Fin N) ℝ k)
+  simp only [map_mul, map_pow, map_neg, map_one, map_sum, map_natCast,
+    MvPolynomial.aeval_esymm_eq_multiset_esymm, MvPolynomial.psum, MvPolynomial.aeval_X] at h
+  first
+    | exact h
+    | simpa only [sym] using h
+
+/-- Equal power sums up to N give equal elementary symmetric functions up to N. -/
+theorem sym_same {N : ℕ} {f g : Fin N → ℝ}
+    (h : ∀ k : ℕ, 1 ≤ k → k ≤ N → ∑ i, f i ^ k = ∑ i, g i ^ k) :
+    ∀ k : ℕ, k ≤ N → sym f k = sym g k := by
+  intro k
+  induction k using Nat.strong_induction_on with
+  | _ k ih =>
+    intro hk
+    rcases Nat.eq_zero_or_pos k with h0 | h0
+    · subst h0
+      unfold sym
+      rw [Multiset.esymm_zero, Multiset.esymm_zero]
+    · have s : ∑ a ∈ (Finset.HasAntidiagonal.antidiagonal k).filter (fun a : ℕ × ℕ => a.1 < k),
+          (-1 : ℝ) ^ a.1 * sym f a.1 * ∑ i, f i ^ a.2 =
+          ∑ a ∈ (Finset.HasAntidiagonal.antidiagonal k).filter (fun a : ℕ × ℕ => a.1 < k),
+          (-1 : ℝ) ^ a.1 * sym g a.1 * ∑ i, g i ^ a.2 := by
+        refine Finset.sum_congr rfl fun a ha => ?_
+        rw [Finset.mem_filter, Finset.HasAntidiagonal.mem_antidiagonal] at ha
+        obtain ⟨h1, h2⟩ := ha
+        rw [ih a.1 h2 (by omega), h a.2 (by omega) (by omega)]
+      have k0 : (k : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (Nat.pos_iff_ne_zero.1 h0)
+      refine mul_left_cancel₀ k0 ?_
+      rw [newton f k, newton g k, s]
+
+/-- **N power sums fix N real numbers**, up to their order and with multiplicity. -/
+theorem values_from_powers {N : ℕ} {f g : Fin N → ℝ}
+    (h : ∀ k : ℕ, 1 ≤ k → k ≤ N → ∑ i, f i ^ k = ∑ i, g i ^ k) :
+    (Finset.univ : Finset (Fin N)).val.map f = (Finset.univ : Finset (Fin N)).val.map g := by
+  have c : ∀ u : Fin N → ℝ,
+      Multiset.card ((Finset.univ : Finset (Fin N)).val.map u) = N := fun u => by
+    rw [Multiset.card_map]
+    exact Finset.card_fin N
+  have p : (((Finset.univ : Finset (Fin N)).val.map f).map
+        fun t => Polynomial.X - Polynomial.C t).prod =
+      (((Finset.univ : Finset (Fin N)).val.map g).map
+        fun t => Polynomial.X - Polynomial.C t).prod := by
+    rw [Multiset.prod_X_sub_X_eq_sum_esymm, Multiset.prod_X_sub_X_eq_sum_esymm, c f, c g]
+    refine Finset.sum_congr rfl fun j hj => ?_
+    have e := sym_same h j (by have := Finset.mem_range.1 hj; omega)
+    unfold sym at e
+    rw [e]
+  have r := congrArg Polynomial.roots p
+  rw [Polynomial.roots_multiset_prod_X_sub_C, Polynomial.roots_multiset_prod_X_sub_C] at r
+  exact r
+
+/-- **Finitely many steps of the ladder fix all masses.** If the sums of m², m⁴, …, m^(2N) agree
+for two lists of N masses, then the lists agree, up to their order and with multiplicity. -/
+theorem masses_from_powers {N : ℕ} {m m' : Fin N → ℝ} (h0 : ∀ i, 0 ≤ m i) (h1 : ∀ i, 0 ≤ m' i)
+    (h : ∀ k : ℕ, 1 ≤ k → k ≤ N → ∑ i, m i ^ (2 * k) = ∑ i, m' i ^ (2 * k)) :
+    (Finset.univ : Finset (Fin N)).val.map m = (Finset.univ : Finset (Fin N)).val.map m' := by
+  have q := values_from_powers (f := fun i => m i ^ 2) (g := fun i => m' i ^ 2) fun k a b => by
+    try beta_reduce
+    have e : ∀ u : Fin N → ℝ, ∑ i, (u i ^ 2) ^ k = ∑ i, u i ^ (2 * k) := fun u =>
+      Finset.sum_congr rfl fun i _ => (pow_mul (u i) 2 k).symm
+    rw [e m, e m']
+    exact h k a b
+  have back : ∀ u : Fin N → ℝ, (∀ i, 0 ≤ u i) →
+      ((Finset.univ : Finset (Fin N)).val.map fun i => u i ^ 2).map Real.sqrt =
+        (Finset.univ : Finset (Fin N)).val.map u := fun u hu => by
+    rw [Multiset.map_map]
+    refine Multiset.map_congr rfl fun i _ => ?_
+    show Real.sqrt (u i ^ 2) = u i
+    exact Real.sqrt_sq (hu i)
+  rw [← back m h0, ← back m' h1, q]
+
+/-! ### Twins -/
+
+theorem three_sum (a b c : ℝ) (k : ℕ) :
+    ∑ i, (![a, b, c] : Fin 3 → ℝ) i ^ k = a ^ k + b ^ k + c ^ k := by
+  rw [Fin.sum_univ_three]
+  rfl
+
+/-- **Three fields with masses 5, 6, 11 sound like 1, 9, 10 on the first two steps.** The third
+step separates them, as `masses_from_powers` demands. -/
+theorem twins_three :
+    ∑ i, (![5, 6, 11] : Fin 3 → ℝ) i ^ 2 = ∑ i, (![1, 9, 10] : Fin 3 → ℝ) i ^ 2 ∧
+    ∑ i, (![5, 6, 11] : Fin 3 → ℝ) i ^ 4 = ∑ i, (![1, 9, 10] : Fin 3 → ℝ) i ^ 4 ∧
+    ∑ i, (![5, 6, 11] : Fin 3 → ℝ) i ^ 6 ≠ ∑ i, (![1, 9, 10] : Fin 3 → ℝ) i ^ 6 := by
+  refine ⟨?_, ?_, ?_⟩
+  · rw [three_sum, three_sum]
+    norm_num
+  · rw [three_sum, three_sum]
+    norm_num
+  · rw [three_sum, three_sum]
+    norm_num
+
+/-- The sum of the d-th powers of a list. -/
+noncomputable def pw (A : List ℝ) (d : ℕ) : ℝ := (A.map fun x => x ^ d).sum
+
+theorem pw_cons (x : ℝ) (A : List ℝ) (d : ℕ) : pw (x :: A) d = x ^ d + pw A d := by
+  unfold pw
+  rw [List.map_cons, List.sum_cons]
+
+theorem pw_append (A B : List ℝ) (d : ℕ) : pw (A ++ B) d = pw A d + pw B d := by
+  unfold pw
+  rw [List.map_append, List.sum_append]
+
+/-- The power sums of a shifted list. -/
+theorem pw_shift (A : List ℝ) (d : ℕ) : pw (A.map fun x => x + 1) d =
+    ∑ j ∈ Finset.range (d + 1), (d.choose j : ℝ) * pw A j := by
+  induction A with
+  | nil => simp [pw]
+  | cons x A ih =>
+    rw [List.map_cons, pw_cons, ih, add_pow, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [pw_cons, one_pow]
+    ring
+
+/-- One step of Prouhet's construction: only the lower power sums enter. -/
+theorem pw_twist (A B : List ℝ) (d : ℕ) :
+    pw (A ++ B.map fun x => x + 1) d - pw (B ++ A.map fun x => x + 1) d =
+      -∑ j ∈ Finset.range d, (d.choose j : ℝ) * (pw A j - pw B j) := by
+  have e : ∑ j ∈ Finset.range d, (d.choose j : ℝ) * (pw A j - pw B j) =
+      ∑ j ∈ Finset.range d, (d.choose j : ℝ) * pw A j -
+        ∑ j ∈ Finset.range d, (d.choose j : ℝ) * pw B j := by
+    rw [← Finset.sum_sub_distrib]
+    exact Finset.sum_congr rfl fun j _ => by ring
+  rw [pw_append, pw_append, pw_shift A d, pw_shift B d, e]
+  simp only [Finset.sum_range_succ, Nat.choose_self, Nat.cast_one]
+  ring
+
+/-- **Prouhet's lists.** For every K there are two lists of 2^K nonnegative numbers with equal
+power sums below K + 1 and different power sums at K + 1. -/
+theorem lists_exist (K : ℕ) : ∃ A B : List ℝ, A.length = 2 ^ K ∧ B.length = 2 ^ K ∧
+    (∀ x ∈ A, 0 ≤ x) ∧ (∀ x ∈ B, 0 ≤ x) ∧ (∀ d : ℕ, d < K + 1 → pw A d = pw B d) ∧
+    pw A (K + 1) ≠ pw B (K + 1) := by
+  induction K with
+  | zero =>
+    refine ⟨[1], [0], rfl, rfl, ?_, ?_, ?_, ?_⟩
+    · intro x hx
+      rw [List.mem_singleton.1 hx]
+      exact zero_le_one
+    · intro x hx
+      exact (List.mem_singleton.1 hx).ge
+    · intro d hd
+      have d0 : d = 0 := by omega
+      subst d0
+      norm_num [pw]
+    · norm_num [pw]
+  | succ K ih =>
+    obtain ⟨A, B, lA, lB, pA, pB, low, top⟩ := ih
+    have mem : ∀ P Q : List ℝ, (∀ x ∈ P, 0 ≤ x) → (∀ x ∈ Q, 0 ≤ x) →
+        ∀ x ∈ P ++ Q.map (fun x => x + 1), 0 ≤ x := by
+      intro P Q hP hQ x hx
+      rcases List.mem_append.1 hx with h | h
+      · exact hP x h
+      · obtain ⟨y, hy, e⟩ := List.mem_map.1 h
+        have y0 := hQ y hy
+        have e2 : y + 1 = x := e
+        linarith
+    have len : ∀ P Q : List ℝ, P.length = 2 ^ K → Q.length = 2 ^ K →
+        (P ++ Q.map (fun x => x + 1)).length = 2 ^ (K + 1) := by
+      intro P Q hP hQ
+      rw [List.length_append, List.length_map, hP, hQ, pow_succ]
+      ring
+    refine ⟨A ++ B.map (fun x => x + 1), B ++ A.map (fun x => x + 1), len A B lA lB, len B A lB lA,
+      mem A B pA pB, mem B A pB pA, ?_, ?_⟩
+    · intro d hd
+      have t := pw_twist A B d
+      have z : ∑ j ∈ Finset.range d, (d.choose j : ℝ) * (pw A j - pw B j) = 0 := by
+        refine Finset.sum_eq_zero fun j hj => ?_
+        rw [low j (by have := Finset.mem_range.1 hj; omega), sub_self, mul_zero]
+      rw [z, neg_zero] at t
+      exact sub_eq_zero.1 t
+    · intro h
+      have t := pw_twist A B (K + 1 + 1)
+      have z : ∑ j ∈ Finset.range (K + 1), ((K + 1 + 1).choose j : ℝ) * (pw A j - pw B j) = 0 := by
+        refine Finset.sum_eq_zero fun j hj => ?_
+        rw [low j (Finset.mem_range.1 hj), sub_self, mul_zero]
+      rw [h, sub_self, Finset.sum_range_succ, z, zero_add, Nat.choose_succ_self_right] at t
+      have n0 : ((K + 1 + 1 : ℕ) : ℝ) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+      have q := (mul_eq_zero.1 (neg_eq_zero.1 t.symm)).resolve_left n0
+      exact top (sub_eq_zero.1 q)
+
+/-- The masses are the square roots of the numbers in the list. -/
+theorem pw_root {A : List ℝ} (h : ∀ x ∈ A, 0 ≤ x) (d : ℕ) :
+    pw (A.map Real.sqrt) (2 * d) = pw A d := by
+  induction A with
+  | nil => simp [pw]
+  | cons x A ih =>
+    rw [List.map_cons, pw_cons, pw_cons, ih fun y hy => h y (List.mem_cons_of_mem x hy), pow_mul,
+      Real.sq_sqrt (h x List.mem_cons_self)]
+
+/-- **No fixed step tells all lists apart.** For every K there are two lists of 2^K masses whose
+sums of m^(2d) agree for all d ≤ K and differ for d = K + 1. -/
+theorem twins_every_step (K : ℕ) : ∃ A B : List ℝ, A.length = 2 ^ K ∧ B.length = 2 ^ K ∧
+    (∀ m ∈ A, 0 ≤ m) ∧ (∀ m ∈ B, 0 ≤ m) ∧
+    (∀ d : ℕ, d ≤ K → pw A (2 * d) = pw B (2 * d)) ∧
+    pw A (2 * (K + 1)) ≠ pw B (2 * (K + 1)) := by
+  obtain ⟨A, B, lA, lB, pA, pB, low, top⟩ := lists_exist K
+  have pos : ∀ P : List ℝ, ∀ m ∈ P.map Real.sqrt, 0 ≤ m := by
+    intro P m hm
+    obtain ⟨y, hy, e⟩ := List.mem_map.1 hm
+    rw [← e]
+    exact Real.sqrt_nonneg y
+  refine ⟨A.map Real.sqrt, B.map Real.sqrt, ?_, ?_, pos A, pos B, ?_, ?_⟩
+  · rw [List.length_map, lA]
+  · rw [List.length_map, lB]
+  · intro d hd
+    rw [pw_root pA, pw_root pB]
+    exact low d (by omega)
+  · rw [pw_root pA, pw_root pB]
+    exact top
+
+/-! ### Exponents -/
+
+/-- **No state can mimic a mass.** The masses appear with the exponents p (n + 1) - 3, a state with
+the exponents l (n + 1) + j. For irrational n they never agree. -/
+theorem no_mimic {n : ℝ} (hn : Irrational n) (p l j : ℕ) :
+    (p : ℝ) * (n + 1) - 3 ≠ (l : ℝ) * (n + 1) + (j : ℝ) := by
+  intro h
+  by_cases hpl : p = l
+  · subst hpl
+    have j0 : (0 : ℝ) ≤ (j : ℝ) := Nat.cast_nonneg j
+    linarith
+  · have hd : (p : ℝ) - (l : ℝ) ≠ 0 := sub_ne_zero.2 fun e => hpl (Nat.cast_injective e)
+    refine hn.ne_rat ((3 + (j : ℚ)) / ((p : ℚ) - (l : ℚ)) - 1) ?_
+    symm
+    push_cast
+    rw [sub_eq_iff_eq_add, div_eq_iff hd]
+    linear_combination (-1 : ℝ) * h
+
+end FHTN500PowerSums
+
+#print axioms FHTN500PowerSums.newton
+#print axioms FHTN500PowerSums.sym_same
+#print axioms FHTN500PowerSums.values_from_powers
+#print axioms FHTN500PowerSums.masses_from_powers
+#print axioms FHTN500PowerSums.three_sum
+#print axioms FHTN500PowerSums.twins_three
+#print axioms FHTN500PowerSums.pw_cons
+#print axioms FHTN500PowerSums.pw_append
+#print axioms FHTN500PowerSums.pw_shift
+#print axioms FHTN500PowerSums.pw_twist
+#print axioms FHTN500PowerSums.lists_exist
+#print axioms FHTN500PowerSums.pw_root
+#print axioms FHTN500PowerSums.twins_every_step
+#print axioms FHTN500PowerSums.no_mimic
+
+/- N501: What a rough bang says about the cosmological constant. The analytic core.
+
+   Take two solutions with the same scale factor a. Their difference obeys linear mode equations and
+   the difference D0 + D1 a + D2 a² + D4 a⁴ + g Σ (k Z + m a X) = 0 of the two energy laws. Near a
+   rough bang a behaves like t^n with 0 < n < 1. The mode sum is then a polynomial of degree 2 in t
+   up to errors of the size t³ + a t², and the powers 1, a, a³, t, t² cannot cancel each other,
+   unless 3 n is 1 or 2. Hence D2 = 0 and D4 = 0 (`Gap.audible`).
+
+   The law a ~ K t^n itself is not needed. The weaker limit t a'/a → n is enough
+   (`low`, `high`, `small`, `big`). Only a, not a', has to stay bounded. -/
+namespace FHTN501RoughGap
+open Set Filter
+open scoped Topology BigOperators
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {a a1 : ℝ → ℝ} {e n : ℝ}
+
+/-! ### Growth of a from the limit of t a'/a -/
+
+theorem rpow_small {q : ℝ} (hq : 0 < q) :
+    Tendsto (fun t : ℝ => t ^ q) (𝓝[>] (0 : ℝ)) (𝓝 0) := by
+  have h : Tendsto (fun t : ℝ => t ^ q) (𝓝 (0 : ℝ)) (𝓝 ((0 : ℝ) ^ q)) :=
+    Real.continuousAt_rpow_const 0 q (Or.inr hq.le)
+  rw [Real.zero_rpow hq.ne'] at h
+  exact h.mono_left nhdsWithin_le_nhds
+
+/-- The derivative of a t^(-n1). -/
+theorem weight_deriv {n1 t : ℝ} (t0 : 0 < t) (d : HasDerivAt a (a1 t) t) :
+    HasDerivAt (fun s : ℝ => a s * s ^ (-n1)) (t ^ (-n1) / t * (t * a1 t - n1 * a t)) t := by
+  have h := d.fun_mul ((hasDerivAt_id' t).rpow_const (p := -n1) (Or.inl t0.ne'))
+  refine h.congr_deriv ?_
+  try beta_reduce
+  rw [Real.rpow_sub_one t0.ne']
+  have it : t * t⁻¹ = 1 := mul_inv_cancel₀ t0.ne'
+  rw [div_eq_mul_inv]
+  linear_combination (-(a1 t * t ^ (-n1))) * it
+
+/-- If t a'/a → n < n1, then a is at least c t^n1. -/
+theorem low {n1 : ℝ} (e0 : 0 < e) (da : ∀ t ∈ Ioo 0 e, HasDerivAt a (a1 t) t)
+    (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (h : Tendsto (fun t : ℝ => t * a1 t / a t) (𝓝[>] 0) (𝓝 n)) (hn : n < n1) :
+    ∃ c δ : ℝ, 0 < c ∧ 0 < δ ∧ δ ≤ e ∧ ∀ t ∈ Ioo 0 δ, c * t ^ n1 ≤ a t := by
+  obtain ⟨d, hd0, hd⟩ := mem_nhdsGT_iff_exists_Ioo_subset.1 (h.eventually (gt_mem_nhds hn))
+  have d0 : 0 < d := mem_Ioi.1 hd0
+  have s0 : 0 < min d e / 2 := half_pos (lt_min d0 e0)
+  have sd : min d e / 2 < d := (half_lt_self (lt_min d0 e0)).trans_le (min_le_left _ _)
+  have se : min d e / 2 < e := (half_lt_self (lt_min d0 e0)).trans_le (min_le_right _ _)
+  generalize min d e / 2 = s at s0 sd se
+  have D : ∀ t ∈ Ioc 0 s, HasDerivAt (fun s : ℝ => a s * s ^ (-n1))
+      (t ^ (-n1) / t * (t * a1 t - n1 * a t)) t := fun t ht =>
+    weight_deriv ht.1 (da t ⟨ht.1, ht.2.trans_lt se⟩)
+  have key : AntitoneOn (fun s : ℝ => a s * s ^ (-n1)) (Ioc 0 s) := by
+    refine antitoneOn_of_deriv_nonpos (convex_Ioc 0 s)
+      (fun t ht => (D t ht).continuousAt.continuousWithinAt)
+      (fun t ht => (D t (interior_subset ht)).differentiableAt.differentiableWithinAt)
+      (fun t ht => ?_)
+    have ht2 := interior_subset ht
+    have a0 := pos t ⟨ht2.1, ht2.2.trans_lt se⟩
+    have L : t * a1 t / a t < n1 := hd ⟨ht2.1, ht2.2.trans_lt sd⟩
+    rw [div_lt_iff₀ a0] at L
+    rw [(D t ht2).deriv]
+    have q := mul_nonneg (div_pos (Real.rpow_pos_of_pos ht2.1 (-n1)) ht2.1).le
+      (sub_nonneg.2 L.le)
+    linarith
+  refine ⟨a s * s ^ (-n1), s, mul_pos (pos s ⟨s0, se⟩) (Real.rpow_pos_of_pos s0 _), s0, se.le,
+    fun t ht => ?_⟩
+  have k : a s * s ^ (-n1) ≤ a t * t ^ (-n1) :=
+    key ⟨ht.1, ht.2.le⟩ ⟨s0, le_refl s⟩ ht.2.le
+  have w : t ^ (-n1) * t ^ n1 = 1 := by
+    rw [← Real.rpow_add ht.1, neg_add_cancel, Real.rpow_zero]
+  calc a s * s ^ (-n1) * t ^ n1 ≤ a t * t ^ (-n1) * t ^ n1 :=
+        mul_le_mul_of_nonneg_right k (Real.rpow_nonneg ht.1.le _)
+    _ = a t := by rw [mul_assoc, w, mul_one]
+
+/-- If t a'/a → n > n2, then a is at most c t^n2. -/
+theorem high {n2 : ℝ} (e0 : 0 < e) (da : ∀ t ∈ Ioo 0 e, HasDerivAt a (a1 t) t)
+    (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (h : Tendsto (fun t : ℝ => t * a1 t / a t) (𝓝[>] 0) (𝓝 n)) (hn : n2 < n) :
+    ∃ c δ : ℝ, 0 < c ∧ 0 < δ ∧ δ ≤ e ∧ ∀ t ∈ Ioo 0 δ, a t ≤ c * t ^ n2 := by
+  have h2 : Tendsto (fun t : ℝ => t * (-a1 t / a t ^ 2) / (a t)⁻¹) (𝓝[>] 0) (𝓝 (-n)) := by
+    refine h.neg.congr' ?_
+    filter_upwards [Ioo_mem_nhdsGT e0] with t ht
+    have a0 := pos t ht
+    have r : -a1 t / a t ^ 2 = -(a1 t / a t) / a t := by
+      rw [neg_div, neg_div, div_div, pow_two]
+    rw [div_inv_eq_mul, r, mul_assoc, div_mul_cancel₀ _ a0.ne', mul_neg, mul_div_assoc]
+  obtain ⟨c, δ, c0, δ0, hδ, k⟩ := low (a := fun t : ℝ => (a t)⁻¹)
+    (a1 := fun t : ℝ => -a1 t / a t ^ 2) e0
+    (fun t ht => (da t ht).fun_inv (pos t ht).ne') (fun t ht => inv_pos.2 (pos t ht)) h2
+    (neg_lt_neg hn)
+  refine ⟨c⁻¹, δ, inv_pos.2 c0, δ0, hδ, fun t ht => ?_⟩
+  have k1 : c * t ^ (-n2) ≤ (a t)⁻¹ := k t ht
+  have k2 := inv_anti₀ (mul_pos c0 (Real.rpow_pos_of_pos ht.1 (-n2))) k1
+  rw [inv_inv, mul_inv, Real.rpow_neg ht.1.le, inv_inv] at k2
+  exact k2
+
+/-- The power t^j is small against a^i if i n < j. -/
+theorem small {i j : ℕ} (i0 : 0 < i) (hi : (i : ℝ) * n < (j : ℝ)) (e0 : 0 < e)
+    (da : ∀ t ∈ Ioo 0 e, HasDerivAt a (a1 t) t) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (h : Tendsto (fun t : ℝ => t * a1 t / a t) (𝓝[>] 0) (𝓝 n)) :
+    Tendsto (fun t : ℝ => t ^ j / a t ^ i) (𝓝[>] 0) (𝓝 0) := by
+  have ir : (0 : ℝ) < (i : ℝ) := Nat.cast_pos.2 i0
+  have q1 : n < (j : ℝ) / (i : ℝ) := (lt_div_iff₀ ir).2 (by linarith)
+  obtain ⟨n1, hn, hn1⟩ := exists_between q1
+  have q2 : n1 * (i : ℝ) < (j : ℝ) := (lt_div_iff₀ ir).1 hn1
+  obtain ⟨c, δ, c0, δ0, hδ, k⟩ := low e0 da pos h hn
+  have lim : Tendsto (fun t : ℝ => (c ^ i)⁻¹ * t ^ ((j : ℝ) - n1 * (i : ℝ))) (𝓝[>] 0) (𝓝 0) := by
+    have l := (rpow_small (sub_pos.2 q2)).const_mul (c ^ i)⁻¹
+    rw [mul_zero] at l
+    exact l
+  refine squeeze_zero' ?_ ?_ lim
+  · filter_upwards [Ioo_mem_nhdsGT δ0] with t ht
+    exact div_nonneg (pow_nonneg ht.1.le j) (pow_nonneg (pos t ⟨ht.1, ht.2.trans_le hδ⟩).le i)
+  · filter_upwards [Ioo_mem_nhdsGT δ0] with t ht
+    have a0 := pos t ⟨ht.1, ht.2.trans_le hδ⟩
+    have A := pow_le_pow_left₀ (mul_nonneg c0.le (Real.rpow_nonneg ht.1.le n1)) (k t ht) i
+    rw [mul_pow, ← Real.rpow_mul_natCast ht.1.le] at A
+    have B : t ^ ((j : ℝ) - n1 * (i : ℝ)) * t ^ (n1 * (i : ℝ)) = t ^ j := by
+      rw [← Real.rpow_add ht.1, sub_add_cancel, Real.rpow_natCast]
+    have cc : (c ^ i)⁻¹ * c ^ i = 1 := inv_mul_cancel₀ (pow_pos c0 i).ne'
+    have u0 : 0 ≤ (c ^ i)⁻¹ * t ^ ((j : ℝ) - n1 * (i : ℝ)) :=
+      mul_nonneg (inv_pos.2 (pow_pos c0 i)).le (Real.rpow_nonneg ht.1.le _)
+    have M := mul_le_mul_of_nonneg_left A u0
+    have E : (c ^ i)⁻¹ * t ^ ((j : ℝ) - n1 * (i : ℝ)) * (c ^ i * t ^ (n1 * (i : ℝ))) = t ^ j := by
+      linear_combination t ^ ((j : ℝ) - n1 * (i : ℝ)) * t ^ (n1 * (i : ℝ)) * cc + B
+    rw [E] at M
+    exact (div_le_iff₀ (pow_pos a0 i)).2 M
+
+/-- The power a^i is small against t^j if j < i n. -/
+theorem big {i j : ℕ} (i0 : 0 < i) (hi : (j : ℝ) < (i : ℝ) * n) (e0 : 0 < e)
+    (da : ∀ t ∈ Ioo 0 e, HasDerivAt a (a1 t) t) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (h : Tendsto (fun t : ℝ => t * a1 t / a t) (𝓝[>] 0) (𝓝 n)) :
+    Tendsto (fun t : ℝ => a t ^ i / t ^ j) (𝓝[>] 0) (𝓝 0) := by
+  have ir : (0 : ℝ) < (i : ℝ) := Nat.cast_pos.2 i0
+  have q1 : (j : ℝ) / (i : ℝ) < n := (div_lt_iff₀ ir).2 (by linarith)
+  obtain ⟨n2, hn1, hn⟩ := exists_between q1
+  have q2 : (j : ℝ) < n2 * (i : ℝ) := (div_lt_iff₀ ir).1 hn1
+  obtain ⟨c, δ, c0, δ0, hδ, k⟩ := high e0 da pos h hn
+  have lim : Tendsto (fun t : ℝ => c ^ i * t ^ (n2 * (i : ℝ) - (j : ℝ))) (𝓝[>] 0) (𝓝 0) := by
+    have l := (rpow_small (sub_pos.2 q2)).const_mul (c ^ i)
+    rw [mul_zero] at l
+    exact l
+  refine squeeze_zero' ?_ ?_ lim
+  · filter_upwards [Ioo_mem_nhdsGT δ0] with t ht
+    exact div_nonneg (pow_nonneg (pos t ⟨ht.1, ht.2.trans_le hδ⟩).le i) (pow_nonneg ht.1.le j)
+  · filter_upwards [Ioo_mem_nhdsGT δ0] with t ht
+    have a0 := pos t ⟨ht.1, ht.2.trans_le hδ⟩
+    have A := pow_le_pow_left₀ a0.le (k t ht) i
+    rw [mul_pow, ← Real.rpow_mul_natCast ht.1.le] at A
+    have B : t ^ (n2 * (i : ℝ) - (j : ℝ)) * t ^ j = t ^ (n2 * (i : ℝ)) := by
+      rw [← Real.rpow_natCast t j, ← Real.rpow_add ht.1, sub_add_cancel]
+    refine (div_le_iff₀ (pow_pos ht.1 j)).2 ?_
+    rw [mul_assoc, B]
+    exact A
+
+/-! ### Different powers cannot cancel -/
+
+theorem zero_of_bound {u v : ℝ → ℝ} {c : ℝ} (hu : Tendsto u (𝓝[>] 0) (𝓝 c))
+    (hv : Tendsto v (𝓝[>] 0) (𝓝 0)) (h : ∀ᶠ t : ℝ in 𝓝[>] 0, |u t| ≤ v t) : c = 0 :=
+  abs_nonpos_iff.1 (le_of_tendsto_of_tendsto hu.abs hv h)
+
+theorem div_step {E B u v w : ℝ} (hw : 0 < w) (h : |E| ≤ B) (hu : u * w = E) (hv : v * w = B) :
+    |u| ≤ v := by
+  have k : |u| * w = |E| := by rw [← hu, abs_mul, abs_of_pos hw]
+  exact le_of_mul_le_mul_right (by rw [k, hv]; exact h) hw
+
+/-- The left-hand side is small against its largest terms. -/
+def Peel (a : ℝ → ℝ) (e c0 c1 c2 d f C : ℝ) : Prop :=
+  ∀ t ∈ Ioo 0 e, |c0 + c1 * t + c2 * t ^ 2 + d * a t + f * a t ^ 3| ≤ C * (t ^ 3 + a t * t ^ 2)
+
+variable {c0 c1 c2 d f C : ℝ}
+
+theorem time_small : Tendsto (fun t : ℝ => t) (𝓝[>] (0 : ℝ)) (𝓝 0) :=
+  tendsto_id.mono_left nhdsWithin_le_nhds
+
+/-- First the constant and the term of the size a go away. -/
+theorem peel_first (P : Peel a e c0 c1 c2 d f C) (e0 : 0 < e) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (ha : Tendsto a (𝓝[>] 0) (𝓝 0)) (hT : Tendsto (fun t : ℝ => t / a t) (𝓝[>] 0) (𝓝 0)) :
+    c0 = 0 ∧ d = 0 := by
+  have ht := time_small
+  have h0 : c0 = 0 := by
+    have hu : Tendsto (fun t : ℝ => c0 + c1 * t + c2 * t ^ 2 + d * a t + f * a t ^ 3)
+        (𝓝[>] 0) (𝓝 c0) := by
+      have q := (((tendsto_const_nhds (x := c0)).add (ht.const_mul c1)).add
+        ((ht.pow 2).const_mul c2)).add (ha.const_mul d) |>.add ((ha.pow 3).const_mul f)
+      have z : c0 + c1 * 0 + c2 * 0 ^ 2 + d * 0 + f * 0 ^ 3 = c0 := by ring
+      rw [z] at q
+      exact q
+    have hv : Tendsto (fun t : ℝ => C * (t ^ 3 + a t * t ^ 2)) (𝓝[>] 0) (𝓝 0) := by
+      have q := ((ht.pow 3).add (ha.mul (ht.pow 2))).const_mul C
+      have z : C * ((0 : ℝ) ^ 3 + 0 * 0 ^ 2) = 0 := by ring
+      rw [z] at q
+      exact q
+    refine zero_of_bound hu hv ?_
+    filter_upwards [Ioo_mem_nhdsGT e0] with t h
+    exact P t h
+  refine ⟨h0, ?_⟩
+  have hu : Tendsto (fun t : ℝ => d + c1 * (t / a t) + c2 * (t * (t / a t)) + f * a t ^ 2)
+      (𝓝[>] 0) (𝓝 d) := by
+    have q := (((tendsto_const_nhds (x := d)).add (hT.const_mul c1)).add
+      ((ht.mul hT).const_mul c2)).add ((ha.pow 2).const_mul f)
+    have z : d + c1 * 0 + c2 * (0 * 0) + f * 0 ^ 2 = d := by ring
+    rw [z] at q
+    exact q
+  have hv : Tendsto (fun t : ℝ => C * (t ^ 2 * (t / a t) + t ^ 2)) (𝓝[>] 0) (𝓝 0) := by
+    have q := (((ht.pow 2).mul hT).add (ht.pow 2)).const_mul C
+    have z : C * ((0 : ℝ) ^ 2 * 0 + 0 ^ 2) = 0 := by ring
+    rw [z] at q
+    exact q
+  refine zero_of_bound hu hv ?_
+  filter_upwards [Ioo_mem_nhdsGT e0] with t h
+  try beta_reduce
+  have a0 := pos t h
+  have hq : t / a t * a t = t := div_mul_cancel₀ t a0.ne'
+  generalize t / a t = T at hq ⊢
+  exact div_step a0 (P t h) (by linear_combination (c1 + c2 * t) * hq - h0)
+    (by linear_combination C * t ^ 2 * hq)
+
+/-- The bound divided by a³ goes to zero. -/
+theorem cube_bound (ha : Tendsto (fun t : ℝ => t / a t) (𝓝[>] 0) (𝓝 0)) (C : ℝ) :
+    Tendsto (fun t : ℝ => C * ((t / a t) ^ 3 + (t / a t) ^ 2)) (𝓝[>] 0) (𝓝 0) := by
+  have q := ((ha.pow 3).add (ha.pow 2)).const_mul C
+  have z : C * ((0 : ℝ) ^ 3 + 0 ^ 2) = 0 := by ring
+  rw [z] at q
+  exact q
+
+theorem cube_alg {T A t C : ℝ} (hq : T * A = t) :
+    C * (T ^ 3 + T ^ 2) * A ^ 3 = C * (t ^ 3 + A * t ^ 2) := by
+  rw [← hq]
+  ring
+
+/-- Case 2/3 < n: the order is a, t, t², a³. -/
+theorem peel_a (P : Peel a e c0 c1 c2 d f C) (e0 : 0 < e) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (ha : Tendsto a (𝓝[>] 0) (𝓝 0)) (hT : Tendsto (fun t : ℝ => t / a t) (𝓝[>] 0) (𝓝 0))
+    (h0 : c0 = 0) (hd : d = 0) (hQ : Tendsto (fun t : ℝ => a t ^ 3 / t ^ 2) (𝓝[>] 0) (𝓝 0)) :
+    f = 0 := by
+  have ht := time_small
+  have h1 : c1 = 0 := by
+    have hu : Tendsto (fun t : ℝ => c1 + c2 * t + f * (t * (a t ^ 3 / t ^ 2))) (𝓝[>] 0)
+        (𝓝 c1) := by
+      have q := ((tendsto_const_nhds (x := c1)).add (ht.const_mul c2)).add
+        ((ht.mul hQ).const_mul f)
+      have z : c1 + c2 * 0 + f * (0 * 0) = c1 := by ring
+      rw [z] at q
+      exact q
+    have hv : Tendsto (fun t : ℝ => C * (t ^ 2 + a t * t)) (𝓝[>] 0) (𝓝 0) := by
+      have q := ((ht.pow 2).add (ha.mul ht)).const_mul C
+      have z : C * ((0 : ℝ) ^ 2 + 0 * 0) = 0 := by ring
+      rw [z] at q
+      exact q
+    refine zero_of_bound hu hv ?_
+    filter_upwards [Ioo_mem_nhdsGT e0] with t h
+    try beta_reduce
+    have hq : a t ^ 3 / t ^ 2 * t ^ 2 = a t ^ 3 := div_mul_cancel₀ _ (pow_pos h.1 2).ne'
+    generalize a t ^ 3 / t ^ 2 = Q at hq ⊢
+    exact div_step h.1 (P t h) (by linear_combination f * hq - h0 - a t * hd) (by ring)
+  have h2 : c2 = 0 := by
+    have hu : Tendsto (fun t : ℝ => c2 + f * (a t ^ 3 / t ^ 2)) (𝓝[>] 0) (𝓝 c2) := by
+      have q := (tendsto_const_nhds (x := c2)).add (hQ.const_mul f)
+      have z : c2 + f * 0 = c2 := by ring
+      rw [z] at q
+      exact q
+    have hv : Tendsto (fun t : ℝ => C * (t + a t)) (𝓝[>] 0) (𝓝 0) := by
+      have q := (ht.add ha).const_mul C
+      have z : C * ((0 : ℝ) + 0) = 0 := by ring
+      rw [z] at q
+      exact q
+    refine zero_of_bound hu hv ?_
+    filter_upwards [Ioo_mem_nhdsGT e0] with t h
+    try beta_reduce
+    have hq : a t ^ 3 / t ^ 2 * t ^ 2 = a t ^ 3 := div_mul_cancel₀ _ (pow_pos h.1 2).ne'
+    generalize a t ^ 3 / t ^ 2 = Q at hq ⊢
+    exact div_step (pow_pos h.1 2) (P t h)
+      (by linear_combination f * hq - h0 - a t * hd - t * h1) (by ring)
+  refine zero_of_bound (tendsto_const_nhds (x := f)) (cube_bound hT C) ?_
+  filter_upwards [Ioo_mem_nhdsGT e0] with t h
+  try beta_reduce
+  have a0 := pos t h
+  have hq : t / a t * a t = t := div_mul_cancel₀ t a0.ne'
+  generalize t / a t = T at hq ⊢
+  exact div_step (pow_pos a0 3) (P t h)
+    (by linear_combination (-1 : ℝ) * h0 - a t * hd - t * h1 - t ^ 2 * h2) (cube_alg hq)
+
+/-- Case 1/3 < n < 2/3: the order is a, t, a³. -/
+theorem peel_b (P : Peel a e c0 c1 c2 d f C) (e0 : 0 < e) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (ha : Tendsto a (𝓝[>] 0) (𝓝 0)) (hT : Tendsto (fun t : ℝ => t / a t) (𝓝[>] 0) (𝓝 0))
+    (h0 : c0 = 0) (hd : d = 0) (hQ : Tendsto (fun t : ℝ => a t ^ 3 / t) (𝓝[>] 0) (𝓝 0))
+    (hR : Tendsto (fun t : ℝ => t ^ 2 / a t ^ 3) (𝓝[>] 0) (𝓝 0)) : f = 0 := by
+  have ht := time_small
+  have h1 : c1 = 0 := by
+    have hu : Tendsto (fun t : ℝ => c1 + c2 * t + f * (a t ^ 3 / t)) (𝓝[>] 0) (𝓝 c1) := by
+      have q := ((tendsto_const_nhds (x := c1)).add (ht.const_mul c2)).add (hQ.const_mul f)
+      have z : c1 + c2 * 0 + f * 0 = c1 := by ring
+      rw [z] at q
+      exact q
+    have hv : Tendsto (fun t : ℝ => C * (t ^ 2 + a t * t)) (𝓝[>] 0) (𝓝 0) := by
+      have q := ((ht.pow 2).add (ha.mul ht)).const_mul C
+      have z : C * ((0 : ℝ) ^ 2 + 0 * 0) = 0 := by ring
+      rw [z] at q
+      exact q
+    refine zero_of_bound hu hv ?_
+    filter_upwards [Ioo_mem_nhdsGT e0] with t h
+    try beta_reduce
+    have hq : a t ^ 3 / t * t = a t ^ 3 := div_mul_cancel₀ _ h.1.ne'
+    generalize a t ^ 3 / t = Q at hq ⊢
+    exact div_step h.1 (P t h) (by linear_combination f * hq - h0 - a t * hd) (by ring)
+  have hu : Tendsto (fun t : ℝ => f + c2 * (t ^ 2 / a t ^ 3)) (𝓝[>] 0) (𝓝 f) := by
+    have q := (tendsto_const_nhds (x := f)).add (hR.const_mul c2)
+    have z : f + c2 * 0 = f := by ring
+    rw [z] at q
+    exact q
+  refine zero_of_bound hu (cube_bound hT C) ?_
+  filter_upwards [Ioo_mem_nhdsGT e0] with t h
+  try beta_reduce
+  have a0 := pos t h
+  have hq : t / a t * a t = t := div_mul_cancel₀ t a0.ne'
+  have hr : t ^ 2 / a t ^ 3 * a t ^ 3 = t ^ 2 := div_mul_cancel₀ _ (pow_pos a0 3).ne'
+  generalize t ^ 2 / a t ^ 3 = R at hr ⊢
+  generalize t / a t = T at hq ⊢
+  exact div_step (pow_pos a0 3) (P t h)
+    (by linear_combination c2 * hr - h0 - a t * hd - t * h1) (cube_alg hq)
+
+/-- Case n < 1/3: the order is a, a³. -/
+theorem peel_c (P : Peel a e c0 c1 c2 d f C) (e0 : 0 < e) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (hT : Tendsto (fun t : ℝ => t / a t) (𝓝[>] 0) (𝓝 0))
+    (h0 : c0 = 0) (hd : d = 0) (hR : Tendsto (fun t : ℝ => t / a t ^ 3) (𝓝[>] 0) (𝓝 0)) :
+    f = 0 := by
+  have ht := time_small
+  have hu : Tendsto (fun t : ℝ => f + c1 * (t / a t ^ 3) + c2 * (t * (t / a t ^ 3))) (𝓝[>] 0)
+      (𝓝 f) := by
+    have q := ((tendsto_const_nhds (x := f)).add (hR.const_mul c1)).add
+      ((ht.mul hR).const_mul c2)
+    have z : f + c1 * 0 + c2 * (0 * 0) = f := by ring
+    rw [z] at q
+    exact q
+  refine zero_of_bound hu (cube_bound hT C) ?_
+  filter_upwards [Ioo_mem_nhdsGT e0] with t h
+  try beta_reduce
+  have a0 := pos t h
+  have hq : t / a t * a t = t := div_mul_cancel₀ t a0.ne'
+  have hr : t / a t ^ 3 * a t ^ 3 = t := div_mul_cancel₀ _ (pow_pos a0 3).ne'
+  generalize t / a t ^ 3 = R at hr ⊢
+  generalize t / a t = T at hq ⊢
+  exact div_step (pow_pos a0 3) (P t h)
+    (by linear_combination (c1 + c2 * t) * hr - h0 - a t * hd) (cube_alg hq)
+
+/-- **Powers of a rough bang are independent.** If t a'/a → n with 0 < n < 1 and 3 n is neither 1
+nor 2, then the terms a and a³ cannot be compensated by a polynomial in t. -/
+theorem peel (P : Peel a e c0 c1 c2 d f C) (e0 : 0 < e)
+    (da : ∀ t ∈ Ioo 0 e, HasDerivAt a (a1 t) t) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (h : Tendsto (fun t : ℝ => t * a1 t / a t) (𝓝[>] 0) (𝓝 n)) (n0 : 0 < n) (n1 : n < 1)
+    (h1 : 3 * n ≠ 1) (h2 : 3 * n ≠ 2) : d = 0 ∧ f = 0 := by
+  have ha : Tendsto a (𝓝[>] 0) (𝓝 0) := by
+    have q := big (i := 1) (j := 0) one_pos (by push_cast; linarith) e0 da pos h
+    simpa only [pow_one, pow_zero, div_one] using q
+  have hT : Tendsto (fun t : ℝ => t / a t) (𝓝[>] 0) (𝓝 0) := by
+    have q := small (i := 1) (j := 1) one_pos (by push_cast; linarith) e0 da pos h
+    simpa only [pow_one] using q
+  obtain ⟨z0, zd⟩ := peel_first P e0 pos ha hT
+  refine ⟨zd, ?_⟩
+  rcases lt_or_gt_of_ne h2 with k2 | k2
+  · rcases lt_or_gt_of_ne h1 with k1 | k1
+    · have q := small (i := 3) (j := 1) (by norm_num) (by push_cast; linarith) e0 da pos h
+      simp only [pow_one] at q
+      exact peel_c P e0 pos hT z0 zd q
+    · have q := big (i := 3) (j := 1) (by norm_num) (by push_cast; linarith) e0 da pos h
+      simp only [pow_one] at q
+      exact peel_b P e0 pos ha hT z0 zd q
+        (small (i := 3) (j := 2) (by norm_num) (by push_cast; linarith) e0 da pos h)
+  · exact peel_a P e0 pos ha hT z0 zd
+      (big (i := 3) (j := 2) (by norm_num) (by push_cast; linarith) e0 da pos h)
+
+/-! ### One mode near the bang -/
+
+theorem mul_bd {x y p q : ℝ} (h : |x| ≤ p) (h2 : |y| ≤ q) : |x * y| ≤ p * q := by
+  rw [abs_mul]
+  exact mul_le_mul h h2 (abs_nonneg _) ((abs_nonneg _).trans h)
+
+theorem sub_bd {x y p q : ℝ} (h : |x| ≤ p) (h2 : |y| ≤ q) : |x - y| ≤ p + q := by
+  have a1 := abs_le.1 h
+  have a2 := abs_le.1 h2
+  exact abs_le.2 ⟨by linarith [a1.1, a2.2], by linarith [a1.2, a2.1]⟩
+
+/-- A function with bounded derivative on (0, e) extends continuously to 0. -/
+theorem extend {f f' : ℝ → ℝ} {L : ℝ} (hL : 0 ≤ L) (df : ∀ t ∈ Ioo 0 e, HasDerivAt f (f' t) t)
+    (b : ∀ t ∈ Ioo 0 e, |f' t| ≤ L) : ∃ g : ℝ → ℝ, Continuous g ∧ ∀ t ∈ Ioo 0 e, f t = g t := by
+  have h : LipschitzOnWith (Real.toNNReal L) f (Ioo 0 e) := by
+    refine LipschitzOnWith.of_dist_le_mul fun x hx y hy => ?_
+    rw [Real.coe_toNNReal L hL, Real.dist_eq, Real.dist_eq]
+    have q := Convex.norm_image_sub_le_of_norm_hasDerivWithin_le (f := f) (f' := f')
+      (C := L)
+      (fun t ht => (df t ht).hasDerivWithinAt)
+      (fun t ht => by rw [Real.norm_eq_abs]; exact b t ht) (convex_Ioo 0 e) hy hx
+    rwa [Real.norm_eq_abs, Real.norm_eq_abs] at q
+  obtain ⟨g, hg, eg⟩ := h.extend_real
+  exact ⟨g, hg.continuous, fun t ht => eg ht⟩
+
+theorem start_le {f g : ℝ → ℝ} {r : ℝ} (e0 : 0 < e) (cg : Continuous g)
+    (eg : ∀ t ∈ Ioo 0 e, f t = g t) (b : ∀ t ∈ Ioo 0 e, |f t| ≤ r) : |g 0| ≤ r := by
+  have h : Tendsto (fun t : ℝ => |g t|) (𝓝[>] 0) (𝓝 |g 0|) :=
+    (cg.abs.tendsto 0).mono_left nhdsWithin_le_nhds
+  refine le_of_tendsto h ?_
+  filter_upwards [Ioo_mem_nhdsGT e0] with t ht
+  have k := b t ht
+  rw [eg t ht] at k
+  exact k
+
+/-- The increment from the time 0. -/
+theorem inc {f f' g : ℝ → ℝ} {t L : ℝ} (cg : Continuous g) (eg : ∀ s ∈ Ioo 0 e, f s = g s)
+    (df : ∀ s ∈ Ioo 0 e, HasDerivAt f (f' s) s) (ht : t ∈ Ioo 0 e)
+    (b : ∀ s ∈ Ioo 0 t, |f' s| ≤ L) : |f t - g 0| ≤ L * t := by
+  have inn : ∀ s ∈ Ioo 0 t, s ∈ Ioo 0 e := fun s hs => ⟨hs.1, hs.2.trans ht.2⟩
+  have dg : ∀ s ∈ Ioo 0 t, HasDerivAt g (f' s) s := fun s hs => by
+    refine (df s (inn s hs)).congr_of_eventuallyEq ?_
+    filter_upwards [isOpen_Ioo.mem_nhds (inn s hs)] with r hr
+    exact (eg r hr).symm
+  have q := FHTN222SharpMode.lip_of_deriv cg.continuousOn dg b (s := t) (t := 0)
+    ⟨ht.1.le, le_refl t⟩ ⟨le_refl 0, ht.1.le⟩
+  rw [sub_zero, abs_of_pos ht.1, ← eg t ht] at q
+  exact q
+
+/-- The quantities of one mode of momentum k and mass m on (0, e), all of size r. -/
+structure Mode1 (k m μ r e : ℝ) (a X Y Z : ℝ → ℝ) : Prop where
+  k0 : 0 ≤ k
+  mu : 0 ≤ μ
+  r0 : 0 ≤ r
+  hm : |m| ≤ μ
+  dX : ∀ t ∈ Ioo 0 e, HasDerivAt X (-(2 * k * Y t)) t
+  dY : ∀ t ∈ Ioo 0 e, HasDerivAt Y (2 * k * X t - 2 * (m * a t) * Z t) t
+  dZ : ∀ t ∈ Ioo 0 e, HasDerivAt Z (2 * (m * a t) * Y t) t
+  bX : ∀ t ∈ Ioo 0 e, |X t| ≤ r
+  bY : ∀ t ∈ Ioo 0 e, |Y t| ≤ r
+  bZ : ∀ t ∈ Ioo 0 e, |Z t| ≤ r
+
+variable {k m μ r A : ℝ} {X Y Z : ℝ → ℝ}
+
+theorem Mode1.mass_term (S : Mode1 k m μ r e a X Y Z) (pos : ∀ t ∈ Ioo 0 e, 0 < a t) {s : ℝ}
+    (hs : s ∈ Ioo 0 e) : |2 * (m * a s) * Z s| ≤ 2 * μ * a s * r := by
+  have a0 := (pos s hs).le
+  have h1 : |m * a s| ≤ μ * a s := mul_bd S.hm (abs_of_nonneg a0).le
+  have h2 := mul_bd h1 (S.bZ s hs)
+  have h3 : 2 * (m * a s) * Z s = 2 * (m * a s * Z s) := by ring
+  rw [h3, abs_mul, abs_two]
+  linarith
+
+theorem Mode1.mom_term (S : Mode1 k m μ r e a X Y Z) {u : ℝ} {R : ℝ} (h : |u| ≤ R) :
+    |2 * k * u| ≤ 2 * k * R :=
+  mul_bd (abs_of_nonneg (mul_nonneg two_pos.le S.k0)).le h
+
+/-- Both transversal components have values at the bang. -/
+theorem Mode1.values (S : Mode1 k m μ r e a X Y Z) (e0 : 0 < e) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (top : ∀ t ∈ Ioo 0 e, a t ≤ A) : ∃ g h : ℝ → ℝ, Continuous g ∧ Continuous h ∧
+      (∀ t ∈ Ioo 0 e, X t = g t) ∧ ∀ t ∈ Ioo 0 e, Y t = h t := by
+  have A0 : 0 ≤ A := by
+    have he : e / 2 ∈ Ioo 0 e := ⟨half_pos e0, half_lt_self e0⟩
+    exact (pos _ he).le.trans (top _ he)
+  have kr : 0 ≤ 2 * k * r := mul_nonneg (mul_nonneg two_pos.le S.k0) S.r0
+  have mr : 0 ≤ 2 * μ * r := mul_nonneg (mul_nonneg two_pos.le S.mu) S.r0
+  obtain ⟨g, cg, eg⟩ := extend kr S.dX fun t ht => by
+    rw [abs_neg]
+    exact S.mom_term (S.bY t ht)
+  obtain ⟨h, ch, eh⟩ := extend (add_nonneg kr (mul_nonneg mr A0)) S.dY fun t ht => by
+    have q := sub_bd (S.mom_term (S.bX t ht)) (S.mass_term pos ht)
+    have q2 := mul_le_mul_of_nonneg_left (top t ht) mr
+    linarith
+  exact ⟨g, h, cg, ch, eg, eh⟩
+
+/-- The second component up to the first order in t. -/
+theorem Mode1.first (S : Mode1 k m μ r e a X Y Z) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (up : ∀ s ∈ Ioo 0 e, ∀ t ∈ Ioo 0 e, s ≤ t → a s ≤ a t) {g h : ℝ → ℝ} (cg : Continuous g)
+    (ch : Continuous h) (eg : ∀ t ∈ Ioo 0 e, X t = g t) (eh : ∀ t ∈ Ioo 0 e, Y t = h t) {t : ℝ}
+    (ht : t ∈ Ioo 0 e) :
+    |Y t - 2 * k * g 0 * t - h 0| ≤ (4 * k ^ 2 * t + 2 * μ * a t) * r * t := by
+  have sx : ∀ s ∈ Ioo 0 e, |X s - g 0| ≤ 2 * k * r * s := fun s hs =>
+    inc cg eg S.dX hs fun w hw => by
+      rw [abs_neg]
+      exact S.mom_term (S.bY w ⟨hw.1, hw.2.trans hs.2⟩)
+  have q := inc (f := fun s : ℝ => Y s - 2 * k * g 0 * s) (g := fun s : ℝ => h s - 2 * k * g 0 * s)
+    (f' := fun s : ℝ => 2 * k * X s - 2 * (m * a s) * Z s - 2 * k * g 0 * 1)
+    (L := (4 * k ^ 2 * t + 2 * μ * a t) * r)
+    (ch.sub (continuous_const.mul continuous_id)) (fun s hs => by
+      try beta_reduce
+      rw [eh s hs])
+    (fun s hs => (S.dY s hs).fun_sub ((hasDerivAt_id' s).const_mul (2 * k * g 0))) ht
+    (fun s hs => by
+      have hs2 : s ∈ Ioo 0 e := ⟨hs.1, hs.2.trans ht.2⟩
+      have b1 := S.mom_term (sx s hs2)
+      have b2 := S.mass_term pos hs2
+      have b3 := sub_bd b1 b2
+      have r1 : 2 * k * X s - 2 * (m * a s) * Z s - 2 * k * g 0 * 1 =
+          2 * k * (X s - g 0) - 2 * (m * a s) * Z s := by ring
+      try beta_reduce
+      rw [r1]
+      have r2 : 2 * μ * r * a s ≤ 2 * μ * r * a t := mul_le_mul_of_nonneg_left
+        (up s hs2 t ht hs.2.le) (mul_nonneg (mul_nonneg two_pos.le S.mu) S.r0)
+      have r3 : 4 * k ^ 2 * r * s ≤ 4 * k ^ 2 * r * t := mul_le_mul_of_nonneg_left hs.2.le
+        (mul_nonneg (mul_nonneg (by norm_num) (sq_nonneg k)) S.r0)
+      calc |2 * k * (X s - g 0) - 2 * (m * a s) * Z s|
+          ≤ 2 * k * (2 * k * r * s) + 2 * μ * a s * r := b3
+        _ = 4 * k ^ 2 * r * s + 2 * μ * r * a s := by ring
+        _ ≤ 4 * k ^ 2 * r * t + 2 * μ * r * a t := add_le_add r3 r2
+        _ = (4 * k ^ 2 * t + 2 * μ * a t) * r := by ring)
+  try beta_reduce at q
+  rw [mul_zero, sub_zero] at q
+  exact q
+
+/-- **The first component of a mode is a polynomial of degree 2 up to t³ + a t².** -/
+theorem Mode1.second (S : Mode1 k m μ r e a X Y Z) (e0 : 0 < e) (pos : ∀ t ∈ Ioo 0 e, 0 < a t)
+    (top : ∀ t ∈ Ioo 0 e, a t ≤ A) (up : ∀ s ∈ Ioo 0 e, ∀ t ∈ Ioo 0 e, s ≤ t → a s ≤ a t) :
+    ∃ X0 Y0 : ℝ, |X0| ≤ r ∧ |Y0| ≤ r ∧ ∀ t ∈ Ioo 0 e,
+      |X t - (X0 - 2 * k * Y0 * t - 2 * k ^ 2 * X0 * t ^ 2)| ≤
+        r * (8 * k ^ 3 * t ^ 3 + 4 * k * μ * (a t * t ^ 2)) := by
+  obtain ⟨g, h, cg, ch, eg, eh⟩ := S.values e0 pos top
+  refine ⟨g 0, h 0, start_le e0 cg eg S.bX, start_le e0 ch eh S.bY, fun t ht => ?_⟩
+  have q := inc (f := fun s : ℝ => X s + 2 * k * h 0 * s + 2 * k ^ 2 * g 0 * (s * s))
+    (g := fun s : ℝ => g s + 2 * k * h 0 * s + 2 * k ^ 2 * g 0 * (s * s))
+    (f' := fun s : ℝ => -(2 * k * Y s) + 2 * k * h 0 * 1 + 2 * k ^ 2 * g 0 * (1 * s + s * 1))
+    (L := 2 * k * ((4 * k ^ 2 * t + 2 * μ * a t) * r * t))
+    ((cg.add (continuous_const.mul continuous_id)).add
+      (continuous_const.mul (continuous_id.mul continuous_id))) (fun s hs => by
+      try beta_reduce
+      rw [eg s hs])
+    (fun s hs => ((S.dX s hs).fun_add ((hasDerivAt_id' s).const_mul (2 * k * h 0))).fun_add
+      (((hasDerivAt_id' s).fun_mul (hasDerivAt_id' s)).const_mul (2 * k ^ 2 * g 0))) ht
+    (fun s hs => by
+      have hs2 : s ∈ Ioo 0 e := ⟨hs.1, hs.2.trans ht.2⟩
+      have b1 := S.mom_term (S.first pos up cg ch eg eh hs2)
+      have r1 : -(2 * k * Y s) + 2 * k * h 0 * 1 + 2 * k ^ 2 * g 0 * (1 * s + s * 1) =
+          -(2 * k * (Y s - 2 * k * g 0 * s - h 0)) := by ring
+      try beta_reduce
+      rw [r1, abs_neg]
+      refine b1.trans (mul_le_mul_of_nonneg_left ?_ (mul_nonneg two_pos.le S.k0))
+      have a0 := (pos t ht).le
+      have w0 : 0 ≤ 4 * k ^ 2 * t + 2 * μ * a t := add_nonneg
+        (mul_nonneg (mul_nonneg (by norm_num) (sq_nonneg k)) ht.1.le)
+        (mul_nonneg (mul_nonneg two_pos.le S.mu) a0)
+      have w1 : 4 * k ^ 2 * s + 2 * μ * a s ≤ 4 * k ^ 2 * t + 2 * μ * a t := add_le_add
+        (mul_le_mul_of_nonneg_left hs.2.le (mul_nonneg (by norm_num) (sq_nonneg k)))
+        (mul_le_mul_of_nonneg_left (up s hs2 t ht hs.2.le) (mul_nonneg two_pos.le S.mu))
+      exact mul_le_mul (mul_le_mul_of_nonneg_right w1 S.r0) hs.2.le hs.1.le
+        (mul_nonneg w0 S.r0))
+  try beta_reduce at q
+  have r1 : X t + 2 * k * h 0 * t + 2 * k ^ 2 * g 0 * (t * t) -
+      (g 0 + 2 * k * h 0 * 0 + 2 * k ^ 2 * g 0 * (0 * 0)) =
+      X t - (g 0 - 2 * k * h 0 * t - 2 * k ^ 2 * g 0 * t ^ 2) := by ring
+  rw [r1] at q
+  refine q.trans (le_of_eq ?_)
+  ring
+
+/-! ### The gap between two universes with the same scale factor -/
+
+/-- The difference of two solutions with the same scale factor. The modes are numbered by ι. The
+sizes r i fall fast enough for three powers of the momentum. -/
+structure Gap {ι : Type*} (e μ A D0 D1 D2 D4 g : ℝ) (k m r : ι → ℝ) (a a1 : ℝ → ℝ)
+    (X Y Z : ι → ℝ → ℝ) : Prop where
+  e0 : 0 < e
+  pos : ∀ t ∈ Ioo 0 e, 0 < a t
+  pos1 : ∀ t ∈ Ioo 0 e, 0 < a1 t
+  top : ∀ t ∈ Ioo 0 e, a t ≤ A
+  up : ∀ s ∈ Ioo 0 e, ∀ t ∈ Ioo 0 e, s ≤ t → a s ≤ a t
+  da : ∀ t ∈ Ioo 0 e, HasDerivAt a (a1 t) t
+  mode : ∀ i, Mode1 (k i) (m i) μ (r i) e a (X i) (Y i) (Z i)
+  mu : 0 ≤ μ
+  sum : Summable fun i => r i * (1 + k i) ^ 3
+  law : ∀ t ∈ Ioo 0 e, D0 + D1 * a t + D2 * a t ^ 2 + D4 * a t ^ 4 +
+    g * ∑' i, (k i * Z i t + m i * a t * X i t) = 0
+
+theorem cubes {K : ℝ} (hK : 0 ≤ K) : 1 ≤ (1 + K) ^ 3 ∧ K ≤ (1 + K) ^ 3 ∧ K ^ 2 ≤ (1 + K) ^ 3 ∧
+    K ^ 3 ≤ (1 + K) ^ 3 := by
+  have h : (1 + K) ^ 3 = 1 + 3 * K + 3 * K ^ 2 + K ^ 3 := by ring
+  have h2 := sq_nonneg K
+  have h3 := pow_nonneg hK 3
+  rw [h]
+  exact ⟨by linarith, by linarith, by linarith, by linarith⟩
+
+section Gap
+
+variable {ι : Type*} {D0 D1 D2 D4 g : ℝ} {ks ms rs : ι → ℝ} {Xs Ys Zs : ι → ℝ → ℝ}
+
+theorem Gap.summ (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs) {f : ι → ℝ} (C : ℝ)
+    (h : ∀ i, |f i| ≤ C * (rs i * (1 + ks i) ^ 3)) : Summable f :=
+  Summable.of_norm_bounded (G.sum.mul_left C) fun i => by
+    rw [Real.norm_eq_abs]
+    exact h i
+
+/-- The weight of a mode bounds each lower power of its momentum. -/
+theorem Gap.weights (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs) (i : ι) :
+    rs i ≤ rs i * (1 + ks i) ^ 3 ∧ rs i * ks i ≤ rs i * (1 + ks i) ^ 3 ∧
+    rs i * ks i ^ 2 ≤ rs i * (1 + ks i) ^ 3 ∧ rs i * ks i ^ 3 ≤ rs i * (1 + ks i) ^ 3 := by
+  obtain ⟨c0, c1, c2, c3⟩ := cubes (G.mode i).k0
+  have r0 := (G.mode i).r0
+  exact ⟨le_mul_of_one_le_right r0 c0, mul_le_mul_of_nonneg_left c1 r0,
+    mul_le_mul_of_nonneg_left c2 r0, mul_le_mul_of_nonneg_left c3 r0⟩
+
+theorem Gap.sumX (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs) {t : ℝ}
+    (ht : t ∈ Ioo 0 e) : Summable fun i => ms i * Xs i t :=
+  G.summ μ fun i => (mul_bd (G.mode i).hm ((G.mode i).bX t ht)).trans
+    (mul_le_mul_of_nonneg_left (G.weights i).1 G.mu)
+
+theorem Gap.sumZ (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs) {t : ℝ}
+    (ht : t ∈ Ioo 0 e) : Summable fun i => ks i * Zs i t :=
+  G.summ 1 fun i => by
+    have h := mul_bd (abs_of_nonneg (G.mode i).k0).le ((G.mode i).bZ t ht)
+    have w := (G.weights i).2.1
+    linarith
+
+/-- The derivative of the longitudinal sum. -/
+theorem Gap.dW (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs) {t : ℝ} (ht : t ∈ Ioo 0 e) :
+    HasDerivAt (fun s : ℝ => ∑' i, ks i * Zs i s)
+      (∑' i, ks i * (2 * (ms i * a t) * Ys i t)) t := by
+  refine hasDerivAt_tsum_of_isPreconnected (g := fun i (s : ℝ) => ks i * Zs i s)
+    (g' := fun i (s : ℝ) => ks i * (2 * (ms i * a s) * Ys i s)) (G.sum.mul_left (2 * μ * A))
+    isOpen_Ioo isPreconnected_Ioo (fun i s hs => ((G.mode i).dZ s hs).const_mul (ks i))
+    (fun i s hs => ?_) ht (G.sumZ ht) ht
+  try beta_reduce
+  rw [Real.norm_eq_abs]
+  have a0 := (G.pos s hs).le
+  have h1 : |ms i * a s| ≤ μ * A := mul_bd (G.mode i).hm (by
+    rw [abs_of_nonneg a0]
+    exact G.top s hs)
+  have h2 := mul_bd h1 ((G.mode i).bY s hs)
+  have h3 := (G.mode i).mom_term h2
+  have h4 : ks i * (2 * (ms i * a s) * Ys i s) = 2 * ks i * (ms i * a s * Ys i s) := by ring
+  rw [h4]
+  have A0 : 0 ≤ A := a0.trans (G.top s hs)
+  have w := mul_le_mul_of_nonneg_left (G.weights i).2.1
+    (mul_nonneg (mul_nonneg two_pos.le G.mu) A0)
+  linarith
+
+/-- The derivative of the transversal sum. -/
+theorem Gap.dV (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs) {t : ℝ} (ht : t ∈ Ioo 0 e) :
+    HasDerivAt (fun s : ℝ => ∑' i, ms i * Xs i s) (∑' i, ms i * -(2 * ks i * Ys i t)) t := by
+  refine hasDerivAt_tsum_of_isPreconnected (g := fun i (s : ℝ) => ms i * Xs i s)
+    (g' := fun i (s : ℝ) => ms i * -(2 * ks i * Ys i s)) (G.sum.mul_left (2 * μ))
+    isOpen_Ioo isPreconnected_Ioo (fun i s hs => ((G.mode i).dX s hs).const_mul (ms i))
+    (fun i s hs => ?_) ht (G.sumX ht) ht
+  try beta_reduce
+  rw [Real.norm_eq_abs]
+  have h1 : |-(2 * ks i * Ys i s)| ≤ 2 * ks i * rs i := by
+    rw [abs_neg]
+    exact (G.mode i).mom_term ((G.mode i).bY s hs)
+  have h2 := mul_bd (G.mode i).hm h1
+  have w := mul_le_mul_of_nonneg_left (G.weights i).2.1 (mul_nonneg two_pos.le G.mu)
+  linarith
+
+/-- **The equation of motion of the gap.** The derivative of the energy law, divided by a'. -/
+theorem Gap.force (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs) {t : ℝ}
+    (ht : t ∈ Ioo 0 e) :
+    D1 + 2 * D2 * a t + 4 * D4 * a t ^ 3 + g * ∑' i, ms i * Xs i t = 0 := by
+  have e1 : ∀ s ∈ Ioo 0 e, D0 + D1 * a s + D2 * (a s * a s) + D4 * (a s * a s * (a s * a s)) +
+      g * ((∑' i, ks i * Zs i s) + a s * ∑' i, ms i * Xs i s) = 0 := fun s hs => by
+    have q := G.law s hs
+    have e2 : ∑' i, (ks i * Zs i s + ms i * a s * Xs i s) =
+        (∑' i, ks i * Zs i s) + a s * ∑' i, ms i * Xs i s := by
+      have sw : Summable fun i => a s * (ms i * Xs i s) := (G.sumX hs).mul_left (a s)
+      rw [← tsum_mul_left, ← (G.sumZ hs).tsum_add sw]
+      exact tsum_congr fun i => by ring
+    rw [e2] at q
+    linear_combination q
+  have da := G.da t ht
+  have d2 := da.fun_mul da
+  have d4 := d2.fun_mul d2
+  have F : HasDerivAt (fun s : ℝ => D0 + D1 * a s + D2 * (a s * a s) +
+      D4 * (a s * a s * (a s * a s)) +
+      g * ((∑' i, ks i * Zs i s) + a s * ∑' i, ms i * Xs i s))
+      (D1 * a1 t + D2 * (a1 t * a t + a t * a1 t) +
+        D4 * ((a1 t * a t + a t * a1 t) * (a t * a t) + a t * a t * (a1 t * a t + a t * a1 t)) +
+        g * ((∑' i, ks i * (2 * (ms i * a t) * Ys i t)) +
+          (a1 t * (∑' i, ms i * Xs i t) + a t * ∑' i, ms i * -(2 * ks i * Ys i t)))) t :=
+    ((((da.const_mul D1).const_add D0).fun_add (d2.const_mul D2)).fun_add
+      (d4.const_mul D4)).fun_add (((G.dW ht).fun_add (da.fun_mul (G.dV ht))).const_mul g)
+  have N : HasDerivAt (fun s : ℝ => D0 + D1 * a s + D2 * (a s * a s) +
+      D4 * (a s * a s * (a s * a s)) +
+      g * ((∑' i, ks i * Zs i s) + a s * ∑' i, ms i * Xs i s)) 0 t := by
+    refine (hasDerivAt_const t (0 : ℝ)).congr_of_eventuallyEq ?_
+    filter_upwards [isOpen_Ioo.mem_nhds ht] with s hs
+    exact e1 s hs
+  have z := F.unique N
+  have w : ∑' i, ks i * (2 * (ms i * a t) * Ys i t) =
+      -(a t * ∑' i, ms i * -(2 * ks i * Ys i t)) := by
+    rw [← tsum_mul_left, ← tsum_neg]
+    exact tsum_congr fun i => by ring
+  rw [w] at z
+  have p : a1 t * (D1 + 2 * D2 * a t + 4 * D4 * a t ^ 3 + g * ∑' i, ms i * Xs i t) = 0 := by
+    linear_combination z
+  exact (mul_eq_zero.1 p).resolve_left (G.pos1 t ht).ne'
+
+/-- The transversal sum is a polynomial of degree 2 up to t³ + a t². -/
+theorem Gap.poly (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs) :
+    ∃ q0 q1 q2 : ℝ, ∀ t ∈ Ioo 0 e,
+      |(∑' i, ms i * Xs i t) - (q0 + q1 * t + q2 * t ^ 2)| ≤
+        μ * (8 * t ^ 3 + 4 * μ * (a t * t ^ 2)) * ∑' i, rs i * (1 + ks i) ^ 3 := by
+  choose X0 Y0 hX0 hY0 hR using fun i => (G.mode i).second G.e0 G.pos G.top G.up
+  have h0 : Summable fun i => ms i * X0 i := G.summ μ fun i =>
+    (mul_bd (G.mode i).hm (hX0 i)).trans (mul_le_mul_of_nonneg_left (G.weights i).1 G.mu)
+  have h1 : Summable fun i => ms i * -(2 * ks i * Y0 i) := G.summ (2 * μ) fun i => by
+    have b : |-(2 * ks i * Y0 i)| ≤ 2 * ks i * rs i := by
+      rw [abs_neg]
+      exact (G.mode i).mom_term (hY0 i)
+    have b2 := mul_bd (G.mode i).hm b
+    have w := mul_le_mul_of_nonneg_left (G.weights i).2.1 (mul_nonneg two_pos.le G.mu)
+    linarith
+  have h2 : Summable fun i => ms i * -(2 * ks i ^ 2 * X0 i) := G.summ (2 * μ) fun i => by
+    have b : |-(2 * ks i ^ 2 * X0 i)| ≤ 2 * ks i ^ 2 * rs i := by
+      rw [abs_neg]
+      exact mul_bd (abs_of_nonneg (mul_nonneg two_pos.le (sq_nonneg (ks i)))).le (hX0 i)
+    have b2 := mul_bd (G.mode i).hm b
+    have w := mul_le_mul_of_nonneg_left (G.weights i).2.2.1 (mul_nonneg two_pos.le G.mu)
+    linarith
+  refine ⟨∑' i, ms i * X0 i, ∑' i, ms i * -(2 * ks i * Y0 i), ∑' i, ms i * -(2 * ks i ^ 2 * X0 i),
+    fun t ht => ?_⟩
+  have H := (G.sumX ht).hasSum.sub
+    ((h0.hasSum.add (h1.hasSum.mul_right t)).add (h2.hasSum.mul_right (t ^ 2)))
+  have B := G.sum.hasSum.mul_left (μ * (8 * t ^ 3 + 4 * μ * (a t * t ^ 2)))
+  have a0 := (G.pos t ht).le
+  have t0 := ht.1.le
+  have N := H.norm_le_of_bounded B fun i => by
+    try beta_reduce
+    have r1 : ms i * Xs i t - (ms i * X0 i + ms i * -(2 * ks i * Y0 i) * t +
+        ms i * -(2 * ks i ^ 2 * X0 i) * t ^ 2) =
+        ms i * (Xs i t - (X0 i - 2 * ks i * Y0 i * t - 2 * ks i ^ 2 * X0 i * t ^ 2)) := by ring
+    rw [r1, Real.norm_eq_abs]
+    refine (mul_bd (G.mode i).hm (hR i t ht)).trans ?_
+    obtain ⟨w0, w1, w2, w3⟩ := G.weights i
+    have u1 := mul_le_mul_of_nonneg_right w3
+      (mul_nonneg (by norm_num : (0 : ℝ) ≤ 8) (pow_nonneg t0 3))
+    have u2 := mul_le_mul_of_nonneg_right w1
+      (mul_nonneg (mul_nonneg (by norm_num : (0 : ℝ) ≤ 4) G.mu) (mul_nonneg a0 (sq_nonneg t)))
+    have u3 := mul_le_mul_of_nonneg_left (add_le_add u1 u2) G.mu
+    calc μ * (rs i * (8 * ks i ^ 3 * t ^ 3 + 4 * ks i * μ * (a t * t ^ 2)))
+        = μ * (rs i * ks i ^ 3 * (8 * t ^ 3) + rs i * ks i * (4 * μ * (a t * t ^ 2))) := by ring
+      _ ≤ μ * (rs i * (1 + ks i) ^ 3 * (8 * t ^ 3) +
+          rs i * (1 + ks i) ^ 3 * (4 * μ * (a t * t ^ 2))) := u3
+      _ = μ * (8 * t ^ 3 + 4 * μ * (a t * t ^ 2)) * (rs i * (1 + ks i) ^ 3) := by ring
+  rw [Real.norm_eq_abs] at N
+  exact N
+
+/-- **The constants D2 and D4 are audible.** Two solutions with the same scale factor near a rough
+bang with exponent n, whose states differ by a fast falling sequence, have the same constants in
+front of a² and a⁴. -/
+theorem Gap.audible (G : Gap e μ A D0 D1 D2 D4 g ks ms rs a a1 Xs Ys Zs)
+    (h : Tendsto (fun t : ℝ => t * a1 t / a t) (𝓝[>] 0) (𝓝 n)) (n0 : 0 < n) (n1 : n < 1)
+    (h1 : 3 * n ≠ 1) (h2 : 3 * n ≠ 2) : D2 = 0 ∧ D4 = 0 := by
+  obtain ⟨q0, q1, q2, hq⟩ := G.poly
+  have S0 : 0 ≤ ∑' i, rs i * (1 + ks i) ^ 3 := tsum_nonneg fun i =>
+    mul_nonneg (G.mode i).r0 (pow_nonneg (add_nonneg zero_le_one (G.mode i).k0) 3)
+  have P : Peel a e (D1 + g * q0) (g * q1) (g * q2) (2 * D2) (4 * D4)
+      (|g| * (μ * (8 + 4 * μ) * ∑' i, rs i * (1 + ks i) ^ 3)) := by
+    intro t ht
+    have k := hq t ht
+    have f := G.force ht
+    generalize (∑' i, ms i * Xs i t) = V at k f
+    generalize (∑' i, rs i * (1 + ks i) ^ 3) = T at k S0 ⊢
+    have r1 : D1 + g * q0 + g * q1 * t + g * q2 * t ^ 2 + 2 * D2 * a t + 4 * D4 * a t ^ 3 =
+        -(g * (V - (q0 + q1 * t + q2 * t ^ 2))) := by linear_combination f
+    rw [r1, abs_neg, abs_mul, mul_assoc]
+    refine mul_le_mul_of_nonneg_left (k.trans ?_) (abs_nonneg g)
+    have a0 := (G.pos t ht).le
+    have u1 : 0 ≤ 4 * μ * t ^ 3 + 8 * (a t * t ^ 2) := add_nonneg
+      (mul_nonneg (mul_nonneg (by norm_num) G.mu) (pow_nonneg ht.1.le 3))
+      (mul_nonneg (by norm_num) (mul_nonneg a0 (sq_nonneg t)))
+    have u2 := mul_nonneg (mul_nonneg G.mu S0) u1
+    have u3 : μ * (8 + 4 * μ) * T * (t ^ 3 + a t * t ^ 2) =
+        μ * (8 * t ^ 3 + 4 * μ * (a t * t ^ 2)) * T +
+          μ * T * (4 * μ * t ^ 3 + 8 * (a t * t ^ 2)) := by ring
+    rw [u3]
+    linarith
+  obtain ⟨z1, z2⟩ := peel P G.e0 G.da G.pos h n0 n1 h1 h2
+  exact ⟨by linarith, by linarith⟩
+
+end Gap
+
+end FHTN501RoughGap
+
+#print axioms FHTN501RoughGap.rpow_small
+#print axioms FHTN501RoughGap.weight_deriv
+#print axioms FHTN501RoughGap.low
+#print axioms FHTN501RoughGap.high
+#print axioms FHTN501RoughGap.small
+#print axioms FHTN501RoughGap.big
+#print axioms FHTN501RoughGap.zero_of_bound
+#print axioms FHTN501RoughGap.div_step
+#print axioms FHTN501RoughGap.time_small
+#print axioms FHTN501RoughGap.peel_first
+#print axioms FHTN501RoughGap.cube_bound
+#print axioms FHTN501RoughGap.cube_alg
+#print axioms FHTN501RoughGap.peel_a
+#print axioms FHTN501RoughGap.peel_b
+#print axioms FHTN501RoughGap.peel_c
+#print axioms FHTN501RoughGap.peel
+#print axioms FHTN501RoughGap.mul_bd
+#print axioms FHTN501RoughGap.sub_bd
+#print axioms FHTN501RoughGap.extend
+#print axioms FHTN501RoughGap.start_le
+#print axioms FHTN501RoughGap.inc
+#print axioms FHTN501RoughGap.Mode1.mass_term
+#print axioms FHTN501RoughGap.Mode1.mom_term
+#print axioms FHTN501RoughGap.Mode1.values
+#print axioms FHTN501RoughGap.Mode1.first
+#print axioms FHTN501RoughGap.Mode1.second
+#print axioms FHTN501RoughGap.cubes
+#print axioms FHTN501RoughGap.Gap.summ
+#print axioms FHTN501RoughGap.Gap.weights
+#print axioms FHTN501RoughGap.Gap.sumX
+#print axioms FHTN501RoughGap.Gap.sumZ
+#print axioms FHTN501RoughGap.Gap.dW
+#print axioms FHTN501RoughGap.Gap.dV
+#print axioms FHTN501RoughGap.Gap.force
+#print axioms FHTN501RoughGap.Gap.poly
+#print axioms FHTN501RoughGap.Gap.audible
+
+/- N502: The cosmological constant is audible at a rough bang.
+
+   Two flat universes with the same Dirac fields, the same box and the same scale factor a run back
+   to a rough bang at the time E. Their other constants and their states may differ. If the
+   difference of the states falls fast enough with the momentum (the sum of |difference| (1 + k)³
+   over all modes is finite, for example for any two smooth states), then the constants in front of
+   a⁴ (the cosmological constant) and of a² agree (`lambda_audible`, `rough_lambda_audible`).
+
+   So a(t) near the bang fixes the cosmological constant. N358 shows that this fails without a
+   condition on the states. The two exceptional ratios An = 135 α / 2 and An = 432 α are the ones
+   with bang exponent 2/3 and 1/3. -/
+namespace FHTN502LambdaAudible
+open Set Filter FHTNTorusLattice FHTN269BangModes FHTN272RoughBang FHTN501RoughGap
+open FHTNTorusFourier (sampleK)
+open FHTN200ModeRemainder (rest)
+open FHTN202DiracBang (modeSum)
+open FHTN207MirrorCycle (FiniteEnergy)
+open FHTN268FullUniverse (BalanceA)
+open scoped Topology BigOperators
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### The distance of two states is conserved -/
+
+section OneMode
+
+variable {m k e : ℝ} {a x y z u v w : ℝ → ℝ}
+
+theorem dist_deriv (S : BackMode m k e a x y z) (T : BackMode m k e a u v w) {t : ℝ}
+    (ht : t ∈ Icc 0 e) : HasDerivAt (fun s : ℝ => (x s - u s) * (x s - u s) +
+      (y s - v s) * (y s - v s) + (z s - w s) * (z s - w s)) 0 t := by
+  have dx := (S.dx t ht).fun_sub (T.dx t ht)
+  have dy := (S.dy t ht).fun_sub (T.dy t ht)
+  have dz := (S.dz t ht).fun_sub (T.dz t ht)
+  refine (((dx.fun_mul dx).fun_add (dy.fun_mul dy)).fun_add (dz.fun_mul dz)).congr_deriv ?_
+  try beta_reduce
+  ring
+
+theorem dist_kept (S : BackMode m k e a x y z) (T : BackMode m k e a u v w) {t : ℝ}
+    (ht : t ∈ Icc 0 e) : (x t - u t) * (x t - u t) + (y t - v t) * (y t - v t) +
+      (z t - w t) * (z t - w t) = (x 0 - u 0) * (x 0 - u 0) + (y 0 - v 0) * (y 0 - v 0) +
+      (z 0 - w 0) * (z 0 - w 0) :=
+  constant_of_has_deriv_right_zero (f := fun s : ℝ => (x s - u s) * (x s - u s) +
+      (y s - v s) * (y s - v s) + (z s - w s) * (z s - w s)) (a := 0) (b := e)
+    (fun s hs => (dist_deriv S T hs).continuousAt.continuousWithinAt)
+    (fun s hs => (dist_deriv S T ⟨hs.1, hs.2.le⟩).hasDerivWithinAt) t ht
+
+/-- One component is bounded by the sum of the components at the start. -/
+theorem comp_le {X Y Z A B C : ℝ} (h : X * X + Y * Y + Z * Z = A * A + B * B + C * C) :
+    |X| ≤ |A| + |B| + |C| := by
+  have a0 := abs_nonneg A
+  have b0 := abs_nonneg B
+  have c0 := abs_nonneg C
+  have ab := mul_nonneg a0 b0
+  have ac := mul_nonneg a0 c0
+  have bc := mul_nonneg b0 c0
+  have a2 := abs_mul_abs_self A
+  have b2 := abs_mul_abs_self B
+  have c2 := abs_mul_abs_self C
+  have y2 := mul_self_nonneg Y
+  have z2 := mul_self_nonneg Z
+  have s0 : 0 ≤ |A| + |B| + |C| := by linarith
+  have q : X * X ≤ (|A| + |B| + |C|) * (|A| + |B| + |C|) := by
+    have r : (|A| + |B| + |C|) * (|A| + |B| + |C|) = |A| * |A| + |B| * |B| + |C| * |C| +
+        2 * (|A| * |B|) + 2 * (|A| * |C|) + 2 * (|B| * |C|) := by ring
+    rw [r, a2, b2, c2]
+    linarith
+  refine abs_le_of_sq_le_sq ?_ s0
+  rw [pow_two, pow_two]
+  exact q
+
+/-- All three components of the difference stay below the sum at the start. -/
+theorem dist_bound (S : BackMode m k e a x y z) (T : BackMode m k e a u v w) {t : ℝ}
+    (ht : t ∈ Icc 0 e) :
+    |x t - u t| ≤ |x 0 - u 0| + |y 0 - v 0| + |z 0 - w 0| ∧
+    |y t - v t| ≤ |x 0 - u 0| + |y 0 - v 0| + |z 0 - w 0| ∧
+    |z t - w t| ≤ |x 0 - u 0| + |y 0 - v 0| + |z 0 - w 0| := by
+  have h := dist_kept S T ht
+  refine ⟨comp_le h, comp_le (Y := x t - u t) (Z := z t - w t) ?_,
+    comp_le (Y := x t - u t) (Z := y t - v t) ?_⟩
+  · linarith
+  · linarith
+
+end OneMode
+
+/-! ### Two universes with the same scale factor -/
+
+variable {δ : Type*} [Fintype δ]
+
+/-- The size of the difference of two states at the start, for one mode. -/
+noncomputable def gapSize (x y z u v w : δ → Mode → ℝ → ℝ) (i : δ × Mode) : ℝ :=
+  |x i.1 i.2 0 - u i.1 i.2 0| + |y i.1 i.2 0 - v i.1 i.2 0| + |z i.1 i.2 0 - w i.1 i.2 0|
+
+/-- **Two universes that share the scale factor on the way back to the bang at the time E.** Both
+have finite energy. The states differ at the start by a sequence that falls faster than three
+powers of the momentum can compensate. The constants C and B are not related. -/
+structure SameScale (An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l : ℝ) (θ : Shift) (mass : δ → ℝ) (E : ℝ)
+    (a p p1 p2 : ℝ → ℝ) (x y z u v w : δ → Mode → ℝ → ℝ) : Prop where
+  life : 0 < E
+  one : ∀ e ∈ Ico 0 E, BangUniverse An α Gn C0 C1 C2 C4 l θ mass e a p p1 p2 x y z
+  two : ∀ e ∈ Ico 0 E, BangUniverse An α Gn B0 B1 B2 B4 l θ mass e a p p1 p2 u v w
+  fin1 : ∀ t ∈ Ico 0 E, FiniteEnergy l θ mass (a t) (v1 (a t) (p t))
+    (fun j n => x j n t) (fun j n => z j n t)
+  fin2 : ∀ t ∈ Ico 0 E, FiniteEnergy l θ mass (a t) (v1 (a t) (p t))
+    (fun j n => u j n t) (fun j n => w j n t)
+  close : ∀ j, Summable fun n : Mode => gapSize x y z u v w (j, n) * (1 + sampleK θ l n) ^ 3
+
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l E : ℝ} {θ : Shift} {mass : δ → ℝ}
+  {a p p1 p2 : ℝ → ℝ} {x y z u v w : δ → Mode → ℝ → ℝ}
+
+theorem gapSize_nonneg (i : δ × Mode) : 0 ≤ gapSize x y z u v w i :=
+  add_nonneg (add_nonneg (abs_nonneg _) (abs_nonneg _)) (abs_nonneg _)
+
+theorem SameScale.time (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) {s : ℝ} (hs : s ∈ Ioo 0 E) : E - s ∈ Ico 0 E :=
+  ⟨sub_nonneg.2 hs.2.le, sub_lt_self E hs.1⟩
+
+theorem SameScale.scale (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) {t : ℝ} (ht : t ∈ Ico 0 E) : 0 < a t ∧ 0 < p t :=
+  ⟨(T.one t ht).back.scale t ⟨ht.1, le_refl t⟩, (T.one t ht).back.pos t ⟨ht.1, le_refl t⟩⟩
+
+theorem SameScale.momentum (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) (i : δ × Mode) : 0 < sampleK θ l i.2 :=
+  ((T.one 0 ⟨le_refl 0, T.life⟩).modes i.1 i.2).kpos
+
+theorem SameScale.total (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) :
+    Summable fun i : δ × Mode => gapSize x y z u v w i * (1 + sampleK θ l i.2) ^ 3 :=
+  (summable_prod_of_nonneg
+    (f := fun i : δ × Mode => gapSize x y z u v w i * (1 + sampleK θ l i.2) ^ 3) fun i =>
+      mul_nonneg (gapSize_nonneg i)
+        (pow_nonneg (add_nonneg zero_le_one (T.momentum i).le) 3)).2
+    ⟨T.close, (hasSum_fintype _).summable⟩
+
+theorem mass_le (mass : δ → ℝ) (j : δ) : |mass j| ≤ ∑ i, |mass i| :=
+  Finset.single_le_sum (f := fun i => |mass i|) (fun i _ => abs_nonneg (mass i))
+    (Finset.mem_univ j)
+
+/-- In the time s = E - t after the bang the difference obeys the same linear equations. -/
+theorem SameScale.mode (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) (i : δ × Mode) :
+    Mode1 (sampleK θ l i.2) (mass i.1) (∑ j, |mass j|) (gapSize x y z u v w i) E
+      (fun s : ℝ => a (E - s)) (fun s : ℝ => x i.1 i.2 (E - s) - u i.1 i.2 (E - s))
+      (fun s : ℝ => v i.1 i.2 (E - s) - y i.1 i.2 (E - s))
+      (fun s : ℝ => z i.1 i.2 (E - s) - w i.1 i.2 (E - s)) := by
+  have M1 := fun (s : ℝ) (hs : s ∈ Ioo 0 E) => (T.one (E - s) (T.time hs)).modes i.1 i.2
+  have M2 := fun (s : ℝ) (hs : s ∈ Ioo 0 E) => (T.two (E - s) (T.time hs)).modes i.1 i.2
+  have I := fun (s : ℝ) (hs : s ∈ Ioo 0 E) =>
+    (⟨(T.time hs).1, le_refl (E - s)⟩ : E - s ∈ Icc 0 (E - s))
+  refine ⟨(T.momentum i).le, Finset.sum_nonneg fun j _ => abs_nonneg _, gapSize_nonneg i,
+    mass_le mass i.1, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_, fun s hs => ?_,
+    fun s hs => ?_, fun s hs => ?_⟩
+  · refine ((((M1 s hs).dx _ (I s hs)).comp_const_sub E s).fun_sub
+      (((M2 s hs).dx _ (I s hs)).comp_const_sub E s)).congr_deriv ?_
+    try beta_reduce
+    ring
+  · refine ((((M2 s hs).dy _ (I s hs)).comp_const_sub E s).fun_sub
+      (((M1 s hs).dy _ (I s hs)).comp_const_sub E s)).congr_deriv ?_
+    try beta_reduce
+    ring
+  · refine ((((M1 s hs).dz _ (I s hs)).comp_const_sub E s).fun_sub
+      (((M2 s hs).dz _ (I s hs)).comp_const_sub E s)).congr_deriv ?_
+    try beta_reduce
+    ring
+  · exact (dist_bound (M1 s hs) (M2 s hs) (I s hs)).1
+  · try beta_reduce
+    rw [abs_sub_comm]
+    exact (dist_bound (M1 s hs) (M2 s hs) (I s hs)).2.1
+  · exact (dist_bound (M1 s hs) (M2 s hs) (I s hs)).2.2
+
+/-! ### The difference of the two energy laws -/
+
+/-- The energies of one field differ by a linear sum. -/
+theorem field_gap {k : Mode → ℝ} {M M1 : ℝ} {x0 z0 u0 w0 : Mode → ℝ}
+    (h1 : Summable fun n => rest (k n) M M1 (x0 n) (z0 n))
+    (h2 : Summable fun n => rest (k n) M M1 (u0 n) (w0 n)) :
+    2 * (∑' n, rest (k n) M M1 (x0 n) (z0 n)) - 2 * (∑' n, rest (k n) M M1 (u0 n) (w0 n)) =
+      2 * ∑' n, (k n * (z0 n - w0 n) + M * (x0 n - u0 n)) := by
+  rw [← mul_sub, ← h1.tsum_sub h2]
+  refine congrArg (fun r : ℝ => 2 * r) (tsum_congr fun n => ?_)
+  unfold rest
+  ring
+
+/-- The linear sum over all modes of all fields converges. -/
+theorem SameScale.linear (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) {s : ℝ} (hs : s ∈ Ioo 0 E) :
+    Summable fun i : δ × Mode => sampleK θ l i.2 *
+      (z i.1 i.2 (E - s) - w i.1 i.2 (E - s)) + mass i.1 * a (E - s) *
+      (x i.1 i.2 (E - s) - u i.1 i.2 (E - s)) := by
+  refine Summable.of_norm_bounded (T.total.mul_left (1 + (∑ j, |mass j|) * a (E - s)))
+    fun i => ?_
+  have S := T.mode i
+  have a0 := (T.scale (T.time hs)).1
+  have k0 := (T.momentum i).le
+  have r0 := gapSize_nonneg (x := x) (y := y) (z := z) (u := u) (v := v) (w := w) i
+  obtain ⟨c0, c1, c2, c3⟩ := cubes k0
+  have h1 := mul_bd (abs_of_nonneg k0).le (S.bZ s hs)
+  have h2 := mul_bd (mul_bd (mass_le mass i.1) (abs_of_nonneg a0.le).le) (S.bX s hs)
+  try beta_reduce at h1 h2
+  have m0 : 0 ≤ (∑ j, |mass j|) * a (E - s) := mul_nonneg S.mu a0.le
+  have w1 := mul_le_mul_of_nonneg_right c1 r0
+  have w2 := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right c0 r0) m0
+  rw [Real.norm_eq_abs]
+  refine (abs_add_le _ _).trans ((add_le_add h1 h2).trans ?_)
+  linarith
+
+/-- The mode sums of the two universes differ by the linear sum over all modes. -/
+theorem SameScale.modes_gap (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) {s : ℝ} (hs : s ∈ Ioo 0 E) :
+    (∑ j, modeSum θ l (mass j * a (E - s)) (mass j * v1 (a (E - s)) (p (E - s)))
+        (fun n => x j n (E - s)) (fun n => z j n (E - s))) -
+      (∑ j, modeSum θ l (mass j * a (E - s)) (mass j * v1 (a (E - s)) (p (E - s)))
+        (fun n => u j n (E - s)) (fun n => w j n (E - s))) =
+      2 * ∑' i : δ × Mode, (sampleK θ l i.2 *
+        (z i.1 i.2 (E - s) - w i.1 i.2 (E - s)) + mass i.1 * a (E - s) *
+        (x i.1 i.2 (E - s) - u i.1 i.2 (E - s))) := by
+  have split : ∑' i : δ × Mode, (sampleK θ l i.2 *
+        (z i.1 i.2 (E - s) - w i.1 i.2 (E - s)) + mass i.1 * a (E - s) *
+        (x i.1 i.2 (E - s) - u i.1 i.2 (E - s))) =
+      ∑ j, ∑' n : Mode, (sampleK θ l n * (z j n (E - s) - w j n (E - s)) +
+        mass j * a (E - s) * (x j n (E - s) - u j n (E - s))) :=
+    (T.linear hs).tsum_prod.trans (tsum_fintype _)
+  rw [split, Finset.mul_sum, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  unfold modeSum
+  exact field_gap (k := sampleK θ l) (x0 := fun n => x j n (E - s))
+    (z0 := fun n => z j n (E - s)) (u0 := fun n => u j n (E - s)) (w0 := fun n => w j n (E - s))
+    (T.fin1 _ (T.time hs) j) (T.fin2 _ (T.time hs) j)
+
+/-- The difference of the two complete Friedmann equations. -/
+theorem SameScale.law (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) {s : ℝ} (hs : s ∈ Ioo 0 E) :
+    (C0 - B0) + (C1 - B1) * a (E - s) + (C2 - B2) * a (E - s) ^ 2 + (C4 - B4) * a (E - s) ^ 4 +
+      Gn / l ^ 3 * 2 * ∑' i : δ × Mode, (sampleK θ l i.2 *
+        (z i.1 i.2 (E - s) - w i.1 i.2 (E - s)) + mass i.1 * a (E - s) *
+        (x i.1 i.2 (E - s) - u i.1 i.2 (E - s))) = 0 := by
+  have ht := T.time hs
+  have a0 := (T.scale ht).1
+  have b1 := (T.one (E - s) ht).bal (E - s) ⟨ht.1, le_refl _⟩
+  have b2 := (T.two (E - s) ht).bal (E - s) ⟨ht.1, le_refl _⟩
+  have g := T.modes_gap hs
+  unfold BalanceA at b1 b2
+  try beta_reduce at b1
+  try beta_reduce at b2
+  rw [abs_of_pos a0] at b1 b2
+  generalize (∑ j, modeSum θ l (mass j * a (E - s)) (mass j * v1 (a (E - s)) (p (E - s)))
+        (fun n => x j n (E - s)) (fun n => z j n (E - s))) = S1 at b1 g
+  generalize (∑ j, modeSum θ l (mass j * a (E - s)) (mass j * v1 (a (E - s)) (p (E - s)))
+        (fun n => u j n (E - s)) (fun n => w j n (E - s))) = S2 at b2 g
+  rw [mul_assoc (Gn / l ^ 3) 2, ← g]
+  linear_combination b2 - b1
+
+/-- The pair of universes is a gap in the sense of N501. -/
+theorem SameScale.gap (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) :
+    Gap E (∑ j, |mass j|) (a 0) (C0 - B0) (C1 - B1) (C2 - B2) (C4 - B4) (Gn / l ^ 3 * 2)
+      (fun i : δ × Mode => sampleK θ l i.2) (fun i => mass i.1) (gapSize x y z u v w)
+      (fun s : ℝ => a (E - s)) (fun s : ℝ => a (E - s) * (p (E - s) * p (E - s)))
+      (fun i (s : ℝ) => x i.1 i.2 (E - s) - u i.1 i.2 (E - s))
+      (fun i (s : ℝ) => v i.1 i.2 (E - s) - y i.1 i.2 (E - s))
+      (fun i (s : ℝ) => z i.1 i.2 (E - s) - w i.1 i.2 (E - s)) := by
+  refine ⟨T.life, fun s hs => (T.scale (T.time hs)).1, fun s hs => ?_, fun s hs => ?_,
+    fun s hs r hr hsr => ?_, fun s hs => ?_, T.mode, Finset.sum_nonneg fun j _ => abs_nonneg _,
+    T.total, fun s hs => T.law hs⟩
+  · obtain ⟨a0, p0⟩ := T.scale (T.time hs)
+    exact mul_pos a0 (mul_pos p0 p0)
+  · exact FHTN365EveryBang.falls (T.one (E - s) (T.time hs)).back (le_refl 0) (T.time hs).1
+      (le_refl _)
+  · exact FHTN365EveryBang.falls (T.one (E - s) (T.time hs)).back (T.time hr).1
+      (sub_le_sub_left hsr E) (le_refl _)
+  · refine (((T.one (E - s) (T.time hs)).back.da (E - s)
+      ⟨(T.time hs).1, le_refl _⟩).comp_const_sub E s).congr_deriv ?_
+    try beta_reduce
+    unfold v1
+    rw [neg_neg]
+
+/-! ### The theorem -/
+
+/-- The expansion rate read forward from the bang. -/
+theorem SameScale.rate (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) {n : ℝ}
+    (h : Tendsto (fun t : ℝ => (E - t) * (p t * p t)) (𝓝[<] E) (𝓝 n)) :
+    Tendsto (fun s : ℝ => s * (a (E - s) * (p (E - s) * p (E - s))) / a (E - s))
+      (𝓝[>] 0) (𝓝 n) := by
+  have c : Tendsto (fun s : ℝ => E - s) (𝓝 0) (𝓝 (E - 0)) :=
+    (continuous_const.sub continuous_id).tendsto 0
+  rw [sub_zero] at c
+  have c2 : Tendsto (fun s : ℝ => E - s) (𝓝[>] 0) (𝓝[<] E) := by
+    refine tendsto_nhdsWithin_iff.2 ⟨c.mono_left nhdsWithin_le_nhds, ?_⟩
+    filter_upwards [Ioo_mem_nhdsGT T.life] with s hs
+    exact mem_Iio.2 (sub_lt_self E hs.1)
+  refine (h.comp c2).congr' ?_
+  filter_upwards [Ioo_mem_nhdsGT T.life] with s hs
+  have a0 := (T.scale (T.time hs)).1
+  show (E - (E - s)) * (p (E - s) * p (E - s)) =
+    s * (a (E - s) * (p (E - s) * p (E - s))) / a (E - s)
+  rw [eq_div_iff a0.ne']
+  ring
+
+/-- **The cosmological constant is audible at a rough bang.** Two universes have the same fields
+and the same scale factor near the bang, which has the exponent n with 0 < n < 1, n ≠ 1/3 and
+n ≠ 2/3. If their states differ only by a fast falling sequence, then their constants in front of
+a² and a⁴ agree. -/
+theorem lambda_audible (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2
+    x y z u v w) {n : ℝ} (h : Tendsto (fun t : ℝ => (E - t) * (p t * p t)) (𝓝[<] E) (𝓝 n))
+    (n0 : 0 < n) (n1 : n < 1) (h1 : 3 * n ≠ 1) (h2 : 3 * n ≠ 2) : C2 = B2 ∧ C4 = B4 := by
+  obtain ⟨z1, z2⟩ := T.gap.audible (T.rate h) n0 n1 h1 h2
+  exact ⟨sub_eq_zero.1 z1, sub_eq_zero.1 z2⟩
+
+/-- The exponent of the rough bang and its two exceptional values. -/
+theorem exponent_range (hα : 0 < α) (hAn : 0 < An) (h1 : An ≠ 432 * α) (h2 : 2 * An ≠ 135 * α) :
+    0 < Real.sqrt (54 * α / (54 * α + An)) ∧ Real.sqrt (54 * α / (54 * α + An)) < 1 ∧
+      3 * Real.sqrt (54 * α / (54 * α + An)) ≠ 1 ∧
+      3 * Real.sqrt (54 * α / (54 * α + An)) ≠ 2 := by
+  have hc : 0 < 54 * α + An := by linarith
+  have q0 : 0 < 54 * α / (54 * α + An) := div_pos (by linarith) hc
+  have sq := Real.mul_self_sqrt q0.le
+  have dv : 54 * α / (54 * α + An) * (54 * α + An) = 54 * α := div_mul_cancel₀ _ hc.ne'
+  rw [← sq] at dv
+  have lt1 : Real.sqrt (54 * α / (54 * α + An)) < 1 := by
+    rw [Real.sqrt_lt' one_pos, one_pow, div_lt_one hc]
+    linarith
+  have gt0 := Real.sqrt_pos.2 q0
+  generalize Real.sqrt (54 * α / (54 * α + An)) = n at dv lt1 gt0 ⊢
+  have key : 3 * n * (3 * n) * (54 * α + An) = 9 * (54 * α) := by linear_combination 9 * dv
+  refine ⟨gt0, lt1, fun h => ?_, fun h => ?_⟩
+  · rw [h] at key
+    exact h1 (by linarith)
+  · rw [h] at key
+    exact h2 (by linarith)
+
+/-- **The scale factor near a rough bang fixes the cosmological constant.** The first universe
+satisfies the start conditions of N272 and its scale factor reaches zero at the time E. The second
+universe has the same fields and the same scale factor, and its state differs by a fast falling
+sequence. Then both have the same cosmological constant. The only exceptions are the two ratios
+An = 432 α and An = 135 α / 2 of the anomaly to the coefficient of R². -/
+theorem rough_lambda_audible {κ0 κ c0 : ℝ}
+    (T : SameScale An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l θ mass E a p p1 p2 x y z u v w)
+    (St : BangStart An α Gn C0 C1 C2 C4 l θ mass κ0 κ c0 a p p1 x y z)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (hAn : 0 < An) (h1 : An ≠ 432 * α)
+    (h2 : 2 * An ≠ 135 * α) : C2 = B2 ∧ C4 = B4 := by
+  obtain ⟨n0, n1, e1, e2⟩ := exponent_range St.curv hAn h1 h2
+  exact lambda_audible T (rough_bang T.life T.one St ha).2 n0 n1 e1 e2
+
+end FHTN502LambdaAudible
+
+#print axioms FHTN502LambdaAudible.dist_deriv
+#print axioms FHTN502LambdaAudible.dist_kept
+#print axioms FHTN502LambdaAudible.comp_le
+#print axioms FHTN502LambdaAudible.dist_bound
+#print axioms FHTN502LambdaAudible.gapSize_nonneg
+#print axioms FHTN502LambdaAudible.SameScale.time
+#print axioms FHTN502LambdaAudible.SameScale.scale
+#print axioms FHTN502LambdaAudible.SameScale.momentum
+#print axioms FHTN502LambdaAudible.SameScale.total
+#print axioms FHTN502LambdaAudible.mass_le
+#print axioms FHTN502LambdaAudible.SameScale.mode
+#print axioms FHTN502LambdaAudible.field_gap
+#print axioms FHTN502LambdaAudible.SameScale.linear
+#print axioms FHTN502LambdaAudible.SameScale.modes_gap
+#print axioms FHTN502LambdaAudible.SameScale.law
+#print axioms FHTN502LambdaAudible.SameScale.gap
+#print axioms FHTN502LambdaAudible.SameScale.rate
+#print axioms FHTN502LambdaAudible.lambda_audible
+#print axioms FHTN502LambdaAudible.exponent_range
+#print axioms FHTN502LambdaAudible.rough_lambda_audible
+
 end
 
 end
