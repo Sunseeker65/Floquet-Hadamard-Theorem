@@ -42,12 +42,12 @@ jobs:
         shell: python
         run: |
           from pathlib import Path
-          import re
+          import json, re
           workflow = Path('.github/workflows/lean-verification.yml').read_text()
-          required_steps = ('Save verified core', 'Check active research',
-                            'Full dynamic axiom and diagnostics report', 'Upload diagnostic logs')
+          required_steps = ('Save verified core', 'Restore verified parts', 'Check active research',
+                            'Save verified parts', 'Full dynamic axiom and diagnostics report', 'Upload diagnostic logs')
           actual_steps = re.findall(r'^\s*- name: (.+)$', workflow, re.M)
-          if any(actual_steps.count(name) != 1 for name in required_steps) or not workflow.rstrip().endswith('# FHT-WORKFLOW-END-V3.4'):
+          if any(actual_steps.count(name) != 1 for name in required_steps) or not workflow.rstrip().endswith('# FHT-WORKFLOW-END-V4.0'):
               raise SystemExit('Incomplete workflow upload: replace the entire YAML file, including the end marker.')
           source = Path('FHT.lean').read_bytes().replace(b'\r\n', b'\n')
           marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
@@ -57,7 +57,83 @@ jobs:
           root = Path('.fht-generated')
           root.mkdir(exist_ok=True)
           (root / 'FHTCore.lean').write_bytes(core)
-          (root / 'FHTActive.lean').write_bytes(b'import FHTCore\n' + active)
+          # Guards: no axiom command, a report for every theorem that is not private, and nothing
+          # but section, end and #print axioms outside a namespace of the active research (an open
+          # there would silently end at the next part marker).
+          def without_comments(text):
+              out, depth, i = [], 0, 0
+              token = re.compile(r'/-|--[^\n]*|"(?:\\.|[^"\\])*"', re.S)
+              inside = re.compile(r'/-|-/')
+              while True:
+                  m = (inside if depth else token).search(text, i)
+                  end = m.start() if m else len(text)
+                  out.append('\n' * text.count('\n', i, end) if depth else text[i:end])
+                  if not m:
+                      return ''.join(out)
+                  i = m.end()
+                  if m[0] == '/-':
+                      depth += 1
+                  elif m[0] == '-/':
+                      depth -= 1
+                  elif m[0][0] == '"':
+                      out.append('""' + '\n' * m[0].count('\n'))
+
+          known = {n.decode() for n in re.findall(rb'^#print axioms\s+(\S+)', source, re.M)}
+          problems, stack = [], []
+          boundary_line = core.count(b'\n') + 1
+          head = re.compile(r'^\s*(?:@\[[^\]]*\]\s*)*'
+                            r'((?:(?:private|protected|noncomputable|nonrec|unsafe|partial|public|meta)\s+)*)'
+                            r'(?:theorem|lemma)\s+([^\s:({\[]+)')
+          for row, line in enumerate(without_comments(source.decode()).split('\n'), 1):
+              def problem(text):
+                  problems.append(f'FHT.lean:{row}: {text}: {line.strip()[:80]}')
+              m = re.match(r'^\s*(?:noncomputable\s+)?(namespace|section)(?:\s+(\S+))?\s*$', line)
+              if m:
+                  stack.append(m.groups())
+                  continue
+              if re.match(r'^\s*end(?:\s+\S+)?\s*$', line):
+                  if stack:
+                      stack.pop()
+                  continue
+              if re.match(r'^#print axioms \S+\s*$', line):
+                  continue
+              spaces = [n for kind, n in stack if kind == 'namespace']
+              if row > boundary_line and not spaces and line.strip():
+                  problem('command outside a namespace')
+              if re.search(r'\baxiom\b', line):
+                  problem('axiom command')
+              m = head.match(line)
+              if m:
+                  name = m[2][7:] if m[2].startswith('_root_.') else '.'.join(spaces + [m[2]])
+                  if 'private' not in m[1] and name not in known:
+                      problem('theorem without report')
+              elif re.search(r'(?<![\w.])(?:theorem|lemma)(?![\w.])', line):
+                  problem('unreadable theorem command')
+          if problems:
+              print('\n'.join(problems[:100]))
+              raise SystemExit(f'{len(problems)} structural problems in FHT.lean')
+          # Active research may be divided by any number of part markers. Every part is a
+          # separate Lean process that imports the part before it.
+          boundary = b'-- FHT-PART-BOUNDARY\n'
+          pieces = active.split(boundary)
+          first = (core + marker).count(b'\n') + 1
+          plan = []
+          for number, piece in enumerate(pieces, 1):
+              before = 'FHTCore' if number == 1 else f'FHTPart{number - 1}'
+              own = re.findall(rb'^#print axioms\s+(\S+)', piece, re.M)
+              # If a proof fails, Lean writes no module file. The last command saves one all the
+              # same, so that the later parts can still be examined in the same run.
+              rescue = (f'\nrun_cmd _root_.Lean.writeModule (← _root_.Lean.MonadEnv.getEnv) '
+                        f'".fht-rescue/FHTPart{number}.olean"\n')
+              text = f'import {before}\n'.encode() + piece
+              (root / f'FHTPart{number}.lean').write_bytes(text + rescue.encode())
+              (root / f'Part{number}Audit.lean').write_bytes(
+                  f'import FHTPart{number}\n'.encode() + b''.join(b'#print axioms ' + n + b'\n' for n in own))
+              # Line x of the part is line x + shift of FHT.lean.
+              plan.append({'part': number, 'shift': first - 2, 'names': [n.decode() for n in own],
+                           'bytes': len(piece)})
+              first += (piece + boundary).count(b'\n')
+          (root / 'plan.json').write_text(json.dumps(plan))
           names = re.findall(rb'^#print axioms\s+(\S+)', source, re.M)
           if not names or len(names) != len(set(names)):
               raise SystemExit('Missing or duplicate axiom audit commands')
@@ -65,6 +141,8 @@ jobs:
           (root / 'CoreAudit.lean').write_bytes(b'import FHTCore\n' + b'\n'.join(b'#print axioms '+n for n in core_names) + b'\n')
           (root / 'expected.txt').write_bytes(b'\n'.join(names)+b'\n')
           print(f'Expected reports: {len(names)}; core: {len(core)} bytes ({len(core_names)} reports); active: {len(active)} bytes ({len(names)-len(core_names)} reports)')
+          for p in plan:
+              print(f"Part {p['part']}: {p['bytes']} bytes ({len(p['names'])} reports)")
       - name: Restore compiled verified core
         id: core
         uses: actions/cache/restore@v4
@@ -109,47 +187,160 @@ jobs:
         with:
           path: .fht-cache
           key: ${{ steps.core.outputs.cache-primary-key }}
+      - name: Restore verified parts
+        uses: actions/cache/restore@v4
+        with:
+          path: .fht-parts
+          key: fht-parts-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            fht-parts-v1-${{ runner.os }}-${{ runner.arch }}-
       - name: Check active research
         id: active
-        shell: bash
+        shell: python
+        env:
+          PYTHONUNBUFFERED: '1'
         run: |
-          set -uo pipefail
+          import hashlib, json, os, re, shutil, subprocess, sys, time
+          from pathlib import Path
+          root, parts, rescue = Path('.fht-generated'), Path('.fht-parts'), Path('.fht-rescue')
+          parts.mkdir(exist_ok=True)
+          rescue.mkdir(exist_ok=True)
+          plan = json.loads((root / 'plan.json').read_text())
+          allowed = {'propext', 'Classical.choice', 'Quot.sound'}
           # Reserve at least 15 minutes before the job limit for reporting.
-          remaining=$((315 * 60 - ($(date +%s) - FHT_STARTED)))
-          if (( remaining <= 0 )); then
-            echo 'No active verification time remains after setup/core audit.' | tee .fht-generated/active.log
-            echo 'lean_status=124' >> "$GITHUB_OUTPUT"
-            exit 124
-          fi
-          echo "Active verification budget: ${remaining} seconds"
-          date -u
-          free -h
-          # A controlled timeout preserves the exit status and allows the audit
-          # and diagnostic artifact steps to run, unlike a job cancellation.
-          /usr/bin/time -v timeout --signal=TERM --kill-after=30s "${remaining}s" lake env bash -c 'export LEAN_PATH="$PWD/.fht-cache:${LEAN_PATH:-}"; lean .fht-generated/FHTActive.lean' 2>&1 | tee .fht-generated/active.log
-          statuses=("${PIPESTATUS[@]}")
-          status=${statuses[0]}
-          if [[ ${statuses[1]} != 0 ]]; then
-            echo 'Log write failed.' >&2
-            status=125
-          fi
-          echo "lean_status=$status" >> "$GITHUB_OUTPUT"
-          echo "Active exit status: $status (124=timeout; 137=SIGKILL or forced timeout)"
-          date -u
-          free -h
-          exit "$status"
+          deadline = int(os.environ['FHT_STARTED']) + 315 * 60
+
+          SWEEP = """
+          open Lean in
+          run_cmd do
+            let env ← _root_.Lean.MonadEnv.getEnv
+            let mut count : Nat := 0
+            let mut bad : Array (_root_.Lean.Name × _root_.Lean.Name) := #[]
+            for (m, d) in env.header.moduleNames.zip env.header.moduleData do
+              if "FHT".isPrefixOf m.toString then
+                for n in d.constNames do
+                  count := count + 1
+                  for x in ← _root_.Lean.collectAxioms n do
+                    unless ([`propext, `Classical.choice, `Quot.sound] : List Name).contains x do
+                      bad := bad.push (n, x)
+            if count == 0 || !bad.isEmpty then
+              throwError m!"FHT axiom sweep: {count} constants, {bad.size} disallowed: {bad.toList.take 50}"
+            logInfo m!"FHT axiom sweep: {count} constants, all clean"
+          """
+
+          def lean(label, args, shift):
+              remaining = int(deadline - time.time())
+              if remaining <= 0:
+                  print(f'{label}: no verification time remains.')
+                  return 124, ''
+              command = ('export LEAN_PATH="$PWD/.fht-cache:$PWD/.fht-parts:$PWD/.fht-rescue:${LEAN_PATH:-}"; '
+                         'exec lean "$@"')
+              run = ['/usr/bin/time', '-v', 'timeout', '--signal=TERM', '--kill-after=30s', f'{remaining}s',
+                     'lake', 'env', 'bash', '-c', command, 'lean'] + args
+              place = re.compile(r'^\S*FHTPart\d+\.lean:(\d+):')
+              lines = []
+              with open(root / f'{label}.log', 'w') as log:
+                  process = subprocess.Popen(run, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                             text=True, errors='replace')
+                  for line in process.stdout:
+                      # Give every position as a line of the single file FHT.lean.
+                      line = place.sub(lambda m: f'FHT.lean:{int(m[1]) + shift}:', line)
+                      sys.stdout.write(line)
+                      log.write(line)
+                      lines.append(line)
+                  status = process.wait()
+              return status, ''.join(lines)
+
+          def clean(status, log, names):
+              found = re.findall(r"^'([^']+)' depends on axioms: \[([^\]]*)\]", log, re.M)
+              found += [(n, '') for n in re.findall(r"^'([^']+)' does not depend on any axioms", log, re.M)]
+              good = all(set(re.findall(r'[^,\s]+', a)) <= allowed for _, a in found)
+              noise = re.search(r'^.*(?:^|: )(?:error|warning)(?:\([^)]*\))?:', log, re.M)
+              return status == 0 and good and not noise and sorted(n for n, _ in found) == sorted(names)
+
+          state = hashlib.sha256()
+          for name in ('lean-toolchain', 'lakefile.lean', 'lakefile.toml', 'lake-manifest.json',
+                       str(root / 'FHTCore.lean'), '.fht-cache/FHTCore.olean'):
+              path = Path(name)
+              state.update(hashlib.sha256(path.read_bytes() if path.exists() else b'').digest())
+          final, trusted, saved, skipped = 0, True, False, []
+          for p in plan:
+              n = p['part']
+              source = root / f'FHTPart{n}.lean'
+              olean, key = parts / f'FHTPart{n}.olean', parts / f'FHTPart{n}.key'
+              state.update(hashlib.sha256(source.read_bytes()).digest())
+              digest = state.hexdigest()
+              if skipped:
+                  skipped.append(n)
+                  continue
+              if trusted and olean.exists() and key.exists() and key.read_text() == digest:
+                  print(f'::group::Part {n}: unchanged, verified before; axiom audit only')
+                  status, log = lean(f'part{n}', [str(root / f'Part{n}Audit.lean')], 0)
+                  print('::endgroup::')
+                  if clean(status, log, p['names']):
+                      print(f'Part {n}: accepted from cache ({len(p["names"])} reports)')
+                      state.update(hashlib.sha256(olean.read_bytes()).digest())
+                      continue
+                  print(f'Part {n}: cached copy not usable; compiling again')
+              olean.unlink(missing_ok=True)
+              key.unlink(missing_ok=True)
+              print(f'::group::Part {n}: compile')
+              status, log = lean(f'part{n}', ['-o', str(olean), str(source)], p['shift'])
+              print('::endgroup::')
+              print(f'Part {n}: exit status {status} (124=timeout; 137=SIGKILL or forced timeout)')
+              final = final or status
+              spare = rescue / f'FHTPart{n}.olean'
+              if trusted and olean.exists() and clean(status, log, p['names']):
+                  key.write_text(digest)
+                  # The key of the next part depends on this very module file.
+                  state.update(hashlib.sha256(olean.read_bytes()).digest())
+                  saved = True
+                  spare.unlink(missing_ok=True)
+              else:
+                  # Nothing that rests on an unverified part is ever kept for later runs.
+                  trusted = False
+                  if olean.exists():
+                      shutil.move(olean, spare)
+                  if not spare.exists():
+                      skipped.append(-n)
+          if final == 0:
+              # Last word by Lean itself: every constant of every FHT module, reported or not,
+              # may rest on the three allowed axioms only.
+              (root / 'Sweep.lean').write_text(f"import FHTPart{plan[-1]['part']}\n" + SWEEP)
+              final, _ = lean('sweep', [str(root / 'Sweep.lean')], 0)
+              print(f'Axiom sweep over all constants: exit status {final}')
+          skipped = [n for n in skipped if n > 0]
+          for old in list(parts.glob('FHTPart*')):
+              if not (parts / (old.stem + '.key')).exists() or not (parts / (old.stem + '.olean')).exists():
+                  old.unlink()
+          if skipped:
+              final = final or 1
+          (root / 'skipped.json').write_text(json.dumps(skipped))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print(f'lean_status={final}', file=out)
+              print(f'saved={str(saved).lower()}', file=out)
+          raise SystemExit(final)
+      - name: Save verified parts
+        if: always() && steps.active.outputs.saved == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .fht-parts
+          key: fht-parts-v1-${{ runner.os }}-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Full dynamic axiom and diagnostics report
         if: always() && steps.active.outcome != 'skipped'
         shell: python
         env:
           LEAN_STATUS: ${{ steps.active.outputs.lean_status }}
         run: |
-          import re, os
+          import json, re, os
           from collections import Counter
           from pathlib import Path
           root=Path('.fht-generated')
           expected=set((root/'expected.txt').read_text().splitlines())
-          log='\n'.join((root/n).read_text() for n in ('core-audit.log','active.log') if (root/n).exists())
+          plan=json.loads((root/'plan.json').read_text())
+          skipped=json.loads((root/'skipped.json').read_text()) if (root/'skipped.json').exists() else []
+          logs=['core-audit.log']+[f"part{p['part']}.log" for p in plan]
+          log='\n'.join((root/n).read_text() for n in logs if (root/n).exists())
           pairs=re.findall(r"^'([^']+)' depends on axioms: \[([^\]]*)\]",log,re.M)
           pairs += [(n,'') for n in re.findall(r"^'([^']+)' does not depend on any axioms",log,re.M)]
           reports=dict(pairs)
@@ -164,7 +355,11 @@ jobs:
           print(f'Reports: {len(expected & reports.keys())} / {len(expected)}')
           print(f'Accepted reports: {len((expected & reports.keys()) - bad.keys() - duplicates.keys())} / {len(expected)}')
           print('Active Lean exit status:',status or 'missing (interrupted or not recorded)')
-          print('Missing reports:',sorted(missing))
+          for p in plan:
+              own=set(p['names'])
+              note=' (not checked, an earlier part gave no usable module)' if p['part'] in skipped else ''
+              print(f"Part {p['part']}: {len((own & reports.keys())-bad.keys()-duplicates.keys())} / {len(own)} accepted{note}")
+          print('Missing reports:',sorted(missing-{n for p in plan if p['part'] in skipped for n in p['names']}))
           print('Unexpected reports:',sorted(unexpected))
           print('Duplicate reports:',duplicates)
           print('Error locations:',errors)
@@ -183,4 +378,4 @@ jobs:
             .fht-generated/expected.txt
           include-hidden-files: true
           if-no-files-found: ignore
-# FHT-WORKFLOW-END-V3.4
+# FHT-WORKFLOW-END-V4.0
