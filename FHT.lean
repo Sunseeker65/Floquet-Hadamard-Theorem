@@ -297400,7 +297400,8 @@ theorem word_parity (b : ℝ → ℝ) (m : ℕ) : ∀ l : ℕ, ∀ s : ℝ,
         rw [z1, z2, add_zero]
     · cases l with
       | zero => rfl
-      | succ l => exact bi_none (b := b) (f := av b m l)
+      | succ l =>
+        exact bi_none (b := b) (f := av b m l)
           (fun r => (ih l r).2.1 (by omega) (by omega)) s
 
 /-- **All other words are identically zero.** -/
@@ -297806,7 +297807,7 @@ theorem hat_integral {δ : ℝ} (δ0 : 0 < δ) :
     · rw [ite_eq_right h]
       exact Real.rpow_nonneg r0.le _
   have q := setIntegral_mono_set i1 ((ae_restrict_iff' measurableSet_Ioi).2
-    (Eventually.of_forall pos)) (Ioc_subset_Ioi_self (a := (0 : ℝ)) (b := 1)).eventuallySubset
+    (Eventually.of_forall pos)) (Ioc_subset_Ioi_self (a := (1 : ℝ)) (b := 0)).eventuallySubset
   have v : ∫ r in Ioc (0 : ℝ) 1, r ^ 2 * mj (3 - δ) 4 r = δ⁻¹ := by
     have v1 : ∫ r in Ioc (0 : ℝ) 1, r ^ 2 * mj (3 - δ) 4 r =
         ∫ r in Ioc (0 : ℝ) 1, r ^ (δ - 1) := by
@@ -298246,7 +298247,8 @@ theorem dominant_groups {ι : Type*} (S : Finset ι) {g c w : ι → ℝ} {f : �
   have e : ∑ j ∈ S.filter (fun j => g j = g i), c j * w j = c i * w i := by
     refine Finset.sum_eq_single i (fun j hj ne => ?_) fun no => ?_
     · exact absurd (alone j (mem hj).1 (mem hj).2) ne
-    · exact absurd (Finset.mem_filter.2 ⟨hi, rfl⟩) no
+    · have yes : i ∈ S.filter (fun j => g j = g i) := Finset.mem_filter.2 ⟨hi, rfl⟩
+      exact absurd yes no
   rw [eW] at q
   exact e.symm.trans q
 
@@ -298792,7 +298794,7 @@ def Apart (n P ρ : ℝ) : Prop := ∀ x y : ℕ × ℕ, Al x → Al y → x ≠
 
 /-! ### The words sorted by their power -/
 
-section Sort
+section SortWords
 
 variable {θ : Shift} {l n e P G B : ℝ} {R : ℕ} {u : Mode → ℝ → ℝ} {a : ℝ → ℝ}
 
@@ -298925,7 +298927,7 @@ theorem sort_words (k0 : ∀ k, 0 < sampleK θ l k) (n0 : 0 < n) (G0 : 0 ≤ G)
   rw [ef] at goal
   exact goal
 
-end Sort
+end SortWords
 
 /-! ### The law of the scale factor -/
 
