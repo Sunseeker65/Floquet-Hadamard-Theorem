@@ -289078,7 +289078,7 @@ theorem space_signal (F : Frame l A B v T0 w T) (m0 : 0 ≤ m) {M : ι → ℝ �
   have value : ∀ i, ∀ t ∈ Icc 0 T0,
       ∫ k, weight y1 y2 k * (ct T (φ i) k * u i k t) = (y2 - y1) * g i t := by
     intro i t ht
-    refine smear h1 h2 ((cc i).mul (cu i t)) (E0 1) (fun k hk => ?_) fun s hs => ?_
+    refine smear h1 h2 ((cc i).fun_mul (cu i t)) (E0 1) (fun k hk => ?_) fun s hs => ?_
     · have k1 := hE 1 i k hk
       have k2 := (fund_le (U i k) t).1
       have k3 := mul_le_mul k1 k2 (abs_nonneg _) ((abs_nonneg _).trans k1)
@@ -290046,7 +290046,7 @@ theorem peak {z : ℝ → ℝ} {b e r L M : ℝ} (cz : Continuous z) (r0 : 0 < r
   rw [ker_primitive L1 r0.le] at near
   have lowc := mul_le_mul_of_nonneg_left (cos_low r0 r1 hL) M0
   have e2 : M * (Real.log L - Real.log (1 / r) + 7) / 2 =
-      M * Real.log L / 2 - M * (Real.log (1 / r) - 3) / 2 + M := by ring
+      M * Real.log L / 2 - M * (Real.log (1 / r) - 3) / 2 + 2 * M := by ring
   have e3 : M * ((Real.log L - ∫ k in (1 : ℝ)..L, Real.cos (2 * r * k) / k) / 2) =
       M * Real.log L / 2 - M * (∫ k in (1 : ℝ)..L, Real.cos (2 * r * k) / k) / 2 := by ring
   have e4 : ∫ s in (e - r)..e, z s * ker L (e - s) ≤ M * Real.log L / 2 -
@@ -290937,6 +290937,3911 @@ end FHTN681Mode
 #print axioms FHTN681Mode.rate_past
 #print axioms FHTN681Mode.high_p
 #print axioms FHTN681Mode.high_q
+
+/- N682: the sum over all high waves.
+
+   * `energy`: the integral over all wave numbers of linS² + linC² is at most 16·N·load. The proof
+     uses the weight 1 - k/R, whose cosine sum `fejer` is nonnegative and concentrated.
+   * `linS_sum`, `linC_sum`: therefore the integral of |linS|/k above K = 1 + load is at most
+     9·n, where N = n².
+   * `amp_sum`, `rate_sum`: the same for the full waves p and q, up to a constant. -/
+namespace FHTN682HighSum
+open Set MeasureTheory FHTN680LogKernel FHTN681Mode
+open scoped Topology
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### The weighted sum of cosines -/
+
+noncomputable def fejer (R v : ℝ) : ℝ := ∫ k in (0 : ℝ)..R, (1 - k / R) * Real.cos (2 * k * v)
+
+theorem wt_cont (R : ℝ) : Continuous fun k : ℝ => 1 - k / R :=
+  continuous_const.fun_sub (continuous_id.div_const R)
+
+theorem fejer_form {R : ℝ} (R0 : 0 < R) (v : ℝ) :
+    fejer R v * (4 * R * v ^ 2) = 1 - Real.cos (2 * R * v) := by
+  have cc : Continuous fun k : ℝ => Real.cos (2 * k * v) := by fun_prop
+  have c : Continuous fun k : ℝ => (1 - k / R) * Real.cos (2 * k * v) * (4 * R * v ^ 2) :=
+    ((wt_cont R).fun_mul cc).fun_mul continuous_const
+  have d : ∀ x : ℝ, HasDerivAt (fun k : ℝ => 2 * v * (R - k) * Real.sin (2 * k * v) -
+      Real.cos (2 * k * v)) ((1 - x / R) * Real.cos (2 * x * v) * (4 * R * v ^ 2)) x := fun x => by
+    have l : HasDerivAt (fun k : ℝ => 2 * k * v) (2 * v) x := by
+      refine (((hasDerivAt_id' x).const_mul 2).mul_const v).congr_deriv ?_
+      ring
+    have a1 := (((hasDerivAt_id' x).const_sub R).const_mul (2 * v)).fun_mul l.sin
+    refine (a1.fun_sub l.cos).congr_deriv ?_
+    try beta_reduce
+    have e : x / R * R = x := div_mul_cancel₀ x R0.ne'
+    linear_combination (4 * v ^ 2 * Real.cos (2 * x * v)) * e
+  have k := ftc (f := fun k : ℝ => 2 * v * (R - k) * Real.sin (2 * k * v) - Real.cos (2 * k * v))
+    (f' := fun x : ℝ => (1 - x / R) * Real.cos (2 * x * v) * (4 * R * v ^ 2)) R0.le
+    (fun x _ => (d x).continuousAt.continuousWithinAt) (fun x _ => d x) c.continuousOn
+  rw [intervalIntegral.integral_mul_const] at k
+  unfold fejer
+  rw [k]
+  try beta_reduce
+  rw [mul_zero, zero_mul, Real.cos_zero, Real.sin_zero]
+  ring
+
+theorem fejer_abs {R : ℝ} (R0 : 0 < R) (v : ℝ) : |fejer R v| ≤ R := by
+  have cc : Continuous fun k : ℝ => Real.cos (2 * k * v) := by fun_prop
+  have k := int_abs_const (f := fun k : ℝ => (1 - k / R) * Real.cos (2 * k * v)) (c := 1) R0.le
+    ((wt_cont R).fun_mul cc).continuousOn (fun x hx => by
+      have h1 : 0 ≤ x / R := div_nonneg hx.1 R0.le
+      have h2 : x / R ≤ 1 := (div_le_one R0).2 hx.2
+      have h3 : |1 - x / R| ≤ 1 := abs_le.2 ⟨by linarith, by linarith⟩
+      have h4 := prod_le h3 (Real.abs_cos_le_one (2 * x * v))
+      rw [mul_one] at h4
+      exact h4)
+  rw [mul_one, sub_zero] at k
+  exact k
+
+/-- The weighted sum of cosines is small away from zero. -/
+theorem fejer_le {R : ℝ} (R0 : 0 < R) (v : ℝ) :
+    |fejer R v| ≤ 2 * (R / (1 + (R * v) ^ 2)) := by
+  have p : 0 < 1 + (R * v) ^ 2 := by
+    have := sq_nonneg (R * v)
+    linarith
+  have h1 := fejer_abs R0 v
+  have h2 := fejer_form R0 v
+  have v2 : 0 ≤ 4 * R * v ^ 2 := mul_nonneg (by linarith) (sq_nonneg v)
+  have h3 : |fejer R v| * (4 * R * v ^ 2) ≤ 2 := by
+    have e : |fejer R v| * (4 * R * v ^ 2) = |fejer R v * (4 * R * v ^ 2)| := by
+      rw [abs_mul, abs_of_nonneg v2]
+    rw [e, h2, versin_abs]
+    exact cosm_two _
+  have h4 := mul_le_mul_of_nonneg_left h3 R0.le
+  have e2 : 2 * (R / (1 + (R * v) ^ 2)) = 2 * R / (1 + (R * v) ^ 2) := by rw [mul_div_assoc]
+  rw [e2, le_div_iff₀ p]
+  have e3 : |fejer R v| * (1 + (R * v) ^ 2) =
+      |fejer R v| + R * (|fejer R v| * (4 * R * v ^ 2)) / 4 := by ring
+  rw [e3]
+  linarith
+
+theorem bump_int {R : ℝ} (R0 : 0 < R) {b t : ℝ} (h : b ≤ t) (s : ℝ) :
+    ∫ x in b..t, R / (1 + (R * (x - s)) ^ 2) ≤ 4 := by
+  have pos : ∀ x : ℝ, 0 < 1 + (R * (x - s)) ^ 2 := fun x => by
+    have := sq_nonneg (R * (x - s))
+    linarith
+  have ci : Continuous fun x : ℝ => 1 + (R * (x - s)) ^ 2 := by fun_prop
+  have c : ContinuousOn (fun x : ℝ => R / (1 + (R * (x - s)) ^ 2)) (Icc b t) :=
+    continuousOn_const.div₀ ci.continuousOn fun x _ => (pos x).ne'
+  have d : ∀ x : ℝ, HasDerivAt (fun y : ℝ => Real.arctan (R * (y - s)))
+      (R / (1 + (R * (x - s)) ^ 2)) x := fun x => by
+    have l : HasDerivAt (fun y : ℝ => R * (y - s)) R x :=
+      (((hasDerivAt_id' x).sub_const s).const_mul R).congr_deriv (mul_one _)
+    refine l.arctan.congr_deriv ?_
+    ring
+  rw [ftc (f := fun y : ℝ => Real.arctan (R * (y - s)))
+    (f' := fun x : ℝ => R / (1 + (R * (x - s)) ^ 2)) h
+    (fun x _ => (d x).continuousAt.continuousWithinAt) (fun x _ => d x) c]
+  have a1 := Real.arctan_lt_pi_div_two (R * (t - s))
+  have a2 := Real.neg_pi_div_two_lt_arctan (R * (b - s))
+  have a3 := Real.pi_le_four
+  try beta_reduce
+  linarith
+
+/-! ### The energy of the linear answer -/
+
+/-- The potential summed against cos 2k(x - s) over the times x. -/
+noncomputable def corrl (V : ℝ → ℝ) (b t k s : ℝ) : ℝ :=
+  ∫ x in b..t, V x * Real.cos (2 * k * (x - s))
+
+theorem corrl_cont {V : ℝ → ℝ} (cV : Continuous V) (b t : ℝ) :
+    Continuous fun z : ℝ × ℝ => corrl V b t z.1 z.2 := by
+  have h : Continuous (Function.uncurry fun (z : ℝ × ℝ) (x : ℝ) =>
+      V x * Real.cos (2 * z.1 * (x - z.2))) := by
+    have k : Continuous fun y : (ℝ × ℝ) × ℝ => V y.2 * Real.cos (2 * y.1.1 * (y.2 - y.1.2)) :=
+      (cV.comp continuous_snd).fun_mul (by fun_prop)
+    exact k
+  have k : Continuous fun z : ℝ × ℝ => ∫ x in b..t, V x * Real.cos (2 * z.1 * (x - z.2)) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h b t
+  exact k
+
+theorem corrl_eq {V : ℝ → ℝ} (cV : Continuous V) (b t k s : ℝ) :
+    corrl V b t k s = linC V b k t * Real.cos (2 * k * (t - s)) +
+      linS V b k t * Real.sin (2 * k * (t - s)) := by
+  have c1 : Continuous fun x : ℝ => V x * Real.cos (2 * k * (t - x)) *
+      Real.cos (2 * k * (t - s)) := (cV.fun_mul (cos_cont k t)).fun_mul continuous_const
+  have c2 : Continuous fun x : ℝ => V x * Real.sin (2 * k * (t - x)) *
+      Real.sin (2 * k * (t - s)) := (cV.fun_mul (sin_cont k t)).fun_mul continuous_const
+  unfold corrl linC linS
+  rw [← intervalIntegral.integral_mul_const, ← intervalIntegral.integral_mul_const,
+    ← intervalIntegral.integral_add (ic c1 _ _) (ic c2 _ _)]
+  refine intervalIntegral.integral_congr fun x _ => ?_
+  try beta_reduce
+  have e : 2 * k * (x - s) = 2 * k * (t - s) - 2 * k * (t - x) := by ring
+  rw [e, Real.cos_sub]
+  ring
+
+theorem square_eq {V : ℝ → ℝ} (cV : Continuous V) (b t k : ℝ) :
+    linC V b k t ^ 2 + linS V b k t ^ 2 = ∫ s in b..t, V s * corrl V b t k s := by
+  have c1 : Continuous fun x : ℝ => V x * Real.cos (2 * k * (t - x)) * linC V b k t :=
+    (cV.fun_mul (cos_cont k t)).fun_mul continuous_const
+  have c2 : Continuous fun x : ℝ => V x * Real.sin (2 * k * (t - x)) * linS V b k t :=
+    (cV.fun_mul (sin_cont k t)).fun_mul continuous_const
+  have e1 : ∫ s in b..t, V s * corrl V b t k s =
+      ∫ s in b..t, (V s * Real.cos (2 * k * (t - s)) * linC V b k t +
+        V s * Real.sin (2 * k * (t - s)) * linS V b k t) :=
+    intervalIntegral.integral_congr fun s _ => by
+      try beta_reduce
+      rw [corrl_eq cV b t k s]
+      ring
+  have e2 : ∫ s in b..t, V s * Real.cos (2 * k * (t - s)) = linC V b k t := rfl
+  have e3 : ∫ s in b..t, V s * Real.sin (2 * k * (t - s)) = linS V b k t := rfl
+  rw [e1, intervalIntegral.integral_add (ic c1 _ _) (ic c2 _ _),
+    intervalIntegral.integral_mul_const, intervalIntegral.integral_mul_const, e2, e3]
+  ring
+
+/-- For one time s: the weighted sum over all waves is an integral against `fejer`. -/
+theorem inner_swap {V : ℝ → ℝ} (cV : Continuous V) (R b t s : ℝ) :
+    ∫ k in (0 : ℝ)..R, (1 - k / R) * corrl V b t k s = ∫ x in b..t, V x * fejer R (x - s) := by
+  have h : Continuous (Function.uncurry fun k x : ℝ =>
+      (1 - k / R) * (V x * Real.cos (2 * k * (x - s)))) := by
+    have a1 : Continuous fun z : ℝ × ℝ => Real.cos (2 * z.1 * (z.2 - s)) := by fun_prop
+    have k : Continuous fun z : ℝ × ℝ =>
+        (1 - z.1 / R) * (V z.2 * Real.cos (2 * z.1 * (z.2 - s))) :=
+      ((wt_cont R).comp continuous_fst).fun_mul ((cV.comp continuous_snd).fun_mul a1)
+    exact k
+  have e1 : ∫ k in (0 : ℝ)..R, (1 - k / R) * corrl V b t k s =
+      ∫ k in (0 : ℝ)..R, ∫ x in b..t, (1 - k / R) * (V x * Real.cos (2 * k * (x - s))) :=
+    intervalIntegral.integral_congr fun k _ =>
+      (intervalIntegral.integral_const_mul (1 - k / R)
+        fun x : ℝ => V x * Real.cos (2 * k * (x - s))).symm
+  have e2 : ∫ x in b..t, V x * fejer R (x - s) =
+      ∫ x in b..t, ∫ k in (0 : ℝ)..R, (1 - k / R) * (V x * Real.cos (2 * k * (x - s))) :=
+    intervalIntegral.integral_congr fun x _ => by
+      try beta_reduce
+      unfold fejer
+      rw [← intervalIntegral.integral_const_mul]
+      refine intervalIntegral.integral_congr fun k _ => ?_
+      try beta_reduce
+      ring
+  rw [e1, e2]
+  exact swap h 0 R b t
+
+theorem inner_le {b t N R s : ℝ} {V W : ℝ → ℝ} (B : Bath b t N V W) (R0 : 0 < R) :
+    |∫ x in b..t, V x * fejer R (x - s)| ≤ 8 * N := by
+  have n0 : 0 ≤ N := by linarith [B.big]
+  have pos : ∀ x : ℝ, 0 < 1 + (R * (x - s)) ^ 2 := fun x => by
+    have := sq_nonneg (R * (x - s))
+    linarith
+  have h : Continuous (Function.uncurry fun v k : ℝ => (1 - k / R) * Real.cos (2 * k * v)) := by
+    have a1 : Continuous fun z : ℝ × ℝ => Real.cos (2 * z.2 * z.1) := by fun_prop
+    have k : Continuous fun z : ℝ × ℝ => (1 - z.2 / R) * Real.cos (2 * z.2 * z.1) :=
+      ((wt_cont R).comp continuous_snd).fun_mul a1
+    exact k
+  have cf : Continuous (fejer R) := by
+    have k : Continuous fun v : ℝ => ∫ k in (0 : ℝ)..R, (1 - k / R) * Real.cos (2 * k * v) :=
+      intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h 0 R
+    exact k
+  have cs : Continuous fun x : ℝ => fejer R (x - s) :=
+    cf.comp (continuous_id.fun_sub continuous_const)
+  have ci : Continuous fun x : ℝ => 1 + (R * (x - s)) ^ 2 := by fun_prop
+  have cb : ContinuousOn (fun x : ℝ => R / (1 + (R * (x - s)) ^ 2)) (Icc b t) :=
+    continuousOn_const.div₀ ci.continuousOn fun x _ => (pos x).ne'
+  have k := int_abs_le (f := fun x : ℝ => V x * fejer R (x - s))
+    (g := fun x : ℝ => 2 * N * (R / (1 + (R * (x - s)) ^ 2))) B.le
+    (B.cV.fun_mul cs).continuousOn (continuousOn_const.fun_mul cb) (fun x _ => by
+      have a := prod_le ((B.dom x).trans (B.top x)) (fejer_le R0 (x - s))
+      have e : N * (2 * (R / (1 + (R * (x - s)) ^ 2))) =
+          2 * N * (R / (1 + (R * (x - s)) ^ 2)) := by ring
+      rw [e] at a
+      exact a)
+  rw [intervalIntegral.integral_const_mul] at k
+  have a := mul_le_mul_of_nonneg_left (bump_int R0 B.le s) (by linarith : 0 ≤ 2 * N)
+  linarith
+
+theorem weighted {b t N R : ℝ} {V W : ℝ → ℝ} (B : Bath b t N V W) (R0 : 0 < R) :
+    ∫ k in (0 : ℝ)..R, (1 - k / R) * (linC V b k t ^ 2 + linS V b k t ^ 2) ≤
+      load W b t * (8 * N) := by
+  have cc := corrl_cont B.cV b t
+  have h : Continuous (Function.uncurry fun k s : ℝ =>
+      (1 - k / R) * (V s * corrl V b t k s)) := by
+    have k : Continuous fun z : ℝ × ℝ => (1 - z.1 / R) * (V z.2 * corrl V b t z.1 z.2) :=
+      ((wt_cont R).comp continuous_fst).fun_mul ((B.cV.comp continuous_snd).fun_mul cc)
+    exact k
+  have e1 : ∫ k in (0 : ℝ)..R, (1 - k / R) * (linC V b k t ^ 2 + linS V b k t ^ 2) =
+      ∫ k in (0 : ℝ)..R, ∫ s in b..t, (1 - k / R) * (V s * corrl V b t k s) :=
+    intervalIntegral.integral_congr fun k _ => by
+      try beta_reduce
+      rw [square_eq B.cV b t k, intervalIntegral.integral_const_mul]
+  have e2 : ∫ s in b..t, ∫ k in (0 : ℝ)..R, (1 - k / R) * (V s * corrl V b t k s) =
+      ∫ s in b..t, V s * ∫ x in b..t, V x * fejer R (x - s) :=
+    intervalIntegral.integral_congr fun s _ => by
+      try beta_reduce
+      rw [← inner_swap B.cV R b t s, ← intervalIntegral.integral_const_mul]
+      refine intervalIntegral.integral_congr fun k _ => ?_
+      try beta_reduce
+      ring
+  have ch : Continuous fun s : ℝ => V s * ∫ x in b..t, V x * fejer R (x - s) := by
+    have h2 : Continuous (Function.uncurry fun s k : ℝ => (1 - k / R) * corrl V b t k s) := by
+      have k : Continuous fun z : ℝ × ℝ => (1 - z.2 / R) * corrl V b t z.2 z.1 :=
+        ((wt_cont R).comp continuous_snd).fun_mul
+          (cc.comp (continuous_snd.prodMk continuous_fst))
+      exact k
+    have k : Continuous fun s : ℝ => ∫ k in (0 : ℝ)..R, (1 - k / R) * corrl V b t k s :=
+      intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h2 0 R
+    have e : (fun s : ℝ => V s * ∫ x in b..t, V x * fejer R (x - s)) =
+        fun s : ℝ => V s * ∫ k in (0 : ℝ)..R, (1 - k / R) * corrl V b t k s := by
+      funext s
+      rw [inner_swap B.cV R b t s]
+    rw [e]
+    exact B.cV.fun_mul k
+  rw [e1, swap h 0 R b t, e2]
+  have k := int_abs_le (f := fun s : ℝ => V s * ∫ x in b..t, V x * fejer R (x - s))
+    (g := fun s : ℝ => W s * (8 * N)) B.le ch.continuousOn
+    (B.cW.fun_mul continuous_const).continuousOn
+    (fun s _ => prod_le (B.dom s) (inner_le B R0))
+  rw [intervalIntegral.integral_mul_const] at k
+  exact (le_abs_self _).trans k
+
+theorem lin_cont {V : ℝ → ℝ} (cV : Continuous V) (b t : ℝ) :
+    (Continuous fun k : ℝ => linC V b k t) ∧ Continuous fun k : ℝ => linS V b k t := by
+  have h1 : Continuous (Function.uncurry fun k s : ℝ => V s * Real.cos (2 * k * (t - s))) := by
+    have k : Continuous fun z : ℝ × ℝ => V z.2 * Real.cos (2 * z.1 * (t - z.2)) :=
+      (cV.comp continuous_snd).fun_mul (by fun_prop)
+    exact k
+  have h2 : Continuous (Function.uncurry fun k s : ℝ => V s * Real.sin (2 * k * (t - s))) := by
+    have k : Continuous fun z : ℝ × ℝ => V z.2 * Real.sin (2 * z.1 * (t - z.2)) :=
+      (cV.comp continuous_snd).fun_mul (by fun_prop)
+    exact k
+  have k1 : Continuous fun k : ℝ => ∫ s in b..t, V s * Real.cos (2 * k * (t - s)) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h1 b t
+  have k2 : Continuous fun k : ℝ => ∫ s in b..t, V s * Real.sin (2 * k * (t - s)) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h2 b t
+  exact ⟨k1, k2⟩
+
+/-- The energy of the linear answer up to the wave number L. -/
+theorem energy {b t N L : ℝ} {V W : ℝ → ℝ} (B : Bath b t N V W) (L0 : 0 < L) :
+    ∫ k in (0 : ℝ)..L, (linC V b k t ^ 2 + linS V b k t ^ 2) ≤ 16 * (load W b t * N) := by
+  obtain ⟨c1, c2⟩ := lin_cont B.cV b t
+  have ce : Continuous fun k : ℝ => linC V b k t ^ 2 + linS V b k t ^ 2 :=
+    (c1.fun_pow 2).fun_add (c2.fun_pow 2)
+  have cw : Continuous fun k : ℝ =>
+      (1 - k / (2 * L)) * (linC V b k t ^ 2 + linS V b k t ^ 2) := (wt_cont (2 * L)).fun_mul ce
+  have R0 : 0 < 2 * L := by linarith
+  have LR : L ≤ 2 * L := by linarith
+  have w := weighted B R0
+  rw [int_split L0.le LR cw.continuousOn] at w
+  have p0 : ∀ k, 0 ≤ linC V b k t ^ 2 + linS V b k t ^ 2 := fun k =>
+    add_nonneg (sq_nonneg _) (sq_nonneg _)
+  have t1 : 0 ≤ ∫ k in L..(2 * L), (1 - k / (2 * L)) * (linC V b k t ^ 2 + linS V b k t ^ 2) :=
+    intervalIntegral.integral_nonneg LR fun k hk =>
+      mul_nonneg (sub_nonneg.2 ((div_le_one R0).2 hk.2)) (p0 k)
+  have t2 := int_le (f := fun k : ℝ => 1 / 2 * (linC V b k t ^ 2 + linS V b k t ^ 2))
+    (g := fun k : ℝ => (1 - k / (2 * L)) * (linC V b k t ^ 2 + linS V b k t ^ 2)) L0.le
+    (continuous_const.fun_mul ce).continuousOn cw.continuousOn (fun k hk => by
+      have h : k / (2 * L) ≤ 1 / 2 := by
+        rw [div_le_iff₀ R0]
+        linarith [hk.2]
+      exact mul_le_mul_of_nonneg_right (by linarith) (p0 k))
+  rw [intervalIntegral.integral_const_mul] at t2
+  linarith
+
+/-! ### The sums above K -/
+
+theorem load_half {b t n : ℝ} {V W : ℝ → ℝ} (B : Bath b t (n ^ 2) V W) (n1 : 1 ≤ n) :
+    load W b t ≤ n / 2 := by
+  have h := load_sq B
+  have j := load_nonneg B B.le
+  refine le_of_not_gt fun h2 => ?_
+  have h3 : n < 2 * load W b t := by linarith
+  have h4 := mul_self_lt_mul_self (by linarith : 0 ≤ n) h3
+  linarith
+
+theorem amgm {x k T : ℝ} (k0 : 0 < k) (T0 : 0 < T) :
+    |x| / k ≤ x ^ 2 / (2 * T) + T / 2 * (1 / k ^ 2) := by
+  have h := sq_nonneg (|x| / T - 1 / k)
+  have h2 := mul_nonneg h (by linarith : 0 ≤ T / 2)
+  have e : (|x| / T - 1 / k) ^ 2 * (T / 2) =
+      x ^ 2 / (2 * T) + T / 2 * (1 / k ^ 2) - |x| / k := by
+    have a : |x| ^ 2 = x ^ 2 := sq_abs x
+    rw [← a]
+    field_simp
+    try ring
+  rw [e] at h2
+  linarith
+
+/-- An integral of |x|/k above K, from the bound on the integral of x². -/
+theorem root_sum {f : ℝ → ℝ} {K L J n : ℝ} (cf : Continuous f) (K1 : 1 + J ≤ K) (J0 : 0 ≤ J)
+    (KL : K ≤ L) (n1 : 1 ≤ n) (h : ∫ k in (0 : ℝ)..L, f k ^ 2 ≤ 16 * (J * n ^ 2)) :
+    ∫ k in K..L, |f k| / k ≤ 9 * n := by
+  have K0 : 0 < K := by linarith
+  have n0 : 0 < n := by linarith
+  have T0 : 0 < K * n := mul_pos K0 n0
+  have c2 : Continuous fun k : ℝ => f k ^ 2 / (2 * (K * n)) := (cf.fun_pow 2).div_const _
+  have c3 : ContinuousOn (fun k : ℝ => K * n / 2 * (1 / k ^ 2)) (Icc K L) :=
+    continuousOn_const.fun_mul (cont_inv_sq K0)
+  have c1 : ContinuousOn (fun k : ℝ => |f k| / k) (Icc K L) :=
+    cf.abs.continuousOn.div₀ continuousOn_id fun x hx => (K0.trans_le hx.1).ne'
+  have k1 := int_le (f := fun k : ℝ => |f k| / k)
+    (g := fun k : ℝ => f k ^ 2 / (2 * (K * n)) + K * n / 2 * (1 / k ^ 2)) KL c1
+    (c2.continuousOn.fun_add c3) (fun x hx => amgm (K0.trans_le hx.1) T0)
+  rw [intervalIntegral.integral_add (ic c2 _ _) (ii KL c3), intervalIntegral.integral_div,
+    intervalIntegral.integral_const_mul] at k1
+  have cs : Continuous fun k : ℝ => f k ^ 2 := cf.fun_pow 2
+  have s1 := int_split K0.le KL cs.continuousOn
+  have s2 : 0 ≤ ∫ k in (0 : ℝ)..K, f k ^ 2 :=
+    intervalIntegral.integral_nonneg K0.le fun k _ => sq_nonneg _
+  have a1 : (∫ k in K..L, f k ^ 2) / (2 * (K * n)) ≤ 8 * n := by
+    rw [div_le_iff₀ (by linarith : 0 < 2 * (K * n))]
+    have m1 := mul_nonneg (by linarith : 0 ≤ K - J) (sq_nonneg n)
+    have m2 : 8 * n * (2 * (K * n)) = 16 * (K * n ^ 2) := by ring
+    rw [m2]
+    linarith
+  have a2 := mul_le_mul_of_nonneg_left (inv_sq_int K0 KL) (by linarith : 0 ≤ K * n / 2)
+  have a3 : K * n / 2 * (1 / K) = n / 2 := by
+    field_simp
+    try ring
+  rw [a3] at a2
+  linarith
+
+theorem linS_sum {b t n K L : ℝ} {V W : ℝ → ℝ} (B : Bath b t (n ^ 2) V W) (n1 : 1 ≤ n)
+    (K1 : 1 + load W b t ≤ K) (KL : K ≤ L) : ∫ k in K..L, |linS V b k t| / k ≤ 9 * n := by
+  have J0 := load_nonneg B B.le
+  obtain ⟨c1, c2⟩ := lin_cont B.cV b t
+  have L0 : 0 < L := by linarith
+  refine root_sum c2 K1 J0 KL n1 (le_trans ?_ (energy B L0))
+  exact int_le L0.le (c2.fun_pow 2).continuousOn
+    ((c1.fun_pow 2).fun_add (c2.fun_pow 2)).continuousOn
+    fun k _ => le_add_of_nonneg_left (sq_nonneg _)
+
+theorem linC_sum {b t n K L : ℝ} {V W : ℝ → ℝ} (B : Bath b t (n ^ 2) V W) (n1 : 1 ≤ n)
+    (K1 : 1 + load W b t ≤ K) (KL : K ≤ L) : ∫ k in K..L, |linC V b k t| / k ≤ 9 * n := by
+  have J0 := load_nonneg B B.le
+  obtain ⟨c1, c2⟩ := lin_cont B.cV b t
+  have L0 : 0 < L := by linarith
+  refine root_sum c1 K1 J0 KL n1 (le_trans ?_ (energy B L0))
+  exact int_le L0.le (c1.fun_pow 2).continuousOn
+    ((c1.fun_pow 2).fun_add (c2.fun_pow 2)).continuousOn
+    fun k _ => le_add_of_nonneg_right (sq_nonneg _)
+
+/-! ### The whole field -/
+
+/-- The field: all waves with k at least 1, with data at b controlled by one constant D. -/
+structure Waves (b e D : ℝ) (V : ℝ → ℝ) (p q r : ℝ → ℝ → ℝ) : Prop where
+  cp : Continuous (Function.uncurry p)
+  cq : Continuous (Function.uncurry q)
+  cr : Continuous (Function.uncurry r)
+  mode : ∀ k, 1 ≤ k → Mode k b e V (p k) (q k) (r k)
+  start : ∀ k, 1 ≤ k → Start k b D (p k) (q k) (r k)
+  fine : ∀ k, 1 ≤ k → Fine k b D V (p k) (q k) (r k)
+
+theorem Waves.cut {b e D t : ℝ} {V : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ} (F : Waves b e D V p q r)
+    (ht : t ∈ Icc b e) : Waves b t D V p q r :=
+  ⟨F.cp, F.cq, F.cr, fun k hk => (F.mode k hk).cut ht, F.start, F.fine⟩
+
+theorem slice {f : ℝ → ℝ → ℝ} (h : Continuous (Function.uncurry f)) (t : ℝ) :
+    Continuous fun k : ℝ => f k t :=
+  h.comp (continuous_id.prodMk continuous_const)
+
+/-- From the pointwise bound for one high wave to the sum. -/
+theorem sum_up {f g : ℝ → ℝ} {K L n A : ℝ} (cf : Continuous f) (cg : Continuous g)
+    (K0 : 1 ≤ K) (KL : K ≤ L) (Kn : K ≤ 3 / 2 * n) (A1 : 1 ≤ A)
+    (h : ∀ k ∈ Icc K L, k ^ 2 * |f k| ≤ k * |g k| + 34 * A * K ^ 2)
+    (hg : ∫ k in K..L, |g k| / k ≤ 9 * n) : ∫ k in K..L, |f k| ≤ 60 * A * n := by
+  have p0 : 0 < K := by linarith
+  have c1 : ContinuousOn (fun k : ℝ => |g k| / k) (Icc K L) :=
+    cg.abs.continuousOn.div₀ continuousOn_id fun x hx => (p0.trans_le hx.1).ne'
+  have c2 : ContinuousOn (fun k : ℝ => 34 * A * K ^ 2 * (1 / k ^ 2)) (Icc K L) :=
+    continuousOn_const.fun_mul (cont_inv_sq p0)
+  have k1 := int_le (f := fun k : ℝ => |f k|)
+    (g := fun k : ℝ => |g k| / k + 34 * A * K ^ 2 * (1 / k ^ 2)) KL cf.abs.continuousOn
+    (c1.fun_add c2) (fun k hk => by
+      have k0 : 0 < k := p0.trans_le hk.1
+      have k2 : 0 < k ^ 2 := pow_pos k0 2
+      refine le_of_mul_le_mul_left ?_ k2
+      have e : k ^ 2 * (|g k| / k + 34 * A * K ^ 2 * (1 / k ^ 2)) =
+          k * |g k| + 34 * A * K ^ 2 := by
+        field_simp
+        try ring
+      try beta_reduce
+      rw [e]
+      exact h k hk)
+  rw [intervalIntegral.integral_add (ii KL c1) (ii KL c2),
+    intervalIntegral.integral_const_mul] at k1
+  have a0 : 0 ≤ 34 * A * K ^ 2 := mul_nonneg (by linarith) (sq_nonneg K)
+  have a1 := mul_le_mul_of_nonneg_left (inv_sq_int p0 KL) a0
+  have a2 : 34 * A * K ^ 2 * (1 / K) = 34 * A * K := by
+    field_simp
+    try ring
+  rw [a2] at a1
+  have n0 : 0 ≤ n := by linarith
+  have a3 := mul_le_mul_of_nonneg_left Kn (by linarith : 0 ≤ 34 * A)
+  have a4 := mul_le_mul_of_nonneg_right A1 n0
+  linarith
+
+theorem amp_sum {b t n D K L : ℝ} {V W : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b t (n ^ 2) V W) (F : Waves b t D V p q r) (n1 : 1 ≤ n)
+    (K1 : 1 + load W b t ≤ K) (Kn : K ≤ 3 / 2 * n) (KL : K ≤ L) :
+    ∫ k in K..L, |p k t| ≤ 60 * (8 * D + 1) * n := by
+  have J0 := load_nonneg B B.le
+  have D0 : 0 ≤ D := (abs_nonneg _).trans (F.start 1 (le_refl 1)).p1
+  refine sum_up (slice F.cp t) (lin_cont B.cV b t).2 (by linarith) KL Kn (by linarith) ?_
+    (linS_sum B n1 K1 KL)
+  intro k hk
+  have k1 : 1 ≤ k := by linarith [hk.1]
+  exact high_p B (F.mode k k1) (F.start k k1) (F.fine k k1) K1 hk.1
+
+theorem rate_sum {b t n D K L : ℝ} {V W : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b t (n ^ 2) V W) (F : Waves b t D V p q r) (n1 : 1 ≤ n)
+    (K1 : 1 + load W b t ≤ K) (Kn : K ≤ 3 / 2 * n) (KL : K ≤ L) :
+    ∫ k in K..L, |q k t| ≤ 60 * (8 * D + 1) * n := by
+  have J0 := load_nonneg B B.le
+  have D0 : 0 ≤ D := (abs_nonneg _).trans (F.start 1 (le_refl 1)).p1
+  refine sum_up (slice F.cq t) (lin_cont B.cV b t).1 (by linarith) KL Kn (by linarith) ?_
+    (linC_sum B n1 K1 KL)
+  intro k hk
+  have k1 : 1 ≤ k := by linarith [hk.1]
+  exact high_q B (F.mode k k1) (F.start k k1) (F.fine k k1) K1 hk.1
+
+end FHTN682HighSum
+
+#print axioms FHTN682HighSum.wt_cont
+#print axioms FHTN682HighSum.fejer_form
+#print axioms FHTN682HighSum.fejer_abs
+#print axioms FHTN682HighSum.fejer_le
+#print axioms FHTN682HighSum.bump_int
+#print axioms FHTN682HighSum.corrl_cont
+#print axioms FHTN682HighSum.corrl_eq
+#print axioms FHTN682HighSum.square_eq
+#print axioms FHTN682HighSum.inner_swap
+#print axioms FHTN682HighSum.inner_le
+#print axioms FHTN682HighSum.weighted
+#print axioms FHTN682HighSum.lin_cont
+#print axioms FHTN682HighSum.energy
+#print axioms FHTN682HighSum.load_half
+#print axioms FHTN682HighSum.amgm
+#print axioms FHTN682HighSum.root_sum
+#print axioms FHTN682HighSum.linS_sum
+#print axioms FHTN682HighSum.linC_sum
+#print axioms FHTN682HighSum.Waves.cut
+#print axioms FHTN682HighSum.slice
+#print axioms FHTN682HighSum.sum_up
+#print axioms FHTN682HighSum.amp_sum
+#print axioms FHTN682HighSum.rate_sum
+
+/- N683: the whole field at a moment where the curvature swings most.
+
+   * `rem_sum`: the part of the answer that is not linear in the potential, summed over all
+     waves, is at most a constant times n², where n² bounds the potential.
+   * `key`: the sum of k·p over the waves from 1 to L is minus the integral of the potential
+     against the logarithmic kernel, up to that error.
+   * `answer`: at a moment e where |g| is largest, with V = u + h·g and u slowly varying, the
+     field answers with h²·|g(e)|·log(1/r)/4 at least, up to errors that do not contain
+     log(1/r). The number r is free, so this answer beats every other term. -/
+namespace FHTN683Answer
+open Set MeasureTheory FHTN680LogKernel FHTN681Mode FHTN682HighSum
+open scoped Topology
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The part of the answer that is not linear in V. -/
+noncomputable def rest (V : ℝ → ℝ) (p q : ℝ → ℝ → ℝ) (b e k : ℝ) : ℝ :=
+  ∫ s in b..e, V s * (p k s * Real.sin (2 * k * (e - s)) +
+    q k s * (1 - Real.cos (2 * k * (e - s))))
+
+theorem rest_cont {V : ℝ → ℝ} {p q : ℝ → ℝ → ℝ} (cV : Continuous V)
+    (cp : Continuous (Function.uncurry p)) (cq : Continuous (Function.uncurry q)) (b e : ℝ) :
+    Continuous (rest V p q b e) := by
+  have h1 : Continuous fun z : ℝ × ℝ => Real.sin (2 * z.1 * (e - z.2)) := by fun_prop
+  have h2 : Continuous fun z : ℝ × ℝ => 1 - Real.cos (2 * z.1 * (e - z.2)) := by fun_prop
+  have p1 : Continuous fun z : ℝ × ℝ => p z.1 z.2 := cp
+  have q1 : Continuous fun z : ℝ × ℝ => q z.1 z.2 := cq
+  have h : Continuous (Function.uncurry fun k s : ℝ => V s *
+      (p k s * Real.sin (2 * k * (e - s)) + q k s * (1 - Real.cos (2 * k * (e - s))))) := by
+    have k : Continuous fun z : ℝ × ℝ => V z.2 * (p z.1 z.2 * Real.sin (2 * z.1 * (e - z.2)) +
+        q z.1 z.2 * (1 - Real.cos (2 * z.1 * (e - z.2)))) :=
+      (cV.comp continuous_snd).fun_mul ((p1.fun_mul h1).fun_add (q1.fun_mul h2))
+    exact k
+  have k : Continuous fun k : ℝ => ∫ s in b..e, V s *
+      (p k s * Real.sin (2 * k * (e - s)) + q k s * (1 - Real.cos (2 * k * (e - s)))) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h b e
+  exact k
+
+/-- One low wave. -/
+theorem rest_low {b e N D k : ℝ} {V W : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ} (B : Bath b e N V W)
+    (F : Waves b e D V p q r) (k1 : 1 ≤ k) :
+    |rest V p q b e k| ≤ load W b e * (4 * (8 * D + 1)) := by
+  have k0 : 0 < k := by linarith
+  have D0 : 0 ≤ D := (abs_nonneg _).trans (F.start 1 (le_refl 1)).p1
+  have M := F.mode k k1
+  have cz : Continuous fun s : ℝ => p k s * Real.sin (2 * k * (e - s)) +
+      q k s * (1 - Real.cos (2 * k * (e - s))) :=
+    (M.cp.fun_mul (sin_cont k e)).fun_add (M.cq.fun_mul (versin_cont k e))
+  refine past_le B cz fun s hs => ?_
+  try beta_reduce
+  have u0 : 0 ≤ e - s := by linarith [hs.2]
+  have u1 : e - s ≤ 1 := by linarith [hs.1, B.short]
+  obtain ⟨h1, h2⟩ := bounded B M k0 (F.start k k1) s hs
+  have J := load_time B hs
+  have a1 := prod_le h1 (Real.abs_sin_le_one (2 * k * (e - s)))
+  have a2 := prod_le (le_refl |q k s|) (le_of_eq (versin_abs (2 * k * (e - s))))
+  have a3 := mul_le_mul_of_nonneg_left (versin_le_time k0 u0) (abs_nonneg (q k s))
+  have a4 := mul_le_mul_of_nonneg_right h2 u0
+  have a5 : (1 + 8 * load W b s) * (e - s) ≤ 3 / 2 := by linarith
+  have a6 := mul_le_mul_of_nonneg_left a5 (by linarith : 0 ≤ 8 * D + 1)
+  have a7 := abs_add_le (p k s * Real.sin (2 * k * (e - s)))
+    (q k s * (1 - Real.cos (2 * k * (e - s))))
+  linarith
+
+/-- One high wave. -/
+theorem rest_high {b e N D k : ℝ} {V W : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ} (B : Bath b e N V W)
+    (F : Waves b e D V p q r) :
+    |rest V p q b e k| ≤ ∫ s in b..e, W s * (|p k s| + 2 * |q k s|) := by
+  have cp : Continuous (p k) := F.cp.comp (continuous_const.prodMk continuous_id)
+  have cq : Continuous (q k) := F.cq.comp (continuous_const.prodMk continuous_id)
+  have cz : Continuous fun s : ℝ => V s * (p k s * Real.sin (2 * k * (e - s)) +
+      q k s * (1 - Real.cos (2 * k * (e - s)))) :=
+    B.cV.fun_mul ((cp.fun_mul (sin_cont k e)).fun_add (cq.fun_mul (versin_cont k e)))
+  have cg : Continuous fun s : ℝ => W s * (|p k s| + 2 * |q k s|) :=
+    B.cW.fun_mul (cp.abs.fun_add (continuous_const.fun_mul cq.abs))
+  exact int_abs_le B.le cz.continuousOn cg.continuousOn fun s _ => by
+    have h := two_terms (le_refl |p k s|) (le_refl |q k s|)
+      (Real.abs_sin_le_one (2 * k * (e - s))) (versin_two (2 * k * (e - s)))
+    exact prod_le (B.dom s) (by linarith)
+
+/-- Waves from K to L, summed with a weight over the past. -/
+theorem past_sum {b e n D K L : ℝ} {V W w : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b e (n ^ 2) V W) (F : Waves b e D V p q r) (n1 : 1 ≤ n)
+    (K1 : 1 + load W b e ≤ K) (Kn : K ≤ 3 / 2 * n) (KL : K ≤ L) (cw : Continuous w)
+    (w0 : ∀ s ∈ Icc b e, 0 ≤ w s) :
+    ∫ k in K..L, ∫ s in b..e, w s * (|p k s| + 2 * |q k s|) ≤
+      (∫ s in b..e, w s) * (180 * (8 * D + 1) * n) := by
+  have p1 : Continuous fun z : ℝ × ℝ => p z.1 z.2 := F.cp
+  have q1 : Continuous fun z : ℝ × ℝ => q z.1 z.2 := F.cq
+  have h : Continuous (Function.uncurry fun k s : ℝ => w s * (|p k s| + 2 * |q k s|)) := by
+    have k : Continuous fun z : ℝ × ℝ => w z.2 * (|p z.1 z.2| + 2 * |q z.1 z.2|) :=
+      (cw.comp continuous_snd).fun_mul (p1.abs.fun_add (continuous_const.fun_mul q1.abs))
+    exact k
+  have h2 : Continuous (Function.uncurry fun s k : ℝ => w s * (|p k s| + 2 * |q k s|)) := by
+    have k : Continuous fun z : ℝ × ℝ => w z.1 * (|p z.2 z.1| + 2 * |q z.2 z.1|) :=
+      h.comp (continuous_snd.prodMk continuous_fst)
+    exact k
+  have c : Continuous fun s : ℝ => ∫ k in K..L, w s * (|p k s| + 2 * |q k s|) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h2 K L
+  rw [swap h K L b e]
+  have k := int_le (f := fun s : ℝ => ∫ k in K..L, w s * (|p k s| + 2 * |q k s|))
+    (g := fun s : ℝ => w s * (180 * (8 * D + 1) * n)) B.le c.continuousOn
+    (cw.fun_mul continuous_const).continuousOn (fun s hs => by
+      have J := load_mono B hs.1 hs.2
+      have K2 : 1 + load W b s ≤ K := by linarith
+      have a1 := amp_sum (B.cut hs) (F.cut hs) n1 K2 Kn KL
+      have a2 := rate_sum (B.cut hs) (F.cut hs) n1 K2 Kn KL
+      have c1 : Continuous fun k : ℝ => |p k s| := (slice F.cp s).abs
+      have c2 : Continuous fun k : ℝ => 2 * |q k s| :=
+        continuous_const.fun_mul (slice F.cq s).abs
+      try beta_reduce
+      rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_add (ic c1 _ _)
+        (ic c2 _ _), intervalIntegral.integral_const_mul]
+      exact mul_le_mul_of_nonneg_left (by linarith) (w0 s hs))
+  rw [intervalIntegral.integral_mul_const] at k
+  exact k
+
+theorem sizes {b e n : ℝ} {V W : ℝ → ℝ} (B : Bath b e (n ^ 2) V W) (n1 : 1 ≤ n) :
+    0 ≤ load W b e ∧ load W b e ≤ n / 2 ∧ 1 + load W b e ≤ 3 / 2 * n :=
+  ⟨load_nonneg B B.le, load_half B n1, by linarith [load_half B n1]⟩
+
+theorem rest_sum {b e n D L : ℝ} {V W : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b e (n ^ 2) V W) (F : Waves b e D V p q r) (n1 : 1 ≤ n)
+    (KL : 1 + load W b e ≤ L) :
+    ∫ k in (1 : ℝ)..L, |rest V p q b e k| ≤ 93 * (8 * D + 1) * n ^ 2 := by
+  obtain ⟨J0, Jn, Kn⟩ := sizes B n1
+  have D0 : 0 ≤ D := (abs_nonneg _).trans (F.start 1 (le_refl 1)).p1
+  have K1 : 1 ≤ 1 + load W b e := by linarith
+  have cr := (rest_cont B.cV F.cp F.cq b e).abs
+  rw [int_split K1 KL cr.continuousOn]
+  have a1 := int_le (f := fun k : ℝ => |rest V p q b e k|)
+    (g := fun _ => load W b e * (4 * (8 * D + 1))) K1 cr.continuousOn continuousOn_const
+    (fun k hk => rest_low B F hk.1)
+  rw [int_const, add_sub_cancel_left] at a1
+  have p1 : Continuous fun z : ℝ × ℝ => p z.1 z.2 := F.cp
+  have q1 : Continuous fun z : ℝ × ℝ => q z.1 z.2 := F.cq
+  have h : Continuous (Function.uncurry fun k s : ℝ => W s * (|p k s| + 2 * |q k s|)) := by
+    have k : Continuous fun z : ℝ × ℝ => W z.2 * (|p z.1 z.2| + 2 * |q z.1 z.2|) :=
+      (B.cW.comp continuous_snd).fun_mul (p1.abs.fun_add (continuous_const.fun_mul q1.abs))
+    exact k
+  have ci : Continuous fun k : ℝ => ∫ s in b..e, W s * (|p k s| + 2 * |q k s|) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h b e
+  have a2 := int_le (f := fun k : ℝ => |rest V p q b e k|)
+    (g := fun k : ℝ => ∫ s in b..e, W s * (|p k s| + 2 * |q k s|)) KL cr.continuousOn
+    ci.continuousOn (fun k _ => rest_high B F)
+  have a3 := past_sum B F n1 (le_refl _) Kn KL B.cW (fun s _ => B.pos s)
+  have a4 : ∫ s in b..e, W s = load W b e := rfl
+  rw [a4] at a3
+  have A0 : 0 ≤ 8 * D + 1 := by linarith
+  have m1 := mul_le_mul_of_nonneg_right Jn (mul_nonneg A0 (by linarith : 0 ≤ n))
+  have m2 := mul_le_mul Jn Jn J0 (by linarith : 0 ≤ n / 2)
+  have m3 := mul_le_mul_of_nonneg_left m2 A0
+  have m4 := mul_nonneg A0 (sq_nonneg n)
+  linarith
+
+/-! ### The data at the first moment -/
+
+/-- The free motion of a wave after b. -/
+noncomputable def free (p q r : ℝ → ℝ → ℝ) (b l k : ℝ) : ℝ :=
+  p k b * Real.cos (2 * k * l) + q k b * Real.sin (2 * k * l) +
+    r k b * (1 - Real.cos (2 * k * l))
+
+theorem free_cont {b e D : ℝ} {V : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ} (F : Waves b e D V p q r)
+    (l : ℝ) : Continuous (free p q r b l) := by
+  have h1 : Continuous fun k : ℝ => Real.sin (2 * k * l) := by fun_prop
+  have h2 : Continuous fun k : ℝ => Real.cos (2 * k * l) := by fun_prop
+  have h3 : Continuous fun k : ℝ => 1 - Real.cos (2 * k * l) := continuous_const.fun_sub h2
+  have k : Continuous fun k : ℝ => p k b * Real.cos (2 * k * l) + q k b * Real.sin (2 * k * l) +
+      r k b * (1 - Real.cos (2 * k * l)) :=
+    (((slice F.cp b).fun_mul h2).fun_add ((slice F.cq b).fun_mul h1)).fun_add
+      ((slice F.cr b).fun_mul h3)
+  exact k
+
+theorem free_point {b e D l k : ℝ} {V : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ} (F : Waves b e D V p q r)
+    (k1 : 1 ≤ k) : |k * free p q r b l k + V b / 2 * (Real.cos (2 * l * k) / k)| ≤
+      4 * D * (1 / k ^ 2) := by
+  have G := F.fine k k1
+  have k0 : 0 < k := by linarith
+  have k2 : 0 < k ^ 2 := pow_pos k0 2
+  have G3 := G.p3
+  have G4 := G.q3
+  have G5 := G.r3
+  have h1 := prod_le (le_refl |k ^ 2 * p k b + V b / 2|) (Real.abs_cos_le_one (2 * k * l))
+  have h2 := prod_le (le_refl |q k b|) (Real.abs_sin_le_one (2 * k * l))
+  have h3 := prod_le (le_refl |r k b|) (versin_two (2 * k * l))
+  have k3 : 0 ≤ k ^ 3 := (pow_pos k0 3).le
+  have m2 := mul_le_mul_of_nonneg_left h2 k3
+  have m3 := mul_le_mul_of_nonneg_left h3 k3
+  have m1 := mul_le_mul_of_nonneg_left h1 k0.le
+  have e1 : k ^ 2 * (k * free p q r b l k + V b / 2 * (Real.cos (2 * l * k) / k)) =
+      k * ((k ^ 2 * p k b + V b / 2) * Real.cos (2 * k * l)) +
+        k ^ 3 * (q k b * Real.sin (2 * k * l)) +
+          k ^ 3 * (r k b * (1 - Real.cos (2 * k * l))) := by
+    unfold free
+    have e : 2 * l * k = 2 * k * l := by ring
+    have e2 : k ^ 2 * (Real.cos (2 * k * l) / k) = k * Real.cos (2 * k * l) := by
+      field_simp
+      try ring
+    rw [e]
+    linear_combination (V b / 2) * e2
+  have e3 : 4 * D * (1 / k ^ 2) = 4 * D / k ^ 2 := by rw [mul_one_div]
+  rw [e3, le_div_iff₀ k2]
+  have e4 : |k * free p q r b l k + V b / 2 * (Real.cos (2 * l * k) / k)| * k ^ 2 =
+      |k ^ 2 * (k * free p q r b l k + V b / 2 * (Real.cos (2 * l * k) / k))| := by
+    rw [abs_mul (k ^ 2), abs_of_pos k2, mul_comm]
+  rw [e4, e1]
+  have n1 : |k * ((k ^ 2 * p k b + V b / 2) * Real.cos (2 * k * l))| =
+      k * |(k ^ 2 * p k b + V b / 2) * Real.cos (2 * k * l)| := by rw [abs_mul, abs_of_pos k0]
+  have n2 : |k ^ 3 * (q k b * Real.sin (2 * k * l))| =
+      k ^ 3 * |q k b * Real.sin (2 * k * l)| := by rw [abs_mul, abs_of_nonneg k3]
+  have n3 : |k ^ 3 * (r k b * (1 - Real.cos (2 * k * l)))| =
+      k ^ 3 * |r k b * (1 - Real.cos (2 * k * l))| := by rw [abs_mul, abs_of_nonneg k3]
+  have t1 := abs_add_le (k * ((k ^ 2 * p k b + V b / 2) * Real.cos (2 * k * l)) +
+    k ^ 3 * (q k b * Real.sin (2 * k * l))) (k ^ 3 * (r k b * (1 - Real.cos (2 * k * l))))
+  have t2 := abs_add_le (k * ((k ^ 2 * p k b + V b / 2) * Real.cos (2 * k * l)))
+    (k ^ 3 * (q k b * Real.sin (2 * k * l)))
+  rw [n3] at t1
+  rw [n1, n2] at t2
+  linarith
+
+theorem free_sum {b e D l L : ℝ} {V : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ} (F : Waves b e D V p q r)
+    (l0 : 0 < l) (L1 : 1 ≤ L) :
+    |∫ k in (1 : ℝ)..L, k * free p q r b l k| ≤ D / l + 4 * D := by
+  have v1 := (F.fine 1 (le_refl 1)).v1
+  have D0 : 0 ≤ D := (abs_nonneg _).trans v1
+  have cc : ContinuousOn (fun k : ℝ => V b / 2 * (Real.cos (2 * l * k) / k)) (Icc 1 L) :=
+    continuousOn_const.fun_mul (cos_quot_cont one_pos)
+  have cf : Continuous fun k : ℝ => k * free p q r b l k := continuous_id.fun_mul (free_cont F l)
+  have a := int_abs_le (f := fun k : ℝ => k * free p q r b l k +
+      V b / 2 * (Real.cos (2 * l * k) / k)) (g := fun k : ℝ => 4 * D * (1 / k ^ 2)) L1
+    (cf.continuousOn.fun_add cc) (continuousOn_const.fun_mul (cont_inv_sq one_pos))
+    (fun k hk => free_point F hk.1)
+  rw [intervalIntegral.integral_add (ic cf _ _) (ii L1 cc), intervalIntegral.integral_const_mul,
+    intervalIntegral.integral_const_mul] at a
+  have t := cos_tail l0 one_pos L1
+  rw [mul_one] at t
+  have s := mul_le_mul_of_nonneg_left (inv_sq_int one_pos L1) (by linarith : 0 ≤ 4 * D)
+  rw [one_div_one, mul_one] at s
+  obtain ⟨I, hI⟩ : ∃ I, I = ∫ k in (1 : ℝ)..L, Real.cos (2 * l * k) / k := ⟨_, rfl⟩
+  rw [← hI] at a t
+  have v2 : |V b / 2| ≤ D / 2 := by
+    obtain ⟨x1, x2⟩ := abs_le.1 v1
+    exact abs_le.2 ⟨by linarith, by linarith⟩
+  have m := prod_le v2 t
+  have e : D / 2 * (2 / l) = D / l := by ring
+  rw [e] at m
+  obtain ⟨x1, x2⟩ := abs_le.1 a
+  obtain ⟨x3, x4⟩ := abs_le.1 m
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+/-! ### The sum over all waves -/
+
+theorem lin_sum {V : ℝ → ℝ} (cV : Continuous V) (b e L : ℝ) :
+    ∫ k in (1 : ℝ)..L, linS V b k e = ∫ s in b..e, V s * ker L (e - s) := by
+  have h : Continuous (Function.uncurry fun k s : ℝ => V s * Real.sin (2 * k * (e - s))) := by
+    have k : Continuous fun z : ℝ × ℝ => V z.2 * Real.sin (2 * z.1 * (e - z.2)) :=
+      (cV.comp continuous_snd).fun_mul (by fun_prop)
+    exact k
+  have e1 : ∫ k in (1 : ℝ)..L, linS V b k e =
+      ∫ k in (1 : ℝ)..L, ∫ s in b..e, V s * Real.sin (2 * k * (e - s)) := rfl
+  rw [e1, swap h 1 L b e]
+  refine intervalIntegral.integral_congr fun s _ => ?_
+  try beta_reduce
+  rw [intervalIntegral.integral_const_mul]
+  rfl
+
+theorem wave_split {b e N D k : ℝ} {V W : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ} (B : Bath b e N V W)
+    (F : Waves b e D V p q r) (k1 : 1 ≤ k) :
+    k * p k e = k * free p q r b (e - b) k - (linS V b k e + rest V p q b e k) := by
+  have k0 : 0 < k := by linarith
+  have M := F.mode k k1
+  have h := duhamel_p M B.cV B.le
+  have h2 := split_p (b := b) (e := e) B.cV M.cp M.cq k0
+  unfold free rest
+  rw [← h2]
+  linear_combination k * h
+
+/-- The sum over the waves from 1 to L. -/
+theorem key {b e n D L : ℝ} {V W : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b e (n ^ 2) V W) (F : Waves b e D V p q r) (n1 : 1 ≤ n) (hb : b < e)
+    (KL : 1 + load W b e ≤ L) :
+    |(∫ k in (1 : ℝ)..L, k * p k e) + ∫ s in b..e, V s * ker L (e - s)| ≤
+      D / (e - b) + 4 * D + 93 * (8 * D + 1) * n ^ 2 := by
+  have J0 := load_nonneg B B.le
+  have L1 : 1 ≤ L := by linarith
+  have l0 : 0 < e - b := by linarith
+  have cf : Continuous fun k : ℝ => k * free p q r b (e - b) k :=
+    continuous_id.fun_mul (free_cont F (e - b))
+  have cl : Continuous fun k : ℝ => linS V b k e := (lin_cont B.cV b e).2
+  have cr : Continuous fun k : ℝ => rest V p q b e k := rest_cont B.cV F.cp F.cq b e
+  have e1 : ∫ k in (1 : ℝ)..L, k * p k e = ∫ k in (1 : ℝ)..L,
+      (k * free p q r b (e - b) k - (linS V b k e + rest V p q b e k)) :=
+    intervalIntegral.integral_congr fun k hk => by
+      rw [uIcc_of_le L1] at hk
+      exact wave_split B F hk.1
+  rw [intervalIntegral.integral_sub (ic cf _ _) (ic (cl.fun_add cr) _ _),
+    intervalIntegral.integral_add (ic cl _ _) (ic cr _ _), lin_sum B.cV b e L] at e1
+  have a1 := free_sum F l0 L1
+  have a2 := (intervalIntegral.abs_integral_le_integral_abs (μ := volume)
+    (f := fun k : ℝ => rest V p q b e k) L1).trans (rest_sum B F n1 KL)
+  obtain ⟨x1, x2⟩ := abs_le.1 a1
+  obtain ⟨x3, x4⟩ := abs_le.1 a2
+  rw [e1]
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+/-! ### The answer at the largest swing -/
+
+/-- The waves from 1 to L with their logarithm removed. -/
+noncomputable def high (V : ℝ → ℝ) (p : ℝ → ℝ → ℝ) (L t : ℝ) : ℝ :=
+  (∫ k in (1 : ℝ)..L, k * p k t) / 2 + V t * Real.log L / 4
+
+theorem one_sign {x : ℝ} : ∃ c : ℝ, |c| ≤ 1 ∧ c * x = |x| := by
+  rcases le_total 0 x with h | h
+  · exact ⟨1, le_of_eq abs_one, by rw [one_mul, abs_of_nonneg h]⟩
+  · refine ⟨-1, le_of_eq (by rw [abs_neg, abs_one]), ?_⟩
+    rw [abs_of_nonpos h]
+    ring
+
+/-- What is left when the logarithm of L has cancelled. -/
+theorem combine {c h Ig Iu Is lL lr M E1 E2 E3 H u0 g0 : ℝ} (hc : |c| ≤ 1) (hM : c * g0 = M)
+    (peak1 : c * Ig ≤ M * (lL - lr + 7) / 2 + E1) (calm1 : |Iu - u0 * lL / 2| ≤ E2)
+    (key1 : |Is + (Iu + h * Ig)| ≤ E3) (hH : H = Is / 2 + (u0 + h * g0) * lL / 4) :
+    h ^ 2 * (M * (lr - 7) / 4 - E1 / 2) - |h| * ((E2 + E3) / 2) ≤ c * h * H := by
+  have h2 := mul_le_mul_of_nonneg_left peak1 (sq_nonneg h)
+  have hh : |c * h| ≤ |h| := by
+    have := prod_le hc (le_refl |h|)
+    rw [one_mul] at this
+    exact this
+  have k1 := prod_le hh calm1
+  have k2 := prod_le hh key1
+  obtain ⟨x1, x2⟩ := abs_le.1 k1
+  obtain ⟨x3, x4⟩ := abs_le.1 k2
+  have e : c * h * H = c * h * (Is + (Iu + h * Ig)) / 2 - c * h * (Iu - u0 * lL / 2) / 2 -
+      h ^ 2 * (c * Ig) / 2 + h ^ 2 * (c * g0) * lL / 4 := by
+    rw [hH]
+    ring
+  rw [e, hM]
+  linarith
+
+/-- At the largest swing the field answers with a logarithm. -/
+theorem answer {b e n D L r0 h G C c : ℝ} {V W u g : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b e (n ^ 2) V W) (F : Waves b e D V p q r) (n1 : 1 ≤ n) (hb : b < e)
+    (KL : 1 + load W b e ≤ L) (r1 : 0 < r0) (r2 : r0 ≤ 1) (hr : b ≤ e - r0) (hL : 1 / r0 ≤ L)
+    (cu : Continuous u) (cg : Continuous g) (parts : ∀ s, V s = u s + h * g s)
+    (gW : ∀ s, |g s| ≤ W s) (most : ∀ s ∈ Icc b e, |g s| ≤ |g e|)
+    (G0 : 0 ≤ G) (hG : ∀ s ∈ Icc b e, |u s - u e| ≤ G * (e - s)) (hC : |u e| ≤ C)
+    (hc : |c| ≤ 1) (hM : c * g e = |g e|) :
+      h ^ 2 * (|g e| * (Real.log (1 / r0) - 7) / 4 - 1 / r0 ^ 2 / 2) -
+        |h| * ((G + C / (e - b) + (D / (e - b) + 4 * D + 93 * (8 * D + 1) * n ^ 2)) / 2) ≤
+          c * h * high V p L e := by
+  have J0 := load_nonneg B B.le
+  have L1 : 1 ≤ L := by linarith
+  have ck : Continuous fun s : ℝ => ker L (e - s) :=
+    (ker_cont L).comp (continuous_const.fun_sub continuous_id)
+  have cz : Continuous fun s : ℝ => c * g s := continuous_const.fun_mul cg
+  have zg : ∀ s, |c * g s| ≤ |g s| := fun s => by
+    have := prod_le hc (le_refl |g s|)
+    rw [one_mul] at this
+    exact this
+  have ta : ∫ s in b..e, |c * g s| * (e - s) ≤ 1 := by
+    have k := int_le (f := fun s : ℝ => |c * g s| * (e - s)) (g := fun s : ℝ => W s * (e - s))
+      B.le (weight_cont cz.abs e).continuousOn (weight_cont B.cW e).continuousOn
+      (fun s hs => mul_le_mul_of_nonneg_right ((zg s).trans (gW s)) (by linarith [hs.2]))
+    have := B.tail
+    linarith
+  have P := peak cz r1 r2 hr hL (abs_nonneg (g e))
+    (fun s hs => (zg s).trans (most s hs)) ta
+  have e1 : ∫ s in b..e, c * g s * ker L (e - s) = c * ∫ s in b..e, g s * ker L (e - s) := by
+    rw [← intervalIntegral.integral_const_mul]
+    refine intervalIntegral.integral_congr fun s _ => ?_
+    try beta_reduce
+    ring
+  rw [e1] at P
+  have Q := calm cu hb B.short L1 G0 hG hC
+  have R := key B F n1 hb KL
+  have c1 : Continuous fun s : ℝ => u s * ker L (e - s) := cu.fun_mul ck
+  have c2 : Continuous fun s : ℝ => h * (g s * ker L (e - s)) :=
+    continuous_const.fun_mul (cg.fun_mul ck)
+  have e2 : ∫ s in b..e, V s * ker L (e - s) = (∫ s in b..e, u s * ker L (e - s)) +
+      h * ∫ s in b..e, g s * ker L (e - s) := by
+    rw [← intervalIntegral.integral_const_mul,
+      ← intervalIntegral.integral_add (ic c1 _ _) (ic c2 _ _)]
+    refine intervalIntegral.integral_congr fun s _ => ?_
+    try beta_reduce
+    rw [parts s]
+    ring
+  rw [e2] at R
+  refine combine hc hM P Q R ?_
+  unfold high
+  rw [parts e]
+
+end FHTN683Answer
+
+#print axioms FHTN683Answer.rest_cont
+#print axioms FHTN683Answer.rest_low
+#print axioms FHTN683Answer.rest_high
+#print axioms FHTN683Answer.past_sum
+#print axioms FHTN683Answer.sizes
+#print axioms FHTN683Answer.rest_sum
+#print axioms FHTN683Answer.free_cont
+#print axioms FHTN683Answer.free_point
+#print axioms FHTN683Answer.free_sum
+#print axioms FHTN683Answer.lin_sum
+#print axioms FHTN683Answer.wave_split
+#print axioms FHTN683Answer.key
+#print axioms FHTN683Answer.one_sign
+#print axioms FHTN683Answer.combine
+#print axioms FHTN683Answer.answer
+
+/- N684: the mass term.
+
+   A mass brings the field itself, integrated over the past with a smooth weight, into the
+   equation for the curvature. Each wave then contributes its amplitude p times k, which is as
+   large as the logarithm in single moments. Integrated with a weight it is much smaller:
+
+   * `wave_mass`: for one wave the weighted integral of k·p/2 + V/(4k) is an integral of p and q
+     without the factor k, by one integration by parts.
+   * `mass_sum`: summed over all waves from 1 to L the weighted integral is at most a constant
+     times n², and the constant does not depend on L. -/
+namespace FHTN684MassTerm
+open Set MeasureTheory FHTN680LogKernel FHTN681Mode FHTN682HighSum FHTN683Answer
+open scoped Topology
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- A smooth weight κ that vanishes at the end, with derivative κ₁ and with κ₂ as its integral
+up to the end. -/
+structure Weight (b e C : ℝ) (κ κ₁ κ₂ : ℝ → ℝ) : Prop where
+  c0 : Continuous κ
+  c1 : Continuous κ₁
+  c2 : Continuous κ₂
+  d0 : ∀ s ∈ Ioo b e, HasDerivAt κ (κ₁ s) s
+  d2 : ∀ s ∈ Ioo b e, HasDerivAt κ₂ (-κ s) s
+  z0 : κ e = 0
+  z2 : κ₂ e = 0
+  b0 : ∀ s ∈ Icc b e, |κ s| ≤ C * (e - s)
+  b1 : ∀ s ∈ Icc b e, |κ₁ s| ≤ C
+  b2 : ∀ s ∈ Icc b e, |κ₂ s| ≤ C * (e - s)
+
+/-- The weighted integral of one wave. -/
+noncomputable def massI (V κ : ℝ → ℝ) (p : ℝ → ℝ → ℝ) (b e k : ℝ) : ℝ :=
+  (∫ s in b..e, κ s * (k * p k s)) / 2 + (∫ s in b..e, κ s * V s) / 4 * (1 / k)
+
+/-- The remaining integrand after the integration by parts. -/
+noncomputable def remd (V κ κ₁ κ₂ p q : ℝ → ℝ) (k s : ℝ) : ℝ :=
+  V s * (κ s * p s) * (1 / (4 * k)) + V s * (κ₂ s * q s) / 2 - κ₁ s * q s / 4
+
+theorem remd_cont {V κ κ₁ κ₂ p q : ℝ → ℝ} (cV : Continuous V) (h0 : Continuous κ)
+    (h1 : Continuous κ₁) (h2 : Continuous κ₂) (cp : Continuous p) (cq : Continuous q) (k : ℝ) :
+    Continuous (remd V κ κ₁ κ₂ p q k) := by
+  have a1 : Continuous fun s : ℝ => V s * (κ s * p s) * (1 / (4 * k)) :=
+    (cV.fun_mul (h0.fun_mul cp)).fun_mul continuous_const
+  have a2 : Continuous fun s : ℝ => V s * (κ₂ s * q s) / 2 :=
+    (cV.fun_mul (h2.fun_mul cq)).div_const 2
+  have a3 : Continuous fun s : ℝ => κ₁ s * q s / 4 := (h1.fun_mul cq).div_const 4
+  have k : Continuous fun s : ℝ => V s * (κ s * p s) * (1 / (4 * k)) + V s * (κ₂ s * q s) / 2 -
+      κ₁ s * q s / 4 := (a1.fun_add a2).fun_sub a3
+  exact k
+
+/-- One integration by parts. -/
+theorem wave_mass {k b e C : ℝ} {V κ κ₁ κ₂ : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ} (h : b ≤ e)
+    (cV : Continuous V) (M : Mode k b e V (p k) (q k) (r k)) (H : Weight b e C κ κ₁ κ₂)
+    (k0 : 0 < k) :
+    massI V κ p b e k = k / 2 * (κ₂ b * r k b) + κ b * q k b / 4 -
+      ∫ s in b..e, remd V κ κ₁ κ₂ (p k) (q k) k s := by
+  have c1 : Continuous fun s : ℝ => κ s * (k * p k s) :=
+    H.c0.fun_mul (continuous_const.fun_mul M.cp)
+  have c2 : Continuous fun s : ℝ => κ s * V s := H.c0.fun_mul cV
+  have c3 : Continuous fun s : ℝ => remd V κ κ₁ κ₂ (p k) (q k) k s :=
+    remd_cont cV H.c0 H.c1 H.c2 M.cp M.cq k
+  have c4 : Continuous fun s : ℝ => κ s * (k * p k s) / 2 := c1.div_const 2
+  have c5 : Continuous fun s : ℝ => κ s * V s / 4 * (1 / k) :=
+    (c2.div_const 4).fun_mul continuous_const
+  have cF : Continuous fun s : ℝ => -(k / 2 * (κ₂ s * r k s)) - κ s * q k s / 4 :=
+    (continuous_const.fun_mul (H.c2.fun_mul M.cr)).fun_neg.fun_sub
+      ((H.c0.fun_mul M.cq).div_const 4)
+  have cd : Continuous fun s : ℝ => κ s * (k * p k s) / 2 + κ s * V s / 4 * (1 / k) +
+      remd V κ κ₁ κ₂ (p k) (q k) k s := (c4.fun_add c5).fun_add c3
+  have d : ∀ s ∈ Ioo b e, HasDerivAt (fun s : ℝ => -(k / 2 * (κ₂ s * r k s)) - κ s * q k s / 4)
+      (κ s * (k * p k s) / 2 + κ s * V s / 4 * (1 / k) + remd V κ κ₁ κ₂ (p k) (q k) k s) s :=
+    fun s hs => by
+      have a1 := (((H.d2 s hs).fun_mul (M.dr s hs)).const_mul (k / 2)).fun_neg
+      have a2 := ((H.d0 s hs).fun_mul (M.dq s hs)).div_const 4
+      refine (a1.fun_sub a2).congr_deriv ?_
+      unfold remd
+      try beta_reduce
+      field_simp
+      try ring
+  have t := ftc (f := fun s : ℝ => -(k / 2 * (κ₂ s * r k s)) - κ s * q k s / 4)
+    (f' := fun s : ℝ => κ s * (k * p k s) / 2 + κ s * V s / 4 * (1 / k) +
+      remd V κ κ₁ κ₂ (p k) (q k) k s) h cF.continuousOn d cd.continuousOn
+  rw [intervalIntegral.integral_add (ic (c4.fun_add c5) _ _) (ic c3 _ _),
+    intervalIntegral.integral_add (ic c4 _ _) (ic c5 _ _), intervalIntegral.integral_div,
+    intervalIntegral.integral_mul_const, intervalIntegral.integral_div] at t
+  try beta_reduce at t
+  rw [H.z0, H.z2] at t
+  unfold massI
+  linarith
+
+/-- The weight of the past in the mass term. -/
+noncomputable def pastw (W : ℝ → ℝ) (C e s : ℝ) : ℝ := C * (W s * (e - s) + 1)
+
+theorem pastw_cont {W : ℝ → ℝ} (cW : Continuous W) (C e : ℝ) : Continuous (pastw W C e) := by
+  have k : Continuous fun s : ℝ => C * (W s * (e - s) + 1) :=
+    continuous_const.fun_mul ((weight_cont cW e).fun_add continuous_const)
+  exact k
+
+theorem pastw_int {b e N C : ℝ} {V W : ℝ → ℝ} (B : Bath b e N V W) (C0 : 0 ≤ C) :
+    ∫ s in b..e, pastw W C e s ≤ 2 * C := by
+  have c1 := weight_cont B.cW e
+  have k : ∫ s in b..e, pastw W C e s = C * ((∫ s in b..e, W s * (e - s)) + (e - b) * 1) := by
+    unfold pastw
+    have cb : Continuous fun _ : ℝ => (1 : ℝ) := continuous_const
+    rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_add (ic c1 _ _)
+      (ic cb _ _), int_const]
+  rw [k]
+  have h := mul_le_mul_of_nonneg_left (by linarith [B.tail, B.short] :
+    (∫ s in b..e, W s * (e - s)) + (e - b) * 1 ≤ 2) C0
+  linarith
+
+theorem pastw_nonneg {b e N C : ℝ} {V W : ℝ → ℝ} (B : Bath b e N V W) (C0 : 0 ≤ C) :
+    ∀ s ∈ Icc b e, 0 ≤ pastw W C e s := fun s hs => by
+  have h := mul_nonneg (B.pos s) (by linarith [hs.2] : 0 ≤ e - s)
+  exact mul_nonneg C0 (by linarith)
+
+theorem remd_le {b e N C k s : ℝ} {V W κ κ₁ κ₂ p q : ℝ → ℝ} (B : Bath b e N V W)
+    (H : Weight b e C κ κ₁ κ₂) (C0 : 0 ≤ C) (k1 : 1 ≤ k) (hs : s ∈ Icc b e) :
+    |remd V κ κ₁ κ₂ p q k s| ≤ pastw W C e s * (|p s| + 2 * |q s|) := by
+  have w0 := B.pos s
+  have u0 : 0 ≤ e - s := by linarith [hs.2]
+  have hk : |1 / (4 * k)| ≤ 1 := by
+    have k4 : 0 < 4 * k := by linarith
+    rw [abs_of_pos (one_div_pos.2 k4), div_le_one k4]
+    linarith
+  have a1 := prod_le (prod_le (B.dom s) (prod_le (H.b0 s hs) (le_refl |p s|))) hk
+  have a2 := prod_le (B.dom s) (prod_le (H.b2 s hs) (le_refl |q s|))
+  have a3 := prod_le (H.b1 s hs) (le_refl |q s|)
+  have m1 := mul_nonneg C0 (abs_nonneg (p s))
+  have m2 := mul_nonneg C0 (abs_nonneg (q s))
+  have m3 := mul_nonneg (mul_nonneg w0 u0) m2
+  have e1 : pastw W C e s * (|p s| + 2 * |q s|) = W s * (C * (e - s) * |p s|) * 1 +
+      C * |p s| + 2 * (W s * (C * (e - s) * |q s|)) + 2 * (C * |q s|) := by
+    unfold pastw
+    ring
+  have m4 : 0 ≤ W s * (C * (e - s) * |q s|) := by
+    have e2 : W s * (C * (e - s) * |q s|) = W s * (e - s) * (C * |q s|) := by ring
+    rw [e2]
+    exact m3
+  rw [e1]
+  unfold remd
+  obtain ⟨x1, x2⟩ := abs_le.1 a1
+  obtain ⟨x3, x4⟩ := abs_le.1 a2
+  obtain ⟨x5, x6⟩ := abs_le.1 a3
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+/-- The bound for one wave. -/
+theorem massI_le {b e N C D k : ℝ} {V W κ κ₁ κ₂ : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b e N V W) (F : Waves b e D V p q r) (H : Weight b e C κ κ₁ κ₂) (k1 : 1 ≤ k) :
+    |massI V κ p b e k| ≤ C * D * (1 / k ^ 2) +
+      ∫ s in b..e, pastw W C e s * (|p k s| + 2 * |q k s|) := by
+  have hb : b ∈ Icc b e := ⟨le_refl b, B.le⟩
+  have C0 : 0 ≤ C := (abs_nonneg _).trans (H.b1 b hb)
+  have k0 : 0 < k := by linarith
+  have k2 : 0 < k ^ 2 := pow_pos k0 2
+  have M := F.mode k k1
+  have G := F.fine k k1
+  have D0 : 0 ≤ D := (abs_nonneg _).trans G.v1
+  have cg : Continuous fun s : ℝ => pastw W C e s * (|p k s| + 2 * |q k s|) :=
+    (pastw_cont B.cW C e).fun_mul (M.cp.abs.fun_add (continuous_const.fun_mul M.cq.abs))
+  have I := int_abs_le (f := remd V κ κ₁ κ₂ (p k) (q k) k)
+    (g := fun s : ℝ => pastw W C e s * (|p k s| + 2 * |q k s|)) B.le
+    (remd_cont B.cV H.c0 H.c1 H.c2 M.cp M.cq k).continuousOn cg.continuousOn
+    (fun s hs => remd_le B H C0 k1 hs)
+  have sh : C * (e - b) ≤ C := by
+    have := mul_le_mul_of_nonneg_left B.short C0
+    linarith
+  have f1 := prod_le ((H.b2 b hb).trans sh) (le_refl |r k b|)
+  have f2 := prod_le ((H.b0 b hb).trans sh) (le_refl |q k b|)
+  have g1 : k * |r k b| ≤ D * (1 / k ^ 2) := by
+    rw [mul_one_div, le_div_iff₀ k2]
+    have := G.r3
+    have e1 : k * |r k b| * k ^ 2 = k ^ 3 * |r k b| := by ring
+    rw [e1]
+    exact this
+  have g2 : |q k b| ≤ D * (1 / k ^ 2) := by
+    rw [mul_one_div, le_div_iff₀ k2]
+    have := fine_cube k1 G.q3
+    linarith
+  have t1 := mul_le_mul_of_nonneg_left g1 C0
+  have t2 := mul_le_mul_of_nonneg_left g2 C0
+  have t3 := mul_le_mul_of_nonneg_left f1 k0.le
+  have t4 : |k / 2 * (κ₂ b * r k b)| = k * |κ₂ b * r k b| / 2 := by
+    rw [abs_mul, abs_of_pos (by linarith : 0 < k / 2)]
+    ring
+  have t5 : 0 ≤ C * (D * (1 / k ^ 2)) :=
+    mul_nonneg C0 (mul_nonneg D0 (one_div_pos.2 k2).le)
+  rw [wave_mass B.le B.cV M H k0]
+  obtain ⟨x1, x2⟩ := abs_le.1 I
+  obtain ⟨x3, x4⟩ := abs_le.1 (le_of_eq t4)
+  obtain ⟨x5, x6⟩ := abs_le.1 f2
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+/-- Low waves under the weight. -/
+theorem low_past {b e n C D k : ℝ} {V W : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b e (n ^ 2) V W) (F : Waves b e D V p q r) (n1 : 1 ≤ n) (C0 : 0 ≤ C)
+    (k1 : 1 ≤ k) : ∫ s in b..e, pastw W C e s * (|p k s| + 2 * |q k s|) ≤
+      2 * C * (11 * (8 * D + 1) * n) := by
+  obtain ⟨J0, Jn, Kn⟩ := sizes B n1
+  have k0 : 0 < k := by linarith
+  have M := F.mode k k1
+  have S := F.start k k1
+  have D0 : 0 ≤ D := (abs_nonneg _).trans S.p1
+  have cg : Continuous fun s : ℝ => pastw W C e s * (|p k s| + 2 * |q k s|) :=
+    (pastw_cont B.cW C e).fun_mul (M.cp.abs.fun_add (continuous_const.fun_mul M.cq.abs))
+  have A0 : 0 ≤ 8 * D + 1 := by linarith
+  have I := int_le (f := fun s : ℝ => pastw W C e s * (|p k s| + 2 * |q k s|))
+    (g := fun s : ℝ => pastw W C e s * (11 * (8 * D + 1) * n)) B.le cg.continuousOn
+    ((pastw_cont B.cW C e).fun_mul continuous_const).continuousOn (fun s hs => by
+      obtain ⟨h1, h2⟩ := bounded B M k0 S s hs
+      have J := load_mono B hs.1 hs.2
+      have h3 := mul_le_mul_of_nonneg_right k1 (abs_nonneg (q k s))
+      have h4 := mul_le_mul_of_nonneg_left (by linarith : 1 + 8 * load W b s ≤ 1 + 4 * n) A0
+      have h5 := mul_le_mul_of_nonneg_left n1 A0
+      exact mul_le_mul_of_nonneg_left (by linarith) (pastw_nonneg B C0 s hs))
+  rw [intervalIntegral.integral_mul_const] at I
+  have n0 : 0 ≤ n := by linarith
+  have h := mul_le_mul_of_nonneg_right (pastw_int B C0)
+    (mul_nonneg (mul_nonneg (by norm_num) A0) n0 : 0 ≤ 11 * (8 * D + 1) * n)
+  exact I.trans h
+
+theorem massI_cont {b e C L : ℝ} {V κ κ₁ κ₂ : ℝ → ℝ} {p : ℝ → ℝ → ℝ}
+    (cp : Continuous (Function.uncurry p)) (H : Weight b e C κ κ₁ κ₂) :
+    (Continuous fun k : ℝ => ∫ s in b..e, κ s * (k * p k s)) ∧
+      ContinuousOn (massI V κ p b e) (Icc 1 L) := by
+  have p1 : Continuous fun z : ℝ × ℝ => p z.1 z.2 := cp
+  have h : Continuous (Function.uncurry fun k s : ℝ => κ s * (k * p k s)) := by
+    have k : Continuous fun z : ℝ × ℝ => κ z.2 * (z.1 * p z.1 z.2) :=
+      (H.c0.comp continuous_snd).fun_mul (continuous_fst.fun_mul p1)
+    exact k
+  have c1 : Continuous fun k : ℝ => ∫ s in b..e, κ s * (k * p k s) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h b e
+  refine ⟨c1, ?_⟩
+  have c2 : ContinuousOn (fun k : ℝ => 1 / k) (Icc 1 L) :=
+    continuousOn_const.div₀ continuousOn_id fun x hx => (one_pos.trans_le hx.1).ne'
+  have k : ContinuousOn (fun k : ℝ => (∫ s in b..e, κ s * (k * p k s)) / 2 +
+      (∫ s in b..e, κ s * V s) / 4 * (1 / k)) (Icc 1 L) :=
+    (c1.div_const 2).continuousOn.fun_add (continuousOn_const.fun_mul c2)
+  exact k
+
+/-- The weighted integral of the whole field is the sum over its waves. -/
+theorem mass_swap {b e C L : ℝ} {V κ κ₁ κ₂ : ℝ → ℝ} {p : ℝ → ℝ → ℝ} (cV : Continuous V)
+    (cp : Continuous (Function.uncurry p)) (H : Weight b e C κ κ₁ κ₂) (L1 : 1 ≤ L) :
+    ∫ s in b..e, κ s * high V p L s = ∫ k in (1 : ℝ)..L, massI V κ p b e k := by
+  have p1 : Continuous fun z : ℝ × ℝ => p z.1 z.2 := cp
+  have h : Continuous (Function.uncurry fun s k : ℝ => κ s * (k * p k s)) := by
+    have k : Continuous fun z : ℝ × ℝ => κ z.1 * (z.2 * p z.2 z.1) :=
+      (H.c0.comp continuous_fst).fun_mul (continuous_snd.fun_mul
+        (p1.comp (continuous_snd.prodMk continuous_fst)))
+    exact k
+  have h1 : Continuous fun s : ℝ => ∫ k in (1 : ℝ)..L, κ s * (k * p k s) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h 1 L
+  have c1 : Continuous fun s : ℝ => (∫ k in (1 : ℝ)..L, κ s * (k * p k s)) / 2 := h1.div_const 2
+  have c2 : Continuous fun s : ℝ => κ s * V s * (Real.log L / 4) :=
+    (H.c0.fun_mul cV).fun_mul continuous_const
+  have e1 : ∫ s in b..e, κ s * high V p L s =
+      ∫ s in b..e, ((∫ k in (1 : ℝ)..L, κ s * (k * p k s)) / 2 +
+        κ s * V s * (Real.log L / 4)) :=
+    intervalIntegral.integral_congr fun s _ => by
+      try beta_reduce
+      unfold high
+      rw [intervalIntegral.integral_const_mul]
+      ring
+  have c3 : Continuous fun k : ℝ => (∫ s in b..e, κ s * (k * p k s)) / 2 :=
+    (massI_cont (V := V) (L := L) cp H).1.div_const 2
+  have c4 : ContinuousOn (fun k : ℝ => (∫ s in b..e, κ s * V s) / 4 * (1 / k)) (Icc 1 L) :=
+    continuousOn_const.fun_mul (continuousOn_const.div₀ continuousOn_id
+      fun x hx => (one_pos.trans_le hx.1).ne')
+  have e2 : ∫ k in (1 : ℝ)..L, massI V κ p b e k = ∫ k in (1 : ℝ)..L,
+      ((∫ s in b..e, κ s * (k * p k s)) / 2 + (∫ s in b..e, κ s * V s) / 4 * (1 / k)) := rfl
+  rw [e1, e2, intervalIntegral.integral_add (ic c1 _ _) (ic c2 _ _),
+    intervalIntegral.integral_add (ic c3 _ _) (ii L1 c4), intervalIntegral.integral_div,
+    intervalIntegral.integral_div, intervalIntegral.integral_mul_const,
+    intervalIntegral.integral_const_mul, log_int L1, swap h b e 1 L]
+  ring
+
+/-- The mass term of all waves from 1 to L. -/
+theorem mass_sum {b e n C D L : ℝ} {V W κ κ₁ κ₂ : ℝ → ℝ} {p q r : ℝ → ℝ → ℝ}
+    (B : Bath b e (n ^ 2) V W) (F : Waves b e D V p q r) (H : Weight b e C κ κ₁ κ₂)
+    (n1 : 1 ≤ n) (KL : 1 + load W b e ≤ L) :
+    |∫ s in b..e, κ s * high V p L s| ≤ 400 * C * (8 * D + 1) * n ^ 2 := by
+  obtain ⟨J0, Jn, Kn⟩ := sizes B n1
+  have K1 : 1 ≤ 1 + load W b e := by linarith
+  have L1 : 1 ≤ L := by linarith
+  have D0 : 0 ≤ D := (abs_nonneg _).trans (F.start 1 (le_refl 1)).p1
+  have C0 : 0 ≤ C := (abs_nonneg _).trans (H.b1 b ⟨le_refl b, B.le⟩)
+  have p1 : Continuous fun z : ℝ × ℝ => p z.1 z.2 := F.cp
+  have q1 : Continuous fun z : ℝ × ℝ => q z.1 z.2 := F.cq
+  have h : Continuous (Function.uncurry fun k s : ℝ =>
+      pastw W C e s * (|p k s| + 2 * |q k s|)) := by
+    have k : Continuous fun z : ℝ × ℝ => pastw W C e z.2 * (|p z.1 z.2| + 2 * |q z.1 z.2|) :=
+      ((pastw_cont B.cW C e).comp continuous_snd).fun_mul
+        (p1.abs.fun_add (continuous_const.fun_mul q1.abs))
+    exact k
+  have ci : Continuous fun k : ℝ => ∫ s in b..e, pastw W C e s * (|p k s| + 2 * |q k s|) :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h b e
+  have c2 : ContinuousOn (fun k : ℝ => C * D * (1 / k ^ 2)) (Icc 1 L) :=
+    continuousOn_const.fun_mul (cont_inv_sq one_pos)
+  rw [mass_swap B.cV F.cp H L1]
+  have I := int_abs_le (f := massI V κ p b e) (g := fun k : ℝ => C * D * (1 / k ^ 2) +
+      ∫ s in b..e, pastw W C e s * (|p k s| + 2 * |q k s|)) L1
+    (massI_cont F.cp H).2 (c2.fun_add ci.continuousOn) (fun k hk => massI_le B F H hk.1)
+  rw [intervalIntegral.integral_add (ii L1 c2) (ic ci _ _), intervalIntegral.integral_const_mul,
+    int_split K1 KL ci.continuousOn] at I
+  have a0 := mul_le_mul_of_nonneg_left (inv_sq_int one_pos L1) (mul_nonneg C0 D0)
+  rw [one_div_one, mul_one] at a0
+  have a1 := int_le (f := fun k : ℝ => ∫ s in b..e, pastw W C e s * (|p k s| + 2 * |q k s|))
+    (g := fun _ => 2 * C * (11 * (8 * D + 1) * n)) K1 ci.continuousOn continuousOn_const
+    (fun k hk => low_past B F n1 C0 hk.1)
+  rw [int_const, add_sub_cancel_left] at a1
+  have a2 := past_sum B F n1 (le_refl _) Kn KL (pastw_cont B.cW C e) (pastw_nonneg B C0)
+  have A0 : 0 ≤ 8 * D + 1 := by linarith
+  have n0 : 0 ≤ n := by linarith
+  have X0 : 0 ≤ C * ((8 * D + 1) * n) := mul_nonneg C0 (mul_nonneg A0 n0)
+  have a3 := mul_le_mul_of_nonneg_right (pastw_int B C0)
+    (mul_nonneg (mul_nonneg (by norm_num) A0) n0 : 0 ≤ 180 * (8 * D + 1) * n)
+  have a4 := mul_le_mul_of_nonneg_right Jn X0
+  have a5 := mul_le_mul_of_nonneg_left n1 X0
+  have a6 := mul_le_mul_of_nonneg_left n1 (mul_nonneg C0 A0)
+  have a7 := mul_nonneg C0 D0
+  linarith
+
+end FHTN684MassTerm
+
+#print axioms FHTN684MassTerm.remd_cont
+#print axioms FHTN684MassTerm.wave_mass
+#print axioms FHTN684MassTerm.pastw_cont
+#print axioms FHTN684MassTerm.pastw_int
+#print axioms FHTN684MassTerm.pastw_nonneg
+#print axioms FHTN684MassTerm.remd_le
+#print axioms FHTN684MassTerm.massI_le
+#print axioms FHTN684MassTerm.low_past
+#print axioms FHTN684MassTerm.massI_cont
+#print axioms FHTN684MassTerm.mass_swap
+#print axioms FHTN684MassTerm.mass_sum
+
+/- N685: a bound for the curvature at its largest swing.
+
+   `Params` collects fixed numbers, `Window` a piece of time [b, e] on which the size a(t) obeys
+   the trace of the Einstein equation with quantum fields and R² term. The largest value of
+   |a''/a| on the window is reached at its end e.
+
+   * `Window.back`: the two-time form of the trace equation.
+   * `Window.above`: the right side of the equation grows at most like 1 + |a''/a|.
+   * `Window.below`: the left side is at least |a''/a|·log(1/r)/4 times a positive number, for
+     every small r, up to terms that grow like 1 + |a''/a| with a coefficient without r.
+   * `window_bound`: hence |a''/a| at e is bounded by a number that depends on the fixed numbers
+     only. The logarithm wins. -/
+namespace FHTN685Window
+open Set MeasureTheory FHTN680LogKernel FHTN681Mode FHTN682HighSum FHTN683Answer FHTN684MassTerm
+open scoped Topology
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### The integral up to the end -/
+
+noncomputable def tailI (f : ℝ → ℝ) (e s : ℝ) : ℝ := ∫ x in s..e, f x
+
+theorem tailI_deriv {f : ℝ → ℝ} (cf : Continuous f) (e s : ℝ) :
+    HasDerivAt (tailI f e) (-f s) s :=
+  intervalIntegral.integral_hasDerivAt_left (ic cf _ _) (cf.stronglyMeasurableAtFilter _ _)
+    cf.continuousAt
+
+theorem tailI_cont {f : ℝ → ℝ} (cf : Continuous f) (e : ℝ) : Continuous (tailI f e) :=
+  continuous_iff_continuousAt.2 fun s => (tailI_deriv cf e s).continuousAt
+
+theorem tailI_end (f : ℝ → ℝ) (e : ℝ) : tailI f e e = 0 := intervalIntegral.integral_same
+
+theorem sq_deriv {f : ℝ → ℝ} {f' x : ℝ} (h : HasDerivAt f f' x) :
+    HasDerivAt (fun y : ℝ => f y ^ 2) (2 * f x * f') x := by
+  have e : (fun y : ℝ => f y ^ 2) = fun y : ℝ => f y * f y := by
+    funext y
+    ring
+  rw [e]
+  refine (h.fun_mul h).congr_deriv ?_
+  ring
+
+/-- The integral of the load. -/
+theorem load_int {b e N : ℝ} {V W : ℝ → ℝ} (B : Bath b e N V W) :
+    ∫ s in b..e, load W b s ≤ 1 / 16 := by
+  have cl := load_cont B.cW b
+  have c1 := weight_cont B.cW e
+  have d : ∀ s ∈ Ioo b e, HasDerivAt (fun x : ℝ => load W b x * (e - x))
+      (W s * (e - s) - load W b s) s := fun s _ => by
+    have h : HasDerivAt (load W b) (W s) s :=
+      intervalIntegral.integral_hasDerivAt_right (ic B.cW _ _)
+        (B.cW.stronglyMeasurableAtFilter _ _) B.cW.continuousAt
+    refine (h.fun_mul ((hasDerivAt_id' s).const_sub e)).congr_deriv ?_
+    ring
+  have t := ftc (f := fun x : ℝ => load W b x * (e - x))
+    (f' := fun s : ℝ => W s * (e - s) - load W b s) B.le (weight_cont cl e).continuousOn d
+    (c1.fun_sub cl).continuousOn
+  rw [intervalIntegral.integral_sub (ic c1 _ _) (ic cl _ _)] at t
+  have z : load W b b = 0 := intervalIntegral.integral_same
+  try beta_reduce at t
+  rw [z] at t
+  have := B.tail
+  linarith
+
+theorem high_cont {V : ℝ → ℝ} {p : ℝ → ℝ → ℝ} (cV : Continuous V)
+    (cp : Continuous (Function.uncurry p)) (L : ℝ) : Continuous (high V p L) := by
+  have p1 : Continuous fun z : ℝ × ℝ => p z.1 z.2 := cp
+  have h : Continuous (Function.uncurry fun t k : ℝ => k * p k t) := by
+    have k : Continuous fun z : ℝ × ℝ => z.2 * p z.2 z.1 :=
+      continuous_snd.fun_mul (p1.comp (continuous_snd.prodMk continuous_fst))
+    exact k
+  have h1 : Continuous fun t : ℝ => ∫ k in (1 : ℝ)..L, k * p k t :=
+    intervalIntegral.continuous_parametric_intervalIntegral_of_continuous' h 1 L
+  have k : Continuous fun t : ℝ => (∫ k in (1 : ℝ)..L, k * p k t) / 2 +
+      V t * Real.log L / 4 :=
+    (h1.div_const 2).fun_add ((cV.fun_mul continuous_const).div_const 4)
+  exact k
+
+/-! ### The numbers and the window -/
+
+/-- a''/a. -/
+noncomputable def swing (a a₂ : ℝ → ℝ) (s : ℝ) : ℝ := a₂ s / a s
+
+/-- The potential of a field with squared mass m and h = 6ξ - 1. -/
+noncomputable def pot (m h : ℝ) (a a₂ : ℝ → ℝ) (s : ℝ) : ℝ := m * a s ^ 2 + h * swing a a₂ s
+
+/-- One function that dominates all potentials. -/
+noncomputable def cover (c : ℝ) (a a₂ : ℝ → ℝ) (s : ℝ) : ℝ := c * (1 + |swing a a₂ s|)
+
+/-- Fixed numbers: couplings, bounds for the size, for the state and for the data at b. -/
+structure Params (ι : Type) where
+  h : ι → ℝ
+  ν : ι → ℝ
+  μ : ι → ℝ
+  κ0 : ℝ
+  ct : ℝ
+  lo : ℝ
+  hi : ℝ
+  l : ℝ
+  D : ℝ
+  Bl : ℝ
+  CE : ℝ
+  CS : ℝ
+  CG : ℝ
+  Cs : ℝ
+  c0 : ℝ
+  κpos : 0 < κ0
+  lopos : 0 < lo
+  lohi : lo ≤ hi
+  lpos : 0 < l
+  Dnn : 0 ≤ D
+  Bnn : 0 ≤ Bl
+  Enn : 0 ≤ CE
+  Snn : 0 ≤ CS
+  Gnn : 0 ≤ CG
+  snn : 0 ≤ Cs
+  cone : 1 ≤ c0
+  cover_ok : ∀ j, |μ j| * hi ^ 2 + |h j| ≤ c0
+
+/-- The trace equation on a piece of time whose largest swing is at the end. -/
+structure Window {ι : Type} [Fintype ι] (K : Params ι) where
+  b : ℝ
+  e : ℝ
+  a : ℝ → ℝ
+  a₁ : ℝ → ℝ
+  a₂ : ℝ → ℝ
+  G : ℝ → ℝ
+  G₁ : ℝ → ℝ
+  S0 : ℝ → ℝ
+  Φ : ι → ℝ → ℝ
+  E : ι → ℝ → ℝ
+  low : ι → ℝ → ℝ
+  p : ι → ℝ → ℝ → ℝ
+  q : ι → ℝ → ℝ → ℝ
+  r : ι → ℝ → ℝ → ℝ
+  long : K.l ≤ e - b
+  short : e - b ≤ 1
+  ca : Continuous a
+  ca1 : Continuous a₁
+  ca2 : Continuous a₂
+  cG : Continuous G
+  cG1 : Continuous G₁
+  cS : Continuous S0
+  cΦ : ∀ j, Continuous (Φ j)
+  cE : ∀ j, Continuous (E j)
+  alo : ∀ s, K.lo ≤ a s
+  ahi : ∀ s, a s ≤ K.hi
+  da : ∀ s ∈ Ioo b e, HasDerivAt a (a₁ s) s
+  da1 : ∀ s ∈ Ioo b e, HasDerivAt a₁ (a₂ s) s
+  tail : ∫ s in b..e, cover K.c0 a a₂ s * (e - s) ≤ 1 / 16
+  most : ∀ s, |swing a a₂ s| ≤ |swing a a₂ e|
+  speed0 : |a₁ b| ≤ K.Cs
+  waves : ∀ j, Waves b e K.D (pot (K.μ j) (K.h j) a a₂) (p j) (q j) (r j)
+  lowB : ∀ j, ∀ s ∈ Icc b e, |low j s| ≤ K.Bl
+  lim : ∀ j, ∀ L0 : ℝ, ∃ L, L0 ≤ L ∧ ∀ s ∈ Icc b e,
+    |Φ j s - (low j s + high (pot (K.μ j) (K.h j) a a₂) (p j) L s)| ≤ 1
+  Eb : ∀ j, ∀ s ∈ Icc b e, |E j s| ≤ K.CE * (1 + |swing a a₂ s|)
+  Gdef : G e * a e ^ 2 = (∑ j, K.h j / 2 * (K.κ0 * Φ j e + E j e)) - K.ct * swing a a₂ e
+  dG : ∀ s ∈ Ioo b e, HasDerivAt G (G₁ s) s
+  dT : ∀ s ∈ Ioo b e, HasDerivAt (fun x : ℝ => a x ^ 2 * G₁ x)
+    (S0 s + ∑ j, K.ν j * a s ^ 2 * (K.κ0 * Φ j s + E j s)) s
+  Sb : ∀ s ∈ Icc b e, |S0 s| ≤ K.CS * (1 + |swing a a₂ s| + a₁ s ^ 2) ^ 2
+  Gb : |G b| ≤ K.CG
+  Tb : |a b ^ 2 * G₁ b| ≤ K.CG
+
+variable {ι : Type} [Fintype ι] {K : Params ι}
+
+theorem Window.hb (w : Window K) : w.b < w.e := by linarith [w.long, K.lpos]
+
+theorem Window.apos (w : Window K) (s : ℝ) : 0 < w.a s := K.lopos.trans_le (w.alo s)
+
+/-- The largest swing. -/
+noncomputable def Window.M (w : Window K) : ℝ := |swing w.a w.a₂ w.e|
+
+noncomputable def Window.W (w : Window K) : ℝ → ℝ := cover K.c0 w.a w.a₂
+
+/-- The square root of the largest value of `W`. -/
+noncomputable def Window.n (w : Window K) : ℝ := Real.sqrt (K.c0 * (1 + w.M))
+
+theorem Window.M0 (w : Window K) : 0 ≤ w.M := abs_nonneg _
+
+theorem Window.n_sq (w : Window K) : w.n ^ 2 = K.c0 * (1 + w.M) :=
+  Real.sq_sqrt (mul_nonneg (by linarith [K.cone]) (by linarith [w.M0]))
+
+theorem Window.MZ (w : Window K) : 1 + w.M ≤ w.n ^ 2 := by
+  have h := mul_le_mul_of_nonneg_right K.cone (by linarith [w.M0] : 0 ≤ 1 + w.M)
+  rw [w.n_sq]
+  linarith
+
+theorem Window.n1 (w : Window K) : 1 ≤ w.n := by
+  have h := w.MZ
+  have m := w.M0
+  have n0 : 0 ≤ w.n := Real.sqrt_nonneg _
+  refine le_of_not_gt fun h2 => ?_
+  have h3 := mul_self_lt_mul_self n0 h2
+  linarith
+
+theorem Window.nn (w : Window K) : w.n ≤ w.n ^ 2 := by
+  have h := mul_le_mul_of_nonneg_right w.n1 (by linarith [w.n1] : 0 ≤ w.n)
+  linarith
+
+theorem Window.cg (w : Window K) : Continuous (swing w.a w.a₂) := by
+  have k : Continuous fun s : ℝ => w.a₂ s / w.a s := w.ca2.div₀ w.ca fun s => (w.apos s).ne'
+  exact k
+
+theorem Window.cW (w : Window K) : Continuous w.W := by
+  have k : Continuous fun s : ℝ => K.c0 * (1 + |swing w.a w.a₂ s|) :=
+    continuous_const.fun_mul (continuous_const.fun_add w.cg.abs)
+  exact k
+
+theorem Window.cV (w : Window K) (j : ι) : Continuous (pot (K.μ j) (K.h j) w.a w.a₂) := by
+  have k : Continuous fun s : ℝ => K.μ j * w.a s ^ 2 + K.h j * swing w.a w.a₂ s :=
+    (continuous_const.fun_mul (w.ca.fun_pow 2)).fun_add (continuous_const.fun_mul w.cg)
+  exact k
+
+theorem Window.gW (w : Window K) (s : ℝ) : 1 + |swing w.a w.a₂ s| ≤ w.W s := by
+  have h := mul_le_mul_of_nonneg_right K.cone
+    (by linarith [abs_nonneg (swing w.a w.a₂ s)] : 0 ≤ 1 + |swing w.a w.a₂ s|)
+  have e : w.W s = K.c0 * (1 + |swing w.a w.a₂ s|) := rfl
+  rw [e]
+  linarith
+
+theorem Window.sq_hi (w : Window K) (s : ℝ) : w.a s ^ 2 ≤ K.hi ^ 2 :=
+  pow_le_pow_left₀ (w.apos s).le (w.ahi s) 2
+
+theorem Window.bath (w : Window K) {V : ℝ → ℝ} (cV : Continuous V) (h : ∀ s, |V s| ≤ w.W s) :
+    Bath w.b w.e (w.n ^ 2) V w.W := by
+  refine ⟨w.hb.le, w.short, cV, w.cW, h, fun s => ?_, ?_, w.tail⟩
+  · rw [w.n_sq]
+    exact mul_le_mul_of_nonneg_left (by linarith [w.most s, le_refl w.M,
+      (rfl : w.M = |swing w.a w.a₂ w.e|)]) (by linarith [K.cone])
+  · linarith [w.MZ, w.M0]
+
+theorem Window.bath0 (w : Window K) : Bath w.b w.e (w.n ^ 2) (fun _ => (0 : ℝ)) w.W :=
+  w.bath continuous_const fun s => by
+    rw [abs_zero]
+    linarith [w.gW s, abs_nonneg (swing w.a w.a₂ s)]
+
+theorem Window.bathV (w : Window K) (j : ι) :
+    Bath w.b w.e (w.n ^ 2) (pot (K.μ j) (K.h j) w.a w.a₂) w.W :=
+  w.bath (w.cV j) fun s => by
+    have g0 := abs_nonneg (swing w.a w.a₂ s)
+    have e1 : pot (K.μ j) (K.h j) w.a w.a₂ s = K.μ j * w.a s ^ 2 + K.h j * swing w.a w.a₂ s := rfl
+    have e2 : w.W s = K.c0 * (1 + |swing w.a w.a₂ s|) := rfl
+    have t := abs_add_le (K.μ j * w.a s ^ 2) (K.h j * swing w.a w.a₂ s)
+    rw [abs_mul, abs_mul, abs_of_nonneg (sq_nonneg (w.a s))] at t
+    have h1 := mul_le_mul_of_nonneg_left (w.sq_hi s) (abs_nonneg (K.μ j))
+    have h2 := mul_le_mul_of_nonneg_right (K.cover_ok j)
+      (by linarith : 0 ≤ 1 + |swing w.a w.a₂ s|)
+    have h3 := mul_nonneg (mul_nonneg (abs_nonneg (K.μ j)) (sq_nonneg K.hi)) g0
+    have h4 := abs_nonneg (K.h j)
+    rw [e1, e2]
+    linarith
+
+/-- The load of the window. -/
+noncomputable def Window.J (w : Window K) (s : ℝ) : ℝ := load w.W w.b s
+
+theorem Window.J_facts (w : Window K) {s : ℝ} (hs : s ∈ Icc w.b w.e) :
+    0 ≤ w.J s ∧ w.J s ≤ w.n / 2 ∧ w.J s * (w.e - s) ≤ 1 / 16 := by
+  have B := w.bath0
+  exact ⟨load_nonneg B hs.1, (load_mono B hs.1 hs.2).trans (load_half B w.n1), load_time B hs⟩
+
+theorem Window.cJ (w : Window K) : Continuous w.J := load_cont w.cW w.b
+
+/-- The speed a' is bounded by the load. -/
+theorem Window.speed (w : Window K) {s : ℝ} (hs : s ∈ Icc w.b w.e) :
+    |w.a₁ s| ≤ K.Cs + K.hi * w.J s := by
+  have t := ftc (f := w.a₁) (f' := w.a₂) hs.1 w.ca1.continuousOn
+    (fun x hx => w.da1 x ⟨hx.1, hx.2.trans_le hs.2⟩) w.ca2.continuousOn
+  have hi0 : 0 ≤ K.hi := K.lopos.le.trans K.lohi
+  have k := int_abs_le (f := w.a₂) (g := fun x : ℝ => K.hi * w.W x) hs.1 w.ca2.continuousOn
+    (continuous_const.fun_mul w.cW).continuousOn (fun x _ => by
+      have e : w.a₂ x = w.a x * swing w.a w.a₂ x := (mul_div_cancel₀ (w.a₂ x) (w.apos x).ne').symm
+      have h1 := mul_le_mul (w.ahi x) (by linarith [w.gW x] : |swing w.a w.a₂ x| ≤ w.W x)
+        (abs_nonneg _) hi0
+      rw [e, abs_mul, abs_of_pos (w.apos x)]
+      exact h1)
+  rw [intervalIntegral.integral_const_mul, t] at k
+  have e2 : ∫ x in w.b..s, w.W x = w.J s := rfl
+  rw [e2] at k
+  obtain ⟨x1, x2⟩ := abs_le.1 k
+  obtain ⟨x3, x4⟩ := abs_le.1 w.speed0
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+/-- Twice the squared starting speed plus the squared size. -/
+def Params.Q (K : Params ι) : ℝ := 2 * K.Cs ^ 2 + K.hi ^ 2
+
+theorem Window.speed_sq (w : Window K) {s : ℝ} (hs : s ∈ Icc w.b w.e) :
+    w.a₁ s ^ 2 ≤ K.Q * w.n ^ 2 ∧
+      w.a₁ s ^ 2 * (w.e - s) ≤ 2 * K.Cs ^ 2 + K.hi ^ 2 * w.J s := by
+  obtain ⟨j0, j1, j2⟩ := w.J_facts hs
+  have hi0 : 0 ≤ K.hi := K.lopos.le.trans K.lohi
+  have n1 := w.n1
+  have h := w.speed hs
+  have h1 := mul_self_le_mul_self (abs_nonneg _) h
+  rw [abs_mul_abs_self] at h1
+  have h2 := sq_nonneg (K.Cs - K.hi * w.J s)
+  have h3 : w.a₁ s ^ 2 ≤ 2 * K.Cs ^ 2 + 2 * (K.hi ^ 2 * w.J s ^ 2) := by linarith
+  have h4 := mul_self_le_mul_self j0 j1
+  have h5 := mul_le_mul_of_nonneg_left h4 (sq_nonneg K.hi)
+  have h6 := mul_le_mul_of_nonneg_left (by linarith [w.nn] : 1 ≤ w.n ^ 2) (sq_nonneg K.Cs)
+  have h7 := mul_nonneg (sq_nonneg K.hi) (sq_nonneg w.n)
+  have u0 : 0 ≤ w.e - s := by linarith [hs.2]
+  have u1 : w.e - s ≤ 1 := by linarith [hs.1, w.short]
+  constructor
+  · unfold Params.Q
+    linarith
+  · have k1 := mul_le_mul_of_nonneg_right h3 u0
+    have k2 := mul_le_mul_of_nonneg_left u1 (sq_nonneg K.Cs)
+    have k3 := mul_le_mul_of_nonneg_left j2 (mul_nonneg (sq_nonneg K.hi) j0)
+    have k4 := mul_nonneg (sq_nonneg K.hi) j0
+    linarith
+
+/-! ### The weight ρ -/
+
+/-- The integral of 1/a² up to the end. -/
+noncomputable def Window.ρ (w : Window K) : ℝ → ℝ := tailI (fun s : ℝ => 1 / w.a s ^ 2) w.e
+
+theorem Window.cinv (w : Window K) : Continuous fun s : ℝ => 1 / w.a s ^ 2 :=
+  continuous_const.div₀ (w.ca.fun_pow 2) fun s => (pow_pos (w.apos s) 2).ne'
+
+theorem Window.rho_le (w : Window K) {s : ℝ} (hs : s ≤ w.e) :
+    |w.ρ s| ≤ (w.e - s) * (1 / K.lo ^ 2) :=
+  int_abs_const hs w.cinv.continuousOn fun x _ => by
+    have h := pow_le_pow_left₀ K.lopos.le (w.alo x) 2
+    rw [abs_of_pos (one_div_pos.2 (pow_pos (w.apos x) 2))]
+    exact one_div_le_one_div_of_le (pow_pos K.lopos 2) h
+
+/-- The whole right side of the trace equation. -/
+noncomputable def Window.src (w : Window K) (s : ℝ) : ℝ :=
+  w.S0 s + ∑ j, K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s)
+
+theorem Window.cterm (w : Window K) (j : ι) :
+    Continuous fun s : ℝ => K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s) :=
+  (continuous_const.fun_mul (w.ca.fun_pow 2)).fun_mul
+    ((continuous_const.fun_mul (w.cΦ j)).fun_add (w.cE j))
+
+theorem Window.csum (w : Window K) :
+    Continuous fun s : ℝ => ∑ j, K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s) :=
+  continuous_finsetSum _ fun j _ => w.cterm j
+
+theorem Window.crho (w : Window K) : Continuous w.ρ := tailI_cont w.cinv w.e
+
+/-- The trace equation between two times. -/
+theorem Window.back (w : Window K) :
+    w.G w.e = w.G w.b + w.ρ w.b * (w.a w.b ^ 2 * w.G₁ w.b) + ∫ s in w.b..w.e, w.ρ s * w.src s := by
+  have cT : Continuous fun s : ℝ => w.a s ^ 2 * w.G₁ s := (w.ca.fun_pow 2).fun_mul w.cG1
+  have cs : Continuous fun s : ℝ => w.src s := w.cS.fun_add w.csum
+  have d : ∀ s ∈ Ioo w.b w.e, HasDerivAt (fun x : ℝ => w.G x + w.ρ x * (w.a x ^ 2 * w.G₁ x))
+      (w.ρ s * w.src s) s := fun s hs => by
+    have h1 : HasDerivAt w.ρ (-(1 / w.a s ^ 2)) s := tailI_deriv w.cinv w.e s
+    have h2 := (w.dG s hs).fun_add (h1.fun_mul (w.dT s hs))
+    refine h2.congr_deriv ?_
+    have e : 1 / w.a s ^ 2 * w.a s ^ 2 = 1 := one_div_mul_cancel (pow_pos (w.apos s) 2).ne'
+    have e2 : w.src s = w.S0 s + ∑ j, K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s) := rfl
+    rw [e2]
+    try beta_reduce
+    linear_combination (-w.G₁ s) * e
+  have t := ftc (f := fun x : ℝ => w.G x + w.ρ x * (w.a x ^ 2 * w.G₁ x))
+    (f' := fun s : ℝ => w.ρ s * w.src s) w.hb.le
+    (w.cG.fun_add (w.crho.fun_mul cT)).continuousOn d (w.crho.fun_mul cs).continuousOn
+  have z : w.ρ w.e = 0 := tailI_end _ _
+  try beta_reduce at t
+  rw [z] at t
+  linarith
+
+/-! ### The local source -/
+
+noncomputable def Params.cS1 (K : Params ι) : ℝ := K.CS * (1 / K.lo ^ 2) * (1 + K.Q) ^ 2
+
+theorem Params.Q0 (K : Params ι) : 0 ≤ K.Q := by
+  have h1 := sq_nonneg K.Cs
+  have h2 := sq_nonneg K.hi
+  unfold Params.Q
+  linarith
+
+theorem Params.i0 (K : Params ι) : 0 < 1 / K.lo ^ 2 := one_div_pos.2 (pow_pos K.lopos 2)
+
+theorem Window.local_point (w : Window K) {s : ℝ} (hs : s ∈ Icc w.b w.e) :
+    |w.ρ s * w.S0 s| ≤ K.CS * (1 / K.lo ^ 2) * ((1 + K.Q) * w.n ^ 2) *
+      (w.W s * (w.e - s) + (2 * K.Cs ^ 2 + K.hi ^ 2 * w.J s)) := by
+  obtain ⟨h1, h2⟩ := w.speed_sq hs
+  have B := w.bath0
+  have u0 : 0 ≤ w.e - s := by linarith [hs.2]
+  have g0 := abs_nonneg (swing w.a w.a₂ s)
+  have a0 := sq_nonneg (w.a₁ s)
+  obtain ⟨y, hy⟩ : ∃ y, y = 1 + |swing w.a w.a₂ s| + w.a₁ s ^ 2 := ⟨_, rfl⟩
+  have y0 : 0 ≤ y := by linarith
+  have y1 : y ≤ (1 + K.Q) * w.n ^ 2 := by linarith [w.gW s, B.top s]
+  have y2 : y * (w.e - s) ≤ w.W s * (w.e - s) + (2 * K.Cs ^ 2 + K.hi ^ 2 * w.J s) := by
+    have := mul_le_mul_of_nonneg_right (w.gW s) u0
+    rw [hy]
+    linarith
+  have S := w.Sb s hs
+  rw [← hy] at S
+  have m := prod_le (w.rho_le hs.2) S
+  have m2 := mul_le_mul y1 y2 (mul_nonneg y0 u0) (y0.trans y1)
+  have m3 := mul_le_mul_of_nonneg_left m2 (mul_nonneg K.Snn K.i0.le)
+  linarith
+
+theorem Window.local_le (w : Window K) :
+    |∫ s in w.b..w.e, w.ρ s * w.S0 s| ≤ K.cS1 * w.n ^ 2 := by
+  have B := w.bath0
+  have c1 : Continuous fun s : ℝ => w.W s * (w.e - s) := weight_cont w.cW w.e
+  have cc : Continuous fun _ : ℝ => 2 * K.Cs ^ 2 := continuous_const
+  have c2 : Continuous fun s : ℝ => K.hi ^ 2 * w.J s := continuous_const.fun_mul w.cJ
+  have I := int_abs_le (f := fun s : ℝ => w.ρ s * w.S0 s)
+    (g := fun s : ℝ => K.CS * (1 / K.lo ^ 2) * ((1 + K.Q) * w.n ^ 2) *
+      (w.W s * (w.e - s) + (2 * K.Cs ^ 2 + K.hi ^ 2 * w.J s))) w.hb.le
+    (w.crho.fun_mul w.cS).continuousOn
+    (continuous_const.fun_mul (c1.fun_add (cc.fun_add c2))).continuousOn
+    (fun s hs => w.local_point hs)
+  rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_add (ic c1 _ _)
+    (ic (cc.fun_add c2) _ _), intervalIntegral.integral_add (ic cc _ _) (ic c2 _ _), int_const,
+    intervalIntegral.integral_const_mul] at I
+  have t1 : ∫ s in w.b..w.e, w.W s * (w.e - s) ≤ 1 / 16 := w.tail
+  have t2 : ∫ s in w.b..w.e, w.J s ≤ 1 / 16 := load_int B
+  have t3 := mul_le_mul_of_nonneg_left t2 (sq_nonneg K.hi)
+  have t4 := mul_le_mul_of_nonneg_right w.short (mul_nonneg two_pos.le (sq_nonneg K.Cs))
+  have t5 : (∫ s in w.b..w.e, w.W s * (w.e - s)) + ((w.e - w.b) * (2 * K.Cs ^ 2) +
+      K.hi ^ 2 * ∫ s in w.b..w.e, w.J s) ≤ 1 + K.Q := by
+    have := sq_nonneg K.hi
+    unfold Params.Q
+    linarith
+  have t6 : 0 ≤ K.CS * (1 / K.lo ^ 2) * ((1 + K.Q) * w.n ^ 2) :=
+    mul_nonneg (mul_nonneg K.Snn K.i0.le) (mul_nonneg (by linarith [K.Q0]) (sq_nonneg _))
+  have t7 := mul_le_mul_of_nonneg_left t5 t6
+  have e : K.cS1 * w.n ^ 2 = K.CS * (1 / K.lo ^ 2) * ((1 + K.Q) * w.n ^ 2) * (1 + K.Q) := by
+    unfold Params.cS1
+    ring
+  rw [e]
+  exact I.trans t7
+
+/-! ### The mass terms -/
+
+noncomputable def Params.cw (K : Params ι) (j : ι) : ℝ :=
+  |K.ν j| * (1 + 1 / K.lo ^ 2 * K.hi ^ 2 + 1 / K.lo ^ 2 * (2 * K.hi * (K.Cs + K.hi)))
+
+theorem Params.cw0 (K : Params ι) (j : ι) : 0 ≤ K.cw j := by
+  have hi0 : 0 ≤ K.hi := K.lopos.le.trans K.lohi
+  have h1 := mul_nonneg K.i0.le (sq_nonneg K.hi)
+  have h2 := mul_nonneg K.i0.le (mul_nonneg (by linarith : 0 ≤ 2 * K.hi)
+    (by linarith [K.snn] : 0 ≤ K.Cs + K.hi))
+  exact mul_nonneg (abs_nonneg _) (by linarith)
+
+noncomputable def Window.kap (w : Window K) (j : ι) (s : ℝ) : ℝ := K.ν j * (w.ρ s * w.a s ^ 2)
+
+noncomputable def Window.kap1 (w : Window K) (j : ι) (s : ℝ) : ℝ :=
+  K.ν j * (-1 + w.ρ s * (2 * w.a s * w.a₁ s))
+
+theorem Window.ckap (w : Window K) (j : ι) : Continuous (w.kap j) := by
+  have k : Continuous fun s : ℝ => K.ν j * (w.ρ s * w.a s ^ 2) :=
+    continuous_const.fun_mul (w.crho.fun_mul (w.ca.fun_pow 2))
+  exact k
+
+theorem Window.kap_le (w : Window K) (j : ι) {s : ℝ} (hs : s ∈ Icc w.b w.e) :
+    |w.kap j s| ≤ K.cw j * (w.e - s) := by
+  have u0 : 0 ≤ w.e - s := by linarith [hs.2]
+  have hi0 : 0 ≤ K.hi := K.lopos.le.trans K.lohi
+  have h1 : |w.a s ^ 2| ≤ K.hi ^ 2 := by
+    rw [abs_of_nonneg (sq_nonneg _)]
+    exact w.sq_hi s
+  have h2 := prod_le (le_refl |K.ν j|) (prod_le (w.rho_le hs.2) h1)
+  have h3 := mul_nonneg K.i0.le (mul_nonneg (by linarith : 0 ≤ 2 * K.hi)
+    (by linarith [K.snn] : 0 ≤ K.Cs + K.hi))
+  have h4 := mul_nonneg (mul_nonneg (abs_nonneg (K.ν j)) u0)
+    (by linarith : 0 ≤ 1 + 1 / K.lo ^ 2 * (2 * K.hi * (K.Cs + K.hi)))
+  have e : K.cw j * (w.e - s) = |K.ν j| * ((w.e - s) * (1 / K.lo ^ 2) * K.hi ^ 2) +
+      |K.ν j| * (w.e - s) * (1 + 1 / K.lo ^ 2 * (2 * K.hi * (K.Cs + K.hi))) := by
+    unfold Params.cw
+    ring
+  rw [e]
+  refine le_trans h2 ?_
+  linarith
+
+theorem Window.kap1_le (w : Window K) (j : ι) {s : ℝ} (hs : s ∈ Icc w.b w.e) :
+    |w.kap1 j s| ≤ K.cw j := by
+  obtain ⟨j0, j1, j2⟩ := w.J_facts hs
+  have u0 : 0 ≤ w.e - s := by linarith [hs.2]
+  have u1 : w.e - s ≤ 1 := by linarith [hs.1, w.short]
+  have hi0 : 0 ≤ K.hi := K.lopos.le.trans K.lohi
+  have h1 : |2 * w.a s| ≤ 2 * K.hi := by
+    rw [abs_of_nonneg (by linarith [w.apos s])]
+    linarith [w.ahi s]
+  have h2 := prod_le h1 (w.speed hs)
+  have h3 := prod_le (w.rho_le hs.2) h2
+  have h4 : (K.Cs + K.hi * w.J s) * (w.e - s) ≤ K.Cs + K.hi := by
+    have k1 := mul_le_mul_of_nonneg_left u1 K.snn
+    have k2 := mul_le_mul_of_nonneg_left j2 hi0
+    linarith
+  have h5 := mul_le_mul_of_nonneg_left h4 (mul_nonneg K.i0.le (by linarith : 0 ≤ 2 * K.hi))
+  have h6 := abs_add_le (-1) (w.ρ s * (2 * w.a s * w.a₁ s))
+  rw [abs_neg, abs_one] at h6
+  have h7 := mul_nonneg K.i0.le (sq_nonneg K.hi)
+  refine prod_le (le_refl _) (h6.trans ?_)
+  linarith
+
+theorem Window.weight (w : Window K) (j : ι) :
+    Weight w.b w.e (K.cw j) (w.kap j) (w.kap1 j) (tailI (w.kap j) w.e) := by
+  have c1 : Continuous fun s : ℝ => K.ν j * (-1 + w.ρ s * (2 * w.a s * w.a₁ s)) :=
+    continuous_const.fun_mul (continuous_const.fun_add
+      (w.crho.fun_mul ((continuous_const.fun_mul w.ca).fun_mul w.ca1)))
+  refine ⟨w.ckap j, c1, tailI_cont (w.ckap j) w.e, fun s hs => ?_,
+    fun s _ => tailI_deriv (w.ckap j) w.e s, ?_, tailI_end _ _, fun s hs => w.kap_le j hs,
+    fun s hs => w.kap1_le j hs, fun s hs => ?_⟩
+  · have h1 : HasDerivAt w.ρ (-(1 / w.a s ^ 2)) s := tailI_deriv w.cinv w.e s
+    have h2 := (h1.fun_mul (sq_deriv (w.da s hs))).const_mul (K.ν j)
+    refine h2.congr_deriv ?_
+    have e : 1 / w.a s ^ 2 * w.a s ^ 2 = 1 := one_div_mul_cancel (pow_pos (w.apos s) 2).ne'
+    have e2 : w.kap1 j s = K.ν j * (-1 + w.ρ s * (2 * w.a s * w.a₁ s)) := rfl
+    rw [e2]
+    try beta_reduce
+    linear_combination (-K.ν j) * e
+  · have z : w.ρ w.e = 0 := tailI_end _ _
+    have e : w.kap j w.e = K.ν j * (w.ρ w.e * w.a w.e ^ 2) := rfl
+    rw [e, z, zero_mul, mul_zero]
+  · have k := int_abs_const (c := K.cw j) hs.2 (w.ckap j).continuousOn (fun x hx => by
+      have h := w.kap_le j (s := x) ⟨hs.1.trans hx.1, hx.2⟩
+      have h2 := mul_le_mul_of_nonneg_left
+        (by linarith [hx.1, hs.1, w.short] : w.e - x ≤ 1) (K.cw0 j)
+      linarith)
+    have e : (w.e - s) * K.cw j = K.cw j * (w.e - s) := mul_comm _ _
+    rw [e] at k
+    exact k
+
+noncomputable def Params.cm (K : Params ι) (j : ι) : ℝ :=
+  K.κ0 * (K.cw j * (400 * (8 * K.D + 1) + 1 + K.Bl)) + K.cw j * K.CE
+
+theorem Window.near (w : Window K) (j : ι) (L0 : ℝ) : ∃ L, L0 ≤ L ∧ ∀ s ∈ Icc w.b w.e,
+    |w.Φ j s - high (pot (K.μ j) (K.h j) w.a w.a₂) (w.p j) L s| ≤ 1 + K.Bl := by
+  obtain ⟨L, h1, h2⟩ := w.lim j L0
+  refine ⟨L, h1, fun s hs => ?_⟩
+  obtain ⟨x1, x2⟩ := abs_le.1 (h2 s hs)
+  obtain ⟨x3, x4⟩ := abs_le.1 (w.lowB j s hs)
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+theorem Window.mass_phi (w : Window K) (j : ι) :
+    |∫ s in w.b..w.e, w.kap j s * w.Φ j s| ≤
+      K.cw j * (400 * (8 * K.D + 1) + 1 + K.Bl) * w.n ^ 2 := by
+  obtain ⟨L, h1, h2⟩ := w.near j (1 + load w.W w.b w.e)
+  have H := mass_sum (w.bathV j) (w.waves j) (w.weight j) w.n1 h1
+  have ch := high_cont (w.cV j) (w.waves j).cp L
+  have c1 : Continuous fun s : ℝ => w.kap j s *
+      high (pot (K.μ j) (K.h j) w.a w.a₂) (w.p j) L s := (w.ckap j).fun_mul ch
+  have c2 : Continuous fun s : ℝ => w.kap j s *
+      (w.Φ j s - high (pot (K.μ j) (K.h j) w.a w.a₂) (w.p j) L s) :=
+    (w.ckap j).fun_mul ((w.cΦ j).fun_sub ch)
+  have e : ∫ s in w.b..w.e, w.kap j s * w.Φ j s =
+      (∫ s in w.b..w.e, w.kap j s * high (pot (K.μ j) (K.h j) w.a w.a₂) (w.p j) L s) +
+        ∫ s in w.b..w.e, w.kap j s *
+          (w.Φ j s - high (pot (K.μ j) (K.h j) w.a w.a₂) (w.p j) L s) := by
+    rw [← intervalIntegral.integral_add (ic c1 _ _) (ic c2 _ _)]
+    refine intervalIntegral.integral_congr fun s _ => ?_
+    try beta_reduce
+    ring
+  have R := int_abs_const (c := K.cw j * (1 + K.Bl)) w.hb.le c2.continuousOn (fun s hs => by
+    have k1 := w.kap_le j hs
+    have k2 := mul_le_mul_of_nonneg_left
+      (by linarith [hs.1, w.short] : w.e - s ≤ 1) (K.cw0 j)
+    exact prod_le (by linarith) (h2 s hs))
+  have P0 : 0 ≤ K.cw j * (1 + K.Bl) := mul_nonneg (K.cw0 j) (by linarith [K.Bnn])
+  have R2 := mul_le_mul_of_nonneg_right w.short P0
+  have R3 := mul_le_mul_of_nonneg_left (by linarith [w.nn, w.n1] : 1 ≤ w.n ^ 2) P0
+  rw [e]
+  obtain ⟨x1, x2⟩ := abs_le.1 H
+  obtain ⟨x3, x4⟩ := abs_le.1 R
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+theorem Window.mass_E (w : Window K) (j : ι) :
+    |∫ s in w.b..w.e, w.kap j s * w.E j s| ≤ K.cw j * K.CE * w.n ^ 2 := by
+  have P0 : 0 ≤ K.cw j * K.CE := mul_nonneg (K.cw0 j) K.Enn
+  have I := int_abs_le (f := fun s : ℝ => w.kap j s * w.E j s)
+    (g := fun s : ℝ => K.cw j * K.CE * (w.W s * (w.e - s))) w.hb.le
+    ((w.ckap j).fun_mul (w.cE j)).continuousOn
+    (continuous_const.fun_mul (weight_cont w.cW w.e)).continuousOn (fun s hs => by
+      have u0 : 0 ≤ w.e - s := by linarith [hs.2]
+      have k1 := prod_le (w.kap_le j hs) (w.Eb j s hs)
+      have k2 := mul_le_mul_of_nonneg_left (w.gW s) (mul_nonneg P0 u0)
+      linarith)
+  rw [intervalIntegral.integral_const_mul] at I
+  have t1 : ∫ s in w.b..w.e, w.W s * (w.e - s) ≤ 1 / 16 := w.tail
+  have t2 := mul_le_mul_of_nonneg_left (by linarith [w.nn, w.n1] :
+    ∫ s in w.b..w.e, w.W s * (w.e - s) ≤ w.n ^ 2) P0
+  exact I.trans t2
+
+theorem Window.mass_le (w : Window K) (j : ι) :
+    |∫ s in w.b..w.e, w.ρ s * (K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s))| ≤
+      K.cm j * w.n ^ 2 := by
+  have c1 : Continuous fun s : ℝ => K.κ0 * (w.kap j s * w.Φ j s) :=
+    continuous_const.fun_mul ((w.ckap j).fun_mul (w.cΦ j))
+  have c2 : Continuous fun s : ℝ => w.kap j s * w.E j s := (w.ckap j).fun_mul (w.cE j)
+  have e : ∫ s in w.b..w.e, w.ρ s * (K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s)) =
+      K.κ0 * (∫ s in w.b..w.e, w.kap j s * w.Φ j s) + ∫ s in w.b..w.e, w.kap j s * w.E j s := by
+    rw [← intervalIntegral.integral_const_mul,
+      ← intervalIntegral.integral_add (ic c1 _ _) (ic c2 _ _)]
+    refine intervalIntegral.integral_congr fun s _ => ?_
+    try beta_reduce
+    unfold Window.kap
+    ring
+  have h1 := prod_le (le_of_eq (abs_of_pos K.κpos)) (w.mass_phi j)
+  have h2 := w.mass_E j
+  have e2 : K.cm j * w.n ^ 2 = K.κ0 * (K.cw j * (400 * (8 * K.D + 1) + 1 + K.Bl) * w.n ^ 2) +
+      K.cw j * K.CE * w.n ^ 2 := by
+    unfold Params.cm
+    ring
+  rw [e, e2]
+  obtain ⟨x1, x2⟩ := abs_le.1 h1
+  obtain ⟨x3, x4⟩ := abs_le.1 h2
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+/-! ### The equation from above -/
+
+noncomputable def Params.cU (K : Params ι) : ℝ :=
+  K.CG + 1 / K.lo ^ 2 * K.CG + K.cS1 + ∑ j, K.cm j
+
+theorem Window.above (w : Window K) : |w.G w.e| ≤ K.cU * w.n ^ 2 := by
+  have n2 : 1 ≤ w.n ^ 2 := by linarith [w.nn, w.n1]
+  have c1 : Continuous fun s : ℝ => w.ρ s * w.S0 s := w.crho.fun_mul w.cS
+  have cj : ∀ j, Continuous fun s : ℝ =>
+      w.ρ s * (K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s)) := fun j =>
+    w.crho.fun_mul (w.cterm j)
+  have c2 : Continuous fun s : ℝ =>
+      ∑ j, w.ρ s * (K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s)) :=
+    continuous_finsetSum _ fun j _ => cj j
+  have e1 : ∫ s in w.b..w.e, w.ρ s * w.src s = (∫ s in w.b..w.e, w.ρ s * w.S0 s) +
+      ∑ j, ∫ s in w.b..w.e, w.ρ s * (K.ν j * w.a s ^ 2 * (K.κ0 * w.Φ j s + w.E j s)) := by
+    rw [← intervalIntegral.integral_finsetSum (fun j _ => ic (cj j) _ _),
+      ← intervalIntegral.integral_add (ic c1 _ _) (ic c2 _ _)]
+    refine intervalIntegral.integral_congr fun s _ => ?_
+    try beta_reduce
+    unfold Window.src
+    rw [mul_add, Finset.mul_sum]
+  have s1 : |∑ j, ∫ s in w.b..w.e, w.ρ s * (K.ν j * w.a s ^ 2 *
+      (K.κ0 * w.Φ j s + w.E j s))| ≤ (∑ j, K.cm j) * w.n ^ 2 := by
+    rw [Finset.sum_mul]
+    exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => w.mass_le j)
+  have r1 : |w.ρ w.b| ≤ 1 / K.lo ^ 2 := by
+    have h := w.rho_le w.hb.le
+    have h2 := mul_le_mul_of_nonneg_right w.short K.i0.le
+    linarith
+  have r2 := prod_le r1 w.Tb
+  have m1 := mul_le_mul_of_nonneg_left n2 K.Gnn
+  have m2 := mul_le_mul_of_nonneg_left n2 (mul_nonneg K.i0.le K.Gnn)
+  have l1 := w.local_le
+  have e2 : K.cU * w.n ^ 2 = K.CG * w.n ^ 2 + 1 / K.lo ^ 2 * K.CG * w.n ^ 2 + K.cS1 * w.n ^ 2 +
+      (∑ j, K.cm j) * w.n ^ 2 := by
+    unfold Params.cU
+    ring
+  rw [w.back, e1, e2]
+  obtain ⟨x1, x2⟩ := abs_le.1 w.Gb
+  obtain ⟨x3, x4⟩ := abs_le.1 r2
+  obtain ⟨x5, x6⟩ := abs_le.1 l1
+  obtain ⟨x7, x8⟩ := abs_le.1 s1
+  exact abs_le.2 ⟨by linarith, by linarith⟩
+
+/-! ### The equation from below -/
+
+noncomputable def Params.cL (K : Params ι) (j : ι) : ℝ :=
+  |K.h j| * ((|K.μ j| * (2 * K.hi * (K.Cs + K.hi)) + |K.μ j| * K.hi ^ 2 / K.l + (K.D / K.l +
+    4 * K.D + 93 * (8 * K.D + 1))) / 2 + (1 + K.Bl))
+
+/-- The mass part of the potential changes slowly. -/
+theorem Window.slow (w : Window K) (j : ι) {s : ℝ} (hs : s ∈ Icc w.b w.e) :
+    |K.μ j * w.a s ^ 2 - K.μ j * w.a w.e ^ 2| ≤
+      |K.μ j| * (2 * K.hi * (K.Cs + K.hi)) * w.n ^ 2 * (w.e - s) := by
+  have hi0 : 0 ≤ K.hi := K.lopos.le.trans K.lohi
+  have u0 : 0 ≤ w.e - s := by linarith [hs.2]
+  have B := w.bath0
+  have cd : Continuous fun x : ℝ => 2 * w.a x * w.a₁ x :=
+    (continuous_const.fun_mul w.ca).fun_mul w.ca1
+  have t := ftc (f := fun x : ℝ => w.a x ^ 2) (f' := fun x : ℝ => 2 * w.a x * w.a₁ x) hs.2
+    (w.ca.fun_pow 2).continuousOn
+    (fun x hx => sq_deriv (w.da x ⟨hs.1.trans_lt hx.1, hx.2⟩)) cd.continuousOn
+  have k := int_abs_const (c := 2 * K.hi * (K.Cs + K.hi) * w.n ^ 2) hs.2 cd.continuousOn
+    (fun x hx => by
+      have hx2 : x ∈ Icc w.b w.e := ⟨hs.1.trans hx.1, hx.2⟩
+      obtain ⟨j0, j1, j2⟩ := w.J_facts hx2
+      have h1 : |2 * w.a x| ≤ 2 * K.hi := by
+        rw [abs_of_nonneg (by linarith [w.apos x])]
+        linarith [w.ahi x]
+      have n2 : 1 ≤ w.n ^ 2 := by linarith [w.nn, w.n1]
+      have h2 := mul_le_mul_of_nonneg_left n2 K.snn
+      have h3 := mul_le_mul_of_nonneg_left
+        (by linarith [w.nn, w.n1] : w.J x ≤ w.n ^ 2) hi0
+      have h4 := prod_le h1 ((w.speed hx2).trans
+        (by linarith : K.Cs + K.hi * w.J x ≤ (K.Cs + K.hi) * w.n ^ 2))
+      linarith)
+  rw [t] at k
+  try beta_reduce at k
+  have e : K.μ j * w.a s ^ 2 - K.μ j * w.a w.e ^ 2 = K.μ j * -(w.a w.e ^ 2 - w.a s ^ 2) := by ring
+  rw [e, abs_mul, abs_neg]
+  have m := mul_le_mul_of_nonneg_left k (abs_nonneg (K.μ j))
+  linarith
+
+theorem div_window (w : Window K) {x : ℝ} (hx : 0 ≤ x) : x / (w.e - w.b) ≤ x / K.l :=
+  div_le_div_of_nonneg_left hx K.lpos w.long
+
+/-- The answer of one field at the end of the window. -/
+theorem Window.field (w : Window K) (j : ι) {c r0 : ℝ} (hc : |c| ≤ 1)
+    (hM : c * swing w.a w.a₂ w.e = w.M) (r1 : 0 < r0) (r2 : r0 ≤ 1) (r3 : r0 ≤ K.l) :
+    K.h j ^ 2 * (w.M * (Real.log (1 / r0) - 7) / 4 - 1 / r0 ^ 2 / 2) - K.cL j * w.n ^ 2 ≤
+      c * K.h j * w.Φ j w.e := by
+  have B := w.bathV j
+  have hi0 : 0 ≤ K.hi := K.lopos.le.trans K.lohi
+  have n2 : 1 ≤ w.n ^ 2 := by linarith [w.nn, w.n1]
+  obtain ⟨L, l1, l2⟩ := w.near j (max (1 / r0) (1 + load w.W w.b w.e))
+  have G0 : 0 ≤ |K.μ j| * (2 * K.hi * (K.Cs + K.hi)) * w.n ^ 2 :=
+    mul_nonneg (mul_nonneg (abs_nonneg _) (mul_nonneg (by linarith) (by linarith [K.snn])))
+      (sq_nonneg _)
+  have uC : |K.μ j * w.a w.e ^ 2| ≤ |K.μ j| * K.hi ^ 2 := by
+    rw [abs_mul, abs_of_nonneg (sq_nonneg (w.a w.e))]
+    exact mul_le_mul_of_nonneg_left (w.sq_hi w.e) (abs_nonneg _)
+  have cu : Continuous fun s : ℝ => K.μ j * w.a s ^ 2 := continuous_const.fun_mul (w.ca.fun_pow 2)
+  have A := answer (h := K.h j) (u := fun s : ℝ => K.μ j * w.a s ^ 2) (g := swing w.a w.a₂) (c := c)
+    B (w.waves j) w.n1 w.hb ((le_max_right _ _).trans l1) r1 r2 (by linarith [w.long])
+    ((le_max_left _ _).trans l1) cu w.cg (fun s => rfl)
+    (fun s => by linarith [w.gW s]) (fun s _ => w.most s) G0 (fun s hs => w.slow j hs) uC hc hM
+  have he : w.e ∈ Icc w.b w.e := ⟨w.hb.le, le_refl _⟩
+  have ch : |c * K.h j| ≤ |K.h j| := by
+    have := prod_le hc (le_refl |K.h j|)
+    rw [one_mul] at this
+    exact this
+  have N := prod_le ch (l2 w.e he)
+  have d1 := div_window w (mul_nonneg (abs_nonneg (K.μ j)) (sq_nonneg K.hi))
+  have d2 := div_window w K.Dnn
+  have q1 : 0 ≤ |K.μ j| * K.hi ^ 2 / K.l :=
+    div_nonneg (mul_nonneg (abs_nonneg _) (sq_nonneg _)) K.lpos.le
+  have q2 : 0 ≤ K.D / K.l := div_nonneg K.Dnn K.lpos.le
+  have q3 := mul_le_mul_of_nonneg_left n2 q1
+  have q4 := mul_le_mul_of_nonneg_left n2 q2
+  have q5 := mul_le_mul_of_nonneg_left n2 K.Dnn
+  have q6 := mul_le_mul_of_nonneg_left n2 (by linarith [K.Bnn] : 0 ≤ 1 + K.Bl)
+  have m := mul_le_mul_of_nonneg_left (by linarith :
+    (|K.μ j| * (2 * K.hi * (K.Cs + K.hi)) * w.n ^ 2 + |K.μ j| * K.hi ^ 2 / (w.e - w.b) +
+      (K.D / (w.e - w.b) + 4 * K.D + 93 * (8 * K.D + 1) * w.n ^ 2)) / 2 + (1 + K.Bl) ≤
+    ((|K.μ j| * (2 * K.hi * (K.Cs + K.hi)) + |K.μ j| * K.hi ^ 2 / K.l + (K.D / K.l +
+      4 * K.D + 93 * (8 * K.D + 1))) / 2 + (1 + K.Bl)) * w.n ^ 2) (abs_nonneg (K.h j))
+  have e : K.cL j * w.n ^ 2 = |K.h j| * (((|K.μ j| * (2 * K.hi * (K.Cs + K.hi)) +
+      |K.μ j| * K.hi ^ 2 / K.l + (K.D / K.l + 4 * K.D + 93 * (8 * K.D + 1))) / 2 +
+        (1 + K.Bl)) * w.n ^ 2) := by
+    unfold Params.cL
+    ring
+  have eM : |swing w.a w.a₂ w.e| = w.M := rfl
+  rw [eM] at A
+  rw [e]
+  obtain ⟨x1, x2⟩ := abs_le.1 N
+  linarith
+
+noncomputable def Params.H (K : Params ι) : ℝ := ∑ j, K.h j ^ 2
+
+noncomputable def Params.cT (K : Params ι) : ℝ :=
+  K.κ0 / 2 * (∑ j, K.cL j) + (∑ j, |K.h j|) * K.CE / 2 + |K.ct| + K.hi ^ 2 * K.cU
+
+/-- The balance at the end of the window: the logarithm against everything else. -/
+theorem Window.below (w : Window K) {r0 : ℝ} (r1 : 0 < r0) (r2 : r0 ≤ 1) (r3 : r0 ≤ K.l) :
+    K.κ0 / 2 * (K.H * (w.M * (Real.log (1 / r0) - 7) / 4 - 1 / r0 ^ 2 / 2)) ≤
+      K.cT * w.n ^ 2 := by
+  obtain ⟨c, hc, hM⟩ := one_sign (x := swing w.a w.a₂ w.e)
+  have he : w.e ∈ Icc w.b w.e := ⟨w.hb.le, le_refl _⟩
+  have z := w.MZ
+  have m0 := w.M0
+  obtain ⟨X, hX⟩ : ∃ X, X = w.M * (Real.log (1 / r0) - 7) / 4 - 1 / r0 ^ 2 / 2 := ⟨_, rfl⟩
+  have f1 : ∀ j ∈ Finset.univ, K.h j ^ 2 * X - K.cL j * w.n ^ 2 ≤ c * K.h j * w.Φ j w.e :=
+    fun j _ => by
+      rw [hX]
+      exact w.field j hc hM r1 r2 r3
+  have f2 := Finset.sum_le_sum f1
+  rw [Finset.sum_sub_distrib, ← Finset.sum_mul, ← Finset.sum_mul] at f2
+  have f3 := mul_le_mul_of_nonneg_left f2 (by linarith [K.κpos] : 0 ≤ K.κ0 / 2)
+  have g1 : |∑ j, c * K.h j * w.E j w.e| ≤ (∑ j, |K.h j|) * (K.CE * w.n ^ 2) := by
+    rw [Finset.sum_mul]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
+    have k1 := prod_le hc (le_refl |K.h j|)
+    rw [one_mul] at k1
+    have eM : |swing w.a w.a₂ w.e| = w.M := rfl
+    have k2 := w.Eb j w.e he
+    rw [eM] at k2
+    exact prod_le k1 (k2.trans (mul_le_mul_of_nonneg_left z K.Enn))
+  have g2 : |c * (K.ct * swing w.a w.a₂ w.e)| ≤ |K.ct| * w.n ^ 2 := by
+    have e : c * (K.ct * swing w.a w.a₂ w.e) = K.ct * (c * swing w.a w.a₂ w.e) := by ring
+    rw [e, hM, abs_mul, abs_abs]
+    exact mul_le_mul_of_nonneg_left (by linarith : w.M ≤ w.n ^ 2) (abs_nonneg _)
+  have g3 : |c * (w.G w.e * w.a w.e ^ 2)| ≤ K.cU * w.n ^ 2 * K.hi ^ 2 := by
+    have k1 : |w.a w.e ^ 2| ≤ K.hi ^ 2 := by
+      rw [abs_of_nonneg (sq_nonneg _)]
+      exact w.sq_hi w.e
+    have k2 := prod_le hc (prod_le w.above k1)
+    rw [one_mul] at k2
+    exact k2
+  have bl : c * (w.G w.e * w.a w.e ^ 2) = K.κ0 / 2 * (∑ j, c * K.h j * w.Φ j w.e) +
+      (∑ j, c * K.h j * w.E j w.e) / 2 - c * (K.ct * swing w.a w.a₂ w.e) := by
+    have e1 : c * ∑ j, K.h j / 2 * (K.κ0 * w.Φ j w.e + w.E j w.e) =
+        K.κ0 / 2 * (∑ j, c * K.h j * w.Φ j w.e) + (∑ j, c * K.h j * w.E j w.e) / 2 := by
+      rw [Finset.mul_sum, Finset.mul_sum, Finset.sum_div, ← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl fun j _ => ?_
+      ring
+    rw [w.Gdef, mul_sub, e1]
+  have e4 : K.cT * w.n ^ 2 = K.κ0 / 2 * ((∑ j, K.cL j) * w.n ^ 2) +
+      (∑ j, |K.h j|) * (K.CE * w.n ^ 2) / 2 + |K.ct| * w.n ^ 2 + K.cU * w.n ^ 2 * K.hi ^ 2 := by
+    unfold Params.cT
+    ring
+  have e5 : K.H = ∑ j, K.h j ^ 2 := rfl
+  rw [← hX, e4, e5]
+  obtain ⟨x1, x2⟩ := abs_le.1 g1
+  obtain ⟨x3, x4⟩ := abs_le.1 g2
+  obtain ⟨x5, x6⟩ := abs_le.1 g3
+  rw [bl] at x6
+  linarith
+
+/-- The curvature at its largest swing is bounded by a number that knows nothing of the window. -/
+theorem window_bound (K : Params ι) (hh : 0 < K.H) : ∃ X : ℝ, ∀ w : Window K, w.M ≤ X := by
+  obtain ⟨H, hH⟩ : ∃ H, H = K.κ0 * K.H := ⟨_, rfl⟩
+  have H0 : 0 < H := by
+    rw [hH]
+    exact mul_pos K.κpos hh
+  obtain ⟨T, hT⟩ : ∃ T, T = |K.cT * K.c0| := ⟨_, rfl⟩
+  have T0 : 0 ≤ T := by
+    rw [hT]
+    exact abs_nonneg _
+  obtain ⟨R, hR⟩ : ∃ R, R = 7 + 8 * (T + 1) / H + 1 / K.l := ⟨_, rfl⟩
+  have i1 : 0 < 1 / K.l := one_div_pos.2 K.lpos
+  have i2 : 0 < 8 * (T + 1) / H := div_pos (by linarith) H0
+  have R0 : 0 < R := by linarith
+  obtain ⟨r0, hr⟩ : ∃ r0, r0 = Real.exp (-R) := ⟨_, rfl⟩
+  have r1 : 0 < r0 := by
+    rw [hr]
+    exact Real.exp_pos _
+  have r2 : r0 ≤ 1 := by
+    rw [hr]
+    exact Real.exp_le_one_iff.2 (by linarith)
+  have r3 : r0 ≤ K.l := by
+    have h1 := Real.add_one_le_exp R
+    have h2 : r0 * Real.exp R = 1 := by
+      rw [hr, ← Real.exp_add, neg_add_cancel, Real.exp_zero]
+    have h3 : 1 ≤ K.l * R := by
+      have k := mul_le_mul_of_nonneg_left (by linarith : 1 / K.l ≤ R) K.lpos.le
+      rw [mul_one_div_cancel K.lpos.ne'] at k
+      exact k
+    have h4 := mul_le_mul_of_nonneg_left (by linarith : R ≤ Real.exp R) r1.le
+    rw [h2] at h4
+    refine le_of_mul_le_mul_right ?_ R0
+    linarith
+  have lr : Real.log (1 / r0) = R := by
+    rw [one_div, Real.log_inv, hr, Real.log_exp, neg_neg]
+  refine ⟨T + H * (1 / r0 ^ 2) / 4, fun w => ?_⟩
+  have b1 := w.below r1 r2 r3
+  rw [lr, w.n_sq] at b1
+  have m0 := w.M0
+  have c1 := mul_le_mul_of_nonneg_right
+    ((le_abs_self (K.cT * K.c0)).trans (le_of_eq hT.symm)) (by linarith : 0 ≤ 1 + w.M)
+  have c2 : 8 * (T + 1) ≤ H * (R - 7) := by
+    have k := mul_le_mul_of_nonneg_left (by linarith : 8 * (T + 1) / H ≤ R - 7) H0.le
+    rw [mul_div_cancel₀ _ H0.ne'] at k
+    exact k
+  have c3 := mul_le_mul_of_nonneg_left c2 m0
+  have e : K.κ0 / 2 * (K.H * (w.M * (R - 7) / 4 - 1 / r0 ^ 2 / 2)) =
+      w.M * (H * (R - 7)) / 8 - H * (1 / r0 ^ 2) / 4 := by
+    rw [hH]
+    ring
+  rw [e] at b1
+  linarith
+
+end FHTN685Window
+
+#print axioms FHTN685Window.tailI_deriv
+#print axioms FHTN685Window.tailI_cont
+#print axioms FHTN685Window.tailI_end
+#print axioms FHTN685Window.sq_deriv
+#print axioms FHTN685Window.load_int
+#print axioms FHTN685Window.high_cont
+#print axioms FHTN685Window.Window.hb
+#print axioms FHTN685Window.Window.apos
+#print axioms FHTN685Window.Window.M0
+#print axioms FHTN685Window.Window.n_sq
+#print axioms FHTN685Window.Window.MZ
+#print axioms FHTN685Window.Window.n1
+#print axioms FHTN685Window.Window.nn
+#print axioms FHTN685Window.Window.cg
+#print axioms FHTN685Window.Window.cW
+#print axioms FHTN685Window.Window.cV
+#print axioms FHTN685Window.Window.gW
+#print axioms FHTN685Window.Window.sq_hi
+#print axioms FHTN685Window.Window.bath
+#print axioms FHTN685Window.Window.bath0
+#print axioms FHTN685Window.Window.bathV
+#print axioms FHTN685Window.Window.J_facts
+#print axioms FHTN685Window.Window.cJ
+#print axioms FHTN685Window.Window.speed
+#print axioms FHTN685Window.Window.speed_sq
+#print axioms FHTN685Window.Window.cinv
+#print axioms FHTN685Window.Window.rho_le
+#print axioms FHTN685Window.Window.cterm
+#print axioms FHTN685Window.Window.csum
+#print axioms FHTN685Window.Window.crho
+#print axioms FHTN685Window.Window.back
+#print axioms FHTN685Window.Params.Q0
+#print axioms FHTN685Window.Params.i0
+#print axioms FHTN685Window.Window.local_point
+#print axioms FHTN685Window.Window.local_le
+#print axioms FHTN685Window.Params.cw0
+#print axioms FHTN685Window.Window.ckap
+#print axioms FHTN685Window.Window.kap_le
+#print axioms FHTN685Window.Window.kap1_le
+#print axioms FHTN685Window.Window.weight
+#print axioms FHTN685Window.Window.near
+#print axioms FHTN685Window.Window.mass_phi
+#print axioms FHTN685Window.Window.mass_E
+#print axioms FHTN685Window.Window.mass_le
+#print axioms FHTN685Window.Window.above
+#print axioms FHTN685Window.Window.slow
+#print axioms FHTN685Window.div_window
+#print axioms FHTN685Window.Window.field
+#print axioms FHTN685Window.Window.below
+#print axioms FHTN685Window.window_bound
+
+/- N706: a Dirac field in infinite space.
+
+   The energy and the pressure of a field are integrals over all momenta p in ℝ³. As in the box the first
+   terms of the expansion in 1/k are subtracted. In infinite space they are subtracted for k ≥ 1 only: at
+   k = 0 the terms 1/k and 1/k³ would not be integrable. Another scale than 1 changes the energy by
+   constant multiples of a'² and a⁴ per field, that is only the values of the constants. The subtraction
+   respects the conservation of energy: the derivative of the energy of a mode is m' times its part of the
+   pressure (`ri_deriv`), for all momenta.
+
+   * `XI`, `RI`: the pressure and the energy of a mode after the subtraction.
+   * `space_family`: along nearby histories a smooth state stays smooth and the pressure of the field is a
+     smooth family; momenta k ≥ 1 with the gain of N571, momenta k < 1 with N705. -/
+namespace FHTN706SpaceField
+open Set Filter MeasureTheory
+open FHTN200ModeRemainder FHTN570Classes FHTN571ModeGain FHTN572EveryDerivative FHTN640FiniteSpeed
+open FHTN651Echo FHTN652SmoothWaves FHTN654EveryOrder FHTN655TwoHistories FHTN656LocalTerms
+open FHTN657FieldFamily FHTN703EveryMomentum FHTN704InfiniteSpace FHTN705FamilyIntegrals
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### The weight -/
+
+/-- The weight (1 + |p|)⁻⁴. -/
+noncomputable def wt4 (p : Momentum) : ℝ := (1 + ‖p‖)⁻¹ ^ 4
+
+theorem one_add_pos (p : Momentum) : 0 < 1 + ‖p‖ := by linarith [norm_nonneg p]
+
+theorem wt4_pos (p : Momentum) : 0 < wt4 p := pow_pos (inv_pos.2 (one_add_pos p)) 4
+
+theorem wt4_int : Integrable wt4 := by
+  have h : ((Module.finrank ℝ Momentum : ℕ) : ℝ) < 4 := by
+    rw [finrank_euclideanSpace_fin]
+    norm_num
+  have k := integrable_one_add_norm (E := Momentum) (μ := volume) h
+  have e : (fun p : Momentum => (1 + ‖p‖) ^ (-(4 : ℝ))) = wt4 := by
+    funext p
+    have h4 : (4 : ℝ) = ((4 : ℕ) : ℝ) := by norm_num
+    unfold wt4
+    rw [Real.rpow_neg (one_add_pos p).le, h4, Real.rpow_natCast, inv_pow]
+  rw [e] at k
+  exact k
+
+theorem inv_high {k : ℝ} (hk : 1 ≤ k) : k⁻¹ ≤ 2 * (1 + k)⁻¹ := by
+  have k0 : 0 < k := zero_lt_one.trans_le hk
+  have h : (2 * k)⁻¹ ≤ (1 + k)⁻¹ := inv_anti₀ (by linarith) (by linarith)
+  have e : (2 * k)⁻¹ = k⁻¹ / 2 := by
+    rw [mul_inv]
+    ring
+  rw [e] at h
+  linarith
+
+theorem high_weight {p : Momentum} (hp : 1 ≤ ‖p‖) : ‖p‖⁻¹ ^ 4 ≤ 16 * wt4 p := by
+  have k := pow_le_pow_left₀ (inv_pos.2 (zero_lt_one.trans_le hp)).le (inv_high hp) 4
+  unfold wt4
+  refine k.trans (le_of_eq ?_)
+  ring
+
+theorem low_weight {p : Momentum} (hp : ‖p‖ < 1) : 1 ≤ 16 * wt4 p := by
+  have h : (2 : ℝ)⁻¹ ≤ (1 + ‖p‖)⁻¹ := inv_anti₀ (one_add_pos p) (by linarith)
+  have k := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤ 2⁻¹) h 4
+  have e : (2 : ℝ)⁻¹ ^ 4 = 1 / 16 := by norm_num
+  rw [e] at k
+  unfold wt4
+  linarith
+
+/-! ### The modes after the subtraction -/
+
+open Classical in
+/-- The part of a mode in the pressure. -/
+noncomputable def XI (k M M2 x : ℝ) : ℝ := if 1 ≤ k then XX k⁻¹ M M2 x else x
+
+open Classical in
+/-- The energy of a mode. -/
+noncomputable def RI (k M M1 x z : ℝ) : ℝ := if 1 ≤ k then rest k M M1 x z else k * z + M * x + k
+
+theorem xi_high {k : ℝ} (h : 1 ≤ k) (M M2 x : ℝ) : XI k M M2 x = XX k⁻¹ M M2 x := by
+  unfold XI
+  exact ite_eq_left h
+
+theorem xi_low {k : ℝ} (h : ¬1 ≤ k) (M M2 x : ℝ) : XI k M M2 x = x := by
+  unfold XI
+  exact ite_eq_right h
+
+theorem ri_high {k : ℝ} (h : 1 ≤ k) (M M1 x z : ℝ) : RI k M M1 x z = rest k M M1 x z := by
+  unfold RI
+  exact ite_eq_left h
+
+theorem ri_low {k : ℝ} (h : ¬1 ≤ k) (M M1 x z : ℝ) : RI k M M1 x z = k * z + M * x + k := by
+  unfold RI
+  exact ite_eq_right h
+
+theorem xi_add (k M M2 s w : ℝ) : XI k M M2 (s + w) = XI k M M2 s + w := by
+  by_cases h : 1 ≤ k
+  · rw [xi_high h, xi_high h]
+    unfold XX
+    ring
+  · rw [xi_low h, xi_low h]
+
+theorem ri_add (k M M1 x z w : ℝ) : RI k M M1 (x + w) z = RI k M M1 x z + M * w := by
+  by_cases h : 1 ≤ k
+  · rw [ri_high h, ri_high h]
+    unfold rest
+    ring
+  · rw [ri_low h, ri_low h]
+    ring
+
+theorem meas_split {f g : Momentum → ℝ} (hf : Measurable f) (hg : Measurable g) {h : Momentum → ℝ}
+    (h1 : ∀ p : Momentum, 1 ≤ ‖p‖ → h p = f p) (h2 : ∀ p : Momentum, ¬1 ≤ ‖p‖ → h p = g p) :
+    Measurable h := by
+  classical
+  have s : MeasurableSet {p : Momentum | 1 ≤ ‖p‖} := measurableSet_le measurable_const measurable_norm
+  have k : Measurable fun p : Momentum => if 1 ≤ ‖p‖ then f p else g p := Measurable.ite s hf hg
+  have e : h = fun p => if 1 ≤ ‖p‖ then f p else g p := by
+    funext p
+    by_cases c : 1 ≤ ‖p‖
+    · rw [h1 p c]
+      exact (ite_eq_left c).symm
+    · rw [h2 p c]
+      exact (ite_eq_right c).symm
+  rw [e]
+  exact k
+
+theorem xi_meas {x : Momentum → ℝ} (hx : Measurable x) (M M2 : ℝ) :
+    Measurable fun p : Momentum => XI ‖p‖ M M2 (x p) := by
+  have q : Measurable fun p : Momentum => ‖p‖⁻¹ := measurable_norm.inv
+  refine meas_split (f := fun p => x p + M * ‖p‖⁻¹ - third M M2 * (‖p‖⁻¹ * ‖p‖⁻¹ * ‖p‖⁻¹)) (g := x)
+    ((hx.add (q.const_mul M)).sub (((q.mul q).mul q).const_mul _)) hx (fun p hp => ?_) fun p hp => ?_
+  · try beta_reduce
+    rw [xi_high hp]
+    all_goals rfl
+  · exact xi_low hp _ _ _
+
+theorem ri_meas {x z : Momentum → ℝ} (hx : Measurable x) (hz : Measurable z) (M M1 : ℝ) :
+    Measurable fun p : Momentum => RI ‖p‖ M M1 (x p) (z p) := by
+  have n : Measurable fun p : Momentum => ‖p‖ := measurable_norm
+  have q : Measurable fun p : Momentum => ‖p‖⁻¹ := measurable_norm.inv
+  have b := ((n.mul hz).add (hx.const_mul M)).add n
+  refine meas_split (f := fun p => ‖p‖ * z p + M * x p + ‖p‖ + M ^ 2 / 2 * ‖p‖⁻¹ -
+      (M1 ^ 2 + M ^ 4) / 8 * (‖p‖⁻¹ * ‖p‖⁻¹ * ‖p‖⁻¹)) (g := fun p => ‖p‖ * z p + M * x p + ‖p‖)
+    ((b.add (q.const_mul _)).sub (((q.mul q).mul q).const_mul _)) b (fun p hp => ?_) fun p hp => ?_
+  · try beta_reduce
+    rw [ri_high hp]
+    unfold rest
+    ring
+  · exact ri_low hp _ _ _ _
+
+/-! ### One history -/
+
+/-- The momenta k ≥ 1. -/
+abbrev High := {p : Momentum // 1 ≤ ‖p‖}
+
+/-- Their size. -/
+noncomputable def kh (p : High) : ℝ := ‖p.1‖
+
+theorem kh_pos (p : High) : 0 < kh p := zero_lt_one.trans_le p.2
+
+theorem kh_inv (p : High) : (kh p)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ p.2
+
+section One
+
+variable {A B μ C D E : ℝ} {b : ℝ → ℝ} {x y z : Momentum → ℝ → ℝ}
+
+/-- The part of the pressure is integrable, uniformly in time. -/
+theorem xi_bound (S : Tame A B kh μ b (fun p t => x p.1 t) (fun p t => y p.1 t) (fun p t => z p.1 t) 0)
+    (one : ∀ p, ∀ t ∈ Ioo A B, |x p t| ≤ 1) : ∃ C : ℝ, 0 ≤ C ∧ ∀ p, ∀ t ∈ Ioo A B,
+      |XI ‖p‖ (μ * b t) (μ * deriv (deriv b) t) (x p t)| ≤ C * wt4 p := by
+  obtain ⟨C, C0, hC⟩ := xx_small kh_pos S
+  refine ⟨16 * (C + 1), by linarith, fun p t ht => ?_⟩
+  have w := wt4_pos p
+  by_cases h : 1 ≤ ‖p‖
+  · have k1 : |XX ‖p‖⁻¹ (μ * b t) (μ * deriv (deriv b) t) (x p t)| ≤ C * ‖p‖⁻¹ ^ 4 := hC ⟨p, h⟩ t ht
+    have k2 := mul_le_mul_of_nonneg_left (high_weight h) C0
+    rw [xi_high h]
+    linarith
+  · have k1 := low_weight (not_le.1 h)
+    have k2 := mul_nonneg C0 w.le
+    rw [xi_low h]
+    linarith [one p t ht]
+
+/-- **The derivative of the energy of a mode** is m' times its part of the pressure, for all momenta. -/
+theorem ri_deriv (Hb : Sm A B b)
+    (dx : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (x p) (-(2 * ‖p‖ * y p t)) t)
+    (dy : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (y p) (2 * ‖p‖ * x p t - 2 * (μ * b t) * z p t) t)
+    (dz : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (z p) (2 * (μ * b t) * y p t) t) (p : Momentum) {t : ℝ}
+    (ht : t ∈ Ioo A B) :
+    HasDerivAt (fun s => RI ‖p‖ (μ * b s) (μ * deriv b s) (x p s) (z p s))
+      (μ * deriv b t * XI ‖p‖ (μ * b t) (μ * deriv (deriv b) t) (x p t)) t := by
+  by_cases h : 1 ≤ ‖p‖
+  · have k := flow_rest (flow_of (ι := High) (K := kh) (x := fun p t => x p.1 t)
+      (y := fun p t => y p.1 t) (z := fun p t => z p.1 t) Hb (fun p t ht => dx p.1 t ht)
+      (fun p t ht => dy p.1 t ht) fun p t ht => dz p.1 t ht) ⟨p, h⟩ ht
+    have e : (fun s => RI ‖p‖ (μ * b s) (μ * deriv b s) (x p s) (z p s)) =
+        fun s => rest ‖p‖ (μ * b s) (μ * deriv b s) (x p s) (z p s) := funext fun s => ri_high h _ _ _ _
+    rw [e, xi_high h]
+    exact k
+  · have e : (fun s => RI ‖p‖ (μ * b s) (μ * deriv b s) (x p s) (z p s)) =
+        fun s => ‖p‖ * z p s + μ * b s * x p s + ‖p‖ := funext fun s => ri_low h _ _ _ _
+    rw [e, xi_low h]
+    have k := (((dz p t ht).const_mul ‖p‖).fun_add (((Hb.next.2 t ht).const_mul μ).fun_mul
+      (dx p t ht))).add_const ‖p‖
+    refine k.congr_deriv ?_
+    try beta_reduce
+    ring
+
+/-- The energies of all modes stay integrable, uniformly in time. -/
+theorem ri_bound (Hb : Sm A B b) (z0 : (0 : ℝ) ∈ Ioo A B)
+    (dx : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (x p) (-(2 * ‖p‖ * y p t)) t)
+    (dy : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (y p) (2 * ‖p‖ * x p t - 2 * (μ * b t) * z p t) t)
+    (dz : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (z p) (2 * (μ * b t) * y p t) t) (C0 : 0 ≤ C)
+    (hC : ∀ p, ∀ t ∈ Ioo A B, |XI ‖p‖ (μ * b t) (μ * deriv (deriv b) t) (x p t)| ≤ C * wt4 p)
+    (E0 : 0 ≤ E) (hE : ∀ p, |RI ‖p‖ (μ * b 0) (μ * deriv b 0) (x p 0) (z p 0)| ≤ E * wt4 p) :
+    ∃ E' : ℝ, 0 ≤ E' ∧ ∀ p, ∀ t ∈ Ioo A B,
+      |RI ‖p‖ (μ * b t) (μ * deriv b t) (x p t) (z p t)| ≤ E' * wt4 p := by
+  obtain ⟨R, R0, hR⟩ := Hb.next.1.bound
+  have L0 : 0 ≤ B - A := by linarith [z0.1, z0.2]
+  have m1 := mul_nonneg (abs_nonneg μ) R0
+  refine ⟨E + |μ| * R * C * (B - A), add_nonneg E0 (mul_nonneg (mul_nonneg m1 C0) L0),
+    fun p t ht => ?_⟩
+  have w := (wt4_pos p).le
+  have bd : ∀ r ∈ Ioo A B, ‖μ * deriv b r * XI ‖p‖ (μ * b r) (μ * deriv (deriv b) r) (x p r)‖ ≤
+      |μ| * R * (C * wt4 p) := fun r hr => by
+    rw [Real.norm_eq_abs, abs_mul, abs_mul]
+    exact mul_le_mul (mul_le_mul_of_nonneg_left (hR r hr) (abs_nonneg _)) (hC p r hr) (abs_nonneg _) m1
+  have k := Convex.norm_image_sub_le_of_norm_hasDerivWithin_le
+    (fun r hr => (ri_deriv Hb dx dy dz p hr).hasDerivWithinAt) bd (convex_Ioo A B) z0 ht
+  try beta_reduce at k
+  rw [Real.norm_eq_abs, Real.norm_eq_abs, sub_zero] at k
+  have t1 : |t| ≤ B - A := abs_le.2 ⟨by linarith [ht.1, z0.2], by linarith [ht.2, z0.1]⟩
+  have k2 := mul_le_mul_of_nonneg_left t1 (mul_nonneg m1 (mul_nonneg C0 w))
+  have k3 := abs_add_le (RI ‖p‖ (μ * b t) (μ * deriv b t) (x p t) (z p t) -
+    RI ‖p‖ (μ * b 0) (μ * deriv b 0) (x p 0) (z p 0)) (RI ‖p‖ (μ * b 0) (μ * deriv b 0) (x p 0) (z p 0))
+  rw [sub_add_cancel] at k3
+  have e : (E + |μ| * R * C * (B - A)) * wt4 p = E * wt4 p + |μ| * R * (C * wt4 p) * (B - A) := by ring
+  rw [e]
+  linarith [hE p]
+
+/-- The derivative of the energy of a field. -/
+theorem field_energy (Hb : Sm A B b)
+    (dx : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (x p) (-(2 * ‖p‖ * y p t)) t)
+    (dy : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (y p) (2 * ‖p‖ * x p t - 2 * (μ * b t) * z p t) t)
+    (dz : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (z p) (2 * (μ * b t) * y p t) t)
+    (mx : ∀ t ∈ Ioo A B, Measurable fun p => x p t) (mz : ∀ t ∈ Ioo A B, Measurable fun p => z p t)
+    (C0 : 0 ≤ C)
+    (hC : ∀ p, ∀ t ∈ Ioo A B, |XI ‖p‖ (μ * b t) (μ * deriv (deriv b) t) (x p t)| ≤ C * wt4 p)
+    (hE : ∀ p, ∀ t ∈ Ioo A B, |RI ‖p‖ (μ * b t) (μ * deriv b t) (x p t) (z p t)| ≤ E * wt4 p)
+    {t : ℝ} (ht : t ∈ Ioo A B) :
+    HasDerivAt (fun s => ∫ p : Momentum, RI ‖p‖ (μ * b s) (μ * deriv b s) (x p s) (z p s))
+      (μ * deriv b t * ∫ p : Momentum, XI ‖p‖ (μ * b t) (μ * deriv (deriv b) t) (x p t)) t := by
+  obtain ⟨R, R0, hR⟩ := Hb.next.1.bound
+  have m1 := mul_nonneg (abs_nonneg μ) R0
+  have k := int_deriv (ν := (volume : Measure Momentum)) (w := wt4) (C := E) (D := |μ| * R * C) wt4_int
+    (f := fun p s => RI ‖p‖ (μ * b s) (μ * deriv b s) (x p s) (z p s))
+    (g := fun p s => μ * deriv b s * XI ‖p‖ (μ * b s) (μ * deriv (deriv b) s) (x p s)) hE
+    (fun p r hr => by
+      try beta_reduce
+      rw [abs_mul, abs_mul, mul_assoc (|μ| * R)]
+      exact mul_le_mul (mul_le_mul_of_nonneg_left (hR r hr) (abs_nonneg _)) (hC p r hr) (abs_nonneg _) m1)
+    (fun p r hr => ri_deriv Hb dx dy dz p hr) (fun r hr => ri_meas (mx r hr) (mz r hr) _ _) ht
+  refine k.congr_deriv ?_
+  exact integral_const_mul _ _
+
+end One
+
+/-! ### Nearby histories -/
+
+section Nearby
+
+variable {ι κ : Type*} {A B Q v μ : ℝ} {K : ι → ℝ} {e : κ → ℝ} {b : κ → ℝ → ℝ} {a : ℝ → ℝ}
+
+/-- `field_family` of N657 for one mode at a time, without the sum over the modes. -/
+theorem high_family {x y z : ι → ℝ → ℝ} {X Y Z : κ → ι → ℝ → ℝ} (he0 : ∀ k, e k ≠ 0)
+    (he : ∀ k, |e k| ≤ 1) (hK : ∀ i, 0 < K i) (hQ1 : 1 ≤ Q) (hQ : ∀ i, (K i)⁻¹ ≤ Q)
+    (z0 : (0 : ℝ) ∈ Ioo A B) (v0 : 0 < v) (H : Near A B v e b a) (μ : ℝ)
+    (dx : ∀ n, ∀ t ∈ Ioo A B, HasDerivAt (x n) (-(2 * K n * y n t)) t)
+    (dy : ∀ n, ∀ t ∈ Ioo A B, HasDerivAt (y n) (2 * K n * x n t - 2 * (μ * a t) * z n t) t)
+    (dz : ∀ n, ∀ t ∈ Ioo A B, HasDerivAt (z n) (2 * (μ * a t) * y n t) t)
+    (dX : ∀ k n, ∀ t ∈ Ioo A B, HasDerivAt (X k n) (-(2 * K n * Y k n t)) t)
+    (dY : ∀ k n, ∀ t ∈ Ioo A B,
+      HasDerivAt (Y k n) (2 * K n * X k n t - 2 * (μ * b k t) * Z k n t) t)
+    (dZ : ∀ k n, ∀ t ∈ Ioo A B, HasDerivAt (Z k n) (2 * (μ * b k t) * Y k n t) t)
+    (S : ∀ r, Tame A B K μ a x y z r)
+    (st : ∀ k n, X k n 0 = x n 0 ∧ Y k n 0 = y n 0 ∧ Z k n 0 = z n 0) :
+    (∀ k r, Tame A B K μ (b k) (X k) (Y k) (Z k) r) ∧
+      (∀ r, Cr A B 0 0 (fun i : κ × ι => (K i.2)⁻¹ ^ 4) (fun i => (K i.2)⁻¹ ^ 4) False r
+        (fun i t => (e i.1)⁻¹ * (XX (K i.2)⁻¹ (μ * b i.1 t) (μ * deriv (deriv (b i.1)) t) (X i.1 i.2 t) -
+          XX (K i.2)⁻¹ (μ * a t) (μ * deriv (deriv a) t) (x i.2 t)))) ∧
+      ∀ k n, ∀ t ∈ Ioo A B, t < v → XX (K n)⁻¹ (μ * b k t) (μ * deriv (deriv (b k)) t) (X k n t) =
+        XX (K n)⁻¹ (μ * a t) (μ * deriv (deriv a) t) (x n t) := by
+  have Hb := H.whole he
+  obtain ⟨φ, hφ⟩ := drive_near H he μ
+  obtain ⟨p, hp⟩ := H.smul μ
+  obtain ⟨p1, hp1⟩ := H.next
+  obtain ⟨p2, hp2⟩ := H.next.next
+  obtain ⟨p0, hp0⟩ := H
+  have Ha := hp0.sm
+  have Q0 : 0 ≤ Q := zero_le_one.trans hQ1
+  have O := flow_osc (flow_of Ha dx dy dz) hK
+  have O' := fun k => flow_osc (flow_of (Hb.one k) (dX k) (dY k) (dZ k)) hK
+  have b0 : ∀ k, b k 0 = a 0 := fun k => by
+    rw [hp0.eq k 0 z0, hp0.low k 0 z0 v0, mul_zero, add_zero]
+  have b1 : ∀ k, deriv (b k) 0 = deriv a 0 := fun k => by
+    rw [hp1.eq k 0 z0, hp1.low k 0 z0 v0, mul_zero, add_zero]
+  have b2 : ∀ k, deriv (deriv (b k)) 0 = deriv (deriv a) 0 := fun k => by
+    rw [hp2.eq k 0 z0, hp2.low k 0 z0 v0, mul_zero, add_zero]
+  obtain ⟨W, early⟩ := gap_gain (e := e) (v := v) (p := p) (φ := φ)
+    (m := fun k t => μ * b k t) (M := fun t => μ * a t)
+    (F := fun t => -1 * drive (μ * a t) (μ * deriv a t) (μ * deriv (deriv (deriv a)) t))
+    (q := fun k t => -1 * drive (μ * b k t) (μ * deriv (b k) t)
+      (μ * deriv (deriv (deriv (b k))) t))
+    (X' := fun k n t => K n ^ 3 * XX (K n)⁻¹ (μ * b k t) (μ * deriv (deriv (b k)) t) (X k n t))
+    (Y' := fun k n t => K n ^ 3 * YY (K n)⁻¹ (μ * deriv (b k) t) (Y k n t))
+    (Z' := fun k n t => K n ^ 3 * (TT (K n)⁻¹ (μ * b k t) (Z k n t) / 2))
+    he0 hK hQ1 hQ z0 v0 O O' hp.eq hφ.eq (Hb.smul μ) hp.fam hφ.fam hp.low hφ.low
+    (fun r => (S r).2.1) (fun r => (S r).2.2) (fun k n => by
+      try beta_reduce
+      rw [b0 k, b1 k, b2 k, (st k n).1, (st k n).2.1, (st k n).2.2]
+      exact ⟨rfl, rfl, rfl⟩)
+  have K2 : ∀ i : κ × ι, 0 < K i.2 := fun i => hK i.2
+  have Q2 : ∀ i : κ × ι, (K i.2)⁻¹ ≤ Q := fun i => hQ i.2
+  have back : ∀ (k : κ) (s s' : ℝ), s + e k * ((e k)⁻¹ * (s' - s)) = s' := fun k s s' => by
+    linear_combination (s' - s) * mul_inv_cancel₀ (he0 k)
+  refine ⟨fun k r => ?_, fun r => ?_, fun k n t ht tv => ?_⟩
+  · obtain ⟨w1, w2, w3⟩ := W r
+    obtain ⟨s1, s2, s3⟩ := S r
+    have pick : ∀ f : κ × ι → ℝ → ℝ, Cr A B 0 1 (low (fun i : κ × ι => K i.2) 1)
+        (top (fun i : κ × ι => K i.2) 1) True r f →
+        Cr A B 0 1 (low K 1) (top K 1) False r (fun n t => e k * f (k, n) t) := fun f h =>
+      Cr.const_mul (Cr.forget (pull (fun n : ι => (k, n)) h)) (e k)
+    have w3' : Cr A B 0 1 (low (fun i : κ × ι => K i.2) 1) (top (fun i : κ × ι => K i.2) 1) True r
+        (fun i t => (e i.1)⁻¹ * (K i.2 ^ 3 * (TT (K i.2)⁻¹ (μ * b i.1 t) (Z i.1 i.2 t) / 2) -
+          K i.2 ^ 3 * (TT (K i.2)⁻¹ (μ * a t) (z i.2 t) / 2))) :=
+      Cr.weights w3 (D := 1 + Q) (by linarith) (fun i => by
+        have k := mul_nonneg Q0 (low_pos K2 1 i).le
+        linarith) (fun i => by
+        have k := (low_facts K2 hQ1 Q2 zero_le_one (le_refl _) i).2.2.2
+        have k2 := (top_pos K2 1 i).le
+        linarith)
+    exact ⟨(s1.add (pick _ w1)).congr (fun n t _ => (back k _ _).symm) fun hb => hb.elim,
+      (s2.add (pick _ w2)).congr (fun n t _ => (back k _ _).symm) fun hb => hb.elim,
+      (s3.add (pick _ w3')).congr (fun n t _ => (back k _ _).symm) fun hb => hb.elim⟩
+  · have h : ∀ i : κ × ι, |(K i.2)⁻¹ ^ 3| * low (fun i : κ × ι => K i.2) 1 i ≤
+        1 * (K i.2)⁻¹ ^ 4 := fun i => by
+      rw [abs_of_pos (pow_pos (inv_pos.2 (hK i.2)) 3), low_one]
+      refine le_of_eq ?_
+      ring
+    refine (Cr.scale (c := fun i : κ × ι => (K i.2)⁻¹ ^ 3) (flatten (Cr.forget (W r).1)) zero_le_one
+      h h).congr (fun i t _ => ?_) fun hb => hb.elim
+    have c1 := cube_back (hK i.2) (XX (K i.2)⁻¹ (μ * a t) (μ * deriv (deriv a) t) (x i.2 t))
+    have c2 := cube_back (hK i.2) (XX (K i.2)⁻¹ (μ * b i.1 t) (μ * deriv (deriv (b i.1)) t) (X i.1 i.2 t))
+    try beta_reduce
+    linear_combination (-(e i.1)⁻¹) * c2 + (e i.1)⁻¹ * c1
+  · have k1 := early k n t ht tv
+    try beta_reduce at k1
+    exact mul_left_cancel₀ (pow_pos (hK n) 3).ne' k1
+
+/-- **One field in infinite space along nearby histories.** The state stays smooth, and the pressure of
+the field is a smooth family. -/
+theorem space_family {x y z : Momentum → ℝ → ℝ} {X Y Z : κ → Momentum → ℝ → ℝ}
+    (he0 : ∀ k, e k ≠ 0) (he : ∀ k, |e k| ≤ 1) (z0 : (0 : ℝ) ∈ Ioo A B) (v0 : 0 < v)
+    (H : Near A B v e b a) (μ : ℝ)
+    (dx : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (x p) (-(2 * ‖p‖ * y p t)) t)
+    (dy : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (y p) (2 * ‖p‖ * x p t - 2 * (μ * a t) * z p t) t)
+    (dz : ∀ p, ∀ t ∈ Ioo A B, HasDerivAt (z p) (2 * (μ * a t) * y p t) t)
+    (dX : ∀ k p, ∀ t ∈ Ioo A B, HasDerivAt (X k p) (-(2 * ‖p‖ * Y k p t)) t)
+    (dY : ∀ k p, ∀ t ∈ Ioo A B,
+      HasDerivAt (Y k p) (2 * ‖p‖ * X k p t - 2 * (μ * b k t) * Z k p t) t)
+    (dZ : ∀ k p, ∀ t ∈ Ioo A B, HasDerivAt (Z k p) (2 * (μ * b k t) * Y k p t) t)
+    (one : ∀ p, ∀ t ∈ Ioo A B, |x p t| ≤ 1 ∧ |y p t| ≤ 1 ∧ |z p t| ≤ 1)
+    (mx : ∀ t ∈ Ioo A B, Measurable fun p => x p t)
+    (mX : ∀ k, ∀ t ∈ Ioo A B, Measurable fun p => X k p t)
+    (S : ∀ r, Tame A B kh μ a (fun p t => x p.1 t) (fun p t => y p.1 t) (fun p t => z p.1 t) r)
+    (st : ∀ k p, X k p 0 = x p 0 ∧ Y k p 0 = y p 0 ∧ Z k p 0 = z p 0) :
+    (∀ k r, Tame A B kh μ (b k) (fun p t => X k p.1 t) (fun p t => Y k p.1 t)
+      (fun p t => Z k p.1 t) r) ∧ ∃ Ψ : κ → ℝ → ℝ, Fam A B Ψ ∧
+      (∀ k, ∀ t ∈ Ioo A B, t < v → Ψ k t = 0) ∧ ∀ k, ∀ t ∈ Ioo A B,
+        ∫ p : Momentum, XI ‖p‖ (μ * b k t) (μ * deriv (deriv (b k)) t) (X k p t) =
+          (∫ p : Momentum, XI ‖p‖ (μ * a t) (μ * deriv (deriv a) t) (x p t)) + e k * Ψ k t := by
+  obtain ⟨T, Hh, early⟩ := high_family (ι := High) (K := kh) (x := fun p t => x p.1 t)
+    (y := fun p t => y p.1 t) (z := fun p t => z p.1 t) (X := fun k p t => X k p.1 t)
+    (Y := fun k p t => Y k p.1 t) (Z := fun k p t => Z k p.1 t) he0 he kh_pos (le_refl 1) kh_inv z0 v0
+    H μ (fun p => dx p.1) (fun p => dy p.1) (fun p => dz p.1) (fun k p => dX k p.1)
+    (fun k p => dY k p.1) (fun k p => dZ k p.1) S fun k p => st k p.1
+  obtain ⟨Hl, early2⟩ := low_gap (ι := {p : Momentum // ¬1 ≤ ‖p‖}) (K := fun p => ‖p.1‖)
+    (x := fun p t => x p.1 t) (y := fun p t => y p.1 t) (z := fun p t => z p.1 t)
+    (X := fun k p t => X k p.1 t) (Y := fun k p t => Y k p.1 t) (Z := fun k p t => Z k p.1 t) he0 he
+    (fun p => by
+      try beta_reduce
+      rw [abs_of_nonneg (norm_nonneg p.1)]
+      exact (not_le.1 p.2).le) z0 v0
+    H μ (fun p => dx p.1) (fun p => dy p.1) (fun p => dz p.1) (fun k p => dX k p.1)
+    (fun k p => dY k p.1) (fun k p => dZ k p.1) (fun p => one p.1) fun k p => st k p.1
+  refine ⟨T, ?_⟩
+  obtain ⟨F, hF⟩ : ∃ F : κ → Momentum → ℝ → ℝ, F = fun k p t => (e k)⁻¹ *
+      (XI ‖p‖ (μ * b k t) (μ * deriv (deriv (b k)) t) (X k p t) -
+        XI ‖p‖ (μ * a t) (μ * deriv (deriv a) t) (x p t)) := ⟨_, rfl⟩
+  have w0 : ∀ i : κ × Momentum, 0 ≤ wt4 i.2 := fun i => (wt4_pos i.2).le
+  have cF : ∀ r, Cr A B 0 0 (fun i : κ × Momentum => wt4 i.2) (fun i => wt4 i.2) False r
+      (fun i => F i.1 i.2) := fun r => by
+    rw [hF]
+    refine merge (fun i : κ × Momentum => 1 ≤ ‖i.2‖) w0 w0 r _ ?_ ?_
+    · have k := pull (fun i : {i : κ × Momentum // 1 ≤ ‖i.2‖} => ((i.1.1, ⟨i.1.2, i.2⟩) : κ × High))
+        (Hh r)
+      have w : ∀ i : {i : κ × Momentum // 1 ≤ ‖i.2‖}, ‖i.1.2‖⁻¹ ^ 4 ≤ 16 * wt4 i.1.2 := fun i =>
+        high_weight i.2
+      refine (Cr.weights k (D := 16) (by norm_num) w w).congr (fun i t _ => ?_) fun hb => hb.elim
+      try beta_reduce
+      rw [xi_high i.2, xi_high i.2]
+      all_goals rfl
+    · have k := pull (fun i : {i : κ × Momentum // ¬1 ≤ ‖i.2‖} =>
+        ((i.1.1, ⟨i.1.2, i.2⟩) : κ × {p : Momentum // ¬1 ≤ ‖p‖})) (Hl r)
+      have w : ∀ i : {i : κ × Momentum // ¬1 ≤ ‖i.2‖}, (1 : ℝ) ≤ 16 * wt4 i.1.2 := fun i =>
+        low_weight (not_le.1 i.2)
+      refine (Cr.weights k (D := 16) (by norm_num) w w).congr (fun i t _ => ?_) fun hb => hb.elim
+      try beta_reduce
+      rw [xi_low i.2, xi_low i.2]
+      all_goals rfl
+  have mF : ∀ k, ∀ t ∈ Ioo A B, Measurable fun p => F k p t := fun k t ht => by
+    rw [hF]
+    exact ((xi_meas (mX k t ht) _ _).sub (xi_meas (mx t ht) _ _)).const_mul _
+  refine ⟨fun k t => ∫ p, F k p t, fun r => fam_int wt4_int r F mF (cF r), fun k t ht tv => ?_,
+    fun k t ht => ?_⟩
+  · have k1 : ∀ p, F k p t = 0 := fun p => by
+      have k2 : XI ‖p‖ (μ * b k t) (μ * deriv (deriv (b k)) t) (X k p t) =
+          XI ‖p‖ (μ * a t) (μ * deriv (deriv a) t) (x p t) := by
+        by_cases h : 1 ≤ ‖p‖
+        · rw [xi_high h, xi_high h]
+          exact early k ⟨p, h⟩ t ht tv
+        · rw [xi_low h, xi_low h]
+          exact early2 k ⟨p, h⟩ t ht tv
+      rw [hF]
+      try beta_reduce
+      rw [k2, sub_self, mul_zero]
+    have k3 : (fun p => F k p t) = fun _ => 0 := funext k1
+    try beta_reduce
+    rw [k3, integral_zero]
+  · obtain ⟨C, C0, hC⟩ := xi_bound (S 0) fun p t ht => (one p t ht).1
+    obtain ⟨D, D0, hD, -⟩ := (cF 0).wt
+    have s1 : Integrable fun p : Momentum => XI ‖p‖ (μ * a t) (μ * deriv (deriv a) t) (x p t) :=
+      (wt4_int.const_mul C).mono' (xi_meas (mx t ht) _ _).aestronglyMeasurable
+        (Filter.Eventually.of_forall fun p => hC p t ht)
+    have s2 : Integrable fun p : Momentum => F k p t :=
+      (wt4_int.const_mul D).mono' (mF k t ht).aestronglyMeasurable
+        (Filter.Eventually.of_forall fun p => hD (k, p) t ht)
+    try beta_reduce
+    rw [← integral_const_mul, ← integral_add s1 (s2.const_mul (e k))]
+    refine integral_congr_ae (Filter.Eventually.of_forall fun p => ?_)
+    have c3 := mul_inv_cancel₀ (he0 k)
+    rw [hF]
+    try beta_reduce
+    linear_combination (-(XI ‖p‖ (μ * b k t) (μ * deriv (deriv (b k)) t) (X k p t) -
+      XI ‖p‖ (μ * a t) (μ * deriv (deriv a) t) (x p t))) * c3
+
+end Nearby
+
+end FHTN706SpaceField
+
+#print axioms FHTN706SpaceField.one_add_pos
+#print axioms FHTN706SpaceField.wt4_pos
+#print axioms FHTN706SpaceField.wt4_int
+#print axioms FHTN706SpaceField.inv_high
+#print axioms FHTN706SpaceField.high_weight
+#print axioms FHTN706SpaceField.low_weight
+#print axioms FHTN706SpaceField.xi_high
+#print axioms FHTN706SpaceField.xi_low
+#print axioms FHTN706SpaceField.ri_high
+#print axioms FHTN706SpaceField.ri_low
+#print axioms FHTN706SpaceField.xi_add
+#print axioms FHTN706SpaceField.ri_add
+#print axioms FHTN706SpaceField.meas_split
+#print axioms FHTN706SpaceField.xi_meas
+#print axioms FHTN706SpaceField.ri_meas
+#print axioms FHTN706SpaceField.kh_pos
+#print axioms FHTN706SpaceField.kh_inv
+#print axioms FHTN706SpaceField.xi_bound
+#print axioms FHTN706SpaceField.ri_deriv
+#print axioms FHTN706SpaceField.ri_bound
+#print axioms FHTN706SpaceField.field_energy
+#print axioms FHTN706SpaceField.high_family
+#print axioms FHTN706SpaceField.space_family
+
+/- N707: a universe in infinite space.
+
+   `Cosmos`: a scale factor a and, for every Dirac field and every momentum p in ℝ³, a mode (x, y, z). The
+   modes solve the Dirac equation, the state is allowed (all vectors lie in the ball) and measurable in p,
+   energy and pressure are finite, and both Friedmann equations hold, with the integrals over all momenta,
+   the higher derivatives (α) and the anomaly (An). There is no box.
+
+   * `energy_written`: the first equation in the form of N268.
+   * `space_balance`: if the first equation holds at the start and the second one always, then the first
+     one holds always.
+   * `space_history`: waves added to the state of one field supply the missing pressure. -/
+namespace FHTN707Cosmos
+open Set Filter MeasureTheory
+open FHTN200ModeRemainder FHTN570Classes FHTN571ModeGain FHTN572EveryDerivative FHTN640FiniteSpeed
+open FHTN651Echo FHTN652SmoothWaves FHTN654EveryOrder FHTN655TwoHistories FHTN656LocalTerms
+open FHTN657FieldFamily FHTN703EveryMomentum FHTN704InfiniteSpace FHTN705FamilyIntegrals
+open FHTN706SpaceField
+open FHTN164SmoothBang (num)
+open FHTN658FreeFuture (xx_add)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {δ : Type*} [Fintype δ]
+
+/-- The first Friedmann equation in infinite space (energy). -/
+def EnergyEq (An α Gn C0 C1 C2 C4 : ℝ) (mass : δ → ℝ) (a a1 a2 a3 : ℝ) (x z : δ → Momentum → ℝ) :
+    Prop :=
+  energyL An α (Gn / (8 * Real.pi ^ 2)) C0 C1 C2 C4 (∑ j, mass j ^ 2) (∑ j, mass j ^ 4) a a1 a2 a3 a⁻¹
+      (Real.log a) =
+    Gn / (2 * Real.pi) ^ 3 *
+      ∑ j, 2 * ∫ p : Momentum, RI ‖p‖ (mass j * a) (mass j * a1) (x j p) (z j p)
+
+/-- The second Friedmann equation in infinite space (pressure). -/
+def PressureEq (An α Gn C1 C2 C4 : ℝ) (mass : δ → ℝ) (a a1 a2 a3 a4 : ℝ) (x : δ → Momentum → ℝ) :
+    Prop :=
+  pressL An α (Gn / (8 * Real.pi ^ 2)) C1 C2 C4 (∑ j, mass j ^ 2) (∑ j, mass j ^ 4) a a1 a2 a3 a4 a⁻¹
+      (Real.log a) =
+    2 * Gn / (2 * Real.pi) ^ 3 *
+      ∑ j, mass j * ∫ p : Momentum, XI ‖p‖ (mass j * a) (mass j * a2) (x j p)
+
+/-- **A universe in infinite space during the times S.** -/
+structure Cosmos (An α Gn C0 C1 C2 C4 : ℝ) (mass : δ → ℝ) (S : Set ℝ) (a : ℝ → ℝ)
+    (x y z : δ → Momentum → ℝ → ℝ) : Prop where
+  pos : ∀ t ∈ S, 0 < a t
+  dx : ∀ j p, ∀ t ∈ S, HasDerivAt (x j p) (-(2 * ‖p‖ * y j p t)) t
+  dy : ∀ j p, ∀ t ∈ S, HasDerivAt (y j p) (2 * ‖p‖ * x j p t - 2 * (mass j * a t) * z j p t) t
+  dz : ∀ j p, ∀ t ∈ S, HasDerivAt (z j p) (2 * (mass j * a t) * y j p t) t
+  ball : ∀ j p, ∀ t ∈ S, x j p t * x j p t + y j p t * y j p t + z j p t * z j p t ≤ 1
+  meas : ∀ j, ∀ t ∈ S, Measurable (fun p => x j p t) ∧ Measurable (fun p => y j p t) ∧
+    Measurable fun p => z j p t
+  energy : ∀ j, ∃ E : ℝ, 0 ≤ E ∧ ∀ p, ∀ t ∈ S,
+    |RI ‖p‖ (mass j * a t) (mass j * deriv a t) (x j p t) (z j p t)| ≤ E * wt4 p
+  force : ∀ j, ∃ E : ℝ, 0 ≤ E ∧ ∀ p, ∀ t ∈ S,
+    |XI ‖p‖ (mass j * a t) (mass j * deriv (deriv a) t) (x j p t)| ≤ E * wt4 p
+  first : ∀ t ∈ S, EnergyEq An α Gn C0 C1 C2 C4 mass (a t) (deriv a t) (deriv (deriv a) t)
+    (deriv (deriv (deriv a)) t) (fun j p => x j p t) (fun j p => z j p t)
+  second : ∀ t ∈ S, PressureEq An α Gn C1 C2 C4 mass (a t) (deriv a t) (deriv (deriv a) t)
+    (deriv (deriv (deriv a)) t) (deriv (deriv (deriv (deriv a))) t) (fun j p => x j p t)
+
+/-- **A smooth state**: the deviations from the expansion of the vacuum are, for the momenta k ≥ 1, smooth
+of every order (N657). For smaller momenta all derivatives are bounded without any condition. -/
+def SmoothState (A B : ℝ) (mass : δ → ℝ) (a : ℝ → ℝ) (x y z : δ → Momentum → ℝ → ℝ) : Prop :=
+  ∀ r j, Tame A B kh (mass j) a (fun p t => x j p.1 t) (fun p t => y j p.1 t) (fun p t => z j p.1 t) r
+
+variable {An α Gn C0 C1 C2 C4 A B T0 : ℝ} {mass : δ → ℝ}
+
+theorem Cosmos.sub {S S' : Set ℝ} {a : ℝ → ℝ} {x y z : δ → Momentum → ℝ → ℝ}
+    (U : Cosmos An α Gn C0 C1 C2 C4 mass S a x y z) (h : ∀ t ∈ S', t ∈ S) :
+    Cosmos An α Gn C0 C1 C2 C4 mass S' a x y z :=
+  ⟨fun t ht => U.pos t (h t ht), fun j p t ht => U.dx j p t (h t ht),
+    fun j p t ht => U.dy j p t (h t ht), fun j p t ht => U.dz j p t (h t ht),
+    fun j p t ht => U.ball j p t (h t ht), fun j t ht => U.meas j t (h t ht), fun j => by
+      obtain ⟨E, hE0, hE⟩ := U.energy j
+      exact ⟨E, hE0, fun p t ht => hE p t (h t ht)⟩, fun j => by
+      obtain ⟨E, hE0, hE⟩ := U.force j
+      exact ⟨E, hE0, fun p t ht => hE p t (h t ht)⟩,
+    fun t ht => U.first t (h t ht), fun t ht => U.second t (h t ht)⟩
+
+/-- The first equation written out, as `BalanceA` of N268 with integrals. -/
+theorem energy_written {a a1 a2 a3 : ℝ} {x z : δ → Momentum → ℝ} :
+    EnergyEq An α Gn C0 C1 C2 C4 mass a a1 a2 a3 x z ↔
+      a1 ^ 2 + α * (num a a1 a2 a3 / a ^ 3) = C0 + C1 * a + C2 * a ^ 2 + C4 * a ^ 4 +
+        Gn / (8 * Real.pi ^ 2) * (∑ j, mass j ^ 2 * (a1 ^ 2 + mass j ^ 2 * a ^ 4)) * Real.log a +
+        Gn / (2 * Real.pi) ^ 3 *
+          ∑ j, (2 * ∫ p : Momentum, RI ‖p‖ (mass j * a) (mass j * a1) (x j p) (z j p)) +
+        An * (a1 / a) ^ 4 := by
+  have s : ∑ j, mass j ^ 2 * (a1 ^ 2 + mass j ^ 2 * a ^ 4) =
+      (∑ j, mass j ^ 2) * a1 ^ 2 + (∑ j, mass j ^ 4) * a ^ 4 := by
+    rw [Finset.sum_mul, Finset.sum_mul, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun j _ => by ring
+  have i3 : num a a1 a2 a3 / a ^ 3 = num a a1 a2 a3 * (a⁻¹ * a⁻¹ * a⁻¹) := by
+    rw [div_eq_mul_inv, ← inv_pow]
+    ring
+  have i4 : (a1 / a) ^ 4 = a1 * a1 * (a1 * a1) * (a⁻¹ * a⁻¹ * (a⁻¹ * a⁻¹)) := by
+    rw [div_eq_mul_inv]
+    ring
+  unfold EnergyEq energyL
+  rw [s, i3, i4]
+  constructor
+  · intro b
+    linear_combination b
+  · intro b
+    linear_combination b
+
+/-- The components of a vector in the ball. -/
+theorem ball_abs {x y z : ℝ} (h : x * x + y * y + z * z ≤ 1) : |x| ≤ 1 ∧ |y| ≤ 1 ∧ |z| ≤ 1 := by
+  have a1 := mul_self_nonneg x
+  have a2 := mul_self_nonneg y
+  have a3 := mul_self_nonneg z
+  exact ⟨unit_abs (by linarith), unit_abs (by linarith), unit_abs (by linarith)⟩
+
+/-! ### From the second equation to the first -/
+
+/-- **If the first equation holds at the start and the second equation holds always, then the first
+equation holds always.** -/
+theorem space_balance {b : ℝ → ℝ} {x y z : δ → Momentum → ℝ → ℝ} (Hb : Sm A B b)
+    (pos : ∀ t ∈ Ioo A B, 0 < b t) (hT : ∀ t ∈ Icc 0 T0, t ∈ Ioo A B)
+    (dx : ∀ j p, ∀ t ∈ Ioo A B, HasDerivAt (x j p) (-(2 * ‖p‖ * y j p t)) t)
+    (dy : ∀ j p, ∀ t ∈ Ioo A B,
+      HasDerivAt (y j p) (2 * ‖p‖ * x j p t - 2 * (mass j * b t) * z j p t) t)
+    (dz : ∀ j p, ∀ t ∈ Ioo A B, HasDerivAt (z j p) (2 * (mass j * b t) * y j p t) t)
+    (mx : ∀ j, ∀ t ∈ Ioo A B, Measurable fun p => x j p t)
+    (mz : ∀ j, ∀ t ∈ Ioo A B, Measurable fun p => z j p t)
+    (bX : ∀ j, ∃ C : ℝ, 0 ≤ C ∧ ∀ p, ∀ t ∈ Ioo A B,
+      |XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t) (x j p t)| ≤ C * wt4 p)
+    (bR : ∀ j, ∃ E : ℝ, 0 ≤ E ∧ ∀ p, ∀ t ∈ Ioo A B,
+      |RI ‖p‖ (mass j * b t) (mass j * deriv b t) (x j p t) (z j p t)| ≤ E * wt4 p)
+    (start : EnergyEq An α Gn C0 C1 C2 C4 mass (b 0) (deriv b 0) (deriv (deriv b) 0)
+      (deriv (deriv (deriv b)) 0) (fun j p => x j p 0) (fun j p => z j p 0))
+    (press : ∀ t ∈ Icc 0 T0, PressureEq An α Gn C1 C2 C4 mass (b t) (deriv b t)
+      (deriv (deriv b) t) (deriv (deriv (deriv b)) t) (deriv (deriv (deriv (deriv b))) t)
+      (fun j p => x j p t)) :
+    ∀ t ∈ Icc 0 T0, EnergyEq An α Gn C0 C1 C2 C4 mass (b t) (deriv b t) (deriv (deriv b) t)
+      (deriv (deriv (deriv b)) t) (fun j p => x j p t) (fun j p => z j p t) := by
+  obtain ⟨g, hg⟩ : ∃ g : ℝ, g = Gn / (8 * Real.pi ^ 2) := ⟨_, rfl⟩
+  obtain ⟨S2, hS2⟩ : ∃ S2 : ℝ, S2 = ∑ j, mass j ^ 2 := ⟨_, rfl⟩
+  obtain ⟨S4, hS4⟩ : ∃ S4 : ℝ, S4 = ∑ j, mass j ^ 4 := ⟨_, rfl⟩
+  obtain ⟨V, hV⟩ : ∃ V : ℝ, V = (2 * Real.pi) ^ 3 := ⟨_, rfl⟩
+  have H1 := Hb.next.1
+  have H2 := H1.next.1
+  have H3 := H2.next.1
+  have field : ∀ j, ∀ t ∈ Ioo A B, HasDerivAt (fun s => 2 * ∫ p : Momentum,
+      RI ‖p‖ (mass j * b s) (mass j * deriv b s) (x j p s) (z j p s))
+      (2 * (mass j * deriv b t * ∫ p : Momentum,
+        XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t) (x j p t))) t := fun j t ht => by
+    obtain ⟨C, C0, hC⟩ := bX j
+    obtain ⟨E, E0, hE⟩ := bR j
+    exact (field_energy Hb (dx j) (dy j) (dz j) (mx j) (mz j) C0 hC hE ht).const_mul 2
+  have d : ∀ t ∈ Icc 0 T0, HasDerivWithinAt (fun s => energyL An α g C0 C1 C2 C4 S2 S4 (b s)
+      (deriv b s) (deriv (deriv b) s) (deriv (deriv (deriv b)) s) (b s)⁻¹ (Real.log (b s)) -
+      Gn / V * ∑ j, 2 * ∫ p : Momentum,
+        RI ‖p‖ (mass j * b s) (mass j * deriv b s) (x j p s) (z j p s)) 0 (Icc 0 T0) t := fun t ht => by
+    have hi := hT t ht
+    have k1 := energy_deriv (An := An) (α := α) (g := g) (C0 := C0) (C1 := C1) (C2 := C2) (C4 := C4)
+      (S2 := S2) (S4 := S4) (Hb.next.2 t hi) (H1.next.2 t hi) (H2.next.2 t hi) (H3.next.2 t hi)
+      (pos t hi).ne'
+    have k2 := (HasDerivAt.fun_sum fun j (_ : j ∈ Finset.univ) => field j t hi).const_mul (Gn / V)
+    refine ((k1.fun_sub k2).congr_deriv ?_).hasDerivWithinAt
+    have p := press t ht
+    unfold PressureEq at p
+    try beta_reduce at p
+    rw [← hg, ← hS2, ← hS4, ← hV] at p
+    try beta_reduce
+    rw [p]
+    have e : ∑ j, 2 * (mass j * deriv b t * ∫ p : Momentum,
+        XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t) (x j p t)) = 2 * deriv b t * ∑ j, mass j *
+        ∫ p : Momentum, XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t) (x j p t) := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun j _ => by ring
+    rw [e]
+    ring
+  intro t ht
+  have z0 : (0 : ℝ) ∈ Icc 0 T0 := ⟨le_refl _, ht.1.trans ht.2⟩
+  have k := Convex.norm_image_sub_le_of_norm_hasDerivWithin_le (C := 0)
+    (f' := fun _ => (0 : ℝ)) d (fun r _ => by
+      show ‖(0 : ℝ)‖ ≤ 0
+      rw [norm_zero]) (convex_Icc 0 T0) z0 ht
+  rw [zero_mul] at k
+  have k3 := sub_eq_zero.1 (norm_le_zero_iff.1 k)
+  have s0 := start
+  unfold EnergyEq at s0 ⊢
+  rw [← hg, ← hS2, ← hS4, ← hV] at s0 ⊢
+  try beta_reduce at s0
+  try beta_reduce at k3
+  rw [s0, sub_self] at k3
+  exact sub_eq_zero.1 k3
+
+/-! ### Waves added to the state of one field -/
+
+section Added
+
+variable {ι : Type*} {Q : ℝ} {b : ℝ → ℝ} {μ C : ℝ} {K : ι → ℝ} {X Y Z u p q : ι → ℝ → ℝ} {D : ι → ℝ}
+  {r : ℕ}
+
+/-- `tame_add` of N658 for any set of modes. -/
+theorem waves_tame (hK : ∀ i, 0 < K i) (hQ1 : 1 ≤ Q) (hQ : ∀ i, (K i)⁻¹ ≤ Q) (Hb : Sm A B b)
+    (U : ∀ n, Fund (fun t => μ * b t) (K n) (u n) (p n) (q n)) (hC : 0 ≤ C)
+    (hD : ∀ n, |D n| ≤ C * (K n)⁻¹ ^ (r + 4)) (S : Tame A B K μ b X Y Z r) :
+    Tame A B K μ b (fun n t => X n t + D n * u n t) (fun n t => Y n t + D n * p n t)
+      (fun n t => Z n t + D n * q n t) r := by
+  obtain ⟨w1, w2, w3⟩ := wave_class (A := A) (B := B) U hK hQ1 hQ (Hb.smul μ) r
+    (fun n => K n ^ 3 * D n) C hC fun n => by
+      have k3 := pow_pos (hK n) 3
+      have k := mul_le_mul_of_nonneg_left (hD n) k3.le
+      have e : K n ^ 3 * (C * (K n)⁻¹ ^ (r + 4)) = C * (K n)⁻¹ ^ (r + 1) := by
+        have h : (K n)⁻¹ ^ 3 * (K n ^ 3 * (C * (K n)⁻¹ ^ (r + 1))) = C * (K n)⁻¹ ^ (r + 1) :=
+          cube_back (hK n) _
+        have h2 : (K n)⁻¹ ^ (r + 4) = (K n)⁻¹ ^ 3 * (K n)⁻¹ ^ (r + 1) := by
+          rw [← pow_add]
+          congr 1
+          omega
+        rw [h2]
+        linear_combination h
+      rw [e] at k
+      try beta_reduce
+      rw [abs_mul, abs_of_pos k3]
+      exact k
+  obtain ⟨s1, s2, s3⟩ := S
+  refine ⟨(s1.add w1).congr (fun n t _ => ?_) fun hb => hb.elim,
+    (s2.add w2).congr (fun n t _ => ?_) fun hb => hb.elim,
+    (s3.add w3).congr (fun n t _ => ?_) fun hb => hb.elim⟩
+  · try beta_reduce
+    rw [xx_add]
+    ring
+  · unfold YY
+    ring
+  · unfold TT
+    ring
+
+end Added
+
+/-- **One history.** The base modes start like the modes of the given universe; the waves with the
+coefficients D of the field i, which depend only on the size of the momentum, supply exactly the pressure
+that is missing. -/
+theorem space_history [DecidableEq δ] {b : ℝ → ℝ} {X Y Z u q r : δ → Momentum → ℝ → ℝ} {D : ℝ → ℝ}
+    {G : ℝ → ℝ} {C : ℕ → ℝ} {E : ℝ} (i : δ) (cb : Continuous b)
+    (Hb : Sm A B b) (pos : ∀ t ∈ Ioo A B, 0 < b t) (hT0 : 0 ≤ T0)
+    (hT : ∀ t ∈ Icc 0 T0, t ∈ Ioo A B)
+    (dX : ∀ j p t, HasDerivAt (X j p) (-(2 * ‖p‖ * Y j p t)) t)
+    (dY : ∀ j p t, HasDerivAt (Y j p) (2 * ‖p‖ * X j p t - 2 * (mass j * b t) * Z j p t) t)
+    (dZ : ∀ j p t, HasDerivAt (Z j p) (2 * (mass j * b t) * Y j p t) t)
+    (S : SmoothState A B mass b X Y Z)
+    (U : ∀ j p, Fund (fun t => mass j * b t) ‖p‖ (u j p) (q j p) (r j p))
+    (mD : Measurable D)
+    (hC : ∀ n, 0 ≤ C n) (hE : 0 ≤ E) (hD : ∀ n k, 1 ≤ k → |D k| ≤ C n * k⁻¹ ^ (n + 4))
+    (hD4 : ∀ p : Momentum, |D ‖p‖| ≤ E * wt4 p) (hD1 : ∀ p : Momentum, |D ‖p‖| ≤ 1)
+    (m0 : ∀ j, Measurable (fun p => X j p 0) ∧ Measurable (fun p => Y j p 0) ∧
+      Measurable fun p => Z j p 0)
+    (ball : ∀ j p, X j p 0 * X j p 0 + Y j p 0 * Y j p 0 + Z j p 0 * Z j p 0 ≤ 1)
+    (room : ∀ p, X i p 0 * X i p 0 + Y i p 0 * Y i p 0 + Z i p 0 * Z i p 0 + 3 * |D ‖p‖| ≤ 1)
+    (en : ∀ j, ∃ E : ℝ, 0 ≤ E ∧ ∀ p,
+      |RI ‖p‖ (mass j * b 0) (mass j * deriv b 0) (X j p 0) (Z j p 0)| ≤ E * wt4 p)
+    (start : EnergyEq An α Gn C0 C1 C2 C4 mass (b 0) (deriv b 0) (deriv (deriv b) 0)
+      (deriv (deriv (deriv b)) 0) (fun j p => X j p 0) (fun j p => Z j p 0))
+    (sum : ∀ t ∈ Icc 0 T0, ∫ p : Momentum, D ‖p‖ * u i p t = G t) (g0 : G 0 = 0)
+    (miss : ∀ t ∈ Icc 0 T0, pressL An α (Gn / (8 * Real.pi ^ 2)) C1 C2 C4 (∑ j, mass j ^ 2)
+      (∑ j, mass j ^ 4) (b t) (deriv b t) (deriv (deriv b) t) (deriv (deriv (deriv b)) t)
+      (deriv (deriv (deriv (deriv b))) t) (b t)⁻¹ (Real.log (b t)) - 2 * Gn / (2 * Real.pi) ^ 3 *
+      ∑ j, mass j * ∫ p : Momentum, XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t)
+        (X j p t) = 2 * Gn / (2 * Real.pi) ^ 3 * (mass i * G t)) :
+    ∃ x y z : δ → Momentum → ℝ → ℝ, Cosmos An α Gn C0 C1 C2 C4 mass (Icc 0 T0) b x y z ∧
+      SmoothState A B mass b x y z ∧ (∀ p, x i p 0 = X i p 0 + D ‖p‖) ∧
+      ∀ j p, (j ≠ i → x j p 0 = X j p 0) ∧ y j p 0 = Y j p 0 ∧ z j p 0 = Z j p 0 := by
+  have z0 : (0 : ℝ) ∈ Icc 0 T0 := ⟨le_refl _, hT0⟩
+  have z1 := hT 0 z0
+  obtain ⟨d, hd⟩ : ∃ d : δ → Momentum → ℝ, d = fun j p => if j = i then D ‖p‖ else 0 := ⟨_, rfl⟩
+  have di : ∀ p, d i p = D ‖p‖ := fun p => by
+    rw [hd]
+    exact ite_eq_left rfl
+  have dj : ∀ j, j ≠ i → ∀ p, d j p = 0 := fun j hj p => by
+    rw [hd]
+    exact ite_eq_right hj
+  have any : ∀ (j : δ) (p : Momentum) (R : ℝ), 0 ≤ R → |D ‖p‖| ≤ R → |d j p| ≤ R :=
+    fun j p R R0 h => by
+      by_cases g : j = i
+      · rw [g, di]
+        exact h
+      · rw [dj j g, abs_zero]
+        exact R0
+  have md : ∀ j, Measurable (d j) := fun j => by
+    by_cases g : j = i
+    · have e : d j = fun p : Momentum => D ‖p‖ := by
+        funext p
+        rw [g, di]
+      rw [e]
+      exact mD.comp measurable_norm
+    · have e : d j = fun _ => 0 := funext fun p => dj j g p
+      rw [e]
+      exact measurable_const
+  -- the new modes
+  obtain ⟨x, hx⟩ : ∃ x : δ → Momentum → ℝ → ℝ, x = fun j p t => X j p t + d j p * u j p t := ⟨_, rfl⟩
+  obtain ⟨y, hy⟩ : ∃ y : δ → Momentum → ℝ → ℝ, y = fun j p t => Y j p t + d j p * q j p t := ⟨_, rfl⟩
+  obtain ⟨z, hz⟩ : ∃ z : δ → Momentum → ℝ → ℝ, z = fun j p t => Z j p t + d j p * r j p t := ⟨_, rfl⟩
+  have ex : ∀ j p t, x j p t = X j p t + d j p * u j p t := fun j p t => by rw [hx]
+  have ey : ∀ j p t, y j p t = Y j p t + d j p * q j p t := fun j p t => by rw [hy]
+  have ez : ∀ j p t, z j p t = Z j p t + d j p * r j p t := fun j p t => by rw [hz]
+  have dx : ∀ j p t, HasDerivAt (x j p) (-(2 * ‖p‖ * y j p t)) t := fun j p t => by
+    rw [ey, hx]
+    refine ((dX j p t).fun_add (((U j p).du t).const_mul (d j p))).congr_deriv ?_
+    ring
+  have dy : ∀ j p t, HasDerivAt (y j p) (2 * ‖p‖ * x j p t - 2 * (mass j * b t) * z j p t) t :=
+    fun j p t => by
+      rw [ex, ez, hy]
+      refine ((dY j p t).fun_add (((U j p).dv t).const_mul (d j p))).congr_deriv ?_
+      ring
+  have dz : ∀ j p t, HasDerivAt (z j p) (2 * (mass j * b t) * y j p t) t := fun j p t => by
+    rw [ey, hz]
+    refine ((dZ j p t).fun_add (((U j p).dw t).const_mul (d j p))).congr_deriv ?_
+    ring
+  have x0 : ∀ j p, x j p 0 = X j p 0 + d j p := fun j p => by rw [ex, (U j p).u0, mul_one]
+  have y0 : ∀ j p, y j p 0 = Y j p 0 := fun j p => by rw [ey, (U j p).v0, mul_zero, add_zero]
+  have w0 : ∀ j p, z j p 0 = Z j p 0 := fun j p => by rw [ez, (U j p).w0, mul_zero, add_zero]
+  -- measurable at all times
+  have cm : ∀ j, Continuous fun t => mass j * b t := fun j => continuous_const.mul cb
+  have mXYZ : ∀ j t, Measurable (fun p => X j p t) ∧ Measurable (fun p => Y j p t) ∧
+      Measurable fun p => Z j p t := fun j t =>
+    meas_flow (x := X j) (y := Y j) (z := Z j) measurable_norm (cm j) (fun p => ⟨dX j p, dY j p, dZ j p⟩)
+      (m0 j).1 (m0 j).2.1 (m0 j).2.2 t
+  have mu : ∀ j t, Measurable (fun p => u j p t) := fun j t =>
+    (meas_flow (x := u j) (y := q j) (z := r j) measurable_norm (cm j)
+      (fun p => ⟨(U j p).du, (U j p).dv, (U j p).dw⟩) (by
+        have e : (fun p => u j p 0) = fun _ => 1 := funext fun p => (U j p).u0
+        rw [e]
+        exact measurable_const) (by
+        have e : (fun p => q j p 0) = fun _ => 0 := funext fun p => (U j p).v0
+        rw [e]
+        exact measurable_const) (by
+        have e : (fun p => r j p 0) = fun _ => 0 := funext fun p => (U j p).w0
+        rw [e]
+        exact measurable_const) t).1
+  have mxyz : ∀ j t, Measurable (fun p => x j p t) ∧ Measurable (fun p => y j p t) ∧
+      Measurable fun p => z j p t := fun j t =>
+    meas_flow (x := x j) (y := y j) (z := z j) measurable_norm (cm j)
+      (fun p => ⟨dx j p, dy j p, dz j p⟩) (by
+        rw [funext fun p => x0 j p]
+        exact (m0 j).1.add (md j)) (by
+        rw [funext fun p => y0 j p]
+        exact (m0 j).2.1) (by
+        rw [funext fun p => w0 j p]
+        exact (m0 j).2.2) t
+  -- the ball
+  have ball' : ∀ j p t, x j p t * x j p t + y j p t * y j p t + z j p t * z j p t ≤ 1 := fun j p t => by
+    rw [length_kept (M := fun t => mass j * b t) (dx j p) (dy j p) (dz j p) t, x0, y0, w0]
+    by_cases g : j = i
+    · rw [g, di]
+      have a1 := (ball_abs (ball i p)).1
+      have k1 := mul_le_mul a1 (le_refl |D ‖p‖|) (abs_nonneg _) zero_le_one
+      rw [← abs_mul] at k1
+      have k2 := le_abs_self (X i p 0 * D ‖p‖)
+      have k3 := mul_le_mul_of_nonneg_right (hD1 p) (abs_nonneg (D ‖p‖))
+      rw [abs_mul_abs_self] at k3
+      have k4 := room p
+      linarith
+    · rw [dj j g, add_zero]
+      exact ball j p
+  -- the state is smooth
+  have T : SmoothState A B mass b x y z := fun n j => by
+    rw [hx, hy, hz]
+    refine waves_tame (K := kh) (Q := 1) (D := fun p : High => d j p.1) (u := fun p : High => u j p.1)
+      (p := fun p : High => q j p.1) (q := fun p : High => r j p.1) kh_pos (le_refl 1) kh_inv Hb
+      (fun p => U j p.1) (hC n) (fun p => ?_) (S n j)
+    exact any j p.1 _ (mul_nonneg (hC n) (pow_pos (inv_pos.2 (kh_pos p)) _).le) (hD n ‖p.1‖ p.2)
+  have bX := fun j => xi_bound (x := x j) (y := y j) (z := z j) (T 0 j)
+    fun p t _ => (ball_abs (ball' j p t)).1
+  have bR : ∀ j, ∃ E : ℝ, 0 ≤ E ∧ ∀ p, ∀ t ∈ Ioo A B,
+      |RI ‖p‖ (mass j * b t) (mass j * deriv b t) (x j p t) (z j p t)| ≤ E * wt4 p := fun j => by
+    obtain ⟨C1', C10, hC1⟩ := bX j
+    obtain ⟨E1, E10, hE1⟩ := en j
+    have mb := abs_nonneg (mass j * b 0)
+    refine ri_bound (E := E1 + |mass j * b 0| * E) Hb z1 (fun p t _ => dx j p t) (fun p t _ => dy j p t)
+      (fun p t _ => dz j p t) C10 hC1 (add_nonneg E10 (mul_nonneg mb hE)) fun p => ?_
+    rw [x0, w0, ri_add, add_mul]
+    refine (abs_add_le _ _).trans (add_le_add (hE1 p) ?_)
+    rw [abs_mul, mul_assoc]
+    exact mul_le_mul_of_nonneg_left (any j p _ (mul_nonneg hE (wt4_pos p).le) (hD4 p)) mb
+  -- the integrals over the waves
+  have waveI : ∀ j t, Integrable fun p => d j p * u j p t := fun j t => by
+    refine (wt4_int.const_mul E).mono' ((md j).mul (mu j t)).aestronglyMeasurable
+      (Filter.Eventually.of_forall fun p => ?_)
+    have k1 := any j p _ (mul_nonneg hE (wt4_pos p).le) (hD4 p)
+    have k2 := mul_le_mul k1 (fund_le (U j p) t).1 (abs_nonneg _) (mul_nonneg hE (wt4_pos p).le)
+    rw [← abs_mul, mul_one] at k2
+    exact k2
+  have wave : ∀ j, ∀ t ∈ Icc 0 T0, ∫ p, d j p * u j p t = if j = i then G t else 0 := fun j t ht => by
+    by_cases g : j = i
+    · rw [ite_eq_left g, g]
+      have e : (fun p => d i p * u i p t) = fun p : Momentum => D ‖p‖ * u i p t := by
+        funext p
+        rw [di]
+      rw [e]
+      exact sum t ht
+    · rw [ite_eq_right g]
+      have e : (fun p => d j p * u j p t) = fun _ => 0 := by
+        funext p
+        rw [dj j g, zero_mul]
+      rw [e]
+      rw [integral_zero]
+  -- the pressure
+  have press : ∀ t ∈ Icc 0 T0, PressureEq An α Gn C1 C2 C4 mass (b t) (deriv b t)
+      (deriv (deriv b) t) (deriv (deriv (deriv b)) t) (deriv (deriv (deriv (deriv b))) t)
+      (fun j p => x j p t) := fun t ht => by
+    have e : ∀ j, ∫ p : Momentum, XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t) (x j p t) =
+        (∫ p : Momentum, XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t) (X j p t)) +
+          if j = i then G t else 0 := fun j => by
+      obtain ⟨C1', C10, hC1⟩ := xi_bound (x := X j) (y := Y j) (z := Z j) (S 0 j) fun p t _ => by
+        have k := length_kept (M := fun t => mass j * b t) (dX j p) (dY j p) (dZ j p) t
+        exact (ball_abs (k.trans_le (ball j p))).1
+      have s1 : Integrable fun p : Momentum => XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t)
+          (X j p t) := (wt4_int.const_mul C1').mono' (xi_meas (mXYZ j t).1 _ _).aestronglyMeasurable
+        (Filter.Eventually.of_forall fun p => hC1 p t (hT t ht))
+      rw [← wave j t ht, ← integral_add s1 (waveI j t)]
+      refine integral_congr_ae (Filter.Eventually.of_forall fun p => ?_)
+      try beta_reduce
+      rw [ex, xi_add]
+    have e2 : ∑ j, mass j * (if j = i then G t else 0) = mass i * G t := by
+      have k : ∀ j, mass j * (if j = i then G t else 0) = if j = i then mass i * G t else 0 :=
+        fun j => by
+          by_cases g : j = i
+          · rw [ite_eq_left g, ite_eq_left g, g]
+          · rw [ite_eq_right g, ite_eq_right g, mul_zero]
+      rw [Finset.sum_congr rfl fun j _ => k j, Finset.sum_ite_eq' Finset.univ i
+        (fun _ => mass i * G t), ite_eq_left (Finset.mem_univ i)]
+    have e3 : ∑ j, mass j * ∫ p : Momentum, XI ‖p‖ (mass j * b t) (mass j * deriv (deriv b) t)
+        (x j p t) = ∑ j, mass j * (∫ p : Momentum, XI ‖p‖ (mass j * b t)
+          (mass j * deriv (deriv b) t) (X j p t)) + mass i * G t := by
+      rw [← e2, ← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun j _ => by rw [e j, mul_add]
+    have k := miss t ht
+    unfold PressureEq
+    try beta_reduce
+    rw [e3]
+    linear_combination k
+  -- the energy at the start
+  have start2 : EnergyEq An α Gn C0 C1 C2 C4 mass (b 0) (deriv b 0) (deriv (deriv b) 0)
+      (deriv (deriv (deriv b)) 0) (fun j p => x j p 0) (fun j p => z j p 0) := by
+    unfold EnergyEq at start ⊢
+    refine start.trans ?_
+    congr 1
+    refine Finset.sum_congr rfl fun j _ => ?_
+    obtain ⟨E1, E10, hE1⟩ := en j
+    have s1 : Integrable fun p : Momentum => RI ‖p‖ (mass j * b 0) (mass j * deriv b 0) (X j p 0)
+        (Z j p 0) := (wt4_int.const_mul E1).mono'
+      (ri_meas (m0 j).1 (m0 j).2.2 _ _).aestronglyMeasurable (Filter.Eventually.of_forall hE1)
+    have e' : (fun p => d j p * u j p 0) = fun p => d j p := by
+      funext p
+      rw [(U j p).u0, mul_one]
+    have s2 : Integrable fun p => d j p := by
+      have h := waveI j 0
+      rw [e'] at h
+      exact h
+    have s3 : ∫ p, d j p = 0 := by
+      have h := wave j 0 z0
+      have e : (if j = i then G 0 else 0) = 0 := by
+        by_cases g : j = i
+        · rw [ite_eq_left g, g0]
+        · rw [ite_eq_right g]
+      rw [e, e'] at h
+      exact h
+    have s4 : ∫ p : Momentum, RI ‖p‖ (mass j * b 0) (mass j * deriv b 0) (x j p 0) (z j p 0) =
+        (∫ p : Momentum, RI ‖p‖ (mass j * b 0) (mass j * deriv b 0) (X j p 0) (Z j p 0)) +
+          ∫ p, mass j * b 0 * d j p := by
+      rw [← integral_add s1 (s2.const_mul _)]
+      refine integral_congr_ae (Filter.Eventually.of_forall fun p => ?_)
+      try beta_reduce
+      rw [x0, w0, ri_add]
+    try beta_reduce
+    rw [s4, integral_const_mul, s3, mul_zero, add_zero]
+  refine ⟨x, y, z, ⟨fun t ht => pos t (hT t ht), fun j p t _ => dx j p t, fun j p t _ => dy j p t,
+    fun j p t _ => dz j p t, fun j p t _ => ball' j p t, fun j t _ => mxyz j t, fun j => ?_, fun j => ?_,
+    ?_, press⟩, T, fun p => by rw [x0, di], fun j p =>
+    ⟨fun hj => by rw [x0, dj j hj, add_zero], y0 j p, w0 j p⟩⟩
+  · obtain ⟨E1, E10, hE1⟩ := bR j
+    exact ⟨E1, E10, fun p t ht => hE1 p t (hT t ht)⟩
+  · obtain ⟨E1, E10, hE1⟩ := bX j
+    exact ⟨E1, E10, fun p t ht => hE1 p t (hT t ht)⟩
+  · exact space_balance Hb pos hT (fun j p t _ => dx j p t) (fun j p t _ => dy j p t)
+      (fun j p t _ => dz j p t) (fun j t _ => (mxyz j t).1) (fun j t _ => (mxyz j t).2.2) bX bR start2
+      press
+
+end FHTN707Cosmos
+
+#print axioms FHTN707Cosmos.Cosmos.sub
+#print axioms FHTN707Cosmos.energy_written
+#print axioms FHTN707Cosmos.ball_abs
+#print axioms FHTN707Cosmos.space_balance
+#print axioms FHTN707Cosmos.waves_tame
+#print axioms FHTN707Cosmos.space_history
+
+/- N708: **the future of a universe in infinite space can be chosen by its quantum state.**
+
+   The strongest version of N658: infinite space, a state that is smooth of all orders, no box.
+
+   Given is a universe in infinite space (`Cosmos`, N707) with finitely many massive Dirac fields, a smooth
+   state and a smooth scale factor a. Then for every smooth function f that vanishes up to a time v > 0
+   there is d₀ > 0 such that for all |d| < d₀ the function a + d f is again the scale factor of a universe
+   with the same fields, masses and constants and the same Λ (`free_future_space`). Only the state of one
+   field is different at the start, and the difference D(|p|) depends only on the size of the momentum:
+   it is the same in all directions.
+
+   What the theorem says and what it does not say:
+   * Both Friedmann equations hold, with the integrals over all momenta in ℝ³, the higher derivatives (α)
+     and the anomaly (An).
+   * The new state is smooth of every order at once, and d₀ does not depend on an order.
+   * The time T0 is any time before the end B of the given universe; no box limits it. It is finite.
+   * One field must have a mass and must not be pure: its state leaves a room ε (1 + |p|)^(-N) in the ball,
+     with any power N. -/
+namespace FHTN708FreeSpace
+open Set Filter MeasureTheory
+open FHTN200ModeRemainder FHTN570Classes FHTN571ModeGain FHTN572EveryDerivative FHTN640FiniteSpeed
+open FHTN651Echo FHTN652SmoothWaves FHTN654EveryOrder FHTN655TwoHistories FHTN656LocalTerms
+open FHTN657FieldFamily FHTN703EveryMomentum FHTN704InfiniteSpace FHTN705FamilyIntegrals
+open FHTN706SpaceField FHTN707Cosmos
+open FHTN653Signal (sm_of_contDiff)
+open FHTN658FreeFuture (hist missing_family)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- A change of the state with a gap at small momenta and rapid decay, measured with 1 + k. -/
+theorem decay_one_add {D : ℝ → ℝ} {κ C : ℝ} {n : ℕ} (κ0 : 0 < κ) (C0 : 0 ≤ C)
+    (low : ∀ k, k < κ → D k = 0) (h : ∀ k, κ ≤ k → |D k| ≤ C * k⁻¹ ^ n) {k : ℝ} (k0 : 0 ≤ k) :
+    |D k| ≤ C * (1 + κ⁻¹) ^ n * (1 + k)⁻¹ ^ n := by
+  have q0 : 0 < κ⁻¹ := inv_pos.2 κ0
+  have p0 : 0 < (1 + k)⁻¹ := inv_pos.2 (by linarith)
+  by_cases g : k < κ
+  · rw [low k g, abs_zero]
+    exact mul_nonneg (mul_nonneg C0 (pow_nonneg (by linarith) n)) (pow_pos p0 n).le
+  · have g' := not_lt.1 g
+    have k1 : 0 < k := κ0.trans_le g'
+    have e1 : k * k⁻¹ = 1 := mul_inv_cancel₀ k1.ne'
+    have e2 : (1 + k) * (1 + k)⁻¹ = 1 := mul_inv_cancel₀ (by linarith)
+    have e3 : k⁻¹ = (k⁻¹ + 1) * (1 + k)⁻¹ := by
+      linear_combination (-k⁻¹) * e2 + (1 + k)⁻¹ * e1
+    have k2 : k⁻¹ ≤ (1 + κ⁻¹) * (1 + k)⁻¹ := by
+      have k3 := mul_le_mul_of_nonneg_right (inv_anti₀ κ0 g') p0.le
+      rw [add_mul, one_mul] at e3
+      rw [add_mul, one_mul]
+      linarith
+    have k4 := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (inv_pos.2 k1).le k2 n) C0
+    refine (h k g').trans (k4.trans (le_of_eq ?_))
+    rw [mul_pow, mul_assoc]
+
+/-- The weight with a higher power is smaller. -/
+theorem weight_down {k : ℝ} (k0 : 0 ≤ k) {N M : ℕ} (h : M ≤ N) : (1 + k)⁻¹ ^ N ≤ (1 + k)⁻¹ ^ M :=
+  pow_le_pow_of_le_one (inv_pos.2 (by linarith)).le (inv_le_one_of_one_le₀ (by linarith)) h
+
+variable {δ : Type*} [Fintype δ] {An α Gn C0 C1 C2 C4 A B T0 : ℝ} {mass : δ → ℝ}
+
+/-- **The future can be chosen in infinite space**, for a history f that is smooth on (A, B). -/
+theorem space_future {v η ε : ℝ} {a f : ℝ → ℝ} {x y z : δ → Momentum → ℝ → ℝ} (hG : Gn ≠ 0) (i : δ)
+    (hm : mass i ≠ 0) (A0 : A < 0) (v0 : 0 < v) (vT : v < T0) (TB : T0 < B)
+    (ca : Continuous a) (Ha : Sm A B a) (hη : 0 < η) (big : ∀ t ∈ Ioo A B, η ≤ a t)
+    (U : Cosmos An α Gn C0 C1 C2 C4 mass (Ioo A B) a x y z) (S : SmoothState A B mass a x y z)
+    (hε : 0 < ε) (N0 : ℕ) (room : ∀ p : Momentum, x i p 0 * x i p 0 + y i p 0 * y i p 0 +
+      z i p 0 * z i p 0 + ε * (1 + ‖p‖)⁻¹ ^ N0 ≤ 1)
+    (cf : Continuous f) (Hf : Sm A B f) (f0 : ∀ t, t < v → f t = 0) :
+    ∃ d0 : ℝ, 0 < d0 ∧ ∀ d : ℝ, |d| < d0 → ∃ (x' y' z' : δ → Momentum → ℝ → ℝ) (D : ℝ → ℝ),
+      Cosmos An α Gn C0 C1 C2 C4 mass (Icc 0 T0) (hist a f d) x' y' z' ∧
+      SmoothState A B mass (hist a f d) x' y' z' ∧ (∀ p, x' i p 0 = x i p 0 + D ‖p‖) ∧
+      ∀ j p, (j ≠ i → x' j p 0 = x j p 0) ∧ y' j p 0 = y j p 0 ∧ z' j p 0 = z j p 0 := by
+  classical
+  have B0 : 0 < B := (v0.trans vT).trans TB
+  have z0 : (0 : ℝ) ∈ Ioo A B := ⟨A0, B0⟩
+  have hT : ∀ t ∈ Icc 0 T0, t ∈ Ioo A B := fun t ht => ⟨A0.trans_le ht.1, ht.2.trans_lt TB⟩
+  -- the size of the family
+  obtain ⟨F, F0, hF⟩ := Hf.bound
+  obtain ⟨d1, hd1⟩ : ∃ d1 : ℝ, d1 = min 1 (η / (2 * (F + 1))) := ⟨_, rfl⟩
+  have F1 : 0 < 2 * (F + 1) := by linarith
+  have d10 : 0 < d1 := by
+    rw [hd1]
+    exact lt_min zero_lt_one (div_pos hη F1)
+  have d1a : d1 ≤ 1 := by
+    rw [hd1]
+    exact min_le_left _ _
+  have d1b : d1 * F ≤ η / 2 := by
+    have k1 : d1 ≤ η / (2 * (F + 1)) := by
+      rw [hd1]
+      exact min_le_right _ _
+    have k2 := (le_div_iff₀ F1).1 k1
+    have k3 : d1 * (2 * (F + 1)) = 2 * (d1 * F) + 2 * d1 := by ring
+    rw [k3] at k2
+    linarith
+  have he0 : ∀ k : FHTN658FreeFuture.Small d1, k.1 ≠ 0 := fun k => k.2.1
+  have he : ∀ k : FHTN658FreeFuture.Small d1, |k.1| ≤ 1 := fun k => k.2.2.trans d1a
+  have N : Near A B v (fun k : FHTN658FreeFuture.Small d1 => k.1) (fun k => hist a f k.1) a :=
+    ⟨fun _ => f, Ha, Fam.common Hf, fun _ t _ tv => f0 t tv, fun _ _ _ => rfl⟩
+  have low : ∀ k : FHTN658FreeFuture.Small d1, ∀ t ∈ Ioo A B, η / 2 ≤ hist a f k.1 t := fun k t ht => by
+    have k1 := mul_le_mul k.2.2 (hF t ht) (abs_nonneg _) d10.le
+    rw [← abs_mul] at k1
+    have k2 := neg_abs_le (k.1 * f t)
+    have k3 := big t ht
+    show η / 2 ≤ a t + k.1 * f t
+    linarith
+  have HM := N.whole he
+  have chb : ∀ k : FHTN658FreeFuture.Small d1, Continuous (hist a f k.1) := fun k => ca.add (continuous_const.mul cf)
+  have ch : ∀ (j : δ) (k : FHTN658FreeFuture.Small d1), Continuous fun t => mass j * hist a f k.1 t := fun j k =>
+    continuous_const.mul (chb k)
+  -- the base modes and the fundamental waves
+  have base : ∀ (j : δ) (k : FHTN658FreeFuture.Small d1) (p : Momentum), ∃ x' y' z' : ℝ → ℝ,
+      (∀ t, HasDerivAt x' (-(2 * ‖p‖ * y' t)) t) ∧
+      (∀ t, HasDerivAt y' (2 * ‖p‖ * x' t - 2 * (mass j * hist a f k.1 t) * z' t) t) ∧
+      (∀ t, HasDerivAt z' (2 * (mass j * hist a f k.1 t) * y' t) t) ∧
+      x' 0 = x j p 0 ∧ y' 0 = y j p 0 ∧ z' 0 = z j p 0 := fun j k p =>
+    start_mode ‖p‖ (ch j k) (s := ![x j p 0, y j p 0, z j p 0]) (U.ball j p 0 z0)
+  choose X Y Z dX dY dZ sX sY sZ using base
+  have waves : ∀ (j : δ) (k : FHTN658FreeFuture.Small d1), ∃ u p q : ℝ → ℝ → ℝ, ∀ m : ℝ,
+      Fund (fun t => mass j * hist a f k.1 t) m (u m) (p m) (q m) := fun j k =>
+    fund_all (fun m : ℝ => m) (ch j k)
+  choose u p q hu using waves
+  have m0 : ∀ j, Measurable (fun p => x j p 0) ∧ Measurable (fun p => y j p 0) ∧
+      Measurable fun p => z j p 0 := fun j => U.meas j 0 z0
+  have mX : ∀ j k t, Measurable fun p => X j k p t := fun j k t =>
+    (meas_flow (x := X j k) (y := Y j k) (z := Z j k) measurable_norm (ch j k)
+      (fun p => ⟨dX j k p, dY j k p, dZ j k p⟩) (by
+        rw [funext fun p => sX j k p]
+        exact (m0 j).1) (by
+        rw [funext fun p => sY j k p]
+        exact (m0 j).2.1) (by
+        rw [funext fun p => sZ j k p]
+        exact (m0 j).2.2) t).1
+  -- the fields
+  have fields := fun j => space_family (e := fun k : FHTN658FreeFuture.Small d1 => k.1) (b := fun k => hist a f k.1)
+    (X := X j) (Y := Y j) (Z := Z j) he0 he z0 v0 N (mass j) (U.dx j) (U.dy j) (U.dz j)
+    (fun k p t _ => dX j k p t) (fun k p t _ => dY j k p t) (fun k p t _ => dZ j k p t)
+    (fun p t ht => ball_abs (U.ball j p t ht)) (fun t ht => (U.meas j t ht).1)
+    (fun k t _ => mX j k t) (fun r => S r j) (fun k p => ⟨sX j k p, sY j k p, sZ j k p⟩)
+  have T := fun j => (fields j).1
+  have fields2 := fun j => (fields j).2
+  choose Ψ FΨ lΨ eΨ using fields2
+  obtain ⟨τ, hτ⟩ := press_near N he z0 v0 (half_pos hη) low
+    (fun t ht => by linarith [big t ht]) An α (Gn / (8 * Real.pi ^ 2)) C1 C2 C4 (∑ j, mass j ^ 2)
+    (∑ j, mass j ^ 4)
+  obtain ⟨V, FV, lV, eV⟩ := missing_family (mass := mass) hτ (2 * Gn / (2 * Real.pi) ^ 3) FΨ lΨ eΨ
+    U.second
+  -- the frame of times; the length only serves the proof
+  have FR : Frame (4 * B) A B v T0 ((2 * T0 + B) / 3) ((T0 + 2 * B) / 3) :=
+    ⟨by linarith, A0, v0, vT, by linarith, by linarith, by linarith, by linarith⟩
+  obtain ⟨χ, sχ, one, high⟩ := wide_gate FR
+  -- the signal
+  have l3 : (2 * Real.pi) ^ 3 ≠ 0 := (pow_pos (mul_pos two_pos Real.pi_pos) 3).ne'
+  obtain ⟨w, hw⟩ : ∃ w : ℝ, 2 * Gn / (2 * Real.pi) ^ 3 * (mass i * w) = 1 := by
+    refine ⟨(2 * Gn / (2 * Real.pi) ^ 3 * mass i)⁻¹, ?_⟩
+    rw [← mul_assoc]
+    exact mul_inv_cancel₀ (mul_ne_zero (div_ne_zero (mul_ne_zero two_ne_zero hG) l3) hm)
+  have Fg : Fam A B (fun (k : FHTN658FreeFuture.Small d1) t => w * (χ t * V k t)) := ((Fam.common sχ).times FV).smul w
+  have Gg : Gap A B v ((2 * T0 + B) / 3) (fun (k : FHTN658FreeFuture.Small d1) t => w * (χ t * V k t)) := fun k t ht =>
+    ⟨fun h => by
+      try beta_reduce
+      rw [lV k t ht h, mul_zero, mul_zero], fun h => by
+      try beta_reduce
+      rw [high t h, zero_mul, mul_zero]⟩
+  have HMi := HM.smul (mass i)
+  obtain ⟨m, hm0, hm'⟩ := (HMi.nice 0).bound
+  have cu : ∀ (k : FHTN658FreeFuture.Small d1) t, Continuous fun s => u i k s t := fun k t =>
+    (cont_k (M := fun t => mass i * hist a f k.1 t) (X := u i k) (Y := p i k) (Z := q i k)
+      (s0 := 1) (s1 := 0) (s2 := 0) (fun s => ⟨(hu i k s).du, (hu i k s).dv, (hu i k s).dw⟩)
+      (fun s => ⟨(hu i k s).u0, (hu i k s).v0, (hu i k s).w0⟩) (by norm_num) t).1
+  obtain ⟨κ, C, κ0, hC0, hC⟩ := space_signal FR hm0 (M := fun k t => mass i * hist a f k.1 t)
+    (u := fun k => u i k) (y := fun k => p i k) (z := fun k => q i k) (fun k => ch i k) HMi
+    (fun k t ht => hm' k t (FR.inn ht)) (fun k => hu i k) cu Fg Gg
+  choose D mD D1 D2 D3 using hC
+  -- the bounds for the change of the state
+  obtain ⟨P, hP⟩ : ∃ P : ℕ → ℝ, P = fun n => C n * (1 + κ⁻¹) ^ (2 * n) := ⟨_, rfl⟩
+  have Pn : ∀ n, 0 ≤ P n := fun n => by
+    rw [hP]
+    exact mul_nonneg (hC0 n) (pow_nonneg (by linarith [inv_pos.2 κ0]) _)
+  have decay : ∀ (k : FHTN658FreeFuture.Small d1) (n M : ℕ), M ≤ 2 * n → ∀ s, 0 ≤ s →
+      |D k s| ≤ P n * (1 + s)⁻¹ ^ M := fun k n M h s s0 => by
+    have k1 := decay_one_add κ0 (hC0 n) (D1 k) (D2 k n) s0
+    have k2 := mul_le_mul_of_nonneg_left (weight_down s0 h) (Pn n)
+    rw [hP] at k2 ⊢
+    exact k1.trans k2
+  obtain ⟨n, hn⟩ : ∃ n : ℕ, n = N0 + 2 := ⟨_, rfl⟩
+  have P1 : 0 < 3 * (P n + 1) := by linarith [Pn n]
+  obtain ⟨d2, hd2⟩ : ∃ d2 : ℝ, d2 = min ε 1 / (3 * (P n + 1)) := ⟨_, rfl⟩
+  have d20 : 0 < d2 := by
+    rw [hd2]
+    exact div_pos (lt_min hε zero_lt_one) P1
+  refine ⟨min d1 d2, lt_min d10 d20, fun d hd => ?_⟩
+  by_cases dz' : d = 0
+  · have e : hist a f d = a := by
+      funext t
+      show a t + d * f t = a t
+      rw [dz', zero_mul, add_zero]
+    rw [e]
+    exact ⟨x, y, z, fun _ => 0, U.sub hT, S, fun p => (add_zero _).symm,
+      fun j p => ⟨fun _ => rfl, rfl, rfl⟩⟩
+  obtain ⟨k, hkd⟩ : ∃ k : FHTN658FreeFuture.Small d1, k.1 = d := ⟨⟨d, dz', (hd.le).trans (min_le_left _ _)⟩, rfl⟩
+  have small : 3 * (|d| * P n) ≤ min ε 1 := by
+    have k1 : |d| ≤ min ε 1 / (3 * (P n + 1)) := by
+      rw [← hd2]
+      exact hd.le.trans (min_le_right _ _)
+    have k2 := (le_div_iff₀ P1).1 k1
+    have k3 : |d| * (3 * (P n + 1)) = 3 * (|d| * P n) + 3 * |d| := by ring
+    rw [k3] at k2
+    linarith [abs_nonneg d]
+  have dP : ∀ n, 0 ≤ |d| * P n := fun n => mul_nonneg (abs_nonneg d) (Pn n)
+  have sp : ∀ n M : ℕ, M ≤ 2 * n → ∀ s, 0 ≤ s → |d * D k s| ≤ |d| * P n * (1 + s)⁻¹ ^ M :=
+    fun n M h s s0 => by
+      have k1 := mul_le_mul_of_nonneg_left (decay k n M h s s0) (abs_nonneg d)
+      rw [abs_mul, mul_assoc]
+      exact k1
+  have hc : hist a f k.1 = hist a f d := by rw [hkd]
+  -- values at the start
+  obtain ⟨p1, hp1⟩ := N.next
+  obtain ⟨p2, hp2⟩ := N.next.next
+  obtain ⟨p3, hp3⟩ := N.next.next.next
+  have h0 : hist a f k.1 0 = a 0 := by
+    show a 0 + k.1 * f 0 = a 0
+    rw [f0 0 v0, mul_zero, add_zero]
+  have h1 : deriv (hist a f k.1) 0 = deriv a 0 := by
+    have k1 := hp1.eq k 0 z0
+    rw [hp1.low k 0 z0 v0, mul_zero, add_zero] at k1
+    exact k1
+  have h2 : deriv (deriv (hist a f k.1)) 0 = deriv (deriv a) 0 := by
+    have k1 := hp2.eq k 0 z0
+    rw [hp2.low k 0 z0 v0, mul_zero, add_zero] at k1
+    exact k1
+  have h3 : deriv (deriv (deriv (hist a f k.1))) 0 = deriv (deriv (deriv a)) 0 := by
+    have k1 := hp3.eq k 0 z0
+    rw [hp3.low k 0 z0 v0, mul_zero, add_zero] at k1
+    exact k1
+  have fin := space_history (An := An) (α := α) (Gn := Gn) (C0 := C0) (C1 := C1) (C2 := C2) (C4 := C4)
+    (A := A) (B := B) (T0 := T0) (mass := mass)
+    (b := hist a f k.1) (X := fun j => X j k) (Y := fun j => Y j k) (Z := fun j => Z j k)
+    (u := fun j p' => u j k ‖p'‖) (q := fun j p' => p j k ‖p'‖) (r := fun j p' => q j k ‖p'‖)
+    (D := fun s => d * D k s) (G := fun t => d * (w * (χ t * V k t)))
+    (C := fun n => |d| * P (n + 4)) (E := |d| * P n) i (chb k)
+    (HM.one k) (fun t ht => (half_pos hη).trans_le (low k t ht)) (v0.trans vT).le hT
+    (fun j p' t => dX j k p' t) (fun j p' t => dY j k p' t) (fun j p' t => dZ j k p' t)
+    (fun r j => T j k r) (fun j p' => hu j k ‖p'‖) ((mD k).const_mul d) (fun n => dP (n + 4)) (dP n)
+    (fun n s s1 => by
+      have s0 : 0 < s := zero_lt_one.trans_le s1
+      have k1 := sp (n + 4) (n + 4) (by omega) s s0.le
+      have k2 := pow_le_pow_left₀ (inv_pos.2 (by linarith : 0 < 1 + s)).le
+        (inv_anti₀ s0 (by linarith : s ≤ 1 + s)) (n + 4)
+      exact k1.trans (mul_le_mul_of_nonneg_left k2 (dP (n + 4))))
+    (fun p' => sp n 4 (by omega) ‖p'‖ (norm_nonneg p'))
+    (fun p' => by
+      have k3 := sp n 0 (Nat.zero_le _) ‖p'‖ (norm_nonneg p')
+      rw [pow_zero, mul_one] at k3
+      have k4 := small.trans (min_le_right _ _)
+      try beta_reduce
+      linarith [dP n])
+    (fun j => by
+      try beta_reduce
+      refine ⟨?_, ?_, ?_⟩
+      · rw [funext fun p' => sX j k p']
+        exact (m0 j).1
+      · rw [funext fun p' => sY j k p']
+        exact (m0 j).2.1
+      · rw [funext fun p' => sZ j k p']
+        exact (m0 j).2.2)
+    (fun j p' => by
+      try beta_reduce
+      rw [sX, sY, sZ]
+      exact U.ball j p' 0 z0)
+    (fun p' => by
+      have k1 := sp n N0 (by omega) ‖p'‖ (norm_nonneg p')
+      have q0 : 0 ≤ (1 + ‖p'‖)⁻¹ ^ N0 := (pow_pos (inv_pos.2 (one_add_pos p')) N0).le
+      have k2 := mul_le_mul_of_nonneg_right (small.trans (min_le_left _ _)) q0
+      have k3 := room p'
+      try beta_reduce
+      rw [sX, sY, sZ]
+      linarith)
+    (fun j => by
+      obtain ⟨E1, E10, hE1⟩ := U.energy j
+      refine ⟨E1, E10, fun p' => ?_⟩
+      try beta_reduce
+      rw [h0, h1, sX, sZ]
+      exact hE1 p' 0 z0)
+    (by
+      have k1 := U.first 0 z0
+      try beta_reduce
+      rw [h0, h1, h2, h3]
+      have e1 : (fun (j : δ) (p' : Momentum) => X j k p' 0) = fun j p' => x j p' 0 :=
+        funext fun j => funext fun p' => sX j k p'
+      have e2 : (fun (j : δ) (p' : Momentum) => Z j k p' 0) = fun j p' => z j p' 0 :=
+        funext fun j => funext fun p' => sZ j k p'
+      rw [e1, e2]
+      exact k1)
+    (fun t ht => by
+      have k1 : ∫ p' : Momentum, D k ‖p'‖ * u i k ‖p'‖ t = w * (χ t * V k t) := D3 k t ht
+      try beta_reduce
+      rw [← k1, ← integral_const_mul]
+      refine integral_congr_ae (Filter.Eventually.of_forall fun p' => ?_)
+      try beta_reduce
+      ring)
+    (by
+      try beta_reduce
+      rw [lV k 0 z0 v0, mul_zero, mul_zero, mul_zero])
+    (fun t ht => by
+      refine (eV k t (hT t ht)).trans ?_
+      try beta_reduce
+      rw [hkd]
+      by_cases tv : t < v
+      · rw [lV k t (hT t ht) tv]
+        ring
+      · rw [(one t ⟨not_lt.1 tv, ht.2⟩).1]
+        linear_combination (-(d * V k t)) * hw)
+  rw [hc] at fin
+  obtain ⟨x', y', z', W, T', g0, s⟩ := fin
+  refine ⟨x', y', z', fun s => d * D k s, W, T', fun p' => ?_, fun j p' => ?_⟩
+  · rw [g0 p']
+    try beta_reduce
+    rw [sX]
+  · obtain ⟨g1, g2, g3⟩ := s j p'
+    exact ⟨fun hj => (g1 hj).trans (sX j k p'), g2.trans (sY j k p'), g3.trans (sZ j k p')⟩
+
+/-- **The future of a universe in infinite space can be chosen by its quantum state.** The state is smooth
+of all orders, and its change is the same in all directions. -/
+theorem free_future_space {v η ε : ℝ} {a f : ℝ → ℝ} {x y z : δ → Momentum → ℝ → ℝ} (hG : Gn ≠ 0) (i : δ)
+    (hm : mass i ≠ 0) (A0 : A < 0) (v0 : 0 < v) (vT : v < T0) (TB : T0 < B)
+    (ca : Continuous a) (Ha : Sm A B a) (hη : 0 < η) (big : ∀ t ∈ Ioo A B, η ≤ a t)
+    (U : Cosmos An α Gn C0 C1 C2 C4 mass (Ioo A B) a x y z) (S : SmoothState A B mass a x y z)
+    (hε : 0 < ε) (N : ℕ) (room : ∀ p : Momentum, x i p 0 * x i p 0 + y i p 0 * y i p 0 +
+      z i p 0 * z i p 0 + ε * (1 + ‖p‖)⁻¹ ^ N ≤ 1)
+    (hf : ∀ n : ℕ, ContDiff ℝ n f) (f0 : ∀ t, t < v → f t = 0) :
+    ∃ d0 : ℝ, 0 < d0 ∧ ∀ d : ℝ, |d| < d0 → ∃ (x' y' z' : δ → Momentum → ℝ → ℝ) (D : ℝ → ℝ),
+      Cosmos An α Gn C0 C1 C2 C4 mass (Icc 0 T0) (fun t => a t + d * f t) x' y' z' ∧
+      SmoothState A B mass (fun t => a t + d * f t) x' y' z' ∧ (∀ p, x' i p 0 = x i p 0 + D ‖p‖) ∧
+      ∀ j p, (j ≠ i → x' j p 0 = x j p 0) ∧ y' j p 0 = y j p 0 ∧ z' j p 0 = z j p 0 :=
+  space_future hG i hm A0 v0 vT TB ca Ha hη big U S hε N room (hf 0).continuous
+    (sm_of_contDiff A B hf) f0
+
+end FHTN708FreeSpace
+
+#print axioms FHTN708FreeSpace.decay_one_add
+#print axioms FHTN708FreeSpace.weight_down
+#print axioms FHTN708FreeSpace.space_future
+#print axioms FHTN708FreeSpace.free_future_space
+
+/- N709: examples for N708. The conditions of `free_future_space` can be satisfied for all values of the
+   constants α, An, Gn, C2, C4 (this one contains Λ) and all masses.
+
+   The example is a universe at rest in infinite space, a = 1. The modes point against (μ, 0, k)/√(k²+μ²)
+   as in the vacuum, shortened by the factor 1 - (1 + k)⁻⁵, so that the ball leaves room. The constants C0
+   and C1 (radiation and dust) are chosen so that both Friedmann equations hold; C0 or C1 may be negative,
+   as in N659.
+
+   * `chosen_histories_space`: with one choice of C0 and C1 every smooth history that rests up to a time v
+     and then moves a little in a prescribed way is the scale factor of a universe in infinite space.
+   * `expanding_cosmos`: one of them rests up to the time v and expands afterwards. -/
+namespace FHTN709SpaceExample
+open Set Filter MeasureTheory
+open FHTN200ModeRemainder FHTN570Classes FHTN571ModeGain FHTN652SmoothWaves FHTN656LocalTerms
+open FHTN657FieldFamily FHTN704InfiniteSpace FHTN706SpaceField FHTN707Cosmos FHTN708FreeSpace
+open FHTN659Example (vacuum deriv_one deriv_nil)
+open FHTN702Expanding (glue_deriv)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Warm modes at rest -/
+
+/-- The inverse of the frequency, 0 for the frequency 0. -/
+noncomputable def iw (μ k : ℝ) : ℝ := (Real.sqrt (k * k + μ * μ))⁻¹
+
+/-- How much shorter the vector is than in the vacuum. -/
+noncomputable def rm (k : ℝ) : ℝ := (1 + k)⁻¹ ^ 5
+
+noncomputable def zz (μ k : ℝ) : ℝ := -((1 - rm k) * (k * iw μ k))
+
+noncomputable def xx (μ k : ℝ) : ℝ := -((1 - rm k) * (μ * iw μ k))
+
+theorem iw_square (μ k : ℝ) : iw μ k * iw μ k * (k * k + μ * μ) ≤ 1 := by
+  have s0 : 0 ≤ k * k + μ * μ := add_nonneg (mul_self_nonneg _) (mul_self_nonneg _)
+  have e := Real.mul_self_sqrt s0
+  unfold iw
+  by_cases h : Real.sqrt (k * k + μ * μ) = 0
+  · rw [h, inv_zero, zero_mul, zero_mul]
+    exact zero_le_one
+  · have i := inv_mul_cancel₀ h
+    refine le_of_eq ?_
+    obtain ⟨S, hS⟩ : ∃ S : ℝ, S = Real.sqrt (k * k + μ * μ) := ⟨_, rfl⟩
+    rw [← hS] at e i ⊢
+    linear_combination (-(S⁻¹ * S⁻¹)) * e + (S⁻¹ * S + 1) * i
+
+theorem rm_facts {k : ℝ} (k0 : 0 ≤ k) : 0 ≤ rm k ∧ rm k ≤ 1 := by
+  have p : 0 < (1 + k)⁻¹ := inv_pos.2 (by linarith)
+  exact ⟨(pow_pos p 5).le, pow_le_one₀ p.le (inv_le_one_of_one_le₀ (by linarith))⟩
+
+theorem still_mode (μ k : ℝ) : k * xx μ k = μ * zz μ k := by
+  unfold xx zz
+  ring
+
+/-- The vector leaves the room (1 + k)⁻⁵ in the ball. -/
+theorem mode_room (μ : ℝ) {k : ℝ} (k0 : 0 ≤ k) : xx μ k * xx μ k + zz μ k * zz μ k + rm k ≤ 1 := by
+  obtain ⟨r0, r1⟩ := rm_facts k0
+  have h := mul_le_mul_of_nonneg_left (iw_square μ k) (mul_self_nonneg (1 - rm k))
+  have e : xx μ k * xx μ k + zz μ k * zz μ k =
+      (1 - rm k) * (1 - rm k) * (iw μ k * iw μ k * (k * k + μ * μ)) := by
+    unfold xx zz
+    ring
+  have h2 := mul_nonneg r0 (by linarith : 0 ≤ 1 - rm k)
+  rw [e]
+  linarith
+
+theorem mode_meas (μ : ℝ) : (Measurable fun p : Momentum => xx μ ‖p‖) ∧
+    Measurable fun p : Momentum => zz μ ‖p‖ := by
+  have n : Measurable fun p : Momentum => ‖p‖ := measurable_norm
+  have i : Measurable fun p : Momentum => iw μ ‖p‖ :=
+    (Real.continuous_sqrt.measurable.comp ((n.mul n).add_const (μ * μ))).inv
+  have r : Measurable fun p : Momentum => 1 - rm ‖p‖ :=
+    (((n.const_add 1).inv).pow_const 5).const_sub 1
+  exact ⟨(r.mul (i.const_mul μ)).neg, (r.mul (n.mul i)).neg⟩
+
+/-- **The expansion of a warm mode at rest** for k ≥ 1. -/
+theorem mode_expansion (μ : ℝ) : ∃ D : ℝ, 0 ≤ D ∧ ∀ k : ℝ, 1 ≤ k → xx μ k = μ * k⁻¹ * zz μ k ∧
+    |1 + zz μ k - μ * μ * (k⁻¹ * k⁻¹) / 2| ≤ D * k⁻¹ ^ 4 ∧
+    |rest k μ 0 (xx μ k) (zz μ k)| ≤ D * k⁻¹ ^ 4 := by
+  have m2 := mul_self_nonneg μ
+  have m4 : 0 ≤ μ ^ 4 := by
+    have e : μ ^ 4 = (μ * μ) * (μ * μ) := by ring
+    rw [e]
+    exact mul_self_nonneg _
+  have m6 : 0 ≤ μ ^ 6 := by
+    have e : μ ^ 6 = (μ ^ 3) * (μ ^ 3) := by ring
+    rw [e]
+    exact mul_self_nonneg _
+  have m8 : 0 ≤ μ ^ 8 := by
+    have e : μ ^ 8 = (μ ^ 4) * (μ ^ 4) := by ring
+    rw [e]
+    exact mul_self_nonneg _
+  obtain ⟨D1, h1⟩ : ∃ D1 : ℝ, D1 = 3 / 2 * μ ^ 4 + 1 := ⟨_, rfl⟩
+  obtain ⟨D2, h2⟩ : ∃ D2 : ℝ, D2 = μ ^ 6 / 2 + μ ^ 8 / 8 + (1 + μ * μ) := ⟨_, rfl⟩
+  have D10 : 0 ≤ D1 := by linarith
+  have D20 : 0 ≤ D2 := by linarith
+  refine ⟨D1 + D2, add_nonneg D10 D20, fun k k1' => ?_⟩
+  have k0 : 0 < k := zero_lt_one.trans_le k1'
+  obtain ⟨q, hq⟩ : ∃ q : ℝ, q = k⁻¹ := ⟨_, rfl⟩
+  have kq : k * q = 1 := by
+    rw [hq]
+    exact mul_inv_cancel₀ k0.ne'
+  have q0 : 0 < q := by
+    rw [hq]
+    exact inv_pos.2 k0
+  have q1 : q ≤ 1 := by
+    rw [hq]
+    exact inv_le_one_of_one_le₀ k1'
+  have q4 := pow_pos q0 4
+  obtain ⟨r, w, r0, r1, r2, rs, r3, w0, w1, w3⟩ := vacuum (μ * q)
+  obtain ⟨ρ0, ρ1⟩ := rm_facts k0.le
+  obtain ⟨ρ, hρ⟩ : ∃ ρ : ℝ, ρ = rm k := ⟨_, rfl⟩
+  have ρ5 : ρ ≤ q ^ 5 := by
+    rw [hρ, hq]
+    exact pow_le_pow_left₀ (inv_pos.2 (by linarith)).le (inv_anti₀ k0 (by linarith)) 5
+  have ρ4 : ρ ≤ q ^ 4 := ρ5.trans (pow_le_pow_of_le_one q0.le q1 (by norm_num))
+  rw [← hρ] at ρ0 ρ1
+  -- the vector of the vacuum
+  obtain ⟨I, hI⟩ : ∃ I : ℝ, I = iw μ k := ⟨_, rfl⟩
+  have s0 : 0 < k * k + μ * μ := by linarith [mul_pos k0 k0]
+  have I0 : 0 < I := by
+    rw [hI]
+    exact inv_pos.2 (Real.sqrt_pos.2 s0)
+  have I2 : I * I * (k * k + μ * μ) = 1 := by
+    have e := Real.mul_self_sqrt s0.le
+    have i := inv_mul_cancel₀ (Real.sqrt_pos.2 s0).ne'
+    have hI' : I = (Real.sqrt (k * k + μ * μ))⁻¹ := hI
+    rw [← hI'] at i
+    linear_combination (-(I * I)) * e + (I * Real.sqrt (k * k + μ * μ) + 1) * i
+  have rk : r = k * I := by
+    have e1 : k * I * (k * I) * (1 + μ * q * (μ * q)) = 1 := by
+      linear_combination I2 + (I * I * μ * μ * (k * q + 1)) * kq
+    have p : (0 : ℝ) < 1 + μ * q * (μ * q) := by linarith [mul_self_nonneg (μ * q)]
+    have e2 : (r - k * I) * ((r + k * I) * (1 + μ * q * (μ * q))) = 0 := by
+      linear_combination r2 - e1
+    have p2 : 0 < (r + k * I) * (1 + μ * q * (μ * q)) := mul_pos (add_pos r0 (mul_pos k0 I0)) p
+    exact sub_eq_zero.1 ((mul_eq_zero.1 e2).resolve_right p2.ne')
+  have ez : zz μ k = -((1 - ρ) * r) := by
+    unfold zz
+    rw [← hρ, ← hI, rk]
+  have ex : xx μ k = μ * q * (-((1 - ρ) * r)) := by
+    unfold xx
+    rw [← hρ, ← hI, rk]
+    linear_combination ((1 - ρ) * (μ * I)) * kq
+  rw [ez, ex, ← hq]
+  refine ⟨rfl, ?_, ?_⟩
+  · have e : 1 + -((1 - ρ) * r) - μ * μ * (q * q) / 2 =
+        (1 - r - μ * q * (μ * q) / 2) + ρ * r := by ring
+    have k1 := mul_le_mul ρ4 r1 r0.le q4.le
+    have e4 : 3 / 2 * (μ * q) ^ 4 = 3 / 2 * μ ^ 4 * q ^ 4 := by ring
+    rw [e4] at r3
+    have k2 := abs_add_le (1 - r - μ * q * (μ * q) / 2) (ρ * r)
+    rw [abs_of_nonneg (mul_nonneg ρ0 r0.le)] at k2
+    have k3 := mul_nonneg D20 q4.le
+    have e5 : (D1 + D2) * q ^ 4 = 3 / 2 * μ ^ 4 * q ^ 4 + q ^ 4 + D2 * q ^ 4 := by
+      rw [h1]
+      ring
+    rw [e, e5]
+    linarith
+  · have e : rest k μ 0 (μ * q * (-((1 - ρ) * r))) (-((1 - ρ) * r)) =
+        k * (1 + μ * q * (μ * q) / 2 - (μ * q) ^ 4 / 8 - w) + k * ρ * w := by
+      unfold rest
+      rw [← hq, ← rs]
+      linear_combination (-(μ ^ 2 * q / 2) - μ ^ 2 * q * ((1 - ρ) * r) * (-1) +
+        μ ^ 4 * q ^ 3 / 8) * kq
+    have s6 : k * ((μ * q) ^ 6 / 2 + (μ * q) ^ 8 / 8) =
+        q * (μ ^ 6 / 2 + μ ^ 8 * (q * q) / 8) * q ^ 4 := by
+      linear_combination (μ ^ 6 * q ^ 5 / 2 + μ ^ 8 * q ^ 7 / 8) * kq
+    have k1 := mul_le_mul_of_nonneg_left w3 k0.le
+    rw [s6] at k1
+    have qq : q * q ≤ 1 := by
+      have h := mul_le_mul q1 q1 q0.le zero_le_one
+      rw [mul_one] at h
+      exact h
+    have m8q := mul_nonneg m8 (mul_self_nonneg q)
+    have k2 : μ ^ 6 / 2 + μ ^ 8 * (q * q) / 8 ≤ μ ^ 6 / 2 + μ ^ 8 / 8 := by
+      linarith [mul_le_mul_of_nonneg_left qq m8]
+    have k3 := mul_le_mul_of_nonneg_right (mul_le_mul q1 k2 (by linarith) zero_le_one) q4.le
+    rw [one_mul] at k3
+    have k4 : k * ρ ≤ q ^ 4 := by
+      have h := mul_le_mul_of_nonneg_left ρ5 k0.le
+      have e5 : k * q ^ 5 = q ^ 4 := by linear_combination (q ^ 4) * kq
+      rw [e5] at h
+      exact h
+    have k5 : w ≤ 1 + μ * μ := by
+      have h := mul_le_mul_of_nonneg_left qq m2
+      have e6 : μ * q * (μ * q) = μ * μ * (q * q) := by ring
+      rw [e6] at w1
+      linarith
+    have k6 := mul_le_mul k4 k5 w0.le q4.le
+    have k7 := abs_add_le (k * (1 + μ * q * (μ * q) / 2 - (μ * q) ^ 4 / 8 - w)) (k * ρ * w)
+    rw [abs_mul, abs_of_pos k0, abs_of_nonneg (mul_nonneg (mul_nonneg k0.le ρ0) w0.le)] at k7
+    have k8 := mul_nonneg D10 q4.le
+    have e7 : (D1 + D2) * q ^ 4 = D1 * q ^ 4 + (μ ^ 6 / 2 + μ ^ 8 / 8) * q ^ 4 +
+        q ^ 4 * (1 + μ * μ) := by
+      rw [h2]
+      ring
+    rw [e, e7]
+    linarith
+
+/-! ### The universe at rest -/
+
+section Rest
+
+variable {δ : Type*} [Fintype δ]
+
+/-- The state is smooth. -/
+theorem rest_smooth (A B : ℝ) (mass : δ → ℝ) :
+    SmoothState A B mass (fun _ => 1) (fun j p _ => xx (mass j) ‖p‖) (fun _ _ _ => 0)
+      (fun j p _ => zz (mass j) ‖p‖) := by
+  intro r j
+  obtain ⟨D, D0, hD⟩ := mode_expansion (mass j)
+  have pt := fun p => (top_pos kh_pos 1 p).le
+  have q0 : ∀ p : High, 0 < (kh p)⁻¹ := fun p => inv_pos.2 (kh_pos p)
+  have h1 : ∀ p : High, xx (mass j) ‖p.1‖ = mass j * (kh p)⁻¹ * zz (mass j) ‖p.1‖ := fun p =>
+    (hD ‖p.1‖ p.2).1
+  have h2 : ∀ p : High, |1 + zz (mass j) ‖p.1‖ - mass j * mass j * ((kh p)⁻¹ * (kh p)⁻¹) / 2| ≤
+      D * (kh p)⁻¹ ^ 4 := fun p => (hD ‖p.1‖ p.2).2.1
+  have c1 : ∀ p : High, |kh p ^ 3 * (1 + zz (mass j) ‖p.1‖ - mass j * mass j *
+      ((kh p)⁻¹ * (kh p)⁻¹) / 2)| ≤ D * (kh p)⁻¹ := fun p => by
+    have p3 := pow_pos (kh_pos p) 3
+    have k := mul_le_mul_of_nonneg_left (h2 p) p3.le
+    have e : kh p ^ 3 * (D * (kh p)⁻¹ ^ 4) = D * (kh p)⁻¹ := by
+      have h := cube_back (kh_pos p) ((kh p)⁻¹)
+      linear_combination D * h
+    rw [e] at k
+    rw [abs_mul, abs_of_pos p3]
+    exact k
+  refine ⟨?_, ?_, ?_⟩
+  · refine Cr.congr (cr_const (φ := low kh 1) zero_le_one pt
+      (fun p : High => mass j * (kh p)⁻¹ * (kh p ^ 3 * (1 + zz (mass j) ‖p.1‖ -
+        mass j * mass j * ((kh p)⁻¹ * (kh p)⁻¹) / 2)))
+      (D := |mass j| * 1 * D) (mul_nonneg (mul_nonneg (abs_nonneg _) zero_le_one) D0) (fun p => ?_) r
+      fun hb => hb.elim) (fun p t _ => ?_) fun hb => hb.elim
+    · have k1 := mul_le_mul_of_nonneg_left (kh_inv p) (abs_nonneg (mass j))
+      have k2 := mul_le_mul k1 (c1 p) (abs_nonneg _) (mul_nonneg (abs_nonneg (mass j)) zero_le_one)
+      rw [FHTN655TwoHistories.low_one, abs_mul, abs_mul, abs_of_pos (q0 p)]
+      refine k2.trans (le_of_eq ?_)
+      ring
+    · rw [FHTN659Example.deriv_one, deriv_nil]
+      unfold XX third
+      try beta_reduce
+      linear_combination (kh p ^ 3) * h1 p
+  · refine Cr.congr (cr_const (φ := low kh 1) zero_le_one pt (fun _ => 0)
+      (D := 0) (le_refl _) (fun p => ?_) r fun hb => hb.elim) (fun p t _ => ?_) fun hb => hb.elim
+    · rw [abs_zero, zero_mul]
+    · rw [FHTN659Example.deriv_one]
+      unfold YY
+      try beta_reduce
+      ring
+  · refine Cr.congr (cr_const (φ := low kh 1) zero_le_one pt
+      (fun p : High => kh p ^ 3 * (1 + zz (mass j) ‖p.1‖ - mass j * mass j *
+        ((kh p)⁻¹ * (kh p)⁻¹) / 2))
+      (D := D) D0 (fun p => ?_) r fun hb => hb.elim) (fun p t _ => ?_) fun hb => hb.elim
+    · rw [FHTN655TwoHistories.low_one]
+      exact c1 p
+    · unfold TT
+      try beta_reduce
+      ring
+
+/-- **A universe at rest in infinite space.** -/
+theorem rest_cosmos (An α Gn C2 C4 A B : ℝ) (mass : δ → ℝ) : ∃ C0 C1 : ℝ,
+    Cosmos An α Gn C0 C1 C2 C4 mass (Ioo A B) (fun _ => 1) (fun j p _ => xx (mass j) ‖p‖)
+      (fun _ _ _ => 0) (fun j p _ => zz (mass j) ‖p‖) := by
+  have n0 : ∀ p : Momentum, 0 ≤ ‖p‖ := norm_nonneg
+  have ball : ∀ j (p : Momentum), xx (mass j) ‖p‖ * xx (mass j) ‖p‖ + 0 * 0 +
+      zz (mass j) ‖p‖ * zz (mass j) ‖p‖ ≤ 1 := fun j p => by
+    linarith [mode_room (mass j) (n0 p), (rm_facts (n0 p)).1]
+  refine ⟨-(C2 + C4) + (2 * C2 + 4 * C4 + Gn / (8 * Real.pi ^ 2) * ∑ j, mass j ^ 4 +
+      2 * Gn / (2 * Real.pi) ^ 3 * ∑ j, mass j * ∫ p : Momentum, XI ‖p‖ (mass j) 0 (xx (mass j) ‖p‖)) -
+      Gn / (2 * Real.pi) ^ 3 *
+        ∑ j, 2 * ∫ p : Momentum, RI ‖p‖ (mass j) 0 (xx (mass j) ‖p‖) (zz (mass j) ‖p‖),
+    -(2 * C2 + 4 * C4 + Gn / (8 * Real.pi ^ 2) * ∑ j, mass j ^ 4 +
+      2 * Gn / (2 * Real.pi) ^ 3 * ∑ j, mass j * ∫ p : Momentum, XI ‖p‖ (mass j) 0 (xx (mass j) ‖p‖)),
+    ?_⟩
+  refine ⟨fun _ _ => zero_lt_one, fun j p t _ => ?_, fun j p t _ => ?_, fun j p t _ => ?_,
+    fun j p t _ => ball j p, fun j t _ => ⟨(mode_meas (mass j)).1, measurable_const, (mode_meas (mass j)).2⟩,
+    fun j => ?_, fun j => ?_, fun t _ => ?_, fun t _ => ?_⟩
+  · refine (hasDerivAt_const t (xx (mass j) ‖p‖)).congr_deriv ?_
+    show (0 : ℝ) = -(2 * ‖p‖ * 0)
+    ring
+  · refine (hasDerivAt_const t (0 : ℝ)).congr_deriv ?_
+    show (0 : ℝ) = 2 * ‖p‖ * xx (mass j) ‖p‖ - 2 * (mass j * 1) * zz (mass j) ‖p‖
+    linear_combination (-2 : ℝ) * still_mode (mass j) ‖p‖
+  · refine (hasDerivAt_const t (zz (mass j) ‖p‖)).congr_deriv ?_
+    show (0 : ℝ) = 2 * (mass j * 1) * 0
+    ring
+  · obtain ⟨D, D0, hD⟩ := mode_expansion (mass j)
+    have m0 := abs_nonneg (mass j)
+    refine ⟨16 * (D + (2 + |mass j|)), by linarith, fun p t _ => ?_⟩
+    rw [FHTN659Example.deriv_one]
+    show |RI ‖p‖ (mass j * 1) (mass j * 0) (xx (mass j) ‖p‖) (zz (mass j) ‖p‖)| ≤ _
+    rw [mul_one, mul_zero]
+    have w := (wt4_pos p).le
+    by_cases h : 1 ≤ ‖p‖
+    · have k1 := (hD ‖p‖ h).2.2
+      have k2 := mul_le_mul_of_nonneg_left (high_weight h) D0
+      have k3 := mul_nonneg (by linarith : 0 ≤ 2 + |mass j|) w
+      rw [ri_high h]
+      linarith
+    · have k1 := low_weight (not_le.1 h)
+      have k2 := mul_le_mul_of_nonneg_left k1 (by linarith : 0 ≤ 2 + |mass j|)
+      have k3 := mul_nonneg D0 w
+      obtain ⟨b1, -, b3⟩ := ball_abs (ball j p)
+      have h1 := (not_le.1 h).le
+      have k4 := mul_le_mul h1 b3 (abs_nonneg _) zero_le_one
+      have k5 := mul_le_mul_of_nonneg_left b1 m0
+      have k6 := abs_add_le (‖p‖ * zz (mass j) ‖p‖ + mass j * xx (mass j) ‖p‖) ‖p‖
+      have k7 := abs_add_le (‖p‖ * zz (mass j) ‖p‖) (mass j * xx (mass j) ‖p‖)
+      rw [abs_mul, abs_mul, abs_of_nonneg (n0 p)] at k7
+      rw [abs_of_nonneg (n0 p)] at k6
+      rw [ri_low h]
+      linarith
+  · exact xi_bound (x := fun p _ => xx (mass j) ‖p‖) (y := fun _ _ => 0)
+      (z := fun p _ => zz (mass j) ‖p‖) (rest_smooth A B mass 0 j) fun p t _ => (ball_abs (ball j p)).1
+  · unfold EnergyEq
+    rw [FHTN659Example.deriv_one, deriv_nil, deriv_nil]
+    show energyL An α (Gn / (8 * Real.pi ^ 2)) _ _ C2 C4 (∑ j, mass j ^ 2) (∑ j, mass j ^ 4)
+      1 0 0 0 1⁻¹ (Real.log 1) = Gn / (2 * Real.pi) ^ 3 * ∑ j, 2 * ∫ p : Momentum,
+        RI ‖p‖ (mass j * 1) (mass j * 0) (xx (mass j) ‖p‖) (zz (mass j) ‖p‖)
+    have s : ∑ j, 2 * ∫ p : Momentum, RI ‖p‖ (mass j * 1) (mass j * 0) (xx (mass j) ‖p‖)
+        (zz (mass j) ‖p‖) = ∑ j, 2 * ∫ p : Momentum, RI ‖p‖ (mass j) 0 (xx (mass j) ‖p‖)
+          (zz (mass j) ‖p‖) := Finset.sum_congr rfl fun j _ => by rw [mul_one, mul_zero]
+    rw [s, inv_one, Real.log_one]
+    unfold energyL FHTN164SmoothBang.num
+    ring
+  · unfold PressureEq
+    rw [FHTN659Example.deriv_one, deriv_nil, deriv_nil, deriv_nil]
+    show pressL An α (Gn / (8 * Real.pi ^ 2)) _ C2 C4 (∑ j, mass j ^ 2) (∑ j, mass j ^ 4)
+      1 0 0 0 0 1⁻¹ (Real.log 1) = 2 * Gn / (2 * Real.pi) ^ 3 * ∑ j, mass j *
+        ∫ p : Momentum, XI ‖p‖ (mass j * 1) (mass j * 0) (xx (mass j) ‖p‖)
+    have s : ∑ j, mass j * ∫ p : Momentum, XI ‖p‖ (mass j * 1) (mass j * 0) (xx (mass j) ‖p‖) =
+        ∑ j, mass j * ∫ p : Momentum, XI ‖p‖ (mass j) 0 (xx (mass j) ‖p‖) :=
+      Finset.sum_congr rfl fun j _ => by rw [mul_one, mul_zero]
+    rw [s, inv_one, Real.log_one]
+    unfold pressL
+    ring
+
+/-- **Chosen histories in infinite space.** With one choice of C0 and C1, every smooth history that rests
+up to a time v and then moves a little in a prescribed way is the scale factor of a universe in infinite
+space, in a state that is smooth of all orders. The time T0 is arbitrary. -/
+theorem chosen_histories_space (An α Gn C2 C4 : ℝ) (hG : Gn ≠ 0) (mass : δ → ℝ) (i : δ)
+    (hm : mass i ≠ 0) (T0 : ℝ) : ∃ C0 C1 : ℝ, ∀ (v : ℝ) (f : ℝ → ℝ), 0 < v → v < T0 →
+      (∀ n : ℕ, ContDiff ℝ n f) → (∀ t, t < v → f t = 0) → ∃ d0 : ℝ, 0 < d0 ∧ ∀ d : ℝ, |d| < d0 →
+        ∃ x y z : δ → Momentum → ℝ → ℝ,
+          Cosmos An α Gn C0 C1 C2 C4 mass (Icc 0 T0) (fun t => 1 + d * f t) x y z ∧
+          SmoothState (-1) (|T0| + 1) mass (fun t => 1 + d * f t) x y z := by
+  obtain ⟨C0, C1, U⟩ := rest_cosmos An α Gn C2 C4 (-1) (|T0| + 1) mass
+  refine ⟨C0, C1, fun v f v0 vT hf f0 => ?_⟩
+  obtain ⟨d0, d00, h⟩ := free_future_space (a := fun _ => 1) (η := 1) (ε := 1) hG i hm (by norm_num) v0
+    vT (by linarith [le_abs_self T0]) continuous_const (sm_const 1) zero_lt_one
+    (fun _ _ => le_refl _) U (rest_smooth (-1) (|T0| + 1) mass) zero_lt_one 5 (fun p => by
+      have k := mode_room (mass i) (norm_nonneg p)
+      unfold rm at k
+      show xx (mass i) ‖p‖ * xx (mass i) ‖p‖ + 0 * 0 + zz (mass i) ‖p‖ * zz (mass i) ‖p‖ +
+        1 * (1 + ‖p‖)⁻¹ ^ 5 ≤ 1
+      linarith) hf f0
+  refine ⟨d0, d00, fun d hd => ?_⟩
+  obtain ⟨x', y', z', D, W, T, -⟩ := h d hd
+  exact ⟨x', y', z', W, T⟩
+
+/-- **A universe in infinite space that expands**: it rests up to the time v, then a' > 0. -/
+theorem expanding_cosmos (An α Gn C2 C4 : ℝ) (hG : Gn ≠ 0) (mass : δ → ℝ) (i : δ) (hm : mass i ≠ 0)
+    {T0 v : ℝ} (v0 : 0 < v) (vT : v < T0) :
+    ∃ (C0 C1 : ℝ) (a : ℝ → ℝ) (x y z : δ → Momentum → ℝ → ℝ),
+      Cosmos An α Gn C0 C1 C2 C4 mass (Icc 0 T0) a x y z ∧
+      SmoothState (-1) (|T0| + 1) mass a x y z ∧
+      (∀ t, t ≤ v → a t = 1) ∧ ∀ t, v < t → 0 < deriv a t := by
+  obtain ⟨C0, C1, h⟩ := chosen_histories_space An α Gn C2 C4 hG mass i hm T0
+  have low : ∀ t, t ≤ v → expNegInvGlue (t - v) = 0 := fun t ht =>
+    expNegInvGlue.zero_of_nonpos (by linarith)
+  have sm : ∀ n : ℕ, ContDiff ℝ n fun t : ℝ => expNegInvGlue (t - v) := fun n => by
+    have k : ContDiff ℝ n expNegInvGlue := by
+      have k0 := expNegInvGlue.contDiff (n := (n : ℕ∞))
+      exact_mod_cast k0
+    exact k.comp (contDiff_id.sub contDiff_const)
+  obtain ⟨d0, d00, hd⟩ := h v (fun t => expNegInvGlue (t - v)) v0 vT sm fun t ht => low t ht.le
+  have d2 : 0 < d0 / 2 := half_pos d00
+  obtain ⟨x, y, z, W, T⟩ := hd (d0 / 2) (by
+    rw [abs_of_pos d2]
+    linarith)
+  refine ⟨C0, C1, fun t => 1 + d0 / 2 * expNegInvGlue (t - v), x, y, z, W, T, fun t ht => ?_,
+    fun t ht => ?_⟩
+  · try beta_reduce
+    rw [low t ht, mul_zero, add_zero]
+  · have s0 : 0 < t - v := sub_pos.2 ht
+    have k1 : HasDerivAt (fun t : ℝ => expNegInvGlue (t - v))
+        (Real.exp (-(t - v)⁻¹) * ((t - v) ^ 2)⁻¹) t := (glue_deriv s0).comp_sub_const t v
+    have k2 : HasDerivAt (fun t : ℝ => 1 + d0 / 2 * expNegInvGlue (t - v))
+        (d0 / 2 * (Real.exp (-(t - v)⁻¹) * ((t - v) ^ 2)⁻¹)) t := (k1.const_mul (d0 / 2)).const_add 1
+    rw [k2.deriv]
+    exact mul_pos d2 (mul_pos (Real.exp_pos _) (inv_pos.2 (pow_pos s0 2)))
+
+end Rest
+
+end FHTN709SpaceExample
+
+#print axioms FHTN709SpaceExample.iw_square
+#print axioms FHTN709SpaceExample.rm_facts
+#print axioms FHTN709SpaceExample.still_mode
+#print axioms FHTN709SpaceExample.mode_room
+#print axioms FHTN709SpaceExample.mode_meas
+#print axioms FHTN709SpaceExample.mode_expansion
+#print axioms FHTN709SpaceExample.rest_smooth
+#print axioms FHTN709SpaceExample.rest_cosmos
+#print axioms FHTN709SpaceExample.chosen_histories_space
+#print axioms FHTN709SpaceExample.expanding_cosmos
 
 end
 
