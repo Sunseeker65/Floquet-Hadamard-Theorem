@@ -241529,9 +241529,9 @@ theorem masses_audible {c1 : ℝ} (hE : 0 < E) (hG : 0 < Gn) (hAn : 0 < An)
   have R' := fun (e : ℝ) (he : e ∈ Ico 0 (E - s)) => run_later (κ := κ) hs V H near2 he
   have lim : Tendsto (fun t : ℝ => a (s + t)) (𝓝[<] (E - s)) (𝓝 0) := by
     refine Tendsto.comp (g := a) (f := fun t : ℝ => s + t) ha (tendsto_nhdsWithin_iff.2 ⟨?_, ?_⟩)
-    · have h := (continuous_const.add continuous_id : Continuous fun t : ℝ => s + t).tendsto (E - s)
+    · have g : Continuous fun t : ℝ => s + t := continuous_const.add continuous_id
+      have h : Tendsto (fun t : ℝ => s + t) (𝓝 (E - s)) (𝓝 (s + (E - s))) := g.tendsto (E - s)
       have e1 : s + (E - s) = E := by ring
-      try beta_reduce at h
       rw [e1] at h
       exact h.mono_left nhdsWithin_le_nhds
     · filter_upwards [self_mem_nhdsWithin] with t ht
@@ -241566,6 +241566,134 @@ end FHTN507MassesAudible
 #print axioms FHTN507MassesAudible.run_later
 #print axioms FHTN507MassesAudible.masses_audible
 #print axioms FHTN507MassesAudible.one_mass_audible
+
+/- N508: One bang, one mass scale, one cosmological constant.
+
+   Two universes contain the same kinds of fields: the ratios of the masses are given, the common
+   scale is not. They have the same scale factor a(t) down to a rough bang. Then the common mass
+   scale is the same (`scale_audible`), and if two states of equal masses differ only by a fast
+   falling sequence, the cosmological constant is the same too (`scale_and_lambda`). For one field
+   this means that a(t) fixes the mass and Λ together (`one_field_and_lambda`). -/
+namespace FHTN508MassAndLambda
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN502LambdaAudible (SameScale gapSize rough_lambda_audible)
+open FHTN507MassesAudible (masses_audible one_mass_audible)
+open FHTN207MirrorCycle (FiniteEnergy)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {δ : Type*} [Fintype δ]
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l κ0 κ c0 c1 E : ℝ} {θ : Shift} {mass mass' : δ → ℝ}
+  {a p p1 p2 : ℝ → ℝ} {x y z u v w : δ → Mode → ℝ → ℝ}
+
+/-- Every state of the second universe is close to its own vacuum at the time 0. -/
+def NearVacuum (c1 l : ℝ) (θ : Shift) (mass' : δ → ℝ) (a p p1 : ℝ → ℝ)
+    (u v w : δ → Mode → ℝ → ℝ) : Prop :=
+  ∀ i n, Real.sqrt (size
+    (XX (sampleK θ l n)⁻¹ (mass' i * a 0) (mass' i * v2 (a 0) (p 0) (p1 0)) (u i n 0))
+    (YY (sampleK θ l n)⁻¹ (mass' i * v1 (a 0) (p 0)) (v i n 0))
+    (TT (sampleK θ l n)⁻¹ (mass' i * a 0) (w i n 0))) ≤ c1 * (sampleK θ l n)⁻¹ ^ 3
+
+/-- **The mass scale is audible.** All masses of the second universe are r times those of the first
+one. If both have the same scale factor near a rough bang, then r = 1. -/
+theorem scale_audible {r : ℝ} (hE : 0 < E) (hG : 0 < Gn) (hAn : 0 < An)
+    (U : ∀ e ∈ Ico 0 E, BangUniverse An α Gn C0 C1 C2 C4 l θ mass e a p p1 p2 x y z)
+    (St : BangStart An α Gn C0 C1 C2 C4 l θ mass κ0 κ c0 a p p1 x y z)
+    (V : ∀ e ∈ Ico 0 E, BangUniverse An α Gn B0 B1 B2 B4 l θ mass' e a p p1 p2 u v w)
+    (hr : 0 ≤ r) (hm : ∀ i, mass' i = r * mass i) (ex : ∃ i, mass i ≠ 0) (hc1 : 0 ≤ c1)
+    (near' : NearVacuum c1 l θ mass' a p p1 u v w) (ha : Tendsto a (𝓝[<] E) (𝓝 0)) : r = 1 := by
+  have hm' : ∀ i, 0 ≤ mass' i := fun i => by
+    rw [hm i]
+    exact mul_nonneg hr (St.heavy i)
+  have h := masses_audible hE hG hAn U St V hm' hc1 near' ha
+  obtain ⟨i, hi⟩ := ex
+  have pos : 0 < ∑ i, mass i ^ 2 :=
+    Finset.sum_pos' (fun j _ => sq_nonneg (mass j))
+      ⟨i, Finset.mem_univ i, lt_of_le_of_ne (sq_nonneg _) (Ne.symm (pow_ne_zero 2 hi))⟩
+  have e : ∑ i, mass' i ^ 2 = r ^ 2 * ∑ i, mass i ^ 2 := by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [hm j]
+    ring
+  rw [e] at h
+  have h2 : r ^ 2 * ∑ i, mass i ^ 2 = 1 * ∑ i, mass i ^ 2 := by linarith
+  have h3 := mul_right_cancel₀ pos.ne' h2
+  refine (pow_left_inj₀ hr zero_le_one two_ne_zero).1 ?_
+  rw [h3, one_pow]
+
+/-- **Equal masses, equal Λ.** This is N502 with the masses of the second universe under their own
+name. The condition on the states is only asked for if the masses agree. -/
+theorem lambda_after_mass (hE : 0 < E) (hAn : 0 < An)
+    (U : ∀ e ∈ Ico 0 E, BangUniverse An α Gn C0 C1 C2 C4 l θ mass e a p p1 p2 x y z)
+    (St : BangStart An α Gn C0 C1 C2 C4 l θ mass κ0 κ c0 a p p1 x y z)
+    (V : ∀ e ∈ Ico 0 E, BangUniverse An α Gn B0 B1 B2 B4 l θ mass' e a p p1 p2 u v w)
+    (f1 : ∀ t ∈ Ico 0 E, FiniteEnergy l θ mass (a t) (v1 (a t) (p t))
+      (fun j n => x j n t) (fun j n => z j n t))
+    (f2 : ∀ t ∈ Ico 0 E, FiniteEnergy l θ mass' (a t) (v1 (a t) (p t))
+      (fun j n => u j n t) (fun j n => w j n t))
+    (close : mass' = mass → ∀ j, Summable fun n : Mode =>
+      gapSize x y z u v w (j, n) * (1 + sampleK θ l n) ^ 3)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (h1 : An ≠ 432 * α) (h2 : 2 * An ≠ 135 * α)
+    (h : mass' = mass) : C2 = B2 ∧ C4 = B4 := by
+  have c := close h
+  rw [h] at V f2
+  exact rough_lambda_audible (B0 := B0) (B1 := B1) ⟨hE, U, V, f1, f2, c⟩ St ha hAn h1 h2
+
+/-- **The scale factor near a rough bang fixes the mass scale and the cosmological constant.** -/
+theorem scale_and_lambda {r : ℝ} (hE : 0 < E) (hG : 0 < Gn) (hAn : 0 < An)
+    (U : ∀ e ∈ Ico 0 E, BangUniverse An α Gn C0 C1 C2 C4 l θ mass e a p p1 p2 x y z)
+    (St : BangStart An α Gn C0 C1 C2 C4 l θ mass κ0 κ c0 a p p1 x y z)
+    (V : ∀ e ∈ Ico 0 E, BangUniverse An α Gn B0 B1 B2 B4 l θ mass' e a p p1 p2 u v w)
+    (hr : 0 ≤ r) (hm : ∀ i, mass' i = r * mass i) (ex : ∃ i, mass i ≠ 0) (hc1 : 0 ≤ c1)
+    (near' : NearVacuum c1 l θ mass' a p p1 u v w)
+    (f1 : ∀ t ∈ Ico 0 E, FiniteEnergy l θ mass (a t) (v1 (a t) (p t))
+      (fun j n => x j n t) (fun j n => z j n t))
+    (f2 : ∀ t ∈ Ico 0 E, FiniteEnergy l θ mass' (a t) (v1 (a t) (p t))
+      (fun j n => u j n t) (fun j n => w j n t))
+    (close : mass' = mass → ∀ j, Summable fun n : Mode =>
+      gapSize x y z u v w (j, n) * (1 + sampleK θ l n) ^ 3)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (h1 : An ≠ 432 * α) (h2 : 2 * An ≠ 135 * α) :
+    mass' = mass ∧ C2 = B2 ∧ C4 = B4 := by
+  have r1 := scale_audible hE hG hAn U St V hr hm ex hc1 near' ha
+  have h : mass' = mass := by
+    funext i
+    rw [hm i, r1, one_mul]
+  exact ⟨h, lambda_after_mass hE hAn U St V f1 f2 close ha h1 h2 h⟩
+
+/-- **One field: a(t) near the bang fixes its mass and the cosmological constant.** -/
+theorem one_field_and_lambda [Unique δ] (hE : 0 < E) (hG : 0 < Gn) (hAn : 0 < An)
+    (U : ∀ e ∈ Ico 0 E, BangUniverse An α Gn C0 C1 C2 C4 l θ mass e a p p1 p2 x y z)
+    (St : BangStart An α Gn C0 C1 C2 C4 l θ mass κ0 κ c0 a p p1 x y z)
+    (V : ∀ e ∈ Ico 0 E, BangUniverse An α Gn B0 B1 B2 B4 l θ mass' e a p p1 p2 u v w)
+    (hm' : ∀ i, 0 ≤ mass' i) (hc1 : 0 ≤ c1) (near' : NearVacuum c1 l θ mass' a p p1 u v w)
+    (f1 : ∀ t ∈ Ico 0 E, FiniteEnergy l θ mass (a t) (v1 (a t) (p t))
+      (fun j n => x j n t) (fun j n => z j n t))
+    (f2 : ∀ t ∈ Ico 0 E, FiniteEnergy l θ mass' (a t) (v1 (a t) (p t))
+      (fun j n => u j n t) (fun j n => w j n t))
+    (close : mass' = mass → ∀ j, Summable fun n : Mode =>
+      gapSize x y z u v w (j, n) * (1 + sampleK θ l n) ^ 3)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (h1 : An ≠ 432 * α) (h2 : 2 * An ≠ 135 * α) :
+    mass' = mass ∧ C2 = B2 ∧ C4 = B4 := by
+  have e := one_mass_audible hE hG hAn U St V hm' hc1 near' ha
+  have h : mass' = mass := by
+    funext i
+    rw [Unique.eq_default i]
+    exact e.symm
+  exact ⟨h, lambda_after_mass hE hAn U St V f1 f2 close ha h1 h2 h⟩
+
+end FHTN508MassAndLambda
+
+#print axioms FHTN508MassAndLambda.scale_audible
+#print axioms FHTN508MassAndLambda.lambda_after_mass
+#print axioms FHTN508MassAndLambda.scale_and_lambda
+#print axioms FHTN508MassAndLambda.one_field_and_lambda
 
 end
 
