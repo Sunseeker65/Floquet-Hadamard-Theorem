@@ -248304,6 +248304,1010 @@ end FHTN541Remover
 #print axioms FHTN541Remover.killed
 #print axioms FHTN541Remover.fam_killed
 
+/- N532: Countably many boxes do not suffice, inside the main theorem.
+
+   N530 shows for mass functions that any countable list of boxes is admissible after almost every
+   change of scale. Here the list meets the full set of assumptions of Satz A (N480). For every
+   countable list P of boxes with spin shifts, every radiation, every negative cosmological constant
+   -lam and every mass m with m² ≠ n² lam for all n there is a smooth periodic universe through
+   a = 0 with the back reaction of all Dirac modes in which the mass m has a state in every box of
+   the list. The conclusion m² = n² lam fails, and so m is not admissible in every box
+   (`countable_fails`). The amount of radiation is met up to an arbitrarily small relative error.
+
+   The way: if a(t) is a cycle with radiation C, then s a(s t) is a cycle with radiation s⁴ C and
+   the same cosmological constant, and its modes in a box of size l are the modes of a in a box of
+   size s l. -/
+
+namespace FHTN532CountableFails
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Scale
+open Filter
+open FHTDiracFlow (generator)
+open scoped Matrix.Norms.L2Operator Topology
+
+theorem generator_scale {s : ℝ} (hs : s ≠ 0) (k x : ℝ) :
+    s • generator (s⁻¹ * k) x = generator k (s * x) := by
+  rw [FHTDiracFlow.generator_linear (s⁻¹ * k), FHTDiracFlow.generator_linear k, smul_add, smul_smul,
+    smul_smul, mul_inv_cancel_left₀ hs]
+
+/-- The flow of the mass s·M(s t) is the flow of M in other units. -/
+theorem scaled_certificate {M N : ℝ → ℝ} {T T1 s : ℝ} (hs : s ≠ 0)
+    (hN : ∀ t, N t = s * M (s * t)) (hT : s * T1 = T) (G : FHTKClosure.FlowCertificate M T) :
+    ∃ H : FHTKClosure.FlowCertificate N T1,
+      ∀ k t r, H.U k t r = G.U (s⁻¹ * k) (s * t) (s * r) := by
+  have hode : ∀ k t r, HasDerivAt (fun u : ℝ => G.U (s⁻¹ * k) (s * u) (s * r))
+      (generator k (N t) * G.U (s⁻¹ * k) (s * t) (s * r)) t := by
+    intro k t r
+    have h0 : HasDerivAt (fun u : ℝ => s * u) s t :=
+      ((hasDerivAt_id t).const_mul s).congr_deriv (mul_one s)
+    have h1 := (G.ode (s⁻¹ * k) (s * t) (s * r)).scomp t h0
+    have h : HasDerivAt (fun u : ℝ => G.U (s⁻¹ * k) (s * u) (s * r))
+        (s • (generator (s⁻¹ * k) (M (s * t)) * G.U (s⁻¹ * k) (s * t) (s * r))) t := h1
+    refine h.congr_deriv ?_
+    rw [← smul_mul_assoc, generator_scale hs, hN t]
+  have hper : ∀ k t r, G.U (s⁻¹ * k) (s * (t + T1)) (s * (r + T1)) =
+      G.U (s⁻¹ * k) (s * t) (s * r) := by
+    intro k t r
+    rw [mul_add, mul_add, hT]
+    exact G.periodic _ _ _
+  have hcont : ∀ t r, Continuous (fun k : ℝ => G.U (s⁻¹ * k) (s * t) (s * r)) := by
+    intro t r
+    have h1 : Continuous (fun k : ℝ => s⁻¹ * k) := continuous_const.mul continuous_id
+    exact (G.momentum_continuous (s * t) (s * r)).comp h1
+  exact ⟨{ U := fun k t r => G.U (s⁻¹ * k) (s * t) (s * r)
+           ode := hode
+           initial := fun _ _ => G.initial _ _
+           unitary := fun _ _ _ => G.unitary _ _ _
+           unitary_right := fun _ _ _ => G.unitary_right _ _ _
+           det_one := fun _ _ _ => G.det_one _ _ _
+           compose := fun _ _ _ _ => G.compose _ _ _ _
+           adjoint := fun _ _ _ => G.adjoint _ _ _
+           periodic := hper
+           momentum_continuous := hcont }, fun _ _ _ => rfl⟩
+
+theorem aux_scale {M N : ℝ → ℝ} {s : ℝ} (hN : ∀ t, N t = s * M (s * t)) (τ t : ℝ) :
+    FHTLReference.auxMass N (s⁻¹ * τ) t = s * FHTLReference.auxMass M τ (s * t) := by
+  have e : 4 * t / (s⁻¹ * τ) = 4 * (s * t) / τ := by
+    rw [div_eq_mul_inv, div_eq_mul_inv, mul_inv, inv_inv]
+    ring
+  unfold FHTLReference.auxMass
+  rw [hN t, e]
+  ring
+
+theorem scaled_reference {M N : ℝ → ℝ} {τ s : ℝ} (hs : s ≠ 0)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (F1 : FHTKClosure.FlowCertificate (FHTLReference.auxMass N (s⁻¹ * τ)) 0)
+    (h : ∀ k t r, F1.U k t r = F.U (s⁻¹ * k) (s * t) (s * r)) (k : ℝ) :
+    FHTLReference.reference F1 k = FHTLReference.reference F (s⁻¹ * k) := by
+  have e : F1.U k 0 (-(s⁻¹ * τ)) = F.U (s⁻¹ * k) 0 (-τ) := by
+    rw [h, mul_zero, mul_neg, mul_inv_cancel_left₀ hs]
+  show F1.U k 0 (-(s⁻¹ * τ)) * FHTLReference.vacuum * star (F1.U k 0 (-(s⁻¹ * τ))) =
+    F.U (s⁻¹ * k) 0 (-τ) * FHTLReference.vacuum * star (F.U (s⁻¹ * k) 0 (-τ))
+  rw [e]
+
+theorem momentum_scale (s c l : ℝ) :
+    s⁻¹ * FHTMTorus.momentum c l = FHTMTorus.momentum c (s * l) := by
+  unfold FHTMTorus.momentum
+  rw [mul_inv]
+  ring
+
+/-- A state in the box s·l is a state in the box l of the scaled problem. -/
+theorem scaled_state {Λ : Type*} {U Q U1 Q1 : ℝ → FHTN62BaireObstruction.Mat} {ω : Λ → ℝ}
+    {s l : ℝ} {ρ : Λ → FHTN62BaireObstruction.Mat} (hs : 0 < s) (hU : ∀ k, U1 k = U (s⁻¹ * k))
+    (hQ : ∀ k, Q1 k = Q (s⁻¹ * k))
+    (h : FHTN62BaireObstruction.PeriodicFirstOrder U Q ω (s * l) ρ) :
+    FHTN62BaireObstruction.PeriodicFirstOrder U1 Q1 ω l ρ := by
+  obtain ⟨h1, K, C, h2⟩ := h
+  refine ⟨fun m => ?_, s * K, C * s, fun m hm => ?_⟩
+  · rw [hU, momentum_scale]
+    exact h1 m
+  · have h3 : K < FHTMTorus.momentum (ω m) (s * l) := by
+      have h4 : s * K < s * FHTMTorus.momentum (ω m) (s * l) := by
+        rw [← momentum_scale, mul_inv_cancel_left₀ hs.ne']
+        exact hm
+      exact lt_of_mul_lt_mul_left h4 hs.le
+    have h5 : C * (FHTMTorus.momentum (ω m) (s * l))⁻¹ =
+        C * s * (FHTMTorus.momentum (ω m) l)⁻¹ := by
+      rw [← momentum_scale, mul_inv, inv_inv]
+      ring
+    rw [hQ, momentum_scale, ← h5]
+    exact h2 m h3
+
+end Scale
+
+section Listed
+open Set Filter MeasureTheory
+open FHTLSeries (Smooth)
+open scoped Matrix.Norms.L2Operator Topology
+
+/-- States in all boxes of a list P. An entry of the list is a side length with a spin shift. -/
+def Listed (P : Set (ℝ × FHTNTorusLattice.Shift)) (M : ℝ → ℝ) (T τ : ℝ) : Prop :=
+  ∃ (G : FHTKClosure.FlowCertificate M T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0),
+    ∀ p ∈ P, ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+        (FHTLReference.reference F) (FHTNTorusLattice.modeC p.2) p.1 ρ
+
+/-- As `countable_boxes` of N530, with a list of boxes and spin shifts. -/
+theorem listed_scales {M : ℝ → ℝ} {T τ : ℝ} (hM : Smooth M) (hT : 0 < T)
+    (hp : Function.Periodic M T) (hτ : 0 < τ) {P : Set (ℝ × FHTNTorusLattice.Shift)}
+    (hP : P.Countable) (hpos : ∀ p ∈ P, 0 < p.1 ∧ ∀ i, |p.2 i| ≤ 1) :
+    ∃ (G : FHTKClosure.FlowCertificate M T)
+      (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0),
+      ∀ᵐ s : ℝ, ∀ p ∈ P, 0 < s →
+        ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+          FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+            (FHTLReference.reference F) (FHTNTorusLattice.modeC p.2) (s * p.1) ρ := by
+  obtain ⟨C⟩ := FHTLCompletion.general_analytic_completion M hM T τ hT hτ hp
+  have key : ∀ p ∈ P, ∀ᵐ s : ℝ, 0 < s →
+      ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+        FHTN62BaireObstruction.PeriodicFirstOrder (fun k => C.selection.flow.U k T 0)
+          (FHTLReference.reference C.auxiliary) (FHTNTorusLattice.modeC p.2) (s * p.1) ρ := by
+    intro p hp1
+    obtain ⟨hl, hθ⟩ := hpos p hp1
+    obtain ⟨E, hE, hall⟩ := FHTNTorusLattice.global_all_orders C hT p.2 hθ
+    have h1 : ∀ᵐ s : ℝ, s * p.1 ∉ E := by
+      rw [MeasureTheory.ae_iff]
+      have e1 : {s : ℝ | ¬ (s * p.1 ∉ E)} = (fun s : ℝ => s * p.1) ⁻¹' E := by
+        ext s
+        show (¬ ¬ (s * p.1 ∈ E)) ↔ s * p.1 ∈ E
+        exact not_not
+      rw [e1, Real.volume_preimage_mul_right hl.ne', hE, mul_zero]
+    filter_upwards [h1] with s hs hs0
+    obtain ⟨K, B, _, _, hb⟩ := hall (s * p.1) (mul_pos hs0 hl) hs 1
+    refine ⟨fun m => FHTMResonance.selected C
+        (FHTMTorus.momentum (FHTNTorusLattice.modeC p.2 m) (s * p.1)),
+      fun m => C.selection.commutes (FHTMTorus.momentum (FHTNTorusLattice.modeC p.2 m) (s * p.1)),
+      K, B, fun m hm => ?_⟩
+    have h3 := hb m hm
+    rw [pow_one] at h3
+    exact h3
+  exact ⟨C.selection.flow, C.auxiliary, (MeasureTheory.ae_ball_iff hP).2 key⟩
+
+/-- Boxes s·l for the mass M are boxes l for the mass s·M(s t). -/
+theorem listed_of_scale {M N : ℝ → ℝ} {T τ s : ℝ} (hs : 0 < s) (hN : ∀ t, N t = s * M (s * t))
+    {P : Set (ℝ × FHTNTorusLattice.Shift)} (G : FHTKClosure.FlowCertificate M T)
+    (F : FHTKClosure.FlowCertificate (FHTLReference.auxMass M τ) 0)
+    (h : ∀ p ∈ P, ∃ ρ : FHTNTorusLattice.Mode → FHTN62BaireObstruction.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k T 0)
+        (FHTLReference.reference F) (FHTNTorusLattice.modeC p.2) (s * p.1) ρ) :
+    Listed P N (s⁻¹ * T) (s⁻¹ * τ) := by
+  obtain ⟨H, hH⟩ := scaled_certificate (T1 := s⁻¹ * T) hs.ne' hN (mul_inv_cancel_left₀ hs.ne' T) G
+  obtain ⟨F1, hF1⟩ := scaled_certificate (T1 := 0) hs.ne' (aux_scale hN τ) (mul_zero s) F
+  refine ⟨H, F1, fun p hp => ?_⟩
+  obtain ⟨ρ, hρ⟩ := h p hp
+  have hU : ∀ k : ℝ, H.U k (s⁻¹ * T) 0 = G.U (s⁻¹ * k) T 0 := fun k => by
+    rw [hH, mul_inv_cancel_left₀ hs.ne', mul_zero]
+  exact ⟨ρ, scaled_state (U := fun k => G.U k T 0) (U1 := fun k => H.U k (s⁻¹ * T) 0) hs hU
+    (scaled_reference hs.ne' F F1 hF1) hρ⟩
+
+end Listed
+
+section Cycle
+open Set Filter FHTNTorusLattice FHTN164SmoothBang FHTN202DiracBang
+open FHTN470ProbeMass
+open FHTNTorusFourier (sampleK)
+open FHTLSeries (Smooth)
+open scoped Topology BigOperators
+
+/-- s a(s t) is a cycle with radiation s⁴ C and the same cosmological constant. -/
+theorem scaled_cycle {C lam s : ℝ} (hs : 0 < s) (b : LemScalar.RadiationCycle C 0 lam) :
+    ∃ b1 : LemScalar.RadiationCycle (s ^ 4 * C) 0 lam,
+      (∀ t, b1.a t = s * b.a (s * t)) ∧ b1.L = s⁻¹ * b.L := by
+  have hi : ∀ t : ℝ, HasDerivAt (fun r : ℝ => s * r) s t := fun t =>
+    ((hasDerivAt_id t).const_mul s).congr_deriv (mul_one s)
+  have ha : ∀ t : ℝ, HasDerivAt (fun r : ℝ => s * b.a (s * r)) (s ^ 2 * b.v (s * t)) t := by
+    intro t
+    have h1 := (b.da (s * t)).comp t (hi t)
+    have h : HasDerivAt (fun r : ℝ => b.a (s * r)) (b.v (s * t) * s) t := h1
+    exact (h.const_mul s).congr_deriv (by ring)
+  have hv : ∀ t : ℝ, HasDerivAt (fun r : ℝ => s ^ 2 * b.v (s * r))
+      (-0 * (s * b.a (s * t)) - 2 * lam * (s * b.a (s * t)) ^ 3) t := by
+    intro t
+    have h1 := (b.dv (s * t)).comp t (hi t)
+    have h : HasDerivAt (fun r : ℝ => b.v (s * r))
+        ((-0 * b.a (s * t) - 2 * lam * (b.a (s * t)) ^ 3) * s) t := h1
+    exact (h.const_mul (s ^ 2)).congr_deriv (by ring)
+  have hq : Real.sqrt (s ^ 4) = s ^ 2 := by
+    rw [show s ^ 4 = (s ^ 2) ^ 2 by ring]
+    exact Real.sqrt_sq (sq_nonneg s)
+  have h1 : s ^ 4 * C = s ^ 2 * b.M * (0 + lam * (s ^ 2 * b.M)) := by
+    linear_combination s ^ 4 * b.turning
+  have h2 : s * b.a (s * 0) = 0 := by rw [mul_zero, b.a_zero, mul_zero]
+  have h3 : s ^ 2 * b.v (s * 0) = Real.sqrt (s ^ 4 * C) := by
+    rw [mul_zero, b.v_zero, Real.sqrt_mul (pow_pos hs 4).le, hq]
+  have h4 : ∀ t : ℝ, (s ^ 2 * b.v (s * t)) ^ 2 =
+      s ^ 4 * C - 0 * (s * b.a (s * t)) ^ 2 - lam * (s * b.a (s * t)) ^ 4 := fun t => by
+    linear_combination s ^ 4 * b.friedmann (s * t)
+  have h5 : ∀ t : ℝ, s * b.a (s * (t + s⁻¹ * b.L)) = -(s * b.a (s * t)) := fun t => by
+    rw [mul_add, mul_inv_cancel_left₀ hs.ne', b.anti, mul_neg]
+  have h6 : ∀ t : ℝ, (s * b.a (s * t)) ^ 2 ≤ s ^ 2 * b.M := fun t => by
+    rw [mul_pow]
+    exact mul_le_mul_of_nonneg_left (b.bound (s * t)) (sq_nonneg s)
+  have h7 : ∀ t ∈ Set.Ioo 0 (s⁻¹ * b.L), 0 < s * b.a (s * t) := fun t ht => by
+    have h8 : s * t < b.L := by
+      have h9 := mul_lt_mul_of_pos_left ht.2 hs
+      rw [mul_inv_cancel_left₀ hs.ne'] at h9
+      exact h9
+    exact mul_pos hs (b.positive (s * t) ⟨mul_pos hs ht.1, h8⟩)
+  exact ⟨{ a := fun t => s * b.a (s * t)
+           v := fun t => s ^ 2 * b.v (s * t)
+           M := s ^ 2 * b.M
+           L := s⁻¹ * b.L
+           C_pos := mul_pos (pow_pos hs 4) b.C_pos
+           lam_pos := b.lam_pos
+           M_pos := mul_pos (pow_pos hs 2) b.M_pos
+           L_pos := mul_pos (inv_pos.2 hs) b.L_pos
+           turning := h1
+           a_zero := h2
+           v_zero := h3
+           da := ha
+           dv := hv
+           friedmann := h4
+           anti := h5
+           bound := h6
+           positive := h7 }, fun _ => rfl, rfl⟩
+
+/-- Every lemniscatic cycle is a universe with any number of massless Dirac fields. -/
+theorem cycle_universe (δ : Type*) [Fintype δ] {Gn l C lam : ℝ} (α : ℝ) (hG : 0 < Gn)
+    (hl : 0 < l) (b : LemScalar.RadiationCycle C 0 lam) :
+    ∃ x y z : δ → Mode → ℝ → ℝ, Smooth b.a ∧ Function.Periodic b.a (2 * b.L) ∧
+      deriv b.a 0 ^ 2 = C ∧ (∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < b.a t) ∧
+      DiracUniverse α 0 Gn l 1 0 (fun _ => 1 / 2) (fun _ : δ => 0)
+        (fun t => C * (1 - 72 * α * lam) + 0 * b.a t + 0 * b.a t ^ 2 + (-lam) * b.a t ^ 4) b.a
+        (iteratedDeriv 1 b.a) (iteratedDeriv 2 b.a) (iteratedDeriv 3 b.a) x y z := by
+  have sa : Smooth b.a := FHTN39Bridge.cycle_smooth b
+  have hp : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < b.a t := by
+    filter_upwards [Ioo_mem_nhdsGT b.L_pos] with t ht
+    exact b.positive t ht
+  obtain ⟨_, hb⟩ := FHTN479FullRigidity.rigidity_converse b α one_pos (one_pos : (0 : ℝ) < 1)
+  have E : ∀ᶠ t in 𝓝[>] (0 : ℝ), iteratedDeriv 1 b.a t ^ 2 + α * (num (b.a t)
+      (iteratedDeriv 1 b.a t) (iteratedDeriv 2 b.a t) (iteratedDeriv 3 b.a t) / b.a t ^ 3) =
+        C * (1 - 72 * α * lam) + 0 * b.a t + 0 * b.a t ^ 2 + (-lam) * b.a t ^ 4 := by
+    filter_upwards [hp] with t ht
+    obtain ⟨e1, e2, e3⟩ := FHTN481RigidityIff.cycle_jet b t
+    obtain ⟨_, _, _, k⟩ := hb t ht.ne'
+    rw [e1, e2, e3]
+    linear_combination k
+  have ca : Continuous b.a := sa.continuous
+  have cF : Continuous fun t => C * (1 - 72 * α * lam) + 0 * b.a t + 0 * b.a t ^ 2 +
+      (-lam) * b.a t ^ 4 :=
+    ((continuous_const.add (continuous_const.mul ca)).add (continuous_const.mul (ca.pow 2))).add
+      (continuous_const.mul (ca.pow 4))
+  have hθ : ∀ i : Fin 3, |(fun _ => 1 / 2 : Shift) i| ≤ 1 := fun i => by
+    show |(1 / 2 : ℝ)| ≤ 1
+    rw [abs_of_pos (by norm_num)]
+    norm_num
+  have per : Function.Periodic b.a (2 * b.L) := fun t => by
+    show b.a (t + 2 * b.L) = b.a t
+    rw [show t + 2 * b.L = (t + b.L) + b.L by ring, b.anti, b.anti, neg_neg]
+  have h1 : deriv b.a 0 ^ 2 = C := by
+    rw [(b.da 0).deriv]
+    exact LemScalar.cycle_velocity_sq_zero b
+  exact ⟨fun _ _ _ => 0, fun _ _ _ => 0, fun _ _ _ => -1, sa, per, h1, hp,
+    FHTN481RigidityIff.still_universe hG hl hθ (FHTN293ZeroMode.half_no_zero_mode hl)
+      (fun _ => rfl) cF E⟩
+
+theorem fourth_power_room {ε : ℝ} (hε : 0 < ε) :
+    ∃ v : ℝ, 1 < v ∧ ∀ s, 1 < s → s < v → s ^ 4 < 1 + ε := by
+  have h0 : 0 < min ε 1 := lt_min hε one_pos
+  refine ⟨1 + min ε 1 / 16, by linarith, fun s h1 h2 => ?_⟩
+  obtain ⟨y, hy⟩ : ∃ y : ℝ, y = s - 1 := ⟨_, rfl⟩
+  have y0 : 0 ≤ y := by linarith
+  have y1 : y ≤ 1 := by linarith [min_le_right ε 1]
+  have y2 : 16 * y < ε := by linarith [min_le_left ε 1]
+  have p2 : y ^ 2 ≤ y := pow_le_of_le_one y0 y1 (by norm_num)
+  have p3 : y ^ 3 ≤ y := pow_le_of_le_one y0 y1 (by norm_num)
+  have p4 : y ^ 4 ≤ y := pow_le_of_le_one y0 y1 (by norm_num)
+  have e : s ^ 4 = 1 + 4 * y + 6 * y ^ 2 + 4 * y ^ 3 + y ^ 4 := by
+    rw [hy]
+    ring
+  rw [e]
+  linarith
+
+/-- **Satz A fails for every countable list of boxes.** Let P be a countable list of boxes with
+spin shifts, let -lam < 0 be the cosmological constant and let the mass m violate m² = n² lam for
+every n. Then there is a universe with any number of massless Dirac fields that meets all
+assumptions of N480 except the one on boxes, the mass m has a state in every box of the list, and
+still the conclusion m² = n² lam is false. So m is not admissible in every box. The radiation C1
+of the example lies as close to the given C as one likes. -/
+theorem countable_fails (δ : Type*) [Fintype δ] {α Gn l C lam m ε : ℝ} (hα : 0 < α) (hG : 0 < Gn)
+    (hl : 0 < l) (hC : 0 < C) (hlam : 0 < lam) (hε : 0 < ε) (hm : m ≠ 0)
+    (hne : ∀ n : ℕ, m ^ 2 ≠ (n : ℝ) ^ 2 * lam) {P : Set (ℝ × Shift)} (hP : P.Countable)
+    (hpos : ∀ p ∈ P, 0 < p.1 ∧ ∀ i, |p.2 i| ≤ 1) :
+    ∃ (C1 T τ : ℝ) (F a : ℝ → ℝ) (x y z : δ → Mode → ℝ → ℝ),
+      C < C1 ∧ C1 < C * (1 + ε) ∧ 0 < T ∧ 0 < τ ∧ Smooth a ∧ Function.Periodic a T ∧ a 0 = 0 ∧
+      deriv a 0 ^ 2 = C1 ∧ (∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < a t) ∧
+      Listed P (fun t => m * a t) T τ ∧
+      DiracUniverse α 0 Gn l 1 0 (fun _ => 1 / 2) (fun _ : δ => 0) F a (iteratedDeriv 1 a)
+        (iteratedDeriv 2 a) (iteratedDeriv 3 a) x y z ∧
+      (∀ t, F t = C1 * (1 - 72 * α * lam) + 0 * a t + 0 * a t ^ 2 + (-lam) * a t ^ 4) ∧
+      (¬ ∃ n : ℕ, 0 < n ∧ m ^ 2 = (n : ℝ) ^ 2 * (- -lam)) ∧
+      ¬ FHTN68LemniscatePicard.AllLengths (fun t => m * a t) T τ := by
+  obtain ⟨b0⟩ := LemScalar.radiationCycle_exists C 0 lam hC hlam
+  have s0 : Smooth b0.a := FHTN39Bridge.cycle_smooth b0
+  have sM : Smooth (fun t => m * b0.a t) := by
+    have c : Smooth (fun _ : ℝ => m) := contDiff_const
+    exact c.mul s0
+  have pM : Function.Periodic (fun t => m * b0.a t) (2 * b0.L) := fun t => by
+    show m * b0.a (t + 2 * b0.L) = m * b0.a t
+    rw [show t + 2 * b0.L = (t + b0.L) + b0.L by ring, b0.anti, b0.anti, neg_neg]
+  obtain ⟨G, F, hall⟩ := listed_scales sM (by linarith [b0.L_pos] : 0 < 2 * b0.L) pM
+    (one_pos : (0 : ℝ) < 1) hP hpos
+  obtain ⟨v, hv1, hv⟩ := fourth_power_room hε
+  obtain ⟨s, hs, hs1, hs2⟩ := (MeasureTheory.Measure.dense_of_ae hall).exists_between hv1
+  have hs0 : 0 < s := lt_trans one_pos hs1
+  have hs3 : ∀ p ∈ P, 0 < s → ∃ ρ : Mode → FHTN62BaireObstruction.Mat,
+      FHTN62BaireObstruction.PeriodicFirstOrder (fun k => G.U k (2 * b0.L) 0)
+        (FHTLReference.reference F) (modeC p.2) (s * p.1) ρ := hs
+  obtain ⟨b, hba, hbL⟩ := scaled_cycle hs0 b0
+  have hN : ∀ t, (fun t => m * b.a t) t = s * (fun t => m * b0.a t) (s * t) := fun t => by
+    show m * b.a t = s * (m * b0.a (s * t))
+    rw [hba t]
+    ring
+  have hlist := listed_of_scale (M := fun t => m * b0.a t) (N := fun t => m * b.a t) hs0 hN G F
+    fun p hp => hs3 p hp hs0
+  have eT : s⁻¹ * (2 * b0.L) = 2 * b.L := by
+    rw [hbL]
+    ring
+  rw [eT] at hlist
+  have hT : 0 < 2 * b.L := by linarith [b.L_pos]
+  have hτ : 0 < s⁻¹ * 1 := mul_pos (inv_pos.2 hs0) one_pos
+  obtain ⟨x, y, z, sa, per, h1, h2, U⟩ := cycle_universe δ α hG hl b
+  have no : ¬ ∃ n : ℕ, 0 < n ∧ m ^ 2 = (n : ℝ) ^ 2 * (- -lam) := by
+    rintro ⟨n, _, hn⟩
+    rw [neg_neg] at hn
+    exact hne n hn
+  have c1 : C < s ^ 4 * C := by
+    have h := mul_lt_mul_of_pos_right (one_lt_pow₀ hs1 (by norm_num : (4 : ℕ) ≠ 0)) hC
+    rwa [one_mul] at h
+  have c2 : s ^ 4 * C < C * (1 + ε) := by
+    rw [mul_comm C]
+    exact mul_lt_mul_of_pos_right (hv s hs1 hs2) hC
+  refine ⟨s ^ 4 * C, 2 * b.L, s⁻¹ * 1, fun t => s ^ 4 * C * (1 - 72 * α * lam) + 0 * b.a t +
+    0 * b.a t ^ 2 + (-lam) * b.a t ^ 4, b.a, x, y, z, c1, c2, hT, hτ, sa, per, b.a_zero, h1, h2,
+    hlist, U, fun _ => rfl, no, fun hbox => no ?_⟩
+  obtain ⟨_, _, _, _, _, _, h, _⟩ := FHTN480Rigidity.rigidity (C0 := s ^ 4 * C * (1 - 72 * α * lam))
+    (C1 := 0) (C2 := 0) (C4 := -lam) hα le_rfl hm hT hτ sa per b.a_zero h2 hbox U
+    (Eventually.of_forall fun _ => rfl)
+  exact h
+
+end Cycle
+
+end FHTN532CountableFails
+
+#print axioms FHTN532CountableFails.generator_scale
+#print axioms FHTN532CountableFails.scaled_certificate
+#print axioms FHTN532CountableFails.aux_scale
+#print axioms FHTN532CountableFails.scaled_reference
+#print axioms FHTN532CountableFails.momentum_scale
+#print axioms FHTN532CountableFails.scaled_state
+#print axioms FHTN532CountableFails.listed_scales
+#print axioms FHTN532CountableFails.listed_of_scale
+#print axioms FHTN532CountableFails.scaled_cycle
+#print axioms FHTN532CountableFails.cycle_universe
+#print axioms FHTN532CountableFails.fourth_power_room
+#print axioms FHTN532CountableFails.countable_fails
+
+/- N533: For a positive cosmological constant there is no counterpart to rigidity.
+
+   Satz A: with a negative cosmological constant a mass that has a state in every box is tied to
+   the geometry, m² = n² lam. Here the universe expands to a = ∞ and is continued through this pole.
+
+   `every_mass_every_box`: if a'² = F(a) with a quartic F that is positive on the real axis and has
+   leading coefficient lam > 0, then every mass m ≠ 0 has a periodic Hadamard state in every box,
+   for every spin shift, without an exception. The coefficients of F are free as well. Special
+   cases: radiation with curvature (`radiation_every_box`), radiation with dust as long as
+   27 D⁴ < 256 lam C³ (`dust_every_box`).
+
+   `dust_lambda`, `dust_lambda_masses`: dust and lam alone, without radiation. Here two poles
+   interfere. For almost every box all masses of any countable list have such a state at once.
+
+   The Dirac field is a test field. For dust beyond the bound above, every box instead of almost
+   every box is not proved here. -/
+
+namespace FHTN533EveryBox
+
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Dust
+open FHTN128AnalyticScale
+
+/-- Little dust leaves the right-hand side of the Friedmann equation positive for all real a. -/
+theorem dust_positive {C D lam : ℝ} (hC : 0 < C) (hl : 0 < lam)
+    (h : 27 * D ^ 4 < 256 * lam * C ^ 3) (a : ℝ) : 0 < quart C D 0 0 lam a := by
+  have e0 : quart C D 0 0 lam a = C + lam * a ^ 4 + D * a := by
+    unfold quart
+    ring
+  rw [e0]
+  by_cases ha : a = 0
+  · rw [ha]
+    have e1 : C + lam * (0 : ℝ) ^ 4 + D * 0 = C := by ring
+    rw [e1]
+    exact hC
+  · have h4 : 0 < a ^ 4 := by
+      have h2 : 0 < a ^ 2 := lt_of_le_of_ne (sq_nonneg a) (Ne.symm (pow_ne_zero 2 ha))
+      have h3 : a ^ 4 = a ^ 2 * a ^ 2 := by ring
+      rw [h3]
+      exact mul_pos h2 h2
+    obtain ⟨x, hx⟩ : ∃ x : ℝ, x = C / 3 := ⟨_, rfl⟩
+    obtain ⟨y, hy⟩ : ∃ y : ℝ, y = lam * a ^ 4 := ⟨_, rfl⟩
+    have hx0 : 0 < x := by
+      rw [hx]
+      linarith
+    have hy0 : 0 < y := by
+      rw [hy]
+      exact mul_pos hl h4
+    have hCx : C = 3 * x := by
+      rw [hx]
+      ring
+    have g1 : 256 * x ^ 3 * y ≤ (3 * x + y) ^ 4 := by
+      have e : (3 * x + y) ^ 4 - 256 * x ^ 3 * y =
+          (x - y) ^ 2 * (81 * x ^ 2 + 14 * (x * y) + y ^ 2) := by ring
+      have p : 0 ≤ (x - y) ^ 2 * (81 * x ^ 2 + 14 * (x * y) + y ^ 2) :=
+        mul_nonneg (sq_nonneg _) (by linarith [sq_nonneg x, sq_nonneg y, mul_pos hx0 hy0])
+      linarith
+    have g2 : (D * a) ^ 4 < 256 * x ^ 3 * y := by
+      have k := mul_lt_mul_of_pos_right h h4
+      have k1 : 256 * lam * C ^ 3 * a ^ 4 = 27 * (256 * x ^ 3 * y) := by
+        rw [hCx, hy]
+        ring
+      have k2 : 27 * D ^ 4 * a ^ 4 = 27 * (D * a) ^ 4 := by ring
+      rw [k1, k2] at k
+      linarith
+    rw [← hy, hCx]
+    by_contra hc
+    have g3 : 3 * x + y ≤ -(D * a) := by linarith [not_lt.1 hc]
+    have g4 := pow_le_pow_left₀ (by linarith : 0 ≤ 3 * x + y) g3 4
+    have g5 : (-(D * a)) ^ 4 = (D * a) ^ 4 := by ring
+    rw [g5] at g4
+    linarith
+
+end Dust
+
+section OnePole
+open Set Filter MeasureTheory FHTN124PoleCrossing FHTN125ComplexTransport FHTN127DiracPassage
+open FHTN129AdiabaticMatch FHTN134Interference FHTN139UniverseState
+open scoped Topology ComplexConjugate Matrix.Norms.L2Operator
+
+variable {M h : ℂ → ℂ} {O : Set ℂ} {T ep p rho : ℝ}
+
+/-- r is the state of a mode with momentum k: a projector of rank one that returns to itself after
+one period along the path below the pole. -/
+def Carried (M : ℂ → ℂ) (T ep k : ℝ) (r : Mat2) : Prop :=
+  (r * r = r ∧ star r = r) ∧ r 0 0 + r 1 1 = 1 ∧
+    ∃ S H U : Mat2, ∃ nu : ℂ, LowerPath (gen k M) 0 T ep S H U ∧ nu ≠ 0 ∧ U * r = nu • r
+
+/-- Every momentum has at least one such state. -/
+theorem carried_exists (P : Passage M h O 0 T ep p rho) (k : ℝ) :
+    ∃ r : Mat2, Carried M T ep k r := by
+  obtain ⟨S, H, U, hL, _, _⟩ := box_data P k
+  have hW : star (vac S) * vac S = 1 := vac_unitary (row_pos (tr_det hL.down))
+  obtain ⟨V, hV, hU⟩ := hL.up
+  have hd : U.det = 1 := by
+    rw [hU, Matrix.det_mul, Matrix.det_mul, det_form (tr_det hV), det_form (tr_det hL.across),
+      det_form (tr_det hL.down)]
+    norm_num
+  rw [Matrix.det_fin_two] at hd
+  obtain ⟨u, w, nu, hp, _⟩ := pair_exists (det_conj hW hd)
+  have hQ := pairState_projection hW hp.nonzero
+  exact ⟨pairState S u w, hQ.1, hQ.2, S, H, U, nu, hL, hp.mult, pairState_invariant hW hp⟩
+
+/-- One choice of states for all momenta, close to the vacuum beyond every power. The box does not
+enter. -/
+theorem all_momenta (P : Passage M h O 0 T ep p rho) (hrho : rho ≠ 0) :
+    ∃ r : ℝ → Mat2, (∀ k, Carried M T ep k (r k)) ∧
+      ∀ L : ℝ → ℝ, FHTLSeries.Smooth L → (∀ᶠ t : ℝ in 𝓝 0, M t = ((L t : ℝ) : ℂ)) →
+        ∀ τ : ℝ, 0 < τ → ∀ F : FHTKClosure.FlowCertificate (FHTLReference.auxMass L τ) 0,
+        ∀ n : ℕ, ∃ K C : ℝ, ∀ k : ℝ, K ≤ k →
+          ‖r k - FHTLReference.reference F k‖ ≤ C * k⁻¹ ^ n := by
+  obtain ⟨K0, S, H, U, U1, x, nu, h1, h2⟩ := periodic_state_matches P hrho
+  have key : ∀ k : ℝ, ∃ r : Mat2, Carried M T ep k r ∧
+      (K0 ≤ k → r = FHTN129AdiabaticMatch.state (S k) (x k)) := by
+    intro k
+    by_cases hk : K0 ≤ k
+    · obtain ⟨g1, _, _, g4, g5, _⟩ := h1 k hk
+      have hQ := pairState_projection g4 g5.nonzero
+      exact ⟨pairState (S k) 1 (x k), ⟨hQ.1, hQ.2, S k, H k, U k, nu k, g1, g5.mult,
+        pairState_invariant g4 g5⟩, fun _ => rfl⟩
+    · obtain ⟨r, hr⟩ := carried_exists P k
+      exact ⟨r, hr, fun hk1 => absurd hk1 hk⟩
+  choose r a1 a2 using key
+  refine ⟨r, a1, fun L hL hg τ hτ F n => ?_⟩
+  obtain ⟨K1, C1, h3⟩ := h2 L hL hg τ hτ F n
+  refine ⟨max K0 K1, C1, fun k hk => ?_⟩
+  rw [a2 k ((le_max_left _ _).trans hk)]
+  exact h3 k ((le_max_right _ _).trans hk)
+
+/-- **A periodic Hadamard state in the box L.** One projector for each mode, none left out, which
+returns to itself after one period along the path below the pole. On every window |t| ≤ w the
+two-point function has exactly the wavefront set of a Hadamard state; N is any smooth periodic mass
+function that agrees with M on the window, and `window_periodic` provides one. -/
+def BoxState (M : ℂ → ℂ) (T ep : ℝ) (sh : Fin 3 → ℝ) (hsh : ∀ i, |sh i| ≤ 1) (L : ℝ)
+    (hL : 0 < L) : Prop :=
+  ∃ Q : (Fin 3 → ℤ) → Mat2, ∃ hQ : ∀ n, Q n * Q n = Q n ∧ star (Q n) = Q n,
+    (∀ n, Q n 0 0 + Q n 1 1 = 1) ∧
+    (∀ n, ∃ S H U : Mat2, ∃ nu : ℂ,
+      LowerPath (gen (FHTNTorusFourier.sampleK sh L n) M) 0 T ep S H U ∧ nu ≠ 0 ∧
+      U * Q n = nu • Q n) ∧
+    ∀ w : ℝ, 0 < w → ∀ N : ℝ → ℝ, FHTLSeries.Smooth N → Function.Periodic N T →
+      (∀ t : ℝ, |t| ≤ w → M t = ((N t : ℝ) : ℂ)) → ∀ τ : ℝ, 0 < τ →
+      ∀ G : FHTLCompletion.GeneralCertificate N T τ,
+      ∀ e : FHTN7.PSpace ≃L[ℝ] FHTN12A.E,
+        FHTN12A.matrixWavefront e (FHTN139StateWavefront.modeState G sh hsh L hL Q hQ)
+          = FHTN13F.torusGeometricRelation L e
+
+/-- **One pole: every box, every spin shift.** -/
+theorem pole_every_box (P : Passage M h O 0 T ep p rho) (hrho : rho ≠ 0) (sh : Fin 3 → ℝ)
+    (hsh : ∀ i, |sh i| ≤ 1) (L : ℝ) (hL : 0 < L) : BoxState M T ep sh hsh L hL := by
+  obtain ⟨r, hr, hd⟩ := all_momenta P hrho
+  have hT : 0 < T := by
+    have h1 := P.left
+    have h2 := P.right
+    linarith
+  refine ⟨fun n => r (FHTNTorusFourier.sampleK sh L n), fun n => (hr _).1, fun n => (hr _).2.1,
+    fun n => (hr _).2.2, ?_⟩
+  intro w hw N hN hper hNw τ hτ G e
+  have hg : ∀ᶠ t : ℝ in 𝓝 0, M t = ((N t : ℝ) : ℂ) := by
+    filter_upwards [Icc_mem_nhds (neg_lt_zero.2 hw) hw] with t ht
+    exact hNw t (abs_le.2 ht)
+  refine FHTN139StateWavefront.state_hadamard G sh hsh L hL _ (fun n => (hr _).1) hN hT hper
+    (fun n => ?_) ?_ e
+  · obtain ⟨g1, g2, g3, -⟩ := G.reference_projection ‖FHTNTorusSmooth.sampleVector sh L n‖
+    have hQ := hr (FHTNTorusFourier.sampleK sh L n)
+    refine FHTMResonance.projection_distance_le_one _ _ hQ.1.1 (fun i j => ?_) hQ.2.1 g1
+      (fun i j => ?_) g3
+    · exact congrArg (fun A : Mat2 => A i j) hQ.1.2
+    · exact congrArg (fun A : Mat2 => A i j) g2
+  · intro q
+    obtain ⟨K1, C1, h1⟩ := hd N hN hg τ hτ G.auxiliary q
+    refine ⟨max 1 K1, max C1 0, le_max_left _ _, le_max_right _ _, fun m hm => ?_⟩
+    have hk : K1 ≤ FHTNTorusFourier.sampleK sh L m := (le_max_right _ _).trans hm.le
+    have hk0 : 0 < FHTNTorusFourier.sampleK sh L m :=
+      lt_of_lt_of_le one_pos ((le_max_left _ _).trans hm.le)
+    change ‖r (FHTNTorusFourier.sampleK sh L m)
+      - FHTMResonance.reference G (‖FHTNTorusSmooth.sampleVector sh L m‖)‖ ≤ _
+    rw [FHTNTorusSmooth.sampleVector_norm sh L hL]
+    exact (h1 _ hk).trans (mul_le_mul_of_nonneg_right (le_max_left _ _)
+      (pow_nonneg (inv_pos.2 hk0).le q))
+
+/-! ### The mass function on a window before the pole -/
+
+/-- M is analytic at every real time that is not a pole. -/
+theorem pass_analytic (P : Passage M h O 0 T ep p rho) {t : ℝ}
+    (ht : ∀ n : ℤ, t ≠ p + n * T) : AnalyticAt ℂ M (t : ℂ) := by
+  have hep := P.ep_pos
+  have hT : 0 < T := by
+    have h1 := P.left
+    have h2 := P.right
+    linarith
+  obtain ⟨n, hn⟩ : ∃ n : ℤ, n = ⌊t / T⌋ := ⟨_, rfl⟩
+  obtain ⟨s, hs⟩ : ∃ s : ℝ, s = t - n * T := ⟨_, rfl⟩
+  have s0 : 0 ≤ s := by
+    have h1 := (le_div_iff₀ hT).1 (Int.floor_le (t / T))
+    rw [← hn] at h1
+    linarith
+  have s1 : s ≤ 0 + T := by
+    have h1 := (div_lt_iff₀ hT).1 (Int.lt_floor_add_one (t / T))
+    rw [← hn, add_mul, one_mul] at h1
+    linarith
+  have sp : s ≠ p := by
+    intro h1
+    apply ht n
+    linarith
+  have hx : (s : ℂ) ∈ O := P.box (Complex.mem_reProdIm.2
+    ⟨by rw [Complex.ofReal_re]; exact ⟨s0, s1⟩,
+      by rw [Complex.ofReal_im]; exact ⟨by linarith, hep.le⟩⟩)
+  have hU : IsOpen (O ∩ {z : ℂ | z ≠ (p : ℂ)}) := P.opn.inter isOpen_ne
+  have hm : (s : ℂ) ∈ O ∩ {z : ℂ | z ≠ (p : ℂ)} :=
+    ⟨hx, fun e => sp (Complex.ofReal_injective e)⟩
+  have hne : ∀ z ∈ O ∩ {z : ℂ | z ≠ (p : ℂ)}, z - p ≠ 0 := fun z hz => sub_ne_zero.2 hz.2
+  have h2 : DifferentiableOn ℂ (fun z => rho / (z - p) + h z) (O ∩ {z : ℂ | z ≠ (p : ℂ)}) :=
+    ((differentiableOn_const _).fun_div (differentiableOn_id.sub_const _) hne).fun_add
+      (P.holo.mono inter_subset_left)
+  have h3 : DifferentiableOn ℂ M (O ∩ {z : ℂ | z ≠ (p : ℂ)}) :=
+    h2.congr fun z hz => P.form z hz.1 hz.2
+  have g : AnalyticAt ℂ M (s : ℂ) := h3.analyticAt (hU.mem_nhds hm)
+  have hf : AnalyticAt ℂ (fun z : ℂ => z - n • (T : ℂ)) (t : ℂ) := by
+    fun_prop
+  have e4 : (fun z : ℂ => z - n • (T : ℂ)) (t : ℂ) = (s : ℂ) := by
+    change (t : ℂ) - n • (T : ℂ) = (s : ℂ)
+    rw [hs, zsmul_eq_mul, Complex.ofReal_sub, Complex.ofReal_mul (n : ℝ) T,
+      Complex.ofReal_intCast]
+  have g2 : AnalyticAt ℂ (M ∘ fun z : ℂ => z - n • (T : ℂ)) (t : ℂ) :=
+    AnalyticAt.comp_of_eq g hf e4
+  have hper : Function.Periodic M (T : ℂ) := P.per
+  have e5 : (M ∘ fun z : ℂ => z - n • (T : ℂ)) = M := funext fun z => hper.sub_zsmul_eq n
+  rw [e5] at g2
+  exact g2
+
+theorem cos_near {T d u : ℝ} (hT : 0 < T) (hd : 0 ≤ d) (h1 : d ≤ u) (h2 : u ≤ T / 2) :
+    Real.cos (2 * Real.pi * u / T) ≤ Real.cos (2 * Real.pi * d / T) := by
+  have hpi := Real.pi_pos
+  refine Real.cos_le_cos_of_nonneg_of_le_pi (div_nonneg (mul_nonneg (by linarith) hd) hT.le) ?_ ?_
+  · rw [div_le_iff₀ hT]
+    have h3 := mul_le_mul_of_nonneg_left h2 (by linarith : 0 ≤ 2 * Real.pi)
+    linarith
+  · exact div_le_div_of_nonneg_right (mul_le_mul_of_nonneg_left h1 (by linarith)) hT.le
+
+/-- The phase of the period at distance at least d from the pole. -/
+theorem cos_window {T d u : ℝ} (hT : 0 < T) (hd : 0 ≤ d) (h1 : d ≤ u) (h2 : u ≤ T - d) :
+    Real.cos (2 * Real.pi * u / T) ≤ Real.cos (2 * Real.pi * d / T) := by
+  rcases le_total u (T / 2) with h3 | h3
+  · exact cos_near hT hd h1 h3
+  · have e : 2 * Real.pi * u / T = 2 * Real.pi - 2 * Real.pi * (T - u) / T := by
+      rw [eq_sub_iff_add_eq, ← add_div, div_eq_iff hT.ne']
+      ring
+    rw [e, Real.cos_two_pi_sub]
+    exact cos_near hT hd (by linarith) (by linarith)
+
+/-- **The mass function as an ordinary FHT mass function.** On every window |t| ≤ w that ends before
+the neighbouring poles p and p - T, M is the restriction of a smooth real mass function of period
+T. -/
+theorem window_periodic (P : Passage M h O 0 T ep p rho) {w : ℝ} (hw0 : 0 ≤ w) (hw : w < p)
+    (hw2 : w < T - p) :
+    ∃ N : ℝ → ℝ, FHTLSeries.Smooth N ∧ Function.Periodic N T ∧
+      ∀ t : ℝ, |t| ≤ w → M t = ((N t : ℝ) : ℂ) := by
+  have hT : 0 < T := by
+    have h1 := P.left
+    have h2 := P.right
+    linarith
+  have hpi := Real.pi_pos
+  obtain ⟨d, hd⟩ : ∃ d : ℝ, d = min (p - w) (T - p - w) := ⟨_, rfl⟩
+  have d0 : 0 < d := by
+    rw [hd]
+    exact lt_min (by linarith) (by linarith)
+  have d1 : d ≤ p - w := by
+    rw [hd]
+    exact min_le_left _ _
+  have d2 : d ≤ T - p - w := by
+    rw [hd]
+    exact min_le_right _ _
+  have d3 : d ≤ T / 2 := by linarith
+  obtain ⟨c2, hc2⟩ : ∃ c2 : ℝ, c2 = Real.cos (2 * Real.pi * d / T) := ⟨_, rfl⟩
+  have c21 : c2 < 1 := by
+    rw [hc2, ← Real.cos_zero]
+    refine Real.cos_lt_cos_of_nonneg_of_le_pi le_rfl ?_ (div_pos (mul_pos (by linarith) d0) hT)
+    rw [div_le_iff₀ hT]
+    have h4 := mul_le_mul_of_nonneg_left d3 (by linarith : 0 ≤ 2 * Real.pi)
+    linarith
+  obtain ⟨c1, hc1⟩ : ∃ c1 : ℝ, c1 = (1 + c2) / 2 := ⟨_, rfl⟩
+  have h1 : c1 < 1 := by linarith
+  have h2 : c2 < c1 := by linarith
+  have hcs : ContDiff ℝ ((⊤ : ENat) : WithTop ENat)
+      (fun t : ℝ => (c1 - Real.cos (2 * Real.pi * (p - t) / T)) / (c1 - c2)) :=
+    ((contDiff_const (c := c1)).sub (Real.contDiff_cos.comp
+      (((contDiff_const (c := 2 * Real.pi)).mul
+        ((contDiff_const (c := p)).sub contDiff_id)).div_const T))).div_const (c1 - c2)
+  have hst : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) Real.smoothTransition :=
+    Real.smoothTransition.contDiff
+  have hct : ContDiff ℝ ((⊤ : ENat) : WithTop ENat) (fun t : ℝ =>
+      Real.smoothTransition ((c1 - Real.cos (2 * Real.pi * (p - t) / T)) / (c1 - c2))) :=
+    hst.comp hcs
+  refine ⟨fun t : ℝ => Real.smoothTransition
+    ((c1 - Real.cos (2 * Real.pi * (p - t) / T)) / (c1 - c2)) * (M (t : ℂ)).re, ?_, ?_, ?_⟩
+  · refine contDiff_iff_contDiffAt.2 fun t => ?_
+    rcases lt_or_ge (Real.cos (2 * Real.pi * (p - t) / T)) 1 with h3 | h3
+    · have hreg : ∀ n : ℤ, t ≠ p + n * T := by
+        intro n h4
+        have e1 : 2 * Real.pi * (p - t) / T = ((-n : ℤ) : ℝ) * (2 * Real.pi) := by
+          rw [h4, div_eq_iff hT.ne', Int.cast_neg]
+          ring
+        rw [e1, Real.cos_int_mul_two_pi] at h3
+        exact lt_irrefl _ h3
+      have g1 : ContDiffAt ℂ ((⊤ : ENat) : WithTop ENat) M (t : ℂ) :=
+        (pass_analytic P hreg).contDiffAt
+      have g2 : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) M (t : ℂ) := g1.restrict_scalars ℝ
+      have g3 : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun s : ℝ => (s : ℂ)) t :=
+        Complex.ofRealCLM.contDiff.contDiffAt
+      have g4 : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (M ∘ fun s : ℝ => (s : ℂ)) t :=
+        ContDiffAt.comp (g := M) (f := fun s : ℝ => (s : ℂ)) t g2 g3
+      have g5 : ContDiffAt ℝ ((⊤ : ENat) : WithTop ENat) (fun w : ℂ => w.re) (M (t : ℂ)) :=
+        Complex.reCLM.contDiff.contDiffAt
+      exact hct.contDiffAt.mul
+        (ContDiffAt.comp (g := fun w : ℂ => w.re) (f := M ∘ fun s : ℝ => (s : ℂ)) t g5 g4)
+    · have hc : Continuous fun s : ℝ => Real.cos (2 * Real.pi * (p - s) / T) := by fun_prop
+      have h4 : ∀ᶠ s : ℝ in 𝓝 t, c1 < Real.cos (2 * Real.pi * (p - s) / T) :=
+        hc.continuousAt.eventually (lt_mem_nhds (lt_of_lt_of_le h1 h3))
+      have h5 : (fun s : ℝ => Real.smoothTransition
+          ((c1 - Real.cos (2 * Real.pi * (p - s) / T)) / (c1 - c2)) * (M (s : ℂ)).re)
+          =ᶠ[𝓝 t] fun _ => (0 : ℝ) := by
+        filter_upwards [h4] with s hs
+        rw [Real.smoothTransition.zero_of_nonpos
+          (div_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith)), zero_mul]
+      exact contDiffAt_const.congr_of_eventuallyEq h5
+  · intro t
+    have e1 : Real.cos (2 * Real.pi * (p - (t + T)) / T) =
+        Real.cos (2 * Real.pi * (p - t) / T) := by
+      have e2 : 2 * Real.pi * (p - (t + T)) / T = 2 * Real.pi * (p - t) / T - 2 * Real.pi := by
+        rw [div_eq_iff hT.ne', sub_mul, div_mul_cancel₀ _ hT.ne']
+        ring
+      rw [e2, Real.cos_sub_two_pi]
+    have e3 : M ((t + T : ℝ) : ℂ) = M (t : ℂ) := by
+      rw [Complex.ofReal_add]
+      exact P.per t
+    change Real.smoothTransition ((c1 - Real.cos (2 * Real.pi * (p - (t + T)) / T)) / (c1 - c2)) *
+      (M ((t + T : ℝ) : ℂ)).re =
+      Real.smoothTransition ((c1 - Real.cos (2 * Real.pi * (p - t) / T)) / (c1 - c2)) *
+        (M (t : ℂ)).re
+    rw [e1, e3]
+  · intro t ht
+    obtain ⟨t1, t2⟩ := abs_le.1 ht
+    have h3 : Real.cos (2 * Real.pi * (p - t) / T) ≤ c2 := by
+      rw [hc2]
+      exact cos_window hT d0.le (by linarith) (by linarith)
+    have h5 : Real.smoothTransition
+        ((c1 - Real.cos (2 * Real.pi * (p - t) / T)) / (c1 - c2)) = 1 := by
+      refine Real.smoothTransition.one_of_one_le ?_
+      rw [le_div_iff₀ (by linarith)]
+      linarith
+    have h6 : conj (M (t : ℂ)) = M (t : ℂ) := by rw [← P.real, Complex.conj_ofReal]
+    change M (t : ℂ) = ((Real.smoothTransition
+      ((c1 - Real.cos (2 * Real.pi * (p - t) / T)) / (c1 - c2)) * (M (t : ℂ)).re : ℝ) : ℂ)
+    rw [h5, one_mul]
+    exact (Complex.conj_eq_iff_re.1 h6).symm
+
+end OnePole
+
+section Universe
+open Set Filter MeasureTheory FHTN124PoleCrossing FHTN125ComplexTransport FHTN127DiracPassage
+open FHTN128AnalyticScale
+open scoped Topology ComplexConjugate Matrix.Norms.L2Operator
+
+/-- **For lam > 0 every mass fits into every box.** Let a'² = F(a) with a quartic F that is positive
+on the real axis and has leading coefficient c4 > 0. The universe passes through a = 0 and through
+a = ∞, one pole p in each period T. Every mass m ≠ 0 has a periodic Hadamard state in every box L,
+with every spin shift. The coefficients of F, the mass and the box are not related to each other.
+For every window that ends before the neighbouring poles there is an ordinary smooth periodic mass
+function N with its FHT data, so that the last part of `BoxState` is not empty. -/
+theorem every_mass_every_box {c0 c1 c2 c3 c4 : ℝ} (h4 : 0 < c4)
+    (hF : ∀ a, 0 < quart c0 c1 c2 c3 c4 a) :
+    ∃ a : ℂ → ℂ, ∃ T p : ℝ, 0 < p ∧ p < T ∧ a 0 = 0 ∧ (∀ z, a (z + T) = a z) ∧
+      (∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * T) →
+        HasDerivAt (fun s : ℝ => (a s).re) (Real.sqrt (quart c0 c1 c2 c3 c4 (a t).re)) t ∧
+          a t = (((a t).re : ℝ) : ℂ)) ∧
+      ∀ m : ℝ, m ≠ 0 → ∃ ep : ℝ, 0 < ep ∧
+        (∀ w : ℝ, 0 ≤ w → w < p → w < T - p → ∃ N : ℝ → ℝ, FHTLSeries.Smooth N ∧
+          Function.Periodic N T ∧ (∀ t : ℝ, |t| ≤ w → m * a t = ((N t : ℝ) : ℂ)) ∧
+          Nonempty (FHTLCompletion.GeneralCertificate N T 1)) ∧
+        ∀ (sh : Fin 3 → ℝ) (hsh : ∀ i, |sh i| ≤ 1) (L : ℝ) (hL : 0 < L),
+          BoxState (fun z => m * a z) T ep sh hsh L hL := by
+  obtain ⟨a, T, p, h0, hfr, hall⟩ := friedmann_passage h4 hF
+  obtain ⟨h1, O1, e1, P1⟩ := hall 1
+  have hp := P1.left
+  have hr := P1.right
+  rw [zero_add] at hr
+  have hper : ∀ z, a (z + T) = a z := fun z =>
+    mul_left_cancel₀ (Complex.ofReal_ne_zero.2 (one_ne_zero : (1 : ℝ) ≠ 0)) (P1.per z)
+  refine ⟨a, T, p, hp, hr, h0, hper, hfr, fun m hm => ?_⟩
+  obtain ⟨h, O, ep, P⟩ := hall m
+  have hrho : -(m * (Real.sqrt c4)⁻¹) ≠ 0 :=
+    neg_ne_zero.2 (mul_ne_zero hm (inv_ne_zero (Real.sqrt_pos.2 h4).ne'))
+  refine ⟨ep, P.ep_pos, fun w hw0 hw hw2 => ?_, fun sh hsh L hL =>
+    pole_every_box P hrho sh hsh L hL⟩
+  obtain ⟨N, hN, hNp, hNw⟩ := window_periodic P hw0 hw hw2
+  exact ⟨N, hN, hNp, hNw, FHTLCompletion.general_analytic_completion N hN T 1
+    (hp.trans hr) one_pos hNp⟩
+
+/-- **Radiation, curvature and lam > 0:** every mass, every box. -/
+theorem radiation_every_box {C K lam : ℝ} (hC : 0 < C) (hl : 0 < lam)
+    (hK : K < 2 * Real.sqrt (C * lam)) :
+    ∃ a : ℂ → ℂ, ∃ T p : ℝ, 0 < p ∧ p < T ∧ a 0 = 0 ∧ (∀ z, a (z + T) = a z) ∧
+      (∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * T) →
+        HasDerivAt (fun s : ℝ => (a s).re) (Real.sqrt (quart C 0 (-K) 0 lam (a t).re)) t ∧
+          a t = (((a t).re : ℝ) : ℂ)) ∧
+      ∀ m : ℝ, m ≠ 0 → ∃ ep : ℝ, 0 < ep ∧
+        (∀ w : ℝ, 0 ≤ w → w < p → w < T - p → ∃ N : ℝ → ℝ, FHTLSeries.Smooth N ∧
+          Function.Periodic N T ∧ (∀ t : ℝ, |t| ≤ w → m * a t = ((N t : ℝ) : ℂ)) ∧
+          Nonempty (FHTLCompletion.GeneralCertificate N T 1)) ∧
+        ∀ (sh : Fin 3 → ℝ) (hsh : ∀ i, |sh i| ≤ 1) (L : ℝ) (hL : 0 < L),
+          BoxState (fun z => m * a z) T ep sh hsh L hL :=
+  every_mass_every_box hl (radiation_quartic hC hl hK)
+
+/-- **Radiation, dust and lam > 0 with 27 D⁴ < 256 lam C³:** every mass, every box. -/
+theorem dust_every_box {C D lam : ℝ} (hC : 0 < C) (hl : 0 < lam)
+    (h : 27 * D ^ 4 < 256 * lam * C ^ 3) :
+    ∃ a : ℂ → ℂ, ∃ T p : ℝ, 0 < p ∧ p < T ∧ a 0 = 0 ∧ (∀ z, a (z + T) = a z) ∧
+      (∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * T) →
+        HasDerivAt (fun s : ℝ => (a s).re) (Real.sqrt (quart C D 0 0 lam (a t).re)) t ∧
+          a t = (((a t).re : ℝ) : ℂ)) ∧
+      ∀ m : ℝ, m ≠ 0 → ∃ ep : ℝ, 0 < ep ∧
+        (∀ w : ℝ, 0 ≤ w → w < p → w < T - p → ∃ N : ℝ → ℝ, FHTLSeries.Smooth N ∧
+          Function.Periodic N T ∧ (∀ t : ℝ, |t| ≤ w → m * a t = ((N t : ℝ) : ℂ)) ∧
+          Nonempty (FHTLCompletion.GeneralCertificate N T 1)) ∧
+        ∀ (sh : Fin 3 → ℝ) (hsh : ∀ i, |sh i| ≤ 1) (L : ℝ) (hL : 0 < L),
+          BoxState (fun z => m * a z) T ep sh hsh L hL :=
+  every_mass_every_box hl (dust_positive hC hl h)
+
+end Universe
+
+section TwoPoles
+open Set Filter MeasureTheory FHTN124PoleCrossing FHTN125ComplexTransport FHTN127DiracPassage
+open FHTN128AnalyticScale FHTN130TwoPoles FHTN131DustUniverse FHTN133HalfPeriod
+open FHTN134Interference FHTN135OurUniverse
+open scoped Topology ComplexConjugate Matrix.Norms.L2Operator
+
+/-- The cube root that gives the negative zero of D a + l a⁴. -/
+theorem dust_root {D l : ℝ} (hD : 0 < D) (hl : 0 < l) : ∃ r : ℝ, 0 < r ∧ l * r ^ 3 = D := by
+  have h : 0 < D / l := div_pos hD hl
+  refine ⟨(D / l) ^ ((1 : ℝ) / 3), Real.rpow_pos_of_pos h _, ?_⟩
+  have e : ((D / l) ^ ((1 : ℝ) / 3)) ^ 3 = D / l := by
+    rw [← Real.rpow_natCast, ← Real.rpow_mul h.le]
+    have e1 : (1 : ℝ) / 3 * ((3 : ℕ) : ℝ) = 1 := by norm_num
+    rw [e1, Real.rpow_one]
+  rw [e]
+  exact mul_div_cancel₀ D hl.ne'
+
+/-- **Dust and lam without radiation.** a'² = D a + l a⁴, a(0) = 0, a > 0 up to a = ∞ at the time p,
+period 2 tau. For every mass m the function m a has the two poles p, -p in each period. -/
+theorem dust_lambda {D l : ℝ} (hD : 0 < D) (hl : 0 < l) :
+    ∃ a : ℂ → ℂ, ∃ p tau : ℝ, 0 < p ∧ p < tau ∧
+      (∀ t : ℝ, a t = (((a t).re : ℝ) : ℂ)) ∧ a 0 = 0 ∧
+      (∀ t : ℝ, 0 < t → t < p → 0 < (a t).re) ∧
+      (∀ z, a (z + ((2 * tau : ℝ) : ℂ)) = a z) ∧
+      (∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * (2 * tau) ∧ t ≠ -p + n * (2 * tau)) →
+        ∃ a' : ℝ, HasDerivAt (fun s : ℝ => (a s).re) a' t ∧
+          a' ^ 2 = D * (a t).re + l * (a t).re ^ 4) ∧
+      ∀ m : ℝ, ∃ ep : ℝ, ∃ (f : ℂ → ℂ) (O : Set ℂ),
+        TwoGate (fun w => m * a w) f O tau ep p (-(m * (Real.sqrt l)⁻¹)) := by
+  obtain ⟨r, hr, hr3⟩ := dust_root hD hl
+  obtain ⟨r1, h1r⟩ : ∃ r1 : ℝ, r1 = -r := ⟨_, rfl⟩
+  obtain ⟨r2, h2r⟩ : ∃ r2 : ℝ, r2 = 0 := ⟨_, rfl⟩
+  have h12 : r1 < r2 := by linarith
+  have q1 : quart 0 D (-0) 0 l r1 = 0 := by
+    unfold quart
+    rw [h1r]
+    linear_combination r * hr3
+  have q2 : quart 0 D (-0) 0 l r2 = 0 := by
+    unfold quart
+    rw [h2r]
+    ring
+  obtain ⟨u, hu⟩ : ∃ u : ℝ, u = r1 + r2 := ⟨_, rfl⟩
+  obtain ⟨v, hv⟩ : ∃ v : ℝ, v = r1 ^ 2 + r1 * r2 + r2 ^ 2 := ⟨_, rfl⟩
+  have hd : u ^ 2 < 4 * v := by
+    have h1 : 0 < (r2 - r1) ^ 2 := pow_pos (sub_pos.2 h12) 2
+    have h3 : 0 ≤ (r1 + r2) ^ 2 := sq_nonneg _
+    have e : 4 * v - u ^ 2 = (r2 - r1) ^ 2 + 2 * (r1 + r2) ^ 2 := by
+      rw [hu, hv]
+      ring
+    linarith
+  obtain ⟨τ, d, K⟩ := clock_exists (aux_lead (r1 := r1) hl hd) (aux_pos hl h12.ne hd)
+  have hg := gC_even (l / 4 * (r2 ^ 2 + u * r2 + v))
+    (l / 4 * (-(2 * r1 * r2) - u * (r1 + r2) - 2 * v)) (l / 4 * (r1 ^ 2 + u * r1 + v))
+  have hpi := Real.pi_pos
+  have hval : ∀ x : ℝ, pull τ d (ratT r1 r2) (τ x) = ((numR r1 r2 x / denR x : ℝ) : ℂ) := by
+    intro x
+    rw [pull_at K _ (strip_real K.dpos x), rat_real]
+  have hz : (τ ((0:ℝ) : ℂ)).re = 0 := by rw [Complex.ofReal_zero, K.zero, Complex.zero_re]
+  have hstart : pull τ d (ratT r1 r2) 0 = 0 := by
+    have h := hval 0
+    have e : numR r1 r2 0 = 0 := by
+      unfold numR
+      rw [Real.sin_zero, h2r]
+      ring
+    rw [Complex.ofReal_zero, K.zero, e, zero_div, Complex.ofReal_zero] at h
+    exact h
+  have hnum : ∀ x : ℝ, 0 < x → x < Real.pi / 4 → 0 < numR r1 r2 x := by
+    intro x hx1 hx2
+    have hs : 0 < Real.sin x := Real.sin_pos_of_pos_of_lt_pi hx1 (by linarith)
+    have e : numR r1 r2 x = r * (Real.sin x * Real.sin x) := by
+      unfold numR
+      rw [h1r, h2r]
+      ring
+    rw [e]
+    exact mul_pos hr (mul_pos hs hs)
+  have hp0 : 0 < (τ ((Real.pi / 4 : ℝ) : ℂ)).re := by
+    have h1 := clock_lt K (by linarith : (0:ℝ) < Real.pi / 4)
+    rw [hz] at h1
+    exact h1
+  refine ⟨pull τ d (ratT r1 r2), (τ ((Real.pi / 4 : ℝ) : ℂ)).re,
+    (τ ((Real.pi / 2 : ℝ) : ℂ)).re, hp0,
+    clock_lt K (by linarith : Real.pi / 4 < Real.pi / 2), fun t => ?_, hstart,
+    fun t h1 h2 => ?_, fun z => ?_, fun t ht => ?_, fun m => ?_⟩
+  · obtain ⟨x, hx⟩ := clock_surjective K t
+    rw [← hx, hval, Complex.ofReal_re]
+  · obtain ⟨x, hx⟩ := clock_surjective K t
+    have hxt : (τ x).re = t := by rw [hx, Complex.ofReal_re]
+    rw [← hxt] at h1 h2
+    rw [← hz] at h1
+    have g1 := clock_order K h1
+    have g2 := clock_order K h2
+    rw [← hx, hval, Complex.ofReal_re]
+    exact div_pos (hnum x g1 g2) (den_pos g1 g2)
+  · rw [← clock_double K hg, pull_period K (rat_period r1 r2)]
+  · obtain ⟨x, hx⟩ := clock_surjective K t
+    have hxt : (τ x).re = t := by rw [hx, Complex.ofReal_re]
+    have hD0 : denR x ≠ 0 := by
+      intro h0
+      obtain ⟨n, hn⟩ := pole_times K hg h0
+      rw [hxt] at hn
+      rcases hn with hn | hn
+      · exact (ht n).1 hn
+      · exact (ht n).2 hn
+    obtain ⟨a', h3, h4⟩ := dust_friedmann hl h12.ne hd K hD0
+    rw [hxt] at h3
+    refine ⟨a', h3, ?_⟩
+    have hre : (pull τ d (ratT r1 r2) t).re = numR r1 r2 x / denR x := by
+      rw [← hx, hval, Complex.ofReal_re]
+    obtain ⟨y, hy⟩ : ∃ y : ℝ, y = numR r1 r2 x / denR x := ⟨_, rfl⟩
+    rw [hre, h4, ← hy]
+    have hv2 : l * v = l * (r1 ^ 2 + r1 * r2 + r2 ^ 2) - 0 := by
+      rw [hv, sub_zero]
+    have hF := friedmann_factor h12.ne q1 q2 hv2 y
+    rw [← hu] at hF
+    rw [← hF]
+    unfold quart
+    ring
+  · obtain ⟨f, ep, hP⟩ := dust_gate K hg r1 r2 m
+    rw [residue_value hl h12 hd] at hP
+    exact ⟨ep, f, _, hP⟩
+
+/-- **Dust and lam: the box does not select a mass.** For almost every size L of the box every mass
+of a countable list, each with its own spin shift, has a periodic Hadamard state in this one box.
+The path runs below both poles. -/
+theorem dust_lambda_masses {D l : ℝ} (hD : 0 < D) (hl : 0 < l) {X : Set (ℝ × (Fin 3 → ℝ))}
+    (hX : X.Countable) (hX1 : ∀ q ∈ X, q.1 ≠ 0) (hX2 : ∀ q ∈ X, ∀ i, |q.2 i| ≤ 1) :
+    ∃ a : ℂ → ℂ, ∃ p tau : ℝ, 0 < p ∧ p < tau ∧
+      (∀ t : ℝ, a t = (((a t).re : ℝ) : ℂ)) ∧ a 0 = 0 ∧
+      (∀ t : ℝ, 0 < t → t < p → 0 < (a t).re) ∧
+      (∀ z, a (z + ((2 * tau : ℝ) : ℂ)) = a z) ∧
+      (∀ t : ℝ, (∀ n : ℤ, t ≠ p + n * (2 * tau) ∧ t ≠ -p + n * (2 * tau)) →
+        ∃ a' : ℝ, HasDerivAt (fun s : ℝ => (a s).re) a' t ∧
+          a' ^ 2 = D * (a t).re + l * (a t).re ^ 4) ∧
+      ∀ᵐ L : ℝ, ∀ q, ∀ hq : q ∈ X, ∀ hL : 0 < L, ∃ ep : ℝ, 0 < ep ∧
+        ∃ Q : (Fin 3 → ℤ) → Mat2, ∃ hQ : ∀ n, Q n * Q n = Q n ∧ star (Q n) = Q n,
+          (∀ n, Q n 0 0 + Q n 1 1 = 1) ∧
+          (∀ n, ∃ S H H' V' U : Mat2, ∃ nu : ℂ,
+            FullPath (gen (FHTNTorusFourier.sampleK q.2 L n) fun z => q.1 * a z) tau ep
+              S H H' V' U ∧ nu ≠ 0 ∧ U * Q n = nu • Q n) ∧
+          ∀ w : ℝ, 0 < w → ∀ N : ℝ → ℝ, FHTLSeries.Smooth N → Function.Periodic N (2 * tau) →
+            (∀ t : ℝ, |t| ≤ w → q.1 * a t = ((N t : ℝ) : ℂ)) → ∀ τ : ℝ, 0 < τ →
+            ∀ G : FHTLCompletion.GeneralCertificate N (2 * tau) τ,
+            ∀ e : FHTN7.PSpace ≃L[ℝ] FHTN12A.E,
+              FHTN12A.matrixWavefront e
+                (FHTN139StateWavefront.modeState G q.2 (hX2 q hq) L hL Q hQ)
+                = FHTN13F.torusGeometricRelation L e := by
+  obtain ⟨a, p, tau, h1, h2, h3, h4, h5, h6, h7, h8⟩ := dust_lambda hD hl
+  refine ⟨a, p, tau, h1, h2, h3, h4, h5, h6, h7, (MeasureTheory.ae_ball_iff hX).2 fun q hq => ?_⟩
+  obtain ⟨ep, f, O, P⟩ := h8 q.1
+  have hrho : -(q.1 * (Real.sqrt l)⁻¹) ≠ 0 :=
+    neg_ne_zero.2 (mul_ne_zero (hX1 q hq) (inv_ne_zero (Real.sqrt_pos.2 hl).ne'))
+  filter_upwards [FHTN139UniverseState.gate_state_hadamard P hrho (hX2 q hq)] with L hs hL
+  exact ⟨ep, P.ep_pos, hs hL⟩
+
+end TwoPoles
+
+end FHTN533EveryBox
+
+#print axioms FHTN533EveryBox.dust_positive
+#print axioms FHTN533EveryBox.carried_exists
+#print axioms FHTN533EveryBox.all_momenta
+#print axioms FHTN533EveryBox.pole_every_box
+#print axioms FHTN533EveryBox.pass_analytic
+#print axioms FHTN533EveryBox.cos_near
+#print axioms FHTN533EveryBox.cos_window
+#print axioms FHTN533EveryBox.window_periodic
+#print axioms FHTN533EveryBox.every_mass_every_box
+#print axioms FHTN533EveryBox.radiation_every_box
+#print axioms FHTN533EveryBox.dust_every_box
+#print axioms FHTN533EveryBox.dust_root
+#print axioms FHTN533EveryBox.dust_lambda
+#print axioms FHTN533EveryBox.dust_lambda_masses
+
 end
 
 end
