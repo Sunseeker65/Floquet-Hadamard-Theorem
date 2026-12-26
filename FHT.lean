@@ -402638,7 +402638,7 @@ theorem zero_step {u : Mode → ℝ → ℝ} {u0 u1 u2 : ℝ → ℝ} {Q R : ℝ
       ∑' n, Ph θ l P (fun n s => u n s - u0 s) t n)| ≤ R) : Q = 0 := by
   obtain ⟨A, B, hS, hA, hB⟩ := lattice_rate hθ l0 c0 hc e0 C0 M0 M1 E0 low1 high1 low2 high2
     lowF highF convF cu1 cu2
-  refine log_step hA hB hD ?_
+  refine log_step (R := R) hA hB hD ?_
   filter_upwards [hbd, Ioc_mem_nhdsGT e0] with t h ht
   rw [← hS t ht]
   exact h
@@ -402648,6 +402648,253 @@ end FHTN758ZeroStep
 #print axioms FHTN758ZeroStep.log_inv_top
 #print axioms FHTN758ZeroStep.log_step
 #print axioms FHTN758ZeroStep.zero_step
+
+/- N759: The swap with Λ at n = 1/3 and 2/3 (e63 §4).
+
+   At 3n ∈ {1, 2} the term 4d4 a³ of the force law has the power of a free moment, so a difference
+   X in d4 (that is, in Λ) and a difference Q in Σm⁶ meet. The first place where they can be told
+   apart is the correction of a³ with log t, at t^(p+g) log t (p = 3n, g = 2β): one equation
+     X α1 + Q r = 0                        (e63 (a), α1 = 3A1 in units of the paper).
+   The next stage brings the term t^(p+2g) log² t: a second equation
+     X α2 + Q ρ = 0                        (e63 (b), α2 = 3(A2 + A1²), ρ = ρ_word + ½ ρ_start).
+   Everything else up to t^(p+2g) (free moments, the single logarithm of Σm⁸, terms without a
+   logarithm) has other pairs (power, power of log) and drops out by N753. If the determinant
+   α1 ρ − α2 r is not zero (1.4238 and 0.3272 in units of the paper, by Arb), then X = 0 and Q = 0
+   (`lambda_swap`): Λ and Σm⁶ are both fixed. The expansions of a³ and of the mode sum stay
+   visible, each over the same finite list of other terms. -/
+namespace FHTN759LambdaSwap
+open Set Filter
+open FHTN753LogSeparate (log_separate)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- A 2×2 system with nonzero determinant has only the zero solution. -/
+theorem lin2 {X Q α1 α2 r ρ : ℝ} (h1 : X * α1 + Q * r = 0) (h2 : X * α2 + Q * ρ = 0)
+    (det : α1 * ρ - α2 * r ≠ 0) : X = 0 ∧ Q = 0 := by
+  have e1 : X * (α1 * ρ - α2 * r) = 0 := by linear_combination ρ * h1 - r * h2
+  have e2 : Q * (α1 * ρ - α2 * r) = 0 := by linear_combination α1 * h2 - α2 * h1
+  exact ⟨(mul_eq_zero.1 e1).resolve_right det, (mul_eq_zero.1 e2).resolve_right det⟩
+
+/-- The two special pairs, (p+g, 1) for `false` and (p+2g, 2) for `true`. -/
+def eB (p g : ℝ) (b : Bool) : ℝ := cond b (p + 2 * g) (p + g)
+
+def jB (b : Bool) : ℕ := cond b 2 1
+
+/-- The combined sum splits into the special terms and the others. -/
+theorem split_sum {ι : Type*} (S : Finset ι) (e : ι → ℝ) (j : ι → ℕ) (ca cu : ι → ℝ)
+    (X Q α1 α2 r ρ p g t : ℝ) :
+    ∑ x ∈ S.disjSum (Finset.univ : Finset Bool),
+        Sum.elim (fun a => X * ca a + cu a) (fun b => cond b (X * α2 + Q * ρ) (X * α1 + Q * r)) x
+          * t ^ (Sum.elim e (eB p g) x) * Real.log t ^ (Sum.elim j jB x)
+      = X * (α1 * t ^ (p + g) * Real.log t ^ 1 + α2 * t ^ (p + 2 * g) * Real.log t ^ 2
+          + ∑ a ∈ S, ca a * t ^ (e a) * Real.log t ^ (j a))
+        + (Q * r * t ^ (p + g) * Real.log t ^ 1 + Q * ρ * t ^ (p + 2 * g) * Real.log t ^ 2
+          + ∑ a ∈ S, cu a * t ^ (e a) * Real.log t ^ (j a)) := by
+  rw [Finset.sum_disjSum, Fintype.sum_bool]
+  simp only [Sum.elim_inl, Sum.elim_inr, eB, jB, cond_true, cond_false]
+  have sS : ∑ a ∈ S, (X * ca a + cu a) * t ^ (e a) * Real.log t ^ (j a) =
+      X * ∑ a ∈ S, ca a * t ^ (e a) * Real.log t ^ (j a)
+        + ∑ a ∈ S, cu a * t ^ (e a) * Real.log t ^ (j a) := by
+    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun a _ => by ring
+  rw [sS]
+  ring
+
+/-- **The swap with Λ.** A difference X in d4 and a difference Q in the mass moment, seen in the
+force law through a³ and through the mode sum, are both zero if the determinant is not. -/
+theorem lambda_swap {ι : Type*} (S : Finset ι) {e : ι → ℝ} {j : ι → ℕ} {ca cu : ι → ℝ}
+    {A U : ℝ → ℝ} {X Q α1 α2 r ρ p g : ℝ} (hg : 0 < g)
+    (inj : ∀ a ∈ S, ∀ b ∈ S, e a = e b → j a = j b → a = b)
+    (le : ∀ a ∈ S, e a ≤ p + 2 * g)
+    (away1 : ∀ a ∈ S, ¬ (e a = p + g ∧ j a = 1))
+    (away2 : ∀ a ∈ S, ¬ (e a = p + 2 * g ∧ j a = 2))
+    (ha : Tendsto (fun t => (A t - (α1 * t ^ (p + g) * Real.log t ^ 1
+        + α2 * t ^ (p + 2 * g) * Real.log t ^ 2 + ∑ a ∈ S, ca a * t ^ (e a) * Real.log t ^ (j a)))
+        * t ^ (-(p + 2 * g))) (𝓝[>] 0) (𝓝 0))
+    (hu : Tendsto (fun t => (U t - (Q * r * t ^ (p + g) * Real.log t ^ 1
+        + Q * ρ * t ^ (p + 2 * g) * Real.log t ^ 2 + ∑ a ∈ S, cu a * t ^ (e a) * Real.log t ^ (j a)))
+        * t ^ (-(p + 2 * g))) (𝓝[>] 0) (𝓝 0))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), X * A t + U t = 0)
+    (det : α1 * ρ - α2 * r ≠ 0) : X = 0 ∧ Q = 0 := by
+  classical
+  set c : ι ⊕ Bool → ℝ :=
+    Sum.elim (fun a => X * ca a + cu a) (fun b => cond b (X * α2 + Q * ρ) (X * α1 + Q * r)) with hc
+  set E : ι ⊕ Bool → ℝ := Sum.elim e (eB p g) with hE
+  set J : ι ⊕ Bool → ℕ := Sum.elim j jB with hJ
+  set S' := S.disjSum (Finset.univ : Finset Bool) with hS'
+  have inj' : ∀ x ∈ S', ∀ y ∈ S', E x = E y → J x = J y → x = y := by
+    intro x hx y hy hxy hj
+    rcases x with a | a <;> rcases y with b | b
+    · exact congrArg Sum.inl (inj a (Finset.inl_mem_disjSum.1 hx) b (Finset.inl_mem_disjSum.1 hy)
+        hxy hj)
+    · exfalso
+      have aS := Finset.inl_mem_disjSum.1 hx
+      cases b
+      · exact away1 a aS ⟨hxy, hj⟩
+      · exact away2 a aS ⟨hxy, hj⟩
+    · exfalso
+      have bS := Finset.inl_mem_disjSum.1 hy
+      cases a
+      · exact away1 b bS ⟨hxy.symm, hj.symm⟩
+      · exact away2 b bS ⟨hxy.symm, hj.symm⟩
+    · cases a <;> cases b
+      · rfl
+      · exfalso
+        have q : p + g = p + 2 * g := hxy
+        linarith
+      · exfalso
+        have q : p + 2 * g = p + g := hxy
+        linarith
+      · rfl
+  have le' : ∀ x ∈ S', E x ≤ p + 2 * g := by
+    intro x hx
+    rcases x with a | a
+    · exact le a (Finset.inl_mem_disjSum.1 hx)
+    · cases a
+      · show p + g ≤ p + 2 * g
+        linarith
+      · exact le_refl _
+  have hR : Tendsto (fun t => (X * A t + U t - ∑ x ∈ S', c x * t ^ (E x) * Real.log t ^ (J x))
+      * t ^ (-(p + 2 * g))) (𝓝[>] 0) (𝓝 0) := by
+    have q := (ha.const_mul X).add hu
+    rw [mul_zero, add_zero] at q
+    refine q.congr' (Eventually.of_forall fun t => ?_)
+    try beta_reduce
+    rw [hS', hc, hE, hJ, split_sum]
+    ring
+  have z := log_separate S' (c := c) (R := fun t => X * A t + U t -
+      ∑ x ∈ S', c x * t ^ (E x) * Real.log t ^ (J x)) inj' le' hR
+    (law.mono fun t ht => by (try beta_reduce); rw [ht]; ring)
+  have z0 : X * α1 + Q * r = 0 := z (Sum.inr false) (Finset.inr_mem_disjSum.2 (Finset.mem_univ _))
+  have z1 : X * α2 + Q * ρ = 0 := z (Sum.inr true) (Finset.inr_mem_disjSum.2 (Finset.mem_univ _))
+  exact lin2 z0 z1 det
+
+end FHTN759LambdaSwap
+
+#print axioms FHTN759LambdaSwap.lin2
+#print axioms FHTN759LambdaSwap.split_sum
+#print axioms FHTN759LambdaSwap.lambda_swap
+
+/- N760: Σm⁸ at n = 1/2 (e63 §3, e97).
+
+   At n = 1/2 two words, F_(0,4) and F_(2,1), have the same power t⁴, so their coefficients y1, y2
+   meet at t⁴ in one combination. Their remainders begin at t⁷ log² t, and no other term of the
+   force law has a log² there: a second combination. The relative exponents of their corrections
+   are 3, 4, 4.5, 5, …, so they never reach the signal t^(7.5) log t of Σm⁸, where Q r stands alone.
+   With a nonzero 2×2 determinant and r ≠ 0 (r = 0.00061 at p = 7, by Arb), all three vanish
+   (`two_words`).
+
+   The general tool is `separate_plus`: N753 with finitely many marked pairs (power, power of the
+   logarithm) next to a finite list of other terms; every marked coefficient is zero. -/
+namespace FHTN760TwoWords
+open Set Filter
+open FHTN753LogSeparate (log_separate)
+open FHTN759LambdaSwap (lin2)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- **Marked terms drop out one by one.** -/
+theorem separate_plus {ι : Type*} {m : ℕ} (S : Finset ι) {e : ι → ℝ} {j : ι → ℕ} {c : ι → ℝ}
+    (es : Fin m → ℝ) (js : Fin m → ℕ) (cs : Fin m → ℝ) {f : ℝ → ℝ} {h : ℝ}
+    (inj : ∀ a ∈ S, ∀ b ∈ S, e a = e b → j a = j b → a = b)
+    (le : ∀ a ∈ S, e a ≤ h) (les : ∀ i, es i ≤ h)
+    (dist : ∀ i k, es i = es k → js i = js k → i = k)
+    (away : ∀ a ∈ S, ∀ i, ¬ (e a = es i ∧ j a = js i))
+    (hf : Tendsto (fun t => (f t - (∑ i, cs i * t ^ (es i) * Real.log t ^ (js i)
+        + ∑ a ∈ S, c a * t ^ (e a) * Real.log t ^ (j a))) * t ^ (-h)) (𝓝[>] 0) (𝓝 0))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), f t = 0) : ∀ i, cs i = 0 := by
+  classical
+  set C : ι ⊕ Fin m → ℝ := Sum.elim c cs with hC
+  set E : ι ⊕ Fin m → ℝ := Sum.elim e es with hE
+  set J : ι ⊕ Fin m → ℕ := Sum.elim j js with hJ
+  set S' := S.disjSum (Finset.univ : Finset (Fin m)) with hS'
+  have inj' : ∀ x ∈ S', ∀ y ∈ S', E x = E y → J x = J y → x = y := by
+    intro x hx y hy hxy hj
+    rcases x with a | a <;> rcases y with b | b
+    · exact congrArg Sum.inl (inj a (Finset.inl_mem_disjSum.1 hx) b (Finset.inl_mem_disjSum.1 hy)
+        hxy hj)
+    · exact absurd ⟨hxy, hj⟩ (away a (Finset.inl_mem_disjSum.1 hx) b)
+    · exact absurd ⟨hxy.symm, hj.symm⟩ (away b (Finset.inl_mem_disjSum.1 hy) a)
+    · exact congrArg Sum.inr (dist a b hxy hj)
+  have le' : ∀ x ∈ S', E x ≤ h := by
+    intro x hx
+    rcases x with a | a
+    · exact le a (Finset.inl_mem_disjSum.1 hx)
+    · exact les a
+  have hR : Tendsto (fun t => (f t - ∑ x ∈ S', C x * t ^ (E x) * Real.log t ^ (J x)) * t ^ (-h))
+      (𝓝[>] 0) (𝓝 0) := by
+    refine hf.congr' (Eventually.of_forall fun t => ?_)
+    try beta_reduce
+    rw [hS', hC, hE, hJ, Finset.sum_disjSum]
+    simp only [Sum.elim_inl, Sum.elim_inr]
+    ring
+  have z := log_separate S' (c := C) (R := fun t => f t -
+      ∑ x ∈ S', C x * t ^ (E x) * Real.log t ^ (J x)) inj' le' hR
+    (law.mono fun t ht => by (try beta_reduce); rw [ht]; ring)
+  intro i
+  exact z (Sum.inr i) (Finset.inr_mem_disjSum.2 (Finset.mem_univ _))
+
+/-- **Σm⁸ at n = 1/2.** Two words with the same power (coefficients y1, y2) are told apart by
+their log²-remainder, and then the signal of the mass moment stands alone. -/
+theorem two_words {ι : Type*} (S : Finset ι) {e : ι → ℝ} {j : ι → ℕ} {c : ι → ℝ}
+    {f : ℝ → ℝ} {h e0 e1 e2 y1 y2 Q κ1 κ2 α1 α2 r : ℝ}
+    (inj : ∀ a ∈ S, ∀ b ∈ S, e a = e b → j a = j b → a = b)
+    (le : ∀ a ∈ S, e a ≤ h) (l0 : e0 ≤ h) (l1 : e1 ≤ h) (l2 : e2 ≤ h)
+    (aw0 : ∀ a ∈ S, ¬ (e a = e0 ∧ j a = 0)) (aw1 : ∀ a ∈ S, ¬ (e a = e1 ∧ j a = 2))
+    (aw2 : ∀ a ∈ S, ¬ (e a = e2 ∧ j a = 1))
+    (hf : Tendsto (fun t => (f t - ((y1 * κ1 + y2 * κ2) * t ^ e0 * Real.log t ^ 0
+        + (y1 * α1 + y2 * α2) * t ^ e1 * Real.log t ^ 2 + Q * r * t ^ e2 * Real.log t ^ 1
+        + ∑ a ∈ S, c a * t ^ (e a) * Real.log t ^ (j a))) * t ^ (-h)) (𝓝[>] 0) (𝓝 0))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), f t = 0)
+    (det : κ1 * α2 - α1 * κ2 ≠ 0) (hr : r ≠ 0) : y1 = 0 ∧ y2 = 0 ∧ Q = 0 := by
+  have hf' : Tendsto (fun t => (f t - (∑ i : Fin 3,
+      (![y1 * κ1 + y2 * κ2, y1 * α1 + y2 * α2, Q * r] : Fin 3 → ℝ) i
+      * t ^ ((![e0, e1, e2] : Fin 3 → ℝ) i) * Real.log t ^ ((![0, 2, 1] : Fin 3 → ℕ) i)
+      + ∑ a ∈ S, c a * t ^ (e a) * Real.log t ^ (j a))) * t ^ (-h)) (𝓝[>] 0) (𝓝 0) := by
+    refine hf.congr' (Eventually.of_forall fun t => ?_)
+    try beta_reduce
+    simp only [Fin.sum_univ_three]
+    first | done | rfl
+  have les : ∀ i : Fin 3, (![e0, e1, e2] : Fin 3 → ℝ) i ≤ h := by
+    intro i
+    match i with
+    | 0 => exact l0
+    | 1 => exact l1
+    | 2 => exact l2
+  have dis : ∀ i k : Fin 3, (![0, 2, 1] : Fin 3 → ℕ) i = (![0, 2, 1] : Fin 3 → ℕ) k → i = k := by
+    decide
+  have away : ∀ a ∈ S, ∀ i : Fin 3, ¬ (e a = (![e0, e1, e2] : Fin 3 → ℝ) i ∧
+      j a = (![0, 2, 1] : Fin 3 → ℕ) i) := by
+    intro a ha i
+    match i with
+    | 0 => exact aw0 a ha
+    | 1 => exact aw1 a ha
+    | 2 => exact aw2 a ha
+  have z := separate_plus (m := 3) S (![e0, e1, e2] : Fin 3 → ℝ) (![0, 2, 1] : Fin 3 → ℕ)
+    (![y1 * κ1 + y2 * κ2, y1 * α1 + y2 * α2, Q * r] : Fin 3 → ℝ) inj le les
+    (fun i k _ hj => dis i k hj) away hf' law
+  have z0 : y1 * κ1 + y2 * κ2 = 0 := z 0
+  have z1 : y1 * α1 + y2 * α2 = 0 := z 1
+  have z2 : Q * r = 0 := z 2
+  have yy := lin2 (X := y1) (Q := y2) (α1 := κ1) (α2 := α1) (r := κ2) (ρ := α2) z0 z1 det
+  exact ⟨yy.1, yy.2, (mul_eq_zero.1 z2).resolve_right hr⟩
+
+end FHTN760TwoWords
+
+#print axioms FHTN760TwoWords.separate_plus
+#print axioms FHTN760TwoWords.two_words
 
 end
 
