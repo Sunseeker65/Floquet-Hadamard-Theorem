@@ -402697,7 +402697,7 @@ theorem split_sum {ι : Type*} (S : Finset ι) (e : ι → ℝ) (j : ι → ℕ)
         + (Q * r * t ^ (p + g) * Real.log t ^ 1 + Q * ρ * t ^ (p + 2 * g) * Real.log t ^ 2
           + ∑ a ∈ S, cu a * t ^ (e a) * Real.log t ^ (j a)) := by
   rw [Finset.sum_disjSum, Fintype.sum_bool]
-  simp only [Sum.elim_inl, Sum.elim_inr, eB, jB, cond_true, cond_false]
+  simp only [Sum.elim_inl, Sum.elim_inr, eB, jB, Bool.cond_true, Bool.cond_false]
   have sS : ∑ a ∈ S, (X * ca a + cu a) * t ^ (e a) * Real.log t ^ (j a) =
       X * ∑ a ∈ S, ca a * t ^ (e a) * Real.log t ^ (j a)
         + ∑ a ∈ S, cu a * t ^ (e a) * Real.log t ^ (j a) := by
