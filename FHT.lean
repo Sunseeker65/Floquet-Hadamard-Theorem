@@ -435344,7 +435344,8 @@ theorem Flow.sys {n σ : ℝ} {α ρ : ℂ} {W S Z : ℕ → ℝ → ℂ} (H : F
     have q : α * w = v := by rw [hw, ← mul_div_assoc, mul_div_cancel_left₀ v a0]
     rw [← hw]
     linear_combination (-α) * q + w * hα
-  refine ⟨cX, cY, cG, fun i t t0 => ?_, fun i t t0 => ?_, fun t _ => rfl, fun i t t0 => ?_⟩
+  refine ⟨cX, cY, cG, fun i t t0 => ?_, fun i t t0 => ?_, fun t _ =>
+    congrArg (fun v : ℂ => pw n ρ t * v) ((H.z0 t).trans (H.z0 0).symm), fun i t t0 => ?_⟩
   · have d : ∀ s : ℝ, 0 < s → HasDerivAt (fun t => (W i t + S i t) / 2)
         (-(2 * (σ : ℂ)) * ((W i s - S i s) / α)) s := by
       intro s s0
@@ -436904,7 +436905,7 @@ theorem rest_value {T c d a b : ℝ} (hT : 0 < T) {η g G : ℝ → ℝ} (cη : 
     (Real.continuousAt_rpow_const r (-P) (Or.inl (mem_Ioi.1 hr).ne')).continuousWithinAt
   have c1 : ContinuousOn F (Ioc 0 T) := by
     have k : ContinuousOn (fun r : ℝ => r ^ 2 * (r ^ (-P) * (η r - G r))) (Ioc 0 T) :=
-      (continuous_pow 2).continuousOn.fun_mul ((cp.mono fun r hr => mem_Ioi.2 hr.1).fun_mul
+      (continuous_pow 2).continuousOn.fun_mul ((cp.mono (show Ioc 0 T ⊆ Ioi 0 from fun r hr => mem_Ioi.2 hr.1)).fun_mul
         (cη.continuousOn.fun_sub cG))
     refine k.congr fun r hr => ?_
     rw [hF]
@@ -444833,7 +444834,12 @@ theorem six {f : ℝ → ℝ} {e A : ℝ} (e0 : 0 < e) (A0 : 0 ≤ A)
     have e2 : (132 : ℝ) * 132⁻¹ = 1 := by norm_num
     rw [e2] at k2
     exact k2
-  have ex : ∀ j : ℕ, ∃ C : ℝ, 0 ≤ C ∧ (j ≤ 6 → ∀ t ∈ Ioo 0 (E / 2 ^ 132),
+  have gen : ∀ N : ℕ, ∃ q : ℝ, 0 < q ∧ q ≤ E ∧ ∀ j : ℕ, q ≤ E / 2 ^ (N - j) := fun N =>
+    ⟨E / 2 ^ N, div_pos E0 (pow_pos two_pos N), div_le_self E0.le (one_le_pow₀ one_le_two),
+      fun j => div_le_div_of_nonneg_left E0.le (pow_pos two_pos _)
+        (pow_le_pow_right₀ one_le_two (Nat.sub_le N j))⟩
+  obtain ⟨q, q0, qE, qj⟩ := gen 132
+  have ex : ∀ j : ℕ, ∃ C : ℝ, 0 ≤ C ∧ (j ≤ 6 → ∀ t ∈ Ioo 0 q,
       |F j t| ≤ C * t ^ (21 / 4 - (j : ℝ))) := by
     intro j
     by_cases hj : j ≤ 6
@@ -444847,13 +444853,8 @@ theorem six {f : ℝ → ℝ} {e A : ℝ} (e0 : 0 < e) (A0 : 0 ≤ A)
           rw [zero_sub] at k
           exact k) (132 - j) j (by omega)
       refine ⟨C, C0, fun _ t ht => ?_⟩
-      have p1 : (1 : ℝ) ≤ 2 := one_le_two
-      have sub : E / 2 ^ 132 ≤ E / 2 ^ (132 - j) :=
-        div_le_div_of_nonneg_left E0.le (pow_pos two_pos _)
-          (pow_le_pow_right₀ p1 (Nat.sub_le 132 j))
-      have t1 : t ≤ 1 :=
-        (ht.2.le.trans (div_le_self E0.le (one_le_pow₀ p1))).trans E1
-      refine (hC t ⟨ht.1, ht.2.trans_le sub⟩).trans (mul_le_mul_of_nonneg_left ?_ C0)
+      have t1 : t ≤ 1 := (ht.2.le.trans qE).trans E1
+      refine (hC t ⟨ht.1, ht.2.trans_le (qj j)⟩).trans (mul_le_mul_of_nonneg_left ?_ C0)
       refine Real.rpow_le_rpow_of_exponent_ge ht.1 t1 ?_
       have j6 : (j : ℝ) ≤ 6 := by
         have k : (j : ℝ) ≤ ((6 : ℕ) : ℝ) := Nat.cast_le.2 hj
@@ -444870,9 +444871,8 @@ theorem six {f : ℝ → ℝ} {e A : ℝ} (e0 : 0 < e) (A0 : 0 ≤ A)
       linarith
     · exact ⟨0, le_refl _, fun h => absurd h hj⟩
   choose C C0 hC using ex
-  have pE : 0 < E / 2 ^ 132 := div_pos E0 (pow_pos two_pos _)
-  have lE : E / 2 ^ 132 ≤ e := (div_le_self E0.le (one_le_pow₀ one_le_two)).trans Ee
-  refine ⟨F, E / 2 ^ 132, ∑ j ∈ Finset.range 7, C j, F0, pE, lE,
+  have lE : q ≤ e := qE.trans Ee
+  refine ⟨F, q, ∑ j ∈ Finset.range 7, C j, F0, q0, lE,
     Finset.sum_nonneg fun j _ => C0 j, fun i hi t ht =>
       dF i (by omega) t ⟨ht.1, ht.2.trans_le lE⟩, fun i hi t ht => ?_⟩
   have s : C i ≤ ∑ j ∈ Finset.range 7, C j :=
@@ -445331,17 +445331,17 @@ noncomputable def both (s : ℝ) (f : ℝ → ℝ) (t : ℝ) : ℝ :=
 
 theorem both_pos {s t : ℝ} {f : ℝ → ℝ} (h : 0 < t) : both s f t = f t := by
   unfold both
-  exact ite_cond_eq_true _ _ (eq_true h)
+  exact ite_eq_left_of_eq_true _ _ (eq_true h)
 
 theorem both_neg {s t : ℝ} {f : ℝ → ℝ} (h : t < 0) : both s f t = s * f (-t) := by
   unfold both
-  exact (ite_cond_eq_false _ _ (eq_false (not_lt.2 h.le))).trans
-    (ite_cond_eq_true _ _ (eq_true h))
+  exact (ite_eq_right_of_eq_false _ _ (eq_false (not_lt.2 h.le))).trans
+    (ite_eq_left_of_eq_true _ _ (eq_true h))
 
 theorem both_zero (s : ℝ) (f : ℝ → ℝ) : both s f 0 = 0 := by
   unfold both
-  exact (ite_cond_eq_false _ _ (eq_false (lt_irrefl _))).trans
-    (ite_cond_eq_false _ _ (eq_false (lt_irrefl _)))
+  exact (ite_eq_right_of_eq_false _ _ (eq_false (lt_irrefl _))).trans
+    (ite_eq_right_of_eq_false _ _ (eq_false (lt_irrefl _)))
 
 variable {f g : ℝ → ℝ} {s t E C p : ℝ}
 
@@ -445434,7 +445434,7 @@ theorem power_int {q T : ℝ} (hq : -1 < q) (T0 : 0 ≤ T) :
   have k : IntervalIntegrable (fun x : ℝ => x ^ q) volume 0 T :=
     intervalIntegral.intervalIntegrable_rpow' hq
   have k2 : IntervalIntegrable (fun x : ℝ => (-x) ^ q) volume (-0) (-T) :=
-    (IntervalIntegrable.iff_comp_neg (f := fun x : ℝ => x ^ q) enorm_ne_top).1 k
+    (IntervalIntegrable.iff_comp_neg (f := fun x : ℝ => x ^ q) eNorm_ne_top).1 k
   have r1 : IntegrableOn (fun t : ℝ => |t| ^ q) (Ioc 0 T) volume :=
     IntegrableOn.congr_fun k.1 (fun t ht => by
       try beta_reduce
@@ -445583,12 +445583,12 @@ noncomputable def mirror (e : ℝ) (a : ℝ → ℝ) (t : ℝ) : ℝ :=
 
 theorem mirror_pos {e : ℝ} {a : ℝ → ℝ} (h : t ∈ Icc 0 e) : mirror e a t = a t := by
   unfold mirror
-  refine (ite_cond_eq_true _ _ (eq_true h.1)).trans ?_
+  refine (ite_eq_left_of_eq_true _ _ (eq_true h.1)).trans ?_
   rw [clamp_self h]
 
 theorem mirror_neg {e : ℝ} {a : ℝ → ℝ} (h : t < 0) (h2 : -e ≤ t) : mirror e a t = -a (-t) := by
   unfold mirror
-  refine (ite_cond_eq_false _ _ (eq_false (not_le.2 h))).trans ?_
+  refine (ite_eq_right_of_eq_false _ _ (eq_false (not_le.2 h))).trans ?_
   rw [clamp_self (show -t ∈ Icc 0 e from ⟨by linarith, by linarith⟩)]
 
 theorem mirror_cont {e : ℝ} {a : ℝ → ℝ} (he : 0 ≤ e) (ca : ContinuousOn a (Icc 0 e))
