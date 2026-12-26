@@ -345333,33 +345333,51 @@ theorem ray_source (Z : ℝ → ℝ → ℝ) (σ r t : ℝ) :
   rw [e]
   ring
 
+/-- The source along a ray is continuous. -/
+theorem source_cont {Z : ℝ → ℝ → ℝ} (cM : Continuous M)
+    (cZ : Continuous fun p : ℝ × ℝ => Z p.1 p.2) (σ r t : ℝ) :
+    Continuous fun s : ℝ => -(2 * σ * M s) * Z (r - 2 * σ * (t - s)) s := by
+  have c1 : Continuous fun s : ℝ => (r - 2 * σ * (t - s), s) := by fun_prop
+  have c3 : Continuous fun s : ℝ => Z (r - 2 * σ * (t - s)) s := cZ.comp c1
+  have c4 : Continuous fun s : ℝ => -(2 * σ * M s) := by fun_prop
+  exact c4.fun_mul c3
+
+/-- The change of a function is the integral of its derivative. -/
+theorem change_int {f g : ℝ → ℝ} {t : ℝ} (ht : 0 ≤ t) (cf : ContinuousOn f (Icc 0 t))
+    (d : ∀ s ∈ Ioo 0 t, HasDerivAt f (g s) s) (cg : Continuous g) :
+    ∫ s in (0 : ℝ)..t, g s = f t - f 0 :=
+  intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le ht cf d
+    (cg.intervalIntegrable (μ := volume) 0 t)
+
+/-- The change of any wave along a ray is the integral of its source. -/
+theorem wave_change {d : ι → ℝ} {x y z : ι → ℝ → ℝ} {e : ℝ} (W : Wave k d M e x y z)
+    (cM : Continuous M) (cZ : Continuous fun p : ℝ × ℝ => sinSum k z p.1 p.2) {σ : ℝ}
+    (hσ : |σ| = 1) (r : ℝ) {t : ℝ} (ht : 0 ≤ t) (te : t ≤ e) :
+    ∫ s in (0 : ℝ)..t, -(2 * σ * M s) * sinSum k z (r - 2 * σ * (t - s)) s =
+      ray k x y σ r t t - ray k x y σ r t 0 := by
+  have cI : ContinuousOn M (Icc 0 e) := cM.continuousOn
+  obtain ⟨L, hL⟩ := isCompact_Icc.exists_bound_of_continuousOn cI
+  have hM : ∀ s ∈ Icc 0 e, 2 * |M s| ≤ 2 * L := fun s hs => by
+    have q := hL s hs
+    rw [Real.norm_eq_abs] at q
+    linarith
+  exact change_int (f := ray k x y σ r t)
+    (g := fun s => -(2 * σ * M s) * sinSum k z (r - 2 * σ * (t - s)) s) ht
+    ((ray_cont hσ W r t).mono (Icc_subset_Icc_right te))
+    (fun s hs => ray_deriv hσ W hM r t ⟨hs.1, hs.2.trans_le te⟩)
+    (source_cont (Z := sinSum k z) cM cZ σ r t)
+
+set_option maxHeartbeats 4000000 in
 /-- The change of a wave along a ray is the integral of its source. -/
 theorem ray_change (F : Freq k Q) (h : ∀ n, |c n| ≤ C * wq k n) (cM : Continuous M)
     (U : ∀ n, Fund M (k n) (u n) (v n) (w n)) {σ : ℝ} (hσ : |σ| = 1) (r : ℝ) {t : ℝ} (ht : 0 ≤ t) :
     ∫ s in (0 : ℝ)..t, -(2 * σ * M s) * third k c w (r - 2 * σ * (t - s)) s =
       ray k (fun n t => c n * u n t) (fun n t => c n * v n t) σ r t t -
         ray k (fun n t => c n * u n t) (fun n t => c n * v n t) σ r t 0 := by
-  have W := fund_wave F h U (t + 1)
-  obtain ⟨L, hL⟩ := isCompact_Icc.exists_bound_of_continuousOn
-    (cM.continuousOn (s := Icc 0 (t + 1)))
-  have hM : ∀ s ∈ Icc 0 (t + 1), 2 * |M s| ≤ 2 * L := fun s hs => by
-    have q := hL s hs
-    rw [Real.norm_eq_abs] at q
-    linarith
   have t1 : t ≤ t + 1 := by linarith
-  have cZ := third_cont F h U
-  have c1 : Continuous fun s : ℝ => (r - 2 * σ * (t - s), s) := by fun_prop
-  have c3 : Continuous fun s : ℝ => third k c w (r - 2 * σ * (t - s)) s := cZ.comp c1
-  have c4 : Continuous fun s : ℝ => -(2 * σ * M s) := (continuous_const.mul cM).neg
-  have c2 : Continuous fun s : ℝ => -(2 * σ * M s) * third k c w (r - 2 * σ * (t - s)) s :=
-    c4.mul c3
-  have d : ∀ s ∈ Ioo 0 t, HasDerivAt
-      (ray k (fun n t => c n * u n t) (fun n t => c n * v n t) σ r t)
-      (-(2 * σ * M s) * third k c w (r - 2 * σ * (t - s)) s) s := fun s hs =>
-    ray_deriv hσ W hM r t ⟨hs.1, hs.2.trans_le t1⟩
-  exact intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le (a := 0) (b := t) ht
-    ((ray_cont hσ W r t).mono (Icc_subset_Icc_right t1)) d
-    (c2.intervalIntegrable (μ := volume) 0 t)
+  exact wave_change (d := fun n => |c n|) (x := fun n t => c n * u n t)
+    (y := fun n t => c n * v n t) (z := fun n t => c n * w n t) (e := t + 1)
+    (fund_wave F h U (t + 1)) cM (third_cont F h U) hσ r ht t1
 
 /-- The value on a ray. -/
 theorem ray_value (F : Freq k Q) (h : ∀ n, |c n| ≤ C * wq k n) (cM : Continuous M)
@@ -345787,6 +345805,9 @@ end FHTN799ModeAnswer
 #print axioms FHTN799ModeAnswer.no_sine
 #print axioms FHTN799ModeAnswer.full_cosine
 #print axioms FHTN799ModeAnswer.ray_source
+#print axioms FHTN799ModeAnswer.source_cont
+#print axioms FHTN799ModeAnswer.change_int
+#print axioms FHTN799ModeAnswer.wave_change
 #print axioms FHTN799ModeAnswer.ray_change
 #print axioms FHTN799ModeAnswer.ray_value
 #print axioms FHTN799ModeAnswer.wave_form
@@ -352246,7 +352267,6 @@ theorem top_size {c lam : ℝ} (hc : 0 < c) (b : RadiationCycle (c ^ 2) 0 lam) :
   have h3 : (lam * b.M) ^ 2 = (Real.sqrt lam * c) ^ 2 := by
     rw [mul_pow, mul_pow, h2]
     linear_combination (-lam) * h1
-    ring
   exact (sq_eq_sq₀ (mul_pos hl hM).le (mul_nonneg (Real.sqrt_nonneg _) hc.le)).1 h3
 
 /-- **The period of the rigid universe**: T = 2 ϖ / √(√λ c). -/
@@ -371854,7 +371874,8 @@ theorem echo_step (P : Carrier κ B p) (cV : Continuous V) (S : Mode V 1 0 u u�
         rw [abs_mul, h2]
         linarith
       try beta_reduce at q
-      rw [intervalIntegral.integral_const_mul, abs_of_nonneg σ0] at q
+      rw [intervalIntegral.integral_const_mul, intervalIntegral.integral_const_mul,
+        abs_of_nonneg σ0] at q
       have q2 := mul_le_mul_of_nonneg_left (exp_int_le hμ (t - s))
         (mul_nonneg M0 (Real.exp_pos (μ * (|r| + s))).le)
       have e : M * Real.exp (μ * (|r| + s)) * (Real.exp (μ * (t - s)) / μ) = M * X / μ := by
@@ -400935,7 +400956,7 @@ theorem lasts (V0 : 0 ≤ V) (l0 : 0 < lo) (one : a 0 = 1)
     push Not at hn
     refine F2 (min 1 lo) _ (lt_min one_pos l0) (stop (An := An) (α := α) (Gn := Gn)
       (C0 := C0) (C4 := C4)
-      (l := l) (mass := mass) (a2 := a2) (x := x) (y := y) (z := z) (T := T) one V0 l0 fun e he => ?_)
+      (l := l) (mass := mass) (a2 := a2) (x := x) (z := z) (T := T) one V0 l0 fun e he => ?_)
     obtain ⟨σ, e', A, H, H1, H2, P, b⟩ := run e he.1 (F1 e he)
     have k := hn e he
     rw [age P he.1 fun t ht => ((F1 e he).d1 t ht).continuousAt.continuousWithinAt] at k
@@ -400965,7 +400986,7 @@ theorem tears {B : ℝ} (l0 : 0 < lo) (one : a 0 = 1)
     · by_contra hn
       push Not at hn
       refine F2 (min 1 lo) _ (lt_min one_pos l0) (stop (An := An) (α := α) (Gn := Gn)
-        (C0 := C0) (C4 := C4) (l := l) (mass := mass) (a2 := a2) (x := x) (y := y) (z := z) (V := max V 0)
+        (C0 := C0) (C4 := C4) (l := l) (mass := mass) (a2 := a2) (x := x) (z := z) (V := max V 0)
         (T := B) one
         (le_max_right _ _) l0 fun e he => ?_)
       obtain ⟨σ, e', A, H, H1, H2, P, hB, b⟩ := run e he.1 (F1 e he)
@@ -401096,6 +401117,7 @@ end FHTN1611TwoEnds
 namespace FHTN1612TwoStates
 open Set Filter FHTNTorusLattice FHTN206LateMode FHTN647Expanding FHTN461WarmUniverse
 open FHTNTorusFourier (sampleK)
+open FHTN160MatterFlow (sq3)
 open FHTN217CosmicPicture (sqrt_three)
 open FHTN641SilentStart (hs hs_le hs_floor)
 open FHTN642SamePast (hs_pos)
@@ -401965,6 +401987,667 @@ end FHTN1613SameStartTwoFates
 #print axioms FHTN1613SameStartTwoFates.slow_side
 #print axioms FHTN1613SameStartTwoFates.fast_side
 #print axioms FHTN1613SameStartTwoFates.same_start_two_fates
+
+/- N755: The chain to second order.
+
+   N754 gives the first correction of the chain for a scale factor b_k = b0 + r_k b1 + o(r_k).
+   Above the crossing the correction of the scale factor has two parts of different size,
+   b_k = b0 + r_k b1 + q_k b2 + o(q_k), with r_k = k^(−2β) log k and q_k = k^(−2β). Then
+   r_k²/q_k → 0, and every part of the chain is its limit plus r_k times the first variation plus
+   q_k times the second, plus o(q_k) (`tower_rate2`). The second variation solves the same
+   linearised equations as the first (`Tower1` of N754), with b2 in place of b1: the quadratic term
+   (b_k − b0)(w_k − w0) is of size r_k², which is small against q_k. -/
+namespace FHTN755TowerRateTwo
+open Set Filter FHTN542LowModes FHTN544LimitProfile FHTN754TowerRate
+open FHTN566Words (conv_add conv_const)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {K : Type*} {κ T r q : K → ℝ} {J : ℕ} {b : K → ℝ → ℝ} {u v w : K → ℕ → ℝ → ℝ}
+  {U V W : K → ℕ → ℝ} {b0 b1 b2 : ℝ → ℝ} {u0 v0 w0 u1 v1 w1 u2 v2 w2 : ℕ → ℝ → ℝ}
+  {U0 V0 W0 U1 V1 W1 U2 V2 W2 : ℕ → ℝ}
+
+/-- Convergence does not see a pointwise equal rewriting. -/
+theorem conv_congr {f g : K → ℝ → ℝ} {h : ℝ → ℝ} (e : ∀ k s, f k s = g k s)
+    (hf : Conv κ f h) : Conv κ g h := by
+  intro S δ S0 δ0
+  obtain ⟨R, hR⟩ := hf S δ S0 δ0
+  exact ⟨R, fun k hk s hs => by rw [← e k s]; exact hR k hk s hs⟩
+
+/-- A convergent family times numbers that tend to zero tends to zero. -/
+theorem conv_small {f : K → ℝ → ℝ} {f0 : ℝ → ℝ} {c : K → ℝ} (hf : Conv κ f f0) (bf : Lb f0)
+    (hc : Tend κ c 0) : Conv κ (fun k s => c k * f k s) (fun _ => 0) := by
+  intro S δ S0 δ0
+  obtain ⟨B, B0, hB⟩ := bf S S0
+  obtain ⟨R1, h1⟩ := hf S 1 S0 one_pos
+  have P : 0 < B + 1 := by linarith
+  obtain ⟨R2, h2⟩ := hc (δ / (B + 1)) (div_pos δ0 P)
+  refine ⟨max R1 R2, fun k hk s hs => ?_⟩
+  have q1 := h1 k ((le_max_left _ _).trans hk) s hs
+  have q2 := h2 k ((le_max_right _ _).trans hk)
+  have q3 := hB s hs
+  have q4 := abs_sub_abs_le_abs_sub (f k s) (f0 s)
+  have fb : |f k s| ≤ B + 1 := by linarith
+  rw [sub_zero] at q2
+  show |c k * f k s - 0| ≤ δ
+  rw [sub_zero, abs_mul]
+  have e : δ / (B + 1) * (B + 1) = δ := div_mul_cancel₀ δ P.ne'
+  calc |c k| * |f k s| ≤ δ / (B + 1) * (B + 1) :=
+        mul_le_mul q2 fb (abs_nonneg _) (div_pos δ0 P).le
+    _ = δ := e
+
+/-- The source of a second quotient converges to the source of the second variation. -/
+theorem source2 {f : K → ℝ → ℝ} {f0 f1 f2 : ℝ → ℝ} (hr : ∀ k, r k ≠ 0) (hq : ∀ k, q k ≠ 0)
+    (hb0 : Lb b0) (hb1 : Lb b1) (hb2 : Lb b2) (hf0 : Lb f0) (hf1 : Lb f1) (hf2 : Lb f2)
+    (cb1 : Conv κ (fun k s => (b k s - b0 s) / r k) b1)
+    (cb2 : Conv κ (fun k s => (b k s - b0 s - r k * b1 s) / q k) b2)
+    (rq : Tend κ (fun k => r k ^ 2 / q k) 0)
+    (cf1 : Conv κ (fun k s => (f k s - f0 s) / r k) f1)
+    (cf2 : Conv κ (fun k s => (f k s - f0 s - r k * f1 s) / q k) f2) :
+    Conv κ (fun k s => (b k s - b0 s) * (f k s - f0 s) / q k
+        + (b k s - b0 s - r k * b1 s) / q k * f0 s + b0 s * ((f k s - f0 s - r k * f1 s) / q k))
+      (fun s => 0 + b2 s * f0 s + b0 s * f2 s) := by
+  have p := conv_small (cb1.mul cf1 hb1 hf1) (hb1.mul hf1) rq
+  have p' : Conv κ (fun k s => (b k s - b0 s) * (f k s - f0 s) / q k) (fun _ => 0) :=
+    conv_congr (f := fun k s => r k ^ 2 / q k * ((b k s - b0 s) / r k * ((f k s - f0 s) / r k)))
+      (fun k s => by
+        have r0 := hr k
+        have q0 := hq k
+        first | (field_simp; done) | (field_simp; ring)) p
+  exact conv_add (conv_add p' (cb2.mul (conv_const f0) hb2 hf0)) ((conv_const b0).mul cf2 hb0 hf2)
+
+/-- **The chain to second order.** -/
+theorem tower_rate2 (hT : ∀ S : ℝ, ∃ R : ℝ, ∀ k, R ≤ κ k → S ≤ T k)
+    (H : ∀ k, Tower J (b k) (u k) (v k) (w k) (U k) (V k) (W k) (T k))
+    (H0 : ∀ S : ℝ, Tower J b0 u0 v0 w0 U0 V0 W0 S)
+    (H1 : ∀ S : ℝ, Tower1 J b0 b1 v0 w0 u1 v1 w1 U1 V1 W1 S)
+    (H2 : ∀ S : ℝ, Tower1 J b0 b2 v0 w0 u2 v2 w2 U2 V2 W2 S)
+    (hr : ∀ k, r k ≠ 0) (hq : ∀ k, q k ≠ 0)
+    (hb0 : Lb b0) (hb1 : Lb b1) (hb2 : Lb b2)
+    (lb0 : ∀ i < J, Lb (w0 i) ∧ Lb (v0 i)) (lb1 : ∀ i < J, Lb (w1 i) ∧ Lb (v1 i))
+    (lb2 : ∀ i < J, Lb (w2 i) ∧ Lb (v2 i))
+    (c1 : ∀ i < J, Conv κ (fun k s => (w k i s - w0 i s) / r k) (w1 i) ∧
+      Conv κ (fun k s => (v k i s - v0 i s) / r k) (v1 i))
+    (cb1 : Conv κ (fun k s => (b k s - b0 s) / r k) b1)
+    (cb2 : Conv κ (fun k s => (b k s - b0 s - r k * b1 s) / q k) b2)
+    (rq : Tend κ (fun k => r k ^ 2 / q k) 0)
+    (cw2 : Conv κ (fun k s => (w k 0 s - w0 0 s - r k * w1 0 s) / q k) (w2 0))
+    (tU : ∀ i < J, Tend κ (fun k => (U k i - U0 i - r k * U1 i) / q k) (U2 i))
+    (tV : ∀ i < J, Tend κ (fun k => (V k i - V0 i - r k * V1 i) / q k) (V2 i))
+    (tW : ∀ i < J, i + 1 < J →
+      Tend κ (fun k => (W k (i + 1) - W0 (i + 1) - r k * W1 (i + 1)) / q k) (W2 (i + 1))) :
+    ∀ i < J, Conv κ (fun k s => (w k i s - w0 i s - r k * w1 i s) / q k) (w2 i) ∧
+      Conv κ (fun k s => (u k i s - u0 i s - r k * u1 i s) / q k) (u2 i) ∧
+      Conv κ (fun k s => (v k i s - v0 i s - r k * v1 i s) / q k) (v2 i) := by
+  have wave : ∀ i < J, Conv κ (fun k s => (w k i s - w0 i s - r k * w1 i s) / q k) (w2 i) →
+      Conv κ (fun k s => (w k i s - w0 i s - r k * w1 i s) / q k) (w2 i) ∧
+      Conv κ (fun k s => (u k i s - u0 i s - r k * u1 i s) / q k) (u2 i) ∧
+      Conv κ (fun k s => (v k i s - v0 i s - r k * v1 i s) / q k) (v2 i) := by
+    intro i hi hw
+    have hG := source2 (f := fun k => w k i) hr hq hb0 hb1 hb2 (lb0 i hi).1 (lb1 i hi).1
+      (lb2 i hi).1 cb1 cb2 rq (c1 i hi).1 hw
+    have z := conv_wave (κ := κ) (T := T)
+      (x := fun k s => (u k i s - u0 i s - r k * u1 i s) / q k)
+      (y := fun k s => (v k i s - v0 i s - r k * v1 i s) / q k)
+      (G := fun k s => (b k s - b0 s) * (w k i s - w0 i s) / q k
+        + (b k s - b0 s - r k * b1 s) / q k * w0 i s
+        + b0 s * ((w k i s - w0 i s - r k * w1 i s) / q k))
+      (X0 := fun k => (U k i - U0 i - r k * U1 i) / q k)
+      (Y0 := fun k => (V k i - V0 i - r k * V1 i) / q k)
+      (x1 := u2 i) (y1 := v2 i) (G1 := fun s => 0 + b2 s * w0 i s + b0 s * w2 i s)
+      (X1 := U2 i) (Y1 := V2 i) hT
+      (fun k s hs => ((((H k).du i hi s hs).fun_sub ((H0 (T k)).du i hi s hs)).fun_sub
+        (((H1 (T k)).du i hi s hs).const_mul (r k))).div_const (q k)
+        |>.congr_deriv (by (try beta_reduce); ring))
+      (fun k s hs => ((((H k).dv i hi s hs).fun_sub ((H0 (T k)).dv i hi s hs)).fun_sub
+        (((H1 (T k)).dv i hi s hs).const_mul (r k))).div_const (q k)
+        |>.congr_deriv (by (try beta_reduce); ring))
+      (fun s hs => (H2 s).du i hi s ⟨hs, le_refl s⟩)
+      (fun s hs => ((H2 s).dv i hi s ⟨hs, le_refl s⟩).congr_deriv (by (try beta_reduce); ring))
+      (fun k => ((((H k).lu i hi).sub ((H0 1).lu i hi)).sub
+        (((H1 1).lu i hi).const_mul (r k))).div_const (q k))
+      (fun k => ((((H k).lv i hi).sub ((H0 1).lv i hi)).sub
+        (((H1 1).lv i hi).const_mul (r k))).div_const (q k))
+      ((H2 1).lu i hi) ((H2 1).lv i hi) (tU i hi) (tV i hi) hG
+    exact ⟨hw, z.1, z.2⟩
+  intro i
+  induction i with
+  | zero =>
+    intro hi
+    exact wave 0 hi cw2
+  | succ i ih =>
+    intro hi
+    have hi2 : i < J := by omega
+    refine wave (i + 1) hi ?_
+    have hv := (ih hi2).2.2
+    have hG := source2 (f := fun k => v k i) hr hq hb0 hb1 hb2 (lb0 i hi2).2 (lb1 i hi2).2
+      (lb2 i hi2).2 cb1 cb2 rq (c1 i hi2).2 hv
+    exact conv_prim (κ := κ) (T := T)
+      (f := fun k s => (w k (i + 1) s - w0 (i + 1) s - r k * w1 (i + 1) s) / q k)
+      (g := fun k s => (b k s - b0 s) * (v k i s - v0 i s) / q k
+        + (b k s - b0 s - r k * b1 s) / q k * v0 i s
+        + b0 s * ((v k i s - v0 i s - r k * v1 i s) / q k))
+      (F0 := fun k => (W k (i + 1) - W0 (i + 1) - r k * W1 (i + 1)) / q k) (f1 := w2 (i + 1))
+      (g1 := fun s => 0 + b2 s * v0 i s + b0 s * v2 i s) (F1 := W2 (i + 1)) hT
+      (fun k s hs => ((((H k).dw i hi2 hi s hs).fun_sub ((H0 (T k)).dw i hi2 hi s hs)).fun_sub
+        (((H1 (T k)).dw i hi2 hi s hs).const_mul (r k))).div_const (q k)
+        |>.congr_deriv (by (try beta_reduce); ring))
+      (fun s hs => ((H2 s).dw i hi2 hi s ⟨hs, le_refl s⟩).congr_deriv (by (try beta_reduce); ring))
+      (fun k => ((((H k).lw i hi2 hi).sub ((H0 1).lw i hi2 hi)).sub
+        (((H1 1).lw i hi2 hi).const_mul (r k))).div_const (q k))
+      ((H2 1).lw i hi2 hi) (tW i hi2 hi) hG
+
+end FHTN755TowerRateTwo
+
+#print axioms FHTN755TowerRateTwo.conv_congr
+#print axioms FHTN755TowerRateTwo.conv_small
+#print axioms FHTN755TowerRateTwo.source2
+#print axioms FHTN755TowerRateTwo.tower_rate2
+
+/- N756: The scale factor in the time of a mode, to second order.
+
+   If a has the form of N750 to second order near the bang,
+     a(t) = K0 tⁿ + V t^(n+g) log t + X t^(n+g) + O(t^(n+g+ε)),
+   then the scale factor in the time of the mode k, bb(s) = κⁿ a(s/κ) (N548), is
+     bb(s) = K0 sⁿ + r(κ) c1(s) + q(κ) c2(s) + O(κ^(−g−ε) s^(n+g+ε)),
+   with r(κ) = κ^(−g) log κ, q(κ) = κ^(−g), c1(s) = −V s^(n+g) and
+   c2(s) = V s^(n+g) log s + X s^(n+g) (`expand`). The log κ comes from log(s/κ) = log s − log κ.
+   These are exactly the hypotheses on the scale factor in N754 and N755: (bb − b0)/r → c1,
+   (bb − b0 − r c1)/q → c2 and r²/q → 0, uniformly on bounded stretches (`scale_rate`). -/
+namespace FHTN756ScaleRate
+open Set Filter FHTN544LimitProfile
+open FHTN548FieldChain (bb)
+open FHTN750WordLog (P LA pl_cont)
+open scoped Topology
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The first correction of the scale factor, the one with log κ in front. -/
+noncomputable def c1 (n g V : ℝ) (s : ℝ) : ℝ := -(V * s ^ (n + g))
+
+/-- The second correction of the scale factor. -/
+noncomputable def c2 (n g V X : ℝ) (s : ℝ) : ℝ := V * (s ^ (n + g) * Real.log s) + X * s ^ (n + g)
+
+theorem pw {κ s n x : ℝ} (hκ : 0 < κ) (hs : 0 < s) :
+    κ ^ n * (s / κ) ^ (n + x) = κ ^ (-x) * s ^ (n + x) := by
+  have a1 := Real.rpow_pos_of_pos hκ n
+  have a2 := Real.rpow_pos_of_pos hκ x
+  rw [Real.div_rpow hs.le hκ.le, Real.rpow_add hκ, Real.rpow_neg hκ.le]
+  first | (field_simp; done) | (field_simp; ring)
+
+theorem pw0 {κ s n : ℝ} (hκ : 0 < κ) (hs : 0 < s) : κ ^ n * (s / κ) ^ n = s ^ n := by
+  have a1 := Real.rpow_pos_of_pos hκ n
+  rw [Real.div_rpow hs.le hκ.le]
+  first | (field_simp; done) | (field_simp; ring)
+
+/-- **The expansion of the scale factor in the time of a mode.** -/
+theorem expand {a : ℝ → ℝ} {g ε e0 n K0 V X D κ s : ℝ} (hκ : 0 < κ) (hs : 0 < s)
+    (he : s / κ ≤ e0)
+    (hD : ∀ t ∈ Ioc 0 e0, |a t - P g n K0 V X t| ≤ D * t ^ (n + g + ε)) :
+    |bb n κ a s - K0 * s ^ n - κ ^ (-g) * Real.log κ * c1 n g V s - κ ^ (-g) * c2 n g V X s|
+      ≤ D * (κ ^ (-(g + ε)) * s ^ (n + g + ε)) := by
+  have h := hD (s / κ) ⟨div_pos hs hκ, he⟩
+  have kn := Real.rpow_pos_of_pos hκ n
+  have m : |κ ^ n * (a (s / κ) - P g n K0 V X (s / κ))| ≤ κ ^ n * (D * (s / κ) ^ (n + g + ε)) := by
+    rw [abs_mul, abs_of_pos kn]
+    exact mul_le_mul_of_nonneg_left h kn.le
+  simp only [FHTN750WordLog.P] at m
+  have e1 : κ ^ n * (s / κ) ^ n = s ^ n := pw0 hκ hs
+  have e2 : κ ^ n * (s / κ) ^ (n + g) = κ ^ (-g) * s ^ (n + g) := pw hκ hs
+  have e3 : κ ^ n * (s / κ) ^ (n + g + ε) = κ ^ (-(g + ε)) * s ^ (n + g + ε) := by
+    rw [add_assoc n g ε]
+    exact pw hκ hs
+  have lg : Real.log (s / κ) = Real.log s - Real.log κ := Real.log_div hs.ne' hκ.ne'
+  have eq : κ ^ n * (a (s / κ) - (K0 * (s / κ) ^ n + V * ((s / κ) ^ (n + g) * Real.log (s / κ))
+      + X * (s / κ) ^ (n + g))) = bb n κ a s - K0 * s ^ n - κ ^ (-g) * Real.log κ * c1 n g V s
+      - κ ^ (-g) * c2 n g V X s := by
+    simp only [FHTN548FieldChain.bb, c1, c2]
+    rw [lg]
+    linear_combination (-K0) * e1 + (-(V * (Real.log s - Real.log κ)) - X) * e2
+  rw [← eq]
+  calc _ ≤ _ := m
+    _ = D * (κ ^ (-(g + ε)) * s ^ (n + g + ε)) := by rw [← e3]; ring
+
+/-- Continuous on [0, ∞) gives bounded on bounded stretches. -/
+theorem lb_on {f : ℝ → ℝ} (hf : ContinuousOn f (Ici 0)) : Lb f := by
+  intro S S0
+  have hc : ContinuousOn f (Icc 0 S) := hf.mono Icc_subset_Ici_self
+  obtain ⟨B, hB⟩ := isCompact_Icc.exists_bound_of_continuousOn hc
+  refine ⟨|B|, abs_nonneg B, fun s hs => ?_⟩
+  have q := hB s ⟨hs.1.le, hs.2⟩
+  rw [Real.norm_eq_abs] at q
+  exact q.trans (le_abs_self B)
+
+theorem rpow_on {p : ℝ} (hp : 0 ≤ p) : ContinuousOn (fun s : ℝ => s ^ p) (Ici 0) :=
+  (continuous_id.rpow_const (fun _ => Or.inr hp)).continuousOn
+
+theorem lb_pow {p : ℝ} (hp : 0 ≤ p) : Lb (fun s : ℝ => s ^ p) := lb_on (rpow_on hp)
+
+theorem lb_c1 {n g V : ℝ} (hp : 0 ≤ n + g) : Lb (c1 n g V) := by
+  have h : ContinuousOn (fun s : ℝ => -(V * s ^ (n + g))) (Ici 0) :=
+    (continuousOn_const.mul (rpow_on hp)).neg
+  exact lb_on h
+
+theorem lb_c2 {n g V X : ℝ} (hp : 0 < n + g) : Lb (c2 n g V X) := by
+  have h : ContinuousOn (fun s : ℝ => V * (s ^ (n + g) * Real.log s) + X * s ^ (n + g)) (Ici 0) :=
+    (continuousOn_const.mul (pl_cont hp)).add (continuousOn_const.mul (rpow_on hp.le))
+  exact lb_on h
+
+/-- A limit zero at infinity gives a threshold. -/
+theorem thr {f : ℝ → ℝ} (h : Tendsto f atTop (𝓝 0)) {η : ℝ} (η0 : 0 < η) :
+    ∃ R : ℝ, ∀ x, R ≤ x → |f x| ≤ η := by
+  obtain ⟨R, hR⟩ := Metric.tendsto_atTop.1 h η η0
+  refine ⟨R, fun x hx => ?_⟩
+  have q := hR x hx
+  rw [Real.dist_eq, sub_zero] at q
+  exact q.le
+
+theorem inv_log_lim : Tendsto (fun x : ℝ => (Real.log x)⁻¹) atTop (𝓝 0) :=
+  Real.tendsto_log_atTop.inv_tendsto_atTop
+
+theorem sq_log_lim {g : ℝ} (hg : 0 < g) :
+    Tendsto (fun x : ℝ => x ^ (-g) * Real.log x ^ 2) atTop (𝓝 0) := by
+  have h := ((isLittleO_log_rpow_atTop (half_pos hg)).tendsto_div_nhds_zero).pow 2
+  rw [show ((0 : ℝ) ^ 2) = 0 by norm_num] at h
+  refine h.congr' ?_
+  filter_upwards [eventually_gt_atTop 0] with x hx
+  show (Real.log x / x ^ (g / 2)) ^ 2 = x ^ (-g) * Real.log x ^ 2
+  have p := Real.rpow_pos_of_pos hx (g / 2)
+  have e : x ^ (g / 2) * x ^ (g / 2) = x ^ g := by rw [← Real.rpow_add hx, add_halves]
+  rw [Real.rpow_neg hx.le, ← e]
+  first | (field_simp; done) | (field_simp; ring)
+
+variable {K : Type*} {κ : K → ℝ}
+
+/-- The first quotient converges to c1. -/
+theorem conv_first {a : ℝ → ℝ} {g ε e0 n K0 V X : ℝ} (hg : 0 < g) (hε : 0 < ε) (he0 : 0 < e0)
+    (hn : 0 < n) (hκ1 : ∀ k, 1 < κ k) (hLA : LA g ε e0 a n K0 V X) :
+    Conv κ (fun k s => (bb n (κ k) a s - K0 * s ^ n) / (κ k ^ (-g) * Real.log (κ k)))
+      (c1 n g V) := by
+  intro S δ S0 δ0
+  obtain ⟨D, hD⟩ := hLA
+  obtain ⟨B, B0, hB⟩ := lb_c2 (V := V) (X := X) (show 0 < n + g by linarith) S S0
+  obtain ⟨M, M0, hM⟩ := lb_pow (show 0 ≤ n + g + ε by linarith) S S0
+  set C := B + |D| * M with hC
+  have C0 : 0 ≤ C := by have := mul_nonneg (abs_nonneg D) M0; linarith
+  have C1 : 0 < C + 1 := by linarith
+  obtain ⟨R1, h1⟩ := thr inv_log_lim (div_pos δ0 C1)
+  refine ⟨max (S / e0) R1, fun k hk s hs => ?_⟩
+  have kk := hκ1 k
+  have hk0 : 0 < κ k := by linarith
+  have he : s / κ k ≤ e0 := by
+    have a1 : S / e0 ≤ κ k := (le_max_left _ _).trans hk
+    rw [div_le_iff₀ hk0]
+    rw [div_le_iff₀ he0] at a1
+    nlinarith [hs.2]
+  have ex := expand (a := a) (K0 := K0) (V := V) (X := X) hk0 hs.1 he hD
+  have lp : 0 < Real.log (κ k) := Real.log_pos kk
+  have qp : 0 < κ k ^ (-g) := Real.rpow_pos_of_pos hk0 _
+  have rp : 0 < κ k ^ (-g) * Real.log (κ k) := mul_pos qp lp
+  have mono : κ k ^ (-(g + ε)) ≤ κ k ^ (-g) :=
+    Real.rpow_le_rpow_of_exponent_le kk.le (by linarith)
+  have x0 : 0 ≤ κ k ^ (-(g + ε)) := (Real.rpow_pos_of_pos hk0 _).le
+  have y0 : 0 ≤ s ^ (n + g + ε) := (Real.rpow_pos_of_pos hs.1 _).le
+  have yM : s ^ (n + g + ε) ≤ M := (le_abs_self _).trans (hM s hs)
+  have xy : κ k ^ (-(g + ε)) * s ^ (n + g + ε) ≤ κ k ^ (-g) * M := mul_le_mul mono yM y0 qp.le
+  have t1 : D * (κ k ^ (-(g + ε)) * s ^ (n + g + ε)) ≤ |D| * (κ k ^ (-g) * M) :=
+    calc D * (κ k ^ (-(g + ε)) * s ^ (n + g + ε))
+        ≤ |D| * (κ k ^ (-(g + ε)) * s ^ (n + g + ε)) :=
+          mul_le_mul_of_nonneg_right (le_abs_self D) (mul_nonneg x0 y0)
+      _ ≤ |D| * (κ k ^ (-g) * M) := mul_le_mul_of_nonneg_left xy (abs_nonneg D)
+  set E := bb n (κ k) a s - K0 * s ^ n - κ k ^ (-g) * Real.log (κ k) * c1 n g V s
+    - κ k ^ (-g) * c2 n g V X s with hE
+  have id : (bb n (κ k) a s - K0 * s ^ n) / (κ k ^ (-g) * Real.log (κ k)) - c1 n g V s
+      = (κ k ^ (-g) * c2 n g V X s + E) / (κ k ^ (-g) * Real.log (κ k)) := by
+    rw [hE]
+    have r0 := rp.ne'
+    have r1 := qp.ne'
+    have r2 := lp.ne'
+    first | (field_simp; done) | (field_simp; ring)
+  show |(bb n (κ k) a s - K0 * s ^ n) / (κ k ^ (-g) * Real.log (κ k)) - c1 n g V s| ≤ δ
+  rw [id, abs_div, abs_of_pos rp, div_le_iff₀ rp]
+  have h3 := h1 (κ k) ((le_max_right _ _).trans hk)
+  rw [abs_of_pos (inv_pos.2 lp)] at h3
+  have h4 : C + 1 ≤ δ * Real.log (κ k) := by
+    have m1 := mul_le_mul_of_nonneg_left h3 (mul_nonneg C1.le lp.le)
+    have e1 : (C + 1) * Real.log (κ k) * (Real.log (κ k))⁻¹ = C + 1 := by
+      first | (field_simp; done) | (field_simp; ring)
+    have e2 : (C + 1) * Real.log (κ k) * (δ / (C + 1)) = δ * Real.log (κ k) := by
+      first | (field_simp; done) | (field_simp; ring)
+    linarith
+  have c2b : |κ k ^ (-g) * c2 n g V X s| ≤ κ k ^ (-g) * B := by
+    rw [abs_mul, abs_of_pos qp]
+    exact mul_le_mul_of_nonneg_left (hB s hs) qp.le
+  have tri := abs_add_le (κ k ^ (-g) * c2 n g V X s) E
+  have f1 : κ k ^ (-g) * (C + 1) ≤ κ k ^ (-g) * (δ * Real.log (κ k)) :=
+    mul_le_mul_of_nonneg_left h4 qp.le
+  have e3 : δ * (κ k ^ (-g) * Real.log (κ k)) = κ k ^ (-g) * (δ * Real.log (κ k)) := by ring
+  have e4 : κ k ^ (-g) * (C + 1) = κ k ^ (-g) * B + |D| * (κ k ^ (-g) * M) + κ k ^ (-g) := by
+    rw [hC]; ring
+  linarith
+
+/-- The second quotient converges to c2. -/
+theorem conv_second {a : ℝ → ℝ} {g ε e0 n K0 V X : ℝ} (hg : 0 < g) (hε : 0 < ε) (he0 : 0 < e0)
+    (hn : 0 < n) (hκ1 : ∀ k, 1 < κ k) (hLA : LA g ε e0 a n K0 V X) :
+    Conv κ (fun k s => (bb n (κ k) a s - K0 * s ^ n
+        - κ k ^ (-g) * Real.log (κ k) * c1 n g V s) / κ k ^ (-g)) (c2 n g V X) := by
+  intro S δ S0 δ0
+  obtain ⟨D, hD⟩ := hLA
+  obtain ⟨M, M0, hM⟩ := lb_pow (show 0 ≤ n + g + ε by linarith) S S0
+  have C1 : 0 < |D| * M + 1 := by have := mul_nonneg (abs_nonneg D) M0; linarith
+  obtain ⟨R1, h1⟩ := thr (tendsto_rpow_neg_atTop hε) (div_pos δ0 C1)
+  refine ⟨max (S / e0) R1, fun k hk s hs => ?_⟩
+  have kk := hκ1 k
+  have hk0 : 0 < κ k := by linarith
+  have he : s / κ k ≤ e0 := by
+    have a1 : S / e0 ≤ κ k := (le_max_left _ _).trans hk
+    rw [div_le_iff₀ hk0]
+    rw [div_le_iff₀ he0] at a1
+    nlinarith [hs.2]
+  have ex := expand (a := a) (K0 := K0) (V := V) (X := X) hk0 hs.1 he hD
+  have qp : 0 < κ k ^ (-g) := Real.rpow_pos_of_pos hk0 _
+  have ep : 0 < κ k ^ (-ε) := Real.rpow_pos_of_pos hk0 _
+  have split : κ k ^ (-(g + ε)) = κ k ^ (-g) * κ k ^ (-ε) := by
+    rw [neg_add, Real.rpow_add hk0]
+  have y0 : 0 ≤ s ^ (n + g + ε) := (Real.rpow_pos_of_pos hs.1 _).le
+  have yM : s ^ (n + g + ε) ≤ M := (le_abs_self _).trans (hM s hs)
+  have h3 := h1 (κ k) ((le_max_right _ _).trans hk)
+  rw [abs_of_pos ep] at h3
+  set E := bb n (κ k) a s - K0 * s ^ n - κ k ^ (-g) * Real.log (κ k) * c1 n g V s
+    - κ k ^ (-g) * c2 n g V X s with hE
+  have id : (bb n (κ k) a s - K0 * s ^ n - κ k ^ (-g) * Real.log (κ k) * c1 n g V s) / κ k ^ (-g)
+      - c2 n g V X s = E / κ k ^ (-g) := by
+    rw [hE]
+    have q0 := qp.ne'
+    first | (field_simp; done) | (field_simp; ring)
+  show |(bb n (κ k) a s - K0 * s ^ n - κ k ^ (-g) * Real.log (κ k) * c1 n g V s) / κ k ^ (-g)
+      - c2 n g V X s| ≤ δ
+  rw [id, abs_div, abs_of_pos qp, div_le_iff₀ qp]
+  have t1 : D * (κ k ^ (-(g + ε)) * s ^ (n + g + ε)) ≤ κ k ^ (-g) * (κ k ^ (-ε) * (|D| * M)) := by
+    rw [split]
+    calc D * (κ k ^ (-g) * κ k ^ (-ε) * s ^ (n + g + ε))
+        ≤ |D| * (κ k ^ (-g) * κ k ^ (-ε) * s ^ (n + g + ε)) :=
+          mul_le_mul_of_nonneg_right (le_abs_self D) (mul_nonneg (mul_pos qp ep).le y0)
+      _ ≤ |D| * (κ k ^ (-g) * κ k ^ (-ε) * M) :=
+          mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left yM (mul_pos qp ep).le)
+            (abs_nonneg D)
+      _ = κ k ^ (-g) * (κ k ^ (-ε) * (|D| * M)) := by ring
+  have t2 : κ k ^ (-ε) * (|D| * M) ≤ δ := by
+    have m1 := mul_le_mul_of_nonneg_right h3 (mul_nonneg (abs_nonneg D) M0)
+    have e1 : δ / (|D| * M + 1) * (|D| * M) = δ * ((|D| * M) / (|D| * M + 1)) := by ring
+    have l1 : (|D| * M) / (|D| * M + 1) ≤ 1 := (div_le_one C1).2 (by linarith)
+    have l2 := mul_le_of_le_one_right δ0.le l1
+    linarith
+  have t3 := mul_le_mul_of_nonneg_left t2 qp.le
+  have e2 : δ * κ k ^ (-g) = κ k ^ (-g) * δ := by ring
+  linarith
+
+/-- r²/q tends to zero. -/
+theorem rq_tend {g : ℝ} (hg : 0 < g) (hκ1 : ∀ k, 1 < κ k) :
+    Tend κ (fun k => (κ k ^ (-g) * Real.log (κ k)) ^ 2 / κ k ^ (-g)) 0 := by
+  intro δ δ0
+  obtain ⟨R, hR⟩ := thr (sq_log_lim hg) δ0
+  refine ⟨R, fun k hk => ?_⟩
+  have hk0 : 0 < κ k := by linarith [hκ1 k]
+  have qp : 0 < κ k ^ (-g) := Real.rpow_pos_of_pos hk0 _
+  have e : (κ k ^ (-g) * Real.log (κ k)) ^ 2 / κ k ^ (-g) = κ k ^ (-g) * Real.log (κ k) ^ 2 := by
+    have q0 := qp.ne'
+    first | (field_simp; done) | (field_simp; ring)
+  show |(κ k ^ (-g) * Real.log (κ k)) ^ 2 / κ k ^ (-g) - 0| ≤ δ
+  rw [e, sub_zero]
+  exact hR (κ k) hk
+
+/-- **The scale factor meets the hypotheses of N754 and N755.** -/
+theorem scale_rate {a : ℝ → ℝ} {g ε e0 n K0 V X : ℝ} (hg : 0 < g) (hε : 0 < ε) (he0 : 0 < e0)
+    (hn : 0 < n) (hκ1 : ∀ k, 1 < κ k) (hLA : LA g ε e0 a n K0 V X) :
+    (∀ k, κ k ^ (-g) * Real.log (κ k) ≠ 0) ∧ (∀ k, κ k ^ (-g) ≠ 0) ∧
+      Lb (fun s => K0 * s ^ n) ∧ Lb (c1 n g V) ∧ Lb (c2 n g V X) ∧
+      Conv κ (fun k s => (bb n (κ k) a s - K0 * s ^ n) / (κ k ^ (-g) * Real.log (κ k)))
+        (c1 n g V) ∧
+      Conv κ (fun k s => (bb n (κ k) a s - K0 * s ^ n
+        - κ k ^ (-g) * Real.log (κ k) * c1 n g V s) / κ k ^ (-g)) (c2 n g V X) ∧
+      Tend κ (fun k => (κ k ^ (-g) * Real.log (κ k)) ^ 2 / κ k ^ (-g)) 0 := by
+  have hk0 : ∀ k, 0 < κ k := fun k => by linarith [hκ1 k]
+  refine ⟨fun k => (mul_pos (Real.rpow_pos_of_pos (hk0 k) _) (Real.log_pos (hκ1 k))).ne',
+    fun k => (Real.rpow_pos_of_pos (hk0 k) _).ne', ?_, lb_c1 (by linarith), lb_c2 (by linarith),
+    conv_first hg hε he0 hn hκ1 hLA, conv_second hg hε he0 hn hκ1 hLA, rq_tend hg hκ1⟩
+  have h : ContinuousOn (fun s : ℝ => K0 * s ^ n) (Ici 0) := continuousOn_const.mul (rpow_on hn.le)
+  exact lb_on h
+
+end FHTN756ScaleRate
+
+#print axioms FHTN756ScaleRate.pw
+#print axioms FHTN756ScaleRate.pw0
+#print axioms FHTN756ScaleRate.expand
+#print axioms FHTN756ScaleRate.lb_on
+#print axioms FHTN756ScaleRate.rpow_on
+#print axioms FHTN756ScaleRate.lb_pow
+#print axioms FHTN756ScaleRate.lb_c1
+#print axioms FHTN756ScaleRate.lb_c2
+#print axioms FHTN756ScaleRate.thr
+#print axioms FHTN756ScaleRate.inv_log_lim
+#print axioms FHTN756ScaleRate.sq_log_lim
+#print axioms FHTN756ScaleRate.conv_first
+#print axioms FHTN756ScaleRate.conv_second
+#print axioms FHTN756ScaleRate.rq_tend
+#print axioms FHTN756ScaleRate.scale_rate
+
+/- N757: The lattice sum of the modes to second order.
+
+   The mode sum of N545 is Σ_n (κ_n t)^(−P) f_n(κ_n t), with κ_n = sampleK θ l n. If the modes
+   follow their limit u0 to second order with the rates of N755 and N756,
+     u_n = u0 + κ_n^(−ρ) log κ_n · u1 + κ_n^(−ρ) u2 + κ_n^(−ρ) F_n,   F_n → 0,
+   then the weight κ^(−ρ) moves the power from P to P + ρ, and log κ = log(κt) + log(1/t) splits
+   the log term into a profile with log s and the old lattice sum times log(1/t). So
+     (2πt/l)³ t^(−ρ) Σ (κt)^(−P) (u_n − u0)(κt) = log(1/t) · A(t) + B(t),
+   with A(t) → ∫ r^(−P−ρ) u1(r) and B(t) → ∫ r^(−P−ρ) (log r · u1(r) + u2(r)) (`lattice_rate`).
+   The bounds near zero and for large s stay visible, as in N724. -/
+namespace FHTN757LatticeRate
+open Set Filter MeasureTheory FHTNTorusLattice FHTN544LimitProfile FHTN545LatticeLimit
+open FHTNTorusFourier (sampleK)
+open FHTN566Words (conv_const)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {θ : Shift} {l c e C P M E ρ : ℝ}
+
+/-- The remainder of the second-order expansion, divided by the rate. -/
+noncomputable def Fr (θ : Shift) (l ρ : ℝ) (u : Mode → ℝ → ℝ) (u0 u1 u2 : ℝ → ℝ) (n : Mode)
+    (s : ℝ) : ℝ :=
+  (u n s - u0 s - sampleK θ l n ^ (-ρ) * Real.log (sampleK θ l n) * u1 s
+    - sampleK θ l n ^ (-ρ) * u2 s) / sampleK θ l n ^ (-ρ)
+
+/-- One mode: the weight κ^(−ρ) moves the power, log κ splits. -/
+theorem one_mode {u : Mode → ℝ → ℝ} {u0 u1 u2 : ℝ → ℝ} (c0 : 0 < c)
+    (hc : ∀ n, c ≤ sampleK θ l n) {t : ℝ} (t0 : 0 < t) (n : Mode) :
+    t ^ (-ρ) * Ph θ l P (fun n s => u n s - u0 s) t n =
+      Real.log t⁻¹ * Ph θ l (P + ρ) (fun _ => u1) t n
+        + Ph θ l (P + ρ) (fun _ s => Real.log s * u1 s + u2 s) t n
+        + Ph θ l (P + ρ) (Fr θ l ρ u u0 u1 u2) t n := by
+  simp only [Ph, Fr]
+  have κ0 : 0 < sampleK θ l n := c0.trans_le (hc n)
+  set κ := sampleK θ l n with hκ
+  have s0 : 0 < κ * t := mul_pos κ0 t0
+  have x0 : 0 < κ ^ (-ρ) := Real.rpow_pos_of_pos κ0 _
+  have e1 : (κ * t) ^ (-(P + ρ)) = (κ * t) ^ (-P) * κ ^ (-ρ) * t ^ (-ρ) := by
+    rw [neg_add, Real.rpow_add s0, Real.mul_rpow (z := -ρ) κ0.le t0.le]
+    ring
+  have lg : Real.log κ = Real.log (κ * t) + Real.log t⁻¹ := by
+    rw [Real.log_mul κ0.ne' t0.ne', Real.log_inv]
+    ring
+  have qF : κ ^ (-ρ) * ((u n (κ * t) - u0 (κ * t) - κ ^ (-ρ) * Real.log κ * u1 (κ * t)
+      - κ ^ (-ρ) * u2 (κ * t)) / κ ^ (-ρ)) = u n (κ * t) - u0 (κ * t)
+      - κ ^ (-ρ) * Real.log κ * u1 (κ * t) - κ ^ (-ρ) * u2 (κ * t) := by
+    have q0 := x0.ne'
+    first | (field_simp; done) | (field_simp; ring)
+  linear_combination
+    (-(Real.log t⁻¹ * u1 (κ * t) + Real.log (κ * t) * u1 (κ * t) + u2 (κ * t)
+      + (u n (κ * t) - u0 (κ * t) - κ ^ (-ρ) * Real.log κ * u1 (κ * t)
+        - κ ^ (-ρ) * u2 (κ * t)) / κ ^ (-ρ))) * e1
+    - (κ * t) ^ (-P) * t ^ (-ρ) * qF
+    + (κ * t) ^ (-P) * t ^ (-ρ) * κ ^ (-ρ) * u1 (κ * t) * lg
+
+/-- **The lattice sum of the modes to second order.** -/
+theorem lattice_rate {u : Mode → ℝ → ℝ} {u0 u1 u2 : ℝ → ℝ}
+    (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c) (hc : ∀ n, c ≤ sampleK θ l n)
+    (e0 : 0 < e) (C0 : 0 ≤ C) (M0 : P + ρ - 3 < M) (M1 : M ≤ P + ρ) (E0 : E < P + ρ - 3)
+    (low1 : ∀ n s, 0 < s → s ≤ 1 → s ≤ sampleK θ l n * e → |u1 s| ≤ C * s ^ M)
+    (high1 : ∀ n s, 1 ≤ s → s ≤ sampleK θ l n * e → |u1 s| ≤ C * s ^ E)
+    (low2 : ∀ n s, 0 < s → s ≤ 1 → s ≤ sampleK θ l n * e →
+      |Real.log s * u1 s + u2 s| ≤ C * s ^ M)
+    (high2 : ∀ n s, 1 ≤ s → s ≤ sampleK θ l n * e → |Real.log s * u1 s + u2 s| ≤ C * s ^ E)
+    (lowF : ∀ n s, 0 < s → s ≤ 1 → s ≤ sampleK θ l n * e →
+      |Fr θ l ρ u u0 u1 u2 n s| ≤ C * s ^ M)
+    (highF : ∀ n s, 1 ≤ s → s ≤ sampleK θ l n * e → |Fr θ l ρ u u0 u1 u2 n s| ≤ C * s ^ E)
+    (convF : Conv (fun n => sampleK θ l n) (Fr θ l ρ u u0 u1 u2) (fun _ => 0))
+    (cu1 : ContinuousOn u1 (Ioi 0))
+    (cu2 : ContinuousOn (fun s => Real.log s * u1 s + u2 s) (Ioi 0)) :
+    ∃ A B : ℝ → ℝ,
+      (∀ t ∈ Ioc 0 e, (2 * Real.pi * t / l) ^ 3 * t ^ (-ρ) *
+        ∑' n, Ph θ l P (fun n s => u n s - u0 s) t n = Real.log t⁻¹ * A t + B t) ∧
+      Tendsto A (𝓝[>] 0) (𝓝 (∫ y : Fin 3 → ℝ, rho y ^ (-(P + ρ)) * u1 (rho y))) ∧
+      Tendsto B (𝓝[>] 0) (𝓝 (∫ y : Fin 3 → ℝ, rho y ^ (-(P + ρ)) *
+        (Real.log (rho y) * u1 (rho y) + u2 (rho y)))) := by
+  have h1 := lattice_limit (f := fun _ => u1) (g := u1) (P := P + ρ) hθ l0 c0 hc e0 C0 M0 M1 E0
+    low1 high1 (conv_const u1) cu1
+  have h2 := lattice_limit (f := fun _ s => Real.log s * u1 s + u2 s)
+    (g := fun s => Real.log s * u1 s + u2 s) (P := P + ρ) hθ l0 c0 hc e0 C0 M0 M1 E0
+    low2 high2 (conv_const _) cu2
+  have h3 := lattice_limit (f := Fr θ l ρ u u0 u1 u2) (g := fun _ => 0) (P := P + ρ)
+    hθ l0 c0 hc e0 C0 M0 M1 E0 lowF highF convF continuousOn_const
+  refine ⟨fun t => (2 * Real.pi * t / l) ^ 3 * ∑' n, Ph θ l (P + ρ) (fun _ => u1) t n,
+    fun t => (2 * Real.pi * t / l) ^ 3 * ∑' n, Ph θ l (P + ρ) (fun _ s => Real.log s * u1 s + u2 s) t n
+      + (2 * Real.pi * t / l) ^ 3 * ∑' n, Ph θ l (P + ρ) (Fr θ l ρ u u0 u1 u2) t n,
+    fun t ht => ?_, h1.2, ?_⟩
+  · have sb := h1.1 t ht
+    have sc := h2.1 t ht
+    have sd := h3.1 t ht
+    have key : t ^ (-ρ) * ∑' n, Ph θ l P (fun n s => u n s - u0 s) t n =
+        Real.log t⁻¹ * ∑' n, Ph θ l (P + ρ) (fun _ => u1) t n
+          + ∑' n, Ph θ l (P + ρ) (fun _ s => Real.log s * u1 s + u2 s) t n
+          + ∑' n, Ph θ l (P + ρ) (Fr θ l ρ u u0 u1 u2) t n := by
+      rw [← tsum_mul_left, ← tsum_mul_left, ← (sb.mul_left (Real.log t⁻¹)).tsum_add sc,
+        ← ((sb.mul_left (Real.log t⁻¹)).add sc).tsum_add sd]
+      exact tsum_congr fun n => one_mode c0 hc ht.1 n
+    show (2 * Real.pi * t / l) ^ 3 * t ^ (-ρ) * ∑' n, Ph θ l P (fun n s => u n s - u0 s) t n =
+      Real.log t⁻¹ * ((2 * Real.pi * t / l) ^ 3 * ∑' n, Ph θ l (P + ρ) (fun _ => u1) t n)
+        + ((2 * Real.pi * t / l) ^ 3 *
+          ∑' n, Ph θ l (P + ρ) (fun _ s => Real.log s * u1 s + u2 s) t n
+          + (2 * Real.pi * t / l) ^ 3 * ∑' n, Ph θ l (P + ρ) (Fr θ l ρ u u0 u1 u2) t n)
+    rw [mul_assoc, key]
+    ring
+  · have q := h2.2.add h3.2
+    simp only [mul_zero, MeasureTheory.integral_zero, add_zero] at q
+    exact q
+
+end FHTN757LatticeRate
+
+#print axioms FHTN757LatticeRate.one_mode
+#print axioms FHTN757LatticeRate.lattice_rate
+
+/- N758: The step at a zero of the prefactor.
+
+   At a zero of C_p the leading term of the signal vanishes. By N757 the next term of the mode sum
+   has the form log(1/t) · A(t) + B(t) with A(t) → D and B(t) → D', where D is the lattice integral
+   of the first variation (in the paper D_p, nonzero by the Arb computation of e91). If Q times
+   this stays bounded as t → 0, then Q = 0, because log(1/t) grows without bound (`log_step`).
+   `zero_step` puts this together with N757: if the scaled mode sum, multiplied by the factor Q
+   that carries the difference of the mass moments, stays bounded, and D ≠ 0, then Q = 0. -/
+namespace FHTN758ZeroStep
+open Set Filter MeasureTheory FHTNTorusLattice FHTN544LimitProfile FHTN545LatticeLimit
+  FHTN757LatticeRate
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+theorem log_inv_top : Tendsto (fun t : ℝ => Real.log t⁻¹) (𝓝[>] 0) atTop :=
+  Real.tendsto_log_atTop.comp tendsto_inv_nhdsGT_zero
+
+/-- **A logarithm cannot be bounded.** -/
+theorem log_step {A B : ℝ → ℝ} {D D' Q R : ℝ} (hA : Tendsto A (𝓝[>] 0) (𝓝 D))
+    (hB : Tendsto B (𝓝[>] 0) (𝓝 D')) (hD : D ≠ 0)
+    (hbd : ∀ᶠ t : ℝ in 𝓝[>] 0, |Q * (Real.log t⁻¹ * A t + B t)| ≤ R) : Q = 0 := by
+  have hL := log_inv_top
+  have h1 : Tendsto (fun t => Q * (Real.log t⁻¹ * A t + B t) / Real.log t⁻¹) (𝓝[>] 0) (𝓝 0) := by
+    have h0 : Tendsto (fun t : ℝ => R / Real.log t⁻¹) (𝓝[>] 0) (𝓝 0) :=
+      tendsto_const_nhds.div_atTop hL
+    refine squeeze_zero_norm' ?_ h0
+    filter_upwards [hbd, hL.eventually_gt_atTop 0] with t h hl
+    rw [Real.norm_eq_abs, abs_div, abs_of_pos hl]
+    exact (div_le_div_iff_of_pos_right hl).2 h
+  have lim : Tendsto (fun t => Q * A t + Q * B t * (Real.log t⁻¹)⁻¹) (𝓝[>] 0)
+      (𝓝 (Q * D + Q * D' * 0)) :=
+    (hA.const_mul Q).add ((hB.const_mul Q).mul hL.inv_tendsto_atTop)
+  rw [mul_zero, add_zero] at lim
+  have e : (fun t => Q * A t + Q * B t * (Real.log t⁻¹)⁻¹) =ᶠ[𝓝[>] 0]
+      (fun t => Q * (Real.log t⁻¹ * A t + B t) / Real.log t⁻¹) := by
+    filter_upwards [hL.eventually_gt_atTop 0] with t hl
+    have l0 := mul_inv_cancel₀ hl.ne'
+    show Q * A t + Q * B t * (Real.log t⁻¹)⁻¹ = Q * (Real.log t⁻¹ * A t + B t) / Real.log t⁻¹
+    rw [div_eq_mul_inv]
+    linear_combination (-(Q * A t)) * l0
+  have h2 := lim.congr' e
+  have z : Q * D = 0 := tendsto_nhds_unique h2 h1
+  rcases mul_eq_zero.1 z with h | h
+  · exact h
+  · exact absurd h hD
+
+variable {θ : Shift} {l c e C P M E ρ : ℝ}
+
+/-- **The step at a zero of the prefactor.** If the scaled mode sum of the difference, times Q,
+stays bounded, and the lattice integral D of the first variation is not zero, then Q = 0. -/
+theorem zero_step {u : Mode → ℝ → ℝ} {u0 u1 u2 : ℝ → ℝ} {Q R : ℝ}
+    (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c) (hc : ∀ n, c ≤ sampleK θ l n)
+    (e0 : 0 < e) (C0 : 0 ≤ C) (M0 : P + ρ - 3 < M) (M1 : M ≤ P + ρ) (E0 : E < P + ρ - 3)
+    (low1 : ∀ n s, 0 < s → s ≤ 1 → s ≤ sampleK θ l n * e → |u1 s| ≤ C * s ^ M)
+    (high1 : ∀ n s, 1 ≤ s → s ≤ sampleK θ l n * e → |u1 s| ≤ C * s ^ E)
+    (low2 : ∀ n s, 0 < s → s ≤ 1 → s ≤ sampleK θ l n * e →
+      |Real.log s * u1 s + u2 s| ≤ C * s ^ M)
+    (high2 : ∀ n s, 1 ≤ s → s ≤ sampleK θ l n * e → |Real.log s * u1 s + u2 s| ≤ C * s ^ E)
+    (lowF : ∀ n s, 0 < s → s ≤ 1 → s ≤ sampleK θ l n * e →
+      |Fr θ l ρ u u0 u1 u2 n s| ≤ C * s ^ M)
+    (highF : ∀ n s, 1 ≤ s → s ≤ sampleK θ l n * e → |Fr θ l ρ u u0 u1 u2 n s| ≤ C * s ^ E)
+    (convF : Conv (fun n => sampleK θ l n) (Fr θ l ρ u u0 u1 u2) (fun _ => 0))
+    (cu1 : ContinuousOn u1 (Ioi 0))
+    (cu2 : ContinuousOn (fun s => Real.log s * u1 s + u2 s) (Ioi 0))
+    (hD : (∫ y : Fin 3 → ℝ, rho y ^ (-(P + ρ)) * u1 (rho y)) ≠ 0)
+    (hbd : ∀ᶠ t : ℝ in 𝓝[>] 0, |Q * ((2 * Real.pi * t / l) ^ 3 * t ^ (-ρ) *
+      ∑' n, Ph θ l P (fun n s => u n s - u0 s) t n)| ≤ R) : Q = 0 := by
+  obtain ⟨A, B, hS, hA, hB⟩ := lattice_rate hθ l0 c0 hc e0 C0 M0 M1 E0 low1 high1 low2 high2
+    lowF highF convF cu1 cu2
+  refine log_step hA hB hD ?_
+  filter_upwards [hbd, Ioc_mem_nhdsGT e0] with t h ht
+  rw [← hS t ht]
+  exact h
+
+end FHTN758ZeroStep
+
+#print axioms FHTN758ZeroStep.log_inv_top
+#print axioms FHTN758ZeroStep.log_step
+#print axioms FHTN758ZeroStep.zero_step
 
 end
 
