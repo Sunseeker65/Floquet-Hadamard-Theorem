@@ -402896,6 +402896,4263 @@ end FHTN760TwoWords
 #print axioms FHTN760TwoWords.separate_plus
 #print axioms FHTN760TwoWords.two_words
 
+/- N761: a³ to second order.
+
+   If a has the form of two stages near the bang,
+     a = K tⁿ + (V1 L + X1) t^(n+g) + (V2 L² + W2 L + X2) t^(n+2g) + O(t^(n+2g+ε)),  L = log t,
+   then a³ has the form
+     a³ = K³ t^(3n) + 3K²(V1 L + X1) t^(3n+g)
+          + (3K²(V2 L² + W2 L + X2) + 3K(V1 L + X1)²) t^(3n+2g) + o(t^(3n+2g))
+   (`cube_rate`). In the form of N759 this is the expansion `ha` of the swap with Λ, with
+   α1 = 3K²V1 and α2 = 3K²V2 + 3KV1² and four other terms (`cube_form`, `cube_pairs`).
+
+   Tool: a function is slow if t^δ times it tends to 0 for every δ > 0. Constants, bounded
+   functions, log t and t^g (g ≥ 0) are slow, and sums and products of slow functions are slow. -/
+namespace FHTN761CubeForm
+open Set Filter
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- Slow near 0: beaten by every power. -/
+def Slow (f : ℝ → ℝ) : Prop := ∀ δ : ℝ, 0 < δ → Tendsto (fun t => t ^ δ * f t) (𝓝[>] 0) (𝓝 0)
+
+theorem rp0 {δ : ℝ} (hδ : 0 < δ) : Tendsto (fun t : ℝ => t ^ δ) (𝓝[>] 0) (𝓝 0) := by
+  have h := (Real.continuousAt_rpow_const 0 δ (Or.inr hδ.le)).tendsto
+  rw [Real.zero_rpow hδ.ne'] at h
+  exact h.mono_left nhdsWithin_le_nhds
+
+theorem slow_of_bdd {f : ℝ → ℝ} {M : ℝ} (h : ∀ᶠ t in 𝓝[>] (0 : ℝ), |f t| ≤ M) : Slow f := by
+  intro δ hδ
+  have lim := (rp0 hδ).mul_const M
+  rw [zero_mul] at lim
+  refine squeeze_zero_norm' ?_ lim
+  filter_upwards [h, self_mem_nhdsWithin] with t ht tp
+  have p := Real.rpow_pos_of_pos (show (0 : ℝ) < t from tp) δ
+  rw [Real.norm_eq_abs, abs_mul, abs_of_pos p]
+  exact mul_le_mul_of_nonneg_left ht p.le
+
+theorem slow_const (c : ℝ) : Slow (fun _ => c) :=
+  slow_of_bdd (M := |c|) (Eventually.of_forall fun _ => le_refl _)
+
+theorem slow_log : Slow (fun t => Real.log t) := by
+  intro δ hδ
+  exact (tendsto_log_mul_rpow_nhdsGT_zero hδ).congr fun t => mul_comm _ _
+
+theorem slow_add {f g : ℝ → ℝ} (hf : Slow f) (hg : Slow g) : Slow (fun t => f t + g t) := by
+  intro δ hδ
+  have q := (hf δ hδ).add (hg δ hδ)
+  rw [add_zero] at q
+  exact q.congr fun t => by ring
+
+theorem slow_mul {f g : ℝ → ℝ} (hf : Slow f) (hg : Slow g) : Slow (fun t => f t * g t) := by
+  intro δ hδ
+  have q := (hf (δ / 2) (half_pos hδ)).mul (hg (δ / 2) (half_pos hδ))
+  rw [mul_zero] at q
+  refine q.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with t ht
+  have e : t ^ (δ / 2) * t ^ (δ / 2) = t ^ δ := by
+    rw [← Real.rpow_add (show (0 : ℝ) < t from ht), add_halves]
+  rw [← e]
+  ring
+
+theorem slow_congr {f g : ℝ → ℝ} (h : ∀ t, f t = g t) (hf : Slow f) : Slow g := by
+  intro δ hδ
+  exact (hf δ hδ).congr fun t => by rw [h t]
+
+theorem slow_rpow {g : ℝ} (hg : 0 ≤ g) : Slow (fun t => t ^ g) := by
+  intro δ hδ
+  refine (rp0 (show 0 < δ + g by linarith)).congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with t ht
+  exact Real.rpow_add (show (0 : ℝ) < t from ht) δ g
+
+/-- The form of a with two stages. -/
+noncomputable def P2 (n g K V1 X1 V2 W2 X2 : ℝ) (t : ℝ) : ℝ :=
+  K * t ^ n + (V1 * Real.log t + X1) * t ^ (n + g)
+    + (V2 * Real.log t ^ 2 + W2 * Real.log t + X2) * t ^ (n + 2 * g)
+
+/-- The form of a³ that follows. -/
+noncomputable def P3 (n g K V1 X1 V2 W2 X2 : ℝ) (t : ℝ) : ℝ :=
+  K ^ 3 * t ^ (3 * n) + 3 * K ^ 2 * (V1 * Real.log t + X1) * t ^ (3 * n + g)
+    + (3 * K ^ 2 * (V2 * Real.log t ^ 2 + W2 * Real.log t + X2)
+      + 3 * K * (V1 * Real.log t + X1) ^ 2) * t ^ (3 * n + 2 * g)
+
+/-- The algebra behind the cube, with y = tⁿ and z = t^g. -/
+theorem cube_alg (K q1 q2 z e : ℝ) (z0 : z ≠ 0) :
+    ((K + (q1 + q2 * z) * z + e * z ^ 2) ^ 3
+      - (K ^ 3 + 3 * K ^ 2 * q1 * z + (3 * K ^ 2 * q2 + 3 * K * q1 ^ 2) * z ^ 2)) / z ^ 2
+    = z * (3 * K * (2 * q1 * q2 + q2 ^ 2 * z) + (q1 + q2 * z) ^ 3)
+      + e * (3 * (K + (q1 + q2 * z) * z) ^ 2 + 3 * (K + (q1 + q2 * z) * z) * (e * z ^ 2)
+        + (e * z ^ 2) ^ 2) := by
+  rw [div_eq_iff (pow_ne_zero 2 z0)]
+  ring
+
+/-- **a³ to second order.** -/
+theorem cube_rate {a : ℝ → ℝ} {n g ε e0 K V1 X1 V2 W2 X2 D : ℝ} (hg : 0 < g) (hε : 0 < ε)
+    (he0 : 0 < e0)
+    (hD : ∀ t ∈ Ioc 0 e0, |a t - P2 n g K V1 X1 V2 W2 X2 t| ≤ D * t ^ (n + 2 * g + ε)) :
+    Tendsto (fun t => (a t ^ 3 - P3 n g K V1 X1 V2 W2 X2 t) * t ^ (-(3 * n + 2 * g)))
+      (𝓝[>] 0) (𝓝 0) := by
+  -- the pieces
+  set q1 : ℝ → ℝ := fun t => V1 * Real.log t + X1 with hq1
+  set q2 : ℝ → ℝ := fun t => V2 * Real.log t ^ 2 + W2 * Real.log t + X2 with hq2
+  set e : ℝ → ℝ := fun t => (a t - P2 n g K V1 X1 V2 W2 X2 t) * t ^ (-(n + 2 * g)) with he
+  set B1 : ℝ → ℝ := fun t => 3 * K * (2 * q1 t * q2 t + q2 t ^ 2 * t ^ g)
+    + (q1 t + q2 t * t ^ g) ^ 3 with hB1
+  set Pt : ℝ → ℝ := fun t => K + (q1 t + q2 t * t ^ g) * t ^ g with hPt
+  set et : ℝ → ℝ := fun t => e t * (t ^ g) ^ 2 with het
+  set B2 : ℝ → ℝ := fun t => 3 * Pt t ^ 2 + 3 * Pt t * et t + et t ^ 2 with hB2
+  -- the window near 0
+  have win : ∀ᶠ t in 𝓝[>] (0 : ℝ), t ∈ Ioc 0 (min 1 e0) :=
+    Ioc_mem_nhdsGT (lt_min one_pos he0)
+  -- the bound on e
+  have eb : ∀ t ∈ Ioc 0 (min 1 e0), |e t| ≤ |D| * t ^ ε := by
+    intro t ht
+    have t0 := ht.1
+    have h := hD t ⟨t0, ht.2.trans (min_le_right _ _)⟩
+    have p := Real.rpow_pos_of_pos t0 (-(n + 2 * g))
+    have ex : t ^ (n + 2 * g + ε) * t ^ (-(n + 2 * g)) = t ^ ε := by
+      rw [← Real.rpow_add t0]
+      congr 1
+      ring
+    show |(a t - P2 n g K V1 X1 V2 W2 X2 t) * t ^ (-(n + 2 * g))| ≤ |D| * t ^ ε
+    rw [abs_mul, abs_of_pos p, ← ex]
+    have m := mul_le_mul_of_nonneg_right h p.le
+    have m2 : D * t ^ (n + 2 * g + ε) * t ^ (-(n + 2 * g))
+        ≤ |D| * (t ^ (n + 2 * g + ε) * t ^ (-(n + 2 * g))) := by
+      rw [← mul_assoc]
+      exact mul_le_mul_of_nonneg_right
+        (mul_le_mul_of_nonneg_right (le_abs_self D) (Real.rpow_pos_of_pos t0 _).le) p.le
+    linarith
+  -- slowness
+  have sq1 : Slow q1 := slow_add (slow_mul (slow_const V1) slow_log) (slow_const X1)
+  have sl2 : Slow (fun t => Real.log t ^ 2) :=
+    slow_congr (fun t => by ring) (slow_mul slow_log slow_log)
+  have sq2 : Slow q2 := slow_add (slow_add (slow_mul (slow_const V2) sl2)
+    (slow_mul (slow_const W2) slow_log)) (slow_const X2)
+  have sz : Slow (fun t => t ^ g) := slow_rpow hg.le
+  have sq : Slow (fun t => q1 t + q2 t * t ^ g) := slow_add sq1 (slow_mul sq2 sz)
+  have sB1 : Slow B1 := by
+    have h1 : Slow (fun t => 3 * K * (2 * q1 t * q2 t + q2 t ^ 2 * t ^ g)) := by
+      have a1 : Slow (fun t => 2 * q1 t * q2 t) :=
+        slow_mul (slow_mul (slow_const 2) sq1) sq2
+      have a2 : Slow (fun t => q2 t ^ 2 * t ^ g) :=
+        slow_congr (fun t => by ring) (slow_mul (slow_mul sq2 sq2) sz)
+      exact slow_mul (slow_const (3 * K)) (slow_add a1 a2)
+    have h2 : Slow (fun t => (q1 t + q2 t * t ^ g) ^ 3) :=
+      slow_congr (fun t => by ring) (slow_mul (slow_mul sq sq) sq)
+    exact slow_add h1 h2
+  have sPt : Slow Pt := slow_add (slow_const K) (slow_mul sq sz)
+  have set_bd : ∀ᶠ t in 𝓝[>] (0 : ℝ), |et t| ≤ |D| := by
+    filter_upwards [win] with t ht
+    have t0 := ht.1
+    have t1 : t ≤ 1 := ht.2.trans (min_le_left _ _)
+    have b1 : t ^ ε ≤ 1 := Real.rpow_le_one t0.le t1 hε.le
+    have b2 : (t ^ g) ^ 2 ≤ 1 := pow_le_one₀ (Real.rpow_pos_of_pos t0 g).le
+      (Real.rpow_le_one t0.le t1 hg.le)
+    have b3 := eb t ht
+    show |e t * (t ^ g) ^ 2| ≤ |D|
+    rw [abs_mul, abs_of_nonneg (sq_nonneg _)]
+    have c1 : |e t| ≤ |D| := b3.trans (mul_le_of_le_one_right (abs_nonneg D) b1)
+    calc |e t| * (t ^ g) ^ 2 ≤ |D| * 1 :=
+          mul_le_mul c1 b2 (sq_nonneg _) (abs_nonneg D)
+      _ = |D| := mul_one _
+  have set' : Slow et := slow_of_bdd set_bd
+  have sB2 : Slow B2 := by
+    have c1 : Slow (fun t => 3 * Pt t ^ 2) :=
+      slow_congr (fun t => by ring) (slow_mul (slow_const 3) (slow_mul sPt sPt))
+    have c2 : Slow (fun t => 3 * Pt t * et t) := slow_mul (slow_mul (slow_const 3) sPt) set'
+    have c3 : Slow (fun t => et t ^ 2) := slow_congr (fun t => by ring) (slow_mul set' set')
+    exact slow_add (slow_add c1 c2) c3
+  -- the two limits
+  have lim1 : Tendsto (fun t => t ^ g * B1 t) (𝓝[>] 0) (𝓝 0) := sB1 g hg
+  have lim2 : Tendsto (fun t => e t * B2 t) (𝓝[>] 0) (𝓝 0) := by
+    have s := (sB2 ε hε).abs.const_mul |D|
+    rw [abs_zero, mul_zero] at s
+    refine squeeze_zero_norm' ?_ s
+    filter_upwards [win] with t ht
+    have t0 := ht.1
+    have p := Real.rpow_pos_of_pos t0 ε
+    rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_pos p]
+    have b := eb t ht
+    calc |e t| * |B2 t| ≤ |D| * t ^ ε * |B2 t| := mul_le_mul_of_nonneg_right b (abs_nonneg _)
+      _ = |D| * (t ^ ε * |B2 t|) := by ring
+  have lim := lim1.add lim2
+  rw [add_zero] at lim
+  -- the identity
+  refine lim.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with t ht
+  have t0 : (0 : ℝ) < t := ht
+  have y0 := Real.rpow_pos_of_pos t0 n
+  have z0 := Real.rpow_pos_of_pos t0 g
+  have r1 : t ^ (n + g) = t ^ n * t ^ g := Real.rpow_add t0 n g
+  have r2 : t ^ (n + 2 * g) = t ^ n * (t ^ g) ^ 2 := by
+    rw [Real.rpow_add t0, two_mul, Real.rpow_add t0]; ring
+  have r3 : t ^ (3 * n) = (t ^ n) ^ 3 := by
+    rw [show 3 * n = n + n + n by ring, Real.rpow_add t0, Real.rpow_add t0]; ring
+  have r4 : t ^ (3 * n + g) = (t ^ n) ^ 3 * t ^ g := by
+    rw [Real.rpow_add t0, r3]
+  have r5 : t ^ (3 * n + 2 * g) = (t ^ n) ^ 3 * (t ^ g) ^ 2 := by
+    rw [Real.rpow_add t0, r3, two_mul, Real.rpow_add t0]; ring
+  have r6 : t ^ (-(n + 2 * g)) = (t ^ n * (t ^ g) ^ 2)⁻¹ := by
+    rw [Real.rpow_neg t0.le, r2]
+  have r7 : t ^ (-(3 * n + 2 * g)) = ((t ^ n) ^ 3 * (t ^ g) ^ 2)⁻¹ := by
+    rw [Real.rpow_neg t0.le, r5]
+  have ea : a t = P2 n g K V1 X1 V2 W2 X2 t + e t * (t ^ n * (t ^ g) ^ 2) := by
+    show a t = P2 n g K V1 X1 V2 W2 X2 t
+      + (a t - P2 n g K V1 X1 V2 W2 X2 t) * t ^ (-(n + 2 * g)) * (t ^ n * (t ^ g) ^ 2)
+    rw [r6]
+    have q0 : t ^ n * (t ^ g) ^ 2 ≠ 0 := by positivity
+    rw [mul_assoc, inv_mul_cancel₀ q0]
+    ring
+  show t ^ g * B1 t + e t * B2 t
+    = (a t ^ 3 - P3 n g K V1 X1 V2 W2 X2 t) * t ^ (-(3 * n + 2 * g))
+  rw [ea, r7]
+  simp only [P2, P3, hB1, hB2, hPt, het, hq1, hq2]
+  rw [r1, r2, r3, r4, r5]
+  have y1 : t ^ n ≠ 0 := y0.ne'
+  have z1 : t ^ g ≠ 0 := z0.ne'
+  rw [← div_eq_mul_inv, eq_div_iff (mul_ne_zero (pow_ne_zero 3 y1) (pow_ne_zero 2 z1))]
+  ring
+
+/-- **The form of N759**: the expansion of a³ with the two special terms and four others. -/
+theorem cube_form {a : ℝ → ℝ} {n g ε e0 K V1 X1 V2 W2 X2 D : ℝ} (hg : 0 < g) (hε : 0 < ε)
+    (he0 : 0 < e0)
+    (hD : ∀ t ∈ Ioc 0 e0, |a t - P2 n g K V1 X1 V2 W2 X2 t| ≤ D * t ^ (n + 2 * g + ε)) :
+    Tendsto (fun t => (a t ^ 3 - ((3 * K ^ 2 * V1) * t ^ (3 * n + g) * Real.log t ^ 1
+        + (3 * K ^ 2 * V2 + 3 * K * V1 ^ 2) * t ^ (3 * n + 2 * g) * Real.log t ^ 2
+        + ∑ x ∈ (Finset.univ : Finset (Fin 4)),
+          ![K ^ 3, 3 * K ^ 2 * X1, 3 * K ^ 2 * W2 + 6 * K * V1 * X1,
+            3 * K ^ 2 * X2 + 3 * K * X1 ^ 2] x
+          * t ^ (![3 * n, 3 * n + g, 3 * n + 2 * g, 3 * n + 2 * g] x)
+          * Real.log t ^ ((![0, 0, 1, 0] : Fin 4 → ℕ) x)))
+        * t ^ (-(3 * n + 2 * g))) (𝓝[>] 0) (𝓝 0) := by
+  refine (cube_rate hg hε he0 hD).congr fun t => ?_
+  try beta_reduce
+  simp only [P3, Fin.sum_univ_four, Matrix.cons_val_zero, Matrix.cons_val_one,
+    Matrix.cons_val_two, Matrix.cons_val_three, Matrix.head_cons, Matrix.tail_cons]
+  ring
+
+/-- The pairs of the four other terms meet the conditions of N759. -/
+theorem cube_pairs {n g : ℝ} (hg : 0 < g) :
+    (∀ a ∈ (Finset.univ : Finset (Fin 4)), ∀ b ∈ (Finset.univ : Finset (Fin 4)),
+      ![3 * n, 3 * n + g, 3 * n + 2 * g, 3 * n + 2 * g] a
+        = ![3 * n, 3 * n + g, 3 * n + 2 * g, 3 * n + 2 * g] b →
+      ![(0 : ℕ), 0, 1, 0] a = ![(0 : ℕ), 0, 1, 0] b → a = b) ∧
+    (∀ a ∈ (Finset.univ : Finset (Fin 4)),
+      ![3 * n, 3 * n + g, 3 * n + 2 * g, 3 * n + 2 * g] a ≤ 3 * n + 2 * g) ∧
+    (∀ a ∈ (Finset.univ : Finset (Fin 4)),
+      ¬ (![3 * n, 3 * n + g, 3 * n + 2 * g, 3 * n + 2 * g] a = 3 * n + g ∧
+        ![(0 : ℕ), 0, 1, 0] a = 1)) ∧
+    (∀ a ∈ (Finset.univ : Finset (Fin 4)),
+      ¬ (![3 * n, 3 * n + g, 3 * n + 2 * g, 3 * n + 2 * g] a = 3 * n + 2 * g ∧
+        ![(0 : ℕ), 0, 1, 0] a = 2)) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro a _ b _ he hj
+    match a, b, he, hj with
+    | 0, 0, _, _ => exact rfl
+    | 0, 1, he, _ =>
+      exfalso
+      have h : 3 * n = 3 * n + g := he
+      linarith
+    | 0, 2, _, hj => exact absurd hj (by decide)
+    | 0, 3, he, _ =>
+      exfalso
+      have h : 3 * n = 3 * n + 2 * g := he
+      linarith
+    | 1, 0, he, _ =>
+      exfalso
+      have h : 3 * n + g = 3 * n := he
+      linarith
+    | 1, 1, _, _ => exact rfl
+    | 1, 2, _, hj => exact absurd hj (by decide)
+    | 1, 3, he, _ =>
+      exfalso
+      have h : 3 * n + g = 3 * n + 2 * g := he
+      linarith
+    | 2, 0, _, hj => exact absurd hj (by decide)
+    | 2, 1, _, hj => exact absurd hj (by decide)
+    | 2, 2, _, _ => exact rfl
+    | 2, 3, _, hj => exact absurd hj (by decide)
+    | 3, 0, he, _ =>
+      exfalso
+      have h : 3 * n + 2 * g = 3 * n := he
+      linarith
+    | 3, 1, he, _ =>
+      exfalso
+      have h : 3 * n + 2 * g = 3 * n + g := he
+      linarith
+    | 3, 2, _, hj => exact absurd hj (by decide)
+    | 3, 3, _, _ => exact rfl
+  · intro a _
+    match a with
+    | 0 =>
+      show 3 * n ≤ 3 * n + 2 * g
+      linarith
+    | 1 =>
+      show 3 * n + g ≤ 3 * n + 2 * g
+      linarith
+    | 2 =>
+      show 3 * n + 2 * g ≤ 3 * n + 2 * g
+      linarith
+    | 3 =>
+      show 3 * n + 2 * g ≤ 3 * n + 2 * g
+      linarith
+  · rintro a - ⟨h1, h2⟩
+    match a, h1, h2 with
+    | 0, h1, _ =>
+      have h : 3 * n = 3 * n + g := h1
+      linarith
+    | 1, _, h2 => exact absurd h2 (by decide)
+    | 2, h1, _ =>
+      have h : 3 * n + 2 * g = 3 * n + g := h1
+      linarith
+    | 3, h1, _ =>
+      have h : 3 * n + 2 * g = 3 * n + g := h1
+      linarith
+  · rintro a - ⟨h1, h2⟩
+    match a, h1, h2 with
+    | 0, _, h2 => exact absurd h2 (by decide)
+    | 1, _, h2 => exact absurd h2 (by decide)
+    | 2, _, h2 => exact absurd h2 (by decide)
+    | 3, _, h2 => exact absurd h2 (by decide)
+
+end FHTN761CubeForm
+
+#print axioms FHTN761CubeForm.rp0
+#print axioms FHTN761CubeForm.slow_of_bdd
+#print axioms FHTN761CubeForm.slow_const
+#print axioms FHTN761CubeForm.slow_log
+#print axioms FHTN761CubeForm.slow_add
+#print axioms FHTN761CubeForm.slow_mul
+#print axioms FHTN761CubeForm.slow_congr
+#print axioms FHTN761CubeForm.slow_rpow
+#print axioms FHTN761CubeForm.cube_alg
+#print axioms FHTN761CubeForm.cube_rate
+#print axioms FHTN761CubeForm.cube_form
+#print axioms FHTN761CubeForm.cube_pairs
+
+/- N762: The mean with the weights k⁻³ for numbers that grow like log k (e100, point 2).
+
+   Below the crossing a word with the power of the edge brings the sum Σ_(kt≤1) k⁻³ d(k).
+   N721 `la_mean`: if d(k) → d0, the sum is La(t)·d0 + o(La). At the exceptional values the
+   start values carry a term with log k (e63 §4, ρ_start). Then d(k) − c1 log k → d0 gives
+     Σ_(kt≤1) k⁻³ d(k) = c1 Yl(t) + d0 La(t) + o(La)          (`la_mean_log`),
+   and with N752 (Yl ~ ½ La log(1/t)) the sum divided by La·log(1/t) tends to c1/2 (`yd_half`):
+   the start value gives only half the logarithm. -/
+namespace FHTN762LaMeanLog
+open Set Filter FHTNTorusLattice
+open FHTN721LatticeLog (lw La la_facts lw_nonneg Yd yd_summable la_mean)
+open FHTN751LatticeGrowth (Vl Vl_pos la_log)
+open FHTN752LatticeHalf (Yl yl_half)
+open FHTN544LimitProfile (Tend)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {θ : Shift} {l c : ℝ}
+
+/-- The sum with the weight log k converges for each t: only k ≤ 1/t count. -/
+theorem yl_summable (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c)
+    (hc : ∀ k, c ≤ sampleK θ l k) {t : ℝ} (ht : t ∈ Ioc (0 : ℝ) 1) :
+    Summable fun k : Mode => lw (sampleK θ l k) t * Real.log (sampleK θ l k) := by
+  obtain ⟨N, N0, hN⟩ := la_facts hθ l0 c0 hc one_pos
+  refine Summable.of_norm_bounded ((hN t ht).1.mul_right (|Real.log c| + |Real.log t|))
+    fun k => ?_
+  have κ0 : 0 < sampleK θ l k := c0.trans_le (hc k)
+  have p := lw_nonneg κ0 t
+  try beta_reduce
+  rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg p]
+  by_cases h : sampleK θ l k * t ≤ 1
+  · refine mul_le_mul_of_nonneg_left ?_ p
+    have l1 : Real.log c ≤ Real.log (sampleK θ l k) := Real.log_le_log c0 (hc k)
+    have k1 : sampleK θ l k ≤ t⁻¹ := by
+      have q : sampleK θ l k ≤ 1 / t := (le_div_iff₀ ht.1).2 h
+      rwa [one_div] at q
+    have l2 : Real.log (sampleK θ l k) ≤ -Real.log t := by
+      rw [← Real.log_inv]
+      exact Real.log_le_log κ0 k1
+    rw [abs_le]
+    constructor
+    · have := neg_abs_le (Real.log c)
+      have := abs_nonneg (Real.log t)
+      linarith
+    · have := neg_le_abs (Real.log t)
+      have := abs_nonneg (Real.log c)
+      linarith
+  · have z : lw (sampleK θ l k) t = 0 := by
+      exact FHTN721LatticeLog.lw_high h
+    rw [z, zero_mul, zero_mul]
+
+/-- **The mean with a logarithm.** -/
+theorem la_mean_log (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c)
+    (hc : ∀ k, c ≤ sampleK θ l k) {d : Mode → ℝ} {d0 c1 B : ℝ} (B0 : 0 ≤ B)
+    (hB : ∀ k, |d k - c1 * Real.log (sampleK θ l k)| ≤ B)
+    (td : Tend (fun k => sampleK θ l k) (fun k => d k - c1 * Real.log (sampleK θ l k)) d0) :
+    Tendsto (fun t => (Yd θ l d t - c1 * Yl θ l t) * (La θ l t)⁻¹) (𝓝[>] 0) (𝓝 d0) := by
+  have h := la_mean hθ l0 c0 hc B0 hB td
+  refine h.congr' ?_
+  filter_upwards [Ioc_mem_nhdsGT one_pos] with t ht
+  have s1 := yd_summable hθ l0 c0 hc hB ht
+  have s2 := (yl_summable hθ l0 c0 hc ht).mul_left c1
+  have s3 : Summable fun k : Mode => lw (sampleK θ l k) t * d k := by
+    refine (s1.add s2).congr fun k => ?_
+    try beta_reduce
+    ring
+  have e : Yd θ l (fun k => d k - c1 * Real.log (sampleK θ l k)) t = Yd θ l d t - c1 * Yl θ l t := by
+    have e2 : ∑' k : Mode, (lw (sampleK θ l k) t * d k
+        - c1 * (lw (sampleK θ l k) t * Real.log (sampleK θ l k)))
+        = (∑' k : Mode, lw (sampleK θ l k) t * d k)
+          - ∑' k : Mode, c1 * (lw (sampleK θ l k) t * Real.log (sampleK θ l k)) := s3.tsum_sub s2
+    have e3 : ∑' k : Mode, c1 * (lw (sampleK θ l k) t * Real.log (sampleK θ l k))
+        = c1 * ∑' k : Mode, lw (sampleK θ l k) t * Real.log (sampleK θ l k) := tsum_mul_left
+    show (∑' k : Mode, lw (sampleK θ l k) t * (d k - c1 * Real.log (sampleK θ l k)))
+      = (∑' k : Mode, lw (sampleK θ l k) t * d k)
+        - c1 * ∑' k : Mode, lw (sampleK θ l k) t * Real.log (sampleK θ l k)
+    rw [← e3, ← e2]
+    exact tsum_congr fun k => by ring
+  rw [e]
+
+/-- **Half the logarithm.** Divided by La·log(1/t), the sum tends to c1/2. -/
+theorem yd_half (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c)
+    (hc : ∀ k, c ≤ sampleK θ l k) {d : Mode → ℝ} {d0 c1 B : ℝ} (B0 : 0 ≤ B)
+    (hB : ∀ k, |d k - c1 * Real.log (sampleK θ l k)| ≤ B)
+    (td : Tend (fun k => sampleK θ l k) (fun k => d k - c1 * Real.log (sampleK θ l k)) d0) :
+    Tendsto (fun t => Yd θ l d t / (La θ l t * Real.log t⁻¹)) (𝓝[>] 0) (𝓝 (c1 / 2)) := by
+  have M := la_mean_log hθ l0 c0 hc B0 hB td
+  have Y := yl_half hθ l0 c0 hc
+  have L := la_log hθ l0 c0 hc
+  have hL : Tendsto (fun t : ℝ => Real.log t⁻¹) (𝓝[>] 0) atTop :=
+    Real.tendsto_log_atTop.comp tendsto_inv_nhdsGT_zero
+  have lim := (M.mul hL.inv_tendsto_atTop).add (Y.const_mul c1)
+  rw [mul_zero, zero_add, mul_one_div] at lim
+  refine lim.congr' ?_
+  filter_upwards [L.eventually_const_lt (Vl_pos l0)] with t ht
+  have a0 : La θ l t ≠ 0 := by
+    intro z
+    rw [z, zero_div] at ht
+    exact lt_irrefl 0 ht
+  have b0 : Real.log t⁻¹ ≠ 0 := by
+    intro z
+    rw [z, div_zero] at ht
+    exact lt_irrefl 0 ht
+  show (Yd θ l d t - c1 * Yl θ l t) * (La θ l t)⁻¹ * (Real.log t⁻¹)⁻¹
+      + c1 * (Yl θ l t / (La θ l t * Real.log t⁻¹)) = Yd θ l d t / (La θ l t * Real.log t⁻¹)
+  first | ring1 | (field_simp; done) | (field_simp; ring)
+
+end FHTN762LaMeanLog
+
+#print axioms FHTN762LaMeanLog.yl_summable
+#print axioms FHTN762LaMeanLog.la_mean_log
+#print axioms FHTN762LaMeanLog.yd_half
+
+/- N763: The coefficient of t^h log t against a sum that grows like the lattice logarithm.
+
+   At the signal the force law has, besides finitely many terms c t^e (log t)^j with smaller
+   powers, the terms C1 t^h log t + C0 t^h from the scale factor and its words, a remainder
+   smaller than t^h, and the edge part G of the mode sum, which behaves like t^h La(t) g0 with
+   La(t) ~ V log(1/t) (N723 `edge_split`, N751 `la_log`). If the law holds, all smaller terms
+   vanish and C1 = V g0 (`edge_log`). At n = 1/3, 2/3 this is equation (a) of e63 §4:
+   C1 = 4 d4 · 3K²V1 comes from a³ (N761), g0 = γ Σ d0 w = γ Q r from the edge. -/
+namespace FHTN763EdgeLog
+open Set Filter
+open FHTN753LogSeparate (log_separate)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+theorem rp0 {δ : ℝ} (hδ : 0 < δ) : Tendsto (fun t : ℝ => t ^ δ) (𝓝[>] 0) (𝓝 0) := by
+  have h := (Real.continuousAt_rpow_const 0 δ (Or.inr hδ.le)).tendsto
+  rw [Real.zero_rpow hδ.ne'] at h
+  exact h.mono_left nhdsWithin_le_nhds
+
+theorem log_rp0 {δ : ℝ} (hδ : 0 < δ) :
+    Tendsto (fun t : ℝ => t ^ δ * Real.log t) (𝓝[>] 0) (𝓝 0) :=
+  (tendsto_log_mul_rpow_nhdsGT_zero hδ).congr fun t => mul_comm _ _
+
+theorem log_inv_top : Tendsto (fun t : ℝ => Real.log t⁻¹) (𝓝[>] 0) atTop :=
+  Real.tendsto_log_atTop.comp tendsto_inv_nhdsGT_zero
+
+/-- **The coefficient of t^h log t.** -/
+theorem edge_log {ι : Type*} (S : Finset ι) {e : ι → ℝ} {j : ι → ℕ} {c : ι → ℝ}
+    {F G Λ R : ℝ → ℝ} {h C1 C0 g0 V : ℝ} (hV : 0 < V)
+    (inj : ∀ x ∈ S, ∀ y ∈ S, e x = e y → j x = j y → x = y) (lt : ∀ x ∈ S, e x < h)
+    (hF : ∀ᶠ t in 𝓝[>] (0 : ℝ), F t = ∑ x ∈ S, c x * t ^ (e x) * Real.log t ^ (j x)
+      + C1 * t ^ h * Real.log t + C0 * t ^ h + R t)
+    (hR : Tendsto (fun t => R t * t ^ (-h)) (𝓝[>] 0) (𝓝 0))
+    (hG : Tendsto (fun t => G t * t ^ (-h) * (Λ t)⁻¹) (𝓝[>] 0) (𝓝 g0))
+    (hΛ : Tendsto (fun t => Λ t / Real.log t⁻¹) (𝓝[>] 0) (𝓝 V))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), F t + G t = 0) :
+    (∀ x ∈ S, c x = 0) ∧ C1 = V * g0 := by
+  classical
+  -- a level between the smaller powers and h
+  obtain ⟨h', le', hh⟩ : ∃ h' : ℝ, (∀ x ∈ S, e x ≤ h') ∧ h' < h := by
+    by_cases hS : S.Nonempty
+    · obtain ⟨x0, x0S, m⟩ := S.exists_max_image e hS
+      exact ⟨e x0, m, lt x0 x0S⟩
+    · refine ⟨h - 1, fun x hx => absurd ⟨x, hx⟩ hS, by linarith⟩
+  have d0 : 0 < h - h' := by linarith
+  -- eventually Λ and log(1/t) are positive
+  have Lpos : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < Real.log t⁻¹ := log_inv_top.eventually_gt_atTop 0
+  have Λq : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < Λ t / Real.log t⁻¹ := hΛ.eventually_const_lt hV
+  have Λpos : ∀ᶠ t in 𝓝[>] (0 : ℝ), 0 < Λ t := by
+    filter_upwards [Lpos, Λq] with t a b
+    have := mul_pos b a
+    rwa [div_mul_cancel₀ _ a.ne'] at this
+  -- the rest below the level h'
+  set R' : ℝ → ℝ := fun t => C1 * t ^ h * Real.log t + C0 * t ^ h + R t + G t with hR'
+  have small : Tendsto (fun t => R' t * t ^ (-h')) (𝓝[>] 0) (𝓝 0) := by
+    have a1 := (log_rp0 d0).const_mul C1
+    have a2 := (rp0 d0).const_mul C0
+    have a3 := hR.mul (rp0 d0)
+    have a4 := (hG.mul hΛ).mul ((log_rp0 d0).neg)
+    have q := ((a1.add a2).add a3).add a4
+    simp only [mul_zero, zero_mul, add_zero, neg_zero] at q
+    refine q.congr' ?_
+    filter_upwards [self_mem_nhdsWithin, Lpos, Λpos] with t ht lp Λp
+    have t0 : (0 : ℝ) < t := ht
+    have s1 : t ^ h = t ^ (h - h') * (t ^ (-h'))⁻¹ := by
+      rw [Real.rpow_neg t0.le, inv_inv, ← Real.rpow_add t0]; congr 1; ring
+    have s2 : t ^ (-h) = t ^ (-h') * (t ^ (h - h'))⁻¹ := by
+      rw [← Real.rpow_neg t0.le (h - h'), ← Real.rpow_add t0]; congr 1; ring
+    have li : Real.log t⁻¹ = -Real.log t := Real.log_inv t
+    show C1 * (t ^ (h - h') * Real.log t) + C0 * t ^ (h - h') + R t * t ^ (-h) * t ^ (h - h')
+        + G t * t ^ (-h) * (Λ t)⁻¹ * (Λ t / Real.log t⁻¹) * -(t ^ (h - h') * Real.log t)
+      = (C1 * t ^ h * Real.log t + C0 * t ^ h + R t + G t) * t ^ (-h')
+    rw [s1, s2, li]
+    have l0 : Real.log t ≠ 0 := by
+      intro z
+      rw [li, z, neg_zero] at lp
+      exact lt_irrefl 0 lp
+    have Λ0 := Λp.ne'
+    have p1 := (Real.rpow_pos_of_pos t0 (-h')).ne'
+    have p2 := (Real.rpow_pos_of_pos t0 (h - h')).ne'
+    have i1 : (t ^ (h - h'))⁻¹ * t ^ (h - h') = 1 := inv_mul_cancel₀ p2
+    have i2 : (t ^ (-h'))⁻¹ * t ^ (-h') = 1 := inv_mul_cancel₀ p1
+    have i3 : (Λ t)⁻¹ * Λ t = 1 := inv_mul_cancel₀ Λ0
+    have i4 : (Real.log t)⁻¹ * Real.log t = 1 := inv_mul_cancel₀ l0
+    have i5 : Λ t / -Real.log t = -(Λ t * (Real.log t)⁻¹) := by rw [div_neg, div_eq_mul_inv]
+    rw [i5]
+    linear_combination (R t * t ^ (-h')
+        + G t * t ^ (-h') * ((Λ t)⁻¹ * Λ t) * ((Real.log t)⁻¹ * Real.log t)) * i1
+      - (C1 * t ^ (h - h') * Real.log t + C0 * t ^ (h - h')) * i2
+      + (G t * t ^ (-h') * ((Real.log t)⁻¹ * Real.log t)) * i3 + (G t * t ^ (-h')) * i4
+  -- step 1: the smaller terms vanish
+  have z := log_separate S (c := c) (R := R') inj le' small
+    (by
+      filter_upwards [hF, law] with t f1 f2
+      rw [f1] at f2
+      show ∑ x ∈ S, c x * t ^ (e x) * Real.log t ^ (j x)
+        + (C1 * t ^ h * Real.log t + C0 * t ^ h + R t + G t) = 0
+      linarith)
+  refine ⟨z, ?_⟩
+  -- step 2: divide by t^h La
+  have hL := log_inv_top
+  have iΛ : Tendsto (fun t => (Λ t)⁻¹) (𝓝[>] 0) (𝓝 0) := by
+    have q := (hΛ.inv₀ hV.ne').mul hL.inv_tendsto_atTop
+    rw [mul_zero] at q
+    refine q.congr' ?_
+    filter_upwards [Lpos, Λpos] with t lp Λp
+    show (Λ t / Real.log t⁻¹)⁻¹ * (Real.log t⁻¹)⁻¹ = (Λ t)⁻¹
+    have a1 := lp.ne'
+    rw [inv_div, div_mul_eq_mul_div, mul_inv_cancel₀ a1, one_div]
+  have lq : Tendsto (fun t => Real.log t * (Λ t)⁻¹) (𝓝[>] 0) (𝓝 (-V⁻¹)) := by
+    have q := (hΛ.inv₀ hV.ne').neg
+    refine q.congr' ?_
+    filter_upwards [Lpos, Λpos] with t lp Λp
+    show -(Λ t / Real.log t⁻¹)⁻¹ = Real.log t * (Λ t)⁻¹
+    rw [Real.log_inv] at lp ⊢
+    have l0 : Real.log t ≠ 0 := by
+      intro zz
+      rw [zz, neg_zero] at lp
+      exact lt_irrefl 0 lp
+    rw [inv_div, neg_div, neg_neg, div_eq_mul_inv]
+  have b1 := lq.const_mul C1
+  have b2 := iΛ.const_mul C0
+  have b3 := hR.mul iΛ
+  have tot := ((b1.add b2).add b3).add hG
+  simp only [mul_zero, zero_mul, add_zero] at tot
+  have zero : Tendsto (fun t => (F t + G t) * t ^ (-h) * (Λ t)⁻¹) (𝓝[>] 0) (𝓝 0) := by
+    have k0 : Tendsto (fun _ : ℝ => (0 : ℝ)) (𝓝[>] (0 : ℝ)) (𝓝 0) := tendsto_const_nhds
+    refine k0.congr' ?_
+    filter_upwards [law] with t q
+    rw [q, zero_mul, zero_mul]
+  have tot' : Tendsto (fun t => (F t + G t) * t ^ (-h) * (Λ t)⁻¹) (𝓝[>] 0)
+      (𝓝 (C1 * -V⁻¹ + g0)) := by
+    refine tot.congr' ?_
+    filter_upwards [self_mem_nhdsWithin, hF, Λpos] with t ht f1 Λp
+    have t0 : (0 : ℝ) < t := ht
+    have sz : ∑ x ∈ S, c x * t ^ (e x) * Real.log t ^ (j x) = 0 :=
+      Finset.sum_eq_zero fun x hx => by rw [z x hx, zero_mul, zero_mul]
+    rw [f1, sz, zero_add]
+    have s0 : t ^ h * t ^ (-h) = 1 := by
+      rw [← Real.rpow_add t0, add_neg_cancel, Real.rpow_zero]
+    show C1 * (Real.log t * (Λ t)⁻¹) + C0 * (Λ t)⁻¹ + R t * t ^ (-h) * (Λ t)⁻¹
+        + G t * t ^ (-h) * (Λ t)⁻¹
+      = (C1 * t ^ h * Real.log t + C0 * t ^ h + R t + G t) * t ^ (-h) * (Λ t)⁻¹
+    linear_combination (-(C1 * Real.log t * (Λ t)⁻¹) - C0 * (Λ t)⁻¹) * s0
+  have u := tendsto_nhds_unique tot' zero
+  have i' : V * V⁻¹ = 1 := mul_inv_cancel₀ hV.ne'
+  linear_combination (-V) * u - C1 * i'
+
+end FHTN763EdgeLog
+
+#print axioms FHTN763EdgeLog.rp0
+#print axioms FHTN763EdgeLog.log_rp0
+#print axioms FHTN763EdgeLog.log_inv_top
+#print axioms FHTN763EdgeLog.edge_log
+
+/- N764: The force law as a sum of terms t^e (log t)^j.
+
+   Every term of the force law is a constant b times a function f that has the logarithmic form of
+   N750 near the bang: f = w t^e + v t^(e+g) log t + v' t^(e+g) + O(t^(e+g+ε)). The constant, the
+   scale factor a, its cube (N750 `approx_mul`) and every word (N750 `word_log_one`) are of this
+   kind. Terms with the same power and the same power of the logarithm are collected (`cf`). If
+   the remainders are smaller than t^h and the law holds against an edge part G ~ t^h La g0 with
+   La ~ V log(1/t), then every collected coefficient below t^h vanishes, and the coefficient of
+   t^h log t is V g0 (`law_terms`). `cf_one` and `cf_zero` say which terms are collected. -/
+namespace FHTN764LawTerms
+open Set Filter
+open FHTN750WordLog (P LA)
+open FHTN763EdgeLog (edge_log rp0 log_rp0)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- A positive power beats the logarithm to the power 0 or 1. -/
+theorem pow_log_out {δ : ℝ} (hδ : 0 < δ) {j : ℕ} (hj : j ≤ 1) :
+    Tendsto (fun t : ℝ => t ^ δ * Real.log t ^ j) (𝓝[>] 0) (𝓝 0) := by
+  interval_cases j
+  · simpa only [pow_zero, mul_one] using rp0 hδ
+  · simpa only [pow_one] using log_rp0 hδ
+
+/-- The collected coefficient of t^(y.1) (log t)^(y.2). -/
+noncomputable def cf {ι : Type*} (I : Finset ι) (b ex w v v' : ι → ℝ) (g : ℝ) (y : ℝ × ℕ) : ℝ :=
+  ∑ i ∈ I, b i * ((if y = (ex i, 0) then w i else 0) + (if y = (ex i + g, 1) then v i else 0)
+    + (if y = (ex i + g, 0) then v' i else 0))
+
+/-- The coefficient of t^h log t collects the logarithmic corrections of the terms with
+e + g = h. -/
+theorem cf_one {ι : Type*} (I : Finset ι) (b ex w v v' : ι → ℝ) (g h : ℝ) :
+    cf I b ex w v v' g (h, 1) = ∑ i ∈ I.filter (fun i => ex i + g = h), b i * v i := by
+  rw [Finset.sum_filter]
+  unfold cf
+  refine Finset.sum_congr rfl fun i _ => ?_
+  have n0 : ((h, 1) : ℝ × ℕ) ≠ (ex i, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n2 : ((h, 1) : ℝ × ℕ) ≠ (ex i + g, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  rw [ite_eq_right n0, ite_eq_right n2]
+  by_cases q : ex i + g = h
+  · rw [ite_eq_left q, ite_eq_left (show ((h, 1) : ℝ × ℕ) = (ex i + g, 1) by rw [q])]
+    ring
+  · rw [ite_eq_right q, ite_eq_right (show ((h, 1) : ℝ × ℕ) ≠ (ex i + g, 1) from
+      fun r => q (congrArg Prod.fst r).symm)]
+    ring
+
+/-- The coefficient of t^h collects the leading terms with e = h and the plain corrections of the
+terms with e + g = h. -/
+theorem cf_zero {ι : Type*} (I : Finset ι) (b ex w v v' : ι → ℝ) (g h : ℝ) :
+    cf I b ex w v v' g (h, 0) = ∑ i ∈ I.filter (fun i => ex i = h), b i * w i +
+      ∑ i ∈ I.filter (fun i => ex i + g = h), b i * v' i := by
+  rw [Finset.sum_filter, Finset.sum_filter, ← Finset.sum_add_distrib]
+  unfold cf
+  refine Finset.sum_congr rfl fun i _ => ?_
+  have n1 : ((h, 0) : ℝ × ℕ) ≠ (ex i + g, 1) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  rw [ite_eq_right n1]
+  have k0 : ((h, 0) : ℝ × ℕ) = (ex i, 0) ↔ ex i = h :=
+    ⟨fun r => (congrArg Prod.fst r).symm, fun r => by rw [r]⟩
+  have k2 : ((h, 0) : ℝ × ℕ) = (ex i + g, 0) ↔ ex i + g = h :=
+    ⟨fun r => (congrArg Prod.fst r).symm, fun r => by rw [r]⟩
+  by_cases q0 : ex i = h <;> by_cases q2 : ex i + g = h
+  · rw [ite_eq_left (k0.2 q0), ite_eq_left (k2.2 q2), ite_eq_left q0, ite_eq_left q2]
+    ring
+  · rw [ite_eq_left (k0.2 q0), ite_eq_right (fun r => q2 (k2.1 r)), ite_eq_left q0, ite_eq_right q2]
+    ring
+  · rw [ite_eq_right (fun r => q0 (k0.1 r)), ite_eq_left (k2.2 q2), ite_eq_right q0, ite_eq_left q2]
+    ring
+  · rw [ite_eq_right (fun r => q0 (k0.1 r)), ite_eq_right (fun r => q2 (k2.1 r)), ite_eq_right q0, ite_eq_right q2]
+    ring
+
+/-- **The force law, term by term.** If each term b i · f i has the logarithmic form with a
+remainder smaller than t^h, and the law holds against an edge part G ~ t^h Λ g0 with
+Λ ~ V log(1/t), then all collected coefficients below t^h vanish and the coefficient of
+t^h log t is V g0. -/
+theorem law_terms {ι : Type*} (I : Finset ι) {f : ι → ℝ → ℝ} {b ex w v v' : ι → ℝ}
+    {g ε e0 h V g0 : ℝ} {G Λ : ℝ → ℝ} (e00 : 0 < e0) (hV : 0 < V)
+    (hf : ∀ i ∈ I, LA g ε e0 (f i) (ex i) (w i) (v i) (v' i))
+    (big : ∀ i ∈ I, h < ex i + g + ε)
+    (hG : Tendsto (fun t => G t * t ^ (-h) * (Λ t)⁻¹) (𝓝[>] 0) (𝓝 g0))
+    (hΛ : Tendsto (fun t => Λ t / Real.log t⁻¹) (𝓝[>] 0) (𝓝 V))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), ∑ i ∈ I, b i * f i t + G t = 0) :
+    (∀ y : ℝ × ℕ, y.1 < h → cf I b ex w v v' g y = 0) ∧ cf I b ex w v v' g (h, 1) = V * g0 := by
+  classical
+  obtain ⟨c, hc⟩ : ∃ c : ℝ × ℕ → ℝ, c = cf I b ex w v v' g := ⟨_, rfl⟩
+  rw [← hc]
+  -- the keys
+  obtain ⟨Y, hY⟩ : ∃ Y : Finset (ℝ × ℕ), Y = insert ((h, 1) : ℝ × ℕ) (insert ((h, 0) : ℝ × ℕ)
+      (I.image (fun i => ((ex i, 0) : ℝ × ℕ)) ∪ I.image (fun i => ((ex i + g, 1) : ℝ × ℕ)) ∪
+        I.image (fun i => ((ex i + g, 0) : ℝ × ℕ)))) := ⟨_, rfl⟩
+  have m0 : ∀ i ∈ I, ((ex i, 0) : ℝ × ℕ) ∈ Y := fun i hi => by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_union_left _
+      (Finset.mem_union_left _ (Finset.mem_image_of_mem (fun i => ((ex i, 0) : ℝ × ℕ)) hi))))
+  have m1 : ∀ i ∈ I, ((ex i + g, 1) : ℝ × ℕ) ∈ Y := fun i hi => by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_union_left _
+      (Finset.mem_union_right _ (Finset.mem_image_of_mem (fun i => ((ex i + g, 1) : ℝ × ℕ)) hi))))
+  have m2 : ∀ i ∈ I, ((ex i + g, 0) : ℝ × ℕ) ∈ Y := fun i hi => by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_union_right _
+      (Finset.mem_image_of_mem (fun i => ((ex i + g, 0) : ℝ × ℕ)) hi)))
+  have mh1 : ((h, 1) : ℝ × ℕ) ∈ Y := by
+    rw [hY]
+    exact Finset.mem_insert_self _ _
+  have mh0 : ((h, 0) : ℝ × ℕ) ∈ Y := by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
+  have jY : ∀ y ∈ Y, y.2 ≤ 1 := by
+    intro y hy
+    rw [hY] at hy
+    simp only [Finset.mem_insert, Finset.mem_union, Finset.mem_image] at hy
+    rcases hy with q | q | ((⟨i, -, q⟩ | ⟨i, -, q⟩) | ⟨i, -, q⟩) <;> subst q <;> norm_num
+  -- the approximants, collected
+  have pick : ∀ k : ℝ × ℕ, k ∈ Y → ∀ a t : ℝ,
+      ∑ y ∈ Y, (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2) =
+        a * (t ^ k.1 * Real.log t ^ k.2) := by
+    intro k hk a t
+    have s := Finset.sum_eq_single_of_mem
+      (f := fun y : ℝ × ℕ => (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2)) k hk
+      (fun y _ hy => by
+        show (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2) = 0
+        rw [ite_eq_right hy, zero_mul])
+    refine s.trans ?_
+    show (if k = k then a else 0) * (t ^ k.1 * Real.log t ^ k.2) = a * (t ^ k.1 * Real.log t ^ k.2)
+    rw [ite_eq_left (Eq.refl k)]
+  have poly : ∀ t, ∑ i ∈ I, b i * P g (ex i) (w i) (v i) (v' i) t =
+      ∑ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) := by
+    intro t
+    have ex1 : ∀ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) = ∑ i ∈ I, b i *
+        ((if y = (ex i, 0) then w i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + g, 1) then v i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + g, 0) then v' i else 0) * (t ^ y.1 * Real.log t ^ y.2)) := by
+      intro y _
+      rw [hc]
+      unfold cf
+      rw [Finset.sum_mul]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    rw [Finset.sum_congr rfl ex1, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun i hi => ?_
+    rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_add_distrib, pick _ (m0 i hi),
+      pick _ (m1 i hi), pick _ (m2 i hi)]
+    unfold FHTN750WordLog.P
+    simp only [pow_zero, pow_one, mul_one]
+    ring
+  -- below, at and above t^h
+  have ne : ((h, 1) : ℝ × ℕ) ≠ (h, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have e1 : (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h).filter (fun y : ℝ × ℕ => y.1 = h) =
+      {((h, 1) : ℝ × ℕ), ((h, 0) : ℝ × ℕ)} := by
+    ext ⟨y1, y2⟩
+    simp only [Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq]
+    constructor
+    · rintro ⟨⟨hy, -⟩, q⟩
+      have j : y2 ≤ 1 := jY _ hy
+      interval_cases y2
+      · exact Or.inr ⟨q, rfl⟩
+      · exact Or.inl ⟨q, rfl⟩
+    · rintro (⟨q, r⟩ | ⟨q, r⟩)
+      · rw [q, r]
+        exact ⟨⟨mh1, lt_irrefl _⟩, rfl⟩
+      · rw [q, r]
+        exact ⟨⟨mh0, lt_irrefl _⟩, rfl⟩
+  have e2 : (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h).filter (fun y : ℝ × ℕ => ¬ y.1 = h) =
+      Y.filter (fun y : ℝ × ℕ => h < y.1) := by
+    rw [Finset.filter_filter]
+    exact Finset.filter_congr fun y _ =>
+      ⟨fun q => lt_of_le_of_ne (not_lt.1 q.1) (Ne.symm q.2), fun q => ⟨not_lt.2 q.le, q.ne'⟩⟩
+  have f1 : ∀ φ : ℝ × ℕ → ℝ, ∑ y ∈ Y, φ y = ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), φ y +
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => ¬ y.1 < h), φ y := fun φ =>
+    (Finset.sum_filter_add_sum_filter_not Y (fun y : ℝ × ℕ => y.1 < h) φ).symm
+  have f2 : ∀ φ : ℝ × ℕ → ℝ, ∑ y ∈ Y.filter (fun y : ℝ × ℕ => ¬ y.1 < h), φ y =
+      φ (h, 1) + φ (h, 0) + ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), φ y := by
+    intro φ
+    rw [← Finset.sum_pair (f := φ) ne, ← e1, ← e2]
+    exact (Finset.sum_filter_add_sum_filter_not (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h)
+      (fun y : ℝ × ℕ => y.1 = h) φ).symm
+  have parts : ∀ t, ∑ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) =
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), c y * t ^ y.1 * Real.log t ^ y.2 +
+      c (h, 1) * t ^ h * Real.log t + c (h, 0) * t ^ h +
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), c y * (t ^ y.1 * Real.log t ^ y.2) := by
+    intro t
+    rw [f1 (fun y => c y * (t ^ y.1 * Real.log t ^ y.2)),
+      f2 (fun y => c y * (t ^ y.1 * Real.log t ^ y.2))]
+    simp only [pow_zero, pow_one, mul_one, mul_assoc]
+    ring
+  -- the rest
+  obtain ⟨R, hR'⟩ : ∃ R : ℝ → ℝ, R = fun t =>
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), c y * (t ^ y.1 * Real.log t ^ y.2) +
+      ∑ i ∈ I, b i * (f i t - P g (ex i) (w i) (v i) (v' i) t) := ⟨_, rfl⟩
+  have each1 : ∀ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), Tendsto
+      (fun t : ℝ => c y * (t ^ (y.1 - h) * Real.log t ^ y.2)) (𝓝[>] 0) (𝓝 0) := by
+    intro y hy
+    have q := (pow_log_out (sub_pos.2 (Finset.mem_filter.1 hy).2)
+      (jY y (Finset.mem_filter.1 hy).1)).const_mul (c y)
+    rw [mul_zero] at q
+    exact q
+  have each2 : ∀ i ∈ I, Tendsto
+      (fun t : ℝ => b i * ((f i t - P g (ex i) (w i) (v i) (v' i) t) * t ^ (-h))) (𝓝[>] 0)
+        (𝓝 0) := by
+    intro i hi
+    obtain ⟨D, hD⟩ := hf i hi
+    have lim := (rp0 (show 0 < ex i + g + ε - h by linarith [big i hi])).const_mul (|b i| * D)
+    rw [mul_zero] at lim
+    refine squeeze_zero_norm' ?_ lim
+    filter_upwards [Ioc_mem_nhdsGT e00, self_mem_nhdsWithin] with t ht tp
+    have t0 : (0 : ℝ) < t := tp
+    have hp := Real.rpow_pos_of_pos t0 (-h)
+    have k := hD t ht
+    rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_pos hp]
+    have s : t ^ (ex i + g + ε - h) = t ^ (ex i + g + ε) * t ^ (-h) := by
+      rw [← Real.rpow_add t0]
+      congr 1
+      ring
+    rw [s]
+    have k1 := mul_le_mul_of_nonneg_right k hp.le
+    have k2 := mul_le_mul_of_nonneg_left k1 (abs_nonneg (b i))
+    calc |b i| * (|f i t - P g (ex i) (w i) (v i) (v' i) t| * t ^ (-h))
+        ≤ |b i| * (D * t ^ (ex i + g + ε) * t ^ (-h)) := k2
+      _ = |b i| * D * (t ^ (ex i + g + ε) * t ^ (-h)) := by ring
+  have hR : Tendsto (fun t => R t * t ^ (-h)) (𝓝[>] 0) (𝓝 0) := by
+    have q1 := tendsto_finsetSum _ each1
+    have q2 := tendsto_finsetSum _ each2
+    have q := q1.add q2
+    simp only [Finset.sum_const_zero, add_zero] at q
+    refine q.congr' ?_
+    filter_upwards [self_mem_nhdsWithin] with t tp
+    have t0 : (0 : ℝ) < t := tp
+    rw [hR']
+    try beta_reduce
+    rw [add_mul, Finset.sum_mul, Finset.sum_mul]
+    congr 1
+    · refine Finset.sum_congr rfl fun y _ => ?_
+      rw [Real.rpow_sub t0, Real.rpow_neg t0.le]
+      ring
+    · exact Finset.sum_congr rfl fun i _ => by ring
+  -- the law in the form of N763
+  have hF : ∀ t, (∑ i ∈ I, b i * f i t) =
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), c y * t ^ y.1 * Real.log t ^ y.2 +
+      c (h, 1) * t ^ h * Real.log t + c (h, 0) * t ^ h + R t := by
+    intro t
+    have s1 : ∑ i ∈ I, b i * f i t = ∑ i ∈ I, b i * P g (ex i) (w i) (v i) (v' i) t +
+        ∑ i ∈ I, b i * (f i t - P g (ex i) (w i) (v i) (v' i) t) := by
+      rw [← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    rw [s1, poly t, parts t, hR']
+    try beta_reduce
+    ring
+  have res := edge_log (Y.filter fun y : ℝ × ℕ => y.1 < h) (e := Prod.fst) (j := Prod.snd)
+    (c := c) (F := fun t => ∑ i ∈ I, b i * f i t) (G := G) (Λ := Λ) (R := R) (h := h)
+    (C1 := c (h, 1)) (C0 := c (h, 0)) hV (fun x _ y _ p q => Prod.ext p q)
+    (fun x hx => (Finset.mem_filter.1 hx).2) (Eventually.of_forall hF) hR hG hΛ law
+  refine ⟨fun y hy => ?_, res.2⟩
+  by_cases yY : y ∈ Y
+  · exact res.1 y (Finset.mem_filter.2 ⟨yY, hy⟩)
+  · rw [hc]
+    unfold cf
+    refine Finset.sum_eq_zero fun i hi => ?_
+    have n0 : y ≠ (ex i, 0) := fun q => yY (by rw [q]; exact m0 i hi)
+    have n1 : y ≠ (ex i + g, 1) := fun q => yY (by rw [q]; exact m1 i hi)
+    have n2 : y ≠ (ex i + g, 0) := fun q => yY (by rw [q]; exact m2 i hi)
+    rw [ite_eq_right n0, ite_eq_right n1, ite_eq_right n2]
+    ring
+
+end FHTN764LawTerms
+
+#print axioms FHTN764LawTerms.pow_log_out
+#print axioms FHTN764LawTerms.cf_one
+#print axioms FHTN764LawTerms.cf_zero
+#print axioms FHTN764LawTerms.law_terms
+
+/- N765: Equation (a) of the swap with Λ, from the force law.
+
+   At n = 1/3 and 2/3 the cube a³ has the power 3n of a word x0 ((1,0) resp. (2,0)). So the
+   coefficient of t^(3n) in the force law only says 4 d4 K³ + γ D0 w0 = 0, with D0 the factor of
+   the word in the mode sum, and Λ is not yet fixed. The next information sits at t^h log t with
+   h = 3n + g = P − 3: there the logarithmic correction V1 of a, carried by a³ and by the word,
+   meets the edge of the mode sum, which grows like La(t) ~ Vl log(1/t) (N723, N751). N764 gives
+   4 d4 · 3K²V1 + γ D0 V1 V0 = Vl γ g0. Eliminating D0 (`edge_a`):
+
+       4 d4 V1 K² (3 w0 − K V0) = Vl γ g0 w0,
+
+   with w0, V0 the leading and logarithmic number of the word (N750 `word_log_one`). With
+   g0 = Q r (N723 `edge_value`) this is equation (a) of e63 §4. Also d2 = 0 (`edge_a`).
+
+   The terms of the law: the constant d1, 2 d2 a, 4 d4 a³ (N750 `approx_mul`) and γ D x times each
+   word, all with the logarithmic form of N750 (`fT`, `tri`). -/
+namespace FHTN765EdgeA
+open Set Filter FHTNTorusLattice
+open FHTN566Words (au ew ew_nonneg)
+open FHTN750WordLog (P LA la_congr approx_mul word_log_one)
+open FHTN721LatticeLog (La)
+open FHTN751LatticeGrowth (Vl Vl_pos la_log)
+open FHTN764LawTerms (cf cf_one cf_zero law_terms)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The functions of the law: 1, a, a³ and the words. -/
+noncomputable def fT (a : ℝ → ℝ) : ℕ ⊕ (ℕ × ℕ) → ℝ → ℝ :=
+  Sum.elim (fun k => if k = 0 then fun _ => 1 else if k = 1 then a else fun t => a t ^ 3)
+    (fun x => au a x.1 x.2)
+
+/-- Three numbers for 1, a, a³ and one for each word. -/
+noncomputable def tri (u0 u1 u2 : ℝ) (q : ℕ × ℕ → ℝ) : ℕ ⊕ (ℕ × ℕ) → ℝ :=
+  Sum.elim (fun k => if k = 0 then u0 else if k = 1 then u1 else u2) q
+
+theorem tri_0 (u0 u1 u2 : ℝ) (q : ℕ × ℕ → ℝ) : tri u0 u1 u2 q (Sum.inl 0) = u0 := by
+  first | rfl | simp [tri]
+theorem tri_1 (u0 u1 u2 : ℝ) (q : ℕ × ℕ → ℝ) : tri u0 u1 u2 q (Sum.inl 1) = u1 := by
+  first | rfl | simp [tri]
+theorem tri_2 (u0 u1 u2 : ℝ) (q : ℕ × ℕ → ℝ) : tri u0 u1 u2 q (Sum.inl 2) = u2 := by
+  first | rfl | simp [tri]
+theorem tri_r (u0 u1 u2 : ℝ) (q : ℕ × ℕ → ℝ) (x : ℕ × ℕ) : tri u0 u1 u2 q (Sum.inr x) = q x := rfl
+
+/-- A sum over 1, a, a³ and the words. -/
+theorem sum_I (S : Finset (ℕ × ℕ)) (F : ℕ ⊕ (ℕ × ℕ) → ℝ) :
+    ∑ i ∈ (Finset.range 3).disjSum S, F i =
+      F (Sum.inl 0) + F (Sum.inl 1) + F (Sum.inl 2) + ∑ x ∈ S, F (Sum.inr x) := by
+  rw [Finset.sum_disjSum, Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
+
+/-- The logarithmic form survives a change of the function at each point. -/
+theorem la_fun {g ε e0 : ℝ} {f f' : ℝ → ℝ} {e w v v' : ℝ} (hf : ∀ s, f s = f' s)
+    (h : LA g ε e0 f e w v v') : LA g ε e0 f' e w v v' := by
+  obtain ⟨D, hD⟩ := h
+  exact ⟨D, fun s hs => by rw [← hf s]; exact hD s hs⟩
+
+/-- **Equation (a).** At t^(3n) the cube and the word x0 balance; at t^h log t, h = 3n + g, the
+logarithmic correction V1 of a balances the edge of the mode sum. -/
+theorem edge_a {θ : Shift} {l c n K V1 X1 g ε e0 h d1 d2 d4 γ g0 : ℝ} {a H : ℝ → ℝ}
+    {S : Finset (ℕ × ℕ)} {D : ℕ × ℕ → ℝ} {x0 : ℕ × ℕ}
+    (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c) (hc : ∀ k, c ≤ sampleK θ l k)
+    (n0 : 0 < n) (hK : 0 < K) (hε : 3 * n < ε) (hεg : ε < g) (e00 : 0 < e0) (he1 : e0 ≤ 1)
+    (hh : h = 3 * n + g) (ca : Continuous a) (ha : LA g ε e0 a n K V1 X1)
+    (sc : ∀ x ∈ S, ew n x.1 x.2 ≠ n) (one : ∀ x ∈ S, ew n x.1 x.2 = 3 * n → x = x0)
+    (hH : Tendsto (fun t => H t * t ^ (-h) * (La θ l t)⁻¹) (𝓝[>] 0) (𝓝 g0))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 +
+      γ * (∑ x ∈ S, D x * au a x.1 x.2 t + H t) = 0) :
+    d2 = 0 ∧ ∃ w0 V0 Z0 : ℝ, LA g ε e0 (au a x0.1 x0.2) (ew n x0.1 x0.2) w0 (V1 * V0) Z0 ∧
+      4 * d4 * V1 * K ^ 2 * (3 * w0 - K * V0) = Vl l * (γ * g0) * w0 := by
+  classical
+  have ε0 : 0 < ε := by linarith
+  have hg : 0 < g := by linarith
+  -- the words
+  have wl := fun x : ℕ × ℕ => word_log_one hg ε0 hεg he1 n0 ca ha x.1 x.2
+  choose ww VV XX YY hw using wl
+  -- the constant and the cube
+  have a0 : LA g ε e0 (fun _ => (1 : ℝ)) 0 1 0 0 :=
+    ⟨0, fun s hs => by simp [FHTN750WordLog.P]⟩
+  have a3 : LA g ε e0 (fun t => a t ^ 3) (3 * n) (K ^ 3) (3 * K ^ 2 * V1) (3 * K ^ 2 * X1) := by
+    have q := approx_mul ε0 hεg he1 ha (approx_mul ε0 hεg he1 ha ha)
+    exact la_fun (fun r => by (try beta_reduce); ring)
+      (la_congr q (by ring) (by ring) (by ring) (by ring))
+  -- the terms of the law
+  have hf : ∀ i ∈ (Finset.range 3).disjSum S, LA g ε e0 (fT a i)
+      (tri 0 n (3 * n) (fun x => ew n x.1 x.2) i) (tri 1 K (K ^ 3) ww i)
+      (tri 0 V1 (3 * K ^ 2 * V1) (fun x => V1 * VV x) i)
+      (tri 0 X1 (3 * K ^ 2 * X1) (fun x => V1 * XX x + X1 * YY x) i) := by
+    intro i hi
+    rcases i with k | x
+    · have k3 : k < 3 := Finset.mem_range.1 (Finset.inl_mem_disjSum.1 hi)
+      interval_cases k
+      · have f0 : fT a (Sum.inl 0) = fun _ => 1 := by
+          first | rfl | (funext s; simp [fT])
+        first | exact a0 | (simp only [f0, tri_0]; exact a0)
+      · have f0 : fT a (Sum.inl 1) = a := by
+          first | rfl | (funext s; simp [fT])
+        first | exact ha | (simp only [f0, tri_1]; exact ha)
+      · have f0 : fT a (Sum.inl 2) = fun t => a t ^ 3 := by
+          first | rfl | (funext s; simp [fT])
+        first | exact a3 | (simp only [f0, tri_2]; exact a3)
+    · exact hw x
+  have big : ∀ i ∈ (Finset.range 3).disjSum S,
+      h < tri 0 n (3 * n) (fun x => ew n x.1 x.2) i + g + ε := by
+    intro i hi
+    rcases i with k | x
+    · have k3 : k < 3 := Finset.mem_range.1 (Finset.inl_mem_disjSum.1 hi)
+      interval_cases k
+      · show h < (0 : ℝ) + g + ε
+        rw [hh]
+        linarith
+      · show h < n + g + ε
+        rw [hh]
+        linarith
+      · show h < 3 * n + g + ε
+        rw [hh]
+        linarith
+    · show h < ew n x.1 x.2 + g + ε
+      rw [hh]
+      linarith [ew_nonneg n0 x.1 x.2]
+  have hG : Tendsto (fun t => γ * H t * t ^ (-h) * (La θ l t)⁻¹) (𝓝[>] 0) (𝓝 (γ * g0)) :=
+    (hH.const_mul γ).congr fun t => by ring
+  have law' : ∀ᶠ t in 𝓝[>] (0 : ℝ), ∑ i ∈ (Finset.range 3).disjSum S,
+      tri d1 (2 * d2) (4 * d4) (fun x => γ * D x) i * fT a i t + γ * H t = 0 := by
+    filter_upwards [law] with t q
+    rw [sum_I]
+    show d1 * 1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + ∑ x ∈ S, γ * D x * au a x.1 x.2 t +
+      γ * H t = 0
+    have e : γ * (∑ x ∈ S, D x * au a x.1 x.2 t + H t) =
+        ∑ x ∈ S, γ * D x * au a x.1 x.2 t + γ * H t := by
+      rw [mul_add, Finset.mul_sum]
+      congr 1
+      exact Finset.sum_congr rfl fun x _ => by ring
+    rw [e] at q
+    linarith
+  obtain ⟨z, top⟩ := law_terms ((Finset.range 3).disjSum S) (f := fT a)
+    (b := tri d1 (2 * d2) (4 * d4) (fun x => γ * D x))
+    (ex := tri 0 n (3 * n) (fun x => ew n x.1 x.2)) (w := tri 1 K (K ^ 3) ww)
+    (v := tri 0 V1 (3 * K ^ 2 * V1) (fun x => V1 * VV x))
+    (v' := tri 0 X1 (3 * K ^ 2 * X1) (fun x => V1 * XX x + X1 * YY x))
+    (g := g) (ε := ε) (e0 := e0) (h := h) (G := fun t => γ * H t) (Λ := La θ l)
+    e00 (Vl_pos l0) hf big hG (la_log hθ l0 c0 hc) law'
+  -- the factor of the word x0 in the mode sum
+  obtain ⟨D0, hD0⟩ : ∃ D0 : ℝ, D0 = ∑ x ∈ S.filter (fun x => ew n x.1 x.2 = 3 * n), D x :=
+    ⟨_, rfl⟩
+  have pick : ∀ u : ℕ × ℕ → ℝ, ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n then γ * D x * u x else 0) =
+      γ * D0 * u x0 := by
+    intro u
+    rw [← Finset.sum_filter, hD0, Finset.mul_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun x hx => ?_
+    obtain ⟨xS, xe⟩ := Finset.mem_filter.1 hx
+    rw [one x xS xe]
+  -- t^n: the term 2 d2 a stands alone
+  have q1 := z (n, 0) (by rw [hh]; show n < 3 * n + g; linarith)
+  rw [cf_zero, Finset.sum_filter, Finset.sum_filter, sum_I, sum_I] at q1
+  have q1' : ((if (0 : ℝ) = n then d1 * 1 else 0) + (if n = n then 2 * d2 * K else 0) +
+      (if 3 * n = n then 4 * d4 * K ^ 3 else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 = n then γ * D x * ww x else 0))
+      + ((if (0 : ℝ) + g = n then d1 * 0 else 0) + (if n + g = n then 2 * d2 * X1 else 0) +
+      (if 3 * n + g = n then 4 * d4 * (3 * K ^ 2 * X1) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + g = n then γ * D x * (V1 * XX x + X1 * YY x) else 0)) = 0 := by
+    first
+      | exact q1
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at q1; exact q1)
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at q1; convert q1)
+  clear q1
+  rename' q1' => q1
+  have s1 : ∑ x ∈ S, (if ew n x.1 x.2 = n then γ * D x * ww x else 0) = 0 :=
+    Finset.sum_eq_zero fun x hx => ite_eq_right (sc x hx)
+  have s2 : ∑ x ∈ S, (if ew n x.1 x.2 + g = n then γ * D x * (V1 * XX x + X1 * YY x) else 0)
+      = 0 :=
+    Finset.sum_eq_zero fun x hx =>
+      ite_eq_right (show ¬ ew n x.1 x.2 + g = n from fun e => by linarith [ew_nonneg n0 x.1 x.2])
+  rw [s1, s2] at q1
+  have r1 : d2 * K = 0 := by
+    split_ifs at q1 <;> first | (exfalso; linarith) | exact absurd rfl ‹¬ n = n› | linarith
+  have d20 : d2 = 0 := (mul_eq_zero.1 r1).resolve_right hK.ne'
+  -- t^(3n): the cube and the word x0
+  have q3 := z (3 * n, 0) (by rw [hh]; show 3 * n < 3 * n + g; linarith)
+  rw [cf_zero, Finset.sum_filter, Finset.sum_filter, sum_I, sum_I] at q3
+  have q3' : ((if (0 : ℝ) = 3 * n then d1 * 1 else 0) + (if n = 3 * n then 2 * d2 * K else 0) +
+      (if 3 * n = 3 * n then 4 * d4 * K ^ 3 else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n then γ * D x * ww x else 0))
+      + ((if (0 : ℝ) + g = 3 * n then d1 * 0 else 0) + (if n + g = 3 * n then 2 * d2 * X1 else 0) +
+      (if 3 * n + g = 3 * n then 4 * d4 * (3 * K ^ 2 * X1) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + g = 3 * n then γ * D x * (V1 * XX x + X1 * YY x) else 0)) = 0 := by
+    first
+      | exact q3
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at q3; exact q3)
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at q3; convert q3)
+  clear q3
+  rename' q3' => q3
+  have s3 : ∑ x ∈ S, (if ew n x.1 x.2 + g = 3 * n then
+      γ * D x * (V1 * XX x + X1 * YY x) else 0) = 0 :=
+    Finset.sum_eq_zero fun x hx =>
+      ite_eq_right (show ¬ ew n x.1 x.2 + g = 3 * n from fun e => by linarith [ew_nonneg n0 x.1 x.2])
+  rw [pick ww, s3] at q3
+  have E1 : 4 * d4 * K ^ 3 + γ * D0 * ww x0 = 0 := by
+    split_ifs at q3 <;> first | (exfalso; linarith) | exact absurd rfl ‹¬ 3 * n = 3 * n› |
+      linarith
+  -- t^h log t: the correction of a against the edge
+  rw [cf_one, Finset.sum_filter, sum_I] at top
+  have top' : ((if (0 : ℝ) + g = h then d1 * 0 else 0) + (if n + g = h then 2 * d2 * V1 else 0) +
+      (if 3 * n + g = h then 4 * d4 * (3 * K ^ 2 * V1) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + g = h then γ * D x * (V1 * VV x) else 0)) = Vl l * (γ * g0) := by
+    first
+      | exact top
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at top; exact top)
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at top; convert top)
+  clear top
+  rename' top' => top
+  have s4 : ∑ x ∈ S, (if ew n x.1 x.2 + g = h then γ * D x * (V1 * VV x) else 0) =
+      γ * D0 * (V1 * VV x0) := by
+    rw [← pick (fun x => V1 * VV x)]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    have hiff : ew n x.1 x.2 + g = h ↔ ew n x.1 x.2 = 3 * n := by
+      rw [hh]
+      constructor <;> intro e <;> linarith
+    by_cases q : ew n x.1 x.2 = 3 * n
+    · rw [ite_eq_left (hiff.2 q), ite_eq_left q]
+    · rw [ite_eq_right (fun r => q (hiff.1 r)), ite_eq_right q]
+  rw [s4] at top
+  have E2 : 4 * d4 * (3 * K ^ 2 * V1) + γ * D0 * (V1 * VV x0) = Vl l * (γ * g0) := by
+    split_ifs at top <;> first | (exfalso; linarith) | exact absurd hh.symm ‹¬ 3 * n + g = h› |
+      linarith
+  refine ⟨d20, ww x0, VV x0, V1 * XX x0 + X1 * YY x0, hw x0, ?_⟩
+  linear_combination ww x0 * E2 - V1 * VV x0 * E1
+
+end FHTN765EdgeA
+
+#print axioms FHTN765EdgeA.tri_0
+#print axioms FHTN765EdgeA.tri_1
+#print axioms FHTN765EdgeA.tri_2
+#print axioms FHTN765EdgeA.tri_r
+#print axioms FHTN765EdgeA.sum_I
+#print axioms FHTN765EdgeA.la_fun
+#print axioms FHTN765EdgeA.edge_a
+
+/- N766: Equation (a) from the mode sum, at n = 1/3 and 2/3.
+
+   The chain of N724 (`peel_edge`, branch with a hit) with the force law read by N765 instead of
+   N724 `law_split`: the modes are written as words (`words`), sorted (N724 `sort_words`), the
+   mode sum splits into words and an edge part that grows like the lattice logarithm (N723
+   `edge_split`), the coefficient of the edge is Q r (N723 `edge_value`), and N765 `edge_a` reads
+   the law at t^(3n) and at t^(P−3) log t. Result (`peel_a`), at the stage P = 5(n+1):
+
+       4 d4 V1 K0² (3 w0 − K0 V0) = Vl γ Q r w0   and   d2 = 0.
+
+   Here a has the logarithmic form of one stage, a = K0 tⁿ + (V1 log t + X1) t^(n+g) + O(t^(n+g+ε)),
+   g = 2(n+1), 3n < ε < g. The leading behaviour a t^(−n) → K0 follows from it (`lead_of_la`). The
+   word with the power 3n is (1,0) at n = 1/3 (`hit_one`) and (2,0) at n = 2/3 (`hit_two`). -/
+namespace FHTN766PeelA
+open Set Filter MeasureTheory FHTNTorusLattice
+open FHTN544LimitProfile
+open FHTN547NextSum (Su)
+open FHTN566Words FHTN720WordRates FHTN721LatticeLog FHTN723Edge
+open FHTN724EdgeStep (sort_words)
+open FHTN750WordLog (LA)
+open FHTN751LatticeGrowth (Vl)
+open FHTN765EdgeA (edge_a)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- At n = 1/3 the only word with the power 3n = 1 is (1, 0). -/
+theorem hit_one {n : ℝ} (h1 : 3 * n = 1) {x : ℕ × ℕ} (hx : Al x) (e : ew n x.1 x.2 = 3 * n) :
+    x = (1, 0) := by
+  obtain ⟨m, l⟩ := x
+  have e1 : (l : ℝ) * n + (m : ℝ) = 3 * n := e
+  have hn : n = 1 / 3 := by linarith
+  rw [hn] at e1
+  have e2 : ((l + 3 * m : ℕ) : ℝ) = 3 := by
+    push_cast
+    linarith
+  have e3 : l + 3 * m = 3 := by exact_mod_cast e2
+  have q : l ≤ m := al_le hx
+  have r : m = 1 ∧ l = 0 := by omega
+  rw [r.1, r.2]
+
+/-- At n = 2/3 the only word with the power 3n = 2 is (2, 0). -/
+theorem hit_two {n : ℝ} (h2 : 3 * n = 2) {x : ℕ × ℕ} (hx : Al x) (e : ew n x.1 x.2 = 3 * n) :
+    x = (2, 0) := by
+  obtain ⟨m, l⟩ := x
+  have e1 : (l : ℝ) * n + (m : ℝ) = 3 * n := e
+  have hn : n = 2 / 3 := by linarith
+  rw [hn] at e1
+  have e2 : ((2 * l + 3 * m : ℕ) : ℝ) = 6 := by
+    push_cast
+    linarith
+  have e3 : 2 * l + 3 * m = 6 := by exact_mod_cast e2
+  have q : l ≤ m := al_le hx
+  have r : m = 2 ∧ l = 0 := by omega
+  rw [r.1, r.2]
+
+/-- The logarithmic form gives the leading behaviour. -/
+theorem lead_of_la {a : ℝ → ℝ} {n K V X g ε b0 : ℝ} (hg : 0 < g) (hε : 0 < ε) (hb0 : 0 < b0)
+    (h : LA g ε b0 a n K V X) : Tendsto (fun t => a t * t ^ (-n)) (𝓝[>] 0) (𝓝 K) := by
+  obtain ⟨D, hD⟩ := h
+  have r : Tendsto (fun t => (a t - FHTN750WordLog.P g n K V X t) * t ^ (-n)) (𝓝[>] 0)
+      (𝓝 0) := by
+    have lim := (FHTN763EdgeLog.rp0 (add_pos hg hε)).const_mul D
+    rw [mul_zero] at lim
+    refine squeeze_zero_norm' ?_ lim
+    filter_upwards [Ioc_mem_nhdsGT hb0, self_mem_nhdsWithin] with t ht tp
+    have t0 : (0 : ℝ) < t := tp
+    have hp := Real.rpow_pos_of_pos t0 (-n)
+    rw [Real.norm_eq_abs, abs_mul, abs_of_pos hp]
+    have s : t ^ (g + ε) = t ^ (n + g + ε) * t ^ (-n) := by
+      rw [← Real.rpow_add t0]
+      congr 1
+      ring
+    rw [s, ← mul_assoc]
+    exact mul_le_mul_of_nonneg_right (hD t ht) hp.le
+  have q := ((tendsto_const_nhds : Tendsto (fun _ : ℝ => K) (𝓝[>] 0) (𝓝 K)).add
+    ((FHTN763EdgeLog.log_rp0 hg).const_mul V)).add
+    (((FHTN763EdgeLog.rp0 hg).const_mul X).add r)
+  simp only [mul_zero, add_zero] at q
+  refine q.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with t tp
+  have t0 : (0 : ℝ) < t := tp
+  try beta_reduce
+  unfold FHTN750WordLog.P
+  have s1 : t ^ (n + g) * t ^ (-n) = t ^ g := by
+    rw [← Real.rpow_add t0]
+    congr 1
+    ring
+  have s2 : t ^ n * t ^ (-n) = 1 := by
+    rw [← Real.rpow_add t0, add_neg_cancel, Real.rpow_zero]
+  linear_combination (-K) * s2 - (V * Real.log t + X) * s1
+
+section Step
+
+variable {θ : Shift} {l c e n P E Q K0 G C ε b0 V1 X1 : ℝ} {u : Mode → ℝ → ℝ} {η a : ℝ → ℝ}
+
+/-- **Equation (a) from the mode sum.** At the stage P = 5(n+1), if the word x0 is the only one
+with the power 3n of the cube. -/
+theorem peel_a {d1 d2 d4 γ : ℝ} {x0 : ℕ × ℕ} (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c)
+    (hc : ∀ k, c ≤ sampleK θ l k) (e0 : 0 < e) (n0 : 0 < n) (n1 : n < 1)
+    (eP : P = 5 * (n + 1)) (hK : 0 < K0)
+    (ca : Continuous a) (G0 : 0 ≤ G) (ha : ∀ t, 0 ≤ t → 0 ≤ a t ∧ a t ≤ G * t ^ n)
+    (hε : 3 * n < ε) (hεg : ε < 2 * (n + 1)) (hb0 : 0 < b0) (hb1 : b0 ≤ 1)
+    (hLA : LA (2 * (n + 1)) ε b0 a n K0 V1 X1)
+    (hx0 : ∀ x, Al x → ew n x.1 x.2 = 3 * n → x = x0)
+    (ck : Conv (fun k => sampleK θ l k) (fun k r => sampleK θ l k ^ n * a (r / sampleK θ l k))
+      (fun s => K0 * s ^ n)) (C0 : 0 ≤ C) (E1 : E < P - 3)
+    (high : ∀ k s, 1 ≤ s → s ≤ sampleK θ l k * e → |u k s| ≤ C * s ^ E)
+    (conv : Conv (fun k => sampleK θ l k) u (fun s => Q * η s))
+    (words : ∀ R : ℕ, ∃ (d : ℕ → ℕ → Mode → ℝ) (d0 : ℕ → ℕ → ℝ),
+      (∀ m l, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d m l k| ≤ B) ∧
+      (∀ m j, Tend (fun k => sampleK θ l k) (d m j) (d0 m j)) ∧
+      ∃ B : ℝ, 0 ≤ B ∧ ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+        |u k s - ∑ m ∈ Finset.range (R + 1), ∑ j ∈ Finset.range (R + 1), d m j k *
+          au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) m j s| ≤ B * s ^ (R + 1))
+    (law : ∀ t, 0 < t → t < e →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Su θ l P u t = 0)
+    {S' : Finset ℝ} {q' : ℝ → ℝ} {r : ℝ} (lt' : ∀ g ∈ S', g < P - 3)
+    (lim : Tendsto (fun s => (η s - ∑ g ∈ S', q' g * s ^ g) * s ^ (-(P - 3))) (𝓝[>] 0) (𝓝 r)) :
+    d2 = 0 ∧ ∃ w0 V0 Z0 : ℝ,
+      LA (2 * (n + 1)) ε b0 (au a x0.1 x0.2) (ew n x0.1 x0.2) w0 (V1 * V0) Z0 ∧
+      4 * d4 * V1 * K0 ^ 2 * (3 * w0 - K0 * V0) = Vl l * (γ * (Q * r)) * w0 := by
+  have k0 : ∀ k, 0 < sampleK θ l k := fun k => c0.trans_le (hc k)
+  have la := lead_of_la (by linarith : (0 : ℝ) < 2 * (n + 1)) (by linarith : (0 : ℝ) < ε) hb0 hLA
+  obtain ⟨R, hR⟩ := exists_nat_ge P
+  obtain ⟨d, d0, hd, td, B, B0, hB⟩ := words R
+  obtain ⟨S, T, M, C1, hS, hT, zS, M0, M1, C10, low⟩ :=
+    sort_words k0 n0 G0 ha hR (by rw [eP]; linarith) hd B0 hB
+  have wz := fun x : ℕ × ℕ => word_coef n0 hK ca la x.1 x.2
+  choose w tw zw pw using wz
+  obtain ⟨D, H, s1, s2⟩ := edge_split (d := fun x => d x.1 x.2) (d0 := fun x => d0 x.1 x.2)
+    (w := w) hθ l0 c0 hc n0 G0 ha C10 C0 M0 E1 S T (fun x hx => (hS x hx).2)
+    (fun x hx => (hT x hx).2) (fun x => hd x.1 x.2) (fun x => td x.1 x.2)
+    (fun x hx => by
+      have q := tw x
+      rw [(hT x hx).2] at q
+      exact q) low high e0
+  obtain ⟨z2, w0, V0, Z0, hw0, eqa⟩ := edge_a (h := P - 3) (x0 := x0) (D := D) (H := H)
+    (d1 := d1) (d2 := d2) (d4 := d4) (γ := γ) hθ l0 c0 hc n0 hK hε hεg hb0 hb1
+    (by rw [eP]; ring) ca hLA (fun x hx => scale_not_word n0 n1 (hS x hx).1)
+    (fun x hx q => hx0 x (hS x hx).1 q) s2 (by
+      filter_upwards [Ioo_mem_nhdsGT (lt_min one_pos e0)] with t ht
+      have q := law t ht.1 (ht.2.trans_le (min_le_right _ _))
+      rw [s1 t ⟨ht.1, (ht.2.trans_le (min_le_left _ _)).le⟩
+        (ht.2.trans_le (min_le_right _ _)).le] at q
+      exact q)
+  have near : ∀ s, 0 < s → s ≤ 1 →
+      |Q * η s - ∑ x ∈ S, d0 x.1 x.2 * w x * s ^ ew n x.1 x.2 -
+        (∑ x ∈ T, d0 x.1 x.2 * w x) * s ^ (P - 3)| ≤ C1 * s ^ M := by
+    intro s s0 s1
+    have q := edge_limit (d := fun x => d x.1 x.2) (d0 := fun x => d0 x.1 x.2) hθ l0 e0 n0 ca
+      S T (fun x => td x.1 x.2) low conv ck s s0 s1
+    have m1 : ∑ x ∈ S, d0 x.1 x.2 * au (fun r => K0 * r ^ n) x.1 x.2 s =
+        ∑ x ∈ S, d0 x.1 x.2 * w x * s ^ ew n x.1 x.2 := by
+      refine Finset.sum_congr rfl fun x _ => ?_
+      rw [pw x s s0.le, mul_assoc]
+    have m2 : ∑ x ∈ T, d0 x.1 x.2 * au (fun r => K0 * r ^ n) x.1 x.2 s =
+        (∑ x ∈ T, d0 x.1 x.2 * w x) * s ^ (P - 3) := by
+      rw [Finset.sum_mul]
+      refine Finset.sum_congr rfl fun x hx => ?_
+      rw [pw x s s0.le, (hT x hx).2, mul_assoc]
+    try beta_reduce at q
+    rw [m1, m2] at q
+    exact q
+  have val := edge_value S (g := fun x => ew n x.1 x.2) (q := fun x => d0 x.1 x.2 * w x)
+    (fun x hx => (hS x hx).2) M0 near lt' lim
+  refine ⟨z2, w0, V0, Z0, hw0, ?_⟩
+  rw [show Q * r = ∑ x ∈ T, d0 x.1 x.2 * w x from val]
+  exact eqa
+
+end Step
+
+end FHTN766PeelA
+
+#print axioms FHTN766PeelA.hit_one
+#print axioms FHTN766PeelA.hit_two
+#print axioms FHTN766PeelA.lead_of_la
+#print axioms FHTN766PeelA.peel_a
+
+/- N767: Words in a scale factor with two logarithmic stages.
+
+   For equation (b) of the swap with Λ (e63 §4) and for Σm⁸ at n = 1/2 the force law has to be
+   read one stage further than in N750, up to t^(e+2g) log² t. The scale factor has the form of
+   two stages,
+       b(s) = K s^n + (A1 log s + B1) s^(n+g) + (A2 log² s + W2 log s + B2) s^(n+2g)
+              + O(s^(n+2g+ε)),
+   and every word inherits this form (`word_log2_one`). As in N750 the proof is an induction over
+   the words (N566 `word_ind`) with three tools: the exact primitive of s^p log² s (`int_P2`), the
+   product, whose cross terms of the orders 3g and 4g (up to log⁴) fall into the remainder because
+   ε < g (`approx2_mul`, with r^(q+jδ) |log r|^j ≤ δ^(−j) r^q, `lp_bd`), and the sum. -/
+namespace FHTN767WordLog2
+open Set Filter MeasureTheory
+open FHTN566Words (ki bi au av aw ew word_ind ki_cont bi_cont prim_power ew_nonneg ew_long
+  ew_both)
+open FHTN750WordLog (pl_cont log_bd)
+open scoped Topology
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The approximant with two stages. -/
+noncomputable def P2 (g e w v1 x1 v2 w2 x2 : ℝ) (s : ℝ) : ℝ :=
+  w * s ^ e + (v1 * Real.log s + x1) * s ^ (e + g) +
+    (v2 * Real.log s ^ 2 + w2 * Real.log s + x2) * s ^ (e + 2 * g)
+
+/-- A function has the approximant P2 near 0, with a remainder of relative order 2g + ε. -/
+def LA2 (g ε e0 : ℝ) (f : ℝ → ℝ) (e w v1 x1 v2 w2 x2 : ℝ) : Prop :=
+  ∃ D : ℝ, ∀ s ∈ Ioc 0 e0, |f s - P2 g e w v1 x1 v2 w2 x2 s| ≤ D * s ^ (e + 2 * g + ε)
+
+variable {g ε e0 : ℝ}
+
+theorem la2_congr {f : ℝ → ℝ} {e w v1 x1 v2 w2 x2 e' w' v1' x1' v2' w2' x2' : ℝ}
+    (h : LA2 g ε e0 f e w v1 x1 v2 w2 x2) (he : e = e') (hw : w = w') (h1 : v1 = v1')
+    (h2 : x1 = x1') (h3 : v2 = v2') (h4 : w2 = w2') (h5 : x2 = x2') :
+    LA2 g ε e0 f e' w' v1' x1' v2' w2' x2' := by
+  subst he hw h1 h2 h3 h4 h5
+  exact h
+
+/-! ### Logarithms near zero -/
+
+/-- **A power beats every power of the logarithm.** -/
+theorem lp_bd {r q δ : ℝ} (r0 : 0 < r) (r1 : r ≤ 1) (hδ : 0 < δ) (j : ℕ) :
+    r ^ (q + j * δ) * |Real.log r| ^ j ≤ δ⁻¹ ^ j * r ^ q := by
+  have l := log_bd r0 r1 hδ
+  have lj : |Real.log r| ^ j ≤ (δ⁻¹ * r ^ (-δ)) ^ j := pow_le_pow_left₀ (abs_nonneg _) l j
+  have e1 : (δ⁻¹ * r ^ (-δ)) ^ j = δ⁻¹ ^ j * r ^ (-(j * δ)) := by
+    rw [mul_pow, ← Real.rpow_natCast (r ^ (-δ)) j, ← Real.rpow_mul r0.le,
+      show -δ * (j : ℝ) = -((j : ℝ) * δ) by ring]
+  have e2 : r ^ (q + j * δ) * r ^ (-(j * δ)) = r ^ q := by
+    rw [← Real.rpow_add r0]
+    congr 1
+    ring
+  have p := Real.rpow_pos_of_pos r0 (q + j * δ)
+  calc r ^ (q + j * δ) * |Real.log r| ^ j ≤ r ^ (q + j * δ) * (δ⁻¹ * r ^ (-δ)) ^ j :=
+        mul_le_mul_of_nonneg_left lj p.le
+    _ = δ⁻¹ ^ j * (r ^ (q + j * δ) * r ^ (-(j * δ))) := by rw [e1]; ring
+    _ = δ⁻¹ ^ j * r ^ q := by rw [e2]
+
+theorem lp_le {r p q δ : ℝ} (r0 : 0 < r) (r1 : r ≤ 1) (hδ : 0 < δ) (j : ℕ) (h : q + j * δ ≤ p) :
+    r ^ p * |Real.log r| ^ j ≤ δ⁻¹ ^ j * r ^ q :=
+  (mul_le_mul_of_nonneg_right (Real.rpow_le_rpow_of_exponent_ge r0 r1 h)
+    (pow_nonneg (abs_nonneg _) j)).trans (lp_bd r0 r1 hδ j)
+
+/-- One term c (log r)^j r^p against r^q. -/
+theorem term_bd {r p q δ c : ℝ} (r0 : 0 < r) (r1 : r ≤ 1) (hδ : 0 < δ) (j : ℕ)
+    (h : q + j * δ ≤ p) : |c * Real.log r ^ j * r ^ p| ≤ |c| * δ⁻¹ ^ j * r ^ q := by
+  rw [abs_mul, abs_mul, abs_pow, abs_of_pos (Real.rpow_pos_of_pos r0 p)]
+  have k := lp_le r0 r1 hδ j h
+  calc |c| * |Real.log r| ^ j * r ^ p = |c| * (r ^ p * |Real.log r| ^ j) := by ring
+    _ ≤ |c| * (δ⁻¹ ^ j * r ^ q) := mul_le_mul_of_nonneg_left k (abs_nonneg c)
+    _ = |c| * δ⁻¹ ^ j * r ^ q := by ring
+
+/-- A positive power times log² is continuous on [0, ∞). -/
+theorem pl2_cont {p : ℝ} (hp : 0 < p) :
+    ContinuousOn (fun r : ℝ => r ^ p * Real.log r ^ 2) (Ici 0) := by
+  have h := (pl_cont (p := p / 2) (by linarith)).pow 2
+  refine h.congr fun r hr => ?_
+  have r0 : (0 : ℝ) ≤ r := hr
+  show r ^ p * Real.log r ^ 2 = (r ^ (p / 2) * Real.log r) ^ 2
+  rw [mul_pow, ← Real.rpow_natCast (r ^ (p / 2)) 2, ← Real.rpow_mul r0,
+    show p / 2 * ((2 : ℕ) : ℝ) = p by push_cast; ring]
+
+/-- The approximant is continuous on [0, ∞). -/
+theorem P2_cont {e w v1 x1 v2 w2 x2 : ℝ} (he : 0 ≤ e) (hg : 0 < g) :
+    ContinuousOn (P2 g e w v1 x1 v2 w2 x2) (Ici 0) := by
+  have c0 : ContinuousOn (fun s : ℝ => s ^ e) (Ici 0) :=
+    (Real.continuous_rpow_const he).continuousOn
+  have c1 : ContinuousOn (fun s : ℝ => s ^ (e + g)) (Ici 0) :=
+    (Real.continuous_rpow_const (by linarith)).continuousOn
+  have c2 : ContinuousOn (fun s : ℝ => s ^ (e + 2 * g)) (Ici 0) :=
+    (Real.continuous_rpow_const (by linarith)).continuousOn
+  have l1 := pl_cont (p := e + g) (by linarith)
+  have l2 := pl_cont (p := e + 2 * g) (by linarith)
+  have m2 := pl2_cont (p := e + 2 * g) (by linarith)
+  have q := ((continuousOn_const (c := w)).mul c0).add
+    ((((continuousOn_const (c := v1)).mul l1).add ((continuousOn_const (c := x1)).mul c1)).add
+      ((((continuousOn_const (c := v2)).mul m2).add ((continuousOn_const (c := w2)).mul l2)).add
+        ((continuousOn_const (c := x2)).mul c2)))
+  refine q.congr fun s _ => ?_
+  unfold P2
+  try beta_reduce
+  try simp only [Pi.add_apply, Pi.mul_apply]
+  ring
+
+/-- The size of the approximant. -/
+theorem P2_size {r e w v1 x1 v2 w2 x2 δ : ℝ} (r0 : 0 < r) (r1 : r ≤ 1) (hδ : 0 < δ)
+    (hg : δ ≤ g) : |P2 g e w v1 x1 v2 w2 x2 r| ≤
+      (|w| + |v1| * δ⁻¹ + |x1| + |v2| * δ⁻¹ ^ 2 + |w2| * δ⁻¹ + |x2|) * r ^ e := by
+  have t0 := term_bd (c := w) (p := e) (q := e) r0 r1 hδ 0 (by simp)
+  have t1 := term_bd (c := v1) (p := e + g) (q := e) r0 r1 hδ 1 (by push_cast; linarith)
+  have t2 := term_bd (c := x1) (p := e + g) (q := e) r0 r1 hδ 0 (by push_cast; linarith)
+  have t3 := term_bd (c := v2) (p := e + 2 * g) (q := e) r0 r1 hδ 2 (by push_cast; linarith)
+  have t4 := term_bd (c := w2) (p := e + 2 * g) (q := e) r0 r1 hδ 1 (by push_cast; linarith)
+  have t5 := term_bd (c := x2) (p := e + 2 * g) (q := e) r0 r1 hδ 0 (by push_cast; linarith)
+  have eq : P2 g e w v1 x1 v2 w2 x2 r = w * Real.log r ^ 0 * r ^ e +
+      v1 * Real.log r ^ 1 * r ^ (e + g) + x1 * Real.log r ^ 0 * r ^ (e + g) +
+      v2 * Real.log r ^ 2 * r ^ (e + 2 * g) + w2 * Real.log r ^ 1 * r ^ (e + 2 * g) +
+      x2 * Real.log r ^ 0 * r ^ (e + 2 * g) := by
+    unfold P2
+    ring
+  rw [eq, abs_le]
+  have u0 := abs_le.1 t0
+  have u1 := abs_le.1 t1
+  have u2 := abs_le.1 t2
+  have u3 := abs_le.1 t3
+  have u4 := abs_le.1 t4
+  have u5 := abs_le.1 t5
+  simp only [pow_zero, pow_one, mul_one] at u0 u1 u2 u4 u5 ⊢
+  constructor <;> linarith [u0.1, u0.2, u1.1, u1.2, u2.1, u2.2, u3.1, u3.2, u4.1, u4.2, u5.1, u5.2]
+
+/-- The size of a function with this approximant. -/
+theorem f2_size {f : ℝ → ℝ} {r e w v1 x1 v2 w2 x2 δ D : ℝ} (r0 : 0 < r) (r1 : r ≤ 1)
+    (hδ : 0 < δ) (hε : 0 ≤ ε) (hg : δ ≤ g)
+    (hD : |f r - P2 g e w v1 x1 v2 w2 x2 r| ≤ D * r ^ (e + 2 * g + ε)) :
+    |f r| ≤ (|w| + |v1| * δ⁻¹ + |x1| + |v2| * δ⁻¹ ^ 2 + |w2| * δ⁻¹ + |x2| + |D|) * r ^ e := by
+  have s1 := P2_size (g := g) (w := w) (v1 := v1) (x1 := x1) (v2 := v2) (w2 := w2) (x2 := x2)
+    (e := e) r0 r1 hδ hg
+  have s2 : D * r ^ (e + 2 * g + ε) ≤ |D| * r ^ e :=
+    (mul_le_mul_of_nonneg_right (le_abs_self D) (Real.rpow_nonneg r0.le _)).trans
+      (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_ge r0 r1 (by linarith))
+        (abs_nonneg D))
+  have k := abs_le.1 (hD.trans s2)
+  have k' := abs_le.1 s1
+  rw [abs_le]
+  constructor <;> linarith [k.1, k.2, k'.1, k'.2]
+
+/-! ### Integration -/
+
+/-- The derivative of (A log² s + B log s + C) s^p. -/
+theorem hd_plog {A B C p r : ℝ} (r0 : 0 < r) :
+    HasDerivAt (fun s => (A * Real.log s ^ 2 + B * Real.log s + C) * s ^ p)
+      ((p * A * Real.log r ^ 2 + (p * B + 2 * A) * Real.log r + (p * C + B)) * r ^ (p - 1)) r := by
+  have dl := Real.hasDerivAt_log r0.ne'
+  have dp : HasDerivAt (fun s : ℝ => s ^ p) (p * r ^ (p - 1)) r :=
+    Real.hasDerivAt_rpow_const (Or.inl r0.ne')
+  have d2 : HasDerivAt (fun s => Real.log s * Real.log s)
+      (r⁻¹ * Real.log r + Real.log r * r⁻¹) r := dl.mul dl
+  have d1 : HasDerivAt (fun s => A * (Real.log s * Real.log s) + B * Real.log s + C)
+      (A * (r⁻¹ * Real.log r + Real.log r * r⁻¹) + B * r⁻¹) r :=
+    ((d2.const_mul A).add (dl.const_mul B)).add_const C
+  have d0 : HasDerivAt (fun s => (A * (Real.log s * Real.log s) + B * Real.log s + C) * s ^ p)
+      ((A * (r⁻¹ * Real.log r + Real.log r * r⁻¹) + B * r⁻¹) * r ^ p +
+        (A * (Real.log r * Real.log r) + B * Real.log r + C) * (p * r ^ (p - 1))) r := d1.mul dp
+  have fe : (fun s => (A * Real.log s ^ 2 + B * Real.log s + C) * s ^ p) =
+      fun s => (A * (Real.log s * Real.log s) + B * Real.log s + C) * s ^ p := by
+    funext s
+    rw [pow_two]
+  rw [fe]
+  refine d0.congr_deriv ?_
+  have x1 : r ^ p = r ^ (p - 1) * r := by
+    rw [← Real.rpow_add_one r0.ne']
+    congr 1
+    ring
+  have hr : r⁻¹ * r = 1 := inv_mul_cancel₀ r0.ne'
+  rw [x1]
+  linear_combination (2 * A * Real.log r + B) * r ^ (p - 1) * hr
+
+/-- **The exact primitive of the approximant.** -/
+theorem int_P2 {e w v1 x1 v2 w2 x2 s : ℝ} (hg : 0 < g) (he : 0 ≤ e) (s0 : 0 ≤ s) :
+    ∫ r in (0 : ℝ)..s, 2 * P2 g e w v1 x1 v2 w2 x2 r =
+      P2 g (e + 1) (2 * w / (e + 1)) (2 * v1 / (e + g + 1))
+        (2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2) (2 * v2 / (e + 2 * g + 1))
+        (2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2)
+        (2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 + 4 * v2 / (e + 2 * g + 1) ^ 3)
+        s := by
+  have e1 : e + 1 ≠ 0 := by linarith
+  have m1 : e + g + 1 ≠ 0 := by linarith
+  have m2 : e + 2 * g + 1 ≠ 0 := by linarith
+  have hc : ContinuousOn (P2 g (e + 1) (2 * w / (e + 1)) (2 * v1 / (e + g + 1))
+      (2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2) (2 * v2 / (e + 2 * g + 1))
+      (2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2)
+      (2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 + 4 * v2 / (e + 2 * g + 1) ^ 3))
+      (Icc 0 s) := (P2_cont (by linarith) hg).mono Icc_subset_Ici_self
+  have hi : IntervalIntegrable (fun r => 2 * P2 g e w v1 x1 v2 w2 x2 r) volume 0 s := by
+    apply ContinuousOn.intervalIntegrable
+    rw [uIcc_of_le s0]
+    exact (continuousOn_const.mul (P2_cont he hg)).mono Icc_subset_Ici_self
+  have hd : ∀ r ∈ Ioo 0 s, HasDerivAt (P2 g (e + 1) (2 * w / (e + 1)) (2 * v1 / (e + g + 1))
+      (2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2) (2 * v2 / (e + 2 * g + 1))
+      (2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2)
+      (2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 + 4 * v2 / (e + 2 * g + 1) ^ 3))
+      (2 * P2 g e w v1 x1 v2 w2 x2 r) r := by
+    intro r hr
+    have r0 : 0 < r := hr.1
+    have q := ((hd_plog (A := 0) (B := 0) (C := 2 * w / (e + 1)) (p := e + 1) r0).add
+      (hd_plog (A := 0) (B := 2 * v1 / (e + g + 1))
+        (C := 2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2) (p := e + 1 + g) r0)).add
+      (hd_plog (A := 2 * v2 / (e + 2 * g + 1))
+        (B := 2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2)
+        (C := 2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 +
+          4 * v2 / (e + 2 * g + 1) ^ 3) (p := e + 1 + 2 * g) r0)
+    have fe : P2 g (e + 1) (2 * w / (e + 1)) (2 * v1 / (e + g + 1))
+        (2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2) (2 * v2 / (e + 2 * g + 1))
+        (2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2)
+        (2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 + 4 * v2 / (e + 2 * g + 1) ^ 3)
+        = fun s => (0 * Real.log s ^ 2 + 0 * Real.log s + 2 * w / (e + 1)) * s ^ (e + 1) +
+          (0 * Real.log s ^ 2 + 2 * v1 / (e + g + 1) * Real.log s +
+            (2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2)) * s ^ (e + 1 + g) +
+          (2 * v2 / (e + 2 * g + 1) * Real.log s ^ 2 +
+            (2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2) * Real.log s +
+            (2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 +
+              4 * v2 / (e + 2 * g + 1) ^ 3)) * s ^ (e + 1 + 2 * g) := by
+      funext s
+      unfold P2
+      try beta_reduce
+      ring
+    rw [fe]
+    refine q.congr_deriv ?_
+    rw [show e + 1 - 1 = e by ring, show e + 1 + g - 1 = e + g by ring,
+      show e + 1 + 2 * g - 1 = e + 2 * g by ring]
+    unfold P2
+    have hA : (e + 1) * (e + 1)⁻¹ = 1 := mul_inv_cancel₀ e1
+    have hB : (e + g + 1) * (e + g + 1)⁻¹ = 1 := mul_inv_cancel₀ m1
+    have hC : (e + 2 * g + 1) * (e + 2 * g + 1)⁻¹ = 1 := mul_inv_cancel₀ m2
+    simp only [div_eq_mul_inv, ← inv_pow]
+    linear_combination 2 * w * r ^ e * hA +
+      (2 * v1 * Real.log r + 2 * x1 - 2 * v1 * (e + g + 1)⁻¹) * r ^ (e + g) * hB +
+      (2 * v2 * Real.log r ^ 2 + 2 * w2 * Real.log r - 4 * v2 * (e + 2 * g + 1)⁻¹ * Real.log r +
+        2 * x2 - 2 * w2 * (e + 2 * g + 1)⁻¹ + 4 * v2 * (e + 2 * g + 1)⁻¹ ^ 2) *
+        r ^ (e + 2 * g) * hC
+  have F0 : P2 g (e + 1) (2 * w / (e + 1)) (2 * v1 / (e + g + 1))
+      (2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2) (2 * v2 / (e + 2 * g + 1))
+      (2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2)
+      (2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 + 4 * v2 / (e + 2 * g + 1) ^ 3)
+      0 = 0 := by
+    unfold P2
+    rw [Real.zero_rpow e1, Real.zero_rpow (by linarith : e + 1 + g ≠ 0),
+      Real.zero_rpow (by linarith : e + 1 + 2 * g ≠ 0)]
+    ring
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt_of_le s0 hc hd hi, F0, sub_zero]
+
+/-- **Integration keeps the form with two stages.** -/
+theorem approx2_ki {f : ℝ → ℝ} {e w v1 x1 v2 w2 x2 : ℝ} (hg : 0 < g) (he : 0 ≤ e) (hε : 0 ≤ ε)
+    (cf : Continuous f) (h : LA2 g ε e0 f e w v1 x1 v2 w2 x2) :
+    LA2 g ε e0 (ki f) (e + 1) (2 * w / (e + 1)) (2 * v1 / (e + g + 1))
+      (2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2) (2 * v2 / (e + 2 * g + 1))
+      (2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2)
+      (2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 + 4 * v2 / (e + 2 * g + 1) ^ 3) := by
+  obtain ⟨D, hD⟩ := h
+  refine ⟨2 * D / (e + 2 * g + ε + 1), fun s hs => ?_⟩
+  have s0 : 0 ≤ s := hs.1.le
+  have hq : 0 ≤ e + 2 * g + ε := by linarith
+  have i1 : IntervalIntegrable (fun r => 2 * f r) volume 0 s :=
+    (continuous_const.mul cf).intervalIntegrable 0 s
+  have i2 : IntervalIntegrable (fun r => 2 * P2 g e w v1 x1 v2 w2 x2 r) volume 0 s := by
+    apply ContinuousOn.intervalIntegrable
+    rw [uIcc_of_le s0]
+    exact (continuousOn_const.mul (P2_cont he hg)).mono Icc_subset_Ici_self
+  have eq : ki f s - P2 g (e + 1) (2 * w / (e + 1)) (2 * v1 / (e + g + 1))
+      (2 * x1 / (e + g + 1) - 2 * v1 / (e + g + 1) ^ 2) (2 * v2 / (e + 2 * g + 1))
+      (2 * w2 / (e + 2 * g + 1) - 4 * v2 / (e + 2 * g + 1) ^ 2)
+      (2 * x2 / (e + 2 * g + 1) - 2 * w2 / (e + 2 * g + 1) ^ 2 + 4 * v2 / (e + 2 * g + 1) ^ 3) s =
+      ∫ r in (0 : ℝ)..s, (2 * f r - 2 * P2 g e w v1 x1 v2 w2 x2 r) := by
+    rw [intervalIntegral.integral_sub i1 i2, int_P2 hg he s0]
+    rfl
+  have ib : IntervalIntegrable (fun r => 2 * D * r ^ (e + 2 * g + ε)) volume 0 s :=
+    (continuous_const.mul (Real.continuous_rpow_const hq)).intervalIntegrable 0 s
+  have bd : ‖∫ r in (0 : ℝ)..s, (2 * f r - 2 * P2 g e w v1 x1 v2 w2 x2 r)‖ ≤
+      ∫ r in (0 : ℝ)..s, 2 * D * r ^ (e + 2 * g + ε) :=
+    intervalIntegral.norm_integral_le_of_norm_le s0
+      (Filter.Eventually.of_forall (fun r (hr : r ∈ Ioc 0 s) => by
+        show ‖2 * f r - 2 * P2 g e w v1 x1 v2 w2 x2 r‖ ≤ 2 * D * r ^ (e + 2 * g + ε)
+        have k := hD r ⟨hr.1, hr.2.trans hs.2⟩
+        rw [Real.norm_eq_abs, ← mul_sub, abs_mul, abs_two]
+        linarith)) ib
+  have v1' : ∫ r in (0 : ℝ)..s, 2 * D * r ^ (e + 2 * g + ε) =
+      2 * D * (e + 2 * g + ε + 1)⁻¹ * s ^ (e + 2 * g + ε + 1) :=
+    prim_power (f := fun r => 2 * D * r ^ (e + 2 * g + ε)) s0 hq (fun r _ => rfl)
+  rw [v1', Real.norm_eq_abs] at bd
+  rw [eq]
+  calc |∫ r in (0 : ℝ)..s, (2 * f r - 2 * P2 g e w v1 x1 v2 w2 x2 r)|
+        ≤ 2 * D * (e + 2 * g + ε + 1)⁻¹ * s ^ (e + 2 * g + ε + 1) := bd
+    _ = 2 * D / (e + 2 * g + ε + 1) * s ^ (e + 1 + 2 * g + ε) := by
+        rw [div_eq_mul_inv, show e + 2 * g + ε + 1 = e + 1 + 2 * g + ε by ring]
+
+/-! ### Multiplication -/
+
+/-- **The product keeps the form with two stages**: the cross terms of the orders 3g and 4g, up to
+log⁴, fall into the remainder because ε < g. -/
+theorem approx2_mul {b f : ℝ → ℝ} {n e K A1 B1 A2 W2 B2 w v1 x1 v2 w2 x2 : ℝ} (hε : 0 < ε)
+    (hεg : ε < g) (he1 : e0 ≤ 1) (hb : LA2 g ε e0 b n K A1 B1 A2 W2 B2)
+    (hf : LA2 g ε e0 f e w v1 x1 v2 w2 x2) :
+    LA2 g ε e0 (fun r => b r * f r) (n + e) (K * w) (K * v1 + A1 * w) (K * x1 + B1 * w)
+      (K * v2 + A1 * v1 + A2 * w) (K * w2 + A1 * x1 + B1 * v1 + W2 * w)
+      (K * x2 + B1 * x1 + B2 * w) := by
+  obtain ⟨D1, h1⟩ := hb
+  obtain ⟨D2, h2⟩ := hf
+  have hδ : 0 < (g - ε) / 4 := by linarith
+  have hδg : (g - ε) / 4 ≤ g := by linarith
+  -- the constants
+  obtain ⟨ι, hι⟩ : ∃ ι : ℝ, ι = ((g - ε) / 4)⁻¹ := ⟨_, rfl⟩
+  obtain ⟨Cf, hCf⟩ : ∃ C : ℝ, C = |w| + |v1| * ι + |x1| + |v2| * ι ^ 2 + |w2| * ι + |x2| + |D2| :=
+    ⟨_, rfl⟩
+  obtain ⟨Cb, hCb⟩ : ∃ C : ℝ, C = |K| + |A1| * ι + |B1| + |A2| * ι ^ 2 + |W2| * ι + |B2| :=
+    ⟨_, rfl⟩
+  refine ⟨D1 * Cf + Cb * D2 + (|A1 * v2 + A2 * v1| * ι ^ 3 +
+    |A1 * w2 + B1 * v2 + A2 * x1 + W2 * v1| * ι ^ 2 +
+    |A1 * x2 + B1 * w2 + W2 * x1 + B2 * v1| * ι + |B1 * x2 + B2 * x1| +
+    |A2 * v2| * ι ^ 4 + |A2 * w2 + W2 * v2| * ι ^ 3 + |A2 * x2 + W2 * w2 + B2 * v2| * ι ^ 2 +
+    |W2 * x2 + B2 * w2| * ι + |B2 * x2|), fun r hr => ?_⟩
+  have r0 : 0 < r := hr.1
+  have r1 : r ≤ 1 := hr.2.trans he1
+  have sf := f2_size r0 r1 hδ hε.le hδg (h2 r hr)
+  have sb := P2_size (g := g) (w := K) (v1 := A1) (x1 := B1) (v2 := A2) (w2 := W2) (x2 := B2)
+    (e := n) r0 r1 hδ hδg
+  rw [← hι] at sf sb
+  rw [← hCf] at sf
+  rw [← hCb] at sb
+  have t2 : r ^ (2 * g) = r ^ g * r ^ g := by
+    rw [← Real.rpow_add r0]
+    ring_nf
+  have id : b r * f r - P2 g (n + e) (K * w) (K * v1 + A1 * w) (K * x1 + B1 * w)
+      (K * v2 + A1 * v1 + A2 * w) (K * w2 + A1 * x1 + B1 * v1 + W2 * w)
+      (K * x2 + B1 * x1 + B2 * w) r =
+      (b r - P2 g n K A1 B1 A2 W2 B2 r) * f r + P2 g n K A1 B1 A2 W2 B2 r *
+        (f r - P2 g e w v1 x1 v2 w2 x2 r) +
+      ((A1 * v2 + A2 * v1) * Real.log r ^ 3 * r ^ (n + e + g + g + g) +
+        (A1 * w2 + B1 * v2 + A2 * x1 + W2 * v1) * Real.log r ^ 2 * r ^ (n + e + g + g + g) +
+        (A1 * x2 + B1 * w2 + W2 * x1 + B2 * v1) * Real.log r ^ 1 * r ^ (n + e + g + g + g) +
+        (B1 * x2 + B2 * x1) * Real.log r ^ 0 * r ^ (n + e + g + g + g) +
+        (A2 * v2) * Real.log r ^ 4 * r ^ (n + e + g + g + g + g) +
+        (A2 * w2 + W2 * v2) * Real.log r ^ 3 * r ^ (n + e + g + g + g + g) +
+        (A2 * x2 + W2 * w2 + B2 * v2) * Real.log r ^ 2 * r ^ (n + e + g + g + g + g) +
+        (W2 * x2 + B2 * w2) * Real.log r ^ 1 * r ^ (n + e + g + g + g + g) +
+        (B2 * x2) * Real.log r ^ 0 * r ^ (n + e + g + g + g + g)) := by
+    unfold P2
+    simp only [Real.rpow_add r0, t2]
+    ring
+  -- the two remainders
+  have pw1 : r ^ (n + 2 * g + ε) * r ^ e = r ^ (n + e + 2 * g + ε) := by
+    rw [← Real.rpow_add r0]
+    congr 1
+    ring
+  have pw2 : r ^ n * r ^ (e + 2 * g + ε) = r ^ (n + e + 2 * g + ε) := by
+    rw [← Real.rpow_add r0]
+    congr 1
+    ring
+  have T1 : |(b r - P2 g n K A1 B1 A2 W2 B2 r) * f r| ≤ D1 * Cf * r ^ (n + e + 2 * g + ε) := by
+    rw [abs_mul]
+    calc |b r - P2 g n K A1 B1 A2 W2 B2 r| * |f r|
+          ≤ D1 * r ^ (n + 2 * g + ε) * (Cf * r ^ e) :=
+          mul_le_mul (h1 r hr) sf (abs_nonneg _) (le_trans (abs_nonneg _) (h1 r hr))
+      _ = D1 * Cf * (r ^ (n + 2 * g + ε) * r ^ e) := by ring
+      _ = _ := by rw [pw1]
+  have T2 : |P2 g n K A1 B1 A2 W2 B2 r * (f r - P2 g e w v1 x1 v2 w2 x2 r)| ≤
+      Cb * D2 * r ^ (n + e + 2 * g + ε) := by
+    rw [abs_mul]
+    calc |P2 g n K A1 B1 A2 W2 B2 r| * |f r - P2 g e w v1 x1 v2 w2 x2 r|
+          ≤ Cb * r ^ n * (D2 * r ^ (e + 2 * g + ε)) :=
+          mul_le_mul sb (h2 r hr) (abs_nonneg _) (le_trans (abs_nonneg _) sb)
+      _ = Cb * D2 * (r ^ n * r ^ (e + 2 * g + ε)) := by ring
+      _ = _ := by rw [pw2]
+  -- the cross terms
+  have b3 : ∀ (c : ℝ) (j : ℕ), j ≤ 3 → |c * Real.log r ^ j * r ^ (n + e + g + g + g)| ≤
+      |c| * ι ^ j * r ^ (n + e + 2 * g + ε) := by
+    intro c j hj
+    rw [hι]
+    refine term_bd r0 r1 hδ j ?_
+    have hj' : (j : ℝ) ≤ 3 := by exact_mod_cast hj
+    have hm := mul_le_mul_of_nonneg_right hj' hδ.le
+    linarith
+  have b4 : ∀ (c : ℝ) (j : ℕ), j ≤ 4 → |c * Real.log r ^ j * r ^ (n + e + g + g + g + g)| ≤
+      |c| * ι ^ j * r ^ (n + e + 2 * g + ε) := by
+    intro c j hj
+    rw [hι]
+    refine term_bd r0 r1 hδ j ?_
+    have hj' : (j : ℝ) ≤ 4 := by exact_mod_cast hj
+    have hm := mul_le_mul_of_nonneg_right hj' hδ.le
+    linarith
+  have c1 := abs_le.1 (b3 (A1 * v2 + A2 * v1) 3 le_rfl)
+  have c2 := abs_le.1 (b3 (A1 * w2 + B1 * v2 + A2 * x1 + W2 * v1) 2 (by norm_num))
+  have c3 := abs_le.1 (b3 (A1 * x2 + B1 * w2 + W2 * x1 + B2 * v1) 1 (by norm_num))
+  have c4 := abs_le.1 (b3 (B1 * x2 + B2 * x1) 0 (by norm_num))
+  have c5 := abs_le.1 (b4 (A2 * v2) 4 le_rfl)
+  have c6 := abs_le.1 (b4 (A2 * w2 + W2 * v2) 3 (by norm_num))
+  have c7 := abs_le.1 (b4 (A2 * x2 + W2 * w2 + B2 * v2) 2 (by norm_num))
+  have c8 := abs_le.1 (b4 (W2 * x2 + B2 * w2) 1 (by norm_num))
+  have c9 := abs_le.1 (b4 (B2 * x2) 0 (by norm_num))
+  have k1 := abs_le.1 T1
+  have k2 := abs_le.1 T2
+  show |b r * f r - P2 g (n + e) (K * w) (K * v1 + A1 * w) (K * x1 + B1 * w)
+      (K * v2 + A1 * v1 + A2 * w) (K * w2 + A1 * x1 + B1 * v1 + W2 * w)
+      (K * x2 + B1 * x1 + B2 * w) r| ≤ _
+  rw [id, abs_le]
+  constructor <;> linarith [c1.1, c1.2, c2.1, c2.2, c3.1, c3.2, c4.1, c4.2, c5.1, c5.2, c6.1,
+    c6.2, c7.1, c7.2, c8.1, c8.2, c9.1, c9.2, k1.1, k1.2, k2.1, k2.2]
+
+/-- **The integration with the scale factor keeps the form with two stages.** -/
+theorem approx2_bi {b f : ℝ → ℝ} {n e K A1 B1 A2 W2 B2 w v1 x1 v2 w2 x2 : ℝ} (hg : 0 < g)
+    (hε : 0 < ε) (hεg : ε < g) (he1 : e0 ≤ 1) (hn : 0 ≤ n) (he : 0 ≤ e) (cb : Continuous b)
+    (cf : Continuous f) (hb : LA2 g ε e0 b n K A1 B1 A2 W2 B2)
+    (hf : LA2 g ε e0 f e w v1 x1 v2 w2 x2) :
+    ∃ w' v1' x1' v2' w2' x2' : ℝ, LA2 g ε e0 (bi b f) (n + e + 1) w' v1' x1' v2' w2' x2' := by
+  rw [FHTN750WordLog.bi_ki]
+  exact ⟨_, _, _, _, _, _, approx2_ki hg (by linarith) hε.le (cb.mul cf)
+    (approx2_mul hε hεg he1 hb hf)⟩
+
+/-- Sums keep the form. -/
+theorem approx2_add {f h : ℝ → ℝ} {e w v1 x1 v2 w2 x2 w' v1' x1' v2' w2' x2' : ℝ}
+    (h1 : LA2 g ε e0 f e w v1 x1 v2 w2 x2) (h2 : LA2 g ε e0 h e w' v1' x1' v2' w2' x2') :
+    LA2 g ε e0 (fun s => f s + h s) e (w + w') (v1 + v1') (x1 + x1') (v2 + v2') (w2 + w2')
+      (x2 + x2') := by
+  obtain ⟨D1, k1⟩ := h1
+  obtain ⟨D2, k2⟩ := h2
+  refine ⟨D1 + D2, fun s hs => ?_⟩
+  have a := abs_le.1 (k1 s hs)
+  have b := abs_le.1 (k2 s hs)
+  have eq : f s + h s - P2 g e (w + w') (v1 + v1') (x1 + x1') (v2 + v2') (w2 + w2') (x2 + x2') s =
+      (f s - P2 g e w v1 x1 v2 w2 x2 s) + (h s - P2 g e w' v1' x1' v2' w2' x2' s) := by
+    unfold P2
+    ring
+  show |f s + h s - P2 g e (w + w') (v1 + v1') (x1 + x1') (v2 + v2') (w2 + w2') (x2 + x2') s| ≤ _
+  rw [eq, abs_le]
+  constructor <;> linarith [a.1, a.2, b.1, b.2]
+
+/-! ### All words -/
+
+/-- **Every word inherits the form with two stages.** -/
+theorem word_log2_one {b : ℝ → ℝ} {n K A1 B1 A2 W2 B2 : ℝ} (hg : 0 < g) (hε : 0 < ε)
+    (hεg : ε < g) (he1 : e0 ≤ 1) (hn : 0 < n) (cb : Continuous b)
+    (hb : LA2 g ε e0 b n K A1 B1 A2 W2 B2) (m l : ℕ) :
+    ∃ w v1 x1 v2 w2 x2 : ℝ, LA2 g ε e0 (au b m l) (ew n m l) w v1 x1 v2 w2 x2 := by
+  have q := word_ind (K := Unit) (b := fun _ => b) (Q := fun m l f => ∃ w v1 x1 v2 w2 x2 : ℝ,
+    Continuous (f ()) ∧ LA2 g ε e0 (f ()) (ew n m l) w v1 x1 v2 w2 x2) ?_ ?_ ?_ ?_ ?_ m l
+  · obtain ⟨⟨w, v1, x1, v2, w2, x2, -, h⟩, -, -⟩ := q
+    exact ⟨w, v1, x1, v2, w2, x2, h⟩
+  · refine ⟨1, 0, 0, 0, 0, 0, continuous_const, 0, fun s hs => ?_⟩
+    have e : P2 g (ew n 0 0) 1 0 0 0 0 0 s = 1 := by
+      unfold P2 ew
+      simp
+    try beta_reduce
+    rw [e, sub_self, abs_zero, zero_mul]
+  · refine fun m l => ⟨0, 0, 0, 0, 0, 0, continuous_const, 0, fun s hs => ?_⟩
+    have e : P2 g (ew n m l) 0 0 0 0 0 0 s = 0 := by
+      unfold P2
+      simp
+    try beta_reduce
+    rw [e, sub_zero, abs_zero, zero_mul]
+  · intro m l f h hf hh
+    obtain ⟨w1, a1, b1, c1, d1, e1, k1, q1⟩ := hf
+    obtain ⟨w2, a2, b2, c2, d2, e2, k2, q2⟩ := hh
+    exact ⟨_, _, _, _, _, _, k1.add k2, approx2_add q1 q2⟩
+  · intro m l f hf
+    obtain ⟨w, a, b', c, d, e', k, q1⟩ := hf
+    exact ⟨_, _, _, _, _, _, ki_cont k,
+      la2_congr (approx2_ki hg (ew_nonneg hn m l) hε.le k q1) (ew_long n m l).symm rfl rfl rfl
+        rfl rfl rfl⟩
+  · intro m l f hf
+    obtain ⟨w, a, b', c, d, e', k, q1⟩ := hf
+    obtain ⟨w', a', b'', c', d', e'', q2⟩ := approx2_bi hg hε hεg he1 hn.le (ew_nonneg hn m l) cb k
+      hb q1
+    exact ⟨w', a', b'', c', d', e'', bi_cont cb k,
+      la2_congr q2 (ew_both n m l).symm rfl rfl rfl rfl rfl rfl⟩
+
+end FHTN767WordLog2
+
+#print axioms FHTN767WordLog2.la2_congr
+#print axioms FHTN767WordLog2.lp_bd
+#print axioms FHTN767WordLog2.lp_le
+#print axioms FHTN767WordLog2.term_bd
+#print axioms FHTN767WordLog2.pl2_cont
+#print axioms FHTN767WordLog2.P2_cont
+#print axioms FHTN767WordLog2.P2_size
+#print axioms FHTN767WordLog2.f2_size
+#print axioms FHTN767WordLog2.hd_plog
+#print axioms FHTN767WordLog2.int_P2
+#print axioms FHTN767WordLog2.approx2_ki
+#print axioms FHTN767WordLog2.approx2_mul
+#print axioms FHTN767WordLog2.approx2_bi
+#print axioms FHTN767WordLog2.approx2_add
+#print axioms FHTN767WordLog2.word_log2_one
+
+/- N768: The force law with log², term by term.
+
+   For equation (b) of the swap with Λ the law is read one stage further, at t^h log² t. Every
+   term b i · f i has the form of two stages (N767 `LA2`), so it brings six terms t^e (log t)^j
+   with j ≤ 2. The edge part G of the mode sum now behaves like g2 t^h log² t. If the law holds,
+   all collected coefficients below t^h vanish and the coefficient of t^h log² t is −g2
+   (`law_terms2`). The analytic core is `edge_log2`, the counterpart of N763 `edge_log`. -/
+namespace FHTN768LawTerms2
+open Set Filter
+open FHTN753LogSeparate (log_separate)
+open FHTN763EdgeLog (rp0 log_rp0)
+open FHTN767WordLog2 (P2 LA2)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- A positive power beats log². -/
+theorem log2_rp0 {δ : ℝ} (hδ : 0 < δ) :
+    Tendsto (fun t : ℝ => t ^ δ * Real.log t ^ 2) (𝓝[>] 0) (𝓝 0) := by
+  have q := (log_rp0 (half_pos hδ)).pow 2
+  rw [zero_pow two_ne_zero] at q
+  refine q.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with t tp
+  have t0 : (0 : ℝ) < t := tp
+  show (t ^ (δ / 2) * Real.log t) ^ 2 = t ^ δ * Real.log t ^ 2
+  rw [mul_pow, ← Real.rpow_natCast (t ^ (δ / 2)) 2, ← Real.rpow_mul t0.le,
+    show δ / 2 * ((2 : ℕ) : ℝ) = δ by push_cast; ring]
+
+/-- A positive power beats the logarithm to the power 0, 1 or 2. -/
+theorem pow_log_out2 {δ : ℝ} (hδ : 0 < δ) {j : ℕ} (hj : j ≤ 2) :
+    Tendsto (fun t : ℝ => t ^ δ * Real.log t ^ j) (𝓝[>] 0) (𝓝 0) := by
+  interval_cases j
+  · simpa only [pow_zero, mul_one] using rp0 hδ
+  · simpa only [pow_one] using log_rp0 hδ
+  · exact log2_rp0 hδ
+
+/-- 1 / log t tends to 0 at the bang. -/
+theorem inv_log0 : Tendsto (fun t : ℝ => (Real.log t)⁻¹) (𝓝[>] 0) (𝓝 0) :=
+  Real.tendsto_log_nhdsGT_zero.inv_tendsto_atBot
+
+/-- **The coefficient of t^h log² t.** -/
+theorem edge_log2 {ι : Type*} (S : Finset ι) {e : ι → ℝ} {j : ι → ℕ} {c : ι → ℝ}
+    {F G R : ℝ → ℝ} {h C2 C1 C0 g2 : ℝ}
+    (inj : ∀ x ∈ S, ∀ y ∈ S, e x = e y → j x = j y → x = y) (lt : ∀ x ∈ S, e x < h)
+    (hF : ∀ᶠ t in 𝓝[>] (0 : ℝ), F t = ∑ x ∈ S, c x * t ^ (e x) * Real.log t ^ (j x)
+      + C2 * t ^ h * Real.log t ^ 2 + C1 * t ^ h * Real.log t + C0 * t ^ h + R t)
+    (hR : Tendsto (fun t => R t * t ^ (-h)) (𝓝[>] 0) (𝓝 0))
+    (hG : Tendsto (fun t => G t * t ^ (-h) * (Real.log t ^ 2)⁻¹) (𝓝[>] 0) (𝓝 g2))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), F t + G t = 0) :
+    (∀ x ∈ S, c x = 0) ∧ C2 = -g2 := by
+  classical
+  obtain ⟨h', le', hh⟩ : ∃ h' : ℝ, (∀ x ∈ S, e x ≤ h') ∧ h' < h := by
+    by_cases hS : S.Nonempty
+    · obtain ⟨x0, x0S, m⟩ := S.exists_max_image e hS
+      exact ⟨e x0, m, lt x0 x0S⟩
+    · exact ⟨h - 1, fun x hx => absurd ⟨x, hx⟩ hS, by linarith⟩
+  have d0 : 0 < h - h' := by linarith
+  -- log t is not zero near the bang
+  have Lneg : ∀ᶠ t in 𝓝[>] (0 : ℝ), Real.log t < 0 :=
+    Real.tendsto_log_nhdsGT_zero.eventually_lt_atBot 0
+  -- step 1: the smaller terms vanish
+  set R' : ℝ → ℝ := fun t => C2 * t ^ h * Real.log t ^ 2 + C1 * t ^ h * Real.log t +
+    C0 * t ^ h + R t + G t with hR'
+  have small : Tendsto (fun t => R' t * t ^ (-h')) (𝓝[>] 0) (𝓝 0) := by
+    have a1 := (log2_rp0 d0).const_mul C2
+    have a2 := (log_rp0 d0).const_mul C1
+    have a3 := (rp0 d0).const_mul C0
+    have a4 := hR.mul (rp0 d0)
+    have a5 := hG.mul (log2_rp0 d0)
+    have q := (((a1.add a2).add a3).add a4).add a5
+    simp only [mul_zero, zero_mul, add_zero] at q
+    refine q.congr' ?_
+    filter_upwards [self_mem_nhdsWithin, Lneg] with t ht ln
+    have t0 : (0 : ℝ) < t := ht
+    have s1 : t ^ h = t ^ (h - h') * (t ^ (-h'))⁻¹ := by
+      rw [Real.rpow_neg t0.le, inv_inv, ← Real.rpow_add t0]
+      congr 1
+      ring
+    have s2 : t ^ (-h) = t ^ (-h') * (t ^ (h - h'))⁻¹ := by
+      rw [← Real.rpow_neg t0.le (h - h'), ← Real.rpow_add t0]
+      congr 1
+      ring
+    show C2 * (t ^ (h - h') * Real.log t ^ 2) + C1 * (t ^ (h - h') * Real.log t) +
+        C0 * t ^ (h - h') + R t * t ^ (-h) * t ^ (h - h') +
+        G t * t ^ (-h) * (Real.log t ^ 2)⁻¹ * (t ^ (h - h') * Real.log t ^ 2)
+      = (C2 * t ^ h * Real.log t ^ 2 + C1 * t ^ h * Real.log t + C0 * t ^ h + R t + G t) *
+          t ^ (-h')
+    rw [s1, s2]
+    have l0 : Real.log t ≠ 0 := ln.ne
+    have p1 := (Real.rpow_pos_of_pos t0 (-h')).ne'
+    have p2 := (Real.rpow_pos_of_pos t0 (h - h')).ne'
+    have ha : (t ^ (h - h'))⁻¹ * t ^ (h - h') = 1 := inv_mul_cancel₀ p2
+    have hb : (t ^ (-h'))⁻¹ * t ^ (-h') = 1 := inv_mul_cancel₀ p1
+    have hl : (Real.log t ^ 2)⁻¹ * Real.log t ^ 2 = 1 := inv_mul_cancel₀ (pow_ne_zero 2 l0)
+    linear_combination (R t * t ^ (-h') + G t * t ^ (-h') * ((Real.log t ^ 2)⁻¹ *
+      Real.log t ^ 2)) * ha + G t * t ^ (-h') * hl -
+      (C2 * Real.log t ^ 2 + C1 * Real.log t + C0) * t ^ (h - h') * hb
+  have z := log_separate S (c := c) (R := R') inj le' small
+    (by
+      filter_upwards [hF, law] with t f1 f2
+      rw [f1] at f2
+      show ∑ x ∈ S, c x * t ^ (e x) * Real.log t ^ (j x) + (C2 * t ^ h * Real.log t ^ 2 +
+        C1 * t ^ h * Real.log t + C0 * t ^ h + R t + G t) = 0
+      linarith)
+  refine ⟨z, ?_⟩
+  -- step 2: divide by t^h log² t
+  have il := inv_log0
+  have b1 := il.const_mul C1
+  have il2 : Tendsto (fun t : ℝ => (Real.log t)⁻¹ ^ 2) (𝓝[>] 0) (𝓝 0) := by
+    have k := il.pow 2
+    rwa [zero_pow two_ne_zero] at k
+  have b2 := il2.const_mul C0
+  have b3 := hR.mul il2
+  have tot := ((((tendsto_const_nhds : Tendsto (fun _ : ℝ => C2) (𝓝[>] 0) (𝓝 C2)).add b1).add
+    b2).add b3).add hG
+  simp only [mul_zero, zero_mul, add_zero] at tot
+  have zero : Tendsto (fun t => (F t + G t) * t ^ (-h) * (Real.log t ^ 2)⁻¹) (𝓝[>] 0)
+      (𝓝 0) := by
+    refine tendsto_const_nhds.congr' ?_
+    filter_upwards [law] with t q
+    rw [q, zero_mul, zero_mul]
+  have tot' : Tendsto (fun t => (F t + G t) * t ^ (-h) * (Real.log t ^ 2)⁻¹) (𝓝[>] 0)
+      (𝓝 (C2 + g2)) := by
+    refine tot.congr' ?_
+    filter_upwards [self_mem_nhdsWithin, hF, Lneg] with t ht f1 ln
+    have t0 : (0 : ℝ) < t := ht
+    have sz : ∑ x ∈ S, c x * t ^ (e x) * Real.log t ^ (j x) = 0 :=
+      Finset.sum_eq_zero fun x hx => by rw [z x hx, zero_mul, zero_mul]
+    rw [f1, sz, zero_add]
+    have s0 : t ^ h * t ^ (-h) = 1 := by
+      rw [← Real.rpow_add t0, add_neg_cancel, Real.rpow_zero]
+    have l0 : Real.log t ≠ 0 := ln.ne
+    show C2 + C1 * (Real.log t)⁻¹ + C0 * (Real.log t)⁻¹ ^ 2 +
+        R t * t ^ (-h) * (Real.log t)⁻¹ ^ 2 + G t * t ^ (-h) * (Real.log t ^ 2)⁻¹
+      = (C2 * t ^ h * Real.log t ^ 2 + C1 * t ^ h * Real.log t + C0 * t ^ h + R t + G t) *
+          t ^ (-h) * (Real.log t ^ 2)⁻¹
+    have e1 : C2 * t ^ h * Real.log t ^ 2 * t ^ (-h) * (Real.log t ^ 2)⁻¹ = C2 := by
+      rw [show C2 * t ^ h * Real.log t ^ 2 * t ^ (-h) * (Real.log t ^ 2)⁻¹ =
+        C2 * (t ^ h * t ^ (-h)) * (Real.log t ^ 2 * (Real.log t ^ 2)⁻¹) by ring, s0,
+        mul_inv_cancel₀ (pow_ne_zero 2 l0)]
+      ring
+    have e2 : C1 * t ^ h * Real.log t * t ^ (-h) * (Real.log t ^ 2)⁻¹ = C1 * (Real.log t)⁻¹ := by
+      rw [show C1 * t ^ h * Real.log t * t ^ (-h) * (Real.log t ^ 2)⁻¹ =
+        C1 * (t ^ h * t ^ (-h)) * (Real.log t * (Real.log t ^ 2)⁻¹) by ring, s0, pow_two,
+        mul_inv, ← mul_assoc (Real.log t), mul_inv_cancel₀ l0, one_mul, mul_one]
+    have e3 : C0 * t ^ h * t ^ (-h) * (Real.log t ^ 2)⁻¹ = C0 * (Real.log t)⁻¹ ^ 2 := by
+      rw [show C0 * t ^ h * t ^ (-h) * (Real.log t ^ 2)⁻¹ =
+        C0 * (t ^ h * t ^ (-h)) * (Real.log t ^ 2)⁻¹ by ring, s0, inv_pow]
+      ring
+    linear_combination (-1 : ℝ) * e1 - e2 - e3
+  have u := tendsto_nhds_unique tot' zero
+  linarith
+
+/-! ### The law, term by term -/
+
+/-- The collected coefficient of t^(y.1) (log t)^(y.2), six terms for each function. -/
+noncomputable def cf2 {ι : Type*} (I : Finset ι) (b ex w v1 x1 v2 w2 x2 : ι → ℝ) (g : ℝ)
+    (y : ℝ × ℕ) : ℝ :=
+  ∑ i ∈ I, b i * ((if y = (ex i, 0) then w i else 0) + (if y = (ex i + g, 1) then v1 i else 0)
+    + (if y = (ex i + g, 0) then x1 i else 0) + (if y = (ex i + 2 * g, 2) then v2 i else 0)
+    + (if y = (ex i + 2 * g, 1) then w2 i else 0) + (if y = (ex i + 2 * g, 0) then x2 i else 0))
+
+/-- The coefficient of t^h log² t collects the log² terms of the second stage with e + 2g = h. -/
+theorem cf2_two {ι : Type*} (I : Finset ι) (b ex w v1 x1 v2 w2 x2 : ι → ℝ) (g h : ℝ) :
+    cf2 I b ex w v1 x1 v2 w2 x2 g (h, 2) =
+      ∑ i ∈ I.filter (fun i => ex i + 2 * g = h), b i * v2 i := by
+  rw [Finset.sum_filter]
+  unfold cf2
+  refine Finset.sum_congr rfl fun i _ => ?_
+  have n0 : ((h, 2) : ℝ × ℕ) ≠ (ex i, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n1 : ((h, 2) : ℝ × ℕ) ≠ (ex i + g, 1) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n2 : ((h, 2) : ℝ × ℕ) ≠ (ex i + g, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n4 : ((h, 2) : ℝ × ℕ) ≠ (ex i + 2 * g, 1) :=
+    fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n5 : ((h, 2) : ℝ × ℕ) ≠ (ex i + 2 * g, 0) :=
+    fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  rw [ite_eq_right n0, ite_eq_right n1, ite_eq_right n2, ite_eq_right n4, ite_eq_right n5]
+  by_cases q : ex i + 2 * g = h
+  · rw [ite_eq_left q, ite_eq_left (show ((h, 2) : ℝ × ℕ) = (ex i + 2 * g, 2) by rw [q])]
+    ring
+  · rw [ite_eq_right q, ite_eq_right (show ((h, 2) : ℝ × ℕ) ≠ (ex i + 2 * g, 2) from
+      fun r => q (congrArg Prod.fst r).symm)]
+    ring
+
+/-- **The force law, term by term, up to log².** -/
+theorem law_terms2 {ι : Type*} (I : Finset ι) {f : ι → ℝ → ℝ} {b ex w v1 x1 v2 w2 x2 : ι → ℝ}
+    {g ε e0 h g2 : ℝ} {G : ℝ → ℝ} (e00 : 0 < e0)
+    (hf : ∀ i ∈ I, LA2 g ε e0 (f i) (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i))
+    (big : ∀ i ∈ I, h < ex i + 2 * g + ε)
+    (hG : Tendsto (fun t => G t * t ^ (-h) * (Real.log t ^ 2)⁻¹) (𝓝[>] 0) (𝓝 g2))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), ∑ i ∈ I, b i * f i t + G t = 0) :
+    (∀ y : ℝ × ℕ, y.1 < h → cf2 I b ex w v1 x1 v2 w2 x2 g y = 0) ∧
+      cf2 I b ex w v1 x1 v2 w2 x2 g (h, 2) = -g2 := by
+  classical
+  obtain ⟨c, hc⟩ : ∃ c : ℝ × ℕ → ℝ, c = cf2 I b ex w v1 x1 v2 w2 x2 g := ⟨_, rfl⟩
+  rw [← hc]
+  -- the keys
+  obtain ⟨K, hK⟩ : ∃ K : Finset (ℝ × ℕ), K =
+      I.image (fun i => ((ex i, 0) : ℝ × ℕ)) ∪ I.image (fun i => ((ex i + g, 1) : ℝ × ℕ)) ∪
+      I.image (fun i => ((ex i + g, 0) : ℝ × ℕ)) ∪ I.image (fun i => ((ex i + 2 * g, 2) : ℝ × ℕ)) ∪
+      I.image (fun i => ((ex i + 2 * g, 1) : ℝ × ℕ)) ∪
+      I.image (fun i => ((ex i + 2 * g, 0) : ℝ × ℕ)) := ⟨_, rfl⟩
+  obtain ⟨Y, hY⟩ : ∃ Y : Finset (ℝ × ℕ), Y = insert ((h, 2) : ℝ × ℕ)
+      (insert ((h, 1) : ℝ × ℕ) (insert ((h, 0) : ℝ × ℕ) K)) := ⟨_, rfl⟩
+  have mK : ∀ y ∈ K, y ∈ Y := fun y hy => by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hy))
+  have k0 : ∀ i ∈ I, ((ex i, 0) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl ⟨i, hi, rfl⟩)))))
+  have k1 : ∀ i ∈ I, ((ex i + g, 1) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr ⟨i, hi, rfl⟩)))))
+  have k2 : ∀ i ∈ I, ((ex i + g, 0) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inl (Or.inl (Or.inr ⟨i, hi, rfl⟩))))
+  have k3 : ∀ i ∈ I, ((ex i + 2 * g, 2) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inl (Or.inr ⟨i, hi, rfl⟩)))
+  have k4 : ∀ i ∈ I, ((ex i + 2 * g, 1) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inr ⟨i, hi, rfl⟩))
+  have k5 : ∀ i ∈ I, ((ex i + 2 * g, 0) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inr ⟨i, hi, rfl⟩)
+  have mh2 : ((h, 2) : ℝ × ℕ) ∈ Y := by
+    rw [hY]
+    exact Finset.mem_insert_self _ _
+  have mh1 : ((h, 1) : ℝ × ℕ) ∈ Y := by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
+  have mh0 : ((h, 0) : ℝ × ℕ) ∈ Y := by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))
+  have jY : ∀ y ∈ Y, y.2 ≤ 2 := by
+    intro y hy
+    rw [hY, hK] at hy
+    simp only [Finset.mem_insert, Finset.mem_union, Finset.mem_image] at hy
+    rcases hy with q | q | q | (((((⟨i, -, q⟩ | ⟨i, -, q⟩) | ⟨i, -, q⟩) | ⟨i, -, q⟩) | ⟨i, -, q⟩) |
+      ⟨i, -, q⟩) <;> subst q <;> norm_num
+  -- the approximants, collected
+  have pick : ∀ k : ℝ × ℕ, k ∈ Y → ∀ a t : ℝ,
+      ∑ y ∈ Y, (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2) =
+        a * (t ^ k.1 * Real.log t ^ k.2) := by
+    intro k hk a t
+    have s := Finset.sum_eq_single_of_mem
+      (f := fun y : ℝ × ℕ => (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2)) k hk
+      (fun y _ hy => by
+        show (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2) = 0
+        rw [ite_eq_right hy, zero_mul])
+    refine s.trans ?_
+    show (if k = k then a else 0) * (t ^ k.1 * Real.log t ^ k.2) = a * (t ^ k.1 * Real.log t ^ k.2)
+    rw [ite_eq_left (Eq.refl k)]
+  have poly : ∀ t, ∑ i ∈ I, b i * P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t =
+      ∑ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) := by
+    intro t
+    have ex1 : ∀ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) = ∑ i ∈ I, b i *
+        ((if y = (ex i, 0) then w i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + g, 1) then v1 i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + g, 0) then x1 i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + 2 * g, 2) then v2 i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + 2 * g, 1) then w2 i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + 2 * g, 0) then x2 i else 0) * (t ^ y.1 * Real.log t ^ y.2)) := by
+      intro y _
+      rw [hc]
+      unfold cf2
+      rw [Finset.sum_mul]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    rw [Finset.sum_congr rfl ex1, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun i hi => ?_
+    rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_add_distrib,
+      Finset.sum_add_distrib, Finset.sum_add_distrib, pick _ (k0 i hi), pick _ (k1 i hi),
+      pick _ (k2 i hi), pick _ (k3 i hi), pick _ (k4 i hi), pick _ (k5 i hi)]
+    unfold FHTN767WordLog2.P2
+    simp only [pow_zero, pow_one, mul_one]
+    ring
+  -- below, at and above t^h
+  have e1 : (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h).filter (fun y : ℝ × ℕ => y.1 = h) =
+      {((h, 2) : ℝ × ℕ), ((h, 1) : ℝ × ℕ), ((h, 0) : ℝ × ℕ)} := by
+    ext ⟨y1, y2⟩
+    simp only [Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq]
+    constructor
+    · rintro ⟨⟨hy, -⟩, q⟩
+      have j : y2 ≤ 2 := jY _ hy
+      interval_cases y2
+      · exact Or.inr (Or.inr ⟨q, rfl⟩)
+      · exact Or.inr (Or.inl ⟨q, rfl⟩)
+      · exact Or.inl ⟨q, rfl⟩
+    · rintro (⟨q, r⟩ | ⟨q, r⟩ | ⟨q, r⟩)
+      · rw [q, r]
+        exact ⟨⟨mh2, lt_irrefl _⟩, rfl⟩
+      · rw [q, r]
+        exact ⟨⟨mh1, lt_irrefl _⟩, rfl⟩
+      · rw [q, r]
+        exact ⟨⟨mh0, lt_irrefl _⟩, rfl⟩
+  have e2 : (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h).filter (fun y : ℝ × ℕ => ¬ y.1 = h) =
+      Y.filter (fun y : ℝ × ℕ => h < y.1) := by
+    rw [Finset.filter_filter]
+    exact Finset.filter_congr fun y _ =>
+      ⟨fun q => lt_of_le_of_ne (not_lt.1 q.1) (Ne.symm q.2), fun q => ⟨not_lt.2 q.le, q.ne'⟩⟩
+  have n21 : ((h, 2) : ℝ × ℕ) ∉ ({((h, 1) : ℝ × ℕ), ((h, 0) : ℝ × ℕ)} : Finset (ℝ × ℕ)) := by
+    intro q
+    rcases Finset.mem_insert.1 q with r | r
+    · exact absurd (congrArg Prod.snd r) (by norm_num)
+    · exact absurd (congrArg Prod.snd (Finset.mem_singleton.1 r)) (by norm_num)
+  have n10 : ((h, 1) : ℝ × ℕ) ≠ (h, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have f1 : ∀ φ : ℝ × ℕ → ℝ, ∑ y ∈ Y, φ y = ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), φ y +
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => ¬ y.1 < h), φ y := fun φ =>
+    (Finset.sum_filter_add_sum_filter_not Y (fun y : ℝ × ℕ => y.1 < h) φ).symm
+  have f2 : ∀ φ : ℝ × ℕ → ℝ, ∑ y ∈ Y.filter (fun y : ℝ × ℕ => ¬ y.1 < h), φ y =
+      φ (h, 2) + (φ (h, 1) + φ (h, 0)) + ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), φ y := by
+    intro φ
+    rw [← Finset.sum_pair (f := φ) n10, ← Finset.sum_insert (f := φ) n21, ← e1, ← e2]
+    exact (Finset.sum_filter_add_sum_filter_not (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h)
+      (fun y : ℝ × ℕ => y.1 = h) φ).symm
+  have parts : ∀ t, ∑ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) =
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), c y * t ^ y.1 * Real.log t ^ y.2 +
+      c (h, 2) * t ^ h * Real.log t ^ 2 + c (h, 1) * t ^ h * Real.log t + c (h, 0) * t ^ h +
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), c y * (t ^ y.1 * Real.log t ^ y.2) := by
+    intro t
+    rw [f1 (fun y => c y * (t ^ y.1 * Real.log t ^ y.2)),
+      f2 (fun y => c y * (t ^ y.1 * Real.log t ^ y.2))]
+    simp only [pow_zero, pow_one, mul_one, mul_assoc]
+    ring
+  -- the rest
+  obtain ⟨R, hR'⟩ : ∃ R : ℝ → ℝ, R = fun t =>
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), c y * (t ^ y.1 * Real.log t ^ y.2) +
+      ∑ i ∈ I, b i * (f i t - P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t) :=
+    ⟨_, rfl⟩
+  have each1 : ∀ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), Tendsto
+      (fun t : ℝ => c y * (t ^ (y.1 - h) * Real.log t ^ y.2)) (𝓝[>] 0) (𝓝 0) := by
+    intro y hy
+    have q := (pow_log_out2 (sub_pos.2 (Finset.mem_filter.1 hy).2)
+      (jY y (Finset.mem_filter.1 hy).1)).const_mul (c y)
+    rw [mul_zero] at q
+    exact q
+  have each2 : ∀ i ∈ I, Tendsto (fun t : ℝ => b i *
+      ((f i t - P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t) * t ^ (-h))) (𝓝[>] 0)
+        (𝓝 0) := by
+    intro i hi
+    obtain ⟨D, hD⟩ := hf i hi
+    have lim := (rp0 (show 0 < ex i + 2 * g + ε - h by linarith [big i hi])).const_mul
+      (|b i| * D)
+    rw [mul_zero] at lim
+    refine squeeze_zero_norm' ?_ lim
+    filter_upwards [Ioc_mem_nhdsGT e00, self_mem_nhdsWithin] with t ht tp
+    have t0 : (0 : ℝ) < t := tp
+    have hp := Real.rpow_pos_of_pos t0 (-h)
+    have k := hD t ht
+    rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_pos hp]
+    have s : t ^ (ex i + 2 * g + ε - h) = t ^ (ex i + 2 * g + ε) * t ^ (-h) := by
+      rw [← Real.rpow_add t0]
+      congr 1
+      ring
+    rw [s]
+    have k1' := mul_le_mul_of_nonneg_right k hp.le
+    have k2' := mul_le_mul_of_nonneg_left k1' (abs_nonneg (b i))
+    calc |b i| * (|f i t - P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t| * t ^ (-h))
+        ≤ |b i| * (D * t ^ (ex i + 2 * g + ε) * t ^ (-h)) := k2'
+      _ = |b i| * D * (t ^ (ex i + 2 * g + ε) * t ^ (-h)) := by ring
+  have hR : Tendsto (fun t => R t * t ^ (-h)) (𝓝[>] 0) (𝓝 0) := by
+    have q1 := tendsto_finsetSum _ each1
+    have q2 := tendsto_finsetSum _ each2
+    have q := q1.add q2
+    simp only [Finset.sum_const_zero, add_zero] at q
+    refine q.congr' ?_
+    filter_upwards [self_mem_nhdsWithin] with t tp
+    have t0 : (0 : ℝ) < t := tp
+    rw [hR']
+    try beta_reduce
+    rw [add_mul, Finset.sum_mul, Finset.sum_mul]
+    congr 1
+    · refine Finset.sum_congr rfl fun y _ => ?_
+      rw [Real.rpow_sub t0, Real.rpow_neg t0.le]
+      ring
+    · exact Finset.sum_congr rfl fun i _ => by ring
+  have hF : ∀ t, (∑ i ∈ I, b i * f i t) =
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), c y * t ^ y.1 * Real.log t ^ y.2 +
+      c (h, 2) * t ^ h * Real.log t ^ 2 + c (h, 1) * t ^ h * Real.log t + c (h, 0) * t ^ h +
+      R t := by
+    intro t
+    have s1 : ∑ i ∈ I, b i * f i t =
+        ∑ i ∈ I, b i * P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t +
+        ∑ i ∈ I, b i * (f i t - P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t) := by
+      rw [← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    rw [s1, poly t, parts t, hR']
+    try beta_reduce
+    ring
+  have res := edge_log2 (Y.filter fun y : ℝ × ℕ => y.1 < h) (e := Prod.fst) (j := Prod.snd)
+    (c := c) (F := fun t => ∑ i ∈ I, b i * f i t) (G := G) (R := R) (h := h)
+    (C2 := c (h, 2)) (C1 := c (h, 1)) (C0 := c (h, 0)) (fun x _ y _ p q => Prod.ext p q)
+    (fun x hx => (Finset.mem_filter.1 hx).2) (Eventually.of_forall hF) hR hG law
+  refine ⟨fun y hy => ?_, res.2⟩
+  by_cases yY : y ∈ Y
+  · exact res.1 y (Finset.mem_filter.2 ⟨yY, hy⟩)
+  · rw [hc]
+    unfold cf2
+    refine Finset.sum_eq_zero fun i hi => ?_
+    have n0 : y ≠ (ex i, 0) := fun q => yY (by rw [q]; exact k0 i hi)
+    have n1 : y ≠ (ex i + g, 1) := fun q => yY (by rw [q]; exact k1 i hi)
+    have n2 : y ≠ (ex i + g, 0) := fun q => yY (by rw [q]; exact k2 i hi)
+    have n3 : y ≠ (ex i + 2 * g, 2) := fun q => yY (by rw [q]; exact k3 i hi)
+    have n4 : y ≠ (ex i + 2 * g, 1) := fun q => yY (by rw [q]; exact k4 i hi)
+    have n5 : y ≠ (ex i + 2 * g, 0) := fun q => yY (by rw [q]; exact k5 i hi)
+    rw [ite_eq_right n0, ite_eq_right n1, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4,
+      ite_eq_right n5]
+    ring
+
+end FHTN768LawTerms2
+
+#print axioms FHTN768LawTerms2.log2_rp0
+#print axioms FHTN768LawTerms2.pow_log_out2
+#print axioms FHTN768LawTerms2.inv_log0
+#print axioms FHTN768LawTerms2.edge_log2
+#print axioms FHTN768LawTerms2.cf2_two
+#print axioms FHTN768LawTerms2.law_terms2
+
+/- N769: Equation (b) of the swap with Λ, from the force law.
+
+   One stage after N765. With a in the form of two stages (N767 `LA2`),
+     a = K tⁿ + (V1 log t + X1) t^(n+g) + (V2 log² t + W2 log t + X2) t^(n+2g) + O(t^(n+2g+ε)),
+   the force law is read at t^h log² t, h = 3n + 2g = 7β − 3 (N768 `law_terms2`). There the
+   cube brings 4 d4 (3K²V2 + 3K V1²), the word x0 with the power 3n brings γ D0 v20 with its own
+   log² number v20, and the edge of the mode sum brings γ g2, its coefficient of t^h log² t. The
+   factor D0 of the word is again fixed at t^(3n): 4 d4 K³ + γ D0 w0 = 0. Eliminating D0
+   (`edge_b`):
+
+       4 d4 ((3K²V2 + 3K V1²) w0 − K³ v20) = −γ g2 w0.
+
+   This is equation (b) of e63 §4 once g2 is the log² coefficient of the edge (Q ρ times the
+   lattice constant, from the start values with log k and the words). The single logarithm of
+   Σm⁸ sits at (h, 1) and does not enter. -/
+namespace FHTN769EdgeB
+open Set Filter
+open FHTN566Words (au ew ew_nonneg)
+open FHTN767WordLog2 (P2 LA2 la2_congr approx2_mul word_log2_one)
+open FHTN768LawTerms2 (cf2 cf2_two law_terms2)
+open FHTN765EdgeA (fT tri tri_0 tri_1 tri_2 tri_r sum_I)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The coefficient of t^h collects the leading terms with e = h and the plain corrections with
+e + g = h and e + 2g = h. -/
+theorem cf2_zero {ι : Type*} (I : Finset ι) (b ex w v1 x1 v2 w2 x2 : ι → ℝ) (g h : ℝ) :
+    cf2 I b ex w v1 x1 v2 w2 x2 g (h, 0) = ∑ i ∈ I.filter (fun i => ex i = h), b i * w i +
+      ∑ i ∈ I.filter (fun i => ex i + g = h), b i * x1 i +
+      ∑ i ∈ I.filter (fun i => ex i + 2 * g = h), b i * x2 i := by
+  rw [Finset.sum_filter, Finset.sum_filter, Finset.sum_filter, ← Finset.sum_add_distrib,
+    ← Finset.sum_add_distrib]
+  unfold cf2
+  refine Finset.sum_congr rfl fun i _ => ?_
+  have n1 : ((h, 0) : ℝ × ℕ) ≠ (ex i + g, 1) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n3 : ((h, 0) : ℝ × ℕ) ≠ (ex i + 2 * g, 2) :=
+    fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n4 : ((h, 0) : ℝ × ℕ) ≠ (ex i + 2 * g, 1) :=
+    fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  rw [ite_eq_right n1, ite_eq_right n3, ite_eq_right n4]
+  have k0 : ((h, 0) : ℝ × ℕ) = (ex i, 0) ↔ ex i = h :=
+    ⟨fun r => (congrArg Prod.fst r).symm, fun r => by rw [r]⟩
+  have k2 : ((h, 0) : ℝ × ℕ) = (ex i + g, 0) ↔ ex i + g = h :=
+    ⟨fun r => (congrArg Prod.fst r).symm, fun r => by rw [r]⟩
+  have k5 : ((h, 0) : ℝ × ℕ) = (ex i + 2 * g, 0) ↔ ex i + 2 * g = h :=
+    ⟨fun r => (congrArg Prod.fst r).symm, fun r => by rw [r]⟩
+  by_cases q0 : ex i = h
+  · rw [ite_eq_left (k0.2 q0), ite_eq_left q0]
+    by_cases q2 : ex i + g = h
+    · rw [ite_eq_left (k2.2 q2), ite_eq_left q2]
+      by_cases q5 : ex i + 2 * g = h
+      · rw [ite_eq_left (k5.2 q5), ite_eq_left q5]; ring
+      · rw [ite_eq_right (fun r => q5 (k5.1 r)), ite_eq_right q5]; ring
+    · rw [ite_eq_right (fun r => q2 (k2.1 r)), ite_eq_right q2]
+      by_cases q5 : ex i + 2 * g = h
+      · rw [ite_eq_left (k5.2 q5), ite_eq_left q5]; ring
+      · rw [ite_eq_right (fun r => q5 (k5.1 r)), ite_eq_right q5]; ring
+  · rw [ite_eq_right (fun r => q0 (k0.1 r)), ite_eq_right q0]
+    by_cases q2 : ex i + g = h
+    · rw [ite_eq_left (k2.2 q2), ite_eq_left q2]
+      by_cases q5 : ex i + 2 * g = h
+      · rw [ite_eq_left (k5.2 q5), ite_eq_left q5]; ring
+      · rw [ite_eq_right (fun r => q5 (k5.1 r)), ite_eq_right q5]; ring
+    · rw [ite_eq_right (fun r => q2 (k2.1 r)), ite_eq_right q2]
+      by_cases q5 : ex i + 2 * g = h
+      · rw [ite_eq_left (k5.2 q5), ite_eq_left q5]; ring
+      · rw [ite_eq_right (fun r => q5 (k5.1 r)), ite_eq_right q5]; ring
+
+/-- The form with two stages survives a change of the function at each point. -/
+theorem la2_fun {g ε e0 : ℝ} {f f' : ℝ → ℝ} {e w v1 x1 v2 w2 x2 : ℝ} (hf : ∀ s, f s = f' s)
+    (h : LA2 g ε e0 f e w v1 x1 v2 w2 x2) : LA2 g ε e0 f' e w v1 x1 v2 w2 x2 := by
+  obtain ⟨D, hD⟩ := h
+  exact ⟨D, fun s hs => by rw [← hf s]; exact hD s hs⟩
+
+/-- **Equation (b).** -/
+theorem edge_b {n K V1 X1 V2 W2 X2 g ε e0 h d1 d2 d4 γ g2 : ℝ} {a H : ℝ → ℝ}
+    {S : Finset (ℕ × ℕ)} {D : ℕ × ℕ → ℝ} {x0 : ℕ × ℕ}
+    (n0 : 0 < n) (hK : 0 < K) (hε : 3 * n < ε) (hεg : ε < g) (e00 : 0 < e0) (he1 : e0 ≤ 1)
+    (hh : h = 3 * n + 2 * g) (ca : Continuous a) (ha : LA2 g ε e0 a n K V1 X1 V2 W2 X2)
+    (one : ∀ x ∈ S, ew n x.1 x.2 = 3 * n → x = x0)
+    (hH : Tendsto (fun t => H t * t ^ (-h) * (Real.log t ^ 2)⁻¹) (𝓝[>] 0) (𝓝 g2))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 +
+      γ * (∑ x ∈ S, D x * au a x.1 x.2 t + H t) = 0) :
+    ∃ w0 v10 x10 v20 w20 x20 : ℝ,
+      LA2 g ε e0 (au a x0.1 x0.2) (ew n x0.1 x0.2) w0 v10 x10 v20 w20 x20 ∧
+      4 * d4 * ((3 * K ^ 2 * V2 + 3 * K * V1 ^ 2) * w0 - K ^ 3 * v20) = -(γ * g2) * w0 := by
+  classical
+  have ε0 : 0 < ε := by linarith
+  have hg : 0 < g := by linarith
+  -- the words
+  have wl := fun x : ℕ × ℕ => word_log2_one hg ε0 hεg he1 n0 ca ha x.1 x.2
+  choose ww A B C E F hw using wl
+  -- the constant and the cube
+  have a0 : LA2 g ε e0 (fun _ => (1 : ℝ)) 0 1 0 0 0 0 0 :=
+    ⟨0, fun s hs => by simp [FHTN767WordLog2.P2]⟩
+  have a3 : LA2 g ε e0 (fun t => a t ^ 3) (3 * n) (K ^ 3) (3 * K ^ 2 * V1) (3 * K ^ 2 * X1)
+      (3 * K ^ 2 * V2 + 3 * K * V1 ^ 2) (3 * K ^ 2 * W2 + 6 * K * V1 * X1)
+      (3 * K ^ 2 * X2 + 3 * K * X1 ^ 2) := by
+    have q := approx2_mul ε0 hεg he1 ha (approx2_mul ε0 hεg he1 ha ha)
+    exact la2_fun (fun r => by (try beta_reduce); ring)
+      (la2_congr q (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring))
+  -- the terms of the law
+  have hf : ∀ i ∈ (Finset.range 3).disjSum S, LA2 g ε e0 (fT a i)
+      (tri 0 n (3 * n) (fun x => ew n x.1 x.2) i) (tri 1 K (K ^ 3) ww i)
+      (tri 0 V1 (3 * K ^ 2 * V1) A i) (tri 0 X1 (3 * K ^ 2 * X1) B i)
+      (tri 0 V2 (3 * K ^ 2 * V2 + 3 * K * V1 ^ 2) C i)
+      (tri 0 W2 (3 * K ^ 2 * W2 + 6 * K * V1 * X1) E i)
+      (tri 0 X2 (3 * K ^ 2 * X2 + 3 * K * X1 ^ 2) F i) := by
+    intro i hi
+    rcases i with k | x
+    · have k3 : k < 3 := Finset.mem_range.1 (Finset.inl_mem_disjSum.1 hi)
+      interval_cases k
+      · have f0 : fT a (Sum.inl 0) = fun _ => 1 := by
+          first | rfl | (funext s; simp [fT])
+        first | exact a0 | (simp only [f0, tri_0]; exact a0)
+      · have f0 : fT a (Sum.inl 1) = a := by
+          first | rfl | (funext s; simp [fT])
+        first | exact ha | (simp only [f0, tri_1]; exact ha)
+      · have f0 : fT a (Sum.inl 2) = fun t => a t ^ 3 := by
+          first | rfl | (funext s; simp [fT])
+        first | exact a3 | (simp only [f0, tri_2]; exact a3)
+    · exact hw x
+  have big : ∀ i ∈ (Finset.range 3).disjSum S,
+      h < tri 0 n (3 * n) (fun x => ew n x.1 x.2) i + 2 * g + ε := by
+    intro i hi
+    rcases i with k | x
+    · have k3 : k < 3 := Finset.mem_range.1 (Finset.inl_mem_disjSum.1 hi)
+      interval_cases k
+      · show h < (0 : ℝ) + 2 * g + ε
+        rw [hh]
+        linarith
+      · show h < n + 2 * g + ε
+        rw [hh]
+        linarith
+      · show h < 3 * n + 2 * g + ε
+        rw [hh]
+        linarith
+    · show h < ew n x.1 x.2 + 2 * g + ε
+      rw [hh]
+      linarith [ew_nonneg n0 x.1 x.2]
+  have hG : Tendsto (fun t => γ * H t * t ^ (-h) * (Real.log t ^ 2)⁻¹) (𝓝[>] 0)
+      (𝓝 (γ * g2)) :=
+    (hH.const_mul γ).congr fun t => by ring
+  have law' : ∀ᶠ t in 𝓝[>] (0 : ℝ), ∑ i ∈ (Finset.range 3).disjSum S,
+      tri d1 (2 * d2) (4 * d4) (fun x => γ * D x) i * fT a i t + γ * H t = 0 := by
+    filter_upwards [law] with t q
+    rw [sum_I]
+    show d1 * 1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + ∑ x ∈ S, γ * D x * au a x.1 x.2 t +
+      γ * H t = 0
+    have e : γ * (∑ x ∈ S, D x * au a x.1 x.2 t + H t) =
+        ∑ x ∈ S, γ * D x * au a x.1 x.2 t + γ * H t := by
+      rw [mul_add, Finset.mul_sum]
+      congr 1
+      exact Finset.sum_congr rfl fun x _ => by ring
+    rw [e] at q
+    linarith
+  obtain ⟨z, top⟩ := law_terms2 ((Finset.range 3).disjSum S) (f := fT a)
+    (b := tri d1 (2 * d2) (4 * d4) (fun x => γ * D x))
+    (ex := tri 0 n (3 * n) (fun x => ew n x.1 x.2)) (w := tri 1 K (K ^ 3) ww)
+    (v1 := tri 0 V1 (3 * K ^ 2 * V1) A) (x1 := tri 0 X1 (3 * K ^ 2 * X1) B)
+    (v2 := tri 0 V2 (3 * K ^ 2 * V2 + 3 * K * V1 ^ 2) C)
+    (w2 := tri 0 W2 (3 * K ^ 2 * W2 + 6 * K * V1 * X1) E)
+    (x2 := tri 0 X2 (3 * K ^ 2 * X2 + 3 * K * X1 ^ 2) F)
+    (g := g) (ε := ε) (e0 := e0) (h := h) (G := fun t => γ * H t) e00 hf big hG law'
+  -- the factor of the word x0 in the mode sum
+  obtain ⟨D0, hD0⟩ : ∃ D0 : ℝ, D0 = ∑ x ∈ S.filter (fun x => ew n x.1 x.2 = 3 * n), D x :=
+    ⟨_, rfl⟩
+  have pick : ∀ u : ℕ × ℕ → ℝ, ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n then γ * D x * u x else 0) =
+      γ * D0 * u x0 := by
+    intro u
+    rw [← Finset.sum_filter, hD0, Finset.mul_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun x hx => ?_
+    obtain ⟨xS, xe⟩ := Finset.mem_filter.1 hx
+    rw [one x xS xe]
+  -- t^(3n): the cube and the word x0
+  have q3 := z (3 * n, 0) (by rw [hh]; show 3 * n < 3 * n + 2 * g; linarith)
+  rw [cf2_zero, Finset.sum_filter, Finset.sum_filter, Finset.sum_filter, sum_I, sum_I,
+    sum_I] at q3
+  have q3' : ((if (0 : ℝ) = 3 * n then d1 * 1 else 0) + (if n = 3 * n then 2 * d2 * K else 0) +
+      (if 3 * n = 3 * n then 4 * d4 * K ^ 3 else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n then γ * D x * ww x else 0))
+      + ((if (0 : ℝ) + g = 3 * n then d1 * 0 else 0) + (if n + g = 3 * n then 2 * d2 * X1 else 0) +
+      (if 3 * n + g = 3 * n then 4 * d4 * (3 * K ^ 2 * X1) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + g = 3 * n then γ * D x * B x else 0))
+      + ((if (0 : ℝ) + 2 * g = 3 * n then d1 * 0 else 0) + (if n + 2 * g = 3 * n then 2 * d2 * X2 else 0) +
+      (if 3 * n + 2 * g = 3 * n then 4 * d4 * (3 * K ^ 2 * X2 + 3 * K * X1 ^ 2) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + 2 * g = 3 * n then γ * D x * F x else 0)) = 0 := by
+    first
+      | exact q3
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at q3; exact q3)
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at q3; convert q3)
+  clear q3
+  rename' q3' => q3
+  have s1 : ∑ x ∈ S, (if ew n x.1 x.2 + g = 3 * n then γ * D x * B x else 0) = 0 :=
+    Finset.sum_eq_zero fun x hx =>
+      ite_eq_right (show ¬ ew n x.1 x.2 + g = 3 * n from fun e => by linarith [ew_nonneg n0 x.1 x.2])
+  have s2 : ∑ x ∈ S, (if ew n x.1 x.2 + 2 * g = 3 * n then γ * D x * F x else 0) = 0 :=
+    Finset.sum_eq_zero fun x hx =>
+      ite_eq_right (show ¬ ew n x.1 x.2 + 2 * g = 3 * n from fun e => by linarith [ew_nonneg n0 x.1 x.2])
+  rw [pick ww, s1, s2] at q3
+  have E1 : 4 * d4 * K ^ 3 + γ * D0 * ww x0 = 0 := by
+    rw [ite_eq_right (show ¬ (0 : ℝ) = 3 * n from fun q0 => by linarith),
+      ite_eq_right (show ¬ n = 3 * n from fun q0 => by linarith),
+      ite_eq_left (show 3 * n = 3 * n from rfl),
+      ite_eq_right (show ¬ (0 : ℝ) + g = 3 * n from fun q0 => by linarith),
+      ite_eq_right (show ¬ n + g = 3 * n from fun q0 => by linarith),
+      ite_eq_right (show ¬ 3 * n + g = 3 * n from fun q0 => by linarith),
+      ite_eq_right (show ¬ (0 : ℝ) + 2 * g = 3 * n from fun q0 => by linarith),
+      ite_eq_right (show ¬ n + 2 * g = 3 * n from fun q0 => by linarith),
+      ite_eq_right (show ¬ 3 * n + 2 * g = 3 * n from fun q0 => by linarith)] at q3
+    linarith
+  -- t^h log² t: the second stage against the edge
+  rw [cf2_two, Finset.sum_filter, sum_I] at top
+  have top' : ((if (0 : ℝ) + 2 * g = h then d1 * 0 else 0) + (if n + 2 * g = h then 2 * d2 * V2 else 0) +
+      (if 3 * n + 2 * g = h then 4 * d4 * (3 * K ^ 2 * V2 + 3 * K * V1 ^ 2) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + 2 * g = h then γ * D x * C x else 0)) = -(γ * g2) := by
+    first
+      | exact top
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at top; exact top)
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at top; convert top)
+  clear top
+  rename' top' => top
+  have s4 : ∑ x ∈ S, (if ew n x.1 x.2 + 2 * g = h then γ * D x * C x else 0) = γ * D0 * C x0 := by
+    rw [← pick C]
+    refine Finset.sum_congr rfl fun x _ => ?_
+    have hiff : ew n x.1 x.2 + 2 * g = h ↔ ew n x.1 x.2 = 3 * n := by
+      rw [hh]
+      constructor <;> intro e <;> linarith
+    by_cases q : ew n x.1 x.2 = 3 * n
+    · rw [ite_eq_left (hiff.2 q), ite_eq_left q]
+    · rw [ite_eq_right (fun r => q (hiff.1 r)), ite_eq_right q]
+  rw [s4] at top
+  have E2 : 4 * d4 * (3 * K ^ 2 * V2 + 3 * K * V1 ^ 2) + γ * D0 * C x0 = -(γ * g2) := by
+    rw [ite_eq_right (show ¬ (0 : ℝ) + 2 * g = h from fun q0 => by linarith),
+      ite_eq_right (show ¬ n + 2 * g = h from fun q0 => by linarith),
+      ite_eq_left (show 3 * n + 2 * g = h from hh.symm)] at top
+    linarith
+  refine ⟨ww x0, A x0, B x0, C x0, E x0, F x0, hw x0, ?_⟩
+  linear_combination ww x0 * E2 - C x0 * E1
+
+end FHTN769EdgeB
+
+#print axioms FHTN769EdgeB.cf2_zero
+#print axioms FHTN769EdgeB.la2_fun
+#print axioms FHTN769EdgeB.edge_b
+
+/- N770: The edge of the sum over the momenta at second order.
+
+   At n = 1/3 and 2/3 the start values of the modes carry a term with log k (e63 §4). Then the
+   coefficients of the words are no longer bounded: |d(k)| ≤ B (1 + |log k|). N723 `edge_split`
+   goes through with three changes:
+   * the coefficients of the words below the edge still converge, with the weight k^(−β) log k
+     (`sum_log`);
+   * the tail beyond the words is at most W t^(P−3) (1 + log(1/t)) instead of W t^(P−3)
+     (`edge_tail_log`, `edge_bound_log`), because |log k| ≤ |log(kt)| + log(1/t);
+   * the modes may differ from their words by C (1 + |log k|) s^M below the crossing;
+   * for a word with the power of the edge and d(k) − c1 log k → d0, N762 `yd_half` gives the
+     sum Σ_(kt≤1) k⁻³ d(k) ~ (c1/2) La(t) log(1/t).
+   So the rest H of the sum over the momenta has the size t^(P−3) La log(1/t), with the factor
+   Σ_T (c1/2) w (`edge_split2`). This is the log² coefficient that N769 `edge_b` needs. -/
+namespace FHTN770EdgeSplit2
+open Set Filter MeasureTheory FHTNTorusLattice
+open FHTN544LimitProfile
+open FHTN545LatticeLimit
+open FHTN547NextSum (Su)
+open FHTN566Words FHTN568Dominance FHTN721LatticeLog FHTN722Coincidence
+open FHTN723Edge (mode_word cube_inv cube_shift)
+open FHTN762LaMeanLog (yl_summable yd_half)
+open FHTN510CrossingWeights (weights_sum)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Logarithms -/
+
+/-- |log κ| ≤ |log(κt)| + log(1/t) for t ≤ 1. -/
+theorem log_split {κ t : ℝ} (κ0 : 0 < κ) (t0 : 0 < t) (t1 : t ≤ 1) :
+    |Real.log κ| ≤ |Real.log (κ * t)| + Real.log t⁻¹ := by
+  have e : Real.log κ = Real.log (κ * t) + Real.log t⁻¹ := by
+    rw [Real.log_mul κ0.ne' t0.ne', Real.log_inv]
+    ring
+  have L0 : 0 ≤ Real.log t⁻¹ := Real.log_nonneg ((one_le_inv₀ t0).2 t1)
+  have a1 := le_abs_self (Real.log (κ * t))
+  have a2 := neg_abs_le (Real.log (κ * t))
+  rw [e, abs_le]
+  constructor <;> linarith
+
+/-- The logarithm costs half of a power on both sides of the crossing. -/
+theorem log_hat {δ s : ℝ} (δ0 : 0 < δ) (s0 : 0 < s) :
+    |Real.log s| * (if s ≤ 1 then s ^ δ else s ^ (-δ)) ≤
+      2 / δ * (if s ≤ 1 then s ^ (δ / 2) else s ^ (-(δ / 2))) := by
+  have h2 : 0 < δ / 2 := half_pos δ0
+  have p := Real.rpow_pos_of_pos s0 (δ / 2)
+  by_cases h : s ≤ 1
+  · rw [ite_eq_left h, ite_eq_left h]
+    rw [abs_of_nonpos (Real.log_nonpos s0.le h)]
+    have q := Real.log_le_rpow_div (inv_pos.2 s0).le h2
+    rw [Real.log_inv, Real.inv_rpow s0.le] at q
+    have e : s ^ δ = s ^ (δ / 2) * s ^ (δ / 2) := by
+      rw [← Real.rpow_add s0]
+      congr 1
+      ring
+    have m := mul_le_mul_of_nonneg_right q (Real.rpow_nonneg s0.le δ)
+    refine m.trans (le_of_eq ?_)
+    rw [e]
+    linear_combination (2 / δ * s ^ (δ / 2)) * inv_mul_cancel₀ p.ne'
+  · rw [ite_eq_right h, ite_eq_right h]
+    rw [abs_of_nonneg (Real.log_nonneg (not_le.1 h).le)]
+    have q := Real.log_le_rpow_div s0.le h2
+    have e : s ^ (δ / 2) * s ^ (-δ) = s ^ (-(δ / 2)) := by
+      rw [← Real.rpow_add s0]
+      congr 1
+      ring
+    have m := mul_le_mul_of_nonneg_right q (Real.rpow_nonneg s0.le (-δ))
+    refine m.trans (le_of_eq ?_)
+    linear_combination (2 / δ) * e
+
+/-- |log κ| is below κ^ε and κ^(−ε), up to the factor 1/ε. -/
+theorem abs_log_le {κ ε : ℝ} (κ0 : 0 < κ) (ε0 : 0 < ε) :
+    |Real.log κ| ≤ (κ ^ ε + κ ^ (-ε)) * ε⁻¹ := by
+  have p1 := Real.rpow_pos_of_pos κ0 ε
+  have p2 := Real.rpow_pos_of_pos κ0 (-ε)
+  have i0 := (inv_pos.2 ε0).le
+  by_cases h : 1 ≤ κ
+  · rw [abs_of_nonneg (Real.log_nonneg h)]
+    have q := Real.log_le_rpow_div κ0.le ε0
+    rw [div_eq_mul_inv] at q
+    exact q.trans (mul_le_mul_of_nonneg_right (by linarith) i0)
+  · have q := Real.log_le_rpow_div (inv_pos.2 κ0).le ε0
+    rw [Real.log_inv, Real.inv_rpow κ0.le, ← Real.rpow_neg κ0.le, div_eq_mul_inv] at q
+    rw [abs_of_nonpos (Real.log_nonpos κ0.le (not_le.1 h).le)]
+    exact q.trans (mul_le_mul_of_nonneg_right (by linarith) i0)
+
+section Lattice
+
+variable {θ : Shift} {l c n e P E Q K0 G C C' M : ℝ} {u : Mode → ℝ → ℝ} {η a : ℝ → ℝ}
+
+/-- **Coefficients with a logarithm still converge** with the weight k^(−β), β > 3. -/
+theorem sum_log (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c) (hc : ∀ k, c ≤ sampleK θ l k)
+    {β B : ℝ} (hβ : 3 < β) {d : Mode → ℝ}
+    (hB : ∀ k, |d k| ≤ B * (1 + |Real.log (sampleK θ l k)|)) :
+    Summable fun k => sampleK θ l k ^ (-β) * d k := by
+  have k0 : ∀ k, 0 < sampleK θ l k := fun k => c0.trans_le (hc k)
+  obtain ⟨ε, eε⟩ : ∃ ε : ℝ, ε = (β - 3) / 2 := ⟨_, rfl⟩
+  have ε0 : 0 < ε := by
+    rw [eε]
+    linarith
+  have q1 := pow_sum hθ l0 c0 hc (β := β) hβ
+  have q2 := pow_sum hθ l0 c0 hc (β := β - ε) (by rw [eε]; linarith)
+  have q3 := pow_sum hθ l0 c0 hc (β := β + ε) (by linarith)
+  have maj := (q1.add ((q2.add q3).mul_right ε⁻¹)).mul_left |B|
+  refine Summable.of_norm_bounded maj fun k => ?_
+  have p := Real.rpow_pos_of_pos (k0 k) (-β)
+  have L := abs_log_le (k0 k) ε0
+  have e2 : sampleK θ l k ^ (-β) * sampleK θ l k ^ ε = sampleK θ l k ^ (-(β - ε)) := by
+    rw [← Real.rpow_add (k0 k)]
+    congr 1
+    ring
+  have e3 : sampleK θ l k ^ (-β) * sampleK θ l k ^ (-ε) = sampleK θ l k ^ (-(β + ε)) := by
+    rw [← Real.rpow_add (k0 k)]
+    congr 1
+    ring
+  have l0' : 0 ≤ 1 + |Real.log (sampleK θ l k)| := by positivity
+  have b1 : |d k| ≤ |B| * (1 + (sampleK θ l k ^ ε + sampleK θ l k ^ (-ε)) * ε⁻¹) :=
+    (hB k).trans (mul_le_mul (le_abs_self B) (by linarith) l0' (abs_nonneg B))
+  have b2 := mul_le_mul_of_nonneg_left b1 p.le
+  try beta_reduce
+  rw [Real.norm_eq_abs, abs_mul, abs_of_pos p]
+  refine b2.trans (le_of_eq ?_)
+  linear_combination (|B| * ε⁻¹) * e2 + (|B| * ε⁻¹) * e3
+
+/-- The sum below the crossing exists for coefficients d(k) = c1 log k + bounded. -/
+theorem yd_summable_log (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c)
+    (hc : ∀ k, c ≤ sampleK θ l k) {d : Mode → ℝ} {c1 B : ℝ}
+    (hB : ∀ k, |d k - c1 * Real.log (sampleK θ l k)| ≤ B) {t : ℝ} (ht : t ∈ Ioc (0 : ℝ) 1) :
+    Summable fun k : Mode => lw (sampleK θ l k) t * d k := by
+  have s1 := yd_summable hθ l0 c0 hc hB ht
+  have s2 := (yl_summable hθ l0 c0 hc ht).mul_left c1
+  refine (s1.add s2).congr fun k => ?_
+  try beta_reduce
+  ring
+
+/-! ### The tail with a logarithm -/
+
+/-- **A tail with a factor 1 + |log k|** gives a sum of the size t^(P − 3) (1 + log(1/t)). -/
+theorem edge_tail_log (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k0 : ∀ k, 0 < sampleK θ l k)
+    {δ A : ℝ} (δ0 : 0 < δ) (A0 : 0 ≤ A) {f : Mode → ℝ → ℝ}
+    (hf : ∀ k s, 0 < s → s ≤ sampleK θ l k * e →
+      |f k s| ≤ A * (1 + |Real.log (sampleK θ l k)|) *
+        (s ^ (P - 3) * (if s ≤ 1 then s ^ δ else s ^ (-δ)))) :
+    ∃ W : ℝ, 0 ≤ W ∧ ∀ t ∈ Ioc (0 : ℝ) 1, t ≤ e →
+      (Summable fun k => sampleK θ l k ^ (-P) * f k (sampleK θ l k * t)) ∧
+      |∑' k, sampleK θ l k ^ (-P) * f k (sampleK θ l k * t)| ≤
+        W * t ^ (P - 3) * (1 + Real.log t⁻¹) := by
+  obtain ⟨W1, W10, hW1⟩ := weights_sum (θ := θ) (δ := δ) δ0 hθ l0 k0
+  obtain ⟨W2, W20, hW2⟩ := weights_sum (θ := θ) (δ := δ / 2) (half_pos δ0) hθ l0 k0
+  have dd : 0 ≤ 2 / δ := div_nonneg (by norm_num) δ0.le
+  refine ⟨A * (W1 + 2 / δ * W2), mul_nonneg A0 (add_nonneg W10 (mul_nonneg dd W20)),
+    fun t ht te => ?_⟩
+  obtain ⟨s1, b1⟩ := hW1 t ht
+  obtain ⟨s2, b2⟩ := hW2 t ht
+  have L0 : 0 ≤ Real.log t⁻¹ := Real.log_nonneg ((one_le_inv₀ ht.1).2 ht.2)
+  have tp := Real.rpow_nonneg ht.1.le (P - 3)
+  have bd : ∀ k : Mode, |sampleK θ l k ^ (-P) * f k (sampleK θ l k * t)| ≤
+      A * t ^ (P - 3) * ((1 + Real.log t⁻¹) * FHTN510CrossingWeights.wt δ (sampleK θ l k) t +
+        2 / δ * FHTN510CrossingWeights.wt (δ / 2) (sampleK θ l k) t) := by
+    intro k
+    have u0 := mul_pos (k0 k) ht.1
+    have q := hf k (sampleK θ l k * t) u0 (mul_le_mul_of_nonneg_left te (k0 k).le)
+    have p := Real.rpow_nonneg (k0 k).le (-P)
+    have w := cube_shift (k0 k) P
+    have m : (sampleK θ l k * t) ^ (P - 3) = sampleK θ l k ^ (P - 3) * t ^ (P - 3) :=
+      Real.mul_rpow (k0 k).le ht.1.le
+    have ls := log_split (k0 k) ht.1 ht.2
+    have lh := log_hat δ0 u0
+    obtain ⟨y, ey⟩ : ∃ y : ℝ, y = if sampleK θ l k * t ≤ 1 then (sampleK θ l k * t) ^ δ else
+      (sampleK θ l k * t) ^ (-δ) := ⟨_, rfl⟩
+    obtain ⟨y', ey'⟩ : ∃ y : ℝ, y = if sampleK θ l k * t ≤ 1 then (sampleK θ l k * t) ^ (δ / 2)
+      else (sampleK θ l k * t) ^ (-(δ / 2)) := ⟨_, rfl⟩
+    rw [← ey, ← ey'] at lh
+    rw [← ey] at q
+    have y0 : 0 ≤ y := by
+      rw [ey]
+      split_ifs
+      · exact Real.rpow_nonneg u0.le _
+      · exact Real.rpow_nonneg u0.le _
+    have sp := Real.rpow_nonneg u0.le (P - 3)
+    have sy := mul_nonneg sp y0
+    have q2 : |f k (sampleK θ l k * t)| ≤
+        A * (sampleK θ l k * t) ^ (P - 3) * ((1 + Real.log t⁻¹) * y + 2 / δ * y') := by
+      have e1 : A * (1 + |Real.log (sampleK θ l k)|) * ((sampleK θ l k * t) ^ (P - 3) * y) ≤
+          A * (1 + (|Real.log (sampleK θ l k * t)| + Real.log t⁻¹)) *
+            ((sampleK θ l k * t) ^ (P - 3) * y) :=
+        mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left (by linarith) A0) sy
+      have e2 : A * (sampleK θ l k * t) ^ (P - 3) * (|Real.log (sampleK θ l k * t)| * y) ≤
+          A * (sampleK θ l k * t) ^ (P - 3) * (2 / δ * y') :=
+        mul_le_mul_of_nonneg_left lh (mul_nonneg A0 sp)
+      calc |f k (sampleK θ l k * t)|
+          ≤ A * (1 + |Real.log (sampleK θ l k)|) * ((sampleK θ l k * t) ^ (P - 3) * y) := q
+        _ ≤ A * (1 + (|Real.log (sampleK θ l k * t)| + Real.log t⁻¹)) *
+            ((sampleK θ l k * t) ^ (P - 3) * y) := e1
+        _ = A * (sampleK θ l k * t) ^ (P - 3) * ((1 + Real.log t⁻¹) * y) +
+            A * (sampleK θ l k * t) ^ (P - 3) * (|Real.log (sampleK θ l k * t)| * y) := by ring
+        _ ≤ A * (sampleK θ l k * t) ^ (P - 3) * ((1 + Real.log t⁻¹) * y) +
+            A * (sampleK θ l k * t) ^ (P - 3) * (2 / δ * y') := add_le_add le_rfl e2
+        _ = A * (sampleK θ l k * t) ^ (P - 3) * ((1 + Real.log t⁻¹) * y + 2 / δ * y') := by
+          ring
+    rw [abs_mul, abs_of_nonneg p]
+    refine (mul_le_mul_of_nonneg_left q2 p).trans (le_of_eq ?_)
+    unfold FHTN510CrossingWeights.wt
+    rw [← ey, ← ey', m]
+    linear_combination (A * t ^ (P - 3) * ((1 + Real.log t⁻¹) * y + 2 / δ * y')) * w
+  have S1 := ((s1.hasSum.mul_left (1 + Real.log t⁻¹)).add
+    (s2.hasSum.mul_left (2 / δ))).mul_left (A * t ^ (P - 3))
+  have sf : Summable fun k => sampleK θ l k ^ (-P) * f k (sampleK θ l k * t) :=
+    Summable.of_norm_bounded S1.summable fun k => (Real.norm_eq_abs _).le.trans (bd k)
+  have up := hasSum_le (fun k => (abs_le.1 (bd k)).2) sf.hasSum S1
+  have dn := hasSum_le (fun k => (abs_le.1 (bd k)).1) S1.neg sf.hasSum
+  have k1 := mul_le_mul_of_nonneg_left b1 (by linarith : (0 : ℝ) ≤ 1 + Real.log t⁻¹)
+  have k2 := mul_le_mul_of_nonneg_left b2 dd
+  have k3 : 2 / δ * W2 ≤ (1 + Real.log t⁻¹) * (2 / δ * W2) :=
+    le_mul_of_one_le_left (mul_nonneg dd W20) (by linarith)
+  have key : (1 + Real.log t⁻¹) * ∑' k, FHTN510CrossingWeights.wt δ (sampleK θ l k) t +
+      2 / δ * ∑' k, FHTN510CrossingWeights.wt (δ / 2) (sampleK θ l k) t ≤
+      (W1 + 2 / δ * W2) * (1 + Real.log t⁻¹) := by
+    linarith
+  have b := mul_le_mul_of_nonneg_left key (mul_nonneg A0 tp)
+  refine ⟨sf, ?_⟩
+  rw [abs_le]
+  constructor <;> linarith
+
+/-- The bound of a mode without the words up to the power of the signal, when the coefficients
+of the words grow like log k. -/
+theorem edge_bound_log (k0 : ∀ k, 0 < sampleK θ l k) (n0 : 0 < n) (G0 : 0 ≤ G)
+    (ha : ∀ t, 0 ≤ t → 0 ≤ a t ∧ a t ≤ G * t ^ n) (C0 : 0 ≤ C) (C0' : 0 ≤ C') (M0 : P - 3 < M)
+    (E1 : E < P - 3) (S T : Finset (ℕ × ℕ)) (hS : ∀ x ∈ S, ew n x.1 x.2 < P - 3)
+    {d : ℕ × ℕ → Mode → ℝ}
+    (hd : ∀ x, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d x k| ≤ B * (1 + |Real.log (sampleK θ l k)|))
+    (low : ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+      |u k s - ∑ x ∈ S, d x k * au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s -
+        ∑ x ∈ T, d x k * au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s| ≤
+          C * (1 + |Real.log (sampleK θ l k)|) * s ^ M)
+    (high : ∀ k s, 1 ≤ s → s ≤ sampleK θ l k * e → |u k s| ≤ C' * s ^ E) :
+    ∃ δ A : ℝ, 0 < δ ∧ 0 ≤ A ∧ ∀ k s, 0 < s → s ≤ sampleK θ l k * e →
+      |u k s - ∑ x ∈ S, d x k * au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s -
+        (if s ≤ 1 then ∑ x ∈ T, d x k *
+          au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s else 0)| ≤
+        A * (1 + |Real.log (sampleK θ l k)|) *
+          (s ^ (P - 3) * (if s ≤ 1 then s ^ δ else s ^ (-δ))) := by
+  have wo := fun x : ℕ × ℕ => word_bound (K := Mode)
+    (b := fun k r => sampleK θ l k ^ n * a (r / sampleK θ l k)) n0 G0
+    (fun k s s0 => mode_scale (k0 k) ha s s0) x.1 x.2
+  choose W W0 hW using wo
+  choose B B0 hB using hd
+  obtain ⟨E', E2, E3, E4⟩ := gap_below S (g := fun x => ew n x.1 x.2) E1 hS
+  obtain ⟨V, eV⟩ : ∃ V : ℝ, V = ∑ x ∈ S, B x * W x := ⟨_, rfl⟩
+  have V0 : 0 ≤ V := by
+    rw [eV]
+    exact Finset.sum_nonneg fun x _ => mul_nonneg (B0 x) (W0 x)
+  obtain ⟨δ, eδ⟩ : ∃ δ : ℝ, δ = min (M - (P - 3)) (P - 3 - E') := ⟨_, rfl⟩
+  have δ0 : 0 < δ := by
+    rw [eδ]
+    exact lt_min (by linarith) (by linarith)
+  have δ1 : δ ≤ M - (P - 3) := by
+    rw [eδ]
+    exact min_le_left _ _
+  have δ2 : δ ≤ P - 3 - E' := by
+    rw [eδ]
+    exact min_le_right _ _
+  refine ⟨δ, C + (C' + V), δ0, by linarith, fun k s s0 hs => ?_⟩
+  obtain ⟨ℓ, eℓ⟩ : ∃ ℓ : ℝ, ℓ = 1 + |Real.log (sampleK θ l k)| := ⟨_, rfl⟩
+  have ℓ1 : 1 ≤ ℓ := by
+    rw [eℓ]
+    linarith [abs_nonneg (Real.log (sampleK θ l k))]
+  rw [← eℓ]
+  have A0 : 0 ≤ C + (C' + V) := by linarith
+  by_cases h : s ≤ 1
+  · have q := low k s s0 h hs
+    rw [← eℓ] at q
+    rw [ite_eq_left h, ite_eq_left h, ← Real.rpow_add s0]
+    have p : s ^ M ≤ s ^ (P - 3 + δ) := Real.rpow_le_rpow_of_exponent_ge s0 h (by linarith)
+    have p0 := Real.rpow_nonneg s0.le (P - 3 + δ)
+    have ℓ0 : 0 ≤ ℓ := by linarith
+    have cA : C * ℓ ≤ (C + (C' + V)) * ℓ := mul_le_mul_of_nonneg_right (by linarith) ℓ0
+    exact q.trans ((mul_le_mul_of_nonneg_left p (mul_nonneg C0 ℓ0)).trans
+      (mul_le_mul_of_nonneg_right cA p0))
+  · have s1 : 1 ≤ s := (not_le.1 h).le
+    rw [ite_eq_right h, ite_eq_right h, sub_zero, ← Real.rpow_add s0]
+    have q1 := (high k s s1 hs).trans (mul_le_mul_of_nonneg_left
+      (Real.rpow_le_rpow_of_exponent_le s1 E3) C0')
+    have q2 : |∑ x ∈ S, d x k *
+        au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s| ≤ V * ℓ * s ^ E' := by
+      rw [eV, Finset.sum_mul, Finset.sum_mul]
+      refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x hx => ?_)
+      have q := hW x k s s0.le
+      try beta_reduce at q
+      have r := q.2.trans (mul_le_mul_of_nonneg_left
+        (Real.rpow_le_rpow_of_exponent_le s1 (E4 x hx)) (W0 x))
+      have dB : |d x k| ≤ B x * ℓ := by
+        rw [eℓ]
+        exact hB x k
+      rw [abs_mul, abs_of_nonneg q.1]
+      have m := mul_le_mul dB r q.1 (mul_nonneg (B0 x) (by linarith))
+      exact m.trans (le_of_eq (by ring))
+    have q3 := (abs_sub (u k s) (∑ x ∈ S, d x k *
+      au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s)).trans (add_le_add q1 q2)
+    have p : s ^ E' ≤ s ^ (P - 3 + -δ) := Real.rpow_le_rpow_of_exponent_le s1 (by linarith)
+    have pe := Real.rpow_nonneg s0.le E'
+    have r2 : (C' + V * ℓ) * s ^ E' ≤ (C' + V * ℓ) * s ^ (P - 3 + -δ) :=
+      mul_le_mul_of_nonneg_left p (add_nonneg C0' (mul_nonneg V0 (by linarith)))
+    have r3 : C' + V * ℓ ≤ (C + (C' + V)) * ℓ := by
+      linarith [le_mul_of_one_le_right C0' ℓ1, mul_nonneg C0 (by linarith : (0 : ℝ) ≤ ℓ)]
+    have r4 := mul_le_mul_of_nonneg_right r3 (Real.rpow_nonneg s0.le (P - 3 + -δ))
+    linarith
+
+/-! ### The splitting at second order -/
+
+/-- **The sum over the momenta at second order.** With coefficients that grow like log k, the
+rest H has the size t^(P − 3) La(t) log(1/t), and its factor is Σ_T (c1/2) w. -/
+theorem edge_split2 (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c)
+    (hc : ∀ k, c ≤ sampleK θ l k) (n0 : 0 < n) (G0 : 0 ≤ G)
+    (ha : ∀ t, 0 ≤ t → 0 ≤ a t ∧ a t ≤ G * t ^ n) (C0 : 0 ≤ C) (C0' : 0 ≤ C') (M0 : P - 3 < M)
+    (E1 : E < P - 3) (S T : Finset (ℕ × ℕ)) (hS : ∀ x ∈ S, ew n x.1 x.2 < P - 3)
+    (hT : ∀ x ∈ T, ew n x.1 x.2 = P - 3)
+    {d : ℕ × ℕ → Mode → ℝ} {d0 w c1 : ℕ × ℕ → ℝ}
+    (hd : ∀ x, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d x k| ≤ B * (1 + |Real.log (sampleK θ l k)|))
+    (hl : ∀ x ∈ T, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d x k - c1 x * Real.log (sampleK θ l k)| ≤ B)
+    (td : ∀ x ∈ T, Tend (fun k => sampleK θ l k)
+      (fun k => d x k - c1 x * Real.log (sampleK θ l k)) (d0 x))
+    (tw : ∀ x ∈ T, Tendsto (fun t => au a x.1 x.2 t * t ^ (-(P - 3))) (𝓝[>] 0) (𝓝 (w x)))
+    (low : ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+      |u k s - ∑ x ∈ S, d x k * au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s -
+        ∑ x ∈ T, d x k * au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s| ≤
+          C * (1 + |Real.log (sampleK θ l k)|) * s ^ M)
+    (high : ∀ k s, 1 ≤ s → s ≤ sampleK θ l k * e → |u k s| ≤ C' * s ^ E) (e0 : 0 < e) :
+    ∃ (D : ℕ × ℕ → ℝ) (H : ℝ → ℝ),
+      (∀ t ∈ Ioc (0 : ℝ) 1, t ≤ e → Su θ l P u t = ∑ x ∈ S, D x * au a x.1 x.2 t + H t) ∧
+      Tendsto (fun t => H t * t ^ (-(P - 3)) / (La θ l t * Real.log t⁻¹)) (𝓝[>] 0)
+        (𝓝 (∑ x ∈ T, c1 x / 2 * w x)) := by
+  have k0 : ∀ k, 0 < sampleK θ l k := fun k => c0.trans_le (hc k)
+  obtain ⟨δ, A, δ0, A0, hf⟩ := edge_bound_log k0 n0 G0 ha C0 C0' M0 E1 S T hS hd low high
+  obtain ⟨f, ef⟩ : ∃ f : Mode → ℝ → ℝ, f = fun k s => u k s - ∑ x ∈ S, d x k *
+      au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s -
+        (if s ≤ 1 then ∑ x ∈ T, d x k *
+          au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s else 0) := ⟨_, rfl⟩
+  have hf2 : ∀ k s, 0 < s → s ≤ sampleK θ l k * e →
+      |f k s| ≤ A * (1 + |Real.log (sampleK θ l k)|) *
+        (s ^ (P - 3) * (if s ≤ 1 then s ^ δ else s ^ (-δ))) := by
+    rw [ef]
+    exact hf
+  obtain ⟨W, W0, hW⟩ := edge_tail_log hθ l0 k0 δ0 A0 hf2
+  choose B B0 hB using hd
+  obtain ⟨D, eD⟩ : ∃ D : ℕ × ℕ → ℝ, D = fun x =>
+      ∑' k, sampleK θ l k ^ (-(P - ew n x.1 x.2)) * d x k := ⟨_, rfl⟩
+  obtain ⟨Z, eZ⟩ : ∃ Z : ℝ → ℝ, Z = fun t =>
+      ∑' k, sampleK θ l k ^ (-P) * f k (sampleK θ l k * t) := ⟨_, rfl⟩
+  have sD : ∀ x ∈ S, Summable fun k => sampleK θ l k ^ (-(P - ew n x.1 x.2)) * d x k :=
+    fun x hx => sum_log hθ l0 c0 hc (β := P - ew n x.1 x.2) (by linarith [hS x hx]) (hB x)
+  refine ⟨D, fun t => ∑ x ∈ T, Yd θ l (d x) t * au a x.1 x.2 t + Z t, fun t ht te => ?_, ?_⟩
+  · -- the splitting for every momentum
+    have each : ∀ k, ∑ x ∈ S, sampleK θ l k ^ (-(P - ew n x.1 x.2)) * d x k * au a x.1 x.2 t +
+        ∑ x ∈ T, lw (sampleK θ l k) t * d x k * au a x.1 x.2 t +
+        sampleK θ l k ^ (-P) * f k (sampleK θ l k * t) =
+        sampleK θ l k ^ (-P) * u k (sampleK θ l k * t) := by
+      intro k
+      have w1 : ∑ x ∈ S, sampleK θ l k ^ (-(P - ew n x.1 x.2)) * d x k * au a x.1 x.2 t =
+          sampleK θ l k ^ (-P) * ∑ x ∈ S, d x k * au (fun r => sampleK θ l k ^ n *
+            a (r / sampleK θ l k)) x.1 x.2 (sampleK θ l k * t) := by
+        rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl fun x _ => ?_
+        have v := mode_word (k0 k) a n P t x.1 x.2
+        linear_combination (-(d x k)) * v
+      have w2 : ∑ x ∈ T, lw (sampleK θ l k) t * d x k * au a x.1 x.2 t =
+          sampleK θ l k ^ (-P) * (if sampleK θ l k * t ≤ 1 then ∑ x ∈ T, d x k *
+            au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 (sampleK θ l k * t)
+              else 0) := by
+        by_cases h : sampleK θ l k * t ≤ 1
+        · rw [ite_eq_left h, Finset.mul_sum]
+          refine Finset.sum_congr rfl fun x hx => ?_
+          have v := mode_word (k0 k) a n P t x.1 x.2
+          rw [hT x hx, show -(P - (P - 3)) = (-3 : ℝ) by ring, cube_inv (k0 k)] at v
+          rw [lw_low h]
+          linear_combination (-(d x k)) * v
+        · rw [ite_eq_right h, mul_zero]
+          refine Finset.sum_eq_zero fun x _ => ?_
+          rw [lw_high h, zero_mul, zero_mul]
+      rw [w1, w2, ef]
+      try beta_reduce
+      ring
+    have sT : ∀ x ∈ T, Summable fun k : Mode => lw (sampleK θ l k) t * d x k := by
+      intro x hx
+      obtain ⟨B', -, hB'⟩ := hl x hx
+      exact yd_summable_log hθ l0 c0 hc hB' ht
+    have A1 := hasSum_sum fun x (hx : x ∈ S) => (sD x hx).hasSum.mul_right (au a x.1 x.2 t)
+    have A2 := hasSum_sum fun x (hx : x ∈ T) => (sT x hx).hasSum.mul_right (au a x.1 x.2 t)
+    have A3 := (hW t ht te).1.hasSum
+    have z := (tsum_congr fun k => (each k).symm).trans ((A1.add A2).add A3).tsum_eq
+    have z2 : Su θ l P u t = ∑ x ∈ S, D x * au a x.1 x.2 t +
+        ∑ x ∈ T, Yd θ l (d x) t * au a x.1 x.2 t + Z t := by
+      rw [eD, eZ]
+      exact z
+    rw [z2]
+    exact add_assoc _ _ _
+  · have near : ∀ᶠ t in 𝓝[>] (0 : ℝ), t ∈ Ioc (0 : ℝ) (min 1 e) :=
+      Ioc_mem_nhdsGT (lt_min one_pos e0)
+    have i : Tendsto (fun t => (La θ l t)⁻¹) (𝓝[>] 0) (𝓝 0) :=
+      tendsto_inv_atTop_zero.comp (la_top hθ l0 c0 hc)
+    have hL : Tendsto (fun t : ℝ => Real.log t⁻¹) (𝓝[>] 0) atTop :=
+      Real.tendsto_log_atTop.comp tendsto_inv_nhdsGT_zero
+    have iL : Tendsto (fun t : ℝ => (Real.log t⁻¹)⁻¹) (𝓝[>] 0) (𝓝 0) :=
+      tendsto_inv_atTop_zero.comp hL
+    have l2 : Tendsto (fun t => Z t * t ^ (-(P - 3)) / (La θ l t * Real.log t⁻¹)) (𝓝[>] 0)
+        (𝓝 0) := by
+      have q := ((i.mul iL).add i).const_mul W
+      simp only [mul_zero, add_zero] at q
+      refine squeeze_zero_norm' ?_ q
+      filter_upwards [near, (la_top hθ l0 c0 hc).eventually_gt_atTop 0,
+        hL.eventually_gt_atTop 0] with t ht L0 G0'
+      have b := (hW t ⟨ht.1, ht.2.trans (min_le_left _ _)⟩ (ht.2.trans (min_le_right _ _))).2
+      have b2 : |Z t| ≤ W * t ^ (P - 3) * (1 + Real.log t⁻¹) := by
+        rw [eZ]
+        exact b
+      have p := Real.rpow_nonneg ht.1.le (-(P - 3))
+      have s := self_power (P - 3) ht.1
+      have b3 := mul_le_mul_of_nonneg_right b2 p
+      have b4 : W * t ^ (P - 3) * (1 + Real.log t⁻¹) * t ^ (-(P - 3)) =
+          W * (1 + Real.log t⁻¹) := by
+        linear_combination W * (1 + Real.log t⁻¹) * s
+      rw [b4] at b3
+      have L1 : 0 < La θ l t := L0
+      have G1 : 0 < Real.log t⁻¹ := G0'
+      have D0 : 0 < La θ l t * Real.log t⁻¹ := mul_pos L1 G1
+      try beta_reduce
+      rw [Real.norm_eq_abs, abs_div, abs_of_pos D0, abs_mul, abs_of_nonneg p,
+        div_le_iff₀ D0]
+      refine b3.trans (le_of_eq ?_)
+      rw [show W * ((La θ l t)⁻¹ * (Real.log t⁻¹)⁻¹ + (La θ l t)⁻¹) *
+          (La θ l t * Real.log t⁻¹) = W * ((La θ l t)⁻¹ * La θ l t) *
+            ((Real.log t⁻¹)⁻¹ * Real.log t⁻¹) + W * ((La θ l t)⁻¹ * La θ l t) * Real.log t⁻¹
+          by ring, inv_mul_cancel₀ L1.ne', inv_mul_cancel₀ G1.ne']
+      ring
+    have l1 : Tendsto (fun t => ∑ x ∈ T, Yd θ l (d x) t / (La θ l t * Real.log t⁻¹) *
+        (au a x.1 x.2 t * t ^ (-(P - 3)))) (𝓝[>] 0) (𝓝 (∑ x ∈ T, c1 x / 2 * w x)) :=
+      tendsto_finsetSum T fun x hx => by
+        obtain ⟨B', B0', hB'⟩ := hl x hx
+        exact (yd_half hθ l0 c0 hc B0' hB' (td x hx)).mul (tw x hx)
+    have q := l1.add l2
+    rw [add_zero] at q
+    refine q.congr fun t => ?_
+    try beta_reduce
+    rw [add_mul, add_div, Finset.sum_mul, Finset.sum_div]
+    congr 1
+    refine Finset.sum_congr rfl fun x _ => ?_
+    ring
+
+end Lattice
+
+end FHTN770EdgeSplit2
+
+#print axioms FHTN770EdgeSplit2.log_split
+#print axioms FHTN770EdgeSplit2.log_hat
+#print axioms FHTN770EdgeSplit2.abs_log_le
+#print axioms FHTN770EdgeSplit2.sum_log
+#print axioms FHTN770EdgeSplit2.yd_summable_log
+#print axioms FHTN770EdgeSplit2.edge_tail_log
+#print axioms FHTN770EdgeSplit2.edge_bound_log
+#print axioms FHTN770EdgeSplit2.edge_split2
+
+/- N771: Equation (b) from the mode sum, at n = 1/3 and 2/3.
+
+   The chain of N766 one stage later, at P = 7(n+1), where P − 3 = 3n + 2g with g = 2(n+1).
+   * The modes are words with coefficients d(k) = c1 log k + d0 + o(1) (start values with log k,
+     e63 §4); the remainder of the words and the coefficients may grow like 1 + |log k|
+     (`bound_of_log`, `sort_words_log`, a copy of N724 `sort_words` with this factor).
+   * N770 `edge_split2` gives the rest H of the mode sum with H t^(−(P−3)) / (La log(1/t)) →
+     Σ_T (c1/2) w, and N751 `la_log` turns this into H t^(−(P−3)) / log² t → Vl Σ_T (c1/2) w.
+   * N769 `edge_b` reads the force law at t^(3n) and t^(P−3) log² t.
+   Result (`peel_b`), with a in the form of two stages (N767 `LA2`):
+
+       4 d4 ((3K0² V2 + 3K0 V1²) w0 − K0³ v20) = −γ Vl Σ_T (c1/2) w · w0,
+
+   where T is exactly the set of words with the power P − 3 and w their leading coefficients.
+   The numbers c1 stay visible: they are the log k coefficients of the start values. -/
+namespace FHTN771PeelB
+open Set Filter MeasureTheory FHTNTorusLattice
+open FHTN544LimitProfile
+open FHTN547NextSum (Su)
+open FHTN566Words FHTN568Dominance FHTN720WordRates FHTN721LatticeLog FHTN722Coincidence
+open FHTN723Edge
+open FHTN751LatticeGrowth (Vl la_log)
+open FHTN767WordLog2 (P2 LA2)
+open FHTN769EdgeB (edge_b)
+open FHTN770EdgeSplit2 (edge_split2)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- A coefficient c1 log k + bounded is bounded by a multiple of 1 + |log k|. -/
+theorem bound_of_log {κ d : Mode → ℝ} {c1 B : ℝ} (h : ∀ k, |d k - c1 * Real.log (κ k)| ≤ B) :
+    ∀ k, |d k| ≤ (B + |c1|) * (1 + |Real.log (κ k)|) := by
+  intro k
+  have q := h k
+  have a0 := abs_nonneg (Real.log (κ k))
+  have b0 := abs_nonneg c1
+  have B0 : 0 ≤ B := (abs_nonneg _).trans q
+  have m : |c1 * Real.log (κ k)| = |c1| * |Real.log (κ k)| := abs_mul _ _
+  have t := abs_sub_abs_le_abs_sub (d k) (c1 * Real.log (κ k))
+  nlinarith [mul_nonneg B0 a0]
+
+/-- The logarithmic form of two stages gives the leading behaviour. -/
+theorem lead_of_la2 {a : ℝ → ℝ} {n K V1 X1 V2 W2 X2 g ε b0 : ℝ} (hg : 0 < g) (hε : 0 < ε)
+    (hb0 : 0 < b0) (h : LA2 g ε b0 a n K V1 X1 V2 W2 X2) :
+    Tendsto (fun t => a t * t ^ (-n)) (𝓝[>] 0) (𝓝 K) := by
+  obtain ⟨D, hD⟩ := h
+  have r : Tendsto (fun t => (a t - P2 g n K V1 X1 V2 W2 X2 t) * t ^ (-n)) (𝓝[>] 0)
+      (𝓝 0) := by
+    have lim := (FHTN763EdgeLog.rp0 (by linarith : (0 : ℝ) < 2 * g + ε)).const_mul D
+    rw [mul_zero] at lim
+    refine squeeze_zero_norm' ?_ lim
+    filter_upwards [Ioc_mem_nhdsGT hb0, self_mem_nhdsWithin] with t ht tp
+    have t0 : (0 : ℝ) < t := tp
+    have hp := Real.rpow_pos_of_pos t0 (-n)
+    rw [Real.norm_eq_abs, abs_mul, abs_of_pos hp]
+    have s : t ^ (2 * g + ε) = t ^ (n + 2 * g + ε) * t ^ (-n) := by
+      rw [← Real.rpow_add t0]
+      congr 1
+      ring
+    rw [s, ← mul_assoc]
+    exact mul_le_mul_of_nonneg_right (hD t ht) hp.le
+  have g2 : (0 : ℝ) < 2 * g := by linarith
+  have q := ((((((tendsto_const_nhds : Tendsto (fun _ : ℝ => K) (𝓝[>] 0) (𝓝 K)).add
+    ((FHTN763EdgeLog.log_rp0 hg).const_mul V1)).add
+    ((FHTN763EdgeLog.rp0 hg).const_mul X1)).add
+    ((FHTN768LawTerms2.log2_rp0 g2).const_mul V2)).add
+    ((FHTN763EdgeLog.log_rp0 g2).const_mul W2)).add
+    ((FHTN763EdgeLog.rp0 g2).const_mul X2)).add r
+  simp only [mul_zero, add_zero] at q
+  refine q.congr' ?_
+  filter_upwards [self_mem_nhdsWithin] with t tp
+  have t0 : (0 : ℝ) < t := tp
+  try beta_reduce
+  unfold P2
+  have s1 : t ^ (n + g) * t ^ (-n) = t ^ g := by
+    rw [← Real.rpow_add t0]
+    congr 1
+    ring
+  have s3 : t ^ (n + 2 * g) * t ^ (-n) = t ^ (2 * g) := by
+    rw [← Real.rpow_add t0]
+    congr 1
+    ring
+  have s2 : t ^ n * t ^ (-n) = 1 := by
+    rw [← Real.rpow_add t0, add_neg_cancel, Real.rpow_zero]
+  linear_combination (-K) * s2 - (V1 * Real.log t + X1) * s1 -
+    (V2 * Real.log t ^ 2 + W2 * Real.log t + X2) * s3
+
+section Sort
+
+variable {θ : Shift} {l n e P G B : ℝ} {R : ℕ} {u : Mode → ℝ → ℝ} {a : ℝ → ℝ}
+
+/-- **The words sorted by their power**, when the coefficients and the remainder may grow like
+1 + |log k|; the words with the power P − 3 are all collected in T. -/
+theorem sort_words_log (k0 : ∀ k, 0 < sampleK θ l k) (n0 : 0 < n) (G0 : 0 ≤ G)
+    (ha : ∀ t, 0 ≤ t → 0 ≤ a t ∧ a t ≤ G * t ^ n) (hR : P ≤ (R : ℝ)) (P3 : 3 < P)
+    {d : ℕ → ℕ → Mode → ℝ} (hd : ∀ m j, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d m j k| ≤ B * (1 + |Real.log (sampleK θ l k)|)) (B0 : 0 ≤ B)
+    (hB : ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+      |u k s - ∑ m ∈ Finset.range (R + 1), ∑ j ∈ Finset.range (R + 1), d m j k *
+        au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) m j s| ≤
+        B * (1 + |Real.log (sampleK θ l k)|) * s ^ (R + 1)) :
+    ∃ (S T : Finset (ℕ × ℕ)) (M C : ℝ), (∀ x ∈ S, Al x ∧ ew n x.1 x.2 < P - 3) ∧
+      (∀ x ∈ T, Al x ∧ ew n x.1 x.2 = P - 3) ∧ (∀ x, Al x → ew n x.1 x.2 = P - 3 → x ∈ T) ∧
+      ((0, 0) : ℕ × ℕ) ∈ S ∧ P - 3 < M ∧ M ≤ P ∧
+      0 ≤ C ∧ ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+        |u k s - ∑ x ∈ S, d x.1 x.2 k *
+            au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s -
+          ∑ x ∈ T, d x.1 x.2 k *
+            au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s| ≤
+          C * (1 + |Real.log (sampleK θ l k)|) * s ^ M := by
+  classical
+  obtain ⟨F, eF⟩ : ∃ F : Finset (ℕ × ℕ), F = Finset.range (R + 1) ×ˢ Finset.range (R + 1) :=
+    ⟨_, rfl⟩
+  obtain ⟨S, eS⟩ : ∃ S : Finset (ℕ × ℕ),
+      S = F.filter fun x => Al x ∧ ew n x.1 x.2 < P - 3 := ⟨_, rfl⟩
+  obtain ⟨S', eS'⟩ : ∃ S' : Finset (ℕ × ℕ),
+      S' = F.filter fun x => ¬ (Al x ∧ ew n x.1 x.2 < P - 3) := ⟨_, rfl⟩
+  obtain ⟨T, eT⟩ : ∃ T : Finset (ℕ × ℕ),
+      T = S'.filter fun x => Al x ∧ ew n x.1 x.2 = P - 3 := ⟨_, rfl⟩
+  obtain ⟨U, eU⟩ : ∃ U : Finset (ℕ × ℕ),
+      U = S'.filter fun x => ¬ (Al x ∧ ew n x.1 x.2 = P - 3) := ⟨_, rfl⟩
+  have inS : ∀ x, x ∈ S ↔ x ∈ F ∧ (Al x ∧ ew n x.1 x.2 < P - 3) := by
+    intro x
+    rw [eS]
+    exact Finset.mem_filter
+  have inS' : ∀ x, x ∈ S' ↔ x ∈ F ∧ ¬ (Al x ∧ ew n x.1 x.2 < P - 3) := by
+    intro x
+    rw [eS']
+    exact Finset.mem_filter
+  have inT : ∀ x, x ∈ T ↔ x ∈ S' ∧ (Al x ∧ ew n x.1 x.2 = P - 3) := by
+    intro x
+    rw [eT]
+    exact Finset.mem_filter
+  have inU : ∀ x, x ∈ U ↔ x ∈ S' ∧ ¬ (Al x ∧ ew n x.1 x.2 = P - 3) := by
+    intro x
+    rw [eU]
+    exact Finset.mem_filter
+  have above : ∀ x ∈ U, Al x → P - 3 < ew n x.1 x.2 := by
+    intro x hx al
+    obtain ⟨h1, h2⟩ := (inU x).1 hx
+    have h3 := ((inS' x).1 h1).2
+    refine lt_of_le_of_ne (not_lt.1 fun w => h3 ⟨al, w⟩) fun w => h2 ⟨al, w.symm⟩
+  obtain ⟨M, M0, M1, M2⟩ := gap_above U
+    (g := fun x => if Al x then ew n x.1 x.2 else P) (A := P - 3) (B := P) (by linarith)
+    fun x hx => by
+      try beta_reduce
+      by_cases h : Al x
+      · rw [ite_eq_left h]
+        exact above x hx h
+      · rw [ite_eq_right h]
+        linarith
+  have wo := fun x : ℕ × ℕ => word_bound (K := Mode)
+    (b := fun k r => sampleK θ l k ^ n * a (r / sampleK θ l k)) n0 G0
+    (fun k s s0 => mode_scale (k0 k) ha s s0) x.1 x.2
+  choose W W0 hW using wo
+  choose A A0 hA using fun x : ℕ × ℕ => hd x.1 x.2
+  obtain ⟨V, eV⟩ : ∃ V : ℝ, V = ∑ x ∈ U, A x * W x := ⟨_, rfl⟩
+  have V0 : 0 ≤ V := by
+    rw [eV]
+    exact Finset.sum_nonneg fun x _ => mul_nonneg (A0 x) (W0 x)
+  have zS : ((0, 0) : ℕ × ℕ) ∈ S := by
+    refine (inS _).2 ⟨?_, al_zero, ?_⟩
+    · rw [eF]
+      exact Finset.mem_product.2 ⟨Finset.mem_range.2 (Nat.succ_pos R),
+        Finset.mem_range.2 (Nat.succ_pos R)⟩
+    · show ew n 0 0 < P - 3
+      unfold ew
+      rw [Nat.cast_zero, zero_mul, add_zero]
+      linarith
+  have full : ∀ x, Al x → ew n x.1 x.2 = P - 3 → x ∈ T := by
+    intro x al e
+    have m0 : (x.1 : ℝ) ≤ ew n x.1 x.2 := by
+      unfold ew
+      have := mul_nonneg (Nat.cast_nonneg x.2 : (0 : ℝ) ≤ x.2) n0.le
+      linarith
+    have m1 : x.1 ≤ R := by exact_mod_cast (show (x.1 : ℝ) ≤ R by linarith)
+    have m2 : x.2 ≤ R := (al_le al).trans m1
+    refine (inT x).2 ⟨(inS' x).2 ⟨?_, fun w => by linarith [w.2]⟩, al, e⟩
+    rw [eF]
+    exact Finset.mem_product.2 ⟨Finset.mem_range.2 (Nat.lt_succ_of_le m1),
+      Finset.mem_range.2 (Nat.lt_succ_of_le m2)⟩
+  refine ⟨S, T, M, B + V, fun x hx => ((inS x).1 hx).2, fun x hx => ((inT x).1 hx).2, full, zS,
+    M0, M1, add_nonneg B0 V0, fun k s s0 s1 hs => ?_⟩
+  obtain ⟨ℓ, eℓ⟩ : ∃ ℓ : ℝ, ℓ = 1 + |Real.log (sampleK θ l k)| := ⟨_, rfl⟩
+  have ℓ0 : 0 ≤ ℓ := by
+    rw [eℓ]
+    positivity
+  rw [← eℓ]
+  obtain ⟨f, ef⟩ : ∃ f : ℕ × ℕ → ℝ, f = fun x => d x.1 x.2 k *
+    au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s := ⟨_, rfl⟩
+  have q := hB k s s0 s1 hs
+  rw [← eℓ] at q
+  have sp : ∑ m ∈ Finset.range (R + 1), ∑ j ∈ Finset.range (R + 1), d m j k *
+      au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) m j s = ∑ x ∈ F, f x := by
+    rw [eF, ef]
+    exact (Finset.sum_product' (Finset.range (R + 1)) (Finset.range (R + 1)) fun m j =>
+      d m j k * au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) m j s).symm
+  have st1 : ∑ x ∈ S, f x + ∑ x ∈ S', f x = ∑ x ∈ F, f x := by
+    rw [eS, eS']
+    exact Finset.sum_filter_add_sum_filter_not F
+      (fun x : ℕ × ℕ => Al x ∧ ew n x.1 x.2 < P - 3) f
+  have st2 : ∑ x ∈ T, f x + ∑ x ∈ U, f x = ∑ x ∈ S', f x := by
+    rw [eT, eU]
+    exact Finset.sum_filter_add_sum_filter_not S'
+      (fun x : ℕ × ℕ => Al x ∧ ew n x.1 x.2 = P - 3) f
+  have r : |∑ x ∈ U, f x| ≤ V * ℓ * s ^ M := by
+    rw [eV, Finset.sum_mul, Finset.sum_mul]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x hx => ?_)
+    have pM := Real.rpow_nonneg s0.le M
+    have h1 := hW x k s s0.le
+    try beta_reduce at h1
+    have h2 : au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s ≤
+        W x * s ^ M := by
+      by_cases h : Al x
+      · have h3 := M2 x hx
+        try beta_reduce at h3
+        rw [ite_eq_left h] at h3
+        exact h1.2.trans (mul_le_mul_of_nonneg_left
+          (Real.rpow_le_rpow_of_exponent_ge s0 s1 h3) (W0 x))
+      · have h4 : au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) x.1 x.2 s = 0 :=
+          word_quiet h s
+        rw [h4]
+        exact mul_nonneg (W0 x) pM
+    rw [ef]
+    try beta_reduce
+    have dA : |d x.1 x.2 k| ≤ A x * ℓ := by
+      rw [eℓ]
+      exact hA x k
+    rw [abs_mul, abs_of_nonneg h1.1]
+    exact (mul_le_mul dA h2 h1.1 (mul_nonneg (A0 x) ℓ0)).trans (le_of_eq (by ring))
+  have pw : s ^ (R + 1) ≤ s ^ M := by
+    rw [← Real.rpow_natCast s (R + 1)]
+    refine Real.rpow_le_rpow_of_exponent_ge s0 s1 ?_
+    push_cast
+    linarith
+  have q2 := q.trans (mul_le_mul_of_nonneg_left pw (mul_nonneg B0 ℓ0))
+  rw [sp, ← st1, ← st2] at q2
+  have a1 := abs_le.1 q2
+  have a2 := abs_le.1 r
+  have goal : |u k s - ∑ x ∈ S, f x - ∑ x ∈ T, f x| ≤ (B + V) * ℓ * s ^ M := by
+    rw [abs_le]
+    constructor <;> linarith [a1.1, a1.2, a2.1, a2.2]
+  rw [ef] at goal
+  exact goal
+
+end Sort
+
+section Step
+
+variable {θ : Shift} {l c e n P E Q K0 G C ε b0 V1 X1 V2 W2 X2 : ℝ} {u : Mode → ℝ → ℝ}
+  {a : ℝ → ℝ}
+
+/-- **Equation (b) from the mode sum.** At the stage P = 7(n+1), if the word x0 is the only one
+with the power 3n of the cube. -/
+theorem peel_b {d1 d2 d4 γ : ℝ} {x0 : ℕ × ℕ} {c1 : ℕ → ℕ → ℝ} (hθ : ∀ i, |θ i| ≤ 1)
+    (l0 : 0 < l) (c0 : 0 < c) (hc : ∀ k, c ≤ sampleK θ l k) (e0 : 0 < e) (n0 : 0 < n)
+    (eP : P = 7 * (n + 1)) (hK : 0 < K0)
+    (ca : Continuous a) (G0 : 0 ≤ G) (ha : ∀ t, 0 ≤ t → 0 ≤ a t ∧ a t ≤ G * t ^ n)
+    (hε : 3 * n < ε) (hεg : ε < 2 * (n + 1)) (hb0 : 0 < b0) (hb1 : b0 ≤ 1)
+    (hLA : LA2 (2 * (n + 1)) ε b0 a n K0 V1 X1 V2 W2 X2)
+    (hx0 : ∀ x, Al x → ew n x.1 x.2 = 3 * n → x = x0) (C0 : 0 ≤ C) (E1 : E < P - 3)
+    (high : ∀ k s, 1 ≤ s → s ≤ sampleK θ l k * e → |u k s| ≤ C * s ^ E)
+    (words : ∀ R : ℕ, ∃ (d : ℕ → ℕ → Mode → ℝ) (d0 : ℕ → ℕ → ℝ),
+      (∀ m j, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d m j k - c1 m j * Real.log (sampleK θ l k)| ≤ B) ∧
+      (∀ m j, Tend (fun k => sampleK θ l k)
+        (fun k => d m j k - c1 m j * Real.log (sampleK θ l k)) (d0 m j)) ∧
+      ∃ B : ℝ, 0 ≤ B ∧ ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+        |u k s - ∑ m ∈ Finset.range (R + 1), ∑ j ∈ Finset.range (R + 1), d m j k *
+          au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) m j s| ≤
+            B * (1 + |Real.log (sampleK θ l k)|) * s ^ (R + 1))
+    (law : ∀ t, 0 < t → t < e →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Su θ l P u t = 0) :
+    ∃ (T : Finset (ℕ × ℕ)) (w : ℕ × ℕ → ℝ) (w0 v10 x10 v20 w20 x20 : ℝ),
+      (∀ x, x ∈ T ↔ Al x ∧ ew n x.1 x.2 = P - 3) ∧
+      (∀ x ∈ T, Tendsto (fun t => au a x.1 x.2 t * t ^ (-(P - 3))) (𝓝[>] 0) (𝓝 (w x))) ∧
+      LA2 (2 * (n + 1)) ε b0 (au a x0.1 x0.2) (ew n x0.1 x0.2) w0 v10 x10 v20 w20 x20 ∧
+      4 * d4 * ((3 * K0 ^ 2 * V2 + 3 * K0 * V1 ^ 2) * w0 - K0 ^ 3 * v20) =
+        -(γ * (Vl l * ∑ x ∈ T, c1 x.1 x.2 / 2 * w x)) * w0 := by
+  have k0 : ∀ k, 0 < sampleK θ l k := fun k => c0.trans_le (hc k)
+  have g0 : (0 : ℝ) < 2 * (n + 1) := by linarith
+  have la := lead_of_la2 g0 (by linarith : (0 : ℝ) < ε) hb0 hLA
+  obtain ⟨R, hR⟩ := exists_nat_ge P
+  obtain ⟨d, d0, hl, td, B, B0, hB⟩ := words R
+  have hd : ∀ m j, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d m j k| ≤ B * (1 + |Real.log (sampleK θ l k)|) := by
+    intro m j
+    obtain ⟨B', B0', hB'⟩ := hl m j
+    exact ⟨B' + |c1 m j|, add_nonneg B0' (abs_nonneg _), bound_of_log hB'⟩
+  obtain ⟨S, T, M, C1, hS, hT, full, zS, M0, M1, C10, low⟩ :=
+    sort_words_log k0 n0 G0 ha hR (by rw [eP]; linarith) hd B0 hB
+  have wz := fun x : ℕ × ℕ => word_coef n0 hK ca la x.1 x.2
+  choose w tw zw pw using wz
+  have twT : ∀ x ∈ T, Tendsto (fun t => au a x.1 x.2 t * t ^ (-(P - 3))) (𝓝[>] 0)
+      (𝓝 (w x)) := by
+    intro x hx
+    have q := tw x
+    rw [(hT x hx).2] at q
+    exact q
+  obtain ⟨D, H, s1, s2⟩ := edge_split2 (d := fun x => d x.1 x.2) (d0 := fun x => d0 x.1 x.2)
+    (w := w) (c1 := fun x => c1 x.1 x.2) hθ l0 c0 hc n0 G0 ha C10 C0 M0 E1 S T
+    (fun x hx => (hS x hx).2) (fun x hx => (hT x hx).2) (fun x => hd x.1 x.2)
+    (fun x _ => hl x.1 x.2) (fun x _ => td x.1 x.2) twT low high e0
+  have hH : Tendsto (fun t => H t * t ^ (-(P - 3)) * (Real.log t ^ 2)⁻¹) (𝓝[>] 0)
+      (𝓝 ((∑ x ∈ T, c1 x.1 x.2 / 2 * w x) * Vl l)) := by
+    have L := la_log hθ l0 c0 hc
+    have hL : Tendsto (fun t : ℝ => Real.log t⁻¹) (𝓝[>] 0) atTop :=
+      Real.tendsto_log_atTop.comp tendsto_inv_nhdsGT_zero
+    refine (s2.mul L).congr' ?_
+    filter_upwards [(la_top hθ l0 c0 hc).eventually_gt_atTop 0, hL.eventually_gt_atTop 0]
+      with t L0 G0'
+    have e : Real.log t ^ 2 = Real.log t⁻¹ ^ 2 := by
+      rw [Real.log_inv]
+      ring
+    try beta_reduce
+    rw [e]
+    linear_combination (H t * t ^ (-(P - 3)) * (Real.log t⁻¹)⁻¹ ^ 2) * inv_mul_cancel₀ L0.ne'
+  obtain ⟨w0, v10, x10, v20, w20, x20, hw0, eqb⟩ := edge_b (h := P - 3) (x0 := x0) (D := D)
+    (H := H) (d1 := d1) (d2 := d2) (d4 := d4) (γ := γ) n0 hK hε hεg hb0 hb1
+    (by rw [eP]; ring) ca hLA (fun x hx q => hx0 x (hS x hx).1 q) hH (by
+      filter_upwards [Ioo_mem_nhdsGT (lt_min one_pos e0)] with t ht
+      have q := law t ht.1 (ht.2.trans_le (min_le_right _ _))
+      rw [s1 t ⟨ht.1, (ht.2.trans_le (min_le_left _ _)).le⟩
+        (ht.2.trans_le (min_le_right _ _)).le] at q
+      exact q)
+  refine ⟨T, w, w0, v10, x10, v20, w20, x20,
+    fun x => ⟨fun hx => hT x hx, fun hx => full x hx.1 hx.2⟩, twT, hw0, ?_⟩
+  rw [eqb]
+  ring
+
+end Step
+
+end FHTN771PeelB
+
+#print axioms FHTN771PeelB.bound_of_log
+#print axioms FHTN771PeelB.lead_of_la2
+#print axioms FHTN771PeelB.sort_words_log
+#print axioms FHTN771PeelB.peel_b
+
+/- N772: The swap with Λ at n = 1/3 and 2/3, from the mode sums (e63 §4, N759).
+
+   N766 `peel_a` gives equation (a) at the stage P = 5(n+1), N771 `peel_b` gives equation (b) at
+   the stage P = 7(n+1). Both are linear in X (the difference in d4, that is in Λ) and Q (the
+   difference in the mass moment). They are read off the same word x0 (the word with the power
+   3n of the cube): the form of two stages gives the form of one stage (`la_of_la2`), and the
+   coefficients of such a form are unique (`la_unique`), so w0 and the log coefficient V1·V0
+   are the same in (a) and (b). With N759 `lin2`:
+
+       if  α1 ρ' − α2 r' ≠ 0,  then  X = 0 and Q = 0          (`lambda_ab`),
+
+   α1 = 4 V1 K0² (3 w0 − K0 V0),  r' = −Vl γ r w0,
+   α2 = 4 ((3 K0² V2 + 3 K0 V1²) w0 − K0³ v20),  ρ' = γ Vl ρs w0.
+   Visible: the hypotheses of `peel_a` and `peel_b` (mode data as in N724, the start values with
+   log k at the second stage), the link Σ_T (c1/2) w = Q ρs between the log k coefficients and
+   Q, and the determinant (a number, by Arb 1.4238 and 0.3272 in units of the paper). -/
+namespace FHTN772LambdaAB
+open Set Filter MeasureTheory FHTNTorusLattice
+open FHTN544LimitProfile
+open FHTN547NextSum (Su)
+open FHTN566Words FHTN720WordRates
+open FHTN750WordLog (LA)
+open FHTN751LatticeGrowth (Vl)
+open FHTN767WordLog2 (P2 LA2 term_bd)
+open FHTN759LambdaSwap (lin2)
+open FHTN766PeelA (peel_a)
+open FHTN771PeelB (peel_b)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- **The form of two stages gives the form of one stage**, for every ε' < g. -/
+theorem la_of_la2 {f : ℝ → ℝ} {g ε ε' e0 e w v1 x1 v2 w2 x2 : ℝ} (he1 : e0 ≤ 1) (hε : 0 < ε)
+    (h0 : 0 < ε') (hg : ε' < g) (h : LA2 g ε e0 f e w v1 x1 v2 w2 x2) :
+    LA g ε' e0 f e w v1 x1 := by
+  obtain ⟨D, hD⟩ := h
+  have hδ : 0 < (g - ε') / 2 := by linarith
+  refine ⟨|D| + |v2| * ((g - ε') / 2)⁻¹ ^ 2 + |w2| * ((g - ε') / 2)⁻¹ ^ 1 +
+    |x2| * ((g - ε') / 2)⁻¹ ^ 0, fun s hs => ?_⟩
+  have s0 := hs.1
+  have s1 : s ≤ 1 := hs.2.trans he1
+  have b1 := hD s hs
+  have b2 : s ^ (e + 2 * g + ε) ≤ s ^ (e + g + ε') :=
+    Real.rpow_le_rpow_of_exponent_ge s0 s1 (by linarith)
+  have b3 := term_bd (c := v2) (p := e + 2 * g) (q := e + g + ε') s0 s1 hδ 2
+    (by push_cast; linarith)
+  have b4 := term_bd (c := w2) (p := e + 2 * g) (q := e + g + ε') s0 s1 hδ 1
+    (by push_cast; linarith)
+  have b5 := term_bd (c := x2) (p := e + 2 * g) (q := e + g + ε') s0 s1 hδ 0
+    (by push_cast; linarith)
+  have bD : |f s - P2 g e w v1 x1 v2 w2 x2 s| ≤ |D| * s ^ (e + g + ε') := by
+    refine b1.trans ?_
+    calc D * s ^ (e + 2 * g + ε) ≤ |D| * s ^ (e + 2 * g + ε) :=
+          mul_le_mul_of_nonneg_right (le_abs_self D) (Real.rpow_nonneg s0.le _)
+      _ ≤ |D| * s ^ (e + g + ε') := mul_le_mul_of_nonneg_left b2 (abs_nonneg D)
+  have e1 : f s - FHTN750WordLog.P g e w v1 x1 s = (f s - P2 g e w v1 x1 v2 w2 x2 s) +
+      (v2 * Real.log s ^ 2 * s ^ (e + 2 * g) + w2 * Real.log s ^ 1 * s ^ (e + 2 * g) +
+        x2 * Real.log s ^ 0 * s ^ (e + 2 * g)) := by
+    unfold FHTN750WordLog.P P2
+    ring
+  rw [e1]
+  have a1 := abs_le.1 bD
+  have a3 := abs_le.1 b3
+  have a4 := abs_le.1 b4
+  have a5 := abs_le.1 b5
+  rw [abs_le]
+  constructor <;> linarith
+
+/-- **The coefficients of the form are unique**: the leading coefficient and the coefficient of
+the logarithm. -/
+theorem la_unique {f : ℝ → ℝ} {g ε e0 e w v x w' v' x' : ℝ} (hg : 0 < g) (hε : 0 < ε)
+    (he0 : 0 < e0) (h : LA g ε e0 f e w v x) (h' : LA g ε e0 f e w' v' x') :
+    w = w' ∧ v = v' := by
+  obtain ⟨D, hD⟩ := h
+  obtain ⟨D', hD'⟩ := h'
+  have near : ∀ᶠ s in 𝓝[>] (0 : ℝ), s ∈ Ioc 0 e0 := Ioc_mem_nhdsGT he0
+  have bd : ∀ s ∈ Ioc 0 e0, |(w - w') * s ^ e + (v - v') * (s ^ (e + g) * Real.log s) +
+      (x - x') * s ^ (e + g)| ≤ (D + D') * s ^ (e + g + ε) := by
+    intro s hs
+    have q := abs_sub_le (FHTN750WordLog.P g e w v x s) (f s) (FHTN750WordLog.P g e w' v' x' s)
+    have e1 : (w - w') * s ^ e + (v - v') * (s ^ (e + g) * Real.log s) + (x - x') * s ^ (e + g) =
+        FHTN750WordLog.P g e w v x s - FHTN750WordLog.P g e w' v' x' s := by
+      unfold FHTN750WordLog.P
+      ring
+    rw [e1]
+    have a1 := hD s hs
+    have a2 := hD' s hs
+    rw [abs_sub_comm] at a1
+    linarith
+  -- the leading coefficient
+  have t1 : Tendsto (fun s => ((w - w') * s ^ e + (v - v') * (s ^ (e + g) * Real.log s) +
+      (x - x') * s ^ (e + g)) * s ^ (-e)) (𝓝[>] 0) (𝓝 0) := by
+    have lim := (FHTN763EdgeLog.rp0 (add_pos hg hε)).const_mul (D + D')
+    rw [mul_zero] at lim
+    refine squeeze_zero_norm' ?_ lim
+    filter_upwards [near] with s hs
+    have hp := Real.rpow_pos_of_pos hs.1 (-e)
+    rw [Real.norm_eq_abs, abs_mul, abs_of_pos hp]
+    have ee : s ^ (e + g + ε) * s ^ (-e) = s ^ (g + ε) := by
+      rw [← Real.rpow_add hs.1]
+      congr 1
+      ring
+    calc _ ≤ (D + D') * s ^ (e + g + ε) * s ^ (-e) := mul_le_mul_of_nonneg_right (bd s hs) hp.le
+      _ = (D + D') * s ^ (g + ε) := by rw [mul_assoc, ee]
+  have t2 : Tendsto (fun s => ((w - w') * s ^ e + (v - v') * (s ^ (e + g) * Real.log s) +
+      (x - x') * s ^ (e + g)) * s ^ (-e)) (𝓝[>] 0) (𝓝 (w - w')) := by
+    have q := ((tendsto_const_nhds : Tendsto (fun _ : ℝ => w - w') (𝓝[>] 0) (𝓝 (w - w'))).add
+      ((FHTN763EdgeLog.log_rp0 hg).const_mul (v - v'))).add
+      ((FHTN763EdgeLog.rp0 hg).const_mul (x - x'))
+    simp only [mul_zero, add_zero] at q
+    refine q.congr' ?_
+    filter_upwards [self_mem_nhdsWithin] with s sp
+    have s0 : (0 : ℝ) < s := sp
+    have s1 : s ^ (e + g) * s ^ (-e) = s ^ g := by
+      rw [← Real.rpow_add s0]
+      congr 1
+      ring
+    have s2 : s ^ e * s ^ (-e) = 1 := by
+      rw [← Real.rpow_add s0, add_neg_cancel, Real.rpow_zero]
+    linear_combination (-(w - w')) * s2 - ((v - v') * Real.log s + (x - x')) * s1
+  have hw : w = w' := by
+    have := tendsto_nhds_unique t2 t1
+    linarith
+  refine ⟨hw, ?_⟩
+  -- the coefficient of the logarithm
+  have t3 : Tendsto (fun s => ((w - w') * s ^ e + (v - v') * (s ^ (e + g) * Real.log s) +
+      (x - x') * s ^ (e + g)) * s ^ (-(e + g))) (𝓝[>] 0) (𝓝 0) := by
+    have lim := (FHTN763EdgeLog.rp0 hε).const_mul (D + D')
+    rw [mul_zero] at lim
+    refine squeeze_zero_norm' ?_ lim
+    filter_upwards [near] with s hs
+    have hp := Real.rpow_pos_of_pos hs.1 (-(e + g))
+    rw [Real.norm_eq_abs, abs_mul, abs_of_pos hp]
+    have ee : s ^ (e + g + ε) * s ^ (-(e + g)) = s ^ ε := by
+      rw [← Real.rpow_add hs.1]
+      congr 1
+      ring
+    calc _ ≤ (D + D') * s ^ (e + g + ε) * s ^ (-(e + g)) :=
+          mul_le_mul_of_nonneg_right (bd s hs) hp.le
+      _ = (D + D') * s ^ ε := by rw [mul_assoc, ee]
+  have t4 := t3.mul FHTN768LawTerms2.inv_log0
+  rw [mul_zero] at t4
+  have t5 : Tendsto (fun s => ((w - w') * s ^ e + (v - v') * (s ^ (e + g) * Real.log s) +
+      (x - x') * s ^ (e + g)) * s ^ (-(e + g)) * (Real.log s)⁻¹) (𝓝[>] 0) (𝓝 (v - v')) := by
+    have q := (tendsto_const_nhds : Tendsto (fun _ : ℝ => v - v') (𝓝[>] 0) (𝓝 (v - v'))).add
+      (FHTN768LawTerms2.inv_log0.const_mul (x - x'))
+    simp only [mul_zero, add_zero] at q
+    refine q.congr' ?_
+    filter_upwards [self_mem_nhdsWithin, Ioo_mem_nhdsGT one_pos] with s sp s1
+    have s0 : (0 : ℝ) < s := sp
+    have L0 : Real.log s ≠ 0 := (Real.log_neg s0 s1.2).ne
+    have i := mul_inv_cancel₀ L0
+    have s3 : s ^ (e + g) * s ^ (-(e + g)) = 1 := by
+      rw [← Real.rpow_add s0, add_neg_cancel, Real.rpow_zero]
+    rw [hw]
+    linear_combination (-(v - v') * (Real.log s * (Real.log s)⁻¹) - (x - x') * (Real.log s)⁻¹) *
+      s3 - (v - v') * i
+  have := tendsto_nhds_unique t5 t4
+  linarith
+
+section Swap
+
+variable {θ : Shift} {l c e n K0 G ε b0 V1 X1 V2 W2 X2 Q r ρs C5 E5 C7 E7 : ℝ}
+  {u5 u7 : Mode → ℝ → ℝ} {η a : ℝ → ℝ}
+
+/-- **The swap with Λ from the mode sums.** Two stages of the same universe difference, the
+stage of Σm⁶ (P = 5(n+1), with the profile Q η) and the stage with log² (P = 7(n+1), with start
+values that carry log k): if the determinant is not zero, the difference X in d4 (in Λ) and the
+difference Q in the mass moment are both zero. -/
+theorem lambda_ab {d1 d2 d1' d2' X γ : ℝ} {x0 : ℕ × ℕ} {c1 : ℕ → ℕ → ℝ}
+    (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c) (hc : ∀ k, c ≤ sampleK θ l k) (e0 : 0 < e)
+    (n0 : 0 < n) (n1 : n < 1) (hK : 0 < K0) (ca : Continuous a) (G0 : 0 ≤ G)
+    (ha : ∀ t, 0 ≤ t → 0 ≤ a t ∧ a t ≤ G * t ^ n)
+    (hε : 3 * n < ε) (hεg : ε < 2 * (n + 1)) (hb0 : 0 < b0) (hb1 : b0 ≤ 1)
+    (hLA : LA2 (2 * (n + 1)) ε b0 a n K0 V1 X1 V2 W2 X2)
+    (hx0 : ∀ x, Al x → ew n x.1 x.2 = 3 * n → x = x0)
+    (ck : Conv (fun k => sampleK θ l k) (fun k r => sampleK θ l k ^ n * a (r / sampleK θ l k))
+      (fun s => K0 * s ^ n))
+    -- the stage of Σm⁶
+    (C50 : 0 ≤ C5) (E51 : E5 < 5 * (n + 1) - 3)
+    (high5 : ∀ k s, 1 ≤ s → s ≤ sampleK θ l k * e → |u5 k s| ≤ C5 * s ^ E5)
+    (conv5 : Conv (fun k => sampleK θ l k) u5 (fun s => Q * η s))
+    (words5 : ∀ R : ℕ, ∃ (d : ℕ → ℕ → Mode → ℝ) (d0 : ℕ → ℕ → ℝ),
+      (∀ m l, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d m l k| ≤ B) ∧
+      (∀ m j, Tend (fun k => sampleK θ l k) (d m j) (d0 m j)) ∧
+      ∃ B : ℝ, 0 ≤ B ∧ ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+        |u5 k s - ∑ m ∈ Finset.range (R + 1), ∑ j ∈ Finset.range (R + 1), d m j k *
+          au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) m j s| ≤ B * s ^ (R + 1))
+    (law5 : ∀ t, 0 < t → t < e →
+      d1 + 2 * d2 * a t + 4 * X * a t ^ 3 + γ * Su θ l (5 * (n + 1)) u5 t = 0)
+    {S' : Finset ℝ} {q' : ℝ → ℝ} (lt' : ∀ g ∈ S', g < 5 * (n + 1) - 3)
+    (lim : Tendsto (fun s => (η s - ∑ g ∈ S', q' g * s ^ g) * s ^ (-(5 * (n + 1) - 3)))
+      (𝓝[>] 0) (𝓝 r))
+    -- the stage with log²
+    (C70 : 0 ≤ C7) (E71 : E7 < 7 * (n + 1) - 3)
+    (high7 : ∀ k s, 1 ≤ s → s ≤ sampleK θ l k * e → |u7 k s| ≤ C7 * s ^ E7)
+    (words7 : ∀ R : ℕ, ∃ (d : ℕ → ℕ → Mode → ℝ) (d0 : ℕ → ℕ → ℝ),
+      (∀ m j, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d m j k - c1 m j * Real.log (sampleK θ l k)| ≤ B) ∧
+      (∀ m j, Tend (fun k => sampleK θ l k)
+        (fun k => d m j k - c1 m j * Real.log (sampleK θ l k)) (d0 m j)) ∧
+      ∃ B : ℝ, 0 ≤ B ∧ ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+        |u7 k s - ∑ m ∈ Finset.range (R + 1), ∑ j ∈ Finset.range (R + 1), d m j k *
+          au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) m j s| ≤
+            B * (1 + |Real.log (sampleK θ l k)|) * s ^ (R + 1))
+    (law7 : ∀ t, 0 < t → t < e →
+      d1' + 2 * d2' * a t + 4 * X * a t ^ 3 + γ * Su θ l (7 * (n + 1)) u7 t = 0)
+    -- the link of the log k coefficients with Q
+    (link : ∀ (T : Finset (ℕ × ℕ)) (w : ℕ × ℕ → ℝ),
+      (∀ x, x ∈ T ↔ Al x ∧ ew n x.1 x.2 = 7 * (n + 1) - 3) →
+      (∀ x ∈ T, Tendsto (fun t => au a x.1 x.2 t * t ^ (-(7 * (n + 1) - 3))) (𝓝[>] 0)
+        (𝓝 (w x))) →
+      ∑ x ∈ T, c1 x.1 x.2 / 2 * w x = Q * ρs) :
+    ∃ w0 V0 x10 v20 w20 x20 : ℝ,
+      LA2 (2 * (n + 1)) ε b0 (au a x0.1 x0.2) (ew n x0.1 x0.2) w0 (V1 * V0) x10 v20 w20 x20 ∧
+      (4 * V1 * K0 ^ 2 * (3 * w0 - K0 * V0) * (γ * Vl l * ρs * w0) -
+        4 * ((3 * K0 ^ 2 * V2 + 3 * K0 * V1 ^ 2) * w0 - K0 ^ 3 * v20) *
+          (-(Vl l * γ * r * w0)) ≠ 0 → X = 0 ∧ Q = 0) := by
+  have g0 : (0 : ℝ) < 2 * (n + 1) := by linarith
+  have ε0 : (0 : ℝ) < ε := by linarith
+  have hLA1 : LA (2 * (n + 1)) ε b0 a n K0 V1 X1 := la_of_la2 hb1 ε0 ε0 hεg hLA
+  obtain ⟨-, w0, V0, Z0, hwa, eqa⟩ := peel_a (P := 5 * (n + 1)) (E := E5) (C := C5) (u := u5)
+    (η := η) (Q := Q) (d1 := d1) (d2 := d2) (d4 := X) (γ := γ) (x0 := x0)
+    hθ l0 c0 hc e0 n0 n1 rfl hK ca G0 ha hε hεg hb0 hb1 hLA1 hx0 ck C50 E51 high5 conv5 words5
+    law5 lt' lim
+  obtain ⟨T, w, w0', v10, x10, v20, w20, x20, hT, tw, hwb, eqb⟩ := peel_b (P := 7 * (n + 1))
+    (E := E7) (C := C7) (u := u7) (d1 := d1') (d2 := d2') (d4 := X) (γ := γ) (x0 := x0) (c1 := c1)
+    hθ l0 c0 hc e0 n0 rfl hK ca G0 ha hε hεg hb0 hb1 hLA hx0 C70 E71 high7 words7 law7
+  have hwb1 := la_of_la2 hb1 ε0 ε0 hεg hwb
+  obtain ⟨u1, u2⟩ := la_unique g0 ε0 hb0 hwa hwb1
+  rw [← u1, ← u2] at hwb
+  rw [← u1, link T w hT tw] at eqb
+  refine ⟨w0, V0, x10, v20, w20, x20, hwb, fun det => ?_⟩
+  refine lin2 (α1 := 4 * V1 * K0 ^ 2 * (3 * w0 - K0 * V0)) (r := -(Vl l * γ * r * w0))
+    (α2 := 4 * ((3 * K0 ^ 2 * V2 + 3 * K0 * V1 ^ 2) * w0 - K0 ^ 3 * v20))
+    (ρ := γ * Vl l * ρs * w0) ?_ ?_ det
+  · linear_combination eqa
+  · linear_combination eqb
+
+end Swap
+
+end FHTN772LambdaAB
+
+#print axioms FHTN772LambdaAB.la_of_la2
+#print axioms FHTN772LambdaAB.la_unique
+#print axioms FHTN772LambdaAB.lambda_ab
+
+/- N773: The force law with log², read at the single logarithm of the edge.
+
+   At n = 1/2 the signal of Σm⁸ is a single logarithm, t^h log t with h = 7.5, but the law must be
+   read with the form of two stages, because the low terms (1, a, the short words) need the
+   remainder of the second stage to get past t^h. `edge_log2_one`: if the edge part G behaves like
+   g0 t^h Λ(t) with Λ ~ V log(1/t), the coefficient of t^h log² t is zero and the coefficient of
+   t^h log t is V g0 (N768 `edge_log2` with g2 = 0, then N763 `edge_log`). `law_terms2_one` is
+   N768 `law_terms2` with this reading. `cf2_one` lists the coefficient of t^h log t. -/
+namespace FHTN773LawLogOne
+open Set Filter
+open FHTN753LogSeparate (log_separate)
+open FHTN763EdgeLog (rp0 log_rp0)
+open FHTN767WordLog2 (P2 LA2)
+open FHTN768LawTerms2 (cf2 pow_log_out2 log2_rp0 inv_log0)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- **The coefficient of t^h log t when the edge has one logarithm.** -/
+theorem edge_log2_one {ι : Type*} (S : Finset ι) {e : ι → ℝ} {j : ι → ℕ} {c : ι → ℝ}
+    {F G Λ R : ℝ → ℝ} {h C2 C1 C0 g0 V : ℝ} (hV : 0 < V)
+    (inj : ∀ x ∈ S, ∀ y ∈ S, e x = e y → j x = j y → x = y) (lt : ∀ x ∈ S, e x < h)
+    (hF : ∀ᶠ t in 𝓝[>] (0 : ℝ), F t = ∑ x ∈ S, c x * t ^ (e x) * Real.log t ^ (j x)
+      + C2 * t ^ h * Real.log t ^ 2 + C1 * t ^ h * Real.log t + C0 * t ^ h + R t)
+    (hR : Tendsto (fun t => R t * t ^ (-h)) (𝓝[>] 0) (𝓝 0))
+    (hG : Tendsto (fun t => G t * t ^ (-h) * (Λ t)⁻¹) (𝓝[>] 0) (𝓝 g0))
+    (hΛ : Tendsto (fun t => Λ t / Real.log t⁻¹) (𝓝[>] 0) (𝓝 V))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), F t + G t = 0) :
+    (∀ x ∈ S, c x = 0) ∧ C2 = 0 ∧ C1 = V * g0 := by
+  have hG2 : Tendsto (fun t => G t * t ^ (-h) * (Real.log t ^ 2)⁻¹) (𝓝[>] 0) (𝓝 0) := by
+    have q := (hG.mul hΛ).mul inv_log0.neg
+    rw [neg_zero, mul_zero] at q
+    refine q.congr' ?_
+    filter_upwards [hΛ.eventually (lt_mem_nhds hV)] with t ht
+    have Λ0 : Λ t ≠ 0 := by
+      intro z
+      rw [z, zero_div] at ht
+      exact lt_irrefl 0 ht
+    try beta_reduce
+    rw [Real.log_inv]
+    linear_combination (G t * t ^ (-h) * (Real.log t)⁻¹ ^ 2) * inv_mul_cancel₀ Λ0
+  obtain ⟨zc, z2⟩ := FHTN768LawTerms2.edge_log2 S inj lt hF hR hG2 law
+  have z2' : C2 = 0 := by linarith
+  have hF' : ∀ᶠ t in 𝓝[>] (0 : ℝ), F t = ∑ x ∈ S, c x * t ^ (e x) * Real.log t ^ (j x)
+      + C1 * t ^ h * Real.log t + C0 * t ^ h + R t := by
+    filter_upwards [hF] with t ht
+    rw [ht, z2']
+    ring
+  have r1 := FHTN763EdgeLog.edge_log S hV inj lt hF' hR hG hΛ law
+  exact ⟨zc, z2', r1.2⟩
+
+/-- The coefficient of t^h log t: the log terms of the first stage with e + g = h and the single
+log terms of the second stage with e + 2g = h. -/
+theorem cf2_one {ι : Type*} (I : Finset ι) (b ex w v1 x1 v2 w2 x2 : ι → ℝ) (g h : ℝ) :
+    cf2 I b ex w v1 x1 v2 w2 x2 g (h, 1) =
+      ∑ i ∈ I.filter (fun i => ex i + g = h), b i * v1 i +
+      ∑ i ∈ I.filter (fun i => ex i + 2 * g = h), b i * w2 i := by
+  rw [Finset.sum_filter, Finset.sum_filter, ← Finset.sum_add_distrib]
+  unfold cf2
+  refine Finset.sum_congr rfl fun i _ => ?_
+  have n0 : ((h, 1) : ℝ × ℕ) ≠ (ex i, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n2 : ((h, 1) : ℝ × ℕ) ≠ (ex i + g, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n3 : ((h, 1) : ℝ × ℕ) ≠ (ex i + 2 * g, 2) :=
+    fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have n5 : ((h, 1) : ℝ × ℕ) ≠ (ex i + 2 * g, 0) :=
+    fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  rw [ite_eq_right n0, ite_eq_right n2, ite_eq_right n3, ite_eq_right n5]
+  have k1 : ((h, 1) : ℝ × ℕ) = (ex i + g, 1) ↔ ex i + g = h :=
+    ⟨fun r => (congrArg Prod.fst r).symm, fun r => by rw [r]⟩
+  have k4 : ((h, 1) : ℝ × ℕ) = (ex i + 2 * g, 1) ↔ ex i + 2 * g = h :=
+    ⟨fun r => (congrArg Prod.fst r).symm, fun r => by rw [r]⟩
+  by_cases q1 : ex i + g = h
+  · rw [ite_eq_left (k1.2 q1), ite_eq_left q1]
+    by_cases q4 : ex i + 2 * g = h
+    · rw [ite_eq_left (k4.2 q4), ite_eq_left q4]
+      ring
+    · rw [ite_eq_right (fun r => q4 (k4.1 r)), ite_eq_right q4]
+      ring
+  · rw [ite_eq_right (fun r => q1 (k1.1 r)), ite_eq_right q1]
+    by_cases q4 : ex i + 2 * g = h
+    · rw [ite_eq_left (k4.2 q4), ite_eq_left q4]
+      ring
+    · rw [ite_eq_right (fun r => q4 (k4.1 r)), ite_eq_right q4]
+      ring
+
+/-- **The law read at the single logarithm of the edge.** -/
+theorem law_terms2_one {ι : Type*} (I : Finset ι) {f : ι → ℝ → ℝ}
+    {b ex w v1 x1 v2 w2 x2 : ι → ℝ} {g ε e0 h g0 V : ℝ} {G Λ : ℝ → ℝ} (e00 : 0 < e0) (hV : 0 < V)
+    (hf : ∀ i ∈ I, LA2 g ε e0 (f i) (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i))
+    (big : ∀ i ∈ I, h < ex i + 2 * g + ε)
+    (hG : Tendsto (fun t => G t * t ^ (-h) * (Λ t)⁻¹) (𝓝[>] 0) (𝓝 g0))
+    (hΛ : Tendsto (fun t => Λ t / Real.log t⁻¹) (𝓝[>] 0) (𝓝 V))
+    (law : ∀ᶠ t in 𝓝[>] (0 : ℝ), ∑ i ∈ I, b i * f i t + G t = 0) :
+    (∀ y : ℝ × ℕ, y.1 < h → cf2 I b ex w v1 x1 v2 w2 x2 g y = 0) ∧
+      cf2 I b ex w v1 x1 v2 w2 x2 g (h, 2) = 0 ∧
+      cf2 I b ex w v1 x1 v2 w2 x2 g (h, 1) = V * g0 := by
+  classical
+  obtain ⟨c, hc⟩ : ∃ c : ℝ × ℕ → ℝ, c = cf2 I b ex w v1 x1 v2 w2 x2 g := ⟨_, rfl⟩
+  rw [← hc]
+  -- the keys
+  obtain ⟨K, hK⟩ : ∃ K : Finset (ℝ × ℕ), K =
+      I.image (fun i => ((ex i, 0) : ℝ × ℕ)) ∪ I.image (fun i => ((ex i + g, 1) : ℝ × ℕ)) ∪
+      I.image (fun i => ((ex i + g, 0) : ℝ × ℕ)) ∪ I.image (fun i => ((ex i + 2 * g, 2) : ℝ × ℕ)) ∪
+      I.image (fun i => ((ex i + 2 * g, 1) : ℝ × ℕ)) ∪
+      I.image (fun i => ((ex i + 2 * g, 0) : ℝ × ℕ)) := ⟨_, rfl⟩
+  obtain ⟨Y, hY⟩ : ∃ Y : Finset (ℝ × ℕ), Y = insert ((h, 2) : ℝ × ℕ)
+      (insert ((h, 1) : ℝ × ℕ) (insert ((h, 0) : ℝ × ℕ) K)) := ⟨_, rfl⟩
+  have mK : ∀ y ∈ K, y ∈ Y := fun y hy => by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem hy))
+  have k0 : ∀ i ∈ I, ((ex i, 0) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl ⟨i, hi, rfl⟩)))))
+  have k1 : ∀ i ∈ I, ((ex i + g, 1) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr ⟨i, hi, rfl⟩)))))
+  have k2 : ∀ i ∈ I, ((ex i + g, 0) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inl (Or.inl (Or.inr ⟨i, hi, rfl⟩))))
+  have k3 : ∀ i ∈ I, ((ex i + 2 * g, 2) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inl (Or.inr ⟨i, hi, rfl⟩)))
+  have k4 : ∀ i ∈ I, ((ex i + 2 * g, 1) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inl (Or.inr ⟨i, hi, rfl⟩))
+  have k5 : ∀ i ∈ I, ((ex i + 2 * g, 0) : ℝ × ℕ) ∈ Y := fun i hi => mK _ (by
+    rw [hK]
+    simp only [Finset.mem_union, Finset.mem_image]
+    exact Or.inr ⟨i, hi, rfl⟩)
+  have mh2 : ((h, 2) : ℝ × ℕ) ∈ Y := by
+    rw [hY]
+    exact Finset.mem_insert_self _ _
+  have mh1 : ((h, 1) : ℝ × ℕ) ∈ Y := by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_self _ _)
+  have mh0 : ((h, 0) : ℝ × ℕ) ∈ Y := by
+    rw [hY]
+    exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_insert_self _ _))
+  have jY : ∀ y ∈ Y, y.2 ≤ 2 := by
+    intro y hy
+    rw [hY, hK] at hy
+    simp only [Finset.mem_insert, Finset.mem_union, Finset.mem_image] at hy
+    rcases hy with q | q | q | (((((⟨i, -, q⟩ | ⟨i, -, q⟩) | ⟨i, -, q⟩) | ⟨i, -, q⟩) | ⟨i, -, q⟩) |
+      ⟨i, -, q⟩) <;> subst q <;> norm_num
+  -- the approximants, collected
+  have pick : ∀ k : ℝ × ℕ, k ∈ Y → ∀ a t : ℝ,
+      ∑ y ∈ Y, (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2) =
+        a * (t ^ k.1 * Real.log t ^ k.2) := by
+    intro k hk a t
+    have s := Finset.sum_eq_single_of_mem
+      (f := fun y : ℝ × ℕ => (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2)) k hk
+      (fun y _ hy => by
+        show (if y = k then a else 0) * (t ^ y.1 * Real.log t ^ y.2) = 0
+        rw [ite_eq_right hy, zero_mul])
+    refine s.trans ?_
+    show (if k = k then a else 0) * (t ^ k.1 * Real.log t ^ k.2) = a * (t ^ k.1 * Real.log t ^ k.2)
+    rw [ite_eq_left (Eq.refl k)]
+  have poly : ∀ t, ∑ i ∈ I, b i * P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t =
+      ∑ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) := by
+    intro t
+    have ex1 : ∀ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) = ∑ i ∈ I, b i *
+        ((if y = (ex i, 0) then w i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + g, 1) then v1 i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + g, 0) then x1 i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + 2 * g, 2) then v2 i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + 2 * g, 1) then w2 i else 0) * (t ^ y.1 * Real.log t ^ y.2) +
+         (if y = (ex i + 2 * g, 0) then x2 i else 0) * (t ^ y.1 * Real.log t ^ y.2)) := by
+      intro y _
+      rw [hc]
+      unfold cf2
+      rw [Finset.sum_mul]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    rw [Finset.sum_congr rfl ex1, Finset.sum_comm]
+    refine Finset.sum_congr rfl fun i hi => ?_
+    rw [← Finset.mul_sum, Finset.sum_add_distrib, Finset.sum_add_distrib, Finset.sum_add_distrib,
+      Finset.sum_add_distrib, Finset.sum_add_distrib, pick _ (k0 i hi), pick _ (k1 i hi),
+      pick _ (k2 i hi), pick _ (k3 i hi), pick _ (k4 i hi), pick _ (k5 i hi)]
+    unfold FHTN767WordLog2.P2
+    simp only [pow_zero, pow_one, mul_one]
+    ring
+  -- below, at and above t^h
+  have e1 : (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h).filter (fun y : ℝ × ℕ => y.1 = h) =
+      {((h, 2) : ℝ × ℕ), ((h, 1) : ℝ × ℕ), ((h, 0) : ℝ × ℕ)} := by
+    ext ⟨y1, y2⟩
+    simp only [Finset.mem_filter, Finset.mem_insert, Finset.mem_singleton, Prod.mk.injEq]
+    constructor
+    · rintro ⟨⟨hy, -⟩, q⟩
+      have j : y2 ≤ 2 := jY _ hy
+      interval_cases y2
+      · exact Or.inr (Or.inr ⟨q, rfl⟩)
+      · exact Or.inr (Or.inl ⟨q, rfl⟩)
+      · exact Or.inl ⟨q, rfl⟩
+    · rintro (⟨q, r⟩ | ⟨q, r⟩ | ⟨q, r⟩)
+      · rw [q, r]
+        exact ⟨⟨mh2, lt_irrefl _⟩, rfl⟩
+      · rw [q, r]
+        exact ⟨⟨mh1, lt_irrefl _⟩, rfl⟩
+      · rw [q, r]
+        exact ⟨⟨mh0, lt_irrefl _⟩, rfl⟩
+  have e2 : (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h).filter (fun y : ℝ × ℕ => ¬ y.1 = h) =
+      Y.filter (fun y : ℝ × ℕ => h < y.1) := by
+    rw [Finset.filter_filter]
+    exact Finset.filter_congr fun y _ =>
+      ⟨fun q => lt_of_le_of_ne (not_lt.1 q.1) (Ne.symm q.2), fun q => ⟨not_lt.2 q.le, q.ne'⟩⟩
+  have n21 : ((h, 2) : ℝ × ℕ) ∉ ({((h, 1) : ℝ × ℕ), ((h, 0) : ℝ × ℕ)} : Finset (ℝ × ℕ)) := by
+    intro q
+    rcases Finset.mem_insert.1 q with r | r
+    · exact absurd (congrArg Prod.snd r) (by norm_num)
+    · exact absurd (congrArg Prod.snd (Finset.mem_singleton.1 r)) (by norm_num)
+  have n10 : ((h, 1) : ℝ × ℕ) ≠ (h, 0) := fun q => absurd (congrArg Prod.snd q) (by norm_num)
+  have f1 : ∀ φ : ℝ × ℕ → ℝ, ∑ y ∈ Y, φ y = ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), φ y +
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => ¬ y.1 < h), φ y := fun φ =>
+    (Finset.sum_filter_add_sum_filter_not Y (fun y : ℝ × ℕ => y.1 < h) φ).symm
+  have f2 : ∀ φ : ℝ × ℕ → ℝ, ∑ y ∈ Y.filter (fun y : ℝ × ℕ => ¬ y.1 < h), φ y =
+      φ (h, 2) + (φ (h, 1) + φ (h, 0)) + ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), φ y := by
+    intro φ
+    rw [← Finset.sum_pair (f := φ) n10, ← Finset.sum_insert (f := φ) n21, ← e1, ← e2]
+    exact (Finset.sum_filter_add_sum_filter_not (Y.filter fun y : ℝ × ℕ => ¬ y.1 < h)
+      (fun y : ℝ × ℕ => y.1 = h) φ).symm
+  have parts : ∀ t, ∑ y ∈ Y, c y * (t ^ y.1 * Real.log t ^ y.2) =
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), c y * t ^ y.1 * Real.log t ^ y.2 +
+      c (h, 2) * t ^ h * Real.log t ^ 2 + c (h, 1) * t ^ h * Real.log t + c (h, 0) * t ^ h +
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), c y * (t ^ y.1 * Real.log t ^ y.2) := by
+    intro t
+    rw [f1 (fun y => c y * (t ^ y.1 * Real.log t ^ y.2)),
+      f2 (fun y => c y * (t ^ y.1 * Real.log t ^ y.2))]
+    simp only [pow_zero, pow_one, mul_one, mul_assoc]
+    ring
+  -- the rest
+  obtain ⟨R, hR'⟩ : ∃ R : ℝ → ℝ, R = fun t =>
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), c y * (t ^ y.1 * Real.log t ^ y.2) +
+      ∑ i ∈ I, b i * (f i t - P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t) :=
+    ⟨_, rfl⟩
+  have each1 : ∀ y ∈ Y.filter (fun y : ℝ × ℕ => h < y.1), Tendsto
+      (fun t : ℝ => c y * (t ^ (y.1 - h) * Real.log t ^ y.2)) (𝓝[>] 0) (𝓝 0) := by
+    intro y hy
+    have q := (pow_log_out2 (sub_pos.2 (Finset.mem_filter.1 hy).2)
+      (jY y (Finset.mem_filter.1 hy).1)).const_mul (c y)
+    rw [mul_zero] at q
+    exact q
+  have each2 : ∀ i ∈ I, Tendsto (fun t : ℝ => b i *
+      ((f i t - P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t) * t ^ (-h))) (𝓝[>] 0)
+        (𝓝 0) := by
+    intro i hi
+    obtain ⟨D, hD⟩ := hf i hi
+    have lim := (rp0 (show 0 < ex i + 2 * g + ε - h by linarith [big i hi])).const_mul
+      (|b i| * D)
+    rw [mul_zero] at lim
+    refine squeeze_zero_norm' ?_ lim
+    filter_upwards [Ioc_mem_nhdsGT e00, self_mem_nhdsWithin] with t ht tp
+    have t0 : (0 : ℝ) < t := tp
+    have hp := Real.rpow_pos_of_pos t0 (-h)
+    have k := hD t ht
+    rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_pos hp]
+    have s : t ^ (ex i + 2 * g + ε - h) = t ^ (ex i + 2 * g + ε) * t ^ (-h) := by
+      rw [← Real.rpow_add t0]
+      congr 1
+      ring
+    rw [s]
+    have k1' := mul_le_mul_of_nonneg_right k hp.le
+    have k2' := mul_le_mul_of_nonneg_left k1' (abs_nonneg (b i))
+    calc |b i| * (|f i t - P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t| * t ^ (-h))
+        ≤ |b i| * (D * t ^ (ex i + 2 * g + ε) * t ^ (-h)) := k2'
+      _ = |b i| * D * (t ^ (ex i + 2 * g + ε) * t ^ (-h)) := by ring
+  have hR : Tendsto (fun t => R t * t ^ (-h)) (𝓝[>] 0) (𝓝 0) := by
+    have q1 := tendsto_finsetSum _ each1
+    have q2 := tendsto_finsetSum _ each2
+    have q := q1.add q2
+    simp only [Finset.sum_const_zero, add_zero] at q
+    refine q.congr' ?_
+    filter_upwards [self_mem_nhdsWithin] with t tp
+    have t0 : (0 : ℝ) < t := tp
+    rw [hR']
+    try beta_reduce
+    rw [add_mul, Finset.sum_mul, Finset.sum_mul]
+    congr 1
+    · refine Finset.sum_congr rfl fun y _ => ?_
+      rw [Real.rpow_sub t0, Real.rpow_neg t0.le]
+      ring
+    · exact Finset.sum_congr rfl fun i _ => by ring
+  have hF : ∀ t, (∑ i ∈ I, b i * f i t) =
+      ∑ y ∈ Y.filter (fun y : ℝ × ℕ => y.1 < h), c y * t ^ y.1 * Real.log t ^ y.2 +
+      c (h, 2) * t ^ h * Real.log t ^ 2 + c (h, 1) * t ^ h * Real.log t + c (h, 0) * t ^ h +
+      R t := by
+    intro t
+    have s1 : ∑ i ∈ I, b i * f i t =
+        ∑ i ∈ I, b i * P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t +
+        ∑ i ∈ I, b i * (f i t - P2 g (ex i) (w i) (v1 i) (x1 i) (v2 i) (w2 i) (x2 i) t) := by
+      rw [← Finset.sum_add_distrib]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    rw [s1, poly t, parts t, hR']
+    try beta_reduce
+    ring
+  have res := edge_log2_one (Y.filter fun y : ℝ × ℕ => y.1 < h) (e := Prod.fst)
+    (j := Prod.snd) (c := c) (F := fun t => ∑ i ∈ I, b i * f i t) (G := G) (Λ := Λ) (R := R)
+    (h := h) (C2 := c (h, 2)) (C1 := c (h, 1)) (C0 := c (h, 0)) hV
+    (fun x _ y _ p q => Prod.ext p q)
+    (fun x hx => (Finset.mem_filter.1 hx).2) (Eventually.of_forall hF) hR hG hΛ law
+  refine ⟨fun y hy => ?_, res.2.1, res.2.2⟩
+  by_cases yY : y ∈ Y
+  · exact res.1 y (Finset.mem_filter.2 ⟨yY, hy⟩)
+  · rw [hc]
+    unfold cf2
+    refine Finset.sum_eq_zero fun i hi => ?_
+    have n0 : y ≠ (ex i, 0) := fun q => yY (by rw [q]; exact k0 i hi)
+    have n1 : y ≠ (ex i + g, 1) := fun q => yY (by rw [q]; exact k1 i hi)
+    have n2 : y ≠ (ex i + g, 0) := fun q => yY (by rw [q]; exact k2 i hi)
+    have n3 : y ≠ (ex i + 2 * g, 2) := fun q => yY (by rw [q]; exact k3 i hi)
+    have n4 : y ≠ (ex i + 2 * g, 1) := fun q => yY (by rw [q]; exact k4 i hi)
+    have n5 : y ≠ (ex i + 2 * g, 0) := fun q => yY (by rw [q]; exact k5 i hi)
+    rw [ite_eq_right n0, ite_eq_right n1, ite_eq_right n2, ite_eq_right n3, ite_eq_right n4,
+      ite_eq_right n5]
+    ring
+
+end FHTN773LawLogOne
+
+#print axioms FHTN773LawLogOne.edge_log2_one
+#print axioms FHTN773LawLogOne.cf2_one
+#print axioms FHTN773LawLogOne.law_terms2_one
+
+/- N774: Σm⁸ at n = 1/2 from the mode sum (e63 §3, N760).
+
+   At n = 1/2 the stage of Σm⁸ is P = 7(n+1) = 10.5, its signal is t^7.5 log t. The law is read
+   with the form of two stages (N773 `law_terms2_one`), because the constant, a and the short
+   words need the remainder of the second stage to get past t^7.5. At t^7.5 log t only three kinds
+   of terms could stand beside the signal γ Vl Q r:
+   * the cube 4 d4 a³ through its second stage (3n + 2g = 7.5); d4 = 0 is known from the earlier
+     stages (Λ is fixed at n = 1/2, no swap);
+   * words with the power 3n = 1.5 through their second stage: there are none (`half_none`);
+   * words with the power 4.5 through their first logarithm: only (4,1) (`half_four`). Its
+     coefficient γ D w is zero at t^4.5, and if its leading coefficient w is zero, the word is
+     zero and so is its logarithm (N772 `la_unique`).
+   So γ Vl Q r = 0, and Q = 0 as soon as r ≠ 0 (r = 0.00061 by Arb) (`peel_half`). The two words
+   with the same power t⁴ never reach t^7.5 log t and need no extra condition. -/
+namespace FHTN774PeelHalf
+open Set Filter MeasureTheory FHTNTorusLattice
+open FHTN544LimitProfile
+open FHTN547NextSum (Su)
+open FHTN566Words FHTN720WordRates FHTN721LatticeLog FHTN723Edge
+open FHTN724EdgeStep (sort_words)
+open FHTN751LatticeGrowth (Vl Vl_pos la_log)
+open FHTN765EdgeA (fT tri tri_0 tri_1 tri_2 tri_r sum_I)
+open FHTN767WordLog2 (P2 LA2 la2_congr approx2_mul word_log2_one)
+open FHTN769EdgeB (cf2_zero la2_fun)
+open FHTN771PeelB (lead_of_la2)
+open FHTN772LambdaAB (la_of_la2 la_unique)
+open FHTN773LawLogOne (law_terms2_one cf2_one)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- At n = 1/2 no word has the power 3n = 1.5. -/
+theorem half_none {n : ℝ} (hn : n = 1 / 2) {x : ℕ × ℕ} (hx : Al x) : ew n x.1 x.2 ≠ 3 * n := by
+  obtain ⟨m, l⟩ := x
+  intro e
+  have e1 : (l : ℝ) * n + (m : ℝ) = 3 * n := e
+  rw [hn] at e1
+  have e2 : ((l + 2 * m : ℕ) : ℝ) = 3 := by
+    push_cast
+    linarith
+  have e3 : l + 2 * m = 3 := by exact_mod_cast e2
+  rcases hx with h | h
+  · cases h
+    omega
+  · have h1 : l < m := h.1
+    omega
+
+/-- At n = 1/2 the only word with the power 4.5 = 5n + 2 is (4, 1). -/
+theorem half_four {n : ℝ} (hn : n = 1 / 2) {x : ℕ × ℕ} (hx : Al x) :
+    ew n x.1 x.2 = 5 * n + 2 ↔ x = (4, 1) := by
+  obtain ⟨m, l⟩ := x
+  constructor
+  · intro e
+    have e1 : (l : ℝ) * n + (m : ℝ) = 5 * n + 2 := e
+    rw [hn] at e1
+    have e2 : ((l + 2 * m : ℕ) : ℝ) = 9 := by
+      push_cast
+      linarith
+    have e3 : l + 2 * m = 9 := by exact_mod_cast e2
+    rcases hx with h | h
+    · cases h
+      omega
+    · have h1 : l < m := h.1
+      have r : m = 4 ∧ l = 1 := by omega
+      rw [r.1, r.2]
+  · intro e
+    cases e
+    show ew n 4 1 = 5 * n + 2
+    unfold ew
+    rw [hn]
+    norm_num
+
+section Step
+
+variable {θ : Shift} {l c e n P E Q K0 G C ε b0 V1 X1 V2 W2 X2 : ℝ} {u : Mode → ℝ → ℝ}
+  {η a : ℝ → ℝ}
+
+/-- **Σm⁸ at n = 1/2 from the mode sum.** -/
+theorem peel_half {d1 d2 d4 γ : ℝ} (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (c0 : 0 < c)
+    (hc : ∀ k, c ≤ sampleK θ l k) (e0 : 0 < e) (hn : n = 1 / 2)
+    (eP : P = 7 * (n + 1)) (hK : 0 < K0)
+    (ca : Continuous a) (G0 : 0 ≤ G) (ha : ∀ t, 0 ≤ t → 0 ≤ a t ∧ a t ≤ G * t ^ n)
+    (hε : 3 * n < ε) (hεg : ε < 2 * (n + 1)) (hb0 : 0 < b0) (hb1 : b0 ≤ 1)
+    (hLA : LA2 (2 * (n + 1)) ε b0 a n K0 V1 X1 V2 W2 X2)
+    (ck : Conv (fun k => sampleK θ l k) (fun k r => sampleK θ l k ^ n * a (r / sampleK θ l k))
+      (fun s => K0 * s ^ n)) (C0 : 0 ≤ C) (E1 : E < P - 3)
+    (high : ∀ k s, 1 ≤ s → s ≤ sampleK θ l k * e → |u k s| ≤ C * s ^ E)
+    (conv : Conv (fun k => sampleK θ l k) u (fun s => Q * η s))
+    (words : ∀ R : ℕ, ∃ (d : ℕ → ℕ → Mode → ℝ) (d0 : ℕ → ℕ → ℝ),
+      (∀ m l, ∃ B : ℝ, 0 ≤ B ∧ ∀ k, |d m l k| ≤ B) ∧
+      (∀ m j, Tend (fun k => sampleK θ l k) (d m j) (d0 m j)) ∧
+      ∃ B : ℝ, 0 ≤ B ∧ ∀ k s, 0 < s → s ≤ 1 → s ≤ sampleK θ l k * e →
+        |u k s - ∑ m ∈ Finset.range (R + 1), ∑ j ∈ Finset.range (R + 1), d m j k *
+          au (fun r => sampleK θ l k ^ n * a (r / sampleK θ l k)) m j s| ≤ B * s ^ (R + 1))
+    (law : ∀ t, 0 < t → t < e →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Su θ l P u t = 0)
+    (hd4 : d4 = 0) (hγ : γ ≠ 0)
+    {S' : Finset ℝ} {q' : ℝ → ℝ} {r : ℝ} (lt' : ∀ g ∈ S', g < P - 3)
+    (lim : Tendsto (fun s => (η s - ∑ g ∈ S', q' g * s ^ g) * s ^ (-(P - 3))) (𝓝[>] 0) (𝓝 r))
+    (hr : r ≠ 0) : Q = 0 := by
+  classical
+  subst hd4
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have k0 : ∀ k, 0 < sampleK θ l k := fun k => c0.trans_le (hc k)
+  have g0 : (0 : ℝ) < 2 * (n + 1) := by linarith
+  have ε0 : (0 : ℝ) < ε := by linarith
+  have la := lead_of_la2 g0 ε0 hb0 hLA
+  obtain ⟨R, hR⟩ := exists_nat_ge P
+  obtain ⟨d, d0, hd, td, B, B0, hB⟩ := words R
+  obtain ⟨S, T, M, C1, hS, hT, zS, M0, M1, C10, low⟩ :=
+    sort_words k0 n0 G0 ha hR (by rw [eP]; linarith) hd B0 hB
+  have wz := fun x : ℕ × ℕ => word_coef n0 hK ca la x.1 x.2
+  choose w tw zw pw using wz
+  obtain ⟨D, H, s1, s2⟩ := edge_split (d := fun x => d x.1 x.2) (d0 := fun x => d0 x.1 x.2)
+    (w := w) hθ l0 c0 hc n0 G0 ha C10 C0 M0 E1 S T (fun x hx => (hS x hx).2)
+    (fun x hx => (hT x hx).2) (fun x => hd x.1 x.2) (fun x => td x.1 x.2)
+    (fun x hx => by
+      have q := tw x
+      rw [(hT x hx).2] at q
+      exact q) low high e0
+  have near : ∀ s, 0 < s → s ≤ 1 →
+      |Q * η s - ∑ x ∈ S, d0 x.1 x.2 * w x * s ^ ew n x.1 x.2 -
+        (∑ x ∈ T, d0 x.1 x.2 * w x) * s ^ (P - 3)| ≤ C1 * s ^ M := by
+    intro s s0 s1
+    have q := edge_limit (d := fun x => d x.1 x.2) (d0 := fun x => d0 x.1 x.2) hθ l0 e0 n0 ca
+      S T (fun x => td x.1 x.2) low conv ck s s0 s1
+    have m1 : ∑ x ∈ S, d0 x.1 x.2 * au (fun r => K0 * r ^ n) x.1 x.2 s =
+        ∑ x ∈ S, d0 x.1 x.2 * w x * s ^ ew n x.1 x.2 := by
+      refine Finset.sum_congr rfl fun x _ => ?_
+      rw [pw x s s0.le, mul_assoc]
+    have m2 : ∑ x ∈ T, d0 x.1 x.2 * au (fun r => K0 * r ^ n) x.1 x.2 s =
+        (∑ x ∈ T, d0 x.1 x.2 * w x) * s ^ (P - 3) := by
+      rw [Finset.sum_mul]
+      refine Finset.sum_congr rfl fun x hx => ?_
+      rw [pw x s s0.le, (hT x hx).2, mul_assoc]
+    try beta_reduce at q
+    rw [m1, m2] at q
+    exact q
+  have val := edge_value S (g := fun x => ew n x.1 x.2) (q := fun x => d0 x.1 x.2 * w x)
+    (fun x hx => (hS x hx).2) M0 near lt' lim
+  -- the words with two stages
+  have wl := fun x : ℕ × ℕ => word_log2_one g0 ε0 hεg hb1 n0 ca hLA x.1 x.2
+  choose wW wA wB wC wE wF hw using wl
+  have a0 : LA2 (2 * (n + 1)) ε b0 (fun _ => (1 : ℝ)) 0 1 0 0 0 0 0 :=
+    ⟨0, fun s hs => by simp [FHTN767WordLog2.P2]⟩
+  have a3 : LA2 (2 * (n + 1)) ε b0 (fun t => a t ^ 3) (3 * n) (K0 ^ 3) (3 * K0 ^ 2 * V1)
+      (3 * K0 ^ 2 * X1) (3 * K0 ^ 2 * V2 + 3 * K0 * V1 ^ 2) (3 * K0 ^ 2 * W2 + 6 * K0 * V1 * X1)
+      (3 * K0 ^ 2 * X2 + 3 * K0 * X1 ^ 2) := by
+    have q := approx2_mul ε0 hεg hb1 hLA (approx2_mul ε0 hεg hb1 hLA hLA)
+    exact la2_fun (fun r => by (try beta_reduce); ring)
+      (la2_congr q (by ring) (by ring) (by ring) (by ring) (by ring) (by ring) (by ring))
+  have hf : ∀ i ∈ (Finset.range 3).disjSum S, LA2 (2 * (n + 1)) ε b0 (fT a i)
+      (tri 0 n (3 * n) (fun x => ew n x.1 x.2) i) (tri 1 K0 (K0 ^ 3) wW i)
+      (tri 0 V1 (3 * K0 ^ 2 * V1) wA i) (tri 0 X1 (3 * K0 ^ 2 * X1) wB i)
+      (tri 0 V2 (3 * K0 ^ 2 * V2 + 3 * K0 * V1 ^ 2) wC i)
+      (tri 0 W2 (3 * K0 ^ 2 * W2 + 6 * K0 * V1 * X1) wE i)
+      (tri 0 X2 (3 * K0 ^ 2 * X2 + 3 * K0 * X1 ^ 2) wF i) := by
+    intro i hi
+    rcases i with k | x
+    · have k3 : k < 3 := Finset.mem_range.1 (Finset.inl_mem_disjSum.1 hi)
+      interval_cases k
+      · have f0 : fT a (Sum.inl 0) = fun _ => 1 := by
+          first | rfl | (funext s; simp [fT])
+        first | exact a0 | (simp only [f0, tri_0]; exact a0)
+      · have f0 : fT a (Sum.inl 1) = a := by
+          first | rfl | (funext s; simp [fT])
+        first | exact hLA | (simp only [f0, tri_1]; exact hLA)
+      · have f0 : fT a (Sum.inl 2) = fun t => a t ^ 3 := by
+          first | rfl | (funext s; simp [fT])
+        first | exact a3 | (simp only [f0, tri_2]; exact a3)
+    · exact hw x
+  have big : ∀ i ∈ (Finset.range 3).disjSum S,
+      P - 3 < tri 0 n (3 * n) (fun x => ew n x.1 x.2) i + 2 * (2 * (n + 1)) + ε := by
+    intro i hi
+    rcases i with k | x
+    · have k3 : k < 3 := Finset.mem_range.1 (Finset.inl_mem_disjSum.1 hi)
+      interval_cases k
+      · show P - 3 < (0 : ℝ) + 2 * (2 * (n + 1)) + ε
+        rw [eP]
+        linarith
+      · show P - 3 < n + 2 * (2 * (n + 1)) + ε
+        rw [eP]
+        linarith
+      · show P - 3 < 3 * n + 2 * (2 * (n + 1)) + ε
+        rw [eP]
+        linarith
+    · show P - 3 < ew n x.1 x.2 + 2 * (2 * (n + 1)) + ε
+      rw [eP]
+      linarith [ew_nonneg n0 x.1 x.2]
+  have hG : Tendsto (fun t => γ * H t * t ^ (-(P - 3)) * (La θ l t)⁻¹) (𝓝[>] 0)
+      (𝓝 (γ * ∑ x ∈ T, d0 x.1 x.2 * w x)) :=
+    (s2.const_mul γ).congr fun t => by ring
+  have law' : ∀ᶠ t in 𝓝[>] (0 : ℝ), ∑ i ∈ (Finset.range 3).disjSum S,
+      tri d1 (2 * d2) (4 * 0) (fun x => γ * D x) i * fT a i t + γ * H t = 0 := by
+    filter_upwards [Ioo_mem_nhdsGT (lt_min one_pos e0)] with t ht
+    have q := law t ht.1 (ht.2.trans_le (min_le_right _ _))
+    rw [s1 t ⟨ht.1, (ht.2.trans_le (min_le_left _ _)).le⟩
+      (ht.2.trans_le (min_le_right _ _)).le] at q
+    rw [sum_I]
+    show d1 * 1 + 2 * d2 * a t + 4 * 0 * a t ^ 3 + ∑ x ∈ S, γ * D x * au a x.1 x.2 t +
+      γ * H t = 0
+    have e : γ * (∑ x ∈ S, D x * au a x.1 x.2 t + H t) =
+        ∑ x ∈ S, γ * D x * au a x.1 x.2 t + γ * H t := by
+      rw [mul_add, Finset.mul_sum]
+      congr 1
+      exact Finset.sum_congr rfl fun x _ => by ring
+    rw [e] at q
+    linarith
+  obtain ⟨z, -, top⟩ := law_terms2_one ((Finset.range 3).disjSum S) (f := fT a)
+    (b := tri d1 (2 * d2) (4 * 0) (fun x => γ * D x))
+    (ex := tri 0 n (3 * n) (fun x => ew n x.1 x.2)) (w := tri 1 K0 (K0 ^ 3) wW)
+    (v1 := tri 0 V1 (3 * K0 ^ 2 * V1) wA) (x1 := tri 0 X1 (3 * K0 ^ 2 * X1) wB)
+    (v2 := tri 0 V2 (3 * K0 ^ 2 * V2 + 3 * K0 * V1 ^ 2) wC)
+    (w2 := tri 0 W2 (3 * K0 ^ 2 * W2 + 6 * K0 * V1 * X1) wE)
+    (x2 := tri 0 X2 (3 * K0 ^ 2 * X2 + 3 * K0 * X1 ^ 2) wF)
+    (g := 2 * (n + 1)) (ε := ε) (e0 := b0) (h := P - 3) (G := fun t => γ * H t)
+    (Λ := La θ l) hb0 (Vl_pos l0) hf big hG (la_log hθ l0 c0 hc) law'
+  -- the only word with the power 4.5
+  have p41 : ∀ x ∈ S, ew n x.1 x.2 = 3 * n + 2 * (n + 1) ↔ x = (4, 1) := by
+    intro x hx
+    rw [show 3 * n + 2 * (n + 1) = 5 * n + 2 by ring]
+    exact half_four hn (hS x hx).1
+  have pk : ∀ u : ℕ × ℕ → ℝ,
+      ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n + 2 * (n + 1) then u x else 0) =
+        if ((4, 1) : ℕ × ℕ) ∈ S then u (4, 1) else 0 := by
+    intro u
+    by_cases hp : ((4, 1) : ℕ × ℕ) ∈ S
+    · rw [ite_eq_left hp]
+      refine (Finset.sum_eq_single_of_mem
+        (f := fun x : ℕ × ℕ => if ew n x.1 x.2 = 3 * n + 2 * (n + 1) then u x else 0) (4, 1) hp
+        (fun y hy hne => ite_eq_right (fun q => hne ((p41 y hy).1 q)))).trans ?_
+      exact ite_eq_left ((p41 (4, 1) hp).2 rfl)
+    · rw [ite_eq_right hp]
+      refine Finset.sum_eq_zero fun x hx => ?_
+      rw [ite_eq_right (fun q => hp (by rw [← (p41 x hx).1 q]; exact hx))]
+  -- t^4.5: the coefficient γ D w of the word (4, 1)
+  have q45 := z (3 * n + 2 * (n + 1), 0) (by show 3 * n + 2 * (n + 1) < P - 3; rw [eP]; linarith)
+  rw [cf2_zero, Finset.sum_filter, Finset.sum_filter, Finset.sum_filter, sum_I, sum_I,
+    sum_I] at q45
+  have q45' : ((if (0 : ℝ) = 3 * n + 2 * (n + 1) then d1 * 1 else 0) + (if n = 3 * n + 2 * (n + 1) then 2 * d2 * K0 else 0) +
+      (if 3 * n = 3 * n + 2 * (n + 1) then 4 * 0 * K0 ^ 3 else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n + 2 * (n + 1) then γ * D x * wW x else 0))
+      + ((if (0 : ℝ) + 2 * (n + 1) = 3 * n + 2 * (n + 1) then d1 * 0 else 0) + (if n + 2 * (n + 1) = 3 * n + 2 * (n + 1) then 2 * d2 * X1 else 0) +
+      (if 3 * n + 2 * (n + 1) = 3 * n + 2 * (n + 1) then 4 * 0 * (3 * K0 ^ 2 * X1) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + 2 * (n + 1) = 3 * n + 2 * (n + 1) then γ * D x * wB x else 0))
+      + ((if (0 : ℝ) + 2 * (2 * (n + 1)) = 3 * n + 2 * (n + 1) then d1 * 0 else 0) + (if n + 2 * (2 * (n + 1)) = 3 * n + 2 * (n + 1) then 2 * d2 * X2 else 0) +
+      (if 3 * n + 2 * (2 * (n + 1)) = 3 * n + 2 * (n + 1) then 4 * 0 * (3 * K0 ^ 2 * X2 + 3 * K0 * X1 ^ 2) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + 2 * (2 * (n + 1)) = 3 * n + 2 * (n + 1) then γ * D x * wF x else 0)) = 0 := by
+    first
+      | exact q45
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at q45; exact q45)
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at q45; convert q45)
+  clear q45
+  rename' q45' => q45
+  have sB : ∑ x ∈ S, (if ew n x.1 x.2 + 2 * (n + 1) = 3 * n + 2 * (n + 1) then
+      γ * D x * wB x else 0) = 0 :=
+    Finset.sum_eq_zero fun x hx =>
+      ite_eq_right fun q => half_none hn (hS x hx).1 (by linarith)
+  have sF : ∑ x ∈ S, (if ew n x.1 x.2 + 2 * (2 * (n + 1)) = 3 * n + 2 * (n + 1) then
+      γ * D x * wF x else 0) = 0 :=
+    Finset.sum_eq_zero fun x hx =>
+      ite_eq_right fun q => by linarith [ew_nonneg n0 x.1 x.2]
+  rw [sB, sF] at q45
+  have E45 : ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n + 2 * (n + 1) then γ * D x * wW x else 0) = 0 := by
+    rw [ite_eq_right (show ¬ (0 : ℝ) = 3 * n + 2 * (n + 1) from fun q0 => by linarith),
+      ite_eq_right (show ¬ n = 3 * n + 2 * (n + 1) from fun q0 => by linarith),
+      ite_eq_right (show ¬ 3 * n = 3 * n + 2 * (n + 1) from fun q0 => by linarith),
+      ite_eq_right (show ¬ (0 : ℝ) + 2 * (n + 1) = 3 * n + 2 * (n + 1) from fun q0 => by linarith),
+      ite_eq_right (show ¬ n + 2 * (n + 1) = 3 * n + 2 * (n + 1) from fun q0 => by linarith),
+      ite_eq_left (show 3 * n + 2 * (n + 1) = 3 * n + 2 * (n + 1) from rfl),
+      ite_eq_right (show ¬ (0 : ℝ) + 2 * (2 * (n + 1)) = 3 * n + 2 * (n + 1) from fun q0 => by linarith),
+      ite_eq_right (show ¬ n + 2 * (2 * (n + 1)) = 3 * n + 2 * (n + 1) from fun q0 => by linarith),
+      ite_eq_right (show ¬ 3 * n + 2 * (2 * (n + 1)) = 3 * n + 2 * (n + 1) from fun q0 => by linarith)] at q45
+    linarith
+  -- t^7.5 log t: the signal against the logarithm of the word (4, 1)
+  rw [cf2_one, Finset.sum_filter, Finset.sum_filter, sum_I, sum_I] at top
+  have top' : ((if (0 : ℝ) + 2 * (n + 1) = P - 3 then d1 * 0 else 0) + (if n + 2 * (n + 1) = P - 3 then 2 * d2 * V1 else 0) +
+      (if 3 * n + 2 * (n + 1) = P - 3 then 4 * 0 * (3 * K0 ^ 2 * V1) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + 2 * (n + 1) = P - 3 then γ * D x * wA x else 0))
+      + ((if (0 : ℝ) + 2 * (2 * (n + 1)) = P - 3 then d1 * 0 else 0) + (if n + 2 * (2 * (n + 1)) = P - 3 then 2 * d2 * W2 else 0) +
+      (if 3 * n + 2 * (2 * (n + 1)) = P - 3 then 4 * 0 * (3 * K0 ^ 2 * W2 + 6 * K0 * V1 * X1) else 0) +
+      ∑ x ∈ S, (if ew n x.1 x.2 + 2 * (2 * (n + 1)) = P - 3 then γ * D x * wE x else 0)) = Vl l * (γ * ∑ x ∈ T, d0 x.1 x.2 * w x) := by
+    first
+      | exact top
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at top; exact top)
+      | (simp only [tri_0, tri_1, tri_2, tri_r] at top; convert top)
+  clear top
+  rename' top' => top
+  have cA : ∑ x ∈ S, (if ew n x.1 x.2 + 2 * (n + 1) = P - 3 then γ * D x * wA x else 0) =
+      ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n + 2 * (n + 1) then γ * D x * wA x else 0) := by
+    refine Finset.sum_congr rfl fun x _ => ?_
+    have hiff : ew n x.1 x.2 + 2 * (n + 1) = P - 3 ↔ ew n x.1 x.2 = 3 * n + 2 * (n + 1) := by
+      rw [eP]
+      constructor <;> intro q <;> linarith
+    by_cases q : ew n x.1 x.2 = 3 * n + 2 * (n + 1)
+    · rw [ite_eq_left (hiff.2 q), ite_eq_left q]
+    · rw [ite_eq_right (fun s => q (hiff.1 s)), ite_eq_right q]
+  have cE : ∑ x ∈ S, (if ew n x.1 x.2 + 2 * (2 * (n + 1)) = P - 3 then
+      γ * D x * wE x else 0) = 0 :=
+    Finset.sum_eq_zero fun x hx =>
+      ite_eq_right fun q => half_none hn (hS x hx).1 (by rw [eP] at q; linarith)
+  rw [cA, cE] at top
+  have ET : ∑ x ∈ S, (if ew n x.1 x.2 = 3 * n + 2 * (n + 1) then γ * D x * wA x else 0) =
+      Vl l * (γ * ∑ x ∈ T, d0 x.1 x.2 * w x) := by
+    rw [ite_eq_right (show ¬ (0 : ℝ) + 2 * (n + 1) = P - 3 from fun q0 => by linarith),
+      ite_eq_right (show ¬ n + 2 * (n + 1) = P - 3 from fun q0 => by linarith),
+      ite_eq_right (show ¬ 3 * n + 2 * (n + 1) = P - 3 from fun q0 => by linarith),
+      ite_eq_right (show ¬ (0 : ℝ) + 2 * (2 * (n + 1)) = P - 3 from fun q0 => by linarith),
+      ite_eq_right (show ¬ n + 2 * (2 * (n + 1)) = P - 3 from fun q0 => by linarith),
+      ite_eq_left (show 3 * n + 2 * (2 * (n + 1)) = P - 3 from by rw [eP]; ring)] at top
+    linarith
+  have E45' := (pk (fun x => γ * D x * wW x)).symm.trans E45
+  have ET' := (pk (fun x => γ * D x * wA x)).symm.trans ET
+  try beta_reduce at E45'
+  try beta_reduce at ET'
+  -- if the leading coefficient of (4, 1) is zero, so is its logarithm
+  have z41 : wW (4, 1) = 0 → wA (4, 1) = 0 := by
+    intro h0
+    have l1 := lead_of_la2 g0 ε0 hb0 (hw (4, 1))
+    have l2 := tw (4, 1)
+    have e41 : wW (4, 1) = w (4, 1) := tendsto_nhds_unique l1 l2
+    have zz := zw (4, 1) (by rw [← e41]; exact h0)
+    have zero2 : LA2 (2 * (n + 1)) ε b0 (au a ((4, 1) : ℕ × ℕ).1 ((4, 1) : ℕ × ℕ).2)
+        (ew n ((4, 1) : ℕ × ℕ).1 ((4, 1) : ℕ × ℕ).2) 0 0 0 0 0 0 :=
+      ⟨0, fun s hs => by
+        rw [zz s hs.1.le]
+        simp [FHTN767WordLog2.P2]⟩
+    exact (la_unique g0 ε0 hb0 (la_of_la2 hb1 ε0 ε0 hεg (hw (4, 1)))
+      (la_of_la2 hb1 ε0 ε0 hεg zero2)).2
+  have key : Vl l * (γ * (Q * r)) = 0 := by
+    rw [val, ← ET']
+    by_cases hp : ((4, 1) : ℕ × ℕ) ∈ S
+    · rw [ite_eq_left hp]
+      rw [ite_eq_left hp] at E45'
+      rcases mul_eq_zero.1 E45' with h1 | h1
+      · rw [h1, zero_mul]
+      · rw [z41 h1, mul_zero]
+    · rw [ite_eq_right hp]
+  have vp := Vl_pos l0
+  rcases mul_eq_zero.1 key with h1 | h1
+  · exact absurd h1 vp.ne'
+  rcases mul_eq_zero.1 h1 with h2 | h2
+  · exact absurd h2 hγ
+  rcases mul_eq_zero.1 h2 with h3 | h3
+  · exact h3
+  · exact absurd h3 hr
+
+end Step
+
+end FHTN774PeelHalf
+
+#print axioms FHTN774PeelHalf.half_none
+#print axioms FHTN774PeelHalf.half_four
+#print axioms FHTN774PeelHalf.peel_half
+
 end
 
 end
