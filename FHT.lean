@@ -466024,7 +466024,6 @@ theorem mainL_hasSum {N : ℕ} (cs es : Fin N → ℝ) (ps : Fin N → ℕ) (A :
       rw [add_sub_add_comm, ← Finset.sum_sub_distrib]
       congr 1
       · exact Finset.sum_congr rfl fun i _ => a1 i
-      · exact a2
     rw [e2] at hM
     convert hM using 1
     ring
@@ -481352,7 +481351,7 @@ theorem high_mode (h0 : 0 < h) (hg : h ≤ g) (n0 : 0 < n) (n1 : n < 1) (R0 : 0 
     mul_nonneg (Real.rpow_pos_of_pos k0 _).le (Real.rpow_pos_of_pos s0 _).le
   -- the error of the true mode
   have hA : |m i * A t| ≤ V := by
-    have a1 := hG () t (mem_Ioi.2 ht.1)
+    have a1 : |flat T1 A t| ≤ G * t ^ n := hG () t (mem_Ioi.2 ht.1)
     rw [flat_early B.tpos ht.1 ht.2.le] at a1
     rw [abs_mul, hV]
     refine mul_le_mul_of_nonneg_left (a1.trans (mul_le_mul_of_nonneg_left ?_ G0)) (abs_nonneg _)
@@ -484055,7 +484054,10 @@ theorem mode_fine (h0 : 0 < h) (h1 : 1 ≤ h) (hg : h ≤ g) (hs : 4 ≤ g + h) 
       (z i k t) - pm n F X Z q (m i) (κ k) t - φ k t) := by
     refine plt_small (e := T2) (D := (C1 + C2 + C3) * ∑' k, κ k ^ (-(7 / 2) : ℝ)) T20
       fun t ht => ?_
-    have h := tsum_of_norm_bounded ((sw.mul_right (t ^ ϑ)).mul_left (C1 + C2 + C3)).hasSum
+    have h := tsum_of_norm_bounded
+      (f := fun k => rest (κ k) (m i * A t) (m i * A1 t) (x i k t)
+      (z i k t) - pm n F X Z q (m i) (κ k) t - φ k t)
+      ((sw.mul_right (t ^ ϑ)).mul_left (C1 + C2 + C3)).hasSum
       fun k => err k t ht
     rw [Real.norm_eq_abs, tsum_mul_left, tsum_mul_right] at h
     refine h.trans (le_of_eq ?_)
@@ -488652,7 +488654,10 @@ theorem mode_exact (X : Exps n h g) (CP : CalmPair n g c) (R0 : 0 ≤ R)
       (x i k t) (z i k t) - pm n F U0 Z q (m i) (sampleK θ l k) t - φ k t) := by
     refine plt_small (e := T2) (D := (C1 + C2 + C3) * ∑' k, sampleK θ l k ^ (-(7 / 2) : ℝ)) T20
       fun t ht => ?_
-    have h := tsum_of_norm_bounded ((sw.mul_right (t ^ ϑ)).mul_left (C1 + C2 + C3)).hasSum
+    have h := tsum_of_norm_bounded
+      (f := fun k => rest (sampleK θ l k) (m i * A t) (m i * A1 t)
+      (x i k t) (z i k t) - pm n F U0 Z q (m i) (sampleK θ l k) t - φ k t)
+      ((sw.mul_right (t ^ ϑ)).mul_left (C1 + C2 + C3)).hasSum
       fun k => err k t ht
     rw [Real.norm_eq_abs, tsum_mul_left, tsum_mul_right] at h
     refine h.trans (le_of_eq ?_)
