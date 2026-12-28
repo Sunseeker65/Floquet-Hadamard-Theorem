@@ -38,7 +38,7 @@ jobs:
           build: false
           test: false
           lint: false
-      - name: Generate internal modules from single FHT.lean
+      - name: Generate internal modules from FHT.lean and its continuations
         shell: python
         run: |
           from pathlib import Path
@@ -47,9 +47,35 @@ jobs:
           required_steps = ('Save verified core', 'Restore verified parts', 'Check active research',
                             'Save verified parts', 'Full dynamic axiom and diagnostics report', 'Upload diagnostic logs')
           actual_steps = re.findall(r'^\s*- name: (.+)$', workflow, re.M)
-          if any(actual_steps.count(name) != 1 for name in required_steps) or not workflow.rstrip().endswith('# FHT-WORKFLOW-END-V4.0'):
+          if any(actual_steps.count(name) != 1 for name in required_steps) or not workflow.rstrip().endswith('# FHT-WORKFLOW-END-V4.1'):
               raise SystemExit('Incomplete workflow upload: replace the entire YAML file, including the end marker.')
-          source = Path('FHT.lean').read_bytes().replace(b'\r\n', b'\n')
+          # FHT.lean may be continued in FHT2.lean, FHT3.lean and so on (GitHub limits one upload to
+          # 25 MiB). A continuation starts a new part. Its parts import all parts before them.
+          files = ['FHT.lean']
+          while Path(f'FHT{len(files) + 1}.lean').exists():
+              files.append(f'FHT{len(files) + 1}.lean')
+          present = {p.name for p in Path('.').glob('FHT*.lean') if re.fullmatch(r'FHT\d+\.lean', p.name)}
+          if present - set(files):
+              raise SystemExit(f'Continuation without its predecessor: {sorted(present - set(files))}')
+          texts = [Path(name).read_bytes().replace(b'\r\n', b'\n') for name in files]
+          for name, text in zip(files, texts):
+              if not text.endswith(b'\n'):
+                  raise SystemExit(f'{name} is cut off: the last line has no end')
+          if any(b'-- FHT-CACHE-BOUNDARY' in text for text in texts[1:]):
+              raise SystemExit('A continuation must not contain a core')
+          boundary = b'-- FHT-PART-BOUNDARY\n'
+          source = boundary.join(texts)
+          # Number of lines of the joined text before each file.
+          starts, before = [], 0
+          for text in texts:
+              starts.append(before)
+              before += (text + boundary).count(b'\n')
+
+          def place(row):
+              """File and line of a line of the joined text."""
+              k = max(i for i, start in enumerate(starts) if start < row)
+              return files[k], row - starts[k]
+
           marker = b'-- FHT-CACHE-BOUNDARY: active research follows\n'
           if source.count(marker) != 1:
               raise SystemExit('Expected exactly one FHT-CACHE-BOUNDARY marker')
@@ -86,7 +112,7 @@ jobs:
                             r'(?:theorem|lemma)\s+([^\s:({\[]+)')
           for row, line in enumerate(without_comments(source.decode()).split('\n'), 1):
               def problem(text):
-                  problems.append(f'FHT.lean:{row}: {text}: {line.strip()[:80]}')
+                  problems.append('{}:{}: '.format(*place(row)) + f'{text}: {line.strip()[:80]}')
               m = re.match(r'^\s*(?:noncomputable\s+)?(namespace|section)(?:\s+(\S+))?\s*$', line)
               if m:
                   stack.append(m.groups())
@@ -111,10 +137,9 @@ jobs:
                   problem('unreadable theorem command')
           if problems:
               print('\n'.join(problems[:100]))
-              raise SystemExit(f'{len(problems)} structural problems in FHT.lean')
+              raise SystemExit(f'{len(problems)} structural problems in {", ".join(files)}')
           # Active research may be divided by any number of part markers. Every part is a
           # separate Lean process that imports the part before it.
-          boundary = b'-- FHT-PART-BOUNDARY\n'
           pieces = active.split(boundary)
           first = (core + marker).count(b'\n') + 1
           plan = []
@@ -129,8 +154,9 @@ jobs:
               (root / f'FHTPart{number}.lean').write_bytes(text + rescue.encode())
               (root / f'Part{number}Audit.lean').write_bytes(
                   f'import FHTPart{number}\n'.encode() + b''.join(b'#print axioms ' + n + b'\n' for n in own))
-              # Line x of the part is line x + shift of FHT.lean.
-              plan.append({'part': number, 'shift': first - 2, 'names': [n.decode() for n in own],
+              # Line x of the part is line x + shift of the file it comes from.
+              file, line = place(first)
+              plan.append({'part': number, 'file': file, 'shift': line - 2, 'names': [n.decode() for n in own],
                            'bytes': len(piece)})
               first += (piece + boundary).count(b'\n')
           (root / 'plan.json').write_text(json.dumps(plan))
@@ -142,7 +168,7 @@ jobs:
           (root / 'expected.txt').write_bytes(b'\n'.join(names)+b'\n')
           print(f'Expected reports: {len(names)}; core: {len(core)} bytes ({len(core_names)} reports); active: {len(active)} bytes ({len(names)-len(core_names)} reports)')
           for p in plan:
-              print(f"Part {p['part']}: {p['bytes']} bytes ({len(p['names'])} reports)")
+              print(f"Part {p['part']} ({p['file']}): {p['bytes']} bytes ({len(p['names'])} reports)")
       - name: Restore compiled verified core
         id: core
         uses: actions/cache/restore@v4
@@ -228,7 +254,7 @@ jobs:
             logInfo m!"FHT axiom sweep: {count} constants, all clean"
           """
 
-          def lean(label, args, shift):
+          def lean(label, args, shift, file='FHT.lean'):
               remaining = int(deadline - time.time())
               if remaining <= 0:
                   print(f'{label}: no verification time remains.')
@@ -243,8 +269,8 @@ jobs:
                   process = subprocess.Popen(run, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                              text=True, errors='replace')
                   for line in process.stdout:
-                      # Give every position as a line of the single file FHT.lean.
-                      line = place.sub(lambda m: f'FHT.lean:{int(m[1]) + shift}:', line)
+                      # Give every position as a line of the file it comes from.
+                      line = place.sub(lambda m: f'{file}:{int(m[1]) + shift}:', line)
                       sys.stdout.write(line)
                       log.write(line)
                       lines.append(line)
@@ -285,7 +311,7 @@ jobs:
               olean.unlink(missing_ok=True)
               key.unlink(missing_ok=True)
               print(f'::group::Part {n}: compile')
-              status, log = lean(f'part{n}', ['-o', str(olean), str(source)], p['shift'])
+              status, log = lean(f'part{n}', ['-o', str(olean), str(source)], p['shift'], p['file'])
               print('::endgroup::')
               print(f'Part {n}: exit status {status} (124=timeout; 137=SIGKILL or forced timeout)')
               final = final or status
@@ -378,4 +404,4 @@ jobs:
             .fht-generated/expected.txt
           include-hidden-files: true
           if-no-files-found: ignore
-# FHT-WORKFLOW-END-V4.0
+# FHT-WORKFLOW-END-V4.1
