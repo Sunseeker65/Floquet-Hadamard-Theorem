@@ -17128,8 +17128,10 @@ theorem Dec.inv (h0 : 0 ≤ θ) (hω : ∀ i, 0 < ω i ∧ ω i ≤ 1) (hr : r �
     have w : ∀ i : {i // ¬P i}, |(ω i.1)⁻¹| * uno i ≤ 2 * Cu / c * uno i := by
       intro i
       have o0 := (hω i.1).1
-      have q := i.2
-      rw [hP] at q
+      have g : ∀ j, ¬P j → ¬(Cu * ω j ≤ c / 2) := fun j hj => by
+        rw [hP] at hj
+        exact hj
+      have q := g i.1 i.2
       have q1 : c / 2 < Cu * ω i.1 := not_le.1 q
       have q2 : c ≤ 2 * Cu * ω i.1 := by linarith
       have q3 : (ω i.1)⁻¹ * c ≤ 2 * Cu := by
@@ -18617,7 +18619,7 @@ theorem Duo.near (hK : ∀ i, 1 ≤ K i) (h0 : 0 < θ) (h1 : θ ≤ 1) (hr : r �
       have e : low K (s + p - r) i = low K ((p : ℝ) - r) i * low K s i := by
         rw [low_add hK]
         congr 1
-        ring
+        try ring
       rw [abs_of_pos (inv_pos.2 (m0 i)), e, ← mul_assoc]
       exact mul_le_mul_of_nonneg_right (m2 i) (pw s i).le
     refine Cr.scale hf.cr (c := fun i => (m i)⁻¹) zero_le_one (q (3 + θ)) fun i => ?_
@@ -18640,10 +18642,21 @@ theorem Duo.near (hK : ∀ i, 1 ≤ K i) (h0 : 0 < θ) (h1 : θ ≤ 1) (hr : r �
   obtain ⟨p1, p2, p3⟩ := (D.adia hK hr P).calm hK h0 P.mass
   obtain ⟨q1, q2, q3⟩ := (D'.adia hK hr P).calm hK h0 P.mass
   obtain ⟨E, E0, hE⟩ := tight hK r F (P.mass.le (by omega)) (p1.plus q1) (p2.plus q2)
-    (p3.plus q3) (fun i t ht => ?_)
-    (((wave_om hK m1 (D.first.minus D'.first)).plus (tiny s1)).same fun i t _ => ?_)
-    (((wave_om hK m1 (D.second.minus D'.second)).plus (tiny s2)).same fun i t _ => ?_)
-    (((wave_om hK m1 (D.third.minus D'.third)).plus (tiny s3)).same fun i t _ => ?_)
+    (p3.plus q3) (fun i t ht => by
+      try beta_reduce
+      linear_combination (m i)⁻¹ * (D'.nx i t ht - D.nx i t ht))
+    (((wave_om hK m1 (D.first.minus D'.first)).plus (tiny s1)).same fun i t _ => by
+      try beta_reduce
+      unfold XX
+      linear_combination (-((m i)⁻¹ * (x i t - x' i t - (u i t - u' i t)))) * oo i)
+    (((wave_om hK m1 (D.second.minus D'.second)).plus (tiny s2)).same fun i t _ => by
+      try beta_reduce
+      unfold YY
+      linear_combination (-((m i)⁻¹ * (y i t - y' i t - (v i t - v' i t)))) * oo i)
+    (((wave_om hK m1 (D.third.minus D'.third)).plus (tiny s3)).same fun i t _ => by
+      try beta_reduce
+      unfold TT
+      linear_combination (-((m i)⁻¹ * (z i t - z' i t - (w i t - w' i t)))) * oo i)
   · refine ⟨E, E0, fun i t ht => ?_⟩
     obtain ⟨a1, a2, a3⟩ := hE i t ht
     have back : ∀ a : ℝ, |(m i)⁻¹ * a| ≤ E * low K (3 + θ + r) i →
@@ -18655,17 +18668,6 @@ theorem Duo.near (hK : ∀ i, 1 ≤ K i) (h0 : 0 < θ) (h1 : θ ≤ 1) (hr : r �
       rw [e1] at k
       linarith
     exact ⟨back _ a1, back _ a2, back _ a3⟩
-  · try beta_reduce
-    linear_combination (m i)⁻¹ * (D'.nx i t ht - D.nx i t ht)
-  · try beta_reduce
-    unfold XX
-    linear_combination (-((m i)⁻¹ * (x i t - x' i t - (u i t - u' i t)))) * oo i
-  · try beta_reduce
-    unfold YY
-    linear_combination (-((m i)⁻¹ * (y i t - y' i t - (v i t - v' i t)))) * oo i
-  · try beta_reduce
-    unfold TT
-    linear_combination (-((m i)⁻¹ * (z i t - z' i t - (w i t - w' i t)))) * oo i
 
 /-- **A state near such a vacuum** is a small family plus a family with p derivatives. -/
 theorem Duo.follow (hK : ∀ i, 1 ≤ K i) (h0 : 0 < θ) (h1 : θ ≤ 1) (hr : 2 * r ≤ p) (hAB : A < B)
@@ -18699,7 +18701,7 @@ theorem Duo.follow (hK : ∀ i, 1 ≤ K i) (h0 : 0 < θ) (h1 : θ ≤ 1) (hr : 2
   have eS : ∀ i, low K ((p : ℝ) - r) i * L i = S i := fun i => by
     rw [hS, hL, low_add hK]
     congr 1
-    ring
+    try ring
   rw [← hL] at b
   -- the start of the smooth part
   obtain ⟨Q, hQ⟩ : ∃ Q : ι → Prop, Q = fun i => low K ((p : ℝ) - r) i ≤ ω i := ⟨_, rfl⟩
@@ -18755,7 +18757,7 @@ theorem Duo.follow (hK : ∀ i, 1 ≤ K i) (h0 : 0 < θ) (h1 : θ ≤ 1) (hr : 2
     intro i t ht
     obtain ⟨k1, k2, k3⟩ := start i
     obtain ⟨l1, l2, l3⟩ := keep_abs (convex_Ioo A B) (Fe.dx i) (Fe.dy i) (Fe.dz i) ht mem
-      (by rw [s1 i]; exact k1) (by rw [s2 i]; exact k2) (by rw [s3 i]; exact k3)
+      (D := 2 * C * S i) (by rw [s1 i]; exact k1) (by rw [s2 i]; exact k2) (by rw [s3 i]; exact k3)
     exact ⟨by linarith, by linarith, by linarith⟩
   have be' := be
   rw [hS] at be'
@@ -18938,7 +18940,7 @@ theorem next_free
     rw [lam_succ i.1]
     ring
   have em : ∀ (i : ℕ × N) (τ : ℝ), mt T μ i.1 τ = 2 * mt T μ (i.1 + 1) (2 * τ) := fun i τ => by
-    unfold mt
+    unfold FHTN1132WindowChain.mt
     rw [lam_succ i.1, show 2 * lam T (i.1 + 1) * τ = lam T (i.1 + 1) * (2 * τ) by ring]
     ring
   refine ⟨fun i τ hτ => ?_, fun i τ hτ => ?_, fun i τ hτ => ?_⟩
@@ -19199,7 +19201,7 @@ theorem sharp_chain (T0 : 0 < T) (h0 : 0 < θ) (h1 : θ ≤ 1) (hκ : ∀ n, 0 <
       have k1 := V.dx (0, n) τ hτ
       have k2 := V.dy (0, n) τ hτ
       have k3 := V.dz (0, n) τ hτ
-      unfold Kq mt at k1 k2 k3
+      unfold Kq FHTN1132WindowChain.mt at k1 k2 k3
       try beta_reduce at k1 k2 k3
       rw [lam_zero] at k1 k2 k3
       exact ⟨k1, k2, k3⟩
@@ -19534,7 +19536,7 @@ theorem pair_mt (T0 : 0 < T) (P : Pair (1 / 8) (5 / 2) θ ω r p (fun j τ => μ
     Pair (1 / 8) (5 / 2) θ ω r p (mt T μ) (mt T ν) (fun j τ => lam T j * G j τ) :=
   ⟨P.small, lam_times T0 P.mass, lam_times T0 P.main, lam_times T0 P.gap, fun j t ht => by
     have e : μ (lam T j * t) = ν (lam T j * t) + ω j * G j t := P.eq j t ht
-    unfold mt
+    unfold FHTN1132WindowChain.mt
     rw [e]
     ring⟩
 
@@ -19652,7 +19654,7 @@ theorem dec_low (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : θ 
   have e := xx_scale (lam_pos T0 i.1.1).ne' (κ i.1.2) (μ (lam T i.1.1 * τ))
     (μ2 (lam T i.1.1 * τ)) (x i.1.2 (lam T i.1.1 * τ))
   try beta_reduce
-  unfold Dn mt Kq
+  unfold Dn FHTN1132WindowChain.mt Kq
   rw [← e]
   unfold XX FHTN200ModeRemainder.third
   ring
@@ -19682,7 +19684,7 @@ theorem dec_sum (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : θ 
     unfold low
     rw [← Real.rpow_mul q0.le, ← Real.rpow_mul q0.le, ← Real.rpow_add q0]
     congr 1
-    ring
+    try ring
   have S2 : Summable fun n => low κ (3 + θ) n ^ (1 - θ / 2) * low κ (2 + θ) n ^ (θ / 2) :=
     (R.sums (3 + θ / 2) (by linarith)).congr fun n => (e n).symm
   refine ⟨dec_sum_each (l := θ / 2) (fun n => (pw _ n).le) (fun n => (pw _ n).le) (by linarith)
@@ -19831,7 +19833,7 @@ theorem pwt_om (T0 : 0 < T) (n : ℝ) (j : ℕ) :
   unfold pwt om
   rw [← Real.rpow_add l0, ← Real.mul_rpow T0.le x0.le, e]
   congr 1
-  ring
+  try ring
 
 theorem pwt_back (T0 : 0 < T) (n : ℝ) (j : ℕ) : pwt T n j * pwt T (-n) j = 1 := by
   unfold pwt
@@ -21622,7 +21624,7 @@ theorem tight_chain (T0 : 0 < T) (h0 : 0 < θ) (h1 : θ ≤ 1) (hκ : ∀ n, 0 <
         have k1 := V.dx (0, n) τ hτ
         have k2 := V.dy (0, n) τ hτ
         have k3 := V.dz (0, n) τ hτ
-        unfold Kq mt at k1 k2 k3
+        unfold Kq FHTN1132WindowChain.mt at k1 k2 k3
         try beta_reduce at k1 k2 k3
         rw [lam_zero] at k1 k2 k3
         exact ⟨k1, k2, k3⟩
@@ -22004,7 +22006,7 @@ section Lists
 variable {e p q n : ℝ} {m : ℕ} {F F' : List (ℝ × ℕ × ℝ)}
 
 theorem cl_zero (e q : ℝ) (m : ℕ) : Cl e q m fun _ => 0 :=
-  sd_zero (fun _ s hs => (Real.rpow_pos_of_pos hs.1 q).le) m
+  sd_zero (fun _ s (hs : s ∈ Ioo 0 e) => (Real.rpow_pos_of_pos hs.1 q).le) m
 
 /-- A finite sum. -/
 theorem cl_sum {ι : Type*} (S : Finset ι) {f : ι → ℝ → ℝ} (H : ∀ k ∈ S, Cl e q m (f k)) :
@@ -22128,7 +22130,7 @@ theorem climb_near (R : Approach T α c Gn C0 C1 C2 C4 l sh mass b H H1 H2 x y z
     (by linarith) (by linarith) cA
     (fun p => flat_in T0 n0 zero_le_one (le_refl 1) (HA (p + 1))) x0
     (fun j τ hτ => floor_win T0 n0 c0 lo j hτ) G1 (by linarith)).weights zero_le_one
-      (Φ := om T σ) (Ψ := om T σ) (w p0) (w p0)
+      (φ' := om T σ) (ψ' := om T σ) (w p0) (w p0)
   -- the second step with the Hölder exponent θ
   have o0 : ∀ j, 0 ≤ om T σ j := fun j => (om_small T0 σ0.le j).1.le
   have s2 := Cr.exponent (θ' := θ) s1 o0 (by linarith) t0.le (by norm_num)
@@ -22138,7 +22140,7 @@ theorem climb_near (R : Approach T α c Gn C0 C1 C2 C4 l sh mass b H H1 H2 x y z
     (by push_cast; linarith) (by push_cast; linarith) cA
     (fun p => flat_in T0 n0 t0.le (by linarith) (HA (p + 1))) x0
     (fun j τ hτ => floor_win T0 n0 c0 lo j hτ) s2 (by linarith)).weights zero_le_one
-      (Φ := om T ρ') (Ψ := om T ρ') (w σ0) (w σ0)
+      (φ' := om T ρ') (ψ' := om T ρ') (w σ0) (w σ0)
   have h0 : 0 ≤ θ * (θ / 2) := mul_nonneg t0.le (by linarith)
   have h1 : θ * (θ / 2) ≤ 1 := by
     have k := mul_le_mul t1 (by linarith : θ / 2 ≤ 1) (by linarith) (by norm_num)
@@ -22584,7 +22586,7 @@ theorem win_gap (H : Near T ρ1 D μ μ1 μ2 ν ν1 ν2) (h : 0 ≤ ρ1) (j : �
   have k2 := mul_le_mul_of_nonneg_left (om_time T0 h j t0 hτ.2.le) H.size
   have e : mt T μ j τ - mt T ν j τ =
       τ⁻¹ * (lam T j * τ * (μ (lam T j * τ) - ν (lam T j * τ))) := by
-    unfold mt
+    unfold FHTN1132WindowChain.mt
     have k := inv_mul_cancel₀ t0.ne'
     linear_combination (-(lam T j * (μ (lam T j * τ) - ν (lam T j * τ)))) * k
   have i1 : τ⁻¹ ≤ 8 := by
@@ -22765,7 +22767,7 @@ theorem good_window (H : Near T ρ1 D μ μ1 μ2 ν ν1 ν2) (h0 : 0 < θ) (h1 :
     have a1 := back a1
     have a2 := back a2
     have a3 := back a3
-    unfold mt at a1 a3
+    unfold FHTN1132WindowChain.mt at a1 a3
     rw [xx_scale l1, xx_scale l1] at a1
     rw [yy_scale l1, yy_scale l1] at a2
     rw [tt_scale l1, tt_scale l1] at a3
@@ -22931,7 +22933,7 @@ theorem slide_gap (H : Near T ρ1 D μ μ1 μ2 ν ν1 ν2) (h : 1 ≤ ρ1) (j : 
       (Real.rpow_le_rpow_of_exponent_le one_le_two (by linarith))
   have e3 : lam T j * τ * (μ (lam T j * τ) - ν (lam T j * τ)) =
       (mt T μ j τ - mt T ν j τ) * τ := by
-    unfold mt
+    unfold FHTN1132WindowChain.mt
     ring
   rw [e3, abs_mul, abs_of_pos t0, e1, e2] at k1
   have o0 := (om_small T0 (by linarith : 0 ≤ ρ1) j).1
@@ -23025,16 +23027,16 @@ theorem near_pure (H : Near T ρ1 D μ μ1 μ2 ν ν1 ν2) (h : 1 ≤ ρ1) (hκ 
   have b0 : 0 ≤ b := by
     rw [eb]
     exact mul_nonneg (Real.rpow_nonneg zero_le_two _) (Real.rpow_nonneg T0.le _)
-  have c0 := Real.rpow_nonneg T0.le ρ
+  have c0 := Real.rpow_nonneg T0.le (-ρ)
   have p1 := mul_nonneg C10 a0
   have p2 := mul_nonneg (mul_nonneg C20 (show 0 ≤ C1 + 1 by linarith)) b0
-  refine ⟨2 * T ^ ρ + C1 * a + C2 * (C1 + 1) * b, by linarith, fun n t ht => ?_⟩
+  refine ⟨2 * T ^ (-ρ) + C1 * a + C2 * (C1 + 1) * b, by linarith, fun n t ht => ?_⟩
   have k0 : 0 < κ n ^ (-ρ) := Real.rpow_pos_of_pos (hκ n) _
   have t0 : 0 < t ^ ρ1 := Real.rpow_pos_of_pos ht.1 _
   -- every part of the constant is enough
-  have fit : ∀ {c E : ℝ}, 0 ≤ c → c ≤ 2 * T ^ ρ + C1 * a + C2 * (C1 + 1) * b →
+  have fit : ∀ {c E : ℝ}, 0 ≤ c → c ≤ 2 * T ^ (-ρ) + C1 * a + C2 * (C1 + 1) * b →
       (E ≤ c * κ n ^ (-ρ) ∨ E ≤ c * t ^ ρ1) →
-      E ≤ (2 * T ^ ρ + C1 * a + C2 * (C1 + 1) * b) * (κ n ^ (-ρ) + t ^ ρ1) := by
+      E ≤ (2 * T ^ (-ρ) + C1 * a + C2 * (C1 + 1) * b) * (κ n ^ (-ρ) + t ^ ρ1) := by
     intro c E c0 hc hE
     have m1 := mul_le_mul_of_nonneg_right hc (add_pos k0 t0).le
     have m2 := mul_nonneg c0 k0.le
@@ -23048,17 +23050,20 @@ theorem near_pure (H : Near T ρ1 D μ μ1 μ2 ν ν1 ν2) (h : 1 ≤ ρ1) (hκ 
     have m : t ∈ Ioo 0 (3 * T) := ⟨ht.1, by linarith [ht.2]⟩
     obtain ⟨x1, x2, x3⟩ := unit_abs (hx.unit n t m)
     obtain ⟨u1, u2, u3⟩ := unit_abs (hu.unit n t m)
-    have k1 : 1 ≤ T ^ ρ * κ n ^ (-ρ) := by
+    have k1 : 1 ≤ T ^ (-ρ) * κ n ^ (-ρ) := by
       have k := Real.rpow_le_rpow_of_nonpos (hκ n)
         (show κ n ≤ T⁻¹ by
           rw [← one_div, le_div_iff₀ T0]
           exact q.le) (show -ρ ≤ 0 by linarith)
-      rw [Real.inv_rpow T0.le, Real.rpow_neg T0.le, inv_inv] at k
-      exact k
-    have two : ∀ {p q : ℝ}, |p| ≤ 1 → |q| ≤ 1 → |p - q| ≤ 2 * T ^ ρ * κ n ^ (-ρ) :=
+      have e0 : T ^ (-ρ) * T⁻¹ ^ (-ρ) = 1 := by
+        rw [← Real.mul_rpow T0.le (inv_pos.2 T0).le, mul_inv_cancel₀ T0.ne', Real.one_rpow]
+      have k2 := mul_le_mul_of_nonneg_left k (Real.rpow_nonneg T0.le (-ρ))
+      rw [e0] at k2
+      exact k2
+    have two : ∀ {p q : ℝ}, |p| ≤ 1 → |q| ≤ 1 → |p - q| ≤ 2 * T ^ (-ρ) * κ n ^ (-ρ) :=
       fun h1 h2 => (abs_sub _ _).trans (by linarith)
-    have all := fun {E : ℝ} (hE : E ≤ 2 * T ^ ρ * κ n ^ (-ρ)) =>
-      fit (c := 2 * T ^ ρ) (by linarith) (by linarith) (Or.inl hE)
+    have all := fun {E : ℝ} (hE : E ≤ 2 * T ^ (-ρ) * κ n ^ (-ρ)) =>
+      fit (c := 2 * T ^ (-ρ)) (by linarith) (by linarith) (Or.inl hE)
     exact ⟨all (two x1 u1), all (two x2 u2), all (two x3 u3)⟩
   · obtain ⟨i, hi, wi⟩ := last_good T0 ρ0 hρ hQ q
     obtain ⟨j, τ, h1, h3, e⟩ := cover_low T0 ht
@@ -23392,7 +23397,7 @@ theorem same_start (H : Near T ρ1 D μ μ1 μ2 ν ν1 ν2) (r1 : 1 ≤ ρ1)
     have k1 : ε / (C + 1) * (C + 1) = ε := div_mul_cancel₀ ε (by linarith : C + 1 ≠ 0)
     linarith
   have fin : C * om T ρ1 j ≤ C * (4 / T) ^ ρ1 * t ^ ρ1 := by
-    have k := mul_le_mul_of_nonneg_left (om_low T0 (by linarith) hj1 ej) C0
+    have k := mul_le_mul_of_nonneg_left (om_low T0 (show 0 ≤ ρ1 by linarith) hj1 ej) C0
     linarith
   exact ⟨(le_of_forall_pos_le_add fun ε he => (all ε he).1).trans fin,
     (le_of_forall_pos_le_add fun ε he => (all ε he).2.1).trans fin,
@@ -23809,17 +23814,18 @@ theorem high_gap {D E d p W m m' w w' v v' a a' b b' c c' : ℝ} (D0 : 0 ≤ D) 
   have Q0 : 1 ≤ Q := by linarith
   have q0 : 0 ≤ Q * (1 + E) := mul_nonneg (by linarith) (by linarith)
   have c3 := mul_le_mul c1 c2 (by linarith) q0
+  have sq2 : (1 + E) ^ 2 = 1 + 2 * E + E * E := by ring
   have c4 : E * E ≤ Q * Q * (1 + E) ^ 2 := by
     have k1 : 1 ≤ Q * Q := by
       have k := mul_le_mul Q0 Q0 zero_le_one (by linarith)
       linarith
     have k2 := mul_le_mul_of_nonneg_right k1 (sq_nonneg (1 + E))
-    linarith [show (1 + E) ^ 2 = 1 + 2 * E + E * E by ring]
+    linarith [sq2]
   have c5 : (D + D ^ 2) * E ≤ Q * Q * (1 + E) ^ 2 := by
     have k1 := mul_le_mul_of_nonneg_right (show D + D ^ 2 ≤ Q by linarith) E0
     have k2 := mul_le_mul_of_nonneg_right Q0 (show 0 ≤ Q by linarith)
-    have k3 := mul_le_mul k2 (show E ≤ (1 + E) ^ 2 by linarith [show (1 + E) ^ 2 = 1 + 2 * E +
-      E * E by ring]) E0 (mul_nonneg (by linarith) (by linarith))
+    have k3 := mul_le_mul k2 (show E ≤ (1 + E) ^ 2 by
+      linarith [sq2, mul_nonneg E0 E0]) E0 (mul_nonneg (by linarith) (by linarith))
     linarith
   have fin : 2 * (F * (E + (D + 2 * D ^ 3))) + (2 * (E * E) + (2 * (E * E) + (2 * (D * E) +
       2 * (D ^ 2 * E)))) ≤ 10 * (Q * Q * (1 + E) ^ 2) := by linarith
@@ -23923,7 +23929,7 @@ theorem dev_high (T0 : 0 < T) (h0 : 0 < θ) (h1 : θ ≤ 1) (hκ : ∀ n, 0 < κ
       E3 * (lam T j * κ n)⁻¹ ^ (3 + θ) := e3 ⟨(j, n), g1⟩ τ mm
   rw [p2] at a1
   rw [p1] at a2
-  unfold mt at a1 a3
+  unfold FHTN1132WindowChain.mt at a1 a3
   rw [xx_scale l0.ne', ej] at a1
   rw [yy_scale l0.ne', ej] at a2
   rw [tt_scale l0.ne', ej, abs_div, abs_two] at a3
@@ -23982,11 +23988,11 @@ theorem weight_split {k t : ℝ} (hk : 0 < k) (ht : 0 < t) (ρ a : ℝ) :
     rw [Real.rpow_one] at q
     rw [← q]
     congr 1
-    ring
+    try ring
   have e2 : t ^ ρ * t ^ (-(a + 1)) = t ^ (ρ - a - 1) := by
     rw [← Real.rpow_add ht]
     congr 1
-    ring
+    try ring
   rw [Real.mul_rpow hk.le ht.le, ← e1, ← e2]
   ring
 
@@ -24197,7 +24203,7 @@ theorem energy_gap {η Cν : ℝ} (H : Near T ρ1 D μ μ1 μ2 ν ν1 ν2) (hκ 
       rw [Real.rpow_one] at k
       rw [eW', ← k, ep, Real.inv_rpow K0.le, ← Real.rpow_neg K0.le]
       congr 1
-      ring
+      try ring
     rw [e5]
     have e6 : κ n / 2 * (R1 * (d * (κ n * t) ^ (-(4 + η)))) =
         R1 / 2 * (κ n * (d * (κ n * t) ^ (-(4 + η)))) := by ring
@@ -24241,7 +24247,7 @@ theorem mass_gap {ι : Type*} [Fintype ι] {σ m : ι → ℝ} {η : ℝ} {b b2 
       have e : t ^ ρ * t ^ (-(3 + η)) = t ^ (ρ - 3 - η) := by
         rw [← Real.rpow_add t0]
         congr 1
-        ring
+        try ring
       rw [Real.mul_rpow k0.le t0.le, ← e]
       ring
     have all : ∀ f : ι → ℝ, (∀ i, |f i| ≤ C i * (t ^ ρ * (κ n * t) ^ (-(3 + η)))) →
@@ -24405,7 +24411,7 @@ theorem list_pair (T0 : 0 < Tb) (h0 : 0 ≤ θ) (h1 : θ ≤ 1) (n0 : 0 ≤ n) (
   have e2 : om Tb ρ j * (om Tb ρ j)⁻¹ = 1 := mul_inv_cancel₀ o0.ne'
   try beta_reduce
   rw [pw j]
-  unfold mt
+  unfold FHTN1132WindowChain.mt
   try beta_reduce
   generalize b (lam Tb j * τ) = u
   generalize A (lam Tb j * τ) = v
@@ -24636,7 +24642,8 @@ theorem start_limits {a : ℝ} (T0 : 0 < Tb) (a0 : 0 < a) (cμ : ContinuousOn μ
   have cM : ContinuousOn M (Icc 0 (2 * Tb)) := by
     refine (cont_zero (e := 5 / 2 * Tb) (a := a) ?_ a0 ?_ M0).mono fun t ht =>
       ⟨ht.1, ht.2.trans_lt (by linarith)⟩
-    · refine (cμ.mono fun t ht => ⟨ht.1, by linarith [ht.2]⟩).congr fun t ht => Mp t ht.1
+    · refine (cμ.mono fun t ht => ⟨ht.1, by linarith [ht.2]⟩).congr
+        fun t (ht : t ∈ Ioo 0 (5 / 2 * Tb)) => Mp t ht.1
     · obtain ⟨C, C0, hC⟩ := S
       refine ⟨C, C0, fun t ht => ?_⟩
       rw [Mp t ht.1]
@@ -25047,7 +25054,8 @@ theorem near_modes (sp : Space n k) (h0 : 0 < h) (h1 : 1 ≤ h) (hg : h ≤ g) (
   obtain ⟨G, sm⟩ := grids_of H
   have ex : Sd (Ioo 0 (5 / 2 * T)) (fun (_ : Unit) t => t ^ (n + R)) 40
       fun _ t => (K0 * t ^ n + pls F t) - pls ((n, 0, K0) :: F) t := by
-    refine Sd.congr isOpen_Ioo (sd_zero (fun _ s hs => (Real.rpow_pos_of_pos hs.1 (n + R)).le) 40)
+    refine Sd.congr isOpen_Ioo (sd_zero (fun _ s (hs : s ∈ Ioo 0 (5 / 2 * T)) =>
+      (Real.rpow_pos_of_pos hs.1 (n + R)).le) 40)
       fun _ t _ => ?_
     try beta_reduce
     rw [lead_val, sub_self]
@@ -25387,7 +25395,8 @@ theorem source_near (sp : Space n k) (n0 : 0 < n) (n1 : n < 1)
   obtain ⟨c6, c60, hc6⟩ := FHTN510CrossingWeights.lowest H.shift H.box (momenta H)
   have ex : Sd (Ioo 0 (5 / 2 * T)) (fun (_ : Unit) t => t ^ (n + R)) 40
       fun _ t => (K0 * t ^ n + pls F t) - pls (full n (2 * (n + 1)) K0 V F2) t := by
-    refine Sd.congr isOpen_Ioo (sd_zero (fun _ s hs => (Real.rpow_pos_of_pos hs.1 (n + R)).le) 40)
+    refine Sd.congr isOpen_Ioo (sd_zero (fun _ s (hs : s ∈ Ioo 0 (5 / 2 * T)) =>
+      (Real.rpow_pos_of_pos hs.1 (n + R)).le) 40)
       fun _ t _ => ?_
     try beta_reduce
     rw [eB t, sub_self]
@@ -26205,7 +26214,8 @@ theorem list_exact (hR : 2 * n + 2 * g < R0) (f1 : ∀ x ∈ F1, n + 4 ≤ x.1)
 theorem list_zero {e R : ℝ} (L : ℕ)
     (eA : ∀ t : ℝ, K * t ^ n + pls F t = pls (fa n g K C V X F1) t) :
     Cl e (n + R) L fun t => (K * t ^ n + pls F t) - pls (fa n g K C V X F1) t := by
-  refine Sd.congr isOpen_Ioo (sd_zero (fun _ s hs => (Real.rpow_pos_of_pos hs.1 (n + R)).le) L)
+  refine Sd.congr isOpen_Ioo (sd_zero (fun _ s (hs : s ∈ Ioo 0 e) =>
+    (Real.rpow_pos_of_pos hs.1 (n + R)).le) L)
     fun _ t _ => ?_
   try beta_reduce
   rw [eA t, sub_self]
@@ -27077,7 +27087,7 @@ theorem frame_complete {m : ℕ} {x : Sph (m + 1)} (f : Frame x) (i j : Fin (m +
     refine Fin.cases ?_ (fun a => ?_) r
     · refine Fin.cases ?_ (fun c => ?_) s
       · simp only [b0]
-        rw [ite_eq_left rfl]
+        refine Eq.trans ?_ (ite_eq_left trivial).symm
         exact x.2
       · simp only [b0, b1]
         rw [ite_eq_right (Fin.succ_ne_zero c).symm]
@@ -27635,7 +27645,8 @@ theorem pol_inj [NeZero n] {k : ℕ} {p : MvPolynomial (Fin n) K} (hp : p.IsHomo
 theorem hk_rank [NeZero n] (k : ℕ) :
     Module.finrank K (Hk K n k) = Module.finrank K (Harm K (Fin n) k) := by
   unfold Hk
-  exact rank_map pol (Harm K (Fin n) k) (fun p hp h => pol_inj (mem_harm.1 hp).1 h)
+  rw [rank_map (pol (K := K) (n := n)) (Harm K (Fin n) k)
+    (fun p hp h => pol_inj (mem_harm.1 hp).1 h)]
 
 end Restriction
 
@@ -28143,10 +28154,10 @@ theorem wP_mem {j : ℕ} {g : MvPolynomial (Fin 5) K} (hg : g ∈ Harm K (Fin 5)
   · have h0 := hom_zero_pderiv h1 i
     have e : wP 0 g i = C ((2 * 0 + 3 : ℕ) : K) * (X i * g) := by
       unfold wP
-      rw [h0, mul_zero, sub_zero]
+      rw [h0, mul_zero (rsq K (Fin 5)), sub_zero]
     rw [e]
     refine mem_harm.2 ⟨a1, ?_⟩
-    rw [a2, h0, mul_zero, mul_zero]
+    rw [a2, h0, mul_zero, mul_zero, mul_zero]
   · obtain ⟨b1, b2⟩ := mem_harm.1 (harm_pderiv hg i)
     have b3 : (rsq K (Fin 5) * pderiv i g).IsHomogeneous (j + 1 + 1) := by
       have h := rsq_hom.mul b1
@@ -28244,7 +28255,7 @@ theorem vk_split {k : ℕ} {u : Fin 5 → MvPolynomial (Fin 5) K} (hu : u ∈ Vk
       have e : wP 0 (0 : MvPolynomial (Fin 5) K) = 0 := by
         funext i
         unfold wP
-        rw [map_zero, mul_zero, mul_zero, mul_zero, sub_zero]
+        rw [map_zero, mul_zero, mul_zero, mul_zero, mul_zero, sub_zero]
         all_goals rfl
       rw [e, sub_zero]
       exact mem_dk.2 ⟨hu, div_low hu⟩
@@ -30085,18 +30096,21 @@ theorem spin_inj {k : ℕ} {ψ : Fin s → MvPolynomial (Fin (m + 1)) K}
   exact congrFun (congrFun h0 x) b
 
 theorem rank_pos (G : Fin (m + 1) → Matrix (Fin s) (Fin s) K) (k : ℕ) :
-    Module.finrank K (spE G (Sum.inl k)) = Module.finrank K (Mono G k) :=
-  rank_map vpol (Mono G k) (fun ψ hψ h => spin_inj (mem_mono.1 hψ).1 h)
+    Module.finrank K (spE G (Sum.inl k)) = Module.finrank K (Mono G k) := by
+  unfold spE
+  rw [rank_map vpol (Mono G k) (fun ψ hψ h => spin_inj (mem_mono.1 hψ).1 h)]
 
 theorem rank_neg {G : Fin (m + 1) → Matrix (Fin s) (Fin s) K} (hG : Cliff G) (k : ℕ) :
     Module.finrank K (spE G (Sum.inr k)) = Module.finrank K (Mono G k) := by
-  refine rank_map (vpol ∘ₗ mulX G) (Mono G k) ?_
-  intro ψ hψ h
-  have h1 : mulX G ψ = 0 := spin_inj (mul_hom G (mem_mono.1 hψ).1) h
-  have h2 := mono_dir_mul hG hψ
-  rw [h1, map_zero] at h2
-  have h3 : ((m + 1 + 2 * k : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
-  exact (smul_eq_zero.1 h2.symm).resolve_left h3
+  have inj : ∀ ψ ∈ Mono G k, (vpol ∘ₗ mulX G) ψ = 0 → ψ = 0 := by
+   intro ψ hψ h
+   have h1 : mulX G ψ = 0 := spin_inj (mul_hom G (mem_mono.1 hψ).1) h
+   have h2 := mono_dir_mul hG hψ
+   rw [h1, map_zero] at h2
+   have h3 : ((m + 1 + 2 * k : ℕ) : K) ≠ 0 := Nat.cast_ne_zero.2 (by omega)
+   exact (smul_eq_zero.1 h2.symm).resolve_left h3
+  unfold spE
+  rw [rank_map (vpol ∘ₗ mulX G) (Mono G k) inj]
 
 /-- Finite sums of eigenspinors approximate every continuous spinor uniformly. -/
 theorem spin_dense {G : Fin (m + 1) → Matrix (Fin s) (Fin s) K} (hG : Cliff G)
@@ -30217,10 +30231,12 @@ theorem spinor_four {K : Type*} [RCLike K] {G : Fin 5 → Matrix (Fin 4) (Fin 4)
     rw [← spv_four]
     exact spin_space hm hG fr (Sum.inr k) F
   · intro k
-    have h := mono_five hG k
-    rw [rank_pos (m := 4) G k, rank_neg (m := 4) hG k]
-    generalize (k + 1) * (k + 2) * (k + 3) = N at h ⊢
-    omega
+    have h2 : 3 * Module.finrank K (Mono G k) = 2 * ((k + 1) * (k + 2) * (k + 3)) := by
+      have h := mono_five hG k
+      generalize (k + 1) * (k + 2) * (k + 3) = N at h ⊢
+      omega
+    exact ⟨(congrArg (fun r : ℕ => 3 * r) (rank_pos (m := 4) G k)).trans h2,
+      (congrArg (fun r : ℕ => 3 * r) (rank_neg (m := 4) hG k)).trans h2⟩
 
 end FHTN2309SpinorSphere
 
@@ -30683,6 +30699,7 @@ theorem swap_tan {u : Fin n → MvPolynomial (Fin n) K} (hu : Tang (vpol u)) (x 
   unfold dotK
   refine Finset.sum_congr rfl ?_
   intro j _
+  beta_reduce
   rw [fst_zero, Finset.mul_sum]
   refine Finset.sum_congr rfl ?_
   intro i _
@@ -31273,11 +31290,25 @@ theorem gsum_zero (b : ℝ → ℝ) (v : V3) (s : ℝ) : gsum b v 0 s = v := by
 
 theorem kst_gsum {b : ℝ → ℝ} (hb : Continuous b) (v : V3) (N : ℕ) (s : ℝ) :
     kst (gsum b v N) s = ∑ p ∈ Finset.HasAntidiagonal.antidiagonal N, kst (fam b v p.1 p.2) s := by
-  exact kst_sum _ (fun p => fam b v p.1 p.2) (fun p => fam_cont hb v p.1 p.2) s
+  have e : gsum b v N = fun r => ∑ p ∈ Finset.HasAntidiagonal.antidiagonal N,
+      fam b v p.1 p.2 r := by
+    funext r
+    rfl
+  have h := kst_sum (Finset.HasAntidiagonal.antidiagonal N) (fun p => fam b v p.1 p.2)
+    (fun p => fam_cont hb v p.1 p.2) s
+  rw [e]
+  exact h
 
 theorem mst_gsum {b : ℝ → ℝ} (hb : Continuous b) (v : V3) (N : ℕ) (s : ℝ) :
     mst b (gsum b v N) s = ∑ p ∈ Finset.HasAntidiagonal.antidiagonal N, mst b (fam b v p.1 p.2) s := by
-  exact mst_sum hb _ (fun p => fam b v p.1 p.2) (fun p => fam_cont hb v p.1 p.2) s
+  have e : gsum b v N = fun r => ∑ p ∈ Finset.HasAntidiagonal.antidiagonal N,
+      fam b v p.1 p.2 r := by
+    funext r
+    rfl
+  have h := mst_sum hb (Finset.HasAntidiagonal.antidiagonal N) (fun p => fam b v p.1 p.2)
+    (fun p => fam_cont hb v p.1 p.2) s
+  rw [e]
+  exact h
 
 /-- **One step of the iteration adds the next length.** -/
 theorem gsum_succ {b : ℝ → ℝ} (hb : Continuous b) (v : V3) (N : ℕ) (s : ℝ) :
@@ -31444,6 +31475,7 @@ theorem fam_scale {a : ℝ → ℝ} (ha : Continuous a) {c κ : ℝ} (κ0 : 0 < 
       rw [← intervalIntegral.integral_const_mul]
       congr 1
       funext r
+      try beta_reduce
       rw [hf r, Prod.smul_snd, Prod.smul_fst, smul_eq_mul]
       ring
     have e2 : pri (fun r => 2 * (f r).1) (κ * t) = κ * lm * pri (fun r => 2 * (F r).1) t := by
@@ -31453,6 +31485,7 @@ theorem fam_scale {a : ℝ → ℝ} (ha : Continuous a) {c κ : ℝ} (κ0 : 0 < 
       rw [← intervalIntegral.integral_const_mul]
       congr 1
       funext r
+      try beta_reduce
       rw [hf r, Prod.smul_fst, smul_eq_mul]
       ring
     refine Prod.ext ?_ (Prod.ext ?_ ?_)
@@ -31471,6 +31504,7 @@ theorem fam_scale {a : ℝ → ℝ} (ha : Continuous a) {c κ : ℝ} (κ0 : 0 < 
       rw [← intervalIntegral.integral_const_mul, ← intervalIntegral.integral_const_mul]
       congr 1
       funext r
+      try beta_reduce
       rw [hf r, ar r, Prod.smul_snd, Prod.smul_snd, smul_eq_mul]
       ring
     have e2 : pri (fun r => 2 * (c * a (r / κ) * (f r).2.1)) (κ * t) =
@@ -31480,6 +31514,7 @@ theorem fam_scale {a : ℝ → ℝ} (ha : Continuous a) {c κ : ℝ} (κ0 : 0 < 
       rw [← intervalIntegral.integral_const_mul, ← intervalIntegral.integral_const_mul]
       congr 1
       funext r
+      try beta_reduce
       rw [hf r, ar r, Prod.smul_snd, Prod.smul_fst, smul_eq_mul]
       ring
     refine Prod.ext ?_ (Prod.ext ?_ ?_)
@@ -31500,7 +31535,7 @@ theorem fam_scale {a : ℝ → ℝ} (ha : Continuous a) {c κ : ℝ} (κ0 : 0 < 
       intro t
       rw [fam_zero_succ, fam_zero_succ, kst_sc _ _ _ ih t]
       congr 1
-      ring
+      try ring
   | succ j ihj =>
     intro q
     induction q with
@@ -31508,7 +31543,7 @@ theorem fam_scale {a : ℝ → ℝ} (ha : Continuous a) {c κ : ℝ} (κ0 : 0 < 
       intro t
       rw [fam_succ_zero, fam_succ_zero, mst_sc _ _ _ (ihj 0) t]
       congr 1
-      ring
+      try ring
     | succ q ih =>
       intro t
       rw [fam_succ_succ, fam_succ_succ]
@@ -31869,7 +31904,7 @@ theorem tail_family (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ 
               (s / sampleK θ l k) ^ (Q : ℝ) * (s / sampleK θ l k) ^ (E - Q) := by
             rw [← Real.rpow_add t0]
             congr 1
-            ring
+            try ring
           have h2 : (s / sampleK θ l k) ^ (Q : ℝ) = s ^ (Q : ℝ) / sampleK θ l k ^ (Q : ℝ) :=
             Real.div_rpow s0.le kp.le _
           have h3 : sampleK θ l k ^ (Q : ℝ) = sampleK θ l k ^ Q := Real.rpow_natCast _ Q
@@ -31883,7 +31918,7 @@ theorem tail_family (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ 
         have b3 : s ^ (q - 3 - δ) = s ^ (q - 3) * s ^ (-δ) := by
           rw [← Real.rpow_add s0]
           congr 1
-          ring
+          try ring
         calc |sampleK θ l k ^ q * (c k * sampleK θ l k ^ Q * w (s / sampleK θ l k))|
             = sampleK θ l k ^ q * |c k * sampleK θ l k ^ Q * w (s / sampleK θ l k)| := m2
           _ ≤ sampleK θ l k ^ q *
@@ -31944,7 +31979,7 @@ theorem family_sum (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ s
       have e2 : sampleK θ l k ^ (-q) * sampleK θ l k ^ Q i = sampleK θ l k ^ (-(q - Q i)) := by
         rw [← Real.rpow_natCast, ← Real.rpow_add (k0 k)]
         congr 1
-        ring
+        try ring
       calc |c i k| * sampleK θ l k ^ Q i ≤ D * sampleK θ l k ^ (-q) * sampleK θ l k ^ Q i :=
             mul_le_mul_of_nonneg_right h pq.le
         _ = D * sampleK θ l k ^ (-(q - Q i)) := by rw [mul_assoc, e2]
@@ -31979,7 +32014,7 @@ theorem family_sum (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ s
               congr 1
               rw [← Real.rpow_add s0]
               congr 1
-              ring)
+              try ring)
   -- the far part of every family
   have hT : ∀ i, ∃ W : ℝ, 0 ≤ W ∧ (i ∈ P → ∀ t ∈ Ioc (0 : ℝ) 1, t ≤ e →
       (Summable fun k => if sampleK θ l k * t ≤ 1 then 0 else
@@ -32178,7 +32213,7 @@ theorem law_key0 {n g K C V X d1 d2 d4 γ e1 Da R0 Dm M : ℝ} {F1 Lm : List (�
     have pp := abs_nonneg P
     have q3 : |A ^ 2 + A * P + P ^ 2| ≤ 3 * (B + Da) ^ 2 := by
       have e2 : |A ^ 2 + A * P + P ^ 2| ≤ |A ^ 2| + |A * P| + |P ^ 2| :=
-        (abs_add_le _ _).trans (add_le_add_right (abs_add_le _ _) _)
+        (abs_add_le _ _).trans (add_le_add (abs_add_le _ _) (le_refl _))
       rw [abs_mul, abs_pow, abs_pow] at e2
       nlinarith [mul_le_mul aG aG aa (by linarith), mul_le_mul aG pG pp (by linarith),
         mul_le_mul pG pG pp (by linarith)]
@@ -32199,8 +32234,8 @@ theorem law_key0 {n g K C V X d1 d2 d4 γ e1 Da R0 Dm M : ℝ} {F1 Lm : List (�
       rw [abs_mul]
       exact mul_le_mul_of_nonneg_left h2 (abs_nonneg _)
     have tri := (abs_add_le _ _).trans
-      (add_le_add_right (abs_add_le (2 * d2 * (A - P)) (4 * d4 * (A ^ 3 - P ^ 3)))
-        |γ * (m t - pls Lm t)|)
+      (add_le_add (abs_add_le (2 * d2 * (A - P)) (4 * d4 * (A ^ 3 - P ^ 3)))
+        (le_refl |γ * (m t - pls Lm t)|))
     have c1 : Da * t ^ (n + R0) ≤ Da * t ^ (min (n + R0) M) := mul_le_mul_of_nonneg_left m1 Da0
     have c3 : Dm * t ^ M ≤ Dm * t ^ (min (n + R0) M) := mul_le_mul_of_nonneg_left m2 Dm0
     have k1 : 0 ≤ 2 * |d2| := by positivity
@@ -33222,7 +33257,7 @@ D w (4 + 4c)^(w+N) s^N on [0, 1]. -/
 theorem grad_rest (hb : Continuous b) {c n : ℝ} (c0 : 0 ≤ c) (n0 : 0 ≤ n)
     (hbc : ∀ r ∈ Ioc (0 : ℝ) 1, |b r| ≤ c * r ^ n) (V : ℕ → ℝ → V3)
     (cV : ∀ w, Continuous (V w)) (h0 : ∀ s, V 0 s = V 0 0 + kst (V 0) s)
-    (hs : ∀ w s, V (w + 1) s = V (w + 1) 0 + kst (V (w + 1)) s + mst b (V w) s)
+    (hsum : ∀ w s, V (w + 1) s = V (w + 1) 0 + kst (V (w + 1)) s + mst b (V w) s)
     (D : ℕ → ℝ) (Dm : ∀ w, D w ≤ D (w + 1)) (D0 : 0 ≤ D 0)
     (hD : ∀ w, ∀ s ∈ Icc (0 : ℝ) 1, nv (V w s) ≤ D w) :
     ∀ N w : ℕ, ∀ s ∈ Icc (0 : ℝ) 1,
@@ -33272,7 +33307,7 @@ theorem grad_rest (hb : Continuous b) {c n : ℝ} (c0 : 0 ≤ c) (n0 : 0 ≤ n)
             mst b (fun r => V w r - grad b (fun u => V u 0) w (N + 1) r) s := by
         rw [kst_sub (cV (w + 1)) (cG (w + 1) N), mst_sub hb (cV w) (cG w (N + 1)),
           grad_succ_succ hb]
-        conv_lhs => rw [hs w s]
+        conv_lhs => rw [hsum w s]
         abel
       rw [e]
       have k := kst_size hs.1 (mul_nonneg (Dn (w + 1)) (pow_nonneg l0 (w + 1 + N)))
@@ -33358,7 +33393,7 @@ theorem word_power {κ s a E : ℝ} {Q : ℕ} (κ0 : 0 < κ) (s0 : 0 < s) :
   have e : κ ^ (a - Q + E) * κ ^ (-a) * κ ^ (Q : ℝ) = κ ^ E := by
     rw [← Real.rpow_add κ0, ← Real.rpow_add κ0]
     congr 1
-    ring
+    try ring
   have k := (Real.rpow_pos_of_pos κ0 E).ne'
   rw [show κ ^ (a - Q + E) * (κ ^ (-a) * κ ^ (Q : ℝ) * (s ^ E / κ ^ E)) =
     (κ ^ (a - Q + E) * κ ^ (-a) * κ ^ (Q : ℝ)) * s ^ E / κ ^ E by ring, e]
@@ -33406,7 +33441,7 @@ theorem near_S (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ sampl
       have e2 : sampleK θ l k ^ (-a) * sampleK θ l k ^ Q = sampleK θ l k ^ (-(a - Q)) := by
         rw [← Real.rpow_natCast, ← Real.rpow_add (k0 k)]
         congr 1
-        ring
+        try ring
       calc |c k| * sampleK θ l k ^ Q ≤ D * sampleK θ l k ^ (-a) * sampleK θ l k ^ Q :=
             mul_le_mul_of_nonneg_right (hc k) pq.le
         _ = D * sampleK θ l k ^ (-(a - Q)) := by rw [mul_assoc, e2]
@@ -33500,7 +33535,7 @@ theorem near_R (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ sampl
 coefficients and give the constants Φ_i; the words in PR are of the size t^(P_i − 3). -/
 theorem family_sum_thr (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ sampleK θ l k)
     {e q p0 D C δ ρ : ℝ} (δ0 : 0 < δ) (hp : q - 3 + δ ≤ p0) (hρ : ρ ≤ q - 3 - δ) (ρ0 : 0 ≤ ρ)
-    (D0 : 0 ≤ D) (C0 : 0 ≤ C) {ι : Type*} (P PR : Finset ι) (Q : ι → ℕ) (a E : ι → ℝ)
+    (D0 : 0 ≤ D) (C0 : 0 ≤ C) {ι : Type*} [DecidableEq ι] (P PR : Finset ι) (Q : ι → ℕ) (a E : ι → ℝ)
     (hS : ∀ i ∈ P, (Q i : ℝ) + 3 + δ ≤ a i) (hRw : ∀ i ∈ PR, a i ≤ (Q i : ℝ) + 3 - δ)
     (hP : ∀ i ∈ P ∪ PR, q ≤ a i - Q i + E i)
     (c : ι → Mode → ℝ) (w : ι → ℝ → ℝ) (R : Mode → ℝ → ℝ)
@@ -34177,7 +34212,7 @@ theorem fam_pow {b : ℝ → ℝ} {c n : ℝ} (c0 : 0 ≤ c) (n0 : 0 ≤ n)
       s ^ ((W : ℝ) * (n + 1)) * s ^ ((q : ℝ) + ((j : ℝ) - W) * (n + 1)) := by
     rw [← Real.rpow_add_of_nonneg hs.1 h1 h2]
     congr 1
-    ring
+    try ring
   have o : s ^ ((q : ℝ) + ((j : ℝ) - W) * (n + 1)) ≤ 1 := Real.rpow_le_one hs.1 hs.2 h2
   rw [e, ← mul_assoc] at h
   have k : 0 ≤ nv v * (4 + 4 * c) ^ (j + q) * s ^ ((W : ℝ) * (n + 1)) :=
@@ -34525,7 +34560,8 @@ theorem source_gap {X Y Z src fb : ℝ → ℝ} (hfb : Continuous fb) {L μ cf n
     intro r hr s hs' hrs
     have m1 := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hr.1 hrs (M + 1)) a0
     have m2 := mul_le_mul_of_nonneg_left (Real.rpow_le_rpow hr.1 hrs
-      (add_nonneg (mul_nonneg (Nat.cast_nonneg W) (by linarith)) (by linarith))) b0
+      (show (0 : ℝ) ≤ (W : ℝ) * (n + 1) + (n + 1) from
+        add_nonneg (mul_nonneg (Nat.cast_nonneg W) (by linarith)) (by linarith))) b0
     linarith
   exact gap_cut hfb L0 L1 cf0 (add_nonneg DG0 W0) bc (V P) hz hsrc cX cY cZ cs dX dY dZ (cV P)
     (fun w => grad fb (pad V P) w (M + 1))
@@ -34958,7 +34994,8 @@ theorem source_gapm {X Y Z src fb : ℝ → ℝ} (hfb : Continuous fb) {L μ cf 
     intro r hr s hs' hrs
     have m1 := mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hr.1 hrs (M + 1)) a0
     have m2 := mul_le_mul_of_nonneg_left (Real.rpow_le_rpow hr.1 hrs
-      (add_nonneg (mul_nonneg (Nat.cast_nonneg W) (by linarith)) (by linarith))) b0
+      (show (0 : ℝ) ≤ (W : ℝ) * (n + 1) + (n + 1) from
+        add_nonneg (mul_nonneg (Nat.cast_nonneg W) (by linarith)) (by linarith))) b0
     linarith
   exact gap_cut hfb L0 L1 (mul_nonneg μb0 cf0) (add_nonneg DG0 W0) bc (V P) hz hsrc cX cY cZ cs dX dY dZ (cV P)
     (fun w => grad fb (pad V P) w (M + 1))
@@ -35447,7 +35484,7 @@ theorem coef_eq {k : ℝ} (k0 : 0 < k) (mm n : ℝ) (w u q : ℕ) (hu : u ≤ w)
       k ^ (-(n + 1) * (u : ℝ)) := by
     rw [← Real.rpow_add k0, Nat.cast_sub hu]
     congr 1
-    ring
+    try ring
   have e3 : ∀ X Y : ℝ, mm ^ w * X * (Y * k ^ q) = k ^ q * (mm ^ w * (X * Y)) := fun X Y => by
     ring
   rw [e3, e2]
@@ -36080,7 +36117,7 @@ theorem mode_lattice (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤
     have cK : Cu w.1.2 ≤ KC := by
       rw [hKC]
       exact Finset.single_le_sum (f := Cu) (fun u _ => Cu0 u) hu
-    have c1 := ((cmp_le _ _).trans (hpad k w.1.2)).trans cK
+    have c1 := ((cmp_le w.2.2 _).trans (hpad k w.1.2)).trans cK
     have e1 : -((n + 1) * (w.1.2 : ℝ)) = -(n + 1) * (w.1.2 : ℝ) := by ring
     rw [abs_mul, abs_mul, abs_of_pos kp, e1]
     calc |m i ^ (2 * p + 1 + 1 + w.1.1)| * sampleK θ l k ^ (-(n + 1) * (w.1.2 : ℝ)) *
@@ -36948,11 +36985,11 @@ theorem limit_coeff {S : ℝ → ℝ} {D G : ℝ} (h : ∀ x ∈ L, e ≤ x.1)
     have u1 : t ^ (-e) * t ^ M = t ^ (M - e) := by
       rw [← Real.rpow_add t0]
       congr 1
-      ring
+      try ring
     have u2 : t ^ (-e) * t ^ (e + G) = t ^ G := by
       rw [← Real.rpow_add t0]
       congr 1
-      ring
+      try ring
     have v : pls L2 t = pls L t - c * t ^ e := by
       rw [l1, pls_append, pls_cons, pls_nil, T_def]
       show pls L t + (-c * (t ^ e * Real.log t ^ 0) + 0) = _
@@ -36960,7 +36997,7 @@ theorem limit_coeff {S : ℝ → ℝ} {D G : ℝ} (h : ∀ x ∈ L, e ≤ x.1)
       ring
     have q : t ^ (-e) * S t - c = t ^ (-e) * ((S t - pls L t) + pls L2 t) := by
       rw [v]
-      linear_combination (-c) * u
+      linear_combination c * u
     have r := (abs_add_le (S t - pls L t) (pls L2 t)).trans (add_le_add (b t ht) (hC t ht))
     rw [q, abs_mul, abs_of_pos p]
     refine (mul_le_mul_of_nonneg_left r p.le).trans (le_of_eq ?_)
@@ -37182,7 +37219,7 @@ theorem weight_one {f : ℝ → ℝ} {lf : List (ℝ × ℕ × ℝ)} {A w e B : 
       have sp : s ^ A = s ^ ((e + A) / 2) * s ^ ((A - e) / 2) := by
         rw [← Real.rpow_add s0]
         congr 1
-        ring
+        try ring
       have pa : 0 < s ^ ((e + A) / 2) := Real.rpow_pos_of_pos s0 _
       have q3 : |s ^ A * (Real.log s ^ r * H0 s)| ≤ Z * E * s ^ M5 := by
         have r1 := mul_le_mul q2 (bE s s0) (abs_nonneg _) Z0
@@ -37301,7 +37338,7 @@ theorem weight_one {f : ℝ → ℝ} {lf : List (ℝ × ℕ × ℝ)} {A w e B : 
     have sp : t ^ (e + G) = t ^ (e + B) * t ^ (G - B) := by
       rw [← Real.rpow_add t0]
       congr 1
-      ring
+      try ring
     have g1 : t ^ (G - B) ≤ 1 := Real.rpow_le_one t0.le ht.2 (by linarith)
     have g2 : |Real.log t| * t ^ (G - B) ≤ Z := by
       have q := logpow_le t0 ht.2 (show 0 < G - B by linarith) 1
@@ -38782,7 +38819,7 @@ theorem unit_low {An α Gn C0 C1 C2 C4 l cn d P E K0 : ℝ} {θ : Shift} {mass :
       rw [Real.rpow_sub_one t0.ne', div_eq_mul_inv]
     rw [r1, pow_two, ← Real.rpow_add t0]
     congr 1
-    ring
+    try ring
   have w1 : t ^ (-n) * t ^ n = 1 := by
     rw [← Real.rpow_add t0, neg_add_cancel, Real.rpow_zero]
   have w2 : t * t⁻¹ = 1 := mul_inv_cancel₀ t0.ne'
@@ -38935,7 +38972,7 @@ theorem first_log (n0 : 0 < n) (n1 : n < 1) (n2 : n ≠ 1 / 2) {R : ℝ} (hR : 3
     rw [sub_self] at q
     refine tendsto_nhdsWithin_iff.2 ⟨q.mono_left nhdsWithin_le_nhds, ?_⟩
     filter_upwards [self_mem_nhdsWithin] with t ht
-    exact sub_pos.2 ht
+    exact sub_pos.2 (mem_Iio.1 ht)
   refine quiet_massless (D := D / (K0' / 2 * (n / 2)) ^ 2) H hG hAn ?_
   filter_upwards [back.eventually near] with t ht
   have e : E - (E - t) = t := by ring
@@ -39289,7 +39326,7 @@ theorem term_small {b E : ℝ} (hE : b < E) (w : ℝ) (q : ℕ) : ∃ C : ℝ, 0
   have p8 : t ^ E * t ^ (-(E - b)) = t ^ b := by
     rw [← Real.rpow_add t0]
     congr 1
-    ring
+    try ring
   have p9 : t ^ E * (2 * C * t ^ (-(E - b))) = 2 * C * t ^ b := by
     linear_combination (2 * C) * p8
   rw [p9] at p7
@@ -40420,6 +40457,7 @@ theorem ngat_prim {N1 : ℝ} {m : ℕ} (n0 : 0 < n) (H : NgAt n E1 N1 m h)
         rw [pls_cons, T_const]
         ring
       show HasDerivAt (fun s => f s - pls ((0, 0, c) :: P) s) _ s
+      try beta_reduce
       rw [e, Real.rpow_one, mul_div_cancel_left₀ _ s0.ne']
       exact (dU s hs).sub_const c
     · exact sd_mul_up (sd_pow unit_pos 1 m) k (by linarith)
@@ -40640,7 +40678,8 @@ theorem gps_add (Hf : Gps n E ρ f) (Hk : Gps n E ρ k) : Gps n E ρ fun κ s =>
   · rcases List.mem_append.1 hx with r | r
     · exact h1 x r
     · exact h2 x r
-  · rw [rs_append, e1 κ κ0 s s0, e2 κ κ0 s s0]
+  · show f κ s + k κ s = _
+    rw [rs_append, e1 κ κ0 s s0, e2 κ κ0 s s0]
 
 theorem gps_lower (H : Gps n E ρ f) (hE : On n E' E) (hρ : ρ ≤ ρ') : Gps n E' ρ' f := by
   obtain ⟨L, hL, hf⟩ := H
@@ -40786,8 +40825,9 @@ theorem wave_same {x y u v G : ℝ → ℝ} (W : Wv (Ioi 0) x y G) (V : Wv (Ioi 
   have dW : Wv (Ioi 0) (fun s => x s - u s) (fun s => y s - v s) fun _ => 0 := by
     intro s hs
     have k := wave_sub W V s hs
-    rw [sub_self] at k
-    exact k
+    refine ⟨k.1, k.2.congr_deriv ?_⟩
+    try beta_reduce
+    ring
   have dW2 : Wv (Ioi (1 / 2)) (fun s => x s - u s) (fun s => y s - v s) fun _ => 0 :=
     fun s hs => dW s (behind_pos hs)
   have z := free_zero dW2 hm (hx.sub hu) (hy.sub hv)
@@ -40934,7 +40974,7 @@ theorem gps_scale {F : List (ℝ × ℕ × ℝ)} (hF : ∀ x ∈ F, On n n x.1) 
     have e2 : κ ^ (-(x.1 - n)) = κ ^ n * (κ ^ x.1)⁻¹ := by
       rw [← Real.rpow_neg κ0.le, ← Real.rpow_add κ0]
       congr 1
-      ring
+      try ring
     rw [pls_cons, mul_add, e1, T_def, T_def, Real.div_rpow s0.le κ0.le,
       Real.log_div s0.ne' κ0.ne']
     refine congrArg₂ (· + ·) ?_ rfl
@@ -42978,6 +43018,24 @@ theorem matter_grid (H : Known n h g R K0 e T1 F A A1) (hgr : ∀ x ∈ F, On n 
   have GM := plt_sum Finset.univ fun j (_ : j ∈ (Finset.univ : Finset δ)) => (mo j).smul 2
   refine ((((((G0.add G1).add G2).add G4).add
     (Glg.smul (Gn / (8 * Real.pi ^ 2)))).add (GM.smul (Gn / l ^ 3))).sub GS).congr H.t0
+    fun t ht => ?_
+  have e1 : (∑ j, mass j ^ 2 * ((-A1 t) ^ 2 + mass j ^ 2 * A t ^ 4)) * Real.log (A t) =
+      ∑ j, mass j ^ 2 * (A1 t * A1 t * Real.log (A t) +
+        mass j ^ 2 * (A t * A t * (A t * A t) * Real.log (A t))) := by
+    rw [Finset.sum_mul]
+    exact Finset.sum_congr rfl fun j _ => by ring
+  have e2 : ∑ j, modeSum θ l (mass j * A t) (mass j * -A1 t) (fun k => x j k t)
+      (fun k => z j k t) = ∑ j, 2 * ∑' k, rest (sampleK θ l k) (mass j * A t) (mass j * A1 t)
+        (x j k t) (z j k t) := by
+    refine Finset.sum_congr rfl fun j _ => ?_
+    unfold modeSum
+    refine congrArg (fun r => 2 * r) (tsum_congr fun k => ?_)
+    unfold rest
+    ring
+  unfold source
+  try beta_reduce
+  rw [abs_of_pos (H.pos t ht)]
+  linear_combination (Gn / (8 * Real.pi ^ 2)) * e1 + (Gn / l ^ 3) * e2
 
 end Matter
 
@@ -45090,8 +45148,10 @@ theorem wave_silent (he : 0 ≤ e) (ca : ContinuousOn a (Icc 0 e))
   obtain ⟨K, hK⟩ := isCompact_Icc.exists_bound_of_continuousOn
     ((continuousOn_const (c := m)).mul ca)
   have K1 : ∀ s ∈ Icc 0 e, 2 * |m * a s| ≤ 2 * K := fun s hs' => by
-    have k := hK s hs'
-    rw [Real.norm_eq_abs] at k
+    have k : |m * a s| ≤ K := by
+      have k := hK s hs'
+      rw [Real.norm_eq_abs] at k
+      exact k
     linarith
   have K0 : 0 ≤ 2 * K :=
     (mul_nonneg zero_le_two (abs_nonneg _)).trans (K1 0 ⟨le_refl 0, he⟩)
@@ -46032,11 +46092,11 @@ theorem tilt_rate (B : Back T a p p1 p2) (a0 : a 0 = 1) (hα : 0 < α) (h0 : 0 <
     generalize b⁻¹ = i at u ⊢
     linear_combination (p s ^ 3 * (3 * p s ^ 5 / 4 - p2 s) * (b ^ 2 * i ^ 2 + b * i + 1)) * u
   have e4 : a s ^ 2 * p s ^ 4 = v ^ 4 := by
-    rw [hv, ← b2]
-    ring
+    rw [hv]
+    linear_combination (-(p s ^ 4 * (Real.sqrt (a s) ^ 2 + a s))) * b2
   have e2 : a s * (p s * p s) = v ^ 2 := by
-    rw [hv, ← b2]
-    ring
+    rw [hv]
+    linear_combination (-(p s ^ 2)) * b2
   rw [e4] at low
   rw [← hY, ← hv, e2]
   have a72 : 0 < 72 * α := by linarith
@@ -47749,7 +47809,7 @@ theorem pure_from_bang {δ : Type*} [Fintype δ] {An α Gn C4 : ℝ} (hA : 0 < A
   have sm : (-1 : ℝ) = 1 ∨ (-1 : ℝ) = -1 := Or.inr rfl
   have sp : (1 : ℝ) = 1 ∨ (1 : ℝ) = -1 := Or.inl rfl
   -- the common past
-  obtain ⟨E0, p, q, q1, q2, q3, x0, y0, w0, E00, ET, Pb, top, zero, expo⟩ :=
+  obtain ⟨E0, p, q, q1, q2, x0, y0, w0, E00, ET, Pb, top, zero, expo⟩ :=
     birth mass _ m3 (warm_of (first mass j0 B u S m1))
   have Sh := shrink_past Pb zero
   -- the change of the state that nobody hears from the bang on
@@ -48030,7 +48090,8 @@ theorem radial_wave {p : R3} {k : ℝ} (k0 : 0 < k) (hp : rad p = k) (cG : Conti
       ∫ y : E3, Real.cos (k * (U y) 0) * G ‖U y‖ := by
     rw [← space_coord fun z => Real.cos (dot p z) * G (rad z)]
     refine integral_congr_ae (Eventually.of_forall fun y => ?_)
-    show Real.cos (dot p (fun i => y i)) * G (rad fun i => y i) = _
+    show Real.cos (dot p (fun i => y i)) * G (rad fun i => y i) =
+      Real.cos (k * (U y) 0) * G ‖U y‖
     rw [ip y, U.norm_map, rad_norm]
   have e2 : ∫ y : E3, Real.cos (k * (U y) 0) * G ‖U y‖ =
       ∫ y : E3, Real.cos (k * y 0) * G ‖y‖ :=
@@ -48485,7 +48546,7 @@ theorem pair_zero {B : ℝ → ℝ} {R : ℝ} (cB : Continuous B) (R0 : 0 < R)
     rw [h G cG hG] at p
     exact lt_irrefl _ p
   have cl : IsClosed {s : ℝ | B s = 0} := isClosed_eq cB continuous_const
-  have sub := closure_minimal (fun s hs => inner s hs : Ioo 0 R ⊆ {s : ℝ | B s = 0}) cl
+  have sub := closure_minimal (show Ioo 0 R ⊆ {s : ℝ | B s = 0} from fun s hs => inner s hs) cl
   rw [closure_Ioo R0.ne] at sub
   exact fun s hs => sub hs
 
@@ -49069,7 +49130,7 @@ theorem one_series {l T w D ρ : ℝ} {g : ℝ → ℝ} (hl : 0 < l) (T0 : 0 < T
     exact (d1.congr_of_eventuallyEq ev).unique (run_deriv cg t)
   have H5 : ∀ t ∈ Icc 0 T, F t = g t := by
     have cl : IsClosed {t : ℝ | F t = g t} := isClosed_eq cF cg
-    have sub := closure_minimal (fun t ht => H4 t ht : Ioo 0 T ⊆ {t : ℝ | F t = g t}) cl
+    have sub := closure_minimal (show Ioo 0 T ⊆ {t : ℝ | F t = g t} from fun t ht => H4 t ht) cl
     rw [closure_Ioo T0.ne] at sub
     exact fun t ht => sub ht
   refine ⟨c, fun n => ?_, fun t ht => ?_⟩
@@ -49869,7 +49930,7 @@ theorem near_bang (H : Base n c T L κ b) (P : CloseS n T S p N L2 κ ε b B Q x
       · refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun r hr => ?_)
         exact hA r (Nat.lt_succ_iff.1 (Finset.mem_range.1 hr)) k s hs h2
       · refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ => ?_)
-        have f := front (S := S) (N := N) H (R := 0) (by rw [Nat.cast_zero, add_zero]; exact hN) l k
+        have f := front (J := S) (N := N) H (R := 0) (by rw [Nat.cast_zero, add_zero]; exact hN) l k
         rw [← eF, Nat.cast_zero, neg_zero, Real.rpow_zero, mul_one] at f
         rw [abs_mul]
         exact mul_le_mul f (hE j k s hs) (abs_nonneg _) F0
@@ -50203,7 +50264,7 @@ theorem diff_size (κ0 : ∀ k, 0 < κ k) (ε0 : ∀ k, 0 < ε k) {l : ℕ} {C :
       κ k ^ (((l + d : ℕ) : ℝ) + l * n - (2 * (S : ℝ) - 1) * (n + 1)) := by
     rw [← Real.rpow_add (κ0 k)]
     congr 1
-    ring
+    try ring
   have e3 : κ k ^ d * diff x x' v v' l k q =
       ε k * κ k ^ (((l + d : ℕ) : ℝ) + l * n - (2 * (S : ℝ) - 1) * (n + 1)) *
         ini n S κ ε x x' (fun j => own κ (v j)) (fun j => own κ (v' j)) l k q := by
@@ -50298,7 +50359,7 @@ theorem source_size_of (H : Base n c T L κ (fun k => fb n (κ k) T a))
       κ k ^ (r - (2 * (S : ℝ) - 1) * (n + 1)) := by
     rw [← Real.rpow_add κ0]
     congr 1
-    ring
+    try ring
   refine (mul_le_mul_of_nonneg_left b w0.le).trans (le_of_eq ?_)
   linear_combination (ε k * (C1 * c ^ (0 - r) + C2 * (2 * T) ^ r)) * e
 
@@ -50500,7 +50561,7 @@ theorem signal_of (H : Base n c T L (fun q : E × I => κ q.2) (fun q => fb n (�
   have ep : κ k ^ (-β) * κ k ^ (-σ) = κ k ^ (-((2 * (S : ℝ) - 1) * (n + 1))) := by
     rw [← Real.rpow_add (κ0 k), eβ]
     congr 1
-    ring
+    try ring
   obtain ⟨Y, eY⟩ : ∃ Y : ℝ, Y = tow n S (fun q : E × I => κ q.2) (fun q => ε q.1) x x'
       (fun j => own (fun q => κ q.2) (v j)) (fun j => own (fun q => κ q.2) (v' j)) 0 (e, k) 0
       (κ k * t) := ⟨_, rfl⟩
@@ -51266,7 +51327,7 @@ theorem step_lists {n θ K0 eH B σ q l Ts : ℝ} {a : ℝ → ℝ} {J S L : ℕ
           rw [Real.rpow_one] at h6
           rw [← h6]
           congr 1
-          ring
+          try ring
         try beta_reduce
         rw [← h5]
         ring
@@ -51735,7 +51796,7 @@ theorem twins_given {J S L : ℕ} {n θ K0 e0 E l q : ℝ} {a : ℝ → ℝ} {m 
     have ab : ∀ s, b (T - s) = a (E - T + s) := fun s => by
       rw [eb2]
       congr 1
-      ring
+      try ring
     refine ⟨back_shift TE he1.2 bk, fun j k => ⟨k0 k, fun s hs => ?_, fun s hs => ?_,
       fun s hs => ?_⟩, fun s sI => ?_⟩
     · have d := (fP j k _ (tm s hs)).1.comp_const_sub T s
@@ -51814,7 +51875,7 @@ theorem twins_given {J S L : ℕ} {n θ K0 e0 E l q : ℝ} {a : ℝ → ℝ} {m 
       rw [eb]
       funext t
       congr 1
-      ring
+      try ring
     rw [eF]
     have run2 : ∀ j k, Run (sampleK hs l k) (fun t => m' j * flat T b t)
         (fun i t => W j i (e, k) t) := fun j k => by
@@ -52257,7 +52318,8 @@ theorem crest_early (H : Base n c T L κ b) (P : CloseS n T 2 p N L2 κ ε b B Q
     (Cl.mono (G := fun _ => Ioi 0) (G2 := fun k => Ioo 0 (early T κ k))
       (fun _ => Ioo_subset_Ioi_self) (cl_of_sy H.sy)).le hL
   have b3 := (Cl.mul pos (Cl.mul pos hb hb) hb).exp (show n + n + n = σ + (3 * n - σ) by ring)
-  have b4 := Cl.low two_pos (show 0 ≤ 3 * n - σ by linarith) (fun k s hs =>
+  have b4 := Cl.low two_pos (show 0 ≤ 3 * n - σ by linarith)
+    (fun k s (hs : s ∈ Ioo 0 (early T κ k)) =>
     ⟨hs.1, hs.2.le.trans (min_le_left _ _)⟩) b3
   refine Cl.congr (fun k => isOpen_Ioo) (fun k s _ => ?_)
     ((Cl.weight (gap ε x x') hD b4).cmul (1 / 2))
@@ -52568,7 +52630,7 @@ theorem log_signal {n θ K0 eH : ℝ} {a : ℝ → ℝ} {L M : ℕ} (n0 : 0 < n)
   have T2 : 0 < 2 * T := mul_pos two_pos T0
   have sy1 : Sy (Ioo 0 eH) L n (fun (_ : Unit) (t : ℝ) => a t) := by
     refine Sy.congr isOpen_Ioo (fun k s _ => ?_)
-      ((Sy.low h1.le H).add ((Sy.mono (D := Ioi (0 : ℝ)) (fun s hs => mem_Ioi.2 hs.1)
+      ((Sy.low h1.le H).add ((Sy.mono (D := Ioi (0 : ℝ)) (fun s (hs : s ∈ Ioo 0 (2 * T)) => mem_Ioi.2 hs.1)
         (Sy.power (K := Unit) n)).cmul K0))
     try beta_reduce
     rw [sub_add_cancel]
@@ -53378,11 +53440,11 @@ theorem second_lists {n θ K0 eH B σ q rq l Ts : ℝ} {a : ℝ → ℝ} {J L : 
       have e5 : κ k ^ (-(σ + 3)) * (κ k)⁻¹ = κ k ^ (-(σ + 4)) := by
         rw [← Real.rpow_neg_one (κ k), ← Real.rpow_add (κ0 k)]
         congr 1
-        ring
+        try ring
       have e6 : κ k ^ (-(σ + 3)) * κ k ^ (-(σ + 3)) = κ k ^ (-(2 * σ + 6)) := by
         rw [← Real.rpow_add (κ0 k)]
         congr 1
-        ring
+        try ring
       have t1 : Cs * ε e * κ k ^ (-(σ + 3)) * (Qd * (κ k)⁻¹) ≤
           Cs * Qd * z5 * (ε e * κ k ^ (-rq)) := by
         have k1 := mul_le_mul_of_nonneg_left (p5 k) (mul_nonneg (mul_nonneg Cs0 Qd0) εe.le)
@@ -53900,7 +53962,7 @@ theorem twins_second {J L : ℕ} {n θ K0 e0 E l q rq : ℝ} {a : ℝ → ℝ} {
     (fun j k => (mul_neg _ _).symm) (fun j k => rfl) comp1 O, ?_⟩
   -- the masses
   have κi := axis_nodes hl (4 * 2)
-  obtain ⟨CM, μ0, ε0, CM0, μ00, ε00, fam⟩ := mass_room (2 := 2) JS (by omega) m0 mi κi
+  obtain ⟨CM, μ0, ε0, CM0, μ00, ε00, fam⟩ := mass_room (S := 2) JS (by omega) m0 mi κi
     (ω := fun w : Fin (4 * 2) => 1 - h (ax ((w : ℕ) : ℤ))) (fun w => (w0 _).ne')
   obtain ⟨-, Z, W, Z0, hW, run⟩ := main T T0 hT (E := {y : Fin J → ℝ // y ≠ m ∧ dist y m ≤ ε0 ∧
       ∀ r : ℕ, r < 2 → ∑ j, y j ^ (2 * r) = ∑ j, m j ^ (2 * r)}) (ε := fun e => dist e.1 m) 
@@ -53955,7 +54017,7 @@ theorem twins_second {J L : ℕ} {n θ K0 e0 E l q rq : ℝ} {a : ℝ → ℝ} {
     have ab : ∀ s, b (T - s) = a (E - T + s) := fun s => by
       rw [eb2]
       congr 1
-      ring
+      try ring
     refine ⟨back_shift TE he1.2 bk, fun j k => ⟨k0 k, fun s hs => ?_, fun s hs => ?_,
       fun s hs => ?_⟩, fun s sI => ?_⟩
     · have d := (fP j k _ (tm s hs)).1.comp_const_sub T s
@@ -54033,7 +54095,7 @@ theorem twins_second {J L : ℕ} {n θ K0 e0 E l q rq : ℝ} {a : ℝ → ℝ} {
       rw [eb]
       funext t
       congr 1
-      ring
+      try ring
     rw [eF]
     have run2 : ∀ j k, Run (sampleK hs l k) (fun t => m' j * flat T b t)
         (fun i t => W j i (e, k) t) := fun j k => by
@@ -54801,8 +54863,8 @@ theorem energy_move (F : Faint A B K M d (fun i t => f' i t - f i t) (fun i t =>
     ∑' i, rest (K i) (M t) (M1 t) (f' i t) (h' i t) =
       ∑' i, rest (K i) (M t) (M1 t) (f i t) (h i t) +
         (mom K 1 (fun i t => h' i t - h i t) t + M t * mom K 0 (fun i t => f' i t - f i t) t) := by
-  have s1 := (mom_summable F.pos F.fast 1 fun i => (F.small i t ht).2.2).hasSum
-  have s2 := ((mom_summable F.pos F.fast 0 fun i => (F.small i t ht).1).hasSum).mul_left (M t)
+  have s1 := (mom_summable (f := fun i t => h' i t - h i t) F.pos F.fast 1 fun i => (F.small i t ht).2.2).hasSum
+  have s2 := ((mom_summable (f := fun i t => f' i t - f i t) F.pos F.fast 0 fun i => (F.small i t ht).1).hasSum).mul_left (M t)
   have k := s.hasSum.add (s1.add s2)
   have e : (fun i => rest (K i) (M t) (M1 t) (f i t) (h i t) +
       (K i ^ 1 * (h' i t - h i t) + M t * (K i ^ 0 * (f' i t - f i t)))) =
@@ -55068,7 +55130,7 @@ theorem wide_box (hθ : ∀ i, |sh i| ≤ 1) (hl : 0 < l) (hk : ∀ n, 0 < sampl
     pow_le_pow_left₀ (inv_pos.2 R0).le (inv_anti₀ (hk n) (h n).le) 5
   have c : Summable fun _ : Mode => R⁻¹ ^ 5 := Summable.of_nonneg_of_le
     (fun _ => (pow_pos (inv_pos.2 R0) 5).le) low (five_box hθ hl hk)
-  have z : R⁻¹ ^ 5 = 0 := summable_const_iff.1 c
+  have z : R⁻¹ ^ 5 = 0 := (summable_const_iff (R⁻¹ ^ 5)).1 c
   exact (pow_pos (inv_pos.2 R0) 5).ne' z
 
 /-- **A number that falls faster than every power of 1/K can be summed with every power of K.** -/
@@ -55651,7 +55713,7 @@ theorem joined_deriv (h1 : 0 < e1) (h2 : 0 < e2) (df : ∀ t ∈ Icc 0 e1, HasDe
       have k := flip_deriv d
       rw [w] at k
       refine k.hasDerivWithinAt.congr (fun r hr => ?_) ?_
-      · rcases lt_or_eq_of_le hr with q | q
+      · rcases lt_or_eq_of_le (mem_Iic.1 hr) with q | q
         · exact joined_neg q
         · try beta_reduce
           rw [q, joined_pos (le_refl (0 : ℝ)), neg_zero]
@@ -56189,7 +56251,7 @@ theorem filler_rapid (hl : 0 < l) : Rapid (sampleK hs l) fun n => Real.exp (-sam
   intro N
   refine ⟨(N.factorial : ℝ), Nat.cast_nonneg _, fun n => ?_⟩
   have k0 := hs_pos hl n
-  have h := Real.pow_div_factorial_le_exp k0.le N
+  have h := Real.pow_div_factorial_le_exp (sampleK hs l n) k0.le N
   have f0 : (0 : ℝ) < (N.factorial : ℝ) := Nat.cast_pos.2 N.factorial_pos
   have h2 : sampleK hs l n ^ N ≤ Real.exp (sampleK hs l n) * (N.factorial : ℝ) :=
     (div_le_iff₀ f0).1 h
@@ -58541,7 +58603,7 @@ theorem smooth_from_bang {δ : Type*} [Fintype δ] {An α Gn C4 : ℝ} (hA : 0 <
   have sm : (-1 : ℝ) = 1 ∨ (-1 : ℝ) = -1 := Or.inr rfl
   have sp : (1 : ℝ) = 1 ∨ (1 : ℝ) = -1 := Or.inl rfl
   -- the common past
-  obtain ⟨E0, p, q, q1, q2, q3, x0, y0, w0, E00, ET, Pb, top, zero, expo⟩ :=
+  obtain ⟨E0, p, q, q1, q2, x0, y0, w0, E00, ET, Pb, top, zero, expo⟩ :=
     birth mass _ m3 (warm_of (first mass j0 B u S m1))
   have Sh := shrink_past Pb zero
   -- the change of the state that nobody hears from the bang on
@@ -58708,13 +58770,12 @@ theorem chain_eq (w N : ℕ) (κ rr : ℝ) (V : ℕ → V3) (G : V3 → ℕ → 
 
 /-- **Growth far from the bang traded against powers of κ.** -/
 theorem far_trade {κ s q δ w n : ℝ} (k1 : 1 ≤ κ) (s0 : 0 ≤ s) (sk : s ≤ κ) (n0 : 0 ≤ n)
-    (hw : q ≤ w * (n + 1)) (h3 : 3 + δ ≤ w) (hρ : 0 ≤ q - 3 - δ) :
+    (w0 : 0 ≤ w) (hw : q ≤ w * (n + 1)) (h3 : 3 + δ ≤ w) (hρ : 0 ≤ q - 3 - δ) :
     κ ^ (-(w * (n + 1))) * (1 + s) ^ (w * n) ≤
       (2 : ℝ) ^ (w * n) * κ ^ (-q) * (1 + s) ^ (q - 3 - δ) := by
   have κ0 : 0 < κ := zero_lt_one.trans_le k1
   have A1 : 1 ≤ 1 + s := by linarith
   have A0 : 0 < 1 + s := by linarith
-  have w0 : 0 ≤ w := by linarith
   have wn : 0 ≤ w * n := mul_nonneg w0 n0
   have t1 : (1 : ℝ) ≤ 2 ^ (w * n) := Real.one_le_rpow (by norm_num) wn
   have kq0 := (Real.rpow_pos_of_pos κ0 (-q)).le
@@ -58731,7 +58792,7 @@ theorem far_trade {κ s q δ w n : ℝ} (k1 : 1 ≤ κ) (s0 : 0 ≤ s) (sk : s �
   · have e1 : (1 + s) ^ (w * n) = (1 + s) ^ (q - 3 - δ) * (1 + s) ^ (w * n - (q - 3 - δ)) := by
       rw [← Real.rpow_add A0]
       congr 1
-      ring
+      try ring
     have d0 : 0 ≤ w * n - (q - 3 - δ) := by linarith
     have A2 : 1 + s ≤ 2 * κ := by linarith
     have a1 : (1 + s) ^ (w * n - (q - 3 - δ)) ≤ (2 * κ) ^ (w * n - (q - 3 - δ)) :=
@@ -58744,7 +58805,7 @@ theorem far_trade {κ s q δ w n : ℝ} (k1 : 1 ≤ κ) (s0 : 0 ≤ s) (sk : s �
     have e3 : κ ^ (-(w * (n + 1))) * κ ^ (w * n - (q - 3 - δ)) = κ ^ (-(w + (q - 3 - δ))) := by
       rw [← Real.rpow_add κ0]
       congr 1
-      ring
+      try ring
     have a3 := Real.rpow_le_rpow_of_exponent_le k1 (show -(w + (q - 3 - δ)) ≤ -q by linarith)
     have p1 := (Real.rpow_pos_of_pos κ0 (w * n - (q - 3 - δ))).le
     have p2 := (Real.rpow_pos_of_pos (show (0 : ℝ) < 2 by norm_num) (w * n - (q - 3 - δ))).le
@@ -58836,7 +58897,7 @@ theorem chain_lattice (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 �
     intro k
     rw [← Real.rpow_mul_natCast (κ0 k).le]
     congr 1
-    ring
+    try ring
   have kwq : ∀ k, (sampleK θ l k ^ (-(n + 1))) ^ (2 * r + 1) ≤ sampleK θ l k ^ (-q) := by
     intro k
     rw [kw k]
@@ -58890,7 +58951,7 @@ theorem chain_lattice (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 �
       rw [hKC]
       exact Finset.single_le_sum (f := Cu) (fun u _ => Cu0 u)
         (Finset.mem_range.2 (Nat.lt_succ_of_le hu))
-    have c1 := ((cmp_le _ _).trans (hCu x.1 hu k 0 ⟨le_refl 0, zero_le_one⟩)).trans cK
+    have c1 := ((cmp_le x.2.2 _).trans (hCu x.1 hu k 0 ⟨le_refl 0, zero_le_one⟩)).trans cK
     have e1 : -((n + 1) * (x.1 : ℝ)) = -(n + 1) * (x.1 : ℝ) := by ring
     rw [abs_mul, abs_of_pos kp, e1]
     calc sampleK θ l k ^ (-(n + 1) * (x.1 : ℝ)) *
@@ -58918,8 +58979,8 @@ theorem chain_lattice (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 �
     try beta_reduce at bx byy
     have kwp := (Real.rpow_pos_of_pos (κ0 k) (-(n + 1))).le
     have hwq : q ≤ ((2 * r + 1 : ℕ) : ℝ) * (n + 1) := by linarith
-    have ft := far_trade (q := q) (δ := δ) (w := ((2 * r + 1 : ℕ) : ℝ)) (k1 k) s0.le sk n0.le hwq
-      h3 (by linarith)
+    have ft := far_trade (q := q) (δ := δ) (w := ((2 * r + 1 : ℕ) : ℝ)) (k1 k) s0.le sk n0.le
+      (Nat.cast_nonneg _) hwq h3 (by linarith)
     refine (hφ _).trans ?_
     rw [nv_smul, abs_of_nonneg (pow_nonneg kwp _), kw k, chainV_odd]
     unfold nv
@@ -59278,7 +59339,7 @@ theorem ap_lfam {Lb : List (ℝ × ℕ × ℝ)} {b : ℝ → ℝ} {n R δ : ℝ}
       · rw [lfam_zero_zero, fam_zero_zero]
         exact ap3_cst v _
       · rw [lfam_zero_zero]
-        exact ok3_mono (ok3_cst v) (le_of_eq (by (try push_cast) <;> ring))
+        exact ok3_mono (ok3_cst v) (le_of_eq (by (try push_cast); try ring))
     | succ q ih =>
       obtain ⟨h1, h2⟩ := ih
       have M0 : (0 : ℝ) ≤ (q : ℝ) + ((0 : ℕ) : ℝ) * (n + 1) + R - ((0 : ℕ) : ℝ) * δ := by
@@ -59287,9 +59348,9 @@ theorem ap_lfam {Lb : List (ℝ × ℕ × ℝ)} {b : ℝ → ℝ} {n R δ : ℝ}
         linarith
       refine ⟨?_, ?_⟩
       · rw [lfam_zero_succ, fam_zero_succ]
-        exact ap3_mono (ap3_kst (fam_cont cb v 0 q) h1 h2 M0) (le_of_eq (by (try push_cast) <;> ring))
+        exact ap3_mono (ap3_kst (fam_cont cb v 0 q) h1 h2 M0) (le_of_eq (by (try push_cast); try ring))
       · rw [lfam_zero_succ]
-        exact ok3_mono (ok3_kst h2) (le_of_eq (by (try push_cast) <;> ring))
+        exact ok3_mono (ok3_kst h2) (le_of_eq (by (try push_cast); try ring))
   | succ j ihj =>
     intro q
     have jc : (0 : ℝ) ≤ j := Nat.cast_nonneg j
@@ -59301,11 +59362,11 @@ theorem ap_lfam {Lb : List (ℝ × ℕ × ℝ)} {b : ℝ → ℝ} {n R δ : ℝ}
       refine ⟨?_, ?_⟩
       · rw [lfam_succ_zero, fam_succ_zero]
         have h := ap3_mst (M' := (j : ℝ) * (n + 1) + n + R - (j + 1) * δ) cb Hb hb
-          (fam_cont cb v j 0) h1 h2 (by (try push_cast) <;> linarith) (by (try push_cast) <;> linarith)
-          (by (try push_cast) <;> linarith) (by linarith)
-        exact ap3_mono h (le_of_eq (by (try push_cast) <;> ring))
+          (fam_cont cb v j 0) h1 h2 (by (try push_cast); try linarith) (by (try push_cast); try linarith)
+          (by (try push_cast); try linarith) (by linarith)
+        exact ap3_mono h (le_of_eq (by (try push_cast); try ring))
       · rw [lfam_succ_zero]
-        exact ok3_mono (ok3_mst hb h2) (le_of_eq (by (try push_cast) <;> ring))
+        exact ok3_mono (ok3_mst hb h2) (le_of_eq (by (try push_cast); try ring))
     | succ q ihq =>
       obtain ⟨k1, k2⟩ := ihq
       obtain ⟨h1, h2⟩ := ihj (q + 1)
@@ -59317,15 +59378,15 @@ theorem ap_lfam {Lb : List (ℝ × ℕ × ℝ)} {b : ℝ → ℝ} {n R δ : ℝ}
         linarith
       have hk := ap3_kst (fam_cont cb v (j + 1) q) k1 k2 M0
       have hm := ap3_mst (M' := ((q + 1 : ℕ) : ℝ) + (j : ℝ) * (n + 1) + n + R - (j + 1) * δ) cb Hb
-        hb (fam_cont cb v j (q + 1)) h1 h2 (by (try push_cast) <;> linarith) (by (try push_cast) <;> linarith)
-        (by (try push_cast) <;> linarith) (by (try push_cast) <;> linarith)
+        hb (fam_cont cb v j (q + 1)) h1 h2 (by (try push_cast); try linarith) (by (try push_cast); try linarith)
+        (by (try push_cast); try linarith) (by (try push_cast); try linarith)
       refine ⟨?_, ?_⟩
       · rw [lfam_succ_succ, fam_succ_succ]
-        exact ap3_add (ap3_mono hk (le_of_eq (by (try push_cast) <;> ring)))
-          (ap3_mono hm (le_of_eq (by (try push_cast) <;> ring)))
+        exact ap3_add (ap3_mono hk (le_of_eq (by (try push_cast); try ring)))
+          (ap3_mono hm (le_of_eq (by (try push_cast); try ring)))
       · rw [lfam_succ_succ]
-        exact ok3_add (ok3_mono (ok3_kst k2) (le_of_eq (by (try push_cast) <;> ring)))
-          (ok3_mono (ok3_mst hb h2) (le_of_eq (by (try push_cast) <;> ring)))
+        exact ok3_add (ok3_mono (ok3_kst k2) (le_of_eq (by (try push_cast); try ring)))
+          (ok3_mono (ok3_mst hb h2) (le_of_eq (by (try push_cast); try ring)))
 
 end FHTN2501FamilyLists
 
@@ -59527,7 +59588,6 @@ theorem el_single (w W : ℝ) : EL [((0 : ℝ), (0 : ℕ), w)] 0 W := by
 theorem ge_single (w : ℝ) : ∀ x ∈ [((0 : ℝ), (0 : ℕ), w)], (0 : ℝ) ≤ x.1 := by
   intro x hx
   rw [List.mem_singleton.1 hx]
-  exact le_refl (0 : ℝ)
 
 theorem Kc_single0 (w : ℝ) : Kc [((0 : ℝ), (0 : ℕ), w)] (0, 0) = w := by
   simp [Kc_cons, Kc_nil]
@@ -59775,7 +59835,7 @@ theorem lfam0_el (Lb : List (ℝ × ℕ × ℝ)) (v : ℝ × ℝ × ℝ) (W : �
     exact ⟨el3_cst v W, g3_cst v⟩
   | succ q ih =>
     rw [lfam_zero_succ]
-    exact ⟨el3_kst ih.1 (by (try push_cast) <;> ring), g3_kst ih.2 (by (try push_cast) <;> ring)⟩
+    exact ⟨el3_kst ih.1 (by (try push_cast); try ring), g3_kst ih.2 (by (try push_cast); try ring)⟩
 
 /-- **Every family**: lowest exponent q + j(n+1), without a logarithm, nothing else below
 q + j(n+1) + W. -/
@@ -59788,7 +59848,7 @@ theorem lfam_el {Lb : List (ℝ × ℕ × ℝ)} {n W : ℝ} (hb : EL Lb n W) (gb
   | zero =>
     intro q
     obtain ⟨h1, h2⟩ := lfam0_el Lb v W q
-    have e : (q : ℝ) + ((0 : ℕ) : ℝ) * (n + 1) = (q : ℝ) := by (try push_cast) <;> ring
+    have e : (q : ℝ) + ((0 : ℕ) : ℝ) * (n + 1) = (q : ℝ) := by (try push_cast); try ring
     rw [e]
     exact ⟨h1, h2⟩
   | succ j ihj =>
@@ -59797,13 +59857,13 @@ theorem lfam_el {Lb : List (ℝ × ℕ × ℝ)} {n W : ℝ} (hb : EL Lb n W) (gb
     | zero =>
       obtain ⟨h1, h2⟩ := ihj 0
       rw [lfam_succ_zero]
-      exact ⟨el3_mst hb gb h1 h2 (by (try push_cast) <;> ring), g3_mst gb h2 (by (try push_cast) <;> ring)⟩
+      exact ⟨el3_mst hb gb h1 h2 (by (try push_cast); try ring), g3_mst gb h2 (by (try push_cast); try ring)⟩
     | succ q ihq =>
       obtain ⟨k1, k2⟩ := ihq
       obtain ⟨h1, h2⟩ := ihj (q + 1)
       rw [lfam_succ_succ]
-      exact ⟨el3_add (el3_kst k1 (by (try push_cast) <;> ring)) (el3_mst hb gb h1 h2 (by (try push_cast) <;> ring)),
-        g3_add (g3_kst k2 (by (try push_cast) <;> ring)) (g3_mst gb h2 (by (try push_cast) <;> ring))⟩
+      exact ⟨el3_add (el3_kst k1 (by (try push_cast); try ring)) (el3_mst hb gb h1 h2 (by (try push_cast); try ring)),
+        g3_add (g3_kst k2 (by (try push_cast); try ring)) (g3_mst gb h2 (by (try push_cast); try ring))⟩
 
 /-- **A key without a logarithm off the lowest exponent is empty.** -/
 theorem kc_zero_el {B : List (ℝ × ℕ × ℝ)} {E W e : ℝ} (hB : EL B E W) (hg : ∀ x ∈ B, E ≤ x.1)
@@ -60004,6 +60064,830 @@ end FHTN2503KeyFamilies
 #print axioms FHTN2503KeyFamilies.fam22_fst
 #print axioms FHTN2503KeyFamilies.key22
 #print axioms FHTN2503KeyFamilies.mu22_ne
+
+/- N2504: the lattice sum of a profile from which finitely many words are taken away.
+
+   A profile f of the form of N1840 (`Shp`) minus a finite list Lw of power terms without logarithm
+   is again of that form (`shp_sub`). If f − pls Lw is O(s^c) near 0, then its list has no terms
+   below s^c (`kc_low_rest`), and N1840 `profile_lattice` gives a sum over the momenta that
+   * has no term at all at the powers d < c, d ≠ e (`rest_lattice`, first part),
+   * has at t^e log t the coefficient −V (Kc lf (e,0) − Kc Lw (e,0)), V = l³/2π², when the list
+     lf of f has no logarithm (second part).
+   Use (N2505 ff.): f = mX 3, Lw = the summable words of the chain order 3 with the pure power
+   K0 s^n; then the words reach the keys of N2503 only through their whole functions, and the
+   profile keeps the signal at t^(7β−3) log t. -/
+
+namespace FHTN2504ProfileRest
+open Set Filter
+open FHTN1700PowerLog (T T_def pls pls_nil pls_cons pls_append sc pls_sc)
+open FHTN1702PowerLogGap (Kc Kc_append Kc_sc Kc_zero_of key_zero)
+open FHTN1840ProfileSums (Shp Tops profile_lattice)
+open FHTN1842StageSums (no_log)
+open FHTNTorusFourier (sampleK)
+open FHTNTorusLattice (Mode Shift)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The sign of a list. -/
+noncomputable def ngL (L : List (ℝ × ℕ × ℝ)) : List (ℝ × ℕ × ℝ) := L.map (sc (-1))
+
+theorem abs_sub2 (x y : ℝ) : |x - y| ≤ |x| + |y| := by
+  have h := abs_add_le x (-y)
+  rwa [abs_neg, ← sub_eq_add_neg] at h
+
+theorem pls_ng (L : List (ℝ × ℕ × ℝ)) (s : ℝ) : pls (ngL L) s = -pls L s := by
+  unfold ngL
+  rw [pls_sc]
+  ring
+
+theorem Kc_ng (L : List (ℝ × ℕ × ℝ)) (k : ℝ × ℕ) : Kc (ngL L) k = -Kc L k := by
+  unfold ngL
+  rw [Kc_sc]
+  ring
+
+/-- A list of powers without logarithm grows at most like s^W for s ≥ 1. -/
+theorem pls_grow {L : List (ℝ × ℕ × ℝ)} {W : ℝ} (hL : ∀ x ∈ L, x.2.1 = 0 ∧ x.1 ≤ W) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ s, 1 ≤ s → |pls L s| ≤ C * s ^ W := by
+  induction L with
+  | nil => exact ⟨0, le_refl 0, fun s _ => by rw [pls_nil, abs_zero, zero_mul]⟩
+  | cons x L ih =>
+    obtain ⟨C, C0, hC⟩ := ih fun y hy => hL y (List.mem_cons_of_mem x hy)
+    obtain ⟨x2, x1⟩ := hL x (by simp)
+    refine ⟨|x.2.2| + C, add_nonneg (abs_nonneg _) C0, fun s hs => ?_⟩
+    have s0 : 0 < s := one_pos.trans_le hs
+    have p1 : s ^ x.1 ≤ s ^ W := Real.rpow_le_rpow_of_exponent_le hs x1
+    have p0 : 0 ≤ s ^ x.1 := (Real.rpow_pos_of_pos s0 _).le
+    have hT : |T x s| ≤ |x.2.2| * s ^ W := by
+      rw [T_def, x2, pow_zero, mul_one, abs_mul, abs_of_nonneg p0]
+      exact mul_le_mul_of_nonneg_left p1 (abs_nonneg _)
+    rw [pls_cons]
+    calc |T x s + pls L s| ≤ |T x s| + |pls L s| := abs_add_le _ _
+      _ ≤ |x.2.2| * s ^ W + C * s ^ W := add_le_add hT (hC s hs)
+      _ = (|x.2.2| + C) * s ^ W := by ring
+
+/-- **A profile minus finitely many powers is a profile.** -/
+theorem shp_sub {f : ℝ → ℝ} {lf Lw : List (ℝ × ℕ × ℝ)} {A w W : ℝ} {r : ℕ} (F : Shp f lf A w r)
+    (hL : ∀ x ∈ Lw, x.2.1 = 0 ∧ x.1 ≤ W) (hA : ∀ x ∈ Lw, x.1 ≤ A) :
+    Shp (fun s => f s - pls Lw s) (lf ++ ngL Lw) A (max w W) r := by
+  obtain ⟨hx, ⟨C, hC⟩, H0, H1, H2, H3, H4, E, e0, rest⟩ := F
+  obtain ⟨C2, C20, hC2⟩ := pls_grow hL
+  refine ⟨?_, ⟨|C| + C2, fun s hs => ?_⟩, H0, H1, H2, H3, H4, E, fun s s0 => ?_, rest⟩
+  · intro x hx'
+    rcases List.mem_append.1 hx' with h | h
+    · exact hx x h
+    · obtain ⟨y, hy, e⟩ := List.mem_map.1 h
+      rw [← e]
+      exact hA y hy
+  · have s0 : 0 < s := one_pos.trans_le hs
+    have a1 : s ^ w ≤ s ^ max w W := Real.rpow_le_rpow_of_exponent_le hs (le_max_left w W)
+    have a2 : s ^ W ≤ s ^ max w W := Real.rpow_le_rpow_of_exponent_le hs (le_max_right w W)
+    have b1 : C * s ^ w ≤ |C| * s ^ max w W :=
+      (mul_le_mul_of_nonneg_right (le_abs_self C) (Real.rpow_pos_of_pos s0 w).le).trans
+        (mul_le_mul_of_nonneg_left a1 (abs_nonneg C))
+    have b2 : C2 * s ^ W ≤ C2 * s ^ max w W := mul_le_mul_of_nonneg_left a2 C20
+    calc |f s - pls Lw s| ≤ |f s| + |pls Lw s| := abs_sub2 _ _
+      _ ≤ C * s ^ w + C2 * s ^ W := add_le_add (hC s hs) (hC2 s hs)
+      _ ≤ |C| * s ^ max w W + C2 * s ^ max w W := add_le_add b1 b2
+      _ = (|C| + C2) * s ^ max w W := by ring
+  · show f s - pls Lw s = pls (lf ++ ngL Lw) s + s ^ A * (Real.log s ^ r * H0 s)
+    rw [pls_append, pls_ng, e0 s s0]
+    ring
+
+/-- **No terms below s^c**, if the profile minus the words is O(s^c) near 0. -/
+theorem kc_low_rest {f : ℝ → ℝ} {lf : List (ℝ × ℕ × ℝ)} {A w c D : ℝ} {r : ℕ}
+    (F : Shp f lf A w r) (D0 : 0 ≤ D) (hf : ∀ s ∈ Ioc (0 : ℝ) 1, |f s| ≤ D * s ^ c)
+    {d : ℝ} (hd : d < c) (hdA : d < A) (q : ℕ) : Kc lf (d, q) = 0 := by
+  obtain ⟨-, -, H0, H1, H2, H3, H4, E, e0, -, -, -, -, -, b0, -⟩ := F
+  obtain ⟨h, h1, h2⟩ := exists_between (lt_min hd hdA)
+  have hc : h < c := h2.trans_le (min_le_left c A)
+  have hA : h < A := h2.trans_le (min_le_right c A)
+  refine key_zero (R := fun t => t ^ A * (Real.log t ^ r * H0 t) - f t) (h := h) ?_ ?_ h1
+  · filter_upwards [self_mem_nhdsWithin] with t ht
+    rw [e0 t ht]
+    ring
+  · -- the remainder is o(t^h)
+    obtain ⟨h2, h21, h22⟩ := exists_between (lt_min hc hA)
+    have h2c : h2 ≤ c := h22.le.trans (min_le_left c A)
+    have h2A : h2 < A := h22.trans_le (min_le_right c A)
+    have ε0 : 0 < A - h2 := sub_pos.2 h2A
+    obtain ⟨K, hK⟩ : ∃ K : ℝ, K = E * (1 + r / (A - h2)) ^ r + D := ⟨_, rfl⟩
+    have g : Tendsto (fun t : ℝ => K * t ^ (h2 - h)) (𝓝[>] 0) (𝓝 0) := by
+      have c1 : Tendsto (fun t : ℝ => t ^ (h2 - h)) (𝓝 0) (𝓝 ((0 : ℝ) ^ (h2 - h))) :=
+        (Real.continuous_rpow_const (sub_pos.2 h21).le).tendsto 0
+      rw [Real.zero_rpow (sub_pos.2 h21).ne'] at c1
+      have c2 := (c1.mono_left nhdsWithin_le_nhds).const_mul K
+      rw [mul_zero] at c2
+      exact c2
+    refine squeeze_zero_norm' ?_ g
+    filter_upwards [self_mem_nhdsWithin, nhdsWithin_le_nhds (Iio_mem_nhds one_pos)] with t ht ht1
+    have t0 : 0 < t := ht
+    have t1 : t ≤ 1 := (show t < 1 from ht1).le
+    have E0 : 0 ≤ E := (abs_nonneg _).trans (b0 t t0)
+    have lp := FHTN1724LogCut.logpow_le t0 t1 ε0 r
+    have pA : t ^ A = t ^ (A - h2) * t ^ h2 := by
+      rw [← Real.rpow_add t0]
+      congr 1
+      try ring
+    have ph : t ^ h2 * t ^ (-h) = t ^ (h2 - h) := by
+      rw [← Real.rpow_add t0]
+      congr 1
+      try ring
+    have q1 : |t ^ A * (Real.log t ^ r * H0 t)| ≤ E * (1 + r / (A - h2)) ^ r * t ^ h2 := by
+      rw [abs_mul, abs_mul, abs_pow, abs_of_pos (Real.rpow_pos_of_pos t0 A), pA]
+      have b := b0 t t0
+      have p2 := (Real.rpow_pos_of_pos t0 h2).le
+      have p3 := (Real.rpow_pos_of_pos t0 (A - h2)).le
+      have l0 : 0 ≤ |Real.log t| ^ r := pow_nonneg (abs_nonneg _) r
+      calc t ^ (A - h2) * t ^ h2 * (|Real.log t| ^ r * |H0 t|)
+          = (|Real.log t| ^ r * t ^ (A - h2)) * |H0 t| * t ^ h2 := by ring
+        _ ≤ (1 + r / (A - h2)) ^ r * E * t ^ h2 :=
+          mul_le_mul_of_nonneg_right (mul_le_mul lp b (abs_nonneg _)
+            ((mul_nonneg l0 p3).trans lp)) p2
+        _ = E * (1 + r / (A - h2)) ^ r * t ^ h2 := by ring
+    have q2 : |f t| ≤ D * t ^ h2 :=
+      (hf t ⟨t0, t1⟩).trans (mul_le_mul_of_nonneg_left
+        (Real.rpow_le_rpow_of_exponent_ge t0 t1 h2c) D0)
+    have pm : 0 < t ^ (-h) := Real.rpow_pos_of_pos t0 _
+    try beta_reduce
+    rw [Real.norm_eq_abs, abs_mul, abs_of_pos pm, hK]
+    have q3 : |t ^ A * (Real.log t ^ r * H0 t) - f t| ≤
+        (E * (1 + r / (A - h2)) ^ r + D) * t ^ h2 := by
+      calc _ ≤ |t ^ A * (Real.log t ^ r * H0 t)| + |f t| := abs_sub2 _ _
+        _ ≤ E * (1 + r / (A - h2)) ^ r * t ^ h2 + D * t ^ h2 := add_le_add q1 q2
+        _ = _ := by ring
+    calc |t ^ A * (Real.log t ^ r * H0 t) - f t| * t ^ (-h)
+        ≤ (E * (1 + r / (A - h2)) ^ r + D) * t ^ h2 * t ^ (-h) :=
+          mul_le_mul_of_nonneg_right q3 pm.le
+      _ = (E * (1 + r / (A - h2)) ^ r + D) * t ^ (h2 - h) := by rw [mul_assoc, ph]
+
+variable {θ : Shift} {l : ℝ}
+
+/-- **The lattice sum of a profile minus finitely many powers.** -/
+theorem rest_lattice {f : ℝ → ℝ} {lf Lw : List (ℝ × ℕ × ℝ)} {A w W c D e B : ℝ}
+    (F : Shp f lf A w 0) (hL : ∀ x ∈ Lw, x.2.1 = 0 ∧ x.1 ≤ W) (hA : ∀ x ∈ Lw, x.1 ≤ A)
+    (hwe : max w W < e) (hA4 : A < e + 4) (B0 : 0 < B) (hB : B < A - e) (D0 : 0 ≤ D)
+    (hf : ∀ s ∈ Ioc (0 : ℝ) 1, |f s - pls Lw s| ≤ D * s ^ c)
+    (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ sampleK θ l k) :
+    ∃ L : List (ℝ × ℕ × ℝ),
+      (∀ d, d < c → d < A → d ≠ e → ∀ q : ℕ, Kc L (d, q) = 0) ∧
+      ((∀ x ∈ lf, x.2.1 = 0) →
+        Kc L (e, 1) = -(l ^ 3 / (2 * Real.pi ^ 2)) * (Kc lf (e, 0) - Kc Lw (e, 0))) ∧
+      ∃ D' : ℝ, 0 ≤ D' ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+        (Summable fun k => sampleK θ l k ^ (-(e + 3)) *
+          (f (sampleK θ l k * t) - pls Lw (sampleK θ l k * t))) ∧
+        |∑' k, sampleK θ l k ^ (-(e + 3)) *
+            (f (sampleK θ l k * t) - pls Lw (sampleK θ l k * t)) - pls L t| ≤ D' * t ^ (e + B) := by
+  have G := shp_sub F hL hA
+  obtain ⟨L, hT, D', D'0, hD⟩ := profile_lattice G hwe hA4 B0 hB hθ l0 k1
+  refine ⟨L, fun d hd hdA hde q => ?_, fun hlf => ?_, D', D'0, hD⟩
+  · exact hT.2.1 d hde 0 (fun q' _ => kc_low_rest G D0 hf hd hdA q') q (Nat.zero_le q)
+  · have h1 : Kc L (e, 1) = -(l ^ 3 / (2 * Real.pi ^ 2)) / (((0 : ℕ) : ℝ) + 1) *
+        Kc (lf ++ ngL Lw) (e, 0) := hT.2.2 0 fun q hq => by
+      rw [Kc_append, Kc_ng, no_log hlf e q hq, no_log (fun x hx => (hL x hx).1) e q hq]
+      ring
+    rw [h1, Kc_append, Kc_ng]
+    ring
+
+end FHTN2504ProfileRest
+
+#print axioms FHTN2504ProfileRest.abs_sub2
+#print axioms FHTN2504ProfileRest.pls_ng
+#print axioms FHTN2504ProfileRest.Kc_ng
+#print axioms FHTN2504ProfileRest.pls_grow
+#print axioms FHTN2504ProfileRest.shp_sub
+#print axioms FHTN2504ProfileRest.kc_low_rest
+#print axioms FHTN2504ProfileRest.rest_lattice
+
+/- N2505: the leading profile near 0 is an exact finite list of power terms.
+
+   The leading profile (mX r, mY r, mZ r) of N1826 solves the chain of N1739 with the pure letter
+   K0 s^n (N1830 `d_main`), so N1739 `grad_rest` applies to it directly: each order is the sum of
+   the families of its values at 0, up to D s^N on [0, 1]. For the pure letter every family is
+   exactly (not only up to a rest) its list of N2501, a single power s^(q + j(n+1)) without
+   logarithm in each component.
+   * `Ex`, `ex_nil`, `ex_cst`, `ex_neg`, `ex_add`, `ex_mul`, `ex_pri`: exact lists for s > 0.
+   * `Ex3`, `ex3_cst`, `ex3_add`, `ex3_kst`, `ex3_mst`, `ex_lfam`: the families are their lists.
+   * `NL`, `EX`: no logarithm, one exponent; `nl_lfam`, `ex_exp_lfam`.
+   * `sumL3`, `rowL`, `gradL`, `ex3_sum`, `ex3_row`, `ex3_grad`: the sums of families.
+   * `pw`, `pV`, `pchain_zero`, `pchain_succ`: the profile as a graded chain.
+   * `near_chain`, `near_mX`: **mX r = the list of its families up to D s^N on (0, 1]**. -/
+
+namespace FHTN2505ProfileWords
+open Set Filter MeasureTheory FHTN1733StateFamilies FHTN1739ChainFamilies
+open FHTN1700PowerLog (T T_def pls pls_nil pls_cons pls_append sc pls_sc pls_mul mulL tm primL
+  int_pls Ok AllOk prim prim_exp allOk_mul allOk_primL)
+open FHTN1729KeyCalc (Ap)
+open FHTN2501FamilyLists (L3 negL kstL mstL addL cstL lfam lfam_zero_zero lfam_zero_succ
+  lfam_succ_zero lfam_succ_succ Ok3 ap_lfam allOk_neg)
+open FHTN1826ProfileRates (mX mY mZ)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Exact lists -/
+
+/-- f equals the list L for every s > 0. -/
+def Ex (L : List (ℝ × ℕ × ℝ)) (f : ℝ → ℝ) : Prop := ∀ s : ℝ, 0 < s → f s = pls L s
+
+theorem ex_nil : Ex [] fun _ => 0 := fun s _ => by rw [pls_nil]
+
+theorem ex_cst (c : ℝ) : Ex [((0 : ℝ), (0 : ℕ), c)] fun _ => c := fun s _ => by
+  rw [pls_cons, pls_nil, T_def]
+  simp
+
+theorem ex_neg {L : List (ℝ × ℕ × ℝ)} {f : ℝ → ℝ} (H : Ex L f) : Ex (negL L) fun s => -f s :=
+  fun s s0 => by
+    show -f s = pls (L.map (sc (-1))) s
+    rw [pls_sc, H s s0]
+    ring
+
+theorem ex_add {L1 L2 : List (ℝ × ℕ × ℝ)} {f g : ℝ → ℝ} (H1 : Ex L1 f) (H2 : Ex L2 g) :
+    Ex (L1 ++ L2) fun s => f s + g s := fun s s0 => by
+  show f s + g s = pls (L1 ++ L2) s
+  rw [pls_append, H1 s s0, H2 s s0]
+
+theorem ex_mul {L1 L2 : List (ℝ × ℕ × ℝ)} {f g : ℝ → ℝ} (H1 : Ex L1 f) (H2 : Ex L2 g) :
+    Ex (mulL L1 L2) fun s => f s * g s := fun s s0 => by
+  show f s * g s = pls (mulL L1 L2) s
+  rw [pls_mul s0, H1 s s0, H2 s s0]
+
+/-- **The integral from 0** of 2 f is exactly the primitive list. -/
+theorem ex_pri {L : List (ℝ × ℕ × ℝ)} {f : ℝ → ℝ} (H : Ex L f) (hL : ∀ x ∈ L, Ok x) :
+    Ex (primL L) fun s => pri (fun r => 2 * f r) s := fun s s0 => by
+  show (∫ r in (0 : ℝ)..s, 2 * f r) = pls (primL L) s
+  rw [← int_pls hL s0.le]
+  refine intervalIntegral.integral_congr_ae (Filter.Eventually.of_forall fun r hr => ?_)
+  rw [Set.uIoc_of_le s0.le] at hr
+  show 2 * f r = 2 * pls L r
+  rw [H r hr.1]
+
+theorem ok_of {E : ℝ} {L : List (ℝ × ℕ × ℝ)} (h : AllOk E L) : ∀ x ∈ L, Ok x :=
+  fun x hx => (h x hx).1
+
+/-! ### Three components -/
+
+def Ex3 (A : L3) (F : ℝ → V3) : Prop :=
+  Ex A.1 (fun s => (F s).1) ∧ Ex A.2.1 (fun s => (F s).2.1) ∧ Ex A.2.2 (fun s => (F s).2.2)
+
+theorem ex3_cst (v : V3) : Ex3 (cstL v) fun _ => v :=
+  ⟨fun s hs => ex_cst v.1 s hs, fun s hs => ex_cst v.2.1 s hs, fun s hs => ex_cst v.2.2 s hs⟩
+
+theorem ex3_add {A B : L3} {F G : ℝ → V3} (HF : Ex3 A F) (HG : Ex3 B G) :
+    Ex3 (addL A B) fun s => F s + G s :=
+  ⟨fun s hs => ex_add HF.1 HG.1 s hs, fun s hs => ex_add HF.2.1 HG.2.1 s hs,
+    fun s hs => ex_add HF.2.2 HG.2.2 s hs⟩
+
+theorem ex3_kst {A : L3} {E : ℝ} {F : ℝ → V3} (H : Ex3 A F) (hA : Ok3 E A) :
+    Ex3 (kstL A) (kst F) := by
+  refine ⟨fun s hs => ?_, fun s hs => ?_, fun s hs => ?_⟩
+  · have h := ex_pri (ex_neg H.2.1) (ok_of (allOk_neg hA.2.1)) s hs
+    have e : (fun r => -(2 * (F r).2.1)) = fun r => 2 * -(F r).2.1 := funext fun r => by ring
+    show pri (fun r => -(2 * (F r).2.1)) s = pls (primL (negL A.2.1)) s
+    rw [e]
+    exact h
+  · exact ex_pri H.1 (ok_of hA.1) s hs
+  · show (0 : ℝ) = pls [] s
+    rw [pls_nil]
+
+theorem ex3_mst {Lb : List (ℝ × ℕ × ℝ)} {b : ℝ → ℝ} {A : L3} {n E : ℝ} {F : ℝ → V3}
+    (Hb : Ex Lb b) (hb : AllOk n Lb) (H : Ex3 A F) (hA : Ok3 E A) :
+    Ex3 (mstL Lb A) (mst b F) := by
+  refine ⟨fun s hs => ?_, fun s hs => ?_, fun s hs => ?_⟩
+  · show (0 : ℝ) = pls [] s
+    rw [pls_nil]
+  · have h := ex_pri (ex_neg (ex_mul Hb H.2.2)) (ok_of (allOk_neg (allOk_mul hb hA.2.2))) s hs
+    have e : (fun r => -(2 * (b r * (F r).2.2))) = fun r => 2 * -(b r * (F r).2.2) :=
+      funext fun r => by ring
+    show pri (fun r => -(2 * (b r * (F r).2.2))) s = pls (primL (negL (mulL Lb A.2.2))) s
+    rw [e]
+    exact h
+  · exact ex_pri (ex_mul Hb H.2.1) (ok_of (allOk_mul hb hA.2.1)) s hs
+
+/-- An exact list is also a list up to any order. -/
+theorem ap_of_ex {L : List (ℝ × ℕ × ℝ)} {f : ℝ → ℝ} (H : Ex L f) (M : ℝ) : Ap L M f :=
+  ⟨0, 1, le_refl 0, one_pos, le_refl 1, fun t ht => by
+    rw [H t ht.1, sub_self, abs_zero, zero_mul]⟩
+
+/-- **Every family of an exact letter is exactly its list.** -/
+theorem ex_lfam {Lb : List (ℝ × ℕ × ℝ)} {b : ℝ → ℝ} {n : ℝ} (cb : Continuous b) (Hb : Ex Lb b)
+    (hb : AllOk n Lb) (n0 : 0 < n) (v : V3) :
+    ∀ j q : ℕ, Ex3 (lfam Lb v j q) (fam b v j q) := by
+  have ok : ∀ j q : ℕ, Ok3 ((q : ℝ) + j * (n + 1)) (lfam Lb v j q) := fun j q =>
+    (ap_lfam (R := 0) (δ := n) cb (ap_of_ex Hb _) hb n0.le (le_refl 0) n0 (le_refl n) v j q).2
+  intro j
+  induction j with
+  | zero =>
+    intro q
+    induction q with
+    | zero =>
+      rw [lfam_zero_zero, fam_zero_zero]
+      exact ex3_cst v
+    | succ q ih =>
+      rw [lfam_zero_succ, fam_zero_succ]
+      exact ex3_kst ih (ok 0 q)
+  | succ j ihj =>
+    intro q
+    induction q with
+    | zero =>
+      rw [lfam_succ_zero, fam_succ_zero]
+      exact ex3_mst Hb hb (ihj 0) (ok j 0)
+    | succ q ihq =>
+      rw [lfam_succ_succ, fam_succ_succ]
+      exact ex3_add (ex3_kst ihq (ok (j + 1) q)) (ex3_mst Hb hb (ihj (q + 1)) (ok j (q + 1)))
+
+/-! ### No logarithm, one exponent -/
+
+/-- No term carries a logarithm. -/
+def NL (L : List (ℝ × ℕ × ℝ)) : Prop := ∀ x ∈ L, x.2.1 = 0
+
+/-- Every term has the exponent E. -/
+def EX (E : ℝ) (L : List (ℝ × ℕ × ℝ)) : Prop := ∀ x ∈ L, x.1 = E
+
+theorem nl_append {L1 L2 : List (ℝ × ℕ × ℝ)} (h1 : NL L1) (h2 : NL L2) : NL (L1 ++ L2) := by
+  intro x hx
+  rcases List.mem_append.1 hx with h | h
+  · exact h1 x h
+  · exact h2 x h
+
+theorem ex_append {E : ℝ} {L1 L2 : List (ℝ × ℕ × ℝ)} (h1 : EX E L1) (h2 : EX E L2) :
+    EX E (L1 ++ L2) := by
+  intro x hx
+  rcases List.mem_append.1 hx with h | h
+  · exact h1 x h
+  · exact h2 x h
+
+theorem nl_neg {L : List (ℝ × ℕ × ℝ)} (h : NL L) : NL (negL L) := by
+  intro x hx
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+  exact h y hy
+
+theorem ex_neg_exp {E : ℝ} {L : List (ℝ × ℕ × ℝ)} (h : EX E L) : EX E (negL L) := by
+  intro x hx
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx
+  exact h y hy
+
+theorem nl_mul {L1 L2 : List (ℝ × ℕ × ℝ)} (h1 : NL L1) (h2 : NL L2) : NL (mulL L1 L2) := by
+  induction L1 with
+  | nil => intro x hx; simp [mulL] at hx
+  | cons x L ih =>
+    have e : mulL (x :: L) L2 = L2.map (tm x) ++ mulL L L2 := rfl
+    rw [e]
+    refine nl_append ?_ (ih fun y hy => h1 y (List.mem_cons_of_mem x hy))
+    intro z hz
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hz
+    show x.2.1 + y.2.1 = 0
+    rw [h1 x (by simp), h2 y hy]
+
+theorem ex_mul_exp {E1 E2 : ℝ} {L1 L2 : List (ℝ × ℕ × ℝ)} (h1 : EX E1 L1) (h2 : EX E2 L2) :
+    EX (E1 + E2) (mulL L1 L2) := by
+  induction L1 with
+  | nil => intro x hx; simp [mulL] at hx
+  | cons x L ih =>
+    have e : mulL (x :: L) L2 = L2.map (tm x) ++ mulL L L2 := rfl
+    rw [e]
+    refine ex_append ?_ (ih fun y hy => h1 y (List.mem_cons_of_mem x hy))
+    intro z hz
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hz
+    show x.1 + y.1 = E1 + E2
+    rw [h1 x (by simp), h2 y hy]
+
+theorem nl_primL {L : List (ℝ × ℕ × ℝ)} (h : NL L) : NL (primL L) := by
+  induction L with
+  | nil => intro x hx; simp [primL] at hx
+  | cons y L ih =>
+    have e : primL (y :: L) = prim y.1 y.2.1 (2 * y.2.2) ++ primL L := rfl
+    rw [e]
+    refine nl_append ?_ (ih fun z hz => h z (List.mem_cons_of_mem y hz))
+    intro x hx
+    have hy : y.2.1 = 0 := h y (by simp)
+    rw [hy] at hx
+    have e0 : prim y.1 0 (2 * y.2.2) = [(y.1 + 1, (0 : ℕ), 2 * y.2.2 / (y.1 + 1))] := rfl
+    rw [e0, List.mem_singleton] at hx
+    rw [hx]
+
+theorem ex_primL_exp {E : ℝ} {L : List (ℝ × ℕ × ℝ)} (h : EX E L) : EX (E + 1) (primL L) := by
+  induction L with
+  | nil => intro x hx; simp [primL] at hx
+  | cons y L ih =>
+    have e : primL (y :: L) = prim y.1 y.2.1 (2 * y.2.2) ++ primL L := rfl
+    rw [e]
+    refine ex_append ?_ (ih fun z hz => h z (List.mem_cons_of_mem y hz))
+    intro x hx
+    rw [prim_exp y.2.1 (2 * y.2.2) x hx, h y (by simp)]
+
+theorem ex_eq {E E' : ℝ} {L : List (ℝ × ℕ × ℝ)} (h : EX E L) (e : E = E') : EX E' L := by
+  rw [← e]
+  exact h
+
+def NL3 (A : L3) : Prop := NL A.1 ∧ NL A.2.1 ∧ NL A.2.2
+
+def EX3 (E : ℝ) (A : L3) : Prop := EX E A.1 ∧ EX E A.2.1 ∧ EX E A.2.2
+
+theorem nl3_cst (v : V3) : NL3 (cstL v) := by
+  have h : ∀ c : ℝ, NL [((0 : ℝ), (0 : ℕ), c)] := fun c x hx => by
+    rw [List.mem_singleton.1 hx]
+  exact ⟨h _, h _, h _⟩
+
+theorem ex3_exp_cst (v : V3) : EX3 0 (cstL v) := by
+  have h : ∀ c : ℝ, EX 0 [((0 : ℝ), (0 : ℕ), c)] := fun c x hx => by
+    rw [List.mem_singleton.1 hx]
+  exact ⟨h _, h _, h _⟩
+
+theorem nl3_kst {A : L3} (h : NL3 A) : NL3 (kstL A) :=
+  ⟨nl_primL (nl_neg h.2.1), nl_primL h.1, fun x hx => by simp [kstL] at hx⟩
+
+theorem ex3_exp_kst {E : ℝ} {A : L3} (h : EX3 E A) : EX3 (E + 1) (kstL A) :=
+  ⟨ex_primL_exp (ex_neg_exp h.2.1), ex_primL_exp h.1, fun x hx => by simp [kstL] at hx⟩
+
+theorem nl3_mst {Lb : List (ℝ × ℕ × ℝ)} {A : L3} (hb : NL Lb) (h : NL3 A) : NL3 (mstL Lb A) :=
+  ⟨fun x hx => by simp [mstL] at hx, nl_primL (nl_neg (nl_mul hb h.2.2)), nl_primL (nl_mul hb h.2.1)⟩
+
+theorem ex3_exp_mst {Lb : List (ℝ × ℕ × ℝ)} {A : L3} {n E : ℝ} (hb : EX n Lb) (h : EX3 E A) :
+    EX3 (n + E + 1) (mstL Lb A) :=
+  ⟨fun x hx => by simp [mstL] at hx, ex_primL_exp (ex_neg_exp (ex_mul_exp hb h.2.2)),
+    ex_primL_exp (ex_mul_exp hb h.2.1)⟩
+
+theorem nl3_add {A B : L3} (hA : NL3 A) (hB : NL3 B) : NL3 (addL A B) :=
+  ⟨nl_append hA.1 hB.1, nl_append hA.2.1 hB.2.1, nl_append hA.2.2 hB.2.2⟩
+
+theorem ex3_exp_add {E : ℝ} {A B : L3} (hA : EX3 E A) (hB : EX3 E B) : EX3 E (addL A B) :=
+  ⟨ex_append hA.1 hB.1, ex_append hA.2.1 hB.2.1, ex_append hA.2.2 hB.2.2⟩
+
+theorem ex3_exp_eq {E E' : ℝ} {A : L3} (h : EX3 E A) (e : E = E') : EX3 E' A :=
+  ⟨ex_eq h.1 e, ex_eq h.2.1 e, ex_eq h.2.2 e⟩
+
+/-- The lists of a letter without logarithm have no logarithm. -/
+theorem nl_lfam {Lb : List (ℝ × ℕ × ℝ)} (hb : NL Lb) (v : V3) :
+    ∀ j q : ℕ, NL3 (lfam Lb v j q) := by
+  intro j
+  induction j with
+  | zero =>
+    intro q
+    induction q with
+    | zero =>
+      rw [lfam_zero_zero]
+      exact nl3_cst v
+    | succ q ih =>
+      rw [lfam_zero_succ]
+      exact nl3_kst ih
+  | succ j ihj =>
+    intro q
+    induction q with
+    | zero =>
+      rw [lfam_succ_zero]
+      exact nl3_mst hb (ihj 0)
+    | succ q ihq =>
+      rw [lfam_succ_succ]
+      exact nl3_add (nl3_kst ihq) (nl3_mst hb (ihj (q + 1)))
+
+/-- **For a single power letter, the family (j, q) is the single power q + j(n+1).** -/
+theorem ex_exp_lfam {Lb : List (ℝ × ℕ × ℝ)} {n : ℝ} (hb : EX n Lb) (v : V3) :
+    ∀ j q : ℕ, EX3 ((q : ℝ) + j * (n + 1)) (lfam Lb v j q) := by
+  intro j
+  induction j with
+  | zero =>
+    intro q
+    induction q with
+    | zero =>
+      rw [lfam_zero_zero]
+      exact ex3_exp_eq (ex3_exp_cst v) (by (try push_cast); try ring)
+    | succ q ih =>
+      rw [lfam_zero_succ]
+      exact ex3_exp_eq (ex3_exp_kst ih) (by (try push_cast); try ring)
+  | succ j ihj =>
+    intro q
+    induction q with
+    | zero =>
+      rw [lfam_succ_zero]
+      exact ex3_exp_eq (ex3_exp_mst hb (ihj 0)) (by (try push_cast); try ring)
+    | succ q ihq =>
+      rw [lfam_succ_succ]
+      exact ex3_exp_add (ex3_exp_eq (ex3_exp_kst ihq) (by (try push_cast); try ring))
+        (ex3_exp_eq (ex3_exp_mst hb (ihj (q + 1))) (by (try push_cast); try ring))
+
+/-! ### Sums of families -/
+
+noncomputable def sumL3 (A : ℕ → L3) : ℕ → L3
+  | 0 => ([], [], [])
+  | N + 1 => addL (sumL3 A N) (A N)
+
+theorem ex3_sum {A : ℕ → L3} {F : ℕ → ℝ → V3} (H : ∀ i, Ex3 (A i) (F i)) :
+    ∀ N : ℕ, Ex3 (sumL3 A N) fun s => ∑ i ∈ Finset.range N, F i s := by
+  intro N
+  induction N with
+  | zero =>
+    refine ⟨fun s hs => ?_, fun s hs => ?_, fun s hs => ?_⟩ <;> simp [sumL3, pls_nil]
+  | succ N ih =>
+    have e : (fun s => ∑ i ∈ Finset.range (N + 1), F i s) =
+        fun s => (∑ i ∈ Finset.range N, F i s) + F N s :=
+      funext fun s => Finset.sum_range_succ _ _
+    rw [e]
+    show Ex3 (addL (sumL3 A N) (A N)) _
+    exact ex3_add ih (H N)
+
+noncomputable def rowL (Lb : List (ℝ × ℕ × ℝ)) (v : V3) (j N : ℕ) : L3 :=
+  sumL3 (fun q => lfam Lb v j q) N
+
+noncomputable def gradL (Lb : List (ℝ × ℕ × ℝ)) (V0 : ℕ → V3) (w N : ℕ) : L3 :=
+  sumL3 (fun u => rowL Lb (V0 u) (w - u) N) (w + 1)
+
+theorem ex3_row {Lb : List (ℝ × ℕ × ℝ)} {b : ℝ → ℝ} {n : ℝ} (cb : Continuous b) (Hb : Ex Lb b)
+    (hb : AllOk n Lb) (n0 : 0 < n) (v : V3) (j N : ℕ) :
+    Ex3 (rowL Lb v j N) (row b v j N) :=
+  ex3_sum (fun q => ex_lfam cb Hb hb n0 v j q) N
+
+theorem ex3_grad {Lb : List (ℝ × ℕ × ℝ)} {b : ℝ → ℝ} {n : ℝ} (cb : Continuous b) (Hb : Ex Lb b)
+    (hb : AllOk n Lb) (n0 : 0 < n) (V0 : ℕ → V3) (w N : ℕ) :
+    Ex3 (gradL Lb V0 w N) (grad b V0 w N) :=
+  ex3_sum (fun u => ex3_row cb Hb hb n0 (V0 u) (w - u) N) (w + 1)
+
+theorem nl3_sum {A : ℕ → L3} (H : ∀ i, NL3 (A i)) : ∀ N : ℕ, NL3 (sumL3 A N) := by
+  intro N
+  induction N with
+  | zero => exact ⟨fun x hx => by simp [sumL3] at hx, fun x hx => by simp [sumL3] at hx,
+    fun x hx => by simp [sumL3] at hx⟩
+  | succ N ih =>
+    show NL3 (addL (sumL3 A N) (A N))
+    exact nl3_add ih (H N)
+
+theorem nl3_grad {Lb : List (ℝ × ℕ × ℝ)} (hb : NL Lb) (V0 : ℕ → V3) (w N : ℕ) :
+    NL3 (gradL Lb V0 w N) :=
+  nl3_sum (fun u => nl3_sum (fun q => nl_lfam hb (V0 u) (w - u) q) N) (w + 1)
+
+/-! ### The profile as a graded chain -/
+
+/-- The pure letter. -/
+noncomputable def pw (n K0 : ℝ) (r : ℝ) : ℝ := K0 * r ^ n
+
+/-- Its list. -/
+noncomputable def pwL (n K0 : ℝ) : List (ℝ × ℕ × ℝ) := [(n, (0 : ℕ), K0)]
+
+theorem ex_pw (n K0 : ℝ) : Ex (pwL n K0) (pw n K0) := fun s _ => by
+  show K0 * s ^ n = pls [(n, (0 : ℕ), K0)] s
+  rw [pls_cons, pls_nil, T_def]
+  simp
+
+theorem ok_pw {n : ℝ} (n0 : 0 < n) (K0 : ℝ) : AllOk n (pwL n K0) := by
+  intro x hx
+  rw [show pwL n K0 = [(n, (0 : ℕ), K0)] from rfl, List.mem_singleton] at hx
+  rw [hx]
+  exact ⟨Or.inl n0, le_refl n⟩
+
+theorem nl_pw (n K0 : ℝ) : NL (pwL n K0) := by
+  intro x hx
+  rw [show pwL n K0 = [(n, (0 : ℕ), K0)] from rfl, List.mem_singleton] at hx
+  rw [hx]
+
+theorem exp_pw (n K0 : ℝ) : EX n (pwL n K0) := by
+  intro x hx
+  rw [show pwL n K0 = [(n, (0 : ℕ), K0)] from rfl, List.mem_singleton] at hx
+  rw [hx]
+
+theorem pw_cont {n : ℝ} (n0 : 0 < n) (K0 : ℝ) : Continuous (pw n K0) :=
+  continuous_const.mul (Real.continuous_rpow_const n0.le)
+
+/-- The profile ordered by the power of the mass, as the chain of N1743. -/
+noncomputable def pV (n K0 : ℝ) (w : ℕ) (s : ℝ) : V3 :=
+  if w % 2 = 0 then ((0 : ℝ), (0 : ℝ), mZ n K0 (w / 2) s)
+  else (mX n K0 (w / 2) s, mY n K0 (w / 2) s, (0 : ℝ))
+
+theorem pV_even (n K0 : ℝ) (r : ℕ) (s : ℝ) :
+    pV n K0 (2 * r) s = ((0 : ℝ), (0 : ℝ), mZ n K0 r s) := by
+  have h1 : 2 * r % 2 = 0 := by omega
+  have h2 : 2 * r / 2 = r := by omega
+  unfold pV
+  simp [h1, h2]
+
+theorem pV_odd (n K0 : ℝ) (r : ℕ) (s : ℝ) :
+    pV n K0 (2 * r + 1) s = (mX n K0 r s, mY n K0 r s, (0 : ℝ)) := by
+  have h1 : (2 * r + 1) % 2 = 1 := by omega
+  have h2 : (2 * r + 1) / 2 = r := by omega
+  unfold pV
+  simp [h1, h2]
+
+theorem pV_cont {n : ℝ} (n0 : 0 < n) (K0 : ℝ) (w : ℕ) : Continuous (pV n K0 w) := by
+  obtain ⟨r, h | h⟩ := Nat.even_or_odd' w
+  · have e : pV n K0 w = fun s => ((0 : ℝ), (0 : ℝ), mZ n K0 r s) := funext fun s => by
+      rw [h, pV_even]
+    rw [e]
+    exact continuous_const.prodMk (continuous_const.prodMk (FHTN1830ModeLow.cont_mZ n0 r))
+  · have e : pV n K0 w = fun s => (mX n K0 r s, mY n K0 r s, (0 : ℝ)) := funext fun s => by
+      rw [h, pV_odd]
+    rw [e]
+    exact (FHTN1830ModeLow.cont_mX n0 r).prodMk
+      ((FHTN1830ModeLow.cont_mY n0 r).prodMk continuous_const)
+
+theorem mZ_zero (n K0 s : ℝ) : mZ n K0 0 s = -1 := rfl
+
+/-- The order 0 is constant. -/
+theorem pchain_zero (n K0 s : ℝ) : pV n K0 0 s = pV n K0 0 0 + kst (pV n K0 0) s := by
+  have e : pV n K0 0 = fun _ => ((0 : ℝ), (0 : ℝ), (-1 : ℝ)) := funext fun s => by
+    rw [show (0 : ℕ) = 2 * 0 from rfl, pV_even, mZ_zero]
+  rw [e]
+  refine Prod.ext ?_ (Prod.ext ?_ ?_)
+  · show (0 : ℝ) = 0 + pri (fun _ => -(2 * (0 : ℝ))) s
+    simp [pri]
+  · show (0 : ℝ) = 0 + pri (fun _ => 2 * (0 : ℝ)) s
+    simp [pri]
+  · show (-1 : ℝ) = -1 + 0
+    ring
+
+/-- **The equations of the profile chain, order by order.** -/
+theorem pchain_succ {n : ℝ} (n0 : 0 < n) (K0 : ℝ) (w : ℕ) (s : ℝ) :
+    pV n K0 (w + 1) s = pV n K0 (w + 1) 0 + kst (pV n K0 (w + 1)) s +
+      mst (pw n K0) (pV n K0 w) s := by
+  have cX := FHTN1830ModeLow.cont_mX (K0 := K0) n0
+  have cY := FHTN1830ModeLow.cont_mY (K0 := K0) n0
+  have cZ := FHTN1830ModeLow.cont_mZ (K0 := K0) n0
+  have cp := pw_cont n0 K0
+  obtain ⟨r, h | h⟩ := Nat.even_or_odd' w
+  · subst h
+    have e1 : pV n K0 (2 * r + 1) = fun s => (mX n K0 r s, mY n K0 r s, (0 : ℝ)) :=
+      funext fun s => pV_odd n K0 r s
+    have e0 : pV n K0 (2 * r) = fun s => ((0 : ℝ), (0 : ℝ), mZ n K0 r s) :=
+      funext fun s => pV_even n K0 r s
+    have d := fun t => FHTN1830ModeLow.d_main (K0 := K0) n0 r t
+    have hx := FHTN1743ChainGraded.ftc_all (f := mX n K0 r) (f' := fun t => -(2 * mY n K0 r t))
+      (fun t => (d t).1) (continuous_const.mul (cY r)).neg s
+    have hy := FHTN1743ChainGraded.ftc_all (f := mY n K0 r)
+      (f' := fun t => 2 * mX n K0 r t - 2 * (K0 * t ^ n * mZ n K0 r t))
+      (fun t => (d t).2.1) ((continuous_const.mul (cX r)).sub
+        (continuous_const.mul (cp.mul (cZ r)))) s
+    have hf : (fun t => 2 * mX n K0 r t - 2 * (K0 * t ^ n * mZ n K0 r t)) =
+        fun t => 2 * mX n K0 r t + -(2 * (pw n K0 t * mZ n K0 r t)) := funext fun t => by
+      show 2 * mX n K0 r t - 2 * (K0 * t ^ n * mZ n K0 r t) =
+        2 * mX n K0 r t + -(2 * (K0 * t ^ n * mZ n K0 r t))
+      ring
+    rw [e1, e0]
+    refine Prod.ext ?_ (Prod.ext ?_ ?_)
+    · show mX n K0 r s = mX n K0 r 0 + pri (fun t => -(2 * mY n K0 r t)) s + 0
+      rw [add_zero]
+      exact hx
+    · show mY n K0 r s = mY n K0 r 0 + pri (fun t => 2 * mX n K0 r t) s +
+        pri (fun t => -(2 * (pw n K0 t * mZ n K0 r t))) s
+      rw [hy, hf, add_assoc, ← pri_add (g := fun t => 2 * mX n K0 r t)
+        (h := fun t => -(2 * (pw n K0 t * mZ n K0 r t))) (continuous_const.mul (cX r))
+        (continuous_const.mul (cp.mul (cZ r))).neg]
+    · show (0 : ℝ) = 0 + 0 + pri (fun t => 2 * (pw n K0 t * (0 : ℝ))) s
+      simp [pri]
+  · subst h
+    have e2 : pV n K0 (2 * r + 1 + 1) = fun s => ((0 : ℝ), (0 : ℝ), mZ n K0 (r + 1) s) :=
+      funext fun s => by
+        rw [show 2 * r + 1 + 1 = 2 * (r + 1) by ring, pV_even]
+    have e1 : pV n K0 (2 * r + 1) = fun s => (mX n K0 r s, mY n K0 r s, (0 : ℝ)) :=
+      funext fun s => pV_odd n K0 r s
+    have d := fun t => FHTN1830ModeLow.d_main (K0 := K0) n0 r t
+    have hz := FHTN1743ChainGraded.ftc_all (f := mZ n K0 (r + 1))
+      (f' := fun t => 2 * (K0 * t ^ n * mY n K0 r t))
+      (fun t => (d t).2.2) (continuous_const.mul (cp.mul (cY r))) s
+    rw [e2, e1]
+    refine Prod.ext ?_ (Prod.ext ?_ ?_)
+    · show (0 : ℝ) = 0 + pri (fun _ => -(2 * (0 : ℝ))) s + 0
+      simp [pri]
+    · show (0 : ℝ) = 0 + pri (fun _ => 2 * (0 : ℝ)) s +
+        pri (fun t => -(2 * (pw n K0 t * (0 : ℝ)))) s
+      simp [pri]
+    · show mZ n K0 (r + 1) s = mZ n K0 (r + 1) 0 + 0 + pri (fun t => 2 * (pw n K0 t * mY n K0 r t)) s
+      rw [add_zero]
+      exact hz
+
+/-! ### The profile near 0 -/
+
+theorem nv_cont {F : ℝ → V3} (hF : Continuous F) : Continuous fun s => nv (F s) := by
+  show Continuous fun s => |(F s).1| + |(F s).2.1| + |(F s).2.2|
+  exact (hF.fst.abs.add hF.snd.fst.abs).add hF.snd.snd.abs
+
+theorem fst_le_nv (a : V3) : |a.1| ≤ nv a := by
+  have h1 := abs_nonneg a.2.1
+  have h2 := abs_nonneg a.2.2
+  show |a.1| ≤ |a.1| + |a.2.1| + |a.2.2|
+  linarith
+
+/-- **Each order of the profile chain is the sum of the families of its values at 0**, up to
+D w (4 + 4|K0|)^(w+N) s^N on [0, 1]. -/
+theorem near_chain {n : ℝ} (n0 : 0 < n) (K0 : ℝ) :
+    ∃ D : ℕ → ℝ, (∀ w, 0 ≤ D w) ∧ ∀ N w : ℕ, ∀ s ∈ Icc (0 : ℝ) 1,
+      nv (pV n K0 w s - grad (pw n K0) (fun u => pV n K0 u 0) w N s) ≤
+        D w * (4 + 4 * |K0|) ^ (w + N) * s ^ (N : ℝ) := by
+  have hB : ∀ w : ℕ, ∃ C : ℝ, ∀ s ∈ Icc (0 : ℝ) 1, ‖nv (pV n K0 w s)‖ ≤ C := fun w =>
+    isCompact_Icc.exists_bound_of_continuousOn (nv_cont (pV_cont n0 K0 w)).continuousOn
+  choose B hB using hB
+  have Dn : ∀ w : ℕ, 0 ≤ ∑ u ∈ Finset.range (w + 1), |B u| := fun w =>
+    Finset.sum_nonneg fun u _ => abs_nonneg _
+  refine ⟨fun w => ∑ u ∈ Finset.range (w + 1), |B u|, Dn, ?_⟩
+  have hbc : ∀ r ∈ Ioc (0 : ℝ) 1, |pw n K0 r| ≤ |K0| * r ^ n := fun r hr => by
+    show |K0 * r ^ n| ≤ |K0| * r ^ n
+    rw [abs_mul, abs_of_nonneg (Real.rpow_nonneg hr.1.le n)]
+  exact grad_rest (pw_cont n0 K0) (abs_nonneg K0) n0.le hbc (pV n K0) (pV_cont n0 K0)
+    (pchain_zero n K0) (fun w s => pchain_succ n0 K0 w s)
+    (fun w => ∑ u ∈ Finset.range (w + 1), |B u|)
+    (fun w => by
+      show ∑ u ∈ Finset.range (w + 1), |B u| ≤ ∑ u ∈ Finset.range (w + 1 + 1), |B u|
+      rw [Finset.sum_range_succ (n := w + 1)]
+      exact le_add_of_nonneg_right (abs_nonneg _))
+    (Dn 0)
+    (fun w s hs => by
+      have h1 := hB w s hs
+      rw [Real.norm_eq_abs] at h1
+      have h2 : |B w| ≤ ∑ u ∈ Finset.range (w + 1), |B u| :=
+        Finset.single_le_sum (f := fun u => |B u|) (fun u _ => abs_nonneg _)
+          (Finset.self_mem_range_succ w)
+      show nv (pV n K0 w s) ≤ ∑ u ∈ Finset.range (w + 1), |B u|
+      linarith [le_abs_self (nv (pV n K0 w s)), le_abs_self (B w)])
+
+/-- **The leading profile mX r is, near 0, the exact list of its families** (single powers
+without logarithm), up to D s^N on (0, 1]. -/
+theorem near_mX {n : ℝ} (n0 : 0 < n) (K0 : ℝ) (r N : ℕ) :
+    ∃ D : ℝ, 0 ≤ D ∧ ∀ s ∈ Ioc (0 : ℝ) 1,
+      |mX n K0 r s - pls (gradL (pwL n K0) (fun u => pV n K0 u 0) (2 * r + 1) N).1 s| ≤
+        D * s ^ (N : ℝ) := by
+  obtain ⟨D, D0, hD⟩ := near_chain n0 K0
+  have p0 : (0 : ℝ) ≤ 4 + 4 * |K0| := by positivity
+  refine ⟨D (2 * r + 1) * (4 + 4 * |K0|) ^ (2 * r + 1 + N),
+    mul_nonneg (D0 _) (pow_nonneg p0 _), fun s hs => ?_⟩
+  have h := hD N (2 * r + 1) s ⟨hs.1.le, hs.2⟩
+  have ex := (ex3_grad (pw_cont n0 K0) (ex_pw n K0) (ok_pw n0 K0) n0
+    (fun u => pV n K0 u 0) (2 * r + 1) N).1 s hs.1
+  have e1 : (pV n K0 (2 * r + 1) s).1 = mX n K0 r s := by rw [pV_odd]
+  have k := fst_le_nv (pV n K0 (2 * r + 1) s - grad (pw n K0) (fun u => pV n K0 u 0) (2 * r + 1) N s)
+  rw [Prod.fst_sub, e1] at k
+  have ex' : (grad (pw n K0) (fun u => pV n K0 u 0) (2 * r + 1) N s).1 =
+      pls (gradL (pwL n K0) (fun u => pV n K0 u 0) (2 * r + 1) N).1 s := ex
+  rw [ex'] at k
+  linarith
+
+/-- The list of mX r has no logarithm. -/
+theorem nl_near (n K0 : ℝ) (r N : ℕ) :
+    NL (gradL (pwL n K0) (fun u => pV n K0 u 0) (2 * r + 1) N).1 :=
+  (nl3_grad (nl_pw n K0) _ _ _).1
+
+end FHTN2505ProfileWords
+
+#print axioms FHTN2505ProfileWords.ex_nil
+#print axioms FHTN2505ProfileWords.ex_cst
+#print axioms FHTN2505ProfileWords.ex_neg
+#print axioms FHTN2505ProfileWords.ex_add
+#print axioms FHTN2505ProfileWords.ex_mul
+#print axioms FHTN2505ProfileWords.ex_pri
+#print axioms FHTN2505ProfileWords.ok_of
+#print axioms FHTN2505ProfileWords.ex3_cst
+#print axioms FHTN2505ProfileWords.ex3_add
+#print axioms FHTN2505ProfileWords.ex3_kst
+#print axioms FHTN2505ProfileWords.ex3_mst
+#print axioms FHTN2505ProfileWords.ap_of_ex
+#print axioms FHTN2505ProfileWords.ex_lfam
+#print axioms FHTN2505ProfileWords.nl_append
+#print axioms FHTN2505ProfileWords.ex_append
+#print axioms FHTN2505ProfileWords.nl_neg
+#print axioms FHTN2505ProfileWords.ex_neg_exp
+#print axioms FHTN2505ProfileWords.nl_mul
+#print axioms FHTN2505ProfileWords.ex_mul_exp
+#print axioms FHTN2505ProfileWords.nl_primL
+#print axioms FHTN2505ProfileWords.ex_primL_exp
+#print axioms FHTN2505ProfileWords.ex_eq
+#print axioms FHTN2505ProfileWords.nl3_cst
+#print axioms FHTN2505ProfileWords.ex3_exp_cst
+#print axioms FHTN2505ProfileWords.nl3_kst
+#print axioms FHTN2505ProfileWords.ex3_exp_kst
+#print axioms FHTN2505ProfileWords.nl3_mst
+#print axioms FHTN2505ProfileWords.ex3_exp_mst
+#print axioms FHTN2505ProfileWords.nl3_add
+#print axioms FHTN2505ProfileWords.ex3_exp_add
+#print axioms FHTN2505ProfileWords.ex3_exp_eq
+#print axioms FHTN2505ProfileWords.nl_lfam
+#print axioms FHTN2505ProfileWords.ex_exp_lfam
+#print axioms FHTN2505ProfileWords.ex3_sum
+#print axioms FHTN2505ProfileWords.ex3_row
+#print axioms FHTN2505ProfileWords.ex3_grad
+#print axioms FHTN2505ProfileWords.nl3_sum
+#print axioms FHTN2505ProfileWords.nl3_grad
+#print axioms FHTN2505ProfileWords.ex_pw
+#print axioms FHTN2505ProfileWords.ok_pw
+#print axioms FHTN2505ProfileWords.nl_pw
+#print axioms FHTN2505ProfileWords.exp_pw
+#print axioms FHTN2505ProfileWords.pw_cont
+#print axioms FHTN2505ProfileWords.pV_even
+#print axioms FHTN2505ProfileWords.pV_odd
+#print axioms FHTN2505ProfileWords.pV_cont
+#print axioms FHTN2505ProfileWords.mZ_zero
+#print axioms FHTN2505ProfileWords.pchain_zero
+#print axioms FHTN2505ProfileWords.pchain_succ
+#print axioms FHTN2505ProfileWords.nv_cont
+#print axioms FHTN2505ProfileWords.fst_le_nv
+#print axioms FHTN2505ProfileWords.near_chain
+#print axioms FHTN2505ProfileWords.near_mX
+#print axioms FHTN2505ProfileWords.nl_near
 
 end
 
