@@ -86975,20 +86975,20 @@ theorem lfam_gq {Lb : List (ℝ × ℕ × ℝ)} {n g : ℝ} (hb : ∀ x ∈ Lb, 
     induction q with
     | zero =>
       rw [lfam_zero_zero]
-      exact gq3_cst v (by (try push_cast) <;> ring)
+      exact gq3_cst v (by (try push_cast); ring)
     | succ q ih =>
       rw [lfam_zero_succ]
-      exact gq3_kst ih (by (try push_cast) <;> ring)
+      exact gq3_kst ih (by (try push_cast); ring)
   | succ j ihj =>
     intro q
     induction q with
     | zero =>
       rw [lfam_succ_zero]
-      exact gq3_mst hb (ihj 0) (by (try push_cast) <;> ring)
+      exact gq3_mst hb (ihj 0) (by (try push_cast); ring)
     | succ q ihq =>
       rw [lfam_succ_succ]
-      exact gq3_add (gq3_kst ihq (by (try push_cast) <;> ring))
-        (gq3_mst hb (ihj (q + 1)) (by (try push_cast) <;> ring))
+      exact gq3_add (gq3_kst ihq (by (try push_cast); ring))
+        (gq3_mst hb (ihj (q + 1)) (by (try push_cast); ring))
 
 /-! ### The family (1, 2) has no first component -/
 
