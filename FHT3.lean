@@ -121342,14 +121342,23 @@ theorem big_universe_number {α C0 C1 C2 L l γ c : ℝ} {θ : Shift} {mass : δ
 
 /-- **G₀ for the antiperiodic box.** Here every number follows from l, L, c, α, the matter and the
 masses. -/
-theorem big_universe_box {α C0 C1 C2 L l c : ℝ} {mass : δ → ℝ} (hα : 0 < α) (hL : 0 < L)
+theorem big_universe_box {α C0 C1 C2 L l c γ : ℝ} {θ : Shift} {mass : δ → ℝ}
+    (hγ : γ = 5 * l⁻¹) (hθ : θ = fun _ => 1 / 2) (hα : 0 < α) (hL : 0 < L)
     (hC0 : 0 ≤ C0) (hC1 : 0 ≤ C1) (hC2 : 0 ≤ C2) (hl : 0 < l) (hc : 0 < c) (hm : ∀ j, 0 < mass j) :
-    0 < bigG (5 * l⁻¹) α C0 C1 C2 L l c mass ∧
-    ∀ Gn : ℝ, 0 ≤ Gn → Gn ≤ bigG (5 * l⁻¹) α C0 C1 C2 L l c mass →
+    0 < bigG γ α C0 C1 C2 L l c mass ∧
+    ∀ Gn : ℝ, 0 ≤ Gn → Gn ≤ bigG γ α C0 C1 C2 L l c mass →
       ∃ (T : ℝ) (a a1 a2 a3 : ℝ → ℝ) (x y z : δ → Mode → ℝ → ℝ),
-        HalfCycle α Gn C0 C1 C2 (L ^ 2) l T (fun _ => 1 / 2) mass a a1 a2 a3 x y z ∧ a1 0 = c := by
-  obtain ⟨p1, -, -, H⟩ := big_universe_number (γ := 5 * l⁻¹) (θ := fun _ => 1 / 2) hα hL hC0 hC1 hC2 half_shift hl
-    hc (mul_pos (by norm_num) (inv_pos.2 hl)) (half_gap hl) hm
+        HalfCycle α Gn C0 C1 C2 (L ^ 2) l T θ mass a a1 a2 a3 x y z ∧ a1 0 = c := by
+  have g0 : 0 < γ := by
+    rw [hγ]
+    exact mul_pos (by norm_num) (inv_pos.2 hl)
+  have t1 : ∀ i, |θ i| ≤ 1 := by
+    rw [hθ]
+    exact half_shift
+  have gg : ∀ n, γ ≤ sampleK θ l n := by
+    rw [hγ, hθ]
+    exact half_gap hl
+  obtain ⟨p1, -, -, H⟩ := big_universe_number hα hL hC0 hC1 hC2 t1 hl hc g0 gg hm
   refine ⟨p1, fun Gn g1 g2 => ?_⟩
   obtain ⟨T, a, a1, a2, a3, x, y, z, S, -, r, -⟩ := H Gn g1 g2
   exact ⟨T, a, a1, a2, a3, x, y, z, S, r⟩
@@ -148430,7 +148439,7 @@ theorem partial_exists (z : (0 : ℝ) ∈ Ioo A B) (v0 : 0 < v) (pos : ∀ i, 0 
         rw [hu]
       try beta_reduce
       rw [e1, Nat.mul_zero, pow_zero]
-      linear_combination (-(β i t * prim (H i) t)) * kk i
+      linear_combination (β i t * prim (H i) t) * kk i
     · refine (prim_deriv z (HH.one i).cont t ht).congr_deriv ?_
       try beta_reduce
       ring
