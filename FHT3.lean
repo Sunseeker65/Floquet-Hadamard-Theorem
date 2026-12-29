@@ -89668,6 +89668,282 @@ end FHTN2514EdgeKey
 #print axioms FHTN2514EdgeKey.eighth_third_free
 #print axioms FHTN2514EdgeKey.eighth_two_thirds_free
 
+/- N2515: Σ m⁸ for every exponent
+
+N2514 closed the sum of the eighth powers at n = 1/3 and n = 2/3 for the lists `Fields` and `Lst` of
+N1845, with momenta that are at least 1. Here this is carried over to universes, as N1846 and N2207
+do it for the sum of the sixth powers.
+
+* `eighth_third`, `eighth_two_thirds`: Σ m², Σ m⁴, Σ m⁶, Σ m⁸, Λ and the constant of a² are read from
+  the scale factor at n = 1/3 and n = 2/3, without an assumption on the form of a.
+* `eighth_432`, `eighth_675`: the same for An = 432 α and 2 An = 135 α.
+* `eighth_every`: the same for every n in (0, 1), with N1881 `eighth_proved` for the other n.
+* `four_masses_every`: up to four fields, all masses, for every n in (0, 1).
+
+The order S0 of the states is only shown to exist, and the states are pure (`ToBang`). -/
+
+namespace FHTN2515EighthEvery
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN971AnyStart
+open FHTN500PowerSums (masses_from_powers)
+open FHTN552WholeLadder (sg both_sum)
+open FHTN972MassesAnyStart (Partner Ordered momenta masses_free)
+open FHTN1137FreeForm (fourth_order)
+open FHTN1702PowerLogGap (Kc)
+open FHTN1812LogStart (Form2)
+open FHTN1833ModeSum (Qs)
+open FHTN1844FullSum (Fields Ms)
+open FHTN1845LambdaClosed (Lst)
+open FHTN1846EveryBox (unit_all rel_unit)
+open FHTN1873EveryExponent (Reads quiet_sums)
+open FHTN2018SecondForm (form_three form_free)
+open FHTN2206ScaleRelation
+open FHTN2207ExceptionalClosed (massless_case law_shift fields_two sums_up root_432 root_675)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Every box with positive momenta -/
+
+section Box
+
+variable {ι : Type*} [Fintype ι] {n g h ε K C V X C2 X2 Da R0 e1 e T s0 l d1 d2 d4 γ c : ℝ}
+  {M j u : ℕ} {θ : Shift} {F1 : List (ℝ × ℕ × ℝ)} {a : ℝ → ℝ} {σ m : ι → ℝ}
+  {x y z : ι → Mode → ℝ → ℝ} {xs ys zs : ι → Mode → ℝ}
+
+/-- **Λ, Σm⁶ and Σm⁸ at n = 1/3 in every box with positive momenta.** -/
+theorem box_eighth_third (hn : n = 1 / 3) (hh : h = 2) (hk : ∀ k, 0 < sampleK θ l k)
+    (F : Fields n g h ε K C2 V X2 e T s0 l M j u θ a σ m x y z xs ys zs)
+    (H : Lst n g K C V X Da R0 e1 F1 a) (top : ∀ y ∈ F1, y.1 = n + 2 * g → y.2.1 ≤ 2)
+    (hK : K ≠ 0) (hV : V ≠ 0) (hγ : γ ≠ 0)
+    (h2 : Kc F1 (n + 2 * g, 2) * K = 5715 / 2128 * V ^ 2)
+    (law : ∀ t, 0 < t → t < e1 →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Ms σ m x t = 0) :
+    d4 = 0 ∧ Qs σ m 2 = 0 ∧ Qs σ m 3 = 0 ∧ d2 = 0 := by
+  obtain ⟨c, C1, X1, C3, X3, Da1, e3, F2, c0, F', k1, H', k2, law'⟩ := unit_all hk F H top law
+  have r := FHTN2514EdgeKey.eighth_third_free hn hh F' k1 H'
+    (mul_ne_zero hK (Real.rpow_pos_of_pos c0 _).ne')
+    (mul_ne_zero hV (Real.rpow_pos_of_pos c0 _).ne') hγ (rel_unit c0 h2 k2) law'
+  exact ⟨(mul_eq_zero.1 r.1).resolve_right (pow_pos c0 3).ne', r.2.1,
+    r.2.2.1, (mul_eq_zero.1 r.2.2.2).resolve_right c0.ne'⟩
+
+/-- **Λ, Σm⁶ and Σm⁸ at n = 2/3 in every box with positive momenta.** -/
+theorem box_eighth_two_thirds (hn : n = 2 / 3) (hh : h = 3) (hk : ∀ k, 0 < sampleK θ l k)
+    (F : Fields n g h ε K C2 V X2 e T s0 l M j u θ a σ m x y z xs ys zs)
+    (H : Lst n g K C V X Da R0 e1 F1 a) (top : ∀ y ∈ F1, y.1 = n + 2 * g → y.2.1 ≤ 2)
+    (hK : K ≠ 0) (hV : V ≠ 0) (hγ : γ ≠ 0)
+    (h2 : Kc F1 (n + 2 * g, 2) * K = 14877 / 10120 * V ^ 2)
+    (law : ∀ t, 0 < t → t < e1 →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Ms σ m x t = 0) :
+    d4 = 0 ∧ Qs σ m 2 = 0 ∧ Qs σ m 3 = 0 ∧ d2 = 0 := by
+  obtain ⟨c, C1, X1, C3, X3, Da1, e3, F2, c0, F', k1, H', k2, law'⟩ := unit_all hk F H top law
+  have r := FHTN2514EdgeKey.eighth_two_thirds_free hn hh F' k1 H'
+    (mul_ne_zero hK (Real.rpow_pos_of_pos c0 _).ne')
+    (mul_ne_zero hV (Real.rpow_pos_of_pos c0 _).ne') hγ (rel_unit c0 h2 k2) law'
+  exact ⟨(mul_eq_zero.1 r.1).resolve_right (pow_pos c0 3).ne', r.2.1,
+    r.2.2.1, (mul_eq_zero.1 r.2.2.2).resolve_right c0.ne'⟩
+
+end Box
+
+/-! ### The four sums -/
+
+section Two
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ'] {mass : δ → ℝ} {mass' : δ' → ℝ}
+
+/-- The four sums. -/
+theorem sums_up_four (h2 : ∑ i, mass i ^ 2 = ∑ i, mass' i ^ 2)
+    (h4 : ∑ i, mass i ^ 4 = ∑ i, mass' i ^ 4)
+    (h6 : Qs (sg δ δ') (Sum.elim mass mass') 2 = 0)
+    (h8 : Qs (sg δ δ') (Sum.elim mass mass') 3 = 0) :
+    ∀ J : ℕ, 1 ≤ J → J ≤ 4 → ∑ i, mass i ^ (2 * J) = ∑ i, mass' i ^ (2 * J) := by
+  have e8 : ∑ i : δ ⊕ δ', sg δ δ' i * Sum.elim mass mass' i ^ 8 =
+      (∑ i, mass i ^ 8) - ∑ i, mass' i ^ 8 := both_sum 8
+  have k8 : ∑ i : δ ⊕ δ', sg δ δ' i * Sum.elim mass mass' i ^ 8 = 0 := h8
+  rw [e8] at k8
+  intro J J1 J4
+  have c : J ≤ 3 ∨ J = 4 := by omega
+  rcases c with r | r
+  · exact sums_up h2 h4 h6 J J1 r
+  · rw [r]
+    exact sub_eq_zero.1 k8
+
+end Two
+
+section Closed
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ'] [Nonempty δ] {n : ℝ}
+
+/-- **The exponent 1/3**: Σm², Σm⁴, Σm⁶, Σm⁸, Λ and the constant of a² are read from the scale
+factor, without any assumption on its form. -/
+theorem eighth_third (hn3 : n = 1 / 3) : ∃ S0 : ℕ,
+    Reads δ δ' n 4 (fun _ _ => True) S0 := by
+  obtain ⟨S1, H1⟩ := scale_third (δ := δ) hn3 23
+  refine ⟨max S1 13, ?_⟩
+  unfold Reads
+  intro An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T θ mass mass' a p p1 p2
+    x y z u v w H V hG hAn hn T0 TE hs O O' _
+  have s1 : (S1 : ℝ) ≤ s := (Nat.cast_le.2 (le_max_left S1 13)).trans hs
+  have s2 : (13 : ℝ) ≤ s := by
+    have k : ((13 : ℕ) : ℝ) ≤ s := (Nat.cast_le.2 (le_max_right S1 13)).trans hs
+    push_cast at k
+    exact k
+  have n0 : 0 < n := by
+    rw [hn3]
+    norm_num
+  have same := masses_free H V hG hAn
+  have four := fourth_order H V hG hAn T0 TE s2 O O'
+  obtain ⟨eT, eT0, law⟩ := law_shift (J := 1) H V hG hAn hn (Or.inl rfl)
+    (by rw [hn3]; norm_num) T0 TE s2 O O'
+  by_cases hm : ∑ i, mass i ^ 2 = 0
+  · have R := massless_case H same hm eT0 law
+    exact ⟨fun J J1 _ => quiet_sums same hm J1, R.2.1, R.2.2⟩
+  · obtain ⟨K, C, V1, X, Da, e1, F1, K0, LS, top, eV, e2, cl⟩ := H1 An α Gn C0 C1 C2 C4 l cn d P
+      E s T θ mass a p p1 p2 x y z H hn T0 TE s1 O
+    have V0 : V1 ≠ 0 := lead_ne hG H.curv n0 K0 (by norm_num) hm eV
+    obtain ⟨xs, ys, zs, FL⟩ := fields_two H V hG hAn hn T0 TE s2 O O'
+    have FO : Form2 n (2 * (n + 1)) 2 (1 / 4) K 0 V1 X (5 / 2 * T) (21 + 2)
+        (fun t => a (E - t)) :=
+      form_free (a := fun t => a (E - t)) 2 (by linarith) LS.high (by rw [hn3]; norm_num)
+        (by rw [hn3]; norm_num) cl
+    have F := FL 2 (1 / 4) K 0 V1 X 21 4 2 one_le_two (by rw [hn3]; norm_num) (by norm_num)
+      (by norm_num) (by rw [hn3]; norm_num) (by rw [hn3]; norm_num) (by norm_num) FO
+      (by rw [hn3]; linarith) (by rw [hn3]; norm_num)
+    have L2 := LS.cut (lt_min LS.e10 eT0) (min_le_left e1 eT)
+    have g0 : 0 < 2 * (Gn / l ^ 3) := mul_pos two_pos (div_pos hG (pow_pos H.box 3))
+    have R := box_eighth_third hn3 rfl (momenta H) F L2 top K0.ne' V0 g0.ne' e2
+      fun t t0 t1 => law t ⟨t0, t1.trans_le (min_le_right _ _)⟩
+    exact ⟨sums_up_four same four R.2.1 R.2.2.1, sub_eq_zero.1 R.1, sub_eq_zero.1 R.2.2.2⟩
+
+/-- **The exponent 2/3**, as `eighth_third`. -/
+theorem eighth_two_thirds (hn3 : n = 2 / 3) : ∃ S0 : ℕ,
+    Reads δ δ' n 4 (fun _ _ => True) S0 := by
+  obtain ⟨S1, H1⟩ := scale_two_thirds (δ := δ) hn3 27
+  refine ⟨max S1 13, ?_⟩
+  unfold Reads
+  intro An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T θ mass mass' a p p1 p2
+    x y z u v w H V hG hAn hn T0 TE hs O O' _
+  have s1 : (S1 : ℝ) ≤ s := (Nat.cast_le.2 (le_max_left S1 13)).trans hs
+  have s2 : (13 : ℝ) ≤ s := by
+    have k : ((13 : ℕ) : ℝ) ≤ s := (Nat.cast_le.2 (le_max_right S1 13)).trans hs
+    push_cast at k
+    exact k
+  have n0 : 0 < n := by
+    rw [hn3]
+    norm_num
+  have same := masses_free H V hG hAn
+  have four := fourth_order H V hG hAn T0 TE s2 O O'
+  obtain ⟨eT, eT0, law⟩ := law_shift (J := 2) H V hG hAn hn (Or.inr rfl)
+    (by rw [hn3]; norm_num) T0 TE s2 O O'
+  by_cases hm : ∑ i, mass i ^ 2 = 0
+  · have R := massless_case H same hm eT0 law
+    exact ⟨fun J J1 _ => quiet_sums same hm J1, R.2.1, R.2.2⟩
+  · obtain ⟨K, C, V1, X, Da, e1, F1, K0, LS, top, eV, e2, cl⟩ := H1 An α Gn C0 C1 C2 C4 l cn d P
+      E s T θ mass a p p1 p2 x y z H hn T0 TE s1 O
+    have V0 : V1 ≠ 0 := lead_ne hG H.curv n0 K0 (by norm_num) hm eV
+    obtain ⟨xs, ys, zs, FL⟩ := fields_two H V hG hAn hn T0 TE s2 O O'
+    have FO : Form2 n (2 * (n + 1)) 3 (1 / 4) K C V1 X (5 / 2 * T) (25 + 2)
+        (fun t => a (E - t)) :=
+      form_three (a := fun t => a (E - t)) (by linarith) LS.high (by rw [hn3]; norm_num)
+        (by rw [hn3]; norm_num) cl
+    have F := FL 3 (1 / 4) K C V1 X 25 5 3 (by norm_num) (by rw [hn3]; norm_num) (by norm_num)
+      (by norm_num) (by rw [hn3]; norm_num) (by rw [hn3]; norm_num) (by norm_num) FO
+      (by rw [hn3]; linarith) (by rw [hn3]; norm_num)
+    have L2 := LS.cut (lt_min LS.e10 eT0) (min_le_left e1 eT)
+    have g0 : 0 < 2 * (Gn / l ^ 3) := mul_pos two_pos (div_pos hG (pow_pos H.box 3))
+    have R := box_eighth_two_thirds hn3 rfl (momenta H) F L2 top K0.ne' V0 g0.ne' e2
+      fun t t0 t1 => law t ⟨t0, t1.trans_le (min_le_right _ _)⟩
+    exact ⟨sums_up_four same four R.2.1 R.2.2.1, sub_eq_zero.1 R.1, sub_eq_zero.1 R.2.2.2⟩
+
+/-- **An = 432 α**: the same scale factor gives the same Σm², Σm⁴, Σm⁶, Σm⁸ and the same
+Λ. -/
+theorem eighth_432 : ∃ S0 : ℕ,
+    ∀ (An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T : ℝ) (θ : Shift) (mass : δ → ℝ)
+      (mass' : δ' → ℝ) (a p p1 p2 : ℝ → ℝ) (x y z : δ → Mode → ℝ → ℝ)
+      (u v w : δ' → Mode → ℝ → ℝ),
+      ToBang An α Gn C0 C1 C2 C4 l θ mass cn d P E a p p1 p2 x y z →
+      Partner An α Gn B0 B1 B2 B4 l θ mass' c1 E a p p1 p2 u v w → 0 < Gn → An = 432 * α →
+      0 < T → 3 * T ≤ E → (S0 : ℝ) ≤ s →
+      Ordered s T l E θ mass a x y z → Ordered s T l E θ mass' a u v w →
+      (∀ J : ℕ, 1 ≤ J → J ≤ 4 → ∑ i, mass i ^ (2 * J) = ∑ i, mass' i ^ (2 * J)) ∧
+        C4 = B4 ∧ C2 = B2 := by
+  obtain ⟨S0, H0⟩ := eighth_third (δ := δ) (δ' := δ') (n := 1 / 3) rfl
+  unfold Reads at H0
+  refine ⟨S0, fun An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T θ mass mass' a p p1 p2
+    x y z u v w H V hG hAn T0 TE hs O O' => ?_⟩
+  have h0 := H.curv
+  exact H0 An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T θ mass mass' a p p1 p2 x y z u v w
+    H V hG (by linarith) (root_432 h0 hAn) T0 TE hs O O' trivial
+
+/-- **An = 67.5 α**, as `eighth_432`. -/
+theorem eighth_675 : ∃ S0 : ℕ,
+    ∀ (An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T : ℝ) (θ : Shift) (mass : δ → ℝ)
+      (mass' : δ' → ℝ) (a p p1 p2 : ℝ → ℝ) (x y z : δ → Mode → ℝ → ℝ)
+      (u v w : δ' → Mode → ℝ → ℝ),
+      ToBang An α Gn C0 C1 C2 C4 l θ mass cn d P E a p p1 p2 x y z →
+      Partner An α Gn B0 B1 B2 B4 l θ mass' c1 E a p p1 p2 u v w → 0 < Gn → 2 * An = 135 * α →
+      0 < T → 3 * T ≤ E → (S0 : ℝ) ≤ s →
+      Ordered s T l E θ mass a x y z → Ordered s T l E θ mass' a u v w →
+      (∀ J : ℕ, 1 ≤ J → J ≤ 4 → ∑ i, mass i ^ (2 * J) = ∑ i, mass' i ^ (2 * J)) ∧
+        C4 = B4 ∧ C2 = B2 := by
+  obtain ⟨S0, H0⟩ := eighth_two_thirds (δ := δ) (δ' := δ') (n := 2 / 3) rfl
+  unfold Reads at H0
+  refine ⟨S0, fun An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T θ mass mass' a p p1 p2
+    x y z u v w H V hG hAn T0 TE hs O O' => ?_⟩
+  have h0 := H.curv
+  exact H0 An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T θ mass mass' a p p1 p2 x y z u v w
+    H V hG (by linarith) (root_675 h0 hAn) T0 TE hs O O' trivial
+
+/-- **Σ m², Σ m⁴, Σ m⁶, Σ m⁸, Λ and the constant of a² are read from the scale factor, for every
+exponent n in (0, 1).** -/
+theorem eighth_every (n0 : 0 < n) (n1 : n < 1) :
+    ∃ S0 : ℕ, Reads δ δ' n 4 (fun _ _ => True) S0 := by
+  by_cases h3 : n = 1 / 3
+  · exact eighth_third h3
+  · by_cases h6 : n = 2 / 3
+    · exact eighth_two_thirds h6
+    · exact FHTN1881AimsProved.eighth_proved n0 n1 h3 h6
+
+end Closed
+
+/-- **Up to four fields: the scale factor near a rough bang fixes all masses and Λ, for every
+exponent n in (0, 1).** -/
+theorem four_masses_every {N : ℕ} (hN : N ≤ 3) {n : ℝ} (n0 : 0 < n) (n1 : n < 1) : ∃ S0 : ℕ,
+    ∀ (An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T : ℝ) (θ : Shift)
+      (mass mass' : Fin (N + 1) → ℝ) (a p p1 p2 : ℝ → ℝ)
+      (x y z u v w : Fin (N + 1) → Mode → ℝ → ℝ),
+      ToBang An α Gn C0 C1 C2 C4 l θ mass cn d P E a p p1 p2 x y z →
+      Partner An α Gn B0 B1 B2 B4 l θ mass' c1 E a p p1 p2 u v w → 0 < Gn → 0 < An →
+      n = Real.sqrt (54 * α / (54 * α + An)) → 0 < T → 3 * T ≤ E → (S0 : ℝ) ≤ s →
+      Ordered s T l E θ mass a x y z → Ordered s T l E θ mass' a u v w →
+      (Finset.univ : Finset (Fin (N + 1))).val.map mass =
+        (Finset.univ : Finset (Fin (N + 1))).val.map mass' ∧ C4 = B4 := by
+  obtain ⟨S0, H0⟩ := eighth_every (δ := Fin (N + 1)) (δ' := Fin (N + 1)) n0 n1
+  unfold Reads at H0
+  refine ⟨S0, fun An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T θ mass mass' a p p1 p2
+    x y z u v w H V hG hAn hn T0 TE hs O O' => ?_⟩
+  obtain ⟨g, h4, -⟩ := H0 An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E s T θ mass mass' a p p1 p2
+    x y z u v w H V hG hAn hn T0 TE hs O O' trivial
+  exact ⟨masses_from_powers H.heavy V.heavy fun k k1 k2 => g k k1 (by omega), h4⟩
+
+end FHTN2515EighthEvery
+
+#print axioms FHTN2515EighthEvery.box_eighth_third
+#print axioms FHTN2515EighthEvery.box_eighth_two_thirds
+#print axioms FHTN2515EighthEvery.sums_up_four
+#print axioms FHTN2515EighthEvery.eighth_third
+#print axioms FHTN2515EighthEvery.eighth_two_thirds
+#print axioms FHTN2515EighthEvery.eighth_432
+#print axioms FHTN2515EighthEvery.eighth_675
+#print axioms FHTN2515EighthEvery.eighth_every
+#print axioms FHTN2515EighthEvery.four_masses_every
+
 end
 
 end
