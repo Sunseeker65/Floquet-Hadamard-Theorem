@@ -107156,7 +107156,8 @@ theorem Cosmos.amp_slice (U : Cosmos ι) (j : ι) {t : ℝ} (ht : t ∈ Ioo U.t0
   have m : MapsTo (fun k : ℝ => (k, t)) (Ici (1 : ℝ)) (Ioi (0 : ℝ) ×ˢ Ioo U.t0 U.e) :=
     fun k hk =>
       ⟨show (0 : ℝ) < k from lt_of_lt_of_le one_pos (show (1 : ℝ) ≤ k from hk), ht⟩
-  exact ContinuousOn.comp (U.cp j) c.continuousOn m
+  have h := ContinuousOn.comp (U.cp j) c.continuousOn m
+  exact h
 
 /-- The renormalised sum is the low part plus the high part of N683, up to a small rest. -/
 theorem Cut.ren_near (C : Cut B) (j : ι) {L : ℝ} (hL : B.Lc j ≤ L) {s : ℝ}
@@ -109069,15 +109070,17 @@ def kD (M : ℝ) : ℝ := 4 + 2 * (1 + 8 * M) + M * (2 * (1 + 8 * M))
 
 /-- Two waves in the same potential at the end of a piece. -/
 theorem pair_end {k b' e' M' d m : ℝ} {V' p q r p' q' r' : ℝ → ℝ}
-    (B : Bath b' e' M' V' (fun _ => M')) (T : Mode k b' e' V' p q r) (W : Mode k b' e' V' p' q' r')
+    {W' : ℝ → ℝ} (B : Bath b' e' M' V' W') (T : Mode k b' e' V' p q r) (W : Mode k b' e' V' p' q' r')
     (k0 : 0 < k) (hd : |p b' - p' b'| + |q b' - q' b'| + |r b' - r' b'| ≤ d)
-    (hm : m = load (fun _ => M') b' e' / k) :
+    (hm : m = load W' b' e' / k) :
     |p e' - p' e'| ≤ 3 * d ∧ |q e' - q' e'| ≤ 2 * d * (1 + 8 * m) ∧
       |r e' - r' e'| ≤ d + m * (2 * d * (1 + 8 * m)) := by
   have E := drift_of T W
   have hs : e' ∈ Icc b' e' := ⟨B.le, le_refl e'⟩
-  rw [hm]
-  exact ⟨(drift_bound B E k0 hd e' hs).1, (drift_bound B E k0 hd e' hs).2, drift_last B E k0 hd⟩
+  have a := drift_bound B E k0 hd e' hs
+  have c := drift_last B E k0 hd
+  rw [← hm] at a c
+  exact ⟨a.1, a.2, c⟩
 
 /-- The distance from the calm state at the end, as a statement on numbers. -/
 theorem end_num {M' m d A Y' En p q r v : ℝ} (M0 : 0 ≤ M') (m0 : 0 ≤ m) (m1 : m ≤ M') (d0 : 0 ≤ d)
@@ -111553,7 +111556,7 @@ theorem highA_form (hm : 0 < m) (h : ℝ) (hp : 0 < p) : highA m h p =
     unfold lg
     congr 1
     linear_combination (-(en m p - p)) * jp
-  have pu : p * qq m p = 1 - (en m p - p) * qq m p := by linear_combination -j
+  have pu : p * qq m p = 1 - (en m p - p) * qq m p := by linear_combination j
   unfold highA lowA
   rw [L, pu]
   obtain ⟨d, hd⟩ : ∃ d : ℝ, d = en m p - p := ⟨_, rfl⟩
@@ -112274,7 +112277,9 @@ theorem wx_deriv (hm : 0 ≤ m) (hh : 0 < h) (ht : t < 0) (p : Momentum) :
   · have e : wx m h p = fun s => xS m h (h * -s * ‖p‖) := funext fun s => (w_on hp m h s).1
     have k : HasDerivAt (fun s => xS m h (h * -s * ‖p‖))
         (2 * h⁻¹ * yS m h (h * -t * ‖p‖) * -(h * ‖p‖)) t :=
-      (xS_deriv hm hh (mom_pos hh ht hp)).comp t (mom_deriv h t p)
+by
+      have k1 := HasDerivAt.comp t (xS_deriv hm hh (mom_pos hh ht hp)) (mom_deriv h t p)
+      exact k1
     rw [e, (w_on hp m h t).2.1]
     refine k.congr_deriv ?_
     linear_combination (-(2 * ‖p‖ * yS m h (h * -t * ‖p‖))) * mul_inv_cancel₀ hh.ne'
@@ -112297,7 +112302,9 @@ theorem wy_deriv (hm : 0 ≤ m) (hh : 0 < h) (ht : t < 0) (p : Momentum) :
     have k : HasDerivAt (fun s => yS m h (h * -s * ‖p‖))
         (h⁻¹ * (2 * m * (h * -t * ‖p‖)⁻¹ * zS m h (h * -t * ‖p‖) - 2 * xS m h (h * -t * ‖p‖)) *
           -(h * ‖p‖)) t :=
-      (yS_deriv hm hh (mom_pos hh ht hp)).comp t (mom_deriv h t p)
+by
+      have k1 := HasDerivAt.comp t (yS_deriv hm hh (mom_pos hh ht hp)) (mom_deriv h t p)
+      exact k1
     have M := mass_term hh ht hp m
     rw [e, (w_on hp m h t).1, (w_on hp m h t).2.2, ← M]
     refine k.congr_deriv ?_
@@ -112314,7 +112321,9 @@ theorem wz_deriv (hm : 0 ≤ m) (hh : 0 < h) (ht : t < 0) (p : Momentum) :
   · have e : wz m h p = fun s => zS m h (h * -s * ‖p‖) := funext fun s => (w_on hp m h s).2.2
     have k : HasDerivAt (fun s => zS m h (h * -s * ‖p‖))
         (-(h⁻¹ * (2 * m * (h * -t * ‖p‖)⁻¹ * yS m h (h * -t * ‖p‖))) * -(h * ‖p‖)) t :=
-      (zS_deriv hm hh (mom_pos hh ht hp)).comp t (mom_deriv h t p)
+by
+      have k1 := HasDerivAt.comp t (zS_deriv hm hh (mom_pos hh ht hp)) (mom_deriv h t p)
+      exact k1
     have M := mass_term hh ht hp m
     rw [e, (w_on hp m h t).2.1, ← M]
     refine k.congr_deriv ?_
@@ -116883,6 +116892,7 @@ open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN570Classes FHTN571Mode
 open FHTN573EveryOrder FHTN652SmoothWaves FHTN656LocalTerms
 open FHTN713EveryOrderExample FHTN714SmoothBridge FHTN715EveryOrderFuture
 open FHTN704InfiniteSpace (Momentum)
+open FHTN706SpaceField (High kh)
 open FHTNTorusFourier (sampleK)
 open FHTN202DiracBang (modeSum)
 open FHTN257OurUniverse (half half_le)
@@ -118355,6 +118365,7 @@ open Set Filter FHTNTorusLattice FHTNTorusFourier FHTN1290ScaleSum FHTN1292RestE
 open FHTN1296Tear FHTN1297MassTears FHTN2981BoxNumbers
 open FHTN206LateMode FHTN1291ModeFloor
 open FHTN213LateUniverse (rho LateStart matter)
+open FHTN249BoxFunctions (nw)
 open scoped Topology BigOperators
 set_option maxHeartbeats 1000000
 set_option linter.unusedSimpArgs false
@@ -121337,7 +121348,7 @@ theorem big_universe_box {α C0 C1 C2 L l c : ℝ} {mass : δ → ℝ} (hα : 0 
     ∀ Gn : ℝ, 0 ≤ Gn → Gn ≤ bigG (5 * l⁻¹) α C0 C1 C2 L l c mass →
       ∃ (T : ℝ) (a a1 a2 a3 : ℝ → ℝ) (x y z : δ → Mode → ℝ → ℝ),
         HalfCycle α Gn C0 C1 C2 (L ^ 2) l T (fun _ => 1 / 2) mass a a1 a2 a3 x y z ∧ a1 0 = c := by
-  obtain ⟨p1, -, -, H⟩ := big_universe_number (θ := fun _ => 1 / 2) hα hL hC0 hC1 hC2 half_shift hl
+  obtain ⟨p1, -, -, H⟩ := big_universe_number (γ := 5 * l⁻¹) (θ := fun _ => 1 / 2) hα hL hC0 hC1 hC2 half_shift hl
     hc (mul_pos (by norm_num) (inv_pos.2 hl)) (half_gap hl) hm
   refine ⟨p1, fun Gn g1 g2 => ?_⟩
   obtain ⟨T, a, a1, a2, a3, x, y, z, S, -, r, -⟩ := H Gn g1 g2
@@ -123626,7 +123637,8 @@ theorem pow_small (t0 : 0 ≤ t) (t1 : t ≤ 1) : ∀ m : ℕ, ‖D.T t ^ m‖ �
   | m + 1 => by
       rw [pow_succ]
       exact (norm_mul_le _ _).trans
-        (mul_le_one₀ (pow_small t0 t1 m) (norm_nonneg _) (D.Tn t t0 t1))
+        ((mul_le_mul (pow_small t0 t1 m) (D.Tn t t0 t1) (norm_nonneg _) zero_le_one).trans_eq
+          (one_mul 1))
 
 theorem term_le (t0 : 0 ≤ t) (t1 : t ≤ 1) (c : A) (j m : ℕ) : ‖t ^ j • (c * D.T t ^ m)‖ ≤ ‖c‖ := by
   rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg (pow_nonneg t0 j)]
@@ -123936,7 +123948,8 @@ theorem fam_ex : Fam D 0 0 0 1 (739 / 100) fun _ t => ex t := by
     fun x hx t _ => ev_one x hx (ex t)⟩
   show ‖ex t • (1 : A)‖ ≤ 1 * ww D.σ 0 0 t
   rw [one_mul, norm_smul, Real.norm_eq_abs, abs_of_pos (ex_pos t)]
-  exact (mul_le_one₀ (ex_le ht) (norm_nonneg _) D.one_le).trans (ww_one D.s0 0 0 t)
+  exact ((mul_le_mul (ex_le ht) D.one_le (norm_nonneg _) zero_le_one).trans_eq
+    (one_mul 1)).trans (ww_one D.s0 0 0 t)
 
 theorem Fam.mul (H : Fam D e j m g s f) (H' : Fam D e' j' m' g' s' h) :
     Fam D (e + e') (j + j') (m + m') (g * g') (s * s') fun x t => f x t * h x t := by
@@ -124290,7 +124303,10 @@ theorem good_part [Countable ι] {δ : ℝ} (d0 : 0 < δ) (a q : ι → ℝ) (ha
     rw [← s.tsum_eq]
     exact (norm_tsum_le_tsum_norm n).trans (hasSum_le (fun i => b i r hr.1 hr.2) n.hasSum (hb r))
   · have m : ∀ i, AEStronglyMeasurable (fun r : ℝ => a i * r ^ (q i - 1)) (volume.restrict (Ioc 0 1)) :=
-      fun i => (measurable_const.mul (measurable_id.pow_const _)).aestronglyMeasurable
+      fun i => by
+        have h1 : Measurable fun r : ℝ => a i * r ^ (q i - 1) :=
+          (measurable_id.pow_const (q i - 1)).const_mul (a i)
+        exact h1.aestronglyMeasurable
     have t := hasSum_integral_of_dominated_convergence (μ := volume.restrict (Ioc (0 : ℝ) 1))
       (F := fun i r => a i * r ^ (q i - 1)) (f := h) (fun i r => |a i| * r ^ (δ - 1)) m
       (fun i => (ae_restrict_iff' measurableSet_Ioc).2
@@ -125037,7 +125053,7 @@ noncomputable def Hol (c r : ℝ) : Subalgebra ℝ C(Kb c r, ℂ) where
       differentiableOn_const _
     refine h.congr fun z hz => ?_
     rw [gl_in _ (ball_in hz)]
-    exact ContinuousMap.algebraMap_apply a _
+    exact _root_.algebraMap_apply a _
 
 theorem hol_diff (a : Hol c r) : DifferentiableOn ℂ (gl (a : C(Kb c r, ℂ))) (Metric.ball (c : ℂ) r) := a.2
 
@@ -131877,7 +131893,7 @@ theorem integer_residue (R : Rev M M1 M2 d u v w K) (E : Coef s M u v w N U V W)
   · exact ⟨0, 0, lead_null h _, triv⟩
   rcases le_or_gt 0 n with hn | hn
   · exact ⟨0, 0, lead_pad hN (by omega), triv⟩
-  obtain ⟨κ, hκ⟩ : ∃ κ : ℕ → ℝ, κ = fun i => (i : ℝ) + 1 := ⟨_, rfl⟩
+  obtain ⟨κ, hκ⟩ : ∃ κ : ℕ → ℝ, κ = fun i : ℕ => (i : ℝ) + 1 := ⟨_, rfl⟩
   have k0 : ∀ i, κ i ≠ 0 := fun i => by
     rw [hκ]
     exact Nat.cast_add_one_ne_zero i
@@ -135836,7 +135852,7 @@ theorem turn_grid_any {R ν : ℝ} (q0 : 0 < θ0) (q1 : θ0 ≤ 1 / 64)
   obtain ⟨c, c0, lo⟩ := floor_pow T0 σ0 n0.le K1 cc (fun t ht => (Ap.scale t ht).1) (cl_size f0)
   have ek : ((k + 1 : ℕ) : ℝ) = k + 1 := by push_cast; ring
   have res := round_any (r0 := k + 1) (θ := θ0) (μ := n + 1 / 2 - 2 * θ0) (ν := ν) Ap
-    (fun i => FHTN1137FreeForm.close_of O T0 i) n0.le k2 c0 lo q0 (by linarith) R0 ν0
+    (fun i => FHTN1137FreeForm.close_of O T0 i) n0 k2 c0 lo q0 (by linarith) R0 ν0
     (by rw [ek]; linarith) (by rw [ek]; linarith) (by rw [ek]; linarith) CF' S2
   have res' : Cl (5 / 2 * T) (n + (R + ν / 2)) (k + 6)
       fun t => a (E - t) - K0 * t ^ n - pls F' t :=
@@ -136387,12 +136403,12 @@ theorem next_stage_sharp {i : ℕ} (i2 : 2 ≤ i) (n0 : 0 < n) (n1 : n < 1) (n2 
     ring
   -- the first logarithm
   obtain ⟨k', θ0, R', ρ', q0, q1, room, R0', R1', R2', RQ', Mρ', ρR', -⟩ :=
-    grade_exists (M := 4 * n + 6) (N := 3) n0 n1 (by linarith) (by push_cast; linarith)
+    grade_exists (s := s) (M := 4 * n + 6) (N := 3) n0 n1 (by linarith) (by push_cast; linarith)
       (by linarith)
   obtain ⟨K', F', K1', kF', cb', CG'⟩ := scale_fine_any (k := k') (θ0 := θ0) (Rt := R') q0 q1
     room (2 * 3) R0' R1' R2' RQ' n0 n1 n2 H hn T0 TE O
   have CF' : Cl (5 / 2 * T) (n + R') (k' + 6) fun t => a (E - t) - (K' * t ^ n + pls F' t) :=
-    Sd.congr isOpen_Ioo CG' fun _ t _ => by
+    FHTN2001Symbols.Sd.congr isOpen_Ioo CG' fun _ t _ => by
       try beta_reduce
       rw [lead_val]
   obtain ⟨C', V', X', F1', s1', s2'⟩ := split_low F' kF'
@@ -136400,12 +136416,12 @@ theorem next_stage_sharp {i : ℕ} (i2 : 2 ≤ i) (n0 : 0 < n) (n1 : n < 1) (n2 
     n0 n1 n2 H hG hAn hn T0 TE O K1' kF' cb' CF' s1' s2' hm
   have c2 : Cl (5 / 2 * T) (n + R) (k + 6)
       fun t => a (E - t) - pls (fa n (2 * (n + 1)) K0 C V Xc F1) t :=
-    Sd.congr isOpen_Ioo CF fun _ t _ => by
+    FHTN2001Symbols.Sd.congr isOpen_Ioo CF fun _ t _ => by
       show a (E - t) - pls (fa n (2 * (n + 1)) K0 C V Xc F1) t = a (E - t) - (K0 * t ^ n + pls F t)
       rw [eA t]
   have c2' : Cl (5 / 2 * T) (n + R') (k' + 6)
       fun t => a (E - t) - pls (fa n (2 * (n + 1)) K' C' V' X' F1') t :=
-    Sd.congr isOpen_Ioo CF' fun _ t _ => by
+    FHTN2001Symbols.Sd.congr isOpen_Ioo CF' fun _ t _ => by
       show a (E - t) - pls (fa n (2 * (n + 1)) K' C' V' X' F1') t =
         a (E - t) - (K' * t ^ n + pls F' t)
       rw [fa_val, s2' t]
@@ -136532,7 +136548,8 @@ open FHTN552WholeLadder (sg)
 open FHTN724EdgeStep (Hit Heard)
 open FHTN726Exceptions (heard_audible)
 open FHTN972MassesAnyStart (Partner Ordered masses_free momenta both_later lead_later common_later
-  fourth_start later_run later_limit)
+  fourth_start)
+open FHTN971AnyStart (later_run later_limit)
 open FHTN1138LadderByOrder (shape)
 open FHTN1253SharpLadder (apart_sharp no_res_one)
 open FHTN1833ModeSum (wt)
@@ -140716,7 +140733,9 @@ theorem kick_number {R w : ℝ} (hl : 0 < l) (h0 : 0 ≤ R) (hw : 0 < w) (hR : 2
       have k := mul_le_mul_of_nonneg_right (inv_mode hl n)
         (mul_pos tc (pow_pos (i0 n) 5)).le
       linarith)) (s5.mul_left (t * C0 * l))
-    rw [tsum_mul_left] at k
+    have q : ∑' n, t * C0 * l * (sampleK hs l n)⁻¹ ^ 5 =
+        t * C0 * l * ∑' n, (sampleK hs l n)⁻¹ ^ 5 := tsum_mul_left
+    rw [q] at k
     refine k.trans ?_
     unfold kickS
     rw [← t1]
@@ -142715,6 +142734,7 @@ section
 
 namespace FHTN2996RestNumber
 open FHTN198bGravSmooth FHTN229CycleLinear
+open FHTN233BorderedInverse (fderiv_egrav)
 open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
 open FHTN230Evaluation
 set_option maxHeartbeats 1000000
@@ -144137,7 +144157,7 @@ theorem d_env (U : Orbit L B A a v w) (h0 : 0 ≤ t0) (t : ℝ) (g : Gn) :
   | gj =>
     show HasDerivAt (fun x : ℝ => (pf a v x)⁻¹)
       (((-1 : ℤ) : ℝ) * ((pf a v t)⁻¹ * (pf a v t)⁻¹ * ev (env B A t0 a v t) xq)) t
-    refine (FHTN229CycleLinear.d_recip (d_p U t) (U.hp t).ne').congr_deriv ?_
+    refine (FHTN229CycleLinear.d_recip (d_p (t0 := t0) U t) (U.hp t).ne').congr_deriv ?_
     push_cast
     ring
   | gk =>
@@ -146632,7 +146652,9 @@ theorem ton_abs (r : ℝ) : ton K c |r| = ton K c r := by
 /-- cos a cos b as a mean value. -/
 theorem two_waves (k r s : ℝ) : Real.cos (2 * k * r) * Real.cos (2 * k * s) =
     1 / 2 * (Real.cos (2 * k * (r + s)) + Real.cos (2 * k * (r - s))) := by
-  rw [mul_add, mul_sub, Real.cos_add, Real.cos_sub]
+  have h1 : 2 * k * (r + s) = 2 * k * r + 2 * k * s := by ring
+  have h2 : 2 * k * (r - s) = 2 * k * r - 2 * k * s := by ring
+  rw [h1, h2, Real.cos_add, Real.cos_sub]
   ring
 
 /-! ### One step -/
@@ -147749,6 +147771,7 @@ theorem nc_fam (A0 : A < 0) (v0 : 0 < v) (vw : v < w) (wT : w < T) (TB : T < B) 
       · exact g0 k t q
     refine ⟨bd lo hi fun k => (H k).1, fun h => h.elim, fun k => (Ioo 0 T).indicator (g k),
       fun k t ht => ?_, ih z1 z2 fun k => nc_same (h2 k) fun t ht => g1 k t ht⟩
+    show HasDerivAt (f k) ((Ioo 0 T).indicator (g k) t) t
     rcases lt_or_ge t v with h1 | h1
     · rw [z1 k t ht h1]
       exact lowd k t ht h1
@@ -148359,16 +148382,16 @@ theorem ush_low (z : (0 : ℝ) ∈ Ioo A B) (v0 : 0 < v) (lu : ∀ i, ∀ t ∈ 
     ring
 
 /-- The sum of the first N terms with its equations. -/
-structure Partial (A B v : ℝ) (K : ι → ℝ) (α β γ F H R d d1 e : ι → ℝ → ℝ) : Prop where
+structure Partial (A B v : ℝ) (K : ι → ℝ) (α β γ F H R d dd e : ι → ℝ → ℝ) : Prop where
   f0 : Fam A B d
-  f1 : Fam A B d1
+  f1 : Fam A B dd
   f2 : Fam A B e
-  d0 : ∀ i, ∀ t ∈ Ioo A B, HasDerivAt (d i) (d1 i t) t
-  d1 : ∀ i, ∀ t ∈ Ioo A B, HasDerivAt (d1 i)
+  d0 : ∀ i, ∀ t ∈ Ioo A B, HasDerivAt (d i) (dd i t) t
+  d1 : ∀ i, ∀ t ∈ Ioo A B, HasDerivAt (dd i)
     (-(4 * K i ^ 2 * d i t) + (α i t * d i t + β i t * e i t) + K i ^ 2 * F i t -
       4 * K i ^ 2 * R i t) t
   d2 : ∀ i, ∀ t ∈ Ioo A B, HasDerivAt (e i) (γ i t * d i t + H i t) t
-  low : ∀ i, ∀ t ∈ Ioo A B, t < v → d i t = 0 ∧ d1 i t = 0 ∧ e i t = 0
+  low : ∀ i, ∀ t ∈ Ioo A B, t < v → d i t = 0 ∧ dd i t = 0 ∧ e i t = 0
 
 variable {F H D D1 E : ι → ℝ → ℝ}
 
@@ -149325,7 +149348,7 @@ theorem part_low {P v : Fin 3 → ℝ} {N : ℝ} (N0 : 0 < N) (hN : sqlen P = N 
       (P 0 * v 1 - P 1 * v 0) ^ 2 := by
     rw [ec]
     unfold sqlen at hN hv
-    linear_combination (-1 : ℝ) * hN + (P 0 * P 0 + P 1 * P 1 + P 2 * P 2) * hv
+    linear_combination (-1 : ℝ) * hN - (P 0 * P 0 + P 1 * P 1 + P 2 * P 2) * hv
   have h4 := sq_nonneg (P 0 * v 1 - P 1 * v 0)
   have h5 : (N - c) * (N + c) ≤ (N - c) * (2 * N) :=
     mul_le_mul_of_nonneg_left (by linarith) (by linarith)
@@ -151092,7 +151115,7 @@ theorem side_of {κ T : ℝ} {M : ℝ → ℝ} {v : Fin 3 → ℝ → ℝ} (H : 
     Side κ (2 * T) M (v 0) (v 1) (v 2) ∧ sqlen (fun i => v i 0) = 1 := by
   have l : sqlen (fun i => v i 0) = 1 := by
     rw [run_len H 0 (2 * T)]
-    unfold sqlen
+    show v 0 (2 * T) * v 0 (2 * T) + v 1 (2 * T) * v 1 (2 * T) + v 2 (2 * T) * v 2 (2 * T) = 1
     rw [end1, end1, end1]
     show (0 : ℝ) * 0 + 0 * 0 + -1 * -1 = 1
     norm_num
