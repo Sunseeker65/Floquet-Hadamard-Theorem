@@ -120442,8 +120442,7 @@ end FHTN2985EnergyNumbers
    γ ≤ |k| for all momenta k of the box. The formula uses only sums over the fields, powers, minima
    and the logarithm of the masses. Also explicit: the time bigH after which the bounds hold and the
    two bounds bigLow and bigTop for the expansion rate.
-     big_universe_number   the theorem of N220 with these numbers,
-     big_universe_box      the same for the antiperiodic box, where γ = 5/l (N2981).
+     big_universe_number   the theorem of N220 with these numbers.
    The number is a safe one, far below the largest possible one: the proof takes a small step at the
    bang and then crude bounds. Paper: thm:large. The hypotheses are those of big_universe, they
    hold for example for α = L = l = c = 1, C₀ = C₁ = C₂ = 0 and one field of mass 1 in the
@@ -121340,29 +121339,6 @@ theorem big_universe_number {α C0 C1 C2 L l γ c : ℝ} {θ : Shift} {mass : δ
   obtain ⟨T, a, a1, a2, a3, x, y, z, S, r1, r2, -, r3⟩ := H Gn g1 g2
   exact ⟨T, a, a1, a2, a3, x, y, z, S, r1, r2, r3⟩
 
-/-- **G₀ for the antiperiodic box.** Here every number follows from l, L, c, α, the matter and the
-masses. -/
-theorem big_universe_box {α C0 C1 C2 L l c γ : ℝ} {θ : Shift} {mass : δ → ℝ}
-    (hγ : γ = 5 * l⁻¹) (hθ : θ = fun _ => 1 / 2) (hα : 0 < α) (hL : 0 < L)
-    (hC0 : 0 ≤ C0) (hC1 : 0 ≤ C1) (hC2 : 0 ≤ C2) (hl : 0 < l) (hc : 0 < c) (hm : ∀ j, 0 < mass j) :
-    0 < bigG γ α C0 C1 C2 L l c mass ∧
-    ∀ Gn : ℝ, 0 ≤ Gn → Gn ≤ bigG γ α C0 C1 C2 L l c mass →
-      ∃ (T : ℝ) (a a1 a2 a3 : ℝ → ℝ) (x y z : δ → Mode → ℝ → ℝ),
-        HalfCycle α Gn C0 C1 C2 (L ^ 2) l T θ mass a a1 a2 a3 x y z ∧ a1 0 = c := by
-  have g0 : 0 < γ := by
-    rw [hγ]
-    exact mul_pos (by norm_num) (inv_pos.2 hl)
-  have t1 : ∀ i, |θ i| ≤ 1 := by
-    rw [hθ]
-    exact half_shift
-  have gg : ∀ n, γ ≤ sampleK θ l n := by
-    rw [hγ, hθ]
-    exact half_gap hl
-  obtain ⟨p1, -, -, H⟩ := big_universe_number hα hL hC0 hC1 hC2 t1 hl hc g0 gg hm
-  refine ⟨p1, fun Gn g1 g2 => ?_⟩
-  obtain ⟨T, a, a1, a2, a3, x, y, z, S, -, r, -⟩ := H Gn g1 g2
-  exact ⟨T, a, a1, a2, a3, x, y, z, S, r⟩
-
 end Main
 
 end FHTN2986BigNumber
@@ -121376,7 +121352,6 @@ end FHTN2986BigNumber
 #print axioms FHTN2986BigNumber.global_number
 #print axioms FHTN2986BigNumber.bang_number
 #print axioms FHTN2986BigNumber.big_universe_number
-#print axioms FHTN2986BigNumber.big_universe_box
 
 /- N2987: The box of the two fates, as a formula.
 
