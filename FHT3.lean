@@ -734,7 +734,7 @@ theorem Fp.more {L : List ℝ} (a : Good P (Dl L f)) (b : val P (Dl L f) = pro P
   rw [d, b, pro_append]
   ring
 
-theorem Fp.more' {L : List ℝ} (a : Good P (Dl L f)) (b : val P (Dl L f) = pro P L * v)
+theorem Fp.more_alt {L : List ℝ} (a : Good P (Dl L f)) (b : val P (Dl L f) = pro P L * v)
     (M : List ℝ) : Good P (Dl (M ++ L) f) ∧ val P (Dl (M ++ L) f) = pro P (M ++ L) * v := by
   obtain ⟨c, d⟩ := Fp.more a b M
   have e : Dl (M ++ L) f = Dl (L ++ M) f := by
@@ -751,7 +751,7 @@ theorem Fp.add (hf : Fp P f v) (hg : Fp P g w) : Fp P (fun t => f t + g t) (v + 
   obtain ⟨L, hL, a, b⟩ := hf
   obtain ⟨M, hM, c, d⟩ := hg
   obtain ⟨a1, b1⟩ := Fp.more a b M
-  obtain ⟨c1, d1⟩ := Fp.more' c d L
+  obtain ⟨c1, d1⟩ := Fp.more_alt c d L
   obtain ⟨s, t⟩ := good_add a1 c1
   refine ⟨L ++ M, mem_two hL hM, ?_, ?_⟩
   · rw [Dl_add]
@@ -772,7 +772,7 @@ theorem Fp.unique (h : Fp P f v) (k : Fp P f w) : v = w := by
   obtain ⟨L, hL, a, b⟩ := h
   obtain ⟨M, hM, c, d⟩ := k
   have b1 := (Fp.more a b M).2
-  have d1 := (Fp.more' c d L).2
+  have d1 := (Fp.more_alt c d L).2
   exact mul_left_cancel₀ (pro_ne _ (mem_two hL hM)) (b1.symm.trans d1)
 
 /-- **`Audible` says that the finite part is not zero.** -/
@@ -889,7 +889,7 @@ end FHTZeros
 #print axioms FHTZeros.fp_good
 #print axioms FHTZeros.Fp.congr
 #print axioms FHTZeros.Fp.more
-#print axioms FHTZeros.Fp.more'
+#print axioms FHTZeros.Fp.more_alt
 #print axioms FHTZeros.mem_two
 #print axioms FHTZeros.Fp.add
 #print axioms FHTZeros.Fp.smul
@@ -3501,7 +3501,7 @@ theorem len_cv : ∀ k l : List V4, (cvL k l).length ≤ k.length + l.length
       simp only [cvL, len_ad, List.length_map, List.length_cons]
       omega
 
-theorem len_cv' (k l : List V4) (a b : ℕ) (hk : k.length ≤ a + 1) (hl : l.length ≤ b + 1) :
+theorem len_cv_alt (k l : List V4) (a b : ℕ) (hk : k.length ≤ a + 1) (hl : l.length ≤ b + 1) :
     (cvL k l).length ≤ a + b + 1 := by
   induction k generalizing a with
   | nil => simp [cvL]
@@ -3892,7 +3892,7 @@ end FHTZeros.TM
 #print axioms FHTZeros.TM.eL7_cv
 #print axioms FHTZeros.TM.nL7_cv
 #print axioms FHTZeros.TM.len_cv
-#print axioms FHTZeros.TM.len_cv'
+#print axioms FHTZeros.TM.len_cv_alt
 #print axioms FHTZeros.TM.pk4_ev
 #print axioms FHTZeros.TM.pkL_ev
 #print axioms FHTZeros.TM.digit
@@ -4676,7 +4676,7 @@ theorem Rep.mono {M M' b b' : ℕ} {P : ℤ} {p : A} (h : Rep x v M b P p) (hM :
 
 theorem Rep.mul {M M' : ℕ} {r s : Row} (h : r.Ok (M + 1)) (h' : s.Ok (M' + 1)) :
     Rep x v (M + M' + 1) (r.n * s.n) (r.P * s.P) (eL x v r.F * eL x v s.F) :=
-  ⟨cvL r.F s.F, len_cv' _ _ _ _ h.l h'.l, (nL7_cv _ _).trans (Nat.mul_le_mul h.n h'.n), by
+  ⟨cvL r.F s.F, len_cv_alt _ _ _ _ h.l h'.l, (nL7_cv _ _).trans (Nat.mul_le_mul h.n h'.n), by
     rw [h.P, h'.P, pkL_ev, pkL_ev, eL7_cv], eL7_cv x v _ _⟩
 
 theorem Rep.zero (M b : ℕ) : Rep x v M b 0 0 := ⟨[], by simp, by simp [nL7], rfl, rfl⟩
@@ -8095,7 +8095,7 @@ theorem Rep.nr (s : Size x w N) {M b : ℕ} {P : ℤ} {p : A} (h : Rep x w M b P
 /-- A product of two lists of words. -/
 theorem Rep.lists {M M' : ℕ} (k l : List V4) (h : k.length ≤ M + 1) (h' : l.length ≤ M' + 1) :
     Rep x w (M + M' + 1) (nL k * nL l) (pkL k * pkL l) (eL x w k * eL x w l) :=
-  ⟨cvL k l, len_cv' _ _ _ _ h h', nL7_cv _ _, by rw [pkL_ev, pkL_ev, eL7_cv], eL7_cv x w _ _⟩
+  ⟨cvL k l, len_cv_alt _ _ _ _ h h', nL7_cv _ _, by rw [pkL_ev, pkL_ev, eL7_cv], eL7_cv x w _ _⟩
 end
 
 theorem size_cx {z : ℂ} (hz : ‖z‖ = 1) (hv : |v| ≤ 1) : Size z (v : ℂ) (fun a => ‖a‖) :=
@@ -9474,7 +9474,7 @@ theorem ev4_up (v : ℝ) (w : V4) : ev4 v (V4.up w) = v * (w.a + v * (w.b + v * 
   push_cast
   ring
 
-theorem rcw_n' (R a b : ℕ) (h : b < a) : (rcw R a b).n ≤ 4 * (dD * R / (a - b)) := by
+theorem rcw_n_alt (R a b : ℕ) (h : b < a) : (rcw R a b).n ≤ 4 * (dD * R / (a - b)) := by
   have s : ∀ x, x * b / a ≤ x := fun x => Nat.div_le_of_le_mul (by rw [mul_comm a]; exact Nat.mul_le_mul_left _ h.le)
   have a0 : dD * R / a ≤ dD * R / (a - b) := Nat.div_le_div_left (Nat.sub_le _ _) (by omega)
   unfold rcw V4.n
@@ -9494,7 +9494,7 @@ theorem vE_ok (hv : |v| ≤ 1) (pole : Bool) (R a b : ℕ) (h : 0 < (vE pole R a
     |pf pole v * (dD * R / (a - b * v)) - ev4 v (vm pole R a b)| ≤ ((vE pole R a b).2.2.1 : ℕ) ∧
     (vw pole R a b).n ≤ 4 * (dD * R / (a - b)) ∧ (vm pole R a b).n ≤ 4 * (dD * R / (a - b)) := by
   have hv' : |-v| ≤ 1 := by rwa [abs_neg]
-  have n4 := rcw_n' R a b
+  have n4 := rcw_n_alt R a b
   cases pole
   · have l : b < a := by
       have : 0 < a - b := h
@@ -9717,7 +9717,7 @@ end FHTZeros.TM
 #print axioms FHTZeros.TM.rc3_err
 #print axioms FHTZeros.TM.fl_err
 #print axioms FHTZeros.TM.ev4_up
-#print axioms FHTZeros.TM.rcw_n'
+#print axioms FHTZeros.TM.rcw_n_alt
 #print axioms FHTZeros.TM.rc3_n
 #print axioms FHTZeros.TM.vE_ok
 #print axioms FHTZeros.TM.vR_ok
@@ -15242,13 +15242,13 @@ noncomputable def dsev (n t : ℝ) : ℝ := vY1 n * (ex t * av n t ^ 2) + vA n *
   (vY2 n * xx n t + vB n * xxv n t) + (Real.cos (3 * (Real.pi * n)) * Kgv n * yy n t +
     Real.cos (Real.pi * n) * Kg n * yyv n t) + tsv n t
 
-theorem tlv_zero' (n : ℝ) : tlv n 0 = dJ n := by
+theorem tlv_zero_alt (n : ℝ) : tlv n 0 = dJ n := by
   rw [tlv_form]
   unfold nuuv up
   simp
 
 theorem dsev_eq (h0 : 0 < n) (h1 : n < 1) {t : ℝ} (ht : 0 ≤ t) : dSevenDensity n t = dsev n t := by
-  rw [d_seven_phases h0 h1 ht, tlv_zero']
+  rw [d_seven_phases h0 h1 ht, tlv_zero_alt]
   unfold dsev vY1 vA vY2 vB
   ring
 
@@ -15618,7 +15618,7 @@ theorem dscell_ne (c : CellA) (E : List V4) (d : CellD) (e : CellE) (hR : 0 < c.
 
 end FHTZeros.TM
 
-#print axioms FHTZeros.TM.tlv_zero'
+#print axioms FHTZeros.TM.tlv_zero_alt
 #print axioms FHTZeros.TM.dsev_eq
 #print axioms FHTZeros.TM.eY1_is
 #print axioms FHTZeros.TM.eA_is
@@ -85412,6 +85412,14 @@ end FHTN2505ProfileWords
 #print axioms FHTN2505ProfileWords.near_mX
 #print axioms FHTN2505ProfileWords.nl_near
 
+end
+
+end
+-- FHT-PART-BOUNDARY
+noncomputable section
+section
+
+
 /- N2506: the lattice sum of one order of the mass chain minus its leading profile.
 
    In the mass sum the order w of the chain stands with κ^(−w(n+1)) φ(V_w)(κ t). For the orders
@@ -85580,6 +85588,7 @@ theorem pure_words {n : ℝ} (n0 : 0 < n) (K0 : ℝ) {k : ℝ} (k0 : 0 < k) (φ 
   refine Finset.sum_congr rfl fun q _ => ?_
   rw [fam_hom n0 K0 (V0 u) (w - u) q k0 t0, smul_smul, map_smul, smul_eq_mul,
     fam_form (pw_cont n0 K0) φ, coef_pure k0 n w u q hu2]
+  ring
 
 /-! ### Sizes -/
 
@@ -85882,7 +85891,7 @@ theorem stage_lattice (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 �
     rw [← ht]
     try beta_reduce
     -- the words of the chain and of the profile
-    have sw := src_words hf kp 1 φ (fun u =>
+    have sw := src_words (n := n) hf kp 1 φ (fun u =>
       chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) u 0) w N t
     have ce := chain_eq w N (sampleK θ l k) (n + 1)
       (fun u => chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) u 0)
@@ -86452,14 +86461,20 @@ theorem mst_lsub {b1 b2 : ℝ → ℝ} (hb1 : Continuous b1) (hb2 : Continuous b
   have hd : Continuous fun r => b1 r - b2 r := hb1.sub hb2
   have e1 : pri (fun r => -(2 * ((b1 r - b2 r) * (f r).2.2))) s +
       pri (fun r => -(2 * (b2 r * (f r).2.2))) s = pri (fun r => -(2 * (b1 r * (f r).2.2))) s := by
-    rw [← pri_add (continuous_const.mul (hd.mul f3)).neg (continuous_const.mul (hb2.mul f3)).neg]
+    have c1 : Continuous fun r => -(2 * ((b1 r - b2 r) * (f r).2.2)) :=
+      (continuous_const.mul (hd.mul f3)).neg
+    have c2 : Continuous fun r => -(2 * (b2 r * (f r).2.2)) :=
+      (continuous_const.mul (hb2.mul f3)).neg
+    rw [← pri_add c1 c2]
     congr 1
     funext r
     try beta_reduce
     ring
   have e2 : pri (fun r => 2 * ((b1 r - b2 r) * (f r).2.1)) s +
       pri (fun r => 2 * (b2 r * (f r).2.1)) s = pri (fun r => 2 * (b1 r * (f r).2.1)) s := by
-    rw [← pri_add (continuous_const.mul (hd.mul f2)) (continuous_const.mul (hb2.mul f2))]
+    have c1 : Continuous fun r => 2 * ((b1 r - b2 r) * (f r).2.1) := continuous_const.mul (hd.mul f2)
+    have c2 : Continuous fun r => 2 * (b2 r * (f r).2.1) := continuous_const.mul (hb2.mul f2)
+    rw [← pri_add c1 c2]
     congr 1
     funext r
     try beta_reduce
@@ -86868,6 +86883,2790 @@ end FHTN2507StageForm
 #print axioms FHTN2507StageForm.word_gap
 #print axioms FHTN2507StageForm.letter_gap
 #print axioms FHTN2507StageForm.stage_form
+
+/- N2508: which families reach the logarithmic key of Σm⁸, and how they depend on the start.
+
+   * Every family (j letters, q rotation steps) has, in each component, the gaps `Gq` at the base
+     q + j(n+1), when the letter list has the gaps at n (`lfam_gq`).
+   * n = 1/3, g = 8/3: the key (19/3, 1) of the first component is reached only by the families
+     (1, 1) and (2, 1) (`third_log`).
+   * n = 2/3, g = 10/3: the key (26/3, 1) only by (1, 1), (2, 1), (2, 2) (`two_thirds_log`); the
+     family (1, 2) would be allowed by the gaps, but its first component is empty (`fam12_fst`).
+   * The first components of (1, 1), (2, 1), (2, 2) are the start value v.2.2, v.2.1, v.1 times a
+     fixed list (`lin11`, `lin21`, `lin22`), so every key of them is linear in that start value. -/
+
+namespace FHTN2508LogKeys
+open Set FHTN1700PowerLog FHTN1702PowerLogGap
+open FHTN1843QuietWords (Gq gq_tm gq_up mem_mul mem_prim)
+open FHTN1726CubeKeys (Kc_nil fa)
+open FHTN2501FamilyLists (L3 negL kstL mstL addL cstL lfam lfam_zero_zero lfam_zero_succ
+  lfam_succ_zero lfam_succ_succ)
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### The gaps through the steps -/
+
+theorem gq_nil {E g : ℝ} : ∀ x ∈ ([] : List (ℝ × ℕ × ℝ)), Gq E g x := fun x hx => by simp at hx
+
+theorem gq_app {E g : ℝ} {A B : List (ℝ × ℕ × ℝ)} (hA : ∀ x ∈ A, Gq E g x)
+    (hB : ∀ x ∈ B, Gq E g x) : ∀ x ∈ A ++ B, Gq E g x := by
+  intro x hx
+  rcases List.mem_append.1 hx with h | h
+  · exact hA x h
+  · exact hB x h
+
+theorem gq_negL {E g : ℝ} {L : List (ℝ × ℕ × ℝ)} (h : ∀ x ∈ L, Gq E g x) :
+    ∀ x ∈ negL L, Gq E g x := by
+  intro x hx
+  have hx' : x ∈ L.map (sc (-1)) := hx
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hx'
+  exact h y hy
+
+theorem gq_primL {E E' g : ℝ} {L : List (ℝ × ℕ × ℝ)} (h : ∀ x ∈ L, Gq E g x)
+    (hE : E' = E + 1) : ∀ x ∈ primL L, Gq E' g x := by
+  intro x hx
+  obtain ⟨y, hy, h1, h2⟩ := mem_prim hx
+  rw [hE]
+  exact gq_up (h y hy) h1 h2
+
+theorem gq_mulL {n E E' g : ℝ} {Lb L : List (ℝ × ℕ × ℝ)} (hb : ∀ x ∈ Lb, Gq n g x)
+    (h : ∀ x ∈ L, Gq E g x) (hE : E' = n + E) : ∀ z ∈ mulL Lb L, Gq E' g z := by
+  intro z hz
+  obtain ⟨x, hx, y, hy, rfl⟩ := mem_mul hz
+  rw [hE]
+  exact gq_tm (hb x hx) (h y hy)
+
+theorem gq_single (w : ℝ) {g : ℝ} : ∀ x ∈ [((0 : ℝ), (0 : ℕ), w)], Gq 0 g x := by
+  intro x hx
+  rw [List.mem_singleton.1 hx]
+  exact ⟨Or.inl rfl, fun h => absurd h (by norm_num), fun h => absurd h (by norm_num)⟩
+
+/-- The gaps in all three components. -/
+def GQ3 (g : ℝ) (A : L3) (E : ℝ) : Prop :=
+  (∀ x ∈ A.1, Gq E g x) ∧ (∀ x ∈ A.2.1, Gq E g x) ∧ (∀ x ∈ A.2.2, Gq E g x)
+
+theorem gq3_cst (v : ℝ × ℝ × ℝ) {g E : ℝ} (hE : E = 0) : GQ3 g (cstL v) E := by
+  rw [hE]
+  exact ⟨gq_single v.1, gq_single v.2.1, gq_single v.2.2⟩
+
+theorem gq3_add {g E : ℝ} {A B : L3} (hA : GQ3 g A E) (hB : GQ3 g B E) : GQ3 g (addL A B) E :=
+  ⟨gq_app hA.1 hB.1, gq_app hA.2.1 hB.2.1, gq_app hA.2.2 hB.2.2⟩
+
+theorem gq3_kst {g E E' : ℝ} {A : L3} (hA : GQ3 g A E) (hE : E' = E + 1) :
+    GQ3 g (kstL A) E' :=
+  ⟨gq_primL (gq_negL hA.2.1) hE, gq_primL hA.1 hE, gq_nil⟩
+
+theorem gq3_mst {Lb : List (ℝ × ℕ × ℝ)} {n g E E' : ℝ} {A : L3} (hb : ∀ x ∈ Lb, Gq n g x)
+    (hA : GQ3 g A E) (hE : E' = n + E + 1) : GQ3 g (mstL Lb A) E' :=
+  ⟨gq_nil, gq_primL (gq_negL (gq_mulL hb hA.2.2 rfl)) hE, gq_primL (gq_mulL hb hA.2.1 rfl) hE⟩
+
+/-- **Every family has the gaps at its base q + j(n+1).** -/
+theorem lfam_gq {Lb : List (ℝ × ℕ × ℝ)} {n g : ℝ} (hb : ∀ x ∈ Lb, Gq n g x) (v : ℝ × ℝ × ℝ) :
+    ∀ j q : ℕ, GQ3 g (lfam Lb v j q) ((q : ℝ) + j * (n + 1)) := by
+  intro j
+  induction j with
+  | zero =>
+    intro q
+    induction q with
+    | zero =>
+      rw [lfam_zero_zero]
+      exact gq3_cst v (by (try push_cast) <;> ring)
+    | succ q ih =>
+      rw [lfam_zero_succ]
+      exact gq3_kst ih (by (try push_cast) <;> ring)
+  | succ j ihj =>
+    intro q
+    induction q with
+    | zero =>
+      rw [lfam_succ_zero]
+      exact gq3_mst hb (ihj 0) (by (try push_cast) <;> ring)
+    | succ q ihq =>
+      rw [lfam_succ_succ]
+      exact gq3_add (gq3_kst ihq (by (try push_cast) <;> ring))
+        (gq3_mst hb (ihj (q + 1)) (by (try push_cast) <;> ring))
+
+/-! ### The family (1, 2) has no first component -/
+
+theorem mulL_nil_r (Lb : List (ℝ × ℕ × ℝ)) : mulL Lb [] = [] := by
+  induction Lb with
+  | nil => rfl
+  | cons x L ih =>
+    show ([] : List (ℝ × ℕ × ℝ)).map (tm x) ++ mulL L [] = []
+    rw [ih, List.map_nil, List.append_nil]
+
+theorem fam12_fst (Lb : List (ℝ × ℕ × ℝ)) (v : ℝ × ℝ × ℝ) : (lfam Lb v 1 2).1 = [] := by
+  have e : (lfam Lb v 1 2).1 =
+      primL (negL (primL [] ++ primL (negL (mulL Lb [])))) ++ [] := rfl
+  have e1 : negL ([] : List (ℝ × ℕ × ℝ)) = [] := rfl
+  have e2 : primL ([] : List (ℝ × ℕ × ℝ)) = [] := rfl
+  simp only [e, mulL_nil_r, e1, e2, List.append_nil]
+
+/-! ### The logarithmic keys -/
+
+section Keys
+
+variable {n g K C V X : ℝ} {F1 : List (ℝ × ℕ × ℝ)}
+
+/-- **At n = 1/3**: the key (19/3, 1) of the first component only from (1, 1) and (2, 1). -/
+theorem third_log (hn : n = 1 / 3) (hg : g = 8 / 3) (hF1 : ∀ x ∈ F1, Gq n g x)
+    (v : ℝ × ℝ × ℝ) (j q : ℕ) (hjq : ¬((j = 1 ∧ q = 1) ∨ (j = 2 ∧ q = 1))) :
+    Kc (lfam (fa n g K C V X F1) v j q).1 (19 / 3, 1) = 0 := by
+  have g1 : 1 ≤ g := by
+    rw [hg]
+    norm_num
+  have hb := FHTN1845LambdaClosed.fa_gaps (K := K) (C := C) (V := V) (X := X) g1 hF1
+  have qc : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+  rcases j with _ | j
+  · obtain ⟨h1, -⟩ := FHTN2503KeyFamilies.lfam0_el (fa n g K C V X F1) v 7 q
+    refine Kc_zero_of fun x hx e => ?_
+    have e1 : x.1 = 19 / 3 := (Prod.ext_iff.1 e).1
+    have e2 : x.2.1 = 1 := (Prod.ext_iff.1 e).2
+    have h3 := (h1.1 x hx (by rw [e1]; linarith)).2
+    omega
+  · rcases q with _ | q
+    · rw [FHTN2503KeyFamilies.fst_q_zero, Kc_nil]
+    · have h := (lfam_gq hb v (j + 1) (q + 1)).1
+      refine Kc_zero_of fun x hx e => ?_
+      have e1 : x.1 = 19 / 3 := (Prod.ext_iff.1 e).1
+      have e2 : x.2.1 = 1 := (Prod.ext_iff.1 e).2
+      have G := h x hx
+      have hE : ((q + 1 : ℕ) : ℝ) + ((j + 1 : ℕ) : ℝ) * (n + 1) = q + 4 / 3 * j + 7 / 3 := by
+        rw [hn]
+        push_cast
+        ring
+      rw [hE] at G
+      obtain ⟨-, G2, -⟩ := G
+      have jc : (0 : ℝ) ≤ j := Nat.cast_nonneg j
+      have qc' : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+      rcases G2 (by omega) with u | u
+      · rw [e1, hg] at u
+        have h3 : (3 * q + 4 * j : ℝ) = 4 := by linarith
+        have h4 : 3 * q + 4 * j = 4 := by exact_mod_cast h3
+        exact hjq (by omega)
+      · rw [e1, hg] at u
+        have h3 : (3 * q + 4 * j : ℝ) ≤ 1 := by linarith
+        have h4 : 3 * q + 4 * j ≤ 1 := by exact_mod_cast h3
+        exact hjq (by omega)
+
+/-- **At n = 2/3**: the key (26/3, 1) of the first component only from (1, 1), (2, 1), (2, 2). -/
+theorem two_thirds_log (hn : n = 2 / 3) (hg : g = 10 / 3) (hF1 : ∀ x ∈ F1, Gq n g x)
+    (v : ℝ × ℝ × ℝ) (j q : ℕ)
+    (hjq : ¬((j = 1 ∧ q = 1) ∨ (j = 2 ∧ q = 1) ∨ (j = 2 ∧ q = 2))) :
+    Kc (lfam (fa n g K C V X F1) v j q).1 (26 / 3, 1) = 0 := by
+  have g1 : 1 ≤ g := by
+    rw [hg]
+    norm_num
+  have hb := FHTN1845LambdaClosed.fa_gaps (K := K) (C := C) (V := V) (X := X) g1 hF1
+  have qc : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+  rcases j with _ | j
+  · obtain ⟨h1, -⟩ := FHTN2503KeyFamilies.lfam0_el (fa n g K C V X F1) v 9 q
+    refine Kc_zero_of fun x hx e => ?_
+    have e1 : x.1 = 26 / 3 := (Prod.ext_iff.1 e).1
+    have e2 : x.2.1 = 1 := (Prod.ext_iff.1 e).2
+    have h3 := (h1.1 x hx (by rw [e1]; linarith)).2
+    omega
+  · rcases q with _ | q
+    · rw [FHTN2503KeyFamilies.fst_q_zero, Kc_nil]
+    · have h := (lfam_gq hb v (j + 1) (q + 1)).1
+      refine Kc_zero_of fun x hx e => ?_
+      have e1 : x.1 = 26 / 3 := (Prod.ext_iff.1 e).1
+      have e2 : x.2.1 = 1 := (Prod.ext_iff.1 e).2
+      have G := h x hx
+      have hE : ((q + 1 : ℕ) : ℝ) + ((j + 1 : ℕ) : ℝ) * (n + 1) = q + 5 / 3 * j + 8 / 3 := by
+        rw [hn]
+        push_cast
+        ring
+      rw [hE] at G
+      obtain ⟨-, G2, -⟩ := G
+      have jc : (0 : ℝ) ≤ j := Nat.cast_nonneg j
+      have qc' : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+      rcases G2 (by omega) with u | u
+      · rw [e1, hg] at u
+        have h3 : (3 * q + 5 * j : ℝ) = 8 := by linarith
+        have h4 : 3 * q + 5 * j = 8 := by exact_mod_cast h3
+        exact hjq (by omega)
+      · rw [e1, hg] at u
+        have h3 : (3 * q + 5 * j : ℝ) ≤ 5 := by linarith
+        have h4 : 3 * q + 5 * j ≤ 5 := by exact_mod_cast h3
+        by_cases h12 : j = 0 ∧ q = 1
+        · obtain ⟨rfl, rfl⟩ := h12
+          have e3 : (lfam (fa n g K C V X F1) v (0 + 1) (1 + 1)).1 = [] := fam12_fst _ v
+          rw [e3] at hx
+          simp at hx
+        · exact hjq (by omega)
+
+end Keys
+
+/-! ### Linear in the start value -/
+
+theorem sc_tm (x y : ℝ × ℕ × ℝ) (w : ℝ) : tm x (sc w y) = sc w (tm x y) := by
+  show ((x.1 + y.1, x.2.1 + y.2.1, x.2.2 * (w * y.2.2)) : ℝ × ℕ × ℝ) =
+    (x.1 + y.1, x.2.1 + y.2.1, w * (x.2.2 * y.2.2))
+  rw [mul_left_comm x.2.2 w y.2.2]
+
+theorem mulL_sc (Lb L : List (ℝ × ℕ × ℝ)) (w : ℝ) :
+    mulL Lb (L.map (sc w)) = (mulL Lb L).map (sc w) := by
+  induction Lb with
+  | nil => rfl
+  | cons x Lb ih =>
+    show (L.map (sc w)).map (tm x) ++ mulL Lb (L.map (sc w)) =
+      (L.map (tm x) ++ mulL Lb L).map (sc w)
+    have e : (tm x ∘ sc w) = (sc w ∘ tm x) := funext fun y => sc_tm x y w
+    rw [ih, List.map_append, List.map_map, List.map_map, e]
+
+theorem negL_sc (L : List (ℝ × ℕ × ℝ)) (w : ℝ) : negL (L.map (sc w)) = (negL L).map (sc w) := by
+  have e : (sc (-1) ∘ sc w) = (sc w ∘ sc (-1)) := funext fun y => by
+    show ((y.1, y.2.1, -1 * (w * y.2.2)) : ℝ × ℕ × ℝ) = (y.1, y.2.1, w * (-1 * y.2.2))
+    rw [mul_left_comm (-1 : ℝ) w y.2.2]
+  show (L.map (sc w)).map (sc (-1)) = (L.map (sc (-1))).map (sc w)
+  rw [List.map_map, List.map_map, e]
+
+theorem prim_sc (a : ℝ) (q : ℕ) (c w : ℝ) : prim a q (w * c) = (prim a q c).map (sc w) := by
+  induction q generalizing c with
+  | zero =>
+    show [((a + 1, 0, w * c / (a + 1)) : ℝ × ℕ × ℝ)] = [(a + 1, 0, w * (c / (a + 1)))]
+    rw [mul_div_assoc w c (a + 1)]
+  | succ q ih =>
+    show ((a + 1, q + 1, w * c / (a + 1)) : ℝ × ℕ × ℝ) ::
+        prim a q (-(w * c * ((q : ℝ) + 1) / (a + 1))) =
+      (a + 1, q + 1, w * (c / (a + 1))) :: (prim a q (-(c * ((q : ℝ) + 1) / (a + 1)))).map (sc w)
+    have e : -(w * c * ((q : ℝ) + 1) / (a + 1)) = w * (-(c * ((q : ℝ) + 1) / (a + 1))) := by ring
+    rw [e, ih, mul_div_assoc w c (a + 1)]
+
+theorem primL_sc (L : List (ℝ × ℕ × ℝ)) (w : ℝ) : primL (L.map (sc w)) = (primL L).map (sc w) := by
+  induction L with
+  | nil => rfl
+  | cons x L ih =>
+    show prim x.1 x.2.1 (2 * (w * x.2.2)) ++ primL (L.map (sc w)) =
+      (prim x.1 x.2.1 (2 * x.2.2) ++ primL L).map (sc w)
+    rw [ih, List.map_append, mul_left_comm (2 : ℝ) w x.2.2, prim_sc x.1 x.2.1 (2 * x.2.2) w]
+
+theorem single_sc (w : ℝ) : [((0 : ℝ), (0 : ℕ), w)] = [((0 : ℝ), (0 : ℕ), (1 : ℝ))].map (sc w) := by
+  show [((0 : ℝ), (0 : ℕ), w)] = [((0 : ℝ), (0 : ℕ), w * 1)]
+  rw [mul_one]
+
+/-- **The family (1, 1) is v.2.2 times a fixed list.** -/
+theorem lin11 (Lb : List (ℝ × ℕ × ℝ)) (v : ℝ × ℝ × ℝ) (k : ℝ × ℕ) :
+    Kc (lfam Lb v 1 1).1 k =
+      v.2.2 * Kc (primL (negL (primL (negL (mulL Lb [((0 : ℝ), (0 : ℕ), (1 : ℝ))]))))) k := by
+  rw [FHTN2502FamilyKeys.fam11_fst, List.append_nil, single_sc v.2.2]
+  simp only [mulL_sc, negL_sc, primL_sc, Kc_sc]
+
+/-- **The family (2, 1) is v.2.1 times a fixed list.** -/
+theorem lin21 (Lb : List (ℝ × ℕ × ℝ)) (v : ℝ × ℝ × ℝ) (k : ℝ × ℕ) :
+    Kc (lfam Lb v 2 1).1 k = v.2.1 * Kc (primL (negL (primL (negL (mulL Lb
+      (primL (mulL Lb [((0 : ℝ), (0 : ℕ), (1 : ℝ))]))))))) k := by
+  rw [FHTN2502FamilyKeys.fam21_fst, List.append_nil, single_sc v.2.1]
+  simp only [mulL_sc, negL_sc, primL_sc, Kc_sc]
+
+/-- **The family (2, 2) is v.1 times a fixed list.** -/
+theorem lin22 (Lb : List (ℝ × ℕ × ℝ)) (v : ℝ × ℝ × ℝ) (k : ℝ × ℕ) :
+    Kc (lfam Lb v 2 2).1 k = v.1 * Kc (primL (negL (primL (negL (mulL Lb
+      (primL (mulL Lb (primL [((0 : ℝ), (0 : ℕ), (1 : ℝ))])))))))) k := by
+  rw [FHTN2503KeyFamilies.fam22_fst, List.append_nil, single_sc v.1]
+  simp only [mulL_sc, negL_sc, primL_sc, Kc_sc]
+
+end FHTN2508LogKeys
+
+#print axioms FHTN2508LogKeys.gq_nil
+#print axioms FHTN2508LogKeys.gq_app
+#print axioms FHTN2508LogKeys.gq_negL
+#print axioms FHTN2508LogKeys.gq_primL
+#print axioms FHTN2508LogKeys.gq_mulL
+#print axioms FHTN2508LogKeys.gq_single
+#print axioms FHTN2508LogKeys.gq3_cst
+#print axioms FHTN2508LogKeys.gq3_add
+#print axioms FHTN2508LogKeys.gq3_kst
+#print axioms FHTN2508LogKeys.gq3_mst
+#print axioms FHTN2508LogKeys.lfam_gq
+#print axioms FHTN2508LogKeys.mulL_nil_r
+#print axioms FHTN2508LogKeys.fam12_fst
+#print axioms FHTN2508LogKeys.third_log
+#print axioms FHTN2508LogKeys.two_thirds_log
+#print axioms FHTN2508LogKeys.sc_tm
+#print axioms FHTN2508LogKeys.mulL_sc
+#print axioms FHTN2508LogKeys.negL_sc
+#print axioms FHTN2508LogKeys.prim_sc
+#print axioms FHTN2508LogKeys.primL_sc
+#print axioms FHTN2508LogKeys.single_sc
+#print axioms FHTN2508LogKeys.lin11
+#print axioms FHTN2508LogKeys.lin21
+#print axioms FHTN2508LogKeys.lin22
+
+/- N2509: finite sums of family words as one list, and their keys at n = 1/3 and 2/3.
+
+   * `Apx`, `Wd`: a function is near 0 a list up to D t^M; `Wd` remembers only the keys of the list.
+     `wd_zero`, `wd_add`, `wd_smul`, `wd_sum`, `wd_congr`, `wd_mono`: the rules.
+   * `wd_fam`: a family with the letter b is its list (N2501 `ap_lfam`); without letters for every M.
+   * `ap_flat`, `allok_fa`, `wd_flat`: the switched letter flat T a is near 0 the list of a.
+   * `third_quiet`, `two_thirds_quiet`: no family reaches the keys (11/3, 1), (19/3, 2) at 1/3, nor
+     (16/3, 1), (26/3, 2) at 2/3.
+   * `term_third`, `term_two_thirds`: one family word, scaled by c, at the five (six) keys; only
+     the families (1, 1), (2, 1) (and (2, 2)) count, through c·v.2.2, c·v.2.1 (and c·v.1).
+   * `keys_third`, `keys_two_thirds`: the same for a finite sum of family words. -/
+
+namespace FHTN2509WordSums
+open Set FHTN1700PowerLog FHTN1702PowerLogGap
+open FHTN1843QuietWords (Gq gq_low gq_ok Ap ap_add ap_smul ap_congr)
+open FHTN1726CubeKeys (Kc_nil fa)
+open FHTN2501FamilyLists (lfam)
+open FHTN1733StateFamilies (fam)
+open FHTN2508LogKeys (third_log two_thirds_log lin11 lin21 lin22)
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Lists up to a power -/
+
+/-- f is on some (0, τ] the list L up to D t^M. -/
+def Apx (M : ℝ) (f : ℝ → ℝ) (L : List (ℝ × ℕ × ℝ)) : Prop :=
+  ∃ τ : ℝ, 0 < τ ∧ τ ≤ 1 ∧ Ap M τ f L
+
+/-- f is near 0 a list with the keys d, up to D t^M. -/
+def Wd (M : ℝ) (f : ℝ → ℝ) (d : ℝ × ℕ → ℝ) : Prop :=
+  ∃ L : List (ℝ × ℕ × ℝ), Apx M f L ∧ ∀ k, Kc L k = d k
+
+section Rules
+
+variable {M M' : ℝ} {f k : ℝ → ℝ} {L L2 : List (ℝ × ℕ × ℝ)} {d d2 : ℝ × ℕ → ℝ}
+
+theorem apx_of (H : FHTN1729KeyCalc.Ap L M f) : Apx M f L := by
+  obtain ⟨D, e, D0, e0, e1, h⟩ := H
+  refine ⟨e / 2, half_pos e0, by linarith, D, D0, fun s hs => h s ⟨hs.1, ?_⟩⟩
+  have h2 := hs.2
+  linarith
+
+theorem apx_mono (H : Apx M f L) (h : M' ≤ M) : Apx M' f L := by
+  obtain ⟨τ, τ0, τ1, D, D0, hD⟩ := H
+  refine ⟨τ, τ0, τ1, D, D0, fun s hs => (hD s hs).trans ?_⟩
+  exact mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_ge hs.1 (hs.2.trans τ1) h) D0
+
+theorem apx_congr (H : Apx M f L) {τ' : ℝ} (τ0' : 0 < τ') (e : ∀ s ∈ Ioc 0 τ', k s = f s) :
+    Apx M k L := by
+  obtain ⟨τ, τ0, τ1, A⟩ := H
+  exact ⟨min τ τ', lt_min τ0 τ0', (min_le_left _ _).trans τ1,
+    ap_congr (FHTN1844FullSum.ap_cut A (min_le_left _ _))
+      fun s hs => e s ⟨hs.1, hs.2.trans (min_le_right _ _)⟩⟩
+
+theorem apx_nil (M : ℝ) : Apx M (fun _ => 0) [] :=
+  ⟨1, one_pos, le_refl 1, 0, le_refl 0, fun s _ => by
+    show |(0 : ℝ) - pls [] s| ≤ 0 * s ^ M
+    rw [pls_nil, sub_self, abs_zero, zero_mul]⟩
+
+theorem apx_add (H1 : Apx M f L) (H2 : Apx M k L2) : Apx M (fun s => f s + k s) (L ++ L2) := by
+  obtain ⟨τ, τ0, τ1, A⟩ := H1
+  obtain ⟨τ', τ0', τ1', A'⟩ := H2
+  exact ⟨min τ τ', lt_min τ0 τ0', (min_le_left _ _).trans τ1,
+    ap_add (FHTN1844FullSum.ap_cut A (min_le_left _ _))
+      (FHTN1844FullSum.ap_cut A' (min_le_right _ _))⟩
+
+theorem apx_smul (c : ℝ) (H : Apx M f L) : Apx M (fun s => c * f s) (L.map (sc c)) := by
+  obtain ⟨τ, τ0, τ1, A⟩ := H
+  exact ⟨τ, τ0, τ1, ap_smul c A⟩
+
+theorem wd_zero (M : ℝ) : Wd M (fun _ => 0) (fun _ => 0) :=
+  ⟨[], apx_nil M, fun k => Kc_nil k⟩
+
+theorem wd_add (H1 : Wd M f d) (H2 : Wd M k d2) :
+    Wd M (fun s => f s + k s) (fun x => d x + d2 x) := by
+  obtain ⟨L1, A1, h1⟩ := H1
+  obtain ⟨L2, A2, h2⟩ := H2
+  exact ⟨L1 ++ L2, apx_add A1 A2, fun x => by rw [Kc_append, h1, h2]⟩
+
+theorem wd_smul (c : ℝ) (H : Wd M f d) : Wd M (fun s => c * f s) (fun x => c * d x) := by
+  obtain ⟨L1, A1, h1⟩ := H
+  exact ⟨L1.map (sc c), apx_smul c A1, fun x => by rw [Kc_sc, h1]⟩
+
+theorem wd_congr (H : Wd M f d) {τ' : ℝ} (τ0' : 0 < τ') (e : ∀ s ∈ Ioc 0 τ', k s = f s) :
+    Wd M k d := by
+  obtain ⟨L1, A1, h1⟩ := H
+  exact ⟨L1, apx_congr A1 τ0' e, h1⟩
+
+theorem wd_keys (H : Wd M f d) (e : ∀ x, d2 x = d x) : Wd M f d2 := by
+  obtain ⟨L1, A1, h1⟩ := H
+  exact ⟨L1, A1, fun x => by rw [h1, e]⟩
+
+theorem wd_mono (H : Wd M f d) (h : M' ≤ M) : Wd M' f d := by
+  obtain ⟨L1, A1, h1⟩ := H
+  exact ⟨L1, apx_mono A1 h, h1⟩
+
+theorem wd_sum {α : Type*} (s : Finset α) {F : α → ℝ → ℝ} {D : α → ℝ × ℕ → ℝ}
+    (H : ∀ i ∈ s, Wd M (F i) (D i)) :
+    Wd M (fun t => ∑ i ∈ s, F i t) (fun x => ∑ i ∈ s, D i x) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    simp only [Finset.sum_empty]
+    exact wd_zero M
+  | insert i s hi ih =>
+    simp only [Finset.sum_insert hi]
+    exact wd_add (H i (Finset.mem_insert_self i s))
+      (ih fun j hj => H j (Finset.mem_insert_of_mem hj))
+
+end Rules
+
+/-! ### The families -/
+
+/-- A family without letters is its list, for every M. -/
+theorem wd_fam0 (b : ℝ → ℝ) (Lb : List (ℝ × ℕ × ℝ)) (v : ℝ × ℝ × ℝ) (q : ℕ) (M : ℝ) :
+    Wd M (fun t => (fam b v 0 q t).1) (Kc (lfam Lb v 0 q).1) := by
+  have h := ((FHTN2501FamilyLists.ap_lfam (n := 1) (R := |M|) (δ := 1)
+    (continuous_const : Continuous fun _ : ℝ => (0 : ℝ)) (FHTN2501FamilyLists.ap_zero (1 + |M|))
+    (FHTN2501FamilyLists.allOk_nil 1) zero_le_one (abs_nonneg M) one_pos (le_refl 1) v) 0 q).1.1
+  have h' : FHTN1729KeyCalc.Ap (lfam Lb v 0 q).1 ((q : ℝ) + ((0 : ℕ) : ℝ) * (1 + 1) + |M| -
+      ((0 : ℕ) : ℝ) * 1) (fun s => (fam b v 0 q s).1) := h
+  refine ⟨(lfam Lb v 0 q).1, apx_mono (apx_of h') ?_, fun k => rfl⟩
+  have qc : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+  have hm := le_abs_self M
+  push_cast
+  linarith
+
+/-- **A family is its list** near 0, up to t^M for M ≤ R + n + 1 − δ. -/
+theorem wd_fam {b : ℝ → ℝ} {Lb : List (ℝ × ℕ × ℝ)} {n R δ M : ℝ} (cb : Continuous b)
+    (Hb : FHTN1729KeyCalc.Ap Lb (n + R) b) (hb : AllOk n Lb) (n0 : 0 < n) (R0 : 0 ≤ R)
+    (δ0 : 0 < δ) (δn : δ ≤ n) (hM : M ≤ R + (n + 1) - δ) (v : ℝ × ℝ × ℝ) (j q : ℕ) :
+    Wd M (fun t => (fam b v j q t).1) (Kc (lfam Lb v j q).1) := by
+  rcases j with _ | j
+  · exact wd_fam0 b Lb v q M
+  · have h := ((FHTN2501FamilyLists.ap_lfam cb Hb hb n0.le R0 δ0 δn v) (j + 1) q).1.1
+    refine ⟨(lfam Lb v (j + 1) q).1, apx_mono (apx_of h) ?_, fun k => rfl⟩
+    have jc : (0 : ℝ) ≤ j := Nat.cast_nonneg j
+    have qc : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+    have p := mul_nonneg jc (show (0 : ℝ) ≤ n + 1 - δ by linarith)
+    push_cast
+    nlinarith
+
+/-- The switched letter is near 0 the list of a. -/
+theorem ap_flat {n T e1 Da R0 : ℝ} {a : ℝ → ℝ} {L : List (ℝ × ℕ × ℝ)} (T0 : 0 < T) (e10 : 0 < e1)
+    (e11 : e1 ≤ 1) (near : ∀ t ∈ Ioc (0 : ℝ) e1, |a t - pls L t| ≤ Da * t ^ (n + R0)) :
+    FHTN1729KeyCalc.Ap L (n + R0) (FHTN558SwitchedScale.flat T a) := by
+  refine ⟨max Da 0, min e1 T, le_max_right _ _, lt_min e10 T0, (min_le_left _ _).trans e11,
+    fun t ht => ?_⟩
+  have t0 : 0 < t := ht.1
+  have tT : t ≤ T := ht.2.le.trans (min_le_right _ _)
+  have te : t ≤ e1 := ht.2.le.trans (min_le_left _ _)
+  rw [FHTN558SwitchedScale.flat_early T0 t0 tT]
+  exact (near t ⟨t0, te⟩).trans
+    (mul_le_mul_of_nonneg_right (le_max_left _ _) (Real.rpow_nonneg t0.le _))
+
+section Fa
+
+variable {n g K C V X : ℝ} {F1 : List (ℝ × ℕ × ℝ)}
+
+theorem allok_fa (n0 : 0 < n) (g1 : 1 ≤ g) (H : ∀ x ∈ F1, Gq n g x) :
+    AllOk n (fa n g K C V X F1) := fun x hx => by
+  have G := FHTN1845LambdaClosed.fa_gaps (K := K) (C := C) (V := V) (X := X) g1 H x hx
+  exact ⟨gq_ok n0.le (by linarith) G, gq_low G⟩
+
+/-- **A family with the switched letter is the list of the family with the list of a.** -/
+theorem wd_flat {T e1 Da R0 M : ℝ} {a : ℝ → ℝ} (n0 : 0 < n) (g1 : 1 ≤ g)
+    (H : ∀ x ∈ F1, Gq n g x) (T0 : 0 < T) (e10 : 0 < e1) (e11 : e1 ≤ 1) (R0p : 0 ≤ R0)
+    (near : ∀ t ∈ Ioc (0 : ℝ) e1, |a t - pls (fa n g K C V X F1) t| ≤ Da * t ^ (n + R0))
+    (cf : Continuous (FHTN558SwitchedScale.flat T a)) (hM : M ≤ R0 + 1 + n / 2)
+    (v : ℝ × ℝ × ℝ) (j q : ℕ) :
+    Wd M (fun t => (fam (FHTN558SwitchedScale.flat T a) v j q t).1)
+      (Kc (lfam (fa n g K C V X F1) v j q).1) :=
+  wd_fam cf (ap_flat T0 e10 e11 near) (allok_fa n0 g1 H) n0 R0p (half_pos n0) (by linarith)
+    (by linarith) v j q
+
+/-! ### No family at the other logarithmic keys -/
+
+theorem third_quiet (hn : n = 1 / 3) (hg : g = 8 / 3) (hF1 : ∀ x ∈ F1, Gq n g x)
+    (v : ℝ × ℝ × ℝ) (j q : ℕ) :
+    Kc (lfam (fa n g K C V X F1) v j q).1 (11 / 3, 1) = 0 ∧
+      Kc (lfam (fa n g K C V X F1) v j q).1 (19 / 3, 2) = 0 := by
+  have g1 : 1 ≤ g := by
+    rw [hg]
+    norm_num
+  have hb := FHTN1845LambdaClosed.fa_gaps (K := K) (C := C) (V := V) (X := X) g1 hF1
+  have qc : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+  rcases j with _ | j
+  · obtain ⟨h1, -⟩ := FHTN2503KeyFamilies.lfam0_el (fa n g K C V X F1) v 7 q
+    refine ⟨Kc_zero_of fun x hx e => ?_, Kc_zero_of fun x hx e => ?_⟩
+    · have e1 : x.1 = 11 / 3 := (Prod.ext_iff.1 e).1
+      have e2 : x.2.1 = 1 := (Prod.ext_iff.1 e).2
+      have h3 := (h1.1 x hx (by rw [e1]; linarith)).2
+      omega
+    · have e1 : x.1 = 19 / 3 := (Prod.ext_iff.1 e).1
+      have e2 : x.2.1 = 2 := (Prod.ext_iff.1 e).2
+      have h3 := (h1.1 x hx (by rw [e1]; linarith)).2
+      omega
+  · rcases q with _ | q
+    · rw [FHTN2503KeyFamilies.fst_q_zero, Kc_nil, Kc_nil]
+      exact ⟨rfl, rfl⟩
+    · have h := (FHTN2508LogKeys.lfam_gq hb v (j + 1) (q + 1)).1
+      have hE : ((q + 1 : ℕ) : ℝ) + ((j + 1 : ℕ) : ℝ) * (n + 1) = q + 4 / 3 * j + 7 / 3 := by
+        rw [hn]
+        push_cast
+        ring
+      have jc : (0 : ℝ) ≤ j := Nat.cast_nonneg j
+      have qd : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+      refine ⟨Kc_zero_of fun x hx e => ?_, Kc_zero_of fun x hx e => ?_⟩
+      · have e1 : x.1 = 11 / 3 := (Prod.ext_iff.1 e).1
+        have e2 : x.2.1 = 1 := (Prod.ext_iff.1 e).2
+        have G := h x hx
+        rw [hE] at G
+        obtain ⟨-, G2, -⟩ := G
+        rcases G2 (by omega) with u | u
+        · rw [e1, hg] at u
+          linarith
+        · rw [e1, hg] at u
+          linarith
+      · have e1 : x.1 = 19 / 3 := (Prod.ext_iff.1 e).1
+        have e2 : x.2.1 = 2 := (Prod.ext_iff.1 e).2
+        have G := h x hx
+        rw [hE] at G
+        obtain ⟨-, -, G3⟩ := G
+        rcases G3 (by omega) with u | u
+        · rw [e1, hg] at u
+          linarith
+        · rw [e1, hg] at u
+          linarith
+
+theorem two_thirds_quiet (hn : n = 2 / 3) (hg : g = 10 / 3) (hF1 : ∀ x ∈ F1, Gq n g x)
+    (v : ℝ × ℝ × ℝ) (j q : ℕ) :
+    Kc (lfam (fa n g K C V X F1) v j q).1 (16 / 3, 1) = 0 ∧
+      Kc (lfam (fa n g K C V X F1) v j q).1 (26 / 3, 2) = 0 := by
+  have g1 : 1 ≤ g := by
+    rw [hg]
+    norm_num
+  have hb := FHTN1845LambdaClosed.fa_gaps (K := K) (C := C) (V := V) (X := X) g1 hF1
+  have qc : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+  rcases j with _ | j
+  · obtain ⟨h1, -⟩ := FHTN2503KeyFamilies.lfam0_el (fa n g K C V X F1) v 9 q
+    refine ⟨Kc_zero_of fun x hx e => ?_, Kc_zero_of fun x hx e => ?_⟩
+    · have e1 : x.1 = 16 / 3 := (Prod.ext_iff.1 e).1
+      have e2 : x.2.1 = 1 := (Prod.ext_iff.1 e).2
+      have h3 := (h1.1 x hx (by rw [e1]; linarith)).2
+      omega
+    · have e1 : x.1 = 26 / 3 := (Prod.ext_iff.1 e).1
+      have e2 : x.2.1 = 2 := (Prod.ext_iff.1 e).2
+      have h3 := (h1.1 x hx (by rw [e1]; linarith)).2
+      omega
+  · rcases q with _ | q
+    · rw [FHTN2503KeyFamilies.fst_q_zero, Kc_nil, Kc_nil]
+      exact ⟨rfl, rfl⟩
+    · have h := (FHTN2508LogKeys.lfam_gq hb v (j + 1) (q + 1)).1
+      have hE : ((q + 1 : ℕ) : ℝ) + ((j + 1 : ℕ) : ℝ) * (n + 1) = q + 5 / 3 * j + 8 / 3 := by
+        rw [hn]
+        push_cast
+        ring
+      have jc : (0 : ℝ) ≤ j := Nat.cast_nonneg j
+      have qd : (0 : ℝ) ≤ q := Nat.cast_nonneg q
+      refine ⟨Kc_zero_of fun x hx e => ?_, Kc_zero_of fun x hx e => ?_⟩
+      · have e1 : x.1 = 16 / 3 := (Prod.ext_iff.1 e).1
+        have e2 : x.2.1 = 1 := (Prod.ext_iff.1 e).2
+        have G := h x hx
+        rw [hE] at G
+        obtain ⟨-, G2, -⟩ := G
+        rcases G2 (by omega) with u | u
+        · rw [e1, hg] at u
+          linarith
+        · rw [e1, hg] at u
+          linarith
+      · have e1 : x.1 = 26 / 3 := (Prod.ext_iff.1 e).1
+        have e2 : x.2.1 = 2 := (Prod.ext_iff.1 e).2
+        have G := h x hx
+        rw [hE] at G
+        obtain ⟨-, -, G3⟩ := G
+        rcases G3 (by omega) with u | u
+        · rw [e1, hg] at u
+          linarith
+        · rw [e1, hg] at u
+          linarith
+
+end Fa
+
+/-! ### One family word at the keys -/
+
+/-- The fixed lists of N2508 at a key. -/
+noncomputable def lam11 (Lb : List (ℝ × ℕ × ℝ)) (k : ℝ × ℕ) : ℝ :=
+  Kc (primL (FHTN2501FamilyLists.negL (primL (FHTN2501FamilyLists.negL
+    (mulL Lb [((0 : ℝ), (0 : ℕ), (1 : ℝ))]))))) k
+
+noncomputable def lam21 (Lb : List (ℝ × ℕ × ℝ)) (k : ℝ × ℕ) : ℝ :=
+  Kc (primL (FHTN2501FamilyLists.negL (primL (FHTN2501FamilyLists.negL (mulL Lb
+    (primL (mulL Lb [((0 : ℝ), (0 : ℕ), (1 : ℝ))]))))))) k
+
+noncomputable def lam22 (Lb : List (ℝ × ℕ × ℝ)) (k : ℝ × ℕ) : ℝ :=
+  Kc (primL (FHTN2501FamilyLists.negL (primL (FHTN2501FamilyLists.negL (mulL Lb
+    (primL (mulL Lb (primL [((0 : ℝ), (0 : ℕ), (1 : ℝ))])))))))) k
+
+/-- The parts of a word that count: c·v.2.2 for (1, 1), c·v.2.1 for (2, 1), c·v.1 for (2, 2). -/
+noncomputable def P11 (j q : ℕ) (c : ℝ) (v : ℝ × ℝ × ℝ) : ℝ := if j = 1 ∧ q = 1 then c * v.2.2 else 0
+
+noncomputable def P21 (j q : ℕ) (c : ℝ) (v : ℝ × ℝ × ℝ) : ℝ := if j = 2 ∧ q = 1 then c * v.2.1 else 0
+
+noncomputable def P22 (j q : ℕ) (c : ℝ) (v : ℝ × ℝ × ℝ) : ℝ := if j = 2 ∧ q = 2 then c * v.1 else 0
+
+theorem p_yes {P : Prop} [Decidable P] {a : ℝ} (h : P) : (if P then a else 0) = a :=
+  ite_eq_left_iff.2 fun hn => absurd h hn
+
+theorem p_no {P : Prop} [Decidable P] {a : ℝ} (h : ¬P) : (if P then a else 0) = 0 :=
+  ite_eq_right_iff.2 fun hp => absurd hp h
+
+section Terms
+
+variable {n g K C V X : ℝ} {F1 : List (ℝ × ℕ × ℝ)}
+
+/-- **One family word at n = 1/3.** -/
+theorem term_third (hn : n = 1 / 3) (hg : g = 8 / 3) (high : ∀ x ∈ F1, n + 4 ≤ x.1)
+    (gaps : ∀ x ∈ F1, Gq n g x) (c : ℝ) (v : ℝ × ℝ × ℝ) (j q : ℕ) :
+    c * Kc (lfam (fa n g K C V X F1) v j q).1 (7 / 3, 0) =
+        2 * (2 * (1 * K) / (n + 1)) / (n + 2) * P11 j q c v ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (11 / 3, 0) =
+        2 * (2 * (2 * (1 * K) / (n + 1) * K) / (2 * n + 2)) / (2 * n + 3) * P21 j q c v ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (19 / 3, 1) =
+        lam11 (fa n g K C V X F1) (19 / 3, 1) * P11 j q c v +
+          lam21 (fa n g K C V X F1) (19 / 3, 1) * P21 j q c v ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (11 / 3, 1) = 0 ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (19 / 3, 2) = 0 := by
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have g0 : 0 < g := by
+    rw [hg]
+    norm_num
+  have k7 : ((7 / 3 : ℝ), (0 : ℕ)) = (n + 2, 0) := by
+    rw [hn]
+    norm_num
+  have k11 : ((11 / 3 : ℝ), (0 : ℕ)) = (2 * n + 3, 0) := by
+    rw [hn]
+    norm_num
+  have Q := third_quiet (K := K) (C := C) (V := V) (X := X) hn hg gaps v j q
+  have Z := FHTN2503KeyFamilies.third_zero (K := K) (C := C) (V := V) (X := X) hn hg high v j q
+  refine ⟨?_, ?_, ?_, by rw [Q.1, mul_zero], by rw [Q.2, mul_zero]⟩
+  · by_cases h1 : j = 1 ∧ q = 1
+    · obtain ⟨rfl, rfl⟩ := h1
+      have p : P11 1 1 c v = c * v.2.2 := by
+        unfold P11
+        exact p_yes ⟨rfl, rfl⟩
+      rw [k7, (FHTN2502FamilyKeys.key11 n0 g0 high v).2, p]
+      ring
+    · have p : P11 j q c v = 0 := by
+        unfold P11
+        exact p_no h1
+      rw [Z.1 h1, p]
+      ring
+  · by_cases h2 : j = 2 ∧ q = 1
+    · obtain ⟨rfl, rfl⟩ := h2
+      have p : P21 2 1 c v = c * v.2.1 := by
+        unfold P21
+        exact p_yes ⟨rfl, rfl⟩
+      rw [k11, (FHTN2502FamilyKeys.key21 n0 g0 high v).2, p]
+      ring
+    · have p : P21 j q c v = 0 := by
+        unfold P21
+        exact p_no h2
+      rw [Z.2 h2, p]
+      ring
+  · by_cases h1 : j = 1 ∧ q = 1
+    · obtain ⟨rfl, rfl⟩ := h1
+      have p1 : P11 1 1 c v = c * v.2.2 := by
+        unfold P11
+        exact p_yes ⟨rfl, rfl⟩
+      have p2 : P21 1 1 c v = 0 := by
+        unfold P21
+        exact p_no (by omega)
+      rw [lin11, p1, p2]
+      unfold lam11
+      ring
+    · by_cases h2 : j = 2 ∧ q = 1
+      · obtain ⟨rfl, rfl⟩ := h2
+        have p1 : P11 2 1 c v = 0 := by
+          unfold P11
+          exact p_no (by omega)
+        have p2 : P21 2 1 c v = c * v.2.1 := by
+          unfold P21
+          exact p_yes ⟨rfl, rfl⟩
+        rw [lin21, p1, p2]
+        unfold lam21
+        ring
+      · have p1 : P11 j q c v = 0 := by
+          unfold P11
+          exact p_no h1
+        have p2 : P21 j q c v = 0 := by
+          unfold P21
+          exact p_no h2
+        rw [third_log hn hg gaps v j q (fun h => h.elim h1 h2), p1, p2]
+        ring
+
+/-- **One family word at n = 2/3.** -/
+theorem term_two_thirds (hn : n = 2 / 3) (hg : g = 10 / 3) (high : ∀ x ∈ F1, n + 4 ≤ x.1)
+    (gaps : ∀ x ∈ F1, Gq n g x) (c : ℝ) (v : ℝ × ℝ × ℝ) (j q : ℕ) :
+    c * Kc (lfam (fa n g K C V X F1) v j q).1 (8 / 3, 0) =
+        2 * (2 * (1 * K) / (n + 1)) / (n + 2) * P11 j q c v ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (13 / 3, 0) =
+        2 * (2 * (2 * (1 * K) / (n + 1) * K) / (2 * n + 2)) / (2 * n + 3) * P21 j q c v ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (16 / 3, 0) =
+        2 * (2 * (2 * (2 * 1 * K) / (n + 2) * K) / (2 * n + 3)) / (2 * n + 4) * P22 j q c v ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (26 / 3, 1) =
+        lam11 (fa n g K C V X F1) (26 / 3, 1) * P11 j q c v +
+          lam21 (fa n g K C V X F1) (26 / 3, 1) * P21 j q c v +
+          lam22 (fa n g K C V X F1) (26 / 3, 1) * P22 j q c v ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (16 / 3, 1) = 0 ∧
+      c * Kc (lfam (fa n g K C V X F1) v j q).1 (26 / 3, 2) = 0 := by
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have g0 : 0 < g := by
+    rw [hg]
+    norm_num
+  have k8 : ((8 / 3 : ℝ), (0 : ℕ)) = (n + 2, 0) := by
+    rw [hn]
+    norm_num
+  have k13 : ((13 / 3 : ℝ), (0 : ℕ)) = (2 * n + 3, 0) := by
+    rw [hn]
+    norm_num
+  have k16 : ((16 / 3 : ℝ), (0 : ℕ)) = (2 * n + 4, 0) := by
+    rw [hn]
+    norm_num
+  have Q := two_thirds_quiet (K := K) (C := C) (V := V) (X := X) hn hg gaps v j q
+  have Z := FHTN2503KeyFamilies.two_thirds_zero (K := K) (C := C) (V := V) (X := X) hn hg high
+    v j q
+  refine ⟨?_, ?_, ?_, ?_, by rw [Q.1, mul_zero], by rw [Q.2, mul_zero]⟩
+  · by_cases h1 : j = 1 ∧ q = 1
+    · obtain ⟨rfl, rfl⟩ := h1
+      have p : P11 1 1 c v = c * v.2.2 := by
+        unfold P11
+        exact p_yes ⟨rfl, rfl⟩
+      rw [k8, (FHTN2502FamilyKeys.key11 n0 g0 high v).2, p]
+      ring
+    · have p : P11 j q c v = 0 := by
+        unfold P11
+        exact p_no h1
+      rw [Z.1 h1, p]
+      ring
+  · by_cases h2 : j = 2 ∧ q = 1
+    · obtain ⟨rfl, rfl⟩ := h2
+      have p : P21 2 1 c v = c * v.2.1 := by
+        unfold P21
+        exact p_yes ⟨rfl, rfl⟩
+      rw [k13, (FHTN2502FamilyKeys.key21 n0 g0 high v).2, p]
+      ring
+    · have p : P21 j q c v = 0 := by
+        unfold P21
+        exact p_no h2
+      rw [Z.2.1 h2, p]
+      ring
+  · by_cases h3 : j = 2 ∧ q = 2
+    · obtain ⟨rfl, rfl⟩ := h3
+      have p : P22 2 2 c v = c * v.1 := by
+        unfold P22
+        exact p_yes ⟨rfl, rfl⟩
+      rw [k16, FHTN2503KeyFamilies.key22 n0 g0 high v, p]
+      ring
+    · have p : P22 j q c v = 0 := by
+        unfold P22
+        exact p_no h3
+      rw [Z.2.2 h3, p]
+      ring
+  · by_cases h1 : j = 1 ∧ q = 1
+    · obtain ⟨rfl, rfl⟩ := h1
+      have p1 : P11 1 1 c v = c * v.2.2 := by
+        unfold P11
+        exact p_yes ⟨rfl, rfl⟩
+      have p2 : P21 1 1 c v = 0 := by
+        unfold P21
+        exact p_no (by omega)
+      have p3 : P22 1 1 c v = 0 := by
+        unfold P22
+        exact p_no (by omega)
+      rw [lin11, p1, p2, p3]
+      unfold lam11
+      ring
+    · by_cases h2 : j = 2 ∧ q = 1
+      · obtain ⟨rfl, rfl⟩ := h2
+        have p1 : P11 2 1 c v = 0 := by
+          unfold P11
+          exact p_no (by omega)
+        have p2 : P21 2 1 c v = c * v.2.1 := by
+          unfold P21
+          exact p_yes ⟨rfl, rfl⟩
+        have p3 : P22 2 1 c v = 0 := by
+          unfold P22
+          exact p_no (by omega)
+        rw [lin21, p1, p2, p3]
+        unfold lam21
+        ring
+      · by_cases h3 : j = 2 ∧ q = 2
+        · obtain ⟨rfl, rfl⟩ := h3
+          have p1 : P11 2 2 c v = 0 := by
+            unfold P11
+            exact p_no (by omega)
+          have p2 : P21 2 2 c v = 0 := by
+            unfold P21
+            exact p_no (by omega)
+          have p3 : P22 2 2 c v = c * v.1 := by
+            unfold P22
+            exact p_yes ⟨rfl, rfl⟩
+          rw [lin22, p1, p2, p3]
+          unfold lam22
+          ring
+        · have p1 : P11 j q c v = 0 := by
+            unfold P11
+            exact p_no h1
+          have p2 : P21 j q c v = 0 := by
+            unfold P21
+            exact p_no h2
+          have p3 : P22 j q c v = 0 := by
+            unfold P22
+            exact p_no h3
+          rw [two_thirds_log hn hg gaps v j q (fun h => h.elim h1 (fun h' => h'.elim h2 h3)),
+            p1, p2, p3]
+          ring
+
+/-! ### Finite sums of family words -/
+
+/-- **A finite sum of family words at n = 1/3**: the keys through the parts of (1, 1), (2, 1). -/
+theorem keys_third {α : Type*} (hn : n = 1 / 3) (hg : g = 8 / 3) (high : ∀ x ∈ F1, n + 4 ≤ x.1)
+    (gaps : ∀ x ∈ F1, Gq n g x) (s : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (j q : α → ℕ) :
+    ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (7 / 3, 0) =
+        2 * (2 * (1 * K) / (n + 1)) / (n + 2) * ∑ a ∈ s, P11 (j a) (q a) (c a) (v a) ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (11 / 3, 0) =
+        2 * (2 * (2 * (1 * K) / (n + 1) * K) / (2 * n + 2)) / (2 * n + 3) *
+          ∑ a ∈ s, P21 (j a) (q a) (c a) (v a) ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (19 / 3, 1) =
+        lam11 (fa n g K C V X F1) (19 / 3, 1) * ∑ a ∈ s, P11 (j a) (q a) (c a) (v a) +
+          lam21 (fa n g K C V X F1) (19 / 3, 1) * ∑ a ∈ s, P21 (j a) (q a) (c a) (v a) ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (11 / 3, 1) = 0 ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (19 / 3, 2) = 0 := by
+  have T := fun a => term_third (K := K) (C := C) (V := V) (X := X) hn hg high gaps (c a) (v a)
+    (j a) (q a)
+  refine ⟨?_, ?_, ?_, Finset.sum_eq_zero fun a _ => (T a).2.2.2.1,
+    Finset.sum_eq_zero fun a _ => (T a).2.2.2.2⟩
+  · rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun a _ => (T a).1
+  · rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun a _ => (T a).2.1
+  · rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun a _ => (T a).2.2.1
+
+/-- **A finite sum of family words at n = 2/3**: through the parts of (1, 1), (2, 1), (2, 2). -/
+theorem keys_two_thirds {α : Type*} (hn : n = 2 / 3) (hg : g = 10 / 3)
+    (high : ∀ x ∈ F1, n + 4 ≤ x.1) (gaps : ∀ x ∈ F1, Gq n g x) (s : Finset α) (c : α → ℝ)
+    (v : α → ℝ × ℝ × ℝ) (j q : α → ℕ) :
+    ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (8 / 3, 0) =
+        2 * (2 * (1 * K) / (n + 1)) / (n + 2) * ∑ a ∈ s, P11 (j a) (q a) (c a) (v a) ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (13 / 3, 0) =
+        2 * (2 * (2 * (1 * K) / (n + 1) * K) / (2 * n + 2)) / (2 * n + 3) *
+          ∑ a ∈ s, P21 (j a) (q a) (c a) (v a) ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (16 / 3, 0) =
+        2 * (2 * (2 * (2 * 1 * K) / (n + 2) * K) / (2 * n + 3)) / (2 * n + 4) *
+          ∑ a ∈ s, P22 (j a) (q a) (c a) (v a) ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (26 / 3, 1) =
+        lam11 (fa n g K C V X F1) (26 / 3, 1) * ∑ a ∈ s, P11 (j a) (q a) (c a) (v a) +
+          lam21 (fa n g K C V X F1) (26 / 3, 1) * ∑ a ∈ s, P21 (j a) (q a) (c a) (v a) +
+          lam22 (fa n g K C V X F1) (26 / 3, 1) * ∑ a ∈ s, P22 (j a) (q a) (c a) (v a) ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (16 / 3, 1) = 0 ∧
+      ∑ a ∈ s, c a * Kc (lfam (fa n g K C V X F1) (v a) (j a) (q a)).1 (26 / 3, 2) = 0 := by
+  have T := fun a => term_two_thirds (K := K) (C := C) (V := V) (X := X) hn hg high gaps (c a)
+    (v a) (j a) (q a)
+  refine ⟨?_, ?_, ?_, ?_, Finset.sum_eq_zero fun a _ => (T a).2.2.2.2.1,
+    Finset.sum_eq_zero fun a _ => (T a).2.2.2.2.2⟩
+  · rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun a _ => (T a).1
+  · rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun a _ => (T a).2.1
+  · rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun a _ => (T a).2.2.1
+  · rw [Finset.mul_sum, Finset.mul_sum, Finset.mul_sum, ← Finset.sum_add_distrib,
+      ← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun a _ => (T a).2.2.2.1
+
+end Terms
+
+end FHTN2509WordSums
+
+#print axioms FHTN2509WordSums.apx_of
+#print axioms FHTN2509WordSums.apx_mono
+#print axioms FHTN2509WordSums.apx_congr
+#print axioms FHTN2509WordSums.apx_nil
+#print axioms FHTN2509WordSums.apx_add
+#print axioms FHTN2509WordSums.apx_smul
+#print axioms FHTN2509WordSums.wd_zero
+#print axioms FHTN2509WordSums.wd_add
+#print axioms FHTN2509WordSums.wd_smul
+#print axioms FHTN2509WordSums.wd_congr
+#print axioms FHTN2509WordSums.wd_keys
+#print axioms FHTN2509WordSums.wd_mono
+#print axioms FHTN2509WordSums.wd_sum
+#print axioms FHTN2509WordSums.wd_fam0
+#print axioms FHTN2509WordSums.wd_fam
+#print axioms FHTN2509WordSums.ap_flat
+#print axioms FHTN2509WordSums.allok_fa
+#print axioms FHTN2509WordSums.wd_flat
+#print axioms FHTN2509WordSums.third_quiet
+#print axioms FHTN2509WordSums.two_thirds_quiet
+#print axioms FHTN2509WordSums.p_yes
+#print axioms FHTN2509WordSums.p_no
+#print axioms FHTN2509WordSums.term_third
+#print axioms FHTN2509WordSums.term_two_thirds
+#print axioms FHTN2509WordSums.keys_third
+#print axioms FHTN2509WordSums.keys_two_thirds
+
+/- N2510: the order 3 of the chain, summed over the modes.
+
+   κ^(−7β) cx_3(κt) = κ^(−7β)(cx_3 − mX_3)(κt) + κ^(−7β)(mX_3 − Lw)(κt) + κ^(−7β) Lw(κt), β = n+1.
+   * The first part is N2507 `stage_form` (w = 7): the words A and B with the letter flat T a, the
+     words B minus the same words with the pure letter K0 s^n.
+   * Lw is the list of exactly these pure words B (`ex_fin`, `pure_list`); mX_3 − Lw is O(s^(e−δ))
+     near 0, e = 7β − 3 (`mx_pure`), so N2504 gives its lattice sum as a list L without terms below
+     t^(e−δ), with the signal −V·c₇ at t^e log t and nothing at t^e log² t (`rest_keys`); c₇ is the
+     coefficient of s^e in mX_3, the same for every form of mX_3 (`shp_unique`).
+   * The lattice sum of Lw is exactly the pure parts of the words B (`pure_hasSum`), so they cancel.
+   Result (`order_three`): the lattice sum of the order 3 is L plus the words A and B with the letter
+   flat T a, up to O(t^(e+B)). -/
+
+namespace FHTN2510OrderThree
+open Set Filter
+open FHTNTorusLattice FHTN1733StateFamilies FHTN1743ChainGraded FHTN1748ModeLattice
+open FHTN558SwitchedScale
+open FHTN555MassChain (cx)
+open FHTN1700PowerLog (pls pls_nil pls_append sc pls_sc)
+open FHTN1702PowerLogGap (Kc Kc_append Kc_zero_of)
+open FHTN1812LogStart (Form2)
+open FHTN1826ProfileRates (mX)
+open FHTN1840ProfileSums (Shp profile_lattice)
+open FHTN1842StageSums (no_log shp_lead)
+open FHTN2504ProfileRest (ngL Kc_ng shp_sub kc_low_rest)
+open FHTN2505ProfileWords (pV pV_odd pw pwL pw_cont)
+open FHTN2500ChainLattice (S3)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Exact finite lists -/
+
+theorem ex_sc {L : List (ℝ × ℕ × ℝ)} {f : ℝ → ℝ} (c : ℝ) (H : FHTN2505ProfileWords.Ex L f) :
+    FHTN2505ProfileWords.Ex (L.map (sc c)) fun s => c * f s := fun s s0 => by
+  show c * f s = pls (L.map (sc c)) s
+  rw [pls_sc, H s s0]
+
+/-- A finite sum of exact lists without logarithm and with exponents ≤ W. -/
+theorem ex_fin {α : Type*} (s : Finset α) (F : α → ℝ → ℝ) (Lx : α → List (ℝ × ℕ × ℝ)) (W : ℝ)
+    (H : ∀ a ∈ s, FHTN2505ProfileWords.Ex (Lx a) (F a) ∧ (∀ y ∈ Lx a, y.2.1 = 0) ∧
+      ∀ y ∈ Lx a, y.1 ≤ W) :
+    ∃ L : List (ℝ × ℕ × ℝ), FHTN2505ProfileWords.Ex L (fun r => ∑ a ∈ s, F a r) ∧
+      (∀ y ∈ L, y.2.1 = 0) ∧ ∀ y ∈ L, y.1 ≤ W := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    simp only [Finset.sum_empty]
+    exact ⟨[], FHTN2505ProfileWords.ex_nil, fun y hy => by simp at hy, fun y hy => by simp at hy⟩
+  | insert a s ha ih =>
+    simp only [Finset.sum_insert ha]
+    obtain ⟨L, h1, h2, h3⟩ := ih fun b hb => H b (Finset.mem_insert_of_mem hb)
+    obtain ⟨e1, n1, w1⟩ := H a (Finset.mem_insert_self a s)
+    refine ⟨Lx a ++ L, FHTN2505ProfileWords.ex_add e1 h1, fun y hy => ?_, fun y hy => ?_⟩
+    · rcases List.mem_append.1 hy with q | q
+      · exact n1 y q
+      · exact h2 y q
+    · rcases List.mem_append.1 hy with q | q
+      · exact w1 y q
+      · exact h3 y q
+
+theorem kc_above {L : List (ℝ × ℕ × ℝ)} {W e : ℝ} (hL : ∀ y ∈ L, y.1 ≤ W) (hW : W < e) (q : ℕ) :
+    Kc L (e, q) = 0 :=
+  Kc_zero_of fun y hy h => by
+    have e1 : y.1 = e := (Prod.ext_iff.1 h).1
+    have e2 := hL y hy
+    linarith
+
+/-! ### Profiles -/
+
+section Prof
+
+variable {θ : Shift} {l : ℝ}
+
+/-- **Two forms of one profile have the same terms below A.** -/
+theorem shp_unique {f : ℝ → ℝ} {lf lf' : List (ℝ × ℕ × ℝ)} {A w w' : ℝ} (F : Shp f lf A w 0)
+    (F' : Shp f lf' A w' 0) (hl' : ∀ x ∈ lf', x.2.1 = 0) {d : ℝ} (hd : d < A) (q : ℕ) :
+    Kc lf (d, q) = Kc lf' (d, q) := by
+  have hA' : ∀ x ∈ lf', x.1 ≤ A := F'.1
+  have G := shp_sub (W := A) F (fun x hx => ⟨hl' x hx, hA' x hx⟩) hA'
+  obtain ⟨-, -, H0, H1, H2, H3, H4, E, e0, -, -, -, -, -, b0, -⟩ := F'
+  have E0 : 0 ≤ E := (abs_nonneg _).trans (b0 1 one_pos)
+  have hf : ∀ s ∈ Ioc (0 : ℝ) 1, |f s - pls lf' s| ≤ E * s ^ A := fun s hs => by
+    rw [e0 s hs.1, add_sub_cancel_left, pow_zero, one_mul, abs_mul,
+      abs_of_pos (Real.rpow_pos_of_pos hs.1 A), mul_comm E]
+    exact mul_le_mul_of_nonneg_left (b0 s hs.1) (Real.rpow_pos_of_pos hs.1 A).le
+  have k := kc_low_rest G E0 hf hd hd q
+  rw [Kc_append, Kc_ng] at k
+  linarith
+
+/-- N2504 `rest_lattice`, with nothing at t^e log² t. -/
+theorem rest_keys {f : ℝ → ℝ} {lf Lw : List (ℝ × ℕ × ℝ)} {A w W c D e B : ℝ}
+    (F : Shp f lf A w 0) (hL : ∀ x ∈ Lw, x.2.1 = 0 ∧ x.1 ≤ W) (hA : ∀ x ∈ Lw, x.1 ≤ A)
+    (hwe : max w W < e) (hA4 : A < e + 4) (B0 : 0 < B) (hB : B < A - e) (D0 : 0 ≤ D)
+    (hf : ∀ s ∈ Ioc (0 : ℝ) 1, |f s - pls Lw s| ≤ D * s ^ c)
+    (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ sampleK θ l k)
+    (hlf : ∀ x ∈ lf, x.2.1 = 0) :
+    ∃ L : List (ℝ × ℕ × ℝ),
+      (∀ d, d < c → d < A → d ≠ e → ∀ q : ℕ, Kc L (d, q) = 0) ∧
+      Kc L (e, 1) = -(l ^ 3 / (2 * Real.pi ^ 2)) * (Kc lf (e, 0) - Kc Lw (e, 0)) ∧
+      Kc L (e, 2) = 0 ∧
+      ∃ D' : ℝ, 0 ≤ D' ∧ ∀ t ∈ Ioc (0 : ℝ) 1,
+        (Summable fun k => sampleK θ l k ^ (-(e + 3)) *
+          (f (sampleK θ l k * t) - pls Lw (sampleK θ l k * t))) ∧
+        |∑' k, sampleK θ l k ^ (-(e + 3)) *
+            (f (sampleK θ l k * t) - pls Lw (sampleK θ l k * t)) - pls L t| ≤ D' * t ^ (e + B) := by
+  have G := shp_sub F hL hA
+  obtain ⟨L, hT, D', D'0, hD⟩ := profile_lattice G hwe hA4 B0 hB hθ l0 k1
+  have nl : ∀ q : ℕ, 1 ≤ q → Kc (lf ++ ngL Lw) (e, q) = 0 := fun q hq => by
+    rw [Kc_append, Kc_ng, no_log hlf e q hq, no_log (fun x hx => (hL x hx).1) e q hq]
+    ring
+  refine ⟨L, fun d hd hdA hde q =>
+    hT.2.1 d hde 0 (fun q' _ => kc_low_rest G D0 hf hd hdA q') q (Nat.zero_le q), ?_, ?_, D', D'0,
+    hD⟩
+  · have h1 : Kc L (e, 1) = -(l ^ 3 / (2 * Real.pi ^ 2)) / (((0 : ℕ) : ℝ) + 1) *
+        Kc (lf ++ ngL Lw) (e, 0) := hT.2.2 0 fun q hq => nl q hq
+    rw [h1, Kc_append, Kc_ng]
+    push_cast
+    ring
+  · have h2 : Kc L (e, 2) = -(l ^ 3 / (2 * Real.pi ^ 2)) / (((1 : ℕ) : ℝ) + 1) *
+        Kc (lf ++ ngL Lw) (e, 1) := hT.2.2 1 fun q hq => nl q (by omega)
+    rw [h2, nl 1 (le_refl 1), mul_zero]
+
+end Prof
+
+/-! ### The pure words of the profile -/
+
+section Pure
+
+variable {n δ : ℝ}
+
+/-- The order w of the profile chain as its families, component x. -/
+theorem grad_split (n0 : 0 < n) (K0 : ℝ) (V0 : ℕ → ℝ × ℝ × ℝ) (w N : ℕ) (s : ℝ) :
+    (FHTN1739ChainFamilies.grad (pw n K0) V0 w N s).1 =
+      ∑ x ∈ S3 w N, cmp x.2.2 (V0 x.1) * (fam (pw n K0) (ec x.2.2) (w - x.1) x.2.1 s).1 := by
+  unfold FHTN1739ChainFamilies.grad FHTN1739ChainFamilies.row S3
+  rw [Prod.fst_sum, Finset.sum_product]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [Prod.fst_sum, Finset.sum_product]
+  refine Finset.sum_congr rfl fun q _ => ?_
+  rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_one]
+  have h := FHTN1746WordsInTime.fam_form (pw_cont n0 K0) (LinearMap.fst ℝ ℝ (ℝ × ℝ)) (V0 u)
+    (w - u) q s
+  simp only [LinearMap.fst_apply] at h
+  exact h
+
+/-- The membership in S3 7 N. -/
+theorem s3_le {N : ℕ} {x : ℕ × ℕ × ℕ} (hx : x ∈ S3 7 N) : x.1 ≤ 7 := by
+  unfold S3 at hx
+  exact Nat.lt_succ_iff.1 (Finset.mem_range.1 (Finset.mem_product.1 hx).1)
+
+theorem coef7 {k : ℝ} (k0 : 0 < k) (n : ℝ) (u q : ℕ) (hu : u ≤ 7) :
+    k ^ (-(7 * (n + 1))) * k ^ ((q : ℝ) + ((7 - u : ℕ) : ℝ) * (n + 1)) =
+      k ^ (-(n + 1) * (u : ℝ)) * k ^ q := by
+  rw [← Real.rpow_add k0, ← Real.rpow_natCast k q, ← Real.rpow_add k0]
+  congr 1
+  rw [Nat.cast_sub hu]
+  push_cast
+  ring
+
+/-- **mX_3 minus its pure words B is O(s^(e−δ))** on (0, 1]. -/
+theorem mx_pure (n0 : 0 < n) (K0 : ℝ) (N : ℕ) (hN : 7 * (n + 1) - 3 - δ ≤ N) :
+    ∃ D : ℝ, 0 ≤ D ∧ ∀ s ∈ Ioc (0 : ℝ) 1,
+      |mX n K0 3 s - ∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+          cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 s).1| ≤
+        D * s ^ (7 * (n + 1) - 3 - δ) := by
+  obtain ⟨Dc, Dc0, hD⟩ := FHTN2505ProfileWords.near_chain n0 K0
+  obtain ⟨D2, hD2⟩ : ∃ D2 : ℝ, D2 = ∑ x ∈ (S3 7 N).filter
+      (fun x => ¬((x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ))),
+      |cmp x.2.2 (pV n K0 x.1 0)| * |(fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 1).1| := ⟨_, rfl⟩
+  have D20 : 0 ≤ D2 := by
+    rw [hD2]
+    exact Finset.sum_nonneg fun x _ => mul_nonneg (abs_nonneg _) (abs_nonneg _)
+  have p0 : (0 : ℝ) ≤ 4 + 4 * |K0| := by positivity
+  have C0 : 0 ≤ Dc 7 * (4 + 4 * |K0|) ^ (7 + N) := mul_nonneg (Dc0 7) (pow_nonneg p0 _)
+  refine ⟨Dc 7 * (4 + 4 * |K0|) ^ (7 + N) + D2, add_nonneg C0 D20, fun s hs => ?_⟩
+  have s0 := hs.1
+  have s1 := hs.2
+  -- the chain near 0
+  have h1 := hD N 7 s ⟨s0.le, s1⟩
+  have k := FHTN2505ProfileWords.fst_le_nv
+    (pV n K0 7 s - FHTN1739ChainFamilies.grad (pw n K0) (fun u => pV n K0 u 0) 7 N s)
+  have e1 : (pV n K0 7 s).1 = mX n K0 3 s := by
+    rw [show (7 : ℕ) = 2 * 3 + 1 from rfl, pV_odd]
+  rw [Prod.fst_sub, e1, grad_split n0 K0 (fun u => pV n K0 u 0) 7 N s] at k
+  have k2 := k.trans h1
+  -- the words above e − δ
+  have k3 : |mX n K0 3 s -
+      (∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+        cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 s).1 +
+      ∑ x ∈ (S3 7 N).filter (fun x => ¬((x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ))),
+        cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 s).1)| ≤
+      Dc 7 * (4 + 4 * |K0|) ^ (7 + N) * s ^ (N : ℝ) := by
+    rw [Finset.sum_filter_add_sum_filter_not]
+    exact k2
+  have up : |∑ x ∈ (S3 7 N).filter (fun x => ¬((x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ))),
+      cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 s).1| ≤
+      D2 * s ^ (7 * (n + 1) - 3 - δ) := by
+    rw [hD2, Finset.sum_mul]
+    refine (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun x hx => ?_)
+    obtain ⟨hx1, hx2⟩ := Finset.mem_filter.1 hx
+    have hu := s3_le hx1
+    have hh := congrArg Prod.fst (FHTN2506StageLattice.fam_hom n0 K0 (ec x.2.2) (7 - x.1) x.2.1
+      s0 one_pos)
+    rw [mul_one, Prod.smul_fst, smul_eq_mul] at hh
+    rw [hh, abs_mul, abs_mul, abs_of_pos (Real.rpow_pos_of_pos s0 _)]
+    have hE : 7 * (n + 1) - 3 - δ ≤ (x.2.1 : ℝ) + ((7 - x.1 : ℕ) : ℝ) * (n + 1) := by
+      rw [Nat.cast_sub hu]
+      push_cast
+      have := not_le.1 hx2
+      linarith
+    have pw' := Real.rpow_le_rpow_of_exponent_ge s0 s1 hE
+    have a1 := abs_nonneg (cmp x.2.2 (pV n K0 x.1 0))
+    have a2 := abs_nonneg (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 1).1
+    calc |cmp x.2.2 (pV n K0 x.1 0)| *
+          (s ^ ((x.2.1 : ℝ) + ((7 - x.1 : ℕ) : ℝ) * (n + 1)) *
+            |(fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 1).1|)
+        = |cmp x.2.2 (pV n K0 x.1 0)| * |(fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 1).1| *
+            s ^ ((x.2.1 : ℝ) + ((7 - x.1 : ℕ) : ℝ) * (n + 1)) := by ring
+      _ ≤ |cmp x.2.2 (pV n K0 x.1 0)| * |(fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 1).1| *
+            s ^ (7 * (n + 1) - 3 - δ) := mul_le_mul_of_nonneg_left pw' (mul_nonneg a1 a2)
+  have sN : s ^ (N : ℝ) ≤ s ^ (7 * (n + 1) - 3 - δ) := Real.rpow_le_rpow_of_exponent_ge s0 s1 hN
+  have b1 := mul_le_mul_of_nonneg_left sN C0
+  have tri := abs_sub_le (mX n K0 3 s)
+    (∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+      cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 s).1 +
+    ∑ x ∈ (S3 7 N).filter (fun x => ¬((x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ))),
+      cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 s).1)
+    (∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+      cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 s).1)
+  rw [add_sub_cancel_left] at tri
+  rw [add_mul]
+  linarith [k3, tri, up, b1]
+
+/-- **The lattice sum of the pure words** is the sum of their coefficients times the words. -/
+theorem pure_hasSum (n0 : 0 < n) (K0 : ℝ) {t : ℝ} (t0 : 0 < t) (κ : Mode → ℝ)
+    (κ0 : ∀ k, 0 < κ k) (N : ℕ)
+    (hs : ∀ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+      Summable fun k => κ k ^ (-(n + 1) * (x.1 : ℝ)) * cmp x.2.2 (pV n K0 x.1 0) * κ k ^ x.2.1) :
+    HasSum (fun k => κ k ^ (-(7 * (n + 1))) *
+        ∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+          cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 (κ k * t)).1)
+      (∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+        (∑' k, κ k ^ (-(n + 1) * (x.1 : ℝ)) * cmp x.2.2 (pV n K0 x.1 0) * κ k ^ x.2.1) *
+          (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 t).1) := by
+  have e : ∀ k, κ k ^ (-(7 * (n + 1))) *
+      ∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+        cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 (κ k * t)).1 =
+      ∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+        κ k ^ (-(n + 1) * (x.1 : ℝ)) * cmp x.2.2 (pV n K0 x.1 0) * κ k ^ x.2.1 *
+          (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 t).1 := fun k => by
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun x hx => ?_
+    have hu := s3_le (Finset.mem_filter.1 hx).1
+    have hh := congrArg Prod.fst (FHTN2506StageLattice.fam_hom n0 K0 (ec x.2.2) (7 - x.1) x.2.1
+      (κ0 k) t0)
+    rw [Prod.smul_fst, smul_eq_mul] at hh
+    rw [hh]
+    have c7 := coef7 (κ0 k) n x.1 x.2.1 hu
+    calc κ k ^ (-(7 * (n + 1))) * (cmp x.2.2 (pV n K0 x.1 0) *
+          (κ k ^ ((x.2.1 : ℝ) + ((7 - x.1 : ℕ) : ℝ) * (n + 1)) *
+            (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 t).1))
+        = (κ k ^ (-(7 * (n + 1))) * κ k ^ ((x.2.1 : ℝ) + ((7 - x.1 : ℕ) : ℝ) * (n + 1))) *
+            cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 t).1 := by ring
+      _ = _ := by
+        rw [c7]
+        ring
+  have h := hasSum_sum fun x hx => ((hs x hx).hasSum.mul_right
+    ((fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 t).1))
+  convert h using 1
+  funext k
+  exact e k
+
+end Pure
+
+/-! ### The order 3 -/
+
+section Order
+
+variable {θ : Shift} {l n g h ε K0 C A X T e : ℝ} {a : ℝ → ℝ} {M m : ℕ}
+
+/-- **The lattice sum of the order 3 of the chain**: a list L (no terms below t^(e−δ), the signal
+at t^e log t, nothing at t^e log² t) plus the words A and B with the letter flat T a, up to
+O(t^(e+B)), e = 7(n+1) − 3. -/
+theorem order_three (hθ : ∀ i, |θ i| ≤ 1) (l0 : 0 < l) (k1 : ∀ k, 1 ≤ sampleK θ l k)
+    (n0 : 0 < n) (n1 : n < 1) (h0 : 0 < h) (hg : h < g) (e0 : 0 < ε) (e1 : ε ≤ 1)
+    (gh : g + ε ≤ 2 * h) (T0 : 0 < T) (Te : 2 * T < e) (hm : g + ε ≤ (m : ℝ))
+    (H : Form2 n g h ε K0 C A X e (M + 2) a)
+    {τ γ ρ1 B δ : ℝ} (τ0 : 0 < τ) (τ1 : τ ≤ 1) (τT : τ ≤ T) (γ0 : 0 < γ) (γh : γ ≤ h)
+    (B0 : 0 < B) (B1 : B < 1) (δ0 : 0 < δ) (hBγ : B + 2 * δ ≤ γ) (N : ℕ)
+    (hM : 3 * (7 / 2) + 4 + m ≤ M + 2)
+    (hρ1 : ρ1 ≤ ((7 : ℕ) : ℝ) * (n + 1) + B - 3 - δ)
+    (hρw : ((7 : ℕ) : ℝ) * n + (g + 1 + ε) ≤ ρ1)
+    (hN0 : (((7 : ℕ) : ℝ) * (n + 1) + B - 3 + δ) * γ ≤ N * (γ - B))
+    (hq3 : 0 ≤ ((7 : ℕ) : ℝ) * (n + 1) + B - 3 + δ) (hNe : 7 * (n + 1) - 3 - δ ≤ N) :
+    ∃ (L : List (ℝ × ℕ × ℝ)) (D : ℝ), 0 ≤ D ∧
+      (∀ d, d < 7 * (n + 1) - 3 - δ → ∀ q : ℕ, Kc L (d, q) = 0) ∧
+      (∀ lf : List (ℝ × ℕ × ℝ), (∀ x ∈ lf, x.2.1 = 0) →
+        Shp (mX n K0 3) lf (7 * (n + 1) - 2) (((2 * 3 + 1 : ℕ) : ℝ) * n) 0 →
+        Kc L (7 * (n + 1) - 3, 1) = -(l ^ 3 / (2 * Real.pi ^ 2)) * Kc lf (7 * (n + 1) - 3, 0)) ∧
+      Kc L (7 * (n + 1) - 3, 2) = 0 ∧
+      ∀ t ∈ Ioc (0 : ℝ) τ,
+        (Summable fun k => sampleK θ l k ^ (-(7 * (n + 1))) *
+          cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t)) ∧
+        |∑' k, sampleK θ l k ^ (-(7 * (n + 1))) *
+            cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t) -
+          (pls L t +
+            ∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ) + γ),
+              (∑' k, sampleK θ l k ^ (-(n + 1) * (x.1 : ℝ)) *
+                cmp x.2.2 (chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) x.1 0 -
+                  pV n K0 x.1 0) * sampleK θ l k ^ x.2.1) *
+                (fam (flat T a) (ec x.2.2) (7 - x.1) x.2.1 t).1 +
+            ∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+              (∑' k, sampleK θ l k ^ (-(n + 1) * (x.1 : ℝ)) * cmp x.2.2 (pV n K0 x.1 0) *
+                sampleK θ l k ^ x.2.1) *
+                (fam (flat T a) (ec x.2.2) (7 - x.1) x.2.1 t).1)| ≤
+          D * t ^ (7 * (n + 1) - 3 + B) := by
+  have κ0 : ∀ k, 0 < sampleK θ l k := fun k => zero_lt_one.trans_le (k1 k)
+  -- the stage
+  obtain ⟨W, W0, hW⟩ := FHTN2507StageForm.stage_form hθ l0 k1 n0 n1 h0 hg e0 e1 gh T0 Te hm H
+    τ0 τ1 τT γ0 γh B0 δ0 hBγ 7 N hM hρ1 hρw hN0 hq3 (LinearMap.fst ℝ ℝ (ℝ × ℝ))
+    (fun v => by
+      rw [LinearMap.fst_apply]
+      exact FHTN2505ProfileWords.fst_le_nv v)
+  -- the form of mX 3
+  obtain ⟨lf, hlf, F⟩ := shp_lead (K0 := K0) (A := 7 * (n + 1) - 2) n0 n1 3 (by
+    push_cast
+    linarith)
+  -- the pure words as one list
+  obtain ⟨Lw, eLw, nLw, wLw⟩ := ex_fin
+    ((S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)))
+    (fun x r => cmp x.2.2 (pV n K0 x.1 0) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 r).1)
+    (fun x => (FHTN2501FamilyLists.lfam (pwL n K0) (ec x.2.2) (7 - x.1) x.2.1).1.map
+      (sc (cmp x.2.2 (pV n K0 x.1 0))))
+    (7 * (n + 1) - 3 - δ) (fun x hx => by
+      have hu := s3_le (Finset.mem_filter.1 hx).1
+      have hp : (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ) := (Finset.mem_filter.1 hx).2
+      refine ⟨ex_sc _ ((FHTN2505ProfileWords.ex_lfam (pw_cont n0 K0) (FHTN2505ProfileWords.ex_pw n K0)
+        (FHTN2505ProfileWords.ok_pw n0 K0) n0 (ec x.2.2) (7 - x.1) x.2.1).1), fun y hy => ?_,
+        fun y hy => ?_⟩
+      · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
+        exact (FHTN2505ProfileWords.nl_lfam (FHTN2505ProfileWords.nl_pw n K0) (ec x.2.2)
+          (7 - x.1) x.2.1).1 z hz
+      · obtain ⟨z, hz, rfl⟩ := List.mem_map.1 hy
+        have ez := (FHTN2505ProfileWords.ex_exp_lfam (FHTN2505ProfileWords.exp_pw n K0) (ec x.2.2)
+          (7 - x.1) x.2.1).1 z hz
+        show z.1 ≤ 7 * (n + 1) - 3 - δ
+        rw [ez, Nat.cast_sub hu]
+        push_cast
+        linarith)
+  -- mX 3 minus the list
+  obtain ⟨D1, D10, hD1⟩ := mx_pure (δ := δ) n0 K0 N hNe
+  have hf : ∀ s ∈ Ioc (0 : ℝ) 1, |mX n K0 3 s - pls Lw s| ≤ D1 * s ^ (7 * (n + 1) - 3 - δ) :=
+    fun s hs => by
+      rw [← eLw s hs.1]
+      exact hD1 s hs
+  obtain ⟨L, hlow, hsig, h2, D', D'0, hD'⟩ := rest_keys (e := 7 * (n + 1) - 3) F
+    (fun x hx => ⟨nLw x hx, wLw x hx⟩) (fun x hx => (wLw x hx).trans (by linarith))
+    (max_lt (by push_cast; linarith) (by linarith)) (by linarith) B0 (by linarith) D10 hf
+    hθ l0 k1 hlf
+  have Lw0 : Kc Lw (7 * (n + 1) - 3, 0) = 0 := kc_above wLw (by linarith) 0
+  refine ⟨L, W + D', add_nonneg W0 D'0,
+    fun d hd q => hlow d hd (by linarith) (ne_of_lt (by linarith)) q,
+    fun lf' hl' F' => ?_, h2, fun t ht => ?_⟩
+  · rw [hsig, Lw0, sub_zero, shp_unique F F' hl' (by linarith) 0]
+  -- one time
+  have t0 := ht.1
+  have t1 : t ≤ 1 := ht.2.trans τ1
+  obtain ⟨-, sB, sS, bS⟩ := hW t ⟨t0, t1⟩ ht.2
+  obtain ⟨sR, bR⟩ := hD' t ⟨t0, t1⟩
+  simp only [LinearMap.fst_apply] at sS bS
+  have P := pure_hasSum (δ := δ) n0 K0 t0 (sampleK θ l) κ0 N sB
+  have ee : 7 * (n + 1) - 3 + 3 = 7 * (n + 1) := by ring
+  rw [ee] at sR bR
+  -- the three parts
+  have split : ∀ k, sampleK θ l k ^ (-(7 * (n + 1))) *
+      cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t) =
+      ((sampleK θ l k ^ (-(n + 1))) ^ 7 •
+        (chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 7 (sampleK θ l k * t) -
+          pV n K0 7 (sampleK θ l k * t))).1 +
+      sampleK θ l k ^ (-(7 * (n + 1))) *
+        (mX n K0 3 (sampleK θ l k * t) - pls Lw (sampleK θ l k * t)) +
+      sampleK θ l k ^ (-(7 * (n + 1))) *
+        ∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+          cmp x.2.2 (pV n K0 x.1 0) *
+            (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 (sampleK θ l k * t)).1 := fun k => by
+    have kt : 0 < sampleK θ l k * t := mul_pos (κ0 k) t0
+    have c1 : (chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 7
+        (sampleK θ l k * t)).1 =
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t) := by
+      rw [show (7 : ℕ) = 2 * 3 + 1 from rfl, chainV_odd]
+    have c2 : (pV n K0 7 (sampleK θ l k * t)).1 = mX n K0 3 (sampleK θ l k * t) := by
+      rw [show (7 : ℕ) = 2 * 3 + 1 from rfl, pV_odd]
+    have c3 : (sampleK θ l k ^ (-(n + 1))) ^ 7 = sampleK θ l k ^ (-(7 * (n + 1))) := by
+      rw [← Real.rpow_natCast, ← Real.rpow_mul (κ0 k).le]
+      congr 1
+      push_cast
+      ring
+    rw [Prod.smul_fst, smul_eq_mul, Prod.fst_sub, c1, c2, c3, ← eLw _ kt]
+    try beta_reduce
+    ring
+  have hsum : HasSum (fun k => sampleK θ l k ^ (-(7 * (n + 1))) *
+      cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t))
+      ((∑' k, ((sampleK θ l k ^ (-(n + 1))) ^ 7 •
+        (chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 7 (sampleK θ l k * t) -
+          pV n K0 7 (sampleK θ l k * t))).1) +
+        (∑' k, sampleK θ l k ^ (-(7 * (n + 1))) *
+          (mX n K0 3 (sampleK θ l k * t) - pls Lw (sampleK θ l k * t))) +
+        ∑ x ∈ (S3 7 N).filter (fun x => (x.2.1 : ℝ) + 3 + δ ≤ (n + 1) * (x.1 : ℝ)),
+          (∑' k, sampleK θ l k ^ (-(n + 1) * (x.1 : ℝ)) * cmp x.2.2 (pV n K0 x.1 0) *
+            sampleK θ l k ^ x.2.1) * (fam (pw n K0) (ec x.2.2) (7 - x.1) x.2.1 t).1) := by
+    have h := (sS.hasSum.add sR.hasSum).add P
+    convert h using 1
+    funext k
+    exact split k
+  refine ⟨hsum.summable, ?_⟩
+  rw [hsum.tsum_eq]
+  have ex7 : ((7 : ℕ) : ℝ) * (n + 1) + B - 3 = 7 * (n + 1) - 3 + B := by
+    push_cast
+    ring
+  rw [ex7] at bS
+  have alg : ∀ (T1 T2 P0 PL SA SBf : ℝ),
+      T1 + T2 + P0 - (PL + SA + SBf) = (T1 - (SA + (SBf - P0))) + (T2 - PL) := fun _ _ _ _ _ _ =>
+    by ring
+  simp only [mul_sub, Finset.sum_sub_distrib] at bS
+  rw [alg]
+  exact (abs_add_le _ _).trans ((add_le_add bS bR).trans_eq (by ring))
+
+end Order
+
+end FHTN2510OrderThree
+
+#print axioms FHTN2510OrderThree.ex_sc
+#print axioms FHTN2510OrderThree.ex_fin
+#print axioms FHTN2510OrderThree.kc_above
+#print axioms FHTN2510OrderThree.shp_unique
+#print axioms FHTN2510OrderThree.rest_keys
+#print axioms FHTN2510OrderThree.grad_split
+#print axioms FHTN2510OrderThree.s3_le
+#print axioms FHTN2510OrderThree.coef7
+#print axioms FHTN2510OrderThree.mx_pure
+#print axioms FHTN2510OrderThree.pure_hasSum
+#print axioms FHTN2510OrderThree.order_three
+
+end
+
+end
+-- FHT-PART-BOUNDARY
+noncomputable section
+section
+
+
+/- N2511: the mode sum at n = 1/3 as one list with known keys.
+
+   Σ_i σ_i m_i x_i = Σ_r κ^(−(2r+1)β) Q_r cx_r(κt) + Σ_i σ_i m_i uX_i(κt) (N1833 `poly_sum`).
+   Q_0 = Q_1 = Q_2 = 0. The order 3 is N2510 `order_three`, the orders r ≥ 4 are N2500
+   `chain_lattice`, the parts uX are N1749 `mode_lattice_order`. Every word of these lattice sums is
+   a family of the letter flat T a, and N2509 gives its keys (`term_third`).
+   `Kw M f s`: f is near 0 a list up to t^M whose keys at t^(7/3), t^(11/3), t^(19/3) log t,
+   t^(11/3) log t, t^(19/3) log² t are mu1·Φ₁, mu2·Φ₂, lam11·Φ₁ + lam21·Φ₂ + s, 0, 0 for some Φ₁, Φ₂.
+   Result (`modes_third`): the mode sum is such a list up to t^(19/3 + B), with s = Q₃ times the
+   signal −(l³/2π²)·c₇ of the profile mX 3. -/
+
+namespace FHTN2511ModesThird
+open Set Filter
+open FHTNTorusLattice (Mode Shift)
+open FHTNTorusFourier (sampleK)
+open FHTN1700PowerLog (pls sc)
+open FHTN1702PowerLogGap (Kc Kc_append Kc_sc)
+open FHTN1726CubeKeys (fa Kc_nil)
+open FHTN1733StateFamilies (fam nv)
+open FHTN1743ChainGraded (chainV chainV_odd)
+open FHTN1843QuietWords (Gq)
+open FHTN1840ProfileSums (Shp)
+open FHTN1826ProfileRates (mX)
+open FHTN555MassChain (cx)
+open FHTN557FieldPolynomial (pX)
+open FHTN558SwitchedScale (flat flat_cont fb)
+open FHTN1832StateGap (mu gX upd_pos)
+open FHTN1737ModeFamilies (uX uY uZ)
+open FHTN1833ModeSum (Qs wt poly_sum split_four wt_three)
+open FHTN1844FullSum (Fields Ms Fs)
+open FHTN2509WordSums (Apx apx_nil apx_add apx_smul apx_mono apx_congr wd_flat wd_smul term_third
+  lam11 lam21 P11 P21)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The factor of the key t^(7/3). -/
+noncomputable def mu1 (n K : ℝ) : ℝ := 2 * (2 * (1 * K) / (n + 1)) / (n + 2)
+
+/-- The factor of the key t^(11/3). -/
+noncomputable def mu2 (n K : ℝ) : ℝ :=
+  2 * (2 * (2 * (1 * K) / (n + 1) * K) / (2 * n + 2)) / (2 * n + 3)
+
+/-- **f is near 0 a list up to t^M with the keys of the families**, plus s at t^(19/3) log t. -/
+def Kw (n g K C V X : ℝ) (F1 : List (ℝ × ℕ × ℝ)) (M : ℝ) (f : ℝ → ℝ) (s : ℝ) : Prop :=
+  ∃ (L : List (ℝ × ℕ × ℝ)) (Φ1 Φ2 : ℝ), Apx M f L ∧
+    Kc L (7 / 3, 0) = mu1 n K * Φ1 ∧ Kc L (11 / 3, 0) = mu2 n K * Φ2 ∧
+    Kc L (19 / 3, 1) = lam11 (fa n g K C V X F1) (19 / 3, 1) * Φ1 +
+      lam21 (fa n g K C V X F1) (19 / 3, 1) * Φ2 + s ∧
+    Kc L (11 / 3, 1) = 0 ∧ Kc L (19 / 3, 2) = 0
+
+section Rules
+
+variable {n g K C V X M : ℝ} {F1 : List (ℝ × ℕ × ℝ)} {f G : ℝ → ℝ} {s s2 : ℝ}
+
+theorem kw_zero (M : ℝ) : Kw n g K C V X F1 M (fun _ => 0) 0 := by
+  refine ⟨[], 0, 0, apx_nil M, ?_, ?_, ?_, Kc_nil _, Kc_nil _⟩
+  · rw [Kc_nil, mul_zero]
+  · rw [Kc_nil, mul_zero]
+  · rw [Kc_nil]
+    ring
+
+theorem kw_eq (H : Kw n g K C V X F1 M f s) (e : s = s2) : Kw n g K C V X F1 M f s2 := e ▸ H
+
+theorem kw_meq {M2 : ℝ} (H : Kw n g K C V X F1 M f s) (e : M = M2) : Kw n g K C V X F1 M2 f s :=
+  e ▸ H
+
+theorem kw_mono {M2 : ℝ} (H : Kw n g K C V X F1 M f s) (h : M2 ≤ M) :
+    Kw n g K C V X F1 M2 f s := by
+  obtain ⟨L, a1, b1, A, k⟩ := H
+  exact ⟨L, a1, b1, apx_mono A h, k⟩
+
+theorem kw_add (H1 : Kw n g K C V X F1 M f s) (H2 : Kw n g K C V X F1 M G s2) :
+    Kw n g K C V X F1 M (fun t => f t + G t) (s + s2) := by
+  obtain ⟨L1, a1, b1, A1, p1, p2, p3, p4, p5⟩ := H1
+  obtain ⟨L2, a2, b2, A2, q1, q2, q3, q4, q5⟩ := H2
+  refine ⟨L1 ++ L2, a1 + a2, b1 + b2, apx_add A1 A2, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [Kc_append, p1, q1]
+    ring
+  · rw [Kc_append, p2, q2]
+    ring
+  · rw [Kc_append, p3, q3]
+    ring
+  · rw [Kc_append, p4, q4, add_zero]
+  · rw [Kc_append, p5, q5, add_zero]
+
+theorem kw_smul (c : ℝ) (H : Kw n g K C V X F1 M f s) :
+    Kw n g K C V X F1 M (fun t => c * f t) (c * s) := by
+  obtain ⟨L, a1, b1, A, p1, p2, p3, p4, p5⟩ := H
+  refine ⟨L.map (sc c), c * a1, c * b1, apx_smul c A, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [Kc_sc, p1]
+    ring
+  · rw [Kc_sc, p2]
+    ring
+  · rw [Kc_sc, p3]
+    ring
+  · rw [Kc_sc, p4, mul_zero]
+  · rw [Kc_sc, p5, mul_zero]
+
+theorem kw_sum {α : Type*} (t : Finset α) {F : α → ℝ → ℝ} {S : α → ℝ}
+    (H : ∀ i ∈ t, Kw n g K C V X F1 M (F i) (S i)) :
+    Kw n g K C V X F1 M (fun r => ∑ i ∈ t, F i r) (∑ i ∈ t, S i) := by
+  classical
+  induction t using Finset.induction_on with
+  | empty =>
+    simp only [Finset.sum_empty]
+    exact kw_zero M
+  | insert i t hi ih =>
+    simp only [Finset.sum_insert hi]
+    exact kw_add (H i (Finset.mem_insert_self i t))
+      (ih fun j hj => H j (Finset.mem_insert_of_mem hj))
+
+theorem kw_congr (H : Kw n g K C V X F1 M G s) {τ : ℝ} (τ0 : 0 < τ)
+    (e : ∀ t ∈ Ioc 0 τ, f t = G t) : Kw n g K C V X F1 M f s := by
+  obtain ⟨L, a1, b1, A, k⟩ := H
+  exact ⟨L, a1, b1, apx_congr A τ0 e, k⟩
+
+/-- A function near a Kw function up to t^M is a Kw function. -/
+theorem kw_near (H : Kw n g K C V X F1 M G s) {τ D : ℝ} (τ0 : 0 < τ) (D0 : 0 ≤ D)
+    (h : ∀ t ∈ Ioc 0 τ, |f t - G t| ≤ D * t ^ M) : Kw n g K C V X F1 M f s := by
+  obtain ⟨L, a1, b1, ⟨τ', τ0', τ1', D', D0', hD'⟩, k⟩ := H
+  refine ⟨L, a1, b1, ⟨min τ τ', lt_min τ0 τ0', (min_le_right _ _).trans τ1', D + D',
+    add_nonneg D0 D0', fun t ht => ?_⟩, k⟩
+  have a1' := h t ⟨ht.1, ht.2.trans (min_le_left _ _)⟩
+  have a2' := hD' t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩
+  have e : f t - pls L t = (f t - G t) + (G t - pls L t) := by ring
+  rw [e, add_mul]
+  exact (abs_add_le _ _).trans (add_le_add a1' a2')
+
+/-- An exact list without terms at the first keys. -/
+theorem kw_list (L : List (ℝ × ℕ × ℝ)) (h1 : Kc L (7 / 3, 0) = 0) (h2 : Kc L (11 / 3, 0) = 0)
+    (h3 : Kc L (11 / 3, 1) = 0) (h4 : Kc L (19 / 3, 2) = 0) :
+    Kw n g K C V X F1 M (fun t => pls L t) (Kc L (19 / 3, 1)) := by
+  refine ⟨L, 0, 0, ⟨1, one_pos, le_refl 1, 0, le_refl 0, fun t _ => ?_⟩, ?_, ?_, ?_, h3, h4⟩
+  · show |pls L t - pls L t| ≤ 0 * t ^ M
+    rw [sub_self, abs_zero, zero_mul]
+  · rw [h1, mul_zero]
+  · rw [h2, mul_zero]
+  · ring
+
+end Rules
+
+/-! ### Words -/
+
+section Words
+
+variable {n g K C V X M T : ℝ} {F1 : List (ℝ × ℕ × ℝ)} {a : ℝ → ℝ}
+
+/-- **One word of the letter flat T a.** -/
+theorem kw_word {e1 Da R0 : ℝ} (hn : n = 1 / 3) (hg : g = 8 / 3) (high : ∀ x ∈ F1, n + 4 ≤ x.1)
+    (gaps : ∀ x ∈ F1, Gq n g x) (T0 : 0 < T) (e10 : 0 < e1) (e11 : e1 ≤ 1) (R0p : 0 ≤ R0)
+    (near : ∀ t ∈ Ioc (0 : ℝ) e1, |a t - pls (fa n g K C V X F1) t| ≤ Da * t ^ (n + R0))
+    (cf : Continuous (flat T a)) (hM : M ≤ R0 + 1 + n / 2) (c : ℝ) (v : ℝ × ℝ × ℝ) (j q : ℕ) :
+    Kw n g K C V X F1 M (fun t => c * (fam (flat T a) v j q t).1) 0 := by
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have g1 : 1 ≤ g := by
+    rw [hg]
+    norm_num
+  obtain ⟨L, A, hk⟩ := wd_smul c (wd_flat n0 g1 gaps T0 e10 e11 R0p near cf hM v j q)
+  have TT := term_third (K := K) (C := C) (V := V) (X := X) hn hg high gaps c v j q
+  refine ⟨L, P11 j q c v, P21 j q c v, A, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hk]
+    exact TT.1
+  · rw [hk]
+    exact TT.2.1
+  · rw [hk, add_zero]
+    exact TT.2.2.1
+  · rw [hk]
+    exact TT.2.2.2.1
+  · rw [hk]
+    exact TT.2.2.2.2
+
+variable (hw : ∀ c v j q, Kw n g K C V X F1 M (fun t => c * (fam (flat T a) v j q t).1) 0)
+include hw
+
+theorem kw_words {α : Type*} (t : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (jj qq : α → ℕ) :
+    Kw n g K C V X F1 M (fun r => ∑ x ∈ t, c x * (fam (flat T a) (v x) (jj x) (qq x) r).1) 0 :=
+  kw_eq (kw_sum t fun x _ => hw (c x) (v x) (jj x) (qq x)) Finset.sum_const_zero
+
+/-- A lattice sum that is one sum of words up to t^M. -/
+theorem kw_lat1 {α : Type*} (t : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (jj qq : α → ℕ)
+    {S : ℝ → ℝ} {τ D : ℝ} (τ0 : 0 < τ) (D0 : 0 ≤ D)
+    (h : ∀ r ∈ Ioc 0 τ, |S r - ∑ x ∈ t, c x * (fam (flat T a) (v x) (jj x) (qq x) r).1| ≤
+      D * r ^ M) :
+    Kw n g K C V X F1 M S 0 :=
+  kw_near (kw_words hw t c v jj qq) τ0 D0 h
+
+/-- A lattice sum that is two sums of words up to t^M. -/
+theorem kw_lat2 {α β : Type*} (t : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (jj qq : α → ℕ)
+    (t2 : Finset β) (c2 : β → ℝ) (v2 : β → ℝ × ℝ × ℝ) (jj2 qq2 : β → ℕ)
+    {S : ℝ → ℝ} {τ D : ℝ} (τ0 : 0 < τ) (D0 : 0 ≤ D)
+    (h : ∀ r ∈ Ioc 0 τ, |S r - (∑ x ∈ t, c x * (fam (flat T a) (v x) (jj x) (qq x) r).1 +
+      ∑ x ∈ t2, c2 x * (fam (flat T a) (v2 x) (jj2 x) (qq2 x) r).1)| ≤ D * r ^ M) :
+    Kw n g K C V X F1 M S 0 :=
+  kw_near (kw_eq (kw_add (kw_words hw t c v jj qq) (kw_words hw t2 c2 v2 jj2 qq2)) (add_zero 0))
+    τ0 D0 h
+
+/-- A lattice sum that is a list and two sums of words up to t^M. -/
+theorem kw_lat3 {α β : Type*} (L : List (ℝ × ℕ × ℝ)) (h1 : Kc L (7 / 3, 0) = 0)
+    (h2 : Kc L (11 / 3, 0) = 0) (h3 : Kc L (11 / 3, 1) = 0) (h4 : Kc L (19 / 3, 2) = 0)
+    (t : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (jj qq : α → ℕ)
+    (t2 : Finset β) (c2 : β → ℝ) (v2 : β → ℝ × ℝ × ℝ) (jj2 qq2 : β → ℕ)
+    {S : ℝ → ℝ} {τ D : ℝ} (τ0 : 0 < τ) (D0 : 0 ≤ D)
+    (h : ∀ r ∈ Ioc 0 τ, |S r - (pls L r +
+      ∑ x ∈ t, c x * (fam (flat T a) (v x) (jj x) (qq x) r).1 +
+      ∑ x ∈ t2, c2 x * (fam (flat T a) (v2 x) (jj2 x) (qq2 x) r).1)| ≤ D * r ^ M) :
+    Kw n g K C V X F1 M S (Kc L (19 / 3, 1)) :=
+  kw_near (kw_eq (kw_add (kw_add (kw_list L h1 h2 h3 h4) (kw_words hw t c v jj qq))
+    (kw_words hw t2 c2 v2 jj2 qq2)) (by ring)) τ0 D0 h
+
+end Words
+
+/-! ### The mode sum -/
+
+section Modes
+
+variable {ι : Type*} [Fintype ι] {n g h ε K0 C A X e T s0 l : ℝ} {M j u : ℕ} {θ : Shift}
+  {a : ℝ → ℝ} {σ m : ι → ℝ} {x y z : ι → Mode → ℝ → ℝ} {xs ys zs : ι → Mode → ℝ}
+
+/-- **One mode, all fields**: the orders 3 and ≥ 4 of the chain and the parts uX. -/
+theorem one_mode (F : Fields n g h ε K0 C A X e T s0 l M j u θ a σ m x y z xs ys zs)
+    (k1 : ∀ k, 1 ≤ sampleK θ l k) (q2 : Qs σ m 2 = 0) (k : Mode) {t : ℝ} (t0 : 0 < t) :
+    ∑ i, σ i * m i * x i k t =
+      Qs σ m 3 * (sampleK θ l k ^ (-(7 * (n + 1))) *
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t)) +
+      ∑ r ∈ Finset.range u, Qs σ m (4 + r) *
+        (((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1) +
+      ∑ i, σ i * m i * uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t) := by
+  have kp : 0 < sampleK θ l k := zero_lt_one.trans_le (k1 k)
+  have kt : 0 < sampleK θ l k * t := mul_pos kp t0
+  have hx : ∀ i, x i k t = pX (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k)
+      (mu n (sampleK θ l) m i k) (3 + u) (sampleK θ l k * t) +
+      uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t) := fun i => by
+    unfold uX
+    rw [upd_pos kt]
+    unfold gX
+    rw [mul_div_cancel_left₀ t kp.ne']
+    ring
+  have e1 : ∑ i, σ i * m i * x i k t =
+      ∑ i, σ i * m i * pX (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k)
+        (mu n (sampleK θ l) m i k) (3 + u) (sampleK θ l k * t) +
+      ∑ i, σ i * m i * uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t) := by
+    rw [← Finset.sum_add_distrib]
+    exact Finset.sum_congr rfl fun i _ => by
+      rw [hx i]
+      ring
+  rw [e1, poly_sum k1 (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (3 + u) k
+    (sampleK θ l k * t)]
+  rw [split_four (fun r => sampleK θ l k ^ (-(wt n r)) * Qs σ m r *
+      cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) r (sampleK θ l k * t)) u
+    (by
+      try beta_reduce
+      rw [F.q0]
+      ring)
+    (by
+      try beta_reduce
+      rw [F.q1]
+      ring)]
+  try beta_reduce
+  rw [q2, wt_three]
+  have ec : ∀ r ∈ Finset.range u, sampleK θ l k ^ (-(wt n (4 + r))) * Qs σ m (4 + r) *
+      cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (4 + r) (sampleK θ l k * t) =
+      Qs σ m (4 + r) * (((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+        chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+          (sampleK θ l k * t)).1) := fun r _ => by
+    have c1 : (chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+        (sampleK θ l k * t)).1 =
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (4 + r) (sampleK θ l k * t) := by
+      rw [chainV_odd]
+    rw [Prod.smul_fst, smul_eq_mul, c1, ← Real.rpow_natCast, ← Real.rpow_mul kp.le]
+    unfold wt
+    rw [show -(n + 1) * ((2 * (4 + r) + 1 : ℕ) : ℝ) = -(((2 * (4 + r) + 1 : ℕ) : ℝ) * (n + 1)) by
+      ring]
+    ring
+  rw [Finset.sum_congr rfl ec]
+  ring
+
+/-- **The mode sum at n = 1/3** is a list up to t^(19/3 + B), with the keys of the families and,
+at t^(19/3) log t, Q₃ times the signal of the profile mX 3. -/
+theorem modes_third {F1 : List (ℝ × ℕ × ℝ)} {K C' V X' e1 Da R0 : ℝ} (hn : n = 1 / 3)
+    (F : Fields n g h ε K0 C A X e T s0 l M j u θ a σ m x y z xs ys zs)
+    (k1 : ∀ k, 1 ≤ sampleK θ l k) (q2 : Qs σ m 2 = 0)
+    (high : ∀ x ∈ F1, n + 4 ≤ x.1) (gaps : ∀ x ∈ F1, Gq n g x) (e10 : 0 < e1) (e11 : e1 ≤ 1)
+    (hR0 : 2 * n + 2 * g < R0)
+    (near : ∀ t ∈ Ioc (0 : ℝ) e1, |a t - pls (fa n g K C' V X' F1) t| ≤ Da * t ^ (n + R0)) :
+    ∃ (L : List (ℝ × ℕ × ℝ)) (B τ Φ1 Φ2 : ℝ), 0 < B ∧ 0 < τ ∧ τ ≤ 1 ∧
+      Fs σ m x τ (19 / 3 + B) L ∧
+      Kc L (7 / 3, 0) = mu1 n K * Φ1 ∧ Kc L (11 / 3, 0) = mu2 n K * Φ2 ∧
+      Kc L (11 / 3, 1) = 0 ∧ Kc L (19 / 3, 2) = 0 ∧
+      ∀ lf : List (ℝ × ℕ × ℝ), (∀ x ∈ lf, x.2.1 = 0) →
+        Shp (mX n K0 3) lf (7 * (n + 1) - 2) (((2 * 3 + 1 : ℕ) : ℝ) * n) 0 →
+        Kc L (19 / 3, 1) = lam11 (fa n g K C' V X' F1) (19 / 3, 1) * Φ1 +
+          lam21 (fa n g K C' V X' F1) (19 / 3, 1) * Φ2 +
+          Qs σ m 3 * (-(l ^ 3 / (2 * Real.pi ^ 2)) * Kc lf (19 / 3, 0)) := by
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have n1 : n < 1 := by
+    rw [hn]
+    norm_num
+  have h0 : 0 < h := one_pos.trans_le F.h1
+  have hg8 : g = 8 / 3 := by
+    rw [F.gg, hn]
+    norm_num
+  have e0 := F.e0
+  have eps1 := F.e1
+  have T0 := F.T0
+  have Te := F.Te
+  have hM := F.hM
+  have ee : 7 * (n + 1) - 3 = 19 / 3 := by
+    rw [hn]
+    norm_num
+  have κ0 : ∀ k, 0 < sampleK θ l k := fun k => zero_lt_one.trans_le (k1 k)
+  have SF := FHTN1827SourceParts.form_smooth (θ := 0) (by linarith) F.hg F.e0 h0.le F.form
+  have cf : Continuous (flat T a) := flat_cont n0 T0 Te (le_refl 0) (by omega) SF
+  have R0p : 0 ≤ R0 := by
+    rw [hn, hg8] at hR0
+    linarith
+  have hw : ∀ M' : ℝ, M' ≤ R0 + 1 + n / 2 → ∀ c v jj qq,
+      Kw n g K C' V X' F1 M' (fun t => c * (fam (flat T a) v jj qq t).1) 0 :=
+    fun M' hM' c v jj qq => kw_word hn hg8 high gaps T0 e10 e11 R0p near cf hM' c v jj qq
+  have τ0 : 0 < min T 1 := lt_min T0 one_pos
+  have hφ : ∀ v : ℝ × ℝ × ℝ, |LinearMap.fst ℝ ℝ (ℝ × ℝ) v| ≤ nv v := fun v => by
+    rw [LinearMap.fst_apply]
+    exact FHTN2505ProfileWords.fst_le_nv v
+  -- the precision of the orders ≥ 4 and of the parts uX
+  have M1R : 7 * (n + 1) + ε / 4 - 3 ≤ R0 + 1 + n / 2 := by
+    rw [hn, hg8] at hR0
+    rw [hn]
+    linarith
+  obtain ⟨Nn, hNn⟩ : ∃ Nn : ℕ, 7 * (n + 1) + ε ≤ (Nn : ℝ) := ⟨_, Nat.le_ceil _⟩
+  have hq : 3 + ε / 4 ≤ 7 * (n + 1) + ε / 4 := by linarith
+  have hdq : 7 * (n + 1) + ε / 4 + 2 * (ε / 4) ≤ 7 * (n + 1) + ε := by linarith
+  have hN1 : 7 * (n + 1) + ε / 4 - 3 + ε / 4 ≤ (Nn : ℝ) := by linarith
+  have hN2 : 7 * (n + 1) + ε / 4 - 3 + ε / 4 ≤ (Nn : ℝ) + 1 := by linarith
+  -- the order 3
+  obtain ⟨L3, D3, D30, hlow, hsig, h2, h3⟩ := FHTN2510OrderThree.order_three (τ := min T 1)
+    (γ := 1) (ρ1 := 7 * (n + 1) + 3 / 4 - 3 - 1 / 12) (B := 3 / 4) (δ := 1 / 12)
+    F.shift F.box k1 n0 n1 h0 F.hg F.e0 F.e1 F.gh T0 Te F.hj F.form τ0 (min_le_right _ _)
+    (min_le_left _ _) one_pos F.h1 (by norm_num) (by norm_num) (by norm_num) (by norm_num) 40
+    (by omega) (by push_cast; linarith)
+    (by
+      rw [hn, hg8]
+      push_cast
+      linarith)
+    (by
+      rw [hn]
+      norm_num)
+    (by
+      rw [hn]
+      norm_num)
+    (by
+      rw [hn]
+      norm_num)
+  rw [ee] at hsig h2
+  have K3 : Kw n g K C' V X' F1 (7 * (n + 1) - 3 + 3 / 4)
+      (fun t => ∑' k, sampleK θ l k ^ (-(7 * (n + 1))) *
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t))
+      (Kc L3 (19 / 3, 1)) :=
+    kw_lat3 (hw _ (by
+        rw [hn, hg8] at hR0
+        rw [hn]
+        linarith)) L3
+      (hlow (7 / 3) (by rw [hn]; norm_num) 0) (hlow (11 / 3) (by rw [hn]; norm_num) 0)
+      (hlow (11 / 3) (by rw [hn]; norm_num) 1) h2 _ _ _ _ _ _ _ _ _ _ τ0 D30
+      (fun t ht => (h3 t ht).2)
+  -- the orders ≥ 4
+  have KC : ∀ r ∈ Finset.range u,
+      Kw n g K C' V X' F1 (7 * (n + 1) + ε / 4 - 3)
+        (fun t => ∑' k, ((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1) 0 ∧
+      ∀ t ∈ Ioc (0 : ℝ) (min T 1), Summable fun k =>
+        ((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1 := fun r hr => by
+    have hru : r < u := Finset.mem_range.1 hr
+    have i0 : (0 : ℝ) ≤ (r : ℝ) * (n + 1) := mul_nonneg (Nat.cast_nonneg r) (by linarith)
+    have r0 : (0 : ℝ) ≤ (r : ℝ) := Nat.cast_nonneg r
+    obtain ⟨W, W0, hW⟩ := FHTN2500ChainLattice.chain_lattice F.shift F.box k1 n0 n1 (le_refl 0)
+      T0 Te SF (4 + r) (by omega) (show (0 : ℝ) < ε / 4 by linarith) hq
+      (by push_cast; nlinarith) (by push_cast; linarith) Nn hN1 (LinearMap.fst ℝ ℝ (ℝ × ℝ)) hφ
+    simp only [LinearMap.fst_apply] at hW
+    exact ⟨kw_lat1 (hw _ M1R) _ _ _ _ _ τ0 W0
+      (fun t ht => (hW t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩ ht.2).2.2),
+      fun t ht => (hW t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩ ht.2).2.1⟩
+  -- the parts uX
+  have KU : ∀ i : ι,
+      Kw n g K C' V X' F1 (7 * (n + 1) + ε / 4 - 3)
+        (fun t => ∑' k, uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t)) 0 ∧
+      ∀ t ∈ Ioc (0 : ℝ) (min T 1), Summable fun k =>
+        uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t) := fun i => by
+    obtain ⟨W, W0, hW⟩ := FHTN1749LatticeOrder.mode_lattice_order F.shift F.box k1 n0 n1
+      (le_refl 0) T0 Te (by omega) SF F.order F.d2 F.d3 F.waves F.lx F.ly F.lz i
+      (show (0 : ℝ) < ε / 4 by linarith) hq hdq Nn Nn Nn hN1 hN2 hN2
+      (LinearMap.fst ℝ ℝ (ℝ × ℝ)) hφ
+    simp only [LinearMap.fst_apply] at hW
+    exact ⟨kw_lat2 (hw _ M1R) _ _ _ _ _ _ _ _ _ _ τ0 W0
+      (fun t ht => (hW t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩ ht.2).2.2.2),
+      fun t ht => (hW t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩ ht.2).2.2.1⟩
+  -- the sum over the modes
+  have HS : ∀ t ∈ Ioc (0 : ℝ) (min T 1), HasSum (fun k : Mode => ∑ i, σ i * m i * x i k t)
+      (Qs σ m 3 * (∑' k, sampleK θ l k ^ (-(7 * (n + 1))) *
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t)) +
+      ∑ r ∈ Finset.range u, Qs σ m (4 + r) *
+        (∑' k, ((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1) +
+      ∑ i, σ i * m i *
+        (∑' k, uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t))) := by
+    intro t ht
+    have a1 := ((h3 t ht).1.hasSum.mul_left (Qs σ m 3))
+    have a2 := hasSum_sum (s := Finset.range u) fun r hr =>
+      ((KC r hr).2 t ht).hasSum.mul_left (Qs σ m (4 + r))
+    have a3 := hasSum_sum (s := (Finset.univ : Finset ι)) fun i _ =>
+      ((KU i).2 t ht).hasSum.mul_left (σ i * m i)
+    have hs := (a1.add a2).add a3
+    convert hs using 1
+    funext k
+    exact one_mode F k1 q2 k ht.1
+  have KG : Kw n g K C' V X' F1 (7 * (n + 1) + ε / 4 - 3)
+      (fun t => Qs σ m 3 * (∑' k, sampleK θ l k ^ (-(7 * (n + 1))) *
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t)) +
+      ∑ r ∈ Finset.range u, Qs σ m (4 + r) *
+        (∑' k, ((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1) +
+      ∑ i, σ i * m i *
+        (∑' k, uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t)))
+      (Qs σ m 3 * Kc L3 (19 / 3, 1) + ∑ r ∈ Finset.range u, Qs σ m (4 + r) * 0 +
+        ∑ i, σ i * m i * 0) :=
+    kw_add (kw_add (kw_smul (Qs σ m 3) (kw_mono K3 (by linarith)))
+      (kw_sum (Finset.range u) fun r hr => kw_smul (Qs σ m (4 + r)) (KC r hr).1))
+      (kw_sum (Finset.univ : Finset ι) fun i _ => kw_smul (σ i * m i) (KU i).1)
+  have KM : Kw n g K C' V X' F1 (7 * (n + 1) + ε / 4 - 3) (Ms σ m x)
+      (Qs σ m 3 * Kc L3 (19 / 3, 1) + ∑ r ∈ Finset.range u, Qs σ m (4 + r) * 0 +
+        ∑ i, σ i * m i * 0) :=
+    kw_congr KG τ0 fun t ht => by
+      unfold Ms
+      exact (HS t ht).tsum_eq
+  obtain ⟨L, Φ1, Φ2, ⟨τa, τa0, τa1, Dm, Dm0, hDm⟩, p1, p2, p3, p4, p5⟩ := KM
+  have ex : 7 * (n + 1) + ε / 4 - 3 = 19 / 3 + ε / 4 := by
+    rw [hn]
+    ring
+  have FS : Fs σ m x (min τa (min T 1)) (19 / 3 + ε / 4) L := by
+    refine ⟨Dm, Dm0, fun t ht => ⟨(HS t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩).summable, ?_⟩⟩
+    have hh := hDm t ⟨ht.1, ht.2.trans (min_le_left _ _)⟩
+    rw [ex] at hh
+    exact hh
+  refine ⟨L, ε / 4, min τa (min T 1), Φ1, Φ2, by linarith, lt_min τa0 τ0,
+    (min_le_left _ _).trans τa1, FS, p1, p2, p4, p5, fun lf hl F' => ?_⟩
+  rw [p3, hsig lf hl F']
+  simp only [mul_zero, Finset.sum_const_zero, add_zero]
+
+end Modes
+
+end FHTN2511ModesThird
+
+#print axioms FHTN2511ModesThird.kw_zero
+#print axioms FHTN2511ModesThird.kw_eq
+#print axioms FHTN2511ModesThird.kw_meq
+#print axioms FHTN2511ModesThird.kw_mono
+#print axioms FHTN2511ModesThird.kw_add
+#print axioms FHTN2511ModesThird.kw_smul
+#print axioms FHTN2511ModesThird.kw_sum
+#print axioms FHTN2511ModesThird.kw_congr
+#print axioms FHTN2511ModesThird.kw_near
+#print axioms FHTN2511ModesThird.kw_list
+#print axioms FHTN2511ModesThird.kw_word
+#print axioms FHTN2511ModesThird.kw_words
+#print axioms FHTN2511ModesThird.kw_lat1
+#print axioms FHTN2511ModesThird.kw_lat2
+#print axioms FHTN2511ModesThird.kw_lat3
+#print axioms FHTN2511ModesThird.one_mode
+#print axioms FHTN2511ModesThird.modes_third
+
+/- N2512: Σm⁸ at n = 1/3 (An = 432 α).
+
+   N1845 `closed_third` gives d4 = 0, Q₂ = 0, d2 = 0 (gleiches a ⇒ gleiches Λ und Σm⁶).
+   N2511 `modes_third` writes the mode sum as a list with the keys of the families and the signal
+   Q₃·(−l³/2π²)·c₇ at t^(19/3) log t, c₇ the coefficient of s^(19/3) in the profile mX 3.
+   N1735 `eighth_third_fam` with the second universe empty then gives Q₃ = 0.
+   Visible beyond `closed_third`: only c₇ ≠ 0, a number of the pure profile mX 3 (the same for
+   every universe and every list of fields). -/
+
+namespace FHTN2512EighthThird
+open Set Filter
+open FHTNTorusLattice (Mode Shift)
+open FHTNTorusFourier (sampleK)
+open FHTN1700PowerLog (pls pls_nil)
+open FHTN1702PowerLogGap (Kc)
+open FHTN1726CubeKeys (fa Kc_nil)
+open FHTN1840ProfileSums (Shp)
+open FHTN1826ProfileRates (mX)
+open FHTN1833ModeSum (Qs)
+open FHTN1844FullSum (Fields Ms Fs)
+open FHTN1845LambdaClosed (Lst closed_third)
+open FHTN2511ModesThird (mu1 mu2 modes_third)
+open FHTN2509WordSums (lam11 lam21)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+theorem mu1_ne {n K : ℝ} (hn : n = 1 / 3) (hK : K ≠ 0) : mu1 n K ≠ 0 := by
+  have e : K = 7 / 9 * mu1 n K := by
+    unfold mu1
+    rw [hn]
+    ring
+  intro h0
+  apply hK
+  rw [e, h0, mul_zero]
+
+theorem mu2_ne {n K : ℝ} (hn : n = 1 / 3) (hK : K ≠ 0) : mu2 n K ≠ 0 := by
+  have e : K ^ 2 = 44 / 27 * mu2 n K := by
+    unfold mu2
+    rw [hn]
+    ring
+  intro h0
+  apply hK
+  rw [h0, mul_zero] at e
+  exact (pow_eq_zero_iff two_ne_zero).1 e
+
+variable {ι : Type*} [Fintype ι] {n g h ε K C V X C2 X2 Da R0 e1 e T s0 l d1 d2 d4 γ : ℝ}
+  {M j u : ℕ} {θ : Shift} {F1 : List (ℝ × ℕ × ℝ)} {a : ℝ → ℝ} {σ m : ι → ℝ}
+  {x y z : ι → Mode → ℝ → ℝ} {xs ys zs : ι → Mode → ℝ}
+
+/-- **Σm⁸ at n = 1/3**: same a near a rough bang ⇒ same Λ, Σm⁶ and Σm⁸. Visible beyond
+`closed_third` only hr8: the coefficient of s^(19/3) in the profile mX 3 is not zero. -/
+theorem eighth_closed_third (hn : n = 1 / 3) (hh : h = 2)
+    (F : Fields n g h ε K C2 V X2 e T s0 l M j u θ a σ m x y z xs ys zs)
+    (k1 : ∀ k, 1 ≤ sampleK θ l k) (H : Lst n g K C V X Da R0 e1 F1 a) (hK : K ≠ 0)
+    (hV : V ≠ 0) (hγ : γ ≠ 0) (h2 : Kc F1 (n + 2 * g, 2) * K = 5715 / 2128 * V ^ 2)
+    (law : ∀ t, 0 < t → t < e1 →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Ms σ m x t = 0)
+    (hr8 : ∀ lf : List (ℝ × ℕ × ℝ), (∀ x ∈ lf, x.2.1 = 0) →
+      Shp (mX n K 3) lf (7 * (n + 1) - 2) (((2 * 3 + 1 : ℕ) : ℝ) * n) 0 →
+      Kc lf (19 / 3, 0) ≠ 0) :
+    d4 = 0 ∧ Qs σ m 2 = 0 ∧ Qs σ m 3 = 0 ∧ d2 = 0 := by
+  obtain ⟨d4z, q2z, d2z⟩ := closed_third hn hh F k1 H hK hV hγ h2 law
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have n1 : n < 1 := by
+    rw [hn]
+    norm_num
+  have g8 : g = 8 / 3 := by
+    rw [F.gg, hn]
+    norm_num
+  obtain ⟨L, B, τ, Φ1, Φ2, B0, τ0, τ1, ⟨D, D0, hD⟩, p1, p2, p4, p5, psig⟩ :=
+    modes_third hn F k1 q2z H.high H.gaps H.e10 H.e11 H.order H.near
+  obtain ⟨lf, hlf, Fl⟩ := FHTN1842StageSums.shp_lead (K0 := K) (A := 7 * (n + 1) - 2) n0 n1 3
+    (by
+      push_cast
+      linarith)
+  have sig := psig lf hlf Fl
+  have c7 := hr8 lf hlf Fl
+  have K7 : K ^ 7 ≠ 0 := pow_ne_zero 7 hK
+  have e7 : K ^ 7 * (Kc lf (19 / 3, 0) / K ^ 7) = Kc lf (19 / 3, 0) := mul_div_cancel₀ _ K7
+  have H2 := H.cut (lt_min H.e10 τ0) (min_le_left e1 τ)
+  have r := FHTN1735EighthFamilies.eighth_third_fam (Lm := L) (Lm' := []) (m := Ms σ m x)
+    (m' := fun _ => 0) (d1 := d1) (d2 := d2) (d4 := d4) (d1' := 0) (d2' := 0) (d4' := 0)
+    (γ := γ) (Dm := D) (Dm' := 0) (M := 19 / 3 + B) (M' := 19 / 3 + B) (l := l)
+    (Q2 := Qs σ m 2) (Q2' := 0) (Q3 := Qs σ m 3) (Q3' := 0) (r8 := Kc lf (19 / 3, 0) / K ^ 7)
+    (c := 0) (c1 := 0) (c2 := 0) (μ1 := mu1 n K) (μ2 := mu2 n K)
+    (lm1 := lam11 (fa n g K C V X F1) (19 / 3, 1)) (lm2 := lam21 (fa n g K C V X F1) (19 / 3, 1))
+    (Φ1 := Φ1) (Φ1' := 0) (Φ2 := Φ2) (Φ2' := 0)
+    hn g8 H2.high H2.e10 H2.e11 H2.order H2.near (by rw [hn, g8]; linarith)
+    (fun t ht => (hD t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩).2)
+    (fun t t2 t3 => law t t2 (t3.trans_le (min_le_left _ _))) (by rw [hn, g8]; linarith)
+    (fun t _ => by
+      show |(0 : ℝ) - pls [] t| ≤ 0 * t ^ (19 / 3 + B)
+      rw [pls_nil, sub_self, abs_zero, zero_mul])
+    (fun t _ _ => by
+      show 0 + 2 * 0 * a t + 4 * 0 * a t ^ 3 + γ * 0 = 0
+      ring) d2z hγ F.box hK hV h2
+    (by
+      rw [p4, Kc_nil, q2z]
+      ring)
+    (by
+      rw [p5, Kc_nil, q2z]
+      ring)
+    (by
+      rw [p1, Kc_nil]
+      ring)
+    (by
+      rw [p2, Kc_nil]
+      ring)
+    (mu1_ne hn hK) (mu2_ne hn hK)
+    (by
+      rw [sig, Kc_nil, e7]
+      ring)
+    (div_ne_zero c7 K7)
+  exact ⟨r.1, r.2.1, r.2.2, d2z⟩
+
+end FHTN2512EighthThird
+
+#print axioms FHTN2512EighthThird.mu1_ne
+#print axioms FHTN2512EighthThird.mu2_ne
+#print axioms FHTN2512EighthThird.eighth_closed_third
+
+/- N2513: Σm⁸ at n = 2/3 (An = 67.5 α), as N2511 and N2512 at n = 1/3.
+
+   The keys are t^(8/3), t^(13/3), t^(16/3) (three families: (1,1), (2,1), (2,2)),
+   t^(26/3) log t (signal), t^(16/3) log t and t^(26/3) log² t (nothing).
+   The order 3 uses N2510 with the form of a at a smaller ε' = min ε (1/8) (N558 `Sy.low`).
+   Visible beyond `closed_two_thirds`: only c₇ ≠ 0, the coefficient of s^(26/3) in mX 3. -/
+
+namespace FHTN2513EighthTwoThirds
+open Set Filter
+open FHTNTorusLattice (Mode Shift)
+open FHTNTorusFourier (sampleK)
+open FHTN1700PowerLog (pls sc)
+open FHTN1702PowerLogGap (Kc Kc_append Kc_sc)
+open FHTN1726CubeKeys (fa Kc_nil)
+open FHTN1733StateFamilies (fam nv)
+open FHTN1743ChainGraded (chainV chainV_odd)
+open FHTN1843QuietWords (Gq)
+open FHTN1840ProfileSums (Shp)
+open FHTN1826ProfileRates (mX)
+open FHTN555MassChain (cx)
+open FHTN557FieldPolynomial (pX)
+open FHTN558SwitchedScale (flat flat_cont fb)
+open FHTN1832StateGap (mu gX upd_pos)
+open FHTN1737ModeFamilies (uX uY uZ)
+open FHTN1833ModeSum (Qs wt poly_sum split_four wt_three)
+open FHTN1844FullSum (Fields Ms Fs)
+open FHTN2509WordSums (Apx apx_nil apx_add apx_smul apx_mono apx_congr wd_flat wd_smul
+  term_two_thirds lam11 lam21 lam22 P11 P21 P22)
+open FHTN2511ModesThird (mu1 mu2 one_mode)
+open FHTN1845LambdaClosed (Lst closed_two_thirds)
+open FHTN1700PowerLog (pls_nil)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The factor of the key t^(16/3). -/
+noncomputable def mu3 (n K : ℝ) : ℝ :=
+  2 * (2 * (2 * (2 * 1 * K) / (n + 2) * K) / (2 * n + 3)) / (2 * n + 4)
+
+/-- **f is near 0 a list up to t^M with the keys of the families**, plus s at t^(26/3) log t. -/
+def Kw (n g K C V X : ℝ) (F1 : List (ℝ × ℕ × ℝ)) (M : ℝ) (f : ℝ → ℝ) (s : ℝ) : Prop :=
+  ∃ (L : List (ℝ × ℕ × ℝ)) (Φ1 Φ2 Φ3 : ℝ), Apx M f L ∧
+    Kc L (8 / 3, 0) = mu1 n K * Φ1 ∧ Kc L (13 / 3, 0) = mu2 n K * Φ2 ∧
+    Kc L (16 / 3, 0) = mu3 n K * Φ3 ∧
+    Kc L (26 / 3, 1) = lam11 (fa n g K C V X F1) (26 / 3, 1) * Φ1 +
+      lam21 (fa n g K C V X F1) (26 / 3, 1) * Φ2 + lam22 (fa n g K C V X F1) (26 / 3, 1) * Φ3 + s ∧
+    Kc L (16 / 3, 1) = 0 ∧ Kc L (26 / 3, 2) = 0
+
+section Rules
+
+variable {n g K C V X M : ℝ} {F1 : List (ℝ × ℕ × ℝ)} {f G : ℝ → ℝ} {s s2 : ℝ}
+
+theorem kw_zero (M : ℝ) : Kw n g K C V X F1 M (fun _ => 0) 0 := by
+  refine ⟨[], 0, 0, 0, apx_nil M, ?_, ?_, ?_, ?_, Kc_nil _, Kc_nil _⟩
+  · rw [Kc_nil, mul_zero]
+  · rw [Kc_nil, mul_zero]
+  · rw [Kc_nil, mul_zero]
+  · rw [Kc_nil]
+    ring
+
+theorem kw_eq (H : Kw n g K C V X F1 M f s) (e : s = s2) : Kw n g K C V X F1 M f s2 := e ▸ H
+
+theorem kw_meq {M2 : ℝ} (H : Kw n g K C V X F1 M f s) (e : M = M2) : Kw n g K C V X F1 M2 f s :=
+  e ▸ H
+
+theorem kw_mono {M2 : ℝ} (H : Kw n g K C V X F1 M f s) (h : M2 ≤ M) :
+    Kw n g K C V X F1 M2 f s := by
+  obtain ⟨L, a1, b1, c1, A, k⟩ := H
+  exact ⟨L, a1, b1, c1, apx_mono A h, k⟩
+
+theorem kw_add (H1 : Kw n g K C V X F1 M f s) (H2 : Kw n g K C V X F1 M G s2) :
+    Kw n g K C V X F1 M (fun t => f t + G t) (s + s2) := by
+  obtain ⟨L1, a1, b1, c1, A1, p1, p2, p0, p3, p4, p5⟩ := H1
+  obtain ⟨L2, a2, b2, c2, A2, q1, q2, q0, q3, q4, q5⟩ := H2
+  refine ⟨L1 ++ L2, a1 + a2, b1 + b2, c1 + c2, apx_add A1 A2, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [Kc_append, p1, q1]
+    ring
+  · rw [Kc_append, p2, q2]
+    ring
+  · rw [Kc_append, p0, q0]
+    ring
+  · rw [Kc_append, p3, q3]
+    ring
+  · rw [Kc_append, p4, q4, add_zero]
+  · rw [Kc_append, p5, q5, add_zero]
+
+theorem kw_smul (c : ℝ) (H : Kw n g K C V X F1 M f s) :
+    Kw n g K C V X F1 M (fun t => c * f t) (c * s) := by
+  obtain ⟨L, a1, b1, c1, A, p1, p2, p0, p3, p4, p5⟩ := H
+  refine ⟨L.map (sc c), c * a1, c * b1, c * c1, apx_smul c A, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [Kc_sc, p1]
+    ring
+  · rw [Kc_sc, p2]
+    ring
+  · rw [Kc_sc, p0]
+    ring
+  · rw [Kc_sc, p3]
+    ring
+  · rw [Kc_sc, p4, mul_zero]
+  · rw [Kc_sc, p5, mul_zero]
+
+theorem kw_sum {α : Type*} (t : Finset α) {F : α → ℝ → ℝ} {S : α → ℝ}
+    (H : ∀ i ∈ t, Kw n g K C V X F1 M (F i) (S i)) :
+    Kw n g K C V X F1 M (fun r => ∑ i ∈ t, F i r) (∑ i ∈ t, S i) := by
+  classical
+  induction t using Finset.induction_on with
+  | empty =>
+    simp only [Finset.sum_empty]
+    exact kw_zero M
+  | insert i t hi ih =>
+    simp only [Finset.sum_insert hi]
+    exact kw_add (H i (Finset.mem_insert_self i t))
+      (ih fun j hj => H j (Finset.mem_insert_of_mem hj))
+
+theorem kw_congr (H : Kw n g K C V X F1 M G s) {τ : ℝ} (τ0 : 0 < τ)
+    (e : ∀ t ∈ Ioc 0 τ, f t = G t) : Kw n g K C V X F1 M f s := by
+  obtain ⟨L, a1, b1, c1, A, k⟩ := H
+  exact ⟨L, a1, b1, c1, apx_congr A τ0 e, k⟩
+
+/-- A function near a Kw function up to t^M is a Kw function. -/
+theorem kw_near (H : Kw n g K C V X F1 M G s) {τ D : ℝ} (τ0 : 0 < τ) (D0 : 0 ≤ D)
+    (h : ∀ t ∈ Ioc 0 τ, |f t - G t| ≤ D * t ^ M) : Kw n g K C V X F1 M f s := by
+  obtain ⟨L, a1, b1, c1, ⟨τ', τ0', τ1', D', D0', hD'⟩, k⟩ := H
+  refine ⟨L, a1, b1, c1, ⟨min τ τ', lt_min τ0 τ0', (min_le_right _ _).trans τ1', D + D',
+    add_nonneg D0 D0', fun t ht => ?_⟩, k⟩
+  have a1' := h t ⟨ht.1, ht.2.trans (min_le_left _ _)⟩
+  have a2' := hD' t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩
+  have e : f t - pls L t = (f t - G t) + (G t - pls L t) := by ring
+  rw [e, add_mul]
+  exact (abs_add_le _ _).trans (add_le_add a1' a2')
+
+/-- An exact list without terms at the first keys. -/
+theorem kw_list (L : List (ℝ × ℕ × ℝ)) (h1 : Kc L (8 / 3, 0) = 0) (h2 : Kc L (13 / 3, 0) = 0)
+    (h0 : Kc L (16 / 3, 0) = 0) (h3 : Kc L (16 / 3, 1) = 0) (h4 : Kc L (26 / 3, 2) = 0) :
+    Kw n g K C V X F1 M (fun t => pls L t) (Kc L (26 / 3, 1)) := by
+  refine ⟨L, 0, 0, 0, ⟨1, one_pos, le_refl 1, 0, le_refl 0, fun t _ => ?_⟩, ?_, ?_, ?_, ?_, h3, h4⟩
+  · show |pls L t - pls L t| ≤ 0 * t ^ M
+    rw [sub_self, abs_zero, zero_mul]
+  · rw [h1, mul_zero]
+  · rw [h2, mul_zero]
+  · rw [h0, mul_zero]
+  · ring
+
+end Rules
+
+/-! ### Words -/
+
+section Words
+
+variable {n g K C V X M T : ℝ} {F1 : List (ℝ × ℕ × ℝ)} {a : ℝ → ℝ}
+
+/-- **One word of the letter flat T a.** -/
+theorem kw_word {e1 Da R0 : ℝ} (hn : n = 2 / 3) (hg : g = 10 / 3) (high : ∀ x ∈ F1, n + 4 ≤ x.1)
+    (gaps : ∀ x ∈ F1, Gq n g x) (T0 : 0 < T) (e10 : 0 < e1) (e11 : e1 ≤ 1) (R0p : 0 ≤ R0)
+    (near : ∀ t ∈ Ioc (0 : ℝ) e1, |a t - pls (fa n g K C V X F1) t| ≤ Da * t ^ (n + R0))
+    (cf : Continuous (flat T a)) (hM : M ≤ R0 + 1 + n / 2) (c : ℝ) (v : ℝ × ℝ × ℝ) (j q : ℕ) :
+    Kw n g K C V X F1 M (fun t => c * (fam (flat T a) v j q t).1) 0 := by
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have g1 : 1 ≤ g := by
+    rw [hg]
+    norm_num
+  obtain ⟨L, A, hk⟩ := wd_smul c (wd_flat n0 g1 gaps T0 e10 e11 R0p near cf hM v j q)
+  have TT := term_two_thirds (K := K) (C := C) (V := V) (X := X) hn hg high gaps c v j q
+  refine ⟨L, P11 j q c v, P21 j q c v, P22 j q c v, A, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [hk]
+    exact TT.1
+  · rw [hk]
+    exact TT.2.1
+  · rw [hk]
+    exact TT.2.2.1
+  · rw [hk, add_zero]
+    exact TT.2.2.2.1
+  · rw [hk]
+    exact TT.2.2.2.2.1
+  · rw [hk]
+    exact TT.2.2.2.2.2
+
+variable (hw : ∀ c v j q, Kw n g K C V X F1 M (fun t => c * (fam (flat T a) v j q t).1) 0)
+include hw
+
+theorem kw_words {α : Type*} (t : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (jj qq : α → ℕ) :
+    Kw n g K C V X F1 M (fun r => ∑ x ∈ t, c x * (fam (flat T a) (v x) (jj x) (qq x) r).1) 0 :=
+  kw_eq (kw_sum t fun x _ => hw (c x) (v x) (jj x) (qq x)) Finset.sum_const_zero
+
+/-- A lattice sum that is one sum of words up to t^M. -/
+theorem kw_lat1 {α : Type*} (t : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (jj qq : α → ℕ)
+    {S : ℝ → ℝ} {τ D : ℝ} (τ0 : 0 < τ) (D0 : 0 ≤ D)
+    (h : ∀ r ∈ Ioc 0 τ, |S r - ∑ x ∈ t, c x * (fam (flat T a) (v x) (jj x) (qq x) r).1| ≤
+      D * r ^ M) :
+    Kw n g K C V X F1 M S 0 :=
+  kw_near (kw_words hw t c v jj qq) τ0 D0 h
+
+/-- A lattice sum that is two sums of words up to t^M. -/
+theorem kw_lat2 {α β : Type*} (t : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (jj qq : α → ℕ)
+    (t2 : Finset β) (c2 : β → ℝ) (v2 : β → ℝ × ℝ × ℝ) (jj2 qq2 : β → ℕ)
+    {S : ℝ → ℝ} {τ D : ℝ} (τ0 : 0 < τ) (D0 : 0 ≤ D)
+    (h : ∀ r ∈ Ioc 0 τ, |S r - (∑ x ∈ t, c x * (fam (flat T a) (v x) (jj x) (qq x) r).1 +
+      ∑ x ∈ t2, c2 x * (fam (flat T a) (v2 x) (jj2 x) (qq2 x) r).1)| ≤ D * r ^ M) :
+    Kw n g K C V X F1 M S 0 :=
+  kw_near (kw_eq (kw_add (kw_words hw t c v jj qq) (kw_words hw t2 c2 v2 jj2 qq2)) (add_zero 0))
+    τ0 D0 h
+
+/-- A lattice sum that is a list and two sums of words up to t^M. -/
+theorem kw_lat3 {α β : Type*} (L : List (ℝ × ℕ × ℝ)) (h1 : Kc L (8 / 3, 0) = 0)
+    (h2 : Kc L (13 / 3, 0) = 0) (h0 : Kc L (16 / 3, 0) = 0) (h3 : Kc L (16 / 3, 1) = 0)
+    (h4 : Kc L (26 / 3, 2) = 0)
+    (t : Finset α) (c : α → ℝ) (v : α → ℝ × ℝ × ℝ) (jj qq : α → ℕ)
+    (t2 : Finset β) (c2 : β → ℝ) (v2 : β → ℝ × ℝ × ℝ) (jj2 qq2 : β → ℕ)
+    {S : ℝ → ℝ} {τ D : ℝ} (τ0 : 0 < τ) (D0 : 0 ≤ D)
+    (h : ∀ r ∈ Ioc 0 τ, |S r - (pls L r +
+      ∑ x ∈ t, c x * (fam (flat T a) (v x) (jj x) (qq x) r).1 +
+      ∑ x ∈ t2, c2 x * (fam (flat T a) (v2 x) (jj2 x) (qq2 x) r).1)| ≤ D * r ^ M) :
+    Kw n g K C V X F1 M S (Kc L (26 / 3, 1)) :=
+  kw_near (kw_eq (kw_add (kw_add (kw_list L h1 h2 h0 h3 h4) (kw_words hw t c v jj qq))
+    (kw_words hw t2 c2 v2 jj2 qq2)) (by ring)) τ0 D0 h
+
+end Words
+
+/-! ### The mode sum -/
+
+section Modes
+
+variable {ι : Type*} [Fintype ι] {n g h ε K0 C A X e T s0 l : ℝ} {M j u : ℕ} {θ : Shift}
+  {a : ℝ → ℝ} {σ m : ι → ℝ} {x y z : ι → Mode → ℝ → ℝ} {xs ys zs : ι → Mode → ℝ}
+
+/-- **The mode sum at n = 2/3** is a list up to t^(26/3 + B), with the keys of the families and,
+at t^(26/3) log t, Q₃ times the signal of the profile mX 3. -/
+theorem modes_two_thirds {F1 : List (ℝ × ℕ × ℝ)} {K C' V X' e1 Da R0 : ℝ} (hn : n = 2 / 3)
+    (F : Fields n g h ε K0 C A X e T s0 l M j u θ a σ m x y z xs ys zs)
+    (k1 : ∀ k, 1 ≤ sampleK θ l k) (q2 : Qs σ m 2 = 0)
+    (high : ∀ x ∈ F1, n + 4 ≤ x.1) (gaps : ∀ x ∈ F1, Gq n g x) (e10 : 0 < e1) (e11 : e1 ≤ 1)
+    (hR0 : 2 * n + 2 * g < R0)
+    (near : ∀ t ∈ Ioc (0 : ℝ) e1, |a t - pls (fa n g K C' V X' F1) t| ≤ Da * t ^ (n + R0)) :
+    ∃ (L : List (ℝ × ℕ × ℝ)) (B τ Φ1 Φ2 Φ3 : ℝ), 0 < B ∧ 0 < τ ∧ τ ≤ 1 ∧
+      Fs σ m x τ (26 / 3 + B) L ∧
+      Kc L (8 / 3, 0) = mu1 n K * Φ1 ∧ Kc L (13 / 3, 0) = mu2 n K * Φ2 ∧
+      Kc L (16 / 3, 0) = mu3 n K * Φ3 ∧
+      Kc L (16 / 3, 1) = 0 ∧ Kc L (26 / 3, 2) = 0 ∧
+      ∀ lf : List (ℝ × ℕ × ℝ), (∀ x ∈ lf, x.2.1 = 0) →
+        Shp (mX n K0 3) lf (7 * (n + 1) - 2) (((2 * 3 + 1 : ℕ) : ℝ) * n) 0 →
+        Kc L (26 / 3, 1) = lam11 (fa n g K C' V X' F1) (26 / 3, 1) * Φ1 +
+          lam21 (fa n g K C' V X' F1) (26 / 3, 1) * Φ2 +
+          lam22 (fa n g K C' V X' F1) (26 / 3, 1) * Φ3 +
+          Qs σ m 3 * (-(l ^ 3 / (2 * Real.pi ^ 2)) * Kc lf (26 / 3, 0)) := by
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have n1 : n < 1 := by
+    rw [hn]
+    norm_num
+  have h0 : 0 < h := one_pos.trans_le F.h1
+  have hg8 : g = 10 / 3 := by
+    rw [F.gg, hn]
+    norm_num
+  have e0 := F.e0
+  have eps1 := F.e1
+  have T0 := F.T0
+  have Te := F.Te
+  have hM := F.hM
+  have ee : 7 * (n + 1) - 3 = 26 / 3 := by
+    rw [hn]
+    norm_num
+  have κ0 : ∀ k, 0 < sampleK θ l k := fun k => zero_lt_one.trans_le (k1 k)
+  have SF := FHTN1827SourceParts.form_smooth (θ := 0) (by linarith) F.hg F.e0 h0.le F.form
+  have cf : Continuous (flat T a) := flat_cont n0 T0 Te (le_refl 0) (by omega) SF
+  have R0p : 0 ≤ R0 := by
+    rw [hn, hg8] at hR0
+    linarith
+  have hw : ∀ M' : ℝ, M' ≤ R0 + 1 + n / 2 → ∀ c v jj qq,
+      Kw n g K C' V X' F1 M' (fun t => c * (fam (flat T a) v jj qq t).1) 0 :=
+    fun M' hM' c v jj qq => kw_word hn hg8 high gaps T0 e10 e11 R0p near cf hM' c v jj qq
+  have τ0 : 0 < min T 1 := lt_min T0 one_pos
+  have hφ : ∀ v : ℝ × ℝ × ℝ, |LinearMap.fst ℝ ℝ (ℝ × ℝ) v| ≤ nv v := fun v => by
+    rw [LinearMap.fst_apply]
+    exact FHTN2505ProfileWords.fst_le_nv v
+  -- the precision of the orders ≥ 4 and of the parts uX
+  have M1R : 7 * (n + 1) + ε / 4 - 3 ≤ R0 + 1 + n / 2 := by
+    rw [hn, hg8] at hR0
+    rw [hn]
+    linarith
+  obtain ⟨Nn, hNn⟩ : ∃ Nn : ℕ, 7 * (n + 1) + ε ≤ (Nn : ℝ) := ⟨_, Nat.le_ceil _⟩
+  have hq : 3 + ε / 4 ≤ 7 * (n + 1) + ε / 4 := by linarith
+  have hdq : 7 * (n + 1) + ε / 4 + 2 * (ε / 4) ≤ 7 * (n + 1) + ε := by linarith
+  have hN1 : 7 * (n + 1) + ε / 4 - 3 + ε / 4 ≤ (Nn : ℝ) := by linarith
+  have hN2 : 7 * (n + 1) + ε / 4 - 3 + ε / 4 ≤ (Nn : ℝ) + 1 := by linarith
+  -- the order 3, with the form of a at ε' = min ε (1/8)
+  have ep0 : 0 < min ε (1 / 8) := lt_min e0 (by norm_num)
+  have ep1 : min ε (1 / 8) ≤ ε := min_le_left _ _
+  have ep2 : min ε (1 / 8) ≤ 1 / 8 := min_le_right _ _
+  have gh' : g + min ε (1 / 8) ≤ 2 * h := by linarith [F.gh]
+  have hj' : g + min ε (1 / 8) ≤ (j : ℝ) := by linarith [F.hj]
+  have form' : FHTN1812LogStart.Form2 n g h (min ε (1 / 8)) K0 C A X e (M + 2) a :=
+    FHTN558SwitchedScale.Sy.low (θ := ε - min ε (1 / 8)) (by linarith) (by
+      rw [show n + g + min ε (1 / 8) + (ε - min ε (1 / 8)) = n + g + ε by ring]
+      exact F.form)
+  obtain ⟨L3, D3, D30, hlow, hsig, h2, h3⟩ := FHTN2510OrderThree.order_three (τ := min T 1)
+    (γ := 1) (ρ1 := 7 * (n + 1) + 1 / 2 - 3 - 1 / 24) (B := 1 / 2) (δ := 1 / 24)
+    F.shift F.box k1 n0 n1 h0 F.hg ep0 (by linarith) gh' T0 Te hj' form' τ0 (min_le_right _ _)
+    (min_le_left _ _) one_pos F.h1 (by norm_num) (by norm_num) (by norm_num) (by norm_num) 40
+    (by omega) (by push_cast; linarith)
+    (by
+      rw [hn, hg8]
+      push_cast
+      linarith)
+    (by
+      rw [hn]
+      norm_num)
+    (by
+      rw [hn]
+      norm_num)
+    (by
+      rw [hn]
+      norm_num)
+  rw [ee] at hsig h2
+  have K3 : Kw n g K C' V X' F1 (7 * (n + 1) - 3 + 1 / 2)
+      (fun t => ∑' k, sampleK θ l k ^ (-(7 * (n + 1))) *
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t))
+      (Kc L3 (26 / 3, 1)) :=
+    kw_lat3 (hw _ (by
+        rw [hn, hg8] at hR0
+        rw [hn]
+        linarith)) L3
+      (hlow (8 / 3) (by rw [hn]; norm_num) 0) (hlow (13 / 3) (by rw [hn]; norm_num) 0)
+      (hlow (16 / 3) (by rw [hn]; norm_num) 0) (hlow (16 / 3) (by rw [hn]; norm_num) 1) h2
+      _ _ _ _ _ _ _ _ _ _ τ0 D30
+      (fun t ht => (h3 t ht).2)
+  -- the orders ≥ 4
+  have KC : ∀ r ∈ Finset.range u,
+      Kw n g K C' V X' F1 (7 * (n + 1) + ε / 4 - 3)
+        (fun t => ∑' k, ((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1) 0 ∧
+      ∀ t ∈ Ioc (0 : ℝ) (min T 1), Summable fun k =>
+        ((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1 := fun r hr => by
+    have hru : r < u := Finset.mem_range.1 hr
+    have i0 : (0 : ℝ) ≤ (r : ℝ) * (n + 1) := mul_nonneg (Nat.cast_nonneg r) (by linarith)
+    have r0 : (0 : ℝ) ≤ (r : ℝ) := Nat.cast_nonneg r
+    obtain ⟨W, W0, hW⟩ := FHTN2500ChainLattice.chain_lattice F.shift F.box k1 n0 n1 (le_refl 0)
+      T0 Te SF (4 + r) (by omega) (show (0 : ℝ) < ε / 4 by linarith) hq
+      (by push_cast; nlinarith) (by push_cast; linarith) Nn hN1 (LinearMap.fst ℝ ℝ (ℝ × ℝ)) hφ
+    simp only [LinearMap.fst_apply] at hW
+    exact ⟨kw_lat1 (hw _ M1R) _ _ _ _ _ τ0 W0
+      (fun t ht => (hW t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩ ht.2).2.2),
+      fun t ht => (hW t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩ ht.2).2.1⟩
+  -- the parts uX
+  have KU : ∀ i : ι,
+      Kw n g K C' V X' F1 (7 * (n + 1) + ε / 4 - 3)
+        (fun t => ∑' k, uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t)) 0 ∧
+      ∀ t ∈ Ioc (0 : ℝ) (min T 1), Summable fun k =>
+        uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t) := fun i => by
+    obtain ⟨W, W0, hW⟩ := FHTN1749LatticeOrder.mode_lattice_order F.shift F.box k1 n0 n1
+      (le_refl 0) T0 Te (by omega) SF F.order F.d2 F.d3 F.waves F.lx F.ly F.lz i
+      (show (0 : ℝ) < ε / 4 by linarith) hq hdq Nn Nn Nn hN1 hN2 hN2
+      (LinearMap.fst ℝ ℝ (ℝ × ℝ)) hφ
+    simp only [LinearMap.fst_apply] at hW
+    exact ⟨kw_lat2 (hw _ M1R) _ _ _ _ _ _ _ _ _ _ τ0 W0
+      (fun t ht => (hW t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩ ht.2).2.2.2),
+      fun t ht => (hW t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩ ht.2).2.2.1⟩
+  -- the sum over the modes
+  have HS : ∀ t ∈ Ioc (0 : ℝ) (min T 1), HasSum (fun k : Mode => ∑ i, σ i * m i * x i k t)
+      (Qs σ m 3 * (∑' k, sampleK θ l k ^ (-(7 * (n + 1))) *
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t)) +
+      ∑ r ∈ Finset.range u, Qs σ m (4 + r) *
+        (∑' k, ((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1) +
+      ∑ i, σ i * m i *
+        (∑' k, uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t))) := by
+    intro t ht
+    have a1 := ((h3 t ht).1.hasSum.mul_left (Qs σ m 3))
+    have a2 := hasSum_sum (s := Finset.range u) fun r hr =>
+      ((KC r hr).2 t ht).hasSum.mul_left (Qs σ m (4 + r))
+    have a3 := hasSum_sum (s := (Finset.univ : Finset ι)) fun i _ =>
+      ((KU i).2 t ht).hasSum.mul_left (σ i * m i)
+    have hs := (a1.add a2).add a3
+    convert hs using 1
+    funext k
+    exact one_mode F k1 q2 k ht.1
+  have KG : Kw n g K C' V X' F1 (7 * (n + 1) + ε / 4 - 3)
+      (fun t => Qs σ m 3 * (∑' k, sampleK θ l k ^ (-(7 * (n + 1))) *
+        cx (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) 3 (sampleK θ l k * t)) +
+      ∑ r ∈ Finset.range u, Qs σ m (4 + r) *
+        (∑' k, ((sampleK θ l k ^ (-(n + 1))) ^ (2 * (4 + r) + 1) •
+          chainV (fb n (sampleK θ l k) T a) (2 * T * sampleK θ l k) (2 * (4 + r) + 1)
+            (sampleK θ l k * t)).1) +
+      ∑ i, σ i * m i *
+        (∑' k, uX n T (sampleK θ l) m a (3 + u) x xs ys zs i k (sampleK θ l k * t)))
+      (Qs σ m 3 * Kc L3 (26 / 3, 1) + ∑ r ∈ Finset.range u, Qs σ m (4 + r) * 0 +
+        ∑ i, σ i * m i * 0) :=
+    kw_add (kw_add (kw_smul (Qs σ m 3) (kw_mono K3 (by linarith)))
+      (kw_sum (Finset.range u) fun r hr => kw_smul (Qs σ m (4 + r)) (KC r hr).1))
+      (kw_sum (Finset.univ : Finset ι) fun i _ => kw_smul (σ i * m i) (KU i).1)
+  have KM : Kw n g K C' V X' F1 (7 * (n + 1) + ε / 4 - 3) (Ms σ m x)
+      (Qs σ m 3 * Kc L3 (26 / 3, 1) + ∑ r ∈ Finset.range u, Qs σ m (4 + r) * 0 +
+        ∑ i, σ i * m i * 0) :=
+    kw_congr KG τ0 fun t ht => by
+      unfold Ms
+      exact (HS t ht).tsum_eq
+  obtain ⟨L, Φ1, Φ2, Φ3, ⟨τa, τa0, τa1, Dm, Dm0, hDm⟩, p1, p2, p0, p3, p4, p5⟩ := KM
+  have ex : 7 * (n + 1) + ε / 4 - 3 = 26 / 3 + ε / 4 := by
+    rw [hn]
+    ring
+  have FS : Fs σ m x (min τa (min T 1)) (26 / 3 + ε / 4) L := by
+    refine ⟨Dm, Dm0, fun t ht => ⟨(HS t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩).summable, ?_⟩⟩
+    have hh := hDm t ⟨ht.1, ht.2.trans (min_le_left _ _)⟩
+    rw [ex] at hh
+    exact hh
+  refine ⟨L, ε / 4, min τa (min T 1), Φ1, Φ2, Φ3, by linarith, lt_min τa0 τ0,
+    (min_le_left _ _).trans τa1, FS, p1, p2, p0, p4, p5, fun lf hl F' => ?_⟩
+  rw [p3, hsig lf hl F']
+  simp only [mul_zero, Finset.sum_const_zero, add_zero]
+
+end Modes
+
+/-! ### Σm⁸ at n = 2/3 -/
+
+section Final
+
+theorem mu1_ne {n K : ℝ} (hn : n = 2 / 3) (hK : K ≠ 0) : mu1 n K ≠ 0 := by
+  have e : K = 10 / 9 * mu1 n K := by
+    unfold mu1
+    rw [hn]
+    ring
+  intro h0
+  apply hK
+  rw [e, h0, mul_zero]
+
+theorem mu2_ne {n K : ℝ} (hn : n = 2 / 3) (hK : K ≠ 0) : mu2 n K ≠ 0 := by
+  have e : K ^ 2 = 325 / 108 * mu2 n K := by
+    unfold mu2
+    rw [hn]
+    ring
+  intro h0
+  apply hK
+  rw [h0, mul_zero] at e
+  exact (pow_eq_zero_iff two_ne_zero).1 e
+
+theorem mu3_ne {n K : ℝ} (hn : n = 2 / 3) (hK : K ≠ 0) : mu3 n K ≠ 0 := by
+  have e : K ^ 2 = 104 / 27 * mu3 n K := by
+    unfold mu3
+    rw [hn]
+    ring
+  intro h0
+  apply hK
+  rw [h0, mul_zero] at e
+  exact (pow_eq_zero_iff two_ne_zero).1 e
+
+variable {ι : Type*} [Fintype ι] {n g h ε K C V X C2 X2 Da R0 e1 e T s0 l d1 d2 d4 γ : ℝ}
+  {M j u : ℕ} {θ : Shift} {F1 : List (ℝ × ℕ × ℝ)} {a : ℝ → ℝ} {σ m : ι → ℝ}
+  {x y z : ι → Mode → ℝ → ℝ} {xs ys zs : ι → Mode → ℝ}
+
+/-- **Σm⁸ at n = 2/3**: same a near a rough bang ⇒ same Λ, Σm⁶ and Σm⁸. Visible beyond
+`closed_two_thirds` only hr8: the coefficient of s^(26/3) in the profile mX 3 is not zero. -/
+theorem eighth_closed_two_thirds (hn : n = 2 / 3) (hh : h = 3)
+    (F : Fields n g h ε K C2 V X2 e T s0 l M j u θ a σ m x y z xs ys zs)
+    (k1 : ∀ k, 1 ≤ sampleK θ l k) (H : Lst n g K C V X Da R0 e1 F1 a) (hK : K ≠ 0)
+    (hV : V ≠ 0) (hγ : γ ≠ 0) (h2 : Kc F1 (n + 2 * g, 2) * K = 14877 / 10120 * V ^ 2)
+    (law : ∀ t, 0 < t → t < e1 →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Ms σ m x t = 0)
+    (hr8 : ∀ lf : List (ℝ × ℕ × ℝ), (∀ x ∈ lf, x.2.1 = 0) →
+      Shp (mX n K 3) lf (7 * (n + 1) - 2) (((2 * 3 + 1 : ℕ) : ℝ) * n) 0 →
+      Kc lf (26 / 3, 0) ≠ 0) :
+    d4 = 0 ∧ Qs σ m 2 = 0 ∧ Qs σ m 3 = 0 ∧ d2 = 0 := by
+  obtain ⟨d4z, q2z, d2z⟩ := closed_two_thirds hn hh F k1 H hK hV hγ h2 law
+  have n0 : 0 < n := by
+    rw [hn]
+    norm_num
+  have n1 : n < 1 := by
+    rw [hn]
+    norm_num
+  have g8 : g = 10 / 3 := by
+    rw [F.gg, hn]
+    norm_num
+  obtain ⟨L, B, τ, Φ1, Φ2, Φ3, B0, τ0, τ1, ⟨D, D0, hD⟩, p1, p2, p3, p4, p5, psig⟩ :=
+    modes_two_thirds hn F k1 q2z H.high H.gaps H.e10 H.e11 H.order H.near
+  obtain ⟨lf, hlf, Fl⟩ := FHTN1842StageSums.shp_lead (K0 := K) (A := 7 * (n + 1) - 2) n0 n1 3
+    (by
+      push_cast
+      linarith)
+  have sig := psig lf hlf Fl
+  have c7 := hr8 lf hlf Fl
+  have K7 : K ^ 7 ≠ 0 := pow_ne_zero 7 hK
+  have e7 : K ^ 7 * (Kc lf (26 / 3, 0) / K ^ 7) = Kc lf (26 / 3, 0) := mul_div_cancel₀ _ K7
+  have H2 := H.cut (lt_min H.e10 τ0) (min_le_left e1 τ)
+  have r := FHTN1735EighthFamilies.eighth_two_thirds_fam (Lm := L) (Lm' := []) (m := Ms σ m x)
+    (m' := fun _ => 0) (d1 := d1) (d2 := d2) (d4 := d4) (d1' := 0) (d2' := 0) (d4' := 0)
+    (γ := γ) (Dm := D) (Dm' := 0) (M := 26 / 3 + B) (M' := 26 / 3 + B) (l := l)
+    (Q2 := Qs σ m 2) (Q2' := 0) (Q3 := Qs σ m 3) (Q3' := 0) (r8 := Kc lf (26 / 3, 0) / K ^ 7)
+    (c := 0) (c1 := 0) (c2 := 0) (c3 := 0) (μ1 := mu1 n K) (μ2 := mu2 n K) (μ3 := mu3 n K)
+    (lm1 := lam11 (fa n g K C V X F1) (26 / 3, 1)) (lm2 := lam21 (fa n g K C V X F1) (26 / 3, 1))
+    (lm3 := lam22 (fa n g K C V X F1) (26 / 3, 1))
+    (Φ1 := Φ1) (Φ1' := 0) (Φ2 := Φ2) (Φ2' := 0) (Φ3 := Φ3) (Φ3' := 0)
+    hn g8 H2.high H2.e10 H2.e11 H2.order H2.near (by rw [hn, g8]; linarith)
+    (fun t ht => (hD t ⟨ht.1, ht.2.trans (min_le_right _ _)⟩).2)
+    (fun t t2 t3 => law t t2 (t3.trans_le (min_le_left _ _))) (by rw [hn, g8]; linarith)
+    (fun t _ => by
+      show |(0 : ℝ) - pls [] t| ≤ 0 * t ^ (26 / 3 + B)
+      rw [pls_nil, sub_self, abs_zero, zero_mul])
+    (fun t _ _ => by
+      show 0 + 2 * 0 * a t + 4 * 0 * a t ^ 3 + γ * 0 = 0
+      ring) d2z hγ F.box hK hV h2
+    (by
+      rw [p4, Kc_nil, q2z]
+      ring)
+    (by
+      rw [p5, Kc_nil, q2z]
+      ring)
+    (by
+      rw [p1, Kc_nil]
+      ring)
+    (by
+      rw [p2, Kc_nil]
+      ring)
+    (by
+      rw [p3, Kc_nil]
+      ring)
+    (mu1_ne hn hK) (mu2_ne hn hK) (mu3_ne hn hK)
+    (by
+      rw [sig, Kc_nil, e7]
+      ring)
+    (div_ne_zero c7 K7)
+  exact ⟨r.1, r.2.1, r.2.2, d2z⟩
+
+end Final
+
+end FHTN2513EighthTwoThirds
+
+#print axioms FHTN2513EighthTwoThirds.kw_zero
+#print axioms FHTN2513EighthTwoThirds.kw_eq
+#print axioms FHTN2513EighthTwoThirds.kw_meq
+#print axioms FHTN2513EighthTwoThirds.kw_mono
+#print axioms FHTN2513EighthTwoThirds.kw_add
+#print axioms FHTN2513EighthTwoThirds.kw_smul
+#print axioms FHTN2513EighthTwoThirds.kw_sum
+#print axioms FHTN2513EighthTwoThirds.kw_congr
+#print axioms FHTN2513EighthTwoThirds.kw_near
+#print axioms FHTN2513EighthTwoThirds.kw_list
+#print axioms FHTN2513EighthTwoThirds.kw_word
+#print axioms FHTN2513EighthTwoThirds.kw_words
+#print axioms FHTN2513EighthTwoThirds.kw_lat1
+#print axioms FHTN2513EighthTwoThirds.kw_lat2
+#print axioms FHTN2513EighthTwoThirds.kw_lat3
+#print axioms FHTN2513EighthTwoThirds.modes_two_thirds
+#print axioms FHTN2513EighthTwoThirds.mu1_ne
+#print axioms FHTN2513EighthTwoThirds.mu2_ne
+#print axioms FHTN2513EighthTwoThirds.mu3_ne
+#print axioms FHTN2513EighthTwoThirds.eighth_closed_two_thirds
+
+/- N2514: The edge of the pure profile gives the key at 7(n+1) − 3
+
+The twenty numbers r ≠ 0 (N1761, N1762) give `Edge (7(n+1)) (shape n 3)` at n = 1/3 and 2/3.
+The profile mX n K 3 is K^7 times shape n 3 (N1138 profile_scale). So in every log-free list of
+mX n K 3 the coefficient of s^(7(n+1)−3) is K^7 r ≠ 0. This removes hr8 from N2512 and N2513. -/
+
+namespace FHTN2514EdgeKey
+open Set Filter
+open FHTNTorusLattice (Mode Shift)
+open FHTNTorusFourier (sampleK)
+open FHTN1700PowerLog (pls pls_nil)
+open FHTN1702PowerLogGap (Kc keys mem_keys pls_keys)
+open FHTN753LogSeparate (log_separate pos_near)
+open FHTN763EdgeLog (rp0)
+open FHTN723Edge (Edge)
+open FHTN1138LadderByOrder (shape profile_scale)
+open FHTN1840ProfileSums (Shp)
+open FHTN1826ProfileRates (mX)
+open FHTN1833ModeSum (Qs)
+open FHTN1844FullSum (Fields Ms)
+open FHTN1845LambdaClosed (Lst)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- **The key at an edge.** A log-free list of f that reaches beyond e, and a limit of
+(f − lower powers)·s^(−e), give the coefficient of s^e. -/
+theorem key_edge {f : ℝ → ℝ} {lf : List (ℝ × ℕ × ℝ)} {A w e r : ℝ} {S : Finset ℝ}
+    {q : ℝ → ℝ} (hlf : ∀ x ∈ lf, x.2.1 = 0) (Fl : Shp f lf A w 0) (hA : e < A)
+    (hS : ∀ γ ∈ S, γ < e)
+    (lim : Tendsto (fun s => (f s - ∑ γ ∈ S, q γ * s ^ γ) * s ^ (-e)) (𝓝[>] 0) (𝓝 r)) :
+    Kc lf (e, 0) = r := by
+  classical
+  obtain ⟨-, -, H0, H1, H2, H3, H4, E, e0, -, -, -, -, -, b0, -⟩ := Fl
+  obtain ⟨J, eJ⟩ : ∃ J : Finset ℝ, J = (keys lf).image Prod.fst ∪ S ∪ {e} := ⟨_, rfl⟩
+  obtain ⟨I, eI⟩ : ∃ I : Finset ℝ, I = J.filter (fun x => x ≤ e) := ⟨_, rfl⟩
+  obtain ⟨Hi, eHi⟩ : ∃ Hi : Finset ℝ, Hi = J.filter (fun x => ¬ x ≤ e) := ⟨_, rfl⟩
+  have SI : S ⊆ I := by
+    intro γ hγ
+    rw [eI]
+    refine Finset.mem_filter.2 ⟨?_, (hS γ hγ).le⟩
+    rw [eJ]
+    exact Finset.mem_union_left _ (Finset.mem_union_right _ hγ)
+  have eI' : e ∈ I := by
+    rw [eI]
+    refine Finset.mem_filter.2 ⟨?_, le_refl e⟩
+    rw [eJ]
+    exact Finset.mem_union_right _ (Finset.mem_singleton_self e)
+  have eS : e ∉ S := fun h => lt_irrefl e (hS e h)
+  have lfJ : ∀ x ∈ lf, (x.1, x.2.1) ∈ J ×ˢ ({0} : Finset ℕ) := by
+    intro x hx
+    refine Finset.mem_product.2 ⟨?_, ?_⟩
+    · rw [eJ]
+      exact Finset.mem_union_left _ (Finset.mem_union_left _
+        (Finset.mem_image.2 ⟨(x.1, x.2.1), mem_keys hx, rfl⟩))
+    · show x.2.1 ∈ ({0} : Finset ℕ)
+      rw [hlf x hx]
+      exact Finset.mem_singleton_self 0
+  have law : ∀ᶠ t in 𝓝[>] (0 : ℝ), ∑ x ∈ I, (Kc lf (x, 0) - (if x ∈ S then q x else 0) -
+      (if x = e then r else 0)) * t ^ x * Real.log t ^ 0 +
+      (∑ x ∈ Hi, Kc lf (x, 0) * t ^ x + t ^ A * H0 t -
+        (f t - ∑ γ ∈ S, q γ * t ^ γ - r * t ^ e)) = 0 := by
+    filter_upwards [pos_near] with t ht
+    have pk := pls_keys lfJ t
+    rw [Finset.sum_product] at pk
+    simp only [Finset.sum_singleton, pow_zero, mul_one] at pk
+    have e0' := e0 t ht
+    rw [pow_zero, one_mul] at e0'
+    have A3 := Finset.sum_filter_add_sum_filter_not J (fun x => x ≤ e)
+      (fun x => Kc lf (x, 0) * t ^ x)
+    try beta_reduce at A3
+    rw [← eI, ← eHi] at A3
+    have A1 : ∑ x ∈ I, (if x ∈ S then q x else 0) * t ^ x = ∑ γ ∈ S, q γ * t ^ γ := by
+      have c1 : ∑ γ ∈ S, q γ * t ^ γ = ∑ x ∈ S, (if x ∈ S then q x else 0) * t ^ x :=
+        Finset.sum_congr rfl fun x hx => by rw [ite_eq_left hx]
+      rw [c1]
+      refine (Finset.sum_subset SI ?_).symm
+      intro x _ hx
+      rw [ite_eq_right hx, zero_mul]
+    have A2 : ∑ x ∈ I, (if x = e then r else 0) * t ^ x = r * t ^ e := by
+      have s2 := Finset.sum_eq_single_of_mem (f := fun x => (if x = e then r else 0) * t ^ x)
+        e eI' (fun b _ hb => by
+          show (if b = e then r else 0) * t ^ b = 0
+          rw [ite_eq_right hb, zero_mul])
+      rw [s2]
+      show (if e = e then r else 0) * t ^ e = r * t ^ e
+      rw [ite_eq_left (rfl : e = e)]
+    have ex : ∑ x ∈ I, (Kc lf (x, 0) - (if x ∈ S then q x else 0) -
+        (if x = e then r else 0)) * t ^ x * Real.log t ^ 0 =
+        ∑ x ∈ I, Kc lf (x, 0) * t ^ x - ∑ x ∈ I, (if x ∈ S then q x else 0) * t ^ x -
+          ∑ x ∈ I, (if x = e then r else 0) * t ^ x := by
+      rw [← Finset.sum_sub_distrib, ← Finset.sum_sub_distrib]
+      refine Finset.sum_congr rfl fun x _ => ?_
+      rw [pow_zero, mul_one]
+      ring
+    rw [ex, A1, A2]
+    linear_combination -e0' - pk + A3
+  have hR : Tendsto (fun t => (∑ x ∈ Hi, Kc lf (x, 0) * t ^ x + t ^ A * H0 t -
+      (f t - ∑ γ ∈ S, q γ * t ^ γ - r * t ^ e)) * t ^ (-e)) (𝓝[>] 0) (𝓝 0) := by
+    have P1 : Tendsto (fun t => ∑ x ∈ Hi, Kc lf (x, 0) * t ^ (x - e)) (𝓝[>] 0)
+        (𝓝 (∑ x ∈ Hi, Kc lf (x, 0) * 0)) := by
+      refine tendsto_finsetSum Hi fun x hx => ?_
+      have hx' : e < x := by
+        rw [eHi] at hx
+        exact not_le.1 (Finset.mem_filter.1 hx).2
+      exact (rp0 (sub_pos.2 hx')).const_mul (Kc lf (x, 0))
+    have P2 : Tendsto (fun t => t ^ (A - e) * H0 t) (𝓝[>] 0) (𝓝 0) := by
+      have r0 := (rp0 (sub_pos.2 hA)).mul_const E
+      rw [zero_mul] at r0
+      refine squeeze_zero_norm' ?_ r0
+      filter_upwards [pos_near] with t ht
+      have p := Real.rpow_pos_of_pos ht (A - e)
+      rw [Real.norm_eq_abs, abs_mul, abs_of_pos p]
+      exact mul_le_mul_of_nonneg_left (b0 t ht) p.le
+    have P3 := lim.sub_const r
+    simp only [mul_zero, Finset.sum_const_zero] at P1
+    rw [sub_self] at P3
+    have q3 := (P1.add P2).sub P3
+    rw [add_zero, sub_self] at q3
+    refine q3.congr' ?_
+    filter_upwards [pos_near] with t ht
+    have key : ∀ y : ℝ, t ^ (y - e) = t ^ y * t ^ (-e) := fun y => by
+      rw [← Real.rpow_add ht, ← sub_eq_add_neg]
+    have te : t ^ e * t ^ (-e) = 1 := by
+      rw [← Real.rpow_add ht, add_neg_cancel, Real.rpow_zero]
+    have s1 : ∑ x ∈ Hi, Kc lf (x, 0) * t ^ (x - e) =
+        (∑ x ∈ Hi, Kc lf (x, 0) * t ^ x) * t ^ (-e) := by
+      rw [Finset.sum_mul]
+      exact Finset.sum_congr rfl fun x _ => by rw [key x]; ring
+    rw [s1, key A]
+    linear_combination (-r) * te
+  have z := log_separate I (e := fun x => x) (j := fun _ => 0)
+    (c := fun x => Kc lf (x, 0) - (if x ∈ S then q x else 0) - (if x = e then r else 0))
+    (h := e) (fun x _ y _ h1 _ => h1) (fun x hx => by
+      rw [eI] at hx
+      exact (Finset.mem_filter.1 hx).2) hR law e eI'
+  have z' : Kc lf (e, 0) - (if e ∈ S then q e else 0) - (if e = e then r else 0) = 0 := z
+  rw [ite_eq_right eS, ite_eq_left (rfl : e = e)] at z'
+  linarith
+
+/-- **The key of the pure profile mX 3** is not zero, once shape n 3 has an edge at 7(n+1). -/
+theorem key_mX {n K w : ℝ} (n0 : 0 < n) (n1 : n < 1) (hK : K ≠ 0)
+    (hE : Edge (7 * (n + 1)) (shape n 3)) {lf : List (ℝ × ℕ × ℝ)} (hlf : ∀ x ∈ lf, x.2.1 = 0)
+    (Fl : Shp (mX n K 3) lf (7 * (n + 1) - 2) w 0) : Kc lf (7 * (n + 1) - 3, 0) ≠ 0 := by
+  obtain ⟨S, q, r, hS, r0, lim⟩ := hE
+  have sc : mX n K 3 = fun s => K ^ (2 * 3 + 1) * shape n 3 s := profile_scale n0 n1 K 3
+  have lim' : Tendsto (fun s => (mX n K 3 s - ∑ γ ∈ S, (K ^ 7 * q γ) * s ^ γ) *
+      s ^ (-(7 * (n + 1) - 3))) (𝓝[>] 0) (𝓝 (K ^ 7 * r)) := by
+    refine (lim.const_mul (K ^ 7)).congr fun s => ?_
+    rw [sc]
+    show K ^ 7 * ((shape n 3 s - ∑ γ ∈ S, q γ * s ^ γ) * s ^ (-(7 * (n + 1) - 3))) =
+      (K ^ (2 * 3 + 1) * shape n 3 s - ∑ γ ∈ S, K ^ 7 * q γ * s ^ γ) *
+        s ^ (-(7 * (n + 1) - 3))
+    have m : ∑ γ ∈ S, K ^ 7 * q γ * s ^ γ = K ^ 7 * ∑ γ ∈ S, q γ * s ^ γ := by
+      rw [Finset.mul_sum]
+      exact Finset.sum_congr rfl fun γ _ => by ring
+    rw [m]
+    ring
+  rw [key_edge hlf Fl (by linarith) hS lim']
+  exact mul_ne_zero (pow_ne_zero 7 hK) r0
+
+/-- **hr8 at n = 1/3**, from the proved number rSevenThird1 ≠ 0. -/
+theorem hr8_third {K : ℝ} (hK : K ≠ 0) : ∀ lf : List (ℝ × ℕ × ℝ), (∀ x ∈ lf, x.2.1 = 0) →
+    Shp (mX (1 / 3) K 3) lf (7 * (1 / 3 + 1) - 2) (((2 * 3 + 1 : ℕ) : ℝ) * (1 / 3)) 0 →
+    Kc lf (19 / 3, 0) ≠ 0 := by
+  intro lf hlf Fl
+  have k := key_mX (by norm_num) (by norm_num) hK FHTN1762NumbersProved.thirds.2.2.1 hlf Fl
+  have e : (7 : ℝ) * (1 / 3 + 1) - 3 = 19 / 3 := by norm_num
+  rw [e] at k
+  exact k
+
+/-- **hr8 at n = 2/3**, from the proved number rSevenThird2 ≠ 0. -/
+theorem hr8_two_thirds {K : ℝ} (hK : K ≠ 0) : ∀ lf : List (ℝ × ℕ × ℝ), (∀ x ∈ lf, x.2.1 = 0) →
+    Shp (mX (2 / 3) K 3) lf (7 * (2 / 3 + 1) - 2) (((2 * 3 + 1 : ℕ) : ℝ) * (2 / 3)) 0 →
+    Kc lf (26 / 3, 0) ≠ 0 := by
+  intro lf hlf Fl
+  have k := key_mX (by norm_num) (by norm_num) hK FHTN1762NumbersProved.thirds.2.2.2 hlf Fl
+  have e : (7 : ℝ) * (2 / 3 + 1) - 3 = 26 / 3 := by norm_num
+  rw [e] at k
+  exact k
+
+variable {ι : Type*} [Fintype ι] {n g h ε K C V X C2 X2 Da R0 e1 e T s0 l d1 d2 d4 γ : ℝ}
+  {M j u : ℕ} {θ : Shift} {F1 : List (ℝ × ℕ × ℝ)} {a : ℝ → ℝ} {σ m : ι → ℝ}
+  {x y z : ι → Mode → ℝ → ℝ} {xs ys zs : ι → Mode → ℝ}
+
+/-- **Σm⁸ at n = 1/3, closed**: same a near a rough bang ⇒ same Λ, Σm⁶ and Σm⁸, with the
+assumptions of `closed_third` (N1845) only. -/
+theorem eighth_third_free (hn : n = 1 / 3) (hh : h = 2)
+    (F : Fields n g h ε K C2 V X2 e T s0 l M j u θ a σ m x y z xs ys zs)
+    (k1 : ∀ k, 1 ≤ sampleK θ l k) (H : Lst n g K C V X Da R0 e1 F1 a) (hK : K ≠ 0)
+    (hV : V ≠ 0) (hγ : γ ≠ 0) (h2 : Kc F1 (n + 2 * g, 2) * K = 5715 / 2128 * V ^ 2)
+    (law : ∀ t, 0 < t → t < e1 →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Ms σ m x t = 0) :
+    d4 = 0 ∧ Qs σ m 2 = 0 ∧ Qs σ m 3 = 0 ∧ d2 = 0 :=
+  FHTN2512EighthThird.eighth_closed_third hn hh F k1 H hK hV hγ h2 law (by
+    subst hn
+    exact hr8_third hK)
+
+/-- **Σm⁸ at n = 2/3, closed**: same a near a rough bang ⇒ same Λ, Σm⁶ and Σm⁸, with the
+assumptions of `closed_two_thirds` (N1845) only. -/
+theorem eighth_two_thirds_free (hn : n = 2 / 3) (hh : h = 3)
+    (F : Fields n g h ε K C2 V X2 e T s0 l M j u θ a σ m x y z xs ys zs)
+    (k1 : ∀ k, 1 ≤ sampleK θ l k) (H : Lst n g K C V X Da R0 e1 F1 a) (hK : K ≠ 0)
+    (hV : V ≠ 0) (hγ : γ ≠ 0) (h2 : Kc F1 (n + 2 * g, 2) * K = 14877 / 10120 * V ^ 2)
+    (law : ∀ t, 0 < t → t < e1 →
+      d1 + 2 * d2 * a t + 4 * d4 * a t ^ 3 + γ * Ms σ m x t = 0) :
+    d4 = 0 ∧ Qs σ m 2 = 0 ∧ Qs σ m 3 = 0 ∧ d2 = 0 :=
+  FHTN2513EighthTwoThirds.eighth_closed_two_thirds hn hh F k1 H hK hV hγ h2 law (by
+    subst hn
+    exact hr8_two_thirds hK)
+
+end FHTN2514EdgeKey
+
+#print axioms FHTN2514EdgeKey.key_edge
+#print axioms FHTN2514EdgeKey.key_mX
+#print axioms FHTN2514EdgeKey.hr8_third
+#print axioms FHTN2514EdgeKey.hr8_two_thirds
+#print axioms FHTN2514EdgeKey.eighth_third_free
+#print axioms FHTN2514EdgeKey.eighth_two_thirds_free
 
 end
 
