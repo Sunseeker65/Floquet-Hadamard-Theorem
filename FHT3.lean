@@ -121431,6 +121431,14 @@ end Main
 end FHTN2986BigNumber
 
 #print axioms FHTN2986BigNumber.fixed_number
+#print axioms FHTN2986BigNumber.four_number
+#print axioms FHTN2986BigNumber.start_sum
+#print axioms FHTN2986BigNumber.start_number
+#print axioms FHTN2986BigNumber.move_number
+#print axioms FHTN2986BigNumber.late_number
+#print axioms FHTN2986BigNumber.global_number
+#print axioms FHTN2986BigNumber.bang_number
+#print axioms FHTN2986BigNumber.big_universe_number
 #print axioms FHTN2986BigNumber.dg
 #print axioms FHTN2986BigNumber.dt
 #print axioms FHTN2986BigNumber.dq
