@@ -165006,7 +165006,6 @@ theorem alt_integral (M : ℕ) :
     rw [intervalIntegral.integral_const_mul, wallis]
     unfold cw
     field_simp
-    ring
   · intro j hj
     exact Continuous.intervalIntegrable (by fun_prop) _ _
 
@@ -192149,7 +192148,9 @@ theorem steps_cont (ν : ℂ) : ∀ (L : List (ℕ × ℕ)) (g : ℝ → ℂ), C
   | [], g, h => h
   | a :: L, g, h => by
     have c2 : ContinuousOn (fun t : ℝ => g (t / 2)) (Ioi 0) :=
-      h.comp (continuousOn_id.div_const 2) fun t ht => half_pos ht
+      h.comp (continuousOn_id.div_const 2) fun t ht => by
+        show 0 < t / 2
+        exact half_pos (mem_Ioi.1 ht)
     have k : ContinuousOn (rdilC (exI ν a) g) (Ioi 0) := c2.sub (continuousOn_const.mul h)
     exact steps_cont ν L _ k
 
@@ -192291,7 +192292,7 @@ theorem PC_re (ν : ℂ) (i : ℕ) : (PC ν i).re = (2 * (i : ℝ) + 1) * (ν.re
 
 theorem PC_real (n : ℝ) (i : ℕ) : PC (n : ℂ) i = (((2 * (i : ℝ) + 1) * (n + 1) : ℝ) : ℂ) := by
   unfold PC
-  rw [Complex.ofReal_mul, Complex.ofReal_add, Complex.ofReal_one]
+  rw [Complex.ofReal_mul (2 * (i : ℝ) + 1) (n + 1), Complex.ofReal_add n 1, Complex.ofReal_one]
 
 theorem two_sub_real (n : ℝ) (i : ℕ) :
     2 - PC (n : ℂ) i = ((2 - (2 * (i : ℝ) + 1) * (n + 1) : ℝ) : ℂ) := by
@@ -192629,7 +192630,8 @@ theorem gd_int {D0 D1 α β : ℝ} (hα : -1 < α) (hβ : β < -1) :
     IntegrableOn (gd D0 D1 α β) (Ioi 0) := by
   have i1 : IntegrableOn (fun τ : ℝ => D0 * τ ^ α) (Ioc 0 1) := by
     have q := (intervalIntegral.integrableOn_Ioo_rpow_iff zero_lt_one).2 hα
-    exact (integrableOn_Ioc_iff_integrableOn_Ioo.2 q).const_mul D0
+    exact ((integrableOn_Ioc_iff_integrableOn_Ioo (f := fun τ : ℝ => τ ^ α) (a := 0) (b := 1)
+      (μ := volume) eNorm_ne_top).2 q).const_mul D0
   have i2 : IntegrableOn (fun τ : ℝ => D1 * τ ^ β) (Ioi 1) :=
     (integrableOn_Ioi_rpow_of_lt hβ zero_lt_one).const_mul D1
   have j1 : IntegrableOn (gd D0 D1 α β) (Ioc 0 1) :=
@@ -192994,10 +192996,12 @@ theorem Nf_int_real {n : ℝ} (n0 : 0 < n) (n1 : n < 1) {i : ℕ} (i2 : 2 ≤ i)
   have pb : (n : ℂ).re ≤ n + rad n i := by
     rw [e1]
     linarith
-  refine Integrable.mono' (gd_int hα hβ) ((Nf_cont p0 p1 i _).aestronglyMeasurable
-    measurableSet_Ioi) ?_
-  exact (ae_restrict_iff' measurableSet_Ioi).2 (Filter.Eventually.of_forall fun τ hτ =>
-    Nf_bound (by linarith) (by linarith) (by omega) p0 p1 pa pb e2 H hτ)
+  have b := fun (τ : ℝ) (hτ : 0 < τ) => Nf_bound (M := 4 * i + 2)
+    (by linarith : 0 < n + rad n i) (by linarith : (1 : ℝ) ≤ 2 * (i : ℝ) + 2) (by omega : 1 ≤ i)
+    p0 p1 pa pb e2 H hτ
+  exact Integrable.mono' (gd_int hα hβ) ((Nf_cont p0 p1 i _).aestronglyMeasurable
+    measurableSet_Ioi) ((ae_restrict_iff' measurableSet_Ioi).2
+      (Filter.Eventually.of_forall fun τ hτ => b τ hτ))
 
 /-- The domain: the discs around all points of (0, 1). -/
 def Dm (i : ℕ) : Set ℂ :=
@@ -193756,7 +193760,7 @@ theorem rs_pair (m : ℕ) : ∀ k : ℕ, ra (-1) 0 2 (m + 1) k = -ra (-1) 0 0 (m
     refine ⟨?_, ?_, ?_⟩
     · rw [ra_succ, ra_succ, b0, b2, den, den]
       ring
-    · rw [rb_succ, rb_succ, a0, b0, c0, a2, c2, den, den]
+    · rw [rb_succ, rb_succ, a0, c0, a2, c2, den, den]
       ring
     · cases k with
       | zero => rw [rc_first, rc_first, neg_zero]
