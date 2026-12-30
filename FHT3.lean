@@ -224300,6 +224300,7 @@ section Field
 variable {N : Type*} {T θ ρ s D Q : ℝ} {κ : N → ℝ} {μ μ1 μ2 ν : ℝ → ℝ} {x y z : N → ℝ → ℝ}
   {ω : ℕ → ℝ} {G : ℕ → ℝ → ℝ} {r p : ℕ}
 
+set_option maxHeartbeats 4000000 in
 /-- **The weighted sum over all modes**, as `dec_sum` of N2226. -/
 theorem dec_sumW (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : θ ≤ 1) (hr : r ≤ p)
     (P : Pair (1 / 8) (5 / 2) θ ω r p (fun j τ => μ (lam T j * τ))
@@ -224321,9 +224322,16 @@ theorem dec_sumW (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : θ
       (fun q => (pw _ q.2).le) (dec_high R h0 h1 hr P hA hB H)
       ((dec_low R h0 h1 hr P cν).part hA hB)
   have Kw : Dec A B θ (fun q : ℕ × N => low κ (3 + θ) q.2) (fun q => low κ (2 + θ) q.2)
-      (fun q => ω q.1) r p (fun q τ => w q.2 * Dn T κ μ μ1 μ2 x q τ) :=
-    Dec.scale K (c := fun q : ℕ × N => w q.2) zero_le_one
-      (w_le hw fun n => (pw _ n).le) (w_le hw fun n => (pw _ n).le)
+      (fun q => ω q.1) r p (fun q τ => w q.2 * Dn T κ μ μ1 μ2 x q τ) := by
+    have b1 : ∀ q : ℕ × N, |w q.2| * low κ (3 + θ) q.2 ≤ 1 * low κ (3 + θ) q.2 := fun q =>
+      w_le hw (φ := low κ (3 + θ)) (fun n => (pw _ n).le) q
+    have b2 : ∀ q : ℕ × N, |w q.2| * low κ (2 + θ) q.2 ≤ 1 * low κ (2 + θ) q.2 := fun q =>
+      w_le hw (φ := low κ (2 + θ)) (fun n => (pw _ n).le) q
+    have b3 := Dec.scale (φ := fun q : ℕ × N => low κ (3 + θ) q.2)
+      (ψ := fun q : ℕ × N => low κ (2 + θ) q.2) (Φ := fun q : ℕ × N => low κ (3 + θ) q.2)
+      (Ψ := fun q : ℕ × N => low κ (2 + θ) q.2) (ω := fun q : ℕ × N => ω q.1)
+      (f := Dn T κ μ μ1 μ2 x) (c := fun q : ℕ × N => w q.2) (D := 1) K zero_le_one b1 b2
+    exact b3
   have S1 := R.sums (3 + θ) (by linarith)
   have e : ∀ n, low κ (3 + θ) n ^ (1 - θ / 2) * low κ (2 + θ) n ^ (θ / 2) =
       low κ (3 + θ / 2) n := fun n => by
@@ -224334,10 +224342,15 @@ theorem dec_sumW (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : θ
     try ring
   have S2 : Summable fun n => low κ (3 + θ) n ^ (1 - θ / 2) * low κ (2 + θ) n ^ (θ / 2) :=
     (R.sums (3 + θ / 2) (by linarith)).congr fun n => (e n).symm
-  refine ⟨dec_sum_each (l := θ / 2) (fun n => (pw _ n).le) (fun n => (pw _ n).le) (by linarith)
-    (by linarith) S1 S2 Kw, ?_⟩
-  exact (slope_sumW R h0 h1 hA hB (K.cr (fun q => P.small q.1) (fun q => (pw _ q.2).le)
-    (fun q => (pw _ q.2).le) hr) hw).2
+  have c1 := dec_sum_each (φ := low κ (3 + θ)) (ψ := low κ (2 + θ)) (ω := ω)
+    (f := fun (q : ℕ × N) τ => w q.2 * Dn T κ μ μ1 μ2 x q τ) (l := θ / 2)
+    (fun n => (pw _ n).le) (fun n => (pw _ n).le) (by linarith) (by linarith) S1 S2 Kw
+  have c2 : Cr A B 0 θ (fun q : ℕ × N => low κ (3 + θ) q.2) (fun q => low κ (2 + θ) q.2) False r
+      (Dn T κ μ μ1 μ2 x) :=
+    Dec.cr (ω := fun q : ℕ × N => ω q.1) (fun q => P.small q.1) (fun q => (pw _ q.2).le)
+      (fun q => (pw _ q.2).le) hr K
+  have c3 := slope_sumW R h0 h1 hA hB c2 hw
+  exact ⟨c1, c3.2⟩
 
 /-- **The weighted energy of a field**, as `tight_energy` of N2232. -/
 theorem tight_energyW (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : θ ≤ 1)
@@ -224406,7 +224419,7 @@ open FHTN1132WindowChain FHTN1133WindowEnergy FHTN1134WindowClimb
 open FHTN2015Interpolation (Cl cl_weak)
 open FHTN2221SmallSmooth FHTN2222SmallSlopes FHTN2224TwoMasses FHTN2226SharpEnergy
 open FHTN2227WindowPowers
-open FHTN2228SharpEquation (Wd lam_dec pwt_bound)
+open FHTN2228SharpEquation (Wd lam_dec pwt_bound field_pair)
 open FHTN2849MixClimb (ApproachM sourceM gasW fieldEW source_winM g0 g1 g3)
 open FHTN2861MixTightEnergy (tight_energyW)
 open FHTNTorusFourier (sampleK)
@@ -225281,6 +225294,7 @@ variable {δ : Type*} [Fintype δ] [Nonempty δ] {n g h θ0 : ℝ}
   {a p p1 p2 : ℝ → ℝ} {x y z : δ → Mode → ℝ → ℝ} {r : ℕ} {cm Qf cw σw : ℝ}
   {lam : δ → Mode → ℝ}
 
+set_option maxHeartbeats 4000000 in
 /-- **The scale factor and its list**: the hypotheses of `pure_field` and `start_field` for every
 mass. -/
 theorem scale_data_lowM (q0 : 0 < θ0) (q1 : θ0 ≤ 1 / 64) (room : (r : ℝ) + 3 + θ0 ≤ s)
@@ -225303,7 +225317,8 @@ theorem scale_data_lowM (q0 : 0 < θ0) (q1 : θ0 ≤ 1 / 64) (room : (r : ℝ) +
       (∀ q : ℕ, ∃ G : ℕ → ℝ → ℝ, Pair (1 / 8) (5 / 2) ϑ (om T (n + R + 1)) r q
         (mt T fun t => m * a (E - t)) (mt T fun t => m * (K0 * t ^ n + pls F t)) G) ∧
       Cr (1 / 8) (5 / 2) 0 ϑ (uno (ι := ℕ)) uno False 3
-        (fun j τ => m * (K0 * (lam T j * τ) ^ n + pls F (lam T j * τ))) ∧
+        (fun j τ => m * (K0 * (FHTN1132WindowChain.lam T j * τ) ^ n +
+          pls F (FHTN1132WindowChain.lam T j * τ))) ∧
       ContinuousOn (fun t => m * a (E - t)) (Ioo 0 (3 * T)) ∧
       FHTN2015Interpolation.Sz (5 / 2 * T) n fun t => m * a (E - t) := by
   have e0 : 0 < 5 / 2 * T := by linarith
@@ -225344,7 +225359,8 @@ theorem scale_data_lowM (q0 : 0 < θ0) (q1 : θ0 ≤ 1 / 64) (room : (r : ℝ) +
   · exact list_pair (r := r) T0 (by linarith) t1 n0.le (add_nonneg n0.le R0) HA cb CF
       m q
   · have k1 : Cr (1 / 8) (5 / 2) 0 ϑ (uno (ι := ℕ)) uno False 3
-        (fun j τ => pwt T (-0) j * (K0 * (lam T j * τ) ^ n + pls F (lam T j * τ))) :=
+        (fun j τ => pwt T (-0) j * (K0 * (FHTN1132WindowChain.lam T j * τ) ^ n +
+          pls F (FHTN1132WindowChain.lam T j * τ))) :=
       flat_in (f := fun t => K0 * t ^ n + pls F t) T0 (le_refl 0) (by linarith) t1
         (cl_weak e0 (HA (3 + 1)) n0.le)
     refine (k1.const_mul m).congr (fun j τ _ => ?_) fun hb => hb.elim
