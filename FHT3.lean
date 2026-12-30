@@ -215844,7 +215844,10 @@ theorem peel_two_core {n K0 A d1 d2 d4 γ Q B : ℝ} {a ε L r : ℝ → ℝ} (n
     rw [mul_zero] at q
     exact q
   have hFl : Tendsto F (𝓝[>] 0) (𝓝 (2 * d2 * K0)) := by
-    have q := ((tendsto_const_nhds.mul hKe).add (rest.add logp))
+    have q : Tendsto (fun t => 2 * d2 * (K0 + ε t) +
+        (t ^ (2 * n) * (4 * d4 * (K0 + ε t) ^ 3 + γ * (Q * B + r t)) +
+          γ * Q * A * (t ^ (2 * n) * L t))) (𝓝[>] 0) (𝓝 (2 * d2 * K0 + (0 + 0))) :=
+      (hKe.const_mul (2 * d2)).add (rest.add logp)
     rw [add_zero, add_zero] at q
     refine q.congr fun t => ?_
     simp only [hF, hG]
