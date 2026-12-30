@@ -248358,7 +248358,7 @@ theorem exp_cutoff : ∃ X : Cutoff, ∀ y, X.chi 0 y = Real.exp (-y) := by
         (Nat.factorial 8 : ℝ) * Real.exp 1 := by
       rw [← mul_assoc, s, mul_comm]
     exact m.trans s2.le
-  · try beta_reduce
+  · show (-1 : ℝ) ^ 0 * Real.exp (-y) = Real.exp (-y)
     rw [pow_zero, one_mul]
 
 variable (X : Cutoff)
@@ -249060,10 +249060,10 @@ theorem dirac_dim {G : Fin 5 → Matrix (Fin 4) (Fin 4) ℂ} (hG : Cliff G) (l :
     (diracDim G l : ℝ) = 4 * (((l : ℝ) + 1) * ((l : ℝ) + 2) * ((l : ℝ) + 3)) / 3 := by
   have h := mono_five hG l
   have e : 6 * diracDim G l = 8 * ((l + 1) * (l + 2) * (l + 3)) := by
+    have g : ∀ F N : ℕ, 6 * F = 4 * N → 6 * (F + F) = 8 * N := fun F N hF => by linarith
     unfold diracDim
     rw [FHTN2309SpinorSphere.rank_pos (m := 4) G l, rank_neg (m := 4) hG l]
-    generalize (l + 1) * (l + 2) * (l + 3) = N at h ⊢
-    omega
+    exact g _ _ h
   have k : (6 : ℝ) * (diracDim G l : ℝ) =
       8 * (((l : ℝ) + 1) * ((l : ℝ) + 2) * ((l : ℝ) + 3)) := by
     exact_mod_cast e
@@ -250611,7 +250611,7 @@ theorem d_qb : HasDerivAt (qb k c d z A x y x1 y1)
   have w : HasDerivAt (fun v : ℝ => k * k + sq0 c A v + sg0 d z A v) (sq1 c A t + sg1 d z A t) t :=
     ((d_sq0 (jet_five hA) c).const_add (k * k)).fun_add (d_sg0 (jet_five hA) d z ha)
   have h := (((sx1.const_mul 4).fun_sub ((w.const_mul 2).fun_mul (sx.const_mul 2))).fun_sub
-    (d_g0b hA hp)).fun_sub (d_g2b hA hp ha)
+    (d_g0b hA hp)).fun_sub (d_g2b (d := d) (z := z) hA hp ha)
   have e : (k * k + sq0 c A t) * ro k c A t = 1 := freq_sq hp
   have l0 := lin_zero (i := io k c A t) (u1 := sq1 c A t) e
   have l2 := lin_two (i := io k c A t) (s := sg0 d z A t) (s1 := sg1 d z A t) (u1 := sq1 c A t)
@@ -251881,7 +251881,7 @@ theorem mode_law (U : Cosmos lo hi A) (W : Waves lo hi c d z A x y x1 y1) (hc : 
     (W.dy1 k hk t ht)
   have h := mode_trace (jet_five hA) ha.ne' hp (W.dx k hk t ht) (W.dy k hk t ht) (W.dx1 k hk t ht)
     (W.dy1 k hk t ht) (q := q k c d z A (x k) (y k)) (q1 := qa k c d z A (x k) (y k) (x1 k) (y1 k))
-      (q2 := qb k c d z A (x k) (y k) (x1 k) (y1 k) t) rfl h1 rfl h2
+      (q2 := qb k c d z A (x k) (y k) (x1 k) (y1 k) t) rfl rfl h2
   exact h.const_mul (k * k)
 
 /-- **The derivative passes under the integral over the modes.** -/
@@ -252313,8 +252313,8 @@ theorem vacuum (r1 : A 1 0 = 0) (r2 : A 2 0 = 0) (r3 : A 3 0 = 0) (r4 : A 4 0 = 
     rw [z0]
     exact integrableOn_zero
   · try beta_reduce
-    rw [x0, y0, y10, hα, hβ, zero_mul, sub_zero,
-      ← Real.sqrt_mul (div_nonneg (freq_pos (pk k)).le zero_le_two)]
+    have p0 : (0 : ℝ) ≤ io k c A 0 / 2 := div_nonneg (freq_pos (pk k)).le zero_le_two
+    rw [x0, y0, y10, hα, hβ, zero_mul, sub_zero, ← Real.sqrt_mul p0]
     have i0 : io k c A 0 ≠ 0 := (freq_pos (pk k)).ne'
     have e : io k c A 0 / 2 * ((io k c A 0)⁻¹ / 2) = (1 / 2) ^ 2 := by
       have h := mul_inv_cancel₀ i0
