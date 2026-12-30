@@ -20,6 +20,10 @@ for k, text in enumerate(parts[1:], 1):
               f'".fht-rescue/FHTPart{k}.olean"\n')
     (root / f'FHTPart{k}.lean').write_bytes(f'import {before}\n'.encode() + text + rescue.encode())
 lists = common.targets()
+if block[1:].isdigit() and block[0] == 'p':   # a single part
+    k = int(block[1:])
+    common.BLOCKS[block] = (k, k)
+    lists[block] = common.names(parts[k])
 wanted = [n for b in lists.values() for n in b] if block == 'all' else lists[block]
 last = common.PARTS if block == 'all' else common.BLOCKS[block][1]
 (report / 'targets.txt').write_text('\n'.join(wanted) + '\n')

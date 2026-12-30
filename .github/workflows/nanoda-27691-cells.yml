@@ -1,12 +1,10 @@
-name: FHT 27691 - independent kernel verification (Nanoda)
+name: FHT 27691 - Nanoda, computational cells one by one
 
-# Checks the frozen state 27691 (commit 4421610 of main) with the independent Rust kernel Nanoda.
-# The source is too large for one export, so it is divided into blocks. Every block is exported
-# with everything it rests on, down to the axioms. The last job shows that the blocks together
-# cover every audited name. The block "all" is a trial of one single export and does not count.
+# Measures how long Nanoda needs for each part with large computations (decide +kernel).
+# The proof of coverage is the workflow on the branch nanoda-27691, not this one.
 on:
   push:
-    branches: ['nanoda-27691']
+    branches: ['nanoda-27691-cells']
 
 permissions:
   contents: read
@@ -27,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        block: [core, a1, a2, a3, a4, b1, b2, b3, z1, z2, c1, c2, c3, c4, all]
+        block: [p48, p49, p50, p51, p52, p53, p54, p55, p81, p82, p83, p84, p85, p86, p87]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -152,26 +150,3 @@ jobs:
             nanoda-report/
           retention-days: 90
           if-no-files-found: warn
-
-  coverage:
-    name: All 27691 names covered
-    needs: check
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.FHT_COMMIT }}
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          path: .nanoda-tools
-          sparse-checkout: .github
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: nanoda-*
-          path: reports
-      - name: Compare the accepted blocks with the source
-        run: python3 .nanoda-tools/.github/nanoda/coverage.py reports
