@@ -224009,7 +224009,7 @@ theorem stage_zeroM (P : ℝ → ℕ → Prop) (σw : ℝ) : ∀ L' : ℕ, Stage
   refine ⟨max L' 1, fun An α Gn C0 C1 C2 C4 l cn d P E s T σ K0 cm Qf cw θ mass lam a p p1 p2
     x y z H cw0 hmix hn T0 TE hs' O σ0 K1 form => ?_⟩
   have f0 : Cl (5 / 2 * T) (n + σ) (max L' 1) fun t => a (E - t) - K0 * t ^ n :=
-    sd_of_sy (fun s hs => hs.1) form
+    sd_of_sy Set.Ioo_subset_Ioi_self form
   have f1 : Cl (5 / 2 * T) (n + σ) (max L' 1)
       fun t => a (E - t) - K0 * t ^ n - pls [] t := by
     refine Sd.congr isOpen_Ioo f0 fun _ t _ => ?_
@@ -224055,9 +224055,9 @@ theorem stage_nextM {P P' SS : ℝ → ℕ → Prop} {R σw : ℝ} (h0 : 0 < h) 
   have c4 : (j : ℝ) ≤ N := Nat.cast_le.2 l4
   have e0 : 0 < 5 / 2 * T := by linarith
   have f0 : Cl (5 / 2 * T) (n + σ) N fun t => a (E - t) - K0 * t ^ n :=
-    sd_of_sy (fun s hs => hs.1) form
+    sd_of_sy Set.Ioo_subset_Ioi_self form
   have SF : ∀ m : ℕ, m ≤ N → SmoothForm n σ K0 (5 / 2 * T) m fun t => a (E - t) := fun m hm =>
-    sy_of_sd (fun s hs => hs.1) (Sd.order f0 hm)
+    sy_of_sd Set.Ioo_subset_Ioi_self (Sd.order f0 hm)
   obtain ⟨F, R', kP, CF, R1, RR, CF1⟩ := hL3 An α Gn C0 C1 C2 C4 l cn d P E s T σ K0 cm Qf cw
     θ mass lam a p p1 p2 x y z H cw0 hmix hn T0 TE (by linarith) O σ0 K1 (SF L3 l3)
   have kF : ∀ x ∈ F, Sz n h g x.1 x.2.1 := fun x hx => by
@@ -224093,7 +224093,7 @@ theorem stage_nextM {P P' SS : ℝ → ℕ → Prop} {R σw : ℝ} (h0 : 0 < h) 
     MF0.congr H.time fun t ht => source_eqM H hn t ht
   -- the equation
   obtain ⟨W1, -, Fl⟩ := flow_ofM H n0 n1 hn T0 TE.le σ0 (Sd.sub_set
-    (fun t ht => ⟨ht.1, ht.2.trans (by linarith)⟩) (Sd.order f0 (Nat.zero_le N)))
+    (Set.Ioo_subset_Ioo_right (by linarith)) (Sd.order f0 (Nat.zero_le N)))
   obtain ⟨F', kF', D, e1, D0, e10, e11, hD⟩ := flow_any Fl K g2
     (MF.mono (K' := SS) hSS (le_refl ϑ)) (show 0 < M by linarith) (show M < ϑ + 4 by linarith)
   -- the derivatives
@@ -224206,14 +224206,14 @@ theorem stage_endM {Q : ℝ → ℕ → Prop} (n0 : 0 < n) (h0 : 0 < h)
   have c1 : (L0 : ℝ) ≤ N := Nat.cast_le.2 l1
   obtain ⟨σ, K0, σ0, -, K1, form⟩ := form_of_orderM H hn T0 TE l2 (by linarith) O
   have f0 : Cl (5 / 2 * T) (n + σ) N fun t => a (E - t) - K0 * t ^ n :=
-    sd_of_sy (fun s hs => hs.1) form
+    sd_of_sy Set.Ioo_subset_Ioi_self form
   obtain ⟨F, R', kP, CF, -, -, -⟩ := hL0 An α Gn C0 C1 C2 C4 l cn d P E s T σ K0 cm Qf cw θ mass
     lam a p p1 p2 x y z H cw0 hmix hn T0 (by linarith) (by linarith) O σ0 K1
-    (sy_of_sd (fun s hs => hs.1) (Sd.order f0 l1))
+    (sy_of_sd Set.Ioo_subset_Ioi_self (Sd.order f0 l1))
   have kF : ∀ x ∈ F, Sz n h g x.1 x.2.1 := fun x hx => by
     have m := sz_shift (s2 := n) n (hP _ _ (kP x hx)) (by ring)
     rwa [add_sub_cancel] at m
-  refine ⟨K0, F, K1, kP, kF, lead_ok n0 h0.le kF, lead_gap kF, sy_of_sd (fun s hs => hs.1) ?_⟩
+  refine ⟨K0, F, K1, kP, kF, lead_ok n0 h0.le kF, lead_gap kF, sy_of_sd Set.Ioo_subset_Ioi_self ?_⟩
   refine Sd.congr isOpen_Ioo CF fun _ t _ => ?_
   show a (E - t) - pls ((n, 0, K0) :: F) t = a (E - t) - K0 * t ^ n - pls F t
   rw [lead_val]
