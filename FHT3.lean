@@ -239199,6 +239199,9 @@ theorem every_sum_mixP [Nonempty δ] {n K0 cm' : ℝ} {N : ℕ} {lam' : δ' → 
     intro k i t ht
     have r : E - t ∈ Ico 0 E := ⟨by linarith [ht.2, hes, D.s0], by linarith [ht.1]⟩
     exact FHTN3134MixStartP.box_mix (unitary i k (E - t) r) (hw0 i k) (hwS i k)
+  have bs : ∀ q : ℕ, ∑ i, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
+      Sum.elim mass mass' i ^ q = (∑ i, mass i ^ q) - ∑ i, mass' i ^ q :=
+    fun q => FHTN552WholeLadder.both_sum q
   have e4 : ∑ i, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
       Sum.elim mass mass' i ^ 4 = (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 :=
     FHTN552WholeLadder.both_sum 4
@@ -239216,9 +239219,9 @@ theorem every_sum_mixP [Nonempty δ] {n K0 cm' : ℝ} {N : ℕ} {lam' : δ' → 
     intro J J3 JN lower
     obtain ⟨r1, r2, r3⟩ := FHTN3136MixStepP.next_sumR T R hγ n0 J3 K1 rfl
       (fun q q1 q2 => NR q q1 (by omega)) la (fun r h3 h4 => by
-        rw [FHTN552WholeLadder.both_sum, lower r h3 h4, sub_self]) (HMJ J (by omega) JN) bx
+        rw [bs, lower r h3 h4, sub_self]) (HMJ J (by omega) JN) bx
       (aud J J3 JN)
-    rw [FHTN552WholeLadder.both_sum] at r1
+    rw [bs] at r1
     exact ⟨sub_eq_zero.1 r1, sub_eq_zero.1 r2, sub_eq_zero.1 r3⟩
   have all : ∀ J : ℕ, 1 ≤ J → J ≤ N → ∑ i, mass i ^ (2 * J) = ∑ i, mass' i ^ (2 * J) := by
     intro J
@@ -239384,6 +239387,9 @@ theorem every_sum_edgeP [Nonempty δ] {n K0 cm' ρr Ar ε : ℝ} {N : ℕ} {lam'
     intro k i t ht
     have r : E - t ∈ Ico 0 E := ⟨by linarith [ht.2, hes, D.s0], by linarith [ht.1]⟩
     exact FHTN3134MixStartP.box_mix (unitary i k (E - t) r) (hw0 i k) (hwS i k)
+  have bs : ∀ q : ℕ, ∑ i, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
+      Sum.elim mass mass' i ^ q = (∑ i, mass i ^ q) - ∑ i, mass' i ^ q :=
+    fun q => FHTN552WholeLadder.both_sum q
   have e4 : ∑ i, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
       Sum.elim mass mass' i ^ 4 = (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 :=
     FHTN552WholeLadder.both_sum 4
@@ -239407,9 +239413,9 @@ theorem every_sum_edgeP [Nonempty δ] {n K0 cm' ρr Ar ε : ℝ} {N : ℕ} {lam'
     intro J J3 JN lower
     obtain ⟨r1, r2, r3⟩ := FHTN3136MixStepP.next_edgeR T R hγ n0 n1 n3 n6 J3 K1 rfl la ρ0 A0
       ε0 ε1 rate (sep J J3 JN) (fun r h3 h4 => by
-        rw [FHTN552WholeLadder.both_sum, lower r h3 h4, sub_self]) (HMJ J (by omega) JN) bx
+        rw [bs, lower r h3 h4, sub_self]) (HMJ J (by omega) JN) bx
       (heard J J3 JN)
-    rw [FHTN552WholeLadder.both_sum] at r1
+    rw [bs] at r1
     exact ⟨sub_eq_zero.1 r1, sub_eq_zero.1 r2, sub_eq_zero.1 r3⟩
   have all : ∀ J : ℕ, 1 ≤ J → J ≤ N → ∑ i, mass i ^ (2 * J) = ∑ i, mass' i ^ (2 * J) := by
     intro J
@@ -240326,6 +240332,9 @@ theorem half_sum_edgeP [Nonempty δ] {n K0 cm' ρr Ar ε : ℝ} {lam' : δ' → 
     intro k i t ht
     have r : E - t ∈ Ico 0 E := ⟨by linarith [ht.2, hes, D.s0], by linarith [ht.1]⟩
     exact FHTN3134MixStartP.box_mix (unitary i k (E - t) r) (hw0 i k) (hwS i k)
+  have bs : ∀ q : ℕ, ∑ i, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
+      Sum.elim mass mass' i ^ q = (∑ i, mass i ^ q) - ∑ i, mass' i ^ q :=
+    fun q => FHTN552WholeLadder.both_sum q
   have e4 : ∑ i, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
       Sum.elim mass mass' i ^ 4 = (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 :=
     FHTN552WholeLadder.both_sum 4
@@ -240352,10 +240361,10 @@ theorem half_sum_edgeP [Nonempty δ] {n K0 cm' ρr Ar ε : ℝ} {lam' : δ' → 
     · rw [h]
       exact fourth
   obtain ⟨q8, q6, q4, q2⟩ := FHTN3140MixHalfP.eighth_half_plR T R hγ hn2 hK rfl rfl la ρ0 A0 ε0
-    ε1 rate sep (fun r h3 h4 => by rw [FHTN552WholeLadder.both_sum, lower r h3 h4, sub_self])
+    ε1 rate sep (fun r h3 h4 => by rw [bs, lower r h3 h4, sub_self])
     (HMJ 3 (by norm_num) (by norm_num)) heard (HMJ 4 (by norm_num) (le_refl 4)) bx hR0 eL0 aok
     agap abd lt' lim hr
-  rw [FHTN552WholeLadder.both_sum] at q8 q6
+  rw [bs] at q8 q6
   refine ⟨fun J J1 J4 => ?_, sub_eq_zero.1 q4, sub_eq_zero.1 q2⟩
   have h : J = 1 ∨ J = 2 ∨ J = 3 ∨ J = 4 := by omega
   rcases h with h | h | h | h
@@ -240664,6 +240673,95 @@ end FHTN3141MixEveryP
 #print axioms FHTN3141MixEveryP.eighth_audible_sharpM
 #print axioms FHTN3141MixEveryP.sixth_off_zerosM
 #print axioms FHTN3141MixEveryP.eighth_off_zerosM
+
+/- N3142: the staircase for mixed states for every α outside the countable set Exc An N.
+
+   N2814 `stair_alpha`, `masses_alpha` for mixed states, on N3138 `sums_sharp_orderM`: lengths
+   that miss 1 by at most cm k^(−ρ) with ρ > (2 N − 1)(n + 1); with ρ = s this is the order of
+   the state. NoRes and the audible profiles follow from α ∉ Exc An N as in N2814.
+   The hypotheses hold together: Exc An N is countable (N2814 exc_countable), and lam = 1,
+   cm = 0 gives the pure case of N2814.
+   Paper: thm:stair (a), (b) for mixed states, «at most countably many exceptional values of α
+   on every stage». -/
+namespace FHTN3142MixStairAlphaP
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN971AnyStart
+open FHTN3118MixBangP FHTN3119MixAnyP
+open FHTN546Peel (Audible NoRes)
+open FHTN972MassesAnyStart (Ordered)
+open FHTN1138LadderByOrder (shape)
+open FHTN2814StairAlpha (ex Exc)
+open scoped Topology BigOperators
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Sums
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ']
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E n s T cm cm' ρ Qf : ℝ} {N : ℕ}
+  {θ : Shift} {a p p1 p2 : ℝ → ℝ}
+  {mass : δ → ℝ} {mass' : δ' → ℝ} {x y z : δ → Mode → ℝ → ℝ}
+  {u v w : δ' → Mode → ℝ → ℝ} {lam : δ → Mode → ℝ} {lam' : δ' → Mode → ℝ}
+
+/-- **The staircase for mixed states for every α outside Exc An N**, sharp order. -/
+theorem stair_alphaM [Nonempty δ]
+    (H : ToBangP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Qf cn d P E a p p1 p2 x y z)
+    (V : FHTN3130MixMassesAudibleP.PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2
+      u v w) (hG : 0 < Gn) (hAn : 0 < An)
+    (hn : n = Real.sqrt (54 * α / (54 * α + An))) (N3 : 3 ≤ N) (hα : α ∉ Exc An N)
+    (T0 : 0 < T) (TE : 3 * T ≤ E) (hs : ((2 * N - 1 : ℕ) : ℝ) * (n + 1) < s)
+    (hρN : ((2 * N - 1 : ℕ) : ℝ) * (n + 1) < ρ)
+    (O : Ordered s T l E θ mass a x y z) (O' : Ordered s T l E θ mass' a u v w) :
+    (∀ J : ℕ, 1 ≤ J → J ≤ N → ∑ i, mass i ^ (2 * J) = ∑ i, mass' i ^ (2 * J)) ∧
+      C4 = B4 ∧ C2 = B2 := by
+  have e : n = ex An α := hn
+  have NR : NoRes (2 * N - 1) n := by
+    by_contra c
+    rw [e] at c
+    exact hα ⟨H.curv, Or.inl c⟩
+  have aud : ∀ J : ℕ, 3 ≤ J → J ≤ N →
+      Audible (((2 * J - 1 : ℕ) : ℝ) * (n + 1)) (shape n (J - 1)) := by
+    intro J J3 JN
+    by_contra c
+    rw [e] at c
+    exact hα ⟨H.curv, Or.inr ⟨J, J3, JN, c⟩⟩
+  exact FHTN3138MixSharpP.sums_sharp_orderM H V hG hAn hn N3 NR T0 TE hs hρN O O' aud
+
+end Sums
+
+section Masses
+
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E n s T cm cm' ρ Qf : ℝ} {N : ℕ}
+  {θ : Shift} {a p p1 p2 : ℝ → ℝ}
+  {mass mass' : Fin N → ℝ} {x y z u v w : Fin N → Mode → ℝ → ℝ}
+  {lam lam' : Fin N → Mode → ℝ}
+
+/-- **N fields in mixed states: all masses and Λ for every α outside Exc An N**, sharp order. -/
+theorem masses_alphaM
+    (H : ToBangP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Qf cn d P E a p p1 p2 x y z)
+    (V : FHTN3130MixMassesAudibleP.PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2
+      u v w) (hG : 0 < Gn) (hAn : 0 < An)
+    (hn : n = Real.sqrt (54 * α / (54 * α + An))) (N3 : 3 ≤ N) (hα : α ∉ Exc An N)
+    (T0 : 0 < T) (TE : 3 * T ≤ E) (hs : ((2 * N - 1 : ℕ) : ℝ) * (n + 1) < s)
+    (hρN : ((2 * N - 1 : ℕ) : ℝ) * (n + 1) < ρ)
+    (O : Ordered s T l E θ mass a x y z) (O' : Ordered s T l E θ mass' a u v w) :
+    (Finset.univ : Finset (Fin N)).val.map mass = (Finset.univ : Finset (Fin N)).val.map mass' ∧
+      C4 = B4 := by
+  have inst : Nonempty (Fin N) := ⟨⟨0, by omega⟩⟩
+  obtain ⟨g, h4, -⟩ := stair_alphaM H V hG hAn hn N3 hα T0 TE hs hρN O O'
+  exact ⟨FHTN500PowerSums.masses_from_powers H.heavy V.heavy g, h4⟩
+
+end Masses
+
+end FHTN3142MixStairAlphaP
+
+#print axioms FHTN3142MixStairAlphaP.stair_alphaM
+#print axioms FHTN3142MixStairAlphaP.masses_alphaM
 
 end
 
