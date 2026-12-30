@@ -235778,6 +235778,2965 @@ end FHTN3126SharpRoundsP
 #print axioms FHTN3126SharpRoundsP.turns_lowS
 #print axioms FHTN3126SharpRoundsP.scale_lowS
 
+/- N3127: The waves of mixed modes.
+
+   Copy of N3105 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3105.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3127MixWavesP
+open Set Filter FHTN509CombinedWave FHTN510CrossingWeights FHTN511OneMomentum
+open FHTN3101WavesLength
+open scoped Topology BigOperators
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {ι : Type*} [Fintype ι] {μ ν C e c k K X0 Y0 cm ρ : ℝ} {a a1 a2 : ℝ → ℝ}
+  {σ m : ι → ℝ} {x y z : ι → ℝ → ℝ}
+
+/-- **A linear lower bound of the scale factor** on the stretch. -/
+theorem lin_low (A : Climb μ ν C e a a1 a2) (nu1 : ν ≤ 1) {t : ℝ} (ht : t ∈ Ioc 0 e) :
+    a e * t ≤ a t := by
+  have e0 := A.e0
+  have u0 : 0 < t / e := div_pos ht.1 e0
+  have u1 : t / e ≤ 1 := (div_le_one e0).2 ht.2
+  have h1 := A.fast t e ht.1 ht.2 (le_refl e)
+  have h2 : (t / e) ^ (1 : ℝ) ≤ (t / e) ^ ν := Real.rpow_le_rpow_of_exponent_ge u0 u1 nu1
+  rw [Real.rpow_one] at h2
+  have ae := (A.pos e ⟨e0, le_refl e⟩).le
+  have h3 : t ≤ t / e := by
+    rw [le_div_iff₀ e0]
+    exact mul_le_of_le_one_right ht.1.le A.e1
+  have h4 := mul_le_mul_of_nonneg_left (h3.trans h2) ae
+  linarith
+
+/-- The constant that puts k⁻⁴ / c below the scales. -/
+noncomputable def fiveB (c ae e : ℝ) : ℝ := (c⁻¹ + c⁻¹ ^ 3) * (1 + (ae * e)⁻¹ ^ 2)
+
+theorem fiveB_nonneg {c ae e : ℝ} (c0 : 0 < c) : 0 ≤ fiveB c ae e := by
+  unfold fiveB
+  have h := inv_pos.2 c0
+  positivity
+
+/-- Two powers of 1 / k against a lower bound c of k. -/
+theorem inv_pow_le {c k : ℝ} (c0 : 0 < c) (hc : c ≤ k) {p q : ℕ} (hpq : q ≤ p) :
+    k⁻¹ ^ p ≤ k⁻¹ ^ q * c⁻¹ ^ (p - q) := by
+  have k0 : 0 < k := c0.trans_le hc
+  have i1 : k⁻¹ ≤ c⁻¹ := inv_anti₀ c0 hc
+  have e1 : k⁻¹ ^ p = k⁻¹ ^ q * k⁻¹ ^ (p - q) := by
+    rw [← pow_add, Nat.add_sub_cancel' hpq]
+  rw [e1]
+  exact mul_le_mul_of_nonneg_left (pow_le_pow_left₀ (inv_pos.2 k0).le i1 _)
+    (pow_nonneg (inv_pos.2 k0).le _)
+
+/-- **k⁻⁴ / c above the crossing**, against the scale of the longitudinal part. -/
+theorem five_high (A : Climb μ ν C e a a1 a2) (nu1 : ν ≤ 1) (c0 : 0 < c) (hc : c ≤ k)
+    {t : ℝ} (ht : t ∈ Ioc 0 e) (h : 1 ≤ k * t) :
+    k⁻¹ ^ 4 * c⁻¹ ≤ fiveB c (a e) e * ((a t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2) := by
+  have k0 : 0 < k := c0.trans_le hc
+  have e0 := A.e0
+  have ae := A.pos e ⟨e0, le_refl e⟩
+  have l := lin_low A nu1 ht
+  have q0 := (inv_pos.2 k0).le
+  have t0 := ht.1
+  have s1 : (a e * t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2 ≤ (a t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2 := by
+    refine mul_le_mul_of_nonneg_right (pow_le_pow_left₀ ?_ (mul_le_mul_of_nonneg_right l q0) 2)
+      (sq_nonneg _)
+    exact mul_nonneg (mul_nonneg ae.le t0.le) q0
+  have it : t * t⁻¹ = 1 := mul_inv_cancel₀ t0.ne'
+  have s2 : (a e * t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2 = a e ^ 2 * k⁻¹ ^ 4 := by
+    linear_combination (a e ^ 2 * k⁻¹ ^ 4 * (t * t⁻¹ + 1)) * it
+  have ie : (a e * e)⁻¹ ^ 2 * (a e * e) ^ 2 = 1 := by
+    rw [← mul_pow, inv_mul_cancel₀ (mul_pos ae e0).ne', one_pow]
+  have ee : (a e * e) ^ 2 ≤ a e ^ 2 := by
+    rw [mul_pow]
+    exact mul_le_of_le_one_right (sq_nonneg _) (pow_le_one₀ e0.le A.e1)
+  have c1 : 0 ≤ c⁻¹ := (inv_pos.2 c0).le
+  have c3 : 0 ≤ c⁻¹ ^ 3 := pow_nonneg c1 3
+  have k4 : 0 ≤ k⁻¹ ^ 4 := pow_nonneg q0 4
+  have w0 : 0 ≤ (a e * e)⁻¹ ^ 2 := sq_nonneg _
+  have r1 : k⁻¹ ^ 4 * c⁻¹ ≤ fiveB c (a e) e * (a e ^ 2 * k⁻¹ ^ 4) := by
+    have h1 : k⁻¹ ^ 4 * c⁻¹ = c⁻¹ * ((a e * e)⁻¹ ^ 2 * (a e * e) ^ 2) * k⁻¹ ^ 4 := by
+      rw [ie]
+      ring
+    have h2 : c⁻¹ * ((a e * e)⁻¹ ^ 2 * (a e * e) ^ 2) * k⁻¹ ^ 4 ≤
+        c⁻¹ * ((a e * e)⁻¹ ^ 2 * a e ^ 2) * k⁻¹ ^ 4 :=
+      mul_le_mul_of_nonneg_right (mul_le_mul_of_nonneg_left
+        (mul_le_mul_of_nonneg_left ee w0) c1) k4
+    have h3 : 0 ≤ c⁻¹ ^ 3 * (1 + (a e * e)⁻¹ ^ 2) * (a e ^ 2 * k⁻¹ ^ 4) := by positivity
+    have h4 : 0 ≤ c⁻¹ * (a e ^ 2 * k⁻¹ ^ 4) := by positivity
+    have h5 : fiveB c (a e) e * (a e ^ 2 * k⁻¹ ^ 4) = c⁻¹ * ((a e * e)⁻¹ ^ 2 * a e ^ 2) * k⁻¹ ^ 4 +
+        c⁻¹ * (a e ^ 2 * k⁻¹ ^ 4) + c⁻¹ ^ 3 * (1 + (a e * e)⁻¹ ^ 2) * (a e ^ 2 * k⁻¹ ^ 4) := by
+      unfold fiveB
+      ring
+    rw [h1, h5]
+    linarith
+  have r2 := mul_le_mul_of_nonneg_left s1 (fiveB_nonneg (ae := a e) (e := e) c0)
+  rw [s2] at r2
+  linarith
+
+/-- k⁻⁴ / c against the scale a / k of the transversal part, above the crossing. -/
+theorem five_z (A : Climb μ ν C e a a1 a2) (nu1 : ν ≤ 1) (c0 : 0 < c) (hc : c ≤ k)
+    {t : ℝ} (ht : t ∈ Ioc 0 e) (h : 1 ≤ k * t) :
+    k⁻¹ ^ 4 * c⁻¹ ≤ fiveB c (a e) e * (a t * k⁻¹) ^ 2 := by
+  have k0 : 0 < k := c0.trans_le hc
+  have w0 : 0 ≤ k⁻¹ * t⁻¹ := mul_nonneg (inv_pos.2 k0).le (inv_pos.2 ht.1).le
+  have w1 : k⁻¹ * t⁻¹ ≤ 1 := by
+    rw [← mul_inv]
+    exact inv_le_one_of_one_le₀ h
+  have h1 := five_high A nu1 c0 hc ht h
+  have h2 : (a t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2 ≤ (a t * k⁻¹) ^ 2 :=
+    mul_le_of_le_one_right (sq_nonneg _) (pow_le_one₀ w0 w1)
+  exact h1.trans (mul_le_mul_of_nonneg_left h2 (fiveB_nonneg c0))
+
+/-- k⁻⁴ / c against the square of 1 / (k t) on the stretch. -/
+theorem five_w (A : Climb μ ν C e a a1 a2) (c0 : 0 < c) (hc : c ≤ k) {t : ℝ}
+    (ht : t ∈ Ioc 0 e) : k⁻¹ ^ 4 * c⁻¹ ≤ fiveB c (a e) e * (k⁻¹ * t⁻¹) ^ 2 := by
+  have k0 : 0 < k := c0.trans_le hc
+  have q0 := (inv_pos.2 k0).le
+  have i1 : 1 ≤ t⁻¹ := (one_le_inv₀ ht.1).2 (ht.2.trans A.e1)
+  have s3' := inv_pow_le c0 hc (p := 4) (q := 2) (by norm_num)
+  rw [show 4 - 2 = 2 by norm_num] at s3'
+  have s3 : k⁻¹ ^ 4 * c⁻¹ ≤ k⁻¹ ^ 2 * c⁻¹ ^ 3 := by
+    have h := mul_le_mul_of_nonneg_right s3' (inv_pos.2 c0).le
+    calc k⁻¹ ^ 4 * c⁻¹ ≤ k⁻¹ ^ 2 * c⁻¹ ^ 2 * c⁻¹ := h
+      _ = k⁻¹ ^ 2 * c⁻¹ ^ 3 := by ring
+  have h1 : k⁻¹ ^ 2 ≤ (k⁻¹ * t⁻¹) ^ 2 := by
+    rw [mul_pow]
+    exact le_mul_of_one_le_right (sq_nonneg _) (one_le_pow₀ i1)
+  have c3 : 0 ≤ c⁻¹ ^ 3 := pow_nonneg (inv_pos.2 c0).le 3
+  have h2 : c⁻¹ ^ 3 ≤ fiveB c (a e) e := by
+    unfold fiveB
+    have w1 : 0 ≤ c⁻¹ + c⁻¹ * (a e * e)⁻¹ ^ 2 + c⁻¹ ^ 3 * (a e * e)⁻¹ ^ 2 := by positivity
+    linarith
+  have h3 := mul_le_mul h2 h1 (sq_nonneg _) (fiveB_nonneg c0)
+  have h4 := mul_le_mul_of_nonneg_left h1 c3
+  linarith [mul_comm (k⁻¹ ^ 2) (c⁻¹ ^ 3)]
+
+/-- k⁻⁴ / c against the square of the scale below the crossing. -/
+theorem five_low (A : Climb μ ν C e a a1 a2) (nu1 : ν ≤ 1) (c0 : 0 < c) (hc : c ≤ k) :
+    k⁻¹ ^ 4 * c⁻¹ ≤ fiveB c (a e) e * (cr a e k * k⁻¹) ^ 2 := by
+  have k0 : 0 < k := c0.trans_le hc
+  have e0 := A.e0
+  have ae := A.pos e ⟨e0, le_refl e⟩
+  have q0 := (inv_pos.2 k0).le
+  have m0 : 0 < min k⁻¹ e := lt_min (inv_pos.2 k0) e0
+  have mI : min k⁻¹ e ∈ Ioc 0 e := ⟨m0, min_le_right _ _⟩
+  have l := lin_low A nu1 mI
+  have ec : cr a e k = a (min k⁻¹ e) := rfl
+  have c1 : 0 ≤ c⁻¹ := (inv_pos.2 c0).le
+  have w : 0 ≤ (a e * e)⁻¹ ^ 2 := sq_nonneg _
+  rcases le_total k⁻¹ e with h | h
+  · have t1 : k⁻¹ ∈ Ioc 0 e := ⟨inv_pos.2 k0, h⟩
+    have kt : 1 ≤ k * k⁻¹ := (mul_inv_cancel₀ k0.ne').ge
+    have h1 := five_z A nu1 c0 hc t1 kt
+    rw [ec, min_eq_left h]
+    exact h1
+  · rw [min_eq_right h] at l
+    have s1 : (a e * e * k⁻¹) ^ 2 ≤ (cr a e k * k⁻¹) ^ 2 := by
+      rw [ec, min_eq_right h]
+      exact pow_le_pow_left₀ (mul_nonneg (mul_nonneg ae.le e0.le) q0)
+        (mul_le_mul_of_nonneg_right l q0) 2
+    have s3' := inv_pow_le c0 hc (p := 4) (q := 2) (by norm_num)
+    rw [show 4 - 2 = 2 by norm_num] at s3'
+    have s3 : k⁻¹ ^ 4 * c⁻¹ ≤ k⁻¹ ^ 2 * c⁻¹ ^ 3 := by
+      have h := mul_le_mul_of_nonneg_right s3' (inv_pos.2 c0).le
+      calc k⁻¹ ^ 4 * c⁻¹ ≤ k⁻¹ ^ 2 * c⁻¹ ^ 2 * c⁻¹ := h
+        _ = k⁻¹ ^ 2 * c⁻¹ ^ 3 := by ring
+    have ie : (a e * e)⁻¹ ^ 2 * (a e * e) ^ 2 = 1 := by
+      rw [← mul_pow, inv_mul_cancel₀ (mul_pos ae e0).ne', one_pow]
+    have h2 : k⁻¹ ^ 2 * c⁻¹ ^ 3 = c⁻¹ ^ 3 * (a e * e)⁻¹ ^ 2 * (a e * e * k⁻¹) ^ 2 := by
+      linear_combination (c⁻¹ ^ 3 * k⁻¹ ^ 2) * ie.symm
+    have h3 : c⁻¹ ^ 3 * (a e * e)⁻¹ ^ 2 ≤ fiveB c (a e) e := by
+      unfold fiveB
+      have w1 : 0 ≤ c⁻¹ + c⁻¹ * (a e * e)⁻¹ ^ 2 + c⁻¹ ^ 3 := by positivity
+      linarith
+    have h4 := mul_le_mul h3 s1 (sq_nonneg _) (fiveB_nonneg c0)
+    rw [h2] at s3
+    linarith
+
+/-- **The value of a pure direction at the bang is small.** -/
+theorem start_small {xi yi zi : ℝ → ℝ} {xb : ℝ} (A : Climb μ ν C e a a1 a2) (k0 : 0 < k)
+    (K0 : 0 ≤ K)
+    (sp : ∀ t ∈ Ioc 0 e, xi t * xi t + yi t * yi t + zi t * zi t = 1)
+    (lz : ∀ t ∈ Ioc 0 e, k * t ≤ 1 → |1 + zi t| ≤ K * (cr a e k * k⁻¹) ^ 2)
+    (hx : Tendsto xi (𝓝[>] 0) (𝓝 xb)) : |xb| ≤ (1 + 2 * K) * (cr a e k * k⁻¹) := by
+  have e0 := A.e0
+  have q0 : 0 ≤ cr a e k * k⁻¹ :=
+    mul_nonneg (A.pos _ ⟨lt_min (inv_pos.2 k0) e0, min_le_right _ _⟩).le (inv_pos.2 k0).le
+  have b0 : 0 ≤ (1 + 2 * K) * (cr a e k * k⁻¹) := mul_nonneg (by linarith) q0
+  have ev : ∀ᶠ t in 𝓝[>] (0 : ℝ), t ∈ Ioo 0 (min k⁻¹ e) :=
+    Ioo_mem_nhdsGT (lt_min (inv_pos.2 k0) e0)
+  refine le_of_tendsto hx.abs ?_
+  filter_upwards [ev] with t ht
+  have hI : t ∈ Ioc 0 e := ⟨ht.1, ht.2.le.trans (min_le_right _ _)⟩
+  have kt : k * t ≤ 1 := by
+    have h := mul_le_mul_of_nonneg_left (ht.2.le.trans (min_le_left _ _)) k0.le
+    rwa [mul_inv_cancel₀ k0.ne'] at h
+  have s := sp t hI
+  have l := abs_le.1 (lz t hI kt)
+  have z1 : zi t ^ 2 ≤ 1 := by nlinarith [mul_self_nonneg (xi t), mul_self_nonneg (yi t)]
+  have za : |zi t| ≤ 1 := (sq_le_one_iff_abs_le_one (zi t)).1 z1
+  have zz := abs_le.1 za
+  have x2 : xi t ^ 2 ≤ ((1 + 2 * K) * (cr a e k * k⁻¹)) ^ 2 := by
+    have h1 : xi t ^ 2 ≤ (1 - zi t) * (1 + zi t) := by nlinarith [mul_self_nonneg (yi t)]
+    have h2 : (1 - zi t) * (1 + zi t) ≤ 2 * (K * (cr a e k * k⁻¹) ^ 2) := by
+      nlinarith [sq_nonneg (1 + zi t), l.2]
+    have h3 : 2 * K ≤ (1 + 2 * K) ^ 2 := by nlinarith [mul_nonneg K0 K0]
+    have h4 := mul_le_mul_of_nonneg_right h3 (sq_nonneg (cr a e k * k⁻¹))
+    have e1 : ((1 + 2 * K) * (cr a e k * k⁻¹)) ^ 2 =
+        (1 + 2 * K) ^ 2 * (cr a e k * k⁻¹) ^ 2 := mul_pow _ _ _
+    rw [e1]
+    linarith
+  exact (sq_le_sq₀ (abs_nonneg _) b0).1 (by rw [sq_abs]; exact x2)
+
+/-- The constant of the mixed waves. -/
+noncomputable def mixK (K cm B : ℝ) (m : ι → ℝ) : ℝ := K + cm * B * (3 + massN m * (2 + 2 * K))
+
+/-- **The mixed modes form waves with a length close to one**, for lengths that miss 1 by at
+most cm k⁻⁴ / c. -/
+theorem wavesR_mix4 {lam xb yb : ι → ℝ} (A : Climb μ ν C e a a1 a2) (nu1 : ν ≤ 1) (c0 : 0 < c)
+    (hc : c ≤ k) (W : Waves K k e a σ m x y z X0 Y0) (hw : ∀ i, 0 ≤ lam i ∧ lam i ≤ 1)
+    (cm0 : 0 ≤ cm) (miss : ∀ i, 1 - lam i ≤ cm * (k⁻¹ ^ 4 * c⁻¹))
+    (hx : ∀ i, Tendsto (x i) (𝓝[>] 0) (𝓝 (xb i))) (hy : ∀ i, Tendsto (y i) (𝓝[>] 0) (𝓝 (yb i)))
+    (hX : X0 = ∑ i, σ i * m i * xb i) (hY : Y0 = ∑ i, σ i * m i * yb i) :
+    WavesR (mixK K cm (fiveB c (a e) e) m) k e a σ m (fun i t => lam i * x i t)
+      (fun i t => lam i * y i t) (fun i t => lam i * z i t)
+      (∑ i, σ i * m i * (lam i * xb i)) (∑ i, σ i * m i * (lam i * yb i)) := by
+  obtain ⟨B, eB⟩ : ∃ B : ℝ, B = fiveB c (a e) e := ⟨_, rfl⟩
+  rw [← eB]
+  have B0 : 0 ≤ B := by
+    rw [eB]
+    exact fiveB_nonneg c0
+  have k0 := W.k0
+  have K0 := W.K0
+  have q0 := (inv_pos.2 k0).le
+  have k5 : 0 ≤ k⁻¹ ^ 4 * c⁻¹ := mul_nonneg (pow_nonneg q0 4) (inv_pos.2 c0).le
+  have mN := massN_nonneg W.m0
+  have cB : 0 ≤ cm * B := mul_nonneg cm0 B0
+  have KK : ∀ X : ℝ, 0 ≤ X → K * X + cm * B * X ≤ mixK K cm B m * X := by
+    intro X X0
+    unfold mixK
+    have h : 0 ≤ cm * B * (2 + massN m * (2 + 2 * K)) := by positivity
+    have h' := mul_nonneg h X0
+    linarith
+  have eta : ∀ i, 0 ≤ 1 - lam i ∧ 1 - lam i ≤ cm * (k⁻¹ ^ 4 * c⁻¹) := fun i =>
+    ⟨by linarith [(hw i).2], miss i⟩
+  have mK : 0 ≤ mixK K cm B m := by
+    have h := KK 1 zero_le_one
+    linarith
+  have ex : ∀ i, Tendsto (fun t => lam i * x i t) (𝓝[>] 0) (𝓝 (lam i * xb i)) := fun i =>
+    (hx i).const_mul (lam i)
+  have ey : ∀ i, Tendsto (fun t => lam i * y i t) (𝓝[>] 0) (𝓝 (lam i * yb i)) := fun i =>
+    (hy i).const_mul (lam i)
+  -- the start values
+  have xs : ∀ i, |xb i| ≤ (1 + 2 * K) * (cr a e k * k⁻¹) := fun i =>
+    start_small A k0 K0 (W.sph i) (W.low_z i) (hx i)
+  have ys : ∀ i, |yb i| ≤ (1 + 2 * K) * (cr a e k * k⁻¹) := fun i =>
+    start_small (xi := y i) (yi := x i) A k0 K0 (fun t ht => by linarith [W.sph i t ht])
+      (W.low_z i) (hy i)
+  have f5 := five_low A nu1 c0 hc
+  rw [← eB] at f5
+  have qq : 0 ≤ cr a e k * k⁻¹ :=
+    mul_nonneg (A.pos _ ⟨lt_min (inv_pos.2 k0) A.e0, min_le_right _ _⟩).le q0
+  have st : ∀ (S : ℝ) (gb : ι → ℝ), |S| ≤ K * (cr a e k * k⁻¹) ^ 3 → S = ∑ i, σ i * m i * gb i →
+      (∀ i, |gb i| ≤ (1 + 2 * K) * (cr a e k * k⁻¹)) →
+      |∑ i, σ i * m i * (lam i * gb i)| ≤ mixK K cm B m * (cr a e k * k⁻¹) ^ 3 := by
+    intro S gb hS eS hg
+    have e1 : ∑ i, σ i * m i * (lam i * gb i) = S - ∑ i, σ i * m i ^ 1 * ((1 - lam i) * gb i) := by
+      rw [eS, ← Finset.sum_sub_distrib]
+      exact Finset.sum_congr rfl fun i _ => by ring
+    have pt : ∀ i, |(1 - lam i) * gb i| ≤
+        cm * B * (1 + 2 * K) * (cr a e k * k⁻¹) ^ 3 := by
+      intro i
+      rw [abs_mul, abs_of_nonneg (eta i).1]
+      have h1 := mul_le_mul (eta i).2 (hg i) (abs_nonneg _) (mul_nonneg cm0 k5)
+      have h2 := mul_le_mul_of_nonneg_left f5 cm0
+      have h3 := mul_le_mul_of_nonneg_right h2
+        (mul_nonneg (show 0 ≤ 1 + 2 * K by linarith) qq)
+      refine h1.trans (h3.trans (le_of_eq (by ring)))
+    have S1 : |∑ i, σ i * m i ^ 1 * ((1 - lam i) * gb i)| ≤
+        massN m * (cm * B * (1 + 2 * K) * (cr a e k * k⁻¹) ^ 3) :=
+      sum_bd (q := 1) W.m0 W.s1 (by norm_num) pt
+    rw [e1]
+    have q3 : 0 ≤ (cr a e k * k⁻¹) ^ 3 := pow_nonneg qq 3
+    have a1 := abs_le.1 hS
+    have a2 := abs_le.1 S1
+    have h : 0 ≤ cm * B * (3 + massN m) * (cr a e k * k⁻¹) ^ 3 := by positivity
+    unfold mixK
+    rw [abs_le]
+    constructor <;> linarith
+  refine ⟨k0, mK, fun i t ht => ?_, fun i t ht => ?_,
+    fun i t ht => ?_, fun i t ht h => ?_, W.m0, W.s1, W.bal, fun i t ht h => ?_,
+    fun i t ht h => ?_, fun i t ht h => ?_, fun i t ht h => ?_, ?_, ?_,
+    ⟨st X0 xb W.start.1 hX xs, st Y0 yb W.start.2 hY ys⟩⟩
+  · refine ((W.dx i t ht).const_mul (lam i)).congr_deriv ?_
+    try beta_reduce
+    ring
+  · refine ((W.dy i t ht).const_mul (lam i)).congr_deriv ?_
+    try beta_reduce
+    ring
+  · refine ((W.dz i t ht).const_mul (lam i)).congr_deriv ?_
+    try beta_reduce
+    ring
+  · -- the length
+    have s := W.sph i t ht
+    have f := five_high A nu1 c0 hc ht h
+    rw [← eB] at f
+    have X0' : 0 ≤ (a t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2 := by positivity
+    have e1 : 1 - (lam i * x i t * (lam i * x i t) + lam i * y i t * (lam i * y i t) +
+        lam i * z i t * (lam i * z i t)) = (1 - lam i) * (1 + lam i) := by
+      linear_combination (-(lam i * lam i)) * s
+    try beta_reduce
+    rw [e1, abs_of_nonneg (mul_nonneg (eta i).1 (by linarith [(hw i).1]))]
+    have h1 := mul_le_mul (eta i).2 (show 1 + lam i ≤ 2 by linarith [(hw i).2])
+      (by linarith [(hw i).1]) (mul_nonneg cm0 k5)
+    have h2 := mul_le_mul_of_nonneg_left f cm0
+    have h3 := KK _ X0'
+    have h4 : 0 ≤ K * ((a t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2) := mul_nonneg K0 X0'
+    have h5 : cm * B * ((a t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2) * 2 ≤
+        mixK K cm B m * ((a t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2) := by
+      unfold mixK
+      have h : 0 ≤ cm * B * (1 + massN m * (2 + 2 * K)) *
+          ((a t * k⁻¹) ^ 2 * (k⁻¹ * t⁻¹) ^ 2) := by positivity
+      linarith
+    linarith
+  · -- near_x
+    have hx' := W.near_x i t ht h
+    have f := five_w A c0 hc ht
+    rw [← eB] at f
+    have a0 := (A.pos t ht).le
+    have w0 : 0 ≤ (k⁻¹ * t⁻¹) ^ 2 := sq_nonneg _
+    have Y : 0 ≤ a t * k⁻¹ * (k⁻¹ * t⁻¹) ^ 2 := by positivity
+    have e1 : lam i * x i t + m i * a t * k⁻¹ =
+        lam i * (x i t + m i * a t * k⁻¹) + (1 - lam i) * (m i * (a t * k⁻¹)) := by ring
+    try beta_reduce
+    rw [e1]
+    have mi := W.m0 i
+    have p1 : |lam i * (x i t + m i * a t * k⁻¹)| ≤ K * (a t * k⁻¹ * (k⁻¹ * t⁻¹) ^ 2) := by
+      rw [abs_mul, abs_of_nonneg (hw i).1]
+      exact (mul_le_of_le_one_left (abs_nonneg _) (hw i).2).trans hx'
+    have p2 : |(1 - lam i) * (m i * (a t * k⁻¹))| ≤
+        cm * B * massN m * (a t * k⁻¹ * (k⁻¹ * t⁻¹) ^ 2) := by
+      rw [abs_mul, abs_of_nonneg (eta i).1, abs_of_nonneg (mul_nonneg mi (mul_nonneg a0 q0))]
+      have h1 := mul_le_mul_of_nonneg_right ((eta i).2.trans (mul_le_mul_of_nonneg_left f cm0))
+        (mul_nonneg mi (mul_nonneg a0 q0))
+      have h2 := mul_le_mul_of_nonneg_left (mass_le W.m0 i)
+        (mul_nonneg (mul_nonneg cB w0) (mul_nonneg a0 q0))
+      refine h1.trans ((le_of_eq (by ring)).trans (h2.trans (le_of_eq (by ring))))
+    have q1 := abs_le.1 p1
+    have q2 := abs_le.1 p2
+    have h : 0 ≤ cm * B * (3 + massN m * (1 + 2 * K)) * (a t * k⁻¹ * (k⁻¹ * t⁻¹) ^ 2) := by
+      positivity
+    unfold mixK
+    rw [abs_le]
+    constructor <;> linarith
+  · -- near_y
+    try beta_reduce
+    rw [abs_mul, abs_of_nonneg (hw i).1]
+    refine (mul_le_of_le_one_left (abs_nonneg _) (hw i).2).trans ((W.near_y i t ht h).trans ?_)
+    have h1 := KK (a t * k⁻¹ * (k⁻¹ * t⁻¹))
+      (mul_nonneg (mul_nonneg (A.pos t ht).le q0) (mul_nonneg q0 (inv_pos.2 ht.1).le))
+    have h2 : 0 ≤ cm * B * (a t * k⁻¹ * (k⁻¹ * t⁻¹)) :=
+      mul_nonneg cB (mul_nonneg (mul_nonneg (A.pos t ht).le q0) (mul_nonneg q0 (inv_pos.2 ht.1).le))
+    linarith
+  · -- near_z
+    have f := five_z A nu1 c0 hc ht h
+    rw [← eB] at f
+    have e1 : 1 + lam i * z i t = lam i * (1 + z i t) + (1 - lam i) := by ring
+    try beta_reduce
+    rw [e1]
+    have p1 : |lam i * (1 + z i t)| ≤ K * (a t * k⁻¹) ^ 2 := by
+      rw [abs_mul, abs_of_nonneg (hw i).1]
+      exact (mul_le_of_le_one_left (abs_nonneg _) (hw i).2).trans (W.near_z i t ht h)
+    have p2 : |1 - lam i| ≤ cm * B * (a t * k⁻¹) ^ 2 := by
+      rw [abs_of_nonneg (eta i).1]
+      exact (eta i).2.trans ((mul_le_mul_of_nonneg_left f cm0).trans (le_of_eq (by ring)))
+    exact (abs_add_le _ _).trans ((add_le_add p1 p2).trans (KK _ (sq_nonneg _)))
+  · -- low_z
+    have e1 : 1 + lam i * z i t = lam i * (1 + z i t) + (1 - lam i) := by ring
+    try beta_reduce
+    rw [e1]
+    have p1 : |lam i * (1 + z i t)| ≤ K * (cr a e k * k⁻¹) ^ 2 := by
+      rw [abs_mul, abs_of_nonneg (hw i).1]
+      exact (mul_le_of_le_one_left (abs_nonneg _) (hw i).2).trans (W.low_z i t ht h)
+    have p2 : |1 - lam i| ≤ cm * B * (cr a e k * k⁻¹) ^ 2 := by
+      rw [abs_of_nonneg (eta i).1]
+      exact (eta i).2.trans ((mul_le_mul_of_nonneg_left f5 cm0).trans (le_of_eq (by ring)))
+    exact (abs_add_le _ _).trans ((add_le_add p1 p2).trans (KK _ (sq_nonneg _)))
+  · exact tendsto_finsetSum _ fun i _ => (ex i).const_mul (σ i * m i)
+  · exact tendsto_finsetSum _ fun i _ => (ey i).const_mul (σ i * m i)
+
+/-- **k^(−ρ) against k⁻⁴ / c** for ρ ≥ 4 and k ≥ c > 0. -/
+theorem rho_four (c0 : 0 < c) (hc : c ≤ k) (hρ : 4 ≤ ρ) :
+    k⁻¹ ^ ρ ≤ c⁻¹ ^ (ρ - 4) * c * (k⁻¹ ^ 4 * c⁻¹) := by
+  have k0 : 0 < k := c0.trans_le hc
+  have q0 : 0 < k⁻¹ := inv_pos.2 k0
+  have i1 : k⁻¹ ≤ c⁻¹ := inv_anti₀ c0 hc
+  have e1 : k⁻¹ ^ ρ = k⁻¹ ^ (ρ - 4) * k⁻¹ ^ (4 : ℕ) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add q0]
+    norm_num
+  have h2 : k⁻¹ ^ (ρ - 4) ≤ c⁻¹ ^ (ρ - 4) := Real.rpow_le_rpow q0.le i1 (by linarith)
+  have hc1 : c * c⁻¹ = 1 := mul_inv_cancel₀ c0.ne'
+  have e2 : c⁻¹ ^ (ρ - 4) * c * (k⁻¹ ^ 4 * c⁻¹) = c⁻¹ ^ (ρ - 4) * k⁻¹ ^ 4 := by
+    calc c⁻¹ ^ (ρ - 4) * c * (k⁻¹ ^ 4 * c⁻¹) = c⁻¹ ^ (ρ - 4) * k⁻¹ ^ 4 * (c * c⁻¹) := by ring
+      _ = c⁻¹ ^ (ρ - 4) * k⁻¹ ^ 4 := by rw [hc1, mul_one]
+  rw [e1, e2]
+  exact mul_le_mul_of_nonneg_right h2 (pow_nonneg q0.le 4)
+
+/-- **The mixed modes form waves with a length close to one**, for lengths that miss 1 by at
+most cm k^(−ρ), ρ > 4. -/
+theorem wavesR_mixP {lam xb yb : ι → ℝ} (A : Climb μ ν C e a a1 a2) (nu1 : ν ≤ 1) (c0 : 0 < c)
+    (hc : c ≤ k) (W : Waves K k e a σ m x y z X0 Y0) (hw : ∀ i, 0 ≤ lam i ∧ lam i ≤ 1)
+    (cm0 : 0 ≤ cm) (hρ : 4 < ρ) (miss : ∀ i, 1 - lam i ≤ cm * k⁻¹ ^ ρ)
+    (hx : ∀ i, Tendsto (x i) (𝓝[>] 0) (𝓝 (xb i))) (hy : ∀ i, Tendsto (y i) (𝓝[>] 0) (𝓝 (yb i)))
+    (hX : X0 = ∑ i, σ i * m i * xb i) (hY : Y0 = ∑ i, σ i * m i * yb i) :
+    WavesR (mixK K (cm * c⁻¹ ^ (ρ - 4) * c) (fiveB c (a e) e) m) k e a σ m
+      (fun i t => lam i * x i t) (fun i t => lam i * y i t) (fun i t => lam i * z i t)
+      (∑ i, σ i * m i * (lam i * xb i)) (∑ i, σ i * m i * (lam i * yb i)) := by
+  have r0 := rho_four c0 hc hρ.le
+  have c1 : 0 ≤ cm * c⁻¹ ^ (ρ - 4) * c :=
+    mul_nonneg (mul_nonneg cm0 (Real.rpow_nonneg (inv_pos.2 c0).le _)) c0.le
+  have m4 : ∀ i, 1 - lam i ≤ cm * c⁻¹ ^ (ρ - 4) * c * (k⁻¹ ^ 4 * c⁻¹) := fun i =>
+    (miss i).trans ((mul_le_mul_of_nonneg_left r0 cm0).trans_eq (by ring))
+  exact wavesR_mix4 A nu1 c0 hc W hw c1 m4 hx hy hX hY
+
+end FHTN3127MixWavesP
+
+#print axioms FHTN3127MixWavesP.lin_low
+#print axioms FHTN3127MixWavesP.fiveB_nonneg
+#print axioms FHTN3127MixWavesP.inv_pow_le
+#print axioms FHTN3127MixWavesP.five_high
+#print axioms FHTN3127MixWavesP.five_z
+#print axioms FHTN3127MixWavesP.five_w
+#print axioms FHTN3127MixWavesP.five_low
+#print axioms FHTN3127MixWavesP.start_small
+#print axioms FHTN3127MixWavesP.wavesR_mix4
+#print axioms FHTN3127MixWavesP.rho_four
+#print axioms FHTN3127MixWavesP.wavesR_mixP
+
+/- N3128: Twins of mixed states, from the backward time.
+
+   Copy of N3106 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3106.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3128MixTwinsP
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN503SharpMode FHTN511OneMomentum FHTN513ForceLaw FHTN515BangClock FHTN516CalmModes
+open FHTN517FourthAudible FHTN3101WavesLength FHTN3103ForceLawR FHTN3127MixWavesP
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open FHTN202DiracBang (modeSum)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {ι : Type*} [Fintype ι]
+variable {κ κ2 μ ν s E l c c2 g γ d0 d1 d2 d4 cm ρ : ℝ} {θ : Shift} {a p p1 p2 : ℝ → ℝ}
+  {σ m : ι → ℝ} {x y z : ι → Mode → ℝ → ℝ} {U V : Mode → ℝ} {lam : ι → Mode → ℝ}
+
+/-- **From the backward time to N3103, mixed modes.** The list ι contains the fields of both
+universes; lam are the lengths of the modes, x, y, z their pure directions. -/
+theorem twinsM (D : Descent κ κ2 μ ν s E a p p1 p2) (hl : 0 < l) (hθ : ∀ i, |θ i| ≤ 1)
+    (hk : ∀ n, 0 < sampleK θ l n)
+    (m0 : ∀ i, 0 ≤ m i) (s1 : ∀ i, |σ i| ≤ 1) (bal : ∑ i, σ i * m i ^ 2 = 0) (hc : 0 ≤ c)
+    (hc2 : 0 ≤ c2)
+    (M : ∀ e ∈ Ico 0 E, ∀ i n, BackMode (m i) (sampleK θ l n) e a (x i n) (y i n) (z i n))
+    (near : ∀ i n, Real.sqrt (size
+      (XX (sampleK θ l n)⁻¹ (m i * a s) (m i * v2 (a s) (p s) (p1 s)) (x i n s))
+      (YY (sampleK θ l n)⁻¹ (m i * v1 (a s) (p s)) (y i n s))
+      (TT (sampleK θ l n)⁻¹ (m i * a s) (z i n s))) ≤ c * (sampleK θ l n)⁻¹ ^ 3)
+    (tone : SameTone c2 l E θ m a x y U V)
+    (hw : ∀ i n, 0 ≤ lam i n ∧ lam i n ≤ 1) (cm0 : 0 ≤ cm) (hρ : 4 < ρ)
+    (miss : ∀ i n, 1 - lam i n ≤ cm * (sampleK θ l n)⁻¹ ^ ρ)
+    (fin : ∀ r ∈ Ico 0 E, ∀ i, Summable fun n : Mode =>
+      rest (sampleK θ l n) (m i * a r) (m i * v1 (a r) (p r)) (lam i n * x i n r)
+        (lam i n * z i n r))
+    (law : ∀ r ∈ Ico 0 E, d0 + d1 * a r + d2 * a r ^ 2 + d4 * a r ^ 4 +
+      g * QQ σ m * (a r ^ 4 * Real.log (a r)) + γ * (∑ i, σ i * ∑' n : Mode,
+        rest (sampleK θ l n) (m i * a r) (m i * v1 (a r) (p r)) (lam i n * x i n r)
+          (lam i n * z i n r)) = 0) :
+    ∃ (C e K : ℝ) (X0 Y0 : Mode → ℝ), TwinsR μ ν C e K g γ d0 d1 d2 d4 l θ
+      (fun t : ℝ => a (E - t)) (fun t : ℝ => a (E - t) * p (E - t) ^ 2)
+      (fun t : ℝ => v2 (a (E - t)) (p (E - t)) (p1 (E - t))) σ m
+      (fun i n t => lam i n * x i n (E - t)) (fun i n t => lam i n * -y i n (E - t))
+      (fun i n t => lam i n * z i n (E - t)) X0 Y0 := by
+  have ss : s ∈ Ico s E := ⟨le_refl s, D.sE⟩
+  obtain ⟨as, ps, -, -⟩ := D.at_point ss
+  have zE : (0 : ℝ) ∈ Ico 0 E := ⟨le_refl 0, D.s0.trans_lt D.sE⟩
+  have a00 := (D.back 0 zE).scale 0 ⟨le_refl 0, le_refl 0⟩
+  -- the length of the stretch
+  obtain ⟨G, eG⟩ : ∃ G : ι → ℝ, ∀ i, G i = gG (m i) (a s) κ κ2 c (a s * p s ^ 2) :=
+    ⟨fun i => gG (m i) (a s) κ κ2 c (a s * p s ^ 2), fun _ => rfl⟩
+  have G0 : ∀ i, 0 ≤ G i := by
+    intro i
+    have S := D.steep_from ss (le_refl 0) (sub_pos.2 D.sE)
+    obtain ⟨-, -, -, κ0, κ20⟩ := S.numbers ⟨le_refl 0, le_refl 0⟩
+    rw [eG i]
+    exact (gG_nonneg (m0 i) κ0 κ20 hc (mul_pos as (pow_pos ps 2))).1
+  have t0 : ∀ i, 0 ≤ m i ^ 2 * a s ^ 2 + G i * a s := fun i =>
+    add_nonneg (mul_nonneg (sq_nonneg _) (sq_nonneg _)) (mul_nonneg (G0 i) as.le)
+  obtain ⟨S, eS⟩ : ∃ S : ℝ, S = ∑ i, (m i ^ 2 * a s ^ 2 + G i * a s) := ⟨_, rfl⟩
+  have S0 : 0 ≤ S := by
+    rw [eS]
+    exact Finset.sum_nonneg fun i _ => t0 i
+  have S1 : 0 < 1 + S := by linarith
+  obtain ⟨e, ee⟩ : ∃ e : ℝ, e = min 1 (min (E - s) (1 + S)⁻¹) := ⟨_, rfl⟩
+  have e0 : 0 < e := by
+    rw [ee]
+    exact lt_min one_pos (lt_min (sub_pos.2 D.sE) (inv_pos.2 S1))
+  have e1 : e ≤ 1 := by
+    rw [ee]
+    exact min_le_left _ _
+  have e2 : e ≤ E - s := by
+    rw [ee]
+    exact (min_le_right _ _).trans (min_le_left _ _)
+  have e3 : (1 + S) * e ≤ 1 := by
+    have h : e ≤ (1 + S)⁻¹ := by
+      rw [ee]
+      exact (min_le_right _ _).trans (min_le_right _ _)
+    have h2 := mul_le_mul_of_nonneg_left h S1.le
+    rw [mul_inv_cancel₀ S1.ne'] at h2
+    exact h2
+  have small : ∀ i, (m i ^ 2 * a s ^ 2 + G i * a s) * e ≤ 1 := by
+    intro i
+    have h : m i ^ 2 * a s ^ 2 + G i * a s ≤ 1 + S := by
+      have h1 := Finset.single_le_sum (f := fun i => m i ^ 2 * a s ^ 2 + G i * a s)
+        (fun i _ => t0 i) (Finset.mem_univ i)
+      try beta_reduce at h1
+      rw [← eS] at h1
+      linarith
+    exact (mul_le_mul_of_nonneg_right h e0.le).trans e3
+  have I : ∀ t ∈ Ioc 0 e, t ∈ Ioc 0 (E - s) := fun t ht => ⟨ht.1, ht.2.trans e2⟩
+  have be := (D.rate (I e ⟨e0, le_refl e⟩)).2.2.1
+  have A := D.climb e0 e1 e2
+  -- the constants
+  have k0 : ∀ i, 0 ≤ kK (m i) (G i) (a (E - e)) e := fun i => (kK_parts (m0 i) (G0 i) be e0).1
+  obtain ⟨K1, eK1⟩ : ∃ K1 : ℝ, K1 = ∑ i, kK (m i) (G i) (a (E - e)) e := ⟨_, rfl⟩
+  have K10 : 0 ≤ K1 := by
+    rw [eK1]
+    exact Finset.sum_nonneg fun i _ => k0 i
+  obtain ⟨ρa, eρ⟩ : ∃ ρa : ℝ, ρa = a 0 / a (E - e) := ⟨_, rfl⟩
+  have ρ1 : ρa * a (E - e) = a 0 := by
+    rw [eρ]
+    exact div_mul_cancel₀ _ be.ne'
+  have ρ0 : 0 < ρa := by
+    rw [eρ]
+    exact div_pos a00 be
+  have ρ2 : 1 ≤ ρa := by
+    have h := D.falls (le_refl 0) (D.rate (I e ⟨e0, le_refl e⟩)).2.1.1
+      (D.rate (I e ⟨e0, le_refl e⟩)).2.1.2
+    rw [eρ, le_div_iff₀ be, one_mul]
+    exact h
+  have mS : 0 ≤ ∑ i, m i := Finset.sum_nonneg fun i _ => m0 i
+  obtain ⟨K2, eK2⟩ : ∃ K2 : ℝ, K2 = (∑ i, m i) * (c2 * ρa ^ 3) := ⟨_, rfl⟩
+  have K20 : 0 ≤ K2 := by
+    rw [eK2]
+    exact mul_nonneg mS (mul_nonneg hc2 (pow_pos ρ0 3).le)
+  -- every mode is calm
+  have H : ∀ i n, Calm (K1 + K2) (sampleK θ l n) e (fun t : ℝ => a (E - t)) (m i)
+      (fun t : ℝ => x i n (E - t)) (fun t : ℝ => -y i n (E - t))
+      (fun t : ℝ => z i n (E - t)) := by
+    intro i n
+    refine (calm D (m0 i) hc (fun e he => M e he i n) (near i n) (eG i) e0 e1 e2 (small i)).mono
+      ?_ (fun t ht => A.pos t ht)
+    have h1 := Finset.single_le_sum (f := fun i => kK (m i) (G i) (a (E - e)) e)
+      (fun i _ => k0 i) (Finset.mem_univ i)
+    try beta_reduce at h1
+    rw [← eK1] at h1
+    linarith
+  -- the values at the bang
+  choose xb yb hx hy using fun (i : ι) (n : Mode) =>
+    bang_value (H i n) e0 (m0 i) (fun t ht => A.pos t ht) (fun t ht => A.top t ht)
+  have back : Tendsto (fun t : ℝ => E - t) (𝓝[>] 0) (𝓝[<] E) := by
+    refine tendsto_nhdsWithin_iff.2 ⟨?_, ?_⟩
+    · have h : Tendsto (fun t : ℝ => E - t) (𝓝 0) (𝓝 (E - 0)) :=
+        tendsto_const_nhds.sub tendsto_id
+      rw [sub_zero] at h
+      exact h.mono_left nhdsWithin_le_nhds
+    · filter_upwards [self_mem_nhdsWithin] with t ht
+      have h := mem_Ioi.1 ht
+      exact mem_Iio.2 (by linarith)
+  -- the scale factor in the tone
+  have cross : ∀ n, 0 ≤ a (max 0 (E - (sampleK θ l n)⁻¹)) ∧
+      a (max 0 (E - (sampleK θ l n)⁻¹)) ≤ ρa * cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) := by
+    intro n
+    have ec : cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) =
+      a (E - min (sampleK θ l n)⁻¹ e) := rfl
+    rw [ec]
+    have q0 : 0 < (sampleK θ l n)⁻¹ := inv_pos.2 (hk n)
+    have E0 : 0 < E := zE.2
+    have r0 : 0 ≤ max 0 (E - (sampleK θ l n)⁻¹) := le_max_left _ _
+    have r1 : max 0 (E - (sampleK θ l n)⁻¹) < E := max_lt E0 (by linarith)
+    have pos := (D.back _ ⟨r0, r1⟩).scale _ ⟨r0, le_refl _⟩
+    refine ⟨pos.le, ?_⟩
+    by_cases h : (sampleK θ l n)⁻¹ ≤ e
+    · have r2 : 0 ≤ E - (sampleK θ l n)⁻¹ := by linarith [D.s0]
+      rw [max_eq_right r2] at pos ⊢
+      rw [min_eq_left h]
+      exact le_mul_of_one_le_left pos.le ρ2
+    · rw [min_eq_right (not_le.1 h).le, ρ1]
+      exact D.falls (le_refl 0) r0 r1
+  have startB : ∀ n, (∑ i, m i) * (c2 * (a (max 0 (E - (sampleK θ l n)⁻¹)) *
+      (sampleK θ l n)⁻¹) ^ 3) ≤
+      (K1 + K2) * (cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) * (sampleK θ l n)⁻¹) ^ 3 := by
+    intro n
+    obtain ⟨n0, n1⟩ := cross n
+    have q0 : 0 < (sampleK θ l n)⁻¹ := inv_pos.2 (hk n)
+    have w := pow_le_pow_left₀ (mul_nonneg n0 q0.le) (mul_le_mul_of_nonneg_right n1 q0.le) 3
+    have w2 := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left w hc2) mS
+    have cr0 : 0 < cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) := A.cr_pos (hk n)
+    have w3 := mul_nonneg K10 (pow_pos (mul_pos cr0 q0) 3).le
+    have e4 : (∑ i, m i) * (c2 * (ρa * cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) *
+        (sampleK θ l n)⁻¹) ^ 3) = K2 * (cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) *
+          (sampleK θ l n)⁻¹) ^ 3 := by
+      rw [eK2]
+      ring
+    rw [e4] at w2
+    linarith
+  -- the common waves
+  have lx : ∀ n, Tendsto (fun t : ℝ => ∑ i, σ i * m i * x i n (E - t)) (𝓝[>] 0)
+      (𝓝 (∑ i, σ i * m i * xb i n)) := fun n =>
+    tendsto_finsetSum _ fun i _ => (hx i n).const_mul (σ i * m i)
+  have ly : ∀ n, Tendsto (fun t : ℝ => ∑ i, σ i * m i * -y i n (E - t)) (𝓝[>] 0)
+      (𝓝 (∑ i, σ i * m i * yb i n)) := fun n =>
+    tendsto_finsetSum _ fun i _ => (hy i n).const_mul (σ i * m i)
+  have B0 : ∀ n, 0 ≤ c2 * (a (max 0 (E - (sampleK θ l n)⁻¹)) * (sampleK θ l n)⁻¹) ^ 3 :=
+    fun n => mul_nonneg hc2 (pow_nonneg (mul_nonneg (cross n).1 (inv_pos.2 (hk n)).le) 3)
+  have bx : ∀ n, |∑ i, σ i * m i * xb i n| ≤ (K1 + K2) *
+      (cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) * (sampleK θ l n)⁻¹) ^ 3 := fun n =>
+    (tone_out (f := fun i t => x i n (E - t)) (u := U n) m0 s1 bal
+      (fun i hi => (back.eventually (tone i n hi)).mono fun t h => h.1) (B0 n) (lx n)).trans
+      (startB n)
+  have b_y : ∀ n, |∑ i, σ i * m i * yb i n| ≤ (K1 + K2) *
+      (cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) * (sampleK θ l n)⁻¹) ^ 3 := fun n =>
+    (tone_out (f := fun i t => -y i n (E - t)) (u := -V n) m0 s1 bal
+      (fun i hi => (back.eventually (tone i n hi)).mono fun t h => by
+        have e4 : -y i n (E - t) - m i * -V n = -(y i n (E - t) - m i * V n) := by ring
+        try beta_reduce
+        rw [e4, abs_neg]
+        exact h.2) (B0 n) (ly n)).trans (startB n)
+  have W : ∀ n, Waves (K1 + K2) (sampleK θ l n) e (fun t : ℝ => a (E - t)) σ m
+      (fun i t => x i n (E - t)) (fun i t => -y i n (E - t)) (fun i t => z i n (E - t))
+      (∑ i, σ i * m i * xb i n) (∑ i, σ i * m i * yb i n) := fun n =>
+    ⟨hk n, add_nonneg K10 K20, fun i => (H i n).dx, fun i => (H i n).dy, fun i => (H i n).dz,
+      fun i => (H i n).sph, m0, s1, bal, fun i => (H i n).near_x, fun i => (H i n).near_y,
+      fun i => (H i n).near_z, fun i => (H i n).low_z, lx n, ly n, ⟨bx n, b_y n⟩⟩
+  -- the mixed waves
+  obtain ⟨cl, cl0, hcl⟩ := FHTN510CrossingWeights.lowest hθ hl hk
+  have WR : ∀ n, WavesR (mixK (K1 + K2) (cm * cl⁻¹ ^ (ρ - 4) * cl) (fiveB cl (a (E - e)) e) m)
+      (sampleK θ l n) e
+      (fun t : ℝ => a (E - t)) σ m (fun i t => lam i n * x i n (E - t))
+      (fun i t => lam i n * -y i n (E - t)) (fun i t => lam i n * z i n (E - t))
+      (∑ i, σ i * m i * (lam i n * xb i n)) (∑ i, σ i * m i * (lam i n * yb i n)) := by
+    intro n
+    have h := wavesR_mixP (K := K1 + K2) (k := sampleK θ l n) (c := cl) (cm := cm) (e := e)
+      (a := fun t : ℝ => a (E - t)) (σ := σ) (m := m) (x := fun i t => x i n (E - t))
+      (y := fun i t => -y i n (E - t)) (z := fun i t => z i n (E - t))
+      (X0 := ∑ i, σ i * m i * xb i n) (Y0 := ∑ i, σ i * m i * yb i n)
+      (lam := fun i => lam i n) (xb := fun i => xb i n) (yb := fun i => yb i n) A D.nu1
+      cl0 (hcl n) (W n) (fun i => hw i n) cm0 hρ (fun i => miss i n) (fun i => hx i n)
+      (fun i => hy i n) rfl rfl
+    try beta_reduce at h
+    exact h
+  -- the energies
+  have R : ∀ t ∈ Ioo 0 e, E - t ∈ Ico 0 E := fun t ht => (D.rate (I t ⟨ht.1, ht.2.le⟩)).2.1
+  have T : ∀ t ∈ Ioo 0 e, HasSum (fun n : Mode => En σ m (sampleK θ l n) (fun t : ℝ => a (E - t))
+      (fun i t => lam i n * x i n (E - t)) (fun i t => lam i n * z i n (E - t)) t)
+      (∑ i, σ i * ∑' n : Mode, rest (sampleK θ l n) (m i * a (E - t))
+        (m i * v1 (a (E - t)) (p (E - t))) (lam i n * x i n (E - t))
+        (lam i n * z i n (E - t))) := by
+    intro t ht
+    have h := hasSum_sum (s := (Finset.univ : Finset ι)) (f := fun (i : ι) (n : Mode) =>
+      σ i * rest (sampleK θ l n) (m i * a (E - t)) (m i * v1 (a (E - t)) (p (E - t)))
+        (lam i n * x i n (E - t)) (lam i n * z i n (E - t)))
+      (fun i _ => ((fin (E - t) (R t ht) i).hasSum).mul_left (σ i))
+    have ef : (fun n : Mode => En σ m (sampleK θ l n) (fun t : ℝ => a (E - t))
+        (fun i t => lam i n * x i n (E - t)) (fun i t => lam i n * z i n (E - t)) t) =
+        fun n : Mode => ∑ i, σ i * rest (sampleK θ l n) (m i * a (E - t))
+          (m i * v1 (a (E - t)) (p (E - t))) (lam i n * x i n (E - t))
+          (lam i n * z i n (E - t)) := by
+      funext n
+      exact (energy_sum bal (sampleK θ l n) (v1 (a (E - t)) (p (E - t))) (fun t : ℝ => a (E - t))
+        (fun i t => lam i n * x i n (E - t)) (fun i t => lam i n * z i n (E - t)) t).symm
+    rw [ef]
+    exact h
+  refine ⟨1 + a s + 2 * |κ|, e, mixK (K1 + K2) (cm * cl⁻¹ ^ (ρ - 4) * cl)
+      (fiveB cl (a (E - e)) e) m,
+    fun n => ∑ i, σ i * m i * (lam i n * xb i n), fun n => ∑ i, σ i * m i * (lam i n * yb i n),
+    ⟨A, fun t ht => ?_, hl, hθ, WR, fun t ht => (T t ht).summable, fun t ht => ?_⟩⟩
+  · obtain ⟨-, -, a0, P1, -⟩ := D.rate (I t ht)
+    exact (mul_pos a0 (one_pos.trans_le P1)).ne'
+  · have q := law (E - t) (R t ht)
+    rw [← (T t ht).tsum_eq] at q
+    exact q
+
+end FHTN3128MixTwinsP
+
+#print axioms FHTN3128MixTwinsP.twinsM
+
+/- N3129: Same scale factor, same Σ m², for mixed states.
+
+   Copy of N3107 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3107.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3129MixMassSumP
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN503SharpMode
+open FHTN504LowModes FHTN505FieldLog FHTN506MassSum
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open FHTN202DiracBang (modeSum)
+open FHTN268FullUniverse (BalanceA)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- The energy of a mixed mode. -/
+theorem rest_lam (k M M1 x z lw : ℝ) :
+    rest k M M1 (lw * x) (lw * z) = rest k M M1 x z - (1 - lw) * (k * z + M * x) := by
+  unfold rest
+  ring
+
+/-- **The extra part of one mixed mode.** -/
+theorem extra_bound {k M x z lw c cm ρ : ℝ} (c0 : 0 < c) (hc : c ≤ k) (hx : |x| ≤ 1)
+    (hz : |z| ≤ 1) (l0 : 0 ≤ 1 - lw) (l1 : 1 - lw ≤ cm * k⁻¹ ^ ρ) :
+    |(1 - lw) * (k * z + M * x)| ≤ cm * (1 + |M| * c⁻¹) * k⁻¹ ^ (ρ - 1) := by
+  have k0 : 0 < k := c0.trans_le hc
+  have q0 : 0 ≤ k⁻¹ := (inv_pos.2 k0).le
+  have ik : k * k⁻¹ = 1 := mul_inv_cancel₀ k0.ne'
+  have i1 : k⁻¹ ≤ c⁻¹ := inv_anti₀ c0 hc
+  have k5 : 0 < k⁻¹ ^ ρ := Real.rpow_pos_of_pos (inv_pos.2 k0) ρ
+  have cm0 : 0 ≤ cm := by
+    by_contra h
+    have h2 := mul_neg_of_neg_of_pos (not_le.1 h) k5
+    linarith
+  have b1 : |k * z + M * x| ≤ k + |M| := by
+    have h := abs_add_le (k * z) (M * x)
+    rw [abs_mul, abs_mul, abs_of_pos k0] at h
+    have h2 := mul_le_mul_of_nonneg_left hz k0.le
+    have h3 := mul_le_mul_of_nonneg_left hx (abs_nonneg M)
+    linarith
+  rw [abs_mul, abs_of_nonneg l0]
+  have h1 := mul_le_mul l1 b1 (abs_nonneg _) (mul_nonneg cm0 k5.le)
+  have e0 : k⁻¹ ^ ρ = k⁻¹ ^ (ρ - 1) * k⁻¹ := by
+    rw [← Real.rpow_add_one (inv_pos.2 k0).ne', sub_add_cancel]
+  have e1 : cm * k⁻¹ ^ ρ * (k + |M|) =
+      cm * (k⁻¹ ^ (ρ - 1) + |M| * (k⁻¹ * k⁻¹ ^ (ρ - 1))) := by
+    rw [e0]
+    linear_combination (cm * k⁻¹ ^ (ρ - 1)) * ik
+  have h2 : |M| * (k⁻¹ * k⁻¹ ^ (ρ - 1)) ≤ |M| * (c⁻¹ * k⁻¹ ^ (ρ - 1)) :=
+    mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_right i1 (Real.rpow_nonneg q0 _))
+      (abs_nonneg M)
+  have h3 := mul_le_mul_of_nonneg_left h2 cm0
+  rw [e1] at h1
+  linarith
+
+/-- **A summable correction moves a sum by little**, whether the sum converges or not. -/
+theorem tsum_sub_small {f g : Mode → ℝ} {G : ℝ} (hg : Summable g) (hG : ∑' n, |g n| ≤ G) :
+    |(∑' n, (f n - g n)) - ∑' n, f n| ≤ G := by
+  by_cases hf : Summable f
+  · rw [hf.tsum_sub hg]
+    have e1 : (∑' n, f n) - (∑' n, g n) - ∑' n, f n = -∑' n, g n := by ring
+    rw [e1, abs_neg]
+    have h := norm_tsum_le_tsum_norm hg.norm
+    simp only [Real.norm_eq_abs] at h
+    exact h.trans hG
+  · have h2 : ¬ Summable (fun n => f n - g n) := fun h =>
+      hf ((h.add hg).congr fun n => sub_add_cancel (f n) (g n))
+    rw [tsum_eq_zero_of_not_summable h2, tsum_eq_zero_of_not_summable hf, sub_zero, abs_zero]
+    exact (tsum_nonneg fun n => abs_nonneg (g n)).trans hG
+
+/-- **Mode sums of mixed and pure modes differ by a bounded amount.** -/
+theorem modeSum_mix {θ : Shift} {l M M1 c cm ρ Z : ℝ} {x z lam : Mode → ℝ} (c0 : 0 < c)
+    (hc : ∀ n, c ≤ sampleK θ l n) (hx : ∀ n, |x n| ≤ 1) (hz : ∀ n, |z n| ≤ 1)
+    (l0 : ∀ n, 0 ≤ 1 - lam n) (l1 : ∀ n, 1 - lam n ≤ cm * (sampleK θ l n)⁻¹ ^ ρ)
+    (hZ : Summable fun n : Mode => (sampleK θ l n)⁻¹ ^ (ρ - 1))
+    (eZ : Z = ∑' n : Mode, (sampleK θ l n)⁻¹ ^ (ρ - 1)) :
+    |modeSum θ l M M1 (fun n => lam n * x n) (fun n => lam n * z n) - modeSum θ l M M1 x z| ≤
+      2 * (cm * (1 + |M| * c⁻¹) * Z) := by
+  obtain ⟨g, eg⟩ : ∃ g : Mode → ℝ, g = fun n => (1 - lam n) * (sampleK θ l n * z n + M * x n) :=
+    ⟨_, rfl⟩
+  have hb : ∀ n, |g n| ≤ cm * (1 + |M| * c⁻¹) * (sampleK θ l n)⁻¹ ^ (ρ - 1) := by
+    intro n
+    rw [eg]
+    exact extra_bound c0 (hc n) (hx n) (hz n) (l0 n) (l1 n)
+  have hs := hZ.mul_left (cm * (1 + |M| * c⁻¹))
+  have hg : Summable g := Summable.of_norm_bounded hs fun n => by
+    rw [Real.norm_eq_abs]
+    exact hb n
+  have hG : ∑' n, |g n| ≤ cm * (1 + |M| * c⁻¹) * Z := by
+    have h := hasSum_le hb hg.abs.hasSum hs.hasSum
+    rw [tsum_mul_left, ← eZ] at h
+    exact h
+  have key := tsum_sub_small (f := fun n => rest (sampleK θ l n) M M1 (x n) (z n)) hg hG
+  try beta_reduce at key
+  have e2 : ∑' n : Mode, rest (sampleK θ l n) M M1 (lam n * x n) (lam n * z n) =
+      ∑' n : Mode, (rest (sampleK θ l n) M M1 (x n) (z n) - g n) := by
+    refine tsum_congr fun n => ?_
+    rw [eg, rest_lam]
+  show |2 * ∑' n : Mode, rest (sampleK θ l n) M M1 (lam n * x n) (lam n * z n) -
+    2 * ∑' n : Mode, rest (sampleK θ l n) M M1 (x n) (z n)| ≤ _
+  rw [e2]
+  have e3 : 2 * (∑' n : Mode, (rest (sampleK θ l n) M M1 (x n) (z n) - g n)) -
+      2 * ∑' n : Mode, rest (sampleK θ l n) M M1 (x n) (z n) =
+      2 * ((∑' n : Mode, (rest (sampleK θ l n) M M1 (x n) (z n) - g n)) -
+        ∑' n : Mode, rest (sampleK θ l n) M M1 (x n) (z n)) := by ring
+  rw [e3, abs_mul, abs_two]
+  linarith
+
+/-- The extra parts of all fields together. -/
+theorem fields_mix {δ : Type*} [Fintype δ] {F P B : δ → ℝ} (h : ∀ i, |F i - P i| ≤ B i) :
+    |(∑ i, F i) - ∑ i, P i| ≤ ∑ i, B i := by
+  rw [← Finset.sum_sub_distrib]
+  exact (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun i _ => h i)
+
+/-- Pure arithmetic: a pure bound and a bounded extra part give a bound for the mixed sum. -/
+theorem mixed_bound {M M' S L G g0 r Bm : ℝ} (h0 : 0 < g0) (hG : g0 ≤ G) (hB : 0 ≤ Bm)
+    (hp : |M + S * (G ^ 2 / 4 * L)| ≤ r * G ^ 2) (hx : |M' - M| ≤ Bm) :
+    |M' + S * (G ^ 2 / 4 * L)| ≤ (r + Bm / g0 ^ 2) * G ^ 2 := by
+  have g2 : 0 < g0 ^ 2 := pow_pos h0 2
+  have q := pow_le_pow_left₀ h0.le hG 2
+  have e : Bm / g0 ^ 2 * g0 ^ 2 = Bm := div_mul_cancel₀ Bm g2.ne'
+  have h1 := mul_le_mul_of_nonneg_left q (div_nonneg hB g2.le)
+  rw [e] at h1
+  have a1 := abs_le.1 hp
+  have a2 := abs_le.1 hx
+  rw [abs_le]
+  constructor <;> nlinarith
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ']
+
+/-- **Same scale factor, same Σ m², mixed states.** As N506 `same_masses`; the balances are those
+of the mixed modes lam x, lam z, the runs those of the pure directions x, y, z. -/
+theorem same_massesM {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l κ κ2 j c c' E cm cm' ρ : ℝ} {θ : Shift}
+    {mass : δ → ℝ} {mass' : δ' → ℝ} {a p p1 p2 : ℝ → ℝ} {x y z : δ → Mode → ℝ → ℝ}
+    {u v w : δ' → Mode → ℝ → ℝ} {lam : δ → Mode → ℝ} {lam' : δ' → Mode → ℝ} (hE : 0 < E)
+    (hG : 0 < Gn) (hl : 0 < l) (hθ : ∀ i, |θ i| ≤ 1)
+    (hj : 0 < j) (hc : 0 ≤ c) (hc' : 0 ≤ c') (hm : ∀ i, 0 ≤ mass i) (hm' : ∀ i, 0 ≤ mass' i)
+    (hw : ∀ i n, lam i n ≤ 1) (hw' : ∀ i n, lam' i n ≤ 1)
+    (hρ : 4 < ρ) (miss : ∀ i n, 1 - lam i n ≤ cm * (sampleK θ l n)⁻¹ ^ ρ)
+    (miss' : ∀ i n, 1 - lam' i n ≤ cm' * (sampleK θ l n)⁻¹ ^ ρ)
+    (R : ∀ e ∈ Ico 0 E, Run κ κ2 j c l θ mass e a p p1 p2 x y z)
+    (R' : ∀ e ∈ Ico 0 E, Run κ κ2 j c' l θ mass' e a p p1 p2 u v w)
+    (b : ∀ t ∈ Ico 0 E, BalanceA An α Gn C0 C1 C2 C4 l θ mass (a t) (v1 (a t) (p t))
+      (v2 (a t) (p t) (p1 t)) (v3 (a t) (p t) (p1 t) (p2 t)) (fun i n => lam i n * x i n t)
+      (fun i n => lam i n * z i n t))
+    (b' : ∀ t ∈ Ico 0 E, BalanceA An α Gn B0 B1 B2 B4 l θ mass' (a t) (v1 (a t) (p t))
+      (v2 (a t) (p t) (p1 t)) (v3 (a t) (p t) (p1 t) (p2 t)) (fun i n => lam' i n * u i n t)
+      (fun i n => lam' i n * w i n t))
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) : ∑ i, mass i ^ 2 = ∑ i, mass' i ^ 2 := by
+  have z0 : (0 : ℝ) ∈ Ico 0 E := ⟨le_refl _, hE⟩
+  have S := fun (e : ℝ) (he : e ∈ Ico 0 E) => (R e he).steep
+  have tt : ∀ t ∈ Ico 0 E, t ∈ Icc 0 t := fun t ht => ⟨ht.1, le_refl _⟩
+  -- without any field there is nothing to show
+  by_cases hk : ∀ n : Mode, 0 < sampleK θ l n
+  swap
+  · have e1 : IsEmpty δ := ⟨fun i => hk fun n => ((R 0 z0).modes i n).kpos⟩
+    have e2 : IsEmpty δ' := ⟨fun i => hk fun n => ((R' 0 z0).modes i n).kpos⟩
+    rw [Fintype.sum_empty, Fintype.sum_empty]
+  obtain ⟨ck, ck0, hck⟩ := FHTN510CrossingWeights.lowest hθ hl hk
+  have hQ : ∀ n, (sampleK θ l n)⁻¹ ≤ ck⁻¹ := fun n => inv_anti₀ ck0 (hck n)
+  have hZ : Summable fun n : Mode => (sampleK θ l n)⁻¹ ^ (ρ - 1) :=
+    FHTN570Classes.lattice_summable hθ hl hk hQ (a := ρ - 1) (by linarith)
+  obtain ⟨Z, eZ⟩ : ∃ Z : ℝ, Z = ∑' n : Mode, (sampleK θ l n)⁻¹ ^ (ρ - 1) := ⟨_, rfl⟩
+  have Z0 : 0 ≤ Z := by
+    rw [eZ]
+    exact tsum_nonneg fun n => Real.rpow_nonneg (inv_pos.2 (hk n)).le _
+  obtain ⟨A0, q0, -, k0, k2⟩ := (S 0 z0).numbers (tt 0 z0)
+  -- the extra parts are bounded
+  obtain ⟨Bm, eBm⟩ : ∃ Bm : ℝ, Bm = ∑ i, 2 * (|cm| * (1 + mass i * a 0 * ck⁻¹) * Z) := ⟨_, rfl⟩
+  obtain ⟨Bm', eBm'⟩ : ∃ Bm' : ℝ, Bm' = ∑ i, 2 * (|cm'| * (1 + mass' i * a 0 * ck⁻¹) * Z) :=
+    ⟨_, rfl⟩
+  have ci : 0 ≤ ck⁻¹ := (inv_pos.2 ck0).le
+  have hBm : 0 ≤ Bm := by
+    rw [eBm]
+    exact Finset.sum_nonneg fun i _ => by
+      have := hm i
+      positivity
+  have hBm' : 0 ≤ Bm' := by
+    rw [eBm']
+    exact Finset.sum_nonneg fun i _ => by
+      have := hm' i
+      positivity
+  have ex : ∀ t ∈ Ico 0 E,
+      |(∑ i, modeSum θ l (mass i * a t) (mass i * v1 (a t) (p t)) (fun n => lam i n * x i n t)
+        (fun n => lam i n * z i n t)) -
+        ∑ i, modeSum θ l (mass i * a t) (mass i * v1 (a t) (p t)) (fun n => x i n t)
+          (fun n => z i n t)| ≤ Bm := by
+    intro t ht
+    rw [eBm]
+    refine fields_mix fun i => ?_
+    have St := S t ht
+    have at0 := (St.numbers (tt t ht)).1
+    have aA := St.scale_down (le_refl 0) ht.1 (le_refl t)
+    have un : ∀ n, |x i n t| ≤ 1 ∧ |z i n t| ≤ 1 := fun n =>
+      comp_one (sphere_all (back_sol St.back ((R t ht).modes i n)) (tt t ht))
+    have hcm : ∀ n, 1 - lam i n ≤ |cm| * (sampleK θ l n)⁻¹ ^ ρ := fun n =>
+      (miss i n).trans (mul_le_mul_of_nonneg_right (le_abs_self cm)
+        (Real.rpow_nonneg (inv_pos.2 (hk n)).le ρ))
+    refine (modeSum_mix (M := mass i * a t) (M1 := mass i * v1 (a t) (p t))
+      (x := fun n => x i n t) (z := fun n => z i n t) (lam := fun n => lam i n) ck0 hck
+      (fun n => (un n).1) (fun n => (un n).2) (fun n => by linarith [hw i n]) hcm hZ eZ).trans ?_
+    have m1 : |mass i * a t| ≤ mass i * a 0 := by
+      rw [abs_of_nonneg (mul_nonneg (hm i) at0.le)]
+      exact mul_le_mul_of_nonneg_left aA (hm i)
+    have m2 := mul_le_mul_of_nonneg_right m1 ci
+    have m3 := mul_le_mul_of_nonneg_left (add_le_add_left m2 1) (abs_nonneg cm)
+    have m4 := mul_le_mul_of_nonneg_right m3 Z0
+    linarith
+  have ex' : ∀ t ∈ Ico 0 E,
+      |(∑ i, modeSum θ l (mass' i * a t) (mass' i * v1 (a t) (p t))
+        (fun n => lam' i n * u i n t) (fun n => lam' i n * w i n t)) -
+        ∑ i, modeSum θ l (mass' i * a t) (mass' i * v1 (a t) (p t)) (fun n => u i n t)
+          (fun n => w i n t)| ≤ Bm' := by
+    intro t ht
+    rw [eBm']
+    refine fields_mix fun i => ?_
+    have St := S t ht
+    have at0 := (St.numbers (tt t ht)).1
+    have aA := St.scale_down (le_refl 0) ht.1 (le_refl t)
+    have un : ∀ n, |u i n t| ≤ 1 ∧ |w i n t| ≤ 1 := fun n =>
+      comp_one (sphere_all (back_sol (R' t ht).steep.back ((R' t ht).modes i n)) (tt t ht))
+    have hcm : ∀ n, 1 - lam' i n ≤ |cm'| * (sampleK θ l n)⁻¹ ^ ρ := fun n =>
+      (miss' i n).trans (mul_le_mul_of_nonneg_right (le_abs_self cm')
+        (Real.rpow_nonneg (inv_pos.2 (hk n)).le ρ))
+    refine (modeSum_mix (M := mass' i * a t) (M1 := mass' i * v1 (a t) (p t))
+      (x := fun n => u i n t) (z := fun n => w i n t) (lam := fun n => lam' i n) ck0 hck
+      (fun n => (un n).1) (fun n => (un n).2) (fun n => by linarith [hw' i n]) hcm hZ eZ).trans ?_
+    have m1 : |mass' i * a t| ≤ mass' i * a 0 := by
+      rw [abs_of_nonneg (mul_nonneg (hm' i) at0.le)]
+      exact mul_le_mul_of_nonneg_left aA (hm' i)
+    have m2 := mul_le_mul_of_nonneg_right m1 ci
+    have m3 := mul_le_mul_of_nonneg_left (add_le_add_left m2 1) (abs_nonneg cm')
+    have m4 := mul_le_mul_of_nonneg_right m3 Z0
+    linarith
+  have g8 : 0 < Gn / (8 * Real.pi ^ 2) :=
+    div_pos hG (mul_pos (by norm_num) (pow_pos Real.pi_pos 2))
+  have gl : 0 < Gn / l ^ 3 := div_pos hG (pow_pos hl 3)
+  have g0 : 0 < a 0 * p 0 ^ 2 := mul_pos A0 (pow_pos q0 2)
+  have D0 := no_log (D := |(∑ i, mass i ^ 2) - ∑ i, mass' i ^ 2|) (g := Gn / (8 * Real.pi ^ 2))
+    (κ := κ) (c0 := Real.log (p 0)) (l0 := Real.log (a 0)) (a := a) (p := p) hE (abs_nonneg _) g8 k0
+    (fun t ht => ((S t ht).numbers (tt t ht)).1) ha
+    (fun t ht => rate_log (S t ht) (tt t ht)) (fun ε hε => by
+      have e1 : 0 < ε / (2 * (Gn / l ^ 3)) := div_pos hε (mul_pos two_pos gl)
+      have e2 : ε / (2 * (Gn / l ^ 3)) * (2 * (Gn / l ^ 3)) = ε :=
+        div_mul_cancel₀ ε (mul_pos two_pos gl).ne'
+      obtain ⟨X, X0, hX⟩ := fields_log (θ := θ) (l := l) (κ := κ) (κ2 := κ2) (j := j) (c := c)
+        (A := a 0) (q := p 0) (mass := mass) hθ hl hm hc hj A0 q0 k0 k2 e1
+      obtain ⟨Y, Y0, hY⟩ := fields_log (θ := θ) (l := l) (κ := κ) (κ2 := κ2) (j := j) (c := c')
+        (A := a 0) (q := p 0) (mass := mass') hθ hl hm' hc' hj A0 q0 k0 k2 e1
+      refine ⟨(|C0 - B0| + |C1 - B1| * a 0 + |C2 - B2| * a 0 ^ 2 + |C4 - B4| * a 0 ^ 4 +
+        Gn / (8 * Real.pi ^ 2) * (|(∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4| *
+          (a 0 ^ 5 + a 0 ^ 3))) / (a 0 * p 0 ^ 2) ^ 2 + Gn / l ^ 3 *
+          (X + Bm / (a 0 * p 0 ^ 2) ^ 2 + (Y + Bm' / (a 0 * p 0 ^ 2) ^ 2)), fun t ht => ?_⟩
+      have St := S t ht
+      have a0 := (St.numbers (tt t ht)).1
+      have G := St.unit_up ⟨le_refl _, ht.1⟩ (tt t ht) ht.1
+      have L := (latLog_sum (θ := θ) hθ hl (one_le_pow₀ (n := 2) (St.one t (tt t ht)))).2
+      have P1 := mixed_bound g0 G hBm (hX t a p p1 p2 x y z (R t ht) rfl rfl t (tt t ht)) (ex t ht)
+      have P2 := mixed_bound g0 G hBm' (hY t a p p1 p2 u v w (R' t ht) rfl rfl t (tt t ht))
+        (ex' t ht)
+      have B := gap_bound a0 (St.scale_down (le_refl 0) ht.1 (le_refl t)) g8.le gl.le g0 G
+        (FHTN272RoughBang.log_bound a0) (law_gap a0 (b t ht) (b' t ht)) P1 P2
+      have n := mul_nonneg (abs_nonneg ((∑ i, mass i ^ 2) - ∑ i, mass' i ^ 2))
+        (mul_nonneg gl.le L)
+      have e3 : Gn / l ^ 3 * (ε / (2 * (Gn / l ^ 3)) * Real.log (p t) + X +
+          Bm / (a 0 * p 0 ^ 2) ^ 2 + (ε / (2 * (Gn / l ^ 3)) * Real.log (p t) + Y +
+            Bm' / (a 0 * p 0 ^ 2) ^ 2)) = ε * Real.log (p t) +
+          Gn / l ^ 3 * (X + Bm / (a 0 * p 0 ^ 2) ^ 2 + (Y + Bm' / (a 0 * p 0 ^ 2) ^ 2)) := by
+        linear_combination Real.log (p t) * e2
+      rw [e3] at B
+      linarith)
+  exact sub_eq_zero.1 (abs_eq_zero.1 D0)
+
+end FHTN3129MixMassSumP
+
+#print axioms FHTN3129MixMassSumP.rest_lam
+#print axioms FHTN3129MixMassSumP.extra_bound
+#print axioms FHTN3129MixMassSumP.tsum_sub_small
+#print axioms FHTN3129MixMassSumP.modeSum_mix
+#print axioms FHTN3129MixMassSumP.fields_mix
+#print axioms FHTN3129MixMassSumP.mixed_bound
+#print axioms FHTN3129MixMassSumP.same_massesM
+
+/- N3130: The masses are audible at a rough bang, mixed states.
+
+   Copy of N3108 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3108.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3130MixMassesAudibleP
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN503SharpMode FHTN505FieldLog FHTN507MassesAudible
+open FHTN2845MixBang (BangUniverseM)
+open FHTN3118MixBangP FHTN3119MixAnyP
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ']
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l κ0 κ c0 c1 cn d P e E cm cm' ρ Q B : ℝ} {θ : Shift}
+  {mass : δ → ℝ} {mass' : δ' → ℝ} {a p p1 p2 : ℝ → ℝ} {x y z : δ → Mode → ℝ → ℝ}
+  {u v w : δ' → Mode → ℝ → ℝ} {lam : δ → Mode → ℝ} {lam' : δ' → Mode → ℝ}
+
+/-- **The steep end, mixed states.** With
+a positive anomaly the universe is steep in the sense of N503 from some
+time on, and it is so with a definite power j. -/
+theorem steep_endM (hE : 0 < E)
+    (U : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 x y z)
+    (St : BangStartP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q B κ0 κ c0 a p p1 x y z)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (hAn : 0 < An) :
+    ∃ κ2 j s : ℝ, 0 < j ∧ s ∈ Ico 0 E ∧ ∀ t ∈ Ico s E, 1 ≤ p t ∧ p t ^ 3 ≤ 2 * p1 t ∧
+      p1 t ≤ κ * p t ^ 3 ∧ 0 ≤ p2 t ∧ p2 t ≤ κ2 * p t ^ 5 ∧ j * p t ^ 3 ≤ (2 * j - 2) * p1 t := by
+  have z0 : (0 : ℝ) ∈ Ico 0 E := ⟨le_refl _, hE⟩
+  have b0 := (U 0 z0).back.scale 0 ⟨le_refl _, le_refl _⟩
+  have D0 := bangD_nonnegM St b0
+  have C := fun (t : ℝ) (ht : t ∈ Ico 0 E) => bang_controlM (U t ht) St t ⟨ht.1, le_refl _⟩
+  have hp := (rough_bangM hE U St ha).1
+  have lim := FHTN271BangRate.speed_limit hE (fun e he => (U e he).back) St.curv St.fall D0
+    (fun t ht => (C t ht).1.le) (fun t ht => (C t ht).2.2) hp
+  have a216 : 0 < 216 * α := by linarith [St.curv]
+  have half : 1 / 2 < Real.sqrt ((54 * α + An) / (216 * α)) := by
+    refine (Real.lt_sqrt (by norm_num)).2 ?_
+    rw [lt_div_iff₀ a216]
+    linarith
+  obtain ⟨q, q1, q2⟩ := exists_between half
+  obtain ⟨s, hs, hq⟩ := from_time hE (lim.eventually (eventually_gt_nhds q2))
+  have d0 : 0 < 2 * q - 1 := by linarith
+  obtain ⟨j, hj⟩ : ∃ j : ℝ, j = 2 * q / (2 * q - 1) := ⟨_, rfl⟩
+  have j1 : j * (2 * q - 1) = 2 * q := by
+    rw [hj]
+    exact div_mul_cancel₀ _ d0.ne'
+  have j0 : 0 < j := by
+    rw [hj]
+    exact div_pos (by linarith) d0
+  have j2 : 1 < j := by
+    rw [hj, lt_div_iff₀ d0]
+    linarith
+  have a72 : 0 < 72 * α := by linarith [St.curv]
+  refine ⟨(54 * α + An + bangD Gn C0 C1 C2 C4 l θ mass (a 0) κ (c0 + B)) / (72 * α), j, s, j0, hs,
+    ?_⟩
+  intro t ht
+  have hc : t ∈ Ico 0 E := ⟨hs.1.trans ht.1, ht.2⟩
+  have tt : t ∈ Icc 0 t := ⟨hc.1, le_refl _⟩
+  have p0 := (U t hc).back.pos t tt
+  have p3 := pow_pos p0 3
+  obtain ⟨c1, c2, c3⟩ := C t hc
+  have one : 1 ≤ p t := by
+    have o := order (U t hc).back St.fall tt
+      (fun r hr => (C r ⟨hr.1.le, hr.2.trans hc.2⟩).1.le) tt
+    exact St.one.trans o.2.2.2.1
+  have h1 : q * p t ^ 3 ≤ p1 t := ((lt_div_iff₀ p3).1 (hq t ht)).le
+  have h2 := mul_le_mul_of_nonneg_right q1.le p3.le
+  have h3 := mul_le_mul_of_nonneg_left h1 (show 0 ≤ 2 * j - 2 by linarith)
+  have h4 : (2 * j - 2) * (q * p t ^ 3) = j * p t ^ 3 := by
+    linear_combination p t ^ 3 * j1
+  refine ⟨one, by linarith, c2.le, c1.le, ?_, by linarith⟩
+  have p45 : p t ^ 4 ≤ p t ^ 5 := pow_le_pow_right₀ one (by norm_num)
+  have h5 := mul_le_mul_of_nonneg_left p45 D0
+  have h6 := (abs_le.1 c3).2
+  rw [div_mul_eq_mul_div, le_div_iff₀ a72]
+  linarith
+
+/-- The universe from the time s on is a run in the sense of N505. -/
+theorem run_laterM {κ2 j c s : ℝ} (hs : s ∈ Ico 0 E)
+    (U : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 x y z)
+    (H : ∀ t ∈ Ico s E, 1 ≤ p t ∧ p t ^ 3 ≤ 2 * p1 t ∧
+      p1 t ≤ κ * p t ^ 3 ∧ 0 ≤ p2 t ∧ p2 t ≤ κ2 * p t ^ 5 ∧ j * p t ^ 3 ≤ (2 * j - 2) * p1 t)
+    (h0 : ∀ i n, Real.sqrt (size
+      (XX (sampleK θ l n)⁻¹ (mass i * a s) (mass i * v2 (a s) (p s) (p1 s)) (x i n s))
+      (YY (sampleK θ l n)⁻¹ (mass i * v1 (a s) (p s)) (y i n s))
+      (TT (sampleK θ l n)⁻¹ (mass i * a s) (z i n s))) ≤ c * (sampleK θ l n)⁻¹ ^ 3) {e : ℝ}
+    (he : e ∈ Ico 0 (E - s)) :
+    BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e (fun t => a (s + t)) (fun t => p (s + t))
+      (fun t => p1 (s + t)) (fun t => p2 (s + t)) (fun i n t => x i n (s + t))
+      (fun i n t => y i n (s + t)) (fun i n t => z i n (s + t)) ∧
+    Run κ κ2 j c l θ mass e (fun t => a (s + t)) (fun t => p (s + t)) (fun t => p1 (s + t))
+      (fun t => p2 (s + t)) (fun i n t => x i n (s + t)) (fun i n t => y i n (s + t))
+      (fun i n t => z i n (s + t)) := by
+  have h1 : s + e ∈ Ico 0 E := ⟨add_nonneg hs.1 he.1, by linarith [he.2]⟩
+  have V := FHTN3119MixAnyP.universe_shiftM (U (s + e) h1) hs.1 (le_add_of_nonneg_right he.1)
+  have e1 : s + e - s = e := by ring
+  rw [e1] at V
+  have K : ∀ t ∈ Icc 0 e, s + t ∈ Ico s E := fun t ht =>
+    ⟨le_add_of_nonneg_right ht.1, by linarith [ht.2, he.2]⟩
+  refine ⟨V, ⟨⟨V.back, fun t ht => (H _ (K t ht)).1, fun t ht => (H _ (K t ht)).2.1,
+    fun t ht => (H _ (K t ht)).2.2.1, fun t ht => (H _ (K t ht)).2.2.2.1,
+    fun t ht => (H _ (K t ht)).2.2.2.2.1⟩, fun t ht => (H _ (K t ht)).2.2.2.2.2, V.modes,
+    fun i n => ?_⟩⟩
+  try beta_reduce
+  rw [add_zero]
+  exact h0 i n
+
+/-- **The masses are audible at a rough bang, mixed states.**
+The first universe satisfies the start conditions
+of N272, its anomaly is positive and its scale factor reaches zero at the time E. The second
+universe has the same scale factor, the same box, the same α, Newton constant and anomaly. It may
+have other masses, another number of fields of nonzero mass, another state that is close to the
+vacuum at one time up to c₁ / k³, and other constants. Then Σ m² is the same in both. -/
+theorem masses_audibleM {c1 cm' : ℝ} {lam' : δ' → Mode → ℝ}
+    (hE : 0 < E) (hG : 0 < Gn) (hAn : 0 < An)
+    (U : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 x y z)
+    (St : BangStartP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q B κ0 κ c0 a p p1 x y z)
+    (V : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn B0 B1 B2 B4 l θ mass' lam' e a p p1 p2 u v w)
+    (hm' : ∀ i, 0 ≤ mass' i) (hc1 : 0 ≤ c1)
+    (near' : ∀ i n, Real.sqrt (size
+      (XX (sampleK θ l n)⁻¹ (mass' i * a 0) (mass' i * v2 (a 0) (p 0) (p1 0)) (u i n 0))
+      (YY (sampleK θ l n)⁻¹ (mass' i * v1 (a 0) (p 0)) (v i n 0))
+      (TT (sampleK θ l n)⁻¹ (mass' i * a 0) (w i n 0))) ≤ c1 * (sampleK θ l n)⁻¹ ^ 3)
+    (hw' : ∀ i n, 0 ≤ lam' i n ∧ lam' i n ≤ 1)
+    (miss' : ∀ i n, 1 - lam' i n ≤ cm' * (sampleK θ l n)⁻¹ ^ ρ)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) : ∑ i, mass i ^ 2 = ∑ i, mass' i ^ 2 := by
+  obtain ⟨κ2, j, s, j0, hs, H⟩ := steep_endM hE U St ha hAn
+  have h2 : ∀ r ∈ Ioo 0 s, 0 ≤ p2 r := fun r hr =>
+    (bang_controlM (U s hs) St r ⟨hr.1.le, hr.2.le⟩).1.le
+  have q4 : 0 ≤ c0 * p 0 ^ 4 :=
+    mul_nonneg St.dist (pow_nonneg (zero_le_one.trans St.one) 4)
+  obtain ⟨c, hc, near⟩ := near_later hs.1 St.heavy q4 (U s hs).back (U s hs).modes St.fall h2
+    St.near_vacuum
+  obtain ⟨c', hc', near2⟩ := near_later hs.1 hm' hc1 (V s hs).back (V s hs).modes St.fall h2 near'
+  have R := fun (e : ℝ) (he : e ∈ Ico 0 (E - s)) => run_laterM (κ := κ) hs U H near he
+  have R' := fun (e : ℝ) (he : e ∈ Ico 0 (E - s)) => run_laterM (κ := κ) hs V H near2 he
+  have lim : Tendsto (fun t : ℝ => a (s + t)) (𝓝[<] (E - s)) (𝓝 0) := by
+    refine Tendsto.comp (g := a) (f := fun t : ℝ => s + t) ha (tendsto_nhdsWithin_iff.2 ⟨?_, ?_⟩)
+    · have g : Continuous fun t : ℝ => s + t := continuous_const.add continuous_id
+      have h : Tendsto (fun t : ℝ => s + t) (𝓝 (E - s)) (𝓝 (s + (E - s))) := g.tendsto (E - s)
+      have e1 : s + (E - s) = E := by ring
+      rw [e1] at h
+      exact h.mono_left nhdsWithin_le_nhds
+    · filter_upwards [self_mem_nhdsWithin] with t ht
+      have h := mem_Iio.1 ht
+      exact mem_Iio.2 (by linarith)
+  exact FHTN3129MixMassSumP.same_massesM (sub_pos.2 hs.2) hG St.box St.shift j0 hc hc' St.heavy hm'
+    (fun i n => (St.weight i n).2) (fun i n => (hw' i n).2) St.rate St.missing miss'
+    (fun e he => (R e he).2) (fun e he => (R' e he).2)
+    (fun t ht => (R t ht).1.bal t ⟨ht.1, le_refl _⟩)
+    (fun t ht => (R' t ht).1.bal t ⟨ht.1, le_refl _⟩) lim
+
+/-- **The second universe, mixed states**: as `Partner` of N972, with lengths lam' of its modes. -/
+structure PartnerP (An α Gn B0 B1 B2 B4 l : ℝ) (θ : Shift) (mass' : δ' → ℝ) (lam' : δ' → Mode → ℝ)
+    (cm' ρ c1 E : ℝ) (a p p1 p2 : ℝ → ℝ) (u v w : δ' → Mode → ℝ → ℝ) : Prop where
+  heavy : ∀ i, 0 ≤ mass' i
+  dist : 0 ≤ c1
+  run : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn B0 B1 B2 B4 l θ mass' lam' e a p p1 p2 u v w
+  near_vacuum : ∀ i n, Real.sqrt (size
+    (XX (sampleK θ l n)⁻¹ (mass' i * a 0) (mass' i * v2 (a 0) (p 0) (p1 0)) (u i n 0))
+    (YY (sampleK θ l n)⁻¹ (mass' i * v1 (a 0) (p 0)) (v i n 0))
+    (TT (sampleK θ l n)⁻¹ (mass' i * a 0) (w i n 0))) ≤ c1 * (sampleK θ l n)⁻¹ ^ 3
+  weight : ∀ i n, 0 ≤ lam' i n ∧ lam' i n ≤ 1
+  mixing : 0 ≤ cm'
+  missing : ∀ i n, 1 - lam' i n ≤ cm' * (sampleK θ l n)⁻¹ ^ ρ
+
+/-- From some time s on the first universe satisfies the start conditions, and the second one is
+still its partner. -/
+theorem both_laterM (H : ToBangP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q cn d P E a p p1 p2 x y z)
+    (V : PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2 u v w) :
+    ∃ Bm κ0 κ cs c' s : ℝ, s ∈ Ico 0 E ∧ BangStartP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q Bm κ0
+      κ cs (fun r => a (s + r)) (fun r => p (s + r)) (fun r => p1 (s + r))
+      (fun j n r => x j n (s + r)) (fun j n r => y j n (s + r)) (fun j n r => z j n (s + r)) ∧
+      PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c' (E - s) (fun r => a (s + r))
+        (fun r => p (s + r)) (fun r => p1 (s + r)) (fun r => p2 (s + r))
+        (fun j n r => u j n (s + r)) (fun j n r => v j n (s + r)) (fun j n r => w j n (s + r)) := by
+  obtain ⟨Bm, κ0, κ, cs, s, hs, St⟩ := startsM H
+  obtain ⟨c', h1, h2⟩ := later_nearM hs V.heavy V.dist V.run V.near_vacuum
+  exact ⟨Bm, κ0, κ, cs, c', s, hs, St, ⟨V.heavy, h1, later_runM hs V.run, h2, V.weight, V.mixing,
+    V.missing⟩⟩
+
+/-- **The sum of the squares of the masses is audible at a rough bang, mixed states**, from any
+start: any number of fields, any masses, any constants, any two states whose pure directions have
+the distance c / k³ to the vacuum at one time and whose lengths miss 1 by at most cm k^(−ρ). -/
+theorem masses_freeM (H : ToBangP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q cn d P E a p p1 p2 x y z)
+    (V : PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2 u v w) (hG : 0 < Gn)
+    (hAn : 0 < An) : ∑ i, mass i ^ 2 = ∑ i, mass' i ^ 2 := by
+  obtain ⟨Bm, κ0, κ, cs, c', s, hs, St, V'⟩ := both_laterM H V
+  exact masses_audibleM (sub_pos.2 hs.2) hG hAn (later_runM hs H.run) St V'.run V'.heavy V'.dist
+    V'.near_vacuum V'.weight V'.missing (FHTN971AnyStart.later_limit H.bang)
+
+end FHTN3130MixMassesAudibleP
+
+#print axioms FHTN3130MixMassesAudibleP.steep_endM
+#print axioms FHTN3130MixMassesAudibleP.run_laterM
+#print axioms FHTN3130MixMassesAudibleP.masses_audibleM
+#print axioms FHTN3130MixMassesAudibleP.both_laterM
+#print axioms FHTN3130MixMassesAudibleP.masses_freeM
+
+/- N3131: The sum of the fourth powers of the masses is audible at a rough bang, mixed states.
+
+   Copy of N3109 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3109.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3131MixFourthAudibleP
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN503SharpMode FHTN504LowModes FHTN511OneMomentum FHTN513ForceLaw FHTN515BangClock
+open FHTN516CalmModes FHTN517FourthAudible
+open FHTN2845MixBang (BangUniverseM)
+open FHTN3118MixBangP FHTN3119MixAnyP
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open FHTN202DiracBang (modeSum)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- **A mixed energy series converges** when the pure one converges and the lengths miss 1 by at
+most cm k^(−ρ): the extra part is bounded by a multiple of k^(1−ρ) (N3107 `extra_bound`). -/
+theorem fin_mix {θ : Shift} {l c cm ρ M M1 : ℝ} {x z lw : Mode → ℝ} (c0 : 0 < c)
+    (hc : ∀ n, c ≤ sampleK θ l n) (hx : ∀ n, |x n| ≤ 1) (hz : ∀ n, |z n| ≤ 1)
+    (l0 : ∀ n, lw n ≤ 1) (l1 : ∀ n, 1 - lw n ≤ cm * (sampleK θ l n)⁻¹ ^ ρ)
+    (hZ : Summable fun n : Mode => (sampleK θ l n)⁻¹ ^ (ρ - 1))
+    (hF : Summable fun n : Mode => rest (sampleK θ l n) M M1 (x n) (z n)) :
+    Summable fun n : Mode => rest (sampleK θ l n) M M1 (lw n * x n) (lw n * z n) := by
+  have hE : Summable fun n : Mode => (1 - lw n) * (sampleK θ l n * z n + M * x n) := by
+    refine Summable.of_norm_bounded (hZ.mul_left (cm * (1 + |M| * c⁻¹))) fun n => ?_
+    rw [Real.norm_eq_abs]
+    have q := FHTN3129MixMassSumP.extra_bound (M := M) c0 (hc n) (hx n) (hz n)
+      (by linarith [l0 n]) (l1 n)
+    exact q
+  refine (hF.sub hE).congr fun n => ?_
+  exact (FHTN3129MixMassSumP.rest_lam _ _ _ _ _ _).symm
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ']
+variable {κ κ2 μ ν s E l c c2 : ℝ} {θ : Shift} {a p p1 p2 : ℝ → ℝ}
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 κ0 c0 c1 cm ρ Q B : ℝ} {mass : δ → ℝ} {mass' : δ' → ℝ}
+  {X Y Z : δ → Mode → ℝ → ℝ} {X' Y' Z' : δ' → Mode → ℝ → ℝ} {lam : δ → Mode → ℝ}
+
+/-- **The last stretch, mixed states.**
+ With a positive anomaly every universe of N272 ends in a descent whose
+exponents enclose √(54 α / (54 α + An)) as closely as one likes. -/
+theorem descent_endM (hE : 0 < E)
+    (W : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 X Y Z)
+    (St : BangStartP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q B κ0 κ c0 a p p1 X Y Z)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (hAn : 0 < An) (hμ : 0 < μ)
+    (h1 : μ < Real.sqrt (54 * α / (54 * α + An))) (h2 : Real.sqrt (54 * α / (54 * α + An)) < ν)
+    (h3 : ν ≤ 1) : ∃ κ2 s : ℝ, Descent κ κ2 μ ν s E a p p1 p2 := by
+  obtain ⟨κ2, j, s1, -, hs1, H⟩ := FHTN3130MixMassesAudibleP.steep_endM hE W St ha hAn
+  have z0 : (0 : ℝ) ∈ Ico 0 E := ⟨le_refl _, hE⟩
+  have b0 := (W 0 z0).back.scale 0 ⟨le_refl _, le_refl _⟩
+  have D0 := bangD_nonnegM St b0
+  have C := fun (t : ℝ) (ht : t ∈ Ico 0 E) => bang_controlM (W t ht) St t ⟨ht.1, le_refl _⟩
+  have hp := (rough_bangM hE W St ha).1
+  have lim := FHTN271BangRate.speed_limit hE (fun e he => (W e he).back) St.curv St.fall D0
+    (fun t ht => (C t ht).1.le) (fun t ht => (C t ht).2.2) hp
+  obtain ⟨n, hn⟩ : ∃ n : ℝ, n = Real.sqrt (54 * α / (54 * α + An)) := ⟨_, rfl⟩
+  obtain ⟨L, hL⟩ : ∃ L : ℝ, L = Real.sqrt ((54 * α + An) / (216 * α)) := ⟨_, rfl⟩
+  have ex := FHTN271BangRate.exponent_value St.curv St.total
+  rw [← hL, ← hn] at ex
+  rw [← hn] at h1 h2
+  rw [← hL] at lim
+  have n0 : 0 < n := hμ.trans h1
+  have L2 : 0 < 2 * L := by
+    rw [← inv_pos, ex]
+    exact n0
+  have e1 : 2 * L * n = 1 := by
+    rw [← ex]
+    exact mul_inv_cancel₀ L2.ne'
+  have w1 : 1 / (2 * ν) < L := by
+    rw [div_lt_iff₀ (mul_pos two_pos (n0.trans h2))]
+    have q := mul_lt_mul_of_pos_left h2 L2
+    linarith
+  have w2 : L < 1 / (2 * μ) := by
+    rw [lt_div_iff₀ (mul_pos two_pos hμ)]
+    have q := mul_lt_mul_of_pos_left h1 L2
+    linarith
+  obtain ⟨s2, hs2, K1⟩ := FHTN507MassesAudible.from_time hE (lim.eventually (eventually_gt_nhds w1))
+  obtain ⟨s3, hs3, K2⟩ := FHTN507MassesAudible.from_time hE (lim.eventually (eventually_lt_nhds w2))
+  have m1 : s1 ≤ max s1 (max s2 s3) := le_max_left _ _
+  have m2 : s2 ≤ max s1 (max s2 s3) := (le_max_left _ _).trans (le_max_right _ _)
+  have m3 : s3 ≤ max s1 (max s2 s3) := (le_max_right _ _).trans (le_max_right _ _)
+  have I1 : ∀ t ∈ Ico (max s1 (max s2 s3)) E, t ∈ Ico s1 E := fun t ht => ⟨m1.trans ht.1, ht.2⟩
+  have pos : ∀ t ∈ Ico s1 E, 0 < p t := fun t ht => one_pos.trans_le (H t ht).1
+  refine ⟨κ2, max s1 (max s2 s3), ⟨hs1.1.trans m1, max_lt hs1.2 (max_lt hs2.2 hs3.2), hμ,
+    n0.trans h2, h3, fun e he => (W e he).back, fun t ht => (H t (I1 t ht)).1,
+    fun t ht => (H t (I1 t ht)).2.2.1, fun t ht => (H t (I1 t ht)).2.2.2.1,
+    fun t ht => (H t (I1 t ht)).2.2.2.2.1, fun t ht => ?_, fun t ht => ?_, hp⟩⟩
+  · have p3 := pow_pos (pos t (I1 t ht)) 3
+    have q := K1 t ⟨m2.trans ht.1, ht.2⟩
+    try beta_reduce at q
+    rw [div_lt_div_iff₀ (mul_pos two_pos (n0.trans h2)) p3] at q
+    linarith
+  · have p3 := pow_pos (pos t (I1 t ht)) 3
+    have q := K2 t ⟨m3.trans ht.1, ht.2⟩
+    try beta_reduce at q
+    rw [div_lt_div_iff₀ p3 (mul_pos two_pos hμ)] at q
+    linarith
+
+/-- The energies of the pure directions of one universe converge at all times. -/
+theorem energies_convergeM (hθ : ∀ i, |θ i| ≤ 1) (hl : 0 < l) (hm : ∀ i, 0 ≤ mass i) (hc : 0 ≤ c)
+    (hκ : 0 ≤ κ) (one : 1 ≤ p 0) (fall : 0 ≤ p1 0)
+    (W : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 X Y Z)
+    (h2 : ∀ t ∈ Ico 0 E, 0 ≤ p2 t ∧ p1 t ≤ κ * p t ^ 3)
+    (near : ∀ i n, Real.sqrt (size
+      (XX (sampleK θ l n)⁻¹ (mass i * a 0) (mass i * v2 (a 0) (p 0) (p1 0)) (X i n 0))
+      (YY (sampleK θ l n)⁻¹ (mass i * v1 (a 0) (p 0)) (Y i n 0))
+      (TT (sampleK θ l n)⁻¹ (mass i * a 0) (Z i n 0))) ≤ c * (sampleK θ l n)⁻¹ ^ 3) :
+    ∀ r ∈ Ico 0 E, ∀ i, Summable fun n : Mode =>
+      rest (sampleK θ l n) (mass i * a r) (mass i * v1 (a r) (p r)) (X i n r) (Z i n r) := by
+  intro r hr i
+  have q0 : ∀ n : Mode, 0 ≤ (sampleK θ l n)⁻¹ := fun n =>
+    inv_nonneg.2 (sampleK_nonnegative θ l hl n)
+  have S := (FHTN201LocalVacuum.mode_bound_summable θ hθ l hl).mul_left
+    |cM (mass i * a 0) κ c * p r ^ 7|
+  refine Summable.of_norm_bounded S fun n => ?_
+  have p4 : 1 ≤ p 0 ^ 4 := one_le_pow₀ one
+  have near2 := (near i n).trans (mul_le_mul_of_nonneg_right
+    (le_mul_of_one_le_right hc p4) (pow_nonneg (q0 n) 3))
+  have b := rest_along (W r hr).back (hm i) ((W r hr).modes i n) fall hκ hc one
+    (t := r) ⟨hr.1, le_refl r⟩ (fun u hu => (h2 u ⟨hu.1.le, hu.2.trans hr.2⟩).1) (h2 r hr).2 near2
+  rw [Real.norm_eq_abs]
+  have b1 := mul_le_mul_of_nonneg_right (le_abs_self (cM (mass i * a 0) κ c * p r ^ 7))
+    (pow_nonneg (q0 n) 4)
+  have b2 := mul_nonneg (abs_nonneg (cM (mass i * a 0) κ c * p r ^ 7)) (pow_nonneg (q0 n) 5)
+  linarith
+
+/-- **The sum of the fourth powers of the masses is audible at a rough bang, mixed
+states.**
+ The first universe
+satisfies the start conditions of N272, its anomaly is positive and its scale factor reaches zero
+at the time E. The second universe has the same scale factor, box, α, Newton constant and anomaly.
+Its masses, the number of its fields, its state and its constants are free. Both states are close
+to the vacuum at one time up to a constant times 1 / k³, and at the bang all massive fields of
+both universes have the same tone. The two values of An that are excluded belong to the exponents
+1 / 3 and 2 / 3. -/
+theorem fourth_audibleM {U V : Mode → ℝ} {cm' : ℝ} {lam' : δ' → Mode → ℝ}
+    (hE : 0 < E) (hG : 0 < Gn) (hAn : 0 < An)
+    (W : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 X Y Z)
+    (St : BangStartP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q B κ0 κ c0 a p p1 X Y Z)
+    (W' : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn B0 B1 B2 B4 l θ mass' lam' e a p p1 p2 X' Y'
+      Z')
+    (hm' : ∀ i, 0 ≤ mass' i) (hc1 : 0 ≤ c1)
+    (near' : ∀ i n, Real.sqrt (size
+      (XX (sampleK θ l n)⁻¹ (mass' i * a 0) (mass' i * v2 (a 0) (p 0) (p1 0)) (X' i n 0))
+      (YY (sampleK θ l n)⁻¹ (mass' i * v1 (a 0) (p 0)) (Y' i n 0))
+      (TT (sampleK θ l n)⁻¹ (mass' i * a 0) (Z' i n 0))) ≤ c1 * (sampleK θ l n)⁻¹ ^ 3)
+    (hw' : ∀ i n, 0 ≤ lam' i n ∧ lam' i n ≤ 1) (cm0' : 0 ≤ cm')
+    (miss' : ∀ i n, 1 - lam' i n ≤ cm' * (sampleK θ l n)⁻¹ ^ ρ)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (h1 : An ≠ 432 * α) (h2 : 2 * An ≠ 135 * α) (hc2 : 0 ≤ c2)
+    (tone : SameTone c2 l E θ mass a X Y U V) (tone' : SameTone c2 l E θ mass' a X' Y' U V) :
+    ∑ i, mass i ^ 4 = ∑ i, mass' i ^ 4 := by
+  have same := FHTN3130MixMassesAudibleP.masses_audibleM hE hG hAn W St W' hm' hc1 near' hw' miss'
+    ha
+  have z0 : (0 : ℝ) ∈ Ico 0 E := ⟨le_refl _, hE⟩
+  -- without any field there is nothing to show
+  by_cases hk : ∀ n : Mode, 0 < sampleK θ l n
+  swap
+  · have e1 : IsEmpty δ := ⟨fun i => hk fun n => ((W 0 z0).modes i n).kpos⟩
+    have e2 : IsEmpty δ' := ⟨fun i => hk fun n => ((W' 0 z0).modes i n).kpos⟩
+    rw [Fintype.sum_empty, Fintype.sum_empty]
+  -- the exponent
+  obtain ⟨n, hn⟩ : ∃ n : ℝ, n = Real.sqrt (54 * α / (54 * α + An)) := ⟨_, rfl⟩
+  have a54 : 0 < 54 * α := mul_pos (by norm_num) St.curv
+  have q0 : 0 < 54 * α / (54 * α + An) := div_pos a54 St.total
+  have n0 : 0 < n := by
+    rw [hn]
+    exact Real.sqrt_pos.2 q0
+  have nn : n ^ 2 * (54 * α + An) = 54 * α := by
+    rw [hn, Real.sq_sqrt q0.le]
+    exact div_mul_cancel₀ _ St.total.ne'
+  have n1 : n < 1 := by
+    by_contra hc
+    have q := one_le_pow₀ (n := 2) (not_lt.1 hc)
+    have q2 := mul_le_mul_of_nonneg_right q St.total.le
+    linarith
+  have n3 : 3 * n ≠ 1 := by
+    intro h
+    refine h1 ?_
+    have h3 : n ^ 2 = 1 / 9 := by linear_combination (3 * n + 1) / 9 * h
+    rw [h3] at nn
+    linarith
+  have n6 : 3 * n ≠ 2 := by
+    intro h
+    refine h2 ?_
+    have h3 : n ^ 2 = 4 / 9 := by linear_combination (3 * n + 2) / 9 * h
+    rw [h3] at nn
+    linarith
+  obtain ⟨j, μ, ν, d, m0, m1, m2, m3, R⟩ := room_exists n0 n1 n3 n6
+  rw [hn] at m1 m2
+  obtain ⟨κ2, s, D⟩ := descent_endM hE W St ha hAn m0 m1 m2 m3
+  -- the states at the start of the last stretch
+  have C := fun (t : ℝ) (ht : t ∈ Ico 0 E) => bang_controlM (W t ht) St t ⟨ht.1, le_refl _⟩
+  have hs : s ∈ Ico 0 E := ⟨D.s0, D.sE⟩
+  have q4 : 0 ≤ c0 * p 0 ^ 4 :=
+    mul_nonneg St.dist (pow_nonneg (zero_le_one.trans St.one) 4)
+  have h3 : ∀ r ∈ Ioo 0 s, 0 ≤ p2 r := fun r hr => (C r ⟨hr.1.le, hr.2.trans hs.2⟩).1.le
+  obtain ⟨c, hc, near⟩ := FHTN507MassesAudible.near_later hs.1 St.heavy q4 (W s hs).back
+    (W s hs).modes St.fall h3 St.near_vacuum
+  obtain ⟨c', hc', near2⟩ := FHTN507MassesAudible.near_later hs.1 hm' hc1 (W' s hs).back
+    (W' s hs).modes St.fall h3 near'
+  have cc : ∀ t ∈ Ico 0 E, 0 ≤ p2 t ∧ p1 t ≤ κ * p t ^ 3 := fun t ht =>
+    ⟨(C t ht).1.le, (C t ht).2.1.le⟩
+  have F := energies_convergeM St.shift St.box St.heavy q4 St.up.le St.one St.fall W cc
+    St.near_vacuum
+  have F' := energies_convergeM St.shift St.box hm' hc1 St.up.le St.one St.fall W' cc near'
+  have q3 : ∀ n : Mode, 0 ≤ (sampleK θ l n)⁻¹ ^ 3 := fun n => pow_nonneg (inv_pos.2 (hk n)).le 3
+  -- the lattice and the pure directions
+  obtain ⟨ck, ck0, hck⟩ := FHTN510CrossingWeights.lowest St.shift St.box hk
+  have hQ : ∀ n, (sampleK θ l n)⁻¹ ≤ ck⁻¹ := fun n => inv_anti₀ ck0 (hck n)
+  have hZ : Summable fun n : Mode => (sampleK θ l n)⁻¹ ^ (ρ - 1) :=
+    FHTN570Classes.lattice_summable St.shift St.box hk hQ (a := ρ - 1) (by linarith [St.rate])
+  have un : ∀ r ∈ Ico 0 E, ∀ i n, |X i n r| ≤ 1 ∧ |Z i n r| ≤ 1 := fun r hr i n =>
+    comp_one (sphere_all (back_sol (W r hr).back ((W r hr).modes i n)) ⟨hr.1, le_refl r⟩)
+  have un' : ∀ r ∈ Ico 0 E, ∀ i n, |X' i n r| ≤ 1 ∧ |Z' i n r| ≤ 1 := fun r hr i n =>
+    comp_one (sphere_all (back_sol (W' r hr).back ((W' r hr).modes i n)) ⟨hr.1, le_refl r⟩)
+  -- all fields in one list
+  have sq : ∀ q : ℕ, ∑ i : δ ⊕ δ', (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
+      (Sum.elim mass mass' : δ ⊕ δ' → ℝ) i ^ q = (∑ i, mass i ^ q) - ∑ i, mass' i ^ q := by
+    intro q
+    rw [Fintype.sum_sum_type, sub_eq_add_neg, ← Finset.sum_neg_distrib]
+    refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun i _ => ?_)
+      (Finset.sum_congr rfl fun i _ => ?_)
+    · rw [Sum.elim_inl, Sum.elim_inl, one_mul]
+    · rw [Sum.elim_inr, Sum.elim_inr, neg_one_mul]
+  obtain ⟨Co, eo, K, X0, Y0, T⟩ := FHTN3128MixTwinsP.twinsM (g := Gn / (8 * Real.pi ^ 2))
+    (γ := 2 * (Gn / l ^ 3)) (lam := Sum.elim lam lam') (cm := cm + cm')
+    (d0 := C0 - B0) (d1 := C1 - B1) (d2 := C2 - B2) (d4 := C4 - B4) (c := c + c') (c2 := c2)
+    (σ := (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ)) (m := Sum.elim mass mass')
+    (x := Sum.elim X X') (y := Sum.elim Y Y') (z := Sum.elim Z Z') (U := U) (V := V)
+    D St.box St.shift hk
+    (by
+      rintro (i | i)
+      · exact St.heavy i
+      · exact hm' i)
+    (by
+      rintro (i | i)
+      · rw [Sum.elim_inl, abs_one]
+      · rw [Sum.elim_inr, abs_neg, abs_one])
+    (by rw [sq 2, same, sub_self]) (add_nonneg hc hc') hc2
+    (by
+      rintro e he (i | i) n
+      · exact (W e he).modes i n
+      · exact (W' e he).modes i n)
+    (by
+      rintro (i | i) n
+      · exact (near i n).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_right hc') (q3 n))
+      · exact (near2 i n).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left hc) (q3 n)))
+    (by
+      rintro (i | i) n hi
+      · exact tone i n hi
+      · exact tone' i n hi)
+    (by
+      rintro (i | i) n
+      · exact St.weight i n
+      · exact hw' i n)
+    (add_nonneg St.mixing cm0') St.rate
+    (by
+      rintro (i | i) n
+      · exact (St.missing i n).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_right cm0')
+          (Real.rpow_nonneg (inv_pos.2 (hk n)).le ρ))
+      · exact (miss' i n).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left St.mixing)
+          (Real.rpow_nonneg (inv_pos.2 (hk n)).le ρ)))
+    (by
+      rintro r hr (i | i)
+      · have h := fin_mix (M := mass i * a r) (M1 := mass i * v1 (a r) (p r))
+          (x := fun n => X i n r) (z := fun n => Z i n r) (lw := fun n => lam i n) ck0 hck
+          (fun n => (un r hr i n).1) (fun n => (un r hr i n).2)
+          (fun n => (St.weight i n).2) (St.missing i) hZ (F r hr i)
+        exact h
+      · have h := fin_mix (M := mass' i * a r) (M1 := mass' i * v1 (a r) (p r))
+          (x := fun n => X' i n r) (z := fun n => Z' i n r) (lw := fun n => lam' i n) ck0 hck
+          (fun n => (un' r hr i n).1) (fun n => (un' r hr i n).2)
+          (fun n => (hw' i n).2) (miss' i) hZ (F' r hr i)
+        exact h)
+    (by
+      intro r hr
+      have rr : r ∈ Icc 0 r := ⟨hr.1, le_refl r⟩
+      have q := FHTN506MassSum.law_gap ((W r hr).back.scale r rr) ((W r hr).bal r rr)
+        ((W' r hr).bal r rr)
+      have e4 : QQ (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.elim mass mass') =
+          (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 := sq 4
+      rw [e4, Fintype.sum_sum_type]
+      have e5 : ∑ i : δ, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.inl i) *
+          ∑' n : Mode, rest (sampleK θ l n) ((Sum.elim mass mass' : δ ⊕ δ' → ℝ) (Sum.inl i) * a r)
+            ((Sum.elim mass mass' : δ ⊕ δ' → ℝ) (Sum.inl i) * v1 (a r) (p r))
+            ((Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) (Sum.inl i) n *
+              (Sum.elim X X' : δ ⊕ δ' → Mode → ℝ → ℝ) (Sum.inl i) n r)
+            ((Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) (Sum.inl i) n *
+              (Sum.elim Z Z' : δ ⊕ δ' → Mode → ℝ → ℝ) (Sum.inl i) n r) =
+          (∑ i, modeSum θ l (mass i * a r) (mass i * v1 (a r) (p r))
+            (fun n => lam i n * X i n r) (fun n => lam i n * Z i n r)) / 2 := by
+        rw [Finset.sum_div]
+        refine Finset.sum_congr rfl fun i _ => ?_
+        simp only [Sum.elim_inl]
+        unfold modeSum
+        try beta_reduce
+        ring
+      have e6 : ∑ i : δ', (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.inr i) *
+          ∑' n : Mode, rest (sampleK θ l n) ((Sum.elim mass mass' : δ ⊕ δ' → ℝ) (Sum.inr i) * a r)
+            ((Sum.elim mass mass' : δ ⊕ δ' → ℝ) (Sum.inr i) * v1 (a r) (p r))
+            ((Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) (Sum.inr i) n *
+              (Sum.elim X X' : δ ⊕ δ' → Mode → ℝ → ℝ) (Sum.inr i) n r)
+            ((Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) (Sum.inr i) n *
+              (Sum.elim Z Z' : δ ⊕ δ' → Mode → ℝ → ℝ) (Sum.inr i) n r) =
+          -((∑ i, modeSum θ l (mass' i * a r) (mass' i * v1 (a r) (p r))
+            (fun n => lam' i n * X' i n r) (fun n => lam' i n * Z' i n r)) / 2) := by
+        rw [Finset.sum_div, ← Finset.sum_neg_distrib]
+        refine Finset.sum_congr rfl fun i _ => ?_
+        simp only [Sum.elim_inr]
+        unfold modeSum
+        try beta_reduce
+        ring
+      rw [e5, e6]
+      rw [same] at q
+      linear_combination q)
+  have g1 : 0 < Gn / (8 * Real.pi ^ 2) :=
+    div_pos hG (mul_pos (by norm_num) (pow_pos Real.pi_pos 2))
+  have g2 : 0 ≤ 2 * (Gn / l ^ 3) := (mul_pos two_pos (div_pos hG (pow_pos St.box 3))).le
+  have fin := FHTN3104FourthPowerR.same_fourthR T R g1 g2
+  have e4 : QQ (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.elim mass mass') =
+      (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 := sq 4
+  rw [e4] at fin
+  exact sub_eq_zero.1 fin
+
+end FHTN3131MixFourthAudibleP
+
+#print axioms FHTN3131MixFourthAudibleP.fin_mix
+#print axioms FHTN3131MixFourthAudibleP.descent_endM
+#print axioms FHTN3131MixFourthAudibleP.energies_convergeM
+#print axioms FHTN3131MixFourthAudibleP.fourth_audibleM
+
+/- N3132: Σ m⁴ for every positive anomaly, mixed states, also at n = 1/3 and 2/3.
+
+   Copy of N3111 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3111.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3132MixFourthStartP
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN503SharpMode FHTN504LowModes FHTN513ForceLaw FHTN515BangClock
+open FHTN3103ForceLawR
+open FHTN2845MixBang (BangUniverseM)
+open FHTN3118MixBangP FHTN3119MixAnyP
+open FHTN544LimitProfile (Tend)
+open FHTN517FourthAudible (SameTone)
+open FHTN550CommonStart (Start tend_iff)
+open FHTN552WholeLadder (CommonStart sg)
+open FHTN559CalmStart (calmX calmY calmZ)
+open FHTN601GapForce (tone)
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open FHTN202DiracBang (modeSum)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- **The missing part of a start value is small.** A start value of order k^(−n−1), times a
+missing length ≤ cm k^(−ρ), times the weight k^(3(n+1)), tends to 0 when 2(n + 1) < ρ. -/
+theorem mix_small {N : Type*} {κ : N → ℝ} {n mi cm ρ : ℝ} {ys lw : N → ℝ} {υ : ℕ → N → ℝ}
+    {υ0 : ℕ → ℝ} (kp : ∀ k, 0 < κ k) (n0 : 0 < n) (n1 : n < 3 / 2) (hρn : 2 * (n + 1) < ρ)
+    (m0 : 0 ≤ mi) (cm0 : 0 ≤ cm) (hw : ∀ k, 0 ≤ 1 - lw k)
+    (miss : ∀ k, 1 - lw k ≤ cm * (κ k)⁻¹ ^ ρ)
+    (c0 : Tend κ (υ 0) (υ0 0)) (c1 : Tend κ (υ 1) (υ0 1))
+    (ey : Tend κ (fun k => κ k ^ (((3 : ℕ) : ℝ) * (n + 1)) *
+      (ys k - ∑ r ∈ Finset.range 2, υ r k * (mi * κ k ^ (-(n + 1))) ^ (2 * r + 1))) 0) :
+    Tend κ (fun k => κ k ^ (((3 : ℕ) : ℝ) * (n + 1)) * ((1 - lw k) * ys k)) 0 := by
+  intro δ δ0
+  obtain ⟨R0, h0⟩ := c0 1 one_pos
+  obtain ⟨R1, h1⟩ := c1 1 one_pos
+  obtain ⟨R2, h2⟩ := ey 1 one_pos
+  obtain ⟨Bs, eBs⟩ : ∃ Bs : ℝ, Bs = (|υ0 0| + 1) * mi + (|υ0 1| + 1) * mi ^ 3 + 1 := ⟨_, rfl⟩
+  have hBs : 0 ≤ Bs := by
+    rw [eBs]
+    positivity
+  have _n1 := n1
+  obtain ⟨pe, epe⟩ : ∃ pe : ℝ, pe = ρ - 2 * (n + 1) := ⟨_, rfl⟩
+  have pe0 : 0 < pe := by
+    rw [epe]
+    linarith
+  have D0 : 0 < (cm * Bs + 1) / δ := div_pos (by positivity) δ0
+  refine ⟨max 1 (max (max R0 R1) (max R2 (((cm * Bs + 1) / δ) ^ pe⁻¹))), fun k hk => ?_⟩
+  obtain ⟨k1, hk'⟩ := max_le_iff.1 hk
+  obtain ⟨hk01, hk23⟩ := max_le_iff.1 hk'
+  obtain ⟨hk0, hk1⟩ := max_le_iff.1 hk01
+  obtain ⟨hk2, hkP⟩ := max_le_iff.1 hk23
+  have kp0 := kp k
+  obtain ⟨v, ev⟩ : ∃ v : ℝ, v = κ k ^ (-(n + 1)) := ⟨_, rfl⟩
+  obtain ⟨w, ew⟩ : ∃ w : ℝ, w = κ k ^ (((3 : ℕ) : ℝ) * (n + 1)) := ⟨_, rfl⟩
+  have v0 : 0 < v := by
+    rw [ev]
+    exact Real.rpow_pos_of_pos kp0 _
+  have w0 : 0 < w := by
+    rw [ew]
+    exact Real.rpow_pos_of_pos kp0 _
+  have vi : v = (κ k ^ (n + 1))⁻¹ := by
+    rw [ev]
+    exact Real.rpow_neg kp0.le _
+  have v1 : v ≤ 1 := by
+    rw [vi]
+    exact inv_le_one_of_one_le₀ (Real.one_le_rpow k1 (by linarith))
+  have wv : w⁻¹ ≤ v := by
+    rw [vi, ew]
+    refine inv_anti₀ (Real.rpow_pos_of_pos kp0 _) (Real.rpow_le_rpow_of_exponent_le k1 ?_)
+    push_cast
+    linarith
+  -- the start value is O(v)
+  have q2 := h2 k hk2
+  try beta_reduce at q2
+  rw [← ev, ← ew, sub_zero, abs_mul, abs_of_pos w0] at q2
+  have eS : ∑ r ∈ Finset.range 2, υ r k * (mi * v) ^ (2 * r + 1) =
+      υ 0 k * (mi * v) + υ 1 k * (mi * v) ^ 3 := by
+    rw [Finset.sum_range_succ, Finset.sum_range_succ, Finset.sum_range_zero]
+    ring
+  rw [eS] at q2
+  have r2 : |ys k - (υ 0 k * (mi * v) + υ 1 k * (mi * v) ^ 3)| ≤ v := by
+    have e : |ys k - (υ 0 k * (mi * v) + υ 1 k * (mi * v) ^ 3)| =
+        w⁻¹ * (w * |ys k - (υ 0 k * (mi * v) + υ 1 k * (mi * v) ^ 3)|) := by
+      rw [← mul_assoc w⁻¹ w, inv_mul_cancel₀ w0.ne', one_mul]
+    rw [e]
+    have q3 := mul_le_mul_of_nonneg_left q2 (inv_nonneg.2 w0.le)
+    linarith
+  have u0 : |υ 0 k| ≤ |υ0 0| + 1 := by
+    have q := h0 k hk0
+    have q' := abs_sub_abs_le_abs_sub (υ 0 k) (υ0 0)
+    linarith
+  have u1 : |υ 1 k| ≤ |υ0 1| + 1 := by
+    have q := h1 k hk1
+    have q' := abs_sub_abs_le_abs_sub (υ 1 k) (υ0 1)
+    linarith
+  have mv0 : 0 ≤ mi * v := mul_nonneg m0 v0.le
+  have p3 : (mi * v) ^ 3 ≤ mi ^ 3 * v := by
+    rw [mul_pow]
+    exact mul_le_mul_of_nonneg_left (pow_le_of_le_one v0.le v1 three_ne_zero) (pow_nonneg m0 3)
+  have t1 : |υ 0 k * (mi * v)| ≤ (|υ0 0| + 1) * (mi * v) := by
+    rw [abs_mul, abs_of_nonneg mv0]
+    exact mul_le_mul_of_nonneg_right u0 mv0
+  have t2 : |υ 1 k * (mi * v) ^ 3| ≤ (|υ0 1| + 1) * (mi ^ 3 * v) := by
+    rw [abs_mul, abs_of_nonneg (pow_nonneg mv0 3)]
+    exact mul_le_mul u1 p3 (pow_nonneg mv0 3) (by positivity)
+  have t3 := abs_add_le (υ 0 k * (mi * v)) (υ 1 k * (mi * v) ^ 3)
+  have t4 := abs_sub_abs_le_abs_sub (ys k) (υ 0 k * (mi * v) + υ 1 k * (mi * v) ^ 3)
+  have yb : |ys k| ≤ Bs * v := by
+    have e : Bs * v = (|υ0 0| + 1) * (mi * v) + (|υ0 1| + 1) * (mi ^ 3 * v) + v := by
+      rw [eBs]
+      ring
+    rw [e]
+    linarith
+  -- the weights
+  have E1 : w * ((κ k)⁻¹ ^ ρ * v) = (κ k ^ pe)⁻¹ := by
+    have h5 : (κ k)⁻¹ ^ ρ = κ k ^ (-ρ) := by
+      rw [Real.inv_rpow kp0.le, Real.rpow_neg kp0.le]
+    rw [h5, ew, ev, ← Real.rpow_add kp0, ← Real.rpow_add kp0, ← Real.rpow_neg kp0.le, epe]
+    congr 1
+    push_cast
+    ring
+  have P1 : (cm * Bs + 1) / δ ≤ κ k ^ pe := by
+    have q := Real.rpow_le_rpow (Real.rpow_nonneg D0.le _) hkP pe0.le
+    rwa [Real.rpow_inv_rpow D0.le pe0.ne'] at q
+  have Pp : 0 < κ k ^ pe := Real.rpow_pos_of_pos kp0 pe
+  have P2 : cm * Bs * (κ k ^ pe)⁻¹ ≤ δ := by
+    rw [← div_eq_mul_inv, div_le_iff₀ Pp]
+    have q := (div_le_iff₀ δ0).1 P1
+    linarith
+  try beta_reduce
+  rw [← ew, sub_zero, abs_mul, abs_of_pos w0, abs_mul, abs_of_nonneg (hw k)]
+  have c5 : 0 ≤ cm * (κ k)⁻¹ ^ ρ := mul_nonneg cm0 (Real.rpow_nonneg (inv_pos.2 kp0).le ρ)
+  have s1 := mul_le_mul (miss k) yb (abs_nonneg _) c5
+  have s2 := mul_le_mul_of_nonneg_left s1 w0.le
+  have e3 : w * (cm * (κ k)⁻¹ ^ ρ * (Bs * v)) = cm * Bs * (w * ((κ k)⁻¹ ^ ρ * v)) := by ring
+  rw [e3, E1] at s2
+  linarith
+
+/-- **The common tone of mixed modes**: as N565 `one_part`, with the start values of the pure
+directions times lengths lw that miss 1 by at most cm k^(−ρ). -/
+theorem one_part_mix {ι N : Type*} [Fintype ι] {n cm ρ : ℝ} {κ : N → ℝ} {σ m : ι → ℝ}
+    {ξ : ℕ → N → ℝ} {ξ0 : ℕ → ℝ} {xs lw : ι → N → ℝ} (κ0 : ∀ k, 0 < κ k) (n0 : 0 < n)
+    (n1 : n < 3 / 2) (hρn : 2 * (n + 1) < ρ) (m0 : ∀ i, 0 ≤ m i) (bal : ∑ i, σ i * m i ^ 2 = 0)
+    (cm0 : 0 ≤ cm)
+    (hw : ∀ i k, lw i k ≤ 1) (miss : ∀ i k, 1 - lw i k ≤ cm * (κ k)⁻¹ ^ ρ)
+    (c0 : Tend κ (ξ 0) (ξ0 0)) (c1 : Tend κ (ξ 1) (ξ0 1))
+    (ex : ∀ i, 0 < m i → Tend κ (fun k => κ k ^ (((3 : ℕ) : ℝ) * (n + 1)) *
+      (xs i k - ∑ r ∈ Finset.range 2, ξ r k * (m i * κ k ^ (-(n + 1))) ^ (2 * r + 1))) 0) :
+    Tend κ (fun k => κ k ^ (((3 : ℕ) : ℝ) * (n + 1)) * ∑ i, σ i * m i * (lw i k * xs i k))
+      (QQ σ m * ξ0 1) := by
+  have A := FHTN565CalmTone.one_part (κ := κ) (xs := xs) (ξ0 := ξ0) (ξ := ξ) κ0 m0 bal c1 ex
+  have Bi : ∀ i, Tendsto (fun k => σ i * m i *
+      (κ k ^ (((3 : ℕ) : ℝ) * (n + 1)) * ((1 - lw i k) * xs i k))) (comap κ atTop) (𝓝 0) := by
+    intro i
+    rcases (m0 i).eq_or_lt with h | h
+    · refine tendsto_const_nhds.congr fun k => ?_
+      try beta_reduce
+      rw [← h, mul_zero, zero_mul]
+    · have q := (tend_iff.1 (mix_small (ys := xs i) (lw := lw i) (υ := ξ) (υ0 := ξ0) κ0 n0 n1
+        hρn (m0 i) cm0 (fun k => by linarith [hw i k]) (miss i) c0 c1 (ex i h))).const_mul
+        (σ i * m i)
+      rw [mul_zero] at q
+      exact q
+  have s := (tend_iff.1 A).sub (tendsto_finsetSum Finset.univ fun i _ => Bi i)
+  rw [Finset.sum_const_zero, sub_zero] at s
+  rw [tend_iff]
+  refine s.congr fun k => ?_
+  try beta_reduce
+  rw [Finset.mul_sum, Finset.mul_sum, ← Finset.sum_sub_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  ring
+
+/-- **The limit of the common tone, mixed modes**: as N972 `tone_of_start`, for twins whose modes
+are lw times the pure directions X, Y, Z, with the start of the pure directions. -/
+theorem tone_of_startM {ι : Type*} [Fintype ι] {μ ν C K g γ d0 d1 d2 d4 n K0 cm ρ : ℝ} {J : ℕ}
+    {b b1 b2 : ℝ → ℝ} {σ m : ι → ℝ} {X Y Z : ι → Mode → ℝ → ℝ} {X0 Y0 : Mode → ℝ}
+    {ξ υ ζ : ℕ → Mode → ℝ} {xs ys zs : ι → Mode → ℝ} {lw : ι → Mode → ℝ} {e l : ℝ}
+    {θ : Shift}
+    (T : TwinsR μ ν C e K g γ d0 d1 d2 d4 l θ b b1 b2 σ m (fun i k t => lw i k * X i k t)
+      (fun i k t => lw i k * Y i k t) (fun i k t => lw i k * Z i k t) X0 Y0)
+    (hJ : J = 1 ∨ J = 2) (hn : 3 * n = (J : ℝ))
+    (S : Start n 2 (fun k => sampleK θ l k) m X Y Z ξ υ ζ (calmX n K0) (calmY n K0) (calmZ n K0)
+      xs ys zs) (cm0 : 0 ≤ cm) (hρ : 4 < ρ) (hw : ∀ i k, lw i k ≤ 1)
+    (miss : ∀ i k, 1 - lw i k ≤ cm * (sampleK θ l k)⁻¹ ^ ρ) :
+    ∀ ε > 0, ∃ k1 : ℝ, ∀ q : Mode, k1 ≤ sampleK θ l q →
+      |sampleK θ l q ^ (J + 3) * tone J (X0 q) (Y0 q) -
+        QQ σ m * tone J (calmX n K0 1) (calmY n K0 1)| ≤ ε := by
+  have k0 : ∀ q : Mode, 0 < sampleK θ l q := fun q => (T.waves q).k0
+  have m0 : ∀ i, 0 ≤ m i := (T.waves 0).m0
+  have bal : ∑ i, σ i * m i ^ 2 = 0 := (T.waves 0).bal
+  have n0 : 0 < n := by
+    rcases hJ with h | h
+    · rw [h, Nat.cast_one] at hn
+      linarith
+    · rw [h, Nat.cast_ofNat] at hn
+      linarith
+  have n1 : n < 3 / 2 := by
+    rcases hJ with h | h
+    · rw [h, Nat.cast_one] at hn
+      linarith
+    · rw [h, Nat.cast_ofNat] at hn
+      linarith
+  have hρn : 2 * (n + 1) < ρ := by
+    rcases hJ with h | h
+    · rw [h, Nat.cast_one] at hn
+      linarith
+    · rw [h, Nat.cast_ofNat] at hn
+      linarith
+  have eX : ∀ q, X0 q = ∑ i, σ i * m i * (lw i q * xs i q) := fun q =>
+    tendsto_nhds_unique (T.waves q).limX
+      (tendsto_finsetSum Finset.univ fun i _ =>
+        ((S.lx i q).const_mul (lw i q)).const_mul (σ i * m i))
+  have eY : ∀ q, Y0 q = ∑ i, σ i * m i * (lw i q * ys i q) := fun q =>
+    tendsto_nhds_unique (T.waves q).limY
+      (tendsto_finsetSum Finset.univ fun i _ =>
+        ((S.ly i q).const_mul (lw i q)).const_mul (σ i * m i))
+  have tx := one_part_mix (κ := fun q => sampleK θ l q) (xs := xs) (ξ0 := calmX n K0) (ξ := ξ)
+    (lw := lw) k0 n0 n1 hρn m0 bal cm0 hw miss (S.cx 0 two_pos) (S.cx 1 one_lt_two) S.ex
+  have ty := one_part_mix (κ := fun q => sampleK θ l q) (xs := ys) (ξ0 := calmY n K0) (ξ := υ)
+    (lw := lw) k0 n0 n1 hρn m0 bal cm0 hw miss (S.cy 0 two_pos) (S.cy 1 one_lt_two) S.ey
+  have wt : ∀ q : Mode, sampleK θ l q ^ (J + 3) =
+      sampleK θ l q ^ (((3 : ℕ) : ℝ) * (n + 1)) := fun q => by
+    have ej : ((J + 3 : ℕ) : ℝ) = ((3 : ℕ) : ℝ) * (n + 1) := by
+      push_cast
+      linarith
+    rw [← ej, Real.rpow_natCast]
+  intro ε ε0
+  rcases hJ with rfl | rfl
+  · obtain ⟨R, hR⟩ := ty ε ε0
+    refine ⟨R, fun q hq => ?_⟩
+    have t1 : ∀ u v : ℝ, tone 1 u v = v := fun u v => by
+      unfold tone
+      exact ite_eq_left rfl
+    rw [t1, t1, wt q, eY q]
+    exact hR q hq
+  · obtain ⟨R, hR⟩ := tx ε ε0
+    refine ⟨R, fun q hq => ?_⟩
+    have t2 : ∀ u v : ℝ, tone 2 u v = u := fun u v => by
+      unfold tone
+      exact ite_eq_right (by norm_num)
+    rw [t2, t2, wt q, eX q]
+    exact hR q hq
+
+section TwinsE
+
+open FHTN511OneMomentum FHTN516CalmModes FHTN517FourthAudible FHTN3101WavesLength
+open FHTN3127MixWavesP FHTN3128MixTwinsP
+
+variable {ι : Type*} [Fintype ι]
+variable {κ κ2 μ ν s E l c c2 g γ d0 d1 d2 d4 cm ρ : ℝ} {θ : Shift} {a p p1 p2 : ℝ → ℝ}
+  {σ m : ι → ℝ} {x y z : ι → Mode → ℝ → ℝ} {U V : Mode → ℝ} {lam : ι → Mode → ℝ}
+
+/-- **From the backward time to N3103, mixed modes, with e ≤ E − s**: N3106 `twinsM`.
+ The list ι contains the fields of both
+universes; lam are the lengths of the modes, x, y, z their pure directions. -/
+theorem twinsE (D : Descent κ κ2 μ ν s E a p p1 p2) (hl : 0 < l) (hθ : ∀ i, |θ i| ≤ 1)
+    (hk : ∀ n, 0 < sampleK θ l n)
+    (m0 : ∀ i, 0 ≤ m i) (s1 : ∀ i, |σ i| ≤ 1) (bal : ∑ i, σ i * m i ^ 2 = 0) (hc : 0 ≤ c)
+    (hc2 : 0 ≤ c2)
+    (M : ∀ e ∈ Ico 0 E, ∀ i n, BackMode (m i) (sampleK θ l n) e a (x i n) (y i n) (z i n))
+    (near : ∀ i n, Real.sqrt (size
+      (XX (sampleK θ l n)⁻¹ (m i * a s) (m i * v2 (a s) (p s) (p1 s)) (x i n s))
+      (YY (sampleK θ l n)⁻¹ (m i * v1 (a s) (p s)) (y i n s))
+      (TT (sampleK θ l n)⁻¹ (m i * a s) (z i n s))) ≤ c * (sampleK θ l n)⁻¹ ^ 3)
+    (tone : SameTone c2 l E θ m a x y U V)
+    (hw : ∀ i n, 0 ≤ lam i n ∧ lam i n ≤ 1) (cm0 : 0 ≤ cm) (hρ : 4 < ρ)
+    (miss : ∀ i n, 1 - lam i n ≤ cm * (sampleK θ l n)⁻¹ ^ ρ)
+    (fin : ∀ r ∈ Ico 0 E, ∀ i, Summable fun n : Mode =>
+      rest (sampleK θ l n) (m i * a r) (m i * v1 (a r) (p r)) (lam i n * x i n r)
+        (lam i n * z i n r))
+    (law : ∀ r ∈ Ico 0 E, d0 + d1 * a r + d2 * a r ^ 2 + d4 * a r ^ 4 +
+      g * QQ σ m * (a r ^ 4 * Real.log (a r)) + γ * (∑ i, σ i * ∑' n : Mode,
+        rest (sampleK θ l n) (m i * a r) (m i * v1 (a r) (p r)) (lam i n * x i n r)
+          (lam i n * z i n r)) = 0) :
+    ∃ (C e K : ℝ) (X0 Y0 : Mode → ℝ), e ≤ E - s ∧ TwinsR μ ν C e K g γ d0 d1 d2 d4 l θ
+      (fun t : ℝ => a (E - t)) (fun t : ℝ => a (E - t) * p (E - t) ^ 2)
+      (fun t : ℝ => v2 (a (E - t)) (p (E - t)) (p1 (E - t))) σ m
+      (fun i n t => lam i n * x i n (E - t)) (fun i n t => lam i n * -y i n (E - t))
+      (fun i n t => lam i n * z i n (E - t)) X0 Y0 := by
+  have ss : s ∈ Ico s E := ⟨le_refl s, D.sE⟩
+  obtain ⟨as, ps, -, -⟩ := D.at_point ss
+  have zE : (0 : ℝ) ∈ Ico 0 E := ⟨le_refl 0, D.s0.trans_lt D.sE⟩
+  have a00 := (D.back 0 zE).scale 0 ⟨le_refl 0, le_refl 0⟩
+  -- the length of the stretch
+  obtain ⟨G, eG⟩ : ∃ G : ι → ℝ, ∀ i, G i = gG (m i) (a s) κ κ2 c (a s * p s ^ 2) :=
+    ⟨fun i => gG (m i) (a s) κ κ2 c (a s * p s ^ 2), fun _ => rfl⟩
+  have G0 : ∀ i, 0 ≤ G i := by
+    intro i
+    have S := D.steep_from ss (le_refl 0) (sub_pos.2 D.sE)
+    obtain ⟨-, -, -, κ0, κ20⟩ := S.numbers ⟨le_refl 0, le_refl 0⟩
+    rw [eG i]
+    exact (gG_nonneg (m0 i) κ0 κ20 hc (mul_pos as (pow_pos ps 2))).1
+  have t0 : ∀ i, 0 ≤ m i ^ 2 * a s ^ 2 + G i * a s := fun i =>
+    add_nonneg (mul_nonneg (sq_nonneg _) (sq_nonneg _)) (mul_nonneg (G0 i) as.le)
+  obtain ⟨S, eS⟩ : ∃ S : ℝ, S = ∑ i, (m i ^ 2 * a s ^ 2 + G i * a s) := ⟨_, rfl⟩
+  have S0 : 0 ≤ S := by
+    rw [eS]
+    exact Finset.sum_nonneg fun i _ => t0 i
+  have S1 : 0 < 1 + S := by linarith
+  obtain ⟨e, ee⟩ : ∃ e : ℝ, e = min 1 (min (E - s) (1 + S)⁻¹) := ⟨_, rfl⟩
+  have e0 : 0 < e := by
+    rw [ee]
+    exact lt_min one_pos (lt_min (sub_pos.2 D.sE) (inv_pos.2 S1))
+  have e1 : e ≤ 1 := by
+    rw [ee]
+    exact min_le_left _ _
+  have e2 : e ≤ E - s := by
+    rw [ee]
+    exact (min_le_right _ _).trans (min_le_left _ _)
+  have e3 : (1 + S) * e ≤ 1 := by
+    have h : e ≤ (1 + S)⁻¹ := by
+      rw [ee]
+      exact (min_le_right _ _).trans (min_le_right _ _)
+    have h2 := mul_le_mul_of_nonneg_left h S1.le
+    rw [mul_inv_cancel₀ S1.ne'] at h2
+    exact h2
+  have small : ∀ i, (m i ^ 2 * a s ^ 2 + G i * a s) * e ≤ 1 := by
+    intro i
+    have h : m i ^ 2 * a s ^ 2 + G i * a s ≤ 1 + S := by
+      have h1 := Finset.single_le_sum (f := fun i => m i ^ 2 * a s ^ 2 + G i * a s)
+        (fun i _ => t0 i) (Finset.mem_univ i)
+      try beta_reduce at h1
+      rw [← eS] at h1
+      linarith
+    exact (mul_le_mul_of_nonneg_right h e0.le).trans e3
+  have I : ∀ t ∈ Ioc 0 e, t ∈ Ioc 0 (E - s) := fun t ht => ⟨ht.1, ht.2.trans e2⟩
+  have be := (D.rate (I e ⟨e0, le_refl e⟩)).2.2.1
+  have A := D.climb e0 e1 e2
+  -- the constants
+  have k0 : ∀ i, 0 ≤ kK (m i) (G i) (a (E - e)) e := fun i => (kK_parts (m0 i) (G0 i) be e0).1
+  obtain ⟨K1, eK1⟩ : ∃ K1 : ℝ, K1 = ∑ i, kK (m i) (G i) (a (E - e)) e := ⟨_, rfl⟩
+  have K10 : 0 ≤ K1 := by
+    rw [eK1]
+    exact Finset.sum_nonneg fun i _ => k0 i
+  obtain ⟨ρa, eρ⟩ : ∃ ρa : ℝ, ρa = a 0 / a (E - e) := ⟨_, rfl⟩
+  have ρ1 : ρa * a (E - e) = a 0 := by
+    rw [eρ]
+    exact div_mul_cancel₀ _ be.ne'
+  have ρ0 : 0 < ρa := by
+    rw [eρ]
+    exact div_pos a00 be
+  have ρ2 : 1 ≤ ρa := by
+    have h := D.falls (le_refl 0) (D.rate (I e ⟨e0, le_refl e⟩)).2.1.1
+      (D.rate (I e ⟨e0, le_refl e⟩)).2.1.2
+    rw [eρ, le_div_iff₀ be, one_mul]
+    exact h
+  have mS : 0 ≤ ∑ i, m i := Finset.sum_nonneg fun i _ => m0 i
+  obtain ⟨K2, eK2⟩ : ∃ K2 : ℝ, K2 = (∑ i, m i) * (c2 * ρa ^ 3) := ⟨_, rfl⟩
+  have K20 : 0 ≤ K2 := by
+    rw [eK2]
+    exact mul_nonneg mS (mul_nonneg hc2 (pow_pos ρ0 3).le)
+  -- every mode is calm
+  have H : ∀ i n, Calm (K1 + K2) (sampleK θ l n) e (fun t : ℝ => a (E - t)) (m i)
+      (fun t : ℝ => x i n (E - t)) (fun t : ℝ => -y i n (E - t))
+      (fun t : ℝ => z i n (E - t)) := by
+    intro i n
+    refine (calm D (m0 i) hc (fun e he => M e he i n) (near i n) (eG i) e0 e1 e2 (small i)).mono
+      ?_ (fun t ht => A.pos t ht)
+    have h1 := Finset.single_le_sum (f := fun i => kK (m i) (G i) (a (E - e)) e)
+      (fun i _ => k0 i) (Finset.mem_univ i)
+    try beta_reduce at h1
+    rw [← eK1] at h1
+    linarith
+  -- the values at the bang
+  choose xb yb hx hy using fun (i : ι) (n : Mode) =>
+    bang_value (H i n) e0 (m0 i) (fun t ht => A.pos t ht) (fun t ht => A.top t ht)
+  have back : Tendsto (fun t : ℝ => E - t) (𝓝[>] 0) (𝓝[<] E) := by
+    refine tendsto_nhdsWithin_iff.2 ⟨?_, ?_⟩
+    · have h : Tendsto (fun t : ℝ => E - t) (𝓝 0) (𝓝 (E - 0)) :=
+        tendsto_const_nhds.sub tendsto_id
+      rw [sub_zero] at h
+      exact h.mono_left nhdsWithin_le_nhds
+    · filter_upwards [self_mem_nhdsWithin] with t ht
+      have h := mem_Ioi.1 ht
+      exact mem_Iio.2 (by linarith)
+  -- the scale factor in the tone
+  have cross : ∀ n, 0 ≤ a (max 0 (E - (sampleK θ l n)⁻¹)) ∧
+      a (max 0 (E - (sampleK θ l n)⁻¹)) ≤ ρa * cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) := by
+    intro n
+    have ec : cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) =
+      a (E - min (sampleK θ l n)⁻¹ e) := rfl
+    rw [ec]
+    have q0 : 0 < (sampleK θ l n)⁻¹ := inv_pos.2 (hk n)
+    have E0 : 0 < E := zE.2
+    have r0 : 0 ≤ max 0 (E - (sampleK θ l n)⁻¹) := le_max_left _ _
+    have r1 : max 0 (E - (sampleK θ l n)⁻¹) < E := max_lt E0 (by linarith)
+    have pos := (D.back _ ⟨r0, r1⟩).scale _ ⟨r0, le_refl _⟩
+    refine ⟨pos.le, ?_⟩
+    by_cases h : (sampleK θ l n)⁻¹ ≤ e
+    · have r2 : 0 ≤ E - (sampleK θ l n)⁻¹ := by linarith [D.s0]
+      rw [max_eq_right r2] at pos ⊢
+      rw [min_eq_left h]
+      exact le_mul_of_one_le_left pos.le ρ2
+    · rw [min_eq_right (not_le.1 h).le, ρ1]
+      exact D.falls (le_refl 0) r0 r1
+  have startB : ∀ n, (∑ i, m i) * (c2 * (a (max 0 (E - (sampleK θ l n)⁻¹)) *
+      (sampleK θ l n)⁻¹) ^ 3) ≤
+      (K1 + K2) * (cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) * (sampleK θ l n)⁻¹) ^ 3 := by
+    intro n
+    obtain ⟨n0, n1⟩ := cross n
+    have q0 : 0 < (sampleK θ l n)⁻¹ := inv_pos.2 (hk n)
+    have w := pow_le_pow_left₀ (mul_nonneg n0 q0.le) (mul_le_mul_of_nonneg_right n1 q0.le) 3
+    have w2 := mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left w hc2) mS
+    have cr0 : 0 < cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) := A.cr_pos (hk n)
+    have w3 := mul_nonneg K10 (pow_pos (mul_pos cr0 q0) 3).le
+    have e4 : (∑ i, m i) * (c2 * (ρa * cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) *
+        (sampleK θ l n)⁻¹) ^ 3) = K2 * (cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) *
+          (sampleK θ l n)⁻¹) ^ 3 := by
+      rw [eK2]
+      ring
+    rw [e4] at w2
+    linarith
+  -- the common waves
+  have lx : ∀ n, Tendsto (fun t : ℝ => ∑ i, σ i * m i * x i n (E - t)) (𝓝[>] 0)
+      (𝓝 (∑ i, σ i * m i * xb i n)) := fun n =>
+    tendsto_finsetSum _ fun i _ => (hx i n).const_mul (σ i * m i)
+  have ly : ∀ n, Tendsto (fun t : ℝ => ∑ i, σ i * m i * -y i n (E - t)) (𝓝[>] 0)
+      (𝓝 (∑ i, σ i * m i * yb i n)) := fun n =>
+    tendsto_finsetSum _ fun i _ => (hy i n).const_mul (σ i * m i)
+  have B0 : ∀ n, 0 ≤ c2 * (a (max 0 (E - (sampleK θ l n)⁻¹)) * (sampleK θ l n)⁻¹) ^ 3 :=
+    fun n => mul_nonneg hc2 (pow_nonneg (mul_nonneg (cross n).1 (inv_pos.2 (hk n)).le) 3)
+  have bx : ∀ n, |∑ i, σ i * m i * xb i n| ≤ (K1 + K2) *
+      (cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) * (sampleK θ l n)⁻¹) ^ 3 := fun n =>
+    (tone_out (f := fun i t => x i n (E - t)) (u := U n) m0 s1 bal
+      (fun i hi => (back.eventually (tone i n hi)).mono fun t h => h.1) (B0 n) (lx n)).trans
+      (startB n)
+  have b_y : ∀ n, |∑ i, σ i * m i * yb i n| ≤ (K1 + K2) *
+      (cr (fun t : ℝ => a (E - t)) e (sampleK θ l n) * (sampleK θ l n)⁻¹) ^ 3 := fun n =>
+    (tone_out (f := fun i t => -y i n (E - t)) (u := -V n) m0 s1 bal
+      (fun i hi => (back.eventually (tone i n hi)).mono fun t h => by
+        have e4 : -y i n (E - t) - m i * -V n = -(y i n (E - t) - m i * V n) := by ring
+        try beta_reduce
+        rw [e4, abs_neg]
+        exact h.2) (B0 n) (ly n)).trans (startB n)
+  have W : ∀ n, Waves (K1 + K2) (sampleK θ l n) e (fun t : ℝ => a (E - t)) σ m
+      (fun i t => x i n (E - t)) (fun i t => -y i n (E - t)) (fun i t => z i n (E - t))
+      (∑ i, σ i * m i * xb i n) (∑ i, σ i * m i * yb i n) := fun n =>
+    ⟨hk n, add_nonneg K10 K20, fun i => (H i n).dx, fun i => (H i n).dy, fun i => (H i n).dz,
+      fun i => (H i n).sph, m0, s1, bal, fun i => (H i n).near_x, fun i => (H i n).near_y,
+      fun i => (H i n).near_z, fun i => (H i n).low_z, lx n, ly n, ⟨bx n, b_y n⟩⟩
+  -- the mixed waves
+  obtain ⟨cl, cl0, hcl⟩ := FHTN510CrossingWeights.lowest hθ hl hk
+  have WR : ∀ n, WavesR (mixK (K1 + K2) (cm * cl⁻¹ ^ (ρ - 4) * cl) (fiveB cl (a (E - e)) e) m)
+      (sampleK θ l n) e
+      (fun t : ℝ => a (E - t)) σ m (fun i t => lam i n * x i n (E - t))
+      (fun i t => lam i n * -y i n (E - t)) (fun i t => lam i n * z i n (E - t))
+      (∑ i, σ i * m i * (lam i n * xb i n)) (∑ i, σ i * m i * (lam i n * yb i n)) := by
+    intro n
+    have h := wavesR_mixP (K := K1 + K2) (k := sampleK θ l n) (c := cl) (cm := cm) (e := e)
+      (a := fun t : ℝ => a (E - t)) (σ := σ) (m := m) (x := fun i t => x i n (E - t))
+      (y := fun i t => -y i n (E - t)) (z := fun i t => z i n (E - t))
+      (X0 := ∑ i, σ i * m i * xb i n) (Y0 := ∑ i, σ i * m i * yb i n)
+      (lam := fun i => lam i n) (xb := fun i => xb i n) (yb := fun i => yb i n) A D.nu1
+      cl0 (hcl n) (W n) (fun i => hw i n) cm0 hρ (fun i => miss i n) (fun i => hx i n)
+      (fun i => hy i n) rfl rfl
+    try beta_reduce at h
+    exact h
+  -- the energies
+  have R : ∀ t ∈ Ioo 0 e, E - t ∈ Ico 0 E := fun t ht => (D.rate (I t ⟨ht.1, ht.2.le⟩)).2.1
+  have T : ∀ t ∈ Ioo 0 e, HasSum (fun n : Mode => En σ m (sampleK θ l n) (fun t : ℝ => a (E - t))
+      (fun i t => lam i n * x i n (E - t)) (fun i t => lam i n * z i n (E - t)) t)
+      (∑ i, σ i * ∑' n : Mode, rest (sampleK θ l n) (m i * a (E - t))
+        (m i * v1 (a (E - t)) (p (E - t))) (lam i n * x i n (E - t))
+        (lam i n * z i n (E - t))) := by
+    intro t ht
+    have h := hasSum_sum (s := (Finset.univ : Finset ι)) (f := fun (i : ι) (n : Mode) =>
+      σ i * rest (sampleK θ l n) (m i * a (E - t)) (m i * v1 (a (E - t)) (p (E - t)))
+        (lam i n * x i n (E - t)) (lam i n * z i n (E - t)))
+      (fun i _ => ((fin (E - t) (R t ht) i).hasSum).mul_left (σ i))
+    have ef : (fun n : Mode => En σ m (sampleK θ l n) (fun t : ℝ => a (E - t))
+        (fun i t => lam i n * x i n (E - t)) (fun i t => lam i n * z i n (E - t)) t) =
+        fun n : Mode => ∑ i, σ i * rest (sampleK θ l n) (m i * a (E - t))
+          (m i * v1 (a (E - t)) (p (E - t))) (lam i n * x i n (E - t))
+          (lam i n * z i n (E - t)) := by
+      funext n
+      exact (energy_sum bal (sampleK θ l n) (v1 (a (E - t)) (p (E - t))) (fun t : ℝ => a (E - t))
+        (fun i t => lam i n * x i n (E - t)) (fun i t => lam i n * z i n (E - t)) t).symm
+    rw [ef]
+    exact h
+  refine ⟨1 + a s + 2 * |κ|, e, mixK (K1 + K2) (cm * cl⁻¹ ^ (ρ - 4) * cl)
+      (fiveB cl (a (E - e)) e) m,
+    fun n => ∑ i, σ i * m i * (lam i n * xb i n), fun n => ∑ i, σ i * m i * (lam i n * yb i n),
+    e2, ⟨A, fun t ht => ?_, hl, hθ, WR, fun t ht => (T t ht).summable, fun t ht => ?_⟩⟩
+  · obtain ⟨-, -, a0, P1, -⟩ := D.rate (I t ht)
+    exact (mul_pos a0 (one_pos.trans_le P1)).ne'
+  · have q := law (E - t) (R t ht)
+    rw [← (T t ht).tsum_eq] at q
+    exact q
+
+end TwinsE
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ']
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 κ0 κ κ2 μ ν s c0 c1 c2 cm ρ Q B l e E : ℝ} {θ : Shift}
+  {mass : δ → ℝ} {mass' : δ' → ℝ} {a p p1 p2 : ℝ → ℝ} {lam : δ → Mode → ℝ} {U V : Mode → ℝ}
+  {X Y Z x y z : δ → Mode → ℝ → ℝ} {X' Y' Z' u v w : δ' → Mode → ℝ → ℝ}
+
+/-- **Both universes in one list, in forward time, mixed states**, as in N3109. The differences of
+the constants stand in the law. -/
+theorem common_twinsM {cm' : ℝ} {lam' : δ' → Mode → ℝ} (hE : 0 < E) (hG : 0 < Gn) (hAn : 0 < An)
+    (W : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 X Y Z)
+    (St : BangStartP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q B κ0 κ c0 a p p1 X Y Z)
+    (W' : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn B0 B1 B2 B4 l θ mass' lam' e a p p1 p2 X' Y'
+      Z')
+    (hm' : ∀ i, 0 ≤ mass' i) (hc1 : 0 ≤ c1)
+    (near' : ∀ i n, Real.sqrt (size
+      (XX (sampleK θ l n)⁻¹ (mass' i * a 0) (mass' i * v2 (a 0) (p 0) (p1 0)) (X' i n 0))
+      (YY (sampleK θ l n)⁻¹ (mass' i * v1 (a 0) (p 0)) (Y' i n 0))
+      (TT (sampleK θ l n)⁻¹ (mass' i * a 0) (Z' i n 0))) ≤ c1 * (sampleK θ l n)⁻¹ ^ 3)
+    (hw' : ∀ i n, 0 ≤ lam' i n ∧ lam' i n ≤ 1) (cm0' : 0 ≤ cm')
+    (miss' : ∀ i n, 1 - lam' i n ≤ cm' * (sampleK θ l n)⁻¹ ^ ρ)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (hc2 : 0 ≤ c2) (tone : SameTone c2 l E θ mass a X Y U V)
+    (tone' : SameTone c2 l E θ mass' a X' Y' U V)
+    (same : ∑ i, mass i ^ 2 = ∑ i, mass' i ^ 2) (hk : ∀ n : Mode, 0 < sampleK θ l n)
+    (D : Descent κ κ2 μ ν s E a p p1 p2) : ∃ (C e K : ℝ) (X0 Y0 : Mode → ℝ),
+    e ≤ E - s ∧
+    TwinsR μ ν C e K (Gn / (8 * Real.pi ^ 2)) (2 * (Gn / l ^ 3)) (C0 - B0) (C1 - B1) (C2 - B2)
+      (C4 - B4) l θ (fun t : ℝ => a (E - t)) (fun t : ℝ => a (E - t) * p (E - t) ^ 2)
+      (fun t : ℝ => v2 (a (E - t)) (p (E - t)) (p1 (E - t)))
+      (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.elim mass mass')
+      (fun i n t => (Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i n *
+        (Sum.elim X X' : δ ⊕ δ' → Mode → ℝ → ℝ) i n (E - t))
+      (fun i n t => (Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i n *
+        -(Sum.elim Y Y' : δ ⊕ δ' → Mode → ℝ → ℝ) i n (E - t))
+      (fun i n t => (Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i n *
+        (Sum.elim Z Z' : δ ⊕ δ' → Mode → ℝ → ℝ) i n (E - t)) X0 Y0 := by
+  -- the states at the start of the last stretch
+  have C := fun (t : ℝ) (ht : t ∈ Ico 0 E) => bang_controlM (W t ht) St t ⟨ht.1, le_refl _⟩
+  have hs : s ∈ Ico 0 E := ⟨D.s0, D.sE⟩
+  have q4 : 0 ≤ c0 * p 0 ^ 4 :=
+    mul_nonneg St.dist (pow_nonneg (zero_le_one.trans St.one) 4)
+  have h3 : ∀ r ∈ Ioo 0 s, 0 ≤ p2 r := fun r hr => (C r ⟨hr.1.le, hr.2.trans hs.2⟩).1.le
+  obtain ⟨c, hc, near⟩ := FHTN507MassesAudible.near_later hs.1 St.heavy q4 (W s hs).back
+    (W s hs).modes St.fall h3 St.near_vacuum
+  obtain ⟨c', hc', near2⟩ := FHTN507MassesAudible.near_later hs.1 hm' hc1 (W' s hs).back
+    (W' s hs).modes St.fall h3 near'
+  have cc : ∀ t ∈ Ico 0 E, 0 ≤ p2 t ∧ p1 t ≤ κ * p t ^ 3 := fun t ht =>
+    ⟨(C t ht).1.le, (C t ht).2.1.le⟩
+  have F := FHTN3131MixFourthAudibleP.energies_convergeM St.shift St.box St.heavy q4 St.up.le
+    St.one St.fall W cc St.near_vacuum
+  have F' := FHTN3131MixFourthAudibleP.energies_convergeM St.shift St.box hm' hc1 St.up.le St.one
+    St.fall W' cc near'
+  have q3 : ∀ n : Mode, 0 ≤ (sampleK θ l n)⁻¹ ^ 3 := fun n => pow_nonneg (inv_pos.2 (hk n)).le 3
+  -- the lattice and the pure directions
+  obtain ⟨ck, ck0, hck⟩ := FHTN510CrossingWeights.lowest St.shift St.box hk
+  have hQ : ∀ n, (sampleK θ l n)⁻¹ ≤ ck⁻¹ := fun n => inv_anti₀ ck0 (hck n)
+  have hZ : Summable fun n : Mode => (sampleK θ l n)⁻¹ ^ (ρ - 1) :=
+    FHTN570Classes.lattice_summable St.shift St.box hk hQ (a := ρ - 1) (by linarith [St.rate])
+  have un : ∀ r ∈ Ico 0 E, ∀ i n, |X i n r| ≤ 1 ∧ |Z i n r| ≤ 1 := fun r hr i n =>
+    comp_one (sphere_all (back_sol (W r hr).back ((W r hr).modes i n)) ⟨hr.1, le_refl r⟩)
+  have un' : ∀ r ∈ Ico 0 E, ∀ i n, |X' i n r| ≤ 1 ∧ |Z' i n r| ≤ 1 := fun r hr i n =>
+    comp_one (sphere_all (back_sol (W' r hr).back ((W' r hr).modes i n)) ⟨hr.1, le_refl r⟩)
+  -- all fields in one list
+  have sq : ∀ q : ℕ, ∑ i : δ ⊕ δ', (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
+      (Sum.elim mass mass' : δ ⊕ δ' → ℝ) i ^ q = (∑ i, mass i ^ q) - ∑ i, mass' i ^ q := by
+    intro q
+    rw [Fintype.sum_sum_type, sub_eq_add_neg, ← Finset.sum_neg_distrib]
+    refine congrArg₂ (· + ·) (Finset.sum_congr rfl fun i _ => ?_)
+      (Finset.sum_congr rfl fun i _ => ?_)
+    · rw [Sum.elim_inl, Sum.elim_inl, one_mul]
+    · rw [Sum.elim_inr, Sum.elim_inr, neg_one_mul]
+  obtain ⟨Co, eo, K, X0, Y0, hes, T⟩ := twinsE (g := Gn / (8 * Real.pi ^ 2))
+    (γ := 2 * (Gn / l ^ 3)) (lam := Sum.elim lam lam') (cm := cm + cm')
+    (d0 := C0 - B0) (d1 := C1 - B1) (d2 := C2 - B2) (d4 := C4 - B4) (c := c + c') (c2 := c2)
+    (σ := (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ)) (m := Sum.elim mass mass')
+    (x := Sum.elim X X') (y := Sum.elim Y Y') (z := Sum.elim Z Z') (U := U) (V := V)
+    D St.box St.shift hk
+    (by
+      rintro (i | i)
+      · exact St.heavy i
+      · exact hm' i)
+    (by
+      rintro (i | i)
+      · rw [Sum.elim_inl, abs_one]
+      · rw [Sum.elim_inr, abs_neg, abs_one])
+    (by rw [sq 2, same, sub_self]) (add_nonneg hc hc') hc2
+    (by
+      rintro e he (i | i) n
+      · exact (W e he).modes i n
+      · exact (W' e he).modes i n)
+    (by
+      rintro (i | i) n
+      · exact (near i n).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_right hc') (q3 n))
+      · exact (near2 i n).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left hc) (q3 n)))
+    (by
+      rintro (i | i) n hi
+      · exact tone i n hi
+      · exact tone' i n hi)
+    (by
+      rintro (i | i) n
+      · exact St.weight i n
+      · exact hw' i n)
+    (add_nonneg St.mixing cm0') St.rate
+    (by
+      rintro (i | i) n
+      · exact (St.missing i n).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_right cm0')
+          (Real.rpow_nonneg (inv_pos.2 (hk n)).le ρ))
+      · exact (miss' i n).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left St.mixing)
+          (Real.rpow_nonneg (inv_pos.2 (hk n)).le ρ)))
+    (by
+      rintro r hr (i | i)
+      · have h := FHTN3131MixFourthAudibleP.fin_mix (M := mass i * a r)
+          (M1 := mass i * v1 (a r) (p r)) (x := fun n => X i n r) (z := fun n => Z i n r)
+          (lw := fun n => lam i n) ck0 hck (fun n => (un r hr i n).1)
+          (fun n => (un r hr i n).2) (fun n => (St.weight i n).2) (St.missing i) hZ (F r hr i)
+        exact h
+      · have h := FHTN3131MixFourthAudibleP.fin_mix (M := mass' i * a r)
+          (M1 := mass' i * v1 (a r) (p r)) (x := fun n => X' i n r) (z := fun n => Z' i n r)
+          (lw := fun n => lam' i n) ck0 hck (fun n => (un' r hr i n).1)
+          (fun n => (un' r hr i n).2) (fun n => (hw' i n).2) (miss' i) hZ (F' r hr i)
+        exact h)
+    (by
+      intro r hr
+      have rr : r ∈ Icc 0 r := ⟨hr.1, le_refl r⟩
+      have q := FHTN506MassSum.law_gap ((W r hr).back.scale r rr) ((W r hr).bal r rr)
+        ((W' r hr).bal r rr)
+      have e4 : QQ (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.elim mass mass') =
+          (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 := sq 4
+      rw [e4, Fintype.sum_sum_type]
+      have e5 : ∑ i : δ, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.inl i) *
+          ∑' n : Mode, rest (sampleK θ l n) ((Sum.elim mass mass' : δ ⊕ δ' → ℝ) (Sum.inl i) * a r)
+            ((Sum.elim mass mass' : δ ⊕ δ' → ℝ) (Sum.inl i) * v1 (a r) (p r))
+            ((Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) (Sum.inl i) n *
+              (Sum.elim X X' : δ ⊕ δ' → Mode → ℝ → ℝ) (Sum.inl i) n r)
+            ((Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) (Sum.inl i) n *
+              (Sum.elim Z Z' : δ ⊕ δ' → Mode → ℝ → ℝ) (Sum.inl i) n r) =
+          (∑ i, modeSum θ l (mass i * a r) (mass i * v1 (a r) (p r))
+            (fun n => lam i n * X i n r) (fun n => lam i n * Z i n r)) / 2 := by
+        rw [Finset.sum_div]
+        refine Finset.sum_congr rfl fun i _ => ?_
+        simp only [Sum.elim_inl]
+        unfold modeSum
+        try beta_reduce
+        ring
+      have e6 : ∑ i : δ', (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.inr i) *
+          ∑' n : Mode, rest (sampleK θ l n) ((Sum.elim mass mass' : δ ⊕ δ' → ℝ) (Sum.inr i) * a r)
+            ((Sum.elim mass mass' : δ ⊕ δ' → ℝ) (Sum.inr i) * v1 (a r) (p r))
+            ((Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) (Sum.inr i) n *
+              (Sum.elim X X' : δ ⊕ δ' → Mode → ℝ → ℝ) (Sum.inr i) n r)
+            ((Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) (Sum.inr i) n *
+              (Sum.elim Z Z' : δ ⊕ δ' → Mode → ℝ → ℝ) (Sum.inr i) n r) =
+          -((∑ i, modeSum θ l (mass' i * a r) (mass' i * v1 (a r) (p r))
+            (fun n => lam' i n * X' i n r) (fun n => lam' i n * Z' i n r)) / 2) := by
+        rw [Finset.sum_div, ← Finset.sum_neg_distrib]
+        refine Finset.sum_congr rfl fun i _ => ?_
+        simp only [Sum.elim_inr]
+        unfold modeSum
+        try beta_reduce
+        ring
+      rw [e5, e6]
+      rw [same] at q
+      linear_combination q)
+  exact ⟨Co, eo, K, X0, Y0, hes, T⟩
+
+/-- **Σ m⁴ for every positive anomaly, mixed states**, with the start conditions of N2845.
+ The two universes have
+the same scale factor, with the leading term K0 tⁿ, and the common calm start of N559 at the
+bang. -/
+theorem fourth_startM [Nonempty δ] {n K0 cm' : ℝ} {lam' : δ' → Mode → ℝ}
+    {ξ υ ζ : ℕ → Mode → ℝ} (hE : 0 < E) (hG : 0 < Gn)
+    (hAn : 0 < An)
+    (W : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 x y z)
+    (St : BangStartP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q B κ0 κ c0 a p p1 x y z)
+    (V : FHTN3130MixMassesAudibleP.PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2
+      u v w)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (hn : n = Real.sqrt (54 * α / (54 * α + An))) (hK : K0 ≠ 0)
+    (la : Tendsto (fun t => a (E - t) * t ^ (-n)) (𝓝[>] 0) (𝓝 K0))
+    (start : CommonStart n 2 l E θ mass x y z ξ υ ζ (calmX n K0) (calmY n K0) (calmZ n K0))
+    (start' : CommonStart n 2 l E θ mass' u v w ξ υ ζ (calmX n K0) (calmY n K0) (calmZ n K0)) :
+    ∑ i, mass i ^ 4 = ∑ i, mass' i ^ 4 := by
+  have z0 : (0 : ℝ) ∈ Ico 0 E := ⟨le_refl _, hE⟩
+  have hk : ∀ k : Mode, 0 < sampleK θ l k := fun k =>
+    ((W 0 z0).modes (Classical.arbitrary δ) k).kpos
+  have same := FHTN3130MixMassesAudibleP.masses_audibleM hE hG hAn W St V.run V.heavy V.dist
+    V.near_vacuum V.weight V.missing ha
+  obtain ⟨c, cp, hc⟩ := FHTN510CrossingWeights.lowest St.shift St.box hk
+  obtain ⟨n0, n1⟩ := FHTN561LadderByOrder.exponent_range St.curv hAn hn
+  have nn := FHTN972MassesAnyStart.exponent_eq St.curv hAn hn
+  have a54 : 0 < 54 * α := mul_pos (by norm_num) St.curv
+  -- the scale factor on the last stretch
+  have b1 : n / 2 < Real.sqrt (54 * α / (54 * α + An)) := by
+    rw [← hn]
+    exact half_lt_self n0
+  have b2 : Real.sqrt (54 * α / (54 * α + An)) < 1 := by
+    rw [← hn]
+    exact n1
+  obtain ⟨κ2, s, D⟩ := FHTN3131MixFourthAudibleP.descent_endM hE W St ha hAn (half_pos n0) b1 b2
+    (le_refl 1)
+  obtain ⟨r, er⟩ : ∃ r : ℝ, r = min 1 (E - s) := ⟨_, rfl⟩
+  have r0 : 0 < r := by
+    rw [er]
+    exact lt_min one_pos (sub_pos.2 D.sE)
+  have r1 : r ≤ 1 := by
+    rw [er]
+    exact min_le_left _ _
+  have r2 : r ≤ E - s := by
+    rw [er]
+    exact min_le_right _ _
+  have rE : r ≤ E := by linarith [D.s0]
+  have A := D.climb r0 r1 r2
+  obtain ⟨K1, q, qp, low⟩ := FHTN569LeadingOnly.low_all (a := fun t => a (E - t)) la n0 r0 r1 hK
+    A.pos fun s t s0 st te => A.mono s0 st te
+  -- the common start
+  obtain ⟨xs, ys, zs, S⟩ := start
+  obtain ⟨xs', ys', zs', S'⟩ := start'
+  have SS := Start.both S S'
+  have unitary : ∀ (i : δ ⊕ δ') (k : Mode), ∀ r ∈ Ico 0 E,
+      Sum.elim x u i k r * Sum.elim x u i k r + Sum.elim y v i k r * Sum.elim y v i k r +
+        Sum.elim z w i k r * Sum.elim z w i k r = 1 := by
+    rintro (i | i) k r hr
+    · exact sphere_all (back_sol (W r hr).back ((W r hr).modes i k))
+        ⟨hr.1, le_refl r⟩
+    · exact sphere_all (back_sol (V.run r hr).back ((V.run r hr).modes i k))
+        ⟨hr.1, le_refl r⟩
+  have T2 : Start n 2 (fun k => sampleK θ l k) (Sum.elim mass mass')
+      (fun i k t => (Sum.elim x u : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t))
+      (fun i k t => -(Sum.elim y v : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t))
+      (fun i k t => (Sum.elim z w : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t)) ξ υ ζ (calmX n K0)
+      (calmY n K0) (calmZ n K0) (Sum.elim xs xs') (Sum.elim ys ys') (Sum.elim zs zs') := by
+    have f1 : (fun (i : δ ⊕ δ') (k : Mode) (t : ℝ) => (Sum.elim x u : δ ⊕ δ' → Mode → ℝ → ℝ)
+        i k (E - t)) = Sum.elim (fun i k t => x i k (E - t)) fun i k t => u i k (E - t) := by
+      funext i
+      rcases i with i | i <;> rfl
+    have f2 : (fun (i : δ ⊕ δ') (k : Mode) (t : ℝ) => -(Sum.elim y v : δ ⊕ δ' → Mode → ℝ → ℝ)
+        i k (E - t)) = Sum.elim (fun i k t => -y i k (E - t)) fun i k t => -v i k (E - t) := by
+      funext i
+      rcases i with i | i <;> rfl
+    have f3 : (fun (i : δ ⊕ δ') (k : Mode) (t : ℝ) => (Sum.elim z w : δ ⊕ δ' → Mode → ℝ → ℝ)
+        i k (E - t)) = Sum.elim (fun i k t => z i k (E - t)) fun i k t => w i k (E - t) := by
+      funext i
+      rcases i with i | i <;> rfl
+    rw [f1, f2, f3]
+    exact SS
+  obtain ⟨c2, U, U', hc2, tn⟩ := FHTN552WholeLadder.tone_same (X := Sum.elim x u)
+    (Y := Sum.elim y v) (Z := Sum.elim z w) (m := Sum.elim mass mass') (a := a) n0 cp hc r0 rE qp
+    low (fun r t r0 rt tE => D.falls r0 rt tE) unitary T2
+  have tone1 : SameTone c2 l E θ mass a x y U U' := fun i k hi => tn (Sum.inl i) k hi
+  have tone2 : SameTone c2 l E θ mass' a u v U U' := fun i k hi => tn (Sum.inr i) k hi
+  by_cases J12 : ∃ J : ℕ, (J = 1 ∨ J = 2) ∧ 3 * n = (J : ℝ)
+  · -- the two exceptional values
+    obtain ⟨J, hJ, hJn⟩ := J12
+    obtain ⟨μ, ν, g, m0, m1, m2, m3, G⟩ := FHTN972MassesAnyStart.gap_exists hJ hJn
+    rw [hn] at m1 m2
+    obtain ⟨κ3, s', D'⟩ := FHTN3131MixFourthAudibleP.descent_endM hE W St ha hAn m0 m1 m2 m3
+    obtain ⟨Co, eo, K, X0, Y0, -, T⟩ := common_twinsM hE hG hAn W St V.run V.heavy V.dist
+      V.near_vacuum V.weight V.mixing V.missing ha hc2 tone1 tone2 same hk D'
+    have g1 : 0 < Gn / (8 * Real.pi ^ 2) :=
+      div_pos hG (mul_pos (by norm_num) (pow_pos Real.pi_pos 2))
+    have g2 : 0 ≤ 2 * (Gn / l ^ 3) := (mul_pos two_pos (div_pos hG (pow_pos St.box 3))).le
+    have hwS : ∀ (i : δ ⊕ δ') (k : Mode), (Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i k ≤ 1 := by
+      rintro (i | i) k
+      · exact (St.weight i k).2
+      · exact (V.weight i k).2
+    have missS : ∀ (i : δ ⊕ δ') (k : Mode), 1 - (Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i k ≤
+        (cm + cm') * (sampleK θ l k)⁻¹ ^ ρ := by
+      rintro (i | i) k
+      · exact (St.missing i k).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_right V.mixing)
+          (Real.rpow_nonneg (inv_pos.2 (hk k)).le ρ))
+      · exact (V.missing i k).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left St.mixing)
+          (Real.rpow_nonneg (inv_pos.2 (hk k)).le ρ))
+    have TS := tone_of_startM (lw := Sum.elim lam lam')
+      (X := fun i k t => (Sum.elim x u : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t))
+      (Y := fun i k t => -(Sum.elim y v : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t))
+      (Z := fun i k t => (Sum.elim z w : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t)) T hJ hJn T2
+      (add_nonneg St.mixing V.mixing) St.rate hwS missS
+    have fin := FHTN3110GapR.fourth_gapR T G g1 g2 (A := K0 ^ 3)
+      (v := tone J (calmX n K0 1) (calmY n K0 1)) (pow_pos K1 3)
+      (FHTN972MassesAnyStart.cube_lead (b := fun t => a (E - t)) hJn la) TS
+      (FHTN617FourthGapFree.sg_tone K1 hJ hJn)
+    have e4 : QQ (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) (Sum.elim mass mass') =
+        (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 := FHTN552WholeLadder.both_sum 4
+    rw [e4] at fin
+    exact sub_eq_zero.1 fin
+  · -- all other values
+    have h1 : An ≠ 432 * α := by
+      intro h
+      have t : (3 * n - 1) * ((3 * n + 1) * (54 * α)) = 0 := by linear_combination nn - n ^ 2 * h
+      have t2 : 0 < (3 * n + 1) * (54 * α) := mul_pos (by linarith) a54
+      refine J12 ⟨1, Or.inl rfl, ?_⟩
+      rw [Nat.cast_one]
+      exact sub_eq_zero.1 ((mul_eq_zero.1 t).resolve_right t2.ne')
+    have h2 : 2 * An ≠ 135 * α := by
+      intro h
+      have t : (3 * n - 2) * ((3 * n + 2) * (54 * α)) = 0 := by
+        linear_combination 4 * nn - 2 * n ^ 2 * h
+      have t2 : 0 < (3 * n + 2) * (54 * α) := mul_pos (by linarith) a54
+      refine J12 ⟨2, Or.inr rfl, ?_⟩
+      rw [Nat.cast_ofNat]
+      exact sub_eq_zero.1 ((mul_eq_zero.1 t).resolve_right t2.ne')
+    exact FHTN3131MixFourthAudibleP.fourth_audibleM hE hG hAn W St V.run V.heavy V.dist
+      V.near_vacuum V.weight V.mixing V.missing ha h1 h2 hc2 tone1 tone2
+
+end FHTN3132MixFourthStartP
+
+#print axioms FHTN3132MixFourthStartP.mix_small
+#print axioms FHTN3132MixFourthStartP.one_part_mix
+#print axioms FHTN3132MixFourthStartP.tone_of_startM
+#print axioms FHTN3132MixFourthStartP.twinsE
+#print axioms FHTN3132MixFourthStartP.common_twinsM
+#print axioms FHTN3132MixFourthStartP.fourth_startM
+
+/- N3133: Σ m⁴ for mixed states from the order of the paper, s > 3 (n + 1).
+
+   Copy of N3112 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3112.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3133MixOrderPaperP
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN971AnyStart
+open FHTN2845MixBang (BangUniverseM)
+open FHTN3118MixBangP FHTN3119MixAnyP
+open FHTN1132WindowChain (mt Track Close)
+open FHTN1137FreeForm (flip_deriv)
+open FHTN546Peel (Audible NoRes)
+open FHTN552WholeLadder (CommonStart)
+open FHTN559CalmStart (calmX calmY calmZ)
+open FHTN560StateOrder (StateOrder start_of_order)
+open FHTN558SwitchedScale (SmoothForm)
+open FHTN972MassesAnyStart (Ordered lead_later common_later)
+open FHTN1138LadderByOrder (shape profile_scale audible_smul)
+open FHTN1700PowerLog (pls)
+open FHTN2001Symbols (Sd sd_of_sy sy_of_sd)
+open FHTN2013FlowRound (Fk fk_sz)
+open FHTN2015Interpolation (Cl cl_size cl_weak)
+open FHTN2016BangData
+open FHTN2017ScaleList (lead_val gap_size)
+open FHTN2234ListModes FHTN2235ListSums
+open FHTN2236NearRounds (keys_more)
+open FHTN2237NearLaw (track_run start_twin)
+open FHTN2775SharpStair (list_start_any)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- **The numbers of the rounds** for an order M ≥ 3, as N2843 `grade_low`, with
+R ≤ M − n − 1/2 and R below a given rate ρw > M − n − 1. -/
+theorem grade_lowM {n s M ρw : ℝ} {N : ℕ} (n0 : 0 < n) (n1 : n < 1) (M3 : 3 ≤ M)
+    (hM : M ≤ ((2 * N : ℕ) : ℝ) * (n + 1)) (hs : M < s) (hw : M - n - 1 < ρw) :
+    ∃ (r : ℕ) (θ0 R ρm : ℝ), 0 < θ0 ∧ θ0 ≤ 1 / 64 ∧ (r : ℝ) + 3 + θ0 ≤ s ∧ 0 ≤ R ∧
+      n + R + 1 < s ∧ n + R + 1 < r + 4 ∧ R ≤ ((2 * N : ℕ) : ℝ) * (n + 1) ∧ M < ρm ∧
+      ρm < n + R + 1 ∧ 3 ≤ ρm ∧ R ≤ M - n - 1 + 1 / 2 ∧ R ≤ ρw := by
+  have f3 : 3 ≤ ⌊M⌋₊ := Nat.le_floor (by exact_mod_cast M3)
+  obtain ⟨r, hr⟩ : ∃ r : ℕ, ⌊M⌋₊ = r + 3 := ⟨⌊M⌋₊ - 3, by omega⟩
+  have M0 : 0 ≤ M := by linarith
+  have k1 : (r : ℝ) + 3 ≤ M := by
+    have m := Nat.floor_le M0
+    rw [hr] at m
+    push_cast at m
+    exact m
+  have k2 : M < (r : ℝ) + 4 := by
+    have m := Nat.lt_floor_add_one M
+    rw [hr] at m
+    push_cast at m
+    linarith
+  obtain ⟨d, ed⟩ : ∃ d : ℝ, d = min (min (s - M) ((r : ℝ) + 4 - M)) (ρw - (M - n - 1)) :=
+    ⟨_, rfl⟩
+  have d0 : 0 < d := by
+    rw [ed]
+    exact lt_min (lt_min (by linarith) (by linarith)) (by linarith)
+  have d1 : d ≤ s - M := by
+    rw [ed]
+    exact (min_le_left _ _).trans (min_le_left _ _)
+  have d2 : d ≤ (r : ℝ) + 4 - M := by
+    rw [ed]
+    exact (min_le_left _ _).trans (min_le_right _ _)
+  have d4 : d ≤ ρw - (M - n - 1) := by
+    rw [ed]
+    exact min_le_right _ _
+  have d3 : d ≤ 1 := by linarith
+  refine ⟨r, min (1 / 64) d, M - n - 1 + d / 2, M + d / 4, lt_min (by norm_num) d0,
+    min_le_left _ _, ?_, by linarith, by linarith, by linarith, by linarith, by linarith,
+    by linarith, by linarith, by linarith, by linarith⟩
+  have q := min_le_right (1 / 64 : ℝ) d
+  linarith
+
+section Track
+
+variable {δ : Type*} [Fintype δ] {An α Gn C0 C1 C2 C4 l E T : ℝ} {θ : Shift}
+  {mass : δ → ℝ} {a p p1 p2 : ℝ → ℝ} {x y z : δ → Mode → ℝ → ℝ} {lam : δ → Mode → ℝ}
+
+/-- The modes of a universe in the time after the bang. -/
+theorem track_runM (TE : 3 * T ≤ E)
+    (W : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 x y z)
+    (i : δ) :
+    Track (3 * T) (sampleK θ l) (fun t => mass i * a (E - t)) (fun k t => x i k (E - t))
+      (fun k t => -y i k (E - t)) fun k t => z i k (E - t) := by
+  have mt : ∀ t ∈ Ioo 0 (3 * T), E - t ∈ Ico 0 E ∧ E - t ∈ Icc 0 (E - t) := fun t ht =>
+    ⟨⟨by linarith [ht.2], by linarith [ht.1]⟩, by linarith [ht.2], le_refl _⟩
+  refine ⟨fun k t ht => ?_, fun k t ht => ?_, fun k t ht => ?_, fun k t ht => ?_⟩
+  · have m := mt t ht
+    refine (flip_deriv (E := E) (((W _ m.1).modes i k).dx _ m.2)).congr_deriv ?_
+    try beta_reduce
+    ring
+  · have m := mt t ht
+    refine (flip_deriv (E := E) (((W _ m.1).modes i k).dy _ m.2)).fun_neg.congr_deriv ?_
+    try beta_reduce
+    ring
+  · have m := mt t ht
+    refine (flip_deriv (E := E) (((W _ m.1).modes i k).dz _ m.2)).congr_deriv ?_
+    try beta_reduce
+    ring
+  · have m := mt t ht
+    have u := sphere_all (back_sol (W _ m.1).back ((W _ m.1).modes i k)) m.2
+    try beta_reduce
+    linear_combination u
+
+end Track
+
+section Two
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ']
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E n s T cm ρ Qf : ℝ} {θ : Shift}
+  {mass : δ → ℝ} {mass' : δ' → ℝ} {a p p1 p2 : ℝ → ℝ} {x y z : δ → Mode → ℝ → ℝ}
+  {u v w : δ' → Mode → ℝ → ℝ} {lam : δ → Mode → ℝ}
+
+/-- **The common start of two steps, mixed states**: as N2843 `start_low_two`, with the list of
+N3100 `scale_lowS` and lengths that miss 1 by at most cm k^(−ρ). -/
+theorem start_low_twoM [Nonempty δ] {cm' : ℝ} {lam' : δ' → Mode → ℝ}
+    (H : ToBangP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Qf cn d P E a p p1 p2 x y z)
+    (V : FHTN3130MixMassesAudibleP.PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2
+      u v w) (hAn : 0 < An)
+    (hn : n = Real.sqrt (54 * α / (54 * α + An)))
+    (T0 : 0 < T) (TE : 3 * T ≤ E) (hs : ((2 * 2 - 1 : ℕ) : ℝ) * (n + 1) < s)
+    (O : Ordered s T l E θ mass a x y z) (O' : Ordered s T l E θ mass' a u v w) :
+    ∃ (K0 : ℝ) (A : ℝ → ℝ), 0 < K0 ∧
+      Tendsto (fun t => a (E - t) * t ^ (-n)) (𝓝[>] 0) (𝓝 K0) ∧
+      CommonStart n 2 l E θ mass x y z (FHTN561LadderByOrder.startX n T l θ A)
+        (FHTN561LadderByOrder.startY n T l θ A) (FHTN561LadderByOrder.startZ n T l θ A)
+        (calmX n K0) (calmY n K0) (calmZ n K0) ∧
+      CommonStart n 2 l E θ mass' u v w (FHTN561LadderByOrder.startX n T l θ A)
+        (FHTN561LadderByOrder.startY n T l θ A) (FHTN561LadderByOrder.startZ n T l θ A)
+        (calmX n K0) (calmY n K0) (calmZ n K0) := by
+  obtain ⟨n0, n1⟩ := FHTN561LadderByOrder.exponent_range H.curv hAn hn
+  have e0 : 0 < 5 / 2 * T := by linarith
+  have hκ : ∀ k, 0 < sampleK θ l k := fun k =>
+    ((H.run 0 ⟨le_refl _, H.time⟩).modes (Classical.arbitrary δ) k).kpos
+  have e3 : ((2 * 2 - 1 : ℕ) : ℝ) = 3 := by norm_num
+  have e6 : ((2 * 3 : ℕ) : ℝ) = 6 := by norm_num
+  have M3 : (3 : ℝ) ≤ ((2 * 2 - 1 : ℕ) : ℝ) * (n + 1) := by
+    rw [e3]
+    linarith
+  have M6 : ((2 * 2 - 1 : ℕ) : ℝ) * (n + 1) ≤ ((2 * 3 : ℕ) : ℝ) * (n + 1) := by
+    rw [e3, e6]
+    linarith
+  have hw : ((2 * 2 - 1 : ℕ) : ℝ) * (n + 1) - n - 1 < ρ := by
+    rw [e3]
+    linarith [H.rate]
+  obtain ⟨r, θ0, R, ρm, q0, q1, room, R0, top, wide, big, ρ0, ρ2, ρ3, R5, hσ⟩ :=
+    grade_lowM (N := 3) n0 n1 M3 M6 hs hw
+  -- the list
+  obtain ⟨K0, F, K1, kF, cb, CG⟩ := FHTN3126SharpRoundsP.scale_lowS (r := r) (σw := ρ) q0 q1
+    room (2 * 3) R0 top wide big n0 n1 H hn T0 TE O hσ (by linarith [H.rate]) H.mixing
+    H.missing
+  have CF : Cl (5 / 2 * T) (n + R) (r + 4) fun t => a (E - t) - (K0 * t ^ n + pls F t) :=
+    Sd.congr isOpen_Ioo CG fun _ t _ => by
+      try beta_reduce
+      rw [lead_val]
+  obtain ⟨h0, hh⟩ := gap_size n0
+  have hF : ∀ x ∈ F, n + 1 / 2 < x.1 := fun x hx => by
+    have q := keys_more h0 kF x hx
+    have h2 : 2 ≤ min 3 (2 * (n + 1)) := le_min (by norm_num) (by linarith)
+    linarith
+  have hF0 : ∀ x ∈ F, n < x.1 := fun x hx => by linarith [hF x hx]
+  -- the leading term
+  have fA : ∀ L : ℕ, Cl (5 / 2 * T) (n + 1 / 2) L fun t => K0 * t ^ n + pls F t - K0 * t ^ n :=
+    fun L => by
+      refine Sd.congr isOpen_Ioo (list_cl e0 L hF) fun _ t _ => ?_
+      try beta_reduce
+      ring
+  have form : SmoothForm n (1 / 2) K0 (5 / 2 * T) (6 * 2) fun t => K0 * t ^ n + pls F t :=
+    sy_of_sd Set.Ioo_subset_Ioi_self (fA (6 * 2))
+  have fa1 : Cl (5 / 2 * T) (n + 1 / 2) (r + 4) fun t => a (E - t) - K0 * t ^ n := by
+    refine Sd.congr isOpen_Ioo (cl_add (cl_weak e0 CF
+      (show n + 1 / 2 ≤ n + R by linarith)) (fA (r + 4))) fun _ t _ => ?_
+    try beta_reduce
+    ring
+  have form1 : SmoothForm n (1 / 2) K0 (5 / 2 * T) (r + 4) fun t => a (E - t) :=
+    sy_of_sd Set.Ioo_subset_Ioi_self fa1
+  have la : Tendsto (fun t => a (E - t) * t ^ (-n)) (𝓝[>] 0) (𝓝 K0) :=
+    FHTN569LeadingOnly.lead_smooth (a := fun t => a (E - t)) one_half_pos e0 form1
+  -- the modes for the list
+  obtain ⟨ϑ, b1, b2, A1, A2, t0, t1, t2, t3, -, -, cA, fd⟩ :=
+    FHTN3125MixRoundsLowP.scale_data_lowM q0 q1 room n0 H hn
+    T0 TE (R := R) R0 top wide cb hF0 CF
+  have hϑ0 : 0 < ϑ := by linarith
+  have hρ1 : 1 ≤ n + R + 1 := by linarith
+  obtain ⟨X, Y, Z, xs, ys, zs, trX, OX, lx, lX, -⟩ := start_twin
+    (A := fun t => K0 * t ^ n + pls F t) (A1 := A1) (A2 := A2) (B1 := b1) (B2 := b2)
+    (ρ := ρm) (η := 0) (ϑ := ϑ) (r := r) n0 hκ T0 hϑ0 t1 hρ1
+    t2 t3 cA (fun m => (fd m).1) (fun m => (fd m).2.1) (fun m => (fd m).2.2.2.1)
+    (fun m => (fd m).2.2.2.2) (track_runM TE H.run) O (le_refl 0)
+    (show (0 : ℝ) ≤ ϑ by linarith) (show 3 + 0 ≤ ρm by linarith) ρ2
+  obtain ⟨X', Y', Z', xs', ys', zs', trX', OX', lx', lX', -⟩ := start_twin
+    (A := fun t => K0 * t ^ n + pls F t) (A1 := A1) (A2 := A2) (B1 := b1) (B2 := b2)
+    (ρ := ρm) (η := 0) (ϑ := ϑ) (r := r) n0 hκ T0 hϑ0 t1 hρ1
+    t2 t3 cA (fun m => (fd m).1) (fun m => (fd m).2.1) (fun m => (fd m).2.2.2.1)
+    (fun m => (fd m).2.2.2.2) (track_runM TE V.run) O' (le_refl 0)
+    (show (0 : ℝ) ≤ ϑ by linarith) (show 3 + 0 ≤ ρm by linarith) ρ2
+  -- the start conditions
+  have S := list_start_any (E := E) (K0 := K0) (N := 2) (by norm_num) n0 n1 H.shift H.box hκ T0
+    one_half_pos (by norm_num) form ρ0 trX OX lx lX
+  have S' := list_start_any (E := E) (K0 := K0) (N := 2) (by norm_num) n0 n1 H.shift H.box hκ T0
+    one_half_pos (by norm_num) form ρ0 trX' OX' lx' lX'
+  exact ⟨K0, fun t => K0 * t ^ n + pls F t, K1, la, S, S'⟩
+
+/-- **Σm⁴ for mixed states of an order s > 3 (n + 1)**, from any start, every An > 0, without any
+assumption on the scale factor; the lengths miss 1 by at most cm k^(−ρ). -/
+theorem four_mix [Nonempty δ] {cm' : ℝ} {lam' : δ' → Mode → ℝ}
+    (H : ToBangP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Qf cn d P E a p p1 p2 x y z)
+    (V : FHTN3130MixMassesAudibleP.PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2
+      u v w) (hG : 0 < Gn) (hAn : 0 < An)
+    (hn : n = Real.sqrt (54 * α / (54 * α + An))) (T0 : 0 < T) (TE : 3 * T ≤ E)
+    (hs : 3 * (n + 1) < s)
+    (O : Ordered s T l E θ mass a x y z) (O' : Ordered s T l E θ mass' a u v w) :
+    ∑ i, mass i ^ 4 = ∑ i, mass' i ^ 4 := by
+  have e3 : ((2 * 2 - 1 : ℕ) : ℝ) = 3 := by norm_num
+  have hs' : ((2 * 2 - 1 : ℕ) : ℝ) * (n + 1) < s := by
+    rw [e3]
+    exact hs
+  obtain ⟨K0, A, K1, la, S, S'⟩ := start_low_twoM H V hAn hn T0 TE hs' O O'
+  obtain ⟨Bm, κ0, κ, cs, c', r, hr, St, V'⟩ := FHTN3130MixMassesAudibleP.both_laterM H V
+  exact FHTN3132MixFourthStartP.fourth_startM (sub_pos.2 hr.2) hG hAn (later_runM hr H.run) St V'
+    (FHTN971AnyStart.later_limit H.bang) hn K1.ne' (lead_later la) (common_later S)
+    (common_later S')
+
+end Two
+
+end FHTN3133MixOrderPaperP
+
+#print axioms FHTN3133MixOrderPaperP.grade_lowM
+#print axioms FHTN3133MixOrderPaperP.track_runM
+#print axioms FHTN3133MixOrderPaperP.start_low_twoM
+#print axioms FHTN3133MixOrderPaperP.four_mix
+
+/- N3134: The common start of mixed modes.
+
+   Copy of N3113 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3113.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3134MixStartP
+open Set Filter
+open FHTN544LimitProfile (Tend)
+open FHTN550CommonStart (Start tend_iff)
+open FHTN3132MixFourthStartP (mix_small)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-- **The missing part of the longitudinal start is small**: a value of size ≤ 1, times a missing
+length ≤ cm k^(−ρ), times the weight k^(2(n+1)), tends to 0 when 2(n + 1) < ρ. -/
+theorem mix_small_z {N : Type*} {κ : N → ℝ} {n cm ρ : ℝ} {zs lw : N → ℝ} (kp : ∀ k, 0 < κ k)
+    (n1 : n < 3 / 2) (hρn : 2 * (n + 1) < ρ) (cm0 : 0 ≤ cm) (hw : ∀ k, 0 ≤ 1 - lw k)
+    (miss : ∀ k, 1 - lw k ≤ cm * (κ k)⁻¹ ^ ρ) (hz : ∀ k, |zs k| ≤ 1) :
+    Tend κ (fun k => κ k ^ (((2 : ℕ) : ℝ) * (n + 1)) * ((1 - lw k) * zs k)) 0 := by
+  intro δ δ0
+  have _n1 := n1
+  obtain ⟨pe, epe⟩ : ∃ pe : ℝ, pe = ρ - 2 * (n + 1) := ⟨_, rfl⟩
+  have pe0 : 0 < pe := by
+    rw [epe]
+    linarith
+  have D0 : 0 < (cm + 1) / δ := div_pos (by linarith) δ0
+  refine ⟨((cm + 1) / δ) ^ pe⁻¹, fun k hk => ?_⟩
+  have kp0 := kp k
+  obtain ⟨w, ew⟩ : ∃ w : ℝ, w = κ k ^ (((2 : ℕ) : ℝ) * (n + 1)) := ⟨_, rfl⟩
+  have w0 : 0 < w := by
+    rw [ew]
+    exact Real.rpow_pos_of_pos kp0 _
+  have E1 : w * (κ k)⁻¹ ^ ρ = (κ k ^ pe)⁻¹ := by
+    have h5 : (κ k)⁻¹ ^ ρ = κ k ^ (-ρ) := by
+      rw [Real.inv_rpow kp0.le, Real.rpow_neg kp0.le]
+    rw [h5, ew, ← Real.rpow_add kp0, ← Real.rpow_neg kp0.le, epe]
+    congr 1
+    push_cast
+    ring
+  have P1 : (cm + 1) / δ ≤ κ k ^ pe := by
+    have q := Real.rpow_le_rpow (Real.rpow_nonneg D0.le _) hk pe0.le
+    rwa [Real.rpow_inv_rpow D0.le pe0.ne'] at q
+  have Pp : 0 < κ k ^ pe := Real.rpow_pos_of_pos kp0 pe
+  have P2 : cm * (κ k ^ pe)⁻¹ ≤ δ := by
+    rw [← div_eq_mul_inv, div_le_iff₀ Pp]
+    have q := (div_le_iff₀ δ0).1 P1
+    linarith
+  try beta_reduce
+  rw [← ew, sub_zero, abs_mul, abs_of_pos w0, abs_mul, abs_of_nonneg (hw k)]
+  have c5 : 0 ≤ cm * (κ k)⁻¹ ^ ρ := mul_nonneg cm0 (Real.rpow_nonneg (inv_pos.2 kp0).le ρ)
+  have s1 := mul_le_mul (miss k) (hz k) (abs_nonneg _) c5
+  have s2 := mul_le_mul_of_nonneg_left s1 w0.le
+  have e3 : w * (cm * (κ k)⁻¹ ^ ρ * 1) = cm * (w * (κ k)⁻¹ ^ ρ) := by ring
+  rw [e3, E1] at s2
+  linarith
+
+/-- **The common start of mixed modes**, for two steps. -/
+theorem start_mix {ι N : Type*} {n cm ρ : ℝ} {κ : N → ℝ} {m : ι → ℝ} {x y z : ι → N → ℝ → ℝ}
+    {ξ υ ζ : ℕ → N → ℝ} {ξ0 υ0 ζ0 : ℕ → ℝ} {xs ys zs lw : ι → N → ℝ} (kp : ∀ k, 0 < κ k)
+    (n0 : 0 < n) (n1 : n < 3 / 2) (hρn : 2 * (n + 1) < ρ) (cm0 : 0 ≤ cm) (m0 : ∀ i, 0 ≤ m i)
+    (hw : ∀ i k, lw i k ≤ 1) (miss : ∀ i k, 1 - lw i k ≤ cm * (κ k)⁻¹ ^ ρ)
+    (hz : ∀ i k, |zs i k| ≤ 1) (S : Start n 2 κ m x y z ξ υ ζ ξ0 υ0 ζ0 xs ys zs) :
+    Start n 2 κ m (fun i k t => lw i k * x i k t) (fun i k t => lw i k * y i k t)
+      (fun i k t => lw i k * z i k t) ξ υ ζ ξ0 υ0 ζ0 (fun i k => lw i k * xs i k)
+      (fun i k => lw i k * ys i k) (fun i k => lw i k * zs i k) := by
+  have e3 : ((2 * 2 - 1 : ℕ) : ℝ) = ((3 : ℕ) : ℝ) := rfl
+  have e2 : ((2 * 2 - 2 : ℕ) : ℝ) = ((2 : ℕ) : ℝ) := rfl
+  have h0 : ∀ i k, 0 ≤ 1 - lw i k := fun i k => by linarith [hw i k]
+  refine ⟨fun i k => (S.lx i k).const_mul (lw i k), fun i k => (S.ly i k).const_mul (lw i k),
+    fun i k => (S.lz i k).const_mul (lw i k), S.cx, S.cy, S.cz, fun i hi => ?_, fun i hi => ?_,
+    fun i hi => ?_⟩
+  · have A := S.ex i hi
+    rw [e3] at A
+    have B := mix_small (ys := xs i) (lw := lw i) (υ := ξ) (υ0 := ξ0) kp n0 n1 hρn (m0 i) cm0
+      (h0 i)
+      (miss i) (S.cx 0 two_pos) (S.cx 1 one_lt_two) A
+    rw [e3]
+    rw [tend_iff] at A B ⊢
+    have s := A.sub B
+    rw [sub_zero] at s
+    refine s.congr fun k => ?_
+    try beta_reduce
+    ring
+  · have A := S.ey i hi
+    rw [e3] at A
+    have B := mix_small (ys := ys i) (lw := lw i) (υ := υ) (υ0 := υ0) kp n0 n1 hρn (m0 i) cm0
+      (h0 i)
+      (miss i) (S.cy 0 two_pos) (S.cy 1 one_lt_two) A
+    rw [e3]
+    rw [tend_iff] at A B ⊢
+    have s := A.sub B
+    rw [sub_zero] at s
+    refine s.congr fun k => ?_
+    try beta_reduce
+    ring
+  · have A := S.ez i hi
+    rw [e2] at A
+    have B := mix_small_z (zs := zs i) (lw := lw i) kp n1 hρn cm0 (h0 i) (miss i) (hz i)
+    rw [e2]
+    rw [tend_iff] at A B ⊢
+    have s := A.sub B
+    rw [sub_zero] at s
+    refine s.congr fun k => ?_
+    try beta_reduce
+    ring
+
+/-- **Mixed modes stay in the unit box**; y enters with the sign of the backward time. -/
+theorem box_mix {X Y Z lw : ℝ} (h : X * X + Y * Y + Z * Z = 1) (l0 : 0 ≤ lw) (l1 : lw ≤ 1) :
+    |lw * X| ≤ 1 ∧ |lw * -Y| ≤ 1 ∧ |lw * Z| ≤ 1 := by
+  obtain ⟨hx, hy, hz⟩ := FHTN551EveryStep.one_comp h
+  have a : |lw| ≤ 1 := by
+    rw [abs_of_nonneg l0]
+    exact l1
+  refine ⟨?_, ?_, ?_⟩
+  · rw [abs_mul]
+    have q := mul_le_mul a hx (abs_nonneg _) zero_le_one
+    linarith
+  · rw [abs_mul, abs_neg]
+    have q := mul_le_mul a hy (abs_nonneg _) zero_le_one
+    linarith
+  · rw [abs_mul]
+    have q := mul_le_mul a hz (abs_nonneg _) zero_le_one
+    linarith
+
+end FHTN3134MixStartP
+
+#print axioms FHTN3134MixStartP.mix_small_z
+#print axioms FHTN3134MixStartP.start_mix
+#print axioms FHTN3134MixStartP.box_mix
+
+/- N3135: Λ for mixed states from the order of the paper, s > 3 (n + 1).
+
+   Copy of N3116 for lengths that miss 1 by at most cm k^(-ρ) with ρ > 4 in place of
+   cm k⁻⁵, with the modules N3117 to N3126 and the copies N3127 to N3135.
+   The hypotheses hold together: lam = 1, cm = 0 gives the pure case of N3116.
+   Paper: thm:stair for mixed states with 1 − |w| ≤ c k^(−s), s > 4. -/
+namespace FHTN3135MixLambdaP
+open Set Filter FHTNTorusLattice FHTN200ModeRemainder FHTN269BangModes FHTN272RoughBang
+open FHTN971AnyStart
+open FHTN2845MixBang (BangUniverseM)
+open FHTN3118MixBangP FHTN3119MixAnyP
+open FHTN517FourthAudible (SameTone)
+open FHTN546Peel (NoRes)
+open FHTN550CommonStart (Start)
+open FHTN552WholeLadder (CommonStart)
+open FHTN972MassesAnyStart (Ordered lead_later common_later)
+open FHTNTorusFourier (sampleK)
+open scoped Topology BigOperators
+set_option maxHeartbeats 4000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Lead
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ']
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 κ0 κ c0 c1 cm ρ Q B l E : ℝ} {θ : Shift}
+  {mass : δ → ℝ} {mass' : δ' → ℝ} {a p p1 p2 : ℝ → ℝ} {lam : δ → Mode → ℝ}
+  {x y z : δ → Mode → ℝ → ℝ} {u v w : δ' → Mode → ℝ → ℝ}
+
+/-- **Two universes, the second step, mixed states**: the same Σ m⁴, the same cosmological
+constant and the same constant in front of a², if only the leading behaviour of the scale factor
+is known; for NoRes 3 n and for n = 1/2. -/
+theorem lambda_leading_mixM [Nonempty δ] {n K0 cm' : ℝ} {lam' : δ' → Mode → ℝ}
+    {ξ υ ζ : ℕ → Mode → ℝ} {ξ0 υ0 ζ0 : ℕ → ℝ} (hE : 0 < E) (hG : 0 < Gn) (hAn : 0 < An)
+    (W : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 x y z)
+    (St : BangStartP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Q B κ0 κ c0 a p p1 x y z)
+    (V : FHTN3130MixMassesAudibleP.PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2
+      u v w)
+    (ha : Tendsto a (𝓝[<] E) (𝓝 0)) (hn : n = Real.sqrt (54 * α / (54 * α + An)))
+    (NH : NoRes 3 n ∨ n = 1 / 2) (hK : K0 ≠ 0)
+    (la : Tendsto (fun t => a (E - t) * t ^ (-n)) (𝓝[>] 0) (𝓝 K0))
+    (start : CommonStart n 2 l E θ mass x y z ξ υ ζ ξ0 υ0 ζ0)
+    (start' : CommonStart n 2 l E θ mass' u v w ξ υ ζ ξ0 υ0 ζ0) :
+    ∑ i, mass i ^ 4 = ∑ i, mass' i ^ 4 ∧ C4 = B4 ∧ C2 = B2 := by
+  have z0 : (0 : ℝ) ∈ Ico 0 E := ⟨le_refl _, hE⟩
+  have hk : ∀ k : Mode, 0 < sampleK θ l k := fun k =>
+    ((W 0 z0).modes (Classical.arbitrary δ) k).kpos
+  have same := FHTN3130MixMassesAudibleP.masses_audibleM hE hG hAn W St V.run V.heavy V.dist
+    V.near_vacuum V.weight V.missing ha
+  obtain ⟨c, cp, hc⟩ := FHTN510CrossingWeights.lowest St.shift St.box hk
+  obtain ⟨n0, n1⟩ := FHTN561LadderByOrder.exponent_range St.curv hAn hn
+  have n3 : 3 * n ≠ 1 := by
+    rcases NH with NR | h12
+    · have q := NR 3 (by norm_num) (by omega) 1
+      intro h
+      refine q ?_
+      rw [Nat.cast_ofNat, Int.cast_one]
+      exact h
+    · rw [h12]
+      norm_num
+  have n6 : 3 * n ≠ 2 := by
+    rcases NH with NR | h12
+    · have q := NR 3 (by norm_num) (by omega) 2
+      intro h
+      refine q ?_
+      rw [Nat.cast_ofNat, Int.cast_ofNat]
+      exact h
+    · rw [h12]
+      norm_num
+  obtain ⟨j, μ, ν, d, m0, m1, m2, m3, R⟩ := FHTN515BangClock.room_exists n0 n1 n3 n6
+  rw [hn] at m1 m2
+  obtain ⟨κ2, s, D⟩ := FHTN3131MixFourthAudibleP.descent_endM hE W St ha hAn m0 m1 m2 m3
+  -- the scale factor on the last stretch
+  obtain ⟨e, ee⟩ : ∃ e : ℝ, e = min 1 (E - s) := ⟨_, rfl⟩
+  have e0 : 0 < e := by
+    rw [ee]
+    exact lt_min one_pos (sub_pos.2 D.sE)
+  have e1 : e ≤ 1 := by
+    rw [ee]
+    exact min_le_left _ _
+  have e2 : e ≤ E - s := by
+    rw [ee]
+    exact min_le_right _ _
+  have eE : e ≤ E := by linarith [D.s0]
+  have A := D.climb e0 e1 e2
+  obtain ⟨K1, q, qp, low⟩ := FHTN569LeadingOnly.low_all (a := fun t => a (E - t)) la n0 e0 e1 hK
+    A.pos fun s t s0 st te => A.mono s0 st te
+  -- the common start of the pure directions and the tone
+  obtain ⟨xs, ys, zs, S⟩ := start
+  obtain ⟨xs', ys', zs', S'⟩ := start'
+  have SS := Start.both S S'
+  have unitary : ∀ (i : δ ⊕ δ') (k : Mode), ∀ r ∈ Ico 0 E,
+      Sum.elim x u i k r * Sum.elim x u i k r + Sum.elim y v i k r * Sum.elim y v i k r +
+        Sum.elim z w i k r * Sum.elim z w i k r = 1 := by
+    rintro (i | i) k r hr
+    · exact sphere_all (back_sol (W r hr).back ((W r hr).modes i k))
+        ⟨hr.1, le_refl r⟩
+    · exact sphere_all (back_sol (V.run r hr).back ((V.run r hr).modes i k))
+        ⟨hr.1, le_refl r⟩
+  have T2 : Start n 2 (fun k => sampleK θ l k) (Sum.elim mass mass')
+      (fun i k t => (Sum.elim x u : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t))
+      (fun i k t => -(Sum.elim y v : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t))
+      (fun i k t => (Sum.elim z w : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t)) ξ υ ζ ξ0 υ0 ζ0
+      (Sum.elim xs xs') (Sum.elim ys ys') (Sum.elim zs zs') := by
+    have f1 : (fun (i : δ ⊕ δ') (k : Mode) (t : ℝ) => (Sum.elim x u : δ ⊕ δ' → Mode → ℝ → ℝ)
+        i k (E - t)) = Sum.elim (fun i k t => x i k (E - t)) fun i k t => u i k (E - t) := by
+      funext i
+      rcases i with i | i <;> rfl
+    have f2 : (fun (i : δ ⊕ δ') (k : Mode) (t : ℝ) => -(Sum.elim y v : δ ⊕ δ' → Mode → ℝ → ℝ)
+        i k (E - t)) = Sum.elim (fun i k t => -y i k (E - t)) fun i k t => -v i k (E - t) := by
+      funext i
+      rcases i with i | i <;> rfl
+    have f3 : (fun (i : δ ⊕ δ') (k : Mode) (t : ℝ) => (Sum.elim z w : δ ⊕ δ' → Mode → ℝ → ℝ)
+        i k (E - t)) = Sum.elim (fun i k t => z i k (E - t)) fun i k t => w i k (E - t) := by
+      funext i
+      rcases i with i | i <;> rfl
+    rw [f1, f2, f3]
+    exact SS
+  obtain ⟨c2, U, U', hc2, tn⟩ := FHTN552WholeLadder.tone_same (X := Sum.elim x u)
+    (Y := Sum.elim y v) (Z := Sum.elim z w) (m := Sum.elim mass mass') (a := a) n0 cp hc e0 eE qp
+    low (fun r t r0 rt tE => D.falls r0 rt tE) unitary T2
+  have tone1 : SameTone c2 l E θ mass a x y U U' := fun i k hi => tn (Sum.inl i) k hi
+  have tone2 : SameTone c2 l E θ mass' a u v U U' := fun i k hi => tn (Sum.inr i) k hi
+  -- one list of mixed modes and one step
+  obtain ⟨Co, eo, K, X0, Y0, hes, T⟩ := FHTN3132MixFourthStartP.common_twinsM hE hG hAn W St
+    V.run V.heavy V.dist V.near_vacuum V.weight V.mixing V.missing ha hc2 tone1 tone2 same hk D
+  have hγ : 2 * (Gn / l ^ 3) ≠ 0 := (mul_pos two_pos (div_pos hG (pow_pos St.box 3))).ne'
+  have g1 : 0 < Gn / (8 * Real.pi ^ 2) :=
+    div_pos hG (mul_pos (by norm_num) (pow_pos Real.pi_pos 2))
+  have g2 : 0 ≤ 2 * (Gn / l ^ 3) := (mul_pos two_pos (div_pos hG (pow_pos St.box 3))).le
+  have hw0 : ∀ (i : δ ⊕ δ') (k : Mode), 0 ≤ (Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i k := by
+    rintro (i | i) k
+    · exact (St.weight i k).1
+    · exact (V.weight i k).1
+  have hwS : ∀ (i : δ ⊕ δ') (k : Mode), (Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i k ≤ 1 := by
+    rintro (i | i) k
+    · exact (St.weight i k).2
+    · exact (V.weight i k).2
+  have missS : ∀ (i : δ ⊕ δ') (k : Mode), 1 - (Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i k ≤
+      (cm + cm') * (sampleK θ l k)⁻¹ ^ ρ := by
+    rintro (i | i) k
+    · exact (St.missing i k).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_right V.mixing)
+        (Real.rpow_nonneg (inv_pos.2 (hk k)).le ρ))
+    · exact (V.missing i k).trans (mul_le_mul_of_nonneg_right (le_add_of_nonneg_left St.mixing)
+        (Real.rpow_nonneg (inv_pos.2 (hk k)).le ρ))
+  -- the start of the longitudinal parts lies in the unit box
+  have hz : ∀ (i : δ ⊕ δ') (k : Mode), |(Sum.elim zs zs' : δ ⊕ δ' → Mode → ℝ) i k| ≤ 1 := by
+    intro i k
+    have L := (T2.lz i k).abs
+    refine le_of_tendsto L ?_
+    filter_upwards [Ioo_mem_nhdsGT hE] with t ht
+    have r : E - t ∈ Ico 0 E := ⟨by linarith [ht.2], by linarith [ht.1]⟩
+    exact (FHTN551EveryStep.one_comp (unitary i k (E - t) r)).2.2
+  have HM := FHTN3134MixStartP.start_mix (lw := Sum.elim lam lam') hk n0 (by linarith)
+    (by linarith [St.rate]) (add_nonneg St.mixing V.mixing) T.pm hwS missS hz T2
+  have bx : ∀ (k : Mode) (i : δ ⊕ δ'), ∀ t ∈ Ioc 0 eo,
+      |(Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i k *
+        (Sum.elim x u : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t)| ≤ 1 ∧
+      |(Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i k *
+        -(Sum.elim y v : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t)| ≤ 1 ∧
+      |(Sum.elim lam lam' : δ ⊕ δ' → Mode → ℝ) i k *
+        (Sum.elim z w : δ ⊕ δ' → Mode → ℝ → ℝ) i k (E - t)| ≤ 1 := by
+    intro k i t ht
+    have r : E - t ∈ Ico 0 E := ⟨by linarith [ht.2, hes, D.s0], by linarith [ht.1]⟩
+    exact FHTN3134MixStartP.box_mix (unitary i k (E - t) r) (hw0 i k) (hwS i k)
+  have e4 : ∑ i, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
+      Sum.elim mass mass' i ^ 4 = (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 :=
+    FHTN552WholeLadder.both_sum 4
+  rcases NH with NR | h12
+  · obtain ⟨r1, r2, r3⟩ := FHTN3114ChainR.next_twoR T R hγ g1 g2 n0 K1 rfl NR la HM bx
+    have r4 : (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 = 0 := by
+      rw [← e4]
+      exact r1
+    exact ⟨sub_eq_zero.1 r4, sub_eq_zero.1 r2, sub_eq_zero.1 r3⟩
+  · obtain ⟨r1, r2, r3⟩ := FHTN3115HalfR.next_halfR T R hγ g1 g2 n0 K1 rfl h12 la HM bx
+    have r4 : (∑ i, mass i ^ 4) - ∑ i, mass' i ^ 4 = 0 := by
+      rw [← e4]
+      exact r1
+    exact ⟨sub_eq_zero.1 r4, sub_eq_zero.1 r2, sub_eq_zero.1 r3⟩
+
+end Lead
+
+section Order
+
+variable {δ δ' : Type*} [Fintype δ] [Fintype δ']
+variable {An α Gn C0 C1 C2 C4 B0 B1 B2 B4 l cn c1 d P E n s T cm ρ Qf : ℝ} {θ : Shift}
+  {mass : δ → ℝ} {mass' : δ' → ℝ} {a p p1 p2 : ℝ → ℝ} {x y z : δ → Mode → ℝ → ℝ}
+  {u v w : δ' → Mode → ℝ → ℝ} {lam : δ → Mode → ℝ}
+
+/-- **Λ for mixed states** for NoRes 3 n or n = 1/2, from order s > 3 (n + 1). -/
+theorem lambda_case_mix [Nonempty δ] {cm' : ℝ} {lam' : δ' → Mode → ℝ}
+    (H : ToBangP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Qf cn d P E a p p1 p2 x y z)
+    (V : FHTN3130MixMassesAudibleP.PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2
+      u v w) (hG : 0 < Gn) (hAn : 0 < An)
+    (hn : n = Real.sqrt (54 * α / (54 * α + An))) (NH : NoRes 3 n ∨ n = 1 / 2) (T0 : 0 < T)
+    (TE : 3 * T ≤ E) (hs : 3 * (n + 1) < s)
+    (O : Ordered s T l E θ mass a x y z) (O' : Ordered s T l E θ mass' a u v w) :
+    ∑ i, mass i ^ 4 = ∑ i, mass' i ^ 4 ∧ C4 = B4 ∧ C2 = B2 := by
+  have e3 : ((2 * 2 - 1 : ℕ) : ℝ) = 3 := by norm_num
+  have hs' : ((2 * 2 - 1 : ℕ) : ℝ) * (n + 1) < s := by
+    rw [e3]
+    exact hs
+  obtain ⟨K0, A, K1, la, S, S'⟩ := FHTN3133MixOrderPaperP.start_low_twoM H V hAn hn T0 TE hs' O O'
+  obtain ⟨Bm, κ0, κ, cs, c', r, hr, St, V'⟩ := FHTN3130MixMassesAudibleP.both_laterM H V
+  exact lambda_leading_mixM (sub_pos.2 hr.2) hG hAn (later_runM hr H.run)
+    St V' (FHTN971AnyStart.later_limit H.bang) hn NH K1.ne' (lead_later la)
+    (common_later S) (common_later S')
+
+/-- **Λ for different lists of masses, mixed states, from order s > 3 (n + 1)**, for every An > 0
+except 432α and 67.5α, without any assumption on the scale factor: the same Σ m⁴, the same
+cosmological constant and the same constant in front of a². The order of the paper. -/
+theorem lambda_every_mix [Nonempty δ] {cm' : ℝ} {lam' : δ' → Mode → ℝ}
+    (H : ToBangP An α Gn C0 C1 C2 C4 l θ mass lam cm ρ Qf cn d P E a p p1 p2 x y z)
+    (V : FHTN3130MixMassesAudibleP.PartnerP An α Gn B0 B1 B2 B4 l θ mass' lam' cm' ρ c1 E a p p1 p2
+      u v w) (hG : 0 < Gn) (hAn : 0 < An)
+    (hn : n = Real.sqrt (54 * α / (54 * α + An))) (h13 : n ≠ 1 / 3) (h23 : n ≠ 2 / 3)
+    (T0 : 0 < T) (TE : 3 * T ≤ E) (hs : 3 * (n + 1) < s)
+    (O : Ordered s T l E θ mass a x y z) (O' : Ordered s T l E θ mass' a u v w) :
+    ∑ i, mass i ^ 4 = ∑ i, mass' i ^ 4 ∧ C4 = B4 ∧ C2 = B2 := by
+  obtain ⟨n0, n1⟩ := FHTN561LadderByOrder.exponent_range H.curv hAn hn
+  exact lambda_case_mix H V hG hAn hn (FHTN2821LambdaHalf.res_cases n0 n1 h13 h23) T0 TE hs O O'
+
+end Order
+
+end FHTN3135MixLambdaP
+
+#print axioms FHTN3135MixLambdaP.lambda_leading_mixM
+#print axioms FHTN3135MixLambdaP.lambda_case_mix
+#print axioms FHTN3135MixLambdaP.lambda_every_mix
+
 end
 
 end
