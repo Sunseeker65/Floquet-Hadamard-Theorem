@@ -246796,6 +246796,2484 @@ end FHTN3164MixEveryAlphaP
 #print axioms FHTN3164MixEveryAlphaP.sixth_every_sharpM
 #print axioms FHTN3164MixEveryAlphaP.eighth_every_sharpM
 
+/- N3165: The number of modes below a momentum K.
+
+   First block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper:
+   the counting function N(K) = #{ν : k_ν ≤ K} of the shifted lattice k_ν = (2π/ℓ)|m + θ| is
+   V K³/3 up to O(1 + K²), V = ℓ³/(2π²).
+   * `pt`, `cube`: the point m + θ in Euclidean space and the half-open unit cube around it.
+   * `norm_pt`, `cube_eq`, `cube_meas`, `vol_cube`, `cube_disjoint`, `cube_near`: the cubes are
+     measurable, disjoint, of volume 1, and lie within distance 1 of their points.
+   * `fin_ball`: finitely many points lie in a ball (|θ i| ≤ 1).
+   * `cnt_le`, `le_cnt`: (4π/3)(R − 1)³ ≤ #{m : |m + θ| ≤ R} ≤ (4π/3)(R + 1)³.
+   * `cnt_near`: the count is (4π/3) R³ up to (4π/3)(3R² + 3R + 1) for R ≥ 1.
+   * `cntK_near`: **#{m : k_m ≤ K} = ℓ³ K³/(6π²) + O(1 + K²)** for K ≥ 0.
+   Nothing is only existence but the constant C of `cntK_near`, which is explicit in the proof.
+   The hypotheses hold together: θ = 0, ℓ = 1.
+   Paper: prop:lattice, the pole V/δ of the lattice zeta function at 3, in counting form. -/
+namespace FHTN3165LatticeCount
+open Set MeasureTheory Metric FHTNTorusLattice
+open FHTNTorusFourier (sampleK)
+open scoped BigOperators ENNReal
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Count
+
+/-- The shifted lattice point m + θ in Euclidean space. -/
+noncomputable def pt (θ : Shift) (m : Mode) : EuclideanSpace ℝ (Fin 3) :=
+  WithLp.toLp 2 (fun i => (m i : ℝ) + θ i)
+
+/-- The half-open unit cube around the point m + θ. -/
+def cube (θ : Shift) (m : Mode) : Set (EuclideanSpace ℝ (Fin 3)) :=
+  {w9 | ∀ i, (m i : ℝ) + θ i - 1 / 2 ≤ w9 i ∧ w9 i < (m i : ℝ) + θ i + 1 / 2}
+
+/-- The number of shifted lattice points in the closed ball of radius R. -/
+noncomputable def cnt (θ : Shift) (R : ℝ) : ℕ := Set.ncard {m : Mode | shiftedRadius θ m ≤ R}
+
+/-- The norm of the point is the shifted radius. -/
+theorem norm_pt (θ : Shift) (m : Mode) : ‖pt θ m‖ = shiftedRadius θ m := by
+  rw [EuclideanSpace.norm_eq, Fin.sum_univ_three]
+  unfold shiftedRadius FHTNMomentum.radius pt
+  simp only [PiLp.toLp_apply, Real.norm_eq_abs, sq_abs]
+
+/-- The cube is the preimage of a box. -/
+theorem cube_eq (θ : Shift) (m : Mode) : cube θ m = WithLp.ofLp ⁻¹'
+    (Set.pi univ fun i => Ico ((m i : ℝ) + θ i - 1 / 2) ((m i : ℝ) + θ i + 1 / 2)) := by
+  ext w9
+  simp only [cube, mem_setOf_eq, mem_preimage, mem_pi, mem_univ, true_implies, mem_Ico]
+  rfl
+
+theorem cube_meas (θ : Shift) (m : Mode) : MeasurableSet (cube θ m) := by
+  rw [cube_eq]
+  exact (PiLp.volume_preserving_ofLp (ι := Fin 3)).measurable
+    (MeasurableSet.univ_pi fun i => measurableSet_Ico)
+
+/-- **Each cube has volume one.** -/
+theorem vol_cube (θ : Shift) (m : Mode) : volume (cube θ m) = 1 := by
+  rw [cube_eq, (PiLp.volume_preserving_ofLp (ι := Fin 3)).measure_preimage
+    (MeasurableSet.univ_pi fun i => measurableSet_Ico).nullMeasurableSet, Real.volume_pi_Ico]
+  have e : ∀ i : Fin 3, ((m i : ℝ) + θ i + 1 / 2) - ((m i : ℝ) + θ i - 1 / 2) = 1 := fun i => by
+    ring
+  simp only [e, ENNReal.ofReal_one, Finset.prod_const_one]
+
+/-- **Different points have disjoint cubes.** -/
+theorem cube_disjoint (θ : Shift) {m m' : Mode} (h : m ≠ m') :
+    Disjoint (cube θ m) (cube θ m') := by
+  rw [Set.disjoint_left]
+  intro w9 hx hx'
+  simp only [cube, mem_setOf_eq] at hx hx'
+  apply h
+  funext i
+  have a1 := hx i
+  have a2 := hx' i
+  have l1 : (m i : ℝ) < (m' i : ℝ) + 1 := by linarith [a1.1, a2.2]
+  have l2 : (m' i : ℝ) < (m i : ℝ) + 1 := by linarith [a2.1, a1.2]
+  have k1 : m i < m' i + 1 := by exact_mod_cast l1
+  have k2 : m' i < m i + 1 := by exact_mod_cast l2
+  omega
+
+/-- A point of the cube lies within distance 1 of the lattice point. -/
+theorem cube_near (θ : Shift) (m : Mode) {w9 : EuclideanSpace ℝ (Fin 3)} (hx : w9 ∈ cube θ m) :
+    ‖w9 - pt θ m‖ ≤ 1 := by
+  simp only [cube, mem_setOf_eq] at hx
+  have s : ∀ i, (w9 i - ((m i : ℝ) + θ i)) ^ 2 ≤ 1 / 4 := fun i => by
+    have b : |w9 i - ((m i : ℝ) + θ i)| ≤ 1 / 2 :=
+      abs_le.2 ⟨by linarith [(hx i).1], by linarith [(hx i).2]⟩
+    rw [← sq_abs]
+    nlinarith [abs_nonneg (w9 i - ((m i : ℝ) + θ i))]
+  rw [EuclideanSpace.norm_eq, Fin.sum_univ_three]
+  simp only [PiLp.sub_apply, pt, PiLp.toLp_apply, Real.norm_eq_abs, sq_abs]
+  have q : (w9 0 - ((m 0 : ℝ) + θ 0)) ^ 2 + (w9 1 - ((m 1 : ℝ) + θ 1)) ^ 2 +
+      (w9 2 - ((m 2 : ℝ) + θ 2)) ^ 2 ≤ 1 := by linarith [s 0, s 1, s 2]
+  exact (Real.sqrt_le_sqrt q).trans_eq Real.sqrt_one
+
+/-- **Finitely many points in a ball.** -/
+theorem fin_ball {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) (R : ℝ) :
+    {m : Mode | shiftedRadius θ m ≤ R}.Finite := by
+  obtain ⟨B, eB⟩ : ∃ B : ℤ, B = ⌈R + 1⌉ := ⟨_, rfl⟩
+  have hB : R + 1 ≤ (B : ℝ) := by
+    rw [eB]
+    exact Int.le_ceil _
+  refine (Set.finite_Icc (fun _ : Fin 3 => -B) (fun _ => B)).subset fun m hm => ?_
+  have hm' : shiftedRadius θ m ≤ R := hm
+  have co : ∀ i, |(m i : ℝ) + θ i| ≤ R := fun i => by
+    have q := PiLp.norm_apply_le (pt θ m) i
+    rw [norm_pt] at q
+    have e : ‖(pt θ m) i‖ = |(m i : ℝ) + θ i| := by
+      unfold pt
+      rw [PiLp.toLp_apply, Real.norm_eq_abs]
+    rw [e] at q
+    linarith
+  refine Set.mem_Icc.2 ⟨fun i => ?_, fun i => ?_⟩
+  · have c1 := (abs_le.1 (co i)).1
+    have c2 := (abs_le.1 (hθ i)).2
+    have r : ((-B : ℤ) : ℝ) ≤ (m i : ℝ) := by
+      push_cast
+      linarith
+    exact_mod_cast r
+  · have c1 := (abs_le.1 (co i)).2
+    have c2 := (abs_le.1 (hθ i)).1
+    have r : (m i : ℝ) ≤ ((B : ℤ) : ℝ) := by linarith
+    exact_mod_cast r
+
+/-- The volume of the union of the cubes of the points in a ball is their number. -/
+theorem vol_union {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) (R : ℝ) :
+    volume (⋃ m ∈ (fin_ball hθ R).toFinset, cube θ m) = (cnt θ R : ℝ≥0∞) := by
+  rw [measure_biUnion_finset (fun m _ m' _ h => cube_disjoint θ h) (fun m _ => cube_meas θ m)]
+  simp only [vol_cube, Finset.sum_const, nsmul_eq_mul, mul_one]
+  unfold cnt
+  rw [Set.ncard_eq_toFinset_card _ (fin_ball hθ R)]
+
+/-- **At most (4π/3)(R + 1)³ points in the ball of radius R.** -/
+theorem cnt_le {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {R : ℝ} (R0 : 0 ≤ R) :
+    (cnt θ R : ℝ) ≤ Real.pi * 4 / 3 * (R + 1) ^ 3 := by
+  have hsub : (⋃ m ∈ (fin_ball hθ R).toFinset, cube θ m) ⊆
+      closedBall (0 : EuclideanSpace ℝ (Fin 3)) (R + 1) := by
+    intro w9 hx
+    simp only [mem_iUnion] at hx
+    obtain ⟨m, hm, hx⟩ := hx
+    have hm' : shiftedRadius θ m ≤ R := (Set.Finite.mem_toFinset _).1 hm
+    rw [mem_closedBall, dist_zero_right]
+    have q1 := cube_near θ m hx
+    have q2 := norm_sub_norm_le w9 (pt θ m)
+    rw [norm_pt] at q2
+    linarith
+  have q := measure_mono (μ := volume) hsub
+  rw [vol_union hθ R, EuclideanSpace.volume_closedBall_fin_three,
+    ← ENNReal.ofReal_pow (by linarith), ← ENNReal.ofReal_mul (by positivity),
+    ← ENNReal.ofReal_natCast, ENNReal.ofReal_le_ofReal_iff (by positivity)] at q
+  linarith
+
+/-- **At least (4π/3)(R − 1)³ points in the ball of radius R ≥ 1.** -/
+theorem le_cnt {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {R : ℝ} (R1 : 1 ≤ R) :
+    Real.pi * 4 / 3 * (R - 1) ^ 3 ≤ (cnt θ R : ℝ) := by
+  have hsub : closedBall (0 : EuclideanSpace ℝ (Fin 3)) (R - 1) ⊆
+      ⋃ m ∈ (fin_ball hθ R).toFinset, cube θ m := by
+    intro w9 hx
+    rw [mem_closedBall, dist_zero_right] at hx
+    let m : Mode := fun i => ⌊w9 i - θ i + 1 / 2⌋
+    have hc : w9 ∈ cube θ m := by
+      simp only [cube, mem_setOf_eq]
+      intro i
+      have f1 := Int.floor_le (w9 i - θ i + 1 / 2)
+      have f2 := Int.lt_floor_add_one (w9 i - θ i + 1 / 2)
+      have e : ((m i : ℤ) : ℝ) = ((⌊w9 i - θ i + 1 / 2⌋ : ℤ) : ℝ) := rfl
+      rw [e]
+      exact ⟨by linarith, by linarith⟩
+    have q1 := cube_near θ m hc
+    have q2 := norm_sub_norm_le (pt θ m) w9
+    rw [norm_pt, norm_sub_rev] at q2
+    simp only [mem_iUnion]
+    exact ⟨m, (Set.Finite.mem_toFinset _).2 (show shiftedRadius θ m ≤ R by linarith), hc⟩
+  have q := measure_mono (μ := volume) hsub
+  rw [vol_union hθ R, EuclideanSpace.volume_closedBall_fin_three,
+    ← ENNReal.ofReal_pow (by linarith), ← ENNReal.ofReal_mul (by positivity),
+    ← ENNReal.ofReal_natCast, ENNReal.ofReal_le_ofReal_iff (by positivity)] at q
+  linarith
+
+/-- **The count is (4π/3) R³ up to (4π/3)(3R² + 3R + 1)**, for R ≥ 1. -/
+theorem cnt_near {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {R : ℝ} (R1 : 1 ≤ R) :
+    |(cnt θ R : ℝ) - Real.pi * 4 / 3 * R ^ 3| ≤
+      Real.pi * 4 / 3 * (3 * R ^ 2 + 3 * R + 1) := by
+  have hi := cnt_le hθ (show 0 ≤ R by linarith)
+  have lo := le_cnt hθ R1
+  have k1 : Real.pi * 4 / 3 * (R + 1) ^ 3 =
+      Real.pi * 4 / 3 * R ^ 3 + Real.pi * 4 / 3 * (3 * R ^ 2 + 3 * R + 1) := by ring
+  have k2 : Real.pi * 4 / 3 * (R - 1) ^ 3 =
+      Real.pi * 4 / 3 * R ^ 3 - Real.pi * 4 / 3 * (3 * R ^ 2 - 3 * R + 1) := by ring
+  have k3 : Real.pi * 4 / 3 * (3 * R ^ 2 - 3 * R + 1) ≤
+      Real.pi * 4 / 3 * (3 * R ^ 2 + 3 * R + 1) :=
+    mul_le_mul_of_nonneg_left (by nlinarith) (by positivity)
+  refine abs_le.2 ⟨by linarith, by linarith⟩
+
+/-- The momentum of a mode is 2π/ℓ times its shifted radius. -/
+theorem sampleK_eq (θ : Shift) (l : ℝ) (m : Mode) :
+    sampleK θ l m = 2 * Real.pi * shiftedRadius θ m / l := by
+  unfold sampleK FHTMTorus.momentum modeC
+  rw [div_eq_mul_inv]
+
+/-- The number of modes with momentum at most K. -/
+noncomputable def cntK (θ : Shift) (l K : ℝ) : ℕ := Set.ncard {m : Mode | sampleK θ l m ≤ K}
+
+theorem cntK_eq {θ : Shift} {l : ℝ} (l0 : 0 < l) (K : ℝ) :
+    cntK θ l K = cnt θ (K * l / (2 * Real.pi)) := by
+  unfold cntK cnt
+  congr 1
+  ext m
+  simp only [mem_setOf_eq, sampleK_eq]
+  have p0 : 0 < 2 * Real.pi := by positivity
+  rw [div_le_iff₀ l0, le_div_iff₀ p0]
+  constructor <;> intro h <;> linarith
+
+/-- **The number of modes below K is ℓ³ K³/(6π²) up to O(1 + K²).** -/
+theorem cntK_near {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ K : ℝ, 0 ≤ K →
+      |(cntK θ l K : ℝ) - l ^ 3 / (6 * Real.pi ^ 2) * K ^ 3| ≤ C * (1 + K ^ 2) := by
+  have p0 : 0 < Real.pi := Real.pi_pos
+  obtain ⟨c, ec⟩ : ∃ c : ℝ, c = Real.pi * 4 / 3 := ⟨_, rfl⟩
+  have c0 : 0 < c := by
+    rw [ec]
+    positivity
+  obtain ⟨q, eq⟩ : ∃ q : ℝ, q = l / (2 * Real.pi) := ⟨_, rfl⟩
+  have q0 : 0 < q := by
+    rw [eq]
+    positivity
+  refine ⟨c * (9 + 7 * q ^ 2), by positivity, fun K K0 => ?_⟩
+  rw [cntK_eq l0]
+  obtain ⟨R, eR⟩ : ∃ R : ℝ, R = K * l / (2 * Real.pi) := ⟨_, rfl⟩
+  have Rq : R = q * K := by
+    rw [eR, eq]
+    ring
+  have R0 : 0 ≤ R := by
+    rw [Rq]
+    positivity
+  have eV : l ^ 3 / (6 * Real.pi ^ 2) * K ^ 3 = c * R ^ 3 := by
+    rw [Rq, eq, ec]
+    field_simp
+    ring
+  rw [← eR, eV]
+  rcases le_or_gt 1 R with R1 | R1
+  · have h := cnt_near hθ R1
+    rw [← ec] at h
+    have k1 : c * (3 * R ^ 2 + 3 * R + 1) ≤ c * (7 * R ^ 2) :=
+      mul_le_mul_of_nonneg_left (by nlinarith) c0.le
+    have k2 : c * (7 * R ^ 2) = c * (7 * q ^ 2) * K ^ 2 := by
+      rw [Rq]
+      ring
+    have k3 : c * (7 * q ^ 2) * K ^ 2 ≤ c * (9 + 7 * q ^ 2) * (1 + K ^ 2) := by
+      nlinarith [sq_nonneg K, sq_nonneg q]
+    linarith
+  · have hi := cnt_le hθ R0
+    rw [← ec] at hi
+    have n0 : (0 : ℝ) ≤ (cnt θ R : ℝ) := Nat.cast_nonneg _
+    have b1 : (R + 1) ^ 3 ≤ 8 := by nlinarith
+    have b2 : R ^ 3 ≤ 1 := by nlinarith
+    have b3 : c * (R + 1) ^ 3 ≤ c * 8 := mul_le_mul_of_nonneg_left b1 c0.le
+    have b4 : c * R ^ 3 ≤ c * 1 := mul_le_mul_of_nonneg_left b2 c0.le
+    have b5 : 0 ≤ c * R ^ 3 := by positivity
+    have b6 : c * 9 ≤ c * (9 + 7 * q ^ 2) * (1 + K ^ 2) := by
+      nlinarith [sq_nonneg K, sq_nonneg q]
+    refine abs_le.2 ⟨by linarith, by linarith⟩
+
+end Count
+
+end FHTN3165LatticeCount
+
+#print axioms FHTN3165LatticeCount.norm_pt
+#print axioms FHTN3165LatticeCount.cube_eq
+#print axioms FHTN3165LatticeCount.cube_meas
+#print axioms FHTN3165LatticeCount.vol_cube
+#print axioms FHTN3165LatticeCount.cube_disjoint
+#print axioms FHTN3165LatticeCount.cube_near
+#print axioms FHTN3165LatticeCount.fin_ball
+#print axioms FHTN3165LatticeCount.vol_union
+#print axioms FHTN3165LatticeCount.cnt_le
+#print axioms FHTN3165LatticeCount.le_cnt
+#print axioms FHTN3165LatticeCount.cnt_near
+#print axioms FHTN3165LatticeCount.sampleK_eq
+#print axioms FHTN3165LatticeCount.cntK_eq
+#print axioms FHTN3165LatticeCount.cntK_near
+
+/- N3166: Abel summation over the modes of the torus.
+
+   Second block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper:
+   a sum over the modes with k_ν ≤ R is an integral against the counting function,
+   Σ_{k_ν ≤ R} F(k_ν) = N(R) F(R) − ∫_a^R N(u) F'(u) du for every a below all momenta.
+   * `setK_eq`, `setK_fin`, `ballK`, `mem_ballK`: the modes below R form a finite set.
+   * `cntK_filter`, `cntK_card`: N(u) counts the modes of this set below u.
+   * `one_term`: F(k) = F(a) + ∫_a^R 1[u ≤ k] F'(u) du.
+   * `sum_ind`, `split_cnt`: the summed indicators are (N(R) − N(u)) F'(u) off the finitely many
+     momenta.
+   * `abel_sum`: **Σ_{k_ν ≤ R} F(k_ν) = N(R) F(R) − ∫_a^R N(u) F'(u) du** for a ≤ every k_ν,
+     F with derivative F' on [a, R], F' interval integrable. a > 0 allows F singular at 0.
+   The hypotheses hold together: θ = 0, ℓ = 1, a = 0, F = 0.
+   Paper: prop:lattice, the step from the lattice sum to the counting function. -/
+namespace FHTN3166LatticeAbel
+open Set MeasureTheory FHTNTorusLattice FHTN3165LatticeCount
+open FHTNTorusFourier (sampleK)
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Abel
+
+/-- The modes below K are the points in a ball. -/
+theorem setK_eq {θ : Shift} {l : ℝ} (l0 : 0 < l) (K : ℝ) :
+    {m : Mode | sampleK θ l m ≤ K} = {m : Mode | shiftedRadius θ m ≤ K * l / (2 * Real.pi)} := by
+  ext m
+  simp only [mem_setOf_eq, sampleK_eq]
+  have p0 : 0 < 2 * Real.pi := by positivity
+  rw [div_le_iff₀ l0, le_div_iff₀ p0]
+  constructor <;> intro h <;> linarith
+
+theorem setK_fin {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) (K : ℝ) :
+    {m : Mode | sampleK θ l m ≤ K}.Finite := by
+  rw [setK_eq l0]
+  exact fin_ball hθ _
+
+/-- The finite set of modes with momentum at most R. -/
+noncomputable def ballK {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) (R : ℝ) :
+    Finset Mode := (setK_fin hθ l0 R).toFinset
+
+theorem mem_ballK {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {R : ℝ} {m : Mode} :
+    m ∈ ballK hθ l0 R ↔ sampleK θ l m ≤ R := by
+  unfold ballK
+  rw [Set.Finite.mem_toFinset]
+  rfl
+
+/-- N(u) counts the modes of the ball of radius R ≥ u that lie below u. -/
+theorem cntK_filter {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {u R : ℝ}
+    (hu : u ≤ R) :
+    (cntK θ l u : ℝ) = (((ballK hθ l0 R).filter (fun m => sampleK θ l m ≤ u)).card : ℝ) := by
+  unfold cntK
+  rw [Set.ncard_eq_toFinset_card _ (setK_fin hθ l0 u)]
+  have e : (setK_fin hθ l0 u).toFinset = (ballK hθ l0 R).filter (fun m => sampleK θ l m ≤ u) := by
+    ext m
+    rw [Set.Finite.mem_toFinset, Finset.mem_filter, mem_ballK]
+    constructor
+    · intro h
+      exact ⟨le_trans h hu, h⟩
+    · intro h
+      exact h.2
+  rw [e]
+
+theorem cntK_card {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) (R : ℝ) :
+    (cntK θ l R : ℝ) = ((ballK hθ l0 R).card : ℝ) := by
+  rw [cntK_filter hθ l0 (le_refl R)]
+  have f : (ballK hθ l0 R).filter (fun m => sampleK θ l m ≤ R) = ballK hθ l0 R :=
+    Finset.filter_true_of_mem fun m hm => (mem_ballK hθ l0).1 hm
+  rw [f]
+
+/-- One term of the sum as an integral of an indicator. -/
+theorem one_term {F F' : ℝ → ℝ} {a R k : ℝ} (k0 : a ≤ k) (kR : k ≤ R)
+    (hF : ∀ u ∈ Icc a R, HasDerivAt F (F' u) u) (hI : IntervalIntegrable F' volume a R) :
+    F k = F a + ∫ u in a..R, indicator {v | v ≤ k} F' u := by
+  rw [intervalIntegral.integral_indicator ⟨k0, kR⟩]
+  have hd : ∀ u ∈ uIcc a k, HasDerivAt F (F' u) u := fun u hu => by
+    rw [uIcc_of_le k0] at hu
+    exact hF u ⟨hu.1, le_trans hu.2 kR⟩
+  have hi : IntervalIntegrable F' volume a k := hI.mono_set (by
+    rw [uIcc_of_le k0, uIcc_of_le (le_trans k0 kR)]
+    exact Icc_subset_Icc (le_refl a) kR)
+  rw [intervalIntegral.integral_eq_sub_of_hasDerivAt hd hi]
+  ring
+
+theorem ind_int {F' : ℝ → ℝ} {a R : ℝ} (hI : IntervalIntegrable F' volume a R) (k : ℝ) :
+    IntervalIntegrable (indicator {v | v ≤ k} F') volume a R :=
+  ⟨hI.1.indicator measurableSet_Iic, hI.2.indicator measurableSet_Iic⟩
+
+/-- The summed indicators count the modes above u. -/
+theorem sum_ind {θ : Shift} {l : ℝ} (F' : ℝ → ℝ) (S : Finset Mode) (u : ℝ) :
+    ∑ m ∈ S, indicator {v | v ≤ sampleK θ l m} F' u =
+      ((S.filter (fun m => u ≤ sampleK θ l m)).card : ℝ) * F' u := by
+  rw [Finset.natCast_card_filter, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun m _ => ?_
+  simp only [indicator, mem_setOf_eq]
+  split_ifs <;> simp
+
+/-- Off the momenta, the modes above u number N(R) − N(u). -/
+theorem split_cnt {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {u R : ℝ}
+    (hu : u ≤ R) (hne : ∀ m ∈ ballK hθ l0 R, sampleK θ l m ≠ u) :
+    (((ballK hθ l0 R).filter (fun m => u ≤ sampleK θ l m)).card : ℝ) =
+      (cntK θ l R : ℝ) - cntK θ l u := by
+  have c := Finset.card_filter_add_card_filter_not (s := ballK hθ l0 R)
+    (fun m => u ≤ sampleK θ l m)
+  have e : (ballK hθ l0 R).filter (fun m => ¬ u ≤ sampleK θ l m) =
+      (ballK hθ l0 R).filter (fun m => sampleK θ l m ≤ u) := by
+    ext m
+    simp only [Finset.mem_filter, not_le]
+    constructor
+    · rintro ⟨hm, h⟩
+      exact ⟨hm, h.le⟩
+    · rintro ⟨hm, h⟩
+      exact ⟨hm, lt_of_le_of_ne h (hne m hm)⟩
+  rw [e] at c
+  rw [cntK_filter hθ l0 hu, cntK_card hθ l0 R]
+  have c' : (((ballK hθ l0 R).filter (fun m => u ≤ sampleK θ l m)).card : ℝ) +
+      (((ballK hθ l0 R).filter (fun m => sampleK θ l m ≤ u)).card : ℝ) =
+      ((ballK hθ l0 R).card : ℝ) := by exact_mod_cast c
+  linarith
+
+/-- **Abel summation: Σ_{k_ν ≤ R} F(k_ν) = N(R) F(R) − ∫_a^R N(u) F'(u) du.** -/
+theorem abel_sum {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {F F' : ℝ → ℝ} {a R : ℝ}
+    (R0 : a ≤ R) (ha : ∀ m : Mode, a ≤ sampleK θ l m)
+    (hF : ∀ u ∈ Icc a R, HasDerivAt F (F' u) u) (hI : IntervalIntegrable F' volume a R) :
+    IntervalIntegrable (fun u => (cntK θ l u : ℝ) * F' u) volume a R ∧
+    ∑ m ∈ ballK hθ l0 R, F (sampleK θ l m) =
+      (cntK θ l R : ℝ) * F R - ∫ u in a..R, (cntK θ l u : ℝ) * F' u := by
+  have h1 : ∀ m ∈ ballK hθ l0 R, F (sampleK θ l m) =
+      F a + ∫ u in a..R, indicator {v | v ≤ sampleK θ l m} F' u := fun m hm =>
+    one_term (ha m) ((mem_ballK hθ l0).1 hm) hF hI
+  have hae : ∀ᵐ u ∂(volume : Measure ℝ), u ∈ Ι a R →
+      ∑ m ∈ ballK hθ l0 R, indicator {v | v ≤ sampleK θ l m} F' u =
+        ((cntK θ l R : ℝ) - cntK θ l u) * F' u := by
+    have hc : (((ballK hθ l0 R).image (sampleK θ l) : Finset ℝ) : Set ℝ).Countable :=
+      (Finset.finite_toSet _).countable
+    refine (hc.ae_notMem _).mono fun u hu hu0 => ?_
+    rw [uIoc_of_le R0] at hu0
+    rw [sum_ind, split_cnt hθ l0 hu0.2 ?_]
+    intro m hm e9
+    apply hu
+    rw [Finset.mem_coe, Finset.mem_image]
+    exact ⟨m, hm, e9⟩
+  have hS : IntervalIntegrable
+      (fun u => ∑ m ∈ ballK hθ l0 R, indicator {v | v ≤ sampleK θ l m} F' u) volume a R := by
+    have q := IntervalIntegrable.sum (ballK hθ l0 R)
+      (fun m _ => ind_int (F' := F') hI (sampleK θ l m))
+    convert q using 1
+    funext u
+    rw [Finset.sum_apply]
+  have hD : IntervalIntegrable (fun u => ((cntK θ l R : ℝ) - cntK θ l u) * F' u) volume a R :=
+    hS.congr_ae ((ae_restrict_iff' measurableSet_uIoc).2 hae)
+  have hN : IntervalIntegrable (fun u => (cntK θ l u : ℝ) * F' u) volume a R := by
+    have q := (hI.const_mul (cntK θ l R : ℝ)).sub hD
+    refine q.congr_ae (Filter.Eventually.of_forall fun u => ?_)
+    try beta_reduce
+    ring
+  refine ⟨hN, ?_⟩
+  rw [Finset.sum_congr rfl h1, Finset.sum_add_distrib, Finset.sum_const, nsmul_eq_mul,
+    ← intervalIntegral.integral_finsetSum (fun m _ => ind_int hI _),
+    intervalIntegral.integral_congr_ae hae, ← cntK_card hθ l0 R]
+  have sp : ∫ u in a..R, ((cntK θ l R : ℝ) - cntK θ l u) * F' u =
+      (cntK θ l R : ℝ) * (∫ u in a..R, F' u) - ∫ u in a..R, (cntK θ l u : ℝ) * F' u := by
+    rw [← intervalIntegral.integral_const_mul,
+      ← intervalIntegral.integral_sub (hI.const_mul _) hN]
+    congr 1
+    funext u
+    ring
+  have hd : ∀ u ∈ uIcc a R, HasDerivAt F (F' u) u := fun u hu => by
+    rw [uIcc_of_le R0] at hu
+    exact hF u hu
+  rw [sp, intervalIntegral.integral_eq_sub_of_hasDerivAt hd hI]
+  ring
+
+end Abel
+
+end FHTN3166LatticeAbel
+
+#print axioms FHTN3166LatticeAbel.setK_eq
+#print axioms FHTN3166LatticeAbel.setK_fin
+#print axioms FHTN3166LatticeAbel.mem_ballK
+#print axioms FHTN3166LatticeAbel.cntK_filter
+#print axioms FHTN3166LatticeAbel.cntK_card
+#print axioms FHTN3166LatticeAbel.one_term
+#print axioms FHTN3166LatticeAbel.ind_int
+#print axioms FHTN3166LatticeAbel.sum_ind
+#print axioms FHTN3166LatticeAbel.split_cnt
+#print axioms FHTN3166LatticeAbel.abel_sum
+
+/- N3167: The counting remainder in Abel summation, and absolute convergence of Σ k^(−q).
+
+   Third block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   With N(u) = (V/3) u³ + Rr(u), V = ℓ³/(2π²), Abel summation becomes
+   Σ_{k_ν ≤ R} F(k_ν) = Rr(R) F(R) + (V/3) a³ F(a) + (V/3) ∫_a^R 3u² F − ∫_a^R Rr F'.
+   * `Vc`, `Rr`: the volume factor ℓ³/(6π²) = V/3 and the counting remainder.
+   * `rest_bound`: |Rr(u)| ≤ C (1 + u²); `cntK_cube`: N(u) ≤ C u³ for u ≥ a > 0.
+   * `abel_rest`: **the Abel formula with the remainder**, by parts against u³.
+   * `below_empty`: no mode lies below a lower bound a of all momenta.
+   * `sum_rpow_le`, `summable_rpow`: **Σ_ν k_ν^(−q) converges for q > 3** if all k_ν ≥ a > 0.
+   The hypotheses hold together: θ = (1/2, 1/2, 1/2), ℓ = 1, a = π, q = 4.
+   Paper: prop:lattice, the lattice sums of the terms with e < P − 3 converge. -/
+namespace FHTN3167LatticeRest
+open Set MeasureTheory FHTNTorusLattice FHTN3165LatticeCount FHTN3166LatticeAbel
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Rest
+
+/-- The volume factor ℓ³/(6π²) = V/3 of the counting function. -/
+noncomputable def Vc (l : ℝ) : ℝ := l ^ 3 / (6 * Real.pi ^ 2)
+
+/-- The remainder of the counting function. -/
+noncomputable def Rr (θ : Shift) (l u : ℝ) : ℝ := (cntK θ l u : ℝ) - Vc l * u ^ 3
+
+theorem Vc_pos {l : ℝ} (l0 : 0 < l) : 0 < Vc l := by
+  unfold Vc
+  positivity
+
+/-- The counting function grows with u. -/
+theorem cntK_mono {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) :
+    Monotone (fun u => (cntK θ l u : ℝ)) := by
+  intro u v huv
+  have q : cntK θ l u ≤ cntK θ l v := by
+    unfold cntK
+    refine Set.ncard_le_ncard (fun m hm => ?_) (setK_fin hθ l0 v)
+    have hm' : sampleK θ l m ≤ u := hm
+    show sampleK θ l m ≤ v
+    linarith
+  exact_mod_cast q
+
+/-- |Rr(u)| ≤ C (1 + u²). -/
+theorem rest_bound {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ u : ℝ, 0 ≤ u → |Rr θ l u| ≤ C * (1 + u ^ 2) := by
+  obtain ⟨C, C0, hC⟩ := cntK_near hθ l0
+  exact ⟨C, C0, fun u hu => hC u hu⟩
+
+/-- N(u) ≤ C u³ for u ≥ a > 0. -/
+theorem cntK_cube {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ} (a0 : 0 < a) :
+    ∃ C : ℝ, 0 ≤ C ∧ ∀ u : ℝ, a ≤ u → (cntK θ l u : ℝ) ≤ C * u ^ 3 := by
+  obtain ⟨C, C0, hC⟩ := rest_bound hθ l0
+  have V0 := Vc_pos l0
+  refine ⟨Vc l + C / a ^ 3 + C / a, by positivity, fun u hu => ?_⟩
+  have u0 : 0 < u := lt_of_lt_of_le a0 hu
+  have h := (abs_le.1 (hC u u0.le)).2
+  have e : (cntK θ l u : ℝ) = Rr θ l u + Vc l * u ^ 3 := by
+    unfold Rr
+    ring
+  have p1 : a ^ 3 ≤ u ^ 3 := pow_le_pow_left₀ a0.le hu 3
+  have p2 : u ^ 2 * a ≤ u ^ 3 := by nlinarith [sq_nonneg u]
+  have k1 : C ≤ C / a ^ 3 * u ^ 3 := by
+    rw [div_mul_eq_mul_div, le_div_iff₀ (by positivity)]
+    exact mul_le_mul_of_nonneg_left p1 C0
+  have k2 : C * u ^ 2 ≤ C / a * u ^ 3 := by
+    rw [div_mul_eq_mul_div, le_div_iff₀ a0, mul_assoc]
+    exact mul_le_mul_of_nonneg_left p2 C0
+  rw [e]
+  nlinarith
+
+/-- **Abel summation with the counting remainder.** -/
+theorem abel_rest {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {F F' : ℝ → ℝ}
+    {a R : ℝ} (aR : a ≤ R) (ha : ∀ m : Mode, a ≤ sampleK θ l m)
+    (hF : ∀ u ∈ Icc a R, HasDerivAt F (F' u) u) (hI : IntervalIntegrable F' volume a R) :
+    IntervalIntegrable (fun u => Rr θ l u * F' u) volume a R ∧
+    ∑ m ∈ ballK hθ l0 R, F (sampleK θ l m) =
+      Rr θ l R * F R + Vc l * a ^ 3 * F a + Vc l * ∫ u in a..R, 3 * u ^ 2 * F u -
+        ∫ u in a..R, Rr θ l u * F' u := by
+  obtain ⟨hN, e⟩ := abel_sum hθ l0 aR ha hF hI
+  have hc3 : IntervalIntegrable (fun u => u ^ 3 * F' u) volume a R :=
+    hI.continuousOn_mul (continuous_pow 3).continuousOn
+  have hR : IntervalIntegrable (fun u => Rr θ l u * F' u) volume a R := by
+    have q := hN.sub (hc3.const_mul (Vc l))
+    refine q.congr_ae (Filter.Eventually.of_forall fun u => ?_)
+    try beta_reduce
+    unfold Rr
+    ring
+  refine ⟨hR, ?_⟩
+  have hv : ∀ u ∈ uIcc a R, HasDerivAt F (F' u) u := fun u hu => by
+    rw [uIcc_of_le aR] at hu
+    exact hF u hu
+  have hu : ∀ u ∈ uIcc a R, HasDerivAt (fun x : ℝ => x ^ 3) (3 * u ^ 2) u := fun u _ => by
+    simpa using hasDerivAt_pow 3 u
+  have hu' : IntervalIntegrable (fun u : ℝ => 3 * u ^ 2) volume a R :=
+    (by fun_prop : Continuous fun u : ℝ => 3 * u ^ 2).intervalIntegrable a R
+  have ibp := intervalIntegral.integral_mul_deriv_eq_deriv_mul hu hv hu' hI
+  have sp : ∫ u in a..R, (cntK θ l u : ℝ) * F' u =
+      (∫ u in a..R, Rr θ l u * F' u) + Vc l * ∫ u in a..R, u ^ 3 * F' u := by
+    rw [← intervalIntegral.integral_const_mul,
+      ← intervalIntegral.integral_add hR (hc3.const_mul _)]
+    congr 1
+    funext u
+    unfold Rr
+    ring
+  have eR : Rr θ l R = (cntK θ l R : ℝ) - Vc l * R ^ 3 := rfl
+  rw [e, sp, ibp, eR]
+  ring
+
+/-- No mode lies below a lower bound of all momenta. -/
+theorem below_empty {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a R : ℝ}
+    (Ra : R < a) (ha : ∀ m : Mode, a ≤ sampleK θ l m) : ballK hθ l0 R = ∅ := by
+  rw [Finset.eq_empty_iff_forall_notMem]
+  intro m hm
+  have h := (mem_ballK hθ l0).1 hm
+  linarith [ha m]
+
+/-- The pointwise bound in `sum_rpow_le`. -/
+theorem rpow_step {u q C : ℝ} (u0 : 0 < u) (q0 : 0 < q) {N : ℝ} (hN : N ≤ C * u ^ 3) :
+    -(q * C) * u ^ (2 - q) ≤ N * (-q * u ^ (-q - 1)) := by
+  have e : u ^ 3 * u ^ (-q - 1) = u ^ (2 - q) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add u0,
+      show ((3 : ℕ) : ℝ) + (-q - 1) = 2 - q by push_cast; ring]
+  have n0 : -q * u ^ (-q - 1) ≤ 0 := by
+    have := Real.rpow_pos_of_pos u0 (-q - 1)
+    nlinarith
+  have k := mul_le_mul_of_nonpos_right hN n0
+  calc -(q * C) * u ^ (2 - q) = C * u ^ 3 * (-q * u ^ (-q - 1)) := by
+        rw [← e]
+        ring
+    _ ≤ N * (-q * u ^ (-q - 1)) := k
+
+/-- **The partial sums of Σ k_ν^(−q), q > 3, are bounded.** -/
+theorem sum_rpow_le {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a q : ℝ}
+    (a0 : 0 < a) (ha : ∀ m : Mode, a ≤ sampleK θ l m) (hq : 3 < q) :
+    ∃ M : ℝ, ∀ R : ℝ, ∑ m ∈ ballK hθ l0 R, sampleK θ l m ^ (-q) ≤ M := by
+  obtain ⟨C, C0, hC⟩ := cntK_cube hθ l0 a0
+  have q0 : 0 < q := by linarith
+  have q3 : 0 < q - 3 := by linarith
+  have A0 : 0 < a ^ (3 - q) := Real.rpow_pos_of_pos a0 _
+  refine ⟨C * a ^ (3 - q) + q * C * a ^ (3 - q) / (q - 3), fun R => ?_⟩
+  rcases lt_or_ge R a with Ra | aR
+  · rw [below_empty hθ l0 Ra ha, Finset.sum_empty]
+    positivity
+  have R0 : 0 < R := lt_of_lt_of_le a0 aR
+  have pos : ∀ u ∈ Icc a R, 0 < u := fun u hu => lt_of_lt_of_le a0 hu.1
+  have hF : ∀ u ∈ Icc a R, HasDerivAt (fun x : ℝ => x ^ (-q)) (-q * u ^ (-q - 1)) u :=
+    fun u hu => Real.hasDerivAt_rpow_const (Or.inl (ne_of_gt (pos u hu)))
+  have hI : IntervalIntegrable (fun u : ℝ => -q * u ^ (-q - 1)) volume a R := by
+    refine ContinuousOn.intervalIntegrable ?_
+    rw [uIcc_of_le aR]
+    exact continuousOn_const.mul
+      (continuousOn_id.rpow_const fun u hu => Or.inl (ne_of_gt (pos u hu)))
+  obtain ⟨hN, e⟩ := abel_sum hθ l0 aR ha hF hI
+  rw [e]
+  have b1 : (cntK θ l R : ℝ) * R ^ (-q) ≤ C * a ^ (3 - q) := by
+    have s1 := mul_le_mul_of_nonneg_right (hC R aR) (Real.rpow_nonneg R0.le (-q))
+    have s2 : C * R ^ 3 * R ^ (-q) = C * R ^ (3 - q) := by
+      rw [mul_assoc, ← Real.rpow_natCast, ← Real.rpow_add R0,
+        show ((3 : ℕ) : ℝ) + -q = 3 - q by push_cast; ring]
+    have s3 : R ^ (3 - q) ≤ a ^ (3 - q) := Real.rpow_le_rpow_of_nonpos a0 aR (by linarith)
+    nlinarith
+  have hg : IntervalIntegrable (fun u : ℝ => -(q * C) * u ^ (2 - q)) volume a R := by
+    refine ContinuousOn.intervalIntegrable ?_
+    rw [uIcc_of_le aR]
+    exact continuousOn_const.mul
+      (continuousOn_id.rpow_const fun u hu => Or.inl (ne_of_gt (pos u hu)))
+  have b2 := intervalIntegral.integral_mono_on aR hg hN fun u hu =>
+    rpow_step (pos u hu) q0 (hC u hu.1)
+  have z : (0 : ℝ) ∉ uIcc a R := by
+    rw [uIcc_of_le aR]
+    intro h
+    linarith [h.1]
+  have ev : ∫ u in a..R, -(q * C) * u ^ (2 - q) =
+      -(q * C) * ((R ^ (2 - q + 1) - a ^ (2 - q + 1)) / (2 - q + 1)) := by
+    rw [intervalIntegral.integral_const_mul,
+      integral_rpow (r := 2 - q) (Or.inr ⟨ne_of_lt (by linarith), z⟩)]
+  have e3 : 2 - q + 1 = 3 - q := by ring
+  rw [ev, e3] at b2
+  have Rp : 0 ≤ R ^ (3 - q) := Real.rpow_nonneg R0.le _
+  have n1 : (3 - q) ≠ 0 := ne_of_lt (by linarith)
+  have n2 : (q - 3) ≠ 0 := ne_of_gt (by linarith)
+  have e4 : -(q * C) * ((R ^ (3 - q) - a ^ (3 - q)) / (3 - q)) =
+      q * C * R ^ (3 - q) / (q - 3) - q * C * a ^ (3 - q) / (q - 3) := by
+    field_simp
+    ring
+  have e5 : 0 ≤ q * C * R ^ (3 - q) / (q - 3) := by positivity
+  rw [e4] at b2
+  linarith
+
+/-- **Σ_ν k_ν^(−q) converges for q > 3.** -/
+theorem summable_rpow {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a q : ℝ}
+    (a0 : 0 < a) (ha : ∀ m : Mode, a ≤ sampleK θ l m) (hq : 3 < q) :
+    Summable (fun m : Mode => sampleK θ l m ^ (-q)) := by
+  obtain ⟨M, hM⟩ := sum_rpow_le hθ l0 a0 ha hq
+  refine summable_of_sum_le (c := M)
+    (fun m => Real.rpow_nonneg (sampleK_nonnegative θ l l0 m) _) fun s => ?_
+  have sub : s ⊆ ballK hθ l0 (∑ m ∈ s, sampleK θ l m) := fun m hm => by
+    rw [mem_ballK]
+    exact Finset.single_le_sum (fun i _ => sampleK_nonnegative θ l l0 i) hm
+  calc ∑ m ∈ s, sampleK θ l m ^ (-q)
+      ≤ ∑ m ∈ ballK hθ l0 (∑ m ∈ s, sampleK θ l m), sampleK θ l m ^ (-q) :=
+        Finset.sum_le_sum_of_subset_of_nonneg sub fun i _ _ =>
+          Real.rpow_nonneg (sampleK_nonnegative θ l l0 i) _
+    _ ≤ M := hM _
+
+end Rest
+
+end FHTN3167LatticeRest
+
+#print axioms FHTN3167LatticeRest.Vc_pos
+#print axioms FHTN3167LatticeRest.cntK_mono
+#print axioms FHTN3167LatticeRest.rest_bound
+#print axioms FHTN3167LatticeRest.cntK_cube
+#print axioms FHTN3167LatticeRest.abel_rest
+#print axioms FHTN3167LatticeRest.below_empty
+#print axioms FHTN3167LatticeRest.rpow_step
+#print axioms FHTN3167LatticeRest.sum_rpow_le
+#print axioms FHTN3167LatticeRest.summable_rpow
+
+/- N3168: The lattice sum over all modes as volume integral plus remainder integral.
+
+   Fourth block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   For F decaying like u^(−q), q > 3, with F' like u^(−q−1), and a > 0 below all momenta:
+   Σ_ν F(k_ν) = (V/3) a³ F(a) + (V/3) ∫_a^∞ 3u² F(u) du − ∫_a^∞ Rr(u) F'(u) du.
+   * `summable_bound`: Σ_ν F(k_ν) converges absolutely.
+   * `ballK_mono`, `ballK_tendsto`, `sums_tendsto`: the balls exhaust the modes, the partial sums
+     over balls tend to the full sum.
+   * `cntK_meas`, `rest_meas`: the counting function and its remainder are measurable.
+   * `vol_int`, `rest_int`: both integrands are integrable on (a, ∞).
+   * `edge_zero`: Rr(R) F(R) → 0.
+   * `abel_inf`: **the formula above**.
+   The hypotheses hold together: θ = (1/2, 1/2, 1/2), ℓ = 1, a = π, F(u) = u^(−4).
+   Paper: prop:lattice, the lattice sum as an integral against the counting function. -/
+namespace FHTN3168LatticeFull
+open Set MeasureTheory Filter Topology FHTNTorusLattice FHTN3165LatticeCount
+open FHTN3166LatticeAbel FHTN3167LatticeRest
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Full
+
+/-- **The lattice sum of F converges absolutely.** -/
+theorem summable_bound {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a q C : ℝ}
+    (a0 : 0 < a) (ha : ∀ m : Mode, a ≤ sampleK θ l m) (hq : 3 < q) {F : ℝ → ℝ}
+    (hFb : ∀ u, a ≤ u → |F u| ≤ C * u ^ (-q)) :
+    Summable (fun m : Mode => F (sampleK θ l m)) :=
+  Summable.of_norm_bounded ((summable_rpow hθ l0 a0 ha hq).mul_left C) fun m => by
+    rw [Real.norm_eq_abs]
+    exact hFb _ (ha m)
+
+theorem ballK_mono {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) :
+    Monotone (fun R => ballK hθ l0 R) := by
+  intro R R' h m hm
+  rw [mem_ballK] at hm ⊢
+  linarith
+
+theorem ballK_tendsto {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) :
+    Tendsto (fun R => ballK hθ l0 R) atTop atTop :=
+  tendsto_atTop_finset_of_monotone (ballK_mono hθ l0) fun m =>
+    ⟨sampleK θ l m, (mem_ballK hθ l0).2 (le_refl _)⟩
+
+/-- The sums over the balls tend to the full sum. -/
+theorem sums_tendsto {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {f : Mode → ℝ}
+    (hs : Summable f) :
+    Tendsto (fun R => ∑ m ∈ ballK hθ l0 R, f m) atTop (𝓝 (∑' m, f m)) := by
+  have h1 : Tendsto (fun s : Finset Mode => ∑ m ∈ s, f m) atTop (𝓝 (∑' m, f m)) := hs.hasSum
+  exact h1.comp (ballK_tendsto hθ l0)
+
+theorem cntK_meas {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) :
+    Measurable (fun u => (cntK θ l u : ℝ)) :=
+  (cntK_mono hθ l0).measurable
+
+theorem rest_meas {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) :
+    Measurable (fun u => Rr θ l u) := by
+  unfold Rr
+  exact (cntK_meas hθ l0).sub (measurable_const.mul (measurable_id.pow_const 3))
+
+/-- The volume integrand is integrable on (a, ∞). -/
+theorem vol_int {a q C : ℝ} (a0 : 0 < a) (hq : 3 < q) {F F' : ℝ → ℝ}
+    (hF : ∀ u, a ≤ u → HasDerivAt F (F' u) u) (hFb : ∀ u, a ≤ u → |F u| ≤ C * u ^ (-q)) :
+    IntegrableOn (fun u => 3 * u ^ 2 * F u) (Ioi a) := by
+  have hc : ContinuousOn (fun u => 3 * u ^ 2 * F u) (Ioi a) := fun u hu =>
+    ((continuousAt_const.mul (continuousAt_id.pow 2)).mul
+      (hF u (le_of_lt hu)).continuousAt).continuousWithinAt
+  have hg : IntegrableOn (fun u : ℝ => 3 * C * u ^ (2 - q)) (Ioi a) :=
+    (integrableOn_Ioi_rpow_of_lt (by linarith) a0).const_mul (3 * C)
+  refine hg.mono' (hc.aestronglyMeasurable measurableSet_Ioi) ?_
+  refine ae_restrict_of_forall_mem measurableSet_Ioi fun u hu => ?_
+  have u0 : 0 < u := lt_trans a0 hu
+  have b := hFb u (le_of_lt hu)
+  have e : u ^ 2 * u ^ (-q) = u ^ (2 - q) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add u0,
+      show ((2 : ℕ) : ℝ) + -q = 2 - q by push_cast; ring]
+  rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 3 * u ^ 2)]
+  calc 3 * u ^ 2 * |F u| ≤ 3 * u ^ 2 * (C * u ^ (-q)) :=
+        mul_le_mul_of_nonneg_left b (by positivity)
+    _ = 3 * C * u ^ (2 - q) := by
+        rw [← e]
+        ring
+
+/-- The remainder integrand is integrable on (a, ∞). -/
+theorem rest_int {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a q C : ℝ}
+    (a0 : 0 < a) (hq : 3 < q) {F' : ℝ → ℝ} (hc : ContinuousOn F' (Ici a))
+    (hF'b : ∀ u, a ≤ u → |F' u| ≤ C * u ^ (-q - 1)) :
+    IntegrableOn (fun u => Rr θ l u * F' u) (Ioi a) := by
+  obtain ⟨C1, C10, hC1⟩ := rest_bound hθ l0
+  have hm : AEStronglyMeasurable (fun u => Rr θ l u * F' u) (volume.restrict (Ioi a)) :=
+    (rest_meas hθ l0).aestronglyMeasurable.mul
+      ((hc.mono Ioi_subset_Ici_self).aestronglyMeasurable measurableSet_Ioi)
+  have g1 : IntegrableOn (fun u : ℝ => u ^ (-q - 1)) (Ioi a) :=
+    integrableOn_Ioi_rpow_of_lt (by linarith) a0
+  have g2 : IntegrableOn (fun u : ℝ => u ^ (1 - q)) (Ioi a) :=
+    integrableOn_Ioi_rpow_of_lt (by linarith) a0
+  have hg : IntegrableOn (fun u : ℝ => C1 * C * (u ^ (-q - 1) + u ^ (1 - q))) (Ioi a) :=
+    (g1.add g2).const_mul (C1 * C)
+  refine hg.mono' hm ?_
+  refine ae_restrict_of_forall_mem measurableSet_Ioi fun u hu => ?_
+  have u0 : 0 < u := lt_trans a0 hu
+  have b1 := hC1 u u0.le
+  have b2 := hF'b u (le_of_lt hu)
+  have C0 : 0 ≤ C := by
+    have := le_trans (abs_nonneg _) b2
+    have p := Real.rpow_pos_of_pos u0 (-q - 1)
+    exact nonneg_of_mul_nonneg_left this p
+  have e : u ^ 2 * u ^ (-q - 1) = u ^ (1 - q) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add u0,
+      show ((2 : ℕ) : ℝ) + (-q - 1) = 1 - q by push_cast; ring]
+  rw [Real.norm_eq_abs, abs_mul]
+  calc |Rr θ l u| * |F' u| ≤ C1 * (1 + u ^ 2) * (C * u ^ (-q - 1)) :=
+        mul_le_mul b1 b2 (abs_nonneg _) (by positivity)
+    _ = C1 * C * (u ^ (-q - 1) + u ^ (1 - q)) := by
+        rw [← e]
+        ring
+
+/-- Rr(R) F(R) → 0. -/
+theorem edge_zero {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a q C : ℝ}
+    (a0 : 0 < a) (hq : 3 < q) {F : ℝ → ℝ} (hFb : ∀ u, a ≤ u → |F u| ≤ C * u ^ (-q)) :
+    Tendsto (fun R => Rr θ l R * F R) atTop (𝓝 0) := by
+  obtain ⟨C1, C10, hC1⟩ := rest_bound hθ l0
+  have t1 := tendsto_rpow_neg_atTop (show 0 < q by linarith)
+  have t2 := tendsto_rpow_neg_atTop (show 0 < q - 2 by linarith)
+  have t3 : Tendsto (fun R : ℝ => C1 * C * (R ^ (-q) + R ^ (-(q - 2)))) atTop (𝓝 0) := by
+    have := (t1.add t2).const_mul (C1 * C)
+    rwa [add_zero, mul_zero] at this
+  refine squeeze_zero_norm' ?_ t3
+  filter_upwards [eventually_ge_atTop a] with R hR
+  have R0 : 0 < R := lt_of_lt_of_le a0 hR
+  have b1 := hC1 R R0.le
+  have b2 := hFb R hR
+  have C0 : 0 ≤ C := by
+    have := le_trans (abs_nonneg _) b2
+    exact nonneg_of_mul_nonneg_left this (Real.rpow_pos_of_pos R0 _)
+  have e : R ^ 2 * R ^ (-q) = R ^ (-(q - 2)) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add R0,
+      show ((2 : ℕ) : ℝ) + -q = -(q - 2) by push_cast; ring]
+  rw [Real.norm_eq_abs, abs_mul]
+  calc |Rr θ l R| * |F R| ≤ C1 * (1 + R ^ 2) * (C * R ^ (-q)) :=
+        mul_le_mul b1 b2 (abs_nonneg _) (by positivity)
+    _ = C1 * C * (R ^ (-q) + R ^ (-(q - 2))) := by
+        rw [← e]
+        ring
+
+/-- **Σ_ν F(k_ν) = (V/3) a³ F(a) + (V/3) ∫_a^∞ 3u² F − ∫_a^∞ Rr F'.** -/
+theorem abel_inf {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a q C : ℝ}
+    (a0 : 0 < a) (ha : ∀ m : Mode, a ≤ sampleK θ l m) (hq : 3 < q) {F F' : ℝ → ℝ}
+    (hF : ∀ u, a ≤ u → HasDerivAt F (F' u) u) (hc : ContinuousOn F' (Ici a))
+    (hFb : ∀ u, a ≤ u → |F u| ≤ C * u ^ (-q)) (hF'b : ∀ u, a ≤ u → |F' u| ≤ C * u ^ (-q - 1)) :
+    Summable (fun m : Mode => F (sampleK θ l m)) ∧
+    IntegrableOn (fun u => 3 * u ^ 2 * F u) (Ioi a) ∧
+    IntegrableOn (fun u => Rr θ l u * F' u) (Ioi a) ∧
+    ∑' m, F (sampleK θ l m) = Vc l * a ^ 3 * F a + Vc l * (∫ u in Ioi a, 3 * u ^ 2 * F u) -
+      ∫ u in Ioi a, Rr θ l u * F' u := by
+  have hs := summable_bound hθ l0 a0 ha hq hFb
+  have i1 := vol_int a0 hq hF hFb
+  have i2 := rest_int hθ l0 a0 hq hc hF'b
+  refine ⟨hs, i1, i2, ?_⟩
+  have L := sums_tendsto hθ l0 hs
+  have t1 := intervalIntegral_tendsto_integral_Ioi a i1 tendsto_id
+  have t2 := intervalIntegral_tendsto_integral_Ioi a i2 tendsto_id
+  have t0 := edge_zero hθ l0 a0 hq hFb
+  have T := ((t0.add_const (Vc l * a ^ 3 * F a)).add (t1.const_mul (Vc l))).sub t2
+  have L' : Tendsto (fun R => ∑ m ∈ ballK hθ l0 R, F (sampleK θ l m)) atTop
+      (𝓝 (0 + Vc l * a ^ 3 * F a + Vc l * (∫ u in Ioi a, 3 * u ^ 2 * F u) -
+        ∫ u in Ioi a, Rr θ l u * F' u)) := by
+    refine T.congr' ?_
+    filter_upwards [eventually_ge_atTop a] with R hR
+    have hI : IntervalIntegrable F' volume a R := by
+      refine ContinuousOn.intervalIntegrable (hc.mono ?_)
+      rw [uIcc_of_le hR]
+      exact Icc_subset_Ici_self
+    obtain ⟨_, e⟩ := abel_rest hθ l0 hR ha (fun u hu => hF u hu.1) hI
+    rw [e]
+    try simp only [id]
+  rw [zero_add] at L'
+  exact tendsto_nhds_unique L L'
+
+end Full
+
+end FHTN3168LatticeFull
+
+#print axioms FHTN3168LatticeFull.summable_bound
+#print axioms FHTN3168LatticeFull.ballK_mono
+#print axioms FHTN3168LatticeFull.ballK_tendsto
+#print axioms FHTN3168LatticeFull.sums_tendsto
+#print axioms FHTN3168LatticeFull.cntK_meas
+#print axioms FHTN3168LatticeFull.rest_meas
+#print axioms FHTN3168LatticeFull.vol_int
+#print axioms FHTN3168LatticeFull.rest_int
+#print axioms FHTN3168LatticeFull.edge_zero
+#print axioms FHTN3168LatticeFull.abel_inf
+
+/- N3169: A profile with critical terms, and its lattice sum as integrals.
+
+   Fifth block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   `CritP` collects the hypotheses on a profile v after the terms with e < P − 3 are removed:
+   near 0, v(σ) = c₀σ^(P−3) + c₁σ^(P−3) log σ + O(σ^(P−3+ε)), also after σ∂_σ; at infinity
+   v and σv' are O(σ^B), B < P − 3. These are the hypotheses of the paper for the remainder.
+   * `Fp`, `Fd`: F(u) = u^(−P) v(ut) and its derivative; `Fp_deriv`, `Fd_eq`, `Fd_cont`.
+   * `pow_merge`: u^y (ut)^B = t^B u^(y+B).
+   * `Fp_bound`: |F(u)| ≤ C u^(−(P−B)), |F'(u)| ≤ C u^(−(P−B)−1) for u ≥ a (fixed t).
+   * `sum_eq`: **Σ_ν k_ν^(−P) v(k_ν t) = (V/3) a³ F(a) + (V/3) ∫_a^∞ 3u² F − ∫_a^∞ Rr F'**.
+   The hypotheses hold together: v = 0, D = 0, c₀ = c₁ = 0, P = 5, B = 0, ε = 1/2.
+   Paper: prop:lattice, the sum over the remainder of the profile. -/
+namespace FHTN3169CritProfile
+open Set MeasureTheory Filter Topology FHTNTorusLattice FHTN3165LatticeCount
+open FHTN3166LatticeAbel FHTN3167LatticeRest FHTN3168LatticeFull
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Crit
+
+/-- The hypotheses on a profile with critical exponent P − 3. -/
+structure CritP (P c0 c1 ε B D : ℝ) (v v' : ℝ → ℝ) : Prop where
+  eps0 : 0 < ε
+  eps1 : ε < 1
+  bB : B < P - 3
+  D0 : 0 ≤ D
+  der : ∀ s, 0 < s → HasDerivAt v (v' s) s
+  cont : ContinuousOn v' (Ioi 0)
+  near0 : ∀ s, 0 < s → s ≤ 1 →
+    |v s - (c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s)| ≤ D * s ^ (P - 3 + ε)
+  near1 : ∀ s, 0 < s → s ≤ 1 →
+    |s * v' s - (c0 * (P - 3) * s ^ (P - 3) +
+      c1 * ((P - 3) * s ^ (P - 3) * Real.log s + s ^ (P - 3)))| ≤ D * s ^ (P - 3 + ε)
+  far0 : ∀ s, 1 ≤ s → |v s| ≤ D * s ^ B
+  far1 : ∀ s, 1 ≤ s → |s * v' s| ≤ D * s ^ B
+
+/-- F(u) = u^(−P) v(ut). -/
+noncomputable def Fp (P t : ℝ) (v : ℝ → ℝ) (u : ℝ) : ℝ := u ^ (-P) * v (u * t)
+
+/-- The derivative of F. -/
+noncomputable def Fd (P t : ℝ) (v v' : ℝ → ℝ) (u : ℝ) : ℝ :=
+  -P * u ^ (-P - 1) * v (u * t) + u ^ (-P) * (v' (u * t) * t)
+
+theorem Fp_deriv {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v')
+    {t u : ℝ} (t0 : 0 < t) (u0 : 0 < u) : HasDerivAt (Fp P t v) (Fd P t v v' u) u := by
+  have h1 := Real.hasDerivAt_rpow_const (p := -P) (Or.inl (ne_of_gt u0))
+  have h2 := (H.der (u * t) (mul_pos u0 t0)).comp u (hasDerivAt_mul_const t)
+  exact h1.mul h2
+
+theorem Fd_eq (P t : ℝ) (v v' : ℝ → ℝ) {u : ℝ} (u0 : 0 < u) :
+    Fd P t v v' u = u ^ (-P - 1) * (u * t * v' (u * t) - P * v (u * t)) := by
+  unfold Fd
+  rw [Real.rpow_sub_one (ne_of_gt u0)]
+  field_simp
+  ring
+
+theorem Fd_cont {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v')
+    {a t : ℝ} (a0 : 0 < a) (t0 : 0 < t) : ContinuousOn (Fd P t v v') (Ici a) := by
+  have pos : ∀ u ∈ Ici a, 0 < u := fun u hu => lt_of_lt_of_le a0 hu
+  have c1 : ContinuousOn (fun u : ℝ => u ^ (-P - 1)) (Ici a) :=
+    continuousOn_id.rpow_const fun u hu => Or.inl (ne_of_gt (pos u hu))
+  have c2 : ContinuousOn (fun u : ℝ => u ^ (-P)) (Ici a) :=
+    continuousOn_id.rpow_const fun u hu => Or.inl (ne_of_gt (pos u hu))
+  have cv : ContinuousOn (fun u => v (u * t)) (Ici a) := fun u hu =>
+    ((H.der (u * t) (mul_pos (pos u hu) t0)).continuousAt.comp
+      (continuous_mul_right t).continuousAt).continuousWithinAt
+  have cv' : ContinuousOn (fun u => v' (u * t)) (Ici a) :=
+    H.cont.comp (continuous_mul_right t).continuousOn fun u hu =>
+      mem_Ioi.2 (mul_pos (pos u hu) t0)
+  unfold Fd
+  exact ((continuousOn_const.mul c1).mul cv).add (c2.mul (cv'.mul continuousOn_const))
+
+/-- u^y (ut)^B = t^B u^(y+B). -/
+theorem pow_merge {u t : ℝ} (u0 : 0 < u) (t0 : 0 < t) (y B : ℝ) :
+    u ^ y * (u * t) ^ B = t ^ B * u ^ (y + B) := by
+  rw [Real.mul_rpow u0.le t0.le, Real.rpow_add u0]
+  ring
+
+/-- **F and F' decay like u^(−(P−B)) and u^(−(P−B)−1)**, for fixed t. -/
+theorem Fp_bound {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v')
+    {a t : ℝ} (a0 : 0 < a) (t0 : 0 < t) :
+    ∃ C : ℝ, ∀ u, a ≤ u →
+      |Fp P t v u| ≤ C * u ^ (-(P - B)) ∧ |Fd P t v v' u| ≤ C * u ^ (-(P - B) - 1) := by
+  have pos : ∀ u, a ≤ u → 0 < u := fun u hu => lt_of_lt_of_le a0 hu
+  have cF : ContinuousOn (Fp P t v) (Icc a (1 / t)) := fun u hu =>
+    (Fp_deriv H t0 (pos u hu.1)).continuousAt.continuousWithinAt
+  have cD : ContinuousOn (Fd P t v v') (Icc a (1 / t)) :=
+    (Fd_cont H a0 t0).mono Icc_subset_Ici_self
+  obtain ⟨M, hM⟩ := isCompact_Icc.exists_bound_of_continuousOn cF
+  obtain ⟨M', hM'⟩ := isCompact_Icc.exists_bound_of_continuousOn cD
+  have hD : 0 ≤ D := H.D0
+  have q0 : 0 < P - B := by linarith [H.bB]
+  refine ⟨|M| * t ^ (-(P - B)) + |M'| * t ^ (-(P - B) - 1) + (1 + |P|) * D * t ^ B,
+    fun u hu => ?_⟩
+  have u0 := pos u hu
+  rcases le_or_gt (u * t) 1 with s | s
+  · have hu1 : u ≤ 1 / t := by
+      rw [le_div_iff₀ t0]
+      exact s
+    have b1 := hM u ⟨hu, hu1⟩
+    have b2 := hM' u ⟨hu, hu1⟩
+    rw [Real.norm_eq_abs] at b1 b2
+    have o1 : 1 ≤ t ^ (-(P - B)) * u ^ (-(P - B)) := by
+      rw [← Real.mul_rpow t0.le u0.le, mul_comm t u]
+      exact Real.one_le_rpow_of_pos_of_le_one_of_nonpos (mul_pos u0 t0) s (by linarith)
+    have o2 : 1 ≤ t ^ (-(P - B) - 1) * u ^ (-(P - B) - 1) := by
+      rw [← Real.mul_rpow t0.le u0.le, mul_comm t u]
+      exact Real.one_le_rpow_of_pos_of_le_one_of_nonpos (mul_pos u0 t0) s (by linarith)
+    constructor
+    · have k := le_mul_of_one_le_right (abs_nonneg M) o1
+      have r : 0 ≤ |M'| * t ^ (-(P - B) - 1) * u ^ (-(P - B)) +
+          (1 + |P|) * D * t ^ B * u ^ (-(P - B)) := by positivity
+      linarith [le_abs_self M]
+    · have k := le_mul_of_one_le_right (abs_nonneg M') o2
+      have r : 0 ≤ |M| * t ^ (-(P - B)) * u ^ (-(P - B) - 1) +
+          (1 + |P|) * D * t ^ B * u ^ (-(P - B) - 1) := by positivity
+      linarith [le_abs_self M']
+  · have f0 := H.far0 (u * t) s.le
+    have f1 := H.far1 (u * t) s.le
+    have pu : 0 < u ^ (-P) := Real.rpow_pos_of_pos u0 _
+    have pu1 : 0 < u ^ (-P - 1) := Real.rpow_pos_of_pos u0 _
+    have r1 : 0 ≤ |M| * t ^ (-(P - B)) * u ^ (-(P - B)) +
+        |M'| * t ^ (-(P - B) - 1) * u ^ (-(P - B)) := by positivity
+    have r2 : 0 ≤ |M| * t ^ (-(P - B)) * u ^ (-(P - B) - 1) +
+        |M'| * t ^ (-(P - B) - 1) * u ^ (-(P - B) - 1) := by positivity
+    have m1 := pow_merge u0 t0 (-P) B
+    have m2 := pow_merge u0 t0 (-P - 1) B
+    rw [show -P + B = -(P - B) by ring] at m1
+    rw [show -P - 1 + B = -(P - B) - 1 by ring] at m2
+    constructor
+    · have k : |Fp P t v u| ≤ u ^ (-P) * (D * (u * t) ^ B) := by
+        unfold Fp
+        rw [abs_mul, abs_of_pos pu]
+        exact mul_le_mul_of_nonneg_left f0 pu.le
+      have k2 : u ^ (-P) * (D * (u * t) ^ B) = D * (t ^ B * u ^ (-(P - B))) := by
+        rw [← m1]
+        ring
+      have k3 : D * (t ^ B * u ^ (-(P - B))) ≤ (1 + |P|) * D * t ^ B * u ^ (-(P - B)) := by
+        have : 0 ≤ |P| * D * t ^ B * u ^ (-(P - B)) := by positivity
+        linarith
+      linarith
+    · have g : |u * t * v' (u * t) - P * v (u * t)| ≤ (1 + |P|) * (D * (u * t) ^ B) := by
+        have a1 := abs_sub (u * t * v' (u * t)) (P * v (u * t))
+        rw [abs_mul P] at a1
+        have a2 := mul_le_mul_of_nonneg_left f0 (abs_nonneg P)
+        linarith
+      have k : |Fd P t v v' u| ≤ u ^ (-P - 1) * ((1 + |P|) * (D * (u * t) ^ B)) := by
+        rw [Fd_eq P t v v' u0, abs_mul, abs_of_pos pu1]
+        exact mul_le_mul_of_nonneg_left g pu1.le
+      have k2 : u ^ (-P - 1) * ((1 + |P|) * (D * (u * t) ^ B)) =
+          (1 + |P|) * D * t ^ B * u ^ (-(P - B) - 1) := by
+        rw [show u ^ (-P - 1) * ((1 + |P|) * (D * (u * t) ^ B)) =
+          (1 + |P|) * D * (u ^ (-P - 1) * (u * t) ^ B) by ring, m2]
+        ring
+      linarith
+
+/-- **The lattice sum of the profile as volume integral plus remainder integral.** -/
+theorem sum_eq {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ} (a0 : 0 < a)
+    (ha : ∀ m : Mode, a ≤ sampleK θ l m) {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ}
+    (H : CritP P c0 c1 ε B D v v') {t : ℝ} (t0 : 0 < t) :
+    Summable (fun m : Mode => sampleK θ l m ^ (-P) * v (sampleK θ l m * t)) ∧
+    IntegrableOn (fun u => 3 * u ^ 2 * Fp P t v u) (Ioi a) ∧
+    IntegrableOn (fun u => Rr θ l u * Fd P t v v' u) (Ioi a) ∧
+    ∑' m, sampleK θ l m ^ (-P) * v (sampleK θ l m * t) =
+      Vc l * a ^ 3 * Fp P t v a + Vc l * (∫ u in Ioi a, 3 * u ^ 2 * Fp P t v u) -
+        ∫ u in Ioi a, Rr θ l u * Fd P t v v' u := by
+  obtain ⟨C, hC⟩ := Fp_bound H a0 t0
+  have hq : 3 < P - B := by linarith [H.bB]
+  exact abel_inf hθ l0 a0 ha hq (fun u hu => Fp_deriv H t0 (lt_of_lt_of_le a0 hu))
+    (Fd_cont H a0 t0) (fun u hu => (hC u hu).1) (fun u hu => (hC u hu).2)
+
+end Crit
+
+end FHTN3169CritProfile
+
+#print axioms FHTN3169CritProfile.Fp_deriv
+#print axioms FHTN3169CritProfile.Fd_eq
+#print axioms FHTN3169CritProfile.Fd_cont
+#print axioms FHTN3169CritProfile.pow_merge
+#print axioms FHTN3169CritProfile.Fp_bound
+#print axioms FHTN3169CritProfile.sum_eq
+
+/- N3170: The volume integral of a critical profile: −c₀ log x − ½ c₁ log² x.
+
+   Sixth block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   The volume part of the lattice sum is (V/3)·3 t^(P−3) J(at) with J(x) = ∫_x^∞ s^(2−P) v(s) ds.
+   The critical terms c₀ s^(P−3) and c₁ s^(P−3) log s give ∫ c₀/s and ∫ c₁ log s / s, that is
+   −c₀ log x and −½ c₁ log² x; this is where the square of the logarithm comes from.
+   * `vol_sub`: ∫_a^∞ 3u² F(u) du = 3 t^(P−3) J(t a).
+   * `rho`, `h_pt`, `h_cont`, `h_int`: the remainder ρ of v near 0 and s^(2−P) ρ ≤ D s^(ε−1).
+   * `v_cont`, `g_cont`, `g_int`: s^(2−P) v(s) is integrable at infinity.
+   * `inv_int`, `log_int`: ∫_x^1 ds/s = −log x, ∫_x^1 log s ds/s = −½ log² x.
+   * `J_expand`: **J(x) = −c₀ log x − ½ c₁ log² x + K + O(x^ε)**, with |O| ≤ (D/ε) x^ε, x ≤ 1.
+   The hypotheses hold together: those of `CritP` with v = 0.
+   Paper: prop:lattice, the residue −½ V c₁ log² t and b = −V c₀. -/
+namespace FHTN3170CritVolume
+open Set MeasureTheory Filter Topology FHTN3169CritProfile
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Vol
+
+/-- **Scaling: ∫_a^∞ 3u² F(u) du = 3 t^(P−3) ∫_(ta)^∞ s^(2−P) v(s) ds.** -/
+theorem vol_sub (P : ℝ) (v : ℝ → ℝ) {a t : ℝ} (a0 : 0 < a) (t0 : 0 < t) :
+    ∫ u in Ioi a, 3 * u ^ 2 * Fp P t v u =
+      3 * t ^ (P - 3) * ∫ s in Ioi (t * a), s ^ (2 - P) * v s := by
+  have e : EqOn (fun u => 3 * u ^ 2 * Fp P t v u)
+      (fun u => (3 * t ^ (P - 2)) * ((t * u) ^ (2 - P) * v (t * u))) (Ioi a) := by
+    intro u hu
+    have u0 : 0 < u := lt_trans a0 hu
+    have h1 : u ^ 2 * u ^ (-P) = u ^ (2 - P) := by
+      rw [← Real.rpow_natCast, ← Real.rpow_add u0,
+        show ((2 : ℕ) : ℝ) + -P = 2 - P by push_cast; ring]
+    have h2 : t ^ (P - 2) * t ^ (2 - P) = 1 := by
+      rw [← Real.rpow_add t0, show P - 2 + (2 - P) = 0 by ring, Real.rpow_zero]
+    show 3 * u ^ 2 * (u ^ (-P) * v (u * t)) =
+      3 * t ^ (P - 2) * ((t * u) ^ (2 - P) * v (t * u))
+    rw [mul_comm t u, Real.mul_rpow u0.le t0.le]
+    calc 3 * u ^ 2 * (u ^ (-P) * v (u * t)) = 3 * (u ^ 2 * u ^ (-P)) * v (u * t) := by ring
+      _ = 3 * (t ^ (P - 2) * t ^ (2 - P)) * (u ^ (2 - P) * v (u * t)) := by
+          rw [h1, h2]
+          ring
+      _ = 3 * t ^ (P - 2) * (u ^ (2 - P) * t ^ (2 - P) * v (u * t)) := by ring
+  have c := integral_comp_mul_left_Ioi (fun s => s ^ (2 - P) * v s) a t0
+  try beta_reduce at c
+  rw [setIntegral_congr_fun measurableSet_Ioi e, MeasureTheory.integral_const_mul, c,
+    smul_eq_mul]
+  have k : t ^ (P - 2) * t⁻¹ = t ^ (P - 3) := by
+    rw [← Real.rpow_neg_one, ← Real.rpow_add t0, show P - 2 + -1 = P - 3 by ring]
+  rw [show 3 * t ^ (P - 2) * (t⁻¹ * ∫ s in Ioi (t * a), s ^ (2 - P) * v s) =
+    3 * (t ^ (P - 2) * t⁻¹) * ∫ s in Ioi (t * a), s ^ (2 - P) * v s by ring, k]
+
+/-- The remainder of the profile near 0. -/
+noncomputable def rho (P c0 c1 : ℝ) (v : ℝ → ℝ) (s : ℝ) : ℝ :=
+  v s - (c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s)
+
+theorem v_cont {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') :
+    ContinuousOn v (Ioi 0) := fun s hs => (H.der s hs).continuousAt.continuousWithinAt
+
+theorem g_cont {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') :
+    ContinuousOn (fun s => s ^ (2 - P) * v s) (Ioi 0) :=
+  (continuousOn_id.rpow_const fun s hs => Or.inl (ne_of_gt hs)).mul (v_cont H)
+
+theorem h_cont {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') :
+    ContinuousOn (fun s => s ^ (2 - P) * rho P c0 c1 v s) (Ioi 0) := by
+  have r1 : ContinuousOn (fun s : ℝ => s ^ (P - 3)) (Ioi 0) :=
+    continuousOn_id.rpow_const fun s hs => Or.inl (ne_of_gt hs)
+  have lg : ContinuousOn Real.log (Ioi 0) :=
+    Real.continuousOn_log.mono fun s hs => ne_of_gt hs
+  unfold rho
+  exact (continuousOn_id.rpow_const fun s hs => Or.inl (ne_of_gt hs)).mul
+    ((v_cont H).sub ((continuousOn_const.mul r1).add ((continuousOn_const.mul r1).mul lg)))
+
+/-- s^(2−P) ρ(s) is bounded by D s^(ε−1) on (0, 1]. -/
+theorem h_pt {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') {s : ℝ}
+    (s0 : 0 < s) (s1 : s ≤ 1) : |s ^ (2 - P) * rho P c0 c1 v s| ≤ D * s ^ (ε - 1) := by
+  have b := H.near0 s s0 s1
+  have p := Real.rpow_pos_of_pos s0 (2 - P)
+  have e : s ^ (2 - P) * s ^ (P - 3 + ε) = s ^ (ε - 1) := by
+    rw [← Real.rpow_add s0, show 2 - P + (P - 3 + ε) = ε - 1 by ring]
+  rw [abs_mul, abs_of_pos p]
+  calc s ^ (2 - P) * |rho P c0 c1 v s| ≤ s ^ (2 - P) * (D * s ^ (P - 3 + ε)) :=
+        mul_le_mul_of_nonneg_left b p.le
+    _ = D * s ^ (ε - 1) := by
+        rw [← e]
+        ring
+
+theorem h_int {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') :
+    IntervalIntegrable (fun s => s ^ (2 - P) * rho P c0 c1 v s) volume 0 1 := by
+  have hb : IntervalIntegrable (fun s : ℝ => D * s ^ (ε - 1)) volume 0 1 :=
+    (intervalIntegrable_rpow' (by linarith [H.eps0])).const_mul D
+  have sub : Ι (0 : ℝ) 1 ⊆ Ioi 0 := by
+    rw [uIoc_of_le zero_le_one]
+    exact Ioc_subset_Ioi_self
+  refine hb.mono_fun' (((h_cont H).mono sub).aestronglyMeasurable measurableSet_uIoc) ?_
+  refine ae_restrict_of_forall_mem measurableSet_uIoc fun s hs => ?_
+  rw [uIoc_of_le zero_le_one] at hs
+  rw [Real.norm_eq_abs]
+  exact h_pt H hs.1 hs.2
+
+theorem g_int {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') :
+    IntegrableOn (fun s => s ^ (2 - P) * v s) (Ioi 1) := by
+  have hb : IntegrableOn (fun s : ℝ => D * s ^ (2 - P + B)) (Ioi 1) :=
+    (integrableOn_Ioi_rpow_of_lt (by linarith [H.bB]) zero_lt_one).const_mul D
+  refine hb.mono' (((g_cont H).mono fun s hs => lt_trans zero_lt_one hs).aestronglyMeasurable
+    measurableSet_Ioi) ?_
+  refine ae_restrict_of_forall_mem measurableSet_Ioi fun s hs => ?_
+  have s0 : 0 < s := lt_trans zero_lt_one hs
+  have b := H.far0 s (le_of_lt hs)
+  have p := Real.rpow_pos_of_pos s0 (2 - P)
+  rw [Real.norm_eq_abs, abs_mul, abs_of_pos p, Real.rpow_add s0]
+  calc s ^ (2 - P) * |v s| ≤ s ^ (2 - P) * (D * s ^ B) := mul_le_mul_of_nonneg_left b p.le
+    _ = D * (s ^ (2 - P) * s ^ B) := by ring
+
+/-- ∫_x^1 ds/s = −log x. -/
+theorem inv_int {x : ℝ} (x0 : 0 < x) : ∫ s in x..1, s⁻¹ = -Real.log x := by
+  rw [integral_inv_of_pos x0 one_pos, Real.log_div one_ne_zero (ne_of_gt x0), Real.log_one]
+  ring
+
+/-- ∫_x^1 log s ds/s = −½ log² x. -/
+theorem log_int {x : ℝ} (x0 : 0 < x) (x1 : x ≤ 1) :
+    ∫ s in x..1, Real.log s / s = -(Real.log x) ^ 2 / 2 := by
+  have pos : ∀ s ∈ uIcc x 1, 0 < s := fun s hs => by
+    rw [uIcc_of_le x1] at hs
+    exact lt_of_lt_of_le x0 hs.1
+  have hd : ∀ s ∈ uIcc x 1, HasDerivAt (fun y => Real.log y * Real.log y / 2)
+      ((s⁻¹ * Real.log s + Real.log s * s⁻¹) / 2) s := fun s hs =>
+    ((Real.hasDerivAt_log (ne_of_gt (pos s hs))).mul
+      (Real.hasDerivAt_log (ne_of_gt (pos s hs)))).div_const 2
+  have ci : ContinuousOn (fun s : ℝ => (s⁻¹ * Real.log s + Real.log s * s⁻¹) / 2) (uIcc x 1) := by
+    have c1 : ContinuousOn (fun s : ℝ => s⁻¹) (uIcc x 1) :=
+      continuousOn_inv₀.mono fun s hs => ne_of_gt (pos s hs)
+    have c2 : ContinuousOn Real.log (uIcc x 1) :=
+      Real.continuousOn_log.mono fun s hs => ne_of_gt (pos s hs)
+    exact ((c1.mul c2).add (c2.mul c1)).div_const 2
+  have eq : EqOn (fun s : ℝ => Real.log s / s)
+      (fun s : ℝ => (s⁻¹ * Real.log s + Real.log s * s⁻¹) / 2) (uIcc x 1) := fun s _ => by
+    try beta_reduce
+    ring
+  rw [intervalIntegral.integral_congr eq,
+    intervalIntegral.integral_eq_sub_of_hasDerivAt hd ci.intervalIntegrable]
+  simp only [Real.log_one]
+  ring
+
+/-- **J(x) = −c₀ log x − ½ c₁ log² x + K + O(x^ε)** for 0 < x ≤ 1. -/
+theorem J_expand {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') :
+    ∃ K : ℝ, ∀ x : ℝ, 0 < x → x ≤ 1 →
+      |(∫ s in Ioi x, s ^ (2 - P) * v s) -
+        (-c0 * Real.log x - c1 * Real.log x ^ 2 / 2 + K)| ≤ D / ε * x ^ ε := by
+  refine ⟨(∫ s in Ioi 1, s ^ (2 - P) * v s) +
+    ∫ s in (0 : ℝ)..1, s ^ (2 - P) * rho P c0 c1 v s, fun x x0 x1 => ?_⟩
+  have e0 := H.eps0
+  have hD : 0 ≤ D := H.D0
+  have pos : ∀ s ∈ uIcc x 1, 0 < s := fun s hs => by
+    rw [uIcc_of_le x1] at hs
+    exact lt_of_lt_of_le x0 hs.1
+  have sub : uIcc x 1 ⊆ Ioi 0 := fun s hs => pos s hs
+  have i1 : IntegrableOn (fun s => s ^ (2 - P) * v s) (Ioc x 1) := by
+    have c := (g_cont H).mono (show Icc x 1 ⊆ Ioi 0 from by
+      rw [← uIcc_of_le x1]
+      exact sub)
+    exact c.integrableOn_Icc.mono_set Ioc_subset_Icc_self
+  have dj : Disjoint (Ioc x 1) (Ioi 1) :=
+    Set.disjoint_left.2 fun s hs hs' => absurd hs.2 (not_le.2 hs')
+  have sp : ∫ s in Ioi x, s ^ (2 - P) * v s =
+      (∫ s in x..1, s ^ (2 - P) * v s) + ∫ s in Ioi 1, s ^ (2 - P) * v s := by
+    rw [intervalIntegral.integral_of_le x1, ← setIntegral_union dj measurableSet_Ioi i1 (g_int H),
+      Ioc_union_Ioi_eq_Ioi x1]
+  have ca : ContinuousOn (fun s : ℝ => s⁻¹) (uIcc x 1) :=
+    continuousOn_inv₀.mono fun s hs => ne_of_gt (pos s hs)
+  have cl : ContinuousOn Real.log (uIcc x 1) :=
+    Real.continuousOn_log.mono fun s hs => ne_of_gt (pos s hs)
+  have j1 : IntervalIntegrable (fun s : ℝ => c0 * s⁻¹) volume x 1 :=
+    (continuousOn_const.mul ca).intervalIntegrable
+  have j2 : IntervalIntegrable (fun s : ℝ => c1 * (Real.log s / s)) volume x 1 :=
+    (continuousOn_const.mul
+      (cl.div continuousOn_id fun s hs => ne_of_gt (pos s hs))).intervalIntegrable
+  have j3 : IntervalIntegrable (fun s => s ^ (2 - P) * rho P c0 c1 v s) volume x 1 :=
+    ((h_cont H).mono sub).intervalIntegrable
+  have eq : EqOn (fun s => s ^ (2 - P) * v s)
+      (fun s => c0 * s⁻¹ + c1 * (Real.log s / s) + s ^ (2 - P) * rho P c0 c1 v s)
+      (uIcc x 1) := fun s hs => by
+    have s0 := pos s hs
+    have k : s ^ (2 - P) * s ^ (P - 3) = s⁻¹ := by
+      rw [← Real.rpow_add s0, show 2 - P + (P - 3) = -1 by ring, Real.rpow_neg_one]
+    show s ^ (2 - P) * v s = c0 * s⁻¹ + c1 * (Real.log s / s) +
+      s ^ (2 - P) * (v s - (c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s))
+    rw [div_eq_mul_inv, ← k]
+    ring
+  have dec : ∫ s in x..1, s ^ (2 - P) * v s =
+      c0 * (∫ s in x..1, s⁻¹) + c1 * (∫ s in x..1, Real.log s / s) +
+        ∫ s in x..1, s ^ (2 - P) * rho P c0 c1 v s := by
+    rw [intervalIntegral.integral_congr eq, intervalIntegral.integral_add (j1.add j2) j3,
+      intervalIntegral.integral_add j1 j2, intervalIntegral.integral_const_mul,
+      intervalIntegral.integral_const_mul]
+  have hI := h_int H
+  have m1 : IntervalIntegrable (fun s => s ^ (2 - P) * rho P c0 c1 v s) volume 0 x :=
+    hI.mono_set (by
+      rw [uIcc_of_le x0.le, uIcc_of_le zero_le_one]
+      exact Icc_subset_Icc (le_refl 0) x1)
+  have hsplit : ∫ s in x..1, s ^ (2 - P) * rho P c0 c1 v s =
+      (∫ s in (0 : ℝ)..1, s ^ (2 - P) * rho P c0 c1 v s) -
+        ∫ s in (0 : ℝ)..x, s ^ (2 - P) * rho P c0 c1 v s := by
+    rw [← intervalIntegral.integral_add_adjacent_intervals m1 j3]
+    ring
+  have tot : (∫ s in Ioi x, s ^ (2 - P) * v s) -
+      (-c0 * Real.log x - c1 * Real.log x ^ 2 / 2 +
+        ((∫ s in Ioi 1, s ^ (2 - P) * v s) +
+          ∫ s in (0 : ℝ)..1, s ^ (2 - P) * rho P c0 c1 v s)) =
+      -∫ s in (0 : ℝ)..x, s ^ (2 - P) * rho P c0 c1 v s := by
+    rw [sp, dec, inv_int x0, log_int x0 x1, hsplit]
+    ring
+  rw [tot, abs_neg]
+  have hb : IntervalIntegrable (fun s : ℝ => D * s ^ (ε - 1)) volume 0 x :=
+    (intervalIntegrable_rpow' (by linarith)).const_mul D
+  have nb := intervalIntegral.norm_integral_le_of_norm_le
+    (f := fun s => s ^ (2 - P) * rho P c0 c1 v s) x0.le
+    (Filter.Eventually.of_forall fun s hs => by
+      rw [Real.norm_eq_abs]
+      exact h_pt H hs.1 (le_trans hs.2 x1)) hb
+  have ev : ∫ s in (0 : ℝ)..x, D * s ^ (ε - 1) = D / ε * x ^ ε := by
+    rw [intervalIntegral.integral_const_mul, integral_rpow (r := ε - 1) (Or.inl (by linarith)),
+      show ε - 1 + 1 = ε by ring, Real.zero_rpow (ne_of_gt e0), sub_zero]
+    ring
+  rw [Real.norm_eq_abs, ev] at nb
+  exact nb
+
+end Vol
+
+end FHTN3170CritVolume
+
+#print axioms FHTN3170CritVolume.vol_sub
+#print axioms FHTN3170CritVolume.v_cont
+#print axioms FHTN3170CritVolume.g_cont
+#print axioms FHTN3170CritVolume.h_cont
+#print axioms FHTN3170CritVolume.h_pt
+#print axioms FHTN3170CritVolume.h_int
+#print axioms FHTN3170CritVolume.g_int
+#print axioms FHTN3170CritVolume.inv_int
+#print axioms FHTN3170CritVolume.log_int
+#print axioms FHTN3170CritVolume.J_expand
+
+/- N3171: The critical part of F' and the remainder integrals K₀, K₁.
+
+   Seventh block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   F'(u) = u^(−P−1) g(ut) with g = σv' − Pv. Near 0,
+   g(σ) = σ^(P−3)(c₁ − 3c₀ − 3c₁ log σ) + O(σ^(P−3+ε)),
+   so for ut ≤ 1, F'(u) = t^(P−3) u^(−4) (c₁ − 3c₀ − 3c₁ log u − 3c₁ log t) + O(t^(P−3+ε) u^(ε−4)).
+   Against the counting remainder, |Rr| ≤ C(1 + u²), the factor u^(−4) is integrable: only one
+   power of log t appears, never its square.
+   * `mainF`: the critical part of F'.
+   * `g_near`, `Fd_near`, `Fd_far`: F' near and far from the critical part.
+   * `Rr_le`: |Rr(u)| ≤ C (1 + a^(−2)) u² for u ≥ a.
+   * `log_le`, `logt_le`: |log u| ≤ |log a| + 2u^(1/2) for u ≥ a, |log t| ≤ 4 t^(−1/4) for t ≤ 1.
+   * `int_K0`, `int_K1`: Rr u^(−4) and Rr u^(−4) log u are integrable on (a, ∞).
+   * `main_eq`: **∫_a^∞ Rr F'_crit = t^(P−3) ((c₁ − 3c₀ − 3c₁ log t) K₀ − 3c₁ K₁)**.
+   The hypotheses hold together: θ = (1/2, 1/2, 1/2), ℓ = 1, a = 1, those of `CritP` with v = 0.
+   Paper: prop:lattice, the critical exponent carries no further square of the logarithm. -/
+namespace FHTN3171CritRest
+open Set MeasureTheory Filter Topology FHTNTorusLattice FHTN3167LatticeRest FHTN3168LatticeFull
+open FHTN3169CritProfile
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Main
+
+/-- The critical part of F'. -/
+noncomputable def mainF (P c0 c1 t u : ℝ) : ℝ :=
+  t ^ (P - 3) * u ^ (-4 : ℝ) * (c1 - 3 * c0 - 3 * c1 * Real.log u - 3 * c1 * Real.log t)
+
+/-- σv' − Pv near 0. -/
+theorem g_near {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') {s : ℝ}
+    (s0 : 0 < s) (s1 : s ≤ 1) :
+    |(s * v' s - P * v s) - s ^ (P - 3) * (c1 - 3 * c0 - 3 * c1 * Real.log s)| ≤
+      (1 + |P|) * D * s ^ (P - 3 + ε) := by
+  have b0 := H.near0 s s0 s1
+  have b1 := H.near1 s s0 s1
+  set A0 := c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s with eA0
+  set A1 := c0 * (P - 3) * s ^ (P - 3) +
+    c1 * ((P - 3) * s ^ (P - 3) * Real.log s + s ^ (P - 3)) with eA1
+  have e : (s * v' s - P * v s) - s ^ (P - 3) * (c1 - 3 * c0 - 3 * c1 * Real.log s) =
+      (s * v' s - A1) - P * (v s - A0) := by
+    rw [eA0, eA1]
+    ring
+  rw [e]
+  calc |(s * v' s - A1) - P * (v s - A0)| ≤ |s * v' s - A1| + |P * (v s - A0)| := abs_sub _ _
+    _ = |s * v' s - A1| + |P| * |v s - A0| := by rw [abs_mul]
+    _ ≤ D * s ^ (P - 3 + ε) + |P| * (D * s ^ (P - 3 + ε)) :=
+        add_le_add b1 (mul_le_mul_of_nonneg_left b0 (abs_nonneg P))
+    _ = (1 + |P|) * D * s ^ (P - 3 + ε) := by ring
+
+/-- **F' minus its critical part is O(t^(P−3+ε) u^(ε−4))** for ut ≤ 1. -/
+theorem Fd_near {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') {t u : ℝ}
+    (t0 : 0 < t) (u0 : 0 < u) (hs : u * t ≤ 1) :
+    |Fd P t v v' u - mainF P c0 c1 t u| ≤ (1 + |P|) * D * t ^ (P - 3 + ε) * u ^ (ε - 4) := by
+  have g := g_near H (mul_pos u0 t0) hs
+  have m := pow_merge u0 t0 (-P - 1) (P - 3)
+  rw [show -P - 1 + (P - 3) = (-4 : ℝ) by ring] at m
+  have m2 := pow_merge u0 t0 (-P - 1) (P - 3 + ε)
+  rw [show -P - 1 + (P - 3 + ε) = ε - 4 by ring] at m2
+  have em : mainF P c0 c1 t u = u ^ (-P - 1) * ((u * t) ^ (P - 3) *
+      (c1 - 3 * c0 - 3 * c1 * Real.log (u * t))) := by
+    unfold mainF
+    rw [Real.log_mul (ne_of_gt u0) (ne_of_gt t0)]
+    rw [show u ^ (-P - 1) * ((u * t) ^ (P - 3) *
+        (c1 - 3 * c0 - 3 * c1 * (Real.log u + Real.log t))) =
+      (u ^ (-P - 1) * (u * t) ^ (P - 3)) *
+        (c1 - 3 * c0 - 3 * c1 * (Real.log u + Real.log t)) by ring, m]
+    ring
+  have p := Real.rpow_pos_of_pos u0 (-P - 1)
+  rw [Fd_eq P t v v' u0, em, ← mul_sub, abs_mul, abs_of_pos p]
+  calc u ^ (-P - 1) * |u * t * v' (u * t) - P * v (u * t) -
+        (u * t) ^ (P - 3) * (c1 - 3 * c0 - 3 * c1 * Real.log (u * t))|
+      ≤ u ^ (-P - 1) * ((1 + |P|) * D * (u * t) ^ (P - 3 + ε)) :=
+        mul_le_mul_of_nonneg_left g p.le
+    _ = (1 + |P|) * D * (u ^ (-P - 1) * (u * t) ^ (P - 3 + ε)) := by ring
+    _ = (1 + |P|) * D * t ^ (P - 3 + ε) * u ^ (ε - 4) := by
+        rw [m2]
+        ring
+
+/-- **|F'(u)| ≤ (1 + |P|) D t^B u^(B−P−1)** for ut ≥ 1. -/
+theorem Fd_far {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') {t u : ℝ}
+    (t0 : 0 < t) (u0 : 0 < u) (hs : 1 ≤ u * t) :
+    |Fd P t v v' u| ≤ (1 + |P|) * D * t ^ B * u ^ (B - P - 1) := by
+  have f0 := H.far0 (u * t) hs
+  have f1 := H.far1 (u * t) hs
+  have m := pow_merge u0 t0 (-P - 1) B
+  rw [show -P - 1 + B = B - P - 1 by ring] at m
+  have p := Real.rpow_pos_of_pos u0 (-P - 1)
+  have g : |u * t * v' (u * t) - P * v (u * t)| ≤ (1 + |P|) * (D * (u * t) ^ B) := by
+    have a1 := abs_sub (u * t * v' (u * t)) (P * v (u * t))
+    rw [abs_mul P] at a1
+    have a2 := mul_le_mul_of_nonneg_left f0 (abs_nonneg P)
+    linarith
+  rw [Fd_eq P t v v' u0, abs_mul, abs_of_pos p]
+  calc u ^ (-P - 1) * |u * t * v' (u * t) - P * v (u * t)|
+      ≤ u ^ (-P - 1) * ((1 + |P|) * (D * (u * t) ^ B)) := mul_le_mul_of_nonneg_left g p.le
+    _ = (1 + |P|) * D * (u ^ (-P - 1) * (u * t) ^ B) := by ring
+    _ = (1 + |P|) * D * t ^ B * u ^ (B - P - 1) := by
+        rw [m]
+        ring
+
+/-- |Rr(u)| ≤ C (1 + a^(−2)) u² for u ≥ a > 0. -/
+theorem Rr_le {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) :
+    ∃ C1 : ℝ, 0 ≤ C1 ∧ ∀ a u : ℝ, 0 < a → a ≤ u →
+      |Rr θ l u| ≤ C1 * (1 + (a ^ 2)⁻¹) * u ^ 2 := by
+  obtain ⟨C1, C10, hC1⟩ := rest_bound hθ l0
+  refine ⟨C1, C10, fun a u a0 au => ?_⟩
+  have u0 : 0 < u := lt_of_lt_of_le a0 au
+  have b := hC1 u u0.le
+  have k : 1 ≤ (a ^ 2)⁻¹ * u ^ 2 := by
+    rw [inv_mul_eq_div, le_div_iff₀ (by positivity)]
+    nlinarith
+  have k2 : C1 * 1 ≤ C1 * ((a ^ 2)⁻¹ * u ^ 2) := mul_le_mul_of_nonneg_left k C10
+  nlinarith
+
+/-- |log u| ≤ |log a| + 2 u^(1/2) for u ≥ a > 0. -/
+theorem log_le {a u : ℝ} (a0 : 0 < a) (au : a ≤ u) :
+    |Real.log u| ≤ |Real.log a| + 2 * u ^ (1 / 2 : ℝ) := by
+  have u0 : 0 < u := lt_of_lt_of_le a0 au
+  have p : 0 ≤ u ^ (1 / 2 : ℝ) := Real.rpow_nonneg u0.le _
+  rcases le_or_gt 1 u with h | h
+  · have l0 : 0 ≤ Real.log u := Real.log_nonneg h
+    have l1 := Real.log_le_rpow_div u0.le (show (0 : ℝ) < 1 / 2 by norm_num)
+    rw [abs_of_nonneg l0]
+    have e : u ^ (1 / 2 : ℝ) / (1 / 2) = 2 * u ^ (1 / 2 : ℝ) := by ring
+    linarith [abs_nonneg (Real.log a)]
+  · have l0 : Real.log u < 0 := Real.log_neg u0 h
+    have l1 : Real.log a ≤ Real.log u := Real.log_le_log a0 au
+    rw [abs_of_neg l0]
+    linarith [neg_abs_le (Real.log a)]
+
+/-- |log t| ≤ 4 t^(−1/4) for 0 < t ≤ 1. -/
+theorem logt_le {t : ℝ} (t0 : 0 < t) (t1 : t ≤ 1) :
+    |Real.log t| ≤ 4 * t ^ (-(1 / 4) : ℝ) := by
+  have l0 : Real.log t ≤ 0 := Real.log_nonpos t0.le t1
+  have l1 := Real.log_le_rpow_div (inv_pos.2 t0).le (show (0 : ℝ) < 1 / 4 by norm_num)
+  rw [Real.log_inv, Real.inv_rpow t0.le, ← Real.rpow_neg t0.le] at l1
+  rw [abs_of_nonpos l0]
+  have e : t ^ (-(1 / 4) : ℝ) / (1 / 4) = 4 * t ^ (-(1 / 4) : ℝ) := by ring
+  linarith
+
+/-- Rr u^(−4) is integrable on (a, ∞). -/
+theorem int_K0 {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ} (a0 : 0 < a) :
+    IntegrableOn (fun u => Rr θ l u * u ^ (-4 : ℝ)) (Ioi a) := by
+  obtain ⟨C1, C10, hC1⟩ := Rr_le hθ l0
+  have pos : ∀ u ∈ Ioi a, 0 < u := fun u hu => lt_trans a0 hu
+  have hm : AEStronglyMeasurable (fun u => Rr θ l u * u ^ (-4 : ℝ)) (volume.restrict (Ioi a)) :=
+    (rest_meas hθ l0).aestronglyMeasurable.mul
+      ((continuousOn_id.rpow_const fun u hu => Or.inl (ne_of_gt (pos u hu))).aestronglyMeasurable
+        measurableSet_Ioi)
+  have hg : IntegrableOn (fun u : ℝ => C1 * (1 + (a ^ 2)⁻¹) * u ^ (-2 : ℝ)) (Ioi a) :=
+    (integrableOn_Ioi_rpow_of_lt (by norm_num) a0).const_mul _
+  refine hg.mono' hm (ae_restrict_of_forall_mem measurableSet_Ioi fun u hu => ?_)
+  have u0 := pos u hu
+  have b := hC1 a u a0 (le_of_lt hu)
+  have p := Real.rpow_pos_of_pos u0 (-4 : ℝ)
+  have e : u ^ 2 * u ^ (-4 : ℝ) = u ^ (-2 : ℝ) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add u0]
+    norm_num
+  rw [Real.norm_eq_abs, abs_mul, abs_of_pos p]
+  calc |Rr θ l u| * u ^ (-4 : ℝ) ≤ C1 * (1 + (a ^ 2)⁻¹) * u ^ 2 * u ^ (-4 : ℝ) :=
+        mul_le_mul_of_nonneg_right b p.le
+    _ = C1 * (1 + (a ^ 2)⁻¹) * u ^ (-2 : ℝ) := by
+        rw [← e]
+        ring
+
+/-- Rr u^(−4) log u is integrable on (a, ∞). -/
+theorem int_K1 {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ} (a0 : 0 < a) :
+    IntegrableOn (fun u => Rr θ l u * u ^ (-4 : ℝ) * Real.log u) (Ioi a) := by
+  obtain ⟨C1, C10, hC1⟩ := Rr_le hθ l0
+  have pos : ∀ u ∈ Ioi a, 0 < u := fun u hu => lt_trans a0 hu
+  have hm : AEStronglyMeasurable (fun u => Rr θ l u * u ^ (-4 : ℝ) * Real.log u)
+      (volume.restrict (Ioi a)) :=
+    ((rest_meas hθ l0).aestronglyMeasurable.mul
+      ((continuousOn_id.rpow_const fun u hu => Or.inl (ne_of_gt (pos u hu))).aestronglyMeasurable
+        measurableSet_Ioi)).mul
+      ((Real.continuousOn_log.mono fun u hu => ne_of_gt (pos u hu)).aestronglyMeasurable
+        measurableSet_Ioi)
+  set M := C1 * (1 + (a ^ 2)⁻¹) with eM
+  have M0 : 0 ≤ M := by
+    rw [eM]
+    positivity
+  have hg : IntegrableOn (fun u : ℝ => M * |Real.log a| * u ^ (-2 : ℝ) +
+      2 * M * u ^ (-(3 / 2) : ℝ)) (Ioi a) :=
+    ((integrableOn_Ioi_rpow_of_lt (by norm_num) a0).const_mul _).add
+      ((integrableOn_Ioi_rpow_of_lt (by norm_num) a0).const_mul _)
+  refine hg.mono' hm (ae_restrict_of_forall_mem measurableSet_Ioi fun u hu => ?_)
+  have u0 := pos u hu
+  have b := hC1 a u a0 (le_of_lt hu)
+  have bl := log_le a0 (le_of_lt hu)
+  have p := Real.rpow_pos_of_pos u0 (-4 : ℝ)
+  have e : u ^ 2 * u ^ (-4 : ℝ) = u ^ (-2 : ℝ) := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add u0]
+    norm_num
+  have e2 : u ^ (-2 : ℝ) * u ^ (1 / 2 : ℝ) = u ^ (-(3 / 2) : ℝ) := by
+    rw [← Real.rpow_add u0]
+    norm_num
+  have q : |Rr θ l u| * u ^ (-4 : ℝ) ≤ M * u ^ (-2 : ℝ) := by
+    calc |Rr θ l u| * u ^ (-4 : ℝ) ≤ M * u ^ 2 * u ^ (-4 : ℝ) :=
+          mul_le_mul_of_nonneg_right b p.le
+      _ = M * u ^ (-2 : ℝ) := by
+          rw [← e]
+          ring
+  rw [Real.norm_eq_abs, abs_mul, abs_mul, abs_of_pos p]
+  calc |Rr θ l u| * u ^ (-4 : ℝ) * |Real.log u|
+      ≤ M * u ^ (-2 : ℝ) * (|Real.log a| + 2 * u ^ (1 / 2 : ℝ)) :=
+        mul_le_mul q bl (abs_nonneg _) (by positivity)
+    _ = M * |Real.log a| * u ^ (-2 : ℝ) + 2 * M * (u ^ (-2 : ℝ) * u ^ (1 / 2 : ℝ)) := by ring
+    _ = M * |Real.log a| * u ^ (-2 : ℝ) + 2 * M * u ^ (-(3 / 2) : ℝ) := by rw [e2]
+
+/-- **∫_a^∞ Rr F'_crit = t^(P−3) ((c₁ − 3c₀ − 3c₁ log t) K₀ − 3c₁ K₁).** -/
+theorem main_eq {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ} (a0 : 0 < a)
+    (P c0 c1 t : ℝ) :
+    IntegrableOn (fun u => Rr θ l u * mainF P c0 c1 t u) (Ioi a) ∧
+    ∫ u in Ioi a, Rr θ l u * mainF P c0 c1 t u =
+      t ^ (P - 3) * ((c1 - 3 * c0 - 3 * c1 * Real.log t) *
+        (∫ u in Ioi a, Rr θ l u * u ^ (-4 : ℝ)) -
+          3 * c1 * ∫ u in Ioi a, Rr θ l u * u ^ (-4 : ℝ) * Real.log u) := by
+  have i0 := (int_K0 hθ l0 a0).const_mul (t ^ (P - 3) * (c1 - 3 * c0 - 3 * c1 * Real.log t))
+  have i1 := (int_K1 hθ l0 a0).const_mul (t ^ (P - 3) * (3 * c1))
+  have fe : (fun u => Rr θ l u * mainF P c0 c1 t u) =
+      fun u => t ^ (P - 3) * (c1 - 3 * c0 - 3 * c1 * Real.log t) * (Rr θ l u * u ^ (-4 : ℝ)) -
+        t ^ (P - 3) * (3 * c1) * (Rr θ l u * u ^ (-4 : ℝ) * Real.log u) := by
+    funext u
+    unfold mainF
+    ring
+  rw [fe]
+  refine ⟨i0.sub i1, ?_⟩
+  rw [integral_sub i0 i1, MeasureTheory.integral_const_mul, MeasureTheory.integral_const_mul]
+  ring
+
+end Main
+
+end FHTN3171CritRest
+
+#print axioms FHTN3171CritRest.g_near
+#print axioms FHTN3171CritRest.Fd_near
+#print axioms FHTN3171CritRest.Fd_far
+#print axioms FHTN3171CritRest.Rr_le
+#print axioms FHTN3171CritRest.log_le
+#print axioms FHTN3171CritRest.logt_le
+#print axioms FHTN3171CritRest.int_K0
+#print axioms FHTN3171CritRest.int_K1
+#print axioms FHTN3171CritRest.main_eq
+
+/- N3172: The remainder integral of a critical profile: one logarithm, error O(t^(P−3+ε')).
+
+   Eighth block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   ∫_a^∞ Rr F' splits at u = 1/t: below, F' is its critical part up to O(t^(P−3+ε) u^(ε−4));
+   above, F' = O(t^B u^(B−P−1)) and the critical part is small as well.
+   * `split_Ioi`: ∫_(a,∞) = ∫_(a,X] + ∫_(X,∞).
+   * `near_err`: the part below 1/t, O(t^(P−3+ε)).
+   * `far_err`: F' above 1/t, O(t^(P−2)).
+   * `tail_err`: the critical part above 1/t, O(t^(P−3+1/4)).
+   * `rest_expand`: **∫_a^∞ Rr F' = t^(P−3) ((c₁ − 3c₀ − 3c₁ log t) K₀ − 3c₁ K₁) + O(t^(P−3+ε'))**,
+     ε' = min(ε, 1/4), for 0 < t ≤ 1.
+   The hypotheses hold together: θ = (1/2, 1/2, 1/2), ℓ = 1, a = 1, those of `CritP` with v = 0.
+   Paper: prop:lattice, no error of counting lattice points reaches the square of the logarithm. -/
+namespace FHTN3172CritRestBound
+open Set MeasureTheory Filter Topology FHTNTorusLattice FHTN3167LatticeRest FHTN3168LatticeFull
+open FHTN3169CritProfile FHTN3171CritRest
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Bound
+
+/-- ∫_(a,∞) = ∫_(a,X] + ∫_(X,∞). -/
+theorem split_Ioi {f : ℝ → ℝ} {a X : ℝ} (aX : a ≤ X) (hf : IntegrableOn f (Ioi a)) :
+    ∫ u in Ioi a, f u = (∫ u in Ioc a X, f u) + ∫ u in Ioi X, f u := by
+  have dj : Disjoint (Ioc a X) (Ioi X) :=
+    Set.disjoint_left.2 fun s hs hs' => absurd hs.2 (not_le.2 hs')
+  rw [← setIntegral_union dj measurableSet_Ioi (hf.mono_set Ioc_subset_Ioi_self)
+    (hf.mono_set (Ioi_subset_Ioi aX)), Ioc_union_Ioi_eq_Ioi aX]
+
+/-- u ≤ 1/t gives ut ≤ 1. -/
+theorem mul_le_of_le_inv {u t : ℝ} (t0 : 0 < t) (h : u ≤ t⁻¹) : u * t ≤ 1 := by
+  have := mul_le_mul_of_nonneg_right h t0.le
+  rwa [inv_mul_cancel₀ (ne_of_gt t0)] at this
+
+/-- u ≥ 1/t gives ut ≥ 1. -/
+theorem le_mul_of_inv_le {u t : ℝ} (t0 : 0 < t) (h : t⁻¹ ≤ u) : 1 ≤ u * t := by
+  have := mul_le_mul_of_nonneg_right h t0.le
+  rwa [inv_mul_cancel₀ (ne_of_gt t0)] at this
+
+/-- (1/t)^r = t^(−r). -/
+theorem inv_pow_eq {t : ℝ} (t0 : 0 < t) (r : ℝ) : t⁻¹ ^ r = t ^ (-r) := by
+  rw [Real.inv_rpow t0.le, Real.rpow_neg t0.le]
+
+/-- **The part below 1/t is O(t^(P−3+ε)).** -/
+theorem near_err {θ : Shift} {l : ℝ} {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ}
+    (H : CritP P c0 c1 ε B D v v') {M a t : ℝ} (M0 : 0 ≤ M) (a0 : 0 < a) (t0 : 0 < t)
+    (hR : ∀ u, a ≤ u → |Rr θ l u| ≤ M * u ^ 2) :
+    |∫ u in Ioc a t⁻¹, (Rr θ l u * Fd P t v v' u - Rr θ l u * mainF P c0 c1 t u)| ≤
+      M * (1 + |P|) * D * (a ^ (ε - 1) / (1 - ε)) * t ^ (P - 3 + ε) := by
+  have e0 := H.eps0
+  have e1 := H.eps1
+  have hD := H.D0
+  set K := M * (1 + |P|) * D * t ^ (P - 3 + ε) with eK
+  have K0 : 0 ≤ K := by
+    rw [eK]
+    positivity
+  have hg : IntegrableOn (fun u : ℝ => K * u ^ (ε - 2)) (Ioi a) :=
+    (integrableOn_Ioi_rpow_of_lt (by linarith) a0).const_mul K
+  have nb := norm_integral_le_of_norm_le (hg.mono_set Ioc_subset_Ioi_self)
+    (ae_restrict_of_forall_mem measurableSet_Ioc fun u hu => by
+      have u0 : 0 < u := lt_trans a0 hu.1
+      have b1 := hR u (le_of_lt hu.1)
+      have b2 := Fd_near H t0 u0 (mul_le_of_le_inv t0 hu.2)
+      have e : u ^ 2 * u ^ (ε - 4) = u ^ (ε - 2) := by
+        rw [← Real.rpow_natCast, ← Real.rpow_add u0,
+          show ((2 : ℕ) : ℝ) + (ε - 4) = ε - 2 by push_cast; ring]
+      show ‖Rr θ l u * Fd P t v v' u - Rr θ l u * mainF P c0 c1 t u‖ ≤ K * u ^ (ε - 2)
+      rw [Real.norm_eq_abs, ← mul_sub, abs_mul]
+      calc |Rr θ l u| * |Fd P t v v' u - mainF P c0 c1 t u|
+          ≤ (M * u ^ 2) * ((1 + |P|) * D * t ^ (P - 3 + ε) * u ^ (ε - 4)) :=
+            mul_le_mul b1 b2 (abs_nonneg _) (by positivity)
+        _ = K * (u ^ 2 * u ^ (ε - 4)) := by
+            rw [eK]
+            ring
+        _ = K * u ^ (ε - 2) := by rw [e])
+  have mono := setIntegral_mono_set hg
+    (ae_restrict_of_forall_mem measurableSet_Ioi fun u hu =>
+      mul_nonneg K0 (Real.rpow_nonneg (le_of_lt (lt_trans a0 hu)) _))
+    (Filter.Eventually.of_forall fun u hu => Ioc_subset_Ioi_self hu)
+  have ev : ∫ u in Ioi a, K * u ^ (ε - 2) = K * (a ^ (ε - 1) / (1 - ε)) := by
+    rw [MeasureTheory.integral_const_mul, integral_Ioi_rpow_of_lt (a := ε - 2) (by linarith) a0,
+      show ε - 2 + 1 = ε - 1 by ring]
+    have n1 : (ε - 1) ≠ 0 := ne_of_lt (by linarith)
+    have n2 : (1 - ε) ≠ 0 := ne_of_gt (by linarith)
+    field_simp
+    ring
+  rw [Real.norm_eq_abs] at nb
+  have fin : K * (a ^ (ε - 1) / (1 - ε)) =
+      M * (1 + |P|) * D * (a ^ (ε - 1) / (1 - ε)) * t ^ (P - 3 + ε) := by
+    rw [eK]
+    ring
+  linarith
+
+/-- **F' above 1/t contributes O(t^(P−2)).** -/
+theorem far_err {θ : Shift} {l : ℝ} {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ}
+    (H : CritP P c0 c1 ε B D v v') {M a t : ℝ} (M0 : 0 ≤ M) (t0 : 0 < t) (aX : a ≤ t⁻¹)
+    (hR : ∀ u, a ≤ u → |Rr θ l u| ≤ M * u ^ 2) :
+    |∫ u in Ioi t⁻¹, Rr θ l u * Fd P t v v' u| ≤ M * (1 + |P|) * D / (P - B - 2) * t ^ (P - 2) := by
+  have hD := H.D0
+  have hB := H.bB
+  have X0 : 0 < t⁻¹ := inv_pos.2 t0
+  set K := M * (1 + |P|) * D * t ^ B with eK
+  have K0 : 0 ≤ K := by
+    rw [eK]
+    positivity
+  have hg : IntegrableOn (fun u : ℝ => K * u ^ (1 + B - P)) (Ioi t⁻¹) :=
+    (integrableOn_Ioi_rpow_of_lt (by linarith) X0).const_mul K
+  have nb := norm_integral_le_of_norm_le hg
+    (ae_restrict_of_forall_mem measurableSet_Ioi fun u hu => by
+      have u0 : 0 < u := lt_trans X0 hu
+      have b1 := hR u (le_trans aX (le_of_lt hu))
+      have b2 := Fd_far H t0 u0 (le_mul_of_inv_le t0 (le_of_lt hu))
+      have e : u ^ 2 * u ^ (B - P - 1) = u ^ (1 + B - P) := by
+        rw [← Real.rpow_natCast, ← Real.rpow_add u0,
+          show ((2 : ℕ) : ℝ) + (B - P - 1) = 1 + B - P by push_cast; ring]
+      show ‖Rr θ l u * Fd P t v v' u‖ ≤ K * u ^ (1 + B - P)
+      rw [Real.norm_eq_abs, abs_mul]
+      calc |Rr θ l u| * |Fd P t v v' u|
+          ≤ (M * u ^ 2) * ((1 + |P|) * D * t ^ B * u ^ (B - P - 1)) :=
+            mul_le_mul b1 b2 (abs_nonneg _) (by positivity)
+        _ = K * (u ^ 2 * u ^ (B - P - 1)) := by
+            rw [eK]
+            ring
+        _ = K * u ^ (1 + B - P) := by rw [e])
+  have ev : ∫ u in Ioi t⁻¹, K * u ^ (1 + B - P) =
+      M * (1 + |P|) * D / (P - B - 2) * t ^ (P - 2) := by
+    rw [MeasureTheory.integral_const_mul, integral_Ioi_rpow_of_lt (a := 1 + B - P) (by linarith) X0,
+      show 1 + B - P + 1 = 2 + B - P by ring, inv_pow_eq t0, eK]
+    have tt : t ^ B * t ^ (-(2 + B - P)) = t ^ (P - 2) := by
+      rw [← Real.rpow_add t0, show B + -(2 + B - P) = P - 2 by ring]
+    have n1 : (2 + B - P) ≠ 0 := ne_of_lt (by linarith)
+    have n2 : (P - B - 2) ≠ 0 := ne_of_gt (by linarith)
+    rw [← tt]
+    field_simp
+    ring
+  rw [Real.norm_eq_abs, ev] at nb
+  exact nb
+
+/-- **The critical part above 1/t contributes O(t^(P−3+1/4)).** -/
+theorem tail_err {θ : Shift} {l : ℝ} (P c0 c1 : ℝ) {M a t : ℝ} (M0 : 0 ≤ M) (a0 : 0 < a)
+    (t0 : 0 < t) (t1 : t ≤ 1) (aX : a ≤ t⁻¹) (hR : ∀ u, a ≤ u → |Rr θ l u| ≤ M * u ^ 2)
+    (hi : IntegrableOn (fun u => Rr θ l u * mainF P c0 c1 t u) (Ioi t⁻¹)) :
+    |∫ u in Ioi t⁻¹, Rr θ l u * mainF P c0 c1 t u| ≤
+      2 * M * (|c1 - 3 * c0| + 3 * |c1| * |Real.log a| + 18 * |c1|) * t ^ (P - 3 + 1 / 4) := by
+  have X0 : 0 < t⁻¹ := inv_pos.2 t0
+  have X1 : 1 ≤ t⁻¹ := (one_le_inv₀ t0).2 t1
+  have lt := logt_le t0 t1
+  set A := |c1 - 3 * c0| + 3 * |c1| * |Real.log a| with eA
+  have A0 : 0 ≤ A := by
+    rw [eA]
+    positivity
+  set K := M * t ^ (P - 3) * (A + 12 * |c1| * t ^ (-(1 / 4) : ℝ) + 6 * |c1|) with eK
+  have K0 : 0 ≤ K := by
+    rw [eK]
+    positivity
+  have hg : IntegrableOn (fun u : ℝ => K * u ^ (-(3 / 2) : ℝ)) (Ioi t⁻¹) :=
+    (integrableOn_Ioi_rpow_of_lt (by norm_num) X0).const_mul K
+  have nb := norm_integral_le_of_norm_le hg
+    (ae_restrict_of_forall_mem measurableSet_Ioi fun u hu => by
+      have u0 : 0 < u := lt_trans X0 hu
+      have u1 : 1 ≤ u := le_trans X1 (le_of_lt hu)
+      have b1 := hR u (le_trans aX (le_of_lt hu))
+      have bl := log_le a0 (le_trans aX (le_of_lt hu))
+      have p4 := Real.rpow_pos_of_pos u0 (-4 : ℝ)
+      have pt := Real.rpow_pos_of_pos t0 (P - 3)
+      have e1 : u ^ 2 * u ^ (-4 : ℝ) = u ^ (-2 : ℝ) := by
+        rw [← Real.rpow_natCast, ← Real.rpow_add u0]
+        norm_num
+      have e2 : u ^ (-2 : ℝ) * u ^ (1 / 2 : ℝ) = u ^ (-(3 / 2) : ℝ) := by
+        rw [← Real.rpow_add u0]
+        norm_num
+      have e3 : u ^ (-2 : ℝ) ≤ u ^ (-(3 / 2) : ℝ) :=
+        Real.rpow_le_rpow_of_exponent_le u1 (by norm_num)
+      have hm : |c1 - 3 * c0 - 3 * c1 * Real.log u - 3 * c1 * Real.log t| ≤
+          A + 12 * |c1| * t ^ (-(1 / 4) : ℝ) + 6 * |c1| * u ^ (1 / 2 : ℝ) := by
+        have q1 := abs_sub (c1 - 3 * c0 - 3 * c1 * Real.log u) (3 * c1 * Real.log t)
+        have q2 := abs_sub (c1 - 3 * c0) (3 * c1 * Real.log u)
+        have q3 : |3 * c1 * Real.log u| = 3 * |c1| * |Real.log u| := by
+          rw [abs_mul, abs_mul, abs_of_pos (show (0 : ℝ) < 3 by norm_num)]
+        have q4 : |3 * c1 * Real.log t| = 3 * |c1| * |Real.log t| := by
+          rw [abs_mul, abs_mul, abs_of_pos (show (0 : ℝ) < 3 by norm_num)]
+        have q5 := mul_le_mul_of_nonneg_left bl (show 0 ≤ 3 * |c1| by positivity)
+        have q6 := mul_le_mul_of_nonneg_left lt (show 0 ≤ 3 * |c1| by positivity)
+        rw [eA]
+        linarith
+      have hmain : |mainF P c0 c1 t u| ≤ t ^ (P - 3) * u ^ (-4 : ℝ) *
+          (A + 12 * |c1| * t ^ (-(1 / 4) : ℝ) + 6 * |c1| * u ^ (1 / 2 : ℝ)) := by
+        unfold mainF
+        rw [abs_mul, abs_mul, abs_of_pos pt, abs_of_pos p4]
+        exact mul_le_mul_of_nonneg_left hm (by positivity)
+      show ‖Rr θ l u * mainF P c0 c1 t u‖ ≤ K * u ^ (-(3 / 2) : ℝ)
+      rw [Real.norm_eq_abs, abs_mul]
+      have st : |Rr θ l u| * |mainF P c0 c1 t u| ≤ (M * u ^ 2) * (t ^ (P - 3) * u ^ (-4 : ℝ) *
+          (A + 12 * |c1| * t ^ (-(1 / 4) : ℝ) + 6 * |c1| * u ^ (1 / 2 : ℝ))) :=
+        mul_le_mul b1 hmain (abs_nonneg _) (by positivity)
+      have st2 : (M * u ^ 2) * (t ^ (P - 3) * u ^ (-4 : ℝ) *
+          (A + 12 * |c1| * t ^ (-(1 / 4) : ℝ) + 6 * |c1| * u ^ (1 / 2 : ℝ))) =
+          M * t ^ (P - 3) * ((A + 12 * |c1| * t ^ (-(1 / 4) : ℝ)) * u ^ (-2 : ℝ) +
+            6 * |c1| * u ^ (-(3 / 2) : ℝ)) := by
+        rw [← e2, ← e1]
+        ring
+      have st3 : M * t ^ (P - 3) * ((A + 12 * |c1| * t ^ (-(1 / 4) : ℝ)) * u ^ (-2 : ℝ) +
+            6 * |c1| * u ^ (-(3 / 2) : ℝ)) ≤ K * u ^ (-(3 / 2) : ℝ) := by
+        have w : 0 ≤ M * t ^ (P - 3) * (A + 12 * |c1| * t ^ (-(1 / 4) : ℝ)) := by positivity
+        have w2 := mul_le_mul_of_nonneg_left e3 w
+        rw [eK]
+        nlinarith
+      linarith)
+  have ev : ∫ u in Ioi t⁻¹, K * u ^ (-(3 / 2) : ℝ) = 2 * K * t ^ (1 / 2 : ℝ) := by
+    rw [MeasureTheory.integral_const_mul, integral_Ioi_rpow_of_lt (a := -(3 / 2)) (by norm_num) X0,
+      show (-(3 / 2) : ℝ) + 1 = -(1 / 2) by norm_num, inv_pow_eq t0, neg_neg]
+    ring
+  rw [Real.norm_eq_abs, ev] at nb
+  have s1 : t ^ (P - 3) * t ^ (1 / 2 : ℝ) = t ^ (P - 3 + 1 / 2) := (Real.rpow_add t0 _ _).symm
+  have s2 : t ^ (P - 3) * t ^ (-(1 / 4) : ℝ) * t ^ (1 / 2 : ℝ) = t ^ (P - 3 + 1 / 4) := by
+    rw [← Real.rpow_add t0, ← Real.rpow_add t0,
+      show P - 3 + -(1 / 4) + 1 / 2 = P - 3 + 1 / 4 by ring]
+  have s3 : t ^ (P - 3 + 1 / 2) ≤ t ^ (P - 3 + 1 / 4) :=
+    Real.rpow_le_rpow_of_exponent_ge t0 t1 (by norm_num)
+  have ex : 2 * K * t ^ (1 / 2 : ℝ) = 2 * M * (A + 6 * |c1|) * (t ^ (P - 3) * t ^ (1 / 2 : ℝ)) +
+      24 * M * |c1| * (t ^ (P - 3) * t ^ (-(1 / 4) : ℝ) * t ^ (1 / 2 : ℝ)) := by
+    rw [eK]
+    ring
+  rw [ex, s1, s2] at nb
+  have w : 0 ≤ 2 * M * (A + 6 * |c1|) := by positivity
+  have w2 := mul_le_mul_of_nonneg_left s3 w
+  have fin : 2 * M * (|c1 - 3 * c0| + 3 * |c1| * |Real.log a| + 18 * |c1|) *
+      t ^ (P - 3 + 1 / 4) = 2 * M * (A + 6 * |c1|) * t ^ (P - 3 + 1 / 4) +
+        24 * M * |c1| * t ^ (P - 3 + 1 / 4) := by
+    rw [eA]
+    ring
+  linarith
+
+/-- **∫_a^∞ Rr F' = t^(P−3) ((c₁ − 3c₀ − 3c₁ log t) K₀ − 3c₁ K₁) + O(t^(P−3+ε'))**. -/
+theorem rest_expand {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ}
+    (a0 : 0 < a) (a1 : a ≤ 1) {P c0 c1 ε B D : ℝ} {v v' : ℝ → ℝ}
+    (H : CritP P c0 c1 ε B D v v') :
+    ∃ E : ℝ, ∀ t : ℝ, 0 < t → t ≤ 1 →
+      |(∫ u in Ioi a, Rr θ l u * Fd P t v v' u) -
+        t ^ (P - 3) * ((c1 - 3 * c0 - 3 * c1 * Real.log t) *
+          (∫ u in Ioi a, Rr θ l u * u ^ (-4 : ℝ)) -
+            3 * c1 * ∫ u in Ioi a, Rr θ l u * u ^ (-4 : ℝ) * Real.log u)| ≤
+        E * t ^ (P - 3 + min ε (1 / 4)) := by
+  obtain ⟨C1, C10, hC1⟩ := Rr_le hθ l0
+  set M := C1 * (1 + (a ^ 2)⁻¹) with eM
+  have M0 : 0 ≤ M := by
+    rw [eM]
+    positivity
+  have hR : ∀ u, a ≤ u → |Rr θ l u| ≤ M * u ^ 2 := fun u hu => hC1 a u a0 hu
+  have hD := H.D0
+  have e0 := H.eps0
+  have e1 := H.eps1
+  have hB := H.bB
+  refine ⟨M * (1 + |P|) * D * (a ^ (ε - 1) / (1 - ε)) + M * (1 + |P|) * D / (P - B - 2) +
+    2 * M * (|c1 - 3 * c0| + 3 * |c1| * |Real.log a| + 18 * |c1|), fun t t0 t1 => ?_⟩
+  have X1 : 1 ≤ t⁻¹ := (one_le_inv₀ t0).2 t1
+  have aX : a ≤ t⁻¹ := le_trans a1 X1
+  obtain ⟨C, hC⟩ := Fp_bound H a0 t0
+  have iF : IntegrableOn (fun u => Rr θ l u * Fd P t v v' u) (Ioi a) :=
+    rest_int hθ l0 a0 (by linarith) (Fd_cont H a0 t0) fun u hu => (hC u hu).2
+  obtain ⟨iM, eMain⟩ := main_eq hθ l0 a0 P c0 c1 t
+  rw [← eMain, split_Ioi aX iF, split_Ioi aX iM]
+  have j := integral_sub (iF.mono_set Ioc_subset_Ioi_self) (iM.mono_set Ioc_subset_Ioi_self)
+  have tot : (∫ u in Ioc a t⁻¹, Rr θ l u * Fd P t v v' u) +
+      (∫ u in Ioi t⁻¹, Rr θ l u * Fd P t v v' u) -
+      ((∫ u in Ioc a t⁻¹, Rr θ l u * mainF P c0 c1 t u) +
+        ∫ u in Ioi t⁻¹, Rr θ l u * mainF P c0 c1 t u) =
+      (∫ u in Ioc a t⁻¹, (Rr θ l u * Fd P t v v' u - Rr θ l u * mainF P c0 c1 t u)) +
+        (∫ u in Ioi t⁻¹, Rr θ l u * Fd P t v v' u) -
+          ∫ u in Ioi t⁻¹, Rr θ l u * mainF P c0 c1 t u := by
+    rw [j]
+    ring
+  rw [tot]
+  have b1 := near_err (θ := θ) (l := l) H M0 a0 t0 hR
+  have b2 := far_err (θ := θ) (l := l) H M0 t0 aX hR
+  have b3 := tail_err (θ := θ) (l := l) P c0 c1 M0 a0 t0 t1 aX hR
+    (iM.mono_set (Ioi_subset_Ioi aX))
+  have w1 : t ^ (P - 3 + ε) ≤ t ^ (P - 3 + min ε (1 / 4)) :=
+    Real.rpow_le_rpow_of_exponent_ge t0 t1 (by linarith [min_le_left ε (1 / 4)])
+  have w2 : t ^ (P - 2) ≤ t ^ (P - 3 + min ε (1 / 4)) :=
+    Real.rpow_le_rpow_of_exponent_ge t0 t1 (by linarith [min_le_right ε (1 / 4)])
+  have w3 : t ^ (P - 3 + 1 / 4) ≤ t ^ (P - 3 + min ε (1 / 4)) :=
+    Real.rpow_le_rpow_of_exponent_ge t0 t1 (by linarith [min_le_right ε (1 / 4)])
+  have c1n : 0 ≤ M * (1 + |P|) * D * (a ^ (ε - 1) / (1 - ε)) := by
+    have : 0 < 1 - ε := by linarith
+    positivity
+  have c2n : 0 ≤ M * (1 + |P|) * D / (P - B - 2) := by
+    have : 0 < P - B - 2 := by linarith
+    positivity
+  have c3n : 0 ≤ 2 * M * (|c1 - 3 * c0| + 3 * |c1| * |Real.log a| + 18 * |c1|) := by positivity
+  have v1 := mul_le_mul_of_nonneg_left w1 c1n
+  have v2 := mul_le_mul_of_nonneg_left w2 c2n
+  have v3 := mul_le_mul_of_nonneg_left w3 c3n
+  have tri := abs_sub ((∫ u in Ioc a t⁻¹, (Rr θ l u * Fd P t v v' u -
+    Rr θ l u * mainF P c0 c1 t u)) + ∫ u in Ioi t⁻¹, Rr θ l u * Fd P t v v' u)
+      (∫ u in Ioi t⁻¹, Rr θ l u * mainF P c0 c1 t u)
+  have tri2 := abs_add_le (∫ u in Ioc a t⁻¹, (Rr θ l u * Fd P t v v' u -
+    Rr θ l u * mainF P c0 c1 t u)) (∫ u in Ioi t⁻¹, Rr θ l u * Fd P t v v' u)
+  linarith
+
+end Bound
+
+end FHTN3172CritRestBound
+
+#print axioms FHTN3172CritRestBound.split_Ioi
+#print axioms FHTN3172CritRestBound.mul_le_of_le_inv
+#print axioms FHTN3172CritRestBound.le_mul_of_inv_le
+#print axioms FHTN3172CritRestBound.inv_pow_eq
+#print axioms FHTN3172CritRestBound.near_err
+#print axioms FHTN3172CritRestBound.far_err
+#print axioms FHTN3172CritRestBound.tail_err
+#print axioms FHTN3172CritRestBound.rest_expand
+
+/- N3173: The lattice sum of a critical profile: −½ V c₁ log² t + b log t + c at t^(P−3).
+
+   Ninth block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   For a profile v with critical terms c₀ σ^(P−3) + c₁ σ^(P−3) log σ near 0 (`CritP`)
+   and V = ℓ³/(2π²):
+   Σ_ν k_ν^(−P) v(k_ν t) = t^(P−3) [−½ V c₁ log² t + b log t + c] + O(t^(P−3+ε')),
+   ε' = min(ε, 1/4), with b = −V c₀ if c₁ = 0.
+   * `V_eq`: 3 ℓ³/(6π²) = ℓ³/(2π²).
+   * `crit_sum`: **the formula above**, for every a ∈ (0, 1] below all momenta and 0 < t ≤ 1.
+   The hypotheses hold together: θ = (1/2, 1/2, 1/2), ℓ = 1, a = 1, those of `CritP` with v = 0.
+   Paper: prop:lattice, first statement, for the part of w at and above the exponent P − 3. -/
+namespace FHTN3173CritSum
+open Set MeasureTheory Filter Topology FHTNTorusLattice FHTN3167LatticeRest FHTN3168LatticeFull
+open FHTN3169CritProfile FHTN3170CritVolume FHTN3171CritRest FHTN3172CritRestBound
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Sum
+
+/-- V = 3 · ℓ³/(6π²) = ℓ³/(2π²). -/
+theorem V_eq (l : ℝ) : 3 * Vc l = l ^ 3 / (2 * Real.pi ^ 2) := by
+  unfold Vc
+  have p : Real.pi ≠ 0 := Real.pi_ne_zero
+  field_simp
+  ring
+
+/-- **Σ_ν k_ν^(−P) v(k_ν t) = t^(P−3) [−½ V c₁ log² t + b log t + c] + O(t^(P−3+ε'))**. -/
+theorem crit_sum {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ}
+    (a0 : 0 < a) (a1 : a ≤ 1) (ha : ∀ m : Mode, a ≤ sampleK θ l m) {P c0 c1 ε B D : ℝ}
+    {v v' : ℝ → ℝ} (H : CritP P c0 c1 ε B D v v') :
+    ∃ b c E : ℝ, (c1 = 0 → b = -(3 * Vc l) * c0) ∧ ∀ t : ℝ, 0 < t → t ≤ 1 →
+      |(∑' m, sampleK θ l m ^ (-P) * v (sampleK θ l m * t)) -
+        t ^ (P - 3) * (-(3 * Vc l) / 2 * c1 * Real.log t ^ 2 + b * Real.log t + c)| ≤
+          E * t ^ (P - 3 + min ε (1 / 4)) := by
+  obtain ⟨K, hK⟩ := J_expand H
+  obtain ⟨E3, hE3⟩ := rest_expand hθ l0 a0 a1 H
+  set K0 := ∫ u in Ioi a, Rr θ l u * u ^ (-4 : ℝ) with eK0
+  set K1 := ∫ u in Ioi a, Rr θ l u * u ^ (-4 : ℝ) * Real.log u with eK1
+  have hD := H.D0
+  have e0 := H.eps0
+  have V0 := Vc_pos l0
+  refine ⟨Vc l * c1 - 3 * Vc l * c0 - 3 * Vc l * c1 * Real.log a + 3 * c1 * K0,
+    Vc l * (c0 + c1 * Real.log a) +
+      3 * Vc l * (-c0 * Real.log a - c1 * Real.log a ^ 2 / 2 + K) -
+        ((c1 - 3 * c0) * K0 - 3 * c1 * K1),
+    Vc l * D * a ^ ε + 3 * Vc l * (D / ε) * a ^ ε + E3, fun h => by rw [h]; ring,
+    fun t t0 t1 => ?_⟩
+  have at1 : a * t ≤ 1 := by nlinarith
+  have ta1 : t * a ≤ 1 := by nlinarith
+  have at0 : 0 < a * t := mul_pos a0 t0
+  have ta0 : 0 < t * a := mul_pos t0 a0
+  obtain ⟨_, _, _, eq⟩ := sum_eq hθ l0 a0 ha H t0
+  obtain ⟨e1, he1⟩ : ∃ e : ℝ, v (a * t) =
+      c0 * (a * t) ^ (P - 3) + c1 * (a * t) ^ (P - 3) * Real.log (a * t) + e := ⟨_, by ring⟩
+  have b1 : |e1| ≤ D * (a * t) ^ (P - 3 + ε) := by
+    have q := H.near0 (a * t) at0 at1
+    rwa [he1, add_sub_cancel_left] at q
+  obtain ⟨e2, he2⟩ : ∃ e : ℝ, ∫ s in Ioi (t * a), s ^ (2 - P) * v s =
+      (-c0 * Real.log (t * a) - c1 * Real.log (t * a) ^ 2 / 2 + K) + e := ⟨_, by ring⟩
+  have b2 : |e2| ≤ D / ε * (t * a) ^ ε := by
+    have q := hK (t * a) ta0 ta1
+    rwa [he2, add_sub_cancel_left] at q
+  obtain ⟨e3, he3⟩ : ∃ e : ℝ, ∫ u in Ioi a, Rr θ l u * Fd P t v v' u =
+      t ^ (P - 3) * ((c1 - 3 * c0 - 3 * c1 * Real.log t) * K0 - 3 * c1 * K1) + e :=
+    ⟨_, by ring⟩
+  have b3 : |e3| ≤ E3 * t ^ (P - 3 + min ε (1 / 4)) := by
+    have q := hE3 t t0 t1
+    rwa [he3, add_sub_cancel_left] at q
+  have wa : a ^ 3 * a ^ (-P) * a ^ (P - 3) = 1 := by
+    rw [← Real.rpow_natCast, ← Real.rpow_add a0, ← Real.rpow_add a0,
+      show ((3 : ℕ) : ℝ) + -P + (P - 3) = 0 by push_cast; ring, Real.rpow_zero]
+  have key : (∑' m, sampleK θ l m ^ (-P) * v (sampleK θ l m * t)) -
+      t ^ (P - 3) * (-(3 * Vc l) / 2 * c1 * Real.log t ^ 2 +
+        (Vc l * c1 - 3 * Vc l * c0 - 3 * Vc l * c1 * Real.log a + 3 * c1 * K0) * Real.log t +
+          (Vc l * (c0 + c1 * Real.log a) +
+            3 * Vc l * (-c0 * Real.log a - c1 * Real.log a ^ 2 / 2 + K) -
+              ((c1 - 3 * c0) * K0 - 3 * c1 * K1))) =
+      Vc l * a ^ 3 * a ^ (-P) * e1 + 3 * Vc l * t ^ (P - 3) * e2 - e3 := by
+    rw [eq, vol_sub P v a0 t0, he2, he3]
+    unfold Fp
+    rw [he1, Real.log_mul (ne_of_gt a0) (ne_of_gt t0), Real.log_mul (ne_of_gt t0) (ne_of_gt a0),
+      Real.mul_rpow a0.le t0.le]
+    linear_combination (Vc l * t ^ (P - 3) * (c0 + c1 * (Real.log a + Real.log t))) * wa
+  rw [key]
+  have wb : a ^ 3 * a ^ (-P) * (a * t) ^ (P - 3 + ε) = a ^ ε * t ^ (P - 3 + ε) := by
+    rw [Real.mul_rpow a0.le t0.le, ← Real.rpow_natCast, ← Real.rpow_add a0,
+      show ((3 : ℕ) : ℝ) + -P = -(P - 3) by push_cast; ring]
+    rw [show a ^ (-(P - 3)) * (a ^ (P - 3 + ε) * t ^ (P - 3 + ε)) =
+      (a ^ (-(P - 3)) * a ^ (P - 3 + ε)) * t ^ (P - 3 + ε) by ring, ← Real.rpow_add a0,
+      show -(P - 3) + (P - 3 + ε) = ε by ring]
+  have wc : t ^ (P - 3) * (t * a) ^ ε = a ^ ε * t ^ (P - 3 + ε) := by
+    rw [Real.mul_rpow t0.le a0.le, Real.rpow_add t0]
+    ring
+  have pa : 0 < a ^ 3 * a ^ (-P) := by positivity
+  have pt : 0 < t ^ (P - 3) := Real.rpow_pos_of_pos t0 _
+  have k1 : |Vc l * a ^ 3 * a ^ (-P) * e1| ≤ Vc l * D * a ^ ε * t ^ (P - 3 + ε) := by
+    rw [show Vc l * a ^ 3 * a ^ (-P) * e1 = (Vc l * (a ^ 3 * a ^ (-P))) * e1 by ring, abs_mul,
+      abs_of_pos (mul_pos V0 pa)]
+    calc Vc l * (a ^ 3 * a ^ (-P)) * |e1| ≤ Vc l * (a ^ 3 * a ^ (-P)) *
+          (D * (a * t) ^ (P - 3 + ε)) := mul_le_mul_of_nonneg_left b1 (mul_pos V0 pa).le
+      _ = Vc l * D * (a ^ 3 * a ^ (-P) * (a * t) ^ (P - 3 + ε)) := by ring
+      _ = Vc l * D * a ^ ε * t ^ (P - 3 + ε) := by
+          rw [wb]
+          ring
+  have k2 : |3 * Vc l * t ^ (P - 3) * e2| ≤ 3 * Vc l * (D / ε) * a ^ ε * t ^ (P - 3 + ε) := by
+    rw [abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 3 * Vc l * t ^ (P - 3))]
+    calc 3 * Vc l * t ^ (P - 3) * |e2| ≤ 3 * Vc l * t ^ (P - 3) * (D / ε * (t * a) ^ ε) :=
+          mul_le_mul_of_nonneg_left b2 (by positivity)
+      _ = 3 * Vc l * (D / ε) * (t ^ (P - 3) * (t * a) ^ ε) := by ring
+      _ = 3 * Vc l * (D / ε) * a ^ ε * t ^ (P - 3 + ε) := by
+          rw [wc]
+          ring
+  have w1 : t ^ (P - 3 + ε) ≤ t ^ (P - 3 + min ε (1 / 4)) :=
+    Real.rpow_le_rpow_of_exponent_ge t0 t1 (by linarith [min_le_left ε (1 / 4)])
+  have n1 : 0 ≤ Vc l * D * a ^ ε := by positivity
+  have n2 : 0 ≤ 3 * Vc l * (D / ε) * a ^ ε := by positivity
+  have v1 := mul_le_mul_of_nonneg_left w1 n1
+  have v2 := mul_le_mul_of_nonneg_left w1 n2
+  have tri := abs_sub (Vc l * a ^ 3 * a ^ (-P) * e1 + 3 * Vc l * t ^ (P - 3) * e2) e3
+  have tri2 := abs_add_le (Vc l * a ^ 3 * a ^ (-P) * e1) (3 * Vc l * t ^ (P - 3) * e2)
+  linarith
+
+end Sum
+
+end FHTN3173CritSum
+
+#print axioms FHTN3173CritSum.V_eq
+#print axioms FHTN3173CritSum.crit_sum
+
+/- N3174: The terms of the profile below the critical exponent.
+
+   Tenth block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   The terms c σ^e log^i σ, e < P − 3, i ≤ 1, are summed over the lattice exactly:
+   Σ_ν k_ν^(−P) (k_ν t)^e log^i(k_ν t) = t^e (Σ_ν k_ν^(e−P) log^i k_ν + i log t Σ_ν k_ν^(e−P)),
+   both lattice sums convergent. They carry no more logarithms than the terms themselves.
+   * `lowF`, `lowD`: the finite list of terms and its derivative; `term_deriv`, `lowF_deriv`,
+     `lowD_cont`.
+   * `log_gen`: |log u| ≤ |log a| + u^δ/δ for u ≥ a.
+   * `sum_pow`, `sum_powlog`: Σ_ν k_ν^(e−P) and Σ_ν k_ν^(e−P) log^i k_ν converge for e < P − 3.
+   * `term_eq`: the identity for one term and one mode.
+   * `low_sum`: **the lattice sum of the list**.
+   * `lowF_far`, `lowD_far`: the list and σ times its derivative are O(σ^(P−3−γ)) for σ ≥ 1.
+   The hypotheses hold together: θ = (1/2, 1/2, 1/2), ℓ = 1, a = 1, the empty list.
+   Paper: prop:lattice, the terms with e < P − 3 "converge and give terms t^e log^i t". -/
+namespace FHTN3174LowTerms
+open Set MeasureTheory Filter Topology FHTNTorusLattice FHTN3167LatticeRest
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Low
+
+/-- The list of terms below the critical exponent. -/
+noncomputable def lowF {N : ℕ} (ex : Fin N → ℝ) (lg : Fin N → ℕ) (cf : Fin N → ℝ) (s : ℝ) : ℝ :=
+  ∑ j, cf j * (s ^ ex j * Real.log s ^ lg j)
+
+/-- Its derivative. -/
+noncomputable def lowD {N : ℕ} (ex : Fin N → ℝ) (lg : Fin N → ℕ) (cf : Fin N → ℝ) (s : ℝ) : ℝ :=
+  ∑ j, cf j * (ex j * s ^ (ex j - 1) * Real.log s ^ lg j +
+    s ^ (ex j - 1) * ((lg j : ℝ) * Real.log s ^ (lg j - 1)))
+
+theorem term_deriv (e : ℝ) (n : ℕ) {s : ℝ} (s0 : 0 < s) :
+    HasDerivAt (fun x => x ^ e * Real.log x ^ n)
+      (e * s ^ (e - 1) * Real.log s ^ n + s ^ (e - 1) * ((n : ℝ) * Real.log s ^ (n - 1))) s := by
+  have h : HasDerivAt (fun x => x ^ e * Real.log x ^ n) _ s :=
+    (Real.hasDerivAt_rpow_const (p := e) (Or.inl (ne_of_gt s0))).mul
+    ((Real.hasDerivAt_log (ne_of_gt s0)).pow n)
+  convert h using 1
+  rw [Real.rpow_sub_one (ne_of_gt s0)]
+  ring
+
+theorem lowF_deriv {N : ℕ} (ex : Fin N → ℝ) (lg : Fin N → ℕ) (cf : Fin N → ℝ) {s : ℝ}
+    (s0 : 0 < s) : HasDerivAt (lowF ex lg cf) (lowD ex lg cf s) s := by
+  have h := HasDerivAt.fun_sum (u := Finset.univ) fun j _ =>
+    (term_deriv (ex j) (lg j) s0).const_mul (cf j)
+  unfold lowF lowD
+  exact h
+
+theorem lowD_cont {N : ℕ} (ex : Fin N → ℝ) (lg : Fin N → ℕ) (cf : Fin N → ℝ) :
+    ContinuousOn (lowD ex lg cf) (Ioi 0) := by
+  have pw : ∀ e : ℝ, ContinuousOn (fun s : ℝ => s ^ e) (Ioi 0) := fun e =>
+    continuousOn_id.rpow_const fun s hs => Or.inl (ne_of_gt hs)
+  have lg0 : ContinuousOn Real.log (Ioi 0) := Real.continuousOn_log.mono fun s hs => ne_of_gt hs
+  unfold lowD
+  refine continuousOn_finsetSum _ fun j _ => ?_
+  exact continuousOn_const.mul
+    (((continuousOn_const.mul (pw _)).mul (lg0.pow _)).add
+      ((pw _).mul (continuousOn_const.mul (lg0.pow _))))
+
+/-- |log u| ≤ |log a| + u^δ/δ for u ≥ a > 0. -/
+theorem log_gen {a u δ : ℝ} (a0 : 0 < a) (au : a ≤ u) (δ0 : 0 < δ) :
+    |Real.log u| ≤ |Real.log a| + u ^ δ / δ := by
+  have u0 : 0 < u := lt_of_lt_of_le a0 au
+  have p : 0 ≤ u ^ δ / δ := div_nonneg (Real.rpow_nonneg u0.le _) δ0.le
+  rcases le_or_gt 1 u with h | h
+  · rw [abs_of_nonneg (Real.log_nonneg h)]
+    linarith [Real.log_le_rpow_div u0.le δ0, abs_nonneg (Real.log a)]
+  · have l1 : Real.log a ≤ Real.log u := Real.log_le_log a0 au
+    rw [abs_of_neg (Real.log_neg u0 h)]
+    linarith [neg_abs_le (Real.log a)]
+
+/-- Σ_ν k_ν^(e−P) converges for e < P − 3. -/
+theorem sum_pow {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ} (a0 : 0 < a)
+    (ha : ∀ m : Mode, a ≤ sampleK θ l m) {e P : ℝ} (he : e < P - 3) :
+    Summable (fun m : Mode => sampleK θ l m ^ (e - P)) := by
+  have s := summable_rpow hθ l0 a0 ha (show 3 < P - e by linarith)
+  convert s using 2 with m
+  ring_nf
+
+/-- Σ_ν k_ν^(e−P) log^n k_ν converges for e < P − 3, n ≤ 1. -/
+theorem sum_powlog {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ} (a0 : 0 < a)
+    (ha : ∀ m : Mode, a ≤ sampleK θ l m) {e P : ℝ} (he : e < P - 3) {n : ℕ} (hn : n ≤ 1) :
+    Summable (fun m : Mode => sampleK θ l m ^ (e - P) * Real.log (sampleK θ l m) ^ n) := by
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hn with h | h
+  · subst h
+    simpa using sum_pow hθ l0 a0 ha he
+  · subst h
+    set δ := (P - 3 - e) / 2 with eδ
+    have δ0 : 0 < δ := by rw [eδ]; linarith
+    have s1 := (sum_pow hθ l0 a0 ha he).mul_left |Real.log a|
+    have s2 := (sum_pow hθ l0 a0 ha (show e + δ < P - 3 by rw [eδ]; linarith)).mul_left (1 / δ)
+    refine Summable.of_norm_bounded (s1.add s2) fun m => ?_
+    have k0 : 0 < sampleK θ l m := lt_of_lt_of_le a0 (ha m)
+    have p := Real.rpow_pos_of_pos k0 (e - P)
+    have b := log_gen a0 (ha m) δ0
+    have e2 : sampleK θ l m ^ (e - P) * sampleK θ l m ^ δ = sampleK θ l m ^ (e + δ - P) := by
+      rw [← Real.rpow_add k0]
+      ring_nf
+    rw [Real.norm_eq_abs, pow_one, abs_mul, abs_of_pos p]
+    calc sampleK θ l m ^ (e - P) * |Real.log (sampleK θ l m)|
+        ≤ sampleK θ l m ^ (e - P) * (|Real.log a| + sampleK θ l m ^ δ / δ) :=
+          mul_le_mul_of_nonneg_left b p.le
+      _ = |Real.log a| * sampleK θ l m ^ (e - P) +
+          1 / δ * (sampleK θ l m ^ (e - P) * sampleK θ l m ^ δ) := by ring
+      _ = |Real.log a| * sampleK θ l m ^ (e - P) + 1 / δ * sampleK θ l m ^ (e + δ - P) := by
+          rw [e2]
+
+/-- One term and one mode. -/
+theorem term_eq {k t e P c : ℝ} (k0 : 0 < k) (t0 : 0 < t) {n : ℕ} (hn : n ≤ 1) :
+    k ^ (-P) * (c * ((k * t) ^ e * Real.log (k * t) ^ n)) =
+      c * t ^ e * (k ^ (e - P) * Real.log k ^ n + (n : ℝ) * Real.log t * k ^ (e - P)) := by
+  have m : k ^ (-P) * (k * t) ^ e = t ^ e * k ^ (e - P) := by
+    rw [Real.mul_rpow k0.le t0.le, show e - P = -P + e by ring, Real.rpow_add k0]
+    ring
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hn with h | h
+  · subst h
+    rw [show k ^ (-P) * (c * ((k * t) ^ e * Real.log (k * t) ^ 0)) =
+      c * (k ^ (-P) * (k * t) ^ e) by ring, m]
+    push_cast
+    ring
+  · subst h
+    rw [show k ^ (-P) * (c * ((k * t) ^ e * Real.log (k * t) ^ 1)) =
+      c * (k ^ (-P) * (k * t) ^ e) * Real.log (k * t) by ring, m,
+      Real.log_mul (ne_of_gt k0) (ne_of_gt t0)]
+    push_cast
+    ring
+
+/-- **The lattice sum of the list of terms below the critical exponent.** -/
+theorem low_sum {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ} (a0 : 0 < a)
+    (ha : ∀ m : Mode, a ≤ sampleK θ l m) {P : ℝ} {N : ℕ} {ex : Fin N → ℝ} {lg : Fin N → ℕ}
+    (cf : Fin N → ℝ) (hex : ∀ j, ex j < P - 3) (hlg : ∀ j, lg j ≤ 1) {t : ℝ} (t0 : 0 < t) :
+    Summable (fun m : Mode => sampleK θ l m ^ (-P) * lowF ex lg cf (sampleK θ l m * t)) ∧
+    ∑' m, sampleK θ l m ^ (-P) * lowF ex lg cf (sampleK θ l m * t) =
+      ∑ j, cf j * t ^ ex j * ((∑' m, sampleK θ l m ^ (ex j - P) *
+        Real.log (sampleK θ l m) ^ lg j) +
+          (lg j : ℝ) * Real.log t * ∑' m, sampleK θ l m ^ (ex j - P)) := by
+  have hs : ∀ j ∈ (Finset.univ : Finset (Fin N)), Summable (fun m : Mode =>
+      cf j * t ^ ex j * (sampleK θ l m ^ (ex j - P) * Real.log (sampleK θ l m) ^ lg j +
+        (lg j : ℝ) * Real.log t * sampleK θ l m ^ (ex j - P))) := fun j _ =>
+    ((sum_powlog hθ l0 a0 ha (hex j) (hlg j)).add
+      ((sum_pow hθ l0 a0 ha (hex j)).mul_left ((lg j : ℝ) * Real.log t))).mul_left _
+  have fe : (fun m : Mode => sampleK θ l m ^ (-P) * lowF ex lg cf (sampleK θ l m * t)) =
+      fun m => ∑ j, cf j * t ^ ex j * (sampleK θ l m ^ (ex j - P) *
+        Real.log (sampleK θ l m) ^ lg j +
+          (lg j : ℝ) * Real.log t * sampleK θ l m ^ (ex j - P)) := by
+    funext m
+    have k0 : 0 < sampleK θ l m := lt_of_lt_of_le a0 (ha m)
+    unfold lowF
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun j _ => term_eq k0 t0 (hlg j)
+  rw [fe]
+  refine ⟨summable_sum hs, ?_⟩
+  rw [Summable.tsum_finsetSum hs]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [tsum_mul_left, Summable.tsum_add (sum_powlog hθ l0 a0 ha (hex j) (hlg j))
+    ((sum_pow hθ l0 a0 ha (hex j)).mul_left _), tsum_mul_left]
+
+/-- (log s)^n ≤ 1 + s^γ/γ for s ≥ 1, n ≤ 1. -/
+theorem logpow_le {s γ : ℝ} (s1 : 1 ≤ s) (γ0 : 0 < γ) {n : ℕ} (hn : n ≤ 1) :
+    |Real.log s ^ n| ≤ 1 + s ^ γ / γ := by
+  have p : 0 ≤ s ^ γ / γ := div_nonneg (Real.rpow_nonneg (by linarith) _) γ0.le
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hn with h | h
+  · subst h
+    simp only [pow_zero, abs_one]
+    linarith
+  · subst h
+    rw [pow_one, abs_of_nonneg (Real.log_nonneg s1)]
+    linarith [Real.log_le_rpow_div (show (0 : ℝ) ≤ s by linarith) γ0]
+
+/-- s^e (1 + s^γ/γ) ≤ (1 + 1/γ) s^(P−3−γ) for s ≥ 1, e ≤ P − 3 − 2γ. -/
+theorem pow_far {s e γ P : ℝ} (s1 : 1 ≤ s) (γ0 : 0 < γ) (he : e ≤ P - 3 - 2 * γ) :
+    s ^ e * (1 + s ^ γ / γ) ≤ (1 + 1 / γ) * s ^ (P - 3 - γ) := by
+  have s0 : 0 < s := by linarith
+  have q1 : s ^ e ≤ s ^ (P - 3 - γ) := Real.rpow_le_rpow_of_exponent_le s1 (by linarith)
+  have q2 : s ^ e * s ^ γ ≤ s ^ (P - 3 - γ) := by
+    rw [← Real.rpow_add s0]
+    exact Real.rpow_le_rpow_of_exponent_le s1 (by linarith)
+  have e1 : s ^ e * (1 + s ^ γ / γ) = s ^ e + 1 / γ * (s ^ e * s ^ γ) := by ring
+  rw [e1]
+  have q3 := mul_le_mul_of_nonneg_left q2 (show 0 ≤ 1 / γ by positivity)
+  linarith
+
+/-- **The list is O(s^(P−3−γ)) for s ≥ 1.** -/
+theorem lowF_far {P γ : ℝ} (γ0 : 0 < γ) {N : ℕ} {ex : Fin N → ℝ} {lg : Fin N → ℕ}
+    (cf : Fin N → ℝ) (hex : ∀ j, ex j ≤ P - 3 - 2 * γ) (hlg : ∀ j, lg j ≤ 1) {s : ℝ}
+    (s1 : 1 ≤ s) :
+    |lowF ex lg cf s| ≤ (∑ j, |cf j|) * (1 + 1 / γ) * s ^ (P - 3 - γ) := by
+  have s0 : 0 < s := by linarith
+  unfold lowF
+  refine le_trans (Finset.abs_sum_le_sum_abs _ _) ?_
+  rw [Finset.sum_mul, Finset.sum_mul]
+  refine Finset.sum_le_sum fun j _ => ?_
+  have p := Real.rpow_pos_of_pos s0 (ex j)
+  rw [abs_mul, abs_mul, abs_of_pos p]
+  calc |cf j| * (s ^ ex j * |Real.log s ^ lg j|) ≤ |cf j| * (s ^ ex j * (1 + s ^ γ / γ)) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left (logpow_le s1 γ0 (hlg j)) p.le)
+          (abs_nonneg _)
+    _ ≤ |cf j| * ((1 + 1 / γ) * s ^ (P - 3 - γ)) :=
+        mul_le_mul_of_nonneg_left (pow_far s1 γ0 (hex j)) (abs_nonneg _)
+    _ = |cf j| * (1 + 1 / γ) * s ^ (P - 3 - γ) := by ring
+
+/-- **s times the derivative of the list is O(s^(P−3−γ)) for s ≥ 1.** -/
+theorem lowD_far {P γ : ℝ} (γ0 : 0 < γ) {N : ℕ} {ex : Fin N → ℝ} {lg : Fin N → ℕ}
+    (cf : Fin N → ℝ) (hex : ∀ j, ex j ≤ P - 3 - 2 * γ) (hlg : ∀ j, lg j ≤ 1) {s : ℝ}
+    (s1 : 1 ≤ s) :
+    |s * lowD ex lg cf s| ≤ (∑ j, |cf j| * (|ex j| + 1)) * (1 + 1 / γ) * s ^ (P - 3 - γ) := by
+  have s0 : 0 < s := by linarith
+  unfold lowD
+  rw [Finset.mul_sum]
+  refine le_trans (Finset.abs_sum_le_sum_abs _ _) ?_
+  rw [Finset.sum_mul, Finset.sum_mul]
+  refine Finset.sum_le_sum fun j _ => ?_
+  have p := Real.rpow_pos_of_pos s0 (ex j)
+  have m : s * s ^ (ex j - 1) = s ^ ex j := by
+    have h1 := Real.rpow_add s0 1 (ex j - 1)
+    rw [Real.rpow_one, show 1 + (ex j - 1) = ex j by ring] at h1
+    exact h1.symm
+  have e : s * (cf j * (ex j * s ^ (ex j - 1) * Real.log s ^ lg j +
+      s ^ (ex j - 1) * ((lg j : ℝ) * Real.log s ^ (lg j - 1)))) =
+      cf j * s ^ ex j * (ex j * Real.log s ^ lg j + (lg j : ℝ) * Real.log s ^ (lg j - 1)) := by
+    rw [← m]
+    ring
+  have b1 := logpow_le s1 γ0 (hlg j)
+  have b2 : |(lg j : ℝ) * Real.log s ^ (lg j - 1)| ≤ 1 := by
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.1 (hlg j) with h | h
+    · rw [h]
+      simp
+    · rw [h]
+      simp
+  have b3 : |ex j * Real.log s ^ lg j + (lg j : ℝ) * Real.log s ^ (lg j - 1)| ≤
+      (|ex j| + 1) * (1 + s ^ γ / γ) := by
+    have q := abs_add_le (ex j * Real.log s ^ lg j) ((lg j : ℝ) * Real.log s ^ (lg j - 1))
+    rw [abs_mul (ex j)] at q
+    have q2 := mul_le_mul_of_nonneg_left b1 (abs_nonneg (ex j))
+    have q3 : (0 : ℝ) ≤ s ^ γ / γ := div_nonneg (Real.rpow_nonneg s0.le _) γ0.le
+    nlinarith
+  rw [e, abs_mul, abs_mul, abs_of_pos p]
+  calc |cf j| * s ^ ex j * |ex j * Real.log s ^ lg j + (lg j : ℝ) * Real.log s ^ (lg j - 1)|
+      ≤ |cf j| * s ^ ex j * ((|ex j| + 1) * (1 + s ^ γ / γ)) :=
+        mul_le_mul_of_nonneg_left b3 (mul_nonneg (abs_nonneg _) p.le)
+    _ = |cf j| * (|ex j| + 1) * (s ^ ex j * (1 + s ^ γ / γ)) := by ring
+    _ ≤ |cf j| * (|ex j| + 1) * ((1 + 1 / γ) * s ^ (P - 3 - γ)) :=
+        mul_le_mul_of_nonneg_left (pow_far s1 γ0 (hex j)) (by positivity)
+    _ = |cf j| * (|ex j| + 1) * (1 + 1 / γ) * s ^ (P - 3 - γ) := by ring
+
+end Low
+
+end FHTN3174LowTerms
+
+#print axioms FHTN3174LowTerms.term_deriv
+#print axioms FHTN3174LowTerms.lowF_deriv
+#print axioms FHTN3174LowTerms.lowD_cont
+#print axioms FHTN3174LowTerms.log_gen
+#print axioms FHTN3174LowTerms.sum_pow
+#print axioms FHTN3174LowTerms.sum_powlog
+#print axioms FHTN3174LowTerms.term_eq
+#print axioms FHTN3174LowTerms.low_sum
+#print axioms FHTN3174LowTerms.logpow_le
+#print axioms FHTN3174LowTerms.pow_far
+#print axioms FHTN3174LowTerms.lowF_far
+#print axioms FHTN3174LowTerms.lowD_far
+
+/- N3175: prop:lattice — logarithms and the lattice sum.
+
+   Last block of prop:lattice (Logarithms and the lattice sum), app:stair of the paper.
+   Let w be differentiable on (0, ∞) with continuous derivative. Near 0 let
+   w(σ) = Σ_j cf_j σ^(e_j) log^(i_j) σ + c₀ σ^(P−3) + c₁ σ^(P−3) log σ + O(σ^(P−3+ε)), i_j ≤ 1,
+   e_j ≤ P − 3 − 2γ, also after σ∂_σ term by term, and at infinity w, σw' = O(σ^B), B < P − 3.
+   Then, with V = ℓ³/(2π²) and 0 < t ≤ 1,
+   Σ_ν k_ν^(−P) w(k_ν t)
+     = Σ_j cf_j t^(e_j) (Σ_ν k_ν^(e_j−P) log^(i_j) k_ν + i_j log t Σ_ν k_ν^(e_j−P))
+                         + t^(P−3) [−½ V c₁ log² t + b log t + c] + O(t^(P−3+min(ε, 1/4))),
+   and b = −V c₀ if c₁ = 0.
+   * `crit_of`: the profile minus its low terms satisfies `CritP`.
+   * `lattice_log`: **the statement above**.
+   Difference to the paper: the paper states the expansion to every order; here it holds to the
+   order P − 3 + ε', which contains the critical exponent with log² t and log t. The orders above
+   need the continued lattice zeta function at its regular points (none of them carries log²).
+   The hypotheses hold together: θ = (1/2, 1/2, 1/2), ℓ = 1, a = 1, w = 0, the empty list.
+   Paper: prop:lattice, first statement. -/
+namespace FHTN3175LatticeLog
+open Set MeasureTheory Filter Topology FHTNTorusLattice FHTN3167LatticeRest
+open FHTN3169CritProfile FHTN3173CritSum FHTN3174LowTerms
+open FHTNTorusFourier (sampleK sampleK_nonnegative)
+open scoped BigOperators Interval
+set_option maxHeartbeats 1000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+section Lattice
+
+/-- The profile minus its low terms satisfies `CritP`. -/
+theorem crit_of {P c0 c1 ε B D γ : ℝ} {N : ℕ} {ex : Fin N → ℝ} {lg : Fin N → ℕ}
+    {cf : Fin N → ℝ} {w w' : ℝ → ℝ} (eps0 : 0 < ε) (eps1 : ε < 1) (hB : B < P - 3)
+    (hD : 0 ≤ D) (γ0 : 0 < γ) (hex : ∀ j, ex j ≤ P - 3 - 2 * γ) (hlg : ∀ j, lg j ≤ 1)
+    (der : ∀ s, 0 < s → HasDerivAt w (w' s) s) (cont : ContinuousOn w' (Ioi 0))
+    (near0 : ∀ s, 0 < s → s ≤ 1 → |w s - (lowF ex lg cf s +
+      (c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s))| ≤ D * s ^ (P - 3 + ε))
+    (near1 : ∀ s, 0 < s → s ≤ 1 → |s * w' s - (s * lowD ex lg cf s +
+      (c0 * (P - 3) * s ^ (P - 3) + c1 * ((P - 3) * s ^ (P - 3) * Real.log s + s ^ (P - 3))))| ≤
+        D * s ^ (P - 3 + ε))
+    (far0 : ∀ s, 1 ≤ s → |w s| ≤ D * s ^ B) (far1 : ∀ s, 1 ≤ s → |s * w' s| ≤ D * s ^ B) :
+    CritP P c0 c1 ε (max B (P - 3 - γ))
+      (D + ((∑ j, |cf j|) * (1 + 1 / γ) + (∑ j, |cf j| * (|ex j| + 1)) * (1 + 1 / γ)))
+      (fun s => w s - lowF ex lg cf s) (fun s => w' s - lowD ex lg cf s) := by
+  set L1 := (∑ j, |cf j|) * (1 + 1 / γ) with eL1
+  set L2 := (∑ j, |cf j| * (|ex j| + 1)) * (1 + 1 / γ) with eL2
+  have L10 : 0 ≤ L1 := by
+    rw [eL1]
+    exact mul_nonneg (Finset.sum_nonneg fun j _ => abs_nonneg _) (by positivity)
+  have L20 : 0 ≤ L2 := by
+    rw [eL2]
+    exact mul_nonneg (Finset.sum_nonneg fun j _ => by positivity) (by positivity)
+  have far_le : ∀ s : ℝ, 1 ≤ s → s ^ B ≤ s ^ (max B (P - 3 - γ)) ∧
+      s ^ (P - 3 - γ) ≤ s ^ (max B (P - 3 - γ)) := fun s s1 =>
+    ⟨Real.rpow_le_rpow_of_exponent_le s1 (le_max_left _ _),
+      Real.rpow_le_rpow_of_exponent_le s1 (le_max_right _ _)⟩
+  refine ⟨eps0, eps1, max_lt hB (by linarith), add_nonneg hD (add_nonneg L10 L20), fun s hs =>
+    (der s hs).sub (lowF_deriv ex lg cf hs), cont.sub (lowD_cont ex lg cf), ?_, ?_, ?_, ?_⟩
+  · intro s s0 s1
+    have q := near0 s s0 s1
+    have p : 0 ≤ (L1 + L2) * s ^ (P - 3 + ε) := mul_nonneg (by linarith) (Real.rpow_nonneg s0.le _)
+    have e : w s - lowF ex lg cf s - (c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s) =
+        w s - (lowF ex lg cf s + (c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s)) := by ring
+    show |w s - lowF ex lg cf s - (c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s)| ≤
+      (D + (L1 + L2)) * s ^ (P - 3 + ε)
+    rw [e]
+    nlinarith
+  · intro s s0 s1
+    have q := near1 s s0 s1
+    have p : 0 ≤ (L1 + L2) * s ^ (P - 3 + ε) := mul_nonneg (by linarith) (Real.rpow_nonneg s0.le _)
+    have e : s * (w' s - lowD ex lg cf s) - (c0 * (P - 3) * s ^ (P - 3) +
+        c1 * ((P - 3) * s ^ (P - 3) * Real.log s + s ^ (P - 3))) =
+        s * w' s - (s * lowD ex lg cf s + (c0 * (P - 3) * s ^ (P - 3) +
+          c1 * ((P - 3) * s ^ (P - 3) * Real.log s + s ^ (P - 3)))) := by ring
+    show |s * (w' s - lowD ex lg cf s) - (c0 * (P - 3) * s ^ (P - 3) +
+        c1 * ((P - 3) * s ^ (P - 3) * Real.log s + s ^ (P - 3)))| ≤
+      (D + (L1 + L2)) * s ^ (P - 3 + ε)
+    rw [e]
+    nlinarith
+  · intro s s1
+    have q := far0 s s1
+    have q2 := lowF_far γ0 cf hex hlg s1
+    rw [← eL1] at q2
+    obtain ⟨f1, f2⟩ := far_le s s1
+    have t := abs_sub (w s) (lowF ex lg cf s)
+    have r1 := mul_le_mul_of_nonneg_left f1 hD
+    have r2 := mul_le_mul_of_nonneg_left f2 L10
+    have r3 : 0 ≤ L2 * s ^ (max B (P - 3 - γ)) :=
+      mul_nonneg L20 (Real.rpow_nonneg (by linarith) _)
+    show |w s - lowF ex lg cf s| ≤ (D + (L1 + L2)) * s ^ (max B (P - 3 - γ))
+    nlinarith
+  · intro s s1
+    have q := far1 s s1
+    have q2 := lowD_far γ0 cf hex hlg s1
+    rw [← eL2] at q2
+    obtain ⟨f1, f2⟩ := far_le s s1
+    have t := abs_sub (s * w' s) (s * lowD ex lg cf s)
+    have r1 := mul_le_mul_of_nonneg_left f1 hD
+    have r2 := mul_le_mul_of_nonneg_left f2 L20
+    have r3 : 0 ≤ L1 * s ^ (max B (P - 3 - γ)) :=
+      mul_nonneg L10 (Real.rpow_nonneg (by linarith) _)
+    have e : s * (w' s - lowD ex lg cf s) = s * w' s - s * lowD ex lg cf s := by ring
+    show |s * (w' s - lowD ex lg cf s)| ≤ (D + (L1 + L2)) * s ^ (max B (P - 3 - γ))
+    rw [e]
+    nlinarith
+
+/-- **prop:lattice: the lattice sum Σ_ν k_ν^(−P) w(k_ν t) up to O(t^(P−3+ε')).** -/
+theorem lattice_log {θ : Shift} (hθ : ∀ i, |θ i| ≤ 1) {l : ℝ} (l0 : 0 < l) {a : ℝ}
+    (a0 : 0 < a) (a1 : a ≤ 1) (ha : ∀ m : Mode, a ≤ sampleK θ l m)
+    {P c0 c1 ε B D γ : ℝ} {N : ℕ} {ex : Fin N → ℝ} {lg : Fin N → ℕ} (cf : Fin N → ℝ)
+    {w w' : ℝ → ℝ} (eps0 : 0 < ε) (eps1 : ε < 1) (hB : B < P - 3)
+    (hD : 0 ≤ D) (γ0 : 0 < γ) (hex : ∀ j, ex j ≤ P - 3 - 2 * γ) (hlg : ∀ j, lg j ≤ 1)
+    (der : ∀ s, 0 < s → HasDerivAt w (w' s) s) (cont : ContinuousOn w' (Ioi 0))
+    (near0 : ∀ s, 0 < s → s ≤ 1 → |w s - (lowF ex lg cf s +
+      (c0 * s ^ (P - 3) + c1 * s ^ (P - 3) * Real.log s))| ≤ D * s ^ (P - 3 + ε))
+    (near1 : ∀ s, 0 < s → s ≤ 1 → |s * w' s - (s * lowD ex lg cf s +
+      (c0 * (P - 3) * s ^ (P - 3) + c1 * ((P - 3) * s ^ (P - 3) * Real.log s + s ^ (P - 3))))| ≤
+        D * s ^ (P - 3 + ε))
+    (far0 : ∀ s, 1 ≤ s → |w s| ≤ D * s ^ B) (far1 : ∀ s, 1 ≤ s → |s * w' s| ≤ D * s ^ B) :
+    ∃ b c E : ℝ, (c1 = 0 → b = -(l ^ 3 / (2 * Real.pi ^ 2)) * c0) ∧
+      ∀ t : ℝ, 0 < t → t ≤ 1 →
+        |(∑' m, sampleK θ l m ^ (-P) * w (sampleK θ l m * t)) -
+          (∑ j, cf j * t ^ ex j * ((∑' m, sampleK θ l m ^ (ex j - P) *
+            Real.log (sampleK θ l m) ^ lg j) +
+              (lg j : ℝ) * Real.log t * ∑' m, sampleK θ l m ^ (ex j - P))) -
+          t ^ (P - 3) * (-(l ^ 3 / (2 * Real.pi ^ 2)) / 2 * c1 * Real.log t ^ 2 +
+            b * Real.log t + c)| ≤ E * t ^ (P - 3 + min ε (1 / 4)) := by
+  have H := crit_of (c0 := c0) (c1 := c1) (cf := cf) eps0 eps1 hB hD γ0 hex hlg der cont
+    near0 near1 far0 far1
+  obtain ⟨b, c, E, hb, hE⟩ := crit_sum hθ l0 a0 a1 ha H
+  refine ⟨b, c, E, fun h => by rw [hb h, ← V_eq], fun t t0 t1 => ?_⟩
+  have hex' : ∀ j, ex j < P - 3 := fun j => by linarith [hex j]
+  obtain ⟨sL, eL⟩ := low_sum hθ l0 a0 ha (P := P) cf hex' hlg t0
+  obtain ⟨sV, _, _, _⟩ := sum_eq hθ l0 a0 ha H t0
+  have q := hE t t0 t1
+  rw [V_eq] at q
+  have split : (∑' m, sampleK θ l m ^ (-P) * w (sampleK θ l m * t)) =
+      (∑' m, sampleK θ l m ^ (-P) *
+        (w (sampleK θ l m * t) - lowF ex lg cf (sampleK θ l m * t))) +
+        ∑' m, sampleK θ l m ^ (-P) * lowF ex lg cf (sampleK θ l m * t) := by
+    rw [← Summable.tsum_add sV sL]
+    congr 1
+    funext m
+    ring
+  rw [split, ← eL]
+  have e : (∑' m, sampleK θ l m ^ (-P) *
+      (w (sampleK θ l m * t) - lowF ex lg cf (sampleK θ l m * t))) +
+      (∑' m, sampleK θ l m ^ (-P) * lowF ex lg cf (sampleK θ l m * t)) -
+      (∑' m, sampleK θ l m ^ (-P) * lowF ex lg cf (sampleK θ l m * t)) -
+      t ^ (P - 3) * (-(l ^ 3 / (2 * Real.pi ^ 2)) / 2 * c1 * Real.log t ^ 2 +
+        b * Real.log t + c) =
+      (∑' m, sampleK θ l m ^ (-P) *
+        (w (sampleK θ l m * t) - lowF ex lg cf (sampleK θ l m * t))) -
+      t ^ (P - 3) * (-(l ^ 3 / (2 * Real.pi ^ 2)) / 2 * c1 * Real.log t ^ 2 +
+        b * Real.log t + c) := by ring
+  rw [e]
+  exact q
+
+end Lattice
+
+end FHTN3175LatticeLog
+
+#print axioms FHTN3175LatticeLog.crit_of
+#print axioms FHTN3175LatticeLog.lattice_log
+
 end
 
 end
