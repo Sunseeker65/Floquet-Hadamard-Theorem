@@ -201902,7 +201902,9 @@ theorem real_list {n θ K0 eH q l T B c1 Cw Cg σ1 : ℝ} {a a1 g G0 : ℝ → �
     rw [eS]
     have y1 : Cn (fun _ : Unit => Ioo 0 (2 * T)) (4 * S + 1) (|(-1 : ℝ)| * D) σ1
         (fun _ t => -1 * Lo t) :=
-      Cn.smul (-1) (4 * S + 1) σ1 (fun (_ : Unit) t => Lo t) sig
+      Cn.smul (-1) (4 * S + 1) σ1 (fun (_ : Unit) t => Lo t) (by
+        rw [eL]
+        exact sig)
     have y2 : Cn (fun _ : Unit => Ioo 0 (2 * T)) (4 * S + 1) (|(-1 : ℝ)| * Cg) σ1
         (fun _ t => -1 * g t) := Cn.smul (-1) (4 * S + 1) σ1 _ hg
     have a1 : |(-1 : ℝ)| = 1 := by
@@ -201910,7 +201912,7 @@ theorem real_list {n θ K0 eH q l T B c1 Cw Cg σ1 : ℝ} {a a1 g G0 : ℝ → �
     rw [a1, one_mul] at y1 y2
     have h1 := Cn.big (G := fun _ : Unit => Ioo 0 (2 * T)) (fun _ s hs => hs.1)
       (show D + Cg ≤ D + Cg + 1 by linarith) (4 * S + 1) σ1 _ (cn_add (4 * S + 1) σ1 _ _ y1 y2)
-    have h2 := cn_sub (G2 := fun _ : Unit => Ioo 0 (2 * T2))
+    have h2 := cn_sub (G := fun _ : Unit => Ioo 0 (2 * T)) (G2 := fun _ : Unit => Ioo 0 (2 * T2))
       (fun _ s (hs : s ∈ Ioo 0 (2 * T2)) => ⟨hs.1, hs.2.trans_le (by linarith)⟩)
       (4 * S + 1) σ1 _ h1
     have e1 : σ1 = q - 3 + (σ1 - (q - 3)) := by ring
@@ -207468,7 +207470,9 @@ theorem real_fine {n θ K0 eH q rq σ l T B c1 Cw Cg σ1 : ℝ} {a a1 g G0 : ℝ
     rw [eS]
     have y1 : Cn (fun _ : Unit => Ioo 0 (2 * T)) (4 * S + 1) (|(-1 : ℝ)| * D) σ1
         (fun _ t => -1 * Lo t) :=
-      Cn.smul (-1) (4 * S + 1) σ1 (fun (_ : Unit) t => Lo t) sig
+      Cn.smul (-1) (4 * S + 1) σ1 (fun (_ : Unit) t => Lo t) (by
+        rw [eL]
+        exact sig)
     have y2 : Cn (fun _ : Unit => Ioo 0 (2 * T)) (4 * S + 1) (|(-1 : ℝ)| * Cg) σ1
         (fun _ t => -1 * g t) := Cn.smul (-1) (4 * S + 1) σ1 _ hg
     have a1 : |(-1 : ℝ)| = 1 := by
@@ -207476,7 +207480,7 @@ theorem real_fine {n θ K0 eH q rq σ l T B c1 Cw Cg σ1 : ℝ} {a a1 g G0 : ℝ
     rw [a1, one_mul] at y1 y2
     have h1 := Cn.big (G := fun _ : Unit => Ioo 0 (2 * T)) (fun _ s hs => hs.1)
       (show D + Cg ≤ D + Cg + 1 by linarith) (4 * S + 1) σ1 _ (cn_add (4 * S + 1) σ1 _ _ y1 y2)
-    have h2 := cn_sub (G2 := fun _ : Unit => Ioo 0 (2 * T2))
+    have h2 := cn_sub (G := fun _ : Unit => Ioo 0 (2 * T)) (G2 := fun _ : Unit => Ioo 0 (2 * T2))
       (fun _ s (hs : s ∈ Ioo 0 (2 * T2)) => ⟨hs.1, hs.2.trans_le (by linarith)⟩)
       (4 * S + 1) σ1 _ h1
     have e1 : σ1 = σ + (σ1 - σ) := by ring
@@ -208769,8 +208773,8 @@ theorem twins_every_pair {S : ℕ} {n l q α Gn : ℝ} {m m' : Fin J → ℝ} {i
   obtain ⟨c, A, H, H1, H2, U, U', V, V', F0, e, C, F, P, e0, eE, hr⟩ := st2
   -- the numbers of the second universe
   obtain ⟨q4', eq4⟩ : ∃ q4' : ℝ, q4' = Gn / (8 * Real.pi ^ 2) * ∑ j, m' j ^ 4 := ⟨_, rfl⟩
-  have en : ({ α := α, cs := 54 * α + An, C1 := C1, C2 := C2, C4 := C4,
-      q2 := Gn / (8 * Real.pi ^ 2) * (∑ j, m j ^ 2), q4 := q4', g := 2 * (Gn / l ^ 3) } : Nums) =
+  have en : (⟨α, 54 * α + An, C1, C2, C4, Gn / (8 * Real.pi ^ 2) * (∑ j, m j ^ 2), q4',
+      2 * (Gn / l ^ 3)⟩ : Nums) =
       nums α An Gn C1 C2 C4 l m' := by
     unfold nums
     rw [eq4, e1]
@@ -215829,7 +215833,9 @@ theorem peel_two_core {n K0 A d1 d2 d4 γ Q B : ℝ} {a ε L r : ℝ → ℝ} (n
   have p2 : Tendsto (fun t : ℝ => t ^ (2 * n)) (𝓝[>] 0) (𝓝 0) := pow_zero_lim (by linarith)
   have rest : Tendsto (fun t => t ^ (2 * n) * (4 * d4 * (K0 + ε t) ^ 3 + γ * (Q * B + r t)))
       (𝓝[>] 0) (𝓝 0) := by
-    have q := p2.mul ((tendsto_const_nhds.mul (hKe.pow 3)).add
+    have q : Tendsto (fun t => t ^ (2 * n) * (4 * d4 * (K0 + ε t) ^ 3 + γ * (Q * B + r t)))
+        (𝓝[>] 0) (𝓝 (0 * (4 * d4 * K0 ^ 3 + γ * (Q * B + 0)))) :=
+      p2.mul ((tendsto_const_nhds.mul (hKe.pow 3)).add
       (tendsto_const_nhds.mul (tendsto_const_nhds.add hr)))
     rw [zero_mul] at q
     exact q
@@ -216087,7 +216093,7 @@ theorem chain_ready_two (n0 : 0 < n) (J2 : 2 ≤ J) (eP : P = ((2 * J - 1 : ℕ)
   · have hT : ∀ S : ℝ, ∃ R : ℝ, ∀ k, R ≤ κ k → S ≤ κ k * e := fun S =>
       ⟨S / e, fun k hk => (div_le_iff₀ e0).1 hk⟩
     have lw : Lb fun s => (∑ j, σ j * m j ^ (2 * J)) * wa n K0 ξ0 υ0 ζ0 0 s :=
-      lb_of_cont (continuous_const.mul (cont_wa n0 0))
+      lb_of_cont (continuous_const.mul (cont_wa (K0 := K0) (ξ := ξ0) (υ := υ0) (ζ := ζ0) n0 0))
     exact (tower_conv hT TT (profile_tower (K0 := K0) (ξ := ξ0) (υ := υ0) (ζ := ζ0) n0 J
       (∑ j, σ j * m j ^ (2 * J))) (lb_of_cont (cont_power n0 K0)) lw (cb e0)
       (source_limit W e0 n0 G0 A.pos hG s1) tU tV (fun i hi hi2 => tW i (by omega))
@@ -220423,8 +220429,8 @@ theorem gas_factor {q Q M M1 μ P : ℝ} (q0 : 0 ≤ q) (hQ : q ≤ Q) (hM : |M|
   have b2 : μ ^ 4 * Q ^ 4 ≤ P * (μ ^ 4 * Q ^ 4) := le_mul_of_one_le_left (mul_nonneg μ4 Q4) hP
   have e : P * ((1 + Q ^ 2 + Q ^ 4) * (1 + μ ^ 2 + μ ^ 4)) =
       P * 1 + P * (μ ^ 2 * Q ^ 2) + (μ ^ 2 * P) * Q ^ 4 + P * (μ ^ 4 * Q ^ 4) +
-        P * (μ ^ 2 + μ ^ 4 + Q ^ 2 + μ ^ 4 * Q ^ 2) := by ring
-  have c1 : 0 ≤ P * (μ ^ 2 + μ ^ 4 + Q ^ 2 + μ ^ 4 * Q ^ 2) := mul_nonneg P0 (by positivity)
+        P * (μ ^ 2 + μ ^ 4 + Q ^ 2 + Q ^ 4 + μ ^ 4 * Q ^ 2) := by ring
+  have c1 : 0 ≤ P * (μ ^ 2 + μ ^ 4 + Q ^ 2 + Q ^ 4 + μ ^ 4 * Q ^ 2) := mul_nonneg P0 (by positivity)
   have c2 : 1 ≤ P * 1 := by linarith
   rw [e]
   linarith [a1, a2, b1, b2, c1, c2]
@@ -220636,17 +220642,17 @@ theorem slope_errorM (U : BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p
           (St.near_vacuum j n)) ((mixAll_ge St.mixing j).trans St.shift_big))
     refine h.trans (le_of_eq ?_)
     ring
-  have B := source_bound (Gn := Gn) (C0 := C0) (C1 := C1) (C2 := C2) (C4 := C4)
+  have Bd := source_bound (Gn := Gn) (C0 := C0) (C1 := C1) (C2 := C2) (C4 := C4)
     (x := fun j n => lam j n * x j n t) (z := fun j n => lam j n * z j n t) at0 o6 P1 sq ms
-  rw [← balance_rate at0 (U.bal t ht)] at B
+  rw [← balance_rate at0 (U.bal t ht)] at Bd
   have p3 : 0 < p t ^ 3 := pow_pos P0 3
   have e1 : 72 * α * (p t ^ 3 * p2 t) - (54 * α + An) * p t ^ 8 =
       (72 * α * p2 t - (54 * α + An) * p t ^ 5) * p t ^ 3 := by ring
   have e2 : bangD Gn C0 C1 C2 C4 l θ mass (a 0) κ (c0 + B) * p t ^ 7 =
       bangD Gn C0 C1 C2 C4 l θ mass (a 0) κ (c0 + B) * p t ^ 4 * p t ^ 3 := by
     ring
-  rw [e1, e2, abs_mul, abs_of_pos p3] at B
-  exact le_of_mul_le_mul_right B p3
+  rw [e1, e2, abs_mul, abs_of_pos p3] at Bd
+  exact le_of_mul_le_mul_right Bd p3
 
 /-- **The universe with mixed states stays under control**, as `bang_control` of N272. -/
 theorem bang_controlM (U : BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 x y z)
@@ -221016,8 +221022,8 @@ theorem universe_shiftM (U : BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e 
     BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam (e - s) (fun t => a (s + t))
       (fun t => p (s + t)) (fun t => p1 (s + t)) (fun t => p2 (s + t))
       (fun j n t => x j n (s + t)) (fun j n t => y j n (s + t)) (fun j n t => z j n (s + t)) :=
-  ⟨FHTN323Levels.back_shift U.back hs,
-    fun j n => FHTN323Levels.mode_shift U.back (U.modes j n) hs hse,
+  ⟨FHTN321TrapModes.back_shift U.back hs,
+    fun j n => FHTN321TrapModes.mode_shift U.back (U.modes j n) hs hse,
     fun t ht => U.bal (s + t) ⟨add_nonneg hs ht.1, by linarith [ht.2]⟩⟩
 
 /-- The universe with mixed states from the time s on. -/
@@ -221145,6 +221151,7 @@ variable {δ : Type*} [Fintype δ]
 variable {An α Gn C0 C1 C2 C4 l κ0 κ cn c0 d P E n D cm Q : ℝ} {θ : Shift} {mass : δ → ℝ}
   {lam : δ → Mode → ℝ} {a p p1 p2 : ℝ → ℝ} {x y z : δ → Mode → ℝ → ℝ}
 
+set_option maxHeartbeats 4000000 in
 /-- After the start conditions of N272 the universe is under control up to the bang. -/
 theorem late_factsM {s Bm : ℝ} (hs : s ∈ Ico 0 E)
     (U : ∀ e ∈ Ico 0 E, BangUniverseM An α Gn C0 C1 C2 C4 l θ mass lam e a p p1 p2 x y z)
@@ -221157,14 +221164,17 @@ theorem late_factsM {s Bm : ℝ} (hs : s ∈ Ico 0 E)
   have W := later_runM hs U
   have z0 : (0 : ℝ) ∈ Ico 0 (E - s) := ⟨le_refl _, sub_pos.2 hs.2⟩
   have a0 : 0 < a (s + 0) := (W 0 z0).back.scale 0 ⟨le_refl _, le_refl _⟩
-  refine ⟨bangD Gn C0 C1 C2 C4 l θ mass (a (s + 0)) κ (c0 + Bm), bangD_nonnegM St a0,
-    fun r hr => ?_⟩
+  have nn := bangD_nonnegM St a0
+  try beta_reduce at nn
+  refine ⟨bangD Gn C0 C1 C2 C4 l θ mass (a (s + 0)) κ (c0 + Bm), nn, fun r hr => ?_⟩
   have ctl : ∀ q ∈ Ico 0 (E - s), 0 < p2 (s + q) ∧ p1 (s + q) < κ * p (s + q) ^ 3 ∧
       |72 * α * p2 (s + q) - (54 * α + An) * p (s + q) ^ 5| ≤
-        bangD Gn C0 C1 C2 C4 l θ mass (a (s + 0)) κ (c0 + Bm) * p (s + q) ^ 4 := fun q hq =>
-    bang_controlM (W q hq) St q ⟨hq.1, le_refl q⟩
+        bangD Gn C0 C1 C2 C4 l θ mass (a (s + 0)) κ (c0 + Bm) * p (s + q) ^ 4 := fun q hq => by
+    have h := bang_controlM (W q hq) St q ⟨hq.1, le_refl q⟩
+    exact h
   have rr : r ∈ Icc 0 r := ⟨hr.1, le_refl r⟩
-  have o := order (W r hr).back St.fall rr
+  have Wr := (W r hr).back
+  have o := order Wr St.fall rr
     (fun q hq => (ctl q ⟨hq.1.le, hq.2.trans hr.2⟩).1.le) rr
   have s1 : 1 ≤ p (s + 0) := St.one
   have o1 : 0 ≤ p1 (s + r) := o.1
@@ -221520,6 +221530,7 @@ theorem energy_firstW (R : FieldRun T κ μ μ1 μ2 x y z D Q) {C : ℝ} (C0 : 0
   rw [one_mul] at k
   exact k
 
+set_option maxHeartbeats 4000000 in
 /-- The weighted sums over the modes, on an interval on which the modes with K ≥ 1 are
 adiabatic. -/
 theorem slope_sumW (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : θ ≤ 1) {A B : ℝ}
@@ -221544,8 +221555,8 @@ theorem slope_sumW (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : 
   have Gw : Cr A B 0 θ (fun q : ℕ × N => low κ (3 + θ) q.2) (fun q => low κ (2 + θ) q.2) False r
       (fun q τ => w q.2 * Dn T κ μ μ1 μ2 x q τ) :=
     Cr.scale G zero_le_one (w_le hw fun n => (p _ n).le) (w_le hw fun n => (p _ n).le)
-  refine ⟨cr_sum_each (l := θ / 2) (fun n => (p _ n).le) (fun n => (p _ n).le) (by linarith)
-    (by linarith) S1 S2 Gw, fun j τ hτ => ?_⟩
+  refine ⟨cr_sum_each (f := fun (q : ℕ × N) τ => w q.2 * Dn T κ μ μ1 μ2 x q τ) (l := θ / 2)
+    (fun n => (p _ n).le) (fun n => (p _ n).le) (by linarith) (by linarith) S1 S2 Gw, fun j τ hτ => ?_⟩
   obtain ⟨E, E0, hE⟩ := R.weights h0 h1
   obtain ⟨C, C0, g1, -⟩ := G.wt
   have D8 : 0 ≤ D * 8 ^ 4 := mul_nonneg R.size (by norm_num)
@@ -221565,7 +221576,11 @@ theorem slope_sumW (R : FieldRun T κ μ μ1 μ2 x y z D Q) (h0 : 0 < θ) (h1 : 
   have Hw : Wt A B θ (fun q : ℕ × N => low κ (3 + θ) q.2) (fun q => low κ (2 + θ) q.2)
       (fun q τ => w q.2 * En T κ μ μ1 x z q τ) :=
     Wt.scale H zero_le_one (w_le hw fun n => (p _ n).le) (w_le hw fun n => (p _ n).le)
-  exact sum_deriv S1 (wt_index (fun n => (j, n)) Hw) (wt_index (fun n => (j, n)) Gw.wt)
+  have H1 := wt_index (fun n : N => (j, n)) Hw
+  have H2 := wt_index (fun n : N => (j, n)) Gw.wt
+  try beta_reduce at H1 H2
+  exact sum_deriv (f := fun n τ => w n * En T κ μ μ1 x z (j, n) τ)
+    (g := fun n τ => w n * Dn T κ μ μ1 μ2 x (j, n) τ) S1 H1 H2
     (fun n t ht => (d (j, n) t ht).const_mul (w n)) hτ
 
 /-- **The next step with weights.** -/
@@ -222089,6 +222104,7 @@ theorem ApproachM.form
   obtain ⟨K0, K1, hK⟩ := smooth_form (n := n) e0 σ0 (fun t ht => (R.scale t (sub t ht)).1)
     (fun t ht => R.db t (sub t ht)) S
   exact ⟨σ, K0, σ0, σ1, K1, hK⟩
+
 
 end Universe
 
