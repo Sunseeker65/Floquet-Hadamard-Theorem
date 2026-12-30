@@ -245489,8 +245489,10 @@ theorem law_sharpJM [Nonempty δ] {cm' : ℝ} {lam' : δ' → Mode → ℝ}
     rcases i with i | i
     · show _ * (lam i k * x i k (E - t)) = _ * (lam i k * x i k (r + (E - r - t)))
       rw [e]
+      rfl
     · show _ * (lam' i k * u i k (E - t)) = _ * (lam' i k * u i k (r + (E - r - t)))
       rw [e]
+      rfl
   have h2 : C1 - B1 + 2 * (C2 - B2) * a (r + (E - r - t)) +
       4 * (C4 - B4) * a (r + (E - r - t)) ^ 3 + 2 * (Gn / l ^ 3) *
       ∑' k : Mode, ∑ i, (Sum.elim (fun _ => 1) (fun _ => -1) : δ ⊕ δ' → ℝ) i *
