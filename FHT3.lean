@@ -294695,7 +294695,7 @@ theorem par_qq (R : ℝ) (x : Pt) (j : Fin 4) : Par j (qq R) (2 * yy R x j) x :=
     exact k
   have h2 : Par j (fun y => sp y 3) (ee 3 j) x := by
     have k := par_sm (x := x) (sp_smooth 3) j
-    rw [pd_sp] at k
+    rw [pd_sp, ee_symm j 3] at k
     exact k
   have h3 : HasDerivAt (fun s : ℝ => rr (x + s • bs j) - 2 * R * sp (x + s • bs j) 3 + R ^ 2)
       (2 * sp x j - 2 * R * ee 3 j) 0 :=
@@ -294762,7 +294762,7 @@ theorem par_ty (α : Fin 3 → D4) (R : ℝ) (x : Pt) (j : Fin 4) : Par j (ty α
   have c : ∀ i : Fin 4, Par j (fun y => ((yy R y i : ℝ) : ℂ) • qt α i)
       (((ee i j : ℝ) : ℂ) • qt α i) x := fun i => by
     have k := par_sm (x := x) (sp_smooth i) j
-    rw [pd_sp] at k
+    rw [pd_sp, ee_symm j i] at k
     have k2 : Par j (fun y => yy R y i) (ee i j) x := HasDerivAt.sub_const (R * D i 3) k
     exact par_const k2 (qt α i)
   have s := par_add (par_add (c 1) (c 2)) (c 3)
@@ -295051,7 +295051,7 @@ theorem plane_mode (h : Dirac α β) (l : ℝ) (x : Pt) : SpaceMode 0 α l (plan
   obtain ⟨e, he⟩ : ∃ e : ℂ, e = wv (fun y => l * sp y 3) x := ⟨_, rfl⟩
   have dv : ∀ j, Par j (plane α l) ((e * (Complex.I * ((l * ee 3 j : ℝ) : ℂ))) • ea α) x := fun j => by
     have k := par_sm (x := x) (sp_smooth 3) j
-    rw [pd_sp] at k
+    rw [pd_sp, ee_symm j 3] at k
     have k1 : Par j (fun y => l * sp y 3) (l * ee 3 j) x := HasDerivAt.const_mul l k
     rw [he]
     exact HasDerivAt.smul_const (par_wv k1) (ea α)
@@ -296378,10 +296378,20 @@ theorem sys_model (Q : Sys) : ∃ M : Model, ∀ (s T : ℝ) (b : ℝ → ℝ), 
     (F := Sys.law ⟨r, ν, fin, G, Y, hG, hY⟩) (fun x hx => by
       refine contDiffAt_pi.2 fun i => ?_
       rcases i with i | j
-      · by_cases h : (i : ℕ) + 1 < r + 1 + 1
-        · exact (coord (Sum.inl ⟨(i : ℕ) + 1, h⟩) x).congr_of_eventuallyEq
-            (Filter.Eventually.of_forall fun z => dif_pos h)
-        · exact (hG x hx).congr_of_eventuallyEq (Filter.Eventually.of_forall fun z => dif_neg h)
+      · have e : ∀ z : Ind r ν → ℝ, Sys.law ⟨r, ν, fin, G, Y, hG, hY⟩ z (Sum.inl i) =
+            if h : (i : ℕ) + 1 < r + 1 + 1 then z (Sum.inl ⟨(i : ℕ) + 1, h⟩) else G z := fun z => rfl
+        by_cases h : (i : ℕ) + 1 < r + 1 + 1
+        · have q : ∀ z : Ind r ν → ℝ, Sys.law ⟨r, ν, fin, G, Y, hG, hY⟩ z (Sum.inl i) =
+              z (Sum.inl ⟨(i : ℕ) + 1, h⟩) := fun z => by
+            rw [e z]
+            exact dite_eq_left h
+          exact (coord (Sum.inl ⟨(i : ℕ) + 1, h⟩) x).congr_of_eventuallyEq
+            (Filter.Eventually.of_forall q)
+        · have q : ∀ z : Ind r ν → ℝ, Sys.law ⟨r, ν, fin, G, Y, hG, hY⟩ z (Sum.inl i) = G z :=
+            fun z => by
+              rw [e z]
+              exact dite_eq_right h
+          exact (hG x hx).congr_of_eventuallyEq (Filter.Eventually.of_forall q)
       · exact contDiffAt_pi.1 (hY x hx) j)
   refine ⟨M, fun s T b h => ?_⟩
   obtain ⟨z, hz⟩ := h
