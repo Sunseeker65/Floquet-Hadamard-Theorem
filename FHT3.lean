@@ -287337,7 +287337,7 @@ theorem energy_is_curved (K An α g C0 C1 C2 C4 : ℝ) {y : Fin (4 + 1) → ℝ}
   have w : y 0 * (y 0)⁻¹ = 1 := mul_inv_cancel₀ h
   obtain ⟨q, hq⟩ : ∃ q : ℝ, q = (y 0)⁻¹ := ⟨_, rfl⟩
   obtain ⟨l, hl⟩ : ∃ l : ℝ, l = Real.log (y 0) := ⟨_, rfl⟩
-  unfold CurvedEq energyL
+  unfold CurvedEq energyL FHTN164SmoothBang.num
   simp only [div_eq_mul_inv]
   rw [← hl, ← hq]
   rw [← hq] at w
@@ -291179,7 +291179,10 @@ theorem shell_sum {c T1 T2 s : ℝ} {f g : Fin ((n + 1) * (n + 2)) → ℝ} {y :
     refine Finset.sum_congr rfl fun r _ => ?_
     rw [mul_add, hf, hg]
     ring
-  rw [Finset.sum_add_distrib, h3, h4, hT] at k
+  have p : ∑ r, (normD (plusM h n r y) + normD (minusM h n r y)) =
+      2 * (((n : ℝ) + 1) * ((n : ℝ) + 2)) + 2 * (((n : ℝ) + 1) * ((n : ℝ) + 2)) := by
+    rw [Finset.sum_add_distrib, h3, h4]
+  rw [p, hT] at k
   linear_combination 1 / 4 * k
 
 /-- **The Dirac field on the sphere**, with any mass. -/
