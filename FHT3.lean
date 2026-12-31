@@ -289826,12 +289826,12 @@ theorem flat_metric (b : ℝ → ℝ) : wm b (qK 0) = cg (Om b) etaF ∧ wn b (q
     norm_num
   have e1 : gS (qK 0) = etaF := by
     funext i k x
-    unfold gS etaF eta
+    unfold gS etaF FHTN122HomogeneousBang.eta
     rw [q1]
     fin_cases i <;> fin_cases k <;> simp [ee, tt, D, sg]
   have e2 : nS (qK 0) = etaF := by
     funext i k x
-    unfold nS etaF eta
+    unfold nS etaF FHTN122HomogeneousBang.eta
     rw [q1]
     fin_cases i <;> fin_cases k <;> simp [ee, tt, D, sg]
   unfold wm wn
