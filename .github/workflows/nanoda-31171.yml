@@ -1,0 +1,153 @@
+name: FHT 31171 - independent kernel verification (Nanoda)
+
+# Checks the frozen state 31171 (commit b9dc0d9 of main) with the independent Rust kernel Nanoda.
+# Only the block c10 (part 159), exported with everything it rests on. All parts before
+# 159 are byte for byte those of the state 31044, checked on nanoda-28562, nanoda-28672, nanoda-29133 and nanoda-31044.
+on:
+  push:
+    branches: ['nanoda-31171']
+
+permissions:
+  contents: read
+
+env:
+  FHT_COMMIT: b9dc0d965294a4b655df4a0a8c010a264b90a2c2
+  MATHLIB_REV: fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+  # The green Lean run 52950355128 of this commit saved the compiled parts under this key.
+  PARTS_KEY: fht-parts-v1-Linux-X64-52950355128-1
+  PYTHONUNBUFFERED: '1'
+
+jobs:
+  check:
+    name: Block ${{ matrix.block }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        block: [c10]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.FHT_COMMIT }}
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: .nanoda-tools
+          sparse-checkout: .github
+          persist-credentials: false
+
+      - name: Confirm source and select the block
+        run: python3 .nanoda-tools/.github/nanoda/prepare.py ${{ matrix.block }}
+
+      - name: Initialize pinned Lean and Lake
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o "$RUNNER_TEMP/elan-init.sh"
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.elan/bin:$PATH"
+          if [ ! -f lake-manifest.json ]; then lake update; fi
+          python3 -c "import json, os; revs = {p['name']: p['rev'] for p in json.load(open('lake-manifest.json'))['packages']}; assert revs['mathlib'] == os.environ['MATHLIB_REV'], revs"
+          lean --version | tee nanoda-report/lean-version.txt
+          grep -F 'version 4.36.0' nanoda-report/lean-version.txt
+
+      - uses: leanprover/lean-action@v1
+        with:
+          auto-config: false
+          build: false
+          test: false
+          lint: false
+          use-mathlib-cache: true
+          use-github-cache: false
+
+      - name: Restore compiled core
+        uses: actions/cache/restore@v4
+        with:
+          path: .fht-cache
+          key: fht-single-core-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('lean-toolchain', 'lakefile.lean', 'lakefile.toml', 'lake-manifest.json', '.fht-generated/FHTCore.lean') }}
+          fail-on-cache-miss: true
+      - name: Restore compiled parts
+        uses: actions/cache/restore@v4
+        with:
+          path: .fht-parts
+          key: ${{ env.PARTS_KEY }}
+          fail-on-cache-miss: true
+      - name: Show that the compiled files belong to this source
+        run: python3 .nanoda-tools/.github/nanoda/chain.py
+
+      - name: Add swap
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 32G /fht-swap
+          sudo chmod 600 /fht-swap
+          sudo mkswap /fht-swap
+          sudo swapon /fht-swap
+          free -h; df -h .
+
+      - name: Export the block with all dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$(lean --print-prefix)/bin"
+          export BIN
+          sha256sum "$BIN/leanexport" "$BIN/nanoda_bin" | tee nanoda-report/checker-sha256.txt
+          ulimit -s unlimited || true
+          # Without LEAN_ABORT_ON_PANIC the exporter would only print a message for an unknown name.
+          export LEAN_ABORT_ON_PANIC=1
+          /usr/bin/time -v -o nanoda-report/export-resources.txt lake env bash -c '
+            export LEAN_PATH="$PWD/.fht-cache:$PWD/.fht-parts:${LEAN_PATH:-}"
+            mapfile -t targets < nanoda-report/targets.txt
+            exec "$BIN/leanexport" "$(cat nanoda-report/module.txt)" -- "${targets[@]}"
+          ' > proof.ndjson 2> nanoda-report/export.log || { cat nanoda-report/export.log; exit 1; }
+          if [ -s nanoda-report/export.log ]; then cat nanoda-report/export.log; exit 1; fi
+          grep -E 'Elapsed|Maximum' nanoda-report/export-resources.txt
+          sha256sum proof.ndjson | tee nanoda-report/export-sha256.txt
+          wc -lc proof.ndjson | tee nanoda-report/export-size.txt
+          df -h .
+
+      - name: Confirm that every name is in the export
+        run: python3 .nanoda-tools/.github/nanoda/check_export.py proof.ndjson
+
+      - name: Check the proofs with the independent Rust kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          BIN="$(lean --print-prefix)/bin"
+          cat > nanoda-report/nanoda-config.json <<'JSON'
+          {
+            "export_file_path": "proof.ndjson",
+            "use_stdin": false,
+            "permitted_axioms": ["propext", "Classical.choice", "Quot.sound"],
+            "unpermitted_axiom_hard_error": true,
+            "num_threads": 4,
+            "stack_size_bytes": 1073741824,
+            "nat_extension": true,
+            "string_extension": true,
+            "pp_to_stdout": true,
+            "print_success_message": true
+          }
+          JSON
+          ulimit -s unlimited || true
+          ( while sleep 300; do date -u +%H:%M; free -m | sed -n 2,3p; done ) &
+          watch=$!
+          status=0
+          /usr/bin/time -v -o nanoda-report/nanoda-resources.txt timeout 320m "$BIN/nanoda_bin" nanoda-report/nanoda-config.json 2>&1 | tee nanoda-report/nanoda.log || status=$?
+          kill "$watch" || true
+          grep -E 'Elapsed|Maximum|Exit' nanoda-report/nanoda-resources.txt || true
+          test "$status" = 0
+          grep -E '^Checked [0-9]+ declarations with no errors$' nanoda-report/nanoda.log
+          printf 'PASS: block %s, %s names of commit %s\n' '${{ matrix.block }}' "$(wc -l < nanoda-report/targets.txt)" "$FHT_COMMIT" | tee nanoda-report/result.txt
+
+      - name: Archive the record of this block
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nanoda-${{ matrix.block }}
+          path: |
+            nanoda-report/
+          retention-days: 90
+          if-no-files-found: warn
+
