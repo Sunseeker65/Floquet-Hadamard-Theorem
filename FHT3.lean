@@ -260556,7 +260556,9 @@ theorem state_duo (H : Hist b) (S : ScalarState m η K A B b x x1 w s u v) :
     ring
   · obtain ⟨V, hV⟩ : ∃ V : ℝ → ℝ, V = fun r => K * K + freq m η 0 0 K b r := ⟨_, rfl⟩
     have ev : ∀ r, V r = K * K + (m ^ 2 * b r ^ 2 + η * (deriv (deriv b) r * (b r)⁻¹)) := fun r => by
-      rw [hV, freq_plain m η K H]
+      rw [hV]
+      show K * K + freq m η 0 0 K b r = _
+      rw [freq_plain m η K H]
     obtain ⟨q, hq⟩ : ∃ q : ℝ, HasDerivAt (freq m η 0 0 K b) q t ∧
         q = deriv (freq m η 0 0 K b) t := by
       have dq : HasDerivAt (freq m η 0 0 K b) (deriv (freq m η 0 0 K b) t) t := by
@@ -262439,7 +262441,7 @@ theorem rho_sum {t : ℝ} (ht : t ∈ Ioo A B) : b t ^ 4 * rhoR α β θ l m b U
     1 / l ^ 3 * modeSum θ l (m * b t) (m * deriv b t) (fun n => x n t) (fun n => z n t) := by
   have g : modeSum θ l (m * b t) (m * deriv b t) (fun n => x n t) (fun n => z n t) =
       2 * ∑' n, rest (sampleK θ l n) (m * b t) (m * deriv b t) (x n t) (z n t) := rfl
-  have s := tsum_congr fun n => rho_mode h hk pos S r n ht
+  have s := tsum_congr (L := SummationFilter.unconditional Mode) fun n => rho_mode h hk pos S r n ht
   rw [tsum_mul_left] at s
   have u := inv_power (pos t ht).ne' 4
   unfold rhoR
@@ -262450,7 +262452,7 @@ theorem rho_sum {t : ℝ} (ht : t ∈ Ioo A B) : b t ^ 4 * rhoR α β θ l m b U
 /-- **The sum over the modes in the second equation is a³(ρ − 3p).** -/
 theorem trace_sum {t : ℝ} (ht : t ∈ Ioo A B) : b t ^ 3 * trR α β θ l m b U V dU dV r t =
     2 / l ^ 3 * (m * ∑' n, XX (sampleK θ l n)⁻¹ (m * b t) (m * deriv (deriv b) t) (x n t)) := by
-  have s := tsum_congr fun n => trace_mode h hk pos S r n ht
+  have s := tsum_congr (L := SummationFilter.unconditional Mode) fun n => trace_mode h hk pos S r n ht
   rw [tsum_mul_left, tsum_mul_left] at s
   have u := inv_power (pos t ht).ne' 3
   unfold trR
@@ -262483,7 +262485,7 @@ theorem press_split {t : ℝ} (ht : t ∈ Ioo A B)
     unfold diracRho diracTr
     linear_combination (1 / 3 * (b t)⁻¹ ^ 3 * m *
       subT (sampleK θ l n) (m * b t) (m * deriv (deriv b) t)) * u
-  have s := tsum_congr e
+  have s := tsum_congr (L := SummationFilter.unconditional Mode) e
   rw [tsum_mul_left, t1.tsum_sub t2] at s
   unfold trR rhoR pR
   rw [s]
@@ -263914,9 +263916,18 @@ theorem every_amp {q n e g : Fin 4 → ℝ} {k : ℝ} (F : Frame q k n e g) {P :
   obtain ⟨h1, h2, h3⟩ := frame_sum F (fun j => P j t)
   fin_cases j
   · exact (amp_zero F t).symm
-  · exact h1.trans (amp_space d1 t).symm
-  · exact h2.trans (amp_space d2 t).symm
-  · exact h3.trans (amp_space d3 t).symm
+  · exact h1.trans (amp_space (n := n) (e := e) (g := g) (N := P 0)
+      (l := fun t => n 1 * P 1 t + n 2 * P 2 t + n 3 * P 3 t)
+      (s := fun t => e 1 * P 1 t + e 2 * P 2 t + e 3 * P 3 t)
+      (r := fun t => g 1 * P 1 t + g 2 * P 2 t + g 3 * P 3 t) d1 t).symm
+  · exact h2.trans (amp_space (n := n) (e := e) (g := g) (N := P 0)
+      (l := fun t => n 1 * P 1 t + n 2 * P 2 t + n 3 * P 3 t)
+      (s := fun t => e 1 * P 1 t + e 2 * P 2 t + e 3 * P 3 t)
+      (r := fun t => g 1 * P 1 t + g 2 * P 2 t + g 3 * P 3 t) d2 t).symm
+  · exact h3.trans (amp_space (n := n) (e := e) (g := g) (N := P 0)
+      (l := fun t => n 1 * P 1 t + n 2 * P 2 t + n 3 * P 3 t)
+      (s := fun t => e 1 * P 1 t + e 2 * P 2 t + e 3 * P 3 t)
+      (r := fun t => g 1 * P 1 t + g 2 * P 2 t + g 3 * P 3 t) d3 t).symm
 
 /-! ### The field equation -/
 
@@ -264291,7 +264302,7 @@ theorem hh_deriv (t : ℝ) : HasDerivAt (hh M k a)
   refine h.congr_deriv ?_
   have e1 : -(2 * M ^ 2 * (a t * deriv a t)) / om M k a t ^ 2 =
       -(2 * M ^ 2 * (a t * deriv a t)) * ((om M k a t)⁻¹ * (om M k a t)⁻¹) := by
-    rw [div_eq_mul_inv, pow_two, mul_inv]
+    rw [div_eq_mul_inv, pow_two (om M k a t), mul_inv]
   have c := om_inv (M := M) (a := a) k0 t
   have w : a t * (a t)⁻¹ = 1 := mul_inv_cancel₀ (pos t)
   rw [e1, rate_eq k0 t]
@@ -265855,7 +265866,7 @@ theorem J2.j1 (h : J2 f x v v0 v1 v00 v01 v11) : J1 f x v v0 v1 :=
 theorem J2.t (h : J2 f x v v0 v1 v00 v01 v11) : J1 (pd 0 f) x v0 v00 v01 :=
   ⟨(h.sm.pd 0).diff, h.d0, h.d00, h.d10⟩
 
-theorem J2.x (h : J2 f x v v0 v1 v00 v01 v11) : J1 (pd 1 f) x v1 v01 v11 :=
+theorem J2.dx (h : J2 f x v v0 v1 v00 v01 v11) : J1 (pd 1 f) x v1 v01 v11 :=
   ⟨(h.sm.pd 1).diff, h.d1, h.d01, h.d11⟩
 
 theorem near_mul (hf : SmAt f x) (hg : SmAt g x) (i : Fin 4) :
@@ -265888,7 +265899,7 @@ theorem J2.mul (hf : J2 f x v v0 v1 v00 v01 v11) (hg : J2 g x w w0 w1 w00 w01 w1
     (hf.j1.mul hg.t).add (hg.j1.mul hf.t)
   have k1 : J1 (fun y => f y * pd 1 g y + g y * pd 1 f y) x (v * w1 + w * v1)
       (v * w01 + w1 * v0 + (w * v01 + v1 * w0)) (v * w11 + w1 * v1 + (w * v11 + v1 * w1)) :=
-    (hf.j1.mul hg.x).add (hg.j1.mul hf.x)
+    (hf.j1.mul hg.dx).add (hg.j1.mul hf.dx)
   have e0 := near_mul hf.sm hg.sm 0
   have e1 := near_mul hf.sm hg.sm 1
   refine ⟨hf.sm.mul hg.sm, h1.val, h1.d0, h1.d1, ?_, ?_, ?_, ?_⟩
@@ -265906,7 +265917,7 @@ theorem J2.sub (hf : J2 f x v v0 v1 v00 v01 v11) (hg : J2 g x w w0 w1 w00 w01 w1
       (v11 - w11) := by
   have h1 := hf.j1.sub hg.j1
   have k0 := hf.t.sub hg.t
-  have k1 := hf.x.sub hg.x
+  have k1 := hf.dx.sub hg.dx
   have e0 := near_sub hf.sm hg.sm 0
   have e1 := near_sub hf.sm hg.sm 1
   refine ⟨hf.sm.sub hg.sm, h1.val, h1.d0, h1.d1, ?_, ?_, ?_, ?_⟩
@@ -265920,7 +265931,7 @@ theorem J2.add (hf : J2 f x v v0 v1 v00 v01 v11) (hg : J2 g x w w0 w1 w00 w01 w1
       (v11 + w11) := by
   have h1 := hf.j1.add hg.j1
   have k0 := hf.t.add hg.t
-  have k1 := hf.x.add hg.x
+  have k1 := hf.dx.add hg.dx
   have e0 := near_add hf.sm hg.sm 0
   have e1 := near_add hf.sm hg.sm 1
   refine ⟨hf.sm.add hg.sm, h1.val, h1.d0, h1.d1, ?_, ?_, ?_, ?_⟩
@@ -265947,7 +265958,7 @@ theorem J2.exp (hf : J2 f x v v0 v1 v00 v01 v11) :
   have h1 : J1 (fun y => Real.exp (f y)) x (Real.exp v) (Real.exp v * v0) (Real.exp v * v1) :=
     hf.j1.comp (Real.hasDerivAt_exp v)
   have k0 := h1.mul hf.t
-  have k1 := h1.mul hf.x
+  have k1 := h1.mul hf.dx
   have e0 := near_exp hf.sm 0
   have e1 := near_exp hf.sm 1
   refine ⟨hf.sm.exp, h1.val, h1.d0, h1.d1, ?_, ?_, ?_, ?_⟩
@@ -266187,7 +266198,7 @@ end FHTN3430PlaneFunctions
 #print axioms FHTN3430PlaneFunctions.j2_of
 #print axioms FHTN3430PlaneFunctions.J2.j1
 #print axioms FHTN3430PlaneFunctions.J2.t
-#print axioms FHTN3430PlaneFunctions.J2.x
+#print axioms FHTN3430PlaneFunctions.J2.dx
 #print axioms FHTN3430PlaneFunctions.near_mul
 #print axioms FHTN3430PlaneFunctions.near_sub
 #print axioms FHTN3430PlaneFunctions.near_add
@@ -267015,9 +267026,9 @@ theorem Geo.jSwell (h : Geo n a b c x nv n0 n1 n00 n01 n11 av a0 a1 a00 a01 a11
       (2 * a0 * c1 * cv + a01 * cv ^ 2 - 2 * a1 * b1 * cv ^ 2 - 4 * a1 * bv * c1 * cv + 2 * a1 *
       c0 * cv - a11 * bv * cv ^ 2 - 4 * av * b1 * c1 * cv - av * b11 * cv ^ 2 - 2 * av * bv * c1 ^
       2 - 2 * av * bv * c11 * cv + 2 * av * c0 * c1 + 2 * av * c01 * cv) := by
-  have h1 := (h.jc.j1.mul h.jc.j1).mul ((h.ja.t.sub (h.jb.j1.mul h.ja.x)).sub
-    (h.ja.j1.mul h.jb.x))
-  have h2 := ((h.ja.j1.mul h.jc.j1).mul (h.jc.t.sub (h.jb.j1.mul h.jc.x))).smul 2
+  have h1 := (h.jc.j1.mul h.jc.j1).mul ((h.ja.t.sub (h.jb.j1.mul h.ja.dx)).sub
+    (h.ja.j1.mul h.jb.dx))
+  have h2 := ((h.ja.j1.mul h.jc.j1).mul (h.jc.t.sub (h.jb.j1.mul h.jc.dx))).smul 2
   exact (h1.add h2).re (by ring) (by ring) (by ring)
 
 /-- **The action of gravity, exactly.** For the metric −n² dt² + a² (dx + b dt)² + c² (dy² + dz²)
@@ -267032,7 +267043,7 @@ theorem gravity_exact (h : Geo n a b c x nv n0 n1 n00 n01 n11 av a0 a1 a00 a01 a
       pd 0 (gravT n a b c) x + pd 1 (gravX n a b c) x := by
   have hT : pd 0 (gravT n a b c) x = _ := (((h.jn.j1.inv h.hn).mul h.jSwell).smul 2).d0
   have hX : pd 1 (gravX n a b c) x = _ := (((h.jb.j1.mul ((h.jn.j1.inv h.hn).mul h.jSwell)).add
-    (((h.jc.j1.mul h.jc.j1).mul (h.ja.j1.inv h.ha)).mul h.jn.x)).smul (-2)).d1
+    (((h.jc.j1.mul h.jc.j1).mul (h.ja.j1.inv h.ha)).mul h.jn.dx)).smul (-2)).d1
   rw [hT, hX, scal_block _ h.inv, h.adm_0101, h.adm_0202, h.adm_0212, h.adm_1202, h.adm_1212,
     h.adm_0303, h.adm_0313, h.adm_1303, h.adm_1313, h.adm_2323]
   unfold space rateL rateA
@@ -267135,21 +267146,43 @@ noncomputable def vol (g : MF) (x : Pt) : ℝ := Real.sqrt (-Matrix.det (fun e f
 
 theorem det_met (P Q R C : Pt → ℝ) (x : Pt) :
     Matrix.det (fun e f => met P Q R C e f x) = (P x * R x - Q x ^ 2) * C x ^ 2 := by
-  first
-    | (rw [Matrix.det_succ_row_zero, Fin.sum_univ_four]
-       simp only [Matrix.det_fin_three]
-       change (-1:ℝ) ^ (0:ℕ) * P x * (R x * C x * C x - R x * (0:ℝ) * (0:ℝ) - (0:ℝ) * (0:ℝ) * C x +
-          (0:ℝ) * (0:ℝ) * (0:ℝ) + (0:ℝ) * (0:ℝ) * (0:ℝ) - (0:ℝ) * C x * (0:ℝ)) + (-1:ℝ) ^ (1:ℕ) *
-          Q x * (Q x * C x * C x - Q x * (0:ℝ) * (0:ℝ) - (0:ℝ) * (0:ℝ) * C x + (0:ℝ) * (0:ℝ) *
-          (0:ℝ) + (0:ℝ) * (0:ℝ) * (0:ℝ) - (0:ℝ) * C x * (0:ℝ)) + (-1:ℝ) ^ (2:ℕ) * (0:ℝ) * (Q x *
-          (0:ℝ) * C x - Q x * (0:ℝ) * (0:ℝ) - R x * (0:ℝ) * C x + R x * (0:ℝ) * (0:ℝ) + (0:ℝ) *
-          (0:ℝ) * (0:ℝ) - (0:ℝ) * (0:ℝ) * (0:ℝ)) + (-1:ℝ) ^ (3:ℕ) * (0:ℝ) * (Q x * (0:ℝ) * (0:ℝ) -
-          Q x * C x * (0:ℝ) - R x * (0:ℝ) * (0:ℝ) + R x * C x * (0:ℝ) + (0:ℝ) * (0:ℝ) * (0:ℝ) -
-          (0:ℝ) * (0:ℝ) * (0:ℝ)) =
-          (P x * R x - Q x ^ 2) * C x ^ 2
-       ring)
-    | (simp [Matrix.det_succ_row_zero, Fin.sum_univ_succ, met, zf, Fin.succAbove]; ring)
-    | simp [Matrix.det_succ_row_zero, Fin.sum_univ_succ, met, zf, Fin.succAbove]
+  obtain ⟨A, hA⟩ : ∃ A : Matrix (Fin 4) (Fin 4) ℝ, A = fun e f => met P Q R C e f x := ⟨_, rfl⟩
+  have a00 : A 0 0 = P x := by rw [hA]; rfl
+  have a01 : A 0 1 = Q x := by rw [hA]; rfl
+  have a02 : A 0 2 = 0 := by rw [hA]; rfl
+  have a03 : A 0 3 = 0 := by rw [hA]; rfl
+  have a10 : A 1 0 = Q x := by rw [hA]; rfl
+  have a11 : A 1 1 = R x := by rw [hA]; rfl
+  have a12 : A 1 2 = 0 := by rw [hA]; rfl
+  have a13 : A 1 3 = 0 := by rw [hA]; rfl
+  have a20 : A 2 0 = 0 := by rw [hA]; rfl
+  have a21 : A 2 1 = 0 := by rw [hA]; rfl
+  have a22 : A 2 2 = C x := by rw [hA]; rfl
+  have a23 : A 2 3 = 0 := by rw [hA]; rfl
+  have a30 : A 3 0 = 0 := by rw [hA]; rfl
+  have a31 : A 3 1 = 0 := by rw [hA]; rfl
+  have a32 : A 3 2 = 0 := by rw [hA]; rfl
+  have a33 : A 3 3 = C x := by rw [hA]; rfl
+  have m0 : Matrix.det (A.submatrix Fin.succ (Fin.succAbove (0 : Fin 4))) = R x * C x * C x := by
+    refine (Matrix.det_fin_three _).trans ?_
+    show A 1 1 * A 2 2 * A 3 3 - A 1 1 * A 2 3 * A 3 2 - A 1 2 * A 2 1 * A 3 3
+      + A 1 2 * A 2 3 * A 3 1 + A 1 3 * A 2 1 * A 3 2 - A 1 3 * A 2 2 * A 3 1 = _
+    rw [a11, a12, a13, a21, a22, a23, a31, a32, a33]
+    ring
+  have m1 : Matrix.det (A.submatrix Fin.succ (Fin.succAbove (1 : Fin 4))) = Q x * C x * C x := by
+    refine (Matrix.det_fin_three _).trans ?_
+    show A 1 0 * A 2 2 * A 3 3 - A 1 0 * A 2 3 * A 3 2 - A 1 2 * A 2 0 * A 3 3
+      + A 1 2 * A 2 3 * A 3 0 + A 1 3 * A 2 0 * A 3 2 - A 1 3 * A 2 2 * A 3 0 = _
+    rw [a10, a12, a13, a20, a22, a23, a30, a32, a33]
+    ring
+  have s0 : (-1 : ℝ) ^ ((0 : Fin 4) : ℕ) = 1 := by
+    show (-1 : ℝ) ^ (0 : ℕ) = 1
+    norm_num
+  have s1 : (-1 : ℝ) ^ ((1 : Fin 4) : ℕ) = -1 := by
+    show (-1 : ℝ) ^ (1 : ℕ) = -1
+    norm_num
+  rw [← hA, Matrix.det_succ_row_zero, Fin.sum_univ_four, m0, m1, s0, s1, a00, a01, a02, a03]
+  ring
 
 /-- For the metric of N3432 the density is n a c². -/
 theorem vol_adm {n a b c : Pt → ℝ} {x : Pt} (hn : 0 < n x) (ha : 0 < a x) :
@@ -267234,10 +267267,10 @@ theorem box_adm (h : Geo n a b c x nv n0 n1 n00 n01 n11 av a0 a1 a00 a01 a11
       pd 0 (flux0 n a b c φ) x + pd 1 (flux1 n a b c φ) x := by
   have hS := h.ja.j1.mul (h.jc.j1.mul h.jc.j1)
   have h0 : pd 0 (flux0 n a b c φ) x = _ :=
-    (hS.mul ((h.jn.j1.inv h.hn).mul ((h.jb.j1.mul fj.x).sub fj.t))).d0
+    (hS.mul ((h.jn.j1.inv h.hn).mul ((h.jb.j1.mul fj.dx).sub fj.t))).d0
   have h1 : pd 1 (flux1 n a b c φ) x = _ :=
-    ((hS.mul (h.jb.j1.mul ((h.jn.j1.inv h.hn).mul (fj.t.sub (h.jb.j1.mul fj.x))))).add
-      ((h.jn.j1.mul (h.jc.j1.mul h.jc.j1)).mul ((h.ja.j1.inv h.ha).mul fj.x))).d1
+    ((hS.mul (h.jb.j1.mul ((h.jn.j1.inv h.hn).mul (fj.t.sub (h.jb.j1.mul fj.dx))))).add
+      ((h.jn.j1.mul (h.jc.j1.mul h.jc.j1)).mul ((h.ja.j1.inv h.ha).mul fj.dx))).d1
   rw [h0, h1, admG, box_met h.flatP h.flatQ h.flatR h.flatC h.inv h.jP h.jQ h.jR h.jC fl fj]
   linear_combination (ni * ai ^ 2 * av ^ 3 * cv ^ 2 * (b0 * f1 - 2 * b1 * bv * f1 + b1 * f0) +
     ni * ai ^ 2 * av ^ 2 * cv ^ 2 * (a0 * bv * f1 - a0 * f0 - a1 * f1 * bv ^ 2 + a1 * bv * f0) +
@@ -267302,8 +267335,23 @@ theorem lagr_flip (W : Theory) (g I : MF) (φ : Pt → ℝ) (x : Pt) :
     unfold grad2
     simp only [e1, neg_mul_neg]
   have e4 : boxG g I (fun y => -φ y) x = -boxG g I φ x := by
-    unfold boxG
-    simp only [Fin.sum_univ_four, e2, e1]
+    have k : ∀ e : Fin 4, pd e (fun y => -φ y) x = -pd e φ x := fun e => congrFun (e1 e) x
+    show ∑ a, ∑ b, I a b x * (pd a (pd b (fun y => -φ y)) x -
+        ∑ e, ∑ h, I e h x * chr g h a b x * pd e (fun y => -φ y) x) =
+      -∑ a, ∑ b, I a b x * (pd a (pd b φ) x - ∑ e, ∑ h, I e h x * chr g h a b x * pd e φ x)
+    rw [← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    rw [← Finset.sum_neg_distrib]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    have c : ∑ e, ∑ h, I e h x * chr g h a b x * pd e (fun y => -φ y) x =
+        -∑ e, ∑ h, I e h x * chr g h a b x * pd e φ x := by
+      rw [← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun e _ => ?_
+      rw [← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun h _ => ?_
+      rw [k e]
+      ring
+    rw [c, e2 a b]
     ring
   unfold Theory.lagr speed
   try dsimp only
@@ -267422,10 +267470,10 @@ theorem uniform_exact (W : Theory) {g : ℝ → ℝ} {G1 : ℝ} (h : Geo n a b c
   have key := lagr_split W h hn0 ha0 fl fj (mul_pos hf hi).le hw2
   have hS := h.ja.j1.mul (h.jc.j1.mul h.jc.j1)
   have k0 : pd 0 (flux0 n a b c φ) x = _ :=
-    (hS.mul ((h.jn.j1.inv h.hn).mul ((h.jb.j1.mul fj.x).sub fj.t))).d0
+    (hS.mul ((h.jn.j1.inv h.hn).mul ((h.jb.j1.mul fj.dx).sub fj.t))).d0
   have k1 : pd 1 (flux1 n a b c φ) x = _ :=
-    ((hS.mul (h.jb.j1.mul ((h.jn.j1.inv h.hn).mul (fj.t.sub (h.jb.j1.mul fj.x))))).add
-      ((h.jn.j1.mul (h.jc.j1.mul h.jc.j1)).mul ((h.ja.j1.inv h.ha).mul fj.x))).d1
+    ((hS.mul (h.jb.j1.mul ((h.jn.j1.inv h.hn).mul (fj.t.sub (h.jb.j1.mul fj.dx))))).add
+      ((h.jn.j1.mul (h.jc.j1.mul h.jc.j1)).mul ((h.ja.j1.inv h.ha).mul fj.dx))).d1
   have hF := (fj.t.mul (h.jn.j1.inv h.hn)).comp (prim_rate hg hG)
   have k2 : pd 0 (fieldT g W.G n a c φ) x = _ := ((hS.mul hF).smul (-1)).d0
   have k3 : pd 1 (fieldX g W.G n a b c φ) x = _ := (h.jb.j1.mul (hS.mul hF)).d1
@@ -268333,11 +268381,11 @@ theorem newton_exact (W : Theory) {e v1 P0 Pt Px Ptt Ptx Pxx z0 zt zx ztt ztx zx
     hw0 hw2
   have hS := geo.ja.j1.mul (geo.jc.j1.mul geo.jc.j1)
   have k0 : pd 0 (flux0 (lapseE P e) (sizeF a z e) still (sizeF a z e) (fieldF q c e)) (pt t x) =
-      _ := (hS.mul ((geo.jn.j1.inv geo.hn).mul ((geo.jb.j1.mul fj.x).sub fj.t))).d0
+      _ := (hS.mul ((geo.jn.j1.inv geo.hn).mul ((geo.jb.j1.mul fj.dx).sub fj.t))).d0
   have k1 : pd 1 (flux1 (lapseE P e) (sizeF a z e) still (sizeF a z e) (fieldF q c e)) (pt t x) =
       _ := ((hS.mul (geo.jb.j1.mul ((geo.jn.j1.inv geo.hn).mul
-        (fj.t.sub (geo.jb.j1.mul fj.x))))).add
-      ((geo.jn.j1.mul (geo.jc.j1.mul geo.jc.j1)).mul ((geo.ja.j1.inv geo.ha).mul fj.x))).d1
+        (fj.t.sub (geo.jb.j1.mul fj.dx))))).add
+      ((geo.jn.j1.mul (geo.jc.j1.mul geo.jc.j1)).mul ((geo.ja.j1.inv geo.ha).mul fj.dx))).d1
   rw [key, k0, k1]
   refine congrArg (fun y => y + W.M ^ 2 / 2 *
     (pd 0 (gravT (lapseE P e) (sizeF a z e) still (sizeF a z e)) (pt t x) +
@@ -270504,7 +270552,7 @@ noncomputable def kw (K : ℝ) (a : ℝ → ℝ) (t : ℝ) : ℝ := (deriv a t ^
 theorem Uh_world (F : Fac K q x) (ha : SmR a) : Uh (Om a) (gS q) (nS q) x
     = knU (rk1 (mw K a (x 0)) (kw K a (x 0)) (fun i => D i 0) (fun i => D i 0)) := by
   have h3 : Om a x = a (x 0) := rfl
-  rw [Uh_conf (static_metric F.sm F.ne) (time_smooth ha), base_curv F, mp_world F ha, h3]
+  rw [Uh_conf (O := Om a) (static_metric F.sm F.ne) (time_smooth ha) x, base_curv F, mp_world F ha, h3]
   funext i j c d
   unfold knU rk1 mw kw
   ring
@@ -271371,7 +271419,7 @@ theorem d_hub (G : Good a t) (K : ℝ) :
   refine k.congr_deriv ?_
   try beta_reduce
   unfold eulerH
-  rw [div_eq_mul_inv, ← inv_pow]
+  rw [div_eq_mul_inv _ (a t ^ 8), ← inv_pow]
   obtain ⟨v, hv⟩ : ∃ v, v = (a t)⁻¹ := ⟨_, rfl⟩
   rw [← hv] at w ⊢
   obtain ⟨z, hz⟩ : ∃ z, z = a t := ⟨_, rfl⟩
@@ -272066,7 +272114,7 @@ theorem conn_fac (F : Fac K q x) (ha : SmR a) (hx : a (x 0) ≠ 0) (n m l : Fin 
     refine Finset.sum_congr rfl fun e _ => ?_
     have h1 : wn a q n e x = ((Om a x)⁻¹) ^ 2 * nS q n e x := rfl
     have h2 : chr (wm a q) e m l x = Om a x * ch1 (Om a) (gS q) e m l x :=
-      chr_cg (Om_smooth ha) (static_metric F.sm F.ne).smg e m l
+      chr_cg (Om_smooth ha) (static_metric F.sm F.ne).smg e m l x
     have h3 : alpha (evM (gS q) x) (fun i => pd i (Om a) x) e m l
         = pd l (Om a) x * gS q e m x + pd m (Om a) x * gS q e l x - pd e (Om a) x * gS q m l x :=
       rfl
@@ -272128,8 +272176,7 @@ theorem al_pair (h : Dirac α β) (i j : Fin 3) (e : i ≠ j) (r : ℝ) (hr : r 
 theorem al_self (h : Dirac α β) (i : Fin 3) (r : ℝ) (hr : r = 1) :
     α i * α i + α i * α i = ((2 * r : ℝ) : ℂ) • (1 : D4) := by
   rw [h.sq i, hr, mul_one, ← two_smul ℂ (1 : D4)]
-  congr 1
-  norm_num
+  congr 1 <;> norm_num
 
 /-- {α_i, α_j} = 2 δ_ij for the directions of space. -/
 theorem al_anti (h : Dirac α β) (i j : Fin 4) :
@@ -272181,7 +272228,7 @@ theorem clifford_world (h : Dirac α β) (hx : ph K x ≠ 0) (m n : Fin 4) :
   have r : wn a (qK K) m n x = ((a (x 0))⁻¹) ^ 2 * (ph K x ^ 2 * ee m n - tt m n) := by
     have r1 : wn a (qK K) m n x
         = ((a (x 0))⁻¹) ^ 2 * ((((ph K x)⁻¹) ^ 2)⁻¹ * ee m n - tt m n) := rfl
-    rw [r1, inv_pow, inv_inv]
+    rw [r1, inv_pow (ph K x) 2, inv_inv]
   rw [r]
   unfold gamW tt
   simp only [mul_add, add_mul, smul_mul_assoc, mul_smul_comm, b1, b2, b3, h.sqb]
@@ -272488,7 +272535,7 @@ open FHTN234DiracStress (D4 Dirac)
 open FHTN235FieldStress (amp amp_deriv)
 open FHTN3300StaticSpace FHTN3304LocalField FHTN3307CurvedSpin
 open scoped Topology BigOperators Matrix.Norms.L2Operator
-set_option maxHeartbeats 2000000
+set_option maxHeartbeats 8000000
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
@@ -272627,7 +272674,7 @@ theorem spin_sum (h : Dirac α β) (hx : ph K x ≠ 0) :
     refine Finset.sum_congr rfl fun j _ => ?_
     have s : ph K x * slope K x j = K / 2 * sp x j := by
       have q : ph K x * (ph K x)⁻¹ = 1 := mul_inv_cancel₀ hx
-      unfold slope
+      unfold FHTN3307CurvedSpin.slope
       linear_combination (K / 2 * sp x j) * q
     rw [smul_smul, ← Complex.ofReal_mul, s]
   have e4 : β * ∑ j, ((slope K x j : ℝ) : ℂ) • al4 α j
@@ -272637,7 +272684,7 @@ theorem spin_sum (h : Dirac α β) (hx : ph K x ≠ 0) :
   rw [e1, e2, spin_contract h, mul_sub, mul_smul_comm, mul_one, e4, ← e3]
   push_cast at vb ⊢
   linear_combination (norm := module)
-    ((3 / 2 : ℂ) * ((a (x 0) : ℂ))⁻¹ ^ 2 * (deriv a (x 0) : ℂ)) • vb
+    ((3 / 2 : ℂ) * ((a (x 0) : ℂ))⁻¹ ^ 2 * ((deriv a (x 0) : ℝ) : ℂ)) • vb
 
 /-! ### The equation for χ -/
 
@@ -272687,10 +272734,13 @@ theorem dirac_operator (h : Dirac α β) (hx : ph K x ≠ 0) (c : ℂ) (X : D4) 
       = β * v 0 + (∑ j, ((ph K x : ℝ) : ℂ) • (β * al4 α j * v j)
         - (∑ j, ((K / 2 * sp x j : ℝ) : ℂ) • (β * al4 α j)) * X) := by
     rw [mul_add, Finset.mul_sum, Finset.sum_mul, ← Finset.sum_sub_distrib]
-    congr 1
-    refine Finset.sum_congr rfl fun j _ => ?_
+    refine congrArg (fun z => β * v 0 + z) (Finset.sum_congr rfl fun j _ => ?_)
     simp only [mul_sub, mul_smul_comm, smul_mul_assoc, mul_assoc]
   rw [e1, e2, e3, spin_sum h hx, e4, sub_mul, smul_mul_assoc, smul_mul_assoc]
+  generalize (∑ j, ((K / 2 * sp x j : ℝ) : ℂ) • (β * al4 α j)) * X = S2
+  generalize ∑ j, ((ph K x : ℝ) : ℂ) • (β * al4 α j * v j) = S1
+  generalize β * v 0 = S0
+  generalize β * X = S3
   push_cast
   module
 
@@ -272789,7 +272839,7 @@ open Set Filter FHTN120Curvature FHTN234DiracStress
 open FHTN235FieldStress (amp amp_sq)
 open FHTN3300StaticSpace FHTN3304LocalField FHTN3307CurvedSpin FHTN3308CurvedDirac
 open scoped Topology BigOperators Matrix.Norms.L2Operator
-set_option maxHeartbeats 2000000
+set_option maxHeartbeats 8000000
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
@@ -273124,8 +273174,8 @@ theorem space_factor (h : Dirac α β) {V X : D4} (hV : ∀ j, sg α j * V = V *
     spaceOp K (al4 α) (V * X) (fun j => V * v j) x = chi α * V * spaceOp K (sg α) X v x := by
   unfold spaceOp
   rw [mul_neg, mul_smul_comm, Finset.mul_sum]
-  congr 2
-  refine Finset.sum_congr rfl fun j _ => ?_
+  refine congrArg Neg.neg (congrArg (fun z => Complex.I • z) (Finset.sum_congr rfl fun j _ => ?_))
+  try beta_reduce
   have e : ((ph K x : ℝ) : ℂ) • (V * v j) - ((K / 2 * sp x j : ℝ) : ℂ) • (V * X)
       = V * (((ph K x : ℝ) : ℂ) • v j - ((K / 2 * sp x j : ℝ) : ℂ) • X) := by
     rw [mul_sub, mul_smul_comm, mul_smul_comm]
@@ -273151,8 +273201,8 @@ theorem separated (h : Dirac α β) (G : Once a (x 0)) (hx : ph K x ≠ 0) (M l 
       (fun m => ((D m 0 : ℝ) : ℂ) • (dV * Φ x) + V (x 0) * v m) x
       = spaceOp K (al4 α) (V (x 0) * Φ x) (fun m => V (x 0) * v m) x := by
     unfold spaceOp
-    congr 2
-    refine Finset.sum_congr rfl fun j _ => ?_
+    refine congrArg Neg.neg (congrArg (fun z => Complex.I • z) (Finset.sum_congr rfl fun j _ => ?_))
+    try beta_reduce
     by_cases e : j = 0
     · rw [e, al_zero, zero_mul, zero_mul]
     · have d : D j 0 = 0 := by simp [D, e]
@@ -273510,7 +273560,7 @@ theorem dev_coord (x : Pt) (j n : Fin 4) :
 
 /-- **The frame of the chart in terms of the left-invariant fields of N78.** -/
 theorem ev_par (x : Pt) (j : Fin 4) (p : P4) : Par j (ev p) (dev x j p) x := by
-  refine MvPolynomial.induction_on p ?_ ?_ ?_
+  refine MvPolynomial.induction_on (motive := fun p => Par j (ev p) (dev x j p) x) p ?_ ?_ ?_
   · intro c
     have e1 : ev (MvPolynomial.C c) = fun _ => c := funext fun y => MvPolynomial.eval_C c
     have e2 : dev x j (MvPolynomial.C c) = 0 := by
@@ -275927,7 +275977,7 @@ theorem dirn_len {y : Fin 4 → ℝ} (h : y ≠ 0) : len (dirn y) = 1 := by
   have r0 : Real.sqrt (len y) ≠ 0 := (Real.sqrt_pos.2 p).ne'
   have c : (Real.sqrt (len y))⁻¹ * Real.sqrt (len y) = 1 := inv_mul_cancel₀ r0
   have e : len (dirn y) = ((Real.sqrt (len y))⁻¹ * (Real.sqrt (len y))⁻¹) * len y := by
-    unfold len dirn
+    show ∑ i, (Real.sqrt (len y))⁻¹ * y i * ((Real.sqrt (len y))⁻¹ * y i) = _ * ∑ i, y i * y i
     rw [Finset.mul_sum]
     exact Finset.sum_congr rfl fun i _ => by ring
   rw [e]
@@ -275946,7 +275996,7 @@ theorem dirn_le (y : Fin 4 → ℝ) : len (dirn y) ≤ 1 := by
   · exact (dirn_len h).le
 
 theorem dirn_meas : Measurable dirn := by
-  refine measurable_pi_lambda _ fun i => ?_
+  refine measurable_pi_iff.2 fun i => ?_
   exact (Real.continuous_sqrt.comp len_cont).measurable.inv.mul (measurable_pi_apply i)
 
 /-- Functions on the sphere that are continuous on ℝ⁴ are integrable. -/
@@ -276321,7 +276371,8 @@ theorem ortho_exists [FiniteDimensional ℝ E] : ∃ e : Module.Basis (Fin (Modu
     ∀ r s, form H (e r) (e s) = if r = s then 1 else 0 := by
   have sy : (form H).IsSymm := ⟨fun v w => form_symm H v w⟩
   letI : Invertible (2 : ℝ) := invertibleOfNonzero two_ne_zero
-  obtain ⟨b, hb⟩ := LinearMap.BilinForm.exists_orthogonal_basis sy
+  obtain ⟨b, hb⟩ := LinearMap.BilinForm.exists_orthogonal_basis (B := form H)
+    (LinearMap.BilinForm.isSymm_iff.1 sy)
   have p : ∀ r, 0 < form H (b r) (b r) := fun r => form_pos H (b.ne_zero r)
   have q : ∀ r, 0 < Real.sqrt (form H (b r) (b r)) := fun r => Real.sqrt_pos.2 (p r)
   have w : ∀ r, IsUnit (Real.sqrt (form H (b r) (b r)))⁻¹ := fun r =>
@@ -279636,15 +279687,16 @@ omit hF in
 theorem pol_real (p : P4) {y : Fin 4 → ℝ} (hy : len y = 1) :
     pol (K := ℝ) (n := 4) p ⟨y, hy⟩ = eval y p := by
   have e : (emb (K := ℝ) (⟨y, hy⟩ : Sph 4)) = y := funext fun i => rfl
-  rw [pol_apply, e]
+  exact congrArg (fun z => eval z p) e
 
 omit hF in
 /-- `pair` depends only on the restriction to the sphere. -/
 theorem pair_same {u v : J → P4} (h : vpol (K := ℝ) (n := 4) u = vpol v) : pair F u = pair F v := by
   refine avg_same fun y hy => Finset.sum_congr rfl fun j _ => ?_
-  have k : vpol (K := ℝ) (n := 4) u ⟨y, hy⟩ j = vpol v ⟨y, hy⟩ j :=
+  have k0 : pol (K := ℝ) (n := 4) (u j) ⟨y, hy⟩ = pol (K := ℝ) (n := 4) (v j) ⟨y, hy⟩ :=
     congrFun (congrFun h ⟨y, hy⟩) j
-  rw [vpol_apply, vpol_apply, pol_real, pol_real] at k
+  have k : eval y (u j) = eval y (v j) :=
+    (pol_real (u j) hy).symm.trans (k0.trans (pol_real (v j) hy))
   rw [k]
 
 /-- The restrictions of the polynomial fields that are orthogonal to F. -/
@@ -280547,7 +280599,8 @@ theorem der_form (c : Fin 4 → P4) (p : P4) : mkDerivation ℂ c p =
     c 0 * pderiv 0 p + c 1 * pderiv 1 p + c 2 * pderiv 2 p + c 3 * pderiv 3 p := by
   obtain ⟨E, hE⟩ : ∃ E : Derivation ℂ P4 P4, ∀ r, E r =
       c 0 * pderiv 0 r + c 1 * pderiv 1 r + c 2 * pderiv 2 r + c 3 * pderiv 3 r :=
-    ⟨c 0 • pderiv 0 + c 1 • pderiv 1 + c 2 • pderiv 2 + c 3 • pderiv 3, fun r => rfl⟩
+    ⟨c 0 • pderiv 0 + c 1 • pderiv 1 + c 2 • pderiv 2 + c 3 • pderiv 3, fun r => by
+      simp only [_root_.add_apply, _root_.smul_apply, smul_eq_mul]⟩
   have h : mkDerivation ℂ c = E := by
     refine MvPolynomial.derivation_ext fun j => ?_
     have k := pick_first c j
@@ -280777,7 +280830,8 @@ noncomputable def cpl (u v : MvPolynomial (Fin 4) ℝ) : P4 :=
 theorem cv_real (y : Fin 4 → ℝ) (u : MvPolynomial (Fin 4) ℝ) :
     cv y (MvPolynomial.map Complex.ofRealHom u) = ((eval y u : ℝ) : ℂ) := by
   unfold cv
-  refine MvPolynomial.induction_on u (fun c => ?_) (fun p r hp hr => ?_) (fun p i hp => ?_)
+  refine MvPolynomial.induction_on (motive := fun u => eval (fun n => ((y n : ℝ) : ℂ))
+    (MvPolynomial.map Complex.ofRealHom u) = ((eval y u : ℝ) : ℂ)) u (fun c => ?_) (fun p r hp hr => ?_) (fun p i hp => ?_)
   · rw [MvPolynomial.map_C, eval_C, eval_C]
     all_goals rfl
   · rw [map_add, map_add, map_add, hp, hr, Complex.ofReal_add]
@@ -281057,7 +281111,8 @@ theorem tau_val (y : Fin 4 → ℝ) (p : P4) : cv y (tau p) = cv (lensR.mulVec y
     intro i
     fin_cases i
     exacts [x0, x1, x2, x3]
-  refine MvPolynomial.induction_on p (fun c => ?_) (fun p r hp hr => ?_) (fun p i hp => ?_)
+  refine MvPolynomial.induction_on (motive := fun p => cv y (tau p) = cv (lensR.mulVec y) p) p
+    (fun c => ?_) (fun p r hp hr => ?_) (fun p i hp => ?_)
   · rw [tau_C]
     exact (MvPolynomial.eval_C c).trans (MvPolynomial.eval_C c).symm
   · rw [map_add tau p r, cv_add, cv_add, hp, hr]
@@ -281077,7 +281132,8 @@ theorem tau_four (p : P4) : tau (tau (tau (tau p))) = p := by
     intro i
     fin_cases i
     exacts [x0, x1, x2, x3]
-  refine MvPolynomial.induction_on p (fun c => ?_) (fun p r hp hr => ?_) (fun p i hp => ?_)
+  refine MvPolynomial.induction_on (motive := fun p => tau (tau (tau (tau p))) = p) p
+    (fun c => ?_) (fun p r hp hr => ?_) (fun p i hp => ?_)
   · rw [tau_C, tau_C, tau_C, tau_C]
   · rw [map_add tau, map_add tau, map_add tau, map_add tau, hp, hr]
   · rw [map_mul tau, map_mul tau, map_mul tau, map_mul tau, hp, xi i]
@@ -281086,7 +281142,8 @@ theorem tau_four (p : P4) : tau (tau (tau (tau p))) = p := by
 theorem tau_comm (D : Derivation ℂ P4 P4)
     (h : ∀ i : Fin 4, D (tau (MvPolynomial.X i)) = tau (D (MvPolynomial.X i))) (p : P4) :
     D (tau p) = tau (D p) := by
-  refine MvPolynomial.induction_on p (fun c => ?_) (fun p r hp hr => ?_) (fun p i hp => ?_)
+  refine MvPolynomial.induction_on (motive := fun p => D (tau p) = tau (D p)) p
+    (fun c => ?_) (fun p r hp hr => ?_) (fun p i hp => ?_)
   · have e : D (MvPolynomial.C c) = 0 := MvPolynomial.derivation_C D c
     rw [tau_C, e, map_zero tau]
   · rw [map_add tau p r, map_add D, map_add D, map_add tau, hp, hr]
@@ -281316,6 +281373,2685 @@ end FHTN3323LensSpinors
 #print axioms FHTN3323LensSpinors.lens_spinors_complete
 #print axioms FHTN3323LensSpinors.lens_dirac_complete
 
+end
+
+end
+-- FHT-PART-BOUNDARY
+noncomputable section
+section
+
+
+/- N3324: Sums over all complex modes with the same momentum on the sphere S³.
+
+   This is N3382 for complex functions. E is a complex space of finite dimension N whose elements v are
+   functions `ev v` on ℝ⁴ with m complex components. `CRound ev` says that they are continuous, that no
+   v ≠ 0 vanishes on the sphere, and that E goes into itself under orthogonal maps that move one point
+   of the sphere to every other point.
+   * `ortho_c`: there is a basis of E that is orthonormal for the mean value over the sphere,
+   * `density_sum`: for every such basis e_1, …, e_N the sum Σ_r |e_r(y)|² is N at every point y of the
+     sphere. -/
+namespace FHTN3324ComplexSumRule
+open FHTN3381SphereMean
+open FHTN3382SumRule (pole)
+open scoped BigOperators Matrix
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### The mean value of a complex function -/
+
+/-- The mean value over the sphere of a complex function. -/
+noncomputable def mean (F : (Fin 4 → ℝ) → ℂ) : ℂ := ⟨avg fun y => (F y).re, avg fun y => (F y).im⟩
+
+theorem mean_re (F : (Fin 4 → ℝ) → ℂ) : (mean F).re = avg fun y => (F y).re := rfl
+
+theorem mean_im (F : (Fin 4 → ℝ) → ℂ) : (mean F).im = avg fun y => (F y).im := rfl
+
+theorem mean_add {F G : (Fin 4 → ℝ) → ℂ} (hF : Continuous F) (hG : Continuous G) :
+    mean (fun y => F y + G y) = mean F + mean G := by
+  refine Complex.ext ?_ ?_
+  · have h : avg (fun y => (F y).re + (G y).re) = avg (fun y => (F y).re) + avg fun y => (G y).re :=
+      avg_add (Complex.continuous_re.comp hF) (Complex.continuous_re.comp hG)
+    exact h
+  · have h : avg (fun y => (F y).im + (G y).im) = avg (fun y => (F y).im) + avg fun y => (G y).im :=
+      avg_add (Complex.continuous_im.comp hF) (Complex.continuous_im.comp hG)
+    exact h
+
+theorem mean_smul (c : ℂ) {F : (Fin 4 → ℝ) → ℂ} (hF : Continuous F) :
+    mean (fun y => c * F y) = c * mean F := by
+  have r : Continuous fun y => (F y).re := Complex.continuous_re.comp hF
+  have i : Continuous fun y => (F y).im := Complex.continuous_im.comp hF
+  refine Complex.ext ?_ ?_
+  · have e : (fun y => (c * F y).re) = fun y => c.re * (F y).re + -c.im * (F y).im := by
+      funext y
+      rw [Complex.mul_re]
+      ring
+    have h : avg (fun y => c.re * (F y).re + -c.im * (F y).im) =
+        avg (fun y => c.re * (F y).re) + avg fun y => -c.im * (F y).im :=
+      avg_add (continuous_const.mul r) (continuous_const.mul i)
+    rw [mean_re, e, h, avg_smul, avg_smul, Complex.mul_re, mean_re, mean_im]
+    ring
+  · have e : (fun y => (c * F y).im) = fun y => c.re * (F y).im + c.im * (F y).re := by
+      funext y
+      rw [Complex.mul_im]
+    have h : avg (fun y => c.re * (F y).im + c.im * (F y).re) =
+        avg (fun y => c.re * (F y).im) + avg fun y => c.im * (F y).re :=
+      avg_add (continuous_const.mul i) (continuous_const.mul r)
+    rw [mean_im, e, h, avg_smul, avg_smul, Complex.mul_im, mean_re, mean_im]
+
+theorem mean_star (F : (Fin 4 → ℝ) → ℂ) :
+    mean (fun y => (starRingEnd ℂ) (F y)) = (starRingEnd ℂ) (mean F) := by
+  refine Complex.ext ?_ ?_
+  · rw [mean_re, Complex.conj_re, mean_re]
+    exact congrArg avg (funext fun y => Complex.conj_re (F y))
+  · have e : (fun y => ((starRingEnd ℂ) (F y)).im) = fun y => -1 * (F y).im := by
+      funext y
+      rw [Complex.conj_im]
+      ring
+    rw [mean_im, e, avg_smul, Complex.conj_im, mean_im]
+    ring
+
+theorem mean_turn {R : Matrix (Fin 4) (Fin 4) ℝ} (hR : Rᵀ * R = 1) {F : (Fin 4 → ℝ) → ℂ}
+    (hF : Continuous F) : mean (fun y => F (R.mulVec y)) = mean F := by
+  have a : avg (fun y => (F (R.mulVec y)).re) = avg fun y => (F y).re :=
+    avg_turn hR (F := fun y => (F y).re) (Complex.continuous_re.comp hF)
+  have b : avg (fun y => (F (R.mulVec y)).im) = avg fun y => (F y).im :=
+    avg_turn hR (F := fun y => (F y).im) (Complex.continuous_im.comp hF)
+  exact Complex.ext a b
+
+/-! ### The product of two functions -/
+
+variable {E : Type} [AddCommGroup E] [Module ℂ E] {m : ℕ}
+
+/-- The hermitian product of two of the functions. -/
+noncomputable def cdot (ev : E →ₗ[ℂ] ((Fin 4 → ℝ) → Fin m → ℂ)) (v w : E) (y : Fin 4 → ℝ) : ℂ :=
+  ∑ i, (starRingEnd ℂ) (ev v y i) * ev w y i
+
+/-- The density of a function. -/
+noncomputable def dens (ev : E →ₗ[ℂ] ((Fin 4 → ℝ) → Fin m → ℂ)) (v : E) (y : Fin 4 → ℝ) : ℝ :=
+  ∑ i, Complex.normSq (ev v y i)
+
+/-- A space of complex functions on the sphere on which the rotations act. -/
+structure CRound (ev : E →ₗ[ℂ] ((Fin 4 → ℝ) → Fin m → ℂ)) : Prop where
+  cont : ∀ v i, Continuous fun y => ev v y i
+  inj : ∀ v, (∀ y, len y = 1 → ev v y = 0) → v = 0
+  turn : ∀ y, len y = 1 → ∃ (R : Matrix (Fin 4) (Fin 4) ℝ) (ρ : E → E), Rᵀ * R = 1 ∧
+    R.mulVec pole = y ∧ ∀ v w z, cdot ev (ρ v) (ρ w) (R.mulVec z) = cdot ev v w z
+
+variable {ev : E →ₗ[ℂ] ((Fin 4 → ℝ) → Fin m → ℂ)}
+
+theorem cdot_star (v w : E) (y : Fin 4 → ℝ) : (starRingEnd ℂ) (cdot ev w v y) = cdot ev v w y := by
+  unfold cdot
+  rw [map_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [map_mul, Complex.conj_conj, mul_comm]
+
+theorem cdot_add (v u w : E) (y : Fin 4 → ℝ) : cdot ev v (u + w) y = cdot ev v u y + cdot ev v w y := by
+  unfold cdot
+  rw [map_add, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  exact mul_add _ _ _
+
+theorem cdot_smul (c : ℂ) (v w : E) (y : Fin 4 → ℝ) : cdot ev v (c • w) y = c * cdot ev v w y := by
+  unfold cdot
+  rw [map_smul, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  show (starRingEnd ℂ) (ev v y i) * (c * ev w y i) = _
+  ring
+
+theorem cdot_self (v : E) (y : Fin 4 → ℝ) : cdot ev v v y = ((dens ev v y : ℝ) : ℂ) := by
+  unfold cdot dens
+  rw [Complex.ofReal_sum]
+  exact Finset.sum_congr rfl fun i _ => Complex.normSq_eq_conj_mul_self.symm
+
+theorem dens_nonneg (v : E) (y : Fin 4 → ℝ) : 0 ≤ dens ev v y :=
+  Finset.sum_nonneg fun i _ => Complex.normSq_nonneg _
+
+theorem cdot_sum {ι : Type*} [Fintype ι] (d : ι → ℂ) (e : ι → E) (v : E) (y : Fin 4 → ℝ) :
+    cdot ev v (∑ t, d t • e t) y = ∑ t, d t * cdot ev v (e t) y := by
+  obtain ⟨T, hT⟩ : ∃ T : E →ₗ[ℂ] ℂ, ∀ w, T w = cdot ev v w y :=
+    ⟨{ toFun := fun w => cdot ev v w y
+       map_add' := fun u w => cdot_add v u w y
+       map_smul' := fun c w => cdot_smul c v w y }, fun w => rfl⟩
+  rw [← hT, map_sum]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  rw [map_smul, hT, smul_eq_mul]
+
+theorem cdot_sums {ι : Type*} [Fintype ι] (c d : ι → ℂ) (e : ι → E) (y : Fin 4 → ℝ) :
+    cdot ev (∑ s, c s • e s) (∑ t, d t • e t) y =
+      ∑ s, ∑ t, (starRingEnd ℂ) (c s) * d t * cdot ev (e s) (e t) y := by
+  have h : ∀ t, cdot ev (∑ s, c s • e s) (e t) y =
+      ∑ s, (starRingEnd ℂ) (c s) * cdot ev (e s) (e t) y := by
+    intro t
+    rw [← cdot_star, cdot_sum, map_sum]
+    refine Finset.sum_congr rfl fun s _ => ?_
+    rw [map_mul, cdot_star]
+  rw [cdot_sum, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  rw [h, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun s _ => ?_
+  ring
+
+/-- The scalar product, the mean value of the hermitian product over the sphere. -/
+noncomputable def ip (ev : E →ₗ[ℂ] ((Fin 4 → ℝ) → Fin m → ℂ)) (v w : E) : ℂ := mean (cdot ev v w)
+
+theorem ip_star (v w : E) : (starRingEnd ℂ) (ip ev w v) = ip ev v w := by
+  unfold ip
+  rw [← mean_star]
+  exact congrArg mean (funext fun y => cdot_star v w y)
+
+theorem ip_self (v : E) : ip ev v v = ((avg (dens ev v) : ℝ) : ℂ) := by
+  have e : cdot ev v v = fun y => ((dens ev v y : ℝ) : ℂ) := funext (cdot_self v)
+  unfold ip
+  rw [e]
+  refine Complex.ext rfl ?_
+  rw [mean_im, Complex.ofReal_im]
+  exact avg_const fun y _ => Complex.ofReal_im _
+
+theorem dens_mean (v : E) : 0 ≤ avg (dens ev v) := by
+  unfold avg
+  exact mul_nonneg (inv_nonneg.2 ball_pos.le)
+    (MeasureTheory.integral_nonneg fun y => dens_nonneg (ev := ev) v (dirn y))
+
+/-- A space of finite dimension with a scalar product has an orthonormal basis. -/
+theorem core_basis [FiniteDimensional ℂ E] (c : InnerProductSpace.Core ℂ E) :
+    ∃ b : Module.Basis (Fin (Module.finrank ℂ E)) ℂ E,
+      ∀ r s, c.inner (b r) (b s) = if r = s then 1 else 0 := by
+  letI : NormedAddCommGroup E := c.toNormedAddCommGroup
+  letI : InnerProductSpace ℂ E := InnerProductSpace.ofCore c.toCore
+  refine ⟨(stdOrthonormalBasis ℂ E).toBasis, fun r s => ?_⟩
+  have h := orthonormal_iff_ite.1 (stdOrthonormalBasis ℂ E).orthonormal r s
+  have g : ∀ r, (stdOrthonormalBasis ℂ E).toBasis r = stdOrthonormalBasis ℂ E r := fun r =>
+    congrFun (OrthonormalBasis.coe_toBasis (stdOrthonormalBasis ℂ E)) r
+  rw [← g r, ← g s] at h
+  exact h
+
+variable (H : CRound ev)
+
+include H
+
+theorem cdot_cont (v w : E) : Continuous (cdot ev v w) := by
+  unfold cdot
+  exact continuous_finsetSum _ fun i _ => (Complex.continuous_conj.comp (H.cont v i)).mul (H.cont w i)
+
+theorem dens_cont (v : E) : Continuous (dens ev v) := by
+  unfold dens
+  exact continuous_finsetSum _ fun i _ => Complex.continuous_normSq.comp (H.cont v i)
+
+theorem ip_add (v u w : E) : ip ev v (u + w) = ip ev v u + ip ev v w := by
+  have e : cdot ev v (u + w) = fun y => cdot ev v u y + cdot ev v w y := funext (cdot_add v u w)
+  unfold ip
+  rw [e]
+  exact mean_add (cdot_cont H v u) (cdot_cont H v w)
+
+theorem ip_smul (c : ℂ) (v w : E) : ip ev v (c • w) = c * ip ev v w := by
+  have e : cdot ev v (c • w) = fun y => c * cdot ev v w y := funext (cdot_smul c v w)
+  unfold ip
+  rw [e]
+  exact mean_smul c (cdot_cont H v w)
+
+theorem ip_sum {ι : Type*} [Fintype ι] (d : ι → ℂ) (e : ι → E) (v : E) :
+    ip ev v (∑ t, d t • e t) = ∑ t, d t * ip ev v (e t) := by
+  obtain ⟨T, hT⟩ : ∃ T : E →ₗ[ℂ] ℂ, ∀ w, T w = ip ev v w :=
+    ⟨{ toFun := fun w => ip ev v w
+       map_add' := fun u w => ip_add H v u w
+       map_smul' := fun c w => ip_smul H c v w }, fun w => rfl⟩
+  rw [← hT, map_sum]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  rw [map_smul, hT, smul_eq_mul]
+
+theorem ip_zero {v : E} (h : ip ev v v = 0) : v = 0 := by
+  refine H.inj v fun y hy => ?_
+  rw [ip_self] at h
+  have k : dens ev v y = 0 :=
+    avg_zero (dens_cont H v) (dens_nonneg v) (Complex.ofReal_eq_zero.1 h) hy
+  funext i
+  have k2 := (Finset.sum_eq_zero_iff_of_nonneg fun i _ => Complex.normSq_nonneg (ev v y i)).1 k i
+    (Finset.mem_univ i)
+  exact Complex.normSq_eq_zero.1 k2
+
+/-- **There is an orthonormal basis.** -/
+theorem ortho_c [FiniteDimensional ℂ E] : ∃ b : Module.Basis (Fin (Module.finrank ℂ E)) ℂ E,
+    ∀ r s, ip ev (b r) (b s) = if r = s then 1 else 0 := by
+  have a : ∀ u v w : E, ip ev (u + v) w = ip ev u w + ip ev v w := fun u v w => by
+    rw [← ip_star, ip_add H, map_add, ip_star, ip_star]
+  have s : ∀ (v w : E) (c : ℂ), ip ev (c • v) w = (starRingEnd ℂ) c * ip ev v w := fun v w c => by
+    rw [← ip_star, ip_smul H, map_mul, ip_star]
+  have p : ∀ v : E, 0 ≤ (ip ev v v).re := fun v => by
+    rw [ip_self, Complex.ofReal_re]
+    exact dens_mean v
+  exact core_basis
+    { inner := fun v w => ip ev v w
+      conj_inner_symm := fun v w => ip_star v w
+      re_inner_nonneg := fun v => p v
+      add_left := fun u v w => a u v w
+      smul_left := fun v w c => s v w c
+      definite := fun v h => ip_zero H h }
+
+section Basis
+
+variable {N : ℕ} {b : Module.Basis (Fin N) ℂ E}
+  (hb : ∀ r s, ip ev (b r) (b s) = if r = s then 1 else 0)
+
+include hb
+
+/-- Every element in terms of an orthonormal basis. -/
+theorem expand_c (v : E) : v = ∑ s, ip ev (b s) v • b s := by
+  have c : ∀ s, ip ev (b s) v = b.repr v s := by
+    intro s
+    have h1 := ip_sum H (fun r => b.repr v r) (fun r => b r) (b s)
+    try beta_reduce at h1
+    rw [b.sum_repr] at h1
+    rw [h1, Finset.sum_eq_single s]
+    · rw [hb, ite_eq_left rfl, mul_one]
+    · intro r _ hr
+      rw [hb, ite_eq_right (Ne.symm hr), mul_zero]
+    · intro h
+      exact absurd (Finset.mem_univ s) h
+  have h2 : ∑ s, ip ev (b s) v • b s = ∑ s, b.repr v s • b s :=
+    Finset.sum_congr rfl fun s _ => by rw [c s]
+  exact (h2.trans (b.sum_repr v)).symm
+
+/-- The sum over an orthonormal basis does not change under the rotations. -/
+theorem turn_c {R : Matrix (Fin 4) (Fin 4) ℝ} {ρ : E → E} (hR : Rᵀ * R = 1)
+    (hρ : ∀ v w z, cdot ev (ρ v) (ρ w) (R.mulVec z) = cdot ev v w z) (z : Fin 4 → ℝ) :
+    ∑ r, cdot ev (b r) (b r) (R.mulVec z) = ∑ r, cdot ev (b r) (b r) z := by
+  have iso : ∀ v w, ip ev (ρ v) (ρ w) = ip ev v w := by
+    intro v w
+    have h1 := mean_turn hR (cdot_cont H (ρ v) (ρ w))
+    have h2 : (fun y => cdot ev (ρ v) (ρ w) (R.mulVec y)) = cdot ev v w := funext (hρ v w)
+    rw [h2] at h1
+    exact h1.symm
+  obtain ⟨M, hM⟩ : ∃ M : Matrix (Fin N) (Fin N) ℂ, ∀ r s, M r s = ip ev (b s) (ρ (b r)) :=
+    ⟨fun r s => ip ev (b s) (ρ (b r)), fun r s => rfl⟩
+  have ex : ∀ r, ρ (b r) = ∑ s, M r s • b s := fun r => by
+    have k := expand_c H hb (ρ (b r))
+    exact k.trans (Finset.sum_congr rfl fun s _ => by rw [hM r s])
+  have o1 : M * Mᴴ = 1 := by
+    ext t r
+    have h1 := ip_sum H (fun s => M t s) (fun s => b s) (ρ (b r))
+    try beta_reduce at h1
+    rw [← ex, iso, hb] at h1
+    rw [Matrix.mul_apply, Matrix.one_apply]
+    have h3 : ∑ s, M t s * Mᴴ s r = if r = t then 1 else 0 := by
+      rw [h1]
+      refine Finset.sum_congr rfl fun s _ => ?_
+      have h4 : Mᴴ s r = (starRingEnd ℂ) (M r s) := rfl
+      rw [h4, hM r s, ip_star]
+    rw [h3]
+    exact ite_congr (propext eq_comm) (fun _ => rfl) fun _ => rfl
+  have o2 : Mᴴ * M = 1 := mul_eq_one_comm.1 o1
+  have h3 : ∀ r, cdot ev (b r) (b r) z =
+      ∑ s, ∑ t, (starRingEnd ℂ) (M r s) * M r t * cdot ev (b s) (b t) (R.mulVec z) := by
+    intro r
+    rw [← hρ (b r) (b r) z]
+    have k := cdot_sums (ev := ev) (M r) (M r) (fun s => b s) (R.mulVec z)
+    try beta_reduce at k
+    rw [← ex] at k
+    exact k
+  rw [Finset.sum_congr rfl fun r _ => h3 r, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun s _ => ?_
+  rw [Finset.sum_comm]
+  have h4 : ∀ t, ∑ r, (starRingEnd ℂ) (M r s) * M r t * cdot ev (b s) (b t) (R.mulVec z) =
+      (if s = t then 1 else 0) * cdot ev (b s) (b t) (R.mulVec z) := by
+    intro t
+    have h5 : ∑ r, (starRingEnd ℂ) (M r s) * M r t = if s = t then 1 else 0 := by
+      have h6 := congrFun (congrFun o2 s) t
+      rw [Matrix.mul_apply, Matrix.one_apply] at h6
+      exact h6
+    rw [← h5, Finset.sum_mul]
+  rw [Finset.sum_congr rfl fun t _ => h4 t, Finset.sum_eq_single s]
+  · rw [ite_eq_left rfl, one_mul]
+  · intro t _ ht
+    rw [ite_eq_right (Ne.symm ht), zero_mul]
+  · intro h
+    exact absurd (Finset.mem_univ s) h
+
+/-- **The sum of the densities over an orthonormal basis is the same at every point of the sphere: the
+number of modes.** -/
+theorem density_sum {y : Fin 4 → ℝ} (hy : len y = 1) : ∑ r, dens ev (b r) y = (N : ℝ) := by
+  have c : ∀ y, len y = 1 → ∑ r, dens ev (b r) y = ∑ r, dens ev (b r) pole := by
+    intro y hy
+    obtain ⟨R, ρ, hR, hp, hρ⟩ := H.turn y hy
+    have k := turn_c H hb hR hρ pole
+    rw [hp, Finset.sum_congr rfl fun r _ => cdot_self (b r) y,
+      Finset.sum_congr rfl fun r _ => cdot_self (b r) pole, ← Complex.ofReal_sum,
+      ← Complex.ofReal_sum] at k
+    exact Complex.ofReal_injective k
+  have h1 : avg (fun y => ∑ r, dens ev (b r) y) = ∑ r, dens ev (b r) pole := avg_const c
+  have h2 : avg (fun y => ∑ r, dens ev (b r) y) = ∑ r, avg (dens ev (b r)) :=
+    avg_sum Finset.univ fun r => dens_cont H (b r)
+  have h3 : ∑ r, avg (dens ev (b r)) = (N : ℝ) := by
+    have h4 : ∀ r, avg (dens ev (b r)) = 1 := fun r => by
+      have h5 := hb r r
+      rw [ite_eq_left rfl, ip_self] at h5
+      exact Complex.ofReal_eq_one.1 h5
+    rw [Finset.sum_congr rfl fun r _ => h4 r, Finset.sum_const, Finset.card_univ, Fintype.card_fin,
+      nsmul_eq_mul, mul_one]
+  rw [c y hy, ← h1, h2, h3]
+
+end Basis
+
+/-- **All modes of one momentum**: an orthonormal basis with N elements, N the dimension, and the sum of
+its densities is N everywhere on the sphere. -/
+theorem multiplet_c [FiniteDimensional ℂ E] {N : ℕ} (hN : Module.finrank ℂ E = N) :
+    ∃ b : Module.Basis (Fin N) ℂ E, (∀ r s, ip ev (b r) (b s) = if r = s then 1 else 0) ∧
+      ∀ y, len y = 1 → ∑ r, dens ev (b r) y = (N : ℝ) := by
+  subst hN
+  obtain ⟨b, hb⟩ := ortho_c H
+  exact ⟨b, hb, fun y hy => density_sum H hb hy⟩
+
+end FHTN3324ComplexSumRule
+
+#print axioms FHTN3324ComplexSumRule.mean_re
+#print axioms FHTN3324ComplexSumRule.mean_im
+#print axioms FHTN3324ComplexSumRule.mean_add
+#print axioms FHTN3324ComplexSumRule.mean_smul
+#print axioms FHTN3324ComplexSumRule.mean_star
+#print axioms FHTN3324ComplexSumRule.mean_turn
+#print axioms FHTN3324ComplexSumRule.cdot_star
+#print axioms FHTN3324ComplexSumRule.cdot_add
+#print axioms FHTN3324ComplexSumRule.cdot_smul
+#print axioms FHTN3324ComplexSumRule.cdot_self
+#print axioms FHTN3324ComplexSumRule.dens_nonneg
+#print axioms FHTN3324ComplexSumRule.cdot_sum
+#print axioms FHTN3324ComplexSumRule.cdot_sums
+#print axioms FHTN3324ComplexSumRule.ip_star
+#print axioms FHTN3324ComplexSumRule.ip_self
+#print axioms FHTN3324ComplexSumRule.dens_mean
+#print axioms FHTN3324ComplexSumRule.core_basis
+#print axioms FHTN3324ComplexSumRule.cdot_cont
+#print axioms FHTN3324ComplexSumRule.dens_cont
+#print axioms FHTN3324ComplexSumRule.ip_add
+#print axioms FHTN3324ComplexSumRule.ip_smul
+#print axioms FHTN3324ComplexSumRule.ip_sum
+#print axioms FHTN3324ComplexSumRule.ip_zero
+#print axioms FHTN3324ComplexSumRule.ortho_c
+#print axioms FHTN3324ComplexSumRule.expand_c
+#print axioms FHTN3324ComplexSumRule.turn_c
+#print axioms FHTN3324ComplexSumRule.density_sum
+#print axioms FHTN3324ComplexSumRule.multiplet_c
+
+/- N3325: The right rotations of the sphere commute with the Dirac operator.
+
+   The map q ↦ q·h of the quaternions, with a real quaternion h, acts on complex polynomials by the
+   substitution `sC (rightM h)ᵀ` and on spinors by `rot h`, which contains the matrix of SU(2) that
+   belongs to h. In the left-invariant frame of N78:
+   * `geom_rot`: the Dirac operator commutes with `rot h`,
+   * `turn_rot`: the action of Z₄ (N3323) commutes with `rot h`,
+   * `rot_harm`: for |h| = 1 the harmonic polynomials of degree k go into themselves,
+   * `rot_dot`: for |h| = 1 the hermitian product of two spinors is only moved, ⟨rot h ψ, rot h φ⟩ at the
+     point z·h is ⟨ψ, φ⟩ at the point z.
+   With `right_pole` these maps move the point 1 to every point of the sphere. -/
+namespace FHTN3325RightRotations
+open MvPolynomial
+open FHTN78GeometricDirac (P4 V1 V2 V3 geomDirac)
+open FHTN2300HarmonicPolys (Harm mem_harm lapP lapP_apply)
+open FHTN3381SphereMean (len)
+open FHTN3382SumRule (pole)
+open FHTN3322CompleteSpinors (cv v1_form v2_form v3_form)
+open FHTN3323LensSpinors (tau tau_0 tau_1 tau_2 tau_3 tau_C turnP)
+open scoped BigOperators Matrix
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Linear substitutions in complex polynomials -/
+
+/-- The conditions Σ_j S_ij S_lj = δ_il. -/
+def RowsC (S : Matrix (Fin 4) (Fin 4) ℝ) : Prop :=
+  ∀ i l, ∑ j, S i j * S l j = if i = l then 1 else 0
+
+section Substitution
+
+variable {S : Matrix (Fin 4) (Fin 4) ℝ}
+
+/-- The linear form Σ_j S_ij x_j. -/
+noncomputable def rowC (S : Matrix (Fin 4) (Fin 4) ℝ) (i : Fin 4) : P4 :=
+  ∑ j, C ((S i j : ℝ) : ℂ) * X j
+
+/-- The polynomial p(S y). -/
+noncomputable def sC (S : Matrix (Fin 4) (Fin 4) ℝ) : P4 →ₐ[ℂ] P4 := aeval (rowC S)
+
+theorem sC_C (a : ℂ) : sC S (C a) = C a := AlgHom.commutes (sC S) a
+
+theorem sC_X (i : Fin 4) : sC S (X i) = rowC S i := by
+  unfold sC
+  rw [aeval_X]
+
+theorem pderiv_rowC (i j : Fin 4) : pderiv j (rowC S i) = C ((S i j : ℝ) : ℂ) := by
+  unfold rowC
+  rw [map_sum, Finset.sum_eq_single j]
+  · rw [pderiv_C_mul, pderiv_X_self, mul_one]
+  · intro l _ hl
+    rw [pderiv_C_mul, pderiv_X_of_ne hl, mul_zero]
+  · intro h
+    exact absurd (Finset.mem_univ j) h
+
+theorem cv_rowC (i : Fin 4) (y : Fin 4 → ℝ) : cv y (rowC S i) = ((S.mulVec y i : ℝ) : ℂ) := by
+  have h : S.mulVec y i = ∑ j, S i j * y j := rfl
+  unfold cv rowC
+  rw [map_sum, h, Complex.ofReal_sum]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [map_mul, eval_C, eval_X, Complex.ofReal_mul]
+
+theorem cv_sC (p : P4) (y : Fin 4 → ℝ) : cv y (sC S p) = cv (S.mulVec y) p := by
+  induction p using MvPolynomial.induction_on with
+  | C a =>
+    rw [sC_C]
+    exact (eval_C a).trans (eval_C a).symm
+  | add p q hp hq =>
+    have a1 : cv y (sC S p + sC S q) = cv y (sC S p) + cv y (sC S q) := map_add _ _ _
+    have a2 : cv (S.mulVec y) (p + q) = cv (S.mulVec y) p + cv (S.mulVec y) q := map_add _ _ _
+    rw [map_add, a1, a2, hp, hq]
+  | mul_X p n hp =>
+    have a1 : cv y (sC S p * rowC S n) = cv y (sC S p) * cv y (rowC S n) := map_mul _ _ _
+    have a2 : cv (S.mulVec y) (p * X n) = cv (S.mulVec y) p * cv (S.mulVec y) (X n) := map_mul _ _ _
+    have a3 : cv (S.mulVec y) (X n) = ((S.mulVec y n : ℝ) : ℂ) := eval_X n
+    rw [map_mul, sC_X, a1, a2, a3, hp, cv_rowC]
+
+/-- The chain rule. -/
+theorem pderiv_sC (p : P4) (j : Fin 4) :
+    pderiv j (sC S p) = ∑ i, C ((S i j : ℝ) : ℂ) * sC S (pderiv i p) := by
+  induction p using MvPolynomial.induction_on with
+  | C a =>
+    rw [sC_C, pderiv_C]
+    refine (Finset.sum_eq_zero fun i _ => ?_).symm
+    rw [pderiv_C, map_zero, mul_zero]
+  | add p q hp hq =>
+    rw [map_add, map_add, hp, hq, ← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [map_add, map_add, mul_add]
+  | mul_X p n hp =>
+    have h1 : ∀ i, (C ((S i j : ℝ) : ℂ) : P4) * sC S (pderiv i (p * X n)) =
+        C ((S i j : ℝ) : ℂ) * sC S (pderiv i p) * rowC S n +
+          C ((S i j : ℝ) : ℂ) * (sC S p * sC S (pderiv i (X n))) := by
+      intro i
+      rw [pderiv_mul, map_add, map_mul, map_mul, sC_X]
+      ring
+    have h2 : ∑ i, (C ((S i j : ℝ) : ℂ) : P4) * (sC S p * sC S (pderiv i (X n))) =
+        C ((S n j : ℝ) : ℂ) * sC S p := by
+      rw [Finset.sum_eq_single n]
+      · rw [pderiv_X_self, map_one, mul_one]
+      · intro l _ hl
+        rw [pderiv_X_of_ne (Ne.symm hl), map_zero, mul_zero, mul_zero]
+      · intro h
+        exact absurd (Finset.mem_univ n) h
+    rw [Finset.sum_congr rfl fun i _ => h1 i, Finset.sum_add_distrib, h2, ← Finset.sum_mul, ← hp,
+      map_mul, sC_X, pderiv_mul, pderiv_rowC]
+    ring
+
+/-- A double sum with the matrix S. -/
+theorem contractC (h : RowsC S) (F : Fin 4 → Fin 4 → P4) :
+    ∑ j, ∑ i, C ((S i j : ℝ) : ℂ) * ∑ l, C ((S l j : ℝ) : ℂ) * F i l = ∑ i, F i i := by
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  have h1 : ∑ j, (C ((S i j : ℝ) : ℂ) : P4) * ∑ l, C ((S l j : ℝ) : ℂ) * F i l =
+      ∑ l, C ((∑ j, S i j * S l j : ℝ) : ℂ) * F i l := by
+    simp only [Finset.mul_sum]
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun l _ => ?_
+    rw [Complex.ofReal_sum, map_sum, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [Complex.ofReal_mul, map_mul]
+    ring
+  rw [h1, Finset.sum_eq_single i]
+  · rw [h, ite_eq_left rfl, Complex.ofReal_one, map_one, one_mul]
+  · intro l _ hl
+    rw [h, ite_eq_right (Ne.symm hl), Complex.ofReal_zero, map_zero, zero_mul]
+  · intro k
+    exact absurd (Finset.mem_univ i) k
+
+/-- The Laplace operator commutes with rotations. -/
+theorem lap_sC (h : RowsC S) (p : P4) : lapP (sC S p) = sC S (lapP p) := by
+  have h1 : ∀ j, pderiv j (pderiv j (sC S p)) =
+      ∑ i, C ((S i j : ℝ) : ℂ) * ∑ l, C ((S l j : ℝ) : ℂ) * sC S (pderiv l (pderiv i p)) := by
+    intro j
+    rw [pderiv_sC, map_sum]
+    refine Finset.sum_congr rfl fun i _ => ?_
+    rw [pderiv_C_mul, pderiv_sC]
+  rw [lapP_apply, lapP_apply, Finset.sum_congr rfl fun j _ => h1 j,
+    contractC h fun i l => sC S (pderiv l (pderiv i p)), map_sum]
+
+theorem rowC_hom (i : Fin 4) : (rowC S i).IsHomogeneous 1 := by
+  unfold rowC
+  refine IsHomogeneous.sum _ _ _ fun j _ => ?_
+  exact (isHomogeneous_X ℂ j).C_mul _
+
+theorem sC_hom {k : ℕ} {p : P4} (hp : p.IsHomogeneous k) : (sC S p).IsHomogeneous k := by
+  have h := hp.aeval (rowC S) rowC_hom
+  rw [one_mul] at h
+  exact h
+
+theorem sC_harm (h : RowsC S) {k : ℕ} {p : P4} (hp : p ∈ Harm ℂ (Fin 4) k) :
+    sC S p ∈ Harm ℂ (Fin 4) k := by
+  obtain ⟨h1, h2⟩ := mem_harm.1 hp
+  refine mem_harm.2 ⟨sC_hom h1, ?_⟩
+  rw [lap_sC h, h2, map_zero]
+
+end Substitution
+
+/-! ### The right multiplication -/
+
+/-- The entries of the right multiplication with the quaternion h. -/
+def rightE (h : Fin 4 → ℝ) : Fin 4 → Fin 4 → ℝ :=
+  ![![h 0, -h 1, -h 2, -h 3], ![h 1, h 0, h 3, -h 2], ![h 2, -h 3, h 0, h 1], ![h 3, h 2, -h 1, h 0]]
+
+/-- The right multiplication. -/
+def rightM (h : Fin 4 → ℝ) : Matrix (Fin 4) (Fin 4) ℝ := fun i j => rightE h i j
+
+theorem len_four {h : Fin 4 → ℝ} (hh : len h = 1) :
+    h 0 * h 0 + h 1 * h 1 + h 2 * h 2 + h 3 * h 3 = 1 := by
+  unfold len at hh
+  rw [Fin.sum_univ_four] at hh
+  exact hh
+
+theorem right_ortho {h : Fin 4 → ℝ} (hh : len h = 1) : (rightM h)ᵀ * rightM h = 1 := by
+  have e := len_four hh
+  ext i j
+  have k : ((rightM h)ᵀ * rightM h) i j = rightE h 0 i * rightE h 0 j + rightE h 1 i * rightE h 1 j +
+      rightE h 2 i * rightE h 2 j + rightE h 3 i * rightE h 3 j := by
+    rw [Matrix.mul_apply, Fin.sum_univ_four]
+    rfl
+  rw [k, Matrix.one_apply]
+  fin_cases i <;> fin_cases j <;> simp [rightE] <;>
+    first
+      | linear_combination e
+      | ring1
+
+/-- The point 1 goes to h. -/
+theorem right_pole (h : Fin 4 → ℝ) : (rightM h).mulVec pole = h := by
+  have a : ∀ i, (rightM h).mulVec pole i = rightE h i 0 := by
+    intro i
+    have k : (rightM h).mulVec pole i = ∑ j, rightE h i j * pole j := rfl
+    rw [k, Fin.sum_univ_four]
+    show rightE h i 0 * 1 + rightE h i 1 * 0 + rightE h i 2 * 0 + rightE h i 3 * 0 = _
+    ring
+  funext i
+  rw [a]
+  fin_cases i <;> rfl
+
+theorem right_rows {h : Fin 4 → ℝ} (hh : len h = 1) : RowsC (rightM h)ᵀ := by
+  intro i l
+  have k := congrFun (congrFun (right_ortho hh) i) l
+  rw [Matrix.mul_apply, Matrix.one_apply] at k
+  rw [← k]
+  rfl
+
+theorem right_back {h : Fin 4 → ℝ} (hh : len h = 1) (z : Fin 4 → ℝ) :
+    (rightM h)ᵀ.mulVec ((rightM h).mulVec z) = z := by
+  rw [Matrix.mulVec_mulVec, right_ortho hh, Matrix.one_mulVec]
+
+/-- The number h_i as a constant polynomial. -/
+noncomputable def hc (h : Fin 4 → ℝ) (i : Fin 4) : P4 := C ((h i : ℝ) : ℂ)
+
+theorem rot_X0 (h : Fin 4 → ℝ) : sC (rightM h)ᵀ (X 0) = hc h 0 * X 0 + hc h 1 * X 1 + hc h 2 * X 2 + hc h 3 * X 3 := by
+  rw [sC_X]
+  unfold rowC
+  rw [Fin.sum_univ_four]
+  show (C ((h 0 : ℝ) : ℂ) : P4) * X 0 + (C ((h 1 : ℝ) : ℂ) : P4) * X 1 + (C ((h 2 : ℝ) : ℂ) : P4) * X 2 + (C ((h 3 : ℝ) : ℂ) : P4) * X 3 = _
+  try simp only [Complex.ofReal_neg, map_neg]
+  rfl
+
+theorem rot_X1 (h : Fin 4 → ℝ) : sC (rightM h)ᵀ (X 1) = (-hc h 1) * X 0 + hc h 0 * X 1 + (-hc h 3) * X 2 + hc h 2 * X 3 := by
+  rw [sC_X]
+  unfold rowC
+  rw [Fin.sum_univ_four]
+  show (C ((-h 1 : ℝ) : ℂ) : P4) * X 0 + (C ((h 0 : ℝ) : ℂ) : P4) * X 1 + (C ((-h 3 : ℝ) : ℂ) : P4) * X 2 + (C ((h 2 : ℝ) : ℂ) : P4) * X 3 = _
+  try simp only [Complex.ofReal_neg, map_neg]
+  rfl
+
+theorem rot_X2 (h : Fin 4 → ℝ) : sC (rightM h)ᵀ (X 2) = (-hc h 2) * X 0 + hc h 3 * X 1 + hc h 0 * X 2 + (-hc h 1) * X 3 := by
+  rw [sC_X]
+  unfold rowC
+  rw [Fin.sum_univ_four]
+  show (C ((-h 2 : ℝ) : ℂ) : P4) * X 0 + (C ((h 3 : ℝ) : ℂ) : P4) * X 1 + (C ((h 0 : ℝ) : ℂ) : P4) * X 2 + (C ((-h 1 : ℝ) : ℂ) : P4) * X 3 = _
+  try simp only [Complex.ofReal_neg, map_neg]
+  rfl
+
+theorem rot_X3 (h : Fin 4 → ℝ) : sC (rightM h)ᵀ (X 3) = (-hc h 3) * X 0 + (-hc h 2) * X 1 + hc h 1 * X 2 + hc h 0 * X 3 := by
+  rw [sC_X]
+  unfold rowC
+  rw [Fin.sum_univ_four]
+  show (C ((-h 3 : ℝ) : ℂ) : P4) * X 0 + (C ((-h 2 : ℝ) : ℂ) : P4) * X 1 + (C ((h 1 : ℝ) : ℂ) : P4) * X 2 + (C ((h 0 : ℝ) : ℂ) : P4) * X 3 = _
+  try simp only [Complex.ofReal_neg, map_neg]
+  rfl
+
+theorem chain_0 (h : Fin 4 → ℝ) (p : P4) : pderiv 0 (sC (rightM h)ᵀ p) =
+    hc h 0 * sC (rightM h)ᵀ (pderiv 0 p) + (-hc h 1) * sC (rightM h)ᵀ (pderiv 1 p) + (-hc h 2) * sC (rightM h)ᵀ (pderiv 2 p) + (-hc h 3) * sC (rightM h)ᵀ (pderiv 3 p) := by
+  rw [pderiv_sC, Fin.sum_univ_four]
+  show (C ((h 0 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 0 p) + (C ((-h 1 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 1 p) + (C ((-h 2 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 2 p) + (C ((-h 3 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 3 p) = _
+  try simp only [Complex.ofReal_neg, map_neg]
+  rfl
+
+theorem chain_1 (h : Fin 4 → ℝ) (p : P4) : pderiv 1 (sC (rightM h)ᵀ p) =
+    hc h 1 * sC (rightM h)ᵀ (pderiv 0 p) + hc h 0 * sC (rightM h)ᵀ (pderiv 1 p) + hc h 3 * sC (rightM h)ᵀ (pderiv 2 p) + (-hc h 2) * sC (rightM h)ᵀ (pderiv 3 p) := by
+  rw [pderiv_sC, Fin.sum_univ_four]
+  show (C ((h 1 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 0 p) + (C ((h 0 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 1 p) + (C ((h 3 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 2 p) + (C ((-h 2 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 3 p) = _
+  try simp only [Complex.ofReal_neg, map_neg]
+  rfl
+
+theorem chain_2 (h : Fin 4 → ℝ) (p : P4) : pderiv 2 (sC (rightM h)ᵀ p) =
+    hc h 2 * sC (rightM h)ᵀ (pderiv 0 p) + (-hc h 3) * sC (rightM h)ᵀ (pderiv 1 p) + hc h 0 * sC (rightM h)ᵀ (pderiv 2 p) + hc h 1 * sC (rightM h)ᵀ (pderiv 3 p) := by
+  rw [pderiv_sC, Fin.sum_univ_four]
+  show (C ((h 2 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 0 p) + (C ((-h 3 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 1 p) + (C ((h 0 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 2 p) + (C ((h 1 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 3 p) = _
+  try simp only [Complex.ofReal_neg, map_neg]
+  rfl
+
+theorem chain_3 (h : Fin 4 → ℝ) (p : P4) : pderiv 3 (sC (rightM h)ᵀ p) =
+    hc h 3 * sC (rightM h)ᵀ (pderiv 0 p) + hc h 2 * sC (rightM h)ᵀ (pderiv 1 p) + (-hc h 1) * sC (rightM h)ᵀ (pderiv 2 p) + hc h 0 * sC (rightM h)ᵀ (pderiv 3 p) := by
+  rw [pderiv_sC, Fin.sum_univ_four]
+  show (C ((h 3 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 0 p) + (C ((h 2 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 1 p) + (C ((-h 1 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 2 p) + (C ((h 0 : ℝ) : ℂ) : P4) * sC (rightM h)ᵀ (pderiv 3 p) = _
+  try simp only [Complex.ofReal_neg, map_neg]
+  rfl
+
+theorem rot_v1 (h : Fin 4 → ℝ) (p : P4) : sC (rightM h)ᵀ (V1 p) =
+    -sC (rightM h)ᵀ (X 1) * sC (rightM h)ᵀ (pderiv 0 p) + sC (rightM h)ᵀ (X 0) * sC (rightM h)ᵀ (pderiv 1 p) + sC (rightM h)ᵀ (X 3) * sC (rightM h)ᵀ (pderiv 2 p) + -sC (rightM h)ᵀ (X 2) * sC (rightM h)ᵀ (pderiv 3 p) := by
+  rw [v1_form]
+  simp only [map_add, map_mul, map_neg]
+
+theorem rot_v2 (h : Fin 4 → ℝ) (p : P4) : sC (rightM h)ᵀ (V2 p) =
+    -sC (rightM h)ᵀ (X 2) * sC (rightM h)ᵀ (pderiv 0 p) + -sC (rightM h)ᵀ (X 3) * sC (rightM h)ᵀ (pderiv 1 p) + sC (rightM h)ᵀ (X 0) * sC (rightM h)ᵀ (pderiv 2 p) + sC (rightM h)ᵀ (X 1) * sC (rightM h)ᵀ (pderiv 3 p) := by
+  rw [v2_form]
+  simp only [map_add, map_mul, map_neg]
+
+theorem rot_v3 (h : Fin 4 → ℝ) (p : P4) : sC (rightM h)ᵀ (V3 p) =
+    -sC (rightM h)ᵀ (X 3) * sC (rightM h)ᵀ (pderiv 0 p) + sC (rightM h)ᵀ (X 2) * sC (rightM h)ᵀ (pderiv 1 p) + -sC (rightM h)ᵀ (X 1) * sC (rightM h)ᵀ (pderiv 2 p) + sC (rightM h)ᵀ (X 0) * sC (rightM h)ᵀ (pderiv 3 p) := by
+  rw [v3_form]
+  simp only [map_add, map_mul, map_neg]
+
+/-! ### The action on spinors -/
+
+/-- The entries of the matrix of SU(2). -/
+def ua (h : Fin 4 → ℝ) : ℂ := ⟨h 0, h 3⟩
+/-- The second entry. -/
+def ub (h : Fin 4 → ℝ) : ℂ := ⟨h 2, h 1⟩
+/-- The third entry. -/
+def uc (h : Fin 4 → ℝ) : ℂ := ⟨-h 2, h 1⟩
+/-- The fourth entry. -/
+def ud (h : Fin 4 → ℝ) : ℂ := ⟨h 0, -h 3⟩
+
+/-- The action of h on spinors. -/
+noncomputable def rot (h : Fin 4 → ℝ) (ψ : P4 × P4) : P4 × P4 :=
+  (ua h • sC (rightM h)ᵀ ψ.1 + ub h • sC (rightM h)ᵀ ψ.2,
+    uc h • sC (rightM h)ᵀ ψ.1 + ud h • sC (rightM h)ᵀ ψ.2)
+
+theorem const_split (a b : ℝ) : (C (⟨a, b⟩ : ℂ) : P4) =
+    C ((a : ℝ) : ℂ) + C Complex.I * C ((b : ℝ) : ℂ) := by
+  rw [← C_mul, ← C_add, mul_comm]
+  exact congrArg C (Complex.mk_eq_add_mul_I a b)
+
+theorem c_ua (h : Fin 4 → ℝ) : (C (ua h) : P4) = hc h 0 + C Complex.I * hc h 3 := const_split _ _
+
+theorem c_ub (h : Fin 4 → ℝ) : (C (ub h) : P4) = hc h 2 + C Complex.I * hc h 1 := const_split _ _
+
+theorem c_uc (h : Fin 4 → ℝ) : (C (uc h) : P4) = -hc h 2 + C Complex.I * hc h 1 := by
+  have k := const_split (-h 2) (h 1)
+  rw [Complex.ofReal_neg, C_neg] at k
+  exact k
+
+theorem c_ud (h : Fin 4 → ℝ) : (C (ud h) : P4) = hc h 0 + -(C Complex.I * hc h 3) := by
+  have k := const_split (h 0) (-h 3)
+  rw [Complex.ofReal_neg, C_neg, mul_neg] at k
+  exact k
+
+/-- The identity behind the first component, in any commutative ring with i² = −1. -/
+theorem ring_one {A : Type} [CommRing A] (i h0 h1 h2 h3 x0 x1 x2 x3 g0 g1 g2 g3 k0 k1 k2 k3 : A)
+    (hi : i * i = -1) :
+    ((-h2 + i * h1) * ((-x1) * (h0 * g0 + (-h1) * g1 + (-h2) * g2 + (-h3) * g3) + x0 * (h1 * g0 + h0 * g1 + h3 * g2 + (-h2) * g3) + x3 * (h2 * g0 + (-h3) * g1 + h0 * g2 + h1 * g3) + (-x2) * (h3 * g0 + h2 * g1 + (-h1) * g2 + h0 * g3)) + (h0 + -(i * h3)) * ((-x1) * (h0 * k0 + (-h1) * k1 + (-h2) * k2 + (-h3) * k3) + x0 * (h1 * k0 + h0 * k1 + h3 * k2 + (-h2) * k3) + x3 * (h2 * k0 + (-h3) * k1 + h0 * k2 + h1 * k3) + (-x2) * (h3 * k0 + h2 * k1 + (-h1) * k2 + h0 * k3))) -
+      i * ((-h2 + i * h1) * ((-x2) * (h0 * g0 + (-h1) * g1 + (-h2) * g2 + (-h3) * g3) + (-x3) * (h1 * g0 + h0 * g1 + h3 * g2 + (-h2) * g3) + x0 * (h2 * g0 + (-h3) * g1 + h0 * g2 + h1 * g3) + x1 * (h3 * g0 + h2 * g1 + (-h1) * g2 + h0 * g3)) + (h0 + -(i * h3)) * ((-x2) * (h0 * k0 + (-h1) * k1 + (-h2) * k2 + (-h3) * k3) + (-x3) * (h1 * k0 + h0 * k1 + h3 * k2 + (-h2) * k3) + x0 * (h2 * k0 + (-h3) * k1 + h0 * k2 + h1 * k3) + x1 * (h3 * k0 + h2 * k1 + (-h1) * k2 + h0 * k3))) +
+      ((h0 + i * h3) * ((-x3) * (h0 * g0 + (-h1) * g1 + (-h2) * g2 + (-h3) * g3) + x2 * (h1 * g0 + h0 * g1 + h3 * g2 + (-h2) * g3) + (-x1) * (h2 * g0 + (-h3) * g1 + h0 * g2 + h1 * g3) + x0 * (h3 * g0 + h2 * g1 + (-h1) * g2 + h0 * g3)) + (h2 + i * h1) * ((-x3) * (h0 * k0 + (-h1) * k1 + (-h2) * k2 + (-h3) * k3) + x2 * (h1 * k0 + h0 * k1 + h3 * k2 + (-h2) * k3) + (-x1) * (h2 * k0 + (-h3) * k1 + h0 * k2 + h1 * k3) + x0 * (h3 * k0 + h2 * k1 + (-h1) * k2 + h0 * k3))) =
+    (h0 + i * h3) * ((-((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * k0 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * k1 + ((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * k2 + -((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * k3) - i * (-((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * k0 + -((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * k1 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * k2 + ((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * k3) + (-((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * g0 + ((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * g1 + -((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * g2 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * g3)) +
+      (h2 + i * h1) * ((-((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * g0 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * g1 + ((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * g2 + -((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * g3) + i * (-((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * g0 + -((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * g1 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * g2 + ((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * g3) - (-((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * k0 + ((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * k1 + -((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * k2 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * k3)) := by
+  linear_combination (2*g0*h0*h1*x2 - 2*g0*h1*h2*x0 + 2*g1*h0*h1*x3 - 2*g1*h1*h2*x1 - 2*g2*h0*h1*x0 - 2*g2*h1*h2*x2 - 2*g3*h0*h1*x1 - 2*g3*h1*h2*x3 - 2*h0*h3*k0*x2 - 2*h0*h3*k1*x3 + 2*h0*h3*k2*x0 + 2*h0*h3*k3*x1 + 2*h2*h3*k0*x0 + 2*h2*h3*k1*x1 + 2*h2*h3*k2*x2 + 2*h2*h3*k3*x3) * hi
+
+/-- The identity behind the second component. -/
+theorem ring_two {A : Type} [CommRing A] (i h0 h1 h2 h3 x0 x1 x2 x3 g0 g1 g2 g3 k0 k1 k2 k3 : A)
+    (hi : i * i = -1) :
+    ((h0 + i * h3) * ((-x1) * (h0 * g0 + (-h1) * g1 + (-h2) * g2 + (-h3) * g3) + x0 * (h1 * g0 + h0 * g1 + h3 * g2 + (-h2) * g3) + x3 * (h2 * g0 + (-h3) * g1 + h0 * g2 + h1 * g3) + (-x2) * (h3 * g0 + h2 * g1 + (-h1) * g2 + h0 * g3)) + (h2 + i * h1) * ((-x1) * (h0 * k0 + (-h1) * k1 + (-h2) * k2 + (-h3) * k3) + x0 * (h1 * k0 + h0 * k1 + h3 * k2 + (-h2) * k3) + x3 * (h2 * k0 + (-h3) * k1 + h0 * k2 + h1 * k3) + (-x2) * (h3 * k0 + h2 * k1 + (-h1) * k2 + h0 * k3))) +
+      i * ((h0 + i * h3) * ((-x2) * (h0 * g0 + (-h1) * g1 + (-h2) * g2 + (-h3) * g3) + (-x3) * (h1 * g0 + h0 * g1 + h3 * g2 + (-h2) * g3) + x0 * (h2 * g0 + (-h3) * g1 + h0 * g2 + h1 * g3) + x1 * (h3 * g0 + h2 * g1 + (-h1) * g2 + h0 * g3)) + (h2 + i * h1) * ((-x2) * (h0 * k0 + (-h1) * k1 + (-h2) * k2 + (-h3) * k3) + (-x3) * (h1 * k0 + h0 * k1 + h3 * k2 + (-h2) * k3) + x0 * (h2 * k0 + (-h3) * k1 + h0 * k2 + h1 * k3) + x1 * (h3 * k0 + h2 * k1 + (-h1) * k2 + h0 * k3))) -
+      ((-h2 + i * h1) * ((-x3) * (h0 * g0 + (-h1) * g1 + (-h2) * g2 + (-h3) * g3) + x2 * (h1 * g0 + h0 * g1 + h3 * g2 + (-h2) * g3) + (-x1) * (h2 * g0 + (-h3) * g1 + h0 * g2 + h1 * g3) + x0 * (h3 * g0 + h2 * g1 + (-h1) * g2 + h0 * g3)) + (h0 + -(i * h3)) * ((-x3) * (h0 * k0 + (-h1) * k1 + (-h2) * k2 + (-h3) * k3) + x2 * (h1 * k0 + h0 * k1 + h3 * k2 + (-h2) * k3) + (-x1) * (h2 * k0 + (-h3) * k1 + h0 * k2 + h1 * k3) + x0 * (h3 * k0 + h2 * k1 + (-h1) * k2 + h0 * k3))) =
+    (-h2 + i * h1) * ((-((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * k0 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * k1 + ((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * k2 + -((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * k3) - i * (-((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * k0 + -((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * k1 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * k2 + ((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * k3) + (-((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * g0 + ((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * g1 + -((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * g2 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * g3)) +
+      (h0 + -(i * h3)) * ((-((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * g0 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * g1 + ((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * g2 + -((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * g3) + i * (-((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * g0 + -((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * g1 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * g2 + ((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * g3) - (-((-h3) * x0 + (-h2) * x1 + h1 * x2 + h0 * x3) * k0 + ((-h2) * x0 + h3 * x1 + h0 * x2 + (-h1) * x3) * k1 + -((-h1) * x0 + h0 * x1 + (-h3) * x2 + h2 * x3) * k2 + (h0 * x0 + h1 * x1 + h2 * x2 + h3 * x3) * k3)) := by
+  linear_combination (-2*g0*h0*h3*x2 + 2*g0*h2*h3*x0 - 2*g1*h0*h3*x3 + 2*g1*h2*h3*x1 + 2*g2*h0*h3*x0 + 2*g2*h2*h3*x2 + 2*g3*h0*h3*x1 + 2*g3*h2*h3*x3 - 2*h0*h1*k0*x2 - 2*h0*h1*k1*x3 + 2*h0*h1*k2*x0 + 2*h0*h1*k3*x1 + 2*h1*h2*k0*x0 + 2*h1*h2*k1*x1 + 2*h1*h2*k2*x2 + 2*h1*h2*k3*x3) * hi
+
+/-- A derivation of a combination. -/
+theorem der_two (D : Derivation ℂ P4 P4) (a b : ℂ) (p q : P4) :
+    D (a • p + b • q) = C a * D p + C b * D q := by
+  rw [map_add, Derivation.map_smul, Derivation.map_smul, smul_eq_C_mul, smul_eq_C_mul]
+
+/-- **The Dirac operator commutes with the right rotations.** -/
+theorem geom_rot (h : Fin 4 → ℝ) (ψ : P4 × P4) : geomDirac (rot h ψ) = rot h (geomDirac ψ) := by
+  have hi : (C Complex.I : P4) * C Complex.I = -1 := by
+    rw [← C_mul, Complex.I_mul_I, C_neg, C_1]
+  have s : ∀ p q r : P4, sC (rightM h)ᵀ
+      ((Complex.I / 2) • p - Complex.I • ((Complex.I / 2) • q) + (Complex.I / 2) • r) =
+      C (Complex.I / 2) * (sC (rightM h)ᵀ p - C Complex.I * sC (rightM h)ᵀ q + sC (rightM h)ᵀ r) := by
+    intro p q r
+    simp only [map_add, map_sub, map_smul, smul_eq_C_mul]
+    ring
+  have t : ∀ p q r : P4, sC (rightM h)ᵀ
+      ((Complex.I / 2) • p + Complex.I • ((Complex.I / 2) • q) - (Complex.I / 2) • r) =
+      C (Complex.I / 2) * (sC (rightM h)ᵀ p + C Complex.I * sC (rightM h)ᵀ q - sC (rightM h)ᵀ r) := by
+    intro p q r
+    simp only [map_add, map_sub, map_smul, smul_eq_C_mul]
+    ring
+  refine Prod.ext ?_ ?_
+  · show (Complex.I / 2) • V1 (uc h • sC (rightM h)ᵀ ψ.1 + ud h • sC (rightM h)ᵀ ψ.2) -
+        Complex.I • ((Complex.I / 2) • V2 (uc h • sC (rightM h)ᵀ ψ.1 + ud h • sC (rightM h)ᵀ ψ.2)) +
+        (Complex.I / 2) • V3 (ua h • sC (rightM h)ᵀ ψ.1 + ub h • sC (rightM h)ᵀ ψ.2) =
+      ua h • sC (rightM h)ᵀ ((Complex.I / 2) • V1 ψ.2 - Complex.I • ((Complex.I / 2) • V2 ψ.2) +
+        (Complex.I / 2) • V3 ψ.1) +
+      ub h • sC (rightM h)ᵀ ((Complex.I / 2) • V1 ψ.1 + Complex.I • ((Complex.I / 2) • V2 ψ.1) -
+        (Complex.I / 2) • V3 ψ.2)
+    rw [der_two, der_two, der_two, s, t]
+    simp only [rot_v1, rot_v2, rot_v3]
+    simp only [smul_eq_C_mul, c_ua, c_ub, c_uc, c_ud, v1_form, v2_form, v3_form, chain_0, chain_1,
+      chain_2, chain_3, rot_X0, rot_X1, rot_X2, rot_X3]
+    have k := ring_one (C Complex.I) (hc h 0) (hc h 1) (hc h 2) (hc h 3) (X 0) (X 1) (X 2) (X 3)
+      (sC (rightM h)ᵀ (pderiv 0 ψ.1)) (sC (rightM h)ᵀ (pderiv 1 ψ.1))
+      (sC (rightM h)ᵀ (pderiv 2 ψ.1)) (sC (rightM h)ᵀ (pderiv 3 ψ.1))
+      (sC (rightM h)ᵀ (pderiv 0 ψ.2)) (sC (rightM h)ᵀ (pderiv 1 ψ.2))
+      (sC (rightM h)ᵀ (pderiv 2 ψ.2)) (sC (rightM h)ᵀ (pderiv 3 ψ.2)) hi
+    linear_combination C (Complex.I / 2) * k
+  · show (Complex.I / 2) • V1 (ua h • sC (rightM h)ᵀ ψ.1 + ub h • sC (rightM h)ᵀ ψ.2) +
+        Complex.I • ((Complex.I / 2) • V2 (ua h • sC (rightM h)ᵀ ψ.1 + ub h • sC (rightM h)ᵀ ψ.2)) -
+        (Complex.I / 2) • V3 (uc h • sC (rightM h)ᵀ ψ.1 + ud h • sC (rightM h)ᵀ ψ.2) =
+      uc h • sC (rightM h)ᵀ ((Complex.I / 2) • V1 ψ.2 - Complex.I • ((Complex.I / 2) • V2 ψ.2) +
+        (Complex.I / 2) • V3 ψ.1) +
+      ud h • sC (rightM h)ᵀ ((Complex.I / 2) • V1 ψ.1 + Complex.I • ((Complex.I / 2) • V2 ψ.1) -
+        (Complex.I / 2) • V3 ψ.2)
+    rw [der_two, der_two, der_two, s, t]
+    simp only [rot_v1, rot_v2, rot_v3]
+    simp only [smul_eq_C_mul, c_ua, c_ub, c_uc, c_ud, v1_form, v2_form, v3_form, chain_0, chain_1,
+      chain_2, chain_3, rot_X0, rot_X1, rot_X2, rot_X3]
+    have k := ring_two (C Complex.I) (hc h 0) (hc h 1) (hc h 2) (hc h 3) (X 0) (X 1) (X 2) (X 3)
+      (sC (rightM h)ᵀ (pderiv 0 ψ.1)) (sC (rightM h)ᵀ (pderiv 1 ψ.1))
+      (sC (rightM h)ᵀ (pderiv 2 ψ.1)) (sC (rightM h)ᵀ (pderiv 3 ψ.1))
+      (sC (rightM h)ᵀ (pderiv 0 ψ.2)) (sC (rightM h)ᵀ (pderiv 1 ψ.2))
+      (sC (rightM h)ᵀ (pderiv 2 ψ.2)) (sC (rightM h)ᵀ (pderiv 3 ψ.2)) hi
+    linear_combination C (Complex.I / 2) * k
+
+/-- **The left action of Z₄ commutes with the right rotations.** -/
+theorem tau_rot (h : Fin 4 → ℝ) (p : P4) : tau (sC (rightM h)ᵀ p) = sC (rightM h)ᵀ (tau p) := by
+  have tc : ∀ i, tau (hc h i) = hc h i := fun i => tau_C _
+  have x0 : tau (sC (rightM h)ᵀ (X 0)) = sC (rightM h)ᵀ (tau (X 0)) := by
+    rw [tau_0, map_neg, rot_X0, rot_X1]
+    simp only [map_add, map_mul, map_neg, tc, tau_0, tau_1, tau_2, tau_3]
+    ring
+  have x1 : tau (sC (rightM h)ᵀ (X 1)) = sC (rightM h)ᵀ (tau (X 1)) := by
+    rw [tau_1, rot_X0, rot_X1]
+    simp only [map_add, map_mul, map_neg, tc, tau_0, tau_1, tau_2, tau_3]
+    ring
+  have x2 : tau (sC (rightM h)ᵀ (X 2)) = sC (rightM h)ᵀ (tau (X 2)) := by
+    rw [tau_2, map_neg, rot_X2, rot_X3]
+    simp only [map_add, map_mul, map_neg, tc, tau_0, tau_1, tau_2, tau_3]
+    ring
+  have x3 : tau (sC (rightM h)ᵀ (X 3)) = sC (rightM h)ᵀ (tau (X 3)) := by
+    rw [tau_3, rot_X2, rot_X3]
+    simp only [map_add, map_mul, map_neg, tc, tau_0, tau_1, tau_2, tau_3]
+    ring
+  have xi : ∀ i : Fin 4, tau (sC (rightM h)ᵀ (X i)) = sC (rightM h)ᵀ (tau (X i)) := by
+    intro i
+    fin_cases i
+    exacts [x0, x1, x2, x3]
+  induction p using MvPolynomial.induction_on with
+  | C a => rw [sC_C, tau_C, sC_C]
+  | add p q hp hq => rw [map_add, map_add, map_add, map_add, hp, hq]
+  | mul_X p n hp => rw [map_mul, map_mul, map_mul, map_mul, hp, xi n]
+
+theorem turn_rot (h : Fin 4 → ℝ) (ψ : P4 × P4) : turnP (rot h ψ) = rot h (turnP ψ) := by
+  have e : ∀ (a b : ℂ) (p q : P4), -tau (a • sC (rightM h)ᵀ p + b • sC (rightM h)ᵀ q) =
+      a • sC (rightM h)ᵀ (-tau p) + b • sC (rightM h)ᵀ (-tau q) := by
+    intro a b p q
+    simp only [map_add, map_smul, map_neg, tau_rot]
+    module
+  exact Prod.ext (e (ua h) (ub h) ψ.1 ψ.2) (e (uc h) (ud h) ψ.1 ψ.2)
+
+theorem rot_smul (h : Fin 4 → ℝ) (c : ℂ) (ψ : P4 × P4) : rot h (c • ψ) = c • rot h ψ := by
+  have e : ∀ (a b : ℂ) (p q : P4), a • sC (rightM h)ᵀ (c • p) + b • sC (rightM h)ᵀ (c • q) =
+      c • (a • sC (rightM h)ᵀ p + b • sC (rightM h)ᵀ q) := by
+    intro a b p q
+    simp only [map_smul]
+    module
+  exact Prod.ext (e (ua h) (ub h) ψ.1 ψ.2) (e (uc h) (ud h) ψ.1 ψ.2)
+
+theorem rot_harm {h : Fin 4 → ℝ} (hh : len h = 1) {k : ℕ} {ψ : P4 × P4}
+    (h1 : ψ.1 ∈ Harm ℂ (Fin 4) k) (h2 : ψ.2 ∈ Harm ℂ (Fin 4) k) :
+    (rot h ψ).1 ∈ Harm ℂ (Fin 4) k ∧ (rot h ψ).2 ∈ Harm ℂ (Fin 4) k := by
+  have a := sC_harm (right_rows hh) h1
+  have b := sC_harm (right_rows hh) h2
+  exact ⟨(Harm ℂ (Fin 4) k).add_mem ((Harm ℂ (Fin 4) k).smul_mem _ a)
+      ((Harm ℂ (Fin 4) k).smul_mem _ b),
+    (Harm ℂ (Fin 4) k).add_mem ((Harm ℂ (Fin 4) k).smul_mem _ a) ((Harm ℂ (Fin 4) k).smul_mem _ b)⟩
+
+/-- The value of a turned spinor at the turned point. -/
+theorem rot_val {h : Fin 4 → ℝ} (hh : len h = 1) (ψ : P4 × P4) (z : Fin 4 → ℝ) :
+    cv ((rightM h).mulVec z) (rot h ψ).1 = ua h * cv z ψ.1 + ub h * cv z ψ.2 ∧
+      cv ((rightM h).mulVec z) (rot h ψ).2 = uc h * cv z ψ.1 + ud h * cv z ψ.2 := by
+  have e : ∀ p : P4, cv ((rightM h).mulVec z) (sC (rightM h)ᵀ p) = cv z p := fun p => by
+    rw [cv_sC, right_back hh]
+  have f : ∀ (a b : ℂ) (p q : P4), cv ((rightM h).mulVec z)
+      (a • sC (rightM h)ᵀ p + b • sC (rightM h)ᵀ q) = a * cv z p + b * cv z q := by
+    intro a b p q
+    rw [← e p, ← e q]
+    unfold cv
+    rw [map_add, smul_eval, smul_eval]
+  exact ⟨f (ua h) (ub h) ψ.1 ψ.2, f (uc h) (ud h) ψ.1 ψ.2⟩
+
+/-- The matrix is unitary. -/
+theorem unitary {h : Fin 4 → ℝ} (hh : len h = 1) :
+    (starRingEnd ℂ) (ua h) * ua h + (starRingEnd ℂ) (uc h) * uc h = 1 ∧
+    (starRingEnd ℂ) (ub h) * ub h + (starRingEnd ℂ) (ud h) * ud h = 1 ∧
+    (starRingEnd ℂ) (ua h) * ub h + (starRingEnd ℂ) (uc h) * ud h = 0 ∧
+    (starRingEnd ℂ) (ub h) * ua h + (starRingEnd ℂ) (ud h) * uc h = 0 := by
+  have e := len_four hh
+  refine ⟨Complex.ext ?_ ?_, Complex.ext ?_ ?_, Complex.ext ?_ ?_, Complex.ext ?_ ?_⟩
+  · show h 0 * h 0 - -h 3 * h 3 + (-h 2 * -h 2 - -h 1 * h 1) = 1
+    linear_combination e
+  · show h 0 * h 3 + -h 3 * h 0 + (-h 2 * h 1 + -h 1 * -h 2) = 0
+    ring
+  · show h 2 * h 2 - -h 1 * h 1 + (h 0 * h 0 - - -h 3 * -h 3) = 1
+    linear_combination e
+  · show h 2 * h 1 + -h 1 * h 2 + (h 0 * -h 3 + - -h 3 * h 0) = 0
+    ring
+  · show h 0 * h 2 - -h 3 * h 1 + (-h 2 * h 0 - -h 1 * -h 3) = 0
+    ring
+  · show h 0 * h 1 + -h 3 * h 2 + (-h 2 * -h 3 + -h 1 * h 0) = 0
+    ring
+  · show h 2 * h 0 - -h 1 * h 3 + (h 0 * -h 2 - - -h 3 * h 1) = 0
+    ring
+  · show h 2 * h 3 + -h 1 * h 0 + (h 0 * h 1 + - -h 3 * -h 2) = 0
+    ring
+
+/-- **The hermitian product is only moved.** -/
+theorem rot_dot {h : Fin 4 → ℝ} (hh : len h = 1) (ψ φ : P4 × P4) (z : Fin 4 → ℝ) :
+    (starRingEnd ℂ) (cv ((rightM h).mulVec z) (rot h ψ).1) * cv ((rightM h).mulVec z) (rot h φ).1 +
+      (starRingEnd ℂ) (cv ((rightM h).mulVec z) (rot h ψ).2) * cv ((rightM h).mulVec z) (rot h φ).2 =
+    (starRingEnd ℂ) (cv z ψ.1) * cv z φ.1 + (starRingEnd ℂ) (cv z ψ.2) * cv z φ.2 := by
+  obtain ⟨a1, a2⟩ := rot_val hh ψ z
+  obtain ⟨b1, b2⟩ := rot_val hh φ z
+  obtain ⟨u1, u2, u3, u4⟩ := unitary hh
+  rw [a1, a2, b1, b2]
+  simp only [map_add, map_mul]
+  linear_combination ((starRingEnd ℂ) (cv z ψ.1) * cv z φ.1) * u1 +
+    ((starRingEnd ℂ) (cv z ψ.2) * cv z φ.2) * u2 + ((starRingEnd ℂ) (cv z ψ.1) * cv z φ.2) * u3 +
+    ((starRingEnd ℂ) (cv z ψ.2) * cv z φ.1) * u4
+
+end FHTN3325RightRotations
+
+#print axioms FHTN3325RightRotations.sC_C
+#print axioms FHTN3325RightRotations.sC_X
+#print axioms FHTN3325RightRotations.pderiv_rowC
+#print axioms FHTN3325RightRotations.cv_rowC
+#print axioms FHTN3325RightRotations.cv_sC
+#print axioms FHTN3325RightRotations.pderiv_sC
+#print axioms FHTN3325RightRotations.contractC
+#print axioms FHTN3325RightRotations.lap_sC
+#print axioms FHTN3325RightRotations.rowC_hom
+#print axioms FHTN3325RightRotations.sC_hom
+#print axioms FHTN3325RightRotations.sC_harm
+#print axioms FHTN3325RightRotations.len_four
+#print axioms FHTN3325RightRotations.right_ortho
+#print axioms FHTN3325RightRotations.right_pole
+#print axioms FHTN3325RightRotations.right_rows
+#print axioms FHTN3325RightRotations.right_back
+#print axioms FHTN3325RightRotations.rot_X0
+#print axioms FHTN3325RightRotations.rot_X1
+#print axioms FHTN3325RightRotations.rot_X2
+#print axioms FHTN3325RightRotations.rot_X3
+#print axioms FHTN3325RightRotations.chain_0
+#print axioms FHTN3325RightRotations.chain_1
+#print axioms FHTN3325RightRotations.chain_2
+#print axioms FHTN3325RightRotations.chain_3
+#print axioms FHTN3325RightRotations.rot_v1
+#print axioms FHTN3325RightRotations.rot_v2
+#print axioms FHTN3325RightRotations.rot_v3
+#print axioms FHTN3325RightRotations.const_split
+#print axioms FHTN3325RightRotations.c_ua
+#print axioms FHTN3325RightRotations.c_ub
+#print axioms FHTN3325RightRotations.c_uc
+#print axioms FHTN3325RightRotations.c_ud
+#print axioms FHTN3325RightRotations.ring_one
+#print axioms FHTN3325RightRotations.ring_two
+#print axioms FHTN3325RightRotations.der_two
+#print axioms FHTN3325RightRotations.geom_rot
+#print axioms FHTN3325RightRotations.tau_rot
+#print axioms FHTN3325RightRotations.turn_rot
+#print axioms FHTN3325RightRotations.rot_smul
+#print axioms FHTN3325RightRotations.rot_harm
+#print axioms FHTN3325RightRotations.rot_val
+#print axioms FHTN3325RightRotations.unitary
+#print axioms FHTN3325RightRotations.rot_dot
+
+/- N3326: Counting the monomials for S³/Z₄.
+
+   In the coordinates a = x₀ + i x₁, b = x₂ + i x₃ and their conjugates the action of Z₄ (N3323) is
+   diagonal: a and b get the factor i, the conjugates the factor −i. So the homogeneous polynomials of
+   degree k with the symmetry of the twisted spin structure, −p(i·q) = p(q), have a basis of monomials.
+   * `mixed_rank`: their number is `cardS k` = Σ (p + 1)(k − p + 1) over the p ≤ k with
+     2p + 2 + 3k ≡ 0 mod 4,
+   * `cardS_step`: cardS (k + 2) = cardS k + (k + 3) · wcount 4 2 (k + 2), with `wcount` of N77. -/
+namespace FHTN3326MonomialCount
+open MvPolynomial
+open FHTN77DiracSU2 (wcount)
+open FHTN78GeometricDirac (P4)
+open FHTN2300HarmonicPolys (rank_map Expo mem_expo hom_finite)
+open FHTN3323LensSpinors (tau tau_0 tau_1 tau_2 tau_3 tau_C)
+open scoped BigOperators
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### The number of exponents -/
+
+/-- The condition on the weight. -/
+def Cond (k p : ℕ) : Prop := (2 * p + 2 + 3 * k) % 4 = 0
+
+instance (k p : ℕ) : Decidable (Cond k p) := inferInstanceAs (Decidable ((2 * p + 2 + 3 * k) % 4 = 0))
+
+/-- The number of monomials of degree k with the symmetry. -/
+def cardS (k : ℕ) : ℕ := ∑ p ∈ Finset.range (k + 1), if Cond k p then (p + 1) * (k - p + 1) else 0
+
+theorem count_list (c n : ℕ) : ((List.range n).filter fun i => (2 * i + 2 + c) % 4 = 0).length =
+    ∑ i ∈ Finset.range n, if (2 * i + 2 + c) % 4 = 0 then 1 else 0 := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    rw [List.range_succ, List.filter_append, List.length_append, ih, Finset.sum_range_succ]
+    by_cases h : (2 * n + 2 + c) % 4 = 0
+    · simp [h]
+    · simp [h]
+
+theorem wcount_sum (k : ℕ) :
+    wcount 4 2 k = ∑ p ∈ Finset.range (k + 1), if Cond k p then 1 else 0 :=
+  count_list (3 * k) (k + 1)
+
+theorem cardS_zero : cardS 0 = wcount 4 2 0 * 1 := by
+  first | rfl | decide
+
+theorem cardS_one : cardS 1 = wcount 4 2 1 * 2 := by
+  first | rfl | decide
+
+/-- **The step from k to k + 2.** -/
+theorem cardS_step (k : ℕ) : cardS (k + 2) = cardS k + wcount 4 2 (k + 2) * (k + 3) := by
+  obtain ⟨u, hu⟩ : ∃ u : ℕ → ℕ, ∀ q, u q = if Cond (k + 2) q then q * (k + 2 - q) else 0 :=
+    ⟨fun q => if Cond (k + 2) q then q * (k + 2 - q) else 0, fun q => rfl⟩
+  have u0 : u 0 = 0 := by
+    rw [hu, zero_mul]
+    exact ite_self 0
+  have u2 : u (k + 2) = 0 := by
+    rw [hu, Nat.sub_self, mul_zero]
+    exact ite_self 0
+  have a : cardS k = ∑ q ∈ Finset.range (k + 3), u q := by
+    have s1 : ∑ q ∈ Finset.range (k + 3), u q = ∑ q ∈ Finset.range (k + 2), u q + u (k + 2) :=
+      Finset.sum_range_succ u (k + 2)
+    have s2 : ∑ q ∈ Finset.range (k + 2), u q = ∑ p ∈ Finset.range (k + 1), u (p + 1) + u 0 :=
+      Finset.sum_range_succ' u (k + 1)
+    rw [s1, s2, u0, u2, add_zero, add_zero]
+    unfold cardS
+    refine Finset.sum_congr rfl fun p hp => ?_
+    have hp1 := Finset.mem_range.1 hp
+    rw [hu]
+    have c : Cond k p ↔ Cond (k + 2) (p + 1) := by
+      unfold Cond
+      omega
+    have d : k + 2 - (p + 1) = k - p + 1 := by omega
+    by_cases h : Cond k p
+    · rw [ite_eq_left h, ite_eq_left (c.1 h), d]
+    · rw [ite_eq_right h, ite_eq_right fun r => h (c.2 r)]
+  have b : cardS (k + 2) = ∑ q ∈ Finset.range (k + 3),
+      (u q + (if Cond (k + 2) q then 1 else 0) * (k + 3)) := by
+    unfold cardS
+    refine Finset.sum_congr rfl fun q hq => ?_
+    have hq1 := Finset.mem_range.1 hq
+    rw [hu]
+    by_cases h : Cond (k + 2) q
+    · rw [ite_eq_left h, ite_eq_left h, ite_eq_left h]
+      obtain ⟨r, hr⟩ : ∃ r, k + 2 = q + r := ⟨k + 2 - q, by omega⟩
+      have e1 : k + 2 - q = r := by omega
+      have e2 : k + 3 = q + r + 1 := by omega
+      rw [e1, e2]
+      ring
+    · rw [ite_eq_right h, ite_eq_right h, ite_eq_right h, zero_mul, add_zero]
+  rw [a, b, Finset.sum_add_distrib, wcount_sum, Finset.sum_mul]
+
+/-- The exponents with the symmetry. -/
+def Expq (k : ℕ) : Finset (Fin 4 →₀ ℕ) :=
+  (Expo 4 k).filter fun d => (d 0 + 3 * d 1 + d 2 + 3 * d 3) % 4 = 2
+
+theorem mem_expq {k : ℕ} (d : Fin 4 →₀ ℕ) : d ∈ Expq k ↔
+    d 0 + d 1 + d 2 + d 3 = k ∧ (d 0 + 3 * d 1 + d 2 + 3 * d 3) % 4 = 2 := by
+  unfold Expq
+  rw [Finset.mem_filter, mem_expo, Finsupp.degree_eq_sum, Fin.sum_univ_four]
+
+/-- The exponent with given entries. -/
+noncomputable def expo4 (a b c d : ℕ) : Fin 4 →₀ ℕ := Finsupp.equivFunOnFinite.symm ![a, b, c, d]
+
+theorem expo4_vals (a b c d : ℕ) : expo4 a b c d 0 = a ∧ expo4 a b c d 1 = b ∧ expo4 a b c d 2 = c ∧
+    expo4 a b c d 3 = d := ⟨rfl, rfl, rfl, rfl⟩
+
+theorem expo4_eq {d : Fin 4 →₀ ℕ} {a b c e : ℕ} (h0 : d 0 = a) (h1 : d 1 = b) (h2 : d 2 = c)
+    (h3 : d 3 = e) : expo4 a b c e = d := by
+  obtain ⟨v0, v1, v2, v3⟩ := expo4_vals a b c e
+  refine Finsupp.ext fun i => ?_
+  fin_cases i
+  exacts [v0.trans h0.symm, v1.trans h1.symm, v2.trans h2.symm, v3.trans h3.symm]
+
+/-- The exponents with d₀ + d₂ = p. -/
+theorem fibre_card {k p : ℕ} (hp : p ≤ k) :
+    ((Expq k).filter fun d => d 0 + d 2 = p).card =
+      if Cond k p then (p + 1) * (k - p + 1) else 0 := by
+  by_cases h : Cond k p
+  · rw [ite_eq_left h]
+    have t : ((Finset.range (p + 1)) ×ˢ (Finset.range (k - p + 1))).card = (p + 1) * (k - p + 1) := by
+      rw [Finset.card_product, Finset.card_range, Finset.card_range]
+    rw [← t]
+    unfold Cond at h
+    refine Finset.card_nbij' (fun d => (d 0, d 1)) (fun z => expo4 z.1 z.2 (p - z.1) (k - p - z.2))
+      ?_ ?_ ?_ ?_
+    · intro d hd
+      obtain ⟨h1, h2⟩ := Finset.mem_filter.1 (Finset.mem_coe.1 hd)
+      obtain ⟨h3, h4⟩ := (mem_expq d).1 h1
+      exact Finset.mem_coe.2 (Finset.mem_product.2 ⟨Finset.mem_range.2 (show d 0 < p + 1 by omega),
+        Finset.mem_range.2 (show d 1 < k - p + 1 by omega)⟩)
+    · intro z hz
+      obtain ⟨h1, h2⟩ := Finset.mem_product.1 (Finset.mem_coe.1 hz)
+      have h3 := Finset.mem_range.1 h1
+      have h4 := Finset.mem_range.1 h2
+      obtain ⟨v0, v1, v2, v3⟩ := expo4_vals z.1 z.2 (p - z.1) (k - p - z.2)
+      refine Finset.mem_coe.2 (Finset.mem_filter.2
+        (show expo4 z.1 z.2 (p - z.1) (k - p - z.2) ∈ Expq k ∧
+          expo4 z.1 z.2 (p - z.1) (k - p - z.2) 0 + expo4 z.1 z.2 (p - z.1) (k - p - z.2) 2 = p from
+          ⟨(mem_expq _).2 ⟨?_, ?_⟩, ?_⟩))
+      · rw [v0, v1, v2, v3]
+        omega
+      · rw [v0, v1, v2, v3]
+        omega
+      · rw [v0, v2]
+        omega
+    · intro d hd
+      obtain ⟨h1, h2⟩ := Finset.mem_filter.1 (Finset.mem_coe.1 hd)
+      obtain ⟨h3, h4⟩ := (mem_expq d).1 h1
+      exact expo4_eq rfl rfl (show d 2 = p - d 0 by omega) (show d 3 = k - p - d 1 by omega)
+    · intro z hz
+      obtain ⟨v0, v1, v2, v3⟩ := expo4_vals z.1 z.2 (p - z.1) (k - p - z.2)
+      exact Prod.ext v0 v1
+  · rw [ite_eq_right h, Finset.card_eq_zero]
+    refine Finset.eq_empty_of_forall_notMem fun d hd => h ?_
+    obtain ⟨h1, h2⟩ := Finset.mem_filter.1 hd
+    obtain ⟨h3, h4⟩ := (mem_expq d).1 h1
+    unfold Cond
+    omega
+
+theorem expq_card (k : ℕ) : (Expq k).card = cardS k := by
+  have h : ∀ d ∈ Expq k, d 0 + d 2 ∈ Finset.range (k + 1) := fun d hd => by
+    obtain ⟨h3, h4⟩ := (mem_expq d).1 hd
+    exact Finset.mem_range.2 (by omega)
+  rw [Finset.card_eq_sum_card_fiberwise (f := fun d : Fin 4 →₀ ℕ => d 0 + d 2)
+    (t := Finset.range (k + 1)) h]
+  unfold cardS
+  exact Finset.sum_congr rfl fun p hp => fibre_card (Nat.lt_succ_iff.1 (Finset.mem_range.1 hp))
+
+/-! ### The diagonal action -/
+
+/-- The factors of the coordinates. -/
+noncomputable def fac : Fin 4 → ℂ := ![Complex.I, -Complex.I, Complex.I, -Complex.I]
+
+/-- The diagonal action. -/
+noncomputable def dia : P4 →ₐ[ℂ] P4 := aeval fun i => C (fac i) * X i
+
+/-- The factor of a monomial. -/
+noncomputable def wt (d : Fin 4 →₀ ℕ) : ℂ := ∏ i, fac i ^ d i
+
+theorem dia_X (i : Fin 4) : dia (X i) = C (fac i) * X i := by
+  unfold dia
+  rw [aeval_X]
+
+theorem dia_monomial (u : Fin 4 →₀ ℕ) (a : ℂ) : dia (monomial u a) = C (wt u) * monomial u a := by
+  have h1 : (monomial u a : P4) = C a * ∏ i, X i ^ u i := by
+    rw [monomial_eq, Finsupp.prod_fintype _ _ fun i => pow_zero _]
+  have h2 : dia (C a) = C a := AlgHom.commutes dia a
+  rw [h1, map_mul, h2, map_prod]
+  have h3 : ∏ i, dia (X i ^ u i) = C (wt u) * ∏ i, (X i : P4) ^ u i := by
+    unfold wt
+    rw [map_prod, ← Finset.prod_mul_distrib]
+    refine Finset.prod_congr rfl fun i _ => ?_
+    rw [map_pow, dia_X, mul_pow, map_pow]
+  rw [h3]
+  ring
+
+theorem cf_add (d : Fin 4 →₀ ℕ) (p q : P4) : (p + q).coeff d = p.coeff d + q.coeff d :=
+  map_add (coeffAddMonoidHom (R := ℂ) d) p q
+
+theorem cf_zero (d : Fin 4 →₀ ℕ) : (0 : P4).coeff d = 0 := map_zero (coeffAddMonoidHom (R := ℂ) d)
+
+theorem coeff_dia (d : Fin 4 →₀ ℕ) (p : P4) : (dia p).coeff d = wt d * p.coeff d := by
+  induction p using MvPolynomial.induction_on' with
+  | monomial u a =>
+    rw [dia_monomial, coeff_C_mul, coeff_monomial]
+    by_cases h : u = d
+    · rw [h]
+    · rw [ite_eq_right h, mul_zero, mul_zero]
+  | add p q hp hq => rw [map_add, cf_add, cf_add, hp, hq, mul_add]
+
+theorem wt_pow (d : Fin 4 →₀ ℕ) : wt d = Complex.I ^ (d 0 + 3 * d 1 + d 2 + 3 * d 3) := by
+  have h : -Complex.I = Complex.I ^ 3 := by
+    linear_combination (-Complex.I) * Complex.I_mul_I
+  unfold wt
+  rw [Fin.prod_univ_four]
+  show Complex.I ^ d 0 * (-Complex.I) ^ d 1 * Complex.I ^ d 2 * (-Complex.I) ^ d 3 = _
+  rw [h, ← pow_mul, ← pow_mul, ← pow_add, ← pow_add, ← pow_add]
+
+theorem pow_neg_one (n : ℕ) : Complex.I ^ n = -1 ↔ n % 4 = 2 := by
+  have e : Complex.I ^ n = Complex.I ^ (n % 4) := by
+    conv_lhs => rw [← Nat.div_add_mod n 4, pow_add, pow_mul, Complex.I_pow_four, one_pow, one_mul]
+  have l : n % 4 < 4 := Nat.mod_lt _ (by norm_num)
+  rw [e]
+  generalize n % 4 = r at l ⊢
+  have i2 : Complex.I ^ 2 = -1 := Complex.I_sq
+  have i3 : Complex.I ^ 3 = -Complex.I := by
+    linear_combination Complex.I * Complex.I_mul_I
+  have c : r = 0 ∨ r = 1 ∨ r = 2 ∨ r = 3 := by omega
+  rcases c with c | c | c | c
+  · rw [c, pow_zero]
+    refine ⟨fun h => ?_, fun h => absurd h (by norm_num)⟩
+    have k := congrArg Complex.re h
+    rw [Complex.one_re, Complex.neg_re, Complex.one_re] at k
+    norm_num at k
+  · rw [c, pow_one]
+    refine ⟨fun h => ?_, fun h => absurd h (by norm_num)⟩
+    have k := congrArg Complex.im h
+    rw [Complex.I_im, Complex.neg_im, Complex.one_im] at k
+    norm_num at k
+  · rw [c]
+    exact ⟨fun _ => rfl, fun _ => i2⟩
+  · rw [c, i3]
+    refine ⟨fun h => ?_, fun h => absurd h (by norm_num)⟩
+    have k := congrArg Complex.im h
+    rw [Complex.neg_im, Complex.neg_im, Complex.I_im, Complex.one_im] at k
+    norm_num at k
+
+/-- The homogeneous polynomials of degree k with −dia p = p. -/
+noncomputable def Diag (k : ℕ) : Submodule ℂ P4 :=
+  homogeneousSubmodule (Fin 4) ℂ k ⊓ LinearMap.ker (dia.toLinearMap + LinearMap.id)
+
+theorem mem_diag {k : ℕ} {p : P4} : p ∈ Diag k ↔ p.IsHomogeneous k ∧ dia p + p = 0 := by
+  unfold Diag
+  rw [Submodule.mem_inf, mem_homogeneousSubmodule, LinearMap.mem_ker]
+  exact Iff.rfl
+
+/-- Only the exponents in `Expq k` occur. -/
+theorem diag_coeff {k : ℕ} {p : P4} (hp : p ∈ Diag k) {d : Fin 4 →₀ ℕ} (hd : d ∉ Expq k) :
+    p.coeff d = 0 := by
+  obtain ⟨h1, h2⟩ := mem_diag.1 hp
+  by_cases e : d.degree = k
+  · have h3 : wt d * p.coeff d + p.coeff d = 0 := by
+      have h4 : (dia p + p).coeff d = (0 : P4).coeff d := by rw [h2]
+      rw [cf_add, coeff_dia, cf_zero] at h4
+      exact h4
+    have h5 : (wt d + 1) * p.coeff d = 0 := by linear_combination h3
+    rcases mul_eq_zero.1 h5 with h6 | h6
+    · refine absurd ((mem_expq d).2 ⟨?_, ?_⟩) hd
+      · rw [Finsupp.degree_eq_sum, Fin.sum_univ_four] at e
+        exact e
+      · refine (pow_neg_one _).1 ?_
+        rw [← wt_pow d]
+        linear_combination h6
+    · exact h6
+  · exact IsHomogeneous.coeff_eq_zero h1 e
+
+/-- The coefficients. -/
+noncomputable def coefq (k : ℕ) : ↥(Diag k) →ₗ[ℂ] (↥(Expq k) → ℂ) where
+  toFun p d := (p.1).coeff d.1
+  map_add' p q := by
+    funext d
+    exact cf_add d.1 p.1 q.1
+  map_smul' c p := by
+    funext d
+    exact MvPolynomial.coeff_smul d.1 c p.1
+
+theorem coefq_inj (k : ℕ) : Function.Injective (coefq k) := by
+  intro p q h
+  refine Subtype.ext (MvPolynomial.ext _ _ fun d => ?_)
+  by_cases hd : d ∈ Expq k
+  · exact congrFun h ⟨d, hd⟩
+  · rw [diag_coeff p.2 hd, diag_coeff q.2 hd]
+
+theorem coefq_surj (k : ℕ) : Function.Surjective (coefq k) := by
+  classical
+  intro f
+  have hs : (∑ d : ↥(Expq k), monomial d.1 (f d) : P4) ∈ Diag k := by
+    refine Submodule.sum_mem _ fun d _ => mem_diag.2 ⟨?_, ?_⟩
+    · refine isHomogeneous_monomial (f d) ?_
+      rw [Finsupp.degree_eq_sum, Fin.sum_univ_four]
+      exact ((mem_expq d.1).1 d.2).1
+    · have e : wt d.1 = -1 := by
+        rw [wt_pow]
+        exact (pow_neg_one _).2 ((mem_expq d.1).1 d.2).2
+      rw [dia_monomial, e, C_neg, C_1]
+      ring
+  refine ⟨⟨_, hs⟩, ?_⟩
+  funext e
+  show (∑ d : ↥(Expq k), monomial d.1 (f d) : P4).coeff e.1 = f e
+  rw [coeff_sum, Finset.sum_eq_single e]
+  · rw [coeff_monomial, ite_eq_left rfl]
+  · intro d _ hd
+    rw [coeff_monomial, ite_eq_right fun h => hd (Subtype.ext h)]
+  · intro h
+    exact absurd (Finset.mem_univ e) h
+
+theorem diag_rank (k : ℕ) : Module.finrank ℂ ↥(Diag k) = cardS k := by
+  have e := LinearEquiv.ofBijective (coefq k) ⟨coefq_inj k, coefq_surj k⟩
+  rw [e.finrank_eq, Module.finrank_fintype_fun_eq_card, Fintype.card_coe, expq_card]
+
+instance diag_finite (k : ℕ) : Module.Finite ℂ ↥(Diag k) :=
+  Submodule.finiteDimensional_of_le (show Diag k ≤ homogeneousSubmodule (Fin 4) ℂ k from inf_le_left)
+
+/-! ### The change of coordinates -/
+
+/-- The coordinates a, their conjugates, b, their conjugates. -/
+noncomputable def newX : Fin 4 → P4 :=
+  ![(X 0 : P4) + (C Complex.I : P4) * (X 1 : P4), (X 0 : P4) + -((C Complex.I : P4) * (X 1 : P4)), (X 2 : P4) + (C Complex.I : P4) * (X 3 : P4),
+    (X 2 : P4) + -((C Complex.I : P4) * (X 3 : P4))]
+
+/-- The old coordinates in terms of the new ones. -/
+noncomputable def oldX : Fin 4 → P4 :=
+  ![(C (1 / 2 : ℂ) : P4) * ((X 0 : P4) + (X 1 : P4)), (C (Complex.I / 2 : ℂ) : P4) * ((X 1 : P4) + -(X 0 : P4)), (C (1 / 2 : ℂ) : P4) * ((X 2 : P4) + (X 3 : P4)),
+    (C (Complex.I / 2 : ℂ) : P4) * ((X 3 : P4) + -(X 2 : P4))]
+
+/-- The substitution of the new coordinates. -/
+noncomputable def toN : P4 →ₐ[ℂ] P4 := aeval newX
+
+/-- The inverse substitution. -/
+noncomputable def toO : P4 →ₐ[ℂ] P4 := aeval oldX
+
+theorem toN_X (i : Fin 4) : toN (X i) = newX i := by
+  unfold toN
+  rw [aeval_X]
+
+theorem toO_X (i : Fin 4) : toO (X i) = oldX i := by
+  unfold toO
+  rw [aeval_X]
+
+theorem hC : (C Complex.I : P4) * C Complex.I = -1 := by
+  rw [← C_mul, Complex.I_mul_I, C_neg, C_1]
+
+theorem hD : (C (1 / 2 : ℂ) : P4) * 2 = 1 := by
+  have h : (2 : P4) = C 2 := (map_ofNat C 2).symm
+  rw [h, ← C_mul]
+  have e : (1 / 2 : ℂ) * 2 = 1 := by norm_num
+  rw [e, C_1]
+
+theorem hE : (C (Complex.I / 2) : P4) = C Complex.I * C (1 / 2) := by
+  rw [← C_mul]
+  exact congrArg C (by ring)
+
+/-- Two homomorphisms of the polynomials that agree on the coordinates are equal. -/
+theorem hom_ext4 {f g : P4 →ₐ[ℂ] P4} (h : ∀ i : Fin 4, f (X i) = g (X i)) (p : P4) : f p = g p :=
+  congrArg (fun u : P4 →ₐ[ℂ] P4 => u p) (MvPolynomial.algHom_ext h)
+
+theorem const_N (c : ℂ) : toN (C c) = C c := AlgHom.commutes toN c
+
+theorem const_O (c : ℂ) : toO (C c) = C c := AlgHom.commutes toO c
+
+theorem back_N (p : P4) : toN (toO p) = p := by
+  have x0 : toN (toO (X 0)) = X 0 := by
+    rw [toO_X]
+    show toN ((C (1 / 2 : ℂ) : P4) * ((X 0 : P4) + (X 1 : P4))) = (X 0 : P4)
+    rw [map_mul, map_add, const_N, toN_X, toN_X]
+    show (C (1 / 2 : ℂ) : P4) * (((X 0 : P4) + (C Complex.I : P4) * (X 1 : P4)) + ((X 0 : P4) + -((C Complex.I : P4) * (X 1 : P4)))) = (X 0 : P4)
+    linear_combination (X 0 : P4) * hD
+  have x1 : toN (toO (X 1)) = X 1 := by
+    rw [toO_X]
+    show toN (C (Complex.I / 2) * ((X 1 : P4) + -(X 0 : P4))) = (X 1 : P4)
+    rw [map_mul, map_add, map_neg toN, const_N, toN_X, toN_X, hE]
+    show (C Complex.I : P4) * (C (1 / 2 : ℂ) : P4) * (((X 0 : P4) + -((C Complex.I : P4) * (X 1 : P4))) + -((X 0 : P4) + (C Complex.I : P4) * (X 1 : P4))) =
+      (X 1 : P4)
+    linear_combination (X 1 : P4) * hD - (2 * (C (1 / 2 : ℂ) : P4) * X 1 : P4) * hC
+  have x2 : toN (toO (X 2)) = X 2 := by
+    rw [toO_X]
+    show toN ((C (1 / 2 : ℂ) : P4) * ((X 2 : P4) + (X 3 : P4))) = (X 2 : P4)
+    rw [map_mul, map_add, const_N, toN_X, toN_X]
+    show (C (1 / 2 : ℂ) : P4) * (((X 2 : P4) + (C Complex.I : P4) * (X 3 : P4)) + ((X 2 : P4) + -((C Complex.I : P4) * (X 3 : P4)))) = (X 2 : P4)
+    linear_combination (X 2 : P4) * hD
+  have x3 : toN (toO (X 3)) = X 3 := by
+    rw [toO_X]
+    show toN (C (Complex.I / 2) * ((X 3 : P4) + -(X 2 : P4))) = (X 3 : P4)
+    rw [map_mul, map_add, map_neg toN, const_N, toN_X, toN_X, hE]
+    show (C Complex.I : P4) * (C (1 / 2 : ℂ) : P4) * (((X 2 : P4) + -((C Complex.I : P4) * (X 3 : P4))) + -((X 2 : P4) + (C Complex.I : P4) * (X 3 : P4))) =
+      (X 3 : P4)
+    linear_combination (X 3 : P4) * hD - (2 * (C (1 / 2 : ℂ) : P4) * X 3 : P4) * hC
+  refine hom_ext4 (f := toN.comp toO) (g := AlgHom.id ℂ P4) (fun i => ?_) p
+  fin_cases i
+  exacts [x0, x1, x2, x3]
+
+theorem back_O (p : P4) : toO (toN p) = p := by
+  have x0 : toO (toN (X 0)) = X 0 := by
+    rw [toN_X]
+    show toO ((X 0 : P4) + (C Complex.I : P4) * (X 1 : P4)) = (X 0 : P4)
+    rw [map_add, map_mul, const_O, toO_X, toO_X]
+    show (C (1 / 2 : ℂ) : P4) * ((X 0 : P4) + (X 1 : P4)) + (C Complex.I : P4) * (C (Complex.I / 2) * ((X 1 : P4) + -(X 0 : P4))) = (X 0 : P4)
+    rw [hE]
+    linear_combination (X 0 : P4) * hD + ((C (1 / 2 : ℂ) : P4) * ((X 1 : P4) + -(X 0 : P4)) : P4) * hC
+  have x1 : toO (toN (X 1)) = X 1 := by
+    rw [toN_X]
+    show toO ((X 0 : P4) + -((C Complex.I : P4) * (X 1 : P4))) = (X 1 : P4)
+    rw [map_add, map_neg toO, map_mul, const_O, toO_X, toO_X]
+    show (C (1 / 2 : ℂ) : P4) * ((X 0 : P4) + (X 1 : P4)) + -((C Complex.I : P4) * (C (Complex.I / 2) * ((X 1 : P4) + -(X 0 : P4)))) = (X 1 : P4)
+    rw [hE]
+    linear_combination (X 1 : P4) * hD - ((C (1 / 2 : ℂ) : P4) * ((X 1 : P4) + -(X 0 : P4)) : P4) * hC
+  have x2 : toO (toN (X 2)) = X 2 := by
+    rw [toN_X]
+    show toO ((X 2 : P4) + (C Complex.I : P4) * (X 3 : P4)) = (X 2 : P4)
+    rw [map_add, map_mul, const_O, toO_X, toO_X]
+    show (C (1 / 2 : ℂ) : P4) * ((X 2 : P4) + (X 3 : P4)) + (C Complex.I : P4) * (C (Complex.I / 2) * ((X 3 : P4) + -(X 2 : P4))) = (X 2 : P4)
+    rw [hE]
+    linear_combination (X 2 : P4) * hD + ((C (1 / 2 : ℂ) : P4) * ((X 3 : P4) + -(X 2 : P4)) : P4) * hC
+  have x3 : toO (toN (X 3)) = X 3 := by
+    rw [toN_X]
+    show toO ((X 2 : P4) + -((C Complex.I : P4) * (X 3 : P4))) = (X 3 : P4)
+    rw [map_add, map_neg toO, map_mul, const_O, toO_X, toO_X]
+    show (C (1 / 2 : ℂ) : P4) * ((X 2 : P4) + (X 3 : P4)) + -((C Complex.I : P4) * (C (Complex.I / 2) * ((X 3 : P4) + -(X 2 : P4)))) = (X 3 : P4)
+    rw [hE]
+    linear_combination (X 3 : P4) * hD - ((C (1 / 2 : ℂ) : P4) * ((X 3 : P4) + -(X 2 : P4)) : P4) * hC
+  refine hom_ext4 (f := toO.comp toN) (g := AlgHom.id ℂ P4) (fun i => ?_) p
+  fin_cases i
+  exacts [x0, x1, x2, x3]
+
+/-- **In the new coordinates the action of Z₄ is diagonal.** -/
+theorem tau_toN (p : P4) : tau (toN p) = toN (dia p) := by
+  have x0 : tau (toN (X 0)) = toN (dia (X 0)) := by
+    rw [dia_X, map_mul, const_N, toN_X]
+    show tau ((X 0 : P4) + (C Complex.I : P4) * (X 1 : P4)) = (C Complex.I : P4) * ((X 0 : P4) + (C Complex.I : P4) * (X 1 : P4))
+    rw [map_add, map_mul, tau_C, tau_0, tau_1]
+    linear_combination (-((X 1 : P4)) : P4) * hC
+  have x1 : tau (toN (X 1)) = toN (dia (X 1)) := by
+    rw [dia_X, map_mul, const_N, toN_X]
+    show tau ((X 0 : P4) + -((C Complex.I : P4) * (X 1 : P4))) = (C (-Complex.I) : P4) * ((X 0 : P4) + -((C Complex.I : P4) * (X 1 : P4)))
+    rw [map_add, map_neg tau, map_mul, tau_C, tau_0, tau_1, C_neg]
+    linear_combination (-((X 1 : P4)) : P4) * hC
+  have x2 : tau (toN (X 2)) = toN (dia (X 2)) := by
+    rw [dia_X, map_mul, const_N, toN_X]
+    show tau ((X 2 : P4) + (C Complex.I : P4) * (X 3 : P4)) = (C Complex.I : P4) * ((X 2 : P4) + (C Complex.I : P4) * (X 3 : P4))
+    rw [map_add, map_mul, tau_C, tau_2, tau_3]
+    linear_combination (-((X 3 : P4)) : P4) * hC
+  have x3 : tau (toN (X 3)) = toN (dia (X 3)) := by
+    rw [dia_X, map_mul, const_N, toN_X]
+    show tau ((X 2 : P4) + -((C Complex.I : P4) * (X 3 : P4))) = (C (-Complex.I) : P4) * ((X 2 : P4) + -((C Complex.I : P4) * (X 3 : P4)))
+    rw [map_add, map_neg tau, map_mul, tau_C, tau_2, tau_3, C_neg]
+    linear_combination (-((X 3 : P4)) : P4) * hC
+  refine hom_ext4 (f := tau.comp toN) (g := toN.comp dia) (fun i => ?_) p
+  fin_cases i
+  exacts [x0, x1, x2, x3]
+
+theorem newX_hom (i : Fin 4) : (newX i).IsHomogeneous 1 := by
+  have a : ∀ (c : ℂ) (l : Fin 4), (C c * X l : P4).IsHomogeneous 1 := fun c l =>
+    (isHomogeneous_X ℂ l).C_mul c
+  fin_cases i
+  exacts [(isHomogeneous_X ℂ 0).add (a _ 1), (isHomogeneous_X ℂ 0).add (a _ 1).neg,
+    (isHomogeneous_X ℂ 2).add (a _ 3), (isHomogeneous_X ℂ 2).add (a _ 3).neg]
+
+theorem oldX_hom (i : Fin 4) : (oldX i).IsHomogeneous 1 := by
+  fin_cases i
+  exacts [((isHomogeneous_X ℂ 0).add (isHomogeneous_X ℂ 1)).C_mul _,
+    ((isHomogeneous_X ℂ 1).add (isHomogeneous_X ℂ 0).neg).C_mul _,
+    ((isHomogeneous_X ℂ 2).add (isHomogeneous_X ℂ 3)).C_mul _,
+    ((isHomogeneous_X ℂ 3).add (isHomogeneous_X ℂ 2).neg).C_mul _]
+
+theorem toN_hom {k : ℕ} {p : P4} (hp : p.IsHomogeneous k) : (toN p).IsHomogeneous k := by
+  have h := hp.aeval newX newX_hom
+  rw [one_mul] at h
+  exact h
+
+theorem toO_hom {k : ℕ} {p : P4} (hp : p.IsHomogeneous k) : (toO p).IsHomogeneous k := by
+  have h := hp.aeval oldX oldX_hom
+  rw [one_mul] at h
+  exact h
+
+/-- The homogeneous polynomials of degree k with the symmetry of the twisted spin structure. -/
+noncomputable def Mixed (k : ℕ) : Submodule ℂ P4 :=
+  homogeneousSubmodule (Fin 4) ℂ k ⊓ LinearMap.ker (tau.toLinearMap + LinearMap.id)
+
+theorem mem_mixed {k : ℕ} {p : P4} : p ∈ Mixed k ↔ p.IsHomogeneous k ∧ tau p + p = 0 := by
+  unfold Mixed
+  rw [Submodule.mem_inf, mem_homogeneousSubmodule, LinearMap.mem_ker]
+  exact Iff.rfl
+
+instance mixed_finite (k : ℕ) : Module.Finite ℂ ↥(Mixed k) :=
+  Submodule.finiteDimensional_of_le (show Mixed k ≤ homogeneousSubmodule (Fin 4) ℂ k from inf_le_left)
+
+theorem mixed_image (k : ℕ) : (Diag k).map toN.toLinearMap = Mixed k := by
+  ext p
+  rw [Submodule.mem_map]
+  constructor
+  · rintro ⟨q, hq, e⟩
+    obtain ⟨h1, h2⟩ := mem_diag.1 hq
+    have e1 : toN q = p := e
+    rw [← e1]
+    refine mem_mixed.2 ⟨toN_hom h1, ?_⟩
+    rw [tau_toN, ← map_add, h2, map_zero]
+  · intro hp
+    obtain ⟨h1, h2⟩ := mem_mixed.1 hp
+    refine ⟨toO p, mem_diag.2 ⟨toO_hom h1, ?_⟩, back_N p⟩
+    have k1 : toN (dia (toO p) + toO p) = 0 := by
+      rw [map_add, ← tau_toN, back_N, h2]
+    have k2 := congrArg toO k1
+    rw [back_O, map_zero] at k2
+    exact k2
+
+/-- **The number of independent homogeneous polynomials with the symmetry.** -/
+theorem mixed_rank (k : ℕ) : Module.finrank ℂ ↥(Mixed k) = cardS k := by
+  have h := rank_map toN.toLinearMap (Diag k) fun x _ hx => by
+    have e : toN x = 0 := hx
+    have e2 := congrArg toO e
+    rw [back_O, map_zero] at e2
+    exact e2
+  rw [mixed_image] at h
+  rw [h, diag_rank]
+
+end FHTN3326MonomialCount
+
+#print axioms FHTN3326MonomialCount.count_list
+#print axioms FHTN3326MonomialCount.wcount_sum
+#print axioms FHTN3326MonomialCount.cardS_zero
+#print axioms FHTN3326MonomialCount.cardS_one
+#print axioms FHTN3326MonomialCount.cardS_step
+#print axioms FHTN3326MonomialCount.mem_expq
+#print axioms FHTN3326MonomialCount.expo4_vals
+#print axioms FHTN3326MonomialCount.expo4_eq
+#print axioms FHTN3326MonomialCount.fibre_card
+#print axioms FHTN3326MonomialCount.expq_card
+#print axioms FHTN3326MonomialCount.dia_X
+#print axioms FHTN3326MonomialCount.dia_monomial
+#print axioms FHTN3326MonomialCount.cf_add
+#print axioms FHTN3326MonomialCount.cf_zero
+#print axioms FHTN3326MonomialCount.coeff_dia
+#print axioms FHTN3326MonomialCount.wt_pow
+#print axioms FHTN3326MonomialCount.pow_neg_one
+#print axioms FHTN3326MonomialCount.mem_diag
+#print axioms FHTN3326MonomialCount.diag_coeff
+#print axioms FHTN3326MonomialCount.coefq_inj
+#print axioms FHTN3326MonomialCount.coefq_surj
+#print axioms FHTN3326MonomialCount.diag_rank
+#print axioms FHTN3326MonomialCount.toN_X
+#print axioms FHTN3326MonomialCount.toO_X
+#print axioms FHTN3326MonomialCount.hC
+#print axioms FHTN3326MonomialCount.hD
+#print axioms FHTN3326MonomialCount.hE
+#print axioms FHTN3326MonomialCount.hom_ext4
+#print axioms FHTN3326MonomialCount.const_N
+#print axioms FHTN3326MonomialCount.const_O
+#print axioms FHTN3326MonomialCount.back_N
+#print axioms FHTN3326MonomialCount.back_O
+#print axioms FHTN3326MonomialCount.tau_toN
+#print axioms FHTN3326MonomialCount.newX_hom
+#print axioms FHTN3326MonomialCount.oldX_hom
+#print axioms FHTN3326MonomialCount.toN_hom
+#print axioms FHTN3326MonomialCount.toO_hom
+#print axioms FHTN3326MonomialCount.mem_mixed
+#print axioms FHTN3326MonomialCount.mixed_image
+#print axioms FHTN3326MonomialCount.mixed_rank
+
+/- N3327: The number of harmonic polynomials with the symmetry of the twisted spin structure.
+
+   `Wk k` is the space of the harmonic homogeneous polynomials p of degree k on ℝ⁴ with −p(i·q) = p(q).
+   The Laplace operator maps the polynomials of degree k + 2 with the symmetry (N3326) onto those of
+   degree k: a preimage exists by N2300, and its mean over Z₄ has the symmetry.
+   * `wk_rank`: dim Wk k = wcount 4 2 k · (k + 1), with the count of the weights of N77. -/
+namespace FHTN3327SymmetricHarmonics
+open MvPolynomial
+open FHTN77DiracSU2 (wcount)
+open FHTN78GeometricDirac (P4)
+open FHTN2300HarmonicPolys (Harm mem_harm lapP lapP_hom lapP_low lap_onto rsq rsq_hom rank_split)
+open FHTN3323LensSpinors (lensR lens_orth tau tau_0 tau_1 tau_2 tau_3 tau_four)
+open FHTN3325RightRotations (RowsC rowC sC sC_X sC_hom lap_sC)
+open FHTN3326MonomialCount (hom_ext4 Mixed mem_mixed mixed_finite mixed_rank cardS cardS_zero
+  cardS_one cardS_step)
+open scoped BigOperators Matrix
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+theorem lens_rows : RowsC lensR := by
+  intro i l
+  have o : lensR * lensRᵀ = 1 := mul_eq_one_comm.1 lens_orth
+  have k := congrFun (congrFun o i) l
+  rw [Matrix.mul_apply, Matrix.one_apply] at k
+  rw [← k]
+  rfl
+
+/-- The action of Z₄ is a substitution of an orthogonal matrix. -/
+theorem tau_lens (p : P4) : tau p = sC lensR p := by
+  have x0 : tau (X 0) = sC lensR (X 0) := by
+    rw [tau_0, sC_X]
+    unfold rowC
+    rw [Fin.sum_univ_four]
+    show (-(X 1 : P4)) = C (((0 : ℝ)) : ℂ) * X 0 + C (((-1 : ℝ)) : ℂ) * X 1 + C (((0 : ℝ)) : ℂ) * X 2
+      + C (((0 : ℝ)) : ℂ) * X 3
+    simp only [Complex.ofReal_zero, Complex.ofReal_neg, Complex.ofReal_one, map_neg, C_0, C_1]
+    ring
+  have x1 : tau (X 1) = sC lensR (X 1) := by
+    rw [tau_1, sC_X]
+    unfold rowC
+    rw [Fin.sum_univ_four]
+    show (X 0 : P4) = C (((1 : ℝ)) : ℂ) * X 0 + C (((0 : ℝ)) : ℂ) * X 1 + C (((0 : ℝ)) : ℂ) * X 2
+      + C (((0 : ℝ)) : ℂ) * X 3
+    simp only [Complex.ofReal_zero, Complex.ofReal_neg, Complex.ofReal_one, map_neg, C_0, C_1]
+    ring
+  have x2 : tau (X 2) = sC lensR (X 2) := by
+    rw [tau_2, sC_X]
+    unfold rowC
+    rw [Fin.sum_univ_four]
+    show (-(X 3 : P4)) = C (((0 : ℝ)) : ℂ) * X 0 + C (((0 : ℝ)) : ℂ) * X 1 + C (((0 : ℝ)) : ℂ) * X 2
+      + C (((-1 : ℝ)) : ℂ) * X 3
+    simp only [Complex.ofReal_zero, Complex.ofReal_neg, Complex.ofReal_one, map_neg, C_0, C_1]
+    ring
+  have x3 : tau (X 3) = sC lensR (X 3) := by
+    rw [tau_3, sC_X]
+    unfold rowC
+    rw [Fin.sum_univ_four]
+    show (X 2 : P4) = C (((0 : ℝ)) : ℂ) * X 0 + C (((0 : ℝ)) : ℂ) * X 1 + C (((1 : ℝ)) : ℂ) * X 2
+      + C (((0 : ℝ)) : ℂ) * X 3
+    simp only [Complex.ofReal_zero, Complex.ofReal_neg, Complex.ofReal_one, map_neg, C_0, C_1]
+    ring
+  refine hom_ext4 (f := tau) (g := sC lensR) (fun i => ?_) p
+  fin_cases i
+  exacts [x0, x1, x2, x3]
+
+theorem lap_tau (p : P4) : lapP (tau p) = tau (lapP p) := by
+  rw [tau_lens p, tau_lens (lapP p), lap_sC lens_rows]
+
+theorem tau_hom {k : ℕ} {p : P4} (hp : p.IsHomogeneous k) : (tau p).IsHomogeneous k := by
+  rw [tau_lens p]
+  exact sC_hom hp
+
+/-- The harmonic polynomials of degree k with the symmetry of the twisted spin structure. -/
+noncomputable def Wk (k : ℕ) : Submodule ℂ P4 := Mixed k ⊓ LinearMap.ker (lapP : P4 →ₗ[ℂ] P4)
+
+theorem mem_wk {k : ℕ} {p : P4} : p ∈ Wk k ↔ p ∈ Harm ℂ (Fin 4) k ∧ tau p + p = 0 := by
+  unfold Wk
+  rw [Submodule.mem_inf, mem_mixed, LinearMap.mem_ker, mem_harm]
+  exact ⟨fun h => ⟨⟨h.1.1, h.2⟩, h.1.2⟩, fun h => ⟨⟨h.1.1, h.2⟩, h.1.2⟩⟩
+
+instance wk_finite (k : ℕ) : Module.Finite ℂ ↥(Wk k) :=
+  Submodule.finiteDimensional_of_le (show Wk k ≤ Mixed k from inf_le_left)
+
+/-- **The Laplace operator is onto on the polynomials with the symmetry.** -/
+theorem lap_mixed (k : ℕ) : (Mixed (k + 2)).map (lapP : P4 →ₗ[ℂ] P4) = Mixed k := by
+  ext p
+  rw [Submodule.mem_map]
+  constructor
+  · rintro ⟨q, hq, e⟩
+    obtain ⟨h1, h2⟩ := mem_mixed.1 hq
+    rw [← e]
+    refine mem_mixed.2 ⟨lapP_hom h1, ?_⟩
+    rw [← lap_tau, ← map_add, h2, map_zero]
+  · intro hp
+    obtain ⟨h1, h2⟩ := mem_mixed.1 hp
+    obtain ⟨q, hq, e⟩ := lap_onto h1
+    obtain ⟨s, hs⟩ : ∃ s : P4, s = rsq ℂ (Fin 4) * q := ⟨_, rfl⟩
+    rw [← hs] at e
+    have s0 : s.IsHomogeneous (k + 2) := by
+      have h3 := (rsq_hom (K := ℂ) (σ := Fin 4)).mul hq
+      rw [add_comm 2 k, ← hs] at h3
+      exact h3
+    have t1 : tau p = -p := by linear_combination h2
+    have t2 : tau (tau p) = p := by rw [t1, map_neg tau, t1, neg_neg]
+    have t3 : tau (tau (tau p)) = -p := by rw [t2, t1]
+    have q4 : (C (1 / 4 : ℂ) : P4) * 4 = 1 := by
+      have h : (4 : P4) = C 4 := (map_ofNat C 4).symm
+      rw [h, ← C_mul]
+      have e4 : (1 / 4 : ℂ) * 4 = 1 := by norm_num
+      rw [e4, C_1]
+    have tc : tau (C (1 / 4 : ℂ)) = C (1 / 4 : ℂ) := FHTN3323LensSpinors.tau_C _
+    have s1 := tau_hom s0
+    have s2 := tau_hom s1
+    have s3 := tau_hom s2
+    refine ⟨C (1 / 4 : ℂ) * (s + -tau s + tau (tau s) + -tau (tau (tau s))), mem_mixed.2 ⟨?_, ?_⟩, ?_⟩
+    · exact (((s0.add s1.neg).add s2).add s3.neg).C_mul _
+    · have f := tau_four s
+      rw [map_mul tau, tc, map_add tau, map_add tau, map_add tau, map_neg tau, map_neg tau, f]
+      ring
+    · have c : lapP (C (1 / 4 : ℂ) * (s + -tau s + tau (tau s) + -tau (tau (tau s)))) =
+          C (1 / 4 : ℂ) * lapP (s + -tau s + tau (tau s) + -tau (tau (tau s))) :=
+        FHTN2300HarmonicPolys.lapP_C_mul _ _
+      rw [c, map_add, map_add, map_add, map_neg, map_neg, lap_tau (tau (tau s)), lap_tau (tau s),
+        lap_tau s, e, t3, t2, t1]
+      linear_combination p * q4
+
+theorem wk_low {k : ℕ} (hk : k < 2) : Wk k = Mixed k := by
+  ext p
+  unfold Wk
+  rw [Submodule.mem_inf, LinearMap.mem_ker]
+  exact ⟨fun h => h.1, fun h => ⟨h, lapP_low hk (mem_mixed.1 h).1⟩⟩
+
+/-- **The dimension of the harmonic polynomials with the symmetry.** -/
+theorem wk_rank (k : ℕ) : Module.finrank ℂ ↥(Wk k) = wcount 4 2 k * (k + 1) := by
+  match k with
+  | 0 => rw [wk_low (k := 0) (by norm_num), mixed_rank, cardS_zero]
+  | 1 => rw [wk_low (k := 1) (by norm_num), mixed_rank, cardS_one]
+  | k + 2 =>
+    have h := rank_split (lapP : P4 →ₗ[ℂ] P4) (Mixed (k + 2)) (Mixed k) (lap_mixed k)
+    rw [mixed_rank, mixed_rank, cardS_step] at h
+    exact Nat.add_left_cancel h
+
+end FHTN3327SymmetricHarmonics
+
+#print axioms FHTN3327SymmetricHarmonics.lens_rows
+#print axioms FHTN3327SymmetricHarmonics.tau_lens
+#print axioms FHTN3327SymmetricHarmonics.lap_tau
+#print axioms FHTN3327SymmetricHarmonics.tau_hom
+#print axioms FHTN3327SymmetricHarmonics.mem_wk
+#print axioms FHTN3327SymmetricHarmonics.lap_mixed
+#print axioms FHTN3327SymmetricHarmonics.wk_low
+#print axioms FHTN3327SymmetricHarmonics.wk_rank
+
+/- N3328: The number of independent Dirac modes on S³/Z₄.
+
+   K = σ·J acts on the pairs of the polynomials in `Wk k` (N3327). Its trace is zero, and K² + K is the
+   number (k/2)(k/2 + 1). So the two eigenspaces have
+   * `up_rank`: dimension wcount 4 2 k · (k + 2) for K = k/2 (Dirac eigenvalue −(k + 3/2)),
+   * `down_rank`: dimension wcount 4 2 k · k for K = −(k/2 + 1) (Dirac eigenvalue k + 1/2),
+   * `modes_rank`: together `degen 4 2 n` of N77 for the eigenvalues ±(n + 3/2).
+   Before, N77 only counted weights. -/
+namespace FHTN3328ModeCount
+open MvPolynomial
+open FHTN77DiracSU2 (wcount degen)
+open FHTN78GeometricDirac
+open FHTN2300HarmonicPolys (Harm mem_harm lapP lapP_apply)
+open FHTN3322CompleteSpinors (v1_form v2_form v3_form geom_square)
+open FHTN3323LensSpinors (tau tau_v1 tau_v2 tau_v3)
+open FHTN3327SymmetricHarmonics (Wk mem_wk wk_finite wk_rank)
+open scoped BigOperators
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### The left-invariant fields keep the space -/
+
+theorem pds : pderiv 0 (X 0 : P4) = 1 ∧
+    pderiv 0 (X 1 : P4) = 0 ∧
+    pderiv 0 (X 2 : P4) = 0 ∧
+    pderiv 0 (X 3 : P4) = 0 ∧
+    pderiv 1 (X 0 : P4) = 0 ∧
+    pderiv 1 (X 1 : P4) = 1 ∧
+    pderiv 1 (X 2 : P4) = 0 ∧
+    pderiv 1 (X 3 : P4) = 0 ∧
+    pderiv 2 (X 0 : P4) = 0 ∧
+    pderiv 2 (X 1 : P4) = 0 ∧
+    pderiv 2 (X 2 : P4) = 1 ∧
+    pderiv 2 (X 3 : P4) = 0 ∧
+    pderiv 3 (X 0 : P4) = 0 ∧
+    pderiv 3 (X 1 : P4) = 0 ∧
+    pderiv 3 (X 2 : P4) = 0 ∧
+    pderiv 3 (X 3 : P4) = 1 :=
+  ⟨pderiv_X_self (R := ℂ) 0,
+    pderiv_X_of_ne (R := ℂ) (i := 0) (j := 1) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 0) (j := 2) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 0) (j := 3) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 1) (j := 0) (by decide),
+    pderiv_X_self (R := ℂ) 1,
+    pderiv_X_of_ne (R := ℂ) (i := 1) (j := 2) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 1) (j := 3) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 2) (j := 0) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 2) (j := 1) (by decide),
+    pderiv_X_self (R := ℂ) 2,
+    pderiv_X_of_ne (R := ℂ) (i := 2) (j := 3) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 3) (j := 0) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 3) (j := 1) (by decide),
+    pderiv_X_of_ne (R := ℂ) (i := 3) (j := 2) (by decide),
+    pderiv_X_self (R := ℂ) 3⟩
+
+theorem cj10 (p : P4) : pderiv 0 (V1 p) = V1 (pderiv 0 p) + pderiv 1 p := by
+  have h : ⁅(pderiv 0 : Derivation ℂ P4 P4), V1⁆ = pderiv 1 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v1_0, v1_1, v1_2, v1_3] <;> try ring)
+  have k : pderiv 0 (V1 p) - V1 (pderiv 0 p) = pderiv 1 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj11 (p : P4) : pderiv 1 (V1 p) = V1 (pderiv 1 p) - pderiv 0 p := by
+  have h : ⁅(pderiv 1 : Derivation ℂ P4 P4), V1⁆ = -pderiv 0 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v1_0, v1_1, v1_2, v1_3] <;> try ring)
+  have k : pderiv 1 (V1 p) - V1 (pderiv 1 p) = -pderiv 0 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj12 (p : P4) : pderiv 2 (V1 p) = V1 (pderiv 2 p) - pderiv 3 p := by
+  have h : ⁅(pderiv 2 : Derivation ℂ P4 P4), V1⁆ = -pderiv 3 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v1_0, v1_1, v1_2, v1_3] <;> try ring)
+  have k : pderiv 2 (V1 p) - V1 (pderiv 2 p) = -pderiv 3 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj13 (p : P4) : pderiv 3 (V1 p) = V1 (pderiv 3 p) + pderiv 2 p := by
+  have h : ⁅(pderiv 3 : Derivation ℂ P4 P4), V1⁆ = pderiv 2 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v1_0, v1_1, v1_2, v1_3] <;> try ring)
+  have k : pderiv 3 (V1 p) - V1 (pderiv 3 p) = pderiv 2 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj20 (p : P4) : pderiv 0 (V2 p) = V2 (pderiv 0 p) + pderiv 2 p := by
+  have h : ⁅(pderiv 0 : Derivation ℂ P4 P4), V2⁆ = pderiv 2 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v2_0, v2_1, v2_2, v2_3] <;> try ring)
+  have k : pderiv 0 (V2 p) - V2 (pderiv 0 p) = pderiv 2 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj21 (p : P4) : pderiv 1 (V2 p) = V2 (pderiv 1 p) + pderiv 3 p := by
+  have h : ⁅(pderiv 1 : Derivation ℂ P4 P4), V2⁆ = pderiv 3 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v2_0, v2_1, v2_2, v2_3] <;> try ring)
+  have k : pderiv 1 (V2 p) - V2 (pderiv 1 p) = pderiv 3 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj22 (p : P4) : pderiv 2 (V2 p) = V2 (pderiv 2 p) - pderiv 0 p := by
+  have h : ⁅(pderiv 2 : Derivation ℂ P4 P4), V2⁆ = -pderiv 0 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v2_0, v2_1, v2_2, v2_3] <;> try ring)
+  have k : pderiv 2 (V2 p) - V2 (pderiv 2 p) = -pderiv 0 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj23 (p : P4) : pderiv 3 (V2 p) = V2 (pderiv 3 p) - pderiv 1 p := by
+  have h : ⁅(pderiv 3 : Derivation ℂ P4 P4), V2⁆ = -pderiv 1 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v2_0, v2_1, v2_2, v2_3] <;> try ring)
+  have k : pderiv 3 (V2 p) - V2 (pderiv 3 p) = -pderiv 1 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj30 (p : P4) : pderiv 0 (V3 p) = V3 (pderiv 0 p) + pderiv 3 p := by
+  have h : ⁅(pderiv 0 : Derivation ℂ P4 P4), V3⁆ = pderiv 3 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v3_0, v3_1, v3_2, v3_3] <;> try ring)
+  have k : pderiv 0 (V3 p) - V3 (pderiv 0 p) = pderiv 3 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj31 (p : P4) : pderiv 1 (V3 p) = V3 (pderiv 1 p) - pderiv 2 p := by
+  have h : ⁅(pderiv 1 : Derivation ℂ P4 P4), V3⁆ = -pderiv 2 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v3_0, v3_1, v3_2, v3_3] <;> try ring)
+  have k : pderiv 1 (V3 p) - V3 (pderiv 1 p) = -pderiv 2 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj32 (p : P4) : pderiv 2 (V3 p) = V3 (pderiv 2 p) + pderiv 1 p := by
+  have h : ⁅(pderiv 2 : Derivation ℂ P4 P4), V3⁆ = pderiv 1 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v3_0, v3_1, v3_2, v3_3] <;> try ring)
+  have k : pderiv 2 (V3 p) - V3 (pderiv 2 p) = pderiv 1 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem cj33 (p : P4) : pderiv 3 (V3 p) = V3 (pderiv 3 p) - pderiv 0 p := by
+  have h : ⁅(pderiv 3 : Derivation ℂ P4 P4), V3⁆ = -pderiv 0 := by
+    refine ext4 ?_ ?_ ?_ ?_ <;>
+      (simp only [Derivation.commutator_apply, _root_.neg_apply, map_neg, map_zero,
+        Derivation.map_one_eq_zero, pds, v3_0, v3_1, v3_2, v3_3] <;> try ring)
+  have k : pderiv 3 (V3 p) - V3 (pderiv 3 p) = -pderiv 0 p :=
+    congrArg (fun D : Derivation ℂ P4 P4 => D p) h
+  linear_combination k
+
+theorem form_hom {k : ℕ} {p q : P4} (c0 c1 c2 c3 : P4) (h0 : c0.IsHomogeneous 1)
+    (h1 : c1.IsHomogeneous 1) (h2 : c2.IsHomogeneous 1) (h3 : c3.IsHomogeneous 1)
+    (e : q = c0 * pderiv 0 p + c1 * pderiv 1 p + c2 * pderiv 2 p + c3 * pderiv 3 p)
+    (hp : p.IsHomogeneous k) : q.IsHomogeneous k := by
+  rcases k with _ | k
+  · have hp0 := hp
+    rw [← totalDegree_zero_iff_isHomogeneous, totalDegree_eq_zero_iff_eq_C] at hp0
+    have z : q = 0 := by
+      rw [e, hp0, pderiv_C, pderiv_C, pderiv_C, pderiv_C]
+      ring
+    rw [z]
+    exact (homogeneousSubmodule (Fin 4) ℂ 0).zero_mem
+  · have d : ∀ i : Fin 4, (pderiv i p).IsHomogeneous k := fun i => hp.pderiv (i := i)
+    have m := (((h0.mul (d 0)).add (h1.mul (d 1))).add (h2.mul (d 2))).add (h3.mul (d 3))
+    rw [← e, add_comm 1 k] at m
+    exact m
+
+theorem lap_v1 (p : P4) : lapP (V1 p) = V1 (lapP p) := by
+  rw [lapP_apply, lapP_apply, Fin.sum_univ_four, Fin.sum_univ_four]
+  simp only [cj10, cj11, cj12, cj13, map_add, map_sub]
+  ring
+
+theorem v1_hom {k : ℕ} {p : P4} (hp : p.IsHomogeneous k) : (V1 p).IsHomogeneous k := by
+  refine form_hom (-X 1) (X 0) (X 3) (-X 2) ?_ ?_ ?_ ?_ (v1_form p) hp
+  exacts [(isHomogeneous_X ℂ 1).neg, isHomogeneous_X ℂ 0, isHomogeneous_X ℂ 3, (isHomogeneous_X ℂ 2).neg]
+
+theorem v1_wk {k : ℕ} {p : P4} (hp : p ∈ Wk k) : V1 p ∈ Wk k := by
+  obtain ⟨h1, h2⟩ := mem_wk.1 hp
+  obtain ⟨h3, h4⟩ := mem_harm.1 h1
+  refine mem_wk.2 ⟨mem_harm.2 ⟨v1_hom h3, ?_⟩, ?_⟩
+  · rw [lap_v1, h4, map_zero]
+  · rw [← tau_v1, ← map_add, h2, map_zero]
+
+theorem lap_v2 (p : P4) : lapP (V2 p) = V2 (lapP p) := by
+  rw [lapP_apply, lapP_apply, Fin.sum_univ_four, Fin.sum_univ_four]
+  simp only [cj20, cj21, cj22, cj23, map_add, map_sub]
+  ring
+
+theorem v2_hom {k : ℕ} {p : P4} (hp : p.IsHomogeneous k) : (V2 p).IsHomogeneous k := by
+  refine form_hom (-X 2) (-X 3) (X 0) (X 1) ?_ ?_ ?_ ?_ (v2_form p) hp
+  exacts [(isHomogeneous_X ℂ 2).neg, (isHomogeneous_X ℂ 3).neg, isHomogeneous_X ℂ 0, isHomogeneous_X ℂ 1]
+
+theorem v2_wk {k : ℕ} {p : P4} (hp : p ∈ Wk k) : V2 p ∈ Wk k := by
+  obtain ⟨h1, h2⟩ := mem_wk.1 hp
+  obtain ⟨h3, h4⟩ := mem_harm.1 h1
+  refine mem_wk.2 ⟨mem_harm.2 ⟨v2_hom h3, ?_⟩, ?_⟩
+  · rw [lap_v2, h4, map_zero]
+  · rw [← tau_v2, ← map_add, h2, map_zero]
+
+theorem lap_v3 (p : P4) : lapP (V3 p) = V3 (lapP p) := by
+  rw [lapP_apply, lapP_apply, Fin.sum_univ_four, Fin.sum_univ_four]
+  simp only [cj30, cj31, cj32, cj33, map_add, map_sub]
+  ring
+
+theorem v3_hom {k : ℕ} {p : P4} (hp : p.IsHomogeneous k) : (V3 p).IsHomogeneous k := by
+  refine form_hom (-X 3) (X 2) (-X 1) (X 0) ?_ ?_ ?_ ?_ (v3_form p) hp
+  exacts [(isHomogeneous_X ℂ 3).neg, isHomogeneous_X ℂ 2, (isHomogeneous_X ℂ 1).neg, isHomogeneous_X ℂ 0]
+
+theorem v3_wk {k : ℕ} {p : P4} (hp : p ∈ Wk k) : V3 p ∈ Wk k := by
+  obtain ⟨h1, h2⟩ := mem_wk.1 hp
+  obtain ⟨h3, h4⟩ := mem_harm.1 h1
+  refine mem_wk.2 ⟨mem_harm.2 ⟨v3_hom h3, ?_⟩, ?_⟩
+  · rw [lap_v3, h4, map_zero]
+  · rw [← tau_v3, ← map_add, h2, map_zero]
+
+/-! ### The trace -/
+
+section Trace
+
+variable {V : Type} [AddCommGroup V] [Module ℂ V]
+
+/-- The block operator (x, y) ↦ (a x + c y, b x − a y). -/
+noncomputable def blk (a b c : V →ₗ[ℂ] V) : (V × V) →ₗ[ℂ] (V × V) :=
+  (a.comp (LinearMap.fst ℂ V V) + c.comp (LinearMap.snd ℂ V V)).prod
+    (b.comp (LinearMap.fst ℂ V V) - a.comp (LinearMap.snd ℂ V V))
+
+theorem blk_apply (a b c : V →ₗ[ℂ] V) (x : V × V) :
+    blk a b c x = (a x.1 + c x.2, b x.1 - a x.2) := rfl
+
+variable [FiniteDimensional ℂ V]
+
+/-- **The trace of the block operator is zero.** -/
+theorem blk_trace (a b c : V →ₗ[ℂ] V) : LinearMap.trace ℂ (V × V) (blk a b c) = 0 := by
+  have e : blk a b c = LinearMap.prodMap a (-a) +
+      ((LinearMap.inl ℂ V V).comp (c.comp (LinearMap.snd ℂ V V)) +
+        (LinearMap.inr ℂ V V).comp (b.comp (LinearMap.fst ℂ V V))) := by
+    refine LinearMap.ext fun x => Prod.ext ?_ ?_
+    · show a x.1 + c x.2 = a x.1 + (c x.2 + 0)
+      rw [add_zero]
+    · show b x.1 - a x.2 = -a x.2 + (0 + b x.1)
+      abel
+  have t1 : LinearMap.trace ℂ (V × V) (LinearMap.prodMap a (-a)) = 0 := by
+    rw [LinearMap.trace_prodMap', map_neg, add_neg_cancel]
+  have t2 : LinearMap.trace ℂ (V × V)
+      ((LinearMap.inl ℂ V V).comp (c.comp (LinearMap.snd ℂ V V))) = 0 := by
+    rw [LinearMap.trace_comp_comm']
+    have z : (c.comp (LinearMap.snd ℂ V V)).comp (LinearMap.inl ℂ V V) = 0 :=
+      LinearMap.ext fun x => map_zero c
+    rw [z, map_zero]
+  have t3 : LinearMap.trace ℂ (V × V)
+      ((LinearMap.inr ℂ V V).comp (b.comp (LinearMap.fst ℂ V V))) = 0 := by
+    rw [LinearMap.trace_comp_comm']
+    have z : (b.comp (LinearMap.fst ℂ V V)).comp (LinearMap.inr ℂ V V) = 0 :=
+      LinearMap.ext fun x => map_zero b
+    rw [z, map_zero]
+  rw [e, map_add, map_add, t1, t2, t3, add_zero, add_zero]
+
+/-- The eigenspace of the operator K for the number l. -/
+noncomputable def eig (K : V →ₗ[ℂ] V) (l : ℂ) : Submodule ℂ V := LinearMap.ker (K - l • LinearMap.id)
+
+theorem mem_eig {K : V →ₗ[ℂ] V} {l : ℂ} {x : V} : x ∈ eig K l ↔ K x = l • x := by
+  unfold eig
+  rw [LinearMap.mem_ker]
+  exact sub_eq_zero
+
+/-- **The dimension of the eigenspaces** of an operator with K² + K = c (c + 1) and trace zero. -/
+theorem eig_rank {K : V →ₗ[ℂ] V} {c : ℂ} (hK : ∀ x, K (K x) = (c * (c + 1)) • x - K x)
+    (tr : LinearMap.trace ℂ V K = 0) (hc : 2 * c + 1 ≠ 0) :
+    (2 * c + 1) * (Module.finrank ℂ ↥(eig K c) : ℂ) = (c + 1) * (Module.finrank ℂ V : ℂ) ∧
+    (2 * c + 1) * (Module.finrank ℂ ↥(eig K (-(c + 1))) : ℂ) = c * (Module.finrank ℂ V : ℂ) := by
+  obtain ⟨d, hd⟩ : ∃ d : ℂ, d * (2 * c + 1) = 1 := ⟨(2 * c + 1)⁻¹, inv_mul_cancel₀ hc⟩
+  constructor
+  · obtain ⟨P, hP⟩ : ∃ P : V →ₗ[ℂ] V, P = d • (K + (c + 1) • LinearMap.id) := ⟨_, rfl⟩
+    have ap : ∀ x, P x = d • (K x + (c + 1) • x) := fun x => by
+      rw [hP]
+      rfl
+    have pj : LinearMap.IsProj (eig K c) P := by
+      refine ⟨fun x => mem_eig.2 ?_, fun x hx => ?_⟩
+      · rw [ap, map_smul, map_add, map_smul, hK]
+        module
+      · rw [ap, mem_eig.1 hx]
+        linear_combination (norm := module) hd • x
+    have t := pj.trace
+    rw [hP, map_smul, map_add, map_smul, tr, LinearMap.trace_id, smul_eq_mul, smul_eq_mul, zero_add] at t
+    linear_combination (-(2 * c + 1)) * t + (c + 1) * (Module.finrank ℂ V : ℂ) * hd
+  · obtain ⟨P, hP⟩ : ∃ P : V →ₗ[ℂ] V, P = d • (c • LinearMap.id - K) := ⟨_, rfl⟩
+    have ap : ∀ x, P x = d • (c • x - K x) := fun x => by
+      rw [hP]
+      rfl
+    have pj : LinearMap.IsProj (eig K (-(c + 1))) P := by
+      refine ⟨fun x => mem_eig.2 ?_, fun x hx => ?_⟩
+      · rw [ap, map_smul, map_sub, map_smul, hK]
+        module
+      · rw [ap, mem_eig.1 hx]
+        linear_combination (norm := module) hd • x
+    have t := pj.trace
+    rw [hP, map_smul, map_sub, map_smul, tr, LinearMap.trace_id, smul_eq_mul, smul_eq_mul, sub_zero] at t
+    linear_combination (-(2 * c + 1)) * t + c * (Module.finrank ℂ V : ℂ) * hd
+
+end Trace
+
+/-! ### The operator K on the pairs -/
+
+/-- J₃ on the space `Wk k`. -/
+noncomputable def j3 (k : ℕ) : ↥(Wk k) →ₗ[ℂ] ↥(Wk k) :=
+  J3.toLinearMap.restrict fun p hp => (Wk k).smul_mem (Complex.I / 2) (v3_wk hp)
+
+/-- J₊ on the space `Wk k`. -/
+noncomputable def jp (k : ℕ) : ↥(Wk k) →ₗ[ℂ] ↥(Wk k) :=
+  Jp.toLinearMap.restrict fun p hp =>
+    (Wk k).sub_mem ((Wk k).smul_mem (Complex.I / 2) (v1_wk hp)) ((Wk k).smul_mem (1 / 2 : ℂ) (v2_wk hp))
+
+/-- J₋ on the space `Wk k`. -/
+noncomputable def jm (k : ℕ) : ↥(Wk k) →ₗ[ℂ] ↥(Wk k) :=
+  Jm.toLinearMap.restrict fun p hp =>
+    (Wk k).add_mem ((Wk k).smul_mem (Complex.I / 2) (v1_wk hp)) ((Wk k).smul_mem (1 / 2 : ℂ) (v2_wk hp))
+
+/-- The pairs of the polynomials in `Wk k`. -/
+abbrev Pk (k : ℕ) : Type := ↥(Wk k) × ↥(Wk k)
+
+/-- The operator K on these pairs. -/
+noncomputable def kop (k : ℕ) : Pk k →ₗ[ℂ] Pk k := blk (j3 k) (jp k) (jm k)
+
+/-- The pair of polynomials. -/
+noncomputable def pr (k : ℕ) (v : Pk k) : P4 × P4 := (v.1.1, v.2.1)
+
+theorem pr_inj {k : ℕ} {v w : Pk k} (h : pr k v = pr k w) : v = w :=
+  Prod.ext (Subtype.ext (congrArg Prod.fst h)) (Subtype.ext (congrArg Prod.snd h))
+
+theorem pr_smul (k : ℕ) (c : ℂ) (v : Pk k) : pr k (c • v) = c • pr k v := rfl
+
+/-- **It is the geometric Dirac operator.** -/
+theorem pr_kop (k : ℕ) (v : Pk k) : pr k (kop k v) = geomDirac (pr k v) := by
+  rw [geom_eq_block]
+  rfl
+
+theorem kop_square (k : ℕ) (v : Pk k) :
+    kop k (kop k v) = ((k : ℂ) / 2 * ((k : ℂ) / 2 + 1)) • v - kop k v := by
+  refine pr_inj ?_
+  have h := geom_square (k := k) (ψ := pr k v) (mem_wk.1 v.1.2).1 (mem_wk.1 v.2.2).1
+  rw [← pr_kop, ← pr_kop] at h
+  exact h
+
+/-- The modes of S³/Z₄ of the level k with K = l. -/
+noncomputable def Esp (k : ℕ) (l : ℂ) : Submodule ℂ (Pk k) := eig (kop k) l
+
+theorem mem_esp {k : ℕ} {l : ℂ} {v : Pk k} : v ∈ Esp k l ↔ geomDirac (pr k v) = l • pr k v := by
+  unfold Esp
+  rw [mem_eig]
+  constructor
+  · intro h
+    rw [← pr_kop, h]
+    rfl
+  · intro h
+    refine pr_inj ?_
+    rw [pr_kop, h]
+    rfl
+
+theorem pk_rank (k : ℕ) : Module.finrank ℂ (Pk k) = 2 * (wcount 4 2 k * (k + 1)) := by
+  rw [Module.finrank_prod, wk_rank]
+  ring
+
+/-- The two dimensions. -/
+theorem esp_ranks (k : ℕ) :
+    Module.finrank ℂ ↥(Esp k ((k : ℂ) / 2)) = wcount 4 2 k * (k + 2) ∧
+    Module.finrank ℂ ↥(Esp k (-((k : ℂ) / 2 + 1))) = wcount 4 2 k * k := by
+  have n0 : (k : ℂ) + 1 ≠ 0 := Nat.cast_add_one_ne_zero k
+  have n1 : 2 * ((k : ℂ) / 2) + 1 ≠ 0 := by
+    have e : 2 * ((k : ℂ) / 2) + 1 = (k : ℂ) + 1 := by ring
+    rw [e]
+    exact n0
+  obtain ⟨h1, h2⟩ := eig_rank (kop_square k) (blk_trace (j3 k) (jp k) (jm k)) n1
+  have r : (Module.finrank ℂ (Pk k) : ℂ) = 2 * ((wcount 4 2 k : ℂ) * ((k : ℂ) + 1)) := by
+    rw [pk_rank]
+    push_cast <;> rfl
+  rw [r] at h1 h2
+  constructor
+  · have c : (Module.finrank ℂ ↥(Esp k ((k : ℂ) / 2)) : ℂ) = ((wcount 4 2 k * (k + 2) : ℕ) : ℂ) := by
+      refine mul_left_cancel₀ n0 ?_
+      rw [Nat.cast_mul, Nat.cast_add, Nat.cast_ofNat]
+      have h3 : (2 * ((k : ℂ) / 2) + 1) * (Module.finrank ℂ ↥(Esp k ((k : ℂ) / 2)) : ℂ) =
+        ((k : ℂ) / 2 + 1) * (2 * ((wcount 4 2 k : ℂ) * ((k : ℂ) + 1))) := h1
+      linear_combination h3
+    exact Nat.cast_injective c
+  · have c : (Module.finrank ℂ ↥(Esp k (-((k : ℂ) / 2 + 1))) : ℂ) = ((wcount 4 2 k * k : ℕ) : ℂ) := by
+      refine mul_left_cancel₀ n0 ?_
+      rw [Nat.cast_mul]
+      have h3 : (2 * ((k : ℂ) / 2) + 1) * (Module.finrank ℂ ↥(Esp k (-((k : ℂ) / 2 + 1))) : ℂ) =
+        ((k : ℂ) / 2) * (2 * ((wcount 4 2 k : ℂ) * ((k : ℂ) + 1))) := h2
+      linear_combination h3
+    exact Nat.cast_injective c
+
+/-- **The number of independent modes with the Dirac eigenvalue −(k + 3/2) on S³/Z₄.** -/
+theorem up_rank (k : ℕ) : Module.finrank ℂ ↥(Esp k ((k : ℂ) / 2)) = wcount 4 2 k * (k + 2) :=
+  (esp_ranks k).1
+
+/-- **The number of independent modes with the Dirac eigenvalue k + 1/2 on S³/Z₄.** -/
+theorem down_rank (k : ℕ) : Module.finrank ℂ ↥(Esp k (-((k : ℂ) / 2 + 1))) = wcount 4 2 k * k :=
+  (esp_ranks k).2
+
+/-- **The multiplicity on S³/Z₄**: for the eigenvalues ±(n + 3/2) together there are `degen 4 2 n`
+independent modes. -/
+theorem modes_rank (n : ℕ) :
+    Module.finrank ℂ ↥(Esp (n + 1) (-(((n + 1 : ℕ) : ℂ) / 2 + 1))) +
+      Module.finrank ℂ ↥(Esp n ((n : ℂ) / 2)) = degen 4 2 n := by
+  rw [down_rank (n + 1), up_rank n]
+  rfl
+
+end FHTN3328ModeCount
+
+#print axioms FHTN3328ModeCount.pds
+#print axioms FHTN3328ModeCount.cj10
+#print axioms FHTN3328ModeCount.cj11
+#print axioms FHTN3328ModeCount.cj12
+#print axioms FHTN3328ModeCount.cj13
+#print axioms FHTN3328ModeCount.cj20
+#print axioms FHTN3328ModeCount.cj21
+#print axioms FHTN3328ModeCount.cj22
+#print axioms FHTN3328ModeCount.cj23
+#print axioms FHTN3328ModeCount.cj30
+#print axioms FHTN3328ModeCount.cj31
+#print axioms FHTN3328ModeCount.cj32
+#print axioms FHTN3328ModeCount.cj33
+#print axioms FHTN3328ModeCount.form_hom
+#print axioms FHTN3328ModeCount.lap_v1
+#print axioms FHTN3328ModeCount.v1_hom
+#print axioms FHTN3328ModeCount.v1_wk
+#print axioms FHTN3328ModeCount.lap_v2
+#print axioms FHTN3328ModeCount.v2_hom
+#print axioms FHTN3328ModeCount.v2_wk
+#print axioms FHTN3328ModeCount.lap_v3
+#print axioms FHTN3328ModeCount.v3_hom
+#print axioms FHTN3328ModeCount.v3_wk
+#print axioms FHTN3328ModeCount.blk_apply
+#print axioms FHTN3328ModeCount.blk_trace
+#print axioms FHTN3328ModeCount.mem_eig
+#print axioms FHTN3328ModeCount.eig_rank
+#print axioms FHTN3328ModeCount.pr_inj
+#print axioms FHTN3328ModeCount.pr_smul
+#print axioms FHTN3328ModeCount.pr_kop
+#print axioms FHTN3328ModeCount.kop_square
+#print axioms FHTN3328ModeCount.mem_esp
+#print axioms FHTN3328ModeCount.pk_rank
+#print axioms FHTN3328ModeCount.esp_ranks
+#print axioms FHTN3328ModeCount.up_rank
+#print axioms FHTN3328ModeCount.down_rank
+#print axioms FHTN3328ModeCount.modes_rank
+
+/- N3329: The densities of all modes of one eigenvalue on S³/Z₄ add up to a constant.
+
+   The right multiplications of the unit quaternions act on the modes of S³/Z₄ (N3325). They commute with
+   the Dirac operator, with the action of Z₄ and with the scalar product at the points, and they carry
+   the pole to every point. So the sum rule of N3324 holds for every eigenspace `Esp k l` of N3328:
+   * `esp_round`: the eigenspaces have the property that N3324 needs,
+   * `esp_density`: there is an orthonormal basis, and for every such space of dimension N the sum of the
+     densities Σ ψ*ψ of the spinors of N3310 is 2 N at every point of the sphere. -/
+namespace FHTN3329ModeDensity
+open FHTN78GeometricDirac (P4 geomDirac)
+open FHTN120Curvature (Pt)
+open FHTN234DiracStress (D4 Dirac)
+open FHTN2300HarmonicPolys (Harm mem_harm)
+open FHTN2301GreatCircles (Sph emb pol)
+open FHTN2303ScalarSphere (pol_inj)
+open FHTN3310SphereSpinors (X4 chart_sphere ev spinor)
+open FHTN3311CurvedDensity (normD spinor_density)
+open FHTN3322CompleteSpinors (cv cv_cont cv_add)
+open FHTN3323LensSpinors (tau turnP)
+open FHTN3324ComplexSumRule (cdot dens CRound ip multiplet_c)
+open FHTN3325RightRotations (rightM right_ortho right_pole rot rot_harm rot_smul geom_rot turn_rot
+  rot_dot)
+open FHTN3327SymmetricHarmonics (Wk mem_wk wk_finite)
+open FHTN3328ModeCount (Pk pr Esp mem_esp)
+open FHTN3381SphereMean (len)
+open FHTN3382SumRule (pole)
+open scoped BigOperators Matrix
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+variable {k : ℕ} {l : ℂ}
+
+/-- The two components of a mode at a point. -/
+noncomputable def evE (k : ℕ) (l : ℂ) : ↥(Esp k l) →ₗ[ℂ] ((Fin 4 → ℝ) → Fin 2 → ℂ) where
+  toFun v y := ![cv y (pr k v.1).1, cv y (pr k v.1).2]
+  map_add' v w := by
+    funext y i
+    fin_cases i
+    · exact cv_add y (pr k v.1).1 (pr k w.1).1
+    · exact cv_add y (pr k v.1).2 (pr k w.1).2
+  map_smul' c v := by
+    funext y i
+    fin_cases i
+    · exact MvPolynomial.smul_eval _ _ _
+    · exact MvPolynomial.smul_eval _ _ _
+
+theorem ev_zero (v : ↥(Esp k l)) (y : Fin 4 → ℝ) : evE k l v y 0 = cv y (pr k v.1).1 := rfl
+
+theorem ev_one (v : ↥(Esp k l)) (y : Fin 4 → ℝ) : evE k l v y 1 = cv y (pr k v.1).2 := rfl
+
+/-- A homogeneous polynomial that is zero on the sphere is zero. -/
+theorem zero_poly {p : P4} (hp : p.IsHomogeneous k) (h : ∀ y, len y = 1 → cv y p = 0) : p = 0 := by
+  refine pol_inj hp (funext fun x => ?_)
+  have e : (emb x : Fin 4 → ℂ) = fun n => ((x.1 n : ℝ) : ℂ) := rfl
+  show MvPolynomial.eval (emb x : Fin 4 → ℂ) p = 0
+  rw [e]
+  exact h x.1 x.2
+
+theorem tau_neg {p : P4} (h : tau p + p = 0) : -tau p = p := by
+  linear_combination -h
+
+theorem turn_pr (v : Pk k) : turnP (pr k v) = pr k v :=
+  Prod.ext (tau_neg (mem_wk.1 v.1.2).2) (tau_neg (mem_wk.1 v.2.2).2)
+
+/-- The right rotation of a pair is a pair of the same space. -/
+theorem rot_mem {h : Fin 4 → ℝ} (hh : len h = 1) (v : Pk k) :
+    (rot h (pr k v)).1 ∈ Wk k ∧ (rot h (pr k v)).2 ∈ Wk k := by
+  obtain ⟨h1, h2⟩ := rot_harm hh (ψ := pr k v) (mem_wk.1 v.1.2).1 (mem_wk.1 v.2.2).1
+  have t : turnP (rot h (pr k v)) = rot h (pr k v) := by rw [turn_rot, turn_pr]
+  have t1 : -tau (rot h (pr k v)).1 = (rot h (pr k v)).1 := congrArg Prod.fst t
+  have t2 : -tau (rot h (pr k v)).2 = (rot h (pr k v)).2 := congrArg Prod.snd t
+  exact ⟨mem_wk.2 ⟨h1, by linear_combination -t1⟩, mem_wk.2 ⟨h2, by linear_combination -t2⟩⟩
+
+/-- The right rotation on the pairs. -/
+noncomputable def rotP {h : Fin 4 → ℝ} (hh : len h = 1) (v : Pk k) : Pk k :=
+  (⟨(rot h (pr k v)).1, (rot_mem hh v).1⟩, ⟨(rot h (pr k v)).2, (rot_mem hh v).2⟩)
+
+theorem pr_rot {h : Fin 4 → ℝ} (hh : len h = 1) (v : Pk k) : pr k (rotP hh v) = rot h (pr k v) := rfl
+
+theorem rot_esp {h : Fin 4 → ℝ} (hh : len h = 1) (v : ↥(Esp k l)) : rotP hh v.1 ∈ Esp k l := by
+  refine mem_esp.2 ?_
+  rw [pr_rot, geom_rot, mem_esp.1 v.2, rot_smul]
+
+/-- **The eigenspaces of the Dirac operator on S³/Z₄ satisfy the hypotheses of the sum rule.** -/
+theorem esp_round (k : ℕ) (l : ℂ) : CRound (evE k l) := by
+  refine ⟨fun v i => ?_, fun v h => ?_, fun y hy => ?_⟩
+  · fin_cases i
+    · exact cv_cont (pr k v.1).1
+    · exact cv_cont (pr k v.1).2
+  · have h1 : (pr k v.1).1 = 0 :=
+      zero_poly (mem_harm.1 (mem_wk.1 v.1.1.2).1).1 fun y hy => congrFun (h y hy) 0
+    have h2 : (pr k v.1).2 = 0 :=
+      zero_poly (mem_harm.1 (mem_wk.1 v.1.2.2).1).1 fun y hy => congrFun (h y hy) 1
+    exact Subtype.ext (Prod.ext (Subtype.ext h1) (Subtype.ext h2))
+  · refine ⟨rightM y, fun v => ⟨rotP hy v.1, rot_esp hy v⟩, right_ortho hy, right_pole y,
+      fun v w z => ?_⟩
+    unfold cdot
+    rw [Fin.sum_univ_two, Fin.sum_univ_two]
+    exact rot_dot hy (pr k v.1) (pr k w.1) z
+
+theorem x4_len (x : Pt) : len (X4 x) = 1 := by
+  have h := chart_sphere x
+  unfold len
+  rw [Fin.sum_univ_four]
+  linear_combination h
+
+/-- The density of the spinor of N3310 in terms of the density of N3324. -/
+theorem dens_spinor {α : Fin 3 → D4} {β : D4} (d : Dirac α β) (v : ↥(Esp k l)) (x : Pt) :
+    normD (spinor α (pr k v.1) x) = 2 * dens (evE k l) v (X4 x) := by
+  rw [spinor_density d]
+  unfold dens
+  rw [Fin.sum_univ_two]
+  rfl
+
+/-- **The densities of the modes of one eigenvalue add up to a constant.** -/
+theorem esp_density {N : ℕ} (hN : Module.finrank ℂ ↥(Esp k l) = N) :
+    ∃ b : Module.Basis (Fin N) ℂ ↥(Esp k l),
+      (∀ r s, ip (evE k l) (b r) (b s) = if r = s then 1 else 0) ∧
+      ∀ (α : Fin 3 → D4) (β : D4), Dirac α β → ∀ x : Pt,
+        ∑ r, normD (spinor α (pr k (b r).1) x) = 2 * (N : ℝ) := by
+  obtain ⟨b, h1, h2⟩ := multiplet_c (esp_round k l) hN
+  refine ⟨b, h1, fun α β d x => ?_⟩
+  rw [← h2 (X4 x) (x4_len x), Finset.mul_sum]
+  exact Finset.sum_congr rfl fun r _ => dens_spinor d (b r) x
+
+end FHTN3329ModeDensity
+
+#print axioms FHTN3329ModeDensity.ev_zero
+#print axioms FHTN3329ModeDensity.ev_one
+#print axioms FHTN3329ModeDensity.zero_poly
+#print axioms FHTN3329ModeDensity.tau_neg
+#print axioms FHTN3329ModeDensity.turn_pr
+#print axioms FHTN3329ModeDensity.rot_mem
+#print axioms FHTN3329ModeDensity.pr_rot
+#print axioms FHTN3329ModeDensity.rot_esp
+#print axioms FHTN3329ModeDensity.esp_round
+#print axioms FHTN3329ModeDensity.x4_len
+#print axioms FHTN3329ModeDensity.dens_spinor
+#print axioms FHTN3329ModeDensity.esp_density
+
+/- N3330: All Dirac modes of the small universe.
+
+   The space of the small universe is S³/Z₄. The sums over the modes in its field equation (N3312) carry
+   the weights `dz n` of N2100. Here the weights are derived:
+   * `sea_levels`: for every n there are orthonormal bases of the two eigenspaces for ±(n + 3/2) on S³/Z₄.
+     Every element gives a solution of the Dirac equation in the universe, and the densities of these
+     solutions add up to `dz n` times the density of the mode n, at every point,
+   * `level_scalar`: so the scalar density of all modes of the level n is a⁻³ (X_n/2) dz n,
+   * `lens_modes_complete`: no continuous spinor field of the quotient is orthogonal to all these modes,
+     except zero,
+   * `small_universe_modes`: the field equation of N3312 with these solutions. -/
+namespace FHTN3330SmallSea
+open Filter
+open FHTN188WienerAlgebra FHTN189WeightedL1 FHTN189cConvAlgebra FHTN189dAlgebra
+open FHTN198bGravSmooth FHTN230Evaluation FHTN231CycleCoefficients FHTN229CycleLinear
+open FHTN199c3fBorderRow (gint)
+open FHTN227CycleShear
+open FHTN194dModeFixedPoint (tmap)
+open FHTN194pConcreteModes (cq cq_pos kap cjA Gk)
+open FHTN192PolarizationSymbol (kk)
+open FHTN195b1ModeEvaluation (evA_le sphere_eval)
+open FHTN195b3ModeReal (w_real)
+open FHTN195b4ModeZ (one_add_w)
+open FHTN195b5BlochSystem (bloch_system)
+open FHTN199c4eModeMatter (seaX seaX_spec)
+open FHTN199c5gEnergySum (kh)
+open FHTN199c5aModeEnergy (Fm)
+open FHTN226CycleVariation (Phase)
+open FHTN199c7cRenormalizedUniverse (enMode)
+open FHTN2112Covariance (CovTerms)
+open FHTN120Curvature (Pt)
+open FHTN234DiracStress
+open FHTN3300StaticSpace (ph)
+open FHTN3306SecondOrder (Twice)
+open FHTN3307CurvedSpin FHTN3308CurvedDirac FHTN3309CurvedModes FHTN3310SphereSpinors
+open FHTN3311CurvedDensity
+open FHTN3312SmallTrace
+open scoped Topology BigOperators Matrix.Norms.L2Operator
+open FHTN77DiracSU2 (wcount degen)
+open FHTN78GeometricDirac (P4 geomDirac)
+open FHTN2100LensModes (dz)
+open FHTN2300HarmonicPolys (Harm mem_harm lapP)
+open FHTN3313SmallModes
+open FHTN3322CompleteSpinors (cv cpl cv_cpl harm_cpl meet meet_add)
+open FHTN3323LensSpinors (lensR tau turnP sumP sum_turn meet_sum)
+open FHTN3324ComplexSumRule (ip)
+open FHTN3327SymmetricHarmonics (Wk mem_wk lap_tau tau_hom)
+open FHTN3328ModeCount (Pk pr pr_inj Esp mem_esp up_rank down_rank kop pr_kop)
+open FHTN3329ModeDensity (evE esp_density)
+open FHTN3381SphereMean (len avg)
+open FHTN3389CompleteSphere (all_zero pair)
+set_option maxHeartbeats 2000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unreachableTactic false
+set_option linter.unusedVariables false
+set_option linter.unusedSectionVars false
+set_option linter.constructorNameAsVariable false
+
+/-! ### Completeness -/
+
+section Complete
+
+variable {f g : (Fin 4 → ℝ) → ℂ}
+
+/-- A continuous spinor field that is orthogonal to all pairs of harmonic polynomials is zero. -/
+theorem pairs_complete (hf : Continuous f) (hg : Continuous g)
+    (h : ∀ (k : ℕ) (ψ : P4 × P4), ψ.1 ∈ Harm ℂ (Fin 4) k → ψ.2 ∈ Harm ℂ (Fin 4) k → meet f g ψ = 0)
+    {z : Fin 4 → ℝ} (hz : len z = 1) : f z = 0 ∧ g z = 0 := by
+  obtain ⟨F, hF⟩ : ∃ F : (Fin 4 → ℝ) → Fin 4 → ℝ,
+      F = fun y => ![(f y).re, (f y).im, (g y).re, (g y).im] := ⟨_, rfl⟩
+  have f0 : ∀ y, F y 0 = (f y).re := fun y => by
+    rw [hF]
+    rfl
+  have f1 : ∀ y, F y 1 = (f y).im := fun y => by
+    rw [hF]
+    rfl
+  have f2 : ∀ y, F y 2 = (g y).re := fun y => by
+    rw [hF]
+    rfl
+  have f3 : ∀ y, F y 3 = (g y).im := fun y => by
+    rw [hF]
+    rfl
+  have c0 : Continuous fun y => F y 0 := by
+    rw [funext f0]
+    exact Complex.continuous_re.comp hf
+  have c1 : Continuous fun y => F y 1 := by
+    rw [funext f1]
+    exact Complex.continuous_im.comp hf
+  have c2 : Continuous fun y => F y 2 := by
+    rw [funext f2]
+    exact Complex.continuous_re.comp hg
+  have c3 : Continuous fun y => F y 3 := by
+    rw [funext f3]
+    exact Complex.continuous_im.comp hg
+  have cF : ∀ j, Continuous fun y => F y j := by
+    intro j
+    fin_cases j
+    exacts [c0, c1, c2, c3]
+  have a : ∀ j, F z j = 0 := fun j => by
+    refine all_zero cF (fun k w hw => ?_) hz j
+    have s := h k (cpl (w 0) (w 1), cpl (w 2) (w 3)) (harm_cpl (hw 0) (hw 1)) (harm_cpl (hw 2) (hw 3))
+    have o : pair F w = meet f g (cpl (w 0) (w 1), cpl (w 2) (w 3)) := by
+      have q : ∀ y, ∑ j, F y j * MvPolynomial.eval y (w j) =
+          (f y).re * (cv y (cpl (w 0) (w 1))).re + (f y).im * (cv y (cpl (w 0) (w 1))).im +
+            ((g y).re * (cv y (cpl (w 2) (w 3))).re + (g y).im * (cv y (cpl (w 2) (w 3))).im) := by
+        intro y
+        rw [Fin.sum_univ_four, f0, f1, f2, f3, (cv_cpl y (w 0) (w 1)).1, (cv_cpl y (w 0) (w 1)).2,
+          (cv_cpl y (w 2) (w 3)).1, (cv_cpl y (w 2) (w 3)).2]
+        ring
+      exact congrArg avg (funext q)
+    rw [o, s]
+  have a0 := a 0
+  have a1 := a 1
+  have a2 := a 2
+  have a3 := a 3
+  rw [f0] at a0
+  rw [f1] at a1
+  rw [f2] at a2
+  rw [f3] at a3
+  exact ⟨Complex.ext a0 a1, Complex.ext a2 a3⟩
+
+theorem tau_harm {k : ℕ} {p : P4} (hp : p ∈ Harm ℂ (Fin 4) k) : -tau p ∈ Harm ℂ (Fin 4) k := by
+  obtain ⟨h1, h2⟩ := mem_harm.1 hp
+  refine (Harm ℂ (Fin 4) k).neg_mem (mem_harm.2 ⟨tau_hom h1, ?_⟩)
+  rw [lap_tau, h2, map_zero]
+
+/-- The mean over Z₄ of a pair of harmonic polynomials is a pair of the space `Wk k`. -/
+theorem sum_pair {k : ℕ} {ψ : P4 × P4} (h1 : ψ.1 ∈ Harm ℂ (Fin 4) k) (h2 : ψ.2 ∈ Harm ℂ (Fin 4) k) :
+    ∃ v : Pk k, pr k v = sumP ψ := by
+  have a1 := tau_harm h1
+  have a2 := tau_harm a1
+  have a3 := tau_harm a2
+  have b1 := tau_harm h2
+  have b2 := tau_harm b1
+  have b3 := tau_harm b2
+  have m1 : (sumP ψ).1 ∈ Harm ℂ (Fin 4) k :=
+    Submodule.add_mem _ (Submodule.add_mem _ (Submodule.add_mem _ h1 a1) a2) a3
+  have m2 : (sumP ψ).2 ∈ Harm ℂ (Fin 4) k :=
+    Submodule.add_mem _ (Submodule.add_mem _ (Submodule.add_mem _ h2 b1) b2) b3
+  have t1 : -tau (sumP ψ).1 = (sumP ψ).1 := congrArg Prod.fst (sum_turn ψ)
+  have t2 : -tau (sumP ψ).2 = (sumP ψ).2 := congrArg Prod.snd (sum_turn ψ)
+  exact ⟨(⟨(sumP ψ).1, mem_wk.2 ⟨m1, by linear_combination -t1⟩⟩,
+    ⟨(sumP ψ).2, mem_wk.2 ⟨m2, by linear_combination -t2⟩⟩), rfl⟩
+
+/-- Every pair is a sum of an element of each eigenspace. -/
+theorem pair_split {k : ℕ} (v : Pk k) : ∃ (x : ↥(Esp k ((k : ℂ) / 2)))
+    (y : ↥(Esp k (-((k : ℂ) / 2 + 1)))), v = x.1 + y.1 := by
+  have q := FHTN3328ModeCount.kop_square k v
+  have n0 : (k : ℂ) + 1 ≠ 0 := Nat.cast_add_one_ne_zero k
+  obtain ⟨c, hc⟩ : ∃ c : ℂ, c * ((k : ℂ) + 1) = 1 := ⟨((k : ℂ) + 1)⁻¹, inv_mul_cancel₀ n0⟩
+  have hx : c • (kop k v + ((k : ℂ) / 2 + 1) • v) ∈ Esp k ((k : ℂ) / 2) := by
+    refine FHTN3328ModeCount.mem_eig.2 ?_
+    rw [map_smul, map_add, map_smul, q]
+    module
+  have hy : c • (((k : ℂ) / 2) • v - kop k v) ∈ Esp k (-((k : ℂ) / 2 + 1)) := by
+    refine FHTN3328ModeCount.mem_eig.2 ?_
+    rw [map_smul, map_sub, map_smul, q]
+    module
+  refine ⟨⟨_, hx⟩, ⟨_, hy⟩, ?_⟩
+  show v = c • (kop k v + ((k : ℂ) / 2 + 1) • v) + c • (((k : ℂ) / 2) • v - kop k v)
+  linear_combination (norm := module) (-hc) • v
+
+/-- **The modes of the eigenspaces on S³/Z₄ are complete.** -/
+theorem lens_modes_complete (hf : Continuous f) (hg : Continuous g)
+    (ef : ∀ y, len y = 1 → f (lensR.mulVec y) = -f y) (eg : ∀ y, len y = 1 → g (lensR.mulVec y) = -g y)
+    (h : ∀ k : ℕ, (∀ x : ↥(Esp k ((k : ℂ) / 2)), meet f g (pr k x.1) = 0) ∧
+      ∀ y : ↥(Esp k (-((k : ℂ) / 2 + 1))), meet f g (pr k y.1) = 0)
+    {z : Fin 4 → ℝ} (hz : len z = 1) : f z = 0 ∧ g z = 0 := by
+  refine pairs_complete hf hg (fun k ψ h1 h2 => ?_) hz
+  obtain ⟨v, hv⟩ := sum_pair h1 h2
+  obtain ⟨x, y, e⟩ := pair_split v
+  have s := meet_sum hf hg ef eg ψ
+  have a : pr k v = pr k x.1 + pr k y.1 := by
+    rw [e]
+    rfl
+  rw [← hv, a, meet_add hf hg, (h k).1 x, (h k).2 y] at s
+  linarith
+
+end Complete
+
+/-! ### The densities of the levels -/
+
+variable {s : ℕ} {L : ℝ}
+
+/-- An eigenfunction of the Dirac operator on the space gives a Dirac field of the small universe. -/
+theorem sea_any {α : Fin 3 → D4} {β : D4} (h : Dirac α β) {q : ℕ}
+    (hL : L = (2 * (q : ℝ) + 1) * Real.pi) {m : ℝ} {x : Alg s} (hx : x ∈ Ev s)
+    (hc : ‖(m • J0 s x : Alg s)‖ ≤ cq q / 16) (hp : ∀ t, 0 < scaleF s L x t) (n : ℕ) (Φ : Pt → D4)
+    (p : Pt) (p0 : 0 ≤ p 0) (i : InS α (Φ p))
+    (H : SpaceMode 1 α ((n : ℝ) + 3 / 2) Φ p ∨ SpaceMode 1 α (-((n : ℝ) + 3 / 2)) Φ p) :
+    FieldOf (scaleF s L x) α β m (seaR s q L (m • J0 s x) n (p 0))
+        (((n : ℝ) + 3 / 2) * seaZ s q L (m • J0 s x) n (p 0)
+          + m * scaleF s L x (p 0) * seaR s q L (m • J0 s x) n (p 0)) (normD (Φ p)) p := by
+  obtain ⟨M, hMd⟩ : ∃ M : Alg s, M = m • J0 s x := ⟨_, rfl⟩
+  have S := sea_state hL hx hc n
+  rw [← hMd] at S ⊢
+  have e0 : 0 ≤ p 0 + 1 := by linarith
+  have pin : p 0 ∈ Set.Icc 0 (p 0 + 1) := ⟨p0, by linarith⟩
+  have ga : ∀ t ∈ Set.Icc 0 (p 0 + 1), Once (scaleF s L x) t := fun t _ => ⟨hp t, by
+    rw [scale_deriv]
+    exact scale_d0 x t⟩
+  have cx : Continuous (seaR s q L M n) :=
+    continuous_iff_continuousAt.2 fun t => (S t).1.continuousAt
+  have cy : Continuous (seaI s q L M n) :=
+    continuous_iff_continuousAt.2 fun t => (S t).2.1.continuousAt
+  have cz : Continuous (seaZ s q L M n) :=
+    continuous_iff_continuousAt.2 fun t => (S t).2.2.1.continuousAt
+  rcases H with H | H
+  · obtain ⟨V, G⟩ := mode_matter (K := 1) h e0 ga cx.continuousOn cy.continuousOn cz.continuousOn
+      (fun t _ => (S t).1) (fun t _ => (S t).2.1) (fun t _ => (S t).2.2.1) (S 0).2.2.2.1
+    obtain ⟨ψ, -, h1, h2, h3⟩ := G Φ p pin (ph_ne p) H i
+    exact ⟨ψ, h1, h2, h3⟩
+  · have mir := fun t => mirror (S t).1 (S t).2.1 (S t).2.2.1
+    have sp : seaR s q L M n 0 * seaR s q L M n 0 + -seaI s q L M n 0 * -seaI s q L M n 0
+        + -seaZ s q L M n 0 * -seaZ s q L M n 0 = 1 := by
+      linear_combination (S 0).2.2.2.1
+    obtain ⟨V, G⟩ := mode_matter (K := 1) (l := -((n : ℝ) + 3 / 2)) (X := seaR s q L M n)
+      (Y := fun t => -seaI s q L M n t) (Z := fun t => -seaZ s q L M n t) h e0 ga cx.continuousOn
+      cy.neg.continuousOn cz.neg.continuousOn (fun t _ => (mir t).1) (fun t _ => (mir t).2.1)
+      (fun t _ => (mir t).2.2) sp
+    obtain ⟨ψ, -, h1, h2, h3⟩ := G Φ p pin (ph_ne p) H i
+    refine ⟨ψ, h1, h2, fun u hu => ⟨(h3 u hu).1.trans ?_, (h3 u hu).2⟩⟩
+    try beta_reduce
+    ring
+
+/-- The elements of the eigenspace for K = n/2 have the Dirac eigenvalue −(n + 3/2). -/
+theorem low_space {α : Fin 3 → D4} {β : D4} (h : Dirac α β) {n : ℕ} (v : ↥(Esp n ((n : ℂ) / 2)))
+    (p : Pt) : SpaceMode 1 α (-((n : ℝ) + 3 / 2)) (spinor α (pr n v.1)) p := by
+  have e : geomDirac (pr n v.1) = ((((n : ℝ) / 2 : ℝ)) : ℂ) • pr n v.1 := by
+    have e1 : (((n : ℝ) / 2 : ℝ) : ℂ) = (n : ℂ) / 2 := by
+      push_cast <;> rfl
+    rw [e1]
+    exact mem_esp.1 v.2
+  have k := sphere_mode h e p
+  have e2 : -(2 * ((n : ℝ) / 2) + 3 / 2) = -((n : ℝ) + 3 / 2) := by ring
+  rw [e2] at k
+  exact k
+
+/-- The elements of the eigenspace of degree n + 1 for K = −((n + 1)/2 + 1) have the Dirac eigenvalue
+n + 3/2. -/
+theorem high_space {α : Fin 3 → D4} {β : D4} (h : Dirac α β) {n : ℕ}
+    (v : ↥(Esp (n + 1) (-(((n + 1 : ℕ) : ℂ) / 2 + 1)))) (p : Pt) :
+    SpaceMode 1 α ((n : ℝ) + 3 / 2) (spinor α (pr (n + 1) v.1)) p := by
+  have e : geomDirac (pr (n + 1) v.1) =
+      ((-(((n + 1 : ℕ) : ℝ) / 2 + 1) : ℝ) : ℂ) • pr (n + 1) v.1 := by
+    have e1 : ((-(((n + 1 : ℕ) : ℝ) / 2 + 1) : ℝ) : ℂ) = -(((n + 1 : ℕ) : ℂ) / 2 + 1) := by
+      push_cast <;> rfl
+    rw [e1]
+    exact mem_esp.1 v.2
+  have k := sphere_mode h e p
+  have e2 : -(2 * -(((n + 1 : ℕ) : ℝ) / 2 + 1) + 3 / 2) = (n : ℝ) + 3 / 2 := by
+    push_cast
+    ring
+  rw [e2] at k
+  exact k
+
+/-- All modes of the level n: there are bases of the two eigenspaces for ±(n + 3/2) on S³/Z₄, orthonormal
+in the scalar product of the sphere with the total volume 1. In every point p with p 0 ≥ 0 every element
+of them gives a solution of the Dirac equation with the density numbers X and E, and the densities of
+the elements add up to `dz n`. -/
+def Level (a : ℝ → ℝ) (α : Fin 3 → D4) (β : D4) (m : ℝ) (X E : ℝ → ℝ) (n : ℕ) : Prop :=
+  ∃ (b : Module.Basis (Fin (wcount 4 2 (n + 1) * (n + 1))) ℂ
+      ↥(Esp (n + 1) (-(((n + 1 : ℕ) : ℂ) / 2 + 1))))
+    (c : Module.Basis (Fin (wcount 4 2 n * (n + 2))) ℂ ↥(Esp n ((n : ℂ) / 2))),
+    (∀ r j, ip (evE _ _) (b r) (b j) = if r = j then 1 else 0) ∧
+    (∀ r j, ip (evE _ _) (c r) (c j) = if r = j then 1 else 0) ∧
+    ∀ p : Pt, 0 ≤ p 0 →
+      (∀ r, SpaceMode 1 α ((n : ℝ) + 3 / 2) (spinor α (pr (n + 1) (b r).1)) p ∧
+        FieldOf a α β m (X (p 0)) (E (p 0)) (normD (spinor α (pr (n + 1) (b r).1) p)) p) ∧
+      (∀ r, SpaceMode 1 α (-((n : ℝ) + 3 / 2)) (spinor α (pr n (c r).1)) p ∧
+        FieldOf a α β m (X (p 0)) (E (p 0)) (normD (spinor α (pr n (c r).1) p)) p) ∧
+      ∑ r, normD (spinor α (pr (n + 1) (b r).1) p) + ∑ r, normD (spinor α (pr n (c r).1) p) = dz n
+
+/-- **The weights of the sums over the modes.** For every n the small universe has all modes of the level
+n, and their densities add up to `dz n`. -/
+theorem sea_levels {α : Fin 3 → D4} {β : D4} (h : Dirac α β) {q : ℕ}
+    (hL : L = (2 * (q : ℝ) + 1) * Real.pi) {m : ℝ} {x : Alg s} (hx : x ∈ Ev s)
+    (hc : ‖(m • J0 s x : Alg s)‖ ≤ cq q / 16) (hp : ∀ t, 0 < scaleF s L x t) (n : ℕ) :
+    Level (scaleF s L x) α β m (seaR s q L (m • J0 s x) n)
+      (fun t => ((n : ℝ) + 3 / 2) * seaZ s q L (m • J0 s x) n t
+        + m * scaleF s L x t * seaR s q L (m • J0 s x) n t) n := by
+  obtain ⟨b, b1, b2⟩ := esp_density (down_rank (n + 1))
+  obtain ⟨c, c1, c2⟩ := esp_density (up_rank n)
+  refine ⟨b, c, b1, c1, fun p p0 => ⟨fun r => ?_, fun r => ?_, ?_⟩⟩
+  · have k := high_space h (b r) p
+    exact ⟨k, sea_any h hL hx hc hp n _ p p0 (spinor_in h _ p) (Or.inl k)⟩
+  · have k := low_space h (c r) p
+    exact ⟨k, sea_any h hL hx hc hp n _ p p0 (spinor_in h _ p) (Or.inr k)⟩
+  · rw [b2 α β h p, c2 α β h p]
+    unfold dz degen
+    push_cast
+    ring
+
+/-- **The scalar density of all modes of a level** is a⁻³ (X/2) `dz n`. -/
+theorem level_scalar {a : ℝ → ℝ} {α : Fin 3 → D4} {β : D4} {m : ℝ} {X E : ℝ → ℝ} {n : ℕ}
+    (H : Level a α β m X E n) (p : Pt) (p0 : 0 ≤ p 0) :
+    ∃ (ψ : Fin (wcount 4 2 (n + 1) * (n + 1)) → Pt → D4) (χ : Fin (wcount 4 2 n * (n + 2)) → Pt → D4),
+      (∀ r, DiracAt 1 a α β m (ψ r) p) ∧ (∀ r, DiracAt 1 a α β m (χ r) p) ∧
+      ∑ r, scalarD β (ψ r p) + ∑ r, scalarD β (χ r p) = ((a (p 0))⁻¹) ^ 3 * (X (p 0) / 2 * dz n) := by
+  obtain ⟨b, c, -, -, G⟩ := H
+  obtain ⟨g1, g2, g3⟩ := G p p0
+  have k1 : ∀ r, ∃ φ : Pt → D4, DiracAt 1 a α β m φ p ∧ scalarD β (φ p) =
+      ((a (p 0))⁻¹) ^ 3 * (X (p 0) / 2 * normD (spinor α (pr (n + 1) (b r).1) p)) := fun r => by
+    obtain ⟨φ, u1, u2, -⟩ := (g1 r).2
+    exact ⟨φ, u1, u2⟩
+  have k2 : ∀ r, ∃ φ : Pt → D4, DiracAt 1 a α β m φ p ∧ scalarD β (φ p) =
+      ((a (p 0))⁻¹) ^ 3 * (X (p 0) / 2 * normD (spinor α (pr n (c r).1) p)) := fun r => by
+    obtain ⟨φ, u1, u2, -⟩ := (g2 r).2
+    exact ⟨φ, u1, u2⟩
+  choose ψ hψ using k1
+  choose χ hχ using k2
+  refine ⟨ψ, χ, fun r => (hψ r).1, fun r => (hχ r).1, ?_⟩
+  have s1 : ∀ r, scalarD β (ψ r p) =
+      ((a (p 0))⁻¹) ^ 3 * (X (p 0) / 2) * normD (spinor α (pr (n + 1) (b r).1) p) := fun r => by
+    rw [(hψ r).2]
+    ring
+  have s2 : ∀ r, scalarD β (χ r p) =
+      ((a (p 0))⁻¹) ^ 3 * (X (p 0) / 2) * normD (spinor α (pr n (c r).1) p) := fun r => by
+    rw [(hχ r).2]
+    ring
+  have t1 : ∑ r, scalarD β (ψ r p) = ((a (p 0))⁻¹) ^ 3 * (X (p 0) / 2) *
+      ∑ r, normD (spinor α (pr (n + 1) (b r).1) p) := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun r _ => s1 r
+  have t2 : ∑ r, scalarD β (χ r p) = ((a (p 0))⁻¹) ^ 3 * (X (p 0) / 2) *
+      ∑ r, normD (spinor α (pr n (c r).1) p) := by
+    rw [Finset.mul_sum]
+    exact Finset.sum_congr rfl fun r _ => s2 r
+  rw [t1, t2, ← mul_add, g3]
+  ring
+
+/-- **The small universe with all its Dirac modes.** The scale factor a solves the field equation of
+N3312, and for every n all modes of the level n of the Dirac operator on S³/Z₄ solve the Dirac equation
+in this universe. Their densities add up at every point to the term of the sums in the field equation,
+with the weight `dz n`. -/
+theorem small_universe_modes : ∃ q₀ : ℕ, ∀ q : ℕ, q₀ ≤ q → ∃ (A B a1 a3 a4 T : ℝ) (θ : ℝ → ℝ),
+    Cyc 1 1 A (-463 / 11) B a1 16 a3 a4 ∧
+    Phase (rad a1 16) (spf 1 1 A (-463 / 11) B a1 16 a3 a4)
+      (spd1 1 1 A (-463 / 11) B a1 16 a3 a4) θ T ((2 * q + 1) * Real.pi) ∧
+    ∀ s : ℕ, 2 ≤ s → ∃ x₀ ∈ Ev s,
+      (∀ t, scaleF s ((2 * q + 1) * Real.pi) x₀ t = orb a1 16 θ t) ∧
+      gint 1 B A (orb a1 16 θ 0) = -463 / 11 + 1 ∧
+      ∀ μ : ℝ, 0 < μ → ∀ b1 b2 b3 κ : ℝ, CovTerms μ b1 b2 b3 → 0 ≤ κ →
+        ∃ m₀ > 0, ∃ C ≥ 0, ∀ m, 0 < m → m ≤ m₀ → ∃ x ∈ Ev s, ∃ δ : ℝ,
+          FieldEq s q ((2 * q + 1) * Real.pi) μ B A (orb a1 16 θ 0) κ m b1 b2 b3 x δ ∧
+          (∀ (α : Fin 3 → D4) (β : D4), Dirac α β → ∀ n : ℕ,
+            Level (scaleF s ((2 * q + 1) * Real.pi) x) α β m
+              (seaR s q ((2 * q + 1) * Real.pi) (m • J0 s x) n)
+              (fun t => ((n : ℝ) + 3 / 2) * seaZ s q ((2 * q + 1) * Real.pi) (m • J0 s x) n t
+                + m * scaleF s ((2 * q + 1) * Real.pi) x t
+                  * seaR s q ((2 * q + 1) * Real.pi) (m • J0 s x) n t) n) ∧
+          ‖x - x₀‖ ≤ C * m ^ 2 ∧ |δ| ≤ C * m ^ 2 := by
+  obtain ⟨q₀, H⟩ := small_universe_field
+  refine ⟨q₀, fun q hq => ?_⟩
+  obtain ⟨A, B, a1, a3, a4, T, θ, h1, h2, h3⟩ := H q hq
+  refine ⟨A, B, a1, a3, a4, T, θ, h1, h2, fun s hs => ?_⟩
+  obtain ⟨x₀, hx₀, k1, k2, k3⟩ := h3 s hs
+  refine ⟨x₀, hx₀, k1, k2, fun μ hμ b1 b2 b3 κ hc hκ => ?_⟩
+  obtain ⟨m₀, hm₀, C, hC, k4⟩ := k3 μ hμ b1 b2 b3 κ hc hκ
+  refine ⟨m₀, hm₀, C, hC, fun m hm0 hm => ?_⟩
+  obtain ⟨x, hx, δ, F, hb, n1, n2⟩ := k4 m hm0 hm
+  exact ⟨x, hx, δ, F, fun α β hD n => sea_levels hD rfl hx hb (fun t => (F.1 t).1) n, n1, n2⟩
+
+end FHTN3330SmallSea
+
+#print axioms FHTN3330SmallSea.pairs_complete
+#print axioms FHTN3330SmallSea.tau_harm
+#print axioms FHTN3330SmallSea.sum_pair
+#print axioms FHTN3330SmallSea.pair_split
+#print axioms FHTN3330SmallSea.lens_modes_complete
+#print axioms FHTN3330SmallSea.sea_any
+#print axioms FHTN3330SmallSea.low_space
+#print axioms FHTN3330SmallSea.high_space
+#print axioms FHTN3330SmallSea.sea_levels
+#print axioms FHTN3330SmallSea.level_scalar
+#print axioms FHTN3330SmallSea.small_universe_modes
+
 /- N3390: The plane waves of the flat box are complete, for every spin shift.
 
    The box is the cubic torus of side l. A field on it is a function f on ℝ³ with
@@ -281443,7 +284179,10 @@ theorem torus_zero (F : C(UnitAddTorus (Fin 3), ℂ))
   have e : (fun m : Fin 3 → ℤ => UnitAddTorus.mFourierCoeff F m • UnitAddTorus.mFourier m) =
       fun _ => (0 : C(UnitAddTorus (Fin 3), ℂ)) := by
     funext m
-    rw [h m, zero_smul]
+    rw [h m]
+    first
+      | exact zero_smul ℂ _
+      | simp
   rw [e] at t
   exact t.unique hasSum_zero
 
@@ -282717,7 +285456,7 @@ theorem pmom_shell (hx : ph K x ≠ 0) (ha : a (x 0) ≠ 0) (e0 : e 0 = 0)
   rw [← hE, ← hz] at s
   rw [← hi, ← hz] at w
   rw [← hq, ← hp] at f
-  rw [← hE, ← hi, ← hz, ← hp, ← hq]
+  rw [← hE, ← hi, ← hz, ← hq, ← hp]
   linear_combination (-(z ^ 2 * i ^ 4)) * s + (z ^ 2 * i ^ 4 * k ^ 2 * (q * p) ^ 2) * e1 +
     (z ^ 2 * i ^ 4 * k ^ 2 * (q * p + 1)) * f -
       (m ^ 2 * ((i * z) ^ 3 + (i * z) ^ 2 + i * z + 1)) * w
@@ -282879,7 +285618,8 @@ theorem rho_slope {t : ℝ} (G : Good a t) : HasDerivAt (rhoP N k m a)
   refine h.congr_deriv ?_
   try beta_reduce
   rw [l]
-  unfold rhoP prP
+  try unfold rhoP
+  try unfold prP
   ring
 
 /-- **The tensor of the gas is conserved.** -/
@@ -283557,7 +286297,8 @@ theorem box_lapse (F : Fac K q x) (hg : SmR g) {a : ℝ → ℝ} (ha : SmR a) :
     rfl
   unfold boxG
   rw [← hu]
-  simp only [k, p2, n]
+  simp only [k, p2]
+  simp only [n]
   simp only [Fin.sum_univ_four, ee, tt, a0, a1, a2, a3, b0, b1, b2, b3, c0, c1, c2, c3, e0, e1,
     e2, e3]
   ring
@@ -283965,8 +286706,23 @@ theorem comp_cont {s : Set ℝ} (al Lam K : ℝ) {A A1 A2 I S S1 S2 : ℝ → �
         1 / 2 * (S t - 2 * Lam + 3 * al * S t ^ 2) - 18 * al * (I t ^ 3 * A1 t * S1 t)) s ∧
       ContinuousOn (fun t => (1 + 6 * al * S t) * (I t ^ 4 *
         (A t * A2 t + A1 t ^ 2 + 2 * K * A t ^ 2)) - 1 / 2 * (S t - 2 * Lam + 3 * al * S t ^ 2) -
-          6 * al * (I t ^ 2 * (S2 t + I t * A1 t * S1 t))) s :=
-  ⟨by fun_prop, by fun_prop⟩
+          6 * al * (I t ^ 2 * (S2 t + I t * A1 t * S1 t))) s := by
+  have p1 : ContinuousOn (fun t => 1 + 6 * al * S t) s := by fun_prop
+  have p2 : ContinuousOn (fun t => 3 * I t ^ 4) s := by fun_prop
+  have p3 : ContinuousOn (fun t => A t * A2 t - A1 t ^ 2) s := by fun_prop
+  have p4 : ContinuousOn (fun t => 1 / 2 * (S t - 2 * Lam + 3 * al * S t ^ 2)) s := by fun_prop
+  have p5 : ContinuousOn (fun t => 18 * al * (I t ^ 3 * A1 t * S1 t)) s := by fun_prop
+  have q2 : ContinuousOn (fun t => I t ^ 4) s := by fun_prop
+  have q3 : ContinuousOn (fun t => A t * A2 t + A1 t ^ 2 + 2 * K * A t ^ 2) s := by fun_prop
+  have q5 : ContinuousOn (fun t => S2 t + I t * A1 t * S1 t) s := by fun_prop
+  have q6 : ContinuousOn (fun t => 6 * al * I t ^ 2) s := by fun_prop
+  refine ⟨((p1.mul (p2.mul p3)).sub p4).sub p5, ?_⟩
+  refine (((p1.mul (q2.mul q3)).sub p4).sub (q6.mul q5)).congr fun t _ => ?_
+  show _ - 6 * al * (I t ^ 2 * (S2 t + I t * A1 t * S1 t)) =
+    _ - 6 * al * I t ^ 2 * (S2 t + I t * A1 t * S1 t)
+  first
+    | rw [mul_assoc (6 * al)]
+    | (beta_reduce; ring)
 
 theorem lift_snd {f : ℝ → ℝ} {s r : Set ℝ} (h : ContinuousOn f s) :
     ContinuousOn (fun w : ℝ × ℝ => f w.2) (r ×ˢ s) :=
